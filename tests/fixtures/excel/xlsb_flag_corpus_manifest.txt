@@ -320,6 +320,7 @@ excel/xlsb_parity/claims/sheet_states.xlsb
 excel/xlsb_parity/claims/sheet_states.2.xlsb
 excel/xlsb_parity/claims/full_calc_on_load.xlsb
 excel/xlsb_parity/claims/full_calc_on_load.2.xlsb
+excel/xlsb_parity/pivot/autorefresh/source_control_range.xlsb
 excel/xlsbsheetpr/p1_summary_below.xlsb
 excel/xlsbsheetpr/p2_summary_right.xlsb
 excel/xlsbsheetpr/p3_unpublished.xlsb

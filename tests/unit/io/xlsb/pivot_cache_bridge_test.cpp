@@ -24,6 +24,7 @@
 #include "utils/resource_budget.h"
 #include "value.h"
 #include "workbook.h"
+#include "xlsb_twin_compare.h"
 
 namespace formulon {
 namespace io {
@@ -290,17 +291,31 @@ void ExpectSameCache(const pivot::PivotCache& a, const pivot::PivotCache& b, con
 }
 
 // Reads an Excel-saved cache, writes it back to Excel's parts and matches the cache read from the xlsx twin.
+/// Excel's cache definition part `definition` as a loaded cache is saved: a loaded cache is clean, so a part saved
+/// before Excel wrote dataSourceClean gains it.
+std::vector<std::uint8_t> CleanSaveOf(const std::vector<std::uint8_t>& definition, const std::string& label) {
+  auto decoded = decode_pivot_cache_definition(SpanOf(definition));
+  EXPECT_TRUE(decoded.has_value()) << label;
+  if (!decoded.has_value()) {
+    return {};
+  }
+  decoded.value().data_source_clean = std::uint8_t{1};
+  return encode_pivot_cache_definition(decoded.value());
+}
+
+/// Holds the definition part `written` against Excel's `definition`, saved clean; see WithoutAutorefreshExcelPredates.
+void ExpectExcelsDefinition(const std::vector<std::uint8_t>& written, const std::vector<std::uint8_t>& definition,
+                            const std::string& label) {
+  EXPECT_EQ(test::WithoutAutorefreshExcelPredates(written, definition), CleanSaveOf(definition, label)) << label;
+}
+
 void ExpectReadsWritesBackAndMatchesTheTwin(const CacheCase& c) {
   auto cache = pivot_cache_from_xlsb(SpanOf(c.definition), SpanOf(c.records), c.date1904);
   ASSERT_TRUE(cache.has_value()) << c.label << ": " << cache.error().message;
 
   auto parts = ToXlsb(cache.value(), c.date1904, RecordsRelId(c.definition));
   ASSERT_TRUE(parts.has_value()) << c.label << ": " << parts.error().message;
-  // A loaded cache is clean, so a part saved before Excel wrote dataSourceClean gains it.
-  auto expected = decode_pivot_cache_definition(SpanOf(c.definition));
-  ASSERT_TRUE(expected.has_value()) << c.label;
-  expected.value().data_source_clean = std::uint8_t{1};
-  EXPECT_EQ(parts.value().definition, encode_pivot_cache_definition(expected.value())) << c.label;
+  ExpectExcelsDefinition(parts.value().definition, c.definition, c.label);
   EXPECT_EQ(parts.value().records, c.records) << c.label;
 
   auto twin = read_pivot_cache_definition(c.xlsx_definition, c.date1904);
@@ -329,7 +344,8 @@ TEST(XlsbPivotCacheBridge, CorpusReadsWritesBackAndMatchesTheXlsxTwin) {
 // with its invalid root and rich extensions, and both write Excel's xlsb parts.
 TEST(XlsbPivotCacheBridge, RichCacheReadsWritesBackAndMatchesTheXlsxTwin) {
   const std::string root = std::string(FORMULON_FIXTURES_DIR) + "/excel/pivot_rich_records/";
-  for (const char* stem : {"one_picture", "two_pictures", "picture_and_text", "seven_items", "numeric_field"}) {
+  for (const char* stem :
+       {"one_picture", "two_pictures", "picture_and_text", "seven_items", "numeric_field", "one_picture_autorefresh"}) {
     const std::string path = root + stem + ".xlsb";
     const std::vector<std::uint8_t> xlsb = ReadFixtureFile(path);
     const std::vector<std::uint8_t> xlsx = ReadFixtureFile(TwinOf(path));
@@ -349,10 +365,7 @@ TEST(XlsbPivotCacheBridge, RichCacheReadsWritesBackAndMatchesTheXlsxTwin) {
         << path;
     auto parts = ToXlsb(twin.value(), false, kPivotCacheRecordsRelId);
     ASSERT_TRUE(parts.has_value()) << path << ": " << parts.error().message;
-    auto expected = decode_pivot_cache_definition(SpanOf(c.definition));
-    ASSERT_TRUE(expected.has_value()) << path;
-    expected.value().data_source_clean = std::uint8_t{1};
-    EXPECT_EQ(parts.value().definition, encode_pivot_cache_definition(expected.value())) << path;
+    ExpectExcelsDefinition(parts.value().definition, c.definition, path);
     EXPECT_EQ(parts.value().records, c.records) << path;
   }
 }
@@ -393,10 +406,7 @@ TEST(XlsbPivotCacheBridge, CalculatedFieldFormulaShapes) {
     EXPECT_EQ(*cache.value().fields().back().formula, w.formula);
     auto parts = ToXlsb(cache.value(), c->date1904, RecordsRelId(c->definition));
     ASSERT_TRUE(parts.has_value()) << parts.error().message;
-    auto expected = decode_pivot_cache_definition(SpanOf(c->definition));
-    ASSERT_TRUE(expected.has_value());
-    expected.value().data_source_clean = std::uint8_t{1};
-    EXPECT_EQ(parts.value().definition, encode_pivot_cache_definition(expected.value()));
+    ExpectExcelsDefinition(parts.value().definition, c->definition, c->label);
     EXPECT_EQ(parts.value().records, c->records);
   }
 }
@@ -456,7 +466,7 @@ TEST(XlsbPivotCacheBridge, InlineErrorRecordCellReadsWritesBackAndMatchesTheXlsx
 
     auto parts = ToXlsb(cache.value(), c.date1904, RecordsRelId(c.definition));
     ASSERT_TRUE(parts.has_value()) << c.label << ": " << parts.error().message;
-    EXPECT_EQ(parts.value().definition, c.definition) << c.label;
+    EXPECT_EQ(test::WithoutAutorefreshExcelPredates(parts.value().definition, c.definition), c.definition) << c.label;
     EXPECT_EQ(parts.value().records, c.records) << c.label;
 
     auto twin = read_pivot_cache_definition(c.xlsx_definition, c.date1904);

@@ -137,7 +137,8 @@ inline constexpr std::uint16_t kBeginPCD14 = 1066;
 inline constexpr std::uint16_t kEndPCD14 = 1067;
 inline constexpr std::uint16_t kDataSourceClean = 5153;
 /// The version-info blocks Excel writes on a cache (lastRefreshFeature) and a table (lastUpdateFeature), each holding
-/// one feature record (a reserved u32 0, then the feature XLWideString, carried verbatim), and the cache's richInfo.
+/// feature records (a reserved u32 0, then the feature XLWideString, carried verbatim; a cache's may hold several,
+/// a table's one), and the cache's richInfo.
 inline constexpr std::uint16_t kBeginPCDVersionInfo = 5111;
 inline constexpr std::uint16_t kEndPCDVersionInfo = 5112;
 inline constexpr std::uint16_t kBeginSXVersionInfo = 5109;

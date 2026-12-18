@@ -319,9 +319,9 @@ std::set<std::uint16_t> PivotTypesButUid(const tc::Bytes& excel) {
 }
 
 /// What a comparison ignores: the union bytes Excel leaves unset before a string filter operand, the four unset bytes
-/// ending a cache definition with no refreshedBy, which ours leaves out, the refresh date of a cache that refreshes on
-/// load (Excel's save holds the date of its own refresh), and the ids Excel renumbers on load, the table's idCache
-/// (BrtBeginSXView bytes 28-31) and a custom number format's id (BrtBeginPCDField bytes 2-3).
+/// ending a cache definition with no refreshedBy, which ours leaves out or keeps from load, the refresh date of a cache
+/// that refreshes on load (Excel's save holds the date of its own refresh), and the ids Excel renumbers on load, the
+/// table's idCache (BrtBeginSXView bytes 28-31) and a custom number format's id (BrtBeginPCDField bytes 2-3).
 tc::ByteMask Unmatched(const tc::Bytes& excel) {
   constexpr std::uint16_t kFirstCustomNumFmt = 164;
   constexpr std::uint8_t kVtsString = 0x06;
@@ -676,6 +676,29 @@ INSTANTIATE_TEST_SUITE_P(NumericGroups, XlsbParityPivotNumericGroups,
                                            "numgroup_cols_manual_end", "numgroup_cols_manual_both",
                                            "en-US/numgroup_rows_auto", "en-US/numgroup_rows_control_none",
                                            "en-US/numgroup_cols_auto", "en-US/numgroup_cols_control_none"));
+
+// Excel 16.118's untouched re-saves of older Excel saves (xlsb_parity/pivot/autorefresh): every cache's version
+// info lists Autorefresh after its x14 extension. A save of the re-saved .xlsx and a save of the older file both
+// write Excel 16.118's records, so a load without Autorefresh gains it on save.
+struct AutorefreshCase {
+  const char* stem;
+  const char* older;  ///< The older Excel save under xlsb_parity/pivot that Excel 16.118 re-saved.
+};
+
+class XlsbParityPivotAutorefresh : public ::testing::TestWithParam<AutorefreshCase> {};
+
+TEST_P(XlsbParityPivotAutorefresh, WritesExcelsPivotRecords) {
+  ExpectExcelsPivotRecords("autorefresh", GetParam().stem);
+  ExpectExcelsRecords(std::string("excel/xlsb_parity/pivot/") + GetParam().older,
+                      std::string("excel/xlsb_parity/pivot/autorefresh/") + GetParam().stem + ".xlsb");
+}
+
+INSTANTIATE_TEST_SUITE_P(Resaves, XlsbParityPivotAutorefresh,
+                         ::testing::Values(AutorefreshCase{"e_shared_cache", "api_built/e_shared_cache.xlsb"},
+                                           AutorefreshCase{"source_control_range", "source/source_control_range.xlsx"},
+                                           AutorefreshCase{"source_workbook_name", "source/source_workbook_name.xlsx"},
+                                           AutorefreshCase{"x14_fill_down", "x14_fill_down.xlsx"},
+                                           AutorefreshCase{"x14_show_as", "x14_show_as.xlsb"}));
 
 // The date group's cache refreshes on load, so Excel's save is a refreshed state with its own group labels; the
 // group and range records still hold the base field, the parent field and the months and years periods as Excel's.

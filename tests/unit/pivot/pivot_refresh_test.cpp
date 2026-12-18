@@ -23,6 +23,7 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/read_options.h"
+#include "io/xlsb/pivot_cache_bridge.h"
 #include "io/xlsb/reader.h"
 #include "merge_range.h"
 #include "miniz.h"
@@ -1435,7 +1436,7 @@ std::map<std::string, std::string> PivotCacheParts(const std::vector<std::uint8_
 }
 
 // An Excel-saved .xlsb whose seven pivots read Sheet1!A1:D9 keeps every cache part byte for byte
-// when Sheet1 is deleted, the source included, and opens again.
+// when Sheet1 is deleted, the source included, past the Autorefresh stamp of each definition, and opens again.
 TEST(PivotRefresh, StructureDeletedSourceSurvivesAnXlsbSave) {
   const std::string path = std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_pivot_source_sheet.xlsb";
   std::vector<std::uint8_t> bytes;
@@ -1459,8 +1460,14 @@ TEST(PivotRefresh, StructureDeletedSourceSurvivesAnXlsbSave) {
   ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(static_cast<std::uint32_t>(data))));
   auto saved = wb.save_as(WorkbookFormat::Xlsb);
   ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
-  const auto before = PivotCacheParts(bytes);
+  auto before = PivotCacheParts(bytes);
   ASSERT_FALSE(before.empty());
+  for (auto& [name, part] : before) {
+    if (name.find("pivotCacheDefinition") != std::string::npos) {
+      const auto stamped = io::xlsb::with_saved_version_info(std::vector<std::uint8_t>(part.begin(), part.end()));
+      part.assign(stamped.begin(), stamped.end());
+    }
+  }
   EXPECT_EQ(PivotCacheParts(saved.value()), before);
   auto again = io::xlsb::read_xlsb(io::ByteSpan{saved.value().data(), saved.value().size()});
   ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;

@@ -236,7 +236,7 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
     if (!kept.empty()) {
       part.definition_path = kept[0]->path;
       part.records_path = kept[1]->path;
-      part.definition = kept[0]->bytes;
+      part.definition = with_saved_version_info(kept[0]->bytes);
       part.records = kept[1]->bytes;
       for (std::size_t m = 0; m < group.size(); ++m) {
         tables.push_back(kept[2U + m]->bytes);

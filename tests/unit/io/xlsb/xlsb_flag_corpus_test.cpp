@@ -283,6 +283,10 @@ constexpr Field kFields[] = {
     DataOnly(5095, "BrtBeginCalcFeatures"),
     DataOnly(5096, "BrtEndCalcFeatures"),
     {5097, 0, 4, kF, "calc feature FRT header flags"},
+    // Cache version info: the block begin and end, and each lastRefreshFeature record's reserved u32 before its text.
+    DataOnly(5111, "BrtBeginPCDVersionInfo"),
+    DataOnly(5112, "BrtEndPCDVersionInfo"),
+    {5114, 0, 4, kR, "cache lastRefreshFeature reserved"},
     // Compatibility Version stamp: reserved, warnBelowVersion (0 = none), setVersion.
     {5135, 0, 4, kR, "workbook Compatibility Version reserved"},
     {5135, 4, 4, kE, "workbook Compatibility Version warnBelowVersion"},

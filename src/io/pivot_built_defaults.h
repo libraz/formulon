@@ -51,6 +51,22 @@ inline std::string with_data_source_clean(std::string_view xml) {
   return out;
 }
 
+/// The x14 cache extension Excel writes on every cache it saves.
+inline constexpr std::string_view kCache14Ext =
+    "<ext uri=\"{725AE2AE-9491-48be-B2B4-4EB974FC3084}\" "
+    "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:pivotCacheDefinition/></ext>";
+
+/// The cache version-info extension around its lastRefreshFeature elements, which Excel writes after the x14 one.
+inline constexpr std::string_view kCacheVersionExtOpen =
+    "<ext uri=\"{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}\" "
+    "xmlns:xxpvi=\"http://schemas.microsoft.com/office/spreadsheetml/2022/pivotVersionInfo\"><xxpvi:cacheVersionInfo>";
+inline constexpr std::string_view kCacheVersionExtClose = "</xxpvi:cacheVersionInfo></ext>";
+inline constexpr std::string_view kRefreshFeatureOpen = "<xxpvi:lastRefreshFeature>";
+inline constexpr std::string_view kRefreshFeatureClose = "</xxpvi:lastRefreshFeature>";
+
+/// The feature Excel 16.118 lists last in the version info of every cache it saves, rich or not.
+inline constexpr std::string_view kAutorefreshFeature = "Autorefresh";
+
 /// The cache extension naming the richPivotRecords part Excel saves a cache holding rich values with.
 inline constexpr std::string_view kRichInfoUri = "{2C874A73-7782-4A18-856F-96AC7E287872}";
 
@@ -69,6 +85,33 @@ inline bool cache_built_in_memory(const pivot::PivotCache& cache) {
 /// records filled by hand, so they miss what a refresh reads from the source.
 inline bool built_cache_refreshes_on_load(const pivot::PivotCache& cache) {
   return cache_built_in_memory(cache) && !cache.records_from_source();
+}
+
+/// A cache's trailing children as Excel 16.118 saves them: a cache built in memory gains the x14 extension, and a
+/// cache with the x14 extension lists `Autorefresh` last in its version info, which is added after x14 when absent.
+inline std::string with_saved_cache_extensions(const pivot::PivotCache& cache) {
+  std::string xml = cache.trailing_children_after_calculated_xml();
+  if (xml.empty() && cache_built_in_memory(cache)) {
+    xml.append("<extLst>").append(kCache14Ext).append("</extLst>");
+  }
+  const std::size_t x14 = xml.find(kCache14Ext);
+  if (x14 == std::string::npos) {
+    return xml;
+  }
+  std::string stamp(kRefreshFeatureOpen);
+  stamp.append(kAutorefreshFeature).append(kRefreshFeatureClose);
+  const std::size_t version = xml.find(kCacheVersionExtOpen);
+  if (version == std::string::npos) {
+    std::string ext(kCacheVersionExtOpen);
+    ext.append(stamp).append(kCacheVersionExtClose);
+    xml.insert(x14 + kCache14Ext.size(), ext);
+    return xml;
+  }
+  const std::size_t close = xml.find(kCacheVersionExtClose, version);
+  if (close != std::string::npos && xml.find(stamp, version) > close) {
+    xml.insert(close, stamp);
+  }
+  return xml;
 }
 
 /// `hideValuesRow` for a table with no captured extension list: its own value,

@@ -52,6 +52,11 @@ struct IndexedRecord {
 /// Every record of `part` in stream order; empty when the stream does not frame whole.
 std::vector<IndexedRecord> SplitPart(const Bytes& part);
 
+/// `ours`, a written part, without the Autorefresh cache version-info feature record (and the FRT-wrapped block it
+/// leaves empty) when Excel's save `excel` of the part predates Excel 16.118, which lists it last in every cache it
+/// saves; `ours` whole when `excel` carries one. CompareRecordSets applies the same rule per part.
+Bytes WithoutAutorefreshExcelPredates(const Bytes& ours, const Bytes& excel);
+
 /// Record part name to its records whose type is in `types` (every type when `types` is empty), in order.
 using RecordSet = std::map<std::string, std::vector<IndexedRecord>>;
 RecordSet ExtractRecords(const Bytes& package, const std::set<std::uint16_t>& types);
@@ -63,7 +68,8 @@ struct ByteMask {
   std::set<std::pair<std::string, std::size_t>> whole_records;
   /// Parts masked whole: present in one save only, or not record streams and not byte-identical.
   std::set<std::string> whole_parts;
-  /// Unset bytes ending an Excel record that ours leaves out, keyed by part and Excel record index.
+  /// Unset bytes ending an Excel record, which ours leaves out or keeps from load, keyed by part and Excel record
+  /// index.
   std::map<std::pair<std::string, std::size_t>, std::size_t> unset_tails;
 
   bool Masks(const std::string& part, std::size_t index, std::size_t offset) const;

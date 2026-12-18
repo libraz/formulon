@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "io/xlsb/frt_records.h"
@@ -534,18 +535,21 @@ Expected<ByteSpan, Error> DecodeFrt(Records& recs, std::uint16_t type, const std
   return recs.expect(type);
 }
 
-// The version-info block in its own BrtFRTBegin/End; the feature text is kept whatever it says.
+// The version-info block in its own BrtFRTBegin/End: one or more feature records, each text kept whatever it says.
 Expected<void, Error> DecodeVersionInfo(Records& recs, pcd::Document* doc) {
   ASSIGN_OR_RETURN(const ByteSpan begin,
                    DecodeFrt(recs, kBeginPCDVersionInfo, kVersionInfoFrtVersion.data(), kVersionInfoFrtVersion.size()));
   RETURN_IF_ERROR(ExpectConsumed(begin, kBeginPCDVersionInfo));
-  ASSIGN_OR_RETURN(ByteSpan feature, recs.expect(kVersionInfoFeature));
-  ASSIGN_OR_RETURN(const std::uint32_t feature_reserved, read_u32(feature));
-  ASSIGN_OR_RETURN(doc->last_refresh_feature, read_xlwidestring(feature));
-  RETURN_IF_ERROR(ExpectConsumed(feature, kVersionInfoFeature));
-  if (feature_reserved != 0U) {
-    return Unmeasured("cache lastRefreshFeature layout", kVersionInfoFeature);
-  }
+  do {
+    ASSIGN_OR_RETURN(ByteSpan feature, recs.expect(kVersionInfoFeature));
+    ASSIGN_OR_RETURN(const std::uint32_t feature_reserved, read_u32(feature));
+    ASSIGN_OR_RETURN(std::string text, read_xlwidestring(feature));
+    RETURN_IF_ERROR(ExpectConsumed(feature, kVersionInfoFeature));
+    if (feature_reserved != 0U) {
+      return Unmeasured("cache lastRefreshFeature layout", kVersionInfoFeature);
+    }
+    doc->last_refresh_features.push_back(std::move(text));
+  } while (recs.at(kVersionInfoFeature));
   RETURN_IF_ERROR(recs.expect_end(kEndPCDVersionInfo));
   return recs.expect_end(kFrtEnd);
 }
@@ -762,6 +766,23 @@ Expected<pivot_cache_definition::Document, Error> decode_pivot_cache_definition(
   return doc;
 }
 
+void emit_version_info_feature(std::vector<std::uint8_t>& out, std::string_view feature) {
+  std::vector<std::uint8_t> p;
+  emit_u32(p, 0U);
+  emit_xlwidestring(p, feature);
+  emit_record(out, kVersionInfoFeature, p);
+}
+
+void emit_version_info(std::vector<std::uint8_t>& out, const std::vector<std::string>& features) {
+  emit_record(out, kFrtBegin, ByteSpan{kVersionInfoFrtVersion.data(), kVersionInfoFrtVersion.size()});
+  emit_empty_record(out, kBeginPCDVersionInfo);
+  for (const std::string& feature : features) {
+    emit_version_info_feature(out, feature);
+  }
+  emit_empty_record(out, kEndPCDVersionInfo);
+  emit_empty_record(out, kFrtEnd);
+}
+
 std::vector<std::uint8_t> encode_pivot_cache_definition(const pivot_cache_definition::Document& doc) {
   std::vector<std::uint8_t> out;
   std::vector<std::uint8_t> p;
@@ -824,15 +845,8 @@ std::vector<std::uint8_t> encode_pivot_cache_definition(const pivot_cache_defini
     emit_empty_record(out, kEndPCD14);
     emit_empty_record(out, kFrtEnd);
   }
-  if (doc.last_refresh_feature.has_value()) {
-    emit_record(out, kFrtBegin, ByteSpan{kVersionInfoFrtVersion.data(), kVersionInfoFrtVersion.size()});
-    emit_empty_record(out, kBeginPCDVersionInfo);
-    p.clear();
-    emit_u32(p, 0U);
-    emit_xlwidestring(p, *doc.last_refresh_feature);
-    emit_record(out, kVersionInfoFeature, p);
-    emit_empty_record(out, kEndPCDVersionInfo);
-    emit_empty_record(out, kFrtEnd);
+  if (!doc.last_refresh_features.empty()) {
+    emit_version_info(out, doc.last_refresh_features);
   }
   if (doc.rich.has_value()) {
     emit_record(out, kFrtBegin, ByteSpan{kRichInfoFrtVersion, sizeof(kRichInfoFrtVersion)});

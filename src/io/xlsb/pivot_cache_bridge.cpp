@@ -14,6 +14,7 @@
 #include "io/ooxml_defs.h"
 #include "io/pivot_built_defaults.h"
 #include "io/sqref_text.h"
+#include "io/xlsb/frt_records.h"
 #include "io/xlsb/guid_text.h"
 #include "io/xlsb/pivot_area_records.h"
 #include "io/xlsb/pivot_cache_definition_records.h"
@@ -67,16 +68,8 @@ constexpr std::string_view kXrPrefix = "xr";
 /// dataSourceClean one is the cache's session state, not kept text.
 constexpr std::string_view kExtLstOpen = "<extLst>";
 constexpr std::string_view kExtLstClose = "</extLst>";
-constexpr std::string_view kPcd14Ext =
-    "<ext uri=\"{725AE2AE-9491-48be-B2B4-4EB974FC3084}\" "
-    "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:pivotCacheDefinition/></ext>";
-/// The version-info extension Excel writes after the x14 one, its lastRefreshFeature text spliced in between the parts;
-/// a rich cache's richInfo extension follows, its pivotCacheGuid and r:id spliced in the same way.
-constexpr std::string_view kVersionExtOpen =
-    "<ext uri=\"{9F748A41-CAEA-4470-BF7A-CE61E8FFA7F9}\" "
-    "xmlns:xxpvi=\"http://schemas.microsoft.com/office/spreadsheetml/2022/pivotVersionInfo\"><xxpvi:cacheVersionInfo>"
-    "<xxpvi:lastRefreshFeature>";
-constexpr std::string_view kVersionExtClose = "</xxpvi:lastRefreshFeature></xxpvi:cacheVersionInfo></ext>";
+/// A rich cache's richInfo extension follows the version-info one, its pivotCacheGuid and r:id spliced in between the
+/// parts.
 constexpr std::string_view kRichInfoExtOpen =
     "<ext uri=\"{2C874A73-7782-4A18-856F-96AC7E287872}\" "
     "xmlns:xprd=\"http://schemas.microsoft.com/office/spreadsheetml/2022/pivotRichData\"><xprd:richInfo "
@@ -849,18 +842,22 @@ Expected<void, Error> ReadExtLst(const pcd::Document& doc, pivot::PivotCache& ca
   }
   if (doc.has_pcd14) {
     std::string& xml = cache.mutable_trailing_children_after_calculated_xml();
-    xml.append(kExtLstOpen).append(kPcd14Ext);
-    if (doc.last_refresh_feature) {
-      xml.append(kVersionExtOpen);
-      AppendXmlEscaped(xml, *doc.last_refresh_feature);
-      xml.append(kVersionExtClose);
+    xml.append(kExtLstOpen).append(kCache14Ext);
+    if (!doc.last_refresh_features.empty()) {
+      xml.append(kCacheVersionExtOpen);
+      for (const std::string& feature : doc.last_refresh_features) {
+        xml.append(kRefreshFeatureOpen);
+        AppendXmlEscaped(xml, feature);
+        xml.append(kRefreshFeatureClose);
+      }
+      xml.append(kCacheVersionExtClose);
     }
     if (doc.rich) {
       xml.append(kRichInfoExtOpen).append(FormatGuid(doc.rich->cache_guid.data()));
       xml.append(kRichInfoExtRelId).append(doc.rich->records_rel_id).append(kRichInfoExtClose);
     }
     xml.append(kExtLstClose);
-  } else if (doc.last_refresh_feature || doc.rich) {
+  } else if (!doc.last_refresh_features.empty() || doc.rich) {
     return Unmeasured("cache version info or richInfo without the x14 cache definition");
   }
   return Expected<void, Error>::Ok();
@@ -1509,10 +1506,9 @@ bool WriteExtLst(const pivot::PivotCache& cache, pcd::Document* doc) {
   if (cache.source_clean()) {
     doc->data_source_clean = kDataSourceCleanTrue;
   }
-  std::string_view xml = cache.trailing_children_after_calculated_xml();
+  const std::string extensions = with_saved_cache_extensions(cache);
+  std::string_view xml = extensions;
   if (xml.empty()) {
-    // Excel's re-save of a cache built in memory adds the x14 extension.
-    doc->has_pcd14 = cache_built_in_memory(cache);
     return true;
   }
   const auto consume = [&xml](std::string_view part) {
@@ -1525,16 +1521,21 @@ bool WriteExtLst(const pivot::PivotCache& cache, pcd::Document* doc) {
   if (!consume(kExtLstOpen)) {
     return false;
   }
-  doc->has_pcd14 = consume(kPcd14Ext);
-  if (consume(kVersionExtOpen)) {
-    const std::string_view text = xml.substr(0, xml.find('<'));
-    std::optional<std::string> feature = XmlElementText(text);
-    if (!feature) {
-      return false;
+  doc->has_pcd14 = consume(kCache14Ext);
+  if (consume(kCacheVersionExtOpen)) {
+    while (consume(kRefreshFeatureOpen)) {
+      const std::string_view text = xml.substr(0, xml.find('<'));
+      std::optional<std::string> feature = XmlElementText(text);
+      if (!feature) {
+        return false;
+      }
+      doc->last_refresh_features.push_back(std::move(*feature));
+      xml.remove_prefix(text.size());
+      if (!consume(kRefreshFeatureClose)) {
+        return false;
+      }
     }
-    doc->last_refresh_feature = std::move(feature);
-    xml.remove_prefix(text.size());
-    if (!consume(kVersionExtClose)) {
+    if (doc->last_refresh_features.empty() || !consume(kCacheVersionExtClose)) {
       return false;
     }
   }
@@ -1752,6 +1753,39 @@ Expected<pivot::PivotCache, Error> pivot_cache_from_xlsb(ByteSpan definition_par
   RETURN_IF_ERROR(ReadExtLst(doc, cache));
   RETURN_IF_ERROR(ReadRecords(records, cache, date1904));
   return cache;
+}
+
+std::vector<std::uint8_t> with_saved_version_info(const std::vector<std::uint8_t>& definition) {
+  const std::vector<FramedRecord> recs = split_records(definition);
+  const auto insert_at = [&definition](std::size_t at, const std::vector<std::uint8_t>& bytes) {
+    std::vector<std::uint8_t> out(definition);
+    out.insert(out.begin() + static_cast<std::ptrdiff_t>(at), bytes.begin(), bytes.end());
+    return out;
+  };
+  std::vector<std::uint8_t> stamp;
+  emit_version_info_feature(stamp, kAutorefreshFeature);
+  for (std::size_t i = 0; i < recs.size(); ++i) {
+    if (recs[i].type != pivot_records::kBeginPCDVersionInfo) {
+      continue;
+    }
+    std::size_t end = i + 1U;
+    for (; end < recs.size() && recs[end].type == pivot_records::kVersionInfoFeature; ++end) {
+      if (std::equal(stamp.begin(), stamp.end(), definition.begin() + static_cast<std::ptrdiff_t>(recs[end].begin),
+                     definition.begin() + static_cast<std::ptrdiff_t>(recs[end].end))) {
+        return definition;
+      }
+    }
+    return end < recs.size() && recs[end].type == pivot_records::kEndPCDVersionInfo ? insert_at(recs[end].begin, stamp)
+                                                                                    : definition;
+  }
+  for (std::size_t i = 0; i + 1U < recs.size(); ++i) {
+    if (recs[i].type == pivot_records::kEndPCD14 && recs[i + 1U].type == kFrtEnd) {
+      std::vector<std::uint8_t> block;
+      emit_version_info(block, {std::string(kAutorefreshFeature)});
+      return insert_at(recs[i + 1U].end, block);
+    }
+  }
+  return definition;
 }
 
 Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache& cache,

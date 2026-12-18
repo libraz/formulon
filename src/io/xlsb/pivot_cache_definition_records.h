@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "io/xlsb/guid_text.h"
@@ -156,8 +157,9 @@ struct WorksheetSource {
 
 /// The whole part. `fields` count is derived.
 /// The rich-data extensions of a cache holding rich values: `xxpvi:cacheVersionInfo` with lastRefreshFeature
-/// `RichData`, then `xprd:richInfo` with pivotIgnoreInvalidCache="1". The records part keeps the ordinary
-/// relationship type, and the header names no records relationship id: richInfo carries it instead.
+/// `RichData` (Excel 16.118 adds `Autorefresh` after it), then `xprd:richInfo` with pivotIgnoreInvalidCache="1". The
+/// records part keeps the ordinary relationship type, and the header names no records relationship id: richInfo carries
+/// it instead.
 struct RichInfo {
   std::array<std::uint8_t, kGuidBytes> cache_guid{};  ///< `pivotCacheGuid`, wire byte order.
   std::string records_rel_id;
@@ -179,8 +181,8 @@ struct Document {
   /// BrtBeginPCDCalcItems .. BrtEndPCDCalcItems, verbatim; empty when absent.
   std::vector<pivot_records::RawRecord> calculated_items;
   bool has_pcd14 = false;  ///< `x14:pivotCacheDefinition` (no attributes).
-  /// `xxpvi:lastRefreshFeature`, verbatim; nullopt when the version-info block is absent.
-  std::optional<std::string> last_refresh_feature;
+  /// Each `xxpvi:lastRefreshFeature`, verbatim and in order; empty when the version-info block is absent.
+  std::vector<std::string> last_refresh_features;
   std::optional<RichInfo> rich;                   ///< with the `invalid` flag; between x14 and dataSourceClean.
   std::optional<std::uint8_t> data_source_clean;  ///< `xlpdsc:dataSourceClean`.
 };
@@ -191,6 +193,12 @@ struct Document {
 /// malformed framing or sizes; kIoXlsbUnknownRecord for a record or flag outside the layout, with
 /// a message starting "unmeasured" when the record kind exists but its layout has no Excel sample.
 Expected<pivot_cache_definition::Document, Error> decode_pivot_cache_definition(ByteSpan bytes);
+
+/// Emits one cache version-info lastRefreshFeature record naming `feature`.
+void emit_version_info_feature(std::vector<std::uint8_t>& out, std::string_view feature);
+
+/// Emits the FRT-wrapped cache version-info block listing `features` in order.
+void emit_version_info(std::vector<std::uint8_t>& out, const std::vector<std::string>& features);
 
 /// Encodes `doc` as a cache definition part.
 std::vector<std::uint8_t> encode_pivot_cache_definition(const pivot_cache_definition::Document& doc);

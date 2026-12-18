@@ -21,6 +21,7 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/pivot_cache_bridge.h"
 #include "io/xlsb/pivot_records_common.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
@@ -224,7 +225,7 @@ TEST(XlsbPivotWiring, AnXlsxPivotIsWrittenAndReadBack) {
   EXPECT_EQ(reopened.pivot_caches().size(), 1U);
 }
 
-// An unchanged group is written from the parts it was read from.
+// An unchanged group is written from the parts it was read from, its cache definition stamped Autorefresh.
 TEST(XlsbPivotWiring, AnUnchangedXlsbPivotIsWrittenFromItsRetainedParts) {
   const tc::Bytes source = tc::ReadBytes(Fixture("xlsb_pivot_twins/B01_base.xlsb"));
   const std::map<std::string, tc::Bytes> source_parts = Parts(source, "xl/pivot");
@@ -236,7 +237,9 @@ TEST(XlsbPivotWiring, AnUnchangedXlsbPivotIsWrittenFromItsRetainedParts) {
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   for (const auto& [name, bytes] : source_parts) {
     ASSERT_FALSE(bytes.empty()) << name;
-    EXPECT_EQ(tc::ReadPart(saved.value().bytes, name), bytes) << name;
+    const bool definition = name.find("pivotCacheDefinition") != std::string::npos;
+    EXPECT_EQ(tc::ReadPart(saved.value().bytes, name), definition ? io::xlsb::with_saved_version_info(bytes) : bytes)
+        << name;
   }
   ExpectValidXlsb(saved.value().bytes);
 }
@@ -602,7 +605,7 @@ TEST(XlsbPivotWiring, AnEditedGroupBesideRetainedOnesTakesFreePartNumbers) {
   EXPECT_EQ(PivotCount(LoadXlsb(saved.value().bytes)), 3U);
 }
 
-// A cache no table draws from is written from its retained bytes while unchanged.
+// A cache no table draws from is written from its retained bytes while unchanged, stamped Autorefresh.
 TEST(XlsbPivotWiring, AnUnchangedCacheWithoutTablesIsKept) {
   const tc::Bytes source = tc::ReadBytes(Fixture("xlsb_pivot_twins/B01_base.xlsb"));
   Workbook wb = LoadXlsb(source);
@@ -615,7 +618,8 @@ TEST(XlsbPivotWiring, AnUnchangedCacheWithoutTablesIsKept) {
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
   const auto definitions = Parts(source, "xl/pivotCache/pivotCacheDefinition");
   ASSERT_EQ(definitions.size(), 1U);
-  EXPECT_EQ(tc::ReadPart(saved.value().bytes, definitions.begin()->first), definitions.begin()->second);
+  EXPECT_EQ(tc::ReadPart(saved.value().bytes, definitions.begin()->first),
+            io::xlsb::with_saved_version_info(definitions.begin()->second));
   EXPECT_TRUE(Parts(saved.value().bytes, "xl/pivotTables/").empty());
   ExpectValidXlsb(saved.value().bytes);
   const Workbook reopened = LoadXlsb(saved.value().bytes);

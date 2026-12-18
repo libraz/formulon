@@ -431,8 +431,8 @@ TEST(XlsbPivotCacheDefinitionRecords, LoneItemRecordsRoundTrip) {
 }
 
 /// Excel's xlsb saves of caches whose records it keeps as rich, each beside its xlsx save.
-constexpr const char* kRichStems[] = {"one_picture", "two_pictures", "picture_and_text", "seven_items",
-                                      "numeric_field"};
+constexpr const char* kRichStems[] = {"one_picture", "two_pictures",  "picture_and_text",
+                                      "seven_items", "numeric_field", "one_picture_autorefresh"};
 
 TEST(XlsbPivotCacheDefinitionRecords, RichCacheRoundTripsAndMatchesItsTwin) {
   const std::string name = std::string(kPartPrefix) + "1.bin";
@@ -475,9 +475,19 @@ TEST(XlsbPivotCacheDefinitionRecords, InvalidFlagWithoutRichInfoRoundTrips) {
     ASSERT_TRUE(doc) << fixture << ": " << doc.error().message;
     EXPECT_NE(doc.value().flags & pcd::kCacheInvalid, 0U) << fixture;
     EXPECT_FALSE(doc.value().rich.has_value()) << fixture;
-    EXPECT_EQ(doc.value().last_refresh_feature, std::optional<std::string>("Autorefresh")) << fixture;
+    EXPECT_EQ(doc.value().last_refresh_features, std::vector<std::string>{"Autorefresh"}) << fixture;
     EXPECT_EQ(encode_pivot_cache_definition(doc.value()), bytes) << fixture;
   }
+}
+
+// Excel 16.118's save of a rich cache lists RichData then Autorefresh, one feature record each.
+TEST(XlsbPivotCacheDefinitionRecords, SeveralRefreshFeaturesRoundTrip) {
+  const std::string name = std::string(kPartPrefix) + "1.bin";
+  const auto bytes = PartNamed(Fixture("pivot_rich_records/one_picture_autorefresh.xlsb"), name);
+  auto doc = decode_pivot_cache_definition(SpanOf(bytes));
+  ASSERT_TRUE(doc) << doc.error().message;
+  EXPECT_EQ(doc.value().last_refresh_features, (std::vector<std::string>{"RichData", "Autorefresh"}));
+  EXPECT_EQ(encode_pivot_cache_definition(doc.value()), bytes);
 }
 
 // lastRefreshFeature is a version-stamped text: any value, empty included, decodes and re-encodes verbatim.
@@ -488,11 +498,11 @@ TEST(XlsbPivotCacheDefinitionRecords, AnyRefreshFeatureRoundTrips) {
   ASSERT_TRUE(doc) << doc.error().message;
   for (const char* text : {"Future & <Next>", ""}) {
     pcd::Document other = doc.value();
-    other.last_refresh_feature = text;
+    other.last_refresh_features = {text};
     const std::vector<std::uint8_t> bytes = encode_pivot_cache_definition(other);
     auto decoded = decode_pivot_cache_definition(SpanOf(bytes));
     ASSERT_TRUE(decoded) << text << ": " << decoded.error().message;
-    EXPECT_EQ(decoded.value().last_refresh_feature, std::optional<std::string>(text));
+    EXPECT_EQ(decoded.value().last_refresh_features, std::vector<std::string>{text});
     EXPECT_EQ(encode_pivot_cache_definition(decoded.value()), bytes) << text;
   }
 }

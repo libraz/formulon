@@ -7,6 +7,8 @@
 #include <string_view>
 
 #include "io/ooxml_reader.h"
+#include "io/xlsb/frt_records.h"
+#include "io/xlsb/pivot_records_common.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
@@ -83,6 +85,52 @@ std::string Where(const std::string& part, std::uint16_t type, std::size_t index
   return part + " record #" + std::to_string(index) + " type " + std::to_string(type);
 }
 
+/// Whether `rec` is a cache version-info feature record naming Autorefresh.
+bool IsAutorefreshFeature(const IndexedRecord& rec) {
+  constexpr std::u16string_view kText = u"Autorefresh";
+  if (rec.type != pivot_records::kVersionInfoFeature || rec.payload.size() != 8U + 2U * kText.size() ||
+      U32(rec.payload, 0) != 0U || U32(rec.payload, 4) != kText.size()) {
+    return false;
+  }
+  for (std::size_t i = 0; i < kText.size(); ++i) {
+    if ((rec.payload[8U + 2U * i] | (rec.payload[9U + 2U * i] << 8U)) != kText[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Drops from `ours` the Autorefresh version-info feature record when Excel's records of the same part (`excel`)
+/// predate Excel 16.118, which lists it last in every cache it saves, and the FRT-wrapped block left empty by it.
+void DropAutorefreshExcelPredates(const std::vector<IndexedRecord>& excel, std::vector<IndexedRecord>* ours) {
+  if (std::any_of(excel.begin(), excel.end(), IsAutorefreshFeature)) {
+    return;
+  }
+  ours->erase(std::remove_if(ours->begin(), ours->end(), IsAutorefreshFeature), ours->end());
+  for (std::size_t i = 1; i + 2U < ours->size(); ++i) {
+    const auto type = [ours, i](std::size_t at) { return (*ours)[i + at - 1U].type; };
+    if (type(0) == kFrtBegin && type(1) == pivot_records::kBeginPCDVersionInfo &&
+        type(2) == pivot_records::kEndPCDVersionInfo && type(3) == kFrtEnd) {
+      ours->erase(ours->begin() + static_cast<std::ptrdiff_t>(i - 1U),
+                  ours->begin() + static_cast<std::ptrdiff_t>(i + 3U));
+      return;
+    }
+  }
+}
+
+/// The records of `all` whose type is in `types` (every record when `types` is empty).
+RecordSet SelectTypes(RecordSet all, const std::set<std::uint16_t>& types) {
+  if (types.empty()) {
+    return all;
+  }
+  for (auto& [part, records] : all) {
+    records.erase(std::remove_if(records.begin(), records.end(),
+                                 [&types](const IndexedRecord& rec) { return types.count(rec.type) == 0U; }),
+                  records.end());
+  }
+  return all;
+}
+
 /// Appends one line per run of differing, unmasked payload bytes.
 void CompareRecord(const std::string& part, const IndexedRecord& ours, const IndexedRecord& excel, const ByteMask& mask,
                    std::vector<std::string>* out) {
@@ -95,7 +143,9 @@ void CompareRecord(const std::string& part, const IndexedRecord& ours, const Ind
   }
   const auto tail = mask.unset_tails.find({part, excel.index});
   const std::size_t compared = excel.payload.size() - (tail != mask.unset_tails.end() ? tail->second : 0U);
-  if (ours.payload.size() != compared) {
+  // A part kept from load carries its own unset tail; the bytes before it are what compares.
+  const bool kept_tail = tail != mask.unset_tails.end() && ours.payload.size() == excel.payload.size();
+  if (ours.payload.size() != compared && !kept_tail) {
     out->push_back(Where(part, excel.type, excel.index) + ": payload " + std::to_string(ours.payload.size()) +
                    " bytes, Excel " + std::to_string(excel.payload.size()));
     return;
@@ -167,6 +217,18 @@ std::vector<IndexedRecord> SplitPart(const Bytes& part) {
   for (std::size_t i = 0; i < framed.size(); ++i) {
     const FramedRecord& rec = framed[i];
     out.push_back(IndexedRecord{i, rec.type, Bytes(rec.payload.data, rec.payload.data + rec.payload.size)});
+  }
+  return out;
+}
+
+Bytes WithoutAutorefreshExcelPredates(const Bytes& ours, const Bytes& excel) {
+  std::vector<IndexedRecord> kept = SplitPart(ours);
+  DropAutorefreshExcelPredates(SplitPart(excel), &kept);
+  const std::vector<FramedRecord> framed = split_records(ours);
+  Bytes out;
+  for (const IndexedRecord& rec : kept) {
+    out.insert(out.end(), ours.begin() + static_cast<std::ptrdiff_t>(framed[rec.index].begin),
+               ours.begin() + static_cast<std::ptrdiff_t>(framed[rec.index].end));
   }
   return out;
 }
@@ -302,8 +364,14 @@ void AddUninitialisedFields(const Bytes& excel_package, const std::vector<Uninit
 std::vector<std::string> CompareRecordSets(const Bytes& ours, const Bytes& excel, const std::set<std::uint16_t>& types,
                                            const ByteMask& mask) {
   std::vector<std::string> out;
-  const RecordSet a = ExtractRecords(ours, types);
-  const RecordSet b = ExtractRecords(excel, types);
+  RecordSet a = ExtractRecords(ours, {});
+  RecordSet b = ExtractRecords(excel, {});
+  for (auto& [part, records] : a) {
+    const auto theirs = b.find(part);
+    DropAutorefreshExcelPredates(theirs != b.end() ? theirs->second : std::vector<IndexedRecord>{}, &records);
+  }
+  a = SelectTypes(std::move(a), types);
+  b = SelectTypes(std::move(b), types);
   for (const auto& part : b) {
     if (mask.whole_parts.count(part.first) != 0U) {
       continue;

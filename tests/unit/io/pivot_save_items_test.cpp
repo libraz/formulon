@@ -279,5 +279,42 @@ TEST(PivotSaveItems, RichPivotRecordsAreReadAndWrittenBackInExcelsShape) {
   }
 }
 
+/// The `<extLst>` of the first cache definition of a saved `.xlsx` package.
+std::string CacheExtensions(const std::map<std::string, std::string>& package) {
+  const auto part = package.find("xl/pivotCache/pivotCacheDefinition1.xml");
+  if (part == package.end()) {
+    ADD_FAILURE() << "no cache definition";
+    return {};
+  }
+  const std::string& xml = part->second;
+  const std::size_t begin = xml.rfind("<extLst>");
+  return begin == std::string::npos ? std::string() : xml.substr(begin, xml.find("</extLst>", begin) - begin);
+}
+
+// Excel 16.118's untouched re-save of an older Excel save lists Autorefresh after the x14 cache extension and before
+// dataSourceClean; the .xlsx save of the older file, from either format, writes the same extension list.
+TEST(PivotSaveItems, OlderCacheSavesExcel16118sAutorefreshExtension) {
+  const struct {
+    const char* resaved;
+    const char* older;
+  } kCases[] = {
+      {"xlsb_parity/pivot/autorefresh/source_control_range.xlsx", "xlsb_parity/pivot/source/source_control_range.xlsx"},
+      {"xlsb_parity/pivot/autorefresh/source_workbook_name.xlsx", "xlsb_parity/pivot/source/source_workbook_name.xlsx"},
+      {"xlsb_parity/pivot/autorefresh/x14_fill_down.xlsx", "xlsb_parity/pivot/x14_fill_down.xlsx"},
+      {"xlsb_parity/pivot/autorefresh/x14_show_as.xlsx", "xlsb_parity/pivot/x14_show_as.xlsb"},
+      {"xlsb_parity/pivot/autorefresh/e_shared_cache.xlsx", "xlsb_parity/pivot/api_built/e_shared_cache.xlsb"}};
+  for (const auto& c : kCases) {
+    SCOPED_TRACE(c.older);
+    const std::string expected = CacheExtensions(Entries(ReadFileBytes(ExcelFixture(c.resaved))));
+    ASSERT_NE(expected.find("<xxpvi:lastRefreshFeature>Autorefresh</xxpvi:lastRefreshFeature>"), std::string::npos)
+        << expected;
+    const std::string_view older(c.older);
+    Workbook wb = older.substr(older.size() - 5) == ".xlsb" ? LoadXlsb(older) : LoadXlsx(older);
+    auto bytes_or = io::write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+    EXPECT_EQ(CacheExtensions(Entries(bytes_or.value())), expected);
+  }
+}
+
 }  // namespace
 }  // namespace formulon

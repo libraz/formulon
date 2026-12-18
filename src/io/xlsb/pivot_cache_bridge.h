@@ -58,6 +58,10 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
                                                          pivot::ParsedCacheFormulas formulas, bool date1904,
                                                          std::string_view records_rel_id);
 
+/// A cache definition part kept from load, as Excel 16.118 saves it: Autorefresh listed last in its version info,
+/// the block added after the x14 one when absent. A part with no x14 block, or one that does not frame, is unchanged.
+std::vector<std::uint8_t> with_saved_version_info(const std::vector<std::uint8_t>& definition);
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon
