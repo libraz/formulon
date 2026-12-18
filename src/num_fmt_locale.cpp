@@ -189,6 +189,29 @@ constexpr const char* kCodes[] = {
     /* 165 */ "dd-mm-yyyy hh:mm",
     /* 166 */ "_(\"€\"\\ * #,##0_);_(\"€\"\\ * \\(#,##0\\);_(\"€\"\\ * \"-\"_);_(@_)",
     /* 167 */ "_(\"€\"\\ * #,##0.00_);_(\"€\"\\ * \\(#,##0.00\\);_(\"€\"\\ * \"-\"??_);_(@_)",
+    /* 168 */ "#\\ ?/?",
+    /* 169 */ "#\\ ?\?/?\?",
+    /* 170 */ "d\\-mmm\\-yy",
+    /* 171 */ "d\\-mmm",
+    /* 172 */ "mmm\\-yy",
+    /* 173 */ "h:mm\\ AM/PM",
+    /* 174 */ "h:mm:ss\\ AM/PM",
+    /* 175 */ "m/d/yy\\ h:mm",
+    /* 176 */ "#,##0_);\\(#,##0\\)",
+    /* 177 */ "#,##0_);[Red]\\(#,##0\\)",
+    /* 178 */ "#,##0.00_);\\(#,##0.00\\)",
+    /* 179 */ "#,##0.00_);[Red]\\(#,##0.00\\)",
+    /* 180 */ "General",
+    /* 181 */ "\"¥\"#,##0_);\\(\"¥\"#,##0\\)",
+    /* 182 */ "\"¥\"#,##0_);[Red]\\(\"¥\"#,##0\\)",
+    /* 183 */ "\"¥\"#,##0.00_);\\(\"¥\"#,##0.00\\)",
+    /* 184 */ "\"¥\"#,##0.00_);[Red]\\(\"¥\"#,##0.00\\)",
+    /* 185 */ "_(\"¥\"* #,##0_);_(\"¥\"* \\(#,##0\\);_(\"¥\"* \"-\"_);_(@_)",
+    /* 186 */ "_(\"¥\"* #,##0.00_);_(\"¥\"* \\(#,##0.00\\);_(\"¥\"* \"-\"??_);_(@_)",
+    /* 187 */ "[$-411]m\\.d\\.ge",
+    /* 188 */ "[$-411]m\"月\"d\"日\"ggge\"年\"",
+    /* 189 */ "m\"月\"d\"日\"yy\"年\"",
+    /* 190 */ "yy\"年\"m\"月\"",
 };
 
 struct Override {
@@ -271,22 +294,65 @@ static_assert(std::size(kTables) == static_cast<std::size_t>(ExcelLocale::kNlNL)
 constexpr std::uint8_t kLatinThaiIds[] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 12, 13,
                                           14, 14, 15, 16, 17, 20, 21, 22, 45, 46, 47};
 
+// Chart cache spelling of built-in ids, measured on Mac Excel 365 16.118 in ja-JP and en-US: the
+// id's en-form code with the local currency quoted and literals escaped. Ids listed in neither the
+// locale's list nor the shared one cache their ECMA-376 code.
+constexpr Override kCacheShared[] = {{12, 168}, {13, 169}, {14, 12},  {15, 170}, {16, 171}, {17, 172},
+                                     {18, 173}, {19, 174}, {22, 175}, {37, 176}, {38, 177}, {39, 178},
+                                     {40, 179}, {41, 33},  {43, 35},  {47, 26}};
+constexpr Override kCacheJaJP[] = {
+    {5, 181},  {6, 182},  {7, 183},  {8, 184}, {23, 6},   {24, 7},   {25, 8},  {26, 9},   {27, 187}, {28, 188},
+    {29, 188}, {30, 12},  {31, 189}, {32, 14}, {33, 15},  {34, 190}, {35, 17}, {36, 187}, {42, 185}, {44, 186},
+    {50, 187}, {51, 188}, {52, 190}, {53, 17}, {54, 188}, {55, 190}, {56, 17}, {57, 187}, {58, 188}};
+constexpr Override kCacheEnUS[] = {{5, 27},   {6, 28},   {7, 29},   {8, 30},  {23, 180},
+                                   {24, 180}, {25, 180}, {26, 180}, {42, 34}, {44, 36}};
+
+// The id whose code `id` shows: Thai-digit ids as Latin, East Asian date ids as short date or long time.
+std::uint16_t shown_id(std::uint16_t id, bool latin_cjk_ids, bool latin_thai_ids) noexcept {
+  if (latin_thai_ids && id >= 59U && id <= 81U) {
+    id = kLatinThaiIds[id - 59U];
+  }
+  if (latin_cjk_ids && ((id >= 27U && id <= 36U) || (id >= 50U && id <= 58U))) {
+    id = id >= 32U && id <= 35U ? 21U : 14U;
+  }
+  return id;
+}
+
+// Locales whose chart cache spelling is measured.
+bool has_cache_spelling(ExcelProfile profile) noexcept {
+  return profile.locale == ExcelLocale::kJaJP || profile.locale == ExcelLocale::kEnUS;
+}
+
+std::string_view find_override(const Override* entries, std::size_t count, std::uint16_t id) noexcept {
+  for (std::size_t i = 0; i < count; ++i) {
+    if (entries[i].id == id) {
+      return kCodes[entries[i].code];
+    }
+  }
+  return {};
+}
+
 }  // namespace
 
 std::string_view localized_builtin_num_fmt(std::uint16_t id, ExcelProfile profile) noexcept {
   const LocaleTable& table = kTables[static_cast<std::size_t>(profile.locale)];
-  if (table.latin_thai_ids && id >= 59U && id <= 81U) {
-    id = kLatinThaiIds[id - 59U];
+  id = shown_id(id, table.latin_cjk_ids, table.latin_thai_ids);
+  const std::string_view code = find_override(table.entries, table.count, id);
+  return code.empty() ? std::string_view(builtin_num_fmt(id)) : code;
+}
+
+std::string_view cached_builtin_num_fmt(std::uint16_t id, ExcelProfile profile) noexcept {
+  if (!has_cache_spelling(profile)) {
+    return {};
   }
-  if (table.latin_cjk_ids && ((id >= 27U && id <= 36U) || (id >= 50U && id <= 58U))) {
-    id = id >= 32U && id <= 35U ? 21U : 14U;
+  const bool ja = profile.locale == ExcelLocale::kJaJP;
+  id = shown_id(id, /*latin_cjk_ids=*/!ja, /*latin_thai_ids=*/true);
+  std::string_view code =
+      ja ? find_override(kCacheJaJP, std::size(kCacheJaJP), id) : find_override(kCacheEnUS, std::size(kCacheEnUS), id);
+  if (code.empty()) {
+    code = find_override(kCacheShared, std::size(kCacheShared), id);
   }
-  for (std::size_t i = 0; i < table.count; ++i) {
-    if (table.entries[i].id == id) {
-      return kCodes[table.entries[i].code];
-    }
-  }
-  return builtin_num_fmt(id);
+  return code.empty() ? std::string_view(builtin_num_fmt(id)) : code;
 }
 
 bool is_builtin_num_fmt_id(std::uint16_t id) noexcept {
@@ -299,10 +365,12 @@ bool is_builtin_num_fmt_id(std::uint16_t id) noexcept {
   return false;
 }
 
-std::optional<std::uint16_t> builtin_num_fmt_id_for_en_us_code(std::string_view code) noexcept {
-  const ExcelProfile en_us = mac_365_en_us_profile();
+std::optional<std::uint16_t> builtin_num_fmt_id_for_cached_code(std::string_view code, ExcelProfile profile) noexcept {
+  const bool measured = has_cache_spelling(profile);
   for (std::uint16_t id = 1; id < kFirstCustomNumFmtId && !code.empty(); ++id) {
-    if (localized_builtin_num_fmt(id, en_us) == code) {
+    const std::string_view cached =
+        measured ? cached_builtin_num_fmt(id, profile) : localized_builtin_num_fmt(id, mac_365_en_us_profile());
+    if (cached == code) {
       return id;
     }
   }

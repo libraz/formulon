@@ -221,6 +221,26 @@ TEST(ChartCache, ExcelSavedFixturesNeedNoRefresh) {
   }
 }
 
+// Built-in ids 1-81, one per cell, saved by Mac Excel 365 16.118 in the UI locale each file is named after:
+// every cached code, the locale's currency and escaped literals included, is what we would write.
+TEST(ChartCache, BuiltinIdsCacheTheLocaleSpelling) {
+  const std::pair<const char*, ExcelProfile> cases[] = {
+      {"chart_builtin_codes/ja_jp.xlsx", mac_365_ja_jp_profile()},
+      {"chart_builtin_codes/ja_jp.xlsb", mac_365_ja_jp_profile()},
+      {"chart_builtin_codes/en_us.xlsx", mac_365_en_us_profile()},
+      {"chart_builtin_codes/en_us.xlsb", mac_365_en_us_profile()},
+  };
+  for (const auto& [name, profile] : cases) {
+    Workbook wb = LoadFixture(name);
+    wb.set_excel_profile(profile);
+    auto got = refreshed_chart_parts(wb);
+    ASSERT_TRUE(static_cast<bool>(got)) << name;
+    for (const PassthroughPart& part : got.value()) {
+      ADD_FAILURE() << name << " refreshed " << part.path << "\n" << Text(part);
+    }
+  }
+}
+
 // A changed cell is cached in Excel's notation: 15 digits when they round-trip, else 17.
 TEST(ChartCache, ChangedCellsAreCachedInExcelNotation) {
   Workbook wb = LoadFixture("chart_column.xlsx");

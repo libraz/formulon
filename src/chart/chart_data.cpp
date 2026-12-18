@@ -260,8 +260,8 @@ class Reader {
         cell.number = v.number;
         if (want_display) {
           const std::string& stored = v.format_code.empty() ? format_code : v.format_code;
-          // A cache spells built-in formats in en-US; render by the workbook's own form of that id.
-          const std::optional<std::uint16_t> id = builtin_num_fmt_id_for_en_us_code(stored);
+          // A cache spells built-in formats in its own form; render by the workbook's form of that id.
+          const std::optional<std::uint16_t> id = builtin_num_fmt_id_for_cached_code(stored, wb_.excel_profile());
           const std::string code = id ? std::string(localized_builtin_num_fmt(*id, wb_.excel_profile())) : stored;
           cell.display =
               text_format::format_value_for_display(Value::number(v.number), code, wb_.date1904(), wb_.excel_profile())
