@@ -398,6 +398,41 @@ void place_anchor(pugi::xml_node anchor, const Placement& p) {
   }
 }
 
+void rebox_after_rotation(const Workbook& wb, std::size_t sheet, pugi::xml_node anchor, bool was_swapped) {
+  const pugi::xml_node xfrm = object_xfrm(anchor);
+  const pugi::xml_node off = child_local(xfrm, "off");
+  const pugi::xml_node ext = child_local(xfrm, "ext");
+  const bool swap = swaps_box(xfrm);
+  if (swap == was_swapped || !off || !ext) {
+    return;
+  }
+  const DrawingObject obj = read_drawing_object(anchor, {});
+  Placement p;
+  p.kind = obj.anchor_kind;
+  p.edit_as = obj.edit_as;
+  p.off_x = io::attr_i64(off, "x");
+  p.off_y = io::attr_i64(off, "y");
+  p.cx = io::attr_i64(ext, "cx");
+  p.cy = io::attr_i64(ext, "cy");
+  p.box_w = swap ? p.cy : p.cx;
+  p.box_h = swap ? p.cx : p.cy;
+  // The box shares the frame's centre; a box reaching past the sheet origin starts at it.
+  const std::int64_t left = std::max<std::int64_t>(0, p.off_x + (p.cx - p.box_w) / 2);
+  const std::int64_t top = std::max<std::int64_t>(0, p.off_y + (p.cy - p.box_h) / 2);
+  if (p.kind == AnchorKind::kAbsolute) {
+    p.from.col_off = left;
+    p.from.row_off = top;
+  } else {
+    const Geometry geo(wb, wb.sheet(sheet));
+    (void)geo.advance(true, p.from.row, p.from.row_off, top);
+    (void)geo.advance(false, p.from.col, p.from.col_off, left);
+    p.to = p.from;
+    (void)geo.advance(true, p.to.row, p.to.row_off, p.box_h);
+    (void)geo.advance(false, p.to.col, p.to.col_off, p.box_w);
+  }
+  place_anchor(anchor, p);
+}
+
 std::string next_rel_id(const std::vector<io::ooxml::DrawingRel>& rels) {
   for (std::uint32_t n = 1;; ++n) {
     const std::string candidate = rel_id_text(n);

@@ -269,6 +269,10 @@ struct Placement {
 // size, and its object's `a:xfrm` offset and extent.
 void place_anchor(pugi::xml_node anchor, const Placement& p);
 
+// Re-lays the top-level `anchor` out as the bounds of its rotated frame when a rotation edit moved the frame
+// into or out of a swapped box (`swaps_box`), as Excel does: `a:xfrm` stays, the box swaps about its centre.
+void rebox_after_rotation(const Workbook& wb, std::size_t sheet, pugi::xml_node anchor, bool was_swapped);
+
 std::string next_rel_id(const std::vector<io::ooxml::DrawingRel>& rels);
 
 Expected<void, Error> load_rels_doc(const Workbook& wb, const std::string& rels_path, pugi::xml_document& rels_doc);

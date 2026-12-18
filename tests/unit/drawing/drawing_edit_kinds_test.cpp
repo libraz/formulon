@@ -921,6 +921,50 @@ TEST(ShapeAnchorEdit, ExcelWrittenInOneCellInversionsReadWithZeroExtentAndSaveVe
   }
 }
 
+Workbook ReadFixtureBook(const std::string& relative) {
+  const std::string path = std::string(FORMULON_FIXTURES_DIR) + "/excel/" + relative;
+  Bytes bytes;
+  if (FILE* file = std::fopen(path.c_str(), "rb")) {
+    for (int c = std::fgetc(file); c != EOF; c = std::fgetc(file)) {
+      bytes.push_back(static_cast<std::uint8_t>(c));
+    }
+    std::fclose(file);
+  }
+  auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
+  EXPECT_TRUE(static_cast<bool>(read)) << relative;
+  return read ? std::move(read.value().workbook) : Workbook::create();
+}
+
+TEST(ShapeAnchorEdit, QuarterTurnReboxesTheAnchorAboutTheFrameCentre) {
+  // Excel 16.118 keeps the unrotated frame and moves the anchor to the rotated box, centred on the frame.
+  Workbook wb = ReadFixtureBook("drawing_rotate_anchor/base.xlsx");
+  // The books come from Mac Excel ja-JP, whose display geometry places the cells.
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  const Workbook excel = ReadFixtureBook("drawing_rotate_anchor/rotated_excel.xlsx");
+  const DrawingObject before = ObjectWithId(wb, 2);
+  const std::vector<long long> frame = XfrmOf(wb, 2);
+  ShapeSpec rotate;
+  rotate.fields = shape_field::kRotation;
+  rotate.rotation = 90 * 60000;
+  ASSERT_TRUE(static_cast<bool>(update_shape(wb, 0, 2, rotate)));
+  const DrawingObject expected = ObjectWithId(excel, 2);
+  const DrawingObject after = ObjectWithId(wb, 2);
+  EXPECT_TRUE(SamePoint(after.from, expected.from));
+  EXPECT_TRUE(SamePoint(after.to, expected.to));
+  EXPECT_EQ(XfrmOf(wb, 2), XfrmOf(excel, 2));
+  EXPECT_EQ(XfrmOf(wb, 2), frame);
+  // A further turn that keeps the box orientation leaves the anchor alone; turning back restores it.
+  rotate.rotation = 270 * 60000;
+  ASSERT_TRUE(static_cast<bool>(update_shape(wb, 0, 2, rotate)));
+  EXPECT_TRUE(SamePoint(ObjectWithId(wb, 2).from, expected.from));
+  EXPECT_TRUE(SamePoint(ObjectWithId(wb, 2).to, expected.to));
+  rotate.rotation = 0;
+  ASSERT_TRUE(static_cast<bool>(update_shape(wb, 0, 2, rotate)));
+  EXPECT_TRUE(SamePoint(ObjectWithId(wb, 2).from, before.from));
+  EXPECT_TRUE(SamePoint(ObjectWithId(wb, 2).to, before.to));
+  EXPECT_EQ(XfrmOf(wb, 2), frame);
+}
+
 TEST(ShapeAnchorEdit, TwoCellEndInAnEarlierCellIsRefusedOnEveryRoute) {
   // Excel 16.118 refuses to open a two-cell anchor whose end column precedes its start column.
   Workbook wb = Workbook::create();

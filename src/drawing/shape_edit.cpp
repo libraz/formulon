@@ -815,7 +815,9 @@ Expected<void, Error> edit_shape(Workbook& wb, std::size_t sheet, std::uint32_t 
   }
   ShapeSpec rest = spec;
   rest.fields &= ~shape_field::kAnchor;
+  const bool was_swapped = drawing_edit::swaps_box(drawing_edit::object_xfrm(anchor));
   RETURN_IF_ERROR(apply_fields(wb, anchor, content, rest));
+  drawing_edit::rebox_after_rotation(wb, sheet, anchor, was_swapped);
   drawing_edit::follow_glued_shapes(wb, sheet, doc.document_element(), glued);
   if (!store) {
     return Expected<void, Error>::Ok();

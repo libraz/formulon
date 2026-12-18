@@ -317,7 +317,9 @@ Expected<void, Error> update_picture(Workbook& wb, std::size_t sheet, std::uint3
           (prefix_of(child_local(child_local(anchor_content(target), "blipFill"), "blip")) + "xfrm").c_str());
     }
     const std::vector<GluedEnd> glued = glued_ends(root);
+    const bool was_swapped = swaps_box(xfrm);
     write_xfrm_transform(xfrm, wanted);
+    rebox_after_rotation(wb, sheet, target, was_swapped);
     follow_glued_shapes(wb, sheet, root, glued);
     RETURN_IF_ERROR(io::ooxml::store_part_dom(wb, path, doc));
   }
