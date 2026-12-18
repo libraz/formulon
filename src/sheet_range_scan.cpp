@@ -67,18 +67,15 @@ std::vector<std::pair<std::uint32_t, std::uint64_t>> Sheet::enumeration_interval
     }
   }
   if (spill_table_ != nullptr) {
-    for (const auto& [unused, region] : spill_table_->by_anchor) {
-      (void)unused;
-      if (row < region.anchor_row || row - region.anchor_row >= region.rows) {
-        continue;
-      }
-      // The anchor is a stored cell, not a phantom.
-      const std::uint32_t from = region.anchor_col + (row == region.anchor_row ? 1U : 0U);
-      const std::uint64_t to = static_cast<std::uint64_t>(region.anchor_col) + region.cols;
-      if (from < to) {
-        spans.emplace_back(from, to);
-      }
-    }
+    spill_table_->for_each_region_in(
+        row, static_cast<std::uint64_t>(row) + 1U, 0U, kMaxCols, [&spans, row](const SpillRegion& region) {
+          // The anchor is a stored cell, not a phantom.
+          const std::uint32_t from = region.anchor_col + (row == region.anchor_row ? 1U : 0U);
+          const std::uint64_t to = static_cast<std::uint64_t>(region.anchor_col) + region.cols;
+          if (from < to) {
+            spans.emplace_back(from, to);
+          }
+        });
   }
   sort_by_index(spans, [](const std::pair<std::uint32_t, std::uint64_t>& lhs,
                           const std::pair<std::uint32_t, std::uint64_t>& rhs) { return lhs.first < rhs.first; });
@@ -177,21 +174,18 @@ std::optional<Sheet::PopulatedExtent> Sheet::populated_extent(std::uint32_t firs
   // A committed spill is represented by one rectangle, so fold its clipped
   // intersection into the result without walking its phantom payload.
   if (spill_table_ != nullptr) {
-    for (const auto& [unused, region] : spill_table_->by_anchor) {
-      (void)unused;
-      const std::uint64_t region_last_row = static_cast<std::uint64_t>(region.anchor_row) + region.rows - 1U;
-      const std::uint64_t region_last_col = static_cast<std::uint64_t>(region.anchor_col) + region.cols - 1U;
-      if (region.anchor_row > last_row || region.anchor_col > last_col || region_last_row < first_row ||
-          region_last_col < first_col) {
-        continue;
-      }
-      const std::uint32_t clipped_first_row = std::max(first_row, region.anchor_row);
-      const std::uint32_t clipped_first_col = std::max(first_col, region.anchor_col);
-      const std::uint32_t clipped_last_row = std::min(last_row, static_cast<std::uint32_t>(region_last_row));
-      const std::uint32_t clipped_last_col = std::min(last_col, static_cast<std::uint32_t>(region_last_col));
-      include(clipped_first_row, clipped_first_col);
-      include(clipped_last_row, clipped_last_col);
-    }
+    spill_table_->for_each_region_in(
+        first_row, static_cast<std::uint64_t>(last_row) + 1U, first_col, static_cast<std::uint64_t>(last_col) + 1U,
+        [&](const SpillRegion& region) {
+          const std::uint64_t region_last_row = static_cast<std::uint64_t>(region.anchor_row) + region.rows - 1U;
+          const std::uint64_t region_last_col = static_cast<std::uint64_t>(region.anchor_col) + region.cols - 1U;
+          const std::uint32_t clipped_first_row = std::max(first_row, region.anchor_row);
+          const std::uint32_t clipped_first_col = std::max(first_col, region.anchor_col);
+          const std::uint32_t clipped_last_row = std::min(last_row, static_cast<std::uint32_t>(region_last_row));
+          const std::uint32_t clipped_last_col = std::min(last_col, static_cast<std::uint32_t>(region_last_col));
+          include(clipped_first_row, clipped_first_col);
+          include(clipped_last_row, clipped_last_col);
+        });
   }
 
   if (!any) {
@@ -225,13 +219,9 @@ std::uint64_t Sheet::cells_in_range(std::uint32_t first_row, std::uint32_t first
   const std::lock_guard<std::mutex> guard(*spill_mutex_);
   std::vector<const SpillRegion*> regions;
   if (spill_table_ != nullptr) {
-    for (const auto& [unused, region] : spill_table_->by_anchor) {
-      (void)unused;
-      if (RectIntersectsSpan(region, start_row, static_cast<std::uint64_t>(last_row) + 1U, first_col,
-                             static_cast<std::uint64_t>(last_col) + 1U)) {
-        regions.push_back(&region);
-      }
-    }
+    spill_table_->for_each_region_in(start_row, static_cast<std::uint64_t>(last_row) + 1U, first_col,
+                                     static_cast<std::uint64_t>(last_col) + 1U,
+                                     [&regions](const SpillRegion& region) { regions.push_back(&region); });
   }
 
   // Phantom-free rectangles taller than the stored row count walk the sorted
@@ -332,13 +322,9 @@ void Sheet::read_range(std::uint32_t first_row, std::uint32_t last_row, std::uin
   // banded-index lookup per cell.
   std::vector<const SpillRegion*> regions;
   if (spill_table_ != nullptr) {
-    const std::uint64_t row_end = static_cast<std::uint64_t>(last_row) + 1U;
-    const std::uint64_t col_end = static_cast<std::uint64_t>(last_col) + 1U;
-    for (const auto& entry : spill_table_->by_anchor) {
-      if (RectIntersectsSpan(entry.second, first_row, row_end, first_col, col_end)) {
-        regions.push_back(&entry.second);
-      }
-    }
+    spill_table_->for_each_region_in(first_row, static_cast<std::uint64_t>(last_row) + 1U, first_col,
+                                     static_cast<std::uint64_t>(last_col) + 1U,
+                                     [&regions](const SpillRegion& region) { regions.push_back(&region); });
   }
   const auto covering = [&regions](std::uint32_t row, std::uint32_t col) noexcept -> const SpillRegion* {
     for (const SpillRegion* region : regions) {
