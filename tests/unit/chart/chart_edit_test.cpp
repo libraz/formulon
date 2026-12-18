@@ -2936,6 +2936,7 @@ TEST(ChartEdit, EditedChartStoresLoadedRelativeReferencesAbsolute) {
 
 TEST(ChartEdit, UnqualifiedStoredReferenceStaysUnresolved) {
   // Excel's own saves: it plots, keeps and writes back the cache of an unqualified c:f, which it never resolves.
+  // Only A1 areas are covered; a bare defined name in a stored c:f still resolves with host scope, unmeasured.
   struct Case {
     const char* fixture;
     const char* part;
