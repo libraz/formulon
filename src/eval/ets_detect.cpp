@@ -66,12 +66,12 @@ constexpr double kMinRepeats = 2.5;
 
 // Negation that leaves values whose top 16 bits are zero unchanged.
 double flip_sign(double v) noexcept {
-  return top_bits_zero(v) ? v : -v;
+  return top16_clear(v) ? v : -v;
 }
 
 // `y` less the line `slope * x + intercept`, in the flushed operation order every detrending pass uses.
 double detrended(double x, double slope, double intercept, double y) noexcept {
-  double v = mul_flush(x, slope);
+  double v = stats::flushed::mul(x, slope);
   v = v + intercept;
   v = flip_sign(v);
   return v + y;
@@ -83,10 +83,10 @@ double mean_sq_residual(const std::vector<double>& xs, const std::vector<double>
   double m = 0.0;
   for (std::size_t j = start; j < end; ++j) {
     double v = detrended(xs[j], line.first, line.second, ys[j]);
-    v = mul_flush(v, v);
+    v = stats::flushed::mul(v, v);
     m = v + m;
   }
-  return div_zero(m, count);
+  return guarded_div(m, count);
 }
 
 // Least-squares line over xs[start, end); returns {slope, intercept}.
@@ -100,16 +100,16 @@ std::pair<double, double> regress(const std::vector<double>& xs, const std::vect
     const double x = xs[i];
     const double y = ys[i];
     sx = x + sx;
-    sxx = mul_flush(x, x) + sxx;
+    sxx = stats::flushed::mul(x, x) + sxx;
     sy = sy + y;
-    sxy = mul_flush(x, y) + sxy;
+    sxy = stats::flushed::mul(x, y) + sxy;
   }
   const double dn = static_cast<double>(end - start);
-  const double d = mul_flush(dn, sxx) - mul_flush(sx, sx);
-  const double num = mul_flush(dn, sxy) - mul_flush(sx, sy);
-  const double slope = div_zero(num, d);
-  const double t = div_zero(mul_flush(slope, sx), dn);
-  return {slope, div_zero(sy, dn) - t};
+  const double d = stats::flushed::mul(dn, sxx) - stats::flushed::mul(sx, sx);
+  const double num = stats::flushed::mul(dn, sxy) - stats::flushed::mul(sx, sy);
+  const double slope = guarded_div(num, d);
+  const double t = guarded_div(stats::flushed::mul(slope, sx), dn);
+  return {slope, guarded_div(sy, dn) - t};
 }
 
 struct Complex {
@@ -140,25 +140,25 @@ std::vector<Complex> fft_pow2(const std::vector<double>& x, std::size_t count, b
   }
   std::size_t mmax = 2;
   while (true) {
-    double theta = div_zero(stats::kTwoPi, static_cast<double>(mmax));
+    double theta = guarded_div(stats::kTwoPi, static_cast<double>(mmax));
     if (inverse) {
       theta = flip_sign(theta);
     }
     const double wpi = elementary::sin(theta);
-    double wt = elementary::sin(mul_flush(theta, 0.5));
-    wt = mul_flush(wt, wt);
-    const double wpr = mul_flush(wt, -2.0);
+    double wt = elementary::sin(stats::flushed::mul(theta, 0.5));
+    wt = stats::flushed::mul(wt, wt);
+    const double wpr = stats::flushed::mul(wt, -2.0);
     const std::size_t istep = 2U * mmax;
     double wr = 1.0;
     double wi = 0.0;
     for (std::size_t m = 1; m < mmax; m += 2U) {
       for (std::size_t i = m; i <= n2; i += istep) {
         const std::size_t jj = i + mmax;
-        const double t1 = mul_flush(wi, d[jj + 1U]);
-        const double t0 = mul_flush(wr, d[jj]);
+        const double t1 = stats::flushed::mul(wi, d[jj + 1U]);
+        const double t0 = stats::flushed::mul(wr, d[jj]);
         const double tempr = t0 - t1;
-        const double t2 = mul_flush(wi, d[jj]);
-        const double t3 = mul_flush(wr, d[jj + 1U]);
+        const double t2 = stats::flushed::mul(wi, d[jj]);
+        const double t3 = stats::flushed::mul(wr, d[jj + 1U]);
         const double tempi = t3 + t2;
         d[jj] = d[i] - tempr;
         d[jj + 1U] = d[i + 1U] - tempi;
@@ -166,12 +166,12 @@ std::vector<Complex> fft_pow2(const std::vector<double>& x, std::size_t count, b
         d[i + 1U] = d[i + 1U] + tempi;
       }
       const double wtemp = wr;
-      double a = mul_flush(wpi, wi);
-      double b = mul_flush(wpr, wr);
+      double a = stats::flushed::mul(wpi, wi);
+      double b = stats::flushed::mul(wpr, wr);
       b = b - a;
       wr = b + wr;
-      a = mul_flush(wpi, wtemp);
-      b = mul_flush(wpr, wi);
+      a = stats::flushed::mul(wpi, wtemp);
+      b = stats::flushed::mul(wpr, wi);
       b = b + a;
       wi = b + wi;
     }
@@ -190,7 +190,7 @@ std::vector<Complex> fft_pow2(const std::vector<double>& x, std::size_t count, b
 // Direct transform for lengths that are not a power of two, using a twiddle
 // table built by accumulating the angle step.
 std::vector<Complex> dft_direct(const std::vector<double>& x, std::size_t count) {
-  const double step = div_zero(stats::kTwoPi, static_cast<double>(count));
+  const double step = guarded_div(stats::kTwoPi, static_cast<double>(count));
   double ang = 0.0;
   std::vector<Complex> tw(count);
   for (std::size_t k = 0; k < count; ++k) {
@@ -204,8 +204,8 @@ std::vector<Complex> dft_direct(const std::vector<double>& x, std::size_t count)
     std::size_t idx = 0;
     for (std::size_t i = 0; i < count; ++i) {
       const std::size_t k = idx % count;
-      re = re + mul_flush(tw[k].re, x[i]);
-      im = im + mul_flush(tw[k].im, x[i]);
+      re = re + stats::flushed::mul(tw[k].re, x[i]);
+      im = im + stats::flushed::mul(tw[k].im, x[i]);
       idx += j;
     }
     out[j] = Complex{re, im};
@@ -249,48 +249,48 @@ Periodogram make_periodogram(const std::vector<double>& y) {
   double sxy = 0.0;
   for (std::size_t i = 0; i < n; ++i) {
     s = s + y[i];
-    sxy = mul_flush(y[i], centre(i)) + sxy;
+    sxy = stats::flushed::mul(y[i], centre(i)) + sxy;
   }
-  const double mean = div_zero(s, static_cast<double>(n));
+  const double mean = guarded_div(s, static_cast<double>(n));
   double den = (2.0 * static_cast<double>(n)) * static_cast<double>(static_cast<std::uint32_t>(n * n - 1U));
-  den = div_zero(den, 24.0);
-  const double slope = div_zero(sxy, den);
+  den = guarded_div(den, 24.0);
+  const double slope = guarded_div(sxy, den);
   std::vector<double> d(n);
   for (std::size_t i = 0; i < n; ++i) {
     d[i] = detrended(centre(i), slope, mean, y[i]);
   }
-  const std::uint32_t taper = to_uint32(mul_flush(static_cast<double>(n), kTaperFraction));
-  const double two_m = mul_flush(static_cast<double>(taper), 2.0);
+  const std::uint32_t taper = to_uint32(stats::flushed::mul(static_cast<double>(n), kTaperFraction));
+  const double two_m = stats::flushed::mul(static_cast<double>(taper), 2.0);
   for (std::uint32_t i = 0; i < taper; ++i) {
-    double w = mul_flush(static_cast<double>(2U * i + 1U), stats::kPi);
-    w = div_zero(w, two_m);
+    double w = stats::flushed::mul(static_cast<double>(2U * i + 1U), stats::kPi);
+    w = guarded_div(w, two_m);
     w = elementary::cos(w);
     w = flip_sign(w);
     w = w + 1.0;
-    w = mul_flush(w, 0.5);
-    d[i] = mul_flush(w, d[i]);
-    d[n - 1U - i] = mul_flush(w, d[n - 1U - i]);
+    w = stats::flushed::mul(w, 0.5);
+    d[i] = stats::flushed::mul(w, d[i]);
+    d[n - 1U - i] = stats::flushed::mul(w, d[n - 1U - i]);
   }
   const std::vector<Complex> out = transform(d, n, false);
-  const double scale = mul_flush(static_cast<double>(n), kPowerScale);
+  const double scale = stats::flushed::mul(static_cast<double>(n), kPowerScale);
   const std::size_t bins = n >> 1U;
   Periodogram pg;
   double sum = 0.0;
   double sum2 = 0.0;
   for (std::size_t i = 0; i < bins; ++i) {
-    const double p = mul_flush(out[i + 1U].re, out[i + 1U].re);
-    double q = mul_flush(out[i + 1U].im, out[i + 1U].im);
+    const double p = stats::flushed::mul(out[i + 1U].re, out[i + 1U].re);
+    double q = stats::flushed::mul(out[i + 1U].im, out[i + 1U].im);
     q = q + p;
-    q = div_zero(q, scale);
+    q = guarded_div(q, scale);
     sum = q + sum;
-    sum2 = mul_flush(q, q) + sum2;
-    pg.freq.push_back(div_zero(static_cast<double>(i + 1U), static_cast<double>(n)));
+    sum2 = stats::flushed::mul(q, q) + sum2;
+    pg.freq.push_back(guarded_div(static_cast<double>(i + 1U), static_cast<double>(n)));
     pg.power.push_back(q);
   }
   if (n >= 2U) {
-    pg.mean = div_zero(sum, static_cast<double>(bins));
+    pg.mean = guarded_div(sum, static_cast<double>(bins));
     if (n >= 4U) {
-      const double v = div_zero(sum2, static_cast<double>(bins - 1U)) - mul_flush(pg.mean, pg.mean);
+      const double v = guarded_div(sum2, static_cast<double>(bins - 1U)) - stats::flushed::mul(pg.mean, pg.mean);
       pg.sd = v >= 0.0 ? std::sqrt(v) : 0.0;
     }
   }
@@ -306,7 +306,7 @@ std::vector<double> make_acf(const std::vector<double>& std_y) {
   for (double v : std_y) {
     s = v + s;
   }
-  const double mean = div_zero(s, static_cast<double>(n));
+  const double mean = guarded_div(s, static_cast<double>(n));
   std::vector<double> buf(len, 0.0);
   for (std::size_t i = 0; i < n; ++i) {
     buf[i] = bit_compare(mean, kCentringThreshold) == 1 ? std_y[i] - mean : std_y[i];
@@ -315,7 +315,7 @@ std::vector<double> make_acf(const std::vector<double>& std_y) {
     const std::vector<Complex> spec = transform(b, len, false);
     std::vector<double> pw(len);
     for (std::size_t k = 0; k < len; ++k) {
-      pw[k] = mul_flush(spec[k].re, spec[k].re) + mul_flush(spec[k].im, spec[k].im);
+      pw[k] = stats::flushed::mul(spec[k].re, spec[k].re) + stats::flushed::mul(spec[k].im, spec[k].im);
     }
     const std::vector<Complex> inv = transform(pw, len, true);
     std::vector<double> r(n);
@@ -329,14 +329,14 @@ std::vector<double> make_acf(const std::vector<double>& std_y) {
   std::fill(ones.begin(), ones.begin() + static_cast<std::ptrdiff_t>(n), 1.0);
   const std::vector<double> cnt = correlate(ones);
   const double dn = static_cast<double>(n);
-  double base = div_zero(raw[0], cnt[0]);
-  base = div_zero(base, dn);
+  double base = guarded_div(raw[0], cnt[0]);
+  base = guarded_div(base, dn);
   std::vector<double> acf(n);
   acf[0] = 1.0;
   for (std::size_t k = 1; k < n; ++k) {
-    double v = div_zero(raw[k], dn);
-    v = div_zero(v, cnt[k]);
-    acf[k] = div_zero(v, base);
+    double v = guarded_div(raw[k], dn);
+    v = guarded_div(v, cnt[k]);
+    acf[k] = guarded_div(v, base);
   }
   return acf;
 }
@@ -394,16 +394,16 @@ class Detector {
       const double v = detrended(static_cast<double>(i + 1U), line.first, line.second, y_[i]);
       r[i] = v;
       s = v + s;
-      s2 = mul_flush(v, v) + s2;
+      s2 = stats::flushed::mul(v, v) + s2;
     }
-    const double mean = div_zero(s, static_cast<double>(n_));
-    const double m2 = mul_flush(mean, mean);
-    const double var = div_zero(s2, static_cast<double>(n_ - 1U)) - m2;
+    const double mean = guarded_div(s, static_cast<double>(n_));
+    const double m2 = stats::flushed::mul(mean, mean);
+    const double var = guarded_div(s2, static_cast<double>(n_ - 1U)) - m2;
     const double sd = var >= 0.0 ? std::sqrt(var) : 0.0;
     std::vector<double> std_y(r);
     if (sign_of(sd) != 0) {
       for (std::size_t i = 0; i < n_; ++i) {
-        std_y[i] = div_zero(r[i] - mean, sd);
+        std_y[i] = guarded_div(r[i] - mean, sd);
       }
     }
     resid_ = make_periodogram(r);
@@ -432,31 +432,31 @@ class Detector {
     const std::vector<double>& fr = resid_.freq;
     double best = pw[0];
     double second = pw[1];
-    std::uint32_t per = to_uint32(round_away(div_zero(1.0, fr[0])));
+    std::uint32_t per = to_uint32(round_away(guarded_div(1.0, fr[0])));
     if (bit_compare(pw[1], best) == 1) {
       second = best;
       best = pw[1];
-      per = to_uint32(round_away(div_zero(1.0, fr[1]) - kPeriodBias));
+      per = to_uint32(round_away(guarded_div(1.0, fr[1]) - kPeriodBias));
     }
     for (std::size_t i = 2; i < (n_ >> 1U); ++i) {
       const double p = pw[i];
       if (bit_compare(p, best) == 1) {
         second = best;
         best = p;
-        per = to_uint32(round_away(div_zero(1.0, fr[i]) - kPeriodBias));
+        per = to_uint32(round_away(guarded_div(1.0, fr[i]) - kPeriodBias));
       } else if (bit_compare(p, second) == 1) {
         second = p;
       }
     }
     short_power_ = best;
     if (per >= 2U && per <= cap) {
-      const double ratio = sign_of(second) != 0 ? div_zero(best, second) : 0.0;
-      const double thr = 2.0 - div_zero(3.0, static_cast<double>(n_));
+      const double ratio = sign_of(second) != 0 ? guarded_div(best, second) : 0.0;
+      const double thr = 2.0 - guarded_div(3.0, static_cast<double>(n_));
       if (bit_compare(ratio, thr) == 1 && bit_compare(best, resid_.mean) == 1) {
         short_period_ = per;
       }
     } else {
-      const double thr = mul_flush(kPeakSigma, resid_.sd) + resid_.mean;
+      const double thr = stats::flushed::mul(kPeakSigma, resid_.sd) + resid_.mean;
       if (bit_compare(best, thr) == 1 && static_cast<double>(per) * kMinRepeats <= static_cast<double>(n_)) {
         short_period_ = per;
       }
@@ -473,7 +473,7 @@ class Detector {
       if (bit_compare(p, std_.mean) != 1) {
         continue;
       }
-      const std::int64_t per = to_index(round_away(div_zero(1.0, std_.freq[i])));
+      const std::int64_t per = to_index(round_away(guarded_div(1.0, std_.freq[i])));
       if (per < 4 || static_cast<std::int64_t>(n_) <= 2 * per) {
         continue;
       }
@@ -484,8 +484,8 @@ class Detector {
       const double prev = pw[i - 1U];
       const double next = pw[i + 1U];
       if (sign_of(prev) != 0 && sign_of(next) != 0) {
-        if (bit_compare(div_zero(p, prev), kStrongPeakRatio) == 1 &&
-            bit_compare(div_zero(p, next), kStrongPeakRatio) == 1) {
+        if (bit_compare(guarded_div(p, prev), kStrongPeakRatio) == 1 &&
+            bit_compare(guarded_div(p, next), kStrongPeakRatio) == 1) {
           strong.push_back(Candidate{per, p});
         }
       } else if (sign_of(prev) == 0 && sign_of(next) == 0) {
@@ -508,9 +508,9 @@ class Detector {
 
   LagRange lag_range(const Candidate& c) const {
     const double dn = static_cast<double>(n_);
-    const double d = div_zero(dn, static_cast<double>(c.period));
-    const std::int64_t lo = to_index(round_away(div_zero(dn, d + 1.0) - 1.0));
-    const std::int64_t hi = to_index(round_away(div_zero(dn, d - 1.0) + 1.0));
+    const double d = guarded_div(dn, static_cast<double>(c.period));
+    const std::int64_t lo = to_index(round_away(guarded_div(dn, d + 1.0) - 1.0));
+    const std::int64_t hi = to_index(round_away(guarded_div(dn, d - 1.0) + 1.0));
     const std::int64_t lo2 = lo < 4 ? 3 : lo;
     std::int64_t hi2 = (hi < 3 && lo < 4) ? 5 : hi;
     if (hi2 > static_cast<std::int64_t>(n_)) {
@@ -569,7 +569,7 @@ class Detector {
       xs[i] = static_cast<double>(lag);
       ys[i] = detrended(static_cast<double>(lag), line.first, line.second, acf_at(lag));
     }
-    const std::int64_t step = to_index(std::ceil(div_zero(static_cast<double>(span - 3), 100.0)));
+    const std::int64_t step = to_index(std::ceil(guarded_div(static_cast<double>(span - 3), 100.0)));
     const std::int64_t last = span - 1;
     if (last < 3) {
       return false;
@@ -608,7 +608,7 @@ class Detector {
     }
     std::int64_t x2 = bl;
     if (doubled) {
-      x2 = to_index(std::floor(div_zero(static_cast<double>(bl), 2.0)));
+      x2 = to_index(std::floor(guarded_div(static_cast<double>(bl), 2.0)));
     }
     if (static_cast<double>(x2) * kMinRepeats > static_cast<double>(n_)) {
       return false;
@@ -635,7 +635,7 @@ class Detector {
     const std::int64_t n = static_cast<std::int64_t>(n_);
     for (const Candidate& c : cands) {
       LagRange r = lag_range(c);
-      const std::int64_t half = to_index(std::floor(div_zero(static_cast<double>(r.period), 2.0)));
+      const std::int64_t half = to_index(std::floor(guarded_div(static_cast<double>(r.period), 2.0)));
       if (half < r.hi) {
         r.lo = std::max(r.lo, half);
       }
@@ -690,7 +690,7 @@ class Detector {
     if (cnt >= 2U) {
       std::size_t i = 0;
       while (true) {
-        const double ratio = div_zero(pool[i].power, pool[i + 1U].power);
+        const double ratio = guarded_div(pool[i].power, pool[i + 1U].power);
         if (bit_compare(ratio, kSelectionRatio) == 1) {
           reach = i;
           break;
@@ -729,25 +729,25 @@ class Detector {
     const std::int64_t periods[2] = {p38, p3c};
     for (int s = 0; s < 2; ++s) {
       const double period = static_cast<double>(periods[s]);
-      const std::uint32_t k = to_uint32(std::floor(div_zero(static_cast<double>(n_), period)));
+      const std::uint32_t k = to_uint32(std::floor(guarded_div(static_cast<double>(n_), period)));
       const std::size_t length = static_cast<std::size_t>(k) * static_cast<std::size_t>(periods[s]);
       double c = 0.0;
       double sn = 0.0;
       std::size_t i = 0;
       for (std::size_t t = n_ - length; t < n_; ++t) {
-        double v = mul_flush(static_cast<double>(i), stats::kPi);
-        v = mul_flush(v, 2.0);
+        double v = stats::flushed::mul(static_cast<double>(i), stats::kPi);
+        v = stats::flushed::mul(v, 2.0);
         v = flip_sign(v);
-        v = div_zero(v, period);
-        c = mul_flush(elementary::cos(v), y_[t]) + c;
-        sn = mul_flush(elementary::sin(v), y_[t]) + sn;
+        v = guarded_div(v, period);
+        c = stats::flushed::mul(elementary::cos(v), y_[t]) + c;
+        sn = stats::flushed::mul(elementary::sin(v), y_[t]) + sn;
         ++i;
       }
-      double a = mul_flush(c, c);
-      double b = mul_flush(sn, sn);
+      double a = stats::flushed::mul(c, c);
+      double b = stats::flushed::mul(sn, sn);
       b = b + a;
       b = std::sqrt(b);
-      amps[s] = div_zero(b, static_cast<double>(length));
+      amps[s] = guarded_div(b, static_cast<double>(length));
     }
     double cur = kInt32Min;
     std::int64_t win = p38;

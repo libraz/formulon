@@ -1,6 +1,5 @@
 #include "eval/formula_entry.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -308,19 +307,6 @@ std::uint32_t prefix_units(std::string_view text, std::string_view body) {
   return utf16_units_in(text.substr(0, text.size() - body.size()));
 }
 
-// Bytes spanned by the first `units` UTF-16 code units of UTF-8 `text`.
-std::size_t utf8_prefix_bytes(std::string_view text, std::uint32_t units) {
-  std::size_t i = 0;
-  std::uint32_t seen = 0;
-  while (i < text.size() && seen < units) {
-    const auto lead = static_cast<unsigned char>(text[i]);
-    const std::size_t len = lead < 0x80U ? 1U : lead >= 0xF0U ? 4U : lead >= 0xE0U ? 3U : lead >= 0xC0U ? 2U : 1U;
-    seen += len == 4U ? 2U : 1U;
-    i += len;
-  }
-  return std::min(i, text.size());
-}
-
 // The call in `node` that takes `arg` as one of its arguments.
 const AstNode* call_taking(const AstNode& node, const AstNode* arg) {
   if (node.kind() == parser::NodeKind::Call) {
@@ -389,7 +375,7 @@ const AstNode* diagnose_entry(std::string_view src, Arena& arena, bool refusals,
 ParseFailure place_failure(std::string_view caller, std::string_view parsed, bool refusals, const ParseFailure& failure,
                            EntryParse parse = &parse_formula_entry_with_diagnostics) {
   const ParseFailure at = shift_parse_failure(failure, prefix_units(parsed, strip_formula_prefix(parsed)));
-  const std::size_t bytes = utf8_prefix_bytes(parsed, at.range.end);
+  const std::size_t bytes = utf16_to_byte_offset(parsed, at.range.end);
   if (caller.substr(0, bytes) == parsed.substr(0, bytes)) {
     return at;
   }

@@ -29,12 +29,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <string>
 #include <string_view>
 
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/registration_helpers.h"
+#include "eval/checked_arith.h"
 #include "eval/coerce.h"
 #include "eval/function_registry.h"
 #include "utils/arena.h"
@@ -333,28 +333,6 @@ bool resolve_unit(std::string_view text, bool forced, Resolved* out) noexcept {
   return false;
 }
 
-// Scalar arithmetic with the converter's error rules: an overflow or a divisor
-// below the normal range sets `error`, and a subnormal result flushes to 0.
-struct Arith {
-  bool error = false;
-
-  double store(double r) noexcept {
-    if (std::isnan(r) || std::isinf(r)) {
-      error = true;
-      return 0.0;
-    }
-    return std::fabs(r) < std::numeric_limits<double>::min() ? 0.0 : r;
-  }
-  double mul(double a, double b) noexcept { return store(a * b); }
-  double div(double a, double b) noexcept {
-    if (std::fabs(b) < std::numeric_limits<double>::min()) {
-      error = true;
-      return 0.0;
-    }
-    return store(a / b);
-  }
-};
-
 // Offsets between the temperature scales: 0 degC in kelvin and 0 degF in rankine.
 constexpr double kCelsiusToKelvin = 273.15;
 constexpr double kFahrenheitToRankine = 459.67;
@@ -362,7 +340,7 @@ constexpr double kFahrenheitToRankine = 459.67;
 // Temperature conversion: an explicit formula per (from, to) kind pair, with the
 // kelvin prefix as `from_power` / `to_power` (10^exponent). Returns false on #NUM!.
 bool convert_temperature(double v, const Resolved& from, const Resolved& to, double* out) noexcept {
-  Arith m;
+  CheckedArith m;
   const std::uint8_t kf = from.unit->temperature;
   const std::uint8_t kt = to.unit->temperature;
   const double from_power = builtins_detail::power_of_ten_exact(from.exponent);
@@ -468,7 +446,7 @@ bool convert_temperature(double v, const Resolved& from, const Resolved& to, dou
       break;
   }
   *out = r;
-  return !m.error;
+  return !m.failed();
 }
 
 Value Convert(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
@@ -510,7 +488,7 @@ Value Convert(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
     return Value::number(r);
   }
 
-  Arith m;
+  CheckedArith m;
   double ratio = 0.0;
   if (from.is_power && to.is_power) {
     ratio = builtins_detail::power_of_ten_exact(from.exponent - to.exponent);
@@ -522,12 +500,12 @@ Value Convert(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
     ratio = m.div(from.multiplier, to.multiplier);
   }
   double r = m.div(m.mul(v, from.unit->factor), to.unit->factor);
-  if (m.error) {
-    m.error = false;
+  if (m.failed()) {
+    m = CheckedArith();
     r = m.mul(m.div(v, to.unit->factor), from.unit->factor);
   }
   r = m.mul(r, ratio);
-  if (m.error) {
+  if (m.failed()) {
     return Value::error(ErrorCode::Num);
   }
   return Value::number(r);

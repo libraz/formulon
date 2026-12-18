@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "eval/ets_series.h"
+#include "eval/stats/flushed_ops.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
 
@@ -22,23 +23,8 @@ namespace eval {
 namespace ets {
 namespace series_detail {
 
-inline double div_zero(double a, double b) noexcept {
-  if (std::fabs(b) < DBL_MIN) {
-    return 0.0;
-  }
-  const double r = a / b;
-  return (std::fabs(r) > DBL_MAX || std::fabs(r) < DBL_MIN) ? 0.0 : r;
-}
-
-inline double mul_flush(double a, double b) noexcept {
-  return flush_subnormal(a * b);
-}
-
-inline bool top_bits_zero(double v) noexcept {
-  std::uint64_t bits = 0;
-  std::memcpy(&bits, &v, sizeof bits);
-  return (bits >> 48U) == 0U;
-}
+using stats::flushed::guarded_div;
+using stats::flushed::top16_clear;
 
 // Three-way compare on the sign-magnitude integer image: -0.0 sorts below
 // +0.0 and NaN above every number.
@@ -99,7 +85,7 @@ struct StepStats {
 
   void add(double d) {
     if (bit_compare(d, min) == -1) {
-      if (top_bits_zero(d)) {
+      if (top16_clear(d)) {
         ++nonpositive;
       } else if (!std::isfinite(d)) {
         // Not counted.

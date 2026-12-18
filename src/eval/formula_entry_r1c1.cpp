@@ -28,6 +28,7 @@
 #include "utils/arena.h"
 #include "utils/expected.h"
 #include "utils/formula_text.h"
+#include "utils/index_sort.h"
 #include "utils/number_text.h"
 #include "utils/strings.h"
 #include "utils/text_ops.h"
@@ -673,7 +674,7 @@ std::optional<std::string> translate_r1c1_entry(std::string_view text, std::uint
             }
           },
           &bound);
-      std::sort(bound_begins.begin(), bound_begins.end());
+      sort_by_index(bound_begins, [](std::size_t lhs, std::size_t rhs) { return lhs < rhs; });
     }
   }
   options.bound_name_begins = &bound_begins;

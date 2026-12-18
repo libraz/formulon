@@ -290,19 +290,19 @@ bool target_position(const Timeline& tl, double target, double* position, bool* 
     }
     const double span = hi - node;
     double v = target - node;
-    v = div_zero(v, span);
+    v = guarded_div(v, span);
     *position = v + static_cast<double>(k);
     *interpolated = true;
     return true;
   }
-  const double pos = div_zero(target - tl.last, tl.step);
+  const double pos = guarded_div(target - tl.last, tl.step);
   const double r = round_away(pos);
   if (r == pos) {
     *position = pos;
     return true;
   }
   double d = std::fabs(r - pos);
-  d = mul_flush(d, 1000.0);
+  d = stats::flushed::mul(d, 1000.0);
   if (bit_compare(d, 1.0) == 1) {
     *position = pos;
     *interpolated = true;

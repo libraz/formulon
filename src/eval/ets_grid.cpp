@@ -66,8 +66,8 @@ bool ranges_overlap(double a, double b, double lo, double hi) {
 std::int64_t count_in(double low, double bw, const std::vector<std::int64_t>& counts, std::int64_t nbins, double lo,
                       double hi) {
   const auto index = [&](double v) -> std::int64_t {
-    const double q = div_zero(v - low, bw);
-    if (!top_bits_zero(q) && std::isfinite(q) && sign_bit_set(q)) {
+    const double q = guarded_div(v - low, bw);
+    if (!top16_clear(q) && std::isfinite(q) && sign_bit_set(q)) {
       return -1;
     }
     return to_index(q);
@@ -92,7 +92,7 @@ std::int64_t count_in(double low, double bw, const std::vector<std::int64_t>& co
 
 // Steps of about k years.
 void classify_multiyear(Timeline* tl, double lo, double hi) {
-  const std::int64_t k = to_index(round_away(div_zero(lo, 365.0)));
+  const std::int64_t k = to_index(round_away(guarded_div(lo, 365.0)));
   if (k < 2 || k > 100) {
     return;
   }
@@ -261,22 +261,22 @@ Binning make_binning(const StepStats& st) {
     base = (bit_compare(kStepTolerance, st.min) == 1 && bit_compare(kStepTolerance, st.max) == -1) ? kStepTolerance
                                                                                                    : st.min;
   }
-  base = div_zero(base, 5.0);
-  const double bw0 = div_zero(base, 5.0);
+  base = guarded_div(base, 5.0);
+  const double bw0 = guarded_div(base, 5.0);
   const double range = st.max - st.min;
-  double q = div_zero(range, bw0);
+  double q = guarded_div(range, bw0);
   q = q + 1.0;
   Binning b;
   if (bit_compare(q, static_cast<double>(kMaxHistogramBins)) == 1) {
-    b.bw = div_zero(range, static_cast<double>(kMaxHistogramBins - 1));
+    b.bw = guarded_div(range, static_cast<double>(kMaxHistogramBins - 1));
     b.nbins = kMaxHistogramBins;
     b.bw0 = bw0;
     b.capped = true;
     return b;
   }
   const std::uint32_t nb = to_uint32(q);
-  b.bw = div_zero(range, static_cast<double>(nb));
-  const double q2 = div_zero(range, b.bw) + 1.5;
+  b.bw = guarded_div(range, static_cast<double>(nb));
+  const double q2 = guarded_div(range, b.bw) + 1.5;
   b.nbins = to_index(q2);
   b.bw0 = b.bw;
   return b;
@@ -291,7 +291,7 @@ void fill_histogram(Histogram* h, const std::vector<double>& t, std::int64_t nbi
   h->zeros = 0;
   for (std::size_t i = 1; i < t.size(); ++i) {
     const double d = t[i] - t[i - 1];
-    if (top_bits_zero(d) || !std::isfinite(d)) {
+    if (top16_clear(d) || !std::isfinite(d)) {
       ++h->zeros;
       continue;
     }
@@ -299,7 +299,7 @@ void fill_histogram(Histogram* h, const std::vector<double>& t, std::int64_t nbi
       continue;
     }
     double q = d - low;
-    q = div_zero(q, bw);
+    q = guarded_div(q, bw);
     std::int64_t b = to_index(q);
     if (b >= nbins) {
       b = nbins - 1;
@@ -338,7 +338,7 @@ bool choose_bin(const Histogram& h, double low, double bw, Timeline* tl) {
     b = best_i;
     wtotal = nbins >= 1 ? total : 0;
   } else {
-    const double scaled_low = div_zero(low, bw);
+    const double scaled_low = guarded_div(low, bw);
     std::int64_t w8 = 0;
     std::int64_t w11 = 0;
     std::int64_t w10 = 0;
@@ -392,9 +392,9 @@ bool choose_bin(const Histogram& h, double low, double bw, Timeline* tl) {
       }
     }
     if (w25 != w8 && !(w9 < best - 1 && 15 * best <= 100 * (best - w9))) {
-      double v = mul_flush(static_cast<double>(w25), bw) + low;
-      v = div_zero(v, 10.0);
-      v = div_zero(v, bw);
+      double v = stats::flushed::mul(static_cast<double>(w25), bw) + low;
+      v = guarded_div(v, 10.0);
+      v = guarded_div(v, bw);
       const std::int64_t r = to_index(v);
       w28 = std::max<std::int64_t>(w25 - r, 0);
       w27 = std::min<std::int64_t>(w25 + r, nbins - 1);
@@ -414,7 +414,7 @@ bool choose_bin(const Histogram& h, double low, double bw, Timeline* tl) {
     rep = elem(h.reps, b);
     found = true;
   }
-  const double lo = mul_flush(static_cast<double>(b), bw) + low;
+  const double lo = stats::flushed::mul(static_cast<double>(b), bw) + low;
   const double hi = lo + bw;
   classify_bin(tl, lo, hi, found, rep, low, bw, counts, nbins);
   tl->count = wtotal;
@@ -423,12 +423,12 @@ bool choose_bin(const Histogram& h, double low, double bw, Timeline* tl) {
 
 // 4 * max(0.4 a, b).
 double window_width(double a, double b) {
-  double v = div_zero(a, 5.0);
-  v = mul_flush(v, 2.0);
+  double v = guarded_div(a, 5.0);
+  v = stats::flushed::mul(v, 2.0);
   if (bit_compare(v, b) == -1) {
     v = b;
   }
-  return mul_flush(v, 4.0);
+  return stats::flushed::mul(v, 4.0);
 }
 
 struct Refined {
@@ -445,23 +445,23 @@ Refined refine_histogram(const StepStats& st, double bw, double bw0, double step
   const double width = window_width(step, bw);
   bool first = true;
   while (true) {
-    const double v = div_zero(width, bw0);
+    const double v = guarded_div(width, bw0);
     if (bit_compare(v, 2900.0) == -1) {
       break;
     }
-    bw0 = mul_flush(bw0, bit_compare(v, 48000.0) == 1 ? 16.0 : 2.0);
+    bw0 = stats::flushed::mul(bw0, bit_compare(v, 48000.0) == 1 ? 16.0 : 2.0);
     first = false;
   }
   double newlow = step;
-  double v = div_zero(step - lowbase, bw0);
+  double v = guarded_div(step - lowbase, bw0);
   if (!(bit_compare(v, -1.0) == -1)) {
     const std::uint32_t n0 = to_uint32(v);
-    v = mul_flush(static_cast<double>(n0), bw0);
+    v = stats::flushed::mul(static_cast<double>(n0), bw0);
     newlow = v + lowbase;
   }
   const double w2 = window_width(newlow, bw);
-  const std::uint32_t k = to_uint32(div_zero(w2, bw0));
-  const double half = div_zero(mul_flush(static_cast<double>(k), bw0), 2.0);
+  const std::uint32_t k = to_uint32(guarded_div(w2, bw0));
+  const double half = guarded_div(stats::flushed::mul(static_cast<double>(k), bw0), 2.0);
   Refined r;
   r.low = newlow - half;
   r.high = newlow + half;
@@ -471,7 +471,7 @@ Refined refine_histogram(const StepStats& st, double bw, double bw0, double step
   if (bit_compare(r.high, st.max) == 1) {
     r.high = st.max;
   }
-  r.nbins = to_index(div_zero(r.high - r.low, bw0) + 1.0);
+  r.nbins = to_index(guarded_div(r.high - r.low, bw0) + 1.0);
   r.bw = bw0;
   r.capped = first && bit_compare(step, bw0) == 1;
   return r;
@@ -549,7 +549,7 @@ struct GridContext {
 
 // Maximum number of grid nodes.
 std::int64_t grid_capacity(std::int64_t n, double first, double last, double step) {
-  const double span = div_zero(last - first, step);
+  const double span = guarded_div(last - first, step);
   const std::int64_t by_count = (50 * n) / 35;
   const double c = std::ceil(span);
   std::int64_t w8 = 0;
@@ -590,7 +590,7 @@ bool aggregate_group(const GridContext& g, double lower, std::int64_t end, const
         acc = acc + elem(y, j);
         ++cnt;
       }
-      *value = g.agg == AggregationMode::kAverage ? div_zero(acc, static_cast<double>(cnt)) : acc;
+      *value = g.agg == AggregationMode::kAverage ? guarded_div(acc, static_cast<double>(cnt)) : acc;
       break;
     }
     case AggregationMode::kCount:
@@ -635,7 +635,7 @@ bool aggregate_group(const GridContext& g, double lower, std::int64_t end, const
       } else {
         const std::int64_t m = j + (cnt >> 1);
         const double s = elem(y, m) + elem(y, m - 1);
-        *value = div_zero(s, 2.0);
+        *value = guarded_div(s, 2.0);
       }
       break;
     }
@@ -777,9 +777,9 @@ bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<
     if (p < 0) {
       continue;
     }
-    double v = div_zero(elem(t, last) - elem(t, p), span);
+    double v = guarded_div(elem(t, last) - elem(t, p), span);
     v = 1.0 - v;
-    v = mul_flush(v, static_cast<double>(k));
+    v = stats::flushed::mul(v, static_cast<double>(k));
     if (bit_compare(v, best) == 1) {
       best = v;
       anchor = p;
@@ -802,9 +802,9 @@ bool first_node(const GridContext& g, const std::vector<double>& t, std::vector<
         return false;
       }
     } else {
-      double v = div_zero(elem(t, last) - elem(t, anchor), g.step);
+      double v = guarded_div(elem(t, last) - elem(t, anchor), g.step);
       v = round_away(v);
-      v = mul_flush(v, g.step);
+      v = stats::flushed::mul(v, g.step);
       cur_t = v + elem(t, anchor);
     }
     cur_t = snap_to_group(g, t, lastg, anchor, cur_t, &stored);
@@ -850,10 +850,10 @@ bool previous_node(const GridContext& g, const std::vector<double>& t, std::vect
       steps = 1;
       node = tmp;
     } else {
-      double v = div_zero(cur_t - t_prev, g.step);
+      double v = guarded_div(cur_t - t_prev, g.step);
       v = round_away(v);
       steps = to_index(v);
-      v = mul_flush(v, g.step);
+      v = stats::flushed::mul(v, g.step);
       node = cur_t - v;
     }
   }
@@ -887,8 +887,8 @@ bool build_grid(std::vector<double>* tv, std::vector<double>* yv, const Timeline
                 agg,
                 agg == AggregationMode::kCount || agg == AggregationMode::kCountA,
                 completion,
-                div_zero(tl.step, 10.0),
-                div_zero(tl.step, 2.0)};
+                guarded_div(tl.step, 10.0),
+                guarded_div(tl.step, 2.0)};
   const std::int64_t cap = grid_capacity(n, t.front(), t.back(), g.step);
   std::int64_t room = cap - 1;
   *missing = 0;
@@ -932,8 +932,8 @@ bool build_grid(std::vector<double>* tv, std::vector<double>* yv, const Timeline
           if (completion == 1) {
             const double diff = cur_y - p.value;
             double v = static_cast<double>(gcount);
-            v = mul_flush(v, diff);
-            v = div_zero(v, kd);
+            v = stats::flushed::mul(v, diff);
+            v = guarded_div(v, kd);
             value = v + p.value;
           }
           if (!append(node_t, value, false)) {
@@ -950,8 +950,8 @@ bool build_grid(std::vector<double>* tv, std::vector<double>* yv, const Timeline
           if (completion == 1) {
             const double diff = cur_y - p.value;
             double v = node_t - p.node;
-            v = mul_flush(v, diff);
-            v = div_zero(v, span);
+            v = stats::flushed::mul(v, diff);
+            v = guarded_div(v, span);
             value = v + p.value;
           }
           if (!append(node_t, value, false)) {

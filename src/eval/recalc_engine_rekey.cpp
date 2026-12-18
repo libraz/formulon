@@ -8,7 +8,6 @@
 // with it, or keeps its extent while cells move inside it (a whole-axis rectangle, or one crossing a band
 // edit's band); the last kind has its formula-cell edges rebuilt once the sheet has moved.
 
-#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <mutex>
@@ -22,6 +21,7 @@
 #include "sheet.h"
 #include "sheet_metadata.h"
 #include "utils/a1_ref.h"
+#include "utils/index_sort.h"
 #include "workbook.h"
 
 namespace formulon::eval {
@@ -152,7 +152,7 @@ std::string RecalcEngine::structural_digest_for_testing() const {
     lines.push_back("span " + cell_text(entry.owner) + ' ' + std::to_string(entry.span.sheet_first) + ':' +
                     std::to_string(entry.span.sheet_last));
   }
-  std::sort(lines.begin(), lines.end());
+  sort_by_index(lines, [](const std::string& lhs, const std::string& rhs) { return lhs < rhs; });
   std::string digest;
   for (const std::string& line : lines) {
     digest += line;

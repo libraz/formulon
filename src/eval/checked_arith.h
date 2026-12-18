@@ -1,5 +1,6 @@
 //
-// Checked double arithmetic of the discounted-sum walks behind IRR and NPV.
+// Checked double arithmetic of the discounted-sum walks behind IRR and NPV and
+// of CONVERT.
 // An overflow or NaN yields 0 with fault code 1, a divisor below the normal
 // range yields 0 with fault code 4, and a subnormal product or quotient flushes
 // to 0. A walk continues after a fault and the last code stays.
