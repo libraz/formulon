@@ -842,6 +842,32 @@ TEST(ShapeAnchorEdit, TwoCellEndBeforeStartInOneCellIsRefused) {
   EXPECT_EQ(ShapeWithId(wb, id.value()).object.anchor_kind, AnchorKind::kOneCell);
 }
 
+TEST(ShapeAnchorEdit, TwoCellEndInAnEarlierCellIsRefusedOnEveryRoute) {
+  // Excel 16.118 refuses to open a two-cell anchor whose end column precedes its start column.
+  Workbook wb = Workbook::create();
+  auto id = insert_shape(wb, 0, OneCellShape("rect"));
+  ASSERT_TRUE(static_cast<bool>(id));
+  const std::vector<long long> before = XfrmOf(wb, id.value());
+  // The end offset exceeds the start offset, so only the cell order shows the inversion.
+  DrawingCommonPatch patch;
+  patch.anchor.kind = AnchorKind::kTwoCell;
+  patch.anchor.from_row = 1U;
+  patch.anchor.from_col = 3U;
+  patch.anchor.from_col_off = 0;
+  patch.anchor.to_row = 3U;
+  patch.anchor.to_col = 1U;
+  patch.anchor.to_col_off = 100000;
+  EXPECT_EQ(Code(update_drawing(wb, 0, id.value(), patch)), FormulonErrorCode::kInvalidArgument);
+  ShapeSpec box = OneCellShape("rect");
+  box.fields = shape_field::kAnchor;
+  box.anchor_kind = AnchorKind::kTwoCell;
+  box.from = AnchorPoint{1, 3, 0, 0};
+  box.to = AnchorPoint{3, 1, 0, 100000};
+  EXPECT_EQ(Code(update_shape(wb, 0, id.value(), box)), FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(ShapeWithId(wb, id.value()).object.anchor_kind, AnchorKind::kOneCell);
+  EXPECT_EQ(XfrmOf(wb, id.value()), before);
+}
+
 TEST(ShapePresetGeometryValidation, UnknownPresetInvalidArgument) {
   Workbook wb = Workbook::create();
   EXPECT_EQ(Code(insert_shape(wb, 0, OneCellShape("notAShape"))), FormulonErrorCode::kInvalidArgument);

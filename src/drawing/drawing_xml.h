@@ -71,6 +71,11 @@ struct AnchorPoint {
   std::int64_t col_off = 0;
 };
 
+/// True when `to` sits in an earlier row or column than `from`: Excel refuses to open such a two-cell anchor.
+inline bool to_cell_precedes(const AnchorPoint& from, const AnchorPoint& to) {
+  return to.row < from.row || to.col < from.col;
+}
+
 /// One anchored object. An absolute anchor reports its `xdr:pos` as offsets
 /// from cell A1 in `from` (`col_off` = x, `row_off` = y).
 struct DrawingObject {

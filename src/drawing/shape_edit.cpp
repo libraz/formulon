@@ -274,13 +274,13 @@ Expected<void, Error> place(const Workbook& wb, std::size_t sheet, pugi::xml_nod
                : !anchor_point_in_range(spec.from)) {
     return invalid("anchor cells and offsets must be in range");
   }
-  if (two_cell ? !anchor_point_in_range(spec.to) || spec.to.row < spec.from.row || spec.to.col < spec.from.col
-               : !in_emu_range(spec.cx) || !in_emu_range(spec.cy)) {
+  if (two_cell ? !anchor_point_in_range(spec.to) : !in_emu_range(spec.cx) || !in_emu_range(spec.cy)) {
     return invalid("anchor box and size must be in range");
   }
   if (two_cell) {
     const Geometry span_geo(wb, wb.sheet(sheet));
-    if (span_geo.span(false, spec.from, spec.to) < 0 || span_geo.span(true, spec.from, spec.to) < 0) {
+    if (to_cell_precedes(spec.from, spec.to) || span_geo.span(false, spec.from, spec.to) < 0 ||
+        span_geo.span(true, spec.from, spec.to) < 0) {
       return invalid(drawing_edit::kToBeforeFrom);
     }
   }
