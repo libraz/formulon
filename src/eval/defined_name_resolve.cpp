@@ -46,8 +46,12 @@ const DefinedName* find_defined_name(const Workbook& workbook, std::uint16_t cur
 
 const DefinedName* find_defined_name(const EvalContext& ctx, std::string_view name) noexcept {
   const Workbook* wb = ctx.workbook();
+  // The home sheet's index is a walk over the sheets, so it waits until there is a name to find.
+  if (wb == nullptr || wb->defined_names().empty()) {
+    return nullptr;
+  }
   const std::optional<std::uint32_t> home = ctx.current_sheet_index();
-  if (wb == nullptr || wb->defined_names().empty() || !home.has_value()) {
+  if (!home.has_value()) {
     return nullptr;
   }
   std::uint16_t sheet_id = static_cast<std::uint16_t>(*home);
