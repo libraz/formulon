@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "chart/chart_ns.h"
 #include "drawing/drawing_edit.h"
@@ -74,16 +76,47 @@ pugi::xml_node table_cache_of(const pugi::xml_document& doc) {
   return find_descendant(doc, "tableSlicerCache");
 }
 
-// Loads the table-slicer cache named `name` into `doc` and returns its part path, or empty.
-std::string load_cache(const Workbook& wb, std::string_view name, pugi::xml_document& doc) {
-  for (const UnknownRelationship& rel : wb.unknown_workbook_rels()) {
-    if (rel.type == kRelCache && !rel.target_external && io::ooxml::load_part_dom(wb, rel.target, "slicer", doc) &&
-        table_cache_of(doc) && name == doc.document_element().attribute("name").value()) {
-      return rel.target;
+// The workbook's table-slicer caches in relationship order, each part parsed at most once per walk. A name resolves
+// to the first loadable table cache carrying it.
+class CacheIndex {
+ public:
+  struct Entry {
+    std::string path;
+    pugi::xml_document doc;
+  };
+
+  explicit CacheIndex(const Workbook& wb) : wb_(wb) {}
+
+  const Entry* find(std::string_view name) {
+    for (const std::unique_ptr<Entry>& entry : entries_) {
+      if (name == entry->doc.document_element().attribute("name").value()) {
+        return entry.get();
+      }
     }
+    const std::vector<UnknownRelationship>& rels = wb_.unknown_workbook_rels();
+    while (next_rel_ < rels.size()) {
+      const UnknownRelationship& rel = rels[next_rel_++];
+      if (rel.type != kRelCache || rel.target_external) {
+        continue;
+      }
+      auto entry = std::make_unique<Entry>();
+      if (!io::ooxml::load_part_dom(wb_, rel.target, "slicer", entry->doc) || !table_cache_of(entry->doc)) {
+        continue;
+      }
+      entry->path = rel.target;
+      entries_.push_back(std::move(entry));
+      if (name == entries_.back()->doc.document_element().attribute("name").value()) {
+        return entries_.back().get();
+      }
+    }
+    return nullptr;
   }
-  return {};
-}
+
+ private:
+  const Workbook& wb_;
+  std::size_t next_rel_ = 0;
+  std::vector<std::unique_ptr<Entry>> entries_;
+};
 
 // The drawing anchor holding the frame of the slicer called `name`.
 pugi::xml_node find_frame(const pugi::xml_document& drawing, std::string_view name) {
@@ -117,15 +150,15 @@ Expected<void, Error> load_drawing(const Workbook& wb, std::size_t sheet, pugi::
   return parse_drawing_part(part->bytes, drawing);
 }
 
-// Walks the table slicers of `sheet` in list order. In list mode (`all`) every slicer's info is appended; in lookup
+// Walks the table slicers of `sheet` in list order. In list mode (`all`) every slicer is appended; in lookup
 // mode (`out`) the walk stops at the slicer with ordinal `want`, leaves it in `*out` and returns true.
-Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t want, Slot* out,
-                           std::vector<SlicerInfo>* all) {
+Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t want, Slot* out, std::vector<Slot>* all) {
   if (sheet >= wb.sheet_count()) {
     return invalid("sheet_index must be less than the sheet count");
   }
   pugi::xml_document drawing;
   bool drawing_loaded = false;
+  CacheIndex caches(wb);
   std::size_t ordinal = 0;
   for (const UnknownRelationship& rel : wb.sheet(sheet).unknown_relationships()) {
     pugi::xml_document doc;
@@ -140,11 +173,12 @@ Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t wa
       Slot slot;
       SlicerInfo& info = slot.info;
       info.cache_name = node.attribute("cache").value();
-      pugi::xml_document cache;
-      slot.cache_part = load_cache(wb, info.cache_name, cache);
-      if (slot.cache_part.empty()) {
+      const CacheIndex::Entry* cache_entry = caches.find(info.cache_name);
+      if (cache_entry == nullptr) {
         continue;
       }
+      const pugi::xml_document& cache = cache_entry->doc;
+      slot.cache_part = cache_entry->path;
       slot.slicers_part = rel.target;
       info.name = node.attribute("name").value();
       info.caption = node.attribute("caption").value();
@@ -176,7 +210,7 @@ Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t wa
         info.object = read_drawing_object(anchor, {});
       }
       if (all != nullptr) {
-        all->push_back(std::move(info));
+        all->push_back(std::move(slot));
       } else if (ordinal == want) {
         *out = std::move(slot);
         return true;
@@ -432,8 +466,13 @@ constexpr const char* kFrameXml =
 }  // namespace
 
 Expected<std::vector<SlicerInfo>, Error> list_slicers(const Workbook& wb, std::size_t sheet) {
+  std::vector<Slot> slots;
+  RETURN_IF_ERROR(scan(wb, sheet, 0, nullptr, &slots));
   std::vector<SlicerInfo> infos;
-  RETURN_IF_ERROR(scan(wb, sheet, 0, nullptr, &infos));
+  infos.reserve(slots.size());
+  for (Slot& slot : slots) {
+    infos.push_back(std::move(slot.info));
+  }
   return infos;
 }
 
@@ -725,6 +764,12 @@ bool matches(const Match& match, const Slot& slot) {
 }
 
 void remove_matching(Workbook& wb, std::size_t sheet, const Match& match, std::vector<std::string>& dropped) {
+  // One listing pass decides whether anything matches; removal re-walks, since each removal rewrites the parts.
+  std::vector<Slot> slots;
+  if (!scan(wb, sheet, 0, nullptr, &slots) ||
+      std::none_of(slots.begin(), slots.end(), [&match](const Slot& slot) { return matches(match, slot); })) {
+    return;
+  }
   Slot slot;
   for (std::size_t i = 0;;) {
     auto found = scan(wb, sheet, i, &slot, nullptr);
