@@ -167,7 +167,7 @@ std::string ShiftSharedFormulaText(SharedFormulaMaster& master, std::uint32_t ta
     // canonical (formula-bar) text this produces.
     auto parsed = std::make_unique<SharedFormulaMaster::Parsed>();
     parsed->source.assign("=");
-    parsed->source.append(parser::strip_storage_prefixes(master.text, &has_storage_prefix));
+    parsed->source.append(parser::strip_storage_prefixes(master.text, &has_storage_prefix, &stored_call_is_builtin));
     parsed->parser = std::make_unique<parser::Parser>(parsed->source, parsed->arena);
     parsed->root = parsed->parser->parse();
     if (parsed->root == nullptr || !parsed->parser->errors().empty()) {

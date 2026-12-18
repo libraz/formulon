@@ -23,6 +23,7 @@
 #include <string_view>
 #include <vector>
 
+#include "eval/builtin_names.h"
 #include "parser/ast_format.h"
 #include "parser/formula_prefix.h"
 #include "utils/strings.h"
@@ -181,6 +182,14 @@ std::string storage_call_name(std::string_view name) {
       break;
   }
   return std::string(stored);
+}
+
+bool call_binds_builtin(std::string_view name) {
+  return eval::resolve_builtin_function_name(canonical_function_name(name)) != nullptr;
+}
+
+bool stored_call_is_builtin(std::string_view name) {
+  return eval::builtin_on_every_host(name);
 }
 
 bool xlsb_uses_hidden_name(std::string_view canonical_name) {

@@ -204,7 +204,7 @@ std::string spell_storage_operators(std::string_view formula) {
 
 // Strings, quoted sheet names, error literals and bracketed structured-reference
 // parts are other token kinds or skipped by depth.
-bool spells_bound_name_bare(std::string_view formula) {
+bool spells_bound_name_bare(std::string_view formula, bool (*builtin_call)(std::string_view)) {
   if (!strings::case_insensitive_contains(formula, kParamPrefix) &&
       !strings::case_insensitive_contains(formula, kOptionalParamPrefix)) {
     return false;
@@ -215,7 +215,9 @@ bool spells_bound_name_bare(std::string_view formula) {
   std::vector<std::string_view> params;
   std::vector<std::string_view> bare;
   std::uint32_t bracket_depth = 0;
-  for (const Token& tok : tokenizer.tokens()) {
+  const std::vector<Token>& tokens = tokenizer.tokens();
+  for (std::size_t i = 0; i < tokens.size(); ++i) {
+    const Token& tok = tokens[i];
     if (tok.kind == TokenKind::LBracket) {
       ++bracket_depth;
       continue;
@@ -237,7 +239,9 @@ bool spells_bound_name_bare(std::string_view formula) {
       }
     }
     // An optional declaration `[b]` is never in stored text; a bracketed run is a structured reference.
-    if (!prefixed && bracket_depth == 0U && lexeme.front() != '_') {
+    const bool builtin_callee = builtin_call != nullptr && i + 1U < tokens.size() &&
+                                tokens[i + 1U].kind == TokenKind::LParen && builtin_call(lexeme);
+    if (!prefixed && bracket_depth == 0U && lexeme.front() != '_' && !builtin_callee) {
       bare.push_back(lexeme);
     }
   }
@@ -276,13 +280,14 @@ std::string_view display_name_bare(std::string_view name) noexcept {
   return cell_shaped_name_bare(param_name_unprefixed(name));
 }
 
-std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::string_view)) {
+std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::string_view),
+                                   bool (*builtin_call)(std::string_view)) {
   // Longest first so `_xlfn._xlws.` is consumed as a unit before `_xlfn.`.
   static constexpr std::array<std::string_view, 5> kPrefixes = {kFnWsPrefix, kFnPrefix, kWsPrefix, kParamPrefix,
                                                                 kEtaPrefix};
   // A formula that also spells a bound name bare keeps every `_xlpm.`, so the
   // parse still tells the two apart.
-  const bool keep_params = spells_bound_name_bare(formula);
+  const bool keep_params = spells_bound_name_bare(formula, builtin_call);
   std::string out;
   out.reserve(formula.size());
   for (std::size_t i = 0; i < formula.size();) {

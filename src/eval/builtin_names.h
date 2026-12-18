@@ -39,6 +39,11 @@ const char* resolve_builtin_function_name(std::string_view name, ExcelHost host)
 /// which the caller must have opened (entry opens the book's).
 const char* resolve_builtin_function_name(std::string_view name);
 
+/// Whether `name` is a built-in on every host. Stored text is read with this
+/// host-free test: it refuses only what no host could have written, and a
+/// bare call it accepts calls the built-in on any host that opens the file.
+bool builtin_on_every_host(std::string_view name);
+
 /// Stores the inclusive bounds of the written argument count Excel accepts
 /// for the built-in `name` (ASCII case-insensitive, no storage prefix;
 /// `kVariadic` for an open list) and returns true, or returns false when

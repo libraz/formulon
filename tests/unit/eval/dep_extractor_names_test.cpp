@@ -201,9 +201,9 @@ TEST(DepExtractor, NamedLambdaDoesNotInheritCallerLetScope) {
 
 TEST(DepExtractor, NamedLambdaRecursiveBodyIsFinite) {
   Workbook wb = Workbook::create();
-  wb.set_defined_names({DefinedName{"Fact", "LAMBDA(n,IF(n<=1,1,n*Fact(n-1)+A1))", -1, false, ""}});
+  wb.set_defined_names({DefinedName{"Factorial", "LAMBDA(n,IF(n<=1,1,n*Factorial(n-1)+A1))", -1, false, ""}});
   Arena arena;
-  const parser::AstNode* root = ParseFormula("Fact(5)", arena);
+  const parser::AstNode* root = ParseFormula("Factorial(5)", arena);
   ASSERT_NE(root, nullptr);
   const ExtractedDeps deps = extract_deps(*root, CellNodeId{0U, 0U, 0U}, wb);
   ASSERT_EQ(deps.cell_deps.size(), 1U);
@@ -234,14 +234,17 @@ TEST(DepExtractor, NamedLambdaExpansionRestoresCallerLetBindings) {
   EXPECT_EQ(Sorted(deps.cell_deps), Sorted(expected));
 }
 
-TEST(DepExtractor, LambdaNamesShadowBuiltinVolatility) {
+TEST(DepExtractor, BuiltInSpelledCallsKeepTheirVolatilityOverBoundNames) {
+  // A call spelled as a built-in calls the built-in, not the defined or LET name of that spelling.
   Workbook wb = Workbook::create();
   wb.set_defined_names({DefinedName{"NOW", "LAMBDA(x,x+1)", -1, false, ""}});
   Arena arena;
-  const parser::AstNode* root = ParseFormula("LET(RAND,LAMBDA(x,x),NOW(1)+RAND(2))", arena);
-  ASSERT_NE(root, nullptr);
-  const ExtractedDeps deps = extract_deps(*root, CellNodeId{0U, 0U, 0U}, wb);
-  EXPECT_FALSE(deps.is_volatile);
+  const parser::AstNode* now_root = ParseFormula("NOW(1)", arena);
+  ASSERT_NE(now_root, nullptr);
+  EXPECT_TRUE(extract_deps(*now_root, CellNodeId{0U, 0U, 0U}, wb).is_volatile);
+  const parser::AstNode* rand_root = ParseFormula("LET(RAND,LAMBDA(x,x),RAND(2))", arena);
+  ASSERT_NE(rand_root, nullptr);
+  EXPECT_TRUE(extract_deps(*rand_root, CellNodeId{0U, 0U, 0U}, wb).is_volatile);
 }
 
 TEST(DepExtractor, NameRefCaseInsensitive) {

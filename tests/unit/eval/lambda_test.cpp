@@ -469,10 +469,10 @@ TEST(EvalLambda, ParserArgErrorPropagatesThroughNameDispatch) {
 }
 
 TEST(EvalLambda, ParserCallingNonLambdaBindingIsValueError) {
-  // =LET(n, 5, n(1)) -> #VALUE!. The bound value is a number; calling
+  // =LET(k, 5, k(1)) -> #VALUE!. The bound value is a number; calling
   // a non-callable resolves to #VALUE! at the dispatch site (matches
   // Excel's behaviour for the analogous `(1)(2)` IIFE shape).
-  const Value v = EvalSource("=LET(n, 5, n(1))");
+  const Value v = EvalSource("=LET(k, 5, k(1))");
   ASSERT_TRUE(v.is_error()) << v.debug_to_string();
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
@@ -557,7 +557,7 @@ TEST(EvalLambdaCallee, ReferenceByAnyRouteIsRef) {
 
 TEST(EvalLambdaCallee, ScalarBooleanIsRef) {
   for (const char* src :
-       {"=LET(t,TRUE,t(1))", "=LET(t,FALSE,t(1))", "=CHOOSE(1,TRUE)(1)", "=LET(t,1=1,t(1))", "=LET(t,A1=1,t(1))"}) {
+       {"=LET(b,TRUE,b(1))", "=LET(b,FALSE,b(1))", "=CHOOSE(1,TRUE)(1)", "=LET(b,1=1,b(1))", "=LET(b,A1=1,b(1))"}) {
     ExpectParamError(src, ErrorCode::Ref);
   }
 }
@@ -568,7 +568,7 @@ TEST(EvalLambdaCallee, ErrorPropagatesBeforeTheArguments) {
 }
 
 TEST(EvalLambdaCallee, NumberAndTextAreValue) {
-  ExpectParamError("=LET(n,5,n(1))", ErrorCode::Value);
+  ExpectParamError("=LET(k,5,k(1))", ErrorCode::Value);
   ExpectParamError("=LET(s,\"a\",s(1))", ErrorCode::Value);
 }
 

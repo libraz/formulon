@@ -806,6 +806,21 @@ TEST(AstFormat, LambdaStorageFormMatchesParameterCaseInsensitively) {
   EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), "LAMBDA(_xlpm.x,_xlpm.X+1)");
 }
 
+// A call the caller judges a built-in stays a function call inside the scope
+// of a binding of the same spelling; other calls of a bound name are the binding's.
+TEST(AstFormat, StorageCallOfABuiltInInScopeIsAFunctionCall) {
+  Arena arena;
+  Parser parser("=LET(Abs,LAMBDA(x,x+1),f,Abs,ABS(-5)+f(1))", arena);
+  AstNode* root = parser.parse();
+  ASSERT_NE(root, nullptr);
+  ASSERT_TRUE(parser.errors().empty());
+  const auto is_abs = [](std::string_view name) { return name == "ABS" || name == "Abs"; };
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, nullptr, nullptr, nullptr, is_abs),
+            "LET(_xlpm.Abs,LAMBDA(_xlpm.x,_xlpm.x+1),_xlpm.f,_xlpm.Abs,ABS(-5)+_xlpm.f(1))");
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim),
+            "LET(_xlpm.Abs,LAMBDA(_xlpm.x,_xlpm.x+1),_xlpm.f,_xlpm.Abs,_xlpm.ABS(-5)+_xlpm.f(1))");
+}
+
 // A bound name left of `:` prints bare and stores with `_xlpm.`, as Excel 365
 // displays and saves it; the text reads back as the same tree.
 TEST(AstFormat, BoundNameLeftOfColonPrintsBare) {

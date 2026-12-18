@@ -296,7 +296,8 @@ std::string Workbook::with_legacy_intersections(std::string text, std::size_t sh
 }
 
 std::string Workbook::normalize_formula_text(std::string formula, FormulaSource source) {
-  std::string text = parser::spell_storage_operators(parser::strip_storage_prefixes(formula, &io::has_storage_prefix));
+  std::string text = parser::spell_storage_operators(
+      parser::strip_storage_prefixes(formula, &io::has_storage_prefix, &io::stored_call_is_builtin));
   if (source == FormulaSource::kEntered) {
     text = parser::spell_entered_formula(text);
   }

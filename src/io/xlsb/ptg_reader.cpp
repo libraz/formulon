@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/future_functions.h"
 #include "io/xlsb/ptg.h"
 #include "io/xlsb/ptg_list.h"
 #include "io/xlsb/ptg_space.h"
@@ -1523,7 +1524,7 @@ Expected<parser::AstNode*, Error> decode_ptgs(
                    decode_ptgs_spelled(ptgs, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books,
                                        host_itab, base, whitespace, tables, sx_name, host_local_names,
                                        /*keep_params=*/true, &binds));
-  if (!binds || parser::spells_bound_name_bare(parser::format_formula(*stored))) {
+  if (!binds || parser::spells_bound_name_bare(parser::format_formula(*stored), &stored_call_is_builtin)) {
     return stored;
   }
   if (whitespace != nullptr) {

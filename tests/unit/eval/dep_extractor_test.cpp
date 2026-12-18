@@ -121,16 +121,16 @@ TEST(DepExtractor, IndirectAndOffsetCarryADynamicReference) {
   }
 }
 
-TEST(DepExtractor, ShadowedIndirectCarriesNoDynamicReference) {
-  // A LET-bound name that merely spells like `INDIRECT` is not the
-  // built-in, so it must not force the cell onto the serial path.
+TEST(DepExtractor, IndirectSpelledCallIsTheBuiltInOverALetName) {
+  // A call spelled `INDIRECT` calls the built-in even inside a LET binding
+  // that name, so the cell stays volatile with a dynamic reference.
   Workbook wb = Workbook::create();
   Arena arena;
   const parser::AstNode* root = ParseFormula("LET(INDIRECT,LAMBDA(x,x+1),INDIRECT(1))", arena);
   ASSERT_NE(root, nullptr);
   ExtractedDeps deps = extract_deps(*root, CellNodeId{0U, 0U, 0U}, wb);
-  EXPECT_FALSE(deps.is_volatile);
-  EXPECT_FALSE(deps.has_dynamic_reference);
+  EXPECT_TRUE(deps.is_volatile);
+  EXPECT_TRUE(deps.has_dynamic_reference);
 }
 
 TEST(DepExtractor, MixedScalarAndRangeNonVolatile) {

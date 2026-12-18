@@ -249,9 +249,12 @@ TEST(DepExtractor, ReferenceOnlyCallStillWalksComputedArguments) {
   EXPECT_NE(std::find(index_deps.begin(), index_deps.end(), CellNodeId{0U, 0U, 1U}), index_deps.end());
 }
 
-TEST(DepExtractor, ShadowedReferenceOnlyNameKeepsItsArgument) {
+TEST(DepExtractor, LetBoundLambdaKeepsItsReferenceArgument) {
   const Workbook wb = Workbook::create();
-  EXPECT_EQ(Sorted(ExtractFrom("LET(rows,LAMBDA(x,x),rows(A1:A3))", wb).cell_deps), RectCells(0U, 0U, 2U, 0U, 0U));
+  // A LET-bound LAMBDA reads its argument's cells.
+  EXPECT_EQ(Sorted(ExtractFrom("LET(nrows,LAMBDA(x,x),nrows(A1:A3))", wb).cell_deps), RectCells(0U, 0U, 2U, 0U, 0U));
+  // A call spelled `rows` is ROWS, which reads only the argument's shape, whatever the LET binds.
+  EXPECT_TRUE(ExtractFrom("LET(rows,LAMBDA(x,x),rows(A1:A3))", wb).cell_deps.empty());
 }
 
 TEST(DepExtractor, ThreeDSpanMetadataIsNormalizedAndDeduplicatedAcrossExpansion) {

@@ -514,8 +514,8 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
         implied_at = xlsb::legacy_intersections(*formula_root, name_shapes);
       }
       const std::vector<const parser::AstNode*> function_values = xlsb::function_value_refs(*formula_root, name_shapes);
-      const std::string storage =
-          parser::format_formula_storage(*formula_root, &storage_call_name, &implied_at, indexer, &function_values);
+      const std::string storage = parser::format_formula_storage(*formula_root, &storage_call_name, &implied_at,
+                                                                 indexer, &function_values, &call_binds_builtin);
       // Only re-spell when the storage form differs in substance: a
       // storage prefix, an external book's `[N]`, or a bare sheet name that
       // needs quotes. The edit keeps the text's own whitespace where it can;

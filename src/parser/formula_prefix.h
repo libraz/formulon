@@ -117,7 +117,9 @@ inline std::size_t ident_run_end(std::string_view s, std::size_t pos) noexcept {
 /// True when an identifier in `formula` without a storage prefix equals, ignoring
 /// case, the bare part of an `_xlpm.` / `_xlop.` name in it (`LET(_xlpm.LE,5,LE:NA())`,
 /// where the bare `LE` is a column): dropping the prefixes would merge the two.
-bool spells_bound_name_bare(std::string_view formula);
+/// A bare call whose name `builtin_call` accepts calls the built-in whatever
+/// the formula binds (`LET(_xlpm.Abs,...,ABS(-5))`), so it is no such spelling.
+bool spells_bound_name_bare(std::string_view formula, bool (*builtin_call)(std::string_view));
 
 /// Removes Excel's `_xlfn._xlws.` / `_xlfn.` / `_xlws.` / `_xlpm.` / `_xleta.`
 /// storage prefixes from `formula`, returning the canonical (formula-bar) form.
@@ -139,8 +141,10 @@ bool spells_bound_name_bare(std::string_view formula);
 /// or the formula also spells a bound name without it (`LET(_xlpm.LE,5,LE:NA())`,
 /// where the bare `LE` is a column), which keeps every `_xlpm.` in it.
 /// `_xlop.b` becomes the bracketed declaration `[b]` (`[_xlpm.b]` when either
-/// rule keeps the prefix).
-std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::string_view) = nullptr);
+/// rule keeps the prefix). `builtin_call` is `spells_bound_name_bare`'s test of a
+/// bare call; a caller stripping a lone name passes neither predicate.
+std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::string_view) = nullptr,
+                                   bool (*builtin_call)(std::string_view) = nullptr);
 
 /// `name` without its `_xlpm.` / `_xlnm.` prefix (ASCII case-insensitive)
 /// when the rest is A1 cell-shaped (`_xlpm.B1` -> `B1`); `name` otherwise.

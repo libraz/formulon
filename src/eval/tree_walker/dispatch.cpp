@@ -643,10 +643,19 @@ struct ResolvedCall {
   const HostFunctionEntry* host = nullptr;
 };
 
-// Resolves `name` (`written` with its storage prefix stripped) in dispatch precedence order.
+// Resolves `name` (`written` with its storage prefix stripped) in dispatch precedence order: a built-in of the
+// host first, then a LET / LAMBDA name, a defined name and a host function.
 ResolvedCall resolve_call(std::string_view written, std::string_view name, const FunctionRegistry& registry,
                           const EvalContext& ctx) {
   ResolvedCall target;
+  target.lazy = find_lazy_entry(name);
+  if (target.lazy != nullptr) {
+    return target;
+  }
+  target.builtin = lookup_on_current_host(registry, name);
+  if (target.builtin != nullptr) {
+    return target;
+  }
   if (const NameEnv* env = ctx.name_env(); env != nullptr) {
     target.binding = env->lookup(name);
     if (target.binding != nullptr) {
@@ -654,15 +663,7 @@ ResolvedCall resolve_call(std::string_view written, std::string_view name, const
     }
   }
   target.defined_name = find_defined_name(ctx, name) != nullptr;
-  if (target.defined_name) {
-    return target;
-  }
-  target.lazy = find_lazy_entry(name);
-  if (target.lazy != nullptr) {
-    return target;
-  }
-  target.builtin = lookup_on_current_host(registry, name);
-  if (target.builtin == nullptr) {
+  if (!target.defined_name) {
     target.host = called_host_function(ctx, written);
   }
   return target;

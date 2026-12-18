@@ -22,6 +22,7 @@
 
 #include "eval/a1_parse.h"
 #include "eval/array_alloc.h"
+#include "eval/builtin_names.h"
 #include "eval/coerce.h"
 #include "eval/datetime_lazy.h"
 #include "eval/eval_context.h"
@@ -262,7 +263,8 @@ Value formula_text_at(const Sheet& sheet, std::uint32_t row, std::uint32_t col, 
   }
   // Show the formula as typed: storage prefixes are stripped outside string
   // literals and only at identifier boundaries.
-  const std::string stripped = parser::strip_storage_prefixes(cell->formula_text);
+  const std::string stripped =
+      parser::strip_storage_prefixes(cell->formula_text, /*known=*/nullptr, &builtin_on_every_host);
   // Structured references show as the target cell's table displays them.
   const Workbook* wb = ctx.workbook();
   std::string_view own_table;

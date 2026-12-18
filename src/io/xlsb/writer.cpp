@@ -25,6 +25,7 @@
 #include "cell_style_save_plan.h"
 #include "chart/chart_cache.h"
 #include "column_width.h"
+#include "eval/eval_profile_scope.h"
 #include "external_link.h"
 #include "io/comments_writer.h"
 #include "io/dxf_save_plan.h"
@@ -304,6 +305,8 @@ XlsbEmission DxfStreams(const Workbook& wb, std::vector<std::vector<std::uint8_t
 }  // namespace
 
 Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook) {
+  // Formula encoding and pivot item collation follow the workbook's host.
+  const eval::ScopedEvalProfile profile_scope(workbook.excel_profile(), workbook.text_index_unit());
   const std::size_t sheet_count = workbook.sheet_count();
   if (sheet_count == 0) {
     return make_error(FormulonErrorCode::kInvalidArgument, "Workbook has zero sheets", kWriteXlsbContext);

@@ -37,13 +37,6 @@ const char* find_in(const char* const* names, std::string_view name) {
   return nullptr;
 }
 
-// Whether `name` is a built-in on every host: the stored-text grammar refuses
-// only what no host could have written.
-bool builtin_on_every_host(std::string_view name) {
-  return resolve_builtin_function_name(name, ExcelHost::kMac365) != nullptr &&
-         resolve_builtin_function_name(name, ExcelHost::kWin365) != nullptr;
-}
-
 bool builtin_on_current_host(std::string_view name) {
   return resolve_builtin_function_name(name) != nullptr;
 }
@@ -143,6 +136,11 @@ bool is_reference_expression(const AstNode& node) {
 }
 
 }  // namespace
+
+bool builtin_on_every_host(std::string_view name) {
+  return resolve_builtin_function_name(name, ExcelHost::kMac365) != nullptr &&
+         resolve_builtin_function_name(name, ExcelHost::kWin365) != nullptr;
+}
 
 const char* resolve_builtin_function_name(std::string_view name, ExcelHost host) {
   if (const FunctionDef* def = default_registry().lookup(name); def != nullptr && present_on_host(*def, host)) {

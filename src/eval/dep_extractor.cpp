@@ -20,6 +20,7 @@
 #include "eval/declared_rect.h"
 #include "eval/defined_name_resolve.h"
 #include "eval/dep_graph.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
 #include "eval/host_functions.h"
 #include "eval/range_resolvers.h"
@@ -101,6 +102,12 @@ struct WalkState {
   bool host_thread_affine = false;
   bool host_recalc_always = false;
 };
+
+// A call spelled as a built-in calls the built-in, never a LET, LAMBDA or
+// defined name of the same spelling.
+bool call_binds_name(std::string_view name) {
+  return resolve_builtin_function_name(strip_future_prefix(name)) == nullptr;
+}
 
 const WalkState::LexicalBinding* lookup_lexical(std::string_view name, const WalkState& state) {
   for (auto it = state.lexical_stack.rbegin(); it != state.lexical_stack.rend(); ++it) {
@@ -592,8 +599,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
 // (the `:` fails if one is picked) and are skipped.
 std::optional<Footprint> call_footprint(const parser::AstNode& node, WalkState& state) {
   const std::string_view name = node.as_call_name();
-  if (lookup_lexical(name, state) != nullptr || find_call_name_definition(name, state) != nullptr ||
-      VolatileTracker::is_dynamic_reference_function(name) || !is_reference_call_name(name)) {
+  if (VolatileTracker::is_dynamic_reference_function(name) || !is_reference_call_name(name)) {
     return std::nullopt;
   }
   const std::uint32_t arity = node.as_call_arity();
@@ -1016,8 +1022,10 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
   const bool in_formula_only = state.formula_only_call;
   state.position_only_call = false;
   state.formula_only_call = false;
-  const WalkState::LexicalBinding* lexical = lookup_lexical(node.as_call_name(), state);
-  const DefinedName* defined = lexical == nullptr ? find_call_name_definition(node.as_call_name(), state) : nullptr;
+  const bool binds_name = call_binds_name(node.as_call_name());
+  const WalkState::LexicalBinding* lexical = binds_name ? lookup_lexical(node.as_call_name(), state) : nullptr;
+  const DefinedName* defined =
+      binds_name && lexical == nullptr ? find_call_name_definition(node.as_call_name(), state) : nullptr;
   const bool builtin = lexical == nullptr && defined == nullptr;
   // Read before the arguments are walked: a LET among them grows the stack.
   const parser::AstNode* lexical_lambda = lexical != nullptr ? lexical->lambda : nullptr;
@@ -1288,6 +1296,8 @@ std::string name_record_key(std::string_view spelling) {
 
 ExtractedDeps extract_deps(const parser::AstNode& node, CellNodeId formula_cell, const Workbook& workbook) {
   ExtractedDeps deps;
+  // Whether a call names a built-in or a bound name depends on the book's host.
+  const ScopedEvalProfile profile_scope(workbook.excel_profile(), workbook.text_index_unit());
   const DefinedNameTable::BodyReadScope reading(workbook.defined_name_table());
   WalkState state{&deps, {}, formula_cell.sheet_id, formula_cell.row, formula_cell.sheet_id, &workbook, {}, {}, {}};
   walk(node, state);

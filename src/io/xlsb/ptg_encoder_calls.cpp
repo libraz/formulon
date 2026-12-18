@@ -53,7 +53,8 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
   const std::string_view record_name = callee_record_name(raw_name);
   const std::string_view name = canonical_function_name(record_name);
   const bool reference_result = reference_slot && ReturnsReference(name);
-  if (in_let_scope(node.as_call_name())) {
+  // A call spelled as a built-in of the host binds the built-in, not a LET / LAMBDA name.
+  if (in_let_scope(node.as_call_name()) && !call_binds_builtin(name)) {
     return emit_name_call(node, name_call_class, node.as_call_name());
   }
   if (const std::string_view addin_name = xlsb_addin_function_name(node.as_call_name()); !addin_name.empty()) {

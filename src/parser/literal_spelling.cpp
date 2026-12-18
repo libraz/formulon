@@ -721,15 +721,17 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
       if (qualified) {
         continue;
       }
+      // A call spelled as a built-in calls the built-in, even where a LET or
+      // LAMBDA name of the same spelling is in scope.
       if (kind == TokenKind::Bool) {
         replace(token, strings::to_ascii_upper(token.lexeme));
-      } else if (const Spelling* param = find_spelling(scope, token.lexeme)) {
-        replace(token, param->text);
       } else if (const char* builtin = names.builtin(without_storage_prefix(token.lexeme))) {
         const std::string_view canonical(builtin);
         pending.let = canonical == "LET";
         pending.lambda = canonical == "LAMBDA";
         replace(token, canonical);
+      } else if (const Spelling* param = find_spelling(scope, token.lexeme)) {
+        replace(token, param->text);
       } else {
         replace(token, names.unknown_name(names.ctx, token.lexeme));
       }
