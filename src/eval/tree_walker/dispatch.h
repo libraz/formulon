@@ -133,6 +133,13 @@ Value eval_binding_source(const parser::AstNode& expr, Arena& arena, const Funct
 Value invoke_lambda(const LambdaValue* lv, std::uint32_t arity, const parser::AstNode* const* call_args, Arena& arena,
                     const FunctionRegistry& registry, const EvalContext& ctx);
 
+// Applies `callee` to the call's arguments, judging it before any argument is
+// read: an error is returned as it is, a reference or a boolean is `#REF!`, an
+// array is `#VALUE!` in every element with its shape kept, a lambda is invoked,
+// and any other value is `#VALUE!`.
+Value apply_callee(const Value& callee, std::uint32_t arity, const parser::AstNode* const* call_args, Arena& arena,
+                   const FunctionRegistry& registry, const EvalContext& ctx);
+
 /// Invokes an AST-backed runtime lambda with arguments that have already
 /// been evaluated. This is the bridge used by the lazy lambda
 /// helpers (`MAP` / `BYROW` / `BYCOL` / `REDUCE` / `SCAN` / `MAKEARRAY`),

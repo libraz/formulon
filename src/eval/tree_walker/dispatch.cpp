@@ -854,43 +854,30 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   // an explicit IIFE. The lookup runs *before* the registry / lazy table so
   // a LET binding can shadow a built-in name (matching Excel's semantics).
   // A name bound to a reference is `#REF!`, as calling a cell is; any other
-  // bound non-Lambda value is `#VALUE!`; a bound error propagates verbatim.
+  // bound value is applied by `apply_callee`.
   // Unbound names fall through to the existing registry path.
   if (const auto* binding = target.binding; binding != nullptr) {
     if (binding->reference() != nullptr) {
       return Value::error(ErrorCode::Ref);
     }
     const auto read = [&](const Value& ref) { return deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted); };
-    const Value bound = NameEnv::binding_value(*binding, arena, read);
-    if (bound.is_lambda()) {
-      return invoke_lambda(bound.as_lambda(), arity, node.as_call_args(), arena, registry, ctx);
-    }
-    if (bound.is_error()) {
-      return bound;
-    }
-    return Value::error(ErrorCode::Value);
+    return apply_callee(NameEnv::binding_value(*binding, arena, read), arity, node.as_call_args(), arena, registry,
+                        ctx);
   }
 
   // A visible defined name has precedence over the lazy table and the
   // function registry. This is the call-shaped counterpart of NameRef
   // resolution: a definition may evaluate to a LambdaValue and is then
   // invoked with the ordinary AST-backed lambda path; a body denoting a
-  // reference is `#REF!`, as with a bound name; an error value is propagated,
-  // while any other non-lambda is `#VALUE!`; another book's cell counts as a
-  // reference.
+  // reference is `#REF!`, as with a bound name, another book's cell included;
+  // any other value is applied by `apply_callee`.
   // `resolve_defined_name_callee` returns the LambdaValue after its expansion
   // frame has been removed, so a named lambda may recurse by resolving itself
   // on each nested call without being mistaken for a circular defined-name
   // reference.
   if (target.defined_name) {
-    const Value defined = resolve_defined_name_callee(name, arena, registry, ctx);
-    if (defined.is_error()) {
-      return defined;
-    }
-    if (!defined.is_lambda()) {
-      return Value::error(ErrorCode::Value);
-    }
-    return invoke_lambda(defined.as_lambda(), arity, node.as_call_args(), arena, registry, ctx);
+    return apply_callee(resolve_defined_name_callee(name, arena, registry, ctx), arity, node.as_call_args(), arena,
+                        registry, ctx);
   }
 
   if (const LazyEntry* entry = target.lazy; entry != nullptr) {

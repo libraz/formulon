@@ -524,6 +524,65 @@ TEST(EvalLambdaReferenceParam, ReferenceArgumentStaysReference) {
   ExpectParamNumber("=LAMBDA(r,ROWS(r))(A1:A3 A2:A3)", 2.0);
 }
 
+void ExpectParamError(std::string_view src, ErrorCode expected) {
+  const Value v = EvalParam(src);
+  ASSERT_TRUE(v.is_error()) << src << " -> " << v.debug_to_string();
+  EXPECT_EQ(v.as_error(), expected) << src;
+}
+
+// An array callee is applied per element: every element is #VALUE!, the shape kept.
+void ExpectParamValueGrid(std::string_view src, std::uint32_t rows, std::uint32_t cols) {
+  const Value v = EvalParam(src);
+  ASSERT_TRUE(v.is_array()) << src << " -> " << v.debug_to_string();
+  ASSERT_EQ(v.as_array_rows(), rows) << src;
+  ASSERT_EQ(v.as_array_cols(), cols) << src;
+  for (std::uint32_t r = 0; r < rows; ++r) {
+    for (std::uint32_t c = 0; c < cols; ++c) {
+      const Value cell = v.as_array_cells()[r * cols + c];
+      ASSERT_TRUE(cell.is_error()) << src;
+      EXPECT_EQ(cell.as_error(), ErrorCode::Value) << src;
+    }
+  }
+}
+
+// Applying a value that is not a function, as Excel 16.118 answers it: the
+// callee is judged before any argument is read.
+TEST(EvalLambdaCallee, ReferenceByAnyRouteIsRef) {
+  for (const char* src :
+       {"=INDEX(A1:A3,1)(1)", "=OFFSET(A1,0,0)(1)", "=INDIRECT(\"A1\")(1)", "=IF(TRUE,A1)(1)",
+        "=XLOOKUP(1,A1:A3,B1:B3)(1)", "=LET(r,A1,r(1))", "=IF(FALSE,1,INDEX(B:B,2)(1))", "=INDEX(B:B,99999999)(1)"}) {
+    ExpectParamError(src, ErrorCode::Ref);
+  }
+}
+
+TEST(EvalLambdaCallee, ScalarBooleanIsRef) {
+  for (const char* src :
+       {"=LET(t,TRUE,t(1))", "=LET(t,FALSE,t(1))", "=CHOOSE(1,TRUE)(1)", "=LET(t,1=1,t(1))", "=LET(t,A1=1,t(1))"}) {
+    ExpectParamError(src, ErrorCode::Ref);
+  }
+}
+
+TEST(EvalLambdaCallee, ErrorPropagatesBeforeTheArguments) {
+  ExpectParamError("=LET(e,NA(),e(1))", ErrorCode::NA);
+  ExpectParamError("=LET(e,NA(),e(1/0))", ErrorCode::NA);
+}
+
+TEST(EvalLambdaCallee, NumberAndTextAreValue) {
+  ExpectParamError("=LET(n,5,n(1))", ErrorCode::Value);
+  ExpectParamError("=LET(s,\"a\",s(1))", ErrorCode::Value);
+}
+
+TEST(EvalLambdaCallee, ArrayIsValuePerElement) {
+  ExpectParamValueGrid("=LET(a,{1,2},a(1))", 1U, 2U);
+  ExpectParamValueGrid("=LET(a,SEQUENCE(2),a(1))", 2U, 1U);
+  ExpectParamValueGrid("=LET(a,{TRUE},a(1))", 1U, 1U);
+}
+
+TEST(EvalLambdaCallee, LambdaFromACallIsInvoked) {
+  ExpectParamNumber("=CHOOSE(1,LAMBDA(x,x))(1)", 1.0);
+  ExpectParamNumber("=IF(TRUE,LAMBDA(x,x))(1)", 1.0);
+}
+
 TEST(EvalLambdaReferenceParam, ValueArgumentIsNotReference) {
   ExpectParamBool("=LAMBDA(r,ISREF(r))(1)", false);
   ExpectParamBool("=LAMBDA(r,ISREF(r))(A1+0)", false);
@@ -585,12 +644,6 @@ TEST(EvalLambdaReferenceParam, HelperCallbacksOverArraysReceiveValues) {
   const Value byrow = EvalParam("=BYROW({1,2;3,4},LAMBDA(x,SUM(x)))");
   ASSERT_TRUE(byrow.is_array()) << byrow.debug_to_string();
   EXPECT_EQ(byrow.as_array()->cells[1].as_number(), 7.0);
-}
-
-void ExpectParamError(std::string_view src, ErrorCode expected) {
-  const Value v = EvalParam(src);
-  ASSERT_TRUE(v.is_error()) << src << " -> " << v.debug_to_string();
-  EXPECT_EQ(v.as_error(), expected) << src;
 }
 
 // Calling a cell is #REF! whatever it holds, and so is calling a name bound

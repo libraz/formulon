@@ -193,18 +193,15 @@ Value eval_node_plain(const parser::AstNode& node, Arena& arena, const FunctionR
       if (is_reference_shape(callee_node)) {
         return Value::error(ErrorCode::Ref);
       }
-      // Evaluate the callee expression. Excel rejects calling a non-lambda
-      // with #VALUE! (e.g. `(1+2)(3)` — when the parser admits the form).
-      const Value callee = eval_node(callee_node, arena, registry, ctx);
+      // The callee is judged before any argument: an error propagates, a
+      // reference or a boolean is #REF!, an array is #VALUE! per element.
+      const std::uint32_t mark = error_handle_mark();
+      const Value callee = eval_node_ref(callee_node, arena, registry, ctx);
       if (callee.is_error()) {
+        enter_error_handles(mark, &callee_node, /*overwrite=*/false);
         return callee;
       }
-      if (!callee.is_lambda()) {
-        return Value::error(ErrorCode::Value);
-      }
-      // invoke_lambda takes the arena slots directly and binds omitted optionals.
-      return invoke_lambda(callee.as_lambda(), node.as_lambda_call_arity(), node.as_lambda_call_args(), arena, registry,
-                           ctx);
+      return apply_callee(callee, node.as_lambda_call_arity(), node.as_lambda_call_args(), arena, registry, ctx);
     }
 
     case parser::NodeKind::IntersectOp:

@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "eval/array_alloc.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/function_registry.h"
@@ -327,6 +328,33 @@ Value invoke_lambda(const LambdaValue* lv, std::uint32_t arity, const parser::As
   }
   // The body's result as it is: a `Ref` when the body denotes one.
   return eval_node_ref(*call.lambda()->body, arena, registry, lambda_body_context(call.lambda(), env, ctx));
+}
+
+Value apply_callee(const Value& callee, std::uint32_t arity, const parser::AstNode* const* call_args, Arena& arena,
+                   const FunctionRegistry& registry, const EvalContext& ctx) {
+  if (callee.is_lambda()) {
+    return invoke_lambda(callee.as_lambda(), arity, call_args, arena, registry, ctx);
+  }
+  if (callee.is_error()) {
+    return callee;
+  }
+  if (callee.is_ref() || callee.is_boolean()) {
+    return Value::error(ErrorCode::Ref);
+  }
+  if (!callee.is_array()) {
+    return Value::error(ErrorCode::Value);
+  }
+  const std::uint32_t rows = callee.as_array_rows();
+  const std::uint32_t cols = callee.as_array_cols();
+  Value* cells = nullptr;
+  ArrayValue* array = allocate_derived_array_value(rows, cols, arena, cells);
+  if (array == nullptr) {
+    return Value::error(ErrorCode::Num);
+  }
+  for (std::uint32_t i = 0; i < rows * cols; ++i) {
+    cells[i] = Value::error(ErrorCode::Value);
+  }
+  return Value::array(array);
 }
 
 }  // namespace eval
