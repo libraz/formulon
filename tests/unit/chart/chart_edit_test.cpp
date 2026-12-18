@@ -354,6 +354,23 @@ TEST(ChartEdit, InsertAndChangeTypePairwise) {
   }
 }
 
+// A scatter source of one column has no X range: its series holds yVal only, never an xVal with an empty c:f.
+TEST(ChartEdit, ScatterWithoutAnXRangeWritesNoXVal) {
+  Workbook wb = GridBook();
+  const std::uint32_t id = Insert(wb, K::kScatter, ChartGrouping::kClustered, "Sheet1!$G$1:$G$5");
+  const std::string xml = PartText(wb, Find(wb).path);
+  EXPECT_EQ(xml.find("<c:xVal>"), std::string::npos) << xml;
+  EXPECT_EQ(xml.find("<c:f></c:f>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<c:yVal><c:numRef><c:f>Sheet1!$G$2:$G$5</c:f>"), std::string::npos) << xml;
+  const ChartModel m = Must(get_chart(wb, 0, id));
+  ASSERT_EQ(m.plots[0].series.size(), 1U);
+
+  ChartSeriesPatch added;
+  added.y = ChartSeriesSource::Ref("Sheet1!$F$2:$F$5");
+  Must(add_chart_series(wb, 0, id, 0, added));
+  EXPECT_EQ(PartText(wb, Find(wb).path).find("<c:xVal>"), std::string::npos);
+}
+
 TEST(ChartEdit, InsertTitleLegendAndRefusals) {
   Workbook wb = GridBook();
   ChartInsertOptions o;

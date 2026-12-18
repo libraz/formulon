@@ -647,7 +647,11 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
       }
     }
     if (is_scatter) {
-      append_source(x, "xVal", s.x, first_cell_class(wb, s.x) == Cls::kText ? ChartRefKind::kStr : ChartRefKind::kNum);
+      // Without an X range the series plots against 1..n, as an empty `c:f` would not resolve.
+      if (!s.x.empty()) {
+        append_source(x, "xVal", s.x,
+                      first_cell_class(wb, s.x) == Cls::kText ? ChartRefKind::kStr : ChartRefKind::kNum);
+      }
       append_source(x, "yVal", s.y, ChartRefKind::kNum);
     } else {
       if (!s.cat.empty()) {
