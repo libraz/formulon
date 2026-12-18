@@ -13583,8 +13583,9 @@ typedef enum {
  * The `has_*` flags distinguish an absent OOXML element from an explicit
  * `val="0"`. They matter for a differential font, where an absent `<b>`
  * means "leave the source formatting unchanged" while `<b val="0"/>`
- * means "switch bold off"; on a cell font a `has_*` flag without its
- * value emits the explicit-off form.
+ * means "switch bold off". A cell font saves a false flag the way Excel
+ * does, as no flag at all, so after a save and reload it reads as absent
+ * (`has_*` 0).
  *
  * A required cell-font attribute with no absent state inherits from the Normal
  * font when cleared: `has_size_pt == 0` for the size, `name == NULL` for the

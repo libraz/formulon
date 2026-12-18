@@ -6079,6 +6079,9 @@ class Font:
     A font with ``scheme`` minor or major takes the name of the theme's face for the workbook profile's script (the
     script entry for a ja, ko, zh or th profile, the latin face for any other), whenever the font, the theme or the
     profile changes; the name given for it is replaced. A theme with no entry for the script leaves the name as it is.
+
+    A cell font saves a ``False`` flag (``bold`` through ``extend``) the way Excel does, as no flag at all, so after a
+    save and reload it reads ``None``; a differential font keeps ``False``.
     """
 
     #: The typeface name; ``None`` when the font names none.
