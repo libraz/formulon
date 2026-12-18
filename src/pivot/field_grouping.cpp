@@ -6,9 +6,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -664,6 +667,32 @@ PivotCacheField range_group_field(PivotCache& cache, std::size_t base, GroupBy p
   return field;
 }
 
+// Hash agreeing with `Value::operator==`: -0 hashes as 0, and kinds without a cheap payload share one bucket.
+struct ExactValueHash {
+  std::size_t operator()(const Value& v) const noexcept {
+    std::uint64_t payload = 0;
+    switch (v.kind()) {
+      case ValueKind::Number: {
+        const double d = v.as_number() == 0.0 ? 0.0 : v.as_number();
+        std::memcpy(&payload, &d, sizeof payload);
+        break;
+      }
+      case ValueKind::Text:
+        payload = std::hash<std::string_view>{}(v.as_text());
+        break;
+      case ValueKind::Bool:
+        payload = v.as_boolean() ? 1U : 0U;
+        break;
+      case ValueKind::Error:
+        payload = static_cast<std::uint64_t>(v.as_error());
+        break;
+      default:
+        break;
+    }
+    return std::hash<std::uint64_t>{}(payload ^ (static_cast<std::uint64_t>(v.kind()) << 56U));
+  }
+};
+
 // Gives a base field held inline in its records the shared items a discrete
 // group maps from: its distinct values in record order, each record then
 // naming one by index.
@@ -673,6 +702,7 @@ void share_base_items(PivotCache& cache, std::size_t base, bool date1904) {
     return;
   }
   std::vector<Value> items;
+  std::unordered_map<Value, std::size_t, ExactValueHash> index_of;
   for (PivotCacheRecord& record : cache.mutable_records()) {
     if (record.cell_is_index.size() < record.cells.size()) {
       // Pin the encodings inferred so far before the base field turns shared.
@@ -686,11 +716,9 @@ void share_base_items(PivotCache& cache, std::size_t base, bool date1904) {
       continue;
     }
     const Value value = record.cells[base];
-    std::size_t index = 0;
-    while (index < items.size() && !(items[index] == value)) {
-      ++index;
-    }
-    if (index == items.size()) {
+    const auto found = index_of.emplace(value, items.size());
+    const std::size_t index = found.first->second;
+    if (found.second) {
       items.push_back(value);
     }
     record.cells[base] = Value::number(static_cast<double>(index));
