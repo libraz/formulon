@@ -1953,6 +1953,28 @@ TEST(DrawingAnchorUpdate, AnAbsoluteAnchorKeepsItsKind) {
 }
 
 // A transform flip attribute is an xsd:boolean: the four literals, anything else is the default (false).
+
+// An absolute offset past the first cell stays the whole offset from A1 in `xdr:pos`, matching its `a:off`.
+TEST(DrawingAnchorUpdate, AnAbsoluteOffsetPastTheFirstCellIsWrittenWhole) {
+  const std::string drawing = std::string(kWsDrOpen) +
+                              "<xdr:absoluteAnchor><xdr:pos x=\"5000\" y=\"6000\"/>"
+                              "<xdr:ext cx=\"381000\" cy=\"762000\"/>" +
+                              Pic(3, "rId1") + "</xdr:absoluteAnchor></xdr:wsDr>";
+  const std::string rels = std::string(kRelsOpen) + Rel("rId1", kImageRel, "../media/image1.png") + "</Relationships>";
+  Workbook wb = WithDrawing(drawing, rels, {"xl/media/image1.png"});
+
+  DrawingCommonPatch down;
+  down.anchor.from_row_off = 5000000;
+  down.anchor.from_col_off = 3000000;
+  ASSERT_TRUE(static_cast<bool>(update_drawing(wb, 0, 3, down)));
+  const DrawingObject pic = List(wb)[0];
+  EXPECT_EQ(pic.anchor_kind, AnchorKind::kAbsolute);
+  EXPECT_EQ(pic.from.row_off, 5000000);
+  EXPECT_EQ(pic.from.col_off, 3000000);
+  const std::string text(Part(wb, kDrawingPath)->bytes.begin(), Part(wb, kDrawingPath)->bytes.end());
+  EXPECT_NE(text.find("<xdr:pos x=\"3000000\" y=\"5000000\"/>"), std::string::npos) << text;
+  EXPECT_NE(text.find("<a:off x=\"3000000\" y=\"5000000\"/>"), std::string::npos) << text;
+}
 TEST(DrawingEdit, XfrmFlipReadsXsdBooleanSpellings) {
   const std::pair<const char*, bool> kCases[] = {{"1", true},     {"true", true}, {"0", false}, {"false", false},
                                                  {"TRUE", false}, {"yes", false}, {"", false}};

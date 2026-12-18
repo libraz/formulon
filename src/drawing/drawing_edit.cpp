@@ -851,8 +851,13 @@ Expected<void, Error> set_drawing_anchor(Workbook& wb, std::size_t sheet, std::u
     return Expected<void, Error>::Ok();
   }
 
-  if (!geo.advance(true, p.from.row, p.from.row_off, 0) || !geo.advance(false, p.from.col, p.from.col_off, 0)) {
+  AnchorPoint start = p.from;
+  if (!geo.advance(true, start.row, start.row_off, 0) || !geo.advance(false, start.col, start.col_off, 0)) {
     return invalid("anchor must lie within the sheet");
+  }
+  // An absolute `xdr:pos` is the whole offset from A1, so only a cell marker folds into its cell.
+  if (!absolute) {
+    p.from = start;
   }
   const bool swap = swaps_box(object_xfrm(target));
   p.box_w = swap ? p.cy : p.cx;
