@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -906,7 +907,7 @@ Expected<void, Error> load_xml_part_inplace(pugi::xml_document& doc, std::vector
   return Expected<void, Error>::Ok();
 }
 
-std::uint32_t parse_rgb_hex(std::string_view hex, std::uint32_t fallback) noexcept {
+std::uint32_t parse_argb_hex(std::string_view hex, std::uint32_t fallback) noexcept {
   if (hex.size() != 6 && hex.size() != 8) {
     return fallback;
   }
@@ -922,6 +923,25 @@ std::uint32_t parse_rgb_hex(std::string_view hex, std::uint32_t fallback) noexce
     out |= 0xFF000000U;
   }
   return out;
+}
+
+std::optional<std::uint32_t> parse_hex_color_rgb(std::string_view hex) noexcept {
+  constexpr std::size_t kRgbDigits = 6U;
+  if (hex.size() > kRgbDigits) {
+    return std::nullopt;
+  }
+  std::uint32_t rgb = 0;
+  for (char c : hex) {
+    const int digit = strings::hex_digit_value(c);
+    if (digit < 0) {
+      return std::nullopt;
+    }
+    rgb = (rgb << 4U) | static_cast<std::uint32_t>(digit);
+  }
+  // An odd count stands for one more digit, a leading 0; the bytes are then filled from the left.
+  const std::size_t digits = hex.size() + hex.size() % 2U;
+  rgb <<= 4U * (kRgbDigits - digits);
+  return rgb | 0xFF000000U;
 }
 
 std::size_t append_rich_text(const pugi::xml_node& node, std::string& out) {

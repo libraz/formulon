@@ -61,19 +61,9 @@ std::optional<std::uint32_t> read_scheme_color(const pugi::xml_node& slot) {
     return std::nullopt;
   }
   const std::string_view kind = local_name(clr.name());
-  const char* hex = nullptr;
-  if (kind == "srgbClr") {
-    hex = clr.attribute("val").value();
-  } else if (kind == "sysClr") {
-    hex = clr.attribute("lastClr").value();
-  } else {
-    return std::nullopt;
-  }
-  const std::uint32_t argb = parse_rgb_hex(hex, 0U);
-  if (argb == 0U) {
-    return std::nullopt;
-  }
-  return argb;
+  const char* attr = kind == "srgbClr" ? "val" : kind == "sysClr" ? "lastClr" : nullptr;
+  const pugi::xml_attribute hex = attr != nullptr ? clr.attribute(attr) : pugi::xml_attribute();
+  return hex ? parse_hex_color_rgb(hex.value()) : std::nullopt;
 }
 
 std::string font_face(const pugi::xml_node& font_node, bool east_asian) {

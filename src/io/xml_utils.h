@@ -449,7 +449,8 @@ Expected<void, Error> load_xml_part_inplace(pugi::xml_document& doc, std::vector
                                             std::string_view reader_module, std::string_view part_name,
                                             std::string_view default_uri);
 
-/// Parses an OOXML hex colour string into a packed `0xAARRGGBB` value.
+/// Parses a SpreadsheetML `ST_UnsignedIntHex` ARGB colour into a packed
+/// `0xAARRGGBB` value. Not the DrawingML grammar: see `parse_hex_color_rgb`.
 ///
 /// Accepts two forms, matching the OOXML lexicon Excel emits across
 /// `<color rgb="..."/>` attributes (used by both style records in
@@ -465,7 +466,14 @@ Expected<void, Error> load_xml_part_inplace(pugi::xml_document& doc, std::vector
 /// length, or a non-hex character. The caller picks the fallback that
 /// makes sense for its context (e.g. `0xFF000000` for opaque black, or
 /// `0` for "no colour set").
-std::uint32_t parse_rgb_hex(std::string_view hex, std::uint32_t fallback) noexcept;
+std::uint32_t parse_argb_hex(std::string_view hex, std::uint32_t fallback) noexcept;
+
+/// Parses a DrawingML `ST_HexColorRGB` (`a:srgbClr val`, `a:sysClr lastClr`)
+/// as Excel 16.118 reads it, into an opaque `0xFFRRGGBB`: an odd-length value
+/// gains one leading `0`, the bytes then fill red, green, blue from the left
+/// with the missing ones `00`, and either case is read; empty is black. More
+/// than six digits or a non-hex digit is nullopt (Excel refuses the file).
+std::optional<std::uint32_t> parse_hex_color_rgb(std::string_view hex) noexcept;
 
 /// Appends every `<t>` text descendant of `node` (whether a direct child or
 /// inside a nested `<r>` rich-text run) to `out`, in document order.

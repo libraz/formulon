@@ -822,5 +822,34 @@ TEST(XmlUtilsPrefix, APrefixReboundNearerTheNodeIsNotTheBinding) {
   EXPECT_STREQ(doc.child("r").attribute("xmlns:c1").value(), "urn:c");
 }
 
+// DrawingML ST_HexColorRGB, as Excel 16.118 re-saves each `a:srgbClr val`; nullopt where Excel refuses the file.
+TEST(XmlUtilsColor, HexColorRgbReadsAsExcelDoes) {
+  const struct {
+    const char* text;
+    std::optional<std::uint32_t> rgb;
+  } rows[] = {
+      {"F", 0x0F0000U},    {"FF", 0xFF0000U},     {"FFF", 0x0FFF00U},       {"F00", 0x0F0000U},
+      {"FFFF", 0xFFFF00U}, {"FFFFF", 0x0FFFFFU},  {"12345", 0x012345U},     {"ff0000", 0xFF0000U},
+      {"", 0x000000U},     {"FF0000", 0xFF0000U}, {"GG0000", std::nullopt}, {"FF00001", std::nullopt},
+  };
+  for (const auto& row : rows) {
+    SCOPED_TRACE(row.text);
+    const std::optional<std::uint32_t> read = parse_hex_color_rgb(row.text);
+    ASSERT_EQ(read.has_value(), row.rgb.has_value());
+    if (read) {
+      EXPECT_EQ(*read, 0xFF000000U | *row.rgb);
+    }
+  }
+}
+
+// SpreadsheetML ST_UnsignedIntHex keeps its own grammar: 8 digits ARGB or 6 digits opaque, else the fallback.
+TEST(XmlUtilsColor, ArgbHexIsNotTheDrawingGrammar) {
+  EXPECT_EQ(parse_argb_hex("80FF0000", 0U), 0x80FF0000U);
+  EXPECT_EQ(parse_argb_hex("FF0000", 0U), 0xFFFF0000U);
+  for (const char* text : {"F", "FFF", "12345", "", "FF00001"}) {
+    EXPECT_EQ(parse_argb_hex(text, 7U), 7U) << text;
+  }
+}
+
 }  // namespace
 }  // namespace formulon::io

@@ -46,12 +46,12 @@ namespace {
 /// fallback for callers that cannot resolve selectors.
 ///
 /// The hex-decoding loop is shared with `cf_reader.cpp` via
-/// `parse_rgb_hex()` in `xml_utils.h`.
+/// `parse_argb_hex()` in `xml_utils.h`.
 std::uint32_t ParseColorArgb(const pugi::xml_node& color, std::uint32_t fallback) {
   if (!color) {
     return fallback;
   }
-  return parse_rgb_hex(color.attribute("rgb").value(), fallback);
+  return parse_argb_hex(color.attribute("rgb").value(), fallback);
 }
 
 /// `FindStyleToken` fallback for strict callers; no table has this many entries.
@@ -640,7 +640,7 @@ void ReadColors(const pugi::xml_node& colors, StylesTable& table) {
       continue;
     }
     for (pugi::xml_node rgb = child.child("rgbColor"); rgb; rgb = rgb.next_sibling("rgbColor")) {
-      table.indexed_colors.push_back(parse_rgb_hex(rgb.attribute("rgb").value(), 0xFF000000U));
+      table.indexed_colors.push_back(parse_argb_hex(rgb.attribute("rgb").value(), 0xFF000000U));
     }
   }
   if (!others.empty()) {

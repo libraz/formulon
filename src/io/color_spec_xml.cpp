@@ -14,7 +14,7 @@ ColorSpec read_color_spec(const pugi::xml_node& node) {
   }
   if (pugi::xml_attribute rgb = node.attribute("rgb"); rgb) {
     spec.kind = ColorSpec::Kind::kRgb;
-    spec.rgb = parse_rgb_hex(rgb.value(), 0xFF000000U);
+    spec.rgb = parse_argb_hex(rgb.value(), 0xFF000000U);
     return spec;
   }
   if (pugi::xml_attribute theme = node.attribute("theme"); theme) {

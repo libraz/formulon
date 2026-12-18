@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -300,6 +301,21 @@ TEST(DrawingColorRead, BaseTransformsAndRenderedColour) {
   EXPECT_EQ(sys->resolved_argb, 0xFF101010U);
 }
 
+// An srgbClr / lastClr value reads through the ST_HexColorRGB grammar (Excel 16.118 re-saves); one Excel
+// refuses leaves the srgbClr without a colour, and a sysClr falls back to its name.
+TEST(DrawingColorRead, ShortHexValuesFillFromTheLeft) {
+  const Workbook wb = Workbook::create();
+  for (const auto& [val, rgb] : std::vector<std::pair<std::string, std::uint32_t>>{
+           {"F", 0x0F0000U}, {"FFF", 0x0FFF00U}, {"12345", 0x012345U}, {"ff0000", 0xFF0000U}, {"", 0x000000U}}) {
+    const auto read = ReadDrawing(wb, "<a:srgbClr xmlns:a=\"urn:a\" val=\"" + val + "\"/>");
+    ASSERT_TRUE(read.has_value()) << val;
+    EXPECT_EQ(read->base.rgb, 0xFF000000U | rgb) << val;
+  }
+  const auto sys = ReadDrawing(wb, "<a:sysClr xmlns:a=\"urn:a\" val=\"window\" lastClr=\"FF00001\"/>");
+  ASSERT_TRUE(sys.has_value());
+  EXPECT_EQ(sys->base.rgb, 0xFFFFFFFFU);
+}
+
 TEST(DrawingColorRead, RemappedSlotsReadAsTheMappedRgb) {
   const Workbook wb = Workbook::create();
   const auto mapped =
@@ -321,7 +337,8 @@ TEST(DrawingColorRead, UnreadableColours) {
   for (const std::string clr : {
            "<a:schemeClr xmlns:a=\"urn:a\" val=\"phClr\"/>",
            "<a:prstClr xmlns:a=\"urn:a\" val=\"red\"/>",
-           "<a:srgbClr xmlns:a=\"urn:a\" val=\"12345\"/>",
+           "<a:srgbClr xmlns:a=\"urn:a\" val=\"FF00001\"/>",
+           "<a:srgbClr xmlns:a=\"urn:a\" val=\"GG0000\"/>",
            "<a:srgbClr xmlns:a=\"urn:a\" val=\"123456\"><a:lumMod val=\"1.5\"/></a:srgbClr>",
            "<a:srgbClr xmlns:a=\"urn:a\" val=\"123456\"><a:lumMod val=\"2147483648\"/></a:srgbClr>",
            "<a:srgbClr xmlns:a=\"urn:a\" xmlns:x=\"urn:x\" val=\"123456\"><x:lumMod val=\"1\"/></a:srgbClr>",

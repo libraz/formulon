@@ -113,16 +113,13 @@ std::uint32_t apply_luminance(std::uint32_t argb, const xml_node& clr) {
   return apply_tint(argb, std::clamp(tint, -1.0, 1.0));
 }
 
-// A 6- or 8-digit hex colour with its alpha forced opaque; 0xFF000000 when malformed.
-std::uint32_t opaque_hex(std::string_view hex) {
-  return io::parse_rgb_hex(hex, 0U) | 0xFF000000U;
+// A `sysClr`'s `lastClr`; unset when absent or unreadable.
+std::optional<std::uint32_t> sys_clr_last(const xml_node& clr) {
+  const pugi::xml_attribute last = clr.attribute("lastClr");
+  return last ? io::parse_hex_color_rgb(last.value()) : std::nullopt;
 }
 
-bool is_rgb_hex6(std::string_view hex) {
-  return hex.size() == 6U && hex.find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos;
-}
-
-// The colour of a `sysClr` that names no `lastClr`.
+// The colour of a `sysClr` that names no readable `lastClr`.
 std::uint32_t sys_clr_fallback(std::string_view val) {
   return val == "window" ? 0xFFFFFFFFU : 0xFF000000U;
 }
@@ -462,10 +459,11 @@ std::optional<DrawingColor> parse_drawing_color(const Workbook* wb, const xml_no
   DrawingColor color;
   std::uint32_t base_argb = 0;
   if (kind == "srgbClr") {
-    if (!is_rgb_hex6(val)) {
+    const std::optional<std::uint32_t> rgb = io::parse_hex_color_rgb(val);
+    if (!rgb) {
       return std::nullopt;
     }
-    base_argb = opaque_hex(val);
+    base_argb = *rgb;
     color.base = rgb_spec(base_argb);
   } else if (kind == "schemeClr") {
     auto index = scheme_index(val);
@@ -490,8 +488,7 @@ std::optional<DrawingColor> parse_drawing_color(const Workbook* wb, const xml_no
     base_argb = wb ? resolve_color(*wb, theme, ColorContext::kFont).argb | 0xFF000000U : 0U;
     color.base = mapped ? rgb_spec(base_argb) : theme;
   } else if (kind == "sysClr") {
-    const std::string_view last = clr.attribute("lastClr").value();
-    base_argb = !last.empty() ? opaque_hex(last) : sys_clr_fallback(val);
+    base_argb = sys_clr_last(clr).value_or(sys_clr_fallback(val));
     color.base = rgb_spec(base_argb);
   } else {
     return std::nullopt;
@@ -601,7 +598,10 @@ std::optional<ColorSpec> read_rendered(const Workbook& wb, const xml_node& clr) 
   const std::string_view kind = io::local_name(clr);
   const std::string_view val = clr.attribute("val").value();
   if (kind == "srgbClr") {
-    return rgb_spec(apply_luminance(opaque_hex(val), clr));
+    if (const std::optional<std::uint32_t> rgb = io::parse_hex_color_rgb(val)) {
+      return rgb_spec(apply_luminance(*rgb, clr));
+    }
+    return std::nullopt;
   }
   if (kind == "schemeClr") {
     if (const auto index = scheme_index(val)) {
@@ -613,9 +613,8 @@ std::optional<ColorSpec> read_rendered(const Workbook& wb, const xml_node& clr) 
     return std::nullopt;
   }
   if (kind == "sysClr") {
-    const std::string_view last = clr.attribute("lastClr").value();
-    if (!last.empty()) {
-      return rgb_spec(apply_luminance(opaque_hex(last), clr));
+    if (const std::optional<std::uint32_t> last = sys_clr_last(clr)) {
+      return rgb_spec(apply_luminance(*last, clr));
     }
     return rgb_spec(sys_clr_fallback(val));
   }
@@ -635,8 +634,8 @@ std::optional<ColorSpec> read_exact(const xml_node& clr, bool remapped) {
   if (io::local_name(clr) != "srgbClr") {
     return read_theme(clr, remapped);
   }
-  const std::string_view val = clr.attribute("val").value();
-  if (!is_rgb_hex6(val)) {
+  const std::optional<std::uint32_t> rgb = io::parse_hex_color_rgb(clr.attribute("val").value());
+  if (!rgb) {
     return std::nullopt;
   }
   for (xml_node child = clr.first_child(); child; child = child.next_sibling()) {
@@ -644,7 +643,7 @@ std::optional<ColorSpec> read_exact(const xml_node& clr, bool remapped) {
       return std::nullopt;
     }
   }
-  return rgb_spec(opaque_hex(val));
+  return rgb_spec(*rgb);
 }
 
 std::string alpha_of(const xml_node& clr) {

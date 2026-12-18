@@ -222,6 +222,8 @@ TEST(ThemePackage, FailuresLeaveTheThemeUntouched) {
   no_theme_rel.manager_theme_rel = false;
   PackageSpec bad_theme;
   bad_theme.theme = "<a:theme>not a colour scheme</a:theme>";
+  PackageSpec bad_colour;
+  bad_colour.theme = ThemeXml("FF00001", "Minor One");
   PackageSpec missing_media = ImageSpec();
   missing_media.media.clear();
   PackageSpec bad_image = ImageSpec();
@@ -237,6 +239,7 @@ TEST(ThemePackage, FailuresLeaveTheThemeUntouched) {
       {"no officeDocument", BuildPackage(no_office), FormulonErrorCode::kIoRelationshipBroken},
       {"no theme rel", BuildPackage(no_theme_rel), FormulonErrorCode::kIoRelationshipBroken},
       {"unparseable theme", BuildPackage(bad_theme), FormulonErrorCode::kIoXmlParse},
+      {"seven-digit srgbClr", BuildPackage(bad_colour), FormulonErrorCode::kIoXmlParse},
       {"missing media", BuildPackage(missing_media), FormulonErrorCode::kIoRelationshipBroken},
       {"unsupported media", BuildPackage(bad_image), FormulonErrorCode::kIoImageUnsupported},
   };

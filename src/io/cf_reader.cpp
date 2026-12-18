@@ -196,12 +196,12 @@ Expected<std::vector<cf::CFCellRange>, Error> ParseSqref(std::string_view sqref)
 /// either valid or absent.
 ///
 /// The hex-decoding loop is shared with `styles_reader.cpp` via
-/// `parse_rgb_hex()` in `xml_utils.h`; this wrapper only unpacks the
+/// `parse_argb_hex()` in `xml_utils.h`; this wrapper only unpacks the
 /// packed `0xAARRGGBB` value into the `cf::Color` channels.
 cf::Color ParseRgbColor(std::string_view rgb) {
   // 0xFF000000 (opaque black) preserves the legacy fallback for every
   // malformed case: empty string, wrong length, or non-hex character.
-  const std::uint32_t packed = parse_rgb_hex(rgb, 0xFF000000U);
+  const std::uint32_t packed = parse_argb_hex(rgb, 0xFF000000U);
   cf::Color out{};
   out.a = static_cast<std::uint8_t>((packed >> 24U) & 0xFFU);
   out.r = static_cast<std::uint8_t>((packed >> 16U) & 0xFFU);
