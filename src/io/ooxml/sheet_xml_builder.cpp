@@ -37,12 +37,12 @@
 #include "io/sqref_text.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "parser/ast_format.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "unknown_relationship.h"
 #include "utils/double_format.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

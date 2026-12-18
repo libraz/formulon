@@ -8,10 +8,10 @@
 
 #include "io/sqref_text.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "utils/a1_ref.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

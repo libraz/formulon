@@ -6,7 +6,7 @@
 #include "chart/chart_xml_internal.h"
 #include "drawing/drawing_xml.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace chart_xml_detail {
@@ -85,9 +85,9 @@ ChartTitle read_cx_title(const xml_node& title) {
 ChartLabels read_cx_labels(const xml_node& labels_node) {
   ChartLabels labels;
   const xml_node visibility = child_local(labels_node, "visibility");
-  labels.show_val = io::read_xsd_bool(visibility, "value", false);
-  labels.show_cat = io::read_xsd_bool(visibility, "categoryName", false);
-  labels.show_ser = io::read_xsd_bool(visibility, "seriesName", false);
+  labels.show_val = read_xsd_bool(visibility, "value", false);
+  labels.show_cat = read_xsd_bool(visibility, "categoryName", false);
+  labels.show_ser = read_xsd_bool(visibility, "seriesName", false);
   labels.position = label_position_of(labels_node.attribute("pos").value());
   if (const xml_node fmt = child_local(labels_node, "numFmt")) {
     labels.num_fmt = read_num_fmt(fmt);
@@ -101,7 +101,7 @@ ChartLabels read_cx_labels(const xml_node& labels_node) {
 ChartAxis read_cx_axis(const xml_node& node) {
   ChartAxis axis;
   axis.id = io::chart_attr_u32(node.attribute("id"));
-  axis.deleted = io::read_xsd_bool(node, "hidden", false);
+  axis.deleted = read_xsd_bool(node, "hidden", false);
   const xml_node val_scaling = child_local(node, "valScaling");
   axis.kind = val_scaling                        ? ChartAxisKind::kValue
               : child_local(node, "dateScaling") ? ChartAxisKind::kDate
@@ -192,7 +192,7 @@ void read_chartex(const Workbook& wb, const xml_node& root, ChartModel& model) {
   if (const xml_node legend = child_local(chart, "legend")) {
     model.legend.present = true;
     model.legend.position = legend_position_of(legend.attribute("pos").value(), ChartLegendPosition::kRight);
-    model.legend.overlay = io::read_xsd_bool(legend, "overlay", false);
+    model.legend.overlay = read_xsd_bool(legend, "overlay", false);
   }
   for (const xml_node& axis : children_local(plot_area, "axis")) {
     model.axes.push_back(read_cx_axis(axis));

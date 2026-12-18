@@ -2,7 +2,7 @@
 // The boolean lexicon against the spellings measured in Excel: SpreadsheetML attributes read exactly four
 // literals and fall back to the schema default, CT_Boolean elements read a bare element as true.
 
-#include "io/xsd_bool.h"
+#include "utils/xsd_bool.h"
 
 #include <optional>
 #include <string>
@@ -11,7 +11,6 @@
 #include "pugixml.hpp"
 
 namespace formulon {
-namespace io {
 namespace {
 
 struct Spelling {
@@ -94,5 +93,4 @@ TEST(XsdBool, WritersSpellOneAndZero) {
 }
 
 }  // namespace
-}  // namespace io
 }  // namespace formulon

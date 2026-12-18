@@ -19,9 +19,9 @@
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/sheet_properties_records.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "utils/resource_budget.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

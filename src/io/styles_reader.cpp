@@ -24,13 +24,13 @@
 #include "io/ooxml_defs.h"
 #include "io/styles_vocab.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "pugixml.hpp"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

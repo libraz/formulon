@@ -17,12 +17,12 @@
 #include "io/ooxml_defs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "io/zip_reader.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
 #include "utils/formula_text.h"
 #include "utils/status_macros.h"
+#include "utils/xsd_bool.h"
 #include "value.h"
 
 namespace formulon {

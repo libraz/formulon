@@ -11,10 +11,10 @@
 #include "chart/chart_template.h"
 #include "drawing/drawing_xml.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace chart_edit {
@@ -312,7 +312,7 @@ void carry_unstyled(const xml_node& from, xml_node to, Family after, bool bar) {
   for (const xml_node& d : children_local(from, "dPt")) {
     const std::uint32_t idx = val_u(d, "idx");
     const xml_node invert = child_local(d, "invertIfNegative");
-    const std::string invert_val = io::xsd_bool_text(io::read_ct_boolean(invert).value_or(false));
+    const std::string invert_val = xsd_bool_text(read_ct_boolean(invert).value_or(false));
     pugi::xml_document frag;
     xml_node p = fragment(frag, data_point_xml(idx, bar ? std::optional<std::string_view>(invert_val) : std::nullopt));
     if (after == Family::kLine || after == Family::kMarker) {
@@ -521,7 +521,7 @@ std::vector<std::uint32_t> convert_axes_in_place(const Chart& c, const std::vect
     } else {
       // A linked value-axis format follows the grouping, as Excel re-derives it: 0% for percent-stacked.
       xml_node fmt = child_local(old_axes[i], "numFmt");
-      if (local_name(old_axes[i]) == "valAx" && fmt && io::read_xsd_bool(fmt, "sourceLinked", false) &&
+      if (local_name(old_axes[i]) == "valAx" && fmt && read_xsd_bool(fmt, "sourceLinked", false) &&
           (old_grouping == ChartGrouping::kPercentStacked) != (grouping == ChartGrouping::kPercentStacked)) {
         io::set_attr(fmt, "formatCode", child_local(new_axes[i], "numFmt").attribute("formatCode").value());
       }
@@ -697,7 +697,7 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
   xml_node chart = c.chart();
   const xml_node deleted = child_local(chart, "autoTitleDeleted");
   if (kind == ChartInsertKind::kPie && !child_local(chart, "title") && deleted &&
-      !io::read_ct_boolean(deleted).value_or(false)) {
+      !read_ct_boolean(deleted).value_or(false)) {
     copy_at(chart, child_local(template_chart(t), "title"), kChartOrder);
   }
   return ok();

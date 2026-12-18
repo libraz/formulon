@@ -13,7 +13,6 @@
 #include "io/ooxml_defs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "threaded_comment.h"
@@ -21,6 +20,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon::io {
 namespace {

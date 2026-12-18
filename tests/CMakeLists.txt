@@ -78,6 +78,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/num_fmt_locale_test.cpp
   unit/utils/checked_mul_test.cpp
   unit/utils/a1_column_test.cpp
+  unit/utils/xsd_bool_test.cpp
   unit/utils/name_syntax_test.cpp
   unit/utils/elementary_math_test.cpp
   unit/utils/budget_charge_test.cpp
@@ -171,7 +172,6 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xml_escape_test.cpp
   unit/io/ooxml_external_link_writer_test.cpp
   unit/io/xml_utils_test.cpp
-  unit/io/xsd_bool_test.cpp
   unit/io/xsd_double_test.cpp
   unit/io/zip_reader_test.cpp
   unit/io/zip_entry_timestamp_test.cpp

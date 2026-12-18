@@ -20,7 +20,6 @@
 #include "io/pivot_attr_names.h"
 #include "io/pivot_sort_scope.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "pugixml.hpp"
@@ -29,6 +28,7 @@
 #include "utils/expected.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 namespace formulon::io {

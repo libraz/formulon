@@ -25,7 +25,6 @@
 #include "io/xlsb/sheet_reader.h"
 #include "io/xlsb/table_records_internal.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
 #include "pugixml.hpp"
@@ -35,6 +34,7 @@
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

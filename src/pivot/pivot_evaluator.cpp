@@ -35,7 +35,6 @@
 #include <vector>
 
 #include "eval/eval_profile_scope.h"
-#include "io/xsd_bool.h"
 #include "num_fmt_locale.h"
 #include "pivot/aggregator.h"
 #include "pivot/calculated.h"
@@ -57,6 +56,7 @@
 #include "utils/expected.h"
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
+#include "utils/xsd_bool.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -87,7 +87,7 @@ std::optional<ValueSortSpec> resolve_value_sort(const PivotTable& table, std::ui
 bool allows_multiple_item_selection(const PivotField& field) {
   for (const auto& attr : field.passthrough_attrs) {
     if (attr.first == "multipleItemSelectionAllowed") {
-      return io::parse_xsd_bool(attr.second, false);
+      return parse_xsd_bool(attr.second, false);
     }
   }
   return false;

@@ -25,7 +25,6 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_escape.h"
-#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
@@ -40,6 +39,7 @@
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
+#include "utils/xsd_bool.h"
 #include "value.h"
 
 namespace formulon {

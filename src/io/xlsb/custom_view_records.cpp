@@ -26,11 +26,11 @@
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/view_records.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "io/xsd_int.h"
 #include "sheet_layout.h"
 #include "sheet_view.h"
 #include "utils/a1_ref.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

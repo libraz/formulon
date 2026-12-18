@@ -1,8 +1,8 @@
 #include "io/color_spec_xml.h"
 
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "utils/number_text.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

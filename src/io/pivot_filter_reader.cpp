@@ -15,12 +15,12 @@
 #include "io/pivot_attr_names.h"
 #include "io/pivot_table_reader.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "pugixml.hpp"
+#include "utils/xsd_bool.h"
 
 namespace formulon::io {
 namespace {

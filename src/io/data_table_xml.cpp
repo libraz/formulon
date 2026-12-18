@@ -4,8 +4,8 @@
 #include <vector>
 
 #include "io/sqref_text.h"
-#include "io/xsd_bool.h"
 #include "utils/resource_budget.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon::io {
 

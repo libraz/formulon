@@ -18,10 +18,10 @@
 #include "io/sqref_text.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
 #include "pugixml.hpp"
+#include "utils/xsd_bool.h"
 
 namespace formulon::io {
 namespace {

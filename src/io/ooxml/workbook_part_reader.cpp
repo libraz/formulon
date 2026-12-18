@@ -13,9 +13,9 @@
 #include "io/ooxml_defs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "sheet_passthrough.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 namespace formulon {

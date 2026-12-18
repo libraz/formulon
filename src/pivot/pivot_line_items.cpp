@@ -17,13 +17,13 @@
 #include <utility>
 #include <vector>
 
-#include "io/xsd_bool.h"
 #include "pivot/pivot_layout.h"
 #include "pivot/pivot_layout_internal.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "utils/error.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon::pivot::detail {
 namespace {
@@ -79,7 +79,7 @@ Error refuse(const AxisView& axis, const char* shape) {
 bool has_form_override(const PivotField& field, bool group_rows) {
   for (const auto& attr : field.passthrough_attrs) {
     if (attr.first == "outline") {
-      return io::parse_xsd_bool(attr.second, true) != group_rows;
+      return parse_xsd_bool(attr.second, true) != group_rows;
     }
   }
   return false;

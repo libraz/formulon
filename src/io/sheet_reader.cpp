@@ -37,7 +37,6 @@
 #include "io/sheet_layout_reader.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "io/xsd_int.h"
 #include "parser/ast_format.h"
@@ -55,6 +54,7 @@
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
+#include "utils/xsd_bool.h"
 #include "value.h"
 #include "workbook.h"
 

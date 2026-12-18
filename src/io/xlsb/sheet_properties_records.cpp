@@ -21,7 +21,6 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_layout.h"
@@ -31,6 +30,7 @@
 #include "utils/expected.h"
 #include "utils/number_text.h"
 #include "utils/status_macros.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

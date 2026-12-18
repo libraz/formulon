@@ -39,7 +39,6 @@
 #include "io/xlsb/ptg_writer.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
@@ -49,6 +48,7 @@
 #include "utils/arena.h"
 #include "utils/double_format.h"
 #include "utils/structured_log.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 namespace formulon {

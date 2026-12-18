@@ -22,10 +22,10 @@
 #include "io/ooxml_defs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "passthrough_part.h"
 #include "sheet.h"
 #include "utils/status_macros.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -45,7 +45,7 @@ void relink_axis(xml_node ax, const xml_node& fresh) {
   const std::string_view from = local_name(ax);
   const std::string_view to = local_name(fresh);
   const auto category = [](std::string_view n) { return n == "catAx" || n == "dateAx"; };
-  if (from != to && category(from) && category(to) && io::read_ct_boolean(child_local(ax, "auto")).value_or(false)) {
+  if (from != to && category(from) && category(to) && read_ct_boolean(child_local(ax, "auto")).value_or(false)) {
     const std::string name = ax.name();
     ax.set_name((std::string(io::qname_prefix_colon(name)) + std::string(to)).c_str());
     if (to == "dateAx") {
@@ -62,7 +62,7 @@ void relink_axis(xml_node ax, const xml_node& fresh) {
     }
   }
   const xml_node fmt = child_local(ax, "numFmt");
-  if (fmt && io::read_xsd_bool(fmt, "sourceLinked", false)) {
+  if (fmt && read_xsd_bool(fmt, "sourceLinked", false)) {
     io::set_attr(fmt, "formatCode", std::string_view(child_local(fresh, "numFmt").attribute("formatCode").value()));
   }
 }
@@ -430,7 +430,7 @@ Expected<void, Error> set_chart_legend(Workbook& wb, std::size_t sheet, std::uin
   if (legend.hidden_series_idx.has_value()) {
     const std::set<std::uint32_t> hidden(legend.hidden_series_idx->begin(), legend.hidden_series_idx->end());
     for (const xml_node& e : children_local(node, "legendEntry")) {
-      if (io::read_ct_boolean(child_local(e, "delete")).value_or(false) || hidden.count(val_u(e, "idx")) != 0) {
+      if (read_ct_boolean(child_local(e, "delete")).value_or(false) || hidden.count(val_u(e, "idx")) != 0) {
         node.remove_child(e);
       }
     }
@@ -684,7 +684,7 @@ Expected<void, Error> set_chart_plot(Workbook& wb, std::size_t sheet, std::uint3
     put_val(node, "c:holeSize", kPlotOrder, std::to_string(*patch.hole_size));
   }
   if (patch.vary_colors) {
-    const bool was = io::read_ct_boolean(child_local(node, "varyColors")).value_or(false);
+    const bool was = read_ct_boolean(child_local(node, "varyColors")).value_or(false);
     put_val(node, "c:varyColors", kPlotOrder, *patch.vary_colors ? "1" : "0");
     if (name == "barChart" && was != *patch.vary_colors) {
       Palette palette;

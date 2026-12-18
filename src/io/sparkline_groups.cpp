@@ -15,7 +15,6 @@
 #include "io/package_diagnostics.h"
 #include "io/sqref_text.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "pugixml.hpp"
@@ -26,6 +25,7 @@
 #include "utils/runtime_id.h"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 namespace formulon::io {

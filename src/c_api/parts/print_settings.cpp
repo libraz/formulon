@@ -44,13 +44,13 @@
 #include "c_api/parts/xml_fragment.h"
 #include "io/ooxml/print_settings_parse.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "utils/double_format.h"
 #include "utils/error.h"
 #include "utils/resource_budget.h"
 #include "utils/strings.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_record;
@@ -130,10 +130,10 @@ namespace {
 using formulon::Orientation;
 using formulon::PageMargins;
 using formulon::PageSetup;
+using formulon::read_xsd_bool;
 using formulon::Sheet;
 using formulon::SheetPrintSettings;
 using formulon::io::raw_xml;
-using formulon::io::read_xsd_bool;
 using formulon::io::ooxml::refresh_structured_views;
 using formulon::io::ooxml::set_chartsheet_orientation;
 

@@ -23,11 +23,11 @@
 #include "io/pivot_table_writer_internal.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "utils/a1_ref.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon::io {
 namespace {

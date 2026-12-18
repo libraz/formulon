@@ -18,10 +18,10 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
-#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_passthrough.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

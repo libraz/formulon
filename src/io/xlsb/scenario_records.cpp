@@ -14,10 +14,10 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
 #include "utils/structured_log.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon::io::xlsb {
 namespace {

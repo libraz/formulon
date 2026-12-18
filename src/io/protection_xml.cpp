@@ -10,8 +10,8 @@
 
 #include "io/xlsb/protection_records.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pugixml.hpp"
+#include "utils/xsd_bool.h"
 
 namespace formulon::io {
 namespace {

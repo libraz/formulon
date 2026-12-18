@@ -13,8 +13,8 @@
 //
 // Writers spell booleans `1` / `0` only.
 
-#ifndef FORMULON_IO_XSD_BOOL_H_
-#define FORMULON_IO_XSD_BOOL_H_
+#ifndef FORMULON_UTILS_XSD_BOOL_H_
+#define FORMULON_UTILS_XSD_BOOL_H_
 
 #include <optional>
 #include <string>
@@ -23,7 +23,6 @@
 #include "pugixml.hpp"
 
 namespace formulon {
-namespace io {
 
 /// Exactly `1` / `true` / `0` / `false`; nullopt for any other spelling.
 inline std::optional<bool> parse_xsd_bool(std::string_view text) {
@@ -95,7 +94,6 @@ inline std::optional<bool> parse_xsd_bool_strict(std::string_view text) {
   return parse_xsd_bool(text);
 }
 
-}  // namespace io
 }  // namespace formulon
 
-#endif  // FORMULON_IO_XSD_BOOL_H_
+#endif  // FORMULON_UTILS_XSD_BOOL_H_

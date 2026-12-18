@@ -12,12 +12,12 @@
 #include "io/color_spec_xml.h"
 #include "io/ooxml/package_validator.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "utils/index_sort.h"
 #include "utils/resource_budget.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

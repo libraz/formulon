@@ -32,7 +32,6 @@
 
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "io/xsd_int.h"
 #include "phonetic.h"
 #include "pugixml.hpp"
@@ -44,6 +43,7 @@
 #include "utils/iso_date.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
+#include "utils/xsd_bool.h"
 #include "value.h"
 
 namespace formulon {

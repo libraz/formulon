@@ -19,7 +19,6 @@
 #include "io/pivot_attr_names.h"
 #include "io/pivot_built_defaults.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pivot/date_serial.h"
 #include "pivot/field_grouping.h"
 #include "pivot/pivot_cache.h"
@@ -29,6 +28,7 @@
 #include "pivot/value_order.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
+#include "utils/xsd_bool.h"
 #include "value.h"
 
 namespace formulon::io {

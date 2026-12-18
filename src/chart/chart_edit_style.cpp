@@ -10,8 +10,8 @@
 #include "drawing/drawing_geometry.h"
 #include "drawing/drawing_xml.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "utils/status_macros.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace chart_edit {
@@ -367,7 +367,7 @@ Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& la
   pugi::xml_document frag;
   const xml_node defaults = fragment(frag, labels_xml(pie, lang));
   xml_node d = child_local(ser, "dLbls");
-  if (d && io::read_ct_boolean(child_local(d, "delete")).value_or(false) && !p.deleted.has_value()) {
+  if (d && read_ct_boolean(child_local(d, "delete")).value_or(false) && !p.deleted.has_value()) {
     // Deleted labels store no other key, so only an explicit `deleted` changes them.
     const bool touches = p.show_val || p.show_cat || p.show_ser || p.show_pct || p.show_legend_key ||
                          !p.separator.is_keep() || !p.position.is_keep() || !p.number_format.is_keep() ||

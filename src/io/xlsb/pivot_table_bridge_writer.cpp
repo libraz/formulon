@@ -31,12 +31,12 @@
 #include "io/xlsb/record_writer.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_types.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
 #include "utils/status_macros.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

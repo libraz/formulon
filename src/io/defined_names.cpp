@@ -13,7 +13,6 @@
 #include "io/future_functions.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "parser/ast_format.h"
 #include "parser/formula_prefix.h"
 #include "pugixml.hpp"
@@ -22,6 +21,7 @@
 #include "utils/formula_text.h"
 #include "utils/strings.h"
 #include "utils/structured_log.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {

@@ -26,7 +26,6 @@
 #include "io/styles_writer.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_bool.h"
 #include "parser/ast_format.h"
 #include "parser/ast_shift.h"
 #include "parser/formula_prefix.h"
@@ -38,6 +37,7 @@
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "utils/structured_log.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 namespace formulon::io {
