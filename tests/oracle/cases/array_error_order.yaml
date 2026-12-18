@@ -1,0 +1,6060 @@
+suite: array_error_order
+description: >
+  Which error or value a paired-array statistic, SUMPRODUCT-style matrix function, GROUPBY or PIVOTBY reports
+  when its array arguments mix errors, blanks, text and mismatched shapes: the order in which argument errors,
+  one-cell blanks, extent mismatches, the function argument and the filter are read.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: correl_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CORREL(L1:L3,K1:K2)'
+  - id: correl_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CORREL(L1:L3,J1)'
+  - id: correl_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=CORREL(N1:N3,K1:K2)'
+  - id: correl_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=CORREL(U1:U3,K1:K2)'
+  - id: correl_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=CORREL(J1:J3,O1:O2)'
+  - id: correl_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=CORREL(P1:P3,Q1:Q3)'
+  - id: correl_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=CORREL(Q1:Q3,P1:P3)'
+  - id: correl_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=CORREL(J1:J3,K1:K2)'
+  - id: correl_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=CORREL(R1:T1,J1:J3)'
+  - id: correl_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=CORREL(R1:T1,L1:L3)'
+  - id: correl_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CORREL(L1:L3,J1:J3)'
+  - id: correl_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=CORREL(M4,J1:J3)'
+  - id: correl_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CORREL(K1:K2,L1:L3)'
+  - id: correl_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=CORREL(O1:O2,J1:J3)'
+  - id: correl_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CORREL(J1,L1:L3)'
+  - id: correl_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=CORREL(Y3#,J1)'
+  - id: correl_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=CORREL(Y3#,J1:J3)'
+  - id: correl_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=CORREL(Y3#,J1:J4)'
+  - id: correl_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=CORREL(J1,M4)'
+  - id: pearson_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PEARSON(L1:L3,K1:K2)'
+  - id: pearson_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PEARSON(L1:L3,J1)'
+  - id: pearson_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=PEARSON(N1:N3,K1:K2)'
+  - id: pearson_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=PEARSON(U1:U3,K1:K2)'
+  - id: pearson_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=PEARSON(J1:J3,O1:O2)'
+  - id: pearson_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=PEARSON(P1:P3,Q1:Q3)'
+  - id: pearson_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=PEARSON(Q1:Q3,P1:P3)'
+  - id: pearson_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=PEARSON(J1:J3,K1:K2)'
+  - id: pearson_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=PEARSON(R1:T1,J1:J3)'
+  - id: pearson_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=PEARSON(R1:T1,L1:L3)'
+  - id: pearson_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PEARSON(L1:L3,J1:J3)'
+  - id: pearson_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=PEARSON(M4,J1:J3)'
+  - id: pearson_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PEARSON(K1:K2,L1:L3)'
+  - id: pearson_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=PEARSON(O1:O2,J1:J3)'
+  - id: pearson_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PEARSON(J1,L1:L3)'
+  - id: pearson_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=PEARSON(Y3#,J1)'
+  - id: pearson_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=PEARSON(Y3#,J1:J3)'
+  - id: pearson_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=PEARSON(Y3#,J1:J4)'
+  - id: pearson_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=PEARSON(J1,M4)'
+  - id: rsq_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=RSQ(L1:L3,K1:K2)'
+  - id: rsq_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=RSQ(L1:L3,J1)'
+  - id: rsq_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=RSQ(N1:N3,K1:K2)'
+  - id: rsq_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=RSQ(U1:U3,K1:K2)'
+  - id: rsq_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=RSQ(J1:J3,O1:O2)'
+  - id: rsq_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=RSQ(P1:P3,Q1:Q3)'
+  - id: rsq_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=RSQ(Q1:Q3,P1:P3)'
+  - id: rsq_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=RSQ(J1:J3,K1:K2)'
+  - id: rsq_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=RSQ(R1:T1,J1:J3)'
+  - id: rsq_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=RSQ(R1:T1,L1:L3)'
+  - id: rsq_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=RSQ(L1:L3,J1:J3)'
+  - id: rsq_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=RSQ(M4,J1:J3)'
+  - id: rsq_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=RSQ(K1:K2,L1:L3)'
+  - id: rsq_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=RSQ(O1:O2,J1:J3)'
+  - id: rsq_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=RSQ(J1,L1:L3)'
+  - id: rsq_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=RSQ(Y3#,J1)'
+  - id: rsq_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=RSQ(Y3#,J1:J3)'
+  - id: rsq_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=RSQ(Y3#,J1:J4)'
+  - id: rsq_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=RSQ(J1,M4)'
+  - id: slope_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SLOPE(L1:L3,K1:K2)'
+  - id: slope_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SLOPE(L1:L3,J1)'
+  - id: slope_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=SLOPE(N1:N3,K1:K2)'
+  - id: slope_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=SLOPE(U1:U3,K1:K2)'
+  - id: slope_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SLOPE(J1:J3,O1:O2)'
+  - id: slope_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SLOPE(P1:P3,Q1:Q3)'
+  - id: slope_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SLOPE(Q1:Q3,P1:P3)'
+  - id: slope_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=SLOPE(J1:J3,K1:K2)'
+  - id: slope_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SLOPE(R1:T1,J1:J3)'
+  - id: slope_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SLOPE(R1:T1,L1:L3)'
+  - id: slope_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SLOPE(L1:L3,J1:J3)'
+  - id: slope_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SLOPE(M4,J1:J3)'
+  - id: slope_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SLOPE(K1:K2,L1:L3)'
+  - id: slope_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SLOPE(O1:O2,J1:J3)'
+  - id: slope_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SLOPE(J1,L1:L3)'
+  - id: slope_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SLOPE(Y3#,J1)'
+  - id: slope_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SLOPE(Y3#,J1:J3)'
+  - id: slope_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SLOPE(Y3#,J1:J4)'
+  - id: slope_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SLOPE(J1,M4)'
+  - id: intercept_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=INTERCEPT(L1:L3,K1:K2)'
+  - id: intercept_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=INTERCEPT(L1:L3,J1)'
+  - id: intercept_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=INTERCEPT(N1:N3,K1:K2)'
+  - id: intercept_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=INTERCEPT(U1:U3,K1:K2)'
+  - id: intercept_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=INTERCEPT(J1:J3,O1:O2)'
+  - id: intercept_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(P1:P3,Q1:Q3)'
+  - id: intercept_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(Q1:Q3,P1:P3)'
+  - id: intercept_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(J1:J3,K1:K2)'
+  - id: intercept_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(R1:T1,J1:J3)'
+  - id: intercept_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(R1:T1,L1:L3)'
+  - id: intercept_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=INTERCEPT(L1:L3,J1:J3)'
+  - id: intercept_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=INTERCEPT(M4,J1:J3)'
+  - id: intercept_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=INTERCEPT(K1:K2,L1:L3)'
+  - id: intercept_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=INTERCEPT(O1:O2,J1:J3)'
+  - id: intercept_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=INTERCEPT(J1,L1:L3)'
+  - id: intercept_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=INTERCEPT(Y3#,J1)'
+  - id: intercept_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=INTERCEPT(Y3#,J1:J3)'
+  - id: intercept_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=INTERCEPT(Y3#,J1:J4)'
+  - id: intercept_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=INTERCEPT(J1,M4)'
+  - id: steyx_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=STEYX(L1:L3,K1:K2)'
+  - id: steyx_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=STEYX(L1:L3,J1)'
+  - id: steyx_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=STEYX(N1:N3,K1:K2)'
+  - id: steyx_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=STEYX(U1:U3,K1:K2)'
+  - id: steyx_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=STEYX(J1:J3,O1:O2)'
+  - id: steyx_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=STEYX(P1:P3,Q1:Q3)'
+  - id: steyx_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=STEYX(Q1:Q3,P1:P3)'
+  - id: steyx_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=STEYX(J1:J3,K1:K2)'
+  - id: steyx_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=STEYX(R1:T1,J1:J3)'
+  - id: steyx_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=STEYX(R1:T1,L1:L3)'
+  - id: steyx_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=STEYX(L1:L3,J1:J3)'
+  - id: steyx_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=STEYX(M4,J1:J3)'
+  - id: steyx_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=STEYX(K1:K2,L1:L3)'
+  - id: steyx_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=STEYX(O1:O2,J1:J3)'
+  - id: steyx_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=STEYX(J1,L1:L3)'
+  - id: steyx_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=STEYX(Y3#,J1)'
+  - id: steyx_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=STEYX(Y3#,J1:J3)'
+  - id: steyx_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=STEYX(Y3#,J1:J4)'
+  - id: steyx_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=STEYX(J1,M4)'
+  - id: covar_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVAR(L1:L3,K1:K2)'
+  - id: covar_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVAR(L1:L3,J1)'
+  - id: covar_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=COVAR(N1:N3,K1:K2)'
+  - id: covar_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVAR(U1:U3,K1:K2)'
+  - id: covar_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVAR(J1:J3,O1:O2)'
+  - id: covar_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=COVAR(P1:P3,Q1:Q3)'
+  - id: covar_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=COVAR(Q1:Q3,P1:P3)'
+  - id: covar_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=COVAR(J1:J3,K1:K2)'
+  - id: covar_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=COVAR(R1:T1,J1:J3)'
+  - id: covar_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=COVAR(R1:T1,L1:L3)'
+  - id: covar_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVAR(L1:L3,J1:J3)'
+  - id: covar_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVAR(M4,J1:J3)'
+  - id: covar_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVAR(K1:K2,L1:L3)'
+  - id: covar_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVAR(O1:O2,J1:J3)'
+  - id: covar_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVAR(J1,L1:L3)'
+  - id: covar_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=COVAR(Y3#,J1)'
+  - id: covar_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=COVAR(Y3#,J1:J3)'
+  - id: covar_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=COVAR(Y3#,J1:J4)'
+  - id: covar_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVAR(J1,M4)'
+  - id: covariance_s_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(L1:L3,K1:K2)'
+  - id: covariance_s_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(L1:L3,J1)'
+  - id: covariance_s_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(N1:N3,K1:K2)'
+  - id: covariance_s_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(U1:U3,K1:K2)'
+  - id: covariance_s_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(J1:J3,O1:O2)'
+  - id: covariance_s_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(P1:P3,Q1:Q3)'
+  - id: covariance_s_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(Q1:Q3,P1:P3)'
+  - id: covariance_s_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(J1:J3,K1:K2)'
+  - id: covariance_s_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(R1:T1,J1:J3)'
+  - id: covariance_s_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(R1:T1,L1:L3)'
+  - id: covariance_s_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(L1:L3,J1:J3)'
+  - id: covariance_s_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(M4,J1:J3)'
+  - id: covariance_s_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(K1:K2,L1:L3)'
+  - id: covariance_s_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(O1:O2,J1:J3)'
+  - id: covariance_s_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(J1,L1:L3)'
+  - id: covariance_s_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(Y3#,J1)'
+  - id: covariance_s_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(Y3#,J1:J3)'
+  - id: covariance_s_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(Y3#,J1:J4)'
+  - id: covariance_s_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(J1,M4)'
+  - id: forecast_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=FORECAST(1,L1:L3,K1:K2)'
+  - id: forecast_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=FORECAST(1,L1:L3,J1)'
+  - id: forecast_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=FORECAST(1,N1:N3,K1:K2)'
+  - id: forecast_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=FORECAST(1,U1:U3,K1:K2)'
+  - id: forecast_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=FORECAST(1,J1:J3,O1:O2)'
+  - id: forecast_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,P1:P3,Q1:Q3)'
+  - id: forecast_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,Q1:Q3,P1:P3)'
+  - id: forecast_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,J1:J3,K1:K2)'
+  - id: forecast_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,R1:T1,J1:J3)'
+  - id: forecast_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,R1:T1,L1:L3)'
+  - id: forecast_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=FORECAST(1,L1:L3,J1:J3)'
+  - id: forecast_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=FORECAST(1,M4,J1:J3)'
+  - id: forecast_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=FORECAST(1,K1:K2,L1:L3)'
+  - id: forecast_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=FORECAST(1,O1:O2,J1:J3)'
+  - id: forecast_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=FORECAST(1,J1,L1:L3)'
+  - id: forecast_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=FORECAST(1,Y3#,J1)'
+  - id: forecast_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=FORECAST(1,Y3#,J1:J3)'
+  - id: forecast_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=FORECAST(1,Y3#,J1:J4)'
+  - id: forecast_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=FORECAST(1,J1,M4)'
+  - id: sumx2my2_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2MY2(L1:L3,K1:K2)'
+  - id: sumx2my2_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2MY2(L1:L3,J1)'
+  - id: sumx2my2_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=SUMX2MY2(N1:N3,K1:K2)'
+  - id: sumx2my2_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(U1:U3,K1:K2)'
+  - id: sumx2my2_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(J1:J3,O1:O2)'
+  - id: sumx2my2_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(P1:P3,Q1:Q3)'
+  - id: sumx2my2_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(Q1:Q3,P1:P3)'
+  - id: sumx2my2_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(J1:J3,K1:K2)'
+  - id: sumx2my2_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(R1:T1,J1:J3)'
+  - id: sumx2my2_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(R1:T1,L1:L3)'
+  - id: sumx2my2_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2MY2(L1:L3,J1:J3)'
+  - id: sumx2my2_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(M4,J1:J3)'
+  - id: sumx2my2_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2MY2(K1:K2,L1:L3)'
+  - id: sumx2my2_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(O1:O2,J1:J3)'
+  - id: sumx2my2_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2MY2(J1,L1:L3)'
+  - id: sumx2my2_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(Y3#,J1)'
+  - id: sumx2my2_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(Y3#,J1:J3)'
+  - id: sumx2my2_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(Y3#,J1:J4)'
+  - id: sumx2my2_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(J1,M4)'
+  - id: sumxmy2_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMXMY2(L1:L3,K1:K2)'
+  - id: sumxmy2_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMXMY2(L1:L3,J1)'
+  - id: sumxmy2_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=SUMXMY2(N1:N3,K1:K2)'
+  - id: sumxmy2_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMXMY2(U1:U3,K1:K2)'
+  - id: sumxmy2_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMXMY2(J1:J3,O1:O2)'
+  - id: sumxmy2_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(P1:P3,Q1:Q3)'
+  - id: sumxmy2_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(Q1:Q3,P1:P3)'
+  - id: sumxmy2_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(J1:J3,K1:K2)'
+  - id: sumxmy2_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(R1:T1,J1:J3)'
+  - id: sumxmy2_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(R1:T1,L1:L3)'
+  - id: sumxmy2_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMXMY2(L1:L3,J1:J3)'
+  - id: sumxmy2_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMXMY2(M4,J1:J3)'
+  - id: sumxmy2_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMXMY2(K1:K2,L1:L3)'
+  - id: sumxmy2_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMXMY2(O1:O2,J1:J3)'
+  - id: sumxmy2_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMXMY2(J1,L1:L3)'
+  - id: sumxmy2_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMXMY2(Y3#,J1)'
+  - id: sumxmy2_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMXMY2(Y3#,J1:J3)'
+  - id: sumxmy2_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMXMY2(Y3#,J1:J4)'
+  - id: sumxmy2_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMXMY2(J1,M4)'
+  - id: t_test_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=T.TEST(L1:L3,K1:K2,2,1)'
+  - id: t_test_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=T.TEST(L1:L3,J1,2,1)'
+  - id: t_test_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=T.TEST(N1:N3,K1:K2,2,1)'
+  - id: t_test_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=T.TEST(U1:U3,K1:K2,2,1)'
+  - id: t_test_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=T.TEST(J1:J3,O1:O2,2,1)'
+  - id: t_test_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=T.TEST(P1:P3,Q1:Q3,2,1)'
+  - id: t_test_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=T.TEST(Q1:Q3,P1:P3,2,1)'
+  - id: t_test_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=T.TEST(J1:J3,K1:K2,2,1)'
+  - id: t_test_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=T.TEST(R1:T1,J1:J3,2,1)'
+  - id: t_test_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=T.TEST(R1:T1,L1:L3,2,1)'
+  - id: t_test_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=T.TEST(L1:L3,J1:J3,2,1)'
+  - id: t_test_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=T.TEST(M4,J1:J3,2,1)'
+  - id: t_test_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=T.TEST(K1:K2,L1:L3,2,1)'
+  - id: t_test_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=T.TEST(O1:O2,J1:J3,2,1)'
+  - id: t_test_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=T.TEST(J1,L1:L3,2,1)'
+  - id: t_test_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=T.TEST(Y3#,J1,2,1)'
+  - id: t_test_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=T.TEST(Y3#,J1:J3,2,1)'
+  - id: t_test_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=T.TEST(Y3#,J1:J4,2,1)'
+  - id: t_test_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=T.TEST(J1,M4,2,1)'
+  - id: chisq_test_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(L1:L3,K1:K2)'
+  - id: chisq_test_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(L1:L3,J1)'
+  - id: chisq_test_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(N1:N3,K1:K2)'
+  - id: chisq_test_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(U1:U3,K1:K2)'
+  - id: chisq_test_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(J1:J3,O1:O2)'
+  - id: chisq_test_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(P1:P3,Q1:Q3)'
+  - id: chisq_test_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(Q1:Q3,P1:P3)'
+  - id: chisq_test_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(J1:J3,K1:K2)'
+  - id: chisq_test_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(R1:T1,J1:J3)'
+  - id: chisq_test_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(R1:T1,L1:L3)'
+  - id: chisq_test_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(L1:L3,J1:J3)'
+  - id: chisq_test_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(M4,J1:J3)'
+  - id: chisq_test_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(K1:K2,L1:L3)'
+  - id: chisq_test_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(O1:O2,J1:J3)'
+  - id: chisq_test_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(J1,L1:L3)'
+  - id: chisq_test_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(Y3#,J1)'
+  - id: chisq_test_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(Y3#,J1:J3)'
+  - id: chisq_test_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(Y3#,J1:J4)'
+  - id: chisq_test_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(J1,M4)'
+  - id: prob_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PROB(L1:L3,K1:K2,1)'
+  - id: prob_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PROB(L1:L3,J1,1)'
+  - id: prob_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=PROB(N1:N3,K1:K2,1)'
+  - id: prob_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=PROB(U1:U3,K1:K2,1)'
+  - id: prob_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=PROB(J1:J3,O1:O2,1)'
+  - id: prob_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=PROB(P1:P3,Q1:Q3,1)'
+  - id: prob_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=PROB(Q1:Q3,P1:P3,1)'
+  - id: prob_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=PROB(J1:J3,K1:K2,1)'
+  - id: prob_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=PROB(R1:T1,J1:J3,1)'
+  - id: prob_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=PROB(R1:T1,L1:L3,1)'
+  - id: prob_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PROB(L1:L3,J1:J3,1)'
+  - id: prob_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=PROB(M4,J1:J3,1)'
+  - id: prob_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PROB(K1:K2,L1:L3,1)'
+  - id: prob_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=PROB(O1:O2,J1:J3,1)'
+  - id: prob_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=PROB(J1,L1:L3,1)'
+  - id: prob_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=PROB(Y3#,J1,1)'
+  - id: prob_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=PROB(Y3#,J1:J3,1)'
+  - id: prob_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=PROB(Y3#,J1:J4,1)'
+  - id: prob_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=PROB(J1,M4,1)'
+  - id: sumproduct_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(L1:L3,K1:K2)'
+  - id: sumproduct_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(L1:L3,J1)'
+  - id: sumproduct_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(N1:N3,K1:K2)'
+  - id: sumproduct_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(U1:U3,K1:K2)'
+  - id: sumproduct_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(J1:J3,O1:O2)'
+  - id: sumproduct_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(P1:P3,Q1:Q3)'
+  - id: sumproduct_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(Q1:Q3,P1:P3)'
+  - id: sumproduct_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(J1:J3,K1:K2)'
+  - id: sumproduct_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(R1:T1,J1:J3)'
+  - id: sumproduct_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(R1:T1,L1:L3)'
+  - id: sumproduct_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(L1:L3,J1:J3)'
+  - id: sumproduct_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(M4,J1:J3)'
+  - id: sumproduct_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(K1:K2,L1:L3)'
+  - id: sumproduct_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(O1:O2,J1:J3)'
+  - id: sumproduct_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(J1,L1:L3)'
+  - id: sumproduct_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(Y3#,J1)'
+  - id: sumproduct_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(Y3#,J1:J3)'
+  - id: sumproduct_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(Y3#,J1:J4)'
+  - id: sumproduct_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(J1,M4)'
+  - id: mmult_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=MMULT(L1:L3,K1:K2)'
+  - id: mmult_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=MMULT(L1:L3,J1)'
+  - id: mmult_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=MMULT(N1:N3,K1:K2)'
+  - id: mmult_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=MMULT(U1:U3,K1:K2)'
+  - id: mmult_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=MMULT(J1:J3,O1:O2)'
+  - id: mmult_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=MMULT(P1:P3,Q1:Q3)'
+  - id: mmult_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=MMULT(Q1:Q3,P1:P3)'
+  - id: mmult_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=MMULT(J1:J3,K1:K2)'
+  - id: mmult_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=MMULT(R1:T1,J1:J3)'
+  - id: mmult_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=MMULT(R1:T1,L1:L3)'
+  - id: mmult_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=MMULT(L1:L3,J1:J3)'
+  - id: mmult_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=MMULT(M4,J1:J3)'
+  - id: mmult_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=MMULT(K1:K2,L1:L3)'
+  - id: mmult_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=MMULT(O1:O2,J1:J3)'
+  - id: mmult_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=MMULT(J1,L1:L3)'
+  - id: mmult_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=MMULT(Y3#,J1)'
+  - id: mmult_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=MMULT(Y3#,J1:J3)'
+  - id: mmult_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=MMULT(Y3#,J1:J4)'
+  - id: mmult_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=MMULT(J1,M4)'
+  - id: correl_scalar0
+    formula_cell: CA1
+    formula: '=CORREL(1,2)'
+  - id: correl_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=CORREL(J1,K1)'
+  - id: correl_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=CORREL(1,K1)'
+  - id: correl_scalar3
+    formula_cell: CA1
+    formula: '=CORREL(3,3)'
+  - id: pearson_scalar0
+    formula_cell: CA1
+    formula: '=PEARSON(1,2)'
+  - id: pearson_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=PEARSON(J1,K1)'
+  - id: pearson_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=PEARSON(1,K1)'
+  - id: pearson_scalar3
+    formula_cell: CA1
+    formula: '=PEARSON(3,3)'
+  - id: rsq_scalar0
+    formula_cell: CA1
+    formula: '=RSQ(1,2)'
+  - id: rsq_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=RSQ(J1,K1)'
+  - id: rsq_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=RSQ(1,K1)'
+  - id: rsq_scalar3
+    formula_cell: CA1
+    formula: '=RSQ(3,3)'
+  - id: slope_scalar0
+    formula_cell: CA1
+    formula: '=SLOPE(1,2)'
+  - id: slope_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=SLOPE(J1,K1)'
+  - id: slope_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SLOPE(1,K1)'
+  - id: slope_scalar3
+    formula_cell: CA1
+    formula: '=SLOPE(3,3)'
+  - id: intercept_scalar0
+    formula_cell: CA1
+    formula: '=INTERCEPT(1,2)'
+  - id: intercept_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=INTERCEPT(J1,K1)'
+  - id: intercept_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=INTERCEPT(1,K1)'
+  - id: intercept_scalar3
+    formula_cell: CA1
+    formula: '=INTERCEPT(3,3)'
+  - id: steyx_scalar0
+    formula_cell: CA1
+    formula: '=STEYX(1,2)'
+  - id: steyx_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=STEYX(J1,K1)'
+  - id: steyx_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=STEYX(1,K1)'
+  - id: steyx_scalar3
+    formula_cell: CA1
+    formula: '=STEYX(3,3)'
+  - id: covar_scalar0
+    formula_cell: CA1
+    formula: '=COVAR(1,2)'
+  - id: covar_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVAR(J1,K1)'
+  - id: covar_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVAR(1,K1)'
+  - id: covar_scalar3
+    formula_cell: CA1
+    formula: '=COVAR(3,3)'
+  - id: covariance_s_scalar0
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(1,2)'
+  - id: covariance_s_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(J1,K1)'
+  - id: covariance_s_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(1,K1)'
+  - id: covariance_s_scalar3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(3,3)'
+  - id: forecast_scalar0
+    formula_cell: CA1
+    formula: '=FORECAST(1,1,2)'
+  - id: forecast_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=FORECAST(1,J1,K1)'
+  - id: forecast_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=FORECAST(1,1,K1)'
+  - id: forecast_scalar3
+    formula_cell: CA1
+    formula: '=FORECAST(1,3,3)'
+  - id: sumx2my2_scalar0
+    formula_cell: CA1
+    formula: '=SUMX2MY2(1,2)'
+  - id: sumx2my2_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMX2MY2(J1,K1)'
+  - id: sumx2my2_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMX2MY2(1,K1)'
+  - id: sumx2my2_scalar3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(3,3)'
+  - id: sumxmy2_scalar0
+    formula_cell: CA1
+    formula: '=SUMXMY2(1,2)'
+  - id: sumxmy2_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMXMY2(J1,K1)'
+  - id: sumxmy2_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMXMY2(1,K1)'
+  - id: sumxmy2_scalar3
+    formula_cell: CA1
+    formula: '=SUMXMY2(3,3)'
+  - id: t_test_scalar0
+    formula_cell: CA1
+    formula: '=T.TEST(1,2,2,1)'
+  - id: t_test_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=T.TEST(J1,K1,2,1)'
+  - id: t_test_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=T.TEST(1,K1,2,1)'
+  - id: t_test_scalar3
+    formula_cell: CA1
+    formula: '=T.TEST(3,3,2,1)'
+  - id: chisq_test_scalar0
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(1,2)'
+  - id: chisq_test_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(J1,K1)'
+  - id: chisq_test_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(1,K1)'
+  - id: chisq_test_scalar3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(3,3)'
+  - id: prob_scalar0
+    formula_cell: CA1
+    formula: '=PROB(1,2,1)'
+  - id: prob_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=PROB(J1,K1,1)'
+  - id: prob_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=PROB(1,K1,1)'
+  - id: prob_scalar3
+    formula_cell: CA1
+    formula: '=PROB(3,3,1)'
+  - id: sumproduct_scalar0
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(1,2)'
+  - id: sumproduct_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(J1,K1)'
+  - id: sumproduct_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(1,K1)'
+  - id: sumproduct_scalar3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(3,3)'
+  - id: mmult_scalar0
+    formula_cell: CA1
+    formula: '=MMULT(1,2)'
+  - id: mmult_scalar1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=MMULT(J1,K1)'
+  - id: mmult_scalar2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=MMULT(1,K1)'
+  - id: mmult_scalar3
+    formula_cell: CA1
+    formula: '=MMULT(3,3)'
+  - id: forecast1
+    formula_cell: CA1
+    formula: '=FORECAST(1,1,1)'
+  - id: forecast2
+    setup:
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=FORECAST(Y3#,1,1)'
+  - id: forecast3
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=FORECAST(Y3#,J1:J3,K1:K3)'
+  - id: prob4
+    formula_cell: CA1
+    formula: '=PROB(1,1,1,1)'
+  - id: probv
+    setup:
+      J1: 1
+      J2: 2
+      V1: 0.5
+      V2: 0.5
+    formula_cell: CA1
+    formula: '=PROB(J1:J2,V1:V2,1)'
+  - id: g1
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM)'
+  - id: g2
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,1)'
+  - id: g3
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,M4,1)'
+  - id: g4
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,M4,SUM)'
+  - id: g5
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,1,,,,{FALSE;FALSE;FALSE})'
+  - id: g6
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,{FALSE;FALSE;FALSE})'
+  - id: g7
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,1)'
+  - id: g8
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=GROUPBY(M4,J1:J3,1)'
+  - id: g9
+    setup:
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=GROUPBY(1,Y3#,1)'
+  - id: g10
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM,,,,{FALSE;FALSE})'
+  - id: p1
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,K1:K2,SUM)'
+  - id: p2
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,K1:K2,1)'
+  - id: p3
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,M4,1)'
+  - id: p4
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,M4,SUM)'
+  - id: p5
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,J1:J3,1)'
+  - id: p6
+    setup:
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=PIVOTBY(1,1,Y3#,1)'
+  - id: p7
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,K1:K2,J1:J3,1)'
+  - id: sp1
+    setup:
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(Y3#)'
+  - id: sp2
+    setup:
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(1,Y3#)'
+  - id: sp3
+    setup:
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(Y3#,Y3#)'
+  - id: sp4
+    setup:
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(M3:M6)'
+  - id: sp5
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(L1:L3,P1:P3)'
+  - id: sp6
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(P1:P3,L1:L3)'
+  - id: md1
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=MDETERM(L1:L3)'
+  - id: md2
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=MDETERM(J1:J3)'
+  - id: mi1
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=MINVERSE(L1:L3)'
+  - id: mm1
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=MMULT(L1:L3,P1:P3)'
+  - id: mm2
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=MMULT(P1:P3,L1:L3)'
+  - id: mm3
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=MMULT(J1:J3,J1:J3)'
+  - id: correl_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=CORREL(W1:W3,X1:X3)'
+  - id: correl_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=CORREL(X1:X3,W1:W3)'
+  - id: correl_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=CORREL(Z1:AA2,AC1:AD2)'
+  - id: correl_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=CORREL(AC1:AD2,Z1:AA2)'
+  - id: correl_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=CORREL(P1:P3,K1:K2)'
+  - id: correl_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=CORREL(K1:K2,P1:P3)'
+  - id: correl_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=CORREL(P1:P3,J1)'
+  - id: pearson_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=PEARSON(W1:W3,X1:X3)'
+  - id: pearson_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=PEARSON(X1:X3,W1:W3)'
+  - id: pearson_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=PEARSON(Z1:AA2,AC1:AD2)'
+  - id: pearson_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=PEARSON(AC1:AD2,Z1:AA2)'
+  - id: pearson_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=PEARSON(P1:P3,K1:K2)'
+  - id: pearson_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=PEARSON(K1:K2,P1:P3)'
+  - id: pearson_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=PEARSON(P1:P3,J1)'
+  - id: rsq_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=RSQ(W1:W3,X1:X3)'
+  - id: rsq_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=RSQ(X1:X3,W1:W3)'
+  - id: rsq_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=RSQ(Z1:AA2,AC1:AD2)'
+  - id: rsq_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=RSQ(AC1:AD2,Z1:AA2)'
+  - id: rsq_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=RSQ(P1:P3,K1:K2)'
+  - id: rsq_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=RSQ(K1:K2,P1:P3)'
+  - id: rsq_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=RSQ(P1:P3,J1)'
+  - id: slope_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SLOPE(W1:W3,X1:X3)'
+  - id: slope_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SLOPE(X1:X3,W1:W3)'
+  - id: slope_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SLOPE(Z1:AA2,AC1:AD2)'
+  - id: slope_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SLOPE(AC1:AD2,Z1:AA2)'
+  - id: slope_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SLOPE(P1:P3,K1:K2)'
+  - id: slope_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SLOPE(K1:K2,P1:P3)'
+  - id: slope_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SLOPE(P1:P3,J1)'
+  - id: intercept_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(W1:W3,X1:X3)'
+  - id: intercept_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(X1:X3,W1:W3)'
+  - id: intercept_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=INTERCEPT(Z1:AA2,AC1:AD2)'
+  - id: intercept_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=INTERCEPT(AC1:AD2,Z1:AA2)'
+  - id: intercept_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(P1:P3,K1:K2)'
+  - id: intercept_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(K1:K2,P1:P3)'
+  - id: intercept_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=INTERCEPT(P1:P3,J1)'
+  - id: steyx_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=STEYX(W1:W3,X1:X3)'
+  - id: steyx_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=STEYX(X1:X3,W1:W3)'
+  - id: steyx_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=STEYX(Z1:AA2,AC1:AD2)'
+  - id: steyx_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=STEYX(AC1:AD2,Z1:AA2)'
+  - id: steyx_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=STEYX(P1:P3,K1:K2)'
+  - id: steyx_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=STEYX(K1:K2,P1:P3)'
+  - id: steyx_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=STEYX(P1:P3,J1)'
+  - id: covar_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=COVAR(W1:W3,X1:X3)'
+  - id: covar_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=COVAR(X1:X3,W1:W3)'
+  - id: covar_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=COVAR(Z1:AA2,AC1:AD2)'
+  - id: covar_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=COVAR(AC1:AD2,Z1:AA2)'
+  - id: covar_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=COVAR(P1:P3,K1:K2)'
+  - id: covar_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=COVAR(K1:K2,P1:P3)'
+  - id: covar_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=COVAR(P1:P3,J1)'
+  - id: covariance_s_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(W1:W3,X1:X3)'
+  - id: covariance_s_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(X1:X3,W1:W3)'
+  - id: covariance_s_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(Z1:AA2,AC1:AD2)'
+  - id: covariance_s_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(AC1:AD2,Z1:AA2)'
+  - id: covariance_s_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(P1:P3,K1:K2)'
+  - id: covariance_s_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(K1:K2,P1:P3)'
+  - id: covariance_s_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(P1:P3,J1)'
+  - id: forecast_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,W1:W3,X1:X3)'
+  - id: forecast_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,X1:X3,W1:W3)'
+  - id: forecast_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=FORECAST(1,Z1:AA2,AC1:AD2)'
+  - id: forecast_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=FORECAST(1,AC1:AD2,Z1:AA2)'
+  - id: forecast_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,P1:P3,K1:K2)'
+  - id: forecast_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,K1:K2,P1:P3)'
+  - id: forecast_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=FORECAST(1,P1:P3,J1)'
+  - id: sumx2my2_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(W1:W3,X1:X3)'
+  - id: sumx2my2_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(X1:X3,W1:W3)'
+  - id: sumx2my2_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SUMX2MY2(Z1:AA2,AC1:AD2)'
+  - id: sumx2my2_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AC1:AD2,Z1:AA2)'
+  - id: sumx2my2_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(P1:P3,K1:K2)'
+  - id: sumx2my2_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(K1:K2,P1:P3)'
+  - id: sumx2my2_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(P1:P3,J1)'
+  - id: sumxmy2_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(W1:W3,X1:X3)'
+  - id: sumxmy2_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(X1:X3,W1:W3)'
+  - id: sumxmy2_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SUMXMY2(Z1:AA2,AC1:AD2)'
+  - id: sumxmy2_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SUMXMY2(AC1:AD2,Z1:AA2)'
+  - id: sumxmy2_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(P1:P3,K1:K2)'
+  - id: sumxmy2_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(K1:K2,P1:P3)'
+  - id: sumxmy2_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMXMY2(P1:P3,J1)'
+  - id: t_test_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=T.TEST(W1:W3,X1:X3,2,1)'
+  - id: t_test_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=T.TEST(X1:X3,W1:W3,2,1)'
+  - id: t_test_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=T.TEST(Z1:AA2,AC1:AD2,2,1)'
+  - id: t_test_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=T.TEST(AC1:AD2,Z1:AA2,2,1)'
+  - id: t_test_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=T.TEST(P1:P3,K1:K2,2,1)'
+  - id: t_test_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=T.TEST(K1:K2,P1:P3,2,1)'
+  - id: t_test_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=T.TEST(P1:P3,J1,2,1)'
+  - id: chisq_test_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(W1:W3,X1:X3)'
+  - id: chisq_test_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(X1:X3,W1:W3)'
+  - id: chisq_test_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(Z1:AA2,AC1:AD2)'
+  - id: chisq_test_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(AC1:AD2,Z1:AA2)'
+  - id: chisq_test_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(P1:P3,K1:K2)'
+  - id: chisq_test_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(K1:K2,P1:P3)'
+  - id: chisq_test_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(P1:P3,J1)'
+  - id: prob_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=PROB(W1:W3,X1:X3,1)'
+  - id: prob_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=PROB(X1:X3,W1:W3,1)'
+  - id: prob_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=PROB(Z1:AA2,AC1:AD2,1)'
+  - id: prob_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=PROB(AC1:AD2,Z1:AA2,1)'
+  - id: prob_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=PROB(P1:P3,K1:K2,1)'
+  - id: prob_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=PROB(K1:K2,P1:P3,1)'
+  - id: prob_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=PROB(P1:P3,J1,1)'
+  - id: sumproduct_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(W1:W3,X1:X3)'
+  - id: sumproduct_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(X1:X3,W1:W3)'
+  - id: sumproduct_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(Z1:AA2,AC1:AD2)'
+  - id: sumproduct_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(AC1:AD2,Z1:AA2)'
+  - id: sumproduct_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(P1:P3,K1:K2)'
+  - id: sumproduct_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(K1:K2,P1:P3)'
+  - id: sumproduct_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(P1:P3,J1)'
+  - id: mmult_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=MMULT(W1:W3,X1:X3)'
+  - id: mmult_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=MMULT(X1:X3,W1:W3)'
+  - id: mmult_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=MMULT(Z1:AA2,AC1:AD2)'
+  - id: mmult_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=MMULT(AC1:AD2,Z1:AA2)'
+  - id: mmult_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=MMULT(P1:P3,K1:K2)'
+  - id: mmult_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=MMULT(K1:K2,P1:P3)'
+  - id: mmult_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=MMULT(P1:P3,J1)'
+  - id: spn1
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(1,P1:P3)'
+  - id: spn2
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMPRODUCT(P1:P3,J1:J3,K1:K2)'
+  - id: mmn1
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=MMULT(P1:P3,P1:P3)'
+  - id: mdn1
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=MDETERM(P1:P3)'
+  - id: min1
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=MINVERSE(P1:P3)'
+  - id: mdn2
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=MDETERM(P1:Q3)'
+  - id: min2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+    formula_cell: CA1
+    formula: '=MINVERSE(Z1:AA2)'
+  - id: mdn3
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+    formula_cell: CA1
+    formula: '=MDETERM(Z1:AA2)'
+  - id: g11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=GROUPBY(M4,J1:J3,SUM)'
+  - id: g12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,P1:P3,1)'
+  - id: g13
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,P1:P3,SUM)'
+  - id: g14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,M4,SUM,,,,{FALSE;FALSE})'
+  - id: p8
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=PIVOTBY(M4,J1:J3,J1:J3,1)'
+  - id: p9
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,M4,J1:J3,1)'
+  - id: p10
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,P1:P3,1)'
+  - id: sumx2py2_s01
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2PY2(L1:L3,K1:K2)'
+  - id: sumx2py2_s02
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2PY2(L1:L3,J1)'
+  - id: sumx2py2_s03
+    setup:
+      K1: 2
+      K2: 3
+      N1: 2
+      N2: '="a"+1'
+      N3: 5
+    formula_cell: CA1
+    formula: '=SUMX2PY2(N1:N3,K1:K2)'
+  - id: sumx2py2_s04
+    setup:
+      K1: 2
+      K2: 3
+      U1: 2
+      U2: 5
+      U3: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(U1:U3,K1:K2)'
+  - id: sumx2py2_s05
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(J1:J3,O1:O2)'
+  - id: sumx2py2_s06
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(P1:P3,Q1:Q3)'
+  - id: sumx2py2_s07
+    setup:
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+      Q1: '="a"+1'
+      Q2: 2
+      Q3: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(Q1:Q3,P1:P3)'
+  - id: sumx2py2_s08
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(J1:J3,K1:K2)'
+  - id: sumx2py2_s09
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(R1:T1,J1:J3)'
+  - id: sumx2py2_s10
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+      R1: 1
+      S1: 2
+      T1: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(R1:T1,L1:L3)'
+  - id: sumx2py2_s11
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2PY2(L1:L3,J1:J3)'
+  - id: sumx2py2_s12
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(M4,J1:J3)'
+  - id: sumx2py2_s13
+    setup:
+      K1: 2
+      K2: 3
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2PY2(K1:K2,L1:L3)'
+  - id: sumx2py2_s14
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      O1: 2
+      O2: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(O1:O2,J1:J3)'
+  - id: sumx2py2_s15
+    setup:
+      J1: 1
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2PY2(J1,L1:L3)'
+  - id: sumx2py2_s16
+    setup:
+      J1: 1
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(Y3#,J1)'
+  - id: sumx2py2_s17
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(Y3#,J1:J3)'
+  - id: sumx2py2_s18
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M3: 2
+      M4: '="a"+1'
+      M5: '="b"+1'
+      M6: '=NOSUCHFN()'
+      Y3: '=M3:M6'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(Y3#,J1:J4)'
+  - id: sumx2py2_s19
+    setup:
+      J1: 1
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(J1,M4)'
+  - id: sumx2py2_w
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(W1:W3,X1:X3)'
+  - id: sumx2py2_wr
+    setup:
+      W1: '=NA()'
+      W2: 2
+      W3: 3
+      X1: '="a"+1'
+      X2: 2
+      X3: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(X1:X3,W1:W3)'
+  - id: sumx2py2_g2
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SUMX2PY2(Z1:AA2,AC1:AD2)'
+  - id: sumx2py2_g2r
+    setup:
+      Z1: 1
+      Z2: '=NA()'
+      AA1: 2
+      AA2: 4
+      AC1: 1
+      AC2: 3
+      AD1: '="a"+1'
+      AD2: 4
+    formula_cell: CA1
+    formula: '=SUMX2PY2(AC1:AD2,Z1:AA2)'
+  - id: sumx2py2_nm
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(P1:P3,K1:K2)'
+  - id: sumx2py2_nmr
+    setup:
+      K1: 2
+      K2: 3
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(K1:K2,P1:P3)'
+  - id: sumx2py2_n1
+    setup:
+      J1: 1
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(P1:P3,J1)'
+  - id: sumx2py2_sc0
+    formula_cell: CA1
+    formula: '=SUMX2PY2(1,2)'
+  - id: sumx2py2_sc1
+    setup:
+      J1: 1
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMX2PY2(J1,K1)'
+  - id: sumx2py2_sc2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMX2PY2(1,K1)'
+  - id: sumx2py2_sc3
+    formula_cell: CA1
+    formula: '=SUMX2PY2(3,3)'
+  - id: correl_b0
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,2)'
+  - id: correl_b1
+    formula_cell: CA1
+    formula: '=CORREL(2,AZ1)'
+  - id: correl_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,K1)'
+  - id: correl_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=CORREL(K1,AZ1)'
+  - id: correl_b4
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,AZ2)'
+  - id: correl_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=CORREL(AY1,2)'
+  - id: correl_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=CORREL(2,AY1)'
+  - id: correl_b7
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,TRUE)'
+  - id: correl_b8
+    formula_cell: CA1
+    formula: '=CORREL(AZ1:AZ2,{2;3})'
+  - id: pearson_b0
+    formula_cell: CA1
+    formula: '=PEARSON(AZ1,2)'
+  - id: pearson_b1
+    formula_cell: CA1
+    formula: '=PEARSON(2,AZ1)'
+  - id: pearson_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=PEARSON(AZ1,K1)'
+  - id: pearson_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=PEARSON(K1,AZ1)'
+  - id: pearson_b4
+    formula_cell: CA1
+    formula: '=PEARSON(AZ1,AZ2)'
+  - id: pearson_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=PEARSON(AY1,2)'
+  - id: pearson_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=PEARSON(2,AY1)'
+  - id: pearson_b7
+    formula_cell: CA1
+    formula: '=PEARSON(AZ1,TRUE)'
+  - id: pearson_b8
+    formula_cell: CA1
+    formula: '=PEARSON(AZ1:AZ2,{2;3})'
+  - id: rsq_b0
+    formula_cell: CA1
+    formula: '=RSQ(AZ1,2)'
+  - id: rsq_b1
+    formula_cell: CA1
+    formula: '=RSQ(2,AZ1)'
+  - id: rsq_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=RSQ(AZ1,K1)'
+  - id: rsq_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=RSQ(K1,AZ1)'
+  - id: rsq_b4
+    formula_cell: CA1
+    formula: '=RSQ(AZ1,AZ2)'
+  - id: rsq_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=RSQ(AY1,2)'
+  - id: rsq_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=RSQ(2,AY1)'
+  - id: rsq_b7
+    formula_cell: CA1
+    formula: '=RSQ(AZ1,TRUE)'
+  - id: rsq_b8
+    formula_cell: CA1
+    formula: '=RSQ(AZ1:AZ2,{2;3})'
+  - id: slope_b0
+    formula_cell: CA1
+    formula: '=SLOPE(AZ1,2)'
+  - id: slope_b1
+    formula_cell: CA1
+    formula: '=SLOPE(2,AZ1)'
+  - id: slope_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SLOPE(AZ1,K1)'
+  - id: slope_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SLOPE(K1,AZ1)'
+  - id: slope_b4
+    formula_cell: CA1
+    formula: '=SLOPE(AZ1,AZ2)'
+  - id: slope_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SLOPE(AY1,2)'
+  - id: slope_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SLOPE(2,AY1)'
+  - id: slope_b7
+    formula_cell: CA1
+    formula: '=SLOPE(AZ1,TRUE)'
+  - id: slope_b8
+    formula_cell: CA1
+    formula: '=SLOPE(AZ1:AZ2,{2;3})'
+  - id: intercept_b0
+    formula_cell: CA1
+    formula: '=INTERCEPT(AZ1,2)'
+  - id: intercept_b1
+    formula_cell: CA1
+    formula: '=INTERCEPT(2,AZ1)'
+  - id: intercept_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=INTERCEPT(AZ1,K1)'
+  - id: intercept_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=INTERCEPT(K1,AZ1)'
+  - id: intercept_b4
+    formula_cell: CA1
+    formula: '=INTERCEPT(AZ1,AZ2)'
+  - id: intercept_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=INTERCEPT(AY1,2)'
+  - id: intercept_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=INTERCEPT(2,AY1)'
+  - id: intercept_b7
+    formula_cell: CA1
+    formula: '=INTERCEPT(AZ1,TRUE)'
+  - id: intercept_b8
+    formula_cell: CA1
+    formula: '=INTERCEPT(AZ1:AZ2,{2;3})'
+  - id: steyx_b0
+    formula_cell: CA1
+    formula: '=STEYX(AZ1,2)'
+  - id: steyx_b1
+    formula_cell: CA1
+    formula: '=STEYX(2,AZ1)'
+  - id: steyx_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=STEYX(AZ1,K1)'
+  - id: steyx_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=STEYX(K1,AZ1)'
+  - id: steyx_b4
+    formula_cell: CA1
+    formula: '=STEYX(AZ1,AZ2)'
+  - id: steyx_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=STEYX(AY1,2)'
+  - id: steyx_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=STEYX(2,AY1)'
+  - id: steyx_b7
+    formula_cell: CA1
+    formula: '=STEYX(AZ1,TRUE)'
+  - id: steyx_b8
+    formula_cell: CA1
+    formula: '=STEYX(AZ1:AZ2,{2;3})'
+  - id: covar_b0
+    formula_cell: CA1
+    formula: '=COVAR(AZ1,2)'
+  - id: covar_b1
+    formula_cell: CA1
+    formula: '=COVAR(2,AZ1)'
+  - id: covar_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVAR(AZ1,K1)'
+  - id: covar_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVAR(K1,AZ1)'
+  - id: covar_b4
+    formula_cell: CA1
+    formula: '=COVAR(AZ1,AZ2)'
+  - id: covar_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=COVAR(AY1,2)'
+  - id: covar_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=COVAR(2,AY1)'
+  - id: covar_b7
+    formula_cell: CA1
+    formula: '=COVAR(AZ1,TRUE)'
+  - id: covar_b8
+    formula_cell: CA1
+    formula: '=COVAR(AZ1:AZ2,{2;3})'
+  - id: covariance_p_b0
+    formula_cell: CA1
+    formula: '=COVARIANCE.P(AZ1,2)'
+  - id: covariance_p_b1
+    formula_cell: CA1
+    formula: '=COVARIANCE.P(2,AZ1)'
+  - id: covariance_p_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVARIANCE.P(AZ1,K1)'
+  - id: covariance_p_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVARIANCE.P(K1,AZ1)'
+  - id: covariance_p_b4
+    formula_cell: CA1
+    formula: '=COVARIANCE.P(AZ1,AZ2)'
+  - id: covariance_p_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=COVARIANCE.P(AY1,2)'
+  - id: covariance_p_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=COVARIANCE.P(2,AY1)'
+  - id: covariance_p_b7
+    formula_cell: CA1
+    formula: '=COVARIANCE.P(AZ1,TRUE)'
+  - id: covariance_p_b8
+    formula_cell: CA1
+    formula: '=COVARIANCE.P(AZ1:AZ2,{2;3})'
+  - id: covariance_s_b0
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(AZ1,2)'
+  - id: covariance_s_b1
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(2,AZ1)'
+  - id: covariance_s_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(AZ1,K1)'
+  - id: covariance_s_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(K1,AZ1)'
+  - id: covariance_s_b4
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(AZ1,AZ2)'
+  - id: covariance_s_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(AY1,2)'
+  - id: covariance_s_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(2,AY1)'
+  - id: covariance_s_b7
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(AZ1,TRUE)'
+  - id: covariance_s_b8
+    formula_cell: CA1
+    formula: '=COVARIANCE.S(AZ1:AZ2,{2;3})'
+  - id: forecast_b0
+    formula_cell: CA1
+    formula: '=FORECAST(1,AZ1,2)'
+  - id: forecast_b1
+    formula_cell: CA1
+    formula: '=FORECAST(1,2,AZ1)'
+  - id: forecast_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=FORECAST(1,AZ1,K1)'
+  - id: forecast_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=FORECAST(1,K1,AZ1)'
+  - id: forecast_b4
+    formula_cell: CA1
+    formula: '=FORECAST(1,AZ1,AZ2)'
+  - id: forecast_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=FORECAST(1,AY1,2)'
+  - id: forecast_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=FORECAST(1,2,AY1)'
+  - id: forecast_b7
+    formula_cell: CA1
+    formula: '=FORECAST(1,AZ1,TRUE)'
+  - id: forecast_b8
+    formula_cell: CA1
+    formula: '=FORECAST(1,AZ1:AZ2,{2;3})'
+  - id: sumx2my2_b0
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,2)'
+  - id: sumx2my2_b1
+    formula_cell: CA1
+    formula: '=SUMX2MY2(2,AZ1)'
+  - id: sumx2my2_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,K1)'
+  - id: sumx2my2_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMX2MY2(K1,AZ1)'
+  - id: sumx2my2_b4
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,AZ2)'
+  - id: sumx2my2_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AY1,2)'
+  - id: sumx2my2_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(2,AY1)'
+  - id: sumx2my2_b7
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,TRUE)'
+  - id: sumx2my2_b8
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1:AZ2,{2;3})'
+  - id: sumxmy2_b0
+    formula_cell: CA1
+    formula: '=SUMXMY2(AZ1,2)'
+  - id: sumxmy2_b1
+    formula_cell: CA1
+    formula: '=SUMXMY2(2,AZ1)'
+  - id: sumxmy2_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMXMY2(AZ1,K1)'
+  - id: sumxmy2_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMXMY2(K1,AZ1)'
+  - id: sumxmy2_b4
+    formula_cell: CA1
+    formula: '=SUMXMY2(AZ1,AZ2)'
+  - id: sumxmy2_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SUMXMY2(AY1,2)'
+  - id: sumxmy2_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SUMXMY2(2,AY1)'
+  - id: sumxmy2_b7
+    formula_cell: CA1
+    formula: '=SUMXMY2(AZ1,TRUE)'
+  - id: sumxmy2_b8
+    formula_cell: CA1
+    formula: '=SUMXMY2(AZ1:AZ2,{2;3})'
+  - id: sumx2py2_b0
+    formula_cell: CA1
+    formula: '=SUMX2PY2(AZ1,2)'
+  - id: sumx2py2_b1
+    formula_cell: CA1
+    formula: '=SUMX2PY2(2,AZ1)'
+  - id: sumx2py2_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMX2PY2(AZ1,K1)'
+  - id: sumx2py2_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=SUMX2PY2(K1,AZ1)'
+  - id: sumx2py2_b4
+    formula_cell: CA1
+    formula: '=SUMX2PY2(AZ1,AZ2)'
+  - id: sumx2py2_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(AY1,2)'
+  - id: sumx2py2_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SUMX2PY2(2,AY1)'
+  - id: sumx2py2_b7
+    formula_cell: CA1
+    formula: '=SUMX2PY2(AZ1,TRUE)'
+  - id: sumx2py2_b8
+    formula_cell: CA1
+    formula: '=SUMX2PY2(AZ1:AZ2,{2;3})'
+  - id: t_test_b0
+    formula_cell: CA1
+    formula: '=T.TEST(AZ1,2,2,1)'
+  - id: t_test_b1
+    formula_cell: CA1
+    formula: '=T.TEST(2,AZ1,2,1)'
+  - id: t_test_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=T.TEST(AZ1,K1,2,1)'
+  - id: t_test_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=T.TEST(K1,AZ1,2,1)'
+  - id: t_test_b4
+    formula_cell: CA1
+    formula: '=T.TEST(AZ1,AZ2,2,1)'
+  - id: t_test_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=T.TEST(AY1,2,2,1)'
+  - id: t_test_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=T.TEST(2,AY1,2,1)'
+  - id: t_test_b7
+    formula_cell: CA1
+    formula: '=T.TEST(AZ1,TRUE,2,1)'
+  - id: t_test_b8
+    formula_cell: CA1
+    formula: '=T.TEST(AZ1:AZ2,{2;3},2,1)'
+  - id: chisq_test_b0
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(AZ1,2)'
+  - id: chisq_test_b1
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(2,AZ1)'
+  - id: chisq_test_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(AZ1,K1)'
+  - id: chisq_test_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(K1,AZ1)'
+  - id: chisq_test_b4
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(AZ1,AZ2)'
+  - id: chisq_test_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(AY1,2)'
+  - id: chisq_test_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(2,AY1)'
+  - id: chisq_test_b7
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(AZ1,TRUE)'
+  - id: chisq_test_b8
+    formula_cell: CA1
+    formula: '=CHISQ.TEST(AZ1:AZ2,{2;3})'
+  - id: prob_b0
+    formula_cell: CA1
+    formula: '=PROB(AZ1,2,1)'
+  - id: prob_b1
+    formula_cell: CA1
+    formula: '=PROB(2,AZ1,1)'
+  - id: prob_b2
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=PROB(AZ1,K1,1)'
+  - id: prob_b3
+    setup:
+      K1: 2
+    formula_cell: CA1
+    formula: '=PROB(K1,AZ1,1)'
+  - id: prob_b4
+    formula_cell: CA1
+    formula: '=PROB(AZ1,AZ2,1)'
+  - id: prob_b5
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=PROB(AY1,2,1)'
+  - id: prob_b6
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=PROB(2,AY1,1)'
+  - id: prob_b7
+    formula_cell: CA1
+    formula: '=PROB(AZ1,TRUE,1)'
+  - id: prob_b8
+    formula_cell: CA1
+    formula: '=PROB(AZ1:AZ2,{2;3},1)'
+  - id: gs1_allfalse
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,1,{FALSE;FALSE;FALSE})'
+  - id: gs1_badfn_allfalse
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,1,,,1,{FALSE;FALSE;FALSE})'
+  - id: gs1_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,1,{TRUE;TRUE})'
+  - id: gs1_badfn_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,1,,,1,{TRUE;TRUE})'
+  - id: gs1_rows_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM,,,1,{TRUE;TRUE})'
+  - id: gs1_rows_flt3
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM,,,1,{TRUE;TRUE;TRUE})'
+  - id: gs1_flterr
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,1,{TRUE;#N/A;TRUE})'
+  - id: gs1_badfn_flterr
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,1,,,1,{TRUE;#N/A;TRUE})'
+  - id: gs1_rows_flterr
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM,,,1,{TRUE;#N/A;TRUE})'
+  - id: gs1_valerr
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,M4,SUM,,,1,{TRUE;TRUE;TRUE})'
+  - id: gs1_fltcells
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,1,P1:P3)'
+  - id: gs1_fltlone
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,1,M4)'
+  - id: gs1_ok
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,1,{TRUE;TRUE;TRUE})'
+  - id: gsb_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,{TRUE;TRUE})'
+  - id: gsb_badfn_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,1,,,,{TRUE;TRUE})'
+  - id: gsb_rows_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM,,,,{TRUE;TRUE})'
+  - id: gsb_rows_flt3
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM,,,,{TRUE;TRUE;TRUE})'
+  - id: gsb_flterr
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,{TRUE;#N/A;TRUE})'
+  - id: gsb_badfn_flterr
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,1,,,,{TRUE;#N/A;TRUE})'
+  - id: gsb_rows_flterr
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM,,,,{TRUE;#N/A;TRUE})'
+  - id: gsb_valerr
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,M4,SUM,,,,{TRUE;TRUE;TRUE})'
+  - id: gsb_fltcells
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      P1: 1
+      P2: '=NA()'
+      P3: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,P1:P3)'
+  - id: gsb_fltlone
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,M4)'
+  - id: gsb_ok
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,{TRUE;TRUE;TRUE})'
+  - id: p_allfalse
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,1,,1,{FALSE;FALSE;FALSE})'
+  - id: p_badfn_allfalse
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,J1:J3,1,,,1,,1,{FALSE;FALSE;FALSE})'
+  - id: p_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,1,,1,{TRUE;TRUE})'
+  - id: p_badfn_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,J1:J3,1,,,1,,1,{TRUE;TRUE})'
+  - id: p_rows_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,K1:K2,SUM,,,1,,1,{TRUE;TRUE})'
+  - id: p_flterr
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,1,,1,{TRUE;#N/A;TRUE})'
+  - id: p_ok
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,1,,1,{TRUE;TRUE;TRUE})'
+  - id: correl_bm1
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,J1:J3)'
+  - id: correl_bm2
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=CORREL(J1:J3,AZ1)'
+  - id: correl_be1
+    setup:
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,M4)'
+  - id: correl_be2
+    setup:
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=CORREL(M4,AZ1)'
+  - id: correl_be3
+    setup:
+      P2: '=NA()'
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,P2)'
+  - id: correl_be4
+    setup:
+      P2: '=NA()'
+    formula_cell: CA1
+    formula: '=CORREL(P2,AZ1)'
+  - id: correl_bem
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,L1:L3)'
+  - id: correl_bem2
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=CORREL(L1:L3,AZ1)'
+  - id: correl_bmm
+    setup:
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,K1:K2)'
+  - id: correl_br
+    formula_cell: CA1
+    formula: '=CORREL(AZ1:AZ1,2)'
+  - id: correl_bi
+    formula_cell: CA1
+    formula: '=CORREL(INDEX(AZ1:AZ2,1),2)'
+  - id: correl_lt
+    formula_cell: CA1
+    formula: '=CORREL(TRUE,2)'
+  - id: correl_lt2
+    formula_cell: CA1
+    formula: '=CORREL(2,TRUE)'
+  - id: correl_ls
+    formula_cell: CA1
+    formula: '=CORREL("a",2)'
+  - id: correl_ls2
+    formula_cell: CA1
+    formula: '=CORREL(2,"a")'
+  - id: correl_ls3
+    formula_cell: CA1
+    formula: '=CORREL("3",2)'
+  - id: correl_ct
+    setup:
+      BG1: '=TRUE'
+    formula_cell: CA1
+    formula: '=CORREL(BG1,2)'
+  - id: correl_ct2
+    setup:
+      K1: 2
+      BG1: '=TRUE'
+    formula_cell: CA1
+    formula: '=CORREL(BG1,K1)'
+  - id: correl_tm
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=CORREL(AY1,J1:J3)'
+  - id: correl_tb
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=CORREL(AY1,AZ1)'
+  - id: correl_bt
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=CORREL(AZ1,AY1)'
+  - id: correl_ea
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=CORREL({1;2;3},J1:J3)'
+  - id: correl_eb
+    setup:
+      K1: 2
+      K2: 3
+      AY1: '="a"'
+      AY2: '="b"'
+    formula_cell: CA1
+    formula: '=CORREL(AY1:AY2,K1:K2)'
+  - id: sumx2my2_bm1
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,J1:J3)'
+  - id: sumx2my2_bm2
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=SUMX2MY2(J1:J3,AZ1)'
+  - id: sumx2my2_be1
+    setup:
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,M4)'
+  - id: sumx2my2_be2
+    setup:
+      M4: '="a"+1'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(M4,AZ1)'
+  - id: sumx2my2_be3
+    setup:
+      P2: '=NA()'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,P2)'
+  - id: sumx2my2_be4
+    setup:
+      P2: '=NA()'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(P2,AZ1)'
+  - id: sumx2my2_bem
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,L1:L3)'
+  - id: sumx2my2_bem2
+    setup:
+      L1: '="a"+1'
+      L2: 2
+      L3: 5
+    formula_cell: CA1
+    formula: '=SUMX2MY2(L1:L3,AZ1)'
+  - id: sumx2my2_bmm
+    setup:
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,K1:K2)'
+  - id: sumx2my2_br
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1:AZ1,2)'
+  - id: sumx2my2_bi
+    formula_cell: CA1
+    formula: '=SUMX2MY2(INDEX(AZ1:AZ2,1),2)'
+  - id: sumx2my2_lt
+    formula_cell: CA1
+    formula: '=SUMX2MY2(TRUE,2)'
+  - id: sumx2my2_lt2
+    formula_cell: CA1
+    formula: '=SUMX2MY2(2,TRUE)'
+  - id: sumx2my2_ls
+    formula_cell: CA1
+    formula: '=SUMX2MY2("a",2)'
+  - id: sumx2my2_ls2
+    formula_cell: CA1
+    formula: '=SUMX2MY2(2,"a")'
+  - id: sumx2my2_ls3
+    formula_cell: CA1
+    formula: '=SUMX2MY2("3",2)'
+  - id: sumx2my2_ct
+    setup:
+      BG1: '=TRUE'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(BG1,2)'
+  - id: sumx2my2_ct2
+    setup:
+      K1: 2
+      BG1: '=TRUE'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(BG1,K1)'
+  - id: sumx2my2_tm
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AY1,J1:J3)'
+  - id: sumx2my2_tb
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AY1,AZ1)'
+  - id: sumx2my2_bt
+    setup:
+      AY1: '="a"'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AZ1,AY1)'
+  - id: sumx2my2_ea
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=SUMX2MY2({1;2;3},J1:J3)'
+  - id: sumx2my2_eb
+    setup:
+      K1: 2
+      K2: 3
+      AY1: '="a"'
+      AY2: '="b"'
+    formula_cell: CA1
+    formula: '=SUMX2MY2(AY1:AY2,K1:K2)'
+  - id: g_nofilter_rows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM,,,,)'
+  - id: g_lone_true_rows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,K1:K2,SUM,,,,TRUE)'
+  - id: g_lone_true
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,TRUE)'
+  - id: g_lone_false
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,FALSE)'
+  - id: g_val_na_flt
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      P2: '=NA()'
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,P2,SUM,,,,{TRUE;TRUE;TRUE})'
+  - id: g_val_na_fltrows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      P2: '=NA()'
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,P2,SUM,,,,{TRUE;TRUE})'
+  - id: g_flt_row
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,{TRUE,TRUE,TRUE})'
+  - id: g_flt_num
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,{1;0;1})'
+  - id: g_flt_text
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,{"a";"b";"c"})'
+  - id: g_flt_one_false
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,{TRUE;FALSE;TRUE})'
+  - id: g_flt_mismatch_only4
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=GROUPBY(J1:J3,J1:J3,SUM,,,,{TRUE;TRUE;TRUE;TRUE})'
+  - id: p_nofilter_rows
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,K1:K2,SUM,,,,,,)'
+  - id: p_rows_flt_vals
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,K1:K2,SUM,,,,,,{TRUE;TRUE})'
+  - id: p_rows_flt_fields
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+      K1: 2
+      K2: 3
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,K1:K2,SUM,,,,,,{TRUE;TRUE;TRUE})'
+  - id: p_lone_true
+    setup:
+      J1: 1
+      J2: 2
+      J3: 4
+    formula_cell: CA1
+    formula: '=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,,,,TRUE)'
