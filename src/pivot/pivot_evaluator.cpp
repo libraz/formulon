@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "eval/eval_profile_scope.h"
+#include "io/xsd_bool.h"
 #include "num_fmt_locale.h"
 #include "pivot/aggregator.h"
 #include "pivot/calculated.h"
@@ -86,7 +87,7 @@ std::optional<ValueSortSpec> resolve_value_sort(const PivotTable& table, std::ui
 bool allows_multiple_item_selection(const PivotField& field) {
   for (const auto& attr : field.passthrough_attrs) {
     if (attr.first == "multipleItemSelectionAllowed") {
-      return attr.second == "1" || attr.second == "true";
+      return io::parse_xsd_bool(attr.second, false);
     }
   }
   return false;

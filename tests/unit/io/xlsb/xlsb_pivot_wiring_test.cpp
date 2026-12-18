@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -633,6 +634,106 @@ TEST(XlsbPivotWiring, ARefusedCacheWithoutTablesIsCounted) {
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
   EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition").size(), 1U);
   ExpectValidXlsb(saved.value().bytes);
+}
+
+/// `xml` with every ` name="1"` / ` name="0"` of `names` spelled `true` / `false`.
+std::string SpellBooleanWords(std::string xml, std::initializer_list<const char*> names) {
+  for (const char* name : names) {
+    for (const auto& [digit, word] : {std::pair<const char*, const char*>{"1", "true"}, {"0", "false"}}) {
+      const std::string from = std::string(" ") + name + "=\"" + digit + "\"";
+      const std::string to = std::string(" ") + name + "=\"" + word + "\"";
+      for (std::size_t at = xml.find(from); at != std::string::npos; at = xml.find(from, at + to.size())) {
+        xml.replace(at, from.size(), to);
+      }
+    }
+  }
+  return xml;
+}
+
+/// The xlsb pivot parts of `xlsx` with `edit` applied to its first table and cache definition parts.
+std::map<std::string, tc::Bytes> XlsbPivotPartsAfter(const std::string& relative,
+                                                     std::string (*edit)(std::string xml)) {
+  const tc::Bytes source = tc::ReadBytes(Fixture(relative));
+  std::map<std::string, tc::Bytes> entries;
+  for (const std::string name : {"xl/pivotTables/pivotTable1.xml", "xl/pivotCache/pivotCacheDefinition1.xml"}) {
+    const std::optional<tc::Bytes> part = tc::ReadPart(source, name);
+    EXPECT_TRUE(part.has_value()) << name;
+    const tc::Bytes bytes = part.value_or(tc::Bytes{});
+    const std::string xml = edit(std::string(bytes.begin(), bytes.end()));
+    entries[name] = tc::Bytes(xml.begin(), xml.end());
+  }
+  auto read = read_ooxml(SpanOf(RepackWithEntries(source, entries)));
+  EXPECT_TRUE(read.has_value()) << relative;
+  if (!read) {
+    return {};
+  }
+  auto saved = write_xlsb_with_result(read.value().workbook);
+  EXPECT_TRUE(saved.has_value()) << relative;
+  if (!saved) {
+    return {};
+  }
+  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U) << relative;
+  return Parts(saved.value().bytes, "xl/pivot");
+}
+
+// The pivot parts read every boolean through the xsd:boolean lexicon: `true` / `false` are `1` / `0`, and a
+// malformed spelling is the attribute's schema default.
+TEST(XlsbPivotWiring, BooleanSpellingsWriteTheSameRecords) {
+  const auto unchanged = [](std::string xml) { return xml; };
+  const auto words = [](std::string xml) {
+    return SpellBooleanWords(std::move(xml), {"applyNumberFormats",
+                                              "applyBorderFormats",
+                                              "applyFontFormats",
+                                              "applyPatternFormats",
+                                              "applyAlignmentFormats",
+                                              "applyWidthHeightFormats",
+                                              "useAutoFormatting",
+                                              "itemPrintTitles",
+                                              "outline",
+                                              "outlineData",
+                                              "compact",
+                                              "compactData",
+                                              "multipleFieldFilters",
+                                              "dataOnRows",
+                                              "m",
+                                              "showAll",
+                                              "dataField",
+                                              "avgSubtotal",
+                                              "productSubtotal",
+                                              "countSubtotal",
+                                              "sumSubtotal",
+                                              "varSubtotal",
+                                              "defaultSubtotal",
+                                              "showRowHeaders",
+                                              "showColHeaders",
+                                              "showRowStripes",
+                                              "showColStripes",
+                                              "showLastColumn",
+                                              "containsBlank",
+                                              "containsSemiMixedTypes",
+                                              "containsString",
+                                              "containsNumber",
+                                              "containsInteger",
+                                              "u"});
+  };
+  const auto malformed = [](std::string xml) {
+    const std::string from = " applyNumberFormats=\"0\"";
+    if (const std::size_t at = xml.find(from); at != std::string::npos) {
+      xml.replace(at, from.size(), " applyNumberFormats=\"no\"");
+    }
+    return xml;
+  };
+  for (const char* relative : {"xlsb_pivot_twins/A5_C9__sum.xlsx", "xlsb_pivot_twins/A1_ja_d10_tabular_two_rows.xlsx",
+                               "xlsb_pivot_twins/A3_ja_d8_two_rows_values_rows.xlsx"}) {
+    const std::map<std::string, tc::Bytes> control = XlsbPivotPartsAfter(relative, unchanged);
+    ASSERT_FALSE(control.empty()) << relative;
+    const tc::Bytes table = tc::ReadPart(tc::ReadBytes(Fixture(relative)), "xl/pivotTables/pivotTable1.xml").value();
+    const std::string table_xml(table.begin(), table.end());
+    ASSERT_NE(words(table_xml), table_xml) << relative;
+    ASSERT_NE(malformed(table_xml), table_xml) << relative;
+    EXPECT_EQ(XlsbPivotPartsAfter(relative, words), control) << relative;
+    EXPECT_EQ(XlsbPivotPartsAfter(relative, malformed), control) << relative;
+  }
 }
 
 // A table the bridge writes names model dxfs, so a save that renumbers the dxf table renumbers its formats too.

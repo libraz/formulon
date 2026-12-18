@@ -31,6 +31,7 @@
 #include "io/xlsb/record_writer.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
+#include "io/xsd_bool.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_types.h"
 #include "pugixml.hpp"
@@ -52,11 +53,12 @@ struct FormOverride {
   std::optional<bool> outline_data;
 };
 
-bool ParseFlag(std::string_view value, std::optional<bool>& out) {
-  if (out.has_value() || (value != "0" && value != "1")) {
+/// Takes the first spelling of a form flag; a malformed one reads as `schema_default`.
+bool ParseFlag(std::string_view value, bool schema_default, std::optional<bool>& out) {
+  if (out.has_value()) {
     return false;
   }
-  out = value == "1";
+  out = parse_xsd_bool(value, schema_default);
   return true;
 }
 
@@ -100,8 +102,9 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
       ++apply;
     }
     if (apply < std::size(kApplyFormats)) {
-      ok = take(1U << apply) && (value == "0" || (apply == kApplyWidthHeight && value == "1"));
-      if (ok && value == "1") {
+      const bool on = parse_xsd_bool(value, false);
+      ok = take(1U << apply) && (!on || apply == kApplyWidthHeight);
+      if (ok && on) {
         doc.view.flags7 = kViewApplyWidthHeight;
       }
     } else if (name == "xmlns:mc") {
@@ -122,16 +125,16 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
       ok = take(kMinRefreshable) && version(value, doc.view.min_refreshable_version);
     } else if (name == "asteriskTotals") {
       // Excel omits it at 0.
-      ok = take(kAsteriskTotals) && value == "1";
+      ok = take(kAsteriskTotals) && parse_xsd_bool(value, false);
       doc.view.flags4 = kViewAsteriskTotals;
     } else if (name == "compact") {
-      ok = ParseFlag(value, form.compact);
+      ok = ParseFlag(value, true, form.compact);
     } else if (name == "compactData") {
-      ok = ParseFlag(value, form.compact_data);
+      ok = ParseFlag(value, true, form.compact_data);
     } else if (name == "outline") {
-      ok = ParseFlag(value, form.outline);
+      ok = ParseFlag(value, false, form.outline);
     } else if (name == "outlineData") {
-      ok = ParseFlag(value, form.outline_data);
+      ok = ParseFlag(value, false, form.outline_data);
     } else if (name == "chartFormat") {
       // Excel omits `chartFormat` at 0.
       const std::optional<std::uint32_t> id = ParseUnsigned(value, 0xFFFFFFFFU);
@@ -139,7 +142,7 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
       doc.view.reserved24 = id.value_or(0U);
     } else {
       // `dataOnRows` restates the Values position; no Excel part carries a `dataPosition`.
-      ok = name == "dataOnRows" && value == Flag(table.row_values_position().has_value());
+      ok = name == "dataOnRows" && parse_xsd_bool(value, false) == table.row_values_position().has_value();
     }
     if (!ok) {
       return false;
@@ -162,8 +165,8 @@ bool FieldForm(const pivot::PivotField& field, pivot::PivotLayout layout, bool& 
   std::optional<bool> own_compact;
   std::optional<bool> own_outline;
   for (const auto& [name, value] : field.passthrough_attrs) {
-    if ((name == "compact" && !ParseFlag(value, own_compact)) ||
-        (name == "outline" && !ParseFlag(value, own_outline))) {
+    if ((name == "compact" && !ParseFlag(value, true, own_compact)) ||
+        (name == "outline" && !ParseFlag(value, true, own_outline))) {
       return false;
     }
   }
@@ -200,7 +203,7 @@ bool WriteItems(const pivot::PivotField& field, std::optional<std::vector<SxItem
         static_cast<std::uint16_t>((item.visible ? 0U : kSxItemHidden) | (item.show_detail ? 0U : kSxItemCollapsed) |
                                    (item.calculated ? kSxItemCalculated : 0U));
     for (const auto& [name, value] : item.passthrough_attrs) {
-      if (name != "m" || value != "1" || (rec.flags & kSxItemMissing) != 0U) {
+      if (name != "m" || !parse_xsd_bool(value, false) || (rec.flags & kSxItemMissing) != 0U) {
         return false;
       }
       rec.flags = static_cast<std::uint16_t>(rec.flags | kSxItemMissing);
@@ -302,9 +305,9 @@ bool WriteAutoSortScope(std::string_view xml, RawRecords& out) {
   const pugi::xml_node area_node = areas->front();
   const std::optional<std::vector<pugi::xml_node>> refs_nodes = Elements(area_node);
   if (std::string_view(area_node.name()) != "pivotArea" ||
-      !OnlyAttrs(area_node, {"dataOnly", "outline", "fieldPosition"}) || attr_str(area_node, "outline") != "0" ||
-      attr_str(area_node, "fieldPosition") != "0" ||
-      (area_node.attribute("dataOnly") && attr_str(area_node, "dataOnly") != "0") || !refs_nodes ||
+      !OnlyAttrs(area_node, {"dataOnly", "outline", "fieldPosition"}) || !area_node.attribute("outline") ||
+      read_xsd_bool(area_node, "outline", true) || attr_str(area_node, "fieldPosition") != "0" ||
+      (area_node.attribute("dataOnly") && read_xsd_bool(area_node, "dataOnly", true)) || !refs_nodes ||
       refs_nodes->size() != 1U || std::string_view(refs_nodes->front().name()) != "references") {
     return false;
   }
@@ -322,7 +325,7 @@ bool WriteAutoSortScope(std::string_view xml, RawRecords& out) {
     const std::optional<std::uint32_t> field = parse_xml_u32_attr_strict(ref.attribute("field"));
     if (std::string_view(ref.name()) != "reference" || !OnlyAttrs(ref, {"field", "count", "selected"}) || !field ||
         !xs || attr_u32(ref, "count", 0U) != xs->size() ||
-        (ref.attribute("selected") && attr_str(ref, "selected") != "0")) {
+        (ref.attribute("selected") && read_xsd_bool(ref, "selected", true))) {
       return false;
     }
     pivot_area::PivotAreaFilter filter;
@@ -491,23 +494,23 @@ bool WriteField(const pivot::PivotTable& table, std::size_t index, ExcelHost hos
   unsigned drag_seen = 0;
   for (const auto& [name, value] : field.passthrough_attrs) {
     if (name == "dragToRow") {
-      if (value != "0" || row_drag_off) {
+      if (parse_xsd_bool(value, true) || row_drag_off) {
         return false;
       }
       row_drag_off = true;
     } else if (name == "dragToCol" || name == "dragToPage") {
       const unsigned bit = name == "dragToCol" ? 1U : 2U;
-      if (value != "0" || (drag_seen & bit) != 0U) {
+      if (parse_xsd_bool(value, true) || (drag_seen & bit) != 0U) {
         return false;
       }
       drag_seen |= bit;
     } else if (name == "measureFilter") {
-      if (value != "1" || measure_attr) {
+      if (!parse_xsd_bool(value, false) || measure_attr) {
         return false;
       }
       measure_attr = true;
     } else if (name == "includeNewItemsInFilter") {
-      if (value != "1" || include_new_items) {
+      if (!parse_xsd_bool(value, false) || include_new_items) {
         return false;
       }
       include_new_items = true;

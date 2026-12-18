@@ -116,13 +116,13 @@ StartTagAttr FindStartTagAttr(std::string_view xml, std::string_view attr) {
   return found;
 }
 
-/// The boolean an xsd:boolean attribute spells, `fallback` when absent.
-bool StartTagFlag(std::string_view xml, std::string_view attr, bool fallback) {
+/// The boolean an xsd:boolean attribute spells, `schema_default` when absent or malformed.
+bool StartTagFlag(std::string_view xml, std::string_view attr, bool schema_default) {
   const StartTagAttr found = FindStartTagAttr(xml, attr);
   if (found.begin == std::string_view::npos) {
-    return fallback;
+    return schema_default;
   }
-  return found.value != "0" && found.value != "false";
+  return parse_xsd_bool(found.value, schema_default);
 }
 
 /// `xml` with the boolean attribute `attr` of its head start tag set to

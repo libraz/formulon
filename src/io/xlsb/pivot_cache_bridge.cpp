@@ -25,6 +25,7 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_escape.h"
+#include "io/xsd_bool.h"
 #include "io/xsd_double.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
@@ -1316,7 +1317,7 @@ bool WriteArea(const pivot::PivotArea& in, pivot_area::PivotArea* out) {
   }
   std::uint32_t flags = pivot_area::kAreaDataOnly;
   for (const auto& [name, value] : in.extra_attrs) {
-    if (name != "dataOnly" || value != "0" || (flags & pivot_area::kAreaDataOnly) == 0U) {
+    if (name != "dataOnly" || parse_xsd_bool(value, true) || (flags & pivot_area::kAreaDataOnly) == 0U) {
       return false;
     }
     flags &= ~pivot_area::kAreaDataOnly;
@@ -1339,7 +1340,7 @@ bool WriteArea(const pivot::PivotArea& in, pivot_area::PivotArea* out) {
     filter.field = *ref.field;
     filter.flags = kFilterAlways | pivot_area::kFilterSelected;
     for (const auto& [name, value] : ref.extra_attrs) {
-      if (name != "selected" || value != "0" || (filter.flags & pivot_area::kFilterSelected) == 0U) {
+      if (name != "selected" || parse_xsd_bool(value, true) || (filter.flags & pivot_area::kFilterSelected) == 0U) {
         return false;
       }
       filter.flags &= ~pivot_area::kFilterSelected;
@@ -1425,7 +1426,7 @@ bool WriteRoot(const pivot::PivotCache& cache, pcd::Document* doc) {
     } else if (name == "mc:Ignorable") {
       ok = take(kIgnorable) && value == kXrPrefix;
     } else if (name == kInvalidAttr) {
-      ok = take(kInvalid) && value == kXsdTrue;
+      ok = take(kInvalid) && parse_xsd_bool(value, false);
     } else if (name == "refreshedBy") {
       ok = take(kBy);
       doc->refreshed_by = value;

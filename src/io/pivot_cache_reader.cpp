@@ -34,25 +34,6 @@
 namespace formulon::io {
 namespace {
 
-/// Returns true iff the boolean attribute body is the OOXML literal
-/// `"1"` (true) or `"0"` (false). On unrecognised input, defaults to
-/// `false` and reports failure via the `*ok` flag.
-bool ParseBoolFlag(std::string_view text, bool* ok) {
-  if (text.empty()) {
-    *ok = true;
-    return false;
-  }
-  const std::optional<bool> v = parse_xsd_bool_strict(text);
-  *ok = v.has_value();
-  return v.value_or(false);
-}
-
-/// Overload for callers that do not need the recognised/unrecognised flag.
-bool ParseBoolFlag(std::string_view text) {
-  bool ok = false;
-  return ParseBoolFlag(text, &ok);
-}
-
 /// Decodes one value-bearing element (`<s>`, `<n>`, `<b>`, `<m>`, `<e>`)
 /// into a `Value`. Used both for `<sharedItems>` children and for
 /// inline-typed `<r>` cells in the records part. Text payloads are
@@ -80,14 +61,13 @@ Expected<Value, Error> DecodeTypedValue(const pugi::xml_node& node, std::deque<s
   }
   if (name == "b") {
     std::string_view raw = node.attribute("v").as_string();
-    bool ok = false;
-    const bool flag = ParseBoolFlag(raw, &ok);
-    if (!ok) {
+    const std::optional<bool> flag = raw.empty() ? std::optional<bool>(false) : parse_xsd_bool(raw);
+    if (!flag) {
       std::string ctx("context=pivot_cache_reader v=");
       ctx.append(raw);
       return make_error(FormulonErrorCode::kIoSheetCorrupt, "pivot cache: <b v=...> must be 0 or 1", std::move(ctx));
     }
-    return Value::boolean(flag);
+    return Value::boolean(*flag);
   }
   if (name == "d") {
     // `<d v="YYYY-MM-DDThh:mm:ss">` is a typed date item. Resolve the
@@ -127,28 +107,28 @@ bool IsTypedValueElement(std::string_view name) {
 }
 
 /// Reads the numeric / date range + content hint attributes from a
-/// `<sharedItems>` element into `out`. Boolean hints default to false
-/// (absent); the bound attributes (`minValue`/`maxValue`/`minDate`/
+/// `<sharedItems>` element into `out`. A malformed boolean hint reads as its
+/// schema default; the bound attributes (`minValue`/`maxValue`/`minDate`/
 /// `maxDate`) record both presence and the raw string body so the writer
 /// re-emits exactly what was read. `out->present` is set when any hint
 /// attribute was found, gating the writer's legacy placeholder fallback.
 void ReadSharedItemsHints(const pugi::xml_node& items, pivot::SharedItemsHints* out) {
   bool any = false;
-  const auto read_flag = [&](const char* attr, bool* dst, bool* has) {
+  const auto read_flag = [&](const char* attr, bool schema_default, bool* dst, bool* has) {
     if (pugi::xml_attribute a = items.attribute(attr); a) {
-      *dst = ParseBoolFlag(a.as_string());
+      *dst = read_xsd_bool(a, schema_default);
       *has = true;
       any = true;
     }
   };
-  read_flag("containsNumber", &out->contains_number, &out->has_contains_number);
-  read_flag("containsInteger", &out->contains_integer, &out->has_contains_integer);
-  read_flag("containsDate", &out->contains_date, &out->has_contains_date);
-  read_flag("containsString", &out->contains_string, &out->has_contains_string);
-  read_flag("containsBlank", &out->contains_blank, &out->has_contains_blank);
-  read_flag("containsSemiMixedTypes", &out->contains_semi_mixed, &out->has_contains_semi_mixed);
-  read_flag("containsNonDate", &out->contains_non_date, &out->has_contains_non_date);
-  read_flag("containsMixedTypes", &out->contains_mixed_types, &out->has_contains_mixed_types);
+  read_flag("containsNumber", false, &out->contains_number, &out->has_contains_number);
+  read_flag("containsInteger", false, &out->contains_integer, &out->has_contains_integer);
+  read_flag("containsDate", false, &out->contains_date, &out->has_contains_date);
+  read_flag("containsString", true, &out->contains_string, &out->has_contains_string);
+  read_flag("containsBlank", false, &out->contains_blank, &out->has_contains_blank);
+  read_flag("containsSemiMixedTypes", true, &out->contains_semi_mixed, &out->has_contains_semi_mixed);
+  read_flag("containsNonDate", true, &out->contains_non_date, &out->has_contains_non_date);
+  read_flag("containsMixedTypes", false, &out->contains_mixed_types, &out->has_contains_mixed_types);
   const auto read_str = [&](const char* attr, bool* present, std::string* dst) {
     if (pugi::xml_attribute a = items.attribute(attr); a) {
       *present = true;
@@ -179,8 +159,8 @@ Expected<pivot::FieldGroup, Error> ReadFieldGroup(const pugi::xml_node& node, st
     group.kind = pivot::GroupKind::Range;
     pivot::RangeGroup& r = group.range;
     r.by = enum_from_name(kPivotGroupByNames, range.attribute("groupBy").as_string(), pivot::GroupBy::Range);
-    r.auto_start = attr_bool(range, "autoStart", true);
-    r.auto_end = attr_bool(range, "autoEnd", true);
+    r.auto_start = read_xsd_bool(range, "autoStart", true);
+    r.auto_end = read_xsd_bool(range, "autoEnd", true);
     r.start_num = attr_f64(range, "startNum", 0.0);
     r.end_num = attr_f64(range, "endNum", 0.0);
     r.interval = attr_f64(range, "groupInterval", 1.0);
@@ -220,10 +200,10 @@ Expected<pivot::FieldGroup, Error> ReadFieldGroup(const pugi::xml_node& node, st
 pivot::PivotArea ReadPivotArea(const pugi::xml_node& node) {
   pivot::PivotArea area;
   if (pugi::xml_attribute a = node.attribute("cacheIndex"); a) {
-    area.cache_index = attr_bool(node, "cacheIndex");
+    area.cache_index = read_xsd_bool(a, false);
   }
   if (pugi::xml_attribute a = node.attribute("outline"); a) {
-    area.outline = attr_bool(node, "outline");
+    area.outline = read_xsd_bool(a, true);
   }
   area.field_position = parse_xml_u32_attr_strict(node.attribute("fieldPosition"));
   capture_unknown_attrs(node, {"cacheIndex", "outline", "fieldPosition"}, area.extra_attrs);
@@ -278,13 +258,13 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
   // declarations are skipped by the capture helper.
   capture_unknown_attrs(root, {"r:id", "recordCount", "saveData", "missingItemsLimit", "refreshOnLoad"},
                         cache.mutable_passthrough_attrs());
-  cache.set_save_data(attr_bool(root, "saveData", true));
+  cache.set_save_data(read_xsd_bool(root, "saveData", true));
   if (!cache.save_data()) {
     cache.set_unsaved_record_count(parse_xml_u32_attr_strict(root.attribute("recordCount")));
   }
   cache.set_missing_items_limit(parse_xml_u32_attr_strict(root.attribute("missingItemsLimit")));
   if (root.attribute("refreshOnLoad")) {
-    cache.set_refresh_on_load(attr_bool(root, "refreshOnLoad"));
+    cache.set_refresh_on_load(read_xsd_bool(root, "refreshOnLoad", false));
   }
 
   // External cache sources require live data-connection plumbing we do
@@ -329,7 +309,7 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
       }
       // `databaseField` defaults to true; `databaseField="0"` marks a
       // grouping-derived field that carries no per-record cell.
-      field.is_database_field = attr_bool(f, "databaseField", true);
+      field.is_database_field = read_xsd_bool(f, "databaseField", true);
       field.num_fmt_id = parse_xml_u32_attr_strict(f.attribute("numFmtId"));
       if (pugi::xml_attribute formula = f.attribute("formula"); formula) {
         field.formula = formula.value();
@@ -358,8 +338,8 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
           ASSIGN_OR_RETURN(auto val_or, DecodeTypedValue(child, cache.mutable_text_storage(), &is_date, date1904));
           field.shared_items.push_back(val_or);
           field.shared_item_is_date.push_back(is_date);
-          field.shared_item_is_calculated.push_back(attr_bool(child, "f"));
-          field.shared_item_is_missing.push_back(attr_bool(child, "u"));
+          field.shared_item_is_calculated.push_back(read_xsd_bool(child, "f", false));
+          field.shared_item_is_missing.push_back(read_xsd_bool(child, "u", false));
         }
       }
       cache.mutable_fields().push_back(std::move(field));
@@ -407,7 +387,7 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
   }
 
   // `invalid` without rich records marks the saved records invalid: none are held and the count read is kept.
-  if (attr_bool(root, "invalid") && !cache_has_rich_records(cache)) {
+  if (read_xsd_bool(root, "invalid", false) && !cache_has_rich_records(cache)) {
     std::vector<std::pair<std::string, std::string>>& attrs = cache.mutable_passthrough_attrs();
     attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [](const auto& a) { return a.first == "invalid"; }),
                 attrs.end());
