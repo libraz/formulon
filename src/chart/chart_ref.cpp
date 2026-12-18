@@ -265,13 +265,27 @@ std::optional<SiteRewrite> rewrite_site(std::string_view text, const parser::Ref
   return out;
 }
 
+/// The reference element (`c:strRef`, `c:numRef`, ...) a site states: the parent of its `c:f`, or the reference
+/// whose `c:extLst` holds it as a `c15:formulaRef` sqref, as a filtered series states one; null otherwise.
+pugi::xml_node site_reference(const pugi::xml_node& site) {
+  if (is_chart_element(site, "f")) {
+    return site.parent();
+  }
+  const pugi::xml_node ext = site.parent().parent();
+  if (!is_element(site, kNsC15, "sqref") || !is_element(site.parent(), kNsC15, "formulaRef") ||
+      !is_chart_element(ext, "ext") || !is_chart_element(ext.parent(), "extLst")) {
+    return {};
+  }
+  return ext.parent().parent();
+}
+
 /// Replaces the cache beside a site with a newly deleted area: a name gets
 /// one `#REF!` string point, a category cache is dropped, a value cache holds
 /// the single point 1.
 void reset_cache(const pugi::xml_node& site) {
-  pugi::xml_node ref = site.parent();
+  pugi::xml_node ref = site_reference(site);
   const std::string_view kind = local_name(ref);
-  if (!is_chart_element(site, "f") || namespace_uri(ref) != kNsC || !is_reference_kind(kind)) {
+  if (!ref || namespace_uri(ref) != kNsC || !is_reference_kind(kind)) {
     return;
   }
   const pugi::xml_node holder = ref.parent();
@@ -287,8 +301,13 @@ void reset_cache(const pugi::xml_node& site) {
   if (!is_name && role != "val" && role != "xVal" && role != "yVal" && role != "bubbleSize") {
     return;
   }
+  // The cache follows the reference's formula: its `c:f`, or the `c:extLst` holding its sqref.
+  pugi::xml_node formula = site;
+  while (formula.parent() != ref) {
+    formula = formula.parent();
+  }
   const std::string cache_name = qualified_name_like(ref, is_name ? "strCache" : "numCache");
-  pugi::xml_node cache = ref.insert_child_after(cache_name.c_str(), site);
+  pugi::xml_node cache = ref.insert_child_after(cache_name.c_str(), formula);
   if (!is_name) {
     const std::string format_code_name = qualified_name_like(ref, "formatCode");
     cache.append_child(format_code_name.c_str()).text().set("General");
@@ -305,15 +324,17 @@ void reset_cache(const pugi::xml_node& site) {
 /// Moves a series name or category whose reference was deleted out of `c:tx`
 /// / `c:cat` into `c15:filteredSeriesTitle` / `c15:filteredCategoryTitle`
 /// under the series `c:extLst`, as Excel does: the cache travels with it and
-/// the reference text becomes a `c15:formulaRef`.
+/// the reference text becomes a `c15:formulaRef`. A filtered series' reference
+/// is one already and moves as it is.
 void file_as_filtered_title(const pugi::xml_node& site) {
-  pugi::xml_node ref = site.parent();
+  pugi::xml_node ref = site_reference(site);
   const std::string_view kind = local_name(ref);
   pugi::xml_node holder = ref.parent();
   const std::string_view role = local_name(holder);
   pugi::xml_node ser = holder.parent();
-  if (namespace_uri(ref) != kNsC || namespace_uri(holder) != kNsC || !is_chart_element(ser, "ser") ||
-      !is_reference_kind(kind) || (role != "tx" && role != "cat")) {
+  if (!ref || namespace_uri(ref) != kNsC || namespace_uri(holder) != kNsC ||
+      !(is_chart_element(ser, "ser") || is_element(ser, kNsC15, "ser")) || !is_reference_kind(kind) ||
+      (role != "tx" && role != "cat")) {
     return;
   }
   const bool is_name = role == "tx";
@@ -349,6 +370,10 @@ void file_as_filtered_title(const pugi::xml_node& site) {
   const std::string holder_name = qualified_name_with_prefix(wrapper_prefix, is_name ? "tx" : "cat");
   pugi::xml_node title = ext.append_child(title_name.c_str());
   pugi::xml_node moved = title.append_child(holder_name.c_str()).append_move(ref);
+  if (!is_chart_element(site, "f")) {
+    ser.remove_child(holder);
+    return;
+  }
   const std::string text = site.child_value();
   moved.remove_child(site);
   pugi::xml_node ref_ext_list = child_element(moved, kNsC, "extLst");
@@ -386,7 +411,7 @@ bool lost_values(const pugi::xml_node& ser) {
 /// that lost its values in `c:tx` while another series of the chart keeps
 /// its own; every other deleted name or category is filed as filtered.
 bool keeps_place(const pugi::xml_node& site, bool chart_has_values) {
-  const pugi::xml_node holder = site.parent().parent();
+  const pugi::xml_node holder = site_reference(site).parent();
   return chart_has_values && is_chart_element(holder, "tx") && is_chart_element(holder.parent(), "ser") &&
          lost_values(holder.parent());
 }

@@ -274,6 +274,41 @@ TEST(ChartStructural, FixtureRefsFollowEditAndSurviveReload) {
   EXPECT_TRUE(Has(PartText(reloaded, "xl/charts/chart1.xml"), "<c:f>Sheet1!$B$4:$B$7</c:f>"));
 }
 
+/// The filtered series of a chart part, without the per-save series id and namespace declarations.
+std::string FilteredSeries(const std::string& chart) {
+  const std::string open = "<c15:ser>";
+  const std::string close = "</c15:ser>";
+  const std::size_t begin = chart.find(open);
+  const std::size_t end = chart.find(close);
+  if (begin == std::string::npos || end == std::string::npos) {
+    return {};
+  }
+  std::string out = chart.substr(begin, end + close.size() - begin);
+  const std::string id_ext = "<c:ext uri=\"{C3380CC4-5D6E-409C-BE32-E72D297353CC}\"";
+  for (std::size_t at = out.find(id_ext); at != std::string::npos; at = out.find(id_ext)) {
+    out.erase(at, out.find("</c:ext>", at) + 8 - at);
+  }
+  for (std::size_t at = out.find(" xmlns:"); at != std::string::npos; at = out.find(" xmlns:")) {
+    out.erase(at, out.find('"', out.find('"', at) + 1) + 1 - at);
+  }
+  return out;
+}
+
+// A filtered series states its references as c15:formulaRef sqrefs. Deleting one moves it as Excel does: a value
+// area turns to #REF! with the single-point cache, a series name is filed as filtered with a #REF! cache; deleting
+// another column only shifts them.
+TEST(ChartStructural, FilteredSeriesReferencesFollowAColumnDeleteAsExcelDoes) {
+  for (const auto& [col, expected] :
+       {std::pair<std::uint32_t, const char*>{2U, "deleted_c.xlsx"}, {1U, "deleted_b.xlsx"}}) {
+    Workbook wb = LoadFixture("chart_filtered_delete/control.xlsx");
+    ASSERT_TRUE(static_cast<bool>(wb.delete_cols(0, col, 1)));
+    const std::string excel =
+        FilteredSeries(PartText(LoadFixture(std::string("chart_filtered_delete/") + expected), "xl/charts/chart1.xml"));
+    ASSERT_FALSE(excel.empty()) << expected;
+    EXPECT_EQ(FilteredSeries(PartText(wb, "xl/charts/chart1.xml")), excel) << expected;
+  }
+}
+
 // Sheet2-local LG is named only by a series on Sheet1, LH also by a cell; both survive.
 TEST(ChartStructural, RemovingASheetPromotesALocalNameOnlyInSeries) {
   Workbook wb = LoadFixture("structural_ref_m3.xlsx");
