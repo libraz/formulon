@@ -229,10 +229,6 @@ std::optional<std::int32_t> parse_chart_i32(const char* raw) {
   return narrow_to_i32(parse_chart_i64(raw));
 }
 
-bool parse_xml_bool(std::string_view value) {
-  return value == "1" || value == "true";
-}
-
 std::uint32_t attr_u32(const pugi::xml_node& n, const char* name, std::uint32_t def) {
   return parse_xml_u32_attr(n.attribute(name), def);
 }
@@ -244,40 +240,6 @@ std::int32_t attr_i32(const pugi::xml_node& n, const char* name, std::int32_t de
 std::int64_t attr_i64(const pugi::xml_node& n, const char* name, std::int64_t def) {
   const pugi::xml_attribute a = n.attribute(name);
   return a ? parse_xml_i64(a.value()).value_or(def) : def;
-}
-
-bool attr_bool(const pugi::xml_node& n, const char* name, bool def) {
-  const pugi::xml_attribute a = n.attribute(name);
-  if (!a) {
-    return def;
-  }
-  const char* v = a.value();
-  if (v == nullptr || *v == '\0') {
-    return def;
-  }
-  // Fast path for the canonical "1" / "0" Excel emits.
-  if (v[0] == '1' && v[1] == '\0') {
-    return true;
-  }
-  if (v[0] == '0' && v[1] == '\0') {
-    return false;
-  }
-  // Case-insensitive 4-char "true". Anything else (including "false",
-  // "yes", garbage) maps to false — matches the lenient legacy
-  // `parse_xml_bool_attr` lexicon.
-  if (v[0] != '\0' && v[1] != '\0' && v[2] != '\0' && v[3] != '\0' && v[4] == '\0') {
-    if (strings::case_insensitive_eq(std::string_view(v, 4), "true")) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool parse_xml_bool_attr(const pugi::xml_attribute& attr) {
-  if (!attr) {
-    return false;
-  }
-  return parse_xml_bool(attr.value());
 }
 
 std::string_view find_namespace_binding(const pugi::xml_node& node, std::string_view prefix) {

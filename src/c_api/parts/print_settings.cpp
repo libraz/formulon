@@ -32,6 +32,7 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -130,9 +131,12 @@ namespace {
 using formulon::Orientation;
 using formulon::PageMargins;
 using formulon::PageSetup;
+using formulon::parse_xsd_bool;
 using formulon::read_xsd_bool;
+using formulon::set_xsd_bool_attr;
 using formulon::Sheet;
 using formulon::SheetPrintSettings;
+using formulon::xsd_bool_text;
 using formulon::io::raw_xml;
 using formulon::io::ooxml::refresh_structured_views;
 using formulon::io::ooxml::set_chartsheet_orientation;
@@ -265,7 +269,8 @@ std::string chartsheet_attr_value(pugi::xml_node node, std::string_view name, st
     return std::string(fallback);
   }
   const std::string_view value = attr.value();
-  return value == "true" ? "1" : value == "false" ? "0" : std::string(value);
+  const std::optional<bool> flag = parse_xsd_bool(value);
+  return flag ? xsd_bool_text(*flag) : std::string(value);
 }
 
 /// `kInvalidArgument` for a chartsheet page-setup value: "<param> states the <word>, which ...".
@@ -406,12 +411,6 @@ fm_status_t update_chartsheet_page_setup(SheetPrintSettings& print, const fm_pag
   return 0;
 }
 
-/// Upserts a boolean attribute in the `"1"` / `"0"` lexical form Excel
-/// writes for `<printOptions>`, `<headerFooter>` and `<pageSetUpPr>`.
-void set_attr_bool(pugi::xml_node node, const char* name, bool value) {
-  set_attr(node, name, value ? "1" : "0");
-}
-
 /// The status of a patch op outside 0..2, or a CLEAR on a field that cannot be cleared.
 fm_status_t invalid_patch_op() {
   return invalid_argument("op is not a patch op");
@@ -465,11 +464,11 @@ bool any_bool_set(const BoolAttr* attrs, std::size_t count) {
   return std::any_of(attrs, attrs + count, [](const BoolAttr& a) { return a.op == FM_PATCH_OP_SET; });
 }
 
-/// Applies every SET entry of `attrs` through `set_attr_bool`.
+/// Applies every SET entry of `attrs` through `set_xsd_bool_attr`.
 void set_bools(pugi::xml_node node, const BoolAttr* attrs, std::size_t count) {
   for (std::size_t i = 0; i < count; ++i) {
     if (attrs[i].op == FM_PATCH_OP_SET) {
-      set_attr_bool(node, attrs[i].attr, attrs[i].value != 0);
+      set_xsd_bool_attr(node, attrs[i].attr, attrs[i].value != 0);
     }
   }
 }
@@ -545,7 +544,7 @@ void set_fit_to_page(SheetPrintSettings& print, bool enabled) {
       // after `<tabColor>` and `<outlinePr>`.
       page_setup_pr = root.append_child("pageSetUpPr");
     }
-    set_attr_bool(page_setup_pr, "fitToPage", true);
+    set_xsd_bool_attr(page_setup_pr, "fitToPage", true);
   }
   print.sheet_pr_xml = raw_xml(root);
   print.page_setup.fit_to_page = enabled;

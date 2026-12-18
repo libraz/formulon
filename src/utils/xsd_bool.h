@@ -89,11 +89,6 @@ inline void set_xsd_bool_or_remove(pugi::xml_node node, const char* name, bool v
   }
 }
 
-/// Exactly the four literals; nullopt for anything else. Superseded by the one-argument `parse_xsd_bool`.
-inline std::optional<bool> parse_xsd_bool_strict(std::string_view text) {
-  return parse_xsd_bool(text);
-}
-
 }  // namespace formulon
 
 #endif  // FORMULON_UTILS_XSD_BOOL_H_

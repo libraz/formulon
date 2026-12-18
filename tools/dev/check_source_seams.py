@@ -92,6 +92,13 @@ Checks:
                    Excel part does. A listed site carries its reason in
                    `INTEGER_PARSE_ALLOWED`.
 
+  boolean-parse    Boolean text is read only through `utils/xsd_bool.h`.
+
+                   Excel reads exactly `1` / `true` / `0` / `false`; pugixml's
+                   `as_bool` takes any word starting 1/t/T/y/Y, and a local
+                   `== "true"` comparison drops `1` or reads `TRUE`, so one
+                   attribute would mean two things in two readers.
+
   all              Run every check above (default).
 
 Stdlib only; no build artifacts or network access required.
@@ -629,6 +636,17 @@ def check_limit_origin() -> bool:
     )
 
 
+def check_boolean_parse() -> bool:
+    seam = SRC_ROOT / "utils" / "xsd_bool.h"
+    pattern = re.compile(r'\.as_bool\s*\(|[=!]=\s*"(?:true|false)"|"(?:true|false)"\s*[=!]=')
+    return _report(
+        "boolean-parse",
+        _scan(pattern, {seam}),
+        "Read with `parse_xsd_bool` / `read_xsd_bool` / `read_ct_boolean` from\n"
+        f"{seam.relative_to(REPO_ROOT)}, naming the schema default.",
+    )
+
+
 CHECKS = {
     "array-alloc": check_array_alloc,
     "xml-passthrough": check_xml_passthrough,
@@ -637,6 +655,7 @@ CHECKS = {
     "elementary-math": check_elementary_math,
     "number-parse": check_number_parse,
     "integer-parse": check_integer_parse,
+    "boolean-parse": check_boolean_parse,
 }
 
 

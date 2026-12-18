@@ -224,18 +224,6 @@ inline std::uint32_t chart_attr_u32(const pugi::xml_attribute& attr) {
   return parse_chart_u32(attr.value()).value_or(0);
 }
 
-/// Parses an OOXML boolean attribute body. Returns true for "1" or
-/// "true", false for everything else (including a missing attribute).
-/// Matches the lexicon Excel emits for the majority of `xs:boolean`
-/// attributes. For the case-insensitive variant Excel uses on a small
-/// subset of sheet flags, see `read_xsd_bool` in `io/xsd_bool.h`.
-bool parse_xml_bool_attr(const pugi::xml_attribute& attr);
-
-/// String-view variant of `parse_xml_bool_attr`. Returns true for
-/// "1" or "true", false otherwise. Use when the caller already has
-/// the attribute value as `std::string_view`.
-bool parse_xml_bool(std::string_view value);
-
 /// Serialises the "extra" namespace declarations on an OOXML root element
 /// (`<workbook>` / `<worksheet>`): every attribute except the default
 /// `xmlns` and `xmlns:r`, which every writer re-emits itself. The result
@@ -342,13 +330,6 @@ inline double attr_f64(const pugi::xml_node& n, const char* name, double def = 0
   double value = 0.0;
   return parse_xsd_double(a.value(), &value) ? value : def;
 }
-
-/// Returns the attribute value as `bool`, or `def` if absent. "1" and
-/// any ASCII-case-insensitive spelling of "true" map to true; everything
-/// else (including "0" / "false" / unknown text) maps to false. Matches
-/// the OOXML `xs:boolean` lexicon Excel emits across sheet flags, CF
-/// rule attributes, and pivot toggles.
-bool attr_bool(const pugi::xml_node& n, const char* name, bool def = false);
 
 /// Captures every attribute of `node` whose name is NOT in `known` into
 /// `out` as `(name, value)` pairs, in document order. Used to round-trip

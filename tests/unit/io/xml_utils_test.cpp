@@ -166,50 +166,12 @@ TEST(XmlUtilsAttr, F64Roundtrip) {
   EXPECT_EQ(attr_f64(n, "missing", 1.5), 1.5);
 }
 
-TEST(XmlUtilsAttr, BoolOneAndZero) {
-  pugi::xml_document doc = Load(R"(<r a="1" b="0"/>)");
-  pugi::xml_node n = doc.child("r");
-  EXPECT_TRUE(attr_bool(n, "a"));
-  EXPECT_FALSE(attr_bool(n, "b"));
-}
-
-TEST(XmlUtilsAttr, BoolTrueFalseCaseInsensitive) {
-  pugi::xml_document doc = Load(R"(<r a="true" b="True" c="TRUE" d="false" e="False" f="FALSE"/>)");
-  pugi::xml_node n = doc.child("r");
-  EXPECT_TRUE(attr_bool(n, "a"));
-  EXPECT_TRUE(attr_bool(n, "b"));
-  EXPECT_TRUE(attr_bool(n, "c"));
-  EXPECT_FALSE(attr_bool(n, "d"));
-  EXPECT_FALSE(attr_bool(n, "e"));
-  EXPECT_FALSE(attr_bool(n, "f"));
-}
-
-TEST(XmlUtilsAttr, BoolMissingUsesDefault) {
-  pugi::xml_document doc = Load(R"(<r/>)");
-  pugi::xml_node n = doc.child("r");
-  EXPECT_FALSE(attr_bool(n, "absent"));
-  EXPECT_TRUE(attr_bool(n, "absent", true));
-}
-
-TEST(XmlUtilsAttr, BoolUnknownTokensMapToFalse) {
-  // Anything outside {1, 0, true(any case), false(any case)} maps to
-  // false. Matches the legacy `parse_xml_bool_attr` lenient lexicon.
-  pugi::xml_document doc = Load(R"(<r a="yes" b="2" c="trues" d="tru"/>)");
-  pugi::xml_node n = doc.child("r");
-  EXPECT_FALSE(attr_bool(n, "a"));
-  EXPECT_FALSE(attr_bool(n, "b"));
-  EXPECT_FALSE(attr_bool(n, "c"));
-  EXPECT_FALSE(attr_bool(n, "d"));
-}
-
 TEST(XmlUtilsAttr, EmptyNodeReturnsDefaults) {
   pugi::xml_node empty;
   EXPECT_EQ(attr_str(empty, "x", "fb"), std::string_view("fb"));
   EXPECT_EQ(attr_u32(empty, "x", 11U), 11U);
   EXPECT_EQ(attr_i32(empty, "x", -3), -3);
   EXPECT_EQ(attr_f64(empty, "x", 2.5), 2.5);
-  EXPECT_TRUE(attr_bool(empty, "x", true));
-  EXPECT_FALSE(attr_bool(empty, "x", false));
 }
 
 TEST(XmlUtilsAttr, RootExtraAttributesEscapeValuesForReEmission) {
