@@ -104,8 +104,8 @@ std::uint32_t apply_tint(std::uint32_t argb, double tint) {
   // value just below an integer and floor it one step low.
   const double keep = tint < 0.0 ? 1.0 + tint : 1.0 - tint;
   const double kept = lum_d * keep;
-  const double boost_base = kHlsMax * keep;
-  const double boost = kHlsMax - boost_base;
+  // A positive tint adds the scale less its kept share, the kept share truncated to whole steps.
+  const double boost = kHlsMax - std::trunc(kHlsMax * keep);
   const double scaled = tint < 0.0 ? kept : kept + boost;
   const int new_lum = std::clamp(static_cast<int>(std::floor(scaled)), 0, kHlsMax);
   if (sat == 0) {

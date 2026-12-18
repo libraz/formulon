@@ -2,7 +2,6 @@
 // the dxf font outline / shadow / condense / extend toggles survive the
 // xlsx-model -> xl/styles.bin -> model and xlsb -> xlsb paths.
 
-#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -504,11 +503,6 @@ constexpr std::uint32_t kTintedFont[] = {0xFF800000U, 0xFF800000U, 0xFFFF6666U, 
 constexpr std::uint32_t kTintedFill[] = {0xFF800000U, 0xFF800000U, 0xFFFF6666U, 0xFFB4C6E7U, 0xFF800000U, 0xFFFF6666U,
                                          0xFFFFFFFFU, 0xFF808080U, 0xFFFFFFFFU, 0xFF7E350EU, 0xFF0000FFU};
 
-// Columns whose stored tint is positive (0.39997...): drawn one luminance step dark, see the open test below.
-bool PositiveTintColumn(std::size_t c) {
-  return c == 2U || c == 5U;
-}
-
 // A tint draws on a literal, palette and theme colour and on the system background, not on auto or indexed 64.
 TEST(ColorTint, ExcelTintedSelectorsDrawAsExcelDoes) {
   for (const char* name : {"colors.xlsx", "colors.xlsb", "palette.xlsx", "palette.xlsb"}) {
@@ -519,13 +513,12 @@ TEST(ColorTint, ExcelTintedSelectorsDrawAsExcelDoes) {
     ASSERT_GE(styles.borders.size(), 12U) << name;
     const bool palette = std::string(name).rfind("palette", 0) == 0;
     for (std::size_t c = 0; c < 11U; ++c) {
-      if (PositiveTintColumn(c)) {
-        continue;
-      }
       std::uint32_t font = kTintedFont[c];
       std::uint32_t fill = kTintedFill[c];
       if (palette && c == 4U) {
         font = fill = 0xFF008000U;
+      } else if (palette && c == 5U) {
+        font = fill = 0xFF66FF66U;
       }
       const std::string where = std::string(name) + " column " + static_cast<char>('A' + c);
       EXPECT_EQ(resolve_color(wb, styles.fonts[c + 1U].color, ColorContext::kFont).argb, font) << where;
@@ -604,7 +597,8 @@ TEST(ColorTint, TabColourTintSurvivesBothContainers) {
     std::uint32_t drawn;
   };
   for (const Case& t : {Case{"colors", ColorSpec::Kind::kRgb, -16383.0 / kTintScale, 0xFF800000U},
-                        Case{"palette", ColorSpec::Kind::kIndexed, -16383.0 / kTintScale, 0xFF008000U}}) {
+                        Case{"palette", ColorSpec::Kind::kIndexed, -16383.0 / kTintScale, 0xFF008000U},
+                        Case{"tab_indexed", ColorSpec::Kind::kIndexed, 13106.0 / kTintScale, 0xFFFF6666U}}) {
     for (const char* ext : {".xlsx", ".xlsb"}) {
       const std::string name = std::string(t.book) + ext;
       const Workbook wb = LoadColorTint(name);
@@ -646,10 +640,7 @@ TEST(ColorTint, XlsbTabColourBytesMatchExcel) {
   };
   const std::vector<std::uint8_t> expected = {0x03U, 0x0AU, 0x32U, 0x33U, 0xFFU, 0x66U, 0x66U, 0xFFU};
   EXPECT_EQ(tab_bytes(excel), expected);
-  const std::vector<std::uint8_t> got = tab_bytes(written.value());
-  ASSERT_EQ(got.size(), expected.size());
-  // The RGBA tail is the drawn +0.39997 colour, pinned by the open test below.
-  EXPECT_TRUE(std::equal(expected.begin(), expected.begin() + 4, got.begin()));
+  EXPECT_EQ(tab_bytes(written.value()), expected);
 }
 
 // The custom palette loads from both containers and is written as Excel's palette records.
@@ -694,33 +685,6 @@ TEST(ColorTint, XlsbPaletteMatchesExcel) {
   const auto expected = palette_records(ColorTintFixture("palette.xlsb"));
   EXPECT_EQ(expected.size(), 68U);
   EXPECT_EQ(palette_records(written.value()), expected);
-}
-
-// Open: Excel draws a stored +0.39997 tint as +0.4 (FF0000 -> FF6666); the HLS model floors one luminance step dark
-// (FF6464). No exact rule reproducing this and every theme preset at its stored tint is identified yet.
-TEST(ColorTint, DISABLED_PositiveStoredTintDrawsAsExcelDoes) {
-  for (const char* name : {"colors.xlsx", "colors.xlsb", "palette.xlsx", "palette.xlsb"}) {
-    const Workbook wb = LoadColorTint(name);
-    const StylesTable& styles = wb.styles();
-    const bool palette = std::string(name).rfind("palette", 0) == 0;
-    for (std::size_t c = 0; c < 11U; ++c) {
-      if (!PositiveTintColumn(c)) {
-        continue;
-      }
-      const std::uint32_t drawn = palette && c == 5U ? 0xFF66FF66U : kTintedFont[c];
-      const std::string where = std::string(name) + " column " + static_cast<char>('A' + c);
-      EXPECT_EQ(resolve_color(wb, styles.fonts[c + 1U].color, ColorContext::kFont).argb, drawn) << where;
-      EXPECT_EQ(resolve_color(wb, styles.fills[c + 2U].fg, ColorContext::kFillForeground).argb, drawn) << where;
-      EXPECT_EQ(resolve_color(wb, styles.borders[c + 1U].left.color, ColorContext::kBorder).argb, drawn) << where;
-    }
-  }
-  for (const char* name : {"tab_indexed.xlsx", "tab_indexed.xlsb"}) {
-    const Workbook wb = LoadColorTint(name);
-    const ColorSpec& tab = wb.sheet(0).print_settings().tab_color;
-    EXPECT_EQ(tab.kind, ColorSpec::Kind::kIndexed) << name;
-    EXPECT_EQ(tab.tint, 13106.0 / kTintScale) << name;
-    EXPECT_EQ(resolve_color(wb, tab, ColorContext::kFillForeground).argb, 0xFFFF6666U) << name;
-  }
 }
 
 }  // namespace
