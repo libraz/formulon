@@ -426,7 +426,7 @@ Expected<void, Error> set_chart_legend(Workbook& wb, std::size_t sheet, std::uin
     node = copy_at(chart, child_local(template_chart(t), "legend"), kChartOrder);
   }
   put_val(node, "c:legendPos", kLegendOrder, kChartLegendTokens[pos]);
-  put_val(node, "c:overlay", kLegendOrder, legend.overlay ? "1" : "0");
+  put_val(node, "c:overlay", kLegendOrder, xsd_bool_text(legend.overlay));
   if (legend.hidden_series_idx.has_value()) {
     const std::set<std::uint32_t> hidden(legend.hidden_series_idx->begin(), legend.hidden_series_idx->end());
     for (const xml_node& e : children_local(node, "legendEntry")) {
@@ -456,7 +456,7 @@ Expected<void, Error> set_chart_axis(Workbook& wb, std::size_t sheet, std::uint3
   xml_node ax = found[0];
   const std::string_view kind = local_name(ax);
   if (patch.visible.has_value()) {
-    put_val(ax, "c:delete", kAxisOrder, *patch.visible ? "0" : "1");
+    put_val(ax, "c:delete", kAxisOrder, xsd_bool_text(!*patch.visible));
   }
   if (patch.title.is_clear() || (patch.title.is_set() && patch.title.value.kind == ChartTitleKind::kNone)) {
     drop(ax, "title");
@@ -685,7 +685,7 @@ Expected<void, Error> set_chart_plot(Workbook& wb, std::size_t sheet, std::uint3
   }
   if (patch.vary_colors) {
     const bool was = read_ct_boolean(child_local(node, "varyColors")).value_or(false);
-    put_val(node, "c:varyColors", kPlotOrder, *patch.vary_colors ? "1" : "0");
+    put_val(node, "c:varyColors", kPlotOrder, xsd_bool_text(*patch.vary_colors));
     if (name == "barChart" && was != *patch.vary_colors) {
       Palette palette;
       load_palette(wb, c.path, palette);

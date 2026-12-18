@@ -238,7 +238,7 @@ void link_number_format(xml_node owner, Order order, const std::optional<bool>& 
     fmt = ensure(owner, "c:numFmt", order);
     io::set_attr(fmt, "formatCode", "General");
   }
-  io::set_attr(fmt, "sourceLinked", *linked ? "1" : "0");
+  set_xsd_bool_attr(fmt, "sourceLinked", *linked);
 }
 
 Expected<void, Error> apply_marker(xml_node owner, Order order, const ChartPatchField<ChartMarkerPatch>& patch) {
@@ -383,7 +383,7 @@ Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& la
   const std::optional<bool>* flags[] = {&p.show_legend_key, &p.show_val, &p.show_cat, &p.show_ser, &p.show_pct};
   for (int i = 0; i < 6; ++i) {
     if (i < 5 && flags[i]->has_value()) {
-      put_val(d, kShow[i], kLabelsOrder, **flags[i] ? "1" : "0");
+      put_val(d, kShow[i], kLabelsOrder, xsd_bool_text(**flags[i]));
     } else if (!child_local(d, local_name(kShow[i]))) {
       put_val(d, kShow[i], kLabelsOrder, "0");
     }

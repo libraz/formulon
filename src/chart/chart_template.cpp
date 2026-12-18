@@ -24,6 +24,7 @@
 #include "utils/index_sort.h"
 #include "utils/number_text.h"
 #include "utils/strings.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -576,7 +577,7 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
   const std::string lang = chart_lang(wb);
 
   std::string x = kRoot;
-  x += std::string("<c:date1904 val=\"") + (wb.date1904() ? "1" : "0") + "\"/><c:lang val=\"" + lang +
+  x += std::string("<c:date1904 val=\"") + xsd_bool_text(wb.date1904()) + "\"/><c:lang val=\"" + lang +
        "\"/><c:roundedCorners val=\"0\"/>" + kStyleAlt + "<c:chart>";
   const bool no_title = options.title.has_value() && options.title->empty();
   if (!no_title) {

@@ -20,6 +20,7 @@
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -362,7 +363,7 @@ Expected<void, Error> patch_series(const Workbook& wb, const Chart& c, xml_node 
     settle_marker(ser, ser, palette);
   }
   if (p.smooth.has_value()) {
-    put_val(ser, "c:smooth", kSerOrder, *p.smooth ? "1" : "0");
+    put_val(ser, "c:smooth", kSerOrder, xsd_bool_text(*p.smooth));
   }
   return apply_labels(ser, is_pie(plot), c.lang(), p.labels);
 }
@@ -483,7 +484,7 @@ Expected<void, Error> patch_display(const Chart& c, const ChartDisplayPatch& pat
     if (patch.plot_vis_only.is_clear()) {
       drop(chart, "plotVisOnly");
     } else {
-      put_val(chart, "c:plotVisOnly", kChartOrder, patch.plot_vis_only.value ? "1" : "0");
+      put_val(chart, "c:plotVisOnly", kChartOrder, xsd_bool_text(patch.plot_vis_only.value));
     }
   }
   patch_na_as_blank(chart, patch.na_as_blank);
