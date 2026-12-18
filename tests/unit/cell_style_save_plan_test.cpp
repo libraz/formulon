@@ -3,6 +3,7 @@
 
 #include "cell_style_save_plan.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -665,6 +666,57 @@ TEST(CellStyleSavePlan, CollectUsedCellXfsSendsMergedCellsAndRunColumnsApart) {
   const UsedCellXfs used = collect_used_cell_xfs(wb);
   EXPECT_EQ(used.used, (std::vector<bool>{false, false, false, false, true, false, true, false}));
   EXPECT_EQ(used.merged, (std::vector<std::uint32_t>{4, 3, 5}));
+}
+
+// Ascending rows, a repeated row and a jump back up all answer as a scan of every merge would.
+TEST(MergedCellIndex, SpansAndCoversMatchAScanOfEveryMerge) {
+  std::vector<MergeRange> merges;
+  std::uint32_t seed = 12345U;
+  const auto next = [&seed](std::uint32_t bound) {
+    seed = seed * 1103515245U + 12345U;
+    return (seed >> 8U) % bound;
+  };
+  for (int i = 0; i < 300; ++i) {
+    const std::uint32_t r = next(200U);
+    const std::uint32_t c = next(40U);
+    merges.push_back(MergeRange{r, c, r + next(i % 10 == 0 ? 120U : 4U), c + next(3U)});
+  }
+  merges.push_back(MergeRange{5U, 7U, 5U, 7U});
+  merges.push_back(MergeRange{5U, 7U, 9U, 7U});
+  const auto reference = [&merges](std::uint32_t row) {
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
+    for (const MergeRange& m : merges) {
+      if (m.first_row <= row && row <= m.last_row) {
+        out.emplace_back(m.first_col, m.last_col);
+      }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+  };
+  MergedCellIndex index(merges);
+  std::vector<std::uint32_t> rows;
+  for (std::uint32_t r = 0; r < 340U; r += 1U + next(3U)) {
+    rows.push_back(r);
+    if (r % 7U == 0U) {
+      rows.push_back(r);
+    }
+  }
+  rows.push_back(3U);
+  rows.push_back(150U);
+  rows.push_back(6U);
+  rows.push_back(400U);
+  rows.push_back(0U);
+  for (const std::uint32_t row : rows) {
+    const auto want = reference(row);
+    EXPECT_EQ(index.spans(row), want) << "row " << row;
+    for (std::uint32_t col = 0; col < 45U; ++col) {
+      bool covered = false;
+      for (const auto& span : want) {
+        covered = covered || (span.first <= col && col <= span.second);
+      }
+      EXPECT_EQ(index.covers(row, col), covered) << "row " << row << " col " << col;
+    }
+  }
 }
 
 }  // namespace

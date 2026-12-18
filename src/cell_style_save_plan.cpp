@@ -179,19 +179,25 @@ MergedCellIndex::MergedCellIndex(const std::vector<MergeRange>& merges) : by_fir
 }
 
 const std::vector<std::pair<std::uint32_t, std::uint32_t>>& MergedCellIndex::spans(std::uint32_t row) {
-  if (row != row_) {
-    row_ = row;
-    spans_.clear();
-    for (const MergeRange& m : by_first_row_) {
-      if (m.first_row > row) {
-        break;
-      }
-      if (m.last_row >= row) {
-        spans_.emplace_back(m.first_col, m.last_col);
-      }
-    }
-    sort_by_index(spans_, [](const auto& a, const auto& b) { return a < b; });
+  if (row == row_) {
+    return spans_;
   }
+  if (row < row_) {
+    next_ = 0;
+    active_.clear();
+  }
+  row_ = row;
+  for (; next_ < by_first_row_.size() && by_first_row_[next_].first_row <= row; ++next_) {
+    active_.push_back(next_);
+  }
+  active_.erase(std::remove_if(active_.begin(), active_.end(),
+                               [this, row](std::size_t i) { return by_first_row_[i].last_row < row; }),
+                active_.end());
+  spans_.clear();
+  for (const std::size_t i : active_) {
+    spans_.emplace_back(by_first_row_[i].first_col, by_first_row_[i].last_col);
+  }
+  sort_by_index(spans_, [](const auto& a, const auto& b) { return a < b; });
   return spans_;
 }
 

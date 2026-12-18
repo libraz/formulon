@@ -25,6 +25,7 @@
 #ifndef FORMULON_CELL_STYLE_SAVE_PLAN_H_
 #define FORMULON_CELL_STYLE_SAVE_PLAN_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -53,7 +54,8 @@ struct UsedCellXfs {
 };
 
 /// Answers whether a cell lies inside one of a sheet's merged ranges. Queries
-/// for one row reuse that row's column spans.
+/// for one row reuse that row's column spans; rows queried in ascending order
+/// sweep the merges once, and a lower row restarts the sweep.
 class MergedCellIndex {
  public:
   explicit MergedCellIndex(const std::vector<MergeRange>& merges);
@@ -65,6 +67,9 @@ class MergedCellIndex {
  private:
   std::vector<MergeRange> by_first_row_;
   std::uint32_t row_ = 0xFFFFFFFFU;
+  // Merges before `next_` start at or above `row_`; `active_` holds those of them still covering it.
+  std::size_t next_ = 0;
+  std::vector<std::size_t> active_;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> spans_;
 };
 
