@@ -611,6 +611,9 @@ Expected<void, Error> set_chart_point(Workbook& wb, std::size_t sheet, std::uint
     }
     return commit(wb, c, false);
   }
+  if (is_surface(node)) {
+    return bad_arg("a surface plot has no data points");
+  }
   // A plot without markers has none to set; clearing one (a read record passed back) changes nothing.
   if (patch.marker.is_set() && !has_markers(node)) {
     return bad_arg("marker needs a line, scatter or radar plot");
@@ -684,6 +687,9 @@ Expected<void, Error> set_chart_plot(Workbook& wb, std::size_t sheet, std::uint3
     put_val(node, "c:holeSize", kPlotOrder, std::to_string(*patch.hole_size));
   }
   if (patch.vary_colors) {
+    if (name == "stockChart" || is_surface(node)) {
+      return bad_arg("vary_colors needs a plot other than stock or surface");
+    }
     const bool was = read_ct_boolean(child_local(node, "varyColors")).value_or(false);
     put_val(node, "c:varyColors", kPlotOrder, xsd_bool_text(*patch.vary_colors));
     if (name == "barChart" && was != *patch.vary_colors) {

@@ -249,6 +249,18 @@ inline bool has_markers(const xml_node& plot) {
   return n == "lineChart" || n == "line3DChart" || n == "scatterChart" || n == "radarChart" || n == "stockChart";
 }
 
+/// A plot whose series take `c:smooth` (CT_LineSer and CT_ScatterSer).
+inline bool has_smooth(const xml_node& plot) {
+  const std::string_view n = local_name(plot);
+  return n == "lineChart" || n == "line3DChart" || n == "scatterChart" || n == "stockChart";
+}
+
+/// A surface plot: its series hold no data points or labels and the plot no `c:varyColors`.
+inline bool is_surface(const xml_node& plot) {
+  const std::string_view n = local_name(plot);
+  return n == "surfaceChart" || n == "surface3DChart";
+}
+
 inline bool is_bar(const xml_node& plot) {
   const std::string_view n = local_name(plot);
   return n == "barChart" || n == "bar3DChart";

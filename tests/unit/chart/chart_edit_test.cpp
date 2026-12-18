@@ -929,6 +929,60 @@ TEST(ChartEdit, PointFormsFollowSeries) {
   EXPECT_EQ(Argb(s.points[0].marker->fill.color), Argb(s.marker->fill.color));
 }
 
+// Patch members the plot's schema has no slot for: varyColors on a stock or surface plot, smooth on a radar series,
+// points and labels on a surface series. Each is refused and writes nothing.
+TEST(ChartEdit, PatchMembersOutsideThePlotSchemaWriteNothing) {
+  const auto inserted_as = [](Workbook& wb, const std::string& tag) {
+    const std::uint32_t id = Insert(wb, K::kLine);
+    const Located c = Find(wb);
+    std::string xml = PartText(wb, c.path);
+    for (const auto& [from, to] : {std::pair<std::string, std::string>{"<c:lineChart>", "<c:" + tag + ">"},
+                                   std::pair<std::string, std::string>{"</c:lineChart>", "</c:" + tag + ">"},
+                                   std::pair<std::string, std::string>{"<c:varyColors val=\"0\"/>", ""}}) {
+      const std::size_t at = xml.find(from);
+      EXPECT_NE(at, std::string::npos) << from;
+      if (at != std::string::npos) {
+        xml.replace(at, from.size(), to);
+      }
+    }
+    MustOk(wb.replace_passthrough_part(c.path, std::vector<std::uint8_t>(xml.begin(), xml.end())));
+    return std::pair<std::uint32_t, Located>{id, c};
+  };
+  ChartPlotPatch vary_on;
+  vary_on.vary_colors = true;
+  ChartPlotPatch vary_off;
+  vary_off.vary_colors = false;
+  ChartSeriesPatch labels;
+  ChartLabelsPatch shown;
+  shown.show_val = true;
+  labels.labels = ChartPatchField<ChartLabelsPatch>::Set(shown);
+  ChartPointPatch fill;
+  fill.fill.color = ChartPatchField<DrawingColor>::Set(Dc(RgbColor(0xFF7030A0U)));
+  for (const std::string tag : {"stockChart", "surfaceChart", "surface3DChart"}) {
+    SCOPED_TRACE(tag);
+    Workbook wb = GridBook();
+    const auto [id, c] = inserted_as(wb, tag);
+    const std::string before = PartText(wb, c.path);
+    ExpectCode(set_chart_plot(wb, c.sheet, id, 0, vary_on), Code::kInvalidArgument);
+    ExpectCode(set_chart_plot(wb, c.sheet, id, 0, vary_off), Code::kInvalidArgument);
+    if (tag != "stockChart") {
+      ExpectCode(set_chart_point(wb, c.sheet, id, 0, 0, 1, fill), Code::kInvalidArgument);
+      ExpectCode(set_chart_series(wb, c.sheet, id, 0, 0, labels), Code::kInvalidArgument);
+    }
+    EXPECT_EQ(PartText(wb, c.path), before);
+  }
+
+  Workbook wb = GridBook();
+  const auto [id, c] = inserted_as(wb, "radarChart");
+  const std::string before = PartText(wb, c.path);
+  for (const bool on : {true, false}) {
+    ChartSeriesPatch smooth;
+    smooth.smooth = on;
+    ExpectCode(set_chart_series(wb, c.sheet, id, 0, 0, smooth), Code::kInvalidArgument);
+  }
+  EXPECT_EQ(PartText(wb, c.path), before);
+}
+
 // Excel drops a line or scatter series' own fill on re-save, transparent or not; line and marker
 // transparency stay.
 TEST(ChartEdit, LineAndScatterSeriesTakeNoFill) {

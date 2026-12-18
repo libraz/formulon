@@ -4262,9 +4262,11 @@ class ChartSeriesPatch(TypedDict, total=False):
     line: Optional[ChartLinePatch]
     #: The patch applied to the series marker. Omitted keeps it, ``None`` removes it.
     marker: Optional[ChartMarkerPatch]
-    #: Whether the line is drawn smoothed instead of as straight segments. Omitted keeps it; ``None`` is rejected.
+    #: Whether the line is drawn smoothed instead of as straight segments; line, stock and scatter series only.
+    #: Omitted keeps it; ``None`` is rejected.
     smooth: Optional[bool]
-    #: The patch applied to the data labels. Omitted keeps it, ``None`` removes it.
+    #: The patch applied to the data labels; setting it on a surface plot is rejected. Omitted keeps it, ``None``
+    #: removes it.
     labels: Optional[ChartLabelsPatch]
 
 
@@ -4300,7 +4302,10 @@ class ChartSeriesInput:
 
 
 class ChartPointPatch(TypedDict, total=False):
-    """Data-point patch; an omitted key is kept, so an empty patch changes nothing. ``None`` on a key removes it."""
+    """Data-point patch; an omitted key is kept, so an empty patch changes nothing. ``None`` on a key removes it.
+
+    A surface plot has no points, so a patch there is rejected unless it is empty or removes the whole override.
+    """
 
     #: The patch applied to the point fill. Omitted keeps it, ``None`` removes it.
     fill: Optional[ChartFillPatch]
@@ -4319,7 +4324,8 @@ class ChartPlotPatch(TypedDict, total=False):
     overlap_pct: Optional[int]
     #: The angle in degrees of the first pie or doughnut slice. Omitted keeps it; ``None`` is rejected.
     first_slice_angle_deg: Optional[int]
-    #: Whether each point of a single-series plot takes its own colour. Omitted keeps it; ``None`` is rejected.
+    #: Whether each point of a single-series plot takes its own colour; not on a stock or surface plot. Omitted keeps
+    #: it; ``None`` is rejected.
     vary_colors: Optional[bool]
     #: The doughnut hole size as a percentage of the diameter, 10 to 90; doughnut plots only. Omitted keeps it; ``None``
     #: is rejected.

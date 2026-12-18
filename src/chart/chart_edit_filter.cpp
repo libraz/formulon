@@ -352,8 +352,14 @@ Expected<void, Error> patch_series(const Workbook& wb, const Chart& c, xml_node 
       }
     }
   }
-  if ((!p.marker.is_keep() || p.smooth.has_value()) && !has_markers(plot)) {
-    return bad_arg("marker and smooth need a line, scatter or radar plot");
+  if (!p.marker.is_keep() && !has_markers(plot)) {
+    return bad_arg("marker needs a line, scatter or radar plot");
+  }
+  if (p.smooth.has_value() && !has_smooth(plot)) {
+    return bad_arg("smooth needs a line, stock or scatter plot");
+  }
+  if (p.labels.is_set() && is_surface(plot)) {
+    return bad_arg("labels need a plot other than surface");
   }
   RETURN_IF_ERROR(apply_shape(ser, kSerOrder, marker_filled(plot) ? ChartFillPatch{} : p.fill, p.line));
   RETURN_IF_ERROR(apply_marker(ser, kSerOrder, p.marker));

@@ -681,9 +681,11 @@ export type ChartSeriesPatch = Patch<
     line: ChartLinePatch;
     /** The patch applied to the series marker. Omitted keeps it, `null` removes it. */
     marker: ChartMarkerPatch;
-    /** Whether the line is drawn smoothed instead of as straight segments. Omitted keeps it; `null` is rejected. */
+    /** Whether the line is drawn smoothed instead of as straight segments; line, stock and scatter series only.
+     *  Omitted keeps it; `null` is rejected. */
     smooth: boolean;
-    /** The patch applied to the data labels. Omitted keeps it, `null` removes it. */
+    /** The patch applied to the data labels; setting it on a surface plot is rejected. Omitted keeps it, `null`
+     *  removes it. */
     labels: ChartLabelsPatch;
   },
   'name' | 'categories' | 'x' | 'fill' | 'line' | 'marker' | 'labels'
@@ -699,7 +701,8 @@ export interface ChartSeriesInput extends Omit<ChartSeriesPatch, 'values' | 'y'>
 }
 
 /** An empty patch changes nothing; `null` removes the fill, line or marker. A point whose override ends up empty
- *  (no fill, no line, no marker) loses its `c:dPt`; `Chart.setPoint(..., null)` removes the override. */
+ *  (no fill, no line, no marker) loses its `c:dPt`; `Chart.setPoint(..., null)` removes the override. A surface plot
+ *  has no points, so a patch there is rejected unless it is empty or removes the whole override. */
 export type ChartPointPatch = Patch<
   {
     /** The patch applied to the point fill. Omitted keeps it, `null` removes it. */
@@ -721,7 +724,8 @@ export type ChartPlotPatch = Patch<{
   overlapPct: number;
   /** The angle in degrees of the first pie or doughnut slice. Omitted keeps it; `null` is rejected. */
   firstSliceAngleDeg: number;
-  /** Whether each point of a single-series plot takes its own colour. Omitted keeps it; `null` is rejected. */
+  /** Whether each point of a single-series plot takes its own colour; not on a stock or surface plot. Omitted keeps
+   *  it; `null` is rejected. */
   varyColors: boolean;
   /** The doughnut hole size as a percentage of the diameter, 10 to 90; doughnut plots only. Omitted keeps it; `null` is
    *  rejected. */

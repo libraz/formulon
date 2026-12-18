@@ -18647,11 +18647,12 @@ typedef struct {
   fm_chart_marker_patch_t marker;
   /** Patch operation for `smooth`: keep it, set it from `smooth`; clear is rejected. */
   fm_patch_op_t smooth_op;
-  /** 1 to draw a smoothed line, 0 for straight segments. */
+  /** 1 to draw a smoothed line, 0 for straight segments; line, stock and scatter series only. */
   int32_t smooth;
   /** Patch operation for `labels`: keep it, set it from `labels`, or clear it. */
   fm_patch_op_t labels_op;
-  /** The patch applied to the data labels; clearing it with `labels_op` removes them. */
+  /** The patch applied to the data labels; clearing it with `labels_op` removes them. Setting it on a surface plot
+   *  is rejected. */
   fm_chart_labels_patch_t labels;
 } fm_chart_series_patch_t;
 
@@ -18695,7 +18696,7 @@ typedef struct {
   uint32_t first_slice_angle_deg;
   /** Patch operation for `vary_colors`: keep it, set it from `vary_colors`; clear is rejected. */
   fm_patch_op_t vary_colors_op;
-  /** 1 when each point of a single-series plot takes its own colour. */
+  /** 1 when each point of a single-series plot takes its own colour; not on a stock or surface plot. */
   int32_t vary_colors;
   /** Patch operation for `hole_size_pct`: keep it, set it from `hole_size_pct`; clear is rejected. */
   fm_patch_op_t hole_size_pct_op;
@@ -18972,7 +18973,9 @@ FM_API fm_status_t fm_sheet_update_chart_series(fm_workbook_t* wb, size_t sheet_
 /**
  * @brief Patches point `point_index` of the series whose id is `series_id`. An all-`KEEP`
  *        patch changes nothing; a patch that leaves the point's override
- *        empty removes it (see `fm_chart_point_patch_t`).
+ *        empty removes it (see `fm_chart_point_patch_t`). A surface plot has no
+ *        points, so a patch there is rejected unless it is empty or removes the
+ *        whole override.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common chart failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `patch` is `NULL`.
