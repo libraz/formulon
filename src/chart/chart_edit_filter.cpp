@@ -244,7 +244,7 @@ Expected<void, Error> patch_category_filter(const Workbook& wb, const Chart& c, 
           }
           continue;
         }
-        ASSIGN_OR_RETURN(ResolvedSource src, resolve_chart_source(wb, c.host, full_text, eval::default_registry()));
+        ASSIGN_OR_RETURN(ResolvedSource src, resolve_stored_chart_ref(wb, c.host, full_text, eval::default_registry()));
         std::vector<Cell> cells;
         for (std::size_t a = 0; a < src.areas.size(); ++a) {
           const SheetRect& r = src.areas[a];

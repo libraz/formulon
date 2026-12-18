@@ -84,7 +84,7 @@ class Reader {
     // A category filter narrows c:f to the shown cells; the data keeps every category so
     // that the model's hidden category indices address it.
     const std::string& formula = src.full_formula.empty() ? src.formula : src.full_formula;
-    auto resolved = resolve_chart_source(wb_, host_sheet_, formula, eval::default_registry());
+    auto resolved = resolve_stored_chart_ref(wb_, host_sheet_, formula, eval::default_registry());
     if (!resolved) {
       RETURN_IF_ERROR(
           from_points(src.cache, src.cache_levels, src.point_count, src.cache_format_code, want_display, out));

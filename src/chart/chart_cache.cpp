@@ -505,7 +505,7 @@ bool refresh_chart_caches(const Workbook& wb, std::size_t host_sheet, pugi::xml_
     if (formula.empty()) {
       continue;
     }
-    auto source = resolve_chart_source(wb, host_sheet, formula, eval::default_registry());
+    auto source = resolve_stored_chart_ref(wb, host_sheet, formula, eval::default_registry());
     if (!source || source.value().areas.empty()) {
       continue;
     }

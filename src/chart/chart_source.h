@@ -35,6 +35,12 @@ struct ResolvedSource {
 Expected<ResolvedSource, Error> resolve_chart_source(const Workbook& wb, std::size_t host_sheet,
                                                      std::string_view formula, const eval::FunctionRegistry& registry);
 
+/// `resolve_chart_source` for a reference read from a chart part, which also fails for an A1 area without its
+/// sheet: Excel leaves such a stored reference unresolved and shows its cache, whatever sheet hosts the chart.
+Expected<ResolvedSource, Error> resolve_stored_chart_ref(const Workbook& wb, std::size_t host_sheet,
+                                                         std::string_view formula,
+                                                         const eval::FunctionRegistry& registry);
+
 /// `resolve_chart_source` for a title, which also refuses an A1 area without its sheet: Excel's title takes a
 /// sheet-qualified reference only, where a series reference resolves an unqualified area on the host sheet.
 Expected<void, Error> check_chart_title_ref(const Workbook& wb, std::size_t host_sheet, std::string_view formula,

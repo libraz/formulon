@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { assert, expectFailure, getModule, loadStagedModule } from './smoke_support.mjs';
 
 // Sheet1: B1:D1 names, A2:A5 text categories, B2:D5 numbers, F1:G5 scatter pairs.
@@ -675,6 +678,42 @@ test('a theme colour round-trips through a series fill and is refused when index
     expectFailure(() => shape.update({ fill: { none: true, color: theme } }), mod.StatusCode.InvalidArgument);
     assert.equal(shape.getProperties().fill.color.base.theme, 4);
   } finally {
+    wb.dispose();
+  }
+});
+
+// Excel's own save of a chart whose c:f names no sheet (`$B$2:$B$5` on Host, cached as 7s): Excel never resolves
+// it, plots the cache and writes it back.
+const unqualifiedFixture = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  '..',
+  'tests',
+  'fixtures',
+  'excel',
+  'chart_ref_relative',
+  'unqualified_host.xlsx',
+);
+
+test('a stored reference without its sheet stays unresolved and keeps its cache', async () => {
+  const mod = await load();
+  const wb = mod.Workbook.load(new Uint8Array(readFileSync(unqualifiedFixture)));
+  const wb2 = mod.Workbook.load(wb.save());
+  try {
+    for (const book of [wb, wb2]) {
+      const host = book.sheet(2);
+      const id = host.listDrawings().find((d) => host.chart(d.objectId).name === 'unqualified').objectId;
+      assert.equal(host.chart(id).getProperties().plots[0].series[0].values.formula, '=$B$2:$B$5');
+      const data = host.chart(id).getData();
+      assert.deepEqual([...data.series[0].values], [7, 7, 7, 7]);
+      assert.deepEqual(
+        data.unresolved.map((u) => [u.seriesId, u.role]),
+        [[0, mod.ChartRole.Values]],
+      );
+    }
+  } finally {
+    wb2.dispose();
     wb.dispose();
   }
 });

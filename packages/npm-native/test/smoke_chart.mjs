@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { assert, getModule, isFormulonError } from './smoke_support.mjs';
 
 // Sheet1: B1:D1 names, A2:A5 text categories, B2:D5 numbers, F1:G5 scatter pairs.
@@ -677,4 +680,40 @@ test('chart calls on a disposed workbook report an invalid handle', async () => 
   assert.throws(() => wb.sheet(0).addChart({ type: 0, range: 'A1:B2' }), isFormulonError);
   assert.throws(() => wb.sheet(0).chart(id).setTitle('x'), isFormulonError);
   assert.throws(() => wb.sheet(0).chart(id).addSeries(0, { values: 'A1:A2' }), isFormulonError);
+});
+
+// Excel's own save of a chart whose c:f names no sheet (`$B$2:$B$5` on Host, cached as 7s): Excel never resolves
+// it, plots the cache and writes it back.
+const unqualifiedFixture = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  '..',
+  'tests',
+  'fixtures',
+  'excel',
+  'chart_ref_relative',
+  'unqualified_host.xlsx',
+);
+
+test('a stored reference without its sheet stays unresolved and keeps its cache', async () => {
+  const mod = await getModule();
+  const wb = mod.Workbook.load(new Uint8Array(readFileSync(unqualifiedFixture)));
+  const wb2 = mod.Workbook.load(wb.save());
+  try {
+    for (const book of [wb, wb2]) {
+      const host = book.sheet(2);
+      const id = host.listDrawings().find((d) => host.chart(d.objectId).name === 'unqualified').objectId;
+      assert.equal(host.chart(id).getProperties().plots[0].series[0].values.formula, '=$B$2:$B$5');
+      const data = host.chart(id).getData();
+      assert.deepEqual([...data.series[0].values], [7, 7, 7, 7]);
+      assert.deepEqual(
+        data.unresolved.map((u) => [u.seriesId, u.role]),
+        [[0, mod.ChartRole.Values]],
+      );
+    }
+  } finally {
+    wb2.dispose();
+    wb.dispose();
+  }
 });

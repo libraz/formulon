@@ -751,7 +751,9 @@ Expected<std::uint32_t, Error> add_chart_series(Workbook& wb, std::size_t sheet,
   // The template numbers and colours series by position, so the new one is placed at `idx`. A literal input
   // replaces the placeholder reference below.
   ChartSeriesRefs refs;
-  refs.val = refs.y = values->kind == ChartDataSource::Kind::kRef ? values->formula : std::string("A1");
+  refs.val = refs.y = values->kind == ChartDataSource::Kind::kRef
+                          ? chart_ref_storage(wb, c.host, values->formula, eval::default_registry())
+                          : std::string("A1");
   ChartSplit split;
   split.series.assign(idx + 1U, refs);
   pugi::xml_document t;

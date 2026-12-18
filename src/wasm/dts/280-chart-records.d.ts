@@ -471,7 +471,9 @@ export interface ChartAxisTitleText {
 }
 
 /** A chart input that did not resolve: `role` is the input's {@link ChartRole}, `seriesId` the series' `c:idx`
- *  (0 for a title) and `axisId` the axis of a `ChartRole.AxisTitle` entry. */
+ *  (0 for a title) and `axisId` the axis of a `ChartRole.AxisTitle` entry. An A1 area stored without its sheet is
+ *  one, as Excel leaves it unresolved; its points read from the part's cached values, a gap where the cache has
+ *  none. */
 export interface ChartUnresolved {
   /** The `c:idx` of the series the input belongs to; 0 for a title. */
   readonly seriesId: number;

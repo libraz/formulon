@@ -81,6 +81,15 @@ Expected<ResolvedSource, Error> resolve_chart_source(const Workbook& wb, std::si
   return out;
 }
 
+Expected<ResolvedSource, Error> resolve_stored_chart_ref(const Workbook& wb, std::size_t host_sheet,
+                                                         std::string_view formula,
+                                                         const eval::FunctionRegistry& registry) {
+  if (area_form(wb, formula) == AreaForm::kUnqualified) {
+    return invalid(strip_formula_prefix(formula), "a stored area reference names its sheet");
+  }
+  return resolve_chart_source(wb, host_sheet, formula, registry);
+}
+
 Expected<void, Error> check_chart_title_ref(const Workbook& wb, std::size_t host_sheet, std::string_view formula,
                                             const eval::FunctionRegistry& registry) {
   RETURN_IF_ERROR(resolve_chart_source(wb, host_sheet, formula, registry));

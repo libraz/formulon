@@ -2934,5 +2934,40 @@ TEST(ChartEdit, EditedChartStoresLoadedRelativeReferencesAbsolute) {
   }
 }
 
+TEST(ChartEdit, UnqualifiedStoredReferenceStaysUnresolved) {
+  // Excel's own saves: it plots, keeps and writes back the cache of an unqualified c:f, which it never resolves.
+  struct Case {
+    const char* fixture;
+    const char* part;
+    const char* formula;
+    double cached;
+  };
+  const Case cases[] = {
+      {"chart_ref_relative/unqualified_host.xlsx", "xl/charts/chart4.xml", "$B$2:$B$5", 7.0},
+      {"chart_ref_relative/unqualified_chartsheet.xlsx", "xl/charts/chart1.xml", "$B$2:$B$5", 7.0},
+      {"chart_ref_relative/unqualified_equals.xlsx", "xl/charts/chart4.xml", "=$B$2:$B$5", 10.0},
+  };
+  for (const Case& k : cases) {
+    Workbook wb = LoadFixture(k.fixture);
+    const Located c = Find(wb, k.part);
+    const std::string loaded = PartText(wb, c.path);
+    EXPECT_EQ(PartText(OoxmlRoundTrip(wb), c.path), loaded) << k.fixture;
+    const ChartData data = Must(get_chart_data(wb, c.sheet, c.id));
+    ASSERT_FALSE(data.series.empty()) << k.fixture;
+    ASSERT_FALSE(data.series[0].points.empty()) << k.fixture;
+    EXPECT_EQ(data.series[0].points[0].value, k.cached) << k.fixture;
+    EXPECT_TRUE(std::any_of(data.unresolved.begin(), data.unresolved.end(), [](const ChartUnresolved& u) {
+      return u.source == "val";
+    })) << k.fixture;
+    ChartTitle t;
+    t.kind = ChartTitleKind::kText;
+    t.text = "T";
+    MustOk(set_chart_title(wb, c.sheet, c.id, t));
+    const std::string edited = PartText(wb, c.path);
+    EXPECT_NE(edited.find(std::string("<c:f>") + k.formula + "</c:f>"), std::string::npos) << k.fixture;
+    EXPECT_EQ(Between(edited, "<c:val>", "</c:val>"), Between(loaded, "<c:val>", "</c:val>")) << k.fixture;
+  }
+}
+
 }  // namespace
 }  // namespace formulon

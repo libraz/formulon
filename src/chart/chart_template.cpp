@@ -335,7 +335,7 @@ Cls first_cell_class(const Workbook& wb, const std::string& formula) {
   if (!parse_rect(formula, &r)) {
     return Cls::kBlank;
   }
-  const std::size_t si = rect_sheet(wb, 0, r);
+  const std::size_t si = rect_sheet(wb, kNoSheet, r);
   if (si == kNoSheet) {
     return Cls::kBlank;
   }
@@ -363,7 +363,7 @@ LinkedCells linked_cells(const Workbook& wb, const std::string& formula) {
   if (!parse_rect(formula, &r) || r.full_col || r.full_row) {
     return out;
   }
-  const std::size_t si = rect_sheet(wb, 0, r);
+  const std::size_t si = rect_sheet(wb, kNoSheet, r);
   if (si == kNoSheet) {
     return out;
   }
@@ -769,7 +769,7 @@ std::optional<ChartSource> derive_chart_source(const Workbook& wb, std::size_t h
   };
   // Each series reduces to the keys of its name / category / value references.
   const auto key = [&](const ChartDataSource& d) {
-    return d.kind == ChartDataSource::Kind::kLiteral ? std::string("?") : canon_ref(wb, host_sheet, ref_of(d));
+    return d.kind == ChartDataSource::Kind::kLiteral ? std::string("?") : canon_ref(wb, kNoSheet, ref_of(d));
   };
   std::vector<std::array<std::string, 3>> want;
   bool have = false;
@@ -788,7 +788,7 @@ std::optional<ChartSource> derive_chart_source(const Workbook& wb, std::size_t h
       }
       RectRef r;
       parse_rect(ref_of(*parts[i]), &r);
-      const std::size_t si = rect_sheet(wb, host_sheet, r);
+      const std::size_t si = rect_sheet(wb, kNoSheet, r);
       if (have && si != sheet) {
         return std::nullopt;
       }

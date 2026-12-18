@@ -55,7 +55,8 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
                                              const ChartSplit& split);
 
 /// Derives the shared data range of `model`'s series by re-splitting
-/// candidate rectangles; unset when the references do not come from one.
+/// candidate rectangles; unset when the references do not come from one, or
+/// one omits its sheet (Excel leaves such a stored reference unresolved).
 std::optional<ChartSource> derive_chart_source(const Workbook& wb, std::size_t host_sheet, const ChartModel& model);
 
 /// The `c:title` Excel gives an axis: `text` as rich text, else the automatic title, turned for a vertical axis.

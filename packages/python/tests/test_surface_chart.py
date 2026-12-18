@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import FrozenInstanceError, fields, replace
+from pathlib import Path
 
 import _chart_input
 from _xf_input import input_of
@@ -944,6 +945,22 @@ class ChartReadRecordTests(unittest.TestCase):
                 data.categories.number_format = "0"  # type: ignore[misc]
             with self.assertRaises(FrozenInstanceError):
                 data.series[0].ranges.values = []  # type: ignore[misc]
+
+
+class ChartStoredReferenceTests(unittest.TestCase):
+    def test_a_stored_reference_without_its_sheet_stays_unresolved(self) -> None:
+        # Excel's own save of a chart whose c:f names no sheet (`$B$2:$B$5` on Host, cached as 7s): Excel never
+        # resolves it, plots the cache and writes it back.
+        path = Path(__file__).resolve().parents[3] / "tests/fixtures/excel/chart_ref_relative/unqualified_host.xlsx"
+        with Workbook.load(path.read_bytes()) as wb, Workbook.load(wb.save()) as reloaded:
+            for book in (wb, reloaded):
+                host = book.sheet(2)
+                oid = next(d.object_id for d in host.list_drawings() if host.chart(d.object_id).name == "unqualified")
+                series = host.chart(oid).get_properties().plots[0].series[0]
+                self.assertEqual(series.values.formula, "=$B$2:$B$5")
+                data = host.chart(oid).get_data()
+                self.assertEqual(list(data.series[0].values), [7.0, 7.0, 7.0, 7.0])
+                self.assertEqual([(u.series_id, u.role) for u in data.unresolved], [(0, formulon.ChartRole.VALUES)])
 
 
 class ChartAxisRefTests(unittest.TestCase):

@@ -4124,7 +4124,10 @@ class ChartAxisTitleText:
 
 @dataclass(frozen=True)
 class ChartUnresolved:
-    """An input that did not resolve; its points read as gaps."""
+    """An input that did not resolve; its points read from the part's cached values, a gap where the cache has none.
+
+    An A1 area stored without its sheet is one, as Excel leaves it unresolved.
+    """
 
     #: The ``c:idx`` of the series the input belongs to; 0 for a title.
     series_id: int
