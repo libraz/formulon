@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "eval/builtin_names.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/formula_entry_r1c1.h"
 #include "eval/formula_localize.h"
 #include "excel_locale.h"
@@ -559,6 +560,7 @@ const AstNode* parse_entered_formula(std::string_view caller, std::string_view f
 // Entry of `formula` stored outside a cell, parsed by `parse`.
 EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
                                std::string* stored, ParseFailure* failure, EntryParse parse) {
+  const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
   // The parser skips one '=' of its own, so a second one is refused here.
   if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book)) {
     *failure = *refused;
@@ -597,6 +599,7 @@ std::string_view EnteredSpellings::record(const void* self, std::string_view typ
 std::string_view EnteredSpellings::spelling(const Workbook& book, std::string_view typed) {
   if (!seeded_) {
     seeded_ = true;
+    const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
     const parser::EnteredNames names{&resolve_builtin_function_name, &no_entry_name, &record, this};
     for (const DefinedName& name : book.defined_names()) {
       (void)parser::spell_entered_names(name.formula, names);
@@ -632,6 +635,8 @@ std::string_view EnteredSpellings::adopt(const Workbook& book, std::string_view 
 EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings, std::size_t sheet, std::uint32_t row,
                                std::uint32_t col, std::string_view formula, std::string* stored, ParseFailure* failure,
                                PreparedFormula* parsed) {
+  // Built-in names are judged against the book's host.
+  const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
   if (!sheet_names::valid_utf8(formula)) {
     return EntryResult::kInvalidUtf8;
   }
@@ -695,6 +700,7 @@ EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, s
 
 std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, ExcelLocale locale,
                                       const std::vector<LoadedNameFold>& folds, std::string_view formula) {
+  const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
   const EntrySpellingContext ctx{&book, nullptr, sheet, locale, &folds};
   const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &kept_unknown_name, &ctx};
   return parser::spell_entered_names(formula, names);

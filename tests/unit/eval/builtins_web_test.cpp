@@ -8,10 +8,13 @@
 // Stub arguments are evaluated for error-propagation side effects; the
 // tests at the bottom of the file pin that behaviour.
 
+#include <string>
 #include <string_view>
 
 #include "eval/eval_profile_scope.h"
+#include "eval/formula_entry.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
@@ -362,6 +365,63 @@ TEST(BuiltinsWebWebService, ArityMismatchSurfacesValue) {
   const Value v = EvalSource("=WEBSERVICE()");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
+}
+
+// ---------------------------------------------------------------------------
+// Entry on a host without the function
+// ---------------------------------------------------------------------------
+
+// Enters `formula` at Sheet1!B2 of a ja-JP book of `host`; returns the stored
+// text, or "<refused>".
+std::string EnterOnHost(ExcelHost host, const char* formula) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(ExcelProfile{host, ExcelLocale::kJaJP});
+  EnteredSpellings spellings;
+  std::string stored;
+  parser::ParseFailure failure;
+  if (enter_cell_formula(wb, spellings, 0, 1U, 1U, formula, &stored, &failure) != EntryResult::kStored) {
+    return "<refused>";
+  }
+  return stored;
+}
+
+TEST(BuiltinsWebEntry, MacTakesAnyArityAndKeepsTheTypedSpelling) {
+  // On Mac FILTERXML is an unknown name, so no arity applies and the call
+  // keeps the spelling it was typed with.
+  EXPECT_EQ(EnterOnHost(ExcelHost::kMac365, "=filterXml()"), "=filterXml()");
+  EXPECT_EQ(EnterOnHost(ExcelHost::kMac365, "=filterXml(1)"), "=filterXml(1)");
+  EXPECT_EQ(EnterOnHost(ExcelHost::kMac365, "=FILTERXML(1,2,3)"), "=FILTERXML(1,2,3)");
+  EXPECT_EQ(EnterOnHost(ExcelHost::kMac365, "=webService()"), "=webService()");
+}
+
+TEST(BuiltinsWebEntry, WindowsChecksArityAndSpellsTheBuiltIn) {
+  EXPECT_EQ(EnterOnHost(ExcelHost::kWin365, "=filterXml()"), "<refused>");
+  EXPECT_EQ(EnterOnHost(ExcelHost::kWin365, "=filterXml(1,2,3)"), "<refused>");
+  EXPECT_EQ(EnterOnHost(ExcelHost::kWin365, "=filterXml(1,2)"), "=FILTERXML(1,2)");
+}
+
+TEST(BuiltinsWebEntry, MacTakesTheNameWhereOnlyANameMayStand) {
+  // A sheet-qualified call and an endpoint after a bound name are refused for
+  // a built-in and taken for an unknown name.
+  EXPECT_EQ(EnterOnHost(ExcelHost::kMac365, "=A1:FILTERXML"), "=A1:FILTERXML");
+  EXPECT_EQ(EnterOnHost(ExcelHost::kMac365, "=Sheet1!FILTERXML(1)"), "=Sheet1!FILTERXML(1)");
+  EXPECT_EQ(EnterOnHost(ExcelHost::kMac365, "=LET(x,A1,x:FILTERXML)"), "=LET(x,A1,x:FILTERXML)");
+  EXPECT_EQ(EnterOnHost(ExcelHost::kWin365, "=Sheet1!FILTERXML(1)"), "<refused>");
+  EXPECT_EQ(EnterOnHost(ExcelHost::kWin365, "=LET(x,A1,x:FILTERXML)"), "<refused>");
+}
+
+TEST(BuiltinsWebEntry, MacStoredCallEvaluatesToName) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  EnteredSpellings spellings;
+  std::string stored;
+  parser::ParseFailure failure;
+  ASSERT_EQ(enter_cell_formula(wb, spellings, 0, 1U, 1U, "=filterXml()", &stored, &failure), EntryResult::kStored);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1U, 1U, stored)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const Value v = wb.sheet(0).resolve_cell_value(1U, 1U);
+  ASSERT_TRUE(v.is_error()) << v.debug_to_string();
+  EXPECT_EQ(v.as_error(), ErrorCode::Name);
 }
 
 // ---------------------------------------------------------------------------

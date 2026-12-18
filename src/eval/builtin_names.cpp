@@ -132,7 +132,7 @@ bool is_reference_expression(const AstNode& node) {
 }  // namespace
 
 const char* resolve_builtin_function_name(std::string_view name) {
-  if (const FunctionDef* def = default_registry().lookup(name); def != nullptr) {
+  if (const FunctionDef* def = lookup_on_current_host(default_registry(), name); def != nullptr) {
     return def->canonical_name.data();
   }
   if (const char* lazy = find_in(lazy_form_names(), name); lazy != nullptr) {
@@ -145,7 +145,7 @@ bool builtin_arity(std::string_view name, std::uint32_t* min_arity, std::uint32_
   if (find_lazy_arity(name, min_arity, max_arity)) {
     return true;
   }
-  if (const FunctionDef* def = default_registry().lookup(name); def != nullptr) {
+  if (const FunctionDef* def = lookup_on_current_host(default_registry(), name); def != nullptr) {
     *min_arity = def->min_arity;
     *max_arity = def->max_arity;
     return true;

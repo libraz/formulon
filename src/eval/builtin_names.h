@@ -30,14 +30,15 @@ inline constexpr std::uint32_t kMaxCallArguments = 255U;
 
 /// Returns the canonical UPPERCASE name of the built-in `name` refers to
 /// (ASCII case-insensitive, no storage prefix), or nullptr when `name` is
-/// not a built-in. The returned pointer has program lifetime.
+/// not a built-in on the current evaluation profile's host (a function the
+/// host lacks is an unknown name). The returned pointer has program lifetime.
 const char* resolve_builtin_function_name(std::string_view name);
 
 /// Stores the inclusive bounds of the written argument count Excel accepts
 /// for the built-in `name` (ASCII case-insensitive, no storage prefix;
 /// `kVariadic` for an open list) and returns true, or returns false when
-/// `name` is not a built-in. Lazy forms are consulted first, as the
-/// evaluator dispatches them first.
+/// `name` is not a built-in on the current evaluation profile's host. Lazy
+/// forms are consulted first, as the evaluator dispatches them first.
 bool builtin_arity(std::string_view name, std::uint32_t* min_arity, std::uint32_t* max_arity);
 
 /// Returns the first callee in `root` that qualifies a built-in function

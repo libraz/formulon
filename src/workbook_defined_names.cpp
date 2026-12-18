@@ -17,6 +17,7 @@
 #include "defined_name.h"
 #include "defined_name_table.h"
 #include "eval/builtin_names.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/formula_entry.h"
 #include "eval/formula_localize.h"
 #include "eval/recalc_engine.h"
@@ -333,6 +334,8 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
   // count between validation and insertion, or a recalc can observe the
   // new definition before its graph is rebuilt.
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  // A call respells to the name only where the host has no built-in of that name.
+  const eval::ScopedEvalProfile profile_scope(excel_profile(), text_index_unit());
   ASSIGN_OR_RETURN(formula, normalize_defined_name_body(std::move(formula), file_name()));
   ASSIGN_OR_RETURN(auto resolved, resolve_defined_name_key_unlocked(name, formula, local_sheet_id));
   name = std::move(resolved.name);
