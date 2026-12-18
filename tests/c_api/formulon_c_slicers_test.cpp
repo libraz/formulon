@@ -267,6 +267,44 @@ TEST(FormulonCApiSlicers, RemovingTheTableRemovesItsSlicers) {
   EXPECT_FALSE(Has(types, "slicer")) << types;
 }
 
+TEST(FormulonCApiSlicers, RemovingATableKeepsAnotherTablesSlicersOnTheSameSheet) {
+  WorkbookGuard wb;
+  CreateSalesTable(wb);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 7, "Item"), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 8, "Qty"), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 1, 7, "Bolt"), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 1, 8, 5.0), 0);
+  const char* columns[] = {"Item", "Qty"};
+  std::size_t index = 99U;
+  ASSERT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 7, 1, 8}), "Stock", columns, 2, "TableStyleMedium2", 1,
+                     0, &index),
+            0);
+  fm_slicer_spec_t spec = Anchored();
+  uint32_t sales = 0;
+  uint32_t stock = 0;
+  uint32_t sales_again = 0;
+  // List order: Sales, Stock, Sales; removing Stock skips a slicer on each side of the one it takes.
+  ASSERT_EQ(fm_sheet_add_slicer(wb.handle, 0, 0, 0, 0, &spec, &sales), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_add_slicer(wb.handle, 0, 0, 1, 0, &spec, &stock), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_add_slicer(wb.handle, 0, 0, 0, 1, &spec, &sales_again), 0) << fm_get_last_error_message();
+  ASSERT_EQ(SlicerCount(wb.handle, 0), 3U);
+
+  ASSERT_EQ(fm_sheet_remove_table(wb.handle, 0, 1), 0) << fm_get_last_error_message();
+  EXPECT_EQ(SlicerCount(wb.handle, 0), 2U);
+  fm_slicer_info_t info = FM_STRUCT_INIT(fm_slicer_info_t);
+  int32_t present = 0;
+  EXPECT_EQ(fm_sheet_get_slicer(wb.handle, 0, stock, &present, &info), 0);
+  EXPECT_EQ(present, 0);
+  EXPECT_EQ(fm_sheet_get_slicer(wb.handle, 0, sales, &present, &info), 0);
+  EXPECT_EQ(present, 1);
+  EXPECT_EQ(fm_sheet_get_slicer(wb.handle, 0, sales_again, &present, &info), 0);
+  EXPECT_EQ(present, 1);
+
+  // Removing Sales then takes both of its slicers.
+  ASSERT_EQ(fm_sheet_remove_table(wb.handle, 0, 0), 0) << fm_get_last_error_message();
+  EXPECT_EQ(SlicerCount(wb.handle, 0), 0U);
+}
+
 TEST(FormulonCApiSlicers, RemovingTheSheetRemovesTheSlicersItHostsAndTheirCaches) {
   WorkbookGuard wb;
   CreateSalesTable(wb);
