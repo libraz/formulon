@@ -44,7 +44,6 @@ static_assert(offsetof(fm_page_margins_t, left_in) == 8U, "fm_page_margins_t.lef
 static_assert(sizeof(fm_print_options_t) == 36U, "fm_print_options_t ABI layout changed");
 
 constexpr fm_status_t kInvalidArgument = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
-constexpr fm_status_t kPrintInvalidArea = static_cast<fm_status_t>(formulon::FormulonErrorCode::kPrintInvalidArea);
 
 struct WorkbookGuard {
   fm_workbook_t* handle = nullptr;
@@ -1230,17 +1229,6 @@ TEST(FormulonCApiPrintSettings, EmptyPrintAreaRemovesTheDefinedName) {
   std::size_t count = 9;
   ASSERT_EQ(fm_sheet_get_print_area(wb.handle, 0, nullptr, 0, &count), 0);
   EXPECT_EQ(count, 0U);
-}
-
-TEST(FormulonCApiPrintSettings, GetPrintAreaSurfacesAMalformedDefinedName) {
-  WorkbookGuard wb;
-  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-  // A file can arrive with a print area this engine cannot parse. Reporting
-  // it as "no print area" would silently print the whole used range.
-  ASSERT_TRUE(
-      static_cast<bool>(wb.handle->workbook().set_defined_name_scoped("_xlnm.Print_Area", "Sheet1!$A$1:$$$", 0)));
-  std::size_t count = 0;
-  EXPECT_EQ(fm_sheet_get_print_area(wb.handle, 0, nullptr, 0, &count), kPrintInvalidArea);
 }
 
 TEST(FormulonCApiPrintSettings, PrintTitlesRoundTripRowsBeforeColumns) {
@@ -2431,6 +2419,61 @@ double ReadNumber(const fm_workbook_t* wb, std::uint32_t row, std::uint32_t col)
   EXPECT_EQ(fm_sheet_get_value(wb, 0, row, col, &value), 0);
   EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
   return value.u.number;
+}
+
+// Excel 16.118: a print name whose body yields no areas on its sheet is no print area / no titles, not an error,
+// and pagination falls back to the used range.
+TEST(FormulonCApiPrintSettings, PrintNamesOnAnotherSheetReadAsAbsent) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  FillGrid(wb.handle);
+  const std::uint32_t used = PageCount(wb.handle);
+  wb.handle->workbook().add_sheet("Other");
+  ASSERT_TRUE(
+      static_cast<bool>(wb.handle->workbook().set_defined_name_scoped("_xlnm.Print_Area", "Other!$A$1:$B$2", 0)));
+  ASSERT_TRUE(static_cast<bool>(wb.handle->workbook().set_defined_name_scoped("_xlnm.Print_Titles", "Other!$1:$1", 0)));
+  std::size_t count = 9;
+  ASSERT_EQ(fm_sheet_get_print_area(wb.handle, 0, nullptr, 0, &count), 0);
+  EXPECT_EQ(count, 0U);
+  fm_print_titles_t titles = FM_STRUCT_INIT(fm_print_titles_t);
+  ASSERT_EQ(fm_sheet_get_print_titles(wb.handle, 0, &titles), 0);
+  EXPECT_EQ(titles.has_rows, 0);
+  EXPECT_EQ(titles.has_columns, 0);
+  EXPECT_EQ(PageCount(wb.handle), used);
+}
+
+// Excel refuses to open these bodies; loaded from a file they read as absent and keep their text verbatim.
+TEST(FormulonCApiPrintSettings, PrintNamesExcelRefusesLoadAsAbsentAndKeepTheirText) {
+  for (const char* body : {"Sheet1!$A$1:", "Sheet1!$A$1:$$$", "", "Sheet1!$A$1:$B$1048577", "Sheet1!$A:$XFE"}) {
+    SCOPED_TRACE(body);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    FillGrid(wb.handle);
+    const std::uint32_t used = PageCount(wb.handle);
+    wb.handle->workbook().set_defined_names({formulon::DefinedName("_xlnm.Print_Area", body, 0, false, ""),
+                                             formulon::DefinedName("_xlnm.Print_Titles", body, 0, false, "")});
+    std::uint8_t* bytes = nullptr;
+    std::size_t len = 0;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &bytes, &len), 0) << fm_get_last_error_message();
+    WorkbookGuard reloaded;
+    const fm_status_t loaded = fm_workbook_load(bytes, len, nullptr, &reloaded.handle);
+    fm_buffer_destroy(bytes);
+    ASSERT_EQ(loaded, 0) << fm_get_last_error_message();
+
+    std::size_t count = 9;
+    ASSERT_EQ(fm_sheet_get_print_area(reloaded.handle, 0, nullptr, 0, &count), 0);
+    EXPECT_EQ(count, 0U);
+    fm_print_titles_t titles = FM_STRUCT_INIT(fm_print_titles_t);
+    ASSERT_EQ(fm_sheet_get_print_titles(reloaded.handle, 0, &titles), 0);
+    EXPECT_EQ(titles.has_rows, 0);
+    EXPECT_EQ(titles.has_columns, 0);
+    EXPECT_EQ(PageCount(reloaded.handle), used);
+    const auto& names = reloaded.handle->workbook().defined_names();
+    ASSERT_EQ(names.size(), 2U);
+    for (const formulon::DefinedName& name : names) {
+      EXPECT_EQ(name.formula, body) << name.name;
+    }
+  }
 }
 
 }  // namespace

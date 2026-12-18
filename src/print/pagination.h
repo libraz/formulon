@@ -128,9 +128,9 @@ struct PaginationResult {
 /// a break before each overflowing track. Manual breaks always force a
 /// break before their track.
 ///
-/// Returns `kInvalidArgument` when `sheet_index` is out of range, or a
-/// `kPrintInvalidArea` propagated from print-area resolution. An empty
-/// sheet with no print area yields a result with `page_count == 0`.
+/// Returns `kInvalidArgument` when `sheet_index` is out of range. A print
+/// name whose body yields no areas on the sheet paginates as no print area
+/// (the used range). An empty sheet with no print area yields `page_count == 0`.
 ///
 /// Returns `kSecurityResourceLimit` when the page grid a sheet declares
 /// exceeds `kMaxPaginationPages`, which a file listing a manual break

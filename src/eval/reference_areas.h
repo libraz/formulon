@@ -35,6 +35,13 @@ Expected<std::vector<SheetRect>, const char*> resolve_reference_areas(const Work
                                                                       std::string_view formula,
                                                                       const FunctionRegistry& registry);
 
+/// `resolve_reference_areas` for a defined-name body, where a top-level comma is the union operator
+/// (`Sheet1!$A$1,Sheet1!$B$1`).
+Expected<std::vector<SheetRect>, const char*> resolve_name_body_areas(const Workbook& wb,
+                                                                      std::optional<std::size_t> host_sheet,
+                                                                      std::string_view body,
+                                                                      const FunctionRegistry& registry);
+
 }  // namespace eval
 }  // namespace formulon
 

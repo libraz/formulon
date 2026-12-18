@@ -6326,12 +6326,15 @@ typedef struct {
  * On success the count `fm_pagination_get_page_count` reports is the true
  * total; it is never a truncated one.
  *
+ * A `_xlnm.Print_Area` that does not yield areas all on the sheet paginates as
+ * no print area: the used range. A `_xlnm.Print_Titles` that does not yield
+ * titles on the sheet repeats nothing.
+ *
  * Lifetime: owned (until fm_pagination_destroy).
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `out` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_PRINT_INVALID_AREA` (9002) when the sheet's `_xlnm.Print_Area` exists but does not parse;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the page grid the sheet declares exceeds the
  *           supported page count, which a file listing a manual break before nearly every row and column
  *           can reach (context `part=print_pages requested=<n> limit=16777216`).
@@ -6798,12 +6801,15 @@ FM_API fm_status_t fm_sheet_set_print_area(fm_workbook_t* wb, size_t sheet_index
  * `capacity` of them are written to `out`. Call with `capacity == 0` (and
  * `out` may then be `NULL`) to size the buffer first.
  *
+ * A body that does not yield areas all on this sheet (another sheet in any
+ * area, a 3-D or `#REF!` reference, an undefined name, an empty range, a body
+ * that does not parse or spans past the grid) is not an error: `*out_count`
+ * is 0, as when no name exists, and the name keeps its text, as in Excel.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `out_count` is `NULL`, or `out` is `NULL`
  *           while `capacity > 0`;
- *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_PRINT_INVALID_AREA` (9002) when the defined name exists but does not
- *           parse, so a malformed one is never mistaken for "no print area".
+ *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range.
  */
 FM_API fm_status_t fm_sheet_get_print_area(const fm_workbook_t* wb, size_t sheet_index, fm_cell_rect_t* out,
                                            size_t capacity, size_t* out_count);
@@ -6830,12 +6836,16 @@ FM_API fm_status_t fm_sheet_set_print_titles(fm_workbook_t* wb, size_t sheet_ind
  *        not repeat has its `has_*` flag 0 and its span zeroed.
  *
  * The titles are the sheet-scoped `_xlnm.Print_Titles`; a workbook-scope one
- * (a chartsheet's, or one read from a file) is not read.
+ * (a chartsheet's, or one read from a file) is not read. A body that does not
+ * yield titles on this sheet reads as no repeat (`has_rows` and `has_columns`
+ * 0): another sheet in any area, a 3-D or `#REF!` reference, an undefined
+ * name, an empty range, a body that does not parse or spans past the grid,
+ * more than two areas, or an area that is neither whole rows nor whole
+ * columns. Of two spans on one axis the later one repeats.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `out` is `NULL`;
- *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_PRINT_INVALID_AREA` (9002) when the defined name exists but does not parse.
+ *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range.
  */
 FM_API fm_status_t fm_sheet_get_print_titles(const fm_workbook_t* wb, size_t sheet_index, fm_print_titles_t* out);
 

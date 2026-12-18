@@ -6283,7 +6283,9 @@ class Sheet(_NoCopy):
         The print area is the sheet-scoped ``_xlnm.Print_Area``; a workbook-scope one (a
         chartsheet's, or one read from a file) is not read. A whole-axis area reads back expanded to the grid edge (``A:D``
         becomes ``A1:D1048576``), because this reports the rectangles the
-        paginator resolves rather than the authored shape.
+        paginator resolves rather than the authored shape. A body that does not yield areas all on this sheet
+        (another sheet, a 3-D or ``#REF!`` reference, an undefined name, an empty range, a body that does not parse
+        or spans past the grid) reads ``None``, as in Excel.
         """
         sheet = self._index()
         h = self._workbook._require()
@@ -6332,7 +6334,10 @@ class Sheet(_NoCopy):
         """Return the rows and columns repeated on every printed page, or ``None`` when neither repeats.
 
         The titles are the sheet-scoped ``_xlnm.Print_Titles``; a workbook-scope one (a chartsheet's, or
-        one read from a file) is not read.
+        one read from a file) is not read. A body that does not yield titles on this sheet (another sheet, a 3-D or
+        ``#REF!`` reference, an undefined name, an empty range, a body that does not parse or spans past the grid,
+        more than two areas, an area that is neither whole rows nor whole columns) reads ``None``, as in Excel; of
+        two spans on one axis the later one repeats.
         """
         sheet = self._index()
         h = self._workbook._require()

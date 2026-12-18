@@ -151,7 +151,7 @@ LAYER_ALLOWED: dict[str, frozenset[str]] = {
     "pivot": frozenset({"utils", "value", "model", "pivot"}),
     "eval": frozenset({"utils", "value", "parser", "model", "pivot", "eval"}),
     "cf": frozenset({"utils", "value", "parser", "model", "eval", "cf"}),
-    "print": frozenset({"utils", "value", "model", "print"}),
+    "print": frozenset({"utils", "value", "model", "eval", "print"}),
     "io": frozenset({"utils", "value", "parser", "model", "pivot", "io"}),
     "drawing": frozenset({"utils", "value", "model", "print", "io", "drawing"}),
     "facade": frozenset(

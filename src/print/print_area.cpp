@@ -1,183 +1,25 @@
 
 #include "print/print_area.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "defined_name.h"
 #include "defined_name_table.h"
-#include "sheet.h"
+#include "eval/function_registry.h"
+#include "eval/reference_areas.h"
+#include "sheet_rect.h"
 #include "utils/a1_ref.h"
-#include "utils/status_macros.h"
-#include "utils/strings.h"
 #include "workbook.h"
 
 namespace formulon {
 namespace print {
 namespace {
 
-constexpr char kAreaSeparator = ',';
-constexpr char kRangeSeparator = ':';
-constexpr char kSheetSeparator = '!';
-constexpr char kAnchorChar = '$';
-
-/// Removes every `$` anchor from `text`.
-std::string StripAnchors(std::string_view text) {
-  std::string out;
-  out.reserve(text.size());
-  for (const char c : text) {
-    if (c != kAnchorChar) {
-      out.push_back(c);
-    }
-  }
-  return out;
-}
-
-/// Drops a leading `Sheet!` qualifier, if present.
-///
-/// Excel stores print-area formulas fully qualified (`Sheet1!$A$1:$H$80`)
-/// and may quote sheet names containing spaces (`'My Sheet'!$A$1`). The
-/// last unquoted `!` is the qualifier boundary; anything before it is the
-/// sheet name, which this module does not need.
-std::string_view StripSheetQualifier(std::string_view token) {
-  bool in_quote = false;
-  std::size_t boundary = std::string_view::npos;
-  for (std::size_t i = 0; i < token.size(); ++i) {
-    const char c = token[i];
-    if (c == '\'') {
-      in_quote = !in_quote;
-    } else if (c == kSheetSeparator && !in_quote) {
-      boundary = i;
-    }
-  }
-  if (boundary == std::string_view::npos) {
-    return token;
-  }
-  return token.substr(boundary + 1);
-}
-
-/// Finds the next unquoted `,` area separator in `body` at or after
-/// `start`, skipping over any `'...'`-quoted sheet-name segment that may
-/// itself contain a literal comma (e.g. `'Sheet,1'!A1:B2,C3:D4` has two
-/// print areas, not three). Mirrors `StripSheetQualifier`'s quote
-/// tracking: each `'` toggles the quote state, so Excel's `''`-escaped
-/// literal apostrophe inside a quoted name round-trips back to the same
-/// state instead of prematurely closing it. Returns
-/// `std::string_view::npos` when no unquoted separator remains.
-std::size_t FindAreaSeparator(std::string_view body, std::size_t start) {
-  bool in_quote = false;
-  for (std::size_t i = start; i < body.size(); ++i) {
-    const char c = body[i];
-    if (c == '\'') {
-      in_quote = !in_quote;
-    } else if (c == kAreaSeparator && !in_quote) {
-      return i;
-    }
-  }
-  return std::string_view::npos;
-}
-
-/// Largest valid 0-based row / column index (Excel's grid ceiling). Used
-/// to clamp synthesized whole-axis spans and to cap over-large endpoints
-/// so a malformed area cannot reserve a runaway track vector.
 using a1::kLastCol;
 using a1::kLastRow;
-
-/// Parses both endpoints of an axis span as pure column letters (`columns`)
-/// or pure decimal rows. Writes the 1-based low/high ends, ordered; rows
-/// reject 0.
-bool ParseAxisPair(std::string_view lhs, std::string_view rhs, bool columns, std::uint32_t* lo, std::uint32_t* hi) {
-  std::size_t pi = 0;
-  std::size_t pj = 0;
-  std::uint32_t a = 0;
-  std::uint32_t b = 0;
-  if (columns) {
-    if (!a1::parse_column_letters(lhs, &pi, &a) || pi != lhs.size() || !a1::parse_column_letters(rhs, &pj, &b) ||
-        pj != rhs.size()) {
-      return false;
-    }
-  } else if (!a1::parse_uint(lhs, &pi, &a) || pi != lhs.size() || a == 0U || !a1::parse_uint(rhs, &pj, &b) ||
-             pj != rhs.size() || b == 0U) {
-    return false;
-  }
-  *lo = std::min(a, b);
-  *hi = std::max(a, b);
-  return true;
-}
-
-/// Recognises a whole-column (`A:D`) or whole-row (`1:50`) print-area
-/// span and synthesizes the clamped rectangle: a column span covers every
-/// row up to the sheet ceiling, a row span every column. Mirrors how
-/// `ParseTitleToken` accepts the same two shapes for `Print_Titles`.
-/// Returns false when the token is neither shape.
-bool ParseWholeAxisToken(std::string_view lhs, std::string_view rhs, CellRange* out_range) {
-  std::uint32_t lo = 0;
-  std::uint32_t hi = 0;
-  if (ParseAxisPair(lhs, rhs, /*columns=*/true, &lo, &hi)) {
-    out_range->first_col = std::min(lo - 1U, kLastCol);
-    out_range->last_col = std::min(hi - 1U, kLastCol);
-    out_range->first_row = 0U;
-    out_range->last_row = kLastRow;
-    return true;
-  }
-  if (ParseAxisPair(lhs, rhs, /*columns=*/false, &lo, &hi)) {
-    out_range->first_row = std::min(lo - 1U, kLastRow);
-    out_range->last_row = std::min(hi - 1U, kLastRow);
-    out_range->first_col = 0U;
-    out_range->last_col = kLastCol;
-    return true;
-  }
-  return false;
-}
-
-/// Parses one anchor-free A1 range token into a normalised `CellRange`.
-///
-/// Accepts a full `A1:H80` range, a degenerate single-cell `A1`, or a
-/// whole-column (`A:D`) / whole-row (`1:50`) span. The token must already
-/// have its sheet qualifier and `$` anchors removed. Endpoints are
-/// clamped to Excel's grid ceiling so an over-large reference does not
-/// reserve a runaway track vector downstream. Returns false when neither
-/// endpoint parses.
-bool ParseRangeToken(std::string_view token, CellRange* out_range) {
-  const std::size_t colon = token.find(kRangeSeparator);
-  if (colon == std::string_view::npos) {
-    std::uint32_t row = 0;
-    std::uint32_t col = 0;
-    if (!a1::parse_a1_ref(token, &row, &col)) {
-      return false;
-    }
-    *out_range =
-        CellRange{std::min(row, kLastRow), std::min(col, kLastCol), std::min(row, kLastRow), std::min(col, kLastCol)};
-    return true;
-  }
-
-  const std::string_view lhs = token.substr(0, colon);
-  const std::string_view rhs = token.substr(colon + 1);
-  if (lhs.empty() || rhs.empty()) {
-    return false;
-  }
-
-  // Whole-column / whole-row forms (`A:D`, `1:50`) before the A1 path:
-  // `parse_a1_ref` rejects them for lacking a row/column component.
-  if (ParseWholeAxisToken(lhs, rhs, out_range)) {
-    return true;
-  }
-
-  std::uint32_t r1 = 0;
-  std::uint32_t c1 = 0;
-  std::uint32_t r2 = 0;
-  std::uint32_t c2 = 0;
-  if (!a1::parse_a1_ref(lhs, &r1, &c1) || !a1::parse_a1_ref(rhs, &r2, &c2)) {
-    return false;
-  }
-  out_range->first_row = std::min(std::min(r1, r2), kLastRow);
-  out_range->first_col = std::min(std::min(c1, c2), kLastCol);
-  out_range->last_row = std::min(std::max(r1, r2), kLastRow);
-  out_range->last_col = std::min(std::max(c1, c2), kLastCol);
-  return true;
-}
 
 /// The `formula` of the defined name `name` resolves to in the scope of
 /// `sheet_index` (`DefinedNameIndex::resolve`), or `nullptr`.
@@ -187,73 +29,25 @@ const std::string* FindSheetScopedFormula(const Workbook& wb, std::uint32_t shee
   return found == DefinedNameIndex::kNotFound ? nullptr : &wb.defined_names()[found].formula;
 }
 
-/// Parses a whole-row or whole-column title span from one cleaned token.
-///
-/// `Print_Titles` encodes repeat rows as `1:1` (digits only) and repeat
-/// columns as `A:A` (letters only) after sheet/anchor stripping. Writes
-/// the parsed span into `out_rows` or `out_cols` and returns true; returns
-/// false when the token is neither shape.
-bool ParseTitleToken(std::string_view token, PrintTitles* out_titles) {
-  const std::size_t colon = token.find(kRangeSeparator);
-  if (colon == std::string_view::npos) {
-    return false;
-  }
-  const std::string_view lhs = token.substr(0, colon);
-  const std::string_view rhs = token.substr(colon + 1);
-  if (lhs.empty() || rhs.empty()) {
-    return false;
-  }
-
-  const bool rows = strings::is_ascii_digit(lhs.front());
-  std::uint32_t lo = 0;
-  std::uint32_t hi = 0;
-  if (!ParseAxisPair(lhs, rhs, !rows, &lo, &hi)) {
-    return false;
-  }
-  // A crafted `Print_Titles` such as `1:4294967295` would otherwise drive
-  // pagination through a multi-billion-row loop. Reject any span whose far
-  // edge leaves the Excel grid.
-  if (hi - 1U >= (rows ? Sheet::kMaxRows : Sheet::kMaxCols)) {
-    return false;
-  }
-  (rows ? out_titles->repeat_rows : out_titles->repeat_cols) = std::make_pair(lo - 1U, hi - 1U);
-  return true;
-}
-
-/// Looks up a sheet-scoped defined name and splits its comma-separated body
-/// into cleaned (sheet-unqualified, unanchored) tokens. An absent name yields
-/// an empty vector.
-Expected<std::vector<std::string>, Error> SplitDefinedNameAreas(const Workbook& wb, std::uint32_t sheet_index,
-                                                                std::string_view defined_name,
-                                                                const char* empty_body_msg,
-                                                                const char* empty_token_msg) {
-  std::vector<std::string> tokens;
+/// The areas the sheet-scoped name `defined_name` yields on `sheet_index`, evaluated as a reference in the sheet's
+/// scope. Empty when the name is absent or its body does not yield areas all on the sheet (another sheet in any
+/// area, 3-D, `#REF!`, an undefined name, an empty OFFSET, a body that does not parse or spans past the grid):
+/// Excel then has no print area or titles, and the name is kept verbatim.
+std::vector<SheetRect> HostAreas(const Workbook& wb, std::uint32_t sheet_index, std::string_view defined_name) {
   const std::string* formula = FindSheetScopedFormula(wb, sheet_index, defined_name);
   if (formula == nullptr) {
-    return tokens;
+    return std::vector<SheetRect>();
   }
-
-  const std::string_view body = strings::trim_blanks(*formula);
-  if (body.empty()) {
-    return make_error(FormulonErrorCode::kPrintInvalidArea, empty_body_msg,
-                      "sheet_index=" + std::to_string(sheet_index));
+  auto areas = eval::resolve_name_body_areas(wb, sheet_index, *formula, eval::default_registry());
+  if (!areas) {
+    return std::vector<SheetRect>();
   }
-
-  std::size_t start = 0;
-  while (start <= body.size()) {
-    std::size_t comma = FindAreaSeparator(body, start);
-    if (comma == std::string_view::npos) {
-      comma = body.size();
+  for (const SheetRect& area : areas.value()) {
+    if (area.sheet != sheet_index) {
+      return std::vector<SheetRect>();
     }
-    const std::string_view raw = strings::trim_blanks(body.substr(start, comma - start));
-    start = comma + 1;
-    if (raw.empty()) {
-      return make_error(FormulonErrorCode::kPrintInvalidArea, empty_token_msg,
-                        "sheet_index=" + std::to_string(sheet_index));
-    }
-    tokens.push_back(StripAnchors(StripSheetQualifier(raw)));
   }
-  return tokens;
+  return std::move(areas.value());
 }
 
 }  // namespace
@@ -261,28 +55,33 @@ Expected<std::vector<std::string>, Error> SplitDefinedNameAreas(const Workbook& 
 Expected<std::vector<CellRange>, Error> resolve_print_area(const Workbook& wb, std::uint32_t sheet_index) {
   // An absent print area is not an error (empty result): callers fall back to
   // the sheet's used range.
-  ASSIGN_OR_RETURN(auto tokens, SplitDefinedNameAreas(wb, sheet_index, kPrintAreaName, "Empty Print_Area formula",
-                                                      "Empty area in Print_Area formula"));
+  const std::vector<SheetRect> areas = HostAreas(wb, sheet_index, kPrintAreaName);
   std::vector<CellRange> ranges;
-  for (const std::string& cleaned : tokens) {
-    CellRange range;
-    if (!ParseRangeToken(cleaned, &range)) {
-      return make_error(FormulonErrorCode::kPrintInvalidArea, "Malformed Print_Area range",
-                        "sheet_index=" + std::to_string(sheet_index) + " token=" + cleaned);
-    }
-    ranges.push_back(range);
+  ranges.reserve(areas.size());
+  for (const SheetRect& area : areas) {
+    ranges.push_back(CellRange{area.top, area.left, area.bottom, area.right});
   }
   return ranges;
 }
 
 Expected<PrintTitles, Error> resolve_print_titles(const Workbook& wb, std::uint32_t sheet_index) {
-  ASSIGN_OR_RETURN(auto tokens, SplitDefinedNameAreas(wb, sheet_index, kPrintTitlesName, "Empty Print_Titles formula",
-                                                      "Empty token in Print_Titles formula"));
+  const std::vector<SheetRect> areas = HostAreas(wb, sheet_index, kPrintTitlesName);
+  // Measured on Excel: more than two areas, or an area that is neither whole rows nor whole columns, sets no
+  // titles; a repeated span keeps the later one.
   PrintTitles titles;
-  for (const std::string& cleaned : tokens) {
-    if (!ParseTitleToken(cleaned, &titles)) {
-      return make_error(FormulonErrorCode::kPrintInvalidArea, "Malformed Print_Titles token",
-                        "sheet_index=" + std::to_string(sheet_index) + " token=" + cleaned);
+  if (areas.size() > 2U) {
+    return titles;
+  }
+  for (const SheetRect& area : areas) {
+    const bool whole_rows = area.left == 0U && area.right == kLastCol;
+    const bool whole_cols = area.top == 0U && area.bottom == kLastRow;
+    if (whole_rows == whole_cols) {
+      return PrintTitles{};
+    }
+    if (whole_rows) {
+      titles.repeat_rows = std::make_pair(area.top, area.bottom);
+    } else {
+      titles.repeat_cols = std::make_pair(area.left, area.right);
     }
   }
   return titles;

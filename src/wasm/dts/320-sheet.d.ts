@@ -781,7 +781,8 @@ export interface Sheet {
 
   /** Reads the sheet-scoped `_xlnm.Print_Area` as rectangles, in print order; `null` without a print area. A
    *  workbook-scope one (a chartsheet's, or one read from a file) is not read. A whole-axis area reads back expanded
-   *  to the grid edge. */
+   *  to the grid edge. A body that does not yield areas all on this sheet (another sheet, a 3-D or `#REF!` reference, an
+   *  undefined name, an empty range, a body that does not parse or spans past the grid) reads `null`, as in Excel. */
   getPrintArea(): readonly CellRect[] | null;
   /** Writes `_xlnm.Print_Area` from one or more rectangles, printed in the
    *  given order; a rectangle spanning every row or column is stored as whole
@@ -792,7 +793,10 @@ export interface Sheet {
    *  (`StatusCode.GraphRecalcReentrant`). */
   setPrintArea(ranges: readonly (CellRect | string)[] | string | null): void;
   /** Reads the sheet-scoped `_xlnm.Print_Titles` as a row span and a column span; `null` when neither axis repeats.
-   *  A workbook-scope one (a chartsheet's, or one read from a file) is not read. */
+   *  A workbook-scope one (a chartsheet's, or one read from a file) is not read. A body that does not yield titles on
+   *  this sheet (another sheet, a 3-D or `#REF!` reference, an undefined name, an empty range, a body that does not
+   *  parse or spans past the grid, more than two areas, an area that is neither whole rows nor whole columns) reads
+   *  `null`, as in Excel; of two spans on one axis the later one repeats. */
   getPrintTitles(): PrintTitles | null;
   /** Writes `_xlnm.Print_Titles`; an axis whose span is `null` does not repeat, and `null` removes the name.
    *  The {@link PrintTitles} `getPrintTitles` returns passes as is.

@@ -148,19 +148,16 @@ struct Resolver {
   }
 };
 
-}  // namespace
-
-Expected<std::vector<SheetRect>, const char*> resolve_reference_areas(const Workbook& wb,
-                                                                      std::optional<std::size_t> host_sheet,
-                                                                      std::string_view formula,
-                                                                      const FunctionRegistry& registry) {
+Expected<std::vector<SheetRect>, const char*> ResolveAreas(const Workbook& wb, std::optional<std::size_t> host_sheet,
+                                                           std::string_view formula, const FunctionRegistry& registry,
+                                                           parser::AstNode* (*parse)(std::string_view, Arena&)) {
   formula = strip_formula_prefix(formula);
   if (wb.sheet_count() == 0 || (host_sheet.has_value() && *host_sheet >= wb.sheet_count())) {
     return "no such host sheet";
   }
   ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
   Resolver resolver(wb, host_sheet, registry);
-  const parser::AstNode* root = parse_formula_entry(formula, resolver.arena);
+  const parser::AstNode* root = parse(formula, resolver.arena);
   if (root == nullptr) {
     return "unparseable";
   }
@@ -168,6 +165,22 @@ Expected<std::vector<SheetRect>, const char*> resolve_reference_areas(const Work
   const EvalContext ctx = EvalContext::workbook_only(wb, bound);
   RETURN_IF_ERROR(resolver.resolve(*root, ctx));
   return std::move(resolver.areas);
+}
+
+}  // namespace
+
+Expected<std::vector<SheetRect>, const char*> resolve_reference_areas(const Workbook& wb,
+                                                                      std::optional<std::size_t> host_sheet,
+                                                                      std::string_view formula,
+                                                                      const FunctionRegistry& registry) {
+  return ResolveAreas(wb, host_sheet, formula, registry, &parse_formula_entry);
+}
+
+Expected<std::vector<SheetRect>, const char*> resolve_name_body_areas(const Workbook& wb,
+                                                                      std::optional<std::size_t> host_sheet,
+                                                                      std::string_view body,
+                                                                      const FunctionRegistry& registry) {
+  return ResolveAreas(wb, host_sheet, body, registry, &parse_name_body);
 }
 
 }  // namespace eval
