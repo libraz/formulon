@@ -474,7 +474,11 @@ std::optional<ChartGrouping> grouping_of(std::string_view name) {
 /// Appends the `val` of each `name` child of `parent` to `plot.axis_ids`.
 void read_axis_ids(const xml_node& parent, std::string_view name, ChartPlot& plot) {
   for (const xml_node& ax_id : children_local(parent, name)) {
-    plot.axis_ids.push_back(io::chart_attr_u32(ax_id.attribute("val")));
+    const std::uint32_t id = io::chart_attr_u32(ax_id.attribute("val"));
+    // Chartex series each name their axes, so a plot meets the same id once per series.
+    if (std::find(plot.axis_ids.begin(), plot.axis_ids.end(), id) == plot.axis_ids.end()) {
+      plot.axis_ids.push_back(id);
+    }
   }
 }
 

@@ -861,6 +861,20 @@ TEST(ChartXml, ValsTakeTheChartGrammar) {
 }
 
 // A chartex axis id reads with the chart grammar: leading spaces held, a trailing one malformed.
+TEST(ChartXml, ChartexSeriesSharingAxesListEachAxisOnce) {
+  const Workbook wb = Workbook::create();
+  const std::string series =
+      "<cx:series layoutId=\"clusteredColumn\"><cx:dataId val=\"0\"/>"
+      "<cx:axisId val=\"0\"/><cx:axisId val=\"1\"/></cx:series>";
+  const ChartModel model = Read(
+      "<cx:chartSpace xmlns:cx=\"http://schemas.microsoft.com/office/drawing/2014/chartex\">"
+      "<cx:chartData/><cx:chart><cx:plotArea><cx:plotAreaRegion>" +
+          series + series + "</cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>",
+      wb);
+  ASSERT_EQ(model.plots.size(), 1U);
+  EXPECT_EQ(model.plots[0].axis_ids, (std::vector<std::uint32_t>{0U, 1U}));
+}
+
 TEST(ChartXml, ChartexAxisIdTakesTheChartGrammar) {
   const Workbook wb = LoadFixture("chart_chartex.xlsx");
   auto refs = all_chart_parts(wb);
