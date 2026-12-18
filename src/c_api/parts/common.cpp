@@ -1141,7 +1141,7 @@ std::string display_formula_text(const formulon::Workbook& book, std::string_vie
   if (book.spells_self_book_names(shown)) {
     shown = book.spell_self_book_names(shown);
   }
-  return formulon::parser::display_cell_shaped_names(shown);
+  return formulon::parser::spell_names_for_display(shown);
 }
 
 const char* display_formula(const formulon::Workbook& book, const std::string& model, TextStore& store,

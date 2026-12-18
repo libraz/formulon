@@ -15,6 +15,7 @@
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "parser/reference.h"
+#include "parser/tokenizer.h"
 #include "utils/arena.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
@@ -201,6 +202,55 @@ std::string spell_storage_operators(std::string_view formula) {
          std::string(body.substr(whole.size()));
 }
 
+// Strings, quoted sheet names, error literals and bracketed structured-reference
+// parts are other token kinds or skipped by depth.
+bool spells_bound_name_bare(std::string_view formula) {
+  if (!strings::case_insensitive_contains(formula, kParamPrefix) &&
+      !strings::case_insensitive_contains(formula, kOptionalParamPrefix)) {
+    return false;
+  }
+  TokenizerOptions opts;
+  opts.max_formula_length_utf16 = UINT32_MAX;
+  Tokenizer tokenizer(formula, opts);
+  std::vector<std::string_view> params;
+  std::vector<std::string_view> bare;
+  std::uint32_t bracket_depth = 0;
+  for (const Token& tok : tokenizer.tokens()) {
+    if (tok.kind == TokenKind::LBracket) {
+      ++bracket_depth;
+      continue;
+    }
+    if (tok.kind == TokenKind::RBracket && bracket_depth > 0U) {
+      --bracket_depth;
+      continue;
+    }
+    if (tok.kind != TokenKind::Ident) {
+      continue;
+    }
+    std::string_view lexeme = tok.lexeme;
+    bool prefixed = false;
+    for (const std::string_view prefix : {kParamPrefix, kOptionalParamPrefix}) {
+      if (lexeme.size() > prefix.size() && strings::case_insensitive_starts_with(lexeme, prefix)) {
+        params.push_back(lexeme.substr(prefix.size()));
+        prefixed = true;
+        break;
+      }
+    }
+    // An optional declaration `[b]` is never in stored text; a bracketed run is a structured reference.
+    if (!prefixed && bracket_depth == 0U && lexeme.front() != '_') {
+      bare.push_back(lexeme);
+    }
+  }
+  for (const std::string_view name : bare) {
+    for (const std::string_view param : params) {
+      if (strings::case_insensitive_eq(name, param)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 std::string_view cell_shaped_name_prefix(std::string_view name) noexcept {
   static constexpr std::array<std::string_view, 2> kPrefixes = {kParamPrefix, kNamePrefix};
   for (const std::string_view prefix : kPrefixes) {
@@ -216,10 +266,23 @@ std::string_view cell_shaped_name_bare(std::string_view name) noexcept {
   return name.substr(cell_shaped_name_prefix(name).size());
 }
 
+std::string_view param_name_unprefixed(std::string_view name) noexcept {
+  return name.size() > kParamPrefix.size() && strings::case_insensitive_starts_with(name, kParamPrefix)
+             ? name.substr(kParamPrefix.size())
+             : name;
+}
+
+std::string_view display_name_bare(std::string_view name) noexcept {
+  return cell_shaped_name_bare(param_name_unprefixed(name));
+}
+
 std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::string_view)) {
   // Longest first so `_xlfn._xlws.` is consumed as a unit before `_xlfn.`.
   static constexpr std::array<std::string_view, 5> kPrefixes = {kFnWsPrefix, kFnPrefix, kWsPrefix, kParamPrefix,
                                                                 kEtaPrefix};
+  // A formula that also spells a bound name bare keeps every `_xlpm.`, so the
+  // parse still tells the two apart.
+  const bool keep_params = spells_bound_name_bare(formula);
   std::string out;
   out.reserve(formula.size());
   for (std::size_t i = 0; i < formula.size();) {
@@ -237,7 +300,7 @@ std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::
         const std::string_view name =
             formula.substr(i + kOptionalParamPrefix.size(), end - i - kOptionalParamPrefix.size());
         out.push_back('[');
-        if (is_a1_cell_shaped(name)) {
+        if (keep_params || is_a1_cell_shaped(name)) {
           out.append(kParamPrefix);
         }
         out.append(name);
@@ -251,7 +314,7 @@ std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::
           if (strings::case_insensitive_starts_with(formula.substr(i), prefix)) {
             const std::size_t end = ident_run_end(formula, i + prefix.size());
             const std::string_view name = formula.substr(i + prefix.size(), end - i - prefix.size());
-            if (prefix == kParamPrefix && is_a1_cell_shaped(name)) {
+            if (prefix == kParamPrefix && (keep_params || is_a1_cell_shaped(name))) {
               break;
             }
             if (prefix != kParamPrefix && prefix != kEtaPrefix && known != nullptr && !known(name)) {
@@ -273,11 +336,18 @@ std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::
   return out;
 }
 
-std::string display_cell_shaped_names(std::string_view formula) {
+std::string spell_names_for_display(std::string_view formula) {
   std::string out;
   out.reserve(formula.size());
   std::size_t bracket_depth = 0;
+  // Depth of an optional-parameter declaration `[_xlpm.b]`: a `[` opened after `(` or `,`.
+  std::size_t declaration_depth = 0;
   for (std::size_t i = 0; i < formula.size();) {
+    if (formula[i] == '[' && bracket_depth == 0U && !out.empty() && (out.back() == '(' || out.back() == ',')) {
+      declaration_depth = 1U;
+    } else if (formula[i] == ']' && bracket_depth == 1U) {
+      declaration_depth = 0U;
+    }
     if (CopyOpaqueRun(formula, i, bracket_depth, out)) {
       continue;
     }
@@ -301,6 +371,12 @@ std::string display_cell_shaped_names(std::string_view formula) {
         } else {
           out.append(bare);
         }
+        i = end;
+        continue;
+      }
+      if ((bracket_depth == 0U || bracket_depth == declaration_depth) && run.size() > kParamPrefix.size() &&
+          strings::case_insensitive_starts_with(run, kParamPrefix)) {
+        out.append(run.substr(kParamPrefix.size()));
         i = end;
         continue;
       }

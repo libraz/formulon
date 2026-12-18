@@ -501,6 +501,8 @@ TEST(FormulaLocalizeR1C1, CellShapedNamesPrintBare) {
   }
   EXPECT_EQ(Localize(ExcelLocale::kDeDE, "=_xlnm.B2+1", NoBase()), "=B2+1");
   EXPECT_EQ(Canonicalize(ExcelLocale::kDeDE, "=B2+1", NoBase()), "=_xlnm.B2+1");
+  // A kept `_xlpm.` beside a bare name of the same spelling shows bare too.
+  EXPECT_EQ(Localize(ExcelLocale::kDeDE, "=LET(_xlpm.x,5,_xlpm.x+x)", NoBase()), "=LET(x;5;x+x)");
 }
 
 TEST(FormulaLocalizeR1C1, DecimalSeparator) {

@@ -257,25 +257,66 @@ TEST(CellShapedNames, DisplayMatchesFormulaText) {
       {"=LET(x,5,x+B2)", "=LET(x,5,x+B2)"},
   };
   for (const Case& c : kCases) {
-    EXPECT_EQ(display_cell_shaped_names(c.stored), c.shown) << c.stored;
+    EXPECT_EQ(spell_names_for_display(c.stored), c.shown) << c.stored;
   }
 }
 
 TEST(CellShapedNames, DisplayLeavesOtherTextAlone) {
-  EXPECT_EQ(display_cell_shaped_names("=\"_xlnm.B2\"&_xlnm.B2"), "=\"_xlnm.B2\"&'B2'");
-  EXPECT_EQ(display_cell_shaped_names("='_xlnm.B1'!A1+'It''s'!_xlnm.B1"), "='_xlnm.B1'!A1+'It''s'!'B1'");
-  EXPECT_EQ(display_cell_shaped_names("=foo_xlnm.B1+_xlpm.x+Tbl[_xlnm.Col]"), "=foo_xlnm.B1+_xlpm.x+Tbl[_xlnm.Col]");
+  EXPECT_EQ(spell_names_for_display("=\"_xlnm.B2\"&_xlnm.B2"), "=\"_xlnm.B2\"&'B2'");
+  EXPECT_EQ(spell_names_for_display("='_xlnm.B1'!A1+'It''s'!_xlnm.B1"), "='_xlnm.B1'!A1+'It''s'!'B1'");
+  EXPECT_EQ(spell_names_for_display("=foo_xlnm.B1+_xlpm.x+Tbl[_xlnm.Col]"), "=foo_xlnm.B1+x+Tbl[_xlnm.Col]");
+  EXPECT_EQ(spell_names_for_display("=LET(_xlpm.x,1,Tbl[_xlpm.x]+Tbl[[#Data],[_xlpm.x]])"),
+            "=LET(x,1,Tbl[_xlpm.x]+Tbl[[#Data],[_xlpm.x]])");
+}
+
+// A stored formula that also spells a bound name bare keeps every `_xlpm.`, so
+// the bare identifier stays what Excel read: a column, a defined name or a
+// built-in. Excel's formula bar shows the formula without the prefixes.
+TEST(CellShapedNames, BareIdentifierBesideABoundNameKeepsThePrefixes) {
+  struct Case {
+    const char* stored;
+    const char* model;
+    const char* shown;
+  };
+  constexpr Case kKept[] = {
+      {"=_xlfn.LET(_xlpm.LE,5,LE:NA())", "=LET(_xlpm.LE,5,LE:NA())", "=LET(LE,5,LE:NA())"},
+      {"=_xlfn.LET(_xlpm.LE,5,NA:le())", "=LET(_xlpm.LE,5,NA:le())", "=LET(LE,5,NA:le())"},
+      {"=_xlfn.LET(_xlpm.x,5,_xlpm.x+x)", "=LET(_xlpm.x,5,_xlpm.x+x)", "=LET(x,5,x+x)"},
+      {"=_xlfn.LET(_xlpm.NA,5,NA()+_xlpm.NA)", "=LET(_xlpm.NA,5,NA()+_xlpm.NA)", "=LET(NA,5,NA()+NA)"},
+      {"=_xlfn.LET(_xlpm.x,5,Sheet1:Sheet2!x)", "=LET(_xlpm.x,5,Sheet1:Sheet2!x)", "=LET(x,5,Sheet1:Sheet2!x)"},
+      {"=_xlfn.LAMBDA(_xlop.x,x)()", "=LAMBDA([_xlpm.x],x)()", "=LAMBDA([x],x)()"},
+  };
+  for (const Case& c : kKept) {
+    EXPECT_EQ(strip_storage_prefixes(c.stored, &KnowsEverything), c.model) << c.stored;
+    EXPECT_EQ(spell_names_for_display(c.model), c.shown) << c.stored;
+  }
+  // A string, a quoted sheet name, an error literal or a structured-reference
+  // part spelling the name is not an identifier; those formulas strip as usual.
+  constexpr Case kStripped[] = {
+      {"=_xlfn.LET(_xlpm.LE,5,\"LE\"&_xlpm.LE)", "=LET(LE,5,\"LE\"&LE)", ""},
+      {"=_xlfn.LET(_xlpm.LE,5,'LE'!A1+_xlpm.LE)", "=LET(LE,5,'LE'!A1+LE)", ""},
+      {"=_xlfn.LET(_xlpm.NA,5,IFERROR(#N/A,_xlpm.NA))", "=LET(NA,5,IFERROR(#N/A,NA))", ""},
+      {"=_xlfn.LET(_xlpm.LE,5,Tbl[LE]+_xlpm.LE)", "=LET(LE,5,Tbl[LE]+LE)", ""},
+      {"=_xlfn.LET(_xlpm.LE,5,Tbl[[#Data],[LE]]+_xlpm.LE)", "=LET(LE,5,Tbl[[#Data],[LE]]+LE)", ""},
+  };
+  for (const Case& c : kStripped) {
+    EXPECT_EQ(strip_storage_prefixes(c.stored, &KnowsEverything), c.model) << c.stored;
+  }
 }
 
 TEST(CellShapedNames, DisplayDropsTheBuiltInNamePrefix) {
-  EXPECT_EQ(display_cell_shaped_names("=AREAS(_xlnm.Print_Area)+ROWS(Sheet1!_xlnm._FilterDatabase)"),
+  EXPECT_EQ(spell_names_for_display("=AREAS(_xlnm.Print_Area)+ROWS(Sheet1!_xlnm._FilterDatabase)"),
             "=AREAS(Print_Area)+ROWS(Sheet1!_FilterDatabase)");
-  EXPECT_EQ(display_cell_shaped_names("=_xlnm.XFE1&\"_xlnm.Criteria\""), "=XFE1&\"_xlnm.Criteria\"");
-  EXPECT_EQ(display_cell_shaped_names("=Tbl[a'#b]+_xlnm.B2"), "=Tbl[a'#b]+'B2'");
-  EXPECT_EQ(display_cell_shaped_names("=LAMBDA([_xlpm.B1],1)"), "=LAMBDA([B1],1)");
+  EXPECT_EQ(spell_names_for_display("=_xlnm.XFE1&\"_xlnm.Criteria\""), "=XFE1&\"_xlnm.Criteria\"");
+  EXPECT_EQ(spell_names_for_display("=Tbl[a'#b]+_xlnm.B2"), "=Tbl[a'#b]+'B2'");
+  EXPECT_EQ(spell_names_for_display("=LAMBDA([_xlpm.B1],1)"), "=LAMBDA([B1],1)");
 }
 
 TEST(CellShapedNames, R1C1PrintsBareNames) {
+  Arena a0;
+  const AstNode* kept = ParseOk("LET(_xlpm.x,5,_xlpm.x+x)", a0);
+  ASSERT_NE(kept, nullptr);
+  EXPECT_EQ(format_formula_r1c1(*kept, 0, 0), "LET(x,5,x+x)");
   Arena a1;
   const AstNode* let = ParseOk("LET(_xlpm.B1,5,_xlpm.B1+_xlnm.B2)", a1);
   ASSERT_NE(let, nullptr);

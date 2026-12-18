@@ -114,6 +114,11 @@ inline std::size_t ident_run_end(std::string_view s, std::size_t pos) noexcept {
   return pos;
 }
 
+/// True when an identifier in `formula` without a storage prefix equals, ignoring
+/// case, the bare part of an `_xlpm.` / `_xlop.` name in it (`LET(_xlpm.LE,5,LE:NA())`,
+/// where the bare `LE` is a column): dropping the prefixes would merge the two.
+bool spells_bound_name_bare(std::string_view formula);
+
 /// Removes Excel's `_xlfn._xlws.` / `_xlfn.` / `_xlws.` / `_xlpm.` / `_xleta.`
 /// storage prefixes from `formula`, returning the canonical (formula-bar) form.
 ///
@@ -130,26 +135,39 @@ inline std::size_t ident_run_end(std::string_view s, std::size_t pos) noexcept {
 /// does not recognise (`_xlfn.FOOBAR(1)` stays so in the formula bar and the
 /// file), and the writers re-apply it only to the names they know. `_xleta.`
 /// always goes, and so does `_xlpm.` unless the identifier run after it is
-/// A1 cell-shaped (`_xlpm.B1`), which keeps it so it cannot read as a cell.
-/// `_xlop.b` becomes the bracketed declaration `[b]` (`[_xlpm.B1]` when
-/// cell-shaped).
+/// A1 cell-shaped (`_xlpm.B1`), which keeps it so it cannot read as a cell,
+/// or the formula also spells a bound name without it (`LET(_xlpm.LE,5,LE:NA())`,
+/// where the bare `LE` is a column), which keeps every `_xlpm.` in it.
+/// `_xlop.b` becomes the bracketed declaration `[b]` (`[_xlpm.b]` when either
+/// rule keeps the prefix).
 std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::string_view) = nullptr);
 
 /// `name` without its `_xlpm.` / `_xlnm.` prefix (ASCII case-insensitive)
 /// when the rest is A1 cell-shaped (`_xlpm.B1` -> `B1`); `name` otherwise.
 std::string_view cell_shaped_name_bare(std::string_view name) noexcept;
 
+/// `name` without one leading `_xlpm.` (ASCII case-insensitive); `name`
+/// otherwise. The hidden `_xlpm.` / `_xlop.` name of a binding is the prefix
+/// plus this.
+std::string_view param_name_unprefixed(std::string_view name) noexcept;
+
+/// The formula-bar spelling of one stored name: without `_xlpm.`, and without
+/// `_xlnm.` when the rest is A1 cell-shaped.
+std::string_view display_name_bare(std::string_view name) noexcept;
+
 /// The prefix `cell_shaped_name_bare` drops, spelled `_xlpm.` or `_xlnm.`
 /// in lower case; empty when it drops none.
 std::string_view cell_shaped_name_prefix(std::string_view name) noexcept;
 
-/// The formula-bar spelling of the cell-shaped names in stored text: outside
+/// The formula-bar spelling of the prefixed names in model text: outside
 /// string literals and quoted sheet names, at an identifier boundary,
-/// `_xlpm.X` becomes `X` and `_xlnm.X` becomes `'X'` for a cell-shaped `X`
-/// (`Sheet1!_xlnm.B1` -> `Sheet1!'B1'`), any other `_xlnm.X` outside a
-/// structured reference becomes `X` (`_xlnm.Print_Area` -> `Print_Area`), and
-/// a call `_xludf.F(` shows as `F(`. Every other byte is copied.
-std::string display_cell_shaped_names(std::string_view formula);
+/// `_xlnm.X` becomes `'X'` for a cell-shaped `X` (`Sheet1!_xlnm.B1` ->
+/// `Sheet1!'B1'`), any other `_xlnm.X` outside a structured reference becomes
+/// `X` (`_xlnm.Print_Area` -> `Print_Area`), `_xlpm.X` becomes `X` outside a
+/// structured reference (`LET(_xlpm.LE,5,LE:NA())` shows as Excel's
+/// `LET(LE,5,LE:NA())`, which entry refuses), and a call `_xludf.F(` shows as
+/// `F(`. Every other byte is copied.
+std::string spell_names_for_display(std::string_view formula);
 
 /// Stored `<f>` text with each bare call to a name `reads_as_udf` accepts
 /// spelled `_xludf.NAME(` (upper case): outside string literals, quoted sheet

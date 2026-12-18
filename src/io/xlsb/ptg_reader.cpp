@@ -25,6 +25,7 @@
 #include "io/xlsb/ptg_list.h"
 #include "io/xlsb/ptg_space.h"
 #include "io/xlsb/record.h"
+#include "parser/ast_format.h"
 #include "parser/formula_prefix.h"
 #include "parser/func_id_table.h"
 #include "parser/reference.h"
@@ -339,12 +340,16 @@ std::vector<std::size_t> local_name_positions(const std::vector<XlsbName>& name_
   return positions;
 }
 
-Expected<parser::AstNode*, Error> decode_ptgs(
+namespace {
+
+// `decode_ptgs` with every LET / LAMBDA name spelled as stored (`_xlpm.x`) when `keep_params`, bare otherwise;
+// `*binds` is set when the formula holds a LET, a LAMBDA or an `_xlpm.` name.
+Expected<parser::AstNode*, Error> decode_ptgs_spelled(
     ByteSpan ptgs, ByteSpan rgcb, Arena& arena, const std::vector<std::string>& sheet_names,
     const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
     const XlsbExternalBooks& external_books, std::int32_t host_itab, std::optional<PtgBaseCell> base,
     parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, const SxNameOperandHook& sx_name,
-    const std::vector<std::size_t>* host_local_names) {
+    const std::vector<std::size_t>* host_local_names, bool keep_params, bool* binds) {
   std::vector<parser::AstNode*> stack;
   // Add-in PtgNameX operands awaiting their PtgFuncVar(255) callee; any left over refuses the formula.
   std::unordered_set<const parser::AstNode*> addin_name_refs;
@@ -556,7 +561,7 @@ Expected<parser::AstNode*, Error> decode_ptgs(
   // qualifying it when the entry is local to a sheet other than the host,
   // or to any sheet when the token was `PtgNameX`: Excel stores `Sheet1!Fn`
   // that way even on Sheet1, and bare `Fn` as `PtgName`.
-  auto make_local_name_ref = [&arena, &name_table, &sheet_names, host_itab, &hidden_by_host_local](
+  auto make_local_name_ref = [&arena, &name_table, &sheet_names, host_itab, &hidden_by_host_local, keep_params, binds](
                                  std::uint32_t ilbl, bool qualified) -> parser::AstNode* {
     const XlsbName& entry = name_table[ilbl - 1];
     // `_xlpm.`-prefixed names are LET/LAMBDA-local parameter references;
@@ -565,14 +570,16 @@ Expected<parser::AstNode*, Error> decode_ptgs(
     // reference inside a LET body matches the plain-identifier `NameRef`
     // the text parser would have produced for the same formula.
     const std::string_view name = entry.name;
-    const std::string_view display_name = strip_param_prefix(name);
+    const std::string_view bare_name = strip_param_prefix(name);
+    *binds |= bare_name.size() != name.size();
+    const std::string_view display_name = keep_params ? name : bare_name;
     if (entry.itab >= 0 && (qualified || entry.itab != host_itab) &&
         static_cast<std::size_t>(entry.itab) < sheet_names.size()) {
       const std::string& sheet = sheet_names[static_cast<std::size_t>(entry.itab)];
       return parser::make_sheet_name_ref(arena, sheet, display_name, /*sheet_quoted=*/false);
     }
     // A workbook-scope name a same-name local record of the host sheet hides keeps its binding as `[0]!Name`.
-    if (entry.itab < 0 && !qualified && host_itab >= 0 && display_name.size() == name.size() &&
+    if (entry.itab < 0 && !qualified && host_itab >= 0 && bare_name.size() == name.size() &&
         hidden_by_host_local(name)) {
       return parser::make_external_name_ref(arena, {}, "0", {}, name);
     }
@@ -590,8 +597,8 @@ Expected<parser::AstNode*, Error> decode_ptgs(
   // becomes a plain `Call` keeping the `_xlfn.` prefix intact, matching
   // the OOXML storage convention (`eval/tree_walker/dispatch.cpp`'s
   // `strip_future_prefix` removes it at evaluation time).
-  auto decode_future_function = [&arena, &pop, &stack,
-                                 &addin_name_refs](std::uint32_t cparams) -> Expected<parser::AstNode*, Error> {
+  auto decode_future_function = [&arena, &pop, &stack, &addin_name_refs, keep_params,
+                                 binds](std::uint32_t cparams) -> Expected<parser::AstNode*, Error> {
     if (cparams == 0 || stack.size() < cparams) {
       return make_error(FormulonErrorCode::kIoXlsbCorrupt, "xlsb PtgFuncVar(255): operand stack underflow",
                         std::string(kCtx) + " cparams=" + std::to_string(cparams));
@@ -637,15 +644,20 @@ Expected<parser::AstNode*, Error> decode_ptgs(
         }
         const std::string_view raw = param->as_name();
         if (strings::case_insensitive_starts_with(raw, parser::kOptionalParamPrefix)) {
-          params[i] = raw.substr(parser::kOptionalParamPrefix.size());
+          const std::string_view bare = raw.substr(parser::kOptionalParamPrefix.size());
+          params[i] = keep_params ? arena.intern(std::string(parser::kParamPrefix) + std::string(bare)) : bare;
+          if (params[i].empty()) {
+            return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (LAMBDA parameter name)", kCtx);
+          }
           ++optional_count;
         } else if (optional_count != 0) {
           return make_error(FormulonErrorCode::kIoXlsbCorrupt, "xlsb LAMBDA: required parameter after an optional one",
                             kCtx);
         } else {
-          params[i] = strip_param_prefix(raw);
+          params[i] = keep_params ? raw : strip_param_prefix(raw);
         }
       }
+      *binds = true;
       auto* body = const_cast<parser::AstNode*>(ops[cparams - 1]);
       parser::AstNode* n = parser::make_lambda(arena, params, param_count, optional_count, body);
       if (n == nullptr) {
@@ -673,9 +685,10 @@ Expected<parser::AstNode*, Error> decode_ptgs(
                             kCtx);
         }
         std::string_view raw = name_node->as_name();
-        names[b] = strip_param_prefix(raw);
+        names[b] = keep_params ? raw : strip_param_prefix(raw);
         exprs[b] = ops[2 + (2 * b)];
       }
+      *binds = true;
       auto* body = const_cast<parser::AstNode*>(ops[cparams - 1]);
       parser::AstNode* n = parser::make_let_binding(arena, names, exprs, binding_count, body);
       if (n == nullptr) {
@@ -1492,6 +1505,32 @@ Expected<parser::AstNode*, Error> decode_ptgs(
                       std::string(kCtx) + " max_depth=" + std::to_string(parser::kMaxFormulaAstDepth));
   }
   return stack.front();
+}
+
+}  // namespace
+
+Expected<parser::AstNode*, Error> decode_ptgs(
+    ByteSpan ptgs, ByteSpan rgcb, Arena& arena, const std::vector<std::string>& sheet_names,
+    const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
+    const XlsbExternalBooks& external_books, std::int32_t host_itab, std::optional<PtgBaseCell> base,
+    parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, const SxNameOperandHook& sx_name,
+    const std::vector<std::size_t>* host_local_names) {
+  // A formula that also spells one of its LET / LAMBDA names bare (`LET(_xlpm.LE,5,LE:NA())`, where `LE:NA` is a
+  // column area) keeps every stored `_xlpm.`, as its text form does; any other drops them. A formula without such
+  // names decodes the same either way.
+  bool binds = false;
+  ASSIGN_OR_RETURN(parser::AstNode * stored,
+                   decode_ptgs_spelled(ptgs, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books,
+                                       host_itab, base, whitespace, tables, sx_name, host_local_names,
+                                       /*keep_params=*/true, &binds));
+  if (!binds || parser::spells_bound_name_bare(parser::format_formula(*stored))) {
+    return stored;
+  }
+  if (whitespace != nullptr) {
+    whitespace->clear();
+  }
+  return decode_ptgs_spelled(ptgs, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books, host_itab, base,
+                             whitespace, tables, sx_name, host_local_names, /*keep_params=*/false, &binds);
 }
 
 }  // namespace xlsb

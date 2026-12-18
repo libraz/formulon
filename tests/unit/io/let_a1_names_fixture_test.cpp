@@ -206,7 +206,7 @@ void ExpectStoredText(const Workbook& wb, const std::vector<ExpectedRow>& rows) 
     SCOPED_TRACE("E" + std::to_string(r.row));
     const std::string stored = StoredAt(wb, r.row);
     EXPECT_EQ(stored, r.stored);
-    EXPECT_EQ(parser::display_cell_shaped_names(stored), r.formula_text);
+    EXPECT_EQ(parser::spell_names_for_display(stored), r.formula_text);
   }
 }
 
@@ -352,6 +352,171 @@ TEST(LetA1NamesFixture, SavedXlsbRoundTripsTextValuesAndNames) {
       ExpectValues(after, c.rows());
     }
   }
+}
+
+/// The whole `<c>` element of cell `ref` in a sheet part, "" if none.
+std::string CellElement(const std::string& xml, const std::string& ref) {
+  const std::size_t cell = xml.find("<c r=\"" + ref + "\"");
+  if (cell == std::string::npos) {
+    return std::string();
+  }
+  const std::size_t self_closed = xml.find("/>", cell);
+  const std::size_t open_end = xml.find('>', cell);
+  if (self_closed != std::string::npos && self_closed + 1U == open_end) {
+    return xml.substr(cell, open_end + 1U - cell);
+  }
+  const std::size_t end = xml.find("</c>", cell);
+  return end == std::string::npos ? std::string() : xml.substr(cell, end + 4U - cell);
+}
+
+/// The `<f>` body and `<v>` of a `<c>` element, without its attributes.
+std::string FormulaAndValue(const std::string& element) {
+  const std::size_t f = element.find("<f");
+  const std::size_t body = f == std::string::npos ? f : element.find('>', f);
+  return body == std::string::npos ? element : element.substr(body + 1U);
+}
+
+// Excel-saved books holding a LET name next to a bare identifier of the same
+// spelling (`_xlfn.LET(_xlpm.LE,5,LE:NA())`, where the bare `LE` is a column),
+// column-pair callees and bound-name ranges. Loading and saving keeps every
+// listed cell as Excel wrote it, and recalculation keeps Excel's value.
+TEST(LetBoundBareNamesFixture, ReaderWriterKeepsExcelCells) {
+  struct Book {
+    const char* file;
+    std::vector<const char*> whole;  // compared as the whole `<c>` element
+    std::vector<const char*> text;   // compared on `<f>` text and `<v>` only
+  };
+  const Book books[] = {
+      {"let_bound_bare_names.xlsx",
+       {"F5", "F7", "F9", "F10", "F11", "F12", "F13", "F14", "F17", "F20", "F23"},
+       {"F16", "F22"}},
+      {"column_pair_callees.xlsx", {"NA2", "LOG2", "F8", "F9", "F10", "F11", "F12", "F13", "B10", "B11"}, {"B12"}},
+  };
+  for (const Book& book : books) {
+    SCOPED_TRACE(book.file);
+    const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath(book.file));
+    ASSERT_FALSE(bytes.empty());
+    std::string excel_xml;
+    ASSERT_TRUE(test::extract_part(test::span_of(bytes), "xl/worksheets/sheet1.xml", &excel_xml));
+    auto loaded = io::read_ooxml(test::span_of(bytes));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    Workbook wb = std::move(loaded.value().workbook);
+    auto recalc = wb.recalc(eval::default_registry());
+    ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+    auto saved = io::write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    std::string ours_xml;
+    ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &ours_xml));
+    for (const char* ref : book.whole) {
+      SCOPED_TRACE(ref);
+      const std::string excel = CellElement(excel_xml, ref);
+      ASSERT_FALSE(excel.empty());
+      EXPECT_EQ(CellElement(ours_xml, ref), excel);
+    }
+    for (const char* ref : book.text) {
+      SCOPED_TRACE(ref);
+      const std::string excel = CellElement(excel_xml, ref);
+      ASSERT_FALSE(excel.empty());
+      EXPECT_EQ(FormulaAndValue(CellElement(ours_xml, ref)), FormulaAndValue(excel));
+    }
+  }
+}
+
+// The bare identifier stays a column through the model, the display and an
+// xlsb round trip: the loaded text keeps every `_xlpm.`, the formula bar shows
+// Excel's spelling, and the value stays #REF!.
+TEST(LetBoundBareNamesFixture, BareIdentifierBesideABoundNameStaysAColumn) {
+  const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("let_bound_bare_names.xlsx"));
+  ASSERT_FALSE(bytes.empty());
+  auto loaded = io::read_ooxml(test::span_of(bytes));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook wb = std::move(loaded.value().workbook);
+  constexpr std::uint32_t kRow = 22U;  // F23
+  constexpr std::uint32_t kColF = 5U;
+  const auto check = [&](Workbook& book) {
+    const Cell* cell = book.sheet(0).cell_at(kRow, kColF);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_EQ(cell->formula_text, "=LET(_xlpm.LE,5,LE:NA())");
+    EXPECT_EQ(parser::spell_names_for_display(cell->formula_text), "=LET(LE,5,LE:NA())");
+    auto recalc = book.recalc(eval::default_registry());
+    ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+    EXPECT_EQ(book.sheet(0).resolve_cell_value(kRow, kColF), Value::error(ErrorCode::Ref));
+  };
+  check(wb);
+  auto saved = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string workbook_bin;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/workbook.bin", &workbook_bin));
+  bool has_param = false;
+  for (const auto& name : ReadWireNames(std::vector<std::uint8_t>(workbook_bin.begin(), workbook_bin.end()))) {
+    EXPECT_EQ(name.name.find("_xlpm._xlpm."), std::string::npos) << name.name;
+    has_param = has_param || name.name == "_xlpm.LE";
+  }
+  EXPECT_TRUE(has_param);
+  auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  Workbook after = std::move(reloaded.value().workbook);
+  check(after);
+}
+
+// Excel's own xlsb of the same book stores the binding as the name `_xlpm.LE` and the bare `LE:NA()` as a call of
+// the column area LE:NA; read back, every formula spells as the xlsx part does.
+TEST(LetBoundBareNamesFixture, ExcelXlsbReadsAsTheXlsx) {
+  const auto load = [](const char* file, bool xlsb) {
+    const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath(file));
+    EXPECT_FALSE(bytes.empty()) << file;
+    if (xlsb) {
+      auto loaded = io::xlsb::read_xlsb(test::span_of(bytes));
+      EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      return std::move(loaded.value().workbook);
+    }
+    auto loaded = io::read_ooxml(test::span_of(bytes));
+    EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    return std::move(loaded.value().workbook);
+  };
+  const Workbook xlsx = load("let_bound_bare_names.xlsx", false);
+  const Workbook xlsb = load("let_bound_bare_names.xlsb", true);
+  const std::vector<CellAddress> cells = xlsx.sheet(0).all_formula_cells();
+  ASSERT_FALSE(cells.empty());
+  EXPECT_EQ(xlsb.sheet(0).all_formula_cells().size(), cells.size());
+  for (const CellAddress& at : cells) {
+    SCOPED_TRACE(testing::Message() << "row " << at.row << " col " << at.col);
+    const Cell* ours = xlsb.sheet(0).cell_at(at.row, at.col);
+    ASSERT_NE(ours, nullptr);
+    EXPECT_EQ(ours->formula_text, xlsx.sheet(0).cell_at(at.row, at.col)->formula_text);
+  }
+  EXPECT_EQ(xlsb.sheet(0).cell_at(22U, 5U)->formula_text, "=LET(_xlpm.LE,5,LE:NA())");
+}
+
+// The kept `_xlpm.` marks the binding; the bare twin is the workbook's own name or column throughout the model.
+TEST(LetBoundBareNamesFixture, BareTwinOfABoundNameFollowsTheWorkbook) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=_xlfn.LET(_xlpm.LE,5,_xlpm.LE+LE)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1, 0, "=_xlfn.LET(_xlpm.LE,5,LE:NA())")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 2, 0, "=FORMULATEXT(A2)")));
+  const auto value_at = [&](std::uint32_t row) {
+    auto recalc = wb.recalc(eval::default_registry());
+    EXPECT_TRUE(static_cast<bool>(recalc));
+    return wb.sheet(0).resolve_cell_value(row, 0);
+  };
+  EXPECT_EQ(value_at(0), Value::error(ErrorCode::Name));
+  EXPECT_EQ(value_at(2), Value::text("=LET(LE,5,LE:NA())"));
+
+  // Defining `le` respells and feeds the bare use only.
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("le", "=100")));
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->formula_text, "=LET(_xlpm.LE,5,_xlpm.LE+le)");
+  EXPECT_EQ(value_at(0), Value::number(105.0));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("le", "=200")));
+  EXPECT_EQ(value_at(0), Value::number(205.0));
+
+  // A column insert moves the column pair and leaves the binding.
+  ASSERT_TRUE(static_cast<bool>(wb.insert_cols(0, 0, 1)));
+  EXPECT_EQ(wb.sheet(0).cell_at(1, 1)->formula_text, "=LET(_xlpm.LE,5,LF:NB())");
+  EXPECT_EQ(wb.sheet(0).cell_at(2, 1)->formula_text, "=FORMULATEXT(B2)");
+  auto recalc = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(recalc));
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1, 1), Value::error(ErrorCode::Ref));
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2, 1), Value::text("=LET(LE,5,LF:NB())"));
 }
 
 }  // namespace

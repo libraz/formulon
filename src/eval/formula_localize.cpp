@@ -254,7 +254,7 @@ void rewrite_token(const std::vector<parser::Token>& tokens, std::size_t i, Exce
   const bool to_locale = rules.direction == Direction::kToLocale;
   const parser::Token& token = tokens[i];
   const std::string_view lexeme = rules.bare_cell_names && token.kind == parser::TokenKind::Ident
-                                      ? parser::cell_shaped_name_bare(token.lexeme)
+                                      ? parser::display_name_bare(token.lexeme)
                                       : token.lexeme;
   const bool is_call = i + 1 < tokens.size() && tokens[i + 1].kind == parser::TokenKind::LParen;
   const bool is_table = i + 1 < tokens.size() && tokens[i + 1].kind == parser::TokenKind::LBracket;

@@ -274,7 +274,7 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
       const std::size_t scope_base = scope.size();
       for (std::uint32_t i = 0; i < n; ++i) {
         const std::string_view bare = parser::cell_shaped_name_bare(node.as_let_binding_name(i));
-        add(std::string(parser::kParamPrefix) + std::string(bare));
+        add(std::string(parser::kParamPrefix) + std::string(parser::param_name_unprefixed(bare)));
         // Excel LET binds sequentially: a value expression sees only the
         // earlier bindings, so collect it before pushing this parameter.
         CollectNamesScoped(node.as_let_binding_expr(i), names, seen, scope, mode, values, implied, user_function_names);
@@ -293,9 +293,9 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
         const std::string_view bare = parser::cell_shaped_name_bare(node.as_lambda_param(i));
         // An optional parameter is declared through `_xlop.<name>`; its uses still go through `_xlpm.<name>`.
         if (i >= first_optional) {
-          add(std::string(parser::kOptionalParamPrefix) + std::string(bare));
+          add(std::string(parser::kOptionalParamPrefix) + std::string(parser::param_name_unprefixed(bare)));
         }
-        add(std::string(parser::kParamPrefix) + std::string(bare));
+        add(std::string(parser::kParamPrefix) + std::string(parser::param_name_unprefixed(bare)));
         scope.push_back(bare);
       }
       CollectNamesScoped(node.as_lambda_body(), names, seen, scope, mode, values, implied, user_function_names);

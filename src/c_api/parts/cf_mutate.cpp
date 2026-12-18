@@ -192,7 +192,7 @@ fm_cfvo_t from_cfvo(const formulon::Workbook& wb, const formulon::cf::CfValueObj
   if (!src.value.empty()) {
     out.value = text_arena.emplace(
         formulon::cf::cfvo_holds_formula(src)
-            ? with_formula_prefix(formulon::parser::display_cell_shaped_names(wb.spell_self_book_names(src.value)))
+            ? with_formula_prefix(formulon::parser::spell_names_for_display(wb.spell_self_book_names(src.value)))
             : src.value);
   }
   return out;
@@ -227,11 +227,11 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
   out->range_count = static_cast<std::uint32_t>(block.sqref.size());
   out->formula1 = rule.formula1.has_value()
                       ? text_arena.emplace(with_formula_prefix(
-                            formulon::parser::display_cell_shaped_names(wb.spell_self_book_names(*rule.formula1))))
+                            formulon::parser::spell_names_for_display(wb.spell_self_book_names(*rule.formula1))))
                       : nullptr;
   out->formula2 = rule.formula2.has_value()
                       ? text_arena.emplace(with_formula_prefix(
-                            formulon::parser::display_cell_shaped_names(wb.spell_self_book_names(*rule.formula2))))
+                            formulon::parser::spell_names_for_display(wb.spell_self_book_names(*rule.formula2))))
                       : nullptr;
   if (rule.op.has_value()) {
     out->has_op = 1;

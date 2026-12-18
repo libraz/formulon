@@ -1164,6 +1164,12 @@ TEST(HostFunctionEval, ExternalBookCalleeNestedAndMixed) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   EXPECT_EQ(CellText(wb, 8U, 1U), "#VALUE!");
   EXPECT_EQ(rec.calls(), 0U);
+  // So does ISREF over a chain with a name operand.
+  rec.reset();
+  SetFormula(wb, 9U, 1U, "=LET(r,A1,ISREF(r:HOSTTEST(1)))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 9U, 1U), "FALSE");
+  EXPECT_EQ(rec.calls(), 0U);
 }
 
 TEST(HostFunctionEval, SelfBookQualifiedCalleeIsUnchanged) {

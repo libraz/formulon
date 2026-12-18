@@ -238,7 +238,7 @@ inline bool may_respell_formula(std::string_view model) noexcept {
 
 // `model` as the getters spell it for a formula in `own_table`'s range
 // (empty outside every table): `parser::display_structured_refs`, then
-// `Workbook::spell_self_book_names`, then `parser::display_cell_shaped_names`.
+// `Workbook::spell_self_book_names`, then `parser::spell_names_for_display`.
 std::string display_formula_text(const formulon::Workbook& book, std::string_view model, std::string_view own_table);
 
 // Formula text as every getter hands it out: `text` with one leading '=',

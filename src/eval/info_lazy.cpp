@@ -284,7 +284,7 @@ Value formula_text_at(const Sheet& sheet, std::uint32_t row, std::uint32_t col, 
     shown = wb->spell_self_book_names(shown);
   }
   // Cell-shaped names show bare or quoted (`B1`, `'B2'`); last, so the localizer never sees the quotes.
-  shown = parser::display_cell_shaped_names(shown);
+  shown = parser::spell_names_for_display(shown);
   // A legacy array formula shows in braces.
   if (cell->array_block_rows != 0U) {
     shown.insert(shown.begin(), '{');
@@ -435,7 +435,7 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     std::uint32_t right = 0;
     ErrorCode err = ErrorCode::Value;
     return Value::boolean(resolve_range_endpoints(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet,
-                                                  &top, &left, &bottom, &right, &err));
+                                                  &top, &left, &bottom, &right, &err, EndpointRead::kKindOnly));
   }
   if (is_evaluated_reference(arg) || arg.kind() == parser::NodeKind::Literal ||
       arg.kind() == parser::NodeKind::UnionOp) {

@@ -266,7 +266,7 @@ struct Emitter {
           }
           return;
         }
-        out.append(cell_shaped_name_bare(node.as_call_name()));
+        out.append(display_name_bare(node.as_call_name()));
         out.push_back('(');
         detail::EmitCommaList(node.as_call_arity(), out, [&](std::uint32_t i) { emit(node.as_call_arg(i), out); });
         out.push_back(')');
@@ -283,7 +283,7 @@ struct Emitter {
           if (optional) {
             out.push_back('[');
           }
-          out.append(cell_shaped_name_bare(node.as_lambda_param(i)));
+          out.append(display_name_bare(node.as_lambda_param(i)));
           if (optional) {
             out.push_back(']');
           }
@@ -298,7 +298,7 @@ struct Emitter {
       case NodeKind::LetBinding:
         out.append("LET(");
         for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
-          out.append(cell_shaped_name_bare(node.as_let_binding_name(i)));
+          out.append(display_name_bare(node.as_let_binding_name(i)));
           out.push_back(',');
           emit(node.as_let_binding_expr(i), out);
           out.push_back(',');
@@ -316,7 +316,7 @@ struct Emitter {
       case NodeKind::NameRef:
         // A qualifier follows the R1C1 quoting rule.
         AppendSheetQualifier(node.as_name_sheet(), out);
-        out.append(cell_shaped_name_bare(node.as_name()));
+        out.append(display_name_bare(node.as_name()));
         return;
       case NodeKind::ErrorLiteral:
         emit_error_literal(node, out);

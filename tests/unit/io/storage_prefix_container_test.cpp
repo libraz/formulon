@@ -418,7 +418,7 @@ void ExpectBareCallText(const Workbook& wb, bool whole_package) {
       continue;
     }
     EXPECT_EQ(cell->formula_text, r.stored);
-    EXPECT_EQ(parser::display_cell_shaped_names(cell->formula_text), r.shown);
+    EXPECT_EQ(parser::spell_names_for_display(cell->formula_text), r.shown);
   }
 }
 

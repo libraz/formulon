@@ -52,8 +52,8 @@ std::string format_lambda_value(const LambdaValue& lv) {
       out.push_back(',');
     }
     scope.push_back(lv.params[i]);
-    // The formula-bar spelling: a cell-shaped parameter shows bare.
-    const std::string_view param = parser::cell_shaped_name_bare(lv.params[i]);
+    // The formula-bar spelling: a parameter shows without its `_xlpm.`.
+    const std::string_view param = parser::display_name_bare(lv.params[i]);
     if (i >= first_optional) {
       out.push_back('[');
       out.append(param);
@@ -69,7 +69,7 @@ std::string format_lambda_value(const LambdaValue& lv) {
     if (lv.captured_env != nullptr) {
       add_captured_names(*lv.body, *lv.captured_env, scope);
     }
-    out.append(parser::display_cell_shaped_names(parser::format_formula_in_scope(*lv.body, scope)));
+    out.append(parser::spell_names_for_display(parser::format_formula_in_scope(*lv.body, scope)));
   }
   out.push_back(')');
   return out;

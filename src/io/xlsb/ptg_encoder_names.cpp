@@ -120,7 +120,7 @@ void Encoder::emit_name_ptg(std::uint8_t tag, std::uint32_t ilbl) {
 }
 
 std::string Encoder::param_storage_name(std::string_view bare) {
-  return std::string(parser::kParamPrefix) + std::string(bare);
+  return std::string(parser::kParamPrefix) + std::string(parser::param_name_unprefixed(bare));
 }
 
 Expected<void, Error> Encoder::name_not_in_table(std::string_view name) {
@@ -188,7 +188,8 @@ Expected<void, Error> Encoder::emit_lambda(const parser::AstNode& node) {
     // The body's uses go through `_xlpm.<name>`; an optional parameter is declared by `_xlop.<name>`.
     const auto it_param = name_table_.find(param_storage_name(raw_name));
     const auto it_declared = i >= first_optional
-                                 ? name_table_.find(std::string(parser::kOptionalParamPrefix) + std::string(raw_name))
+                                 ? name_table_.find(std::string(parser::kOptionalParamPrefix) +
+                                                    std::string(parser::param_name_unprefixed(raw_name)))
                                  : it_param;
     if (it_param == name_table_.end() || it_declared == name_table_.end()) {
       return unsupported_node("Lambda(param name not registered)");
