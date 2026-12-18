@@ -362,7 +362,7 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
     // off, `#REF!` is the closest Excel-observable error — Excel itself
     // shows 0 plus a circular-reference warning banner, which Formulon has
     // no surface for yet.
-    if (workbook_ != nullptr && workbook_->iterative_options().enabled) {
+    if (workbook_ != nullptr && workbook_->iterative_options().runs_passes()) {
       if (state_->holds_cycle_members()) {
         state_->mark_cycle_through(target, ref.row, ref.col);
       }

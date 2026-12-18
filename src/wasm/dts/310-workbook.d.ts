@@ -263,8 +263,11 @@ export interface Workbook {
 
   /** Updates the iterative-calculation settings; an omitted key keeps its value. When disabled (the default), circular
    *  components and cells that read their values keep their prior cached values (0 if none), including spills.
-   *  `maxIterations` is `1..32767` (Excel's own limit): a value outside it fails with
-   *  `StatusCode.InvalidArgument`, and a fractional one throws `RangeError`; `maxChange` is the absolute convergence
+   *  `maxIterations` is `1..32767`, or the value `getIterative` reports (a count a file stored outside that range
+   *  runs verbatim, 0 included, which runs no pass): any other value fails with `StatusCode.InvalidArgument`
+   *  (Excel's own setter ignores out-of-range values silently), and a fractional one throws `RangeError`. To bound
+   *  the work install the iterative progress callback, consulted after every pass; a single-threaded WASM build
+   *  with no callback spins, as Excel does. `maxChange` is the absolute convergence
    *  threshold, and a negative or non-finite value fails with `StatusCode.InvalidArgument`.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
@@ -272,10 +275,10 @@ export interface Workbook {
    *  (`StatusCode.GraphRecalcReentrant`).
    *  An empty patch performs no calculation. */
   updateIterative(patch: IterativeSettingsPatch): void;
-  /** Reads back the stored iterative-calculation settings. The cap and
+  /** Reads back the stored iterative-calculation settings. The count and
    *  threshold are the stored values even while `enabled` is false, so a
    *  host can render Excel's iterative-calculation dialog before the user
-   *  has switched iteration on. */
+   *  has switched iteration on. The count runs verbatim, 0 meaning no pass. */
   getIterative(): IterativeSettings;
   /** Installs (or, when passed `null`, clears) a JS callback invoked
    *  after each Gauss-Seidel sweep. The callback belongs to this

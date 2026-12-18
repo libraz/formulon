@@ -163,7 +163,7 @@ TakenCycleState take_cycle_state(const std::vector<Sheet>& sheets, const eval::R
     state.cells.erase(kept, state.cells.end());
   }
   // With iteration on nothing is frozen, so only the registrations travel.
-  if (workbook.iterative_options().enabled) {
+  if (workbook.iterative_options().runs_passes()) {
     return state;
   }
   for (const eval::CycleCellState& cell_state : state.cells) {

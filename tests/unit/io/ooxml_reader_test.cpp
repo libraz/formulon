@@ -17,6 +17,7 @@
 #include "cell.h"
 #include "cf/cf_types.h"
 #include "eval/dep_graph.h"
+#include "eval/function_registry.h"
 #include "eval/iterative_solver.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
@@ -641,20 +642,24 @@ TEST(OoxmlReader, WellFormedIterateDeltaIsHonoured) {
   EXPECT_EQ(loaded_or.value().workbook.iterative_options().max_change, 0.25);
 }
 
-// The file decides how much work the first `recalc()` performs, and the
-// solver has no wall-clock limit and no default cancellation hook. Paired
-// with `iterateDelta="0"` — a threshold no finite residual can satisfy —
-// an unclamped count is an unrecoverable hang, so the reader saturates at
-// Excel's own limit for the setting.
-TEST(OoxmlReader, OversizedIterateCountIsClampedToExcelsLimit) {
-  for (const std::string_view spelling : {"32768", "65536", "4294967295"}) {
+// The file's count runs verbatim: any uint32, with no cap at Excel's own setter range.
+TEST(OoxmlReader, IterateCountOutsideExcelsSetterRangeIsStoredVerbatim) {
+  struct Case {
+    std::string_view spelling;
+    std::uint32_t expected;
+  };
+  const Case cases[] = {
+      {"32767", 32767U},   {"32768", 32768U},           {"65536", 65536U},
+      {"100000", 100000U}, {"4294967295", 4294967295U}, {"0", 0U},
+  };
+  for (const Case& c : cases) {
     const std::string workbook_xml =
         std::string(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
             "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
             "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
             "<calcPr iterate=\"1\" iterateDelta=\"0\" iterateCount=\"")
-            .append(spelling)
+            .append(c.spelling)
             .append(
                 "\"/>"
                 "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
@@ -663,28 +668,98 @@ TEST(OoxmlReader, OversizedIterateCountIsClampedToExcelsLimit) {
         test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/workbook.xml", workbook_xml);
 
     auto loaded_or = read_ooxml(SpanOf(mutated));
-    ASSERT_TRUE(static_cast<bool>(loaded_or)) << spelling << ": " << loaded_or.error().message;
+    ASSERT_TRUE(static_cast<bool>(loaded_or)) << c.spelling << ": " << loaded_or.error().message;
     const IterativeOptions& opts = loaded_or.value().workbook.iterative_options();
-    EXPECT_TRUE(opts.enabled) << spelling;
-    EXPECT_EQ(opts.max_iterations, kMaxIterationsCap) << spelling;
+    EXPECT_TRUE(opts.enabled) << c.spelling;
+    EXPECT_EQ(opts.max_iterations, c.expected) << c.spelling;
   }
 }
 
-// The clamp must not move a count Excel itself would accept.
-TEST(OoxmlReader, IterateCountAtExcelsLimitIsUnchanged) {
-  constexpr std::string_view kWorkbookXml =
-      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
-      "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
-      "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
-      "<calcPr iterate=\"1\" iterateCount=\"32767\"/>"
-      "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
-      "</workbook>";
-  const std::vector<std::uint8_t> mutated =
-      test::replace_part(SpanOf(SaveOrDie(Workbook::create())), "xl/workbook.xml", kWorkbookXml);
+// A one-sheet package whose workbook.xml carries `calc_pr` and whose sheet holds `cells` in row 1.
+std::vector<std::uint8_t> IterativeCyclePackage(std::string_view calc_pr, std::string_view cells) {
+  const std::string workbook_xml =
+      std::string(
+          "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+          "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+          "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">")
+          .append(calc_pr)
+          .append(
+              "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+              "</workbook>");
+  const std::string sheet_xml = std::string(
+                                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                                    "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                                    "<sheetData><row r=\"1\">")
+                                    .append(cells)
+                                    .append("</row></sheetData></worksheet>");
+  return test::replace_parts(SpanOf(SaveOrDie(Workbook::create())),
+                             {{"xl/workbook.xml", workbook_xml}, {"xl/worksheets/sheet1.xml", sheet_xml}});
+}
 
-  auto loaded_or = read_ooxml(SpanOf(mutated));
+double CachedNumber(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
+  const Value v = wb.sheet(0).resolve_cell_value(row, col);
+  EXPECT_TRUE(v.is_number()) << "row " << row << " col " << col;
+  return v.is_number() ? v.as_number() : -1.0;
+}
+
+// A count of 0 runs no pass: a self cycle keeps its cached value through open, a recalc and a full recalc.
+TEST(OoxmlReader, ZeroIterateCountKeepsASelfCycleCachedValue) {
+  const std::vector<std::uint8_t> pkg =
+      IterativeCyclePackage("<calcPr iterate=\"1\" iterateCount=\"0\"/>", "<c r=\"A1\"><f>A1+1</f><v>5</v></c>");
+  auto loaded_or = read_ooxml(SpanOf(pkg));
   ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
-  EXPECT_EQ(loaded_or.value().workbook.iterative_options().max_iterations, kMaxIterationsCap);
+  Workbook& wb = loaded_or.value().workbook;
+  EXPECT_EQ(CachedNumber(wb, 0U, 0U), 5.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(CachedNumber(wb, 0U, 0U), 5.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  EXPECT_EQ(CachedNumber(wb, 0U, 0U), 5.0);
+}
+
+TEST(OoxmlReader, ZeroIterateCountKeepsATwoCellCycleCachedValues) {
+  const std::vector<std::uint8_t> pkg =
+      IterativeCyclePackage("<calcPr iterate=\"1\" iterateCount=\"0\"/>",
+                            "<c r=\"A1\"><f>B1+1</f><v>3</v></c><c r=\"B1\"><f>A1+1</f><v>4</v></c>");
+  auto loaded_or = read_ooxml(SpanOf(pkg));
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  Workbook& wb = loaded_or.value().workbook;
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(CachedNumber(wb, 0U, 0U), 3.0);
+  EXPECT_EQ(CachedNumber(wb, 0U, 1U), 4.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  EXPECT_EQ(CachedNumber(wb, 0U, 0U), 3.0);
+  EXPECT_EQ(CachedNumber(wb, 0U, 1U), 4.0);
+}
+
+// The count is read even while `iterate` is absent.
+TEST(OoxmlReader, IterateCountIsReadWithoutTheIterateAttribute) {
+  const std::vector<std::uint8_t> pkg =
+      IterativeCyclePackage("<calcPr iterateCount=\"0\"/>", "<c r=\"A1\"><v>1</v></c>");
+  auto loaded_or = read_ooxml(SpanOf(pkg));
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  const IterativeOptions& opts = loaded_or.value().workbook.iterative_options();
+  EXPECT_FALSE(opts.enabled);
+  EXPECT_EQ(opts.max_iterations, 0U);
+}
+
+// A plain save writes the count back, zero included, with the cached value.
+TEST(OoxmlReader, ZeroIterateCountAndCachedValueSurviveASave) {
+  const std::vector<std::uint8_t> pkg =
+      IterativeCyclePackage("<calcPr iterate=\"1\" iterateCount=\"0\"/>", "<c r=\"A1\"><f>A1+1</f><v>5</v></c>");
+  auto loaded_or = read_ooxml(SpanOf(pkg));
+  ASSERT_TRUE(static_cast<bool>(loaded_or)) << loaded_or.error().message;
+  const std::vector<std::uint8_t> resaved = SaveOrDie(loaded_or.value().workbook);
+
+  std::string workbook_xml;
+  ASSERT_TRUE(test::extract_part(SpanOf(resaved), "xl/workbook.xml", &workbook_xml));
+  // The stored settings are written, not whether a recalc runs passes.
+  EXPECT_NE(workbook_xml.find("iterate=\"1\""), std::string::npos) << workbook_xml;
+  EXPECT_NE(workbook_xml.find("iterateCount=\"0\""), std::string::npos) << workbook_xml;
+  std::string sheet_xml;
+  ASSERT_TRUE(test::extract_part(SpanOf(resaved), "xl/worksheets/sheet1.xml", &sheet_xml));
+  EXPECT_NE(sheet_xml.find("<v>5</v>"), std::string::npos) << sheet_xml;
 }
 
 // `spinCount` reads as Excel reads it: any uint32 count verbatim (no clamp), and anything else -- a

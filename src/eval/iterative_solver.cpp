@@ -170,15 +170,10 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
     return out;
   }
 
-  // Clamp into `[1, kMaxIterationsCap]`. The lower bound makes the loop
-  // body run once before the convergence check inspects a delta. The upper
-  // bound is Excel's own dialog limit, repeated here so a caller that built
-  // `IterativeOptions` by hand cannot ask for a sweep count this solver has
-  // no way to abandon: there is no wall-clock limit anywhere in the engine
-  // and `progress` is null unless the host opted in.
-  std::uint32_t max_iters = (opts.max_iterations == 0U) ? 1U : opts.max_iterations;
-  if (max_iters > kMaxIterationsCap) {
-    max_iters = kMaxIterationsCap;
+  // The count runs verbatim; 0 runs no sweep, leaving every member untouched.
+  const std::uint32_t max_iters = opts.max_iterations;
+  if (max_iters == 0U) {
+    return out;
   }
 
   // Per-cell snapshots of the previous and current iterations. Seed the

@@ -24,6 +24,7 @@
 
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
+using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_profile_id;
 using formulon::c_api::parts::check_record_size;
@@ -35,6 +36,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::set_binding_error;
@@ -245,7 +247,8 @@ static fm_status_t apply_update_iterative(fm_workbook_t* wb, const fm_iterative_
   if (patch.enabled_op == FM_PATCH_OP_SET) {
     opts.enabled = patch.enabled != 0;
   }
-  if (patch.max_iterations_op == FM_PATCH_OP_SET) {
+  // A held count outside the settable range stays as stored rather than being rewritten from its saturated report.
+  if (patch.max_iterations_op == FM_PATCH_OP_SET && !is_held_setting(patch.max_iterations, opts.max_iterations)) {
     opts.max_iterations = static_cast<std::uint32_t>(patch.max_iterations);
   }
   if (patch.max_change_op == FM_PATCH_OP_SET) {
@@ -277,10 +280,13 @@ extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_
   if (!patch_op_ok_without_clear(patch->max_change_op)) {
     return invalid_argument("max_change_op is not a patch op", "max_change_op=" + std::to_string(patch->max_change_op));
   }
-  if (patch->max_iterations_op == FM_PATCH_OP_SET &&
-      (patch->max_iterations < 1 || patch->max_iterations > static_cast<std::int32_t>(formulon::kMaxIterationsCap))) {
-    return invalid_argument(("max_iterations must be in 1.." + std::to_string(formulon::kMaxIterationsCap)).c_str(),
-                            "max_iterations=" + std::to_string(patch->max_iterations));
+  if (patch->max_iterations_op == FM_PATCH_OP_SET) {
+    if (auto rc =
+            check_bounded_setting(patch->max_iterations, 1, static_cast<std::int32_t>(formulon::kMaxIterationsCap),
+                                  wb->workbook().iterative_options().max_iterations, "max_iterations");
+        rc != 0) {
+      return rc;
+    }
   }
   if (patch->max_change_op == FM_PATCH_OP_SET) {
     if (auto rc = check_finite_non_negative(patch->max_change, "max_change"); rc != 0) {

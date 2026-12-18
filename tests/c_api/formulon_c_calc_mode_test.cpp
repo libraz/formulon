@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 #include "io/rich_values.h"
 #include "support/ooxml_package_fixture.h"
+#include "support/roundtrip_symmetry.h"
 #include "utils/error.h"
 #include "value.h"
 
@@ -54,6 +55,28 @@ fm_iterative_settings_info_t ReadIterative(const fm_workbook_t* wb) {
   fm_iterative_settings_info_t info = FM_STRUCT_INIT(fm_iterative_settings_info_t);
   EXPECT_EQ(fm_workbook_get_iterative(wb, &info), 0);
   return info;
+}
+
+// Loads a package whose `<calcPr>` holds `iterateCount` as a file may store it, outside the setter's range included.
+void LoadWithIterateCount(const char* count, WorkbookGuard* out) {
+  WorkbookGuard source;
+  ASSERT_EQ(fm_workbook_create_default(&source.handle), 0);
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(source.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  const std::string workbook_xml =
+      std::string(
+          "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+          "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+          "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+          "<calcPr iterate=\"1\" iterateCount=\"")
+          .append(count)
+          .append(
+              "\"/>"
+              "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+              "</workbook>");
+  const std::vector<std::uint8_t> package =
+      formulon::test::replace_part(formulon::io::ByteSpan{saved.data, saved.len}, "xl/workbook.xml", workbook_xml);
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &out->handle), 0);
 }
 
 constexpr fm_status_t kNullPointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
@@ -926,8 +949,7 @@ TEST(FormulonCApiCalcMode, IterativeEnabledTogglePreservesConfiguredLimits) {
   EXPECT_EQ(info.max_change, 0.25);
 }
 
-// The reader clamps `iterateCount` on its own path; the setter a host reaches
-// without any file refuses a count above Excel's limit and keeps the stored one.
+// The setter refuses a count above Excel's own setter range and keeps the stored one.
 TEST(FormulonCApiCalcMode, IterativeMaxIterationsAboveExcelsLimitIsRefused) {
   constexpr int32_t kExcelLimit = 32767;
   const std::int32_t oversized[] = {
@@ -947,6 +969,56 @@ TEST(FormulonCApiCalcMode, IterativeMaxIterationsAboveExcelsLimitIsRefused) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   ASSERT_EQ(SetIterative(wb.handle, 1, kExcelLimit, 0.001), 0);
   EXPECT_EQ(ReadIterative(wb.handle).max_iterations, kExcelLimit);
+}
+
+// A file's count outside the setter's range reads back (saturated to int32), is accepted when restated, and stays as
+// stored; any other out-of-range value is refused.
+TEST(FormulonCApiCalcMode, IterativeHeldCountOutsideTheSetterRangeStaysAsStored) {
+  WorkbookGuard wb;
+  ASSERT_NO_FATAL_FAILURE(LoadWithIterateCount("100000", &wb));
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 100000);
+
+  EXPECT_EQ(SetIterative(wb.handle, 1, 100000, 0.001), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 100000);
+
+  EXPECT_EQ(SetIterative(wb.handle, 1, 100001, 0.001), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "max_iterations must be in 1..32767");
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 100000);
+
+  // A patch that sets only `enabled` or only `max_change` leaves the held count alone.
+  ASSERT_EQ(SetIterative(wb.handle, 0, -1, -1.0), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 100000);
+  ASSERT_EQ(SetIterative(wb.handle, -1, -1, 0.5), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 100000);
+
+  // An in-range value replaces it.
+  ASSERT_EQ(SetIterative(wb.handle, -1, 42, -1.0), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 42);
+}
+
+// A count past int32 reads back saturated; restating the saturated value keeps the stored count in the saved file.
+TEST(FormulonCApiCalcMode, IterativeHeldCountPastInt32IsKeptOnRestatingTheSaturatedValue) {
+  WorkbookGuard wb;
+  ASSERT_NO_FATAL_FAILURE(LoadWithIterateCount("4000000000", &wb));
+  constexpr std::int32_t kSaturated = std::numeric_limits<std::int32_t>::max();
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, kSaturated);
+  EXPECT_EQ(SetIterative(wb.handle, 1, kSaturated, 0.001), 0) << fm_get_last_error_message();
+
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  std::string workbook_xml;
+  ASSERT_TRUE(
+      formulon::test::extract_part(formulon::io::ByteSpan{saved.data, saved.len}, "xl/workbook.xml", &workbook_xml));
+  EXPECT_NE(workbook_xml.find("iterateCount=\"4000000000\""), std::string::npos) << workbook_xml;
+}
+
+// A file's count of 0 reads back as 0 and may be restated; the setter refuses 0 otherwise.
+TEST(FormulonCApiCalcMode, IterativeHeldZeroCountReadsBackAndMayBeRestated) {
+  WorkbookGuard wb;
+  ASSERT_NO_FATAL_FAILURE(LoadWithIterateCount("0", &wb));
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 0);
+  EXPECT_EQ(SetIterative(wb.handle, 1, 0, 0.001), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 0);
 }
 
 // Both ends of the accepted range are stored unchanged.

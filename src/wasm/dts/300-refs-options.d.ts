@@ -1,6 +1,6 @@
 /** Iterative-solver progress callback. Receives the current
  *  iteration number, the maximum residual seen, and the configured
- *  iteration cap. Returning `false` or any other falsy value except
+ *  iteration count. Returning `false` or any other falsy value except
  *  `undefined` aborts the solve; returning `true`, `undefined` or any
  *  truthy value continues.
  *

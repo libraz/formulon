@@ -841,6 +841,20 @@ TEST(FileVersionIo, XlsbLoneSurrogateStringIsSkippedAndCounted) {
   ExpectPatchedFileVersionIsSkippedAndCounted(/*lone_surrogate=*/true);
 }
 
+// BrtCalcProp's iteration count is a u32 that Excel runs verbatim; none of these is folded into 1..32767.
+TEST(CalcPropIo, XlsbIterationCountReadsBackVerbatim) {
+  for (const std::uint32_t count : {0U, 1U, 32768U, 100000U, 4294967295U}) {
+    Workbook workbook = Workbook::create();
+    IterativeOptions opts;
+    opts.enabled = true;
+    opts.max_iterations = count;
+    workbook.set_iterative_options(opts);
+    const Workbook reloaded = LoadXlsb(SaveXlsb(workbook));
+    EXPECT_TRUE(reloaded.iterative_options().enabled) << count;
+    EXPECT_EQ(reloaded.iterative_options().max_iterations, count);
+  }
+}
+
 TEST(XmlAttributeTextIsLossless, AcceptsValidTextWithoutControls) {
   EXPECT_TRUE(xml_attribute_text_is_lossless("microsoft.com:LET_WF"));
   EXPECT_TRUE(xml_attribute_text_is_lossless("a&b<c\"d>e'f"));

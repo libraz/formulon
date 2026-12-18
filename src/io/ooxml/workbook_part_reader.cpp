@@ -146,14 +146,7 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
       opts.enabled = parse_xsd_bool(iterate.value(), false);
     }
     if (pugi::xml_attribute count = calc_pr.attribute("iterateCount"); count) {
-      const std::uint32_t parsed = parse_xml_u32_attr(count, kDefaultMaxIterations);
-      // Clamp into Excel's own dialog range. The upper bound matters more
-      // than the lower one: the file decides how much work the first
-      // `recalc()` performs, the solver has no wall-clock limit, and the
-      // cancellation callback is null unless the host opted in. Without
-      // this, `iterateCount="4294967295"` on a two-cell cycle is an
-      // unrecoverable hang rather than a slow load.
-      opts.max_iterations = clamp_iteration_count(parsed);
+      opts.max_iterations = parse_xml_u32_attr(count, kDefaultMaxIterations);
     }
     // The solver stops once the largest change falls below `max_change`.
     // A NaN tolerance makes that comparison false forever, so the workbook

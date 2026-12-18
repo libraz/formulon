@@ -5364,7 +5364,8 @@ typedef struct {
   /** `1` when iterative calculation is on; off by default, when circular components and cells that read their values
    *  keep their prior cached values (0 if none), including spills. */
   int32_t enabled;
-  /** The iteration cap, 1 to 32767; meaningful even while `enabled` is `0`. */
+  /** The iteration count, saturated to `int32`; meaningful even while `enabled` is `0`. A file's count runs verbatim
+   *  and may lie outside 1..32767; 0 runs no pass, so circular components keep their current values. */
   int32_t max_iterations;
   /** The absolute convergence threshold, finite and non-negative; meaningful even while `enabled` is `0`. */
   double max_change;
@@ -5383,8 +5384,9 @@ typedef struct {
   int32_t enabled;
   /** What to do with `max_iterations`: keep, or set (clear is not supported). */
   fm_patch_op_t max_iterations_op;
-  /** With a set operation, the iteration cap, 1 to 32767; a value outside it, a negative one included, is an invalid
-   *  argument. */
+  /** With a set operation, the iteration count: 1 to 32767, or the value `fm_workbook_get_iterative` reports (a count a
+   *  file stored outside that range, which stays as stored); any other value, a negative one included, is an invalid
+   *  argument. Excel's own setter silently ignores out-of-range values; this one refuses them. */
   int32_t max_iterations;
   /** What to do with `max_change`: keep, or set (clear is not supported). */
   fm_patch_op_t max_change_op;
@@ -5404,10 +5406,15 @@ typedef struct {
  * current value; a patch whose ops are all `KEEP` does not calculate, and
  * manual mode does not calculate.
  *
+ * The iteration count runs verbatim, 0 included (no pass). To bound the work a host installs the iterative progress
+ * callback (`fm_workbook_set_iterative_progress`), consulted after every pass; a build with no callback runs the full
+ * count, as Excel does.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`, a `SET`
- *           `max_iterations` is outside 1..32767, or a `SET` `max_change` is negative, NaN or infinite;
+ *           `max_iterations` is outside 1..32767 and not the value the getter reports, or a `SET` `max_change` is
+ *           negative, NaN or infinite;
  *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
  *         the calculation's status when the calculation fails (see "Counted edits" under Status rules).
  */
@@ -6111,7 +6118,7 @@ FM_API fm_status_t fm_sheet_update_sheet_protection(fm_workbook_t* wb, size_t sh
  *
  * Invoked once per Gauss-Seidel sweep with the 1-based iteration index,
  * the maximum residual observed during the sweep, and the configured
- * iteration cap. `user_data` is the opaque pointer the caller registered
+ * iteration count. `user_data` is the opaque pointer the caller registered
  * via `fm_workbook_set_iterative_progress`.
  *
  * Return non-zero to continue iterating, `0` to abort early. An aborted

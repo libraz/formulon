@@ -219,7 +219,7 @@ bool decode_calc_prop(ByteSpan payload, XlsbCalcProps& out) {
                                            : CalcMode::kAuto;
   const std::uint16_t f = flags.value();
   props.iterative.enabled = (f & kCalcIter) != 0U;
-  props.iterative.max_iterations = clamp_iteration_count(static_cast<long long>(count.value()));
+  props.iterative.max_iterations = count.value();
   if (std::isfinite(delta.value()) && delta.value() >= 0.0) {
     props.iterative.max_change = delta.value();
   }

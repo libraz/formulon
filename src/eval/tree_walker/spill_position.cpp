@@ -270,7 +270,7 @@ Shaped evaluate_bare_range_spill(const parser::Reference& top_left, const parser
   if (settle_circularity && same_sheet && anchor_row >= top_left.row && anchor_row <= bottom_right.row &&
       anchor_col >= top_left.col && anchor_col <= bottom_right.col) {
     const Workbook* workbook = ctx.workbook();
-    if (workbook != nullptr && workbook->iterative_options().enabled) {
+    if (workbook != nullptr && workbook->iterative_options().runs_passes()) {
       return Shaped{sheet->resolve_cell_value(anchor_row, anchor_col), nullptr};
     }
     // The anchor sits in its own rectangle's range node, so recalc judges it

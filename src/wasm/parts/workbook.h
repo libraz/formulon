@@ -195,12 +195,18 @@ class JsWorkbook {
   /// `fm_workbook_has_dirty_cells`.
   bool hasDirtyCells() const;
   /// Applies `patch` (`{ enabled?, maxIterations?, maxChange? }`); an omitted
-  /// key keeps the stored setting.
+  /// key keeps the stored setting. `maxIterations` is 1..32767 or the value
+  /// the getter reports; Excel's own setter ignores out-of-range values
+  /// silently, this one refuses them. Install the iterative progress callback
+  /// to bound the work; a single-threaded build with no callback spins, as
+  /// Excel does.
   void setIterative(emscripten::val patch);
   /// The stored iterative-calculation settings as `{enabled,
-  /// maxIterations, maxChange}`. The cap and threshold are the stored
+  /// maxIterations, maxChange}`. The count and threshold are the stored
   /// values even while `enabled` is false, so a host can render Excel's
-  /// iterative-calculation dialog without having written them first.
+  /// iterative-calculation dialog without having written them first. The
+  /// count runs verbatim, 0 meaning no pass; one above 2147483647 reads
+  /// as 2147483647.
   emscripten::val getIterative() const;
   double calcMode() const;
   void setCalcMode(uint32_t mode);

@@ -60,9 +60,8 @@ struct IterativeOutcome {
   /// partially-converged state; the caller should treat the result as
   /// "not converged".
   bool aborted = false;
-  /// Number of iterations actually executed, in `[1, max_iterations]`.
-  /// Always at least 1: the solver always evaluates the SCC once before
-  /// inspecting the convergence condition.
+  /// Number of iterations actually executed, in `[0, max_iterations]`.
+  /// 0 only for an empty component or `max_iterations == 0`, which runs no pass.
   std::uint32_t iterations_run = 0U;
 };
 
@@ -101,7 +100,7 @@ std::vector<std::size_t> order_non_members(const SettleOutcome& outcome);
 ///                       value kind changed (Number -> Text etc.), in which
 ///                       any cell produced NaN, or in which a cell produced
 ///                       a non-scalar Array/Lambda/Ref value.
-///   max_iterations    — the iteration cap configured for this solve.
+///   max_iterations    — the iteration count configured for this solve.
 ///   user_data         — the opaque pointer the caller passed alongside
 ///                       the callback; the solver does not interpret it.
 ///

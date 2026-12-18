@@ -51,14 +51,9 @@ struct EditCalcCounters {
 
 /// Excel's default iteration cap when iterative calc is enabled.
 constexpr std::uint32_t kDefaultMaxIterations = 100U;
-/// Excel's own upper bound on the iteration count, as enforced by its
-/// "Enable iterative calculation" dialog. Every path that populates
-/// `IterativeOptions` from outside the engine clamps to this, because a
-/// larger cap is not merely slow: the solver has no wall-clock limit and
-/// no default cancellation hook, so a workbook asking for billions of
-/// sweeps is an unrecoverable hang rather than a long calculation.
-/// Clamping here matches the reference implementation instead of
-/// trading fidelity for safety.
+/// The range Excel's own iteration-count setter accepts (1..32767); it silently
+/// ignores a value outside it. A file may store any uint32 and that count runs
+/// verbatim, so this bounds only the setters that refuse out-of-range values.
 // @limit: excel
 constexpr std::uint32_t kMaxIterationsCap = 32767U;
 /// Maximum number of calculation features retained from a workbook.
@@ -116,9 +111,8 @@ struct IterativeOptions {
   /// recalc engine solves cyclic components with `run_iterative_solve`.
   bool enabled = false;
   /// Maximum number of evaluation passes the solver will run before
-  /// giving up. Must be at least 1 to make any progress; the solver
-  /// silently treats 0 as 1 to avoid an empty-loop edge case, and
-  /// silently treats anything above `kMaxIterationsCap` as that cap.
+  /// giving up. The count runs verbatim: 0 runs no pass (cycle members keep
+  /// their current values) and there is no upper cap.
   std::uint32_t max_iterations = kDefaultMaxIterations;
   /// Absolute convergence threshold. The solver stops as soon as
   /// `max(|v_n - v_{n-1}|) < max_change` across all numeric members. A
@@ -126,14 +120,11 @@ struct IterativeOptions {
   /// `max_iterations` since strict-less-than against any non-negative
   /// delta will never hold.
   double max_change = kDefaultMaxChange;
-};
 
-/// Clamps a file's iteration count into Excel's dialog range `[1, kMaxIterationsCap]`.
-inline std::uint32_t clamp_iteration_count(long long count) noexcept {
-  return count < 1                                           ? 1U
-         : count > static_cast<long long>(kMaxIterationsCap) ? kMaxIterationsCap
-                                                             : static_cast<std::uint32_t>(count);
-}
+  /// Whether a recalc runs iteration passes: enabled with a non-zero count.
+  /// Otherwise cycle members keep their current values (0 if none).
+  bool runs_passes() const noexcept { return enabled && max_iterations != 0U; }
+};
 
 /// Whether every calculation setting holds its default, i.e. no `<calcPr>` / `BrtCalcProp` is written.
 inline bool calc_settings_are_default(CalcMode mode, const IterativeOptions& iter,

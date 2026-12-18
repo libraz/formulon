@@ -989,19 +989,13 @@ class Workbook {
   /// cyclic components are solved by fixed-point iteration up to
   /// `max_iterations` passes.
   ///
-  /// `max_iterations` is clamped to `kMaxIterationsCap`, so a value
-  /// above it reads back as the cap. The clamp lives here because this is
-  /// where the budget enters the model: an iteration loop elsewhere in the
-  /// engine inherits the bound instead of restating it, and a caller
-  /// cannot hand the engine a count that no wall-clock limit or
-  /// cancellation hook would ever stop. The cap is Excel's own dialog
-  /// limit, so it costs no fidelity. The lower end is not clamped here:
-  /// the solver documents `0` as meaning one pass.
+  /// `max_iterations` runs verbatim: any uint32 is kept, and `0` runs no
+  /// pass, so cycle members keep their current values. A host that needs to
+  /// bound the work installs `set_iterative_progress`, which is consulted
+  /// after every pass and can abort.
   void set_iterative_options(IterativeOptions opts);
 
-  /// Returns the active iterative-calc options. `max_iterations` is always
-  /// within `kMaxIterationsCap` when the options were installed
-  /// through `set_iterative_options`.
+  /// Returns the active iterative-calc options, `max_iterations` as installed.
   const IterativeOptions& iterative_options() const noexcept;
 
   // --- Recalc ---

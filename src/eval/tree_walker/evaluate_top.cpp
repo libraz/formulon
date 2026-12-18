@@ -41,7 +41,7 @@ namespace {
 Value run_iterative_fixed_point(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                 const EvalContext& ctx) {
   const IterativeOptions& iopts = ctx.workbook()->iterative_options();
-  const std::uint32_t max_iter = iopts.max_iterations == 0U ? 1U : iopts.max_iterations;
+  const std::uint32_t max_iter = iopts.max_iterations;
   const Sheet* anchor_sheet = ctx.current_sheet();
   const std::uint32_t anchor_row = ctx.formula_row();
   const std::uint32_t anchor_col = ctx.formula_col();
@@ -237,7 +237,7 @@ Value evaluate_top_body(const parser::AstNode& node, Arena& arena, const Functio
     sv.value = eval_intersect_op(node, arena, registry, ctx_with_counters, /*spill_position=*/true);
   } else if (is_top_level && !ctx.iterative_driver_suppressed() && ctx.has_formula_cell() &&
              ctx.current_sheet() != nullptr && ctx.workbook() != nullptr &&
-             ctx.workbook()->iterative_options().enabled) {
+             ctx.workbook()->iterative_options().runs_passes()) {
     sv.value = run_iterative_fixed_point(node, arena, registry, ctx_with_counters);
   } else {
     sv = eval_root_shaped(node, arena, registry, ctx_with_counters);

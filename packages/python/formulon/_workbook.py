@@ -4773,7 +4773,8 @@ class IterativeSettings:
     #: ``True`` when iterative calculation is on; off by default, when circular components and cells that read their
     #: values keep their prior cached values (0 if none), including spills.
     enabled: bool
-    #: The iteration cap, 1 to 32767; meaningful even while ``enabled`` is ``False``.
+    #: The iteration count; meaningful even while ``enabled`` is ``False``. A file's count runs verbatim and may lie
+    #: outside 1 to 32767; 0 runs no pass. A count above 2147483647 reads as 2147483647.
     max_iterations: int
     #: The absolute convergence threshold, finite and non-negative; meaningful even while ``enabled`` is ``False``.
     max_change: float
@@ -10438,14 +10439,18 @@ class Workbook(_NoCopy):
     ) -> None:
         """Update the iterative-calculation settings; an omitted argument keeps its setting.
 
+        ``max_iterations`` is 1 to 32767, or the value ``get_iterative`` reports. A file's count runs verbatim, 0
+        included, which runs no pass. Excel's own setter ignores out-of-range values silently; this one refuses them.
+        To bound the work, install the iterative progress callback, consulted after every pass.
+
         In automatic calculation mode, this edit can calculate before returning.
         An empty update performs no calculation.
 
         Raises:
           TypeError: when ``enabled`` is not a ``bool`` or ``max_iterations``
             is not an integer.
-          InvalidArgumentError: when ``max_iterations`` is negative, 0 or above
-            32767 (Excel's limit), or ``max_change`` is negative, NaN or infinite.
+          InvalidArgumentError: when ``max_iterations`` is outside 1 to 32767 and is not the value
+            ``get_iterative`` reports, or ``max_change`` is negative, NaN or infinite.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
@@ -10468,8 +10473,9 @@ class Workbook(_NoCopy):
     def get_iterative(self) -> IterativeSettings:
         """Read back the iterative-calculation settings.
 
-        The counterpart of :meth:`update_iterative`; the cap and threshold are
-        the stored values even when ``enabled`` is ``False``.
+        The counterpart of :meth:`update_iterative`; the count and threshold are
+        the stored values even when ``enabled`` is ``False``. The count runs
+        verbatim, 0 meaning no pass.
         """
         h = self._require()
         d = _read_struct(LIB.fm_workbook_get_iterative, S.ITERATIVE_SETTINGS, h)

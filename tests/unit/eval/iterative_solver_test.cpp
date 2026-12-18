@@ -344,29 +344,28 @@ TEST(IterativeSolver, EmptySccIsNoop) {
   EXPECT_FALSE(commit_called);
 }
 
-TEST(IterativeSolver, MaxIterationsZeroTreatedAsOne) {
-  // `max_iterations = 0` is treated as `1` so the loop body always
-  // runs once. The sole iteration commits the new value; whether it
-  // converges depends on whether the kind matches the seed (Blank).
-  // For a numeric output the kind change registers as +infinity delta,
-  // so iter 1 ends without convergence -> iteration limit hit ->
-  // !converged.
-  MockStore store;
+TEST(IterativeSolver, MaxIterationsZeroRunsNoPass) {
+  // A zero count runs no sweep: nothing is evaluated or committed.
   IterativeOptions opts;
   opts.enabled = true;
   opts.max_iterations = 0U;
   opts.max_change = 0.001;
 
   std::vector<CellNodeId> scc{kCellA};
-  auto eval_fn = [&](CellNodeId /*c*/) { return Value::number(7.0); };
-  auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
+  bool eval_called = false;
+  bool commit_called = false;
+  auto eval_fn = [&](CellNodeId /*c*/) {
+    eval_called = true;
+    return Value::number(7.0);
+  };
+  auto commit_fn = [&](CellNodeId /*c*/, Value /*v*/) { commit_called = true; };
 
   IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
   EXPECT_FALSE(out.converged);
-  EXPECT_EQ(out.iterations_run, 1U);
-  Value final = store.get(kCellA);
-  ASSERT_TRUE(final.is_number());
-  EXPECT_EQ(final.as_number(), 7.0);
+  EXPECT_FALSE(out.aborted);
+  EXPECT_EQ(out.iterations_run, 0U);
+  EXPECT_FALSE(eval_called);
+  EXPECT_FALSE(commit_called);
 }
 
 TEST(IterativeSolver, BlankResultConvergesOnFirstSweep) {
@@ -386,40 +385,52 @@ TEST(IterativeSolver, BlankResultConvergesOnFirstSweep) {
   EXPECT_EQ(out.iterations_run, 1U);
 }
 
-// A never-converging SCC with an unbounded budget must still terminate at
-// Excel's own iteration limit. This asserts the loop count directly rather
-// than the configured value, because the engine has no wall-clock limit and
-// no default cancellation hook: if the clamp were dropped the only symptom
-// would be this test never returning.
-TEST(IterativeSolver, MaxIterationsSaturatesAtExcelsLimit) {
-  MockStore store;
-  IterativeOptions opts;
-  opts.enabled = true;
-  opts.max_iterations = std::numeric_limits<std::uint32_t>::max();
-  // A threshold no finite residual can satisfy, which is what an
-  // `iterateDelta="0"` workbook asks for.
-  opts.max_change = 0.0;
+// The count runs verbatim: values above Excel's own setter range run in full.
+TEST(IterativeSolver, MaxIterationsAboveExcelsSetterRangeRunsVerbatim) {
+  for (const std::uint32_t count : {kMaxIterationsCap, kMaxIterationsCap + 1U, 100000U}) {
+    SCOPED_TRACE(count);
+    MockStore store;
+    IterativeOptions opts;
+    opts.enabled = true;
+    opts.max_iterations = count;
+    opts.max_change = 0.0;  // unsatisfiable, so the count is the only bound
 
-  const std::vector<CellNodeId> scc{kCellA};
-  std::uint64_t evaluations = 0U;
-  auto eval_fn = [&](CellNodeId /*c*/) {
-    ++evaluations;
-    return Value::number(static_cast<double>(evaluations));
-  };
-  auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
+    const std::vector<CellNodeId> scc{kCellA};
+    std::uint64_t evaluations = 0U;
+    auto eval_fn = [&](CellNodeId /*c*/) {
+      ++evaluations;
+      return Value::number(static_cast<double>(evaluations));
+    };
+    auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-  const IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
-  EXPECT_FALSE(out.converged);
-  EXPECT_EQ(out.iterations_run, kMaxIterationsCap);
-  EXPECT_EQ(evaluations, static_cast<std::uint64_t>(kMaxIterationsCap));
+    const IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+    EXPECT_FALSE(out.converged);
+    EXPECT_FALSE(out.aborted);
+    EXPECT_EQ(out.iterations_run, count);
+    EXPECT_EQ(evaluations, static_cast<std::uint64_t>(count));
+  }
 }
 
-// The clamp must not shorten a solve the caller is entitled to.
-TEST(IterativeSolver, MaxIterationsAtExcelsLimitIsUnchanged) {
+struct CountedProgress {
+  std::uint32_t calls = 0U;
+  std::uint32_t stop_at = 0U;
+  std::vector<std::uint32_t> reported_max;
+};
+
+bool StopAtProgress(std::uint32_t /*iteration*/, double /*max_residual*/, std::uint32_t max_iterations,
+                    void* user_data) {
+  auto& probe = *static_cast<CountedProgress*>(user_data);
+  ++probe.calls;
+  probe.reported_max.push_back(max_iterations);
+  return probe.calls < probe.stop_at;
+}
+
+// A huge count is bounded by the progress callback, which sees the configured count on every call.
+TEST(IterativeSolver, HugeMaxIterationsIsInterruptedByTheProgressCallback) {
   MockStore store;
   IterativeOptions opts;
   opts.enabled = true;
-  opts.max_iterations = kMaxIterationsCap;
+  opts.max_iterations = 4000000000U;
   opts.max_change = 0.0;
 
   const std::vector<CellNodeId> scc{kCellA};
@@ -430,8 +441,17 @@ TEST(IterativeSolver, MaxIterationsAtExcelsLimitIsUnchanged) {
   };
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-  const IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
-  EXPECT_EQ(out.iterations_run, kMaxIterationsCap);
+  CountedProgress probe;
+  probe.stop_at = 7U;
+  const IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn, &StopAtProgress, &probe);
+  EXPECT_TRUE(out.aborted);
+  EXPECT_FALSE(out.converged);
+  EXPECT_EQ(out.iterations_run, 7U);
+  EXPECT_EQ(probe.calls, 7U);
+  ASSERT_EQ(probe.reported_max.size(), 7U);
+  for (const std::uint32_t reported : probe.reported_max) {
+    EXPECT_EQ(reported, 4000000000U);
+  }
 }
 
 }  // namespace

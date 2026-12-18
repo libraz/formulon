@@ -834,16 +834,6 @@ Expected<void, Error> Workbook::set_compatibility_version(std::uint32_t version)
 }
 
 void Workbook::set_iterative_options(IterativeOptions opts) {
-  // Bound the iteration budget where it enters the model rather than at
-  // each producer. The solver has no wall-clock limit, and cancellation
-  // exists only when the host registered a progress callback, so an
-  // unbounded count is an unrecoverable hang rather than a slow
-  // calculation. Clamping here means every consumer of
-  // `iterative_options()` reads a bounded value by construction — including
-  // the single-cell self-reference driver in the tree walker, which runs
-  // its own loop without any cyclic component ever forming and so would
-  // not be covered by a bound enforced inside the solver.
-  opts.max_iterations = std::min(opts.max_iterations, kMaxIterationsCap);
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   const IterativeOptions previous = engine_->iterative_options();
   const bool changed = previous.enabled != opts.enabled || previous.max_iterations != opts.max_iterations ||

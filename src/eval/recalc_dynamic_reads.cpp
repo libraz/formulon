@@ -29,7 +29,7 @@ constexpr std::uint64_t kMaxCheckedSpillReadCells = 256U;
 
 RecalcEngine::DynamicReadPass::DynamicReadPass(RecalcEngine& engine, const Workbook& workbook)
     : engine_(engine), workbook_(workbook), log_(workbook, engine.volatiles_, engine.graph_) {
-  log_.set_full_capture(!engine.iterative_options().enabled);
+  log_.set_full_capture(!engine.iterative_options().runs_passes());
   log_.lend_priors(engine.lent_priors_);
 }
 

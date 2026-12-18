@@ -162,11 +162,16 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   Napi::Value PartialRecalc(const Napi::CallbackInfo& info);
   /// `hasDirtyCells()`: true when a change has not been applied by a recalc yet.
   Napi::Value HasDirtyCells(const Napi::CallbackInfo& info);
+  /// `maxIterations` is 1..32767 or the value the getter reports; Excel's own
+  /// setter ignores out-of-range values silently, this one refuses them.
+  /// Install the iterative progress callback to bound the work.
   Napi::Value SetIterative(const Napi::CallbackInfo& info);
   /// The stored iterative-calculation settings as `{enabled,
-  /// maxIterations, maxChange}`. The cap and threshold are the stored
+  /// maxIterations, maxChange}`. The count and threshold are the stored
   /// values even while `enabled` is false, so a host can render Excel's
-  /// iterative-calculation dialog without having written them first.
+  /// iterative-calculation dialog without having written them first. The
+  /// count runs verbatim, 0 meaning no pass; one above 2147483647 reads
+  /// as 2147483647.
   Napi::Value GetIterative(const Napi::CallbackInfo& info);
   Napi::Value SetIterativeProgress(const Napi::CallbackInfo& info);
   Napi::Value AddHostFunction(const Napi::CallbackInfo& info);

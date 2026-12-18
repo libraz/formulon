@@ -452,20 +452,11 @@ class RecalcEngine {
   /// SCCs into fixed-point resolution; the next `recalc()` pass picks up
   /// the new options.
   ///
-  /// `max_iterations` is clamped to `kMaxIterationsCap` here rather than
-  /// at each producer, because this is the one place the budget enters
-  /// the engine: the options live in this object, so every reader of
-  /// `iterative_options()` — including iteration loops outside the solver,
-  /// which never see a cyclic component — inherits the bound instead of
-  /// restating it. Without a bound the engine has no wall-clock limit and
-  /// no cancellation unless the host installed a progress callback, so an
-  /// arbitrary count is an unrecoverable hang rather than a slow
-  /// calculation. The cap is Excel's own dialog limit, so it costs no
-  /// fidelity. The low end is left alone: `0` is the solver's documented
-  /// spelling for a single pass.
+  /// `max_iterations` runs verbatim, `0` meaning no pass. A host that needs
+  /// to bound the work installs `set_iterative_progress`, which is consulted
+  /// after every pass and can abort.
   void set_iterative_options(IterativeOptions opts) noexcept {
-    opts.max_iterations = std::min(opts.max_iterations, kMaxIterationsCap);
-    if (!opts.enabled) {
+    if (!opts.runs_passes()) {
       iterative_members_.clear();
       iterative_members_revision_.reset();
     }

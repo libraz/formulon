@@ -285,7 +285,7 @@ SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& g
   const std::size_t sheet_count = wb.sheet_count();
 
   if (is_cyclic_component(component, graph)) {
-    assert(iter_opts.enabled);
+    assert(iter_opts.runs_passes());
     CyclicComponentEvaluator evaluator(wb, registry, arena, release_callback, release_user_data, obs.log, obs.ordinal,
                                        &write_mutex);
     const std::vector<CellNodeId> cells = cells_of_component(component);

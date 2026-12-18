@@ -687,38 +687,43 @@ TEST(WorkbookIterative, OptionsRoundTrip) {
   EXPECT_EQ(wb.iterative_options().max_change, 0.5);
 }
 
-// The iteration budget is bounded where it enters the model, so every
-// reader of `iterative_options()` sees a value the solver can exhaust in
-// bounded time — whether or not the path it took clamped on the way in.
-TEST(WorkbookIterative, OptionsClampTheIterationBudgetOnTheWayIn) {
+// The count is stored as given: any uint32, 0 included, with no cap.
+TEST(WorkbookIterative, OptionsStoreTheIterationCountVerbatim) {
   Workbook wb = Workbook::create();
 
   IterativeOptions opts;
   opts.enabled = true;
-  opts.max_change = 0.0;  // unsatisfiable, so the count is the only bound
-  opts.max_iterations = std::numeric_limits<std::uint32_t>::max();
-  wb.set_iterative_options(opts);
-  EXPECT_EQ(wb.iterative_options().max_iterations, kMaxIterationsCap);
+  opts.max_change = 0.0;
+  for (const std::uint32_t count :
+       {std::numeric_limits<std::uint32_t>::max(), kMaxIterationsCap + 1U, kMaxIterationsCap, 1U, 0U}) {
+    opts.max_iterations = count;
+    wb.set_iterative_options(opts);
+    EXPECT_EQ(wb.iterative_options().max_iterations, count);
+  }
+}
 
-  opts.max_iterations = kMaxIterationsCap + 1U;
-  wb.set_iterative_options(opts);
-  EXPECT_EQ(wb.iterative_options().max_iterations, kMaxIterationsCap);
+// A count of 0 runs no pass: a cycle member entered under it has no prior value and reads 0.
+TEST(WorkbookIterative, ZeroCountLeavesAFreshCycleMemberAtZero) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel);
+    Workbook wb = Workbook::create();
+    IterativeOptions opts;
+    opts.enabled = true;
+    opts.max_iterations = 0U;
+    wb.set_iterative_options(opts);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=A1+1")));
 
-  // The cap itself and everything under it are stored verbatim; the clamp
-  // must not round a legal request down.
-  opts.max_iterations = kMaxIterationsCap;
-  wb.set_iterative_options(opts);
-  EXPECT_EQ(wb.iterative_options().max_iterations, kMaxIterationsCap);
-
-  opts.max_iterations = 1U;
-  wb.set_iterative_options(opts);
-  EXPECT_EQ(wb.iterative_options().max_iterations, 1U);
-
-  // The low end is the solver's contract (`0` means one pass), not this
-  // setter's, so it is passed through rather than raised to 1 here.
-  opts.max_iterations = 0U;
-  wb.set_iterative_options(opts);
-  EXPECT_EQ(wb.iterative_options().max_iterations, 0U);
+    if (parallel) {
+      eval::SchedulerConfig cfg;
+      cfg.num_threads = 2U;
+      ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
+    } else {
+      ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    }
+    const Value a1 = StoredValue(wb, 0U, 0U, 0U);
+    ASSERT_TRUE(a1.is_number());
+    EXPECT_EQ(a1.as_number(), 0.0);
+  }
 }
 
 TEST(WorkbookIterative, GenuineRefFromEnabledSolveSeedsTheNextSolve) {
@@ -1057,6 +1062,47 @@ TEST(ProgressAbort, LaterComponentsOfTheAbortedCalculationSkipTheCallback) {
     EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
     ASSERT_TRUE(StoredValue(wb, 0U, 0U, 3U).is_number());
     EXPECT_EQ(StoredValue(wb, 0U, 0U, 3U).as_number(), 2.5);
+  }
+}
+
+struct StopAtProbe {
+  std::uint32_t calls = 0U;
+  std::uint32_t stop_at = 0U;
+};
+
+bool StopAtProgressCallback(std::uint32_t, double, std::uint32_t, void* data) {
+  auto& probe = *static_cast<StopAtProbe*>(data);
+  ++probe.calls;
+  return probe.calls < probe.stop_at;
+}
+
+// A count no host would wait out is bounded by the progress callback, which is consulted after every pass.
+TEST(ProgressAbort, HugeCountIsInterruptedByTheCallback) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel);
+    Workbook wb = Workbook::create();
+    wb.set_calc_mode(CalcMode::kManual);
+    IterativeOptions options;
+    options.enabled = true;
+    options.max_iterations = 4000000000U;
+    options.max_change = 1e-12;
+    wb.set_iterative_options(options);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=A1+1")));
+    StopAtProbe probe;
+    probe.stop_at = 5U;
+    wb.set_iterative_progress(&StopAtProgressCallback, &probe);
+
+    if (parallel) {
+      eval::SchedulerConfig cfg;
+      cfg.num_threads = 2U;
+      ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
+    } else {
+      ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    }
+    wb.set_iterative_progress(nullptr, nullptr);
+    EXPECT_EQ(probe.calls, 5U);
+    ASSERT_TRUE(StoredValue(wb, 0U, 0U, 0U).is_number());
+    EXPECT_EQ(StoredValue(wb, 0U, 0U, 0U).as_number(), 5.0);
   }
 }
 

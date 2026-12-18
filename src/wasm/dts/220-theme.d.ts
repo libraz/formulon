@@ -120,7 +120,8 @@ export interface EffectiveStyle {
 export interface IterativeSettings {
   /** `true` when iterative calculation is switched on. */
   readonly enabled: boolean;
-  /** The stored iteration cap, 1 to 32767; meaningful even while `enabled` is `false`. */
+  /** The stored iteration count; meaningful even while `enabled` is `false`. A file's count runs verbatim and may lie
+   *  outside 1..32767; 0 runs no pass. A count above 2147483647 reads as 2147483647. */
   readonly maxIterations: number;
   /** The stored absolute convergence threshold; meaningful even while `enabled` is `false`. */
   readonly maxChange: number;
