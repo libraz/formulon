@@ -618,7 +618,7 @@ Expected<void, Error> set_chart_point(Workbook& wb, std::size_t sheet, std::uint
   }
   // A plot without markers has none to set; clearing one (a read record passed back) changes nothing.
   if (patch.marker.is_set() && !has_markers(node)) {
-    return bad_arg("marker needs a line, scatter or radar plot");
+    return bad_arg("marker needs a line, stock, scatter or radar plot");
   }
   const std::string_view name = local_name(node);
   if (!point && !is_pie(node)) {
