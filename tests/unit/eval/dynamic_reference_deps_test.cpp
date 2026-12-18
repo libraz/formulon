@@ -1186,6 +1186,32 @@ TEST(FormulaReaders, TableRenameLeavesTheReaderStaleUntilTheNextCalculation) {
   Recalc(wb);
   ExpectNumberAt(wb, {1U, kD}, 4.0, "renamed table");
   ExpectTextAt(wb, 0U, {1U, kF}, "=SUM(TabB[x])", "after the next calculation");
+  // A column rename, unlike a table rename, wakes the reader at once.
+  ASSERT_TRUE(wb.rename_table_column(0U, 0U, "z").has_value());
+  EXPECT_TRUE(wb.has_dirty_cells());
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {1U, kF}, "=SUM(TabB[z])", "column rename");
+}
+
+// A defined name respelled by redefinition respells its uses; the cells that
+// use it are re-registered dirty, so the calculation that follows refreshes a
+// FORMULATEXT reader. Unmeasured: the Mac object model cannot rename a name,
+// so whether Excel wakes the reader at once waits on a Windows Name.Name
+// measurement.
+TEST(FormulaReaders, NameRespellRefreshesTheReaderOnTheNextCalculation) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "=Sheet1!$A$5")));
+  Number(wb, {4U, kA}, 3.0);
+  Formula(wb, {1U, kD}, "=nm+1");
+  Formula(wb, {1U, kF}, "=FORMULATEXT(D2)");
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {1U, kF}, "=nm+1", "before the respell");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("NM", "=Sheet1!$A$5")));
+  EXPECT_TRUE(wb.has_dirty_cells());
+  ExpectTextAt(wb, 0U, {1U, kF}, "=nm+1", "before the calculation");
+  Recalc(wb);
+  ExpectNumberAt(wb, {1U, kD}, 4.0, "respelled name");
+  ExpectTextAt(wb, 0U, {1U, kF}, "=NM+1", "after the calculation");
 }
 
 // The observer index costs no probe while no formula reads ISFORMULA /
