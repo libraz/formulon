@@ -751,6 +751,28 @@ TEST(DrawingEdit, MoveOnlyShapeWithoutSizeKeepsItsLineSpan) {
   }
 }
 
+// A move-only shape turned a quarter keeps its rotated box: the anchor spans cx along rows and cy along columns.
+TEST(DrawingEdit, MoveOnlyQuarterTurnedShapeKeepsItsRotatedBox) {
+  const std::string drawing =
+      std::string(kWsDrOpen) + "<xdr:twoCellAnchor editAs=\"oneCell\">" + Marker("from", 3, 0, 4, 0) +
+      Marker("to", 5, 0, 6, 0) +
+      "<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"2\" name=\"Rectangle 1\"/><xdr:cNvSpPr/>"
+      "</xdr:nvSpPr><xdr:spPr><a:xfrm rot=\"5400000\"><a:off x=\"0\" y=\"0\"/><a:ext cx=\"381000\" cy=\"762000\"/>"
+      "</a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp><xdr:clientData/>"
+      "</xdr:twoCellAnchor></xdr:wsDr>";
+  const std::string rels = std::string(kRelsOpen) + "</Relationships>";
+  for (const bool row_axis : {true, false}) {
+    SCOPED_TRACE(row_axis ? "insert a row above" : "insert a column before");
+    Workbook wb = WithDrawing(drawing, rels, {});
+    shift_drawing_anchors(wb, 0, 0, 1, false, row_axis);
+    const DrawingObject moved = List(wb)[0];
+    EXPECT_EQ(moved.from.row, row_axis ? 5U : 4U);
+    EXPECT_EQ(moved.from.col, row_axis ? 3U : 4U);
+    const Geometry geo(wb, wb.sheet(0));
+    EXPECT_EQ(geo.span(row_axis, moved.from, moved.to), row_axis ? 381000 : 762000);
+  }
+}
+
 TEST(DrawingEdit, DeleteCoveringAMoveAndSizeShapeRemovesIt) {
   // A move-and-size button over D5:E6; `to` sits on row 7 (index 6) at offset 0.
   const auto drawing = [](std::int64_t to_row_off) {

@@ -746,7 +746,8 @@ std::vector<std::uint32_t> shift_drawing_anchors(
       removed_ids.push_back(obj.object_id);
       continue;
     }
-    std::int64_t extent = row_axis ? obj.cy : obj.cx;
+    // The anchor holds the rotated box, so a quarter turn takes the extent from the other xfrm axis.
+    std::int64_t extent = row_axis != swaps_box(object_xfrm(anchor)) ? obj.cy : obj.cx;
     for (const auto& [id, size] : slicer_extents) {
       if (id == obj.object_id && extent == 0 && is_slicer_frame(anchor)) {
         extent = size;
