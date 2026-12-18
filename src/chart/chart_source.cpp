@@ -64,6 +64,21 @@ bool row_hidden(const Sheet& sheet, std::uint32_t row) {
   return sheet.format_defaults().zero_height;
 }
 
+std::uint64_t visible_row_count(const Sheet& sheet, std::uint32_t first, std::uint32_t last) {
+  const SheetLayout& layout = sheet.layout();
+  std::uint64_t overrides = 0;
+  std::uint64_t hidden = 0;
+  for (auto it = row_override_lower_bound(layout, first); it != layout.row_overrides.end() && it->row <= last; ++it) {
+    ++overrides;
+    hidden += it->hidden ? 1U : 0U;
+  }
+  const std::uint64_t total = static_cast<std::uint64_t>(last) - first + 1U;
+  if (sheet.format_defaults().zero_height) {
+    hidden += total - overrides;
+  }
+  return total - hidden;
+}
+
 bool col_hidden(const Sheet& sheet, std::uint32_t col) {
   for (const ColumnLayout& span : sheet.layout().columns) {
     if (col >= span.first && col <= span.last) {

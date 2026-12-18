@@ -433,6 +433,37 @@ TEST(ChartCache, MultiLevelCategoryRefreshesBothLevels) {
   EXPECT_FALSE(Contains(text, "<c:v>G1</c:v>"));
 }
 
+// A whole-column multi-level category counts hidden rows past the populated cells by the row rules.
+TEST(ChartCache, WholeColumnMultiLevelCategoryCountsHiddenTailRows) {
+  Workbook wb = LoadFixture("chart_data.xlsx");
+  const std::string path = ChartPathWith(wb, "<c:f>Sheet1!$F$2:$G$9</c:f>");
+  std::string text = PartText(wb, path);
+  Replace(text, "<c:f>Sheet1!$F$2:$G$9</c:f>", "<c:f>Sheet1!$F:$G</c:f>");
+  SetPart(wb, path, text);
+  const auto set_row = [&wb](std::uint32_t row, bool hidden) {
+    RowLayout entry;
+    entry.row = row;
+    entry.hidden = hidden;
+    insert_row_override(wb.sheet(0).mutable_layout(), entry);
+  };
+  set_row(4999U, true);
+  set_row(70000U, true);
+  set_row(80000U, false);
+  // The fixture's own hidden rows 14 and 16 sit in the populated part; the tail adds 4999 and 70000.
+  std::string refreshed = RefreshedText(wb, path);
+  ASSERT_FALSE(refreshed.empty());
+  EXPECT_TRUE(Contains(refreshed, "<c:ptCount val=\"1048572\"/>"));
+
+  // Rows hidden by default: only rows with a visible override count, in the populated part and in the tail.
+  wb.sheet(0).mutable_format_defaults().zero_height = true;
+  for (std::uint32_t row = 1; row <= 8; ++row) {
+    set_row(row, false);
+  }
+  refreshed = RefreshedText(wb, path);
+  ASSERT_FALSE(refreshed.empty());
+  EXPECT_TRUE(Contains(refreshed, "<c:ptCount val=\"9\"/>"));
+}
+
 // A series hidden by a chart filter keeps its cache current.
 TEST(ChartCache, FilteredSeriesIsRefreshed) {
   Workbook wb = LoadFixture("chart_filter.xlsx");

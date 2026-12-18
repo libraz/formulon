@@ -241,7 +241,11 @@ class Gatherer {
     const Sheet& sheet = wb_.sheet(r.sheet);
     cache.lvls.assign(lvl_last - lvl_first + 1U, {});
     std::uint64_t next = 0;
-    for (std::uint32_t i = first; i <= last; ++i) {
+    // Past the populated extent a row adds only its point slot, so the row axis counts that tail instead of walking it.
+    const std::uint64_t tail_first =
+        !down ? std::uint64_t{last} + 1U
+              : (populated ? std::max<std::uint64_t>(first, std::uint64_t{read_last} + 1U) : first);
+    for (std::uint32_t i = first; i <= last && i < tail_first; ++i) {
       if (hide && (down ? row_hidden(sheet, i) : col_hidden(sheet, i))) {
         continue;
       }
@@ -257,6 +261,10 @@ class Gatherer {
         }
       }
       ++next;
+    }
+    if (tail_first <= last) {
+      const auto tail = static_cast<std::uint32_t>(tail_first);
+      next += hide ? visible_row_count(sheet, tail, last) : std::uint64_t{last} - tail + 1U;
     }
     cache.point_count = next;
     cache.present = next > 0 || !hide;  // every point hidden

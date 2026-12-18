@@ -58,6 +58,8 @@ inline CategoryAxis category_axis(const SheetRect& r) {
 /// Whether `row` / `col` is hidden by the sheet's layout.
 bool row_hidden(const Sheet& sheet, std::uint32_t row);
 bool col_hidden(const Sheet& sheet, std::uint32_t col);
+/// Rows of `first..last` (inclusive, first <= last) that `row_hidden` leaves visible.
+std::uint64_t visible_row_count(const Sheet& sheet, std::uint32_t first, std::uint32_t last);
 
 /// The resource-limit errors for a source that expands past the cell budget / a series past Excel's row count.
 Error chart_cell_budget_error(std::uint64_t cells);
