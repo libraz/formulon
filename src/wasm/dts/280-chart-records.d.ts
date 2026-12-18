@@ -26,15 +26,16 @@ export type ChartRole = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export interface ChartDataSource {
   /** Whether the input is empty, a range reference or literal points. */
   readonly kind: ChartSourceKind;
-  /** The reference text of a range-reference input; empty for another kind. */
+  /** The reference text of a range-reference input, leading `=` included on read and optional on input; empty for
+   *  another kind. */
   readonly formula: string;
   /** The literal points of a literal input, numbers or strings in order; empty for another kind. */
   readonly literal: readonly (number | string)[];
 }
 
 /** A series input as text, or the {@link ChartDataSource} record a series reads back (a `ChartSourceKind.Ref`
- *  source sets its `formula`, a `None` source is `null`, a `Literal` source writes its points). An empty string is
- *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+ *  source sets its `formula`, a `None` source is `null`, a `Literal` source writes its points). Reference text takes
+ *  one leading `=` or none. An empty string is `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
 export type ChartDataSourceInput = ChartDataSource | string;
 
 /** One transform child of a DrawingML colour (`a:lumMod`, `a:shade`, `a:alpha`, ...). */
@@ -231,7 +232,8 @@ export interface ChartTitle {
   readonly kind: ChartTitleKind;
   /** The flattened rich text of a text title; `null` for another kind. */
   readonly text: string | null;
-  /** The reference of a reference title; `null` for another kind. */
+  /** The reference of a reference title, leading `=` included on read and optional on input; `null` for another
+   *  kind. */
   readonly formula: string | null;
 }
 

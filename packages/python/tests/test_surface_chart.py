@@ -171,9 +171,9 @@ class ChartReadTests(unittest.TestCase):
             self.assertEqual(len(plot.axis_ids), 2)
             s = plot.series[1]
             self.assertEqual((s.series_id, s.order, s.filtered), (1, 1, False))
-            self.assertEqual((s.name.kind, s.name.formula), (ChartSourceKind.REF, "Sheet1!$C$1"))
-            self.assertEqual(s.categories.formula, "Sheet1!$A$2:$A$5")
-            self.assertEqual(s.values.formula, "Sheet1!$C$2:$C$5")
+            self.assertEqual((s.name.kind, s.name.formula), (ChartSourceKind.REF, "=Sheet1!$C$1"))
+            self.assertEqual(s.categories.formula, "=Sheet1!$A$2:$A$5")
+            self.assertEqual(s.values.formula, "=Sheet1!$C$2:$C$5")
             self.assertEqual((s.x.kind, s.size.kind), (ChartSourceKind.NONE, ChartSourceKind.NONE))
             self.assertEqual(s.points, [])
 
@@ -614,7 +614,11 @@ class ChartEditTests(unittest.TestCase):
                 line={"color": "#FF00FF00", "width_pt": 2.5, "dash": ChartLineDash.DASH},
             )
             s = wb.sheet(0).chart(oid).get_properties().plots[0].series[1]
-            self.assertEqual(s.name.formula, "Sheet1!$D$1")
+            self.assertEqual(s.name.formula, "=Sheet1!$D$1")
+            # The read-back text and record, leading `=` included, set the same reference again.
+            wb.sheet(0).chart(oid).update_series(0, 1, name=s.name.formula)
+            wb.sheet(0).chart(oid).update_series(0, 1, name=s.name)
+            self.assertEqual(wb.sheet(0).chart(oid).get_properties().plots[0].series[1].name.formula, "=Sheet1!$D$1")
             self.assertEqual((s.fill.color.base, s.fill.transparency_pct), (_rgb(0xFFFF0000), 25.0))
             self.assertEqual(
                 (s.line.color.base, s.line.width_pt, s.line.dash), (_rgb(0xFF00FF00), 2.5, ChartLineDash.DASH)
@@ -642,6 +646,12 @@ class ChartEditTests(unittest.TestCase):
 
             with self.assertRaises(FormulonError):
                 wb.sheet(0).chart(oid).update_series(0, 2, values="")
+            # A bare `=` is an empty reference once its prefix is dropped, refused as one.
+            for empty in ("", "="):
+                with self.assertRaises(InvalidArgumentError):
+                    wb.sheet(0).chart(oid).update_series(0, 2, values=empty)
+                with self.assertRaises(InvalidArgumentError):
+                    wb.sheet(0).chart(oid).update_series(0, 2, name=empty)
             with self.assertRaises(FormulonError):
                 wb.sheet(0).chart(oid).update_series(0, 2, values="not a range")
             with self.assertRaises(FormulonError):

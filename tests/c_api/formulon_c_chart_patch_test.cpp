@@ -206,7 +206,7 @@ TEST(FormulonCApiChartPatch, SeriesPatchOpsKeepSetAndRemovePerRole) {
   patch.values = Ref("Nope!$A$1:$A$2");
   ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_OK) << fm_get_last_error_message();
   OpenChart(wb.handle, id, &chart);
-  EXPECT_STREQ(Series(chart, 0, 0).values.formula, "Sheet1!$B$2:$B$5");
+  EXPECT_STREQ(Series(chart, 0, 0).values.formula, "=Sheet1!$B$2:$B$5");
 
   // CLEAR removes name; SET with NONE removes categories.
   patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
@@ -227,7 +227,7 @@ TEST(FormulonCApiChartPatch, SeriesPatchOpsKeepSetAndRemovePerRole) {
     EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT) << op;
   }
   OpenChart(wb.handle, id, &chart);
-  EXPECT_STREQ(Series(chart, 0, 0).values.formula, "Sheet1!$B$2:$B$5");
+  EXPECT_STREQ(Series(chart, 0, 0).values.formula, "=Sheet1!$B$2:$B$5");
 
   // A reference input needs a formula; a literal input needs points.
   patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
@@ -239,7 +239,7 @@ TEST(FormulonCApiChartPatch, SeriesPatchOpsKeepSetAndRemovePerRole) {
   patch.values = fm_chart_data_source_spec_t{FM_CHART_SOURCE_KIND_LITERAL, nullptr, nullptr, 0};
   EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT);
   OpenChart(wb.handle, id, &chart);
-  EXPECT_STREQ(Series(chart, 0, 0).values.formula, "Sheet1!$B$2:$B$5");
+  EXPECT_STREQ(Series(chart, 0, 0).values.formula, "=Sheet1!$B$2:$B$5");
 }
 
 TEST(FormulonCApiChartPatch, AddedSeriesTakesALiteralValuesInput) {

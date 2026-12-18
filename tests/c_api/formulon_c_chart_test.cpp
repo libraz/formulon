@@ -487,9 +487,9 @@ TEST(FormulonCApiChart, InsertAndReadThroughAccessors) {
   EXPECT_EQ(s.order, 1U);
   EXPECT_EQ(s.filtered, 0);
   EXPECT_EQ(s.name.kind, FM_CHART_SOURCE_KIND_REF);
-  EXPECT_STREQ(s.name.formula, "Sheet1!$C$1");
-  EXPECT_STREQ(s.categories.formula, "Sheet1!$A$2:$A$5");
-  EXPECT_STREQ(s.values.formula, "Sheet1!$C$2:$C$5");
+  EXPECT_STREQ(s.name.formula, "=Sheet1!$C$1");
+  EXPECT_STREQ(s.categories.formula, "=Sheet1!$A$2:$A$5");
+  EXPECT_STREQ(s.values.formula, "=Sheet1!$C$2:$C$5");
   EXPECT_EQ(s.x.kind, FM_CHART_SOURCE_KIND_NONE);
   EXPECT_EQ(s.size.kind, FM_CHART_SOURCE_KIND_NONE);
   EXPECT_EQ(s.point_count, 0U);
@@ -658,8 +658,8 @@ TEST(FormulonCApiChart, ScatterDataCarriesX) {
   ASSERT_EQ(fm_chart_get_plot_at(chart.handle, 0, &plot), 0);
   EXPECT_EQ(plot.type, FM_CHART_PLOT_TYPE_SCATTER);
   const fm_chart_series_info_t s = Series(chart, 0, 0);
-  EXPECT_STREQ(s.x.formula, "Sheet1!$F$2:$F$5");
-  EXPECT_STREQ(s.y.formula, "Sheet1!$G$2:$G$5");
+  EXPECT_STREQ(s.x.formula, "=Sheet1!$F$2:$F$5");
+  EXPECT_STREQ(s.y.formula, "=Sheet1!$G$2:$G$5");
 }
 
 TEST(FormulonCApiChart, TypeTitleLegendDisplayPlotEdits) {
@@ -804,7 +804,7 @@ TEST(FormulonCApiChart, TypeTitleLegendDisplayPlotEdits) {
   ASSERT_EQ(fm_chart_get_plot_at(chart.handle, 0, &p), 0);
   EXPECT_EQ(p.type, FM_CHART_PLOT_TYPE_LINE);
   EXPECT_EQ(p.series_count, 3U);
-  EXPECT_STREQ(Series(chart, 0, 2).values.formula, "Sheet1!$D$2:$D$5");
+  EXPECT_STREQ(Series(chart, 0, 2).values.formula, "=Sheet1!$D$2:$D$5");
   EXPECT_EQ(fm_sheet_set_chart_type(wb.handle, 0, id, 0, 99, FM_CHART_BAR_DIRECTION_COLUMN, FM_CHART_GROUPING_STANDARD),
             kInvalidArgument);
   EXPECT_EQ(fm_sheet_set_chart_type(wb.handle, 0, id, 0, FM_CHART_PLOT_TYPE_LINE_3D, FM_CHART_BAR_DIRECTION_COLUMN,

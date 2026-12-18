@@ -52,6 +52,7 @@ using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::to_c;
+using formulon::c_api::parts::with_formula_prefix;
 
 struct fm_chart {
   formulon::ChartModel model;
@@ -164,12 +165,13 @@ fm_chart_data_source_t to_fm(const formulon::ChartDataSource& d) {
                                 static_cast<std::uint32_t>(d.literal.size())};
 }
 
-/// Respells every formula `model` carries as the workbook's getters hand formulas out.
+/// Respells every formula `model` carries as the workbook's getters hand formulas out, leading `=` included.
 void spell_formulas(const formulon::Workbook& book, formulon::ChartModel& model) {
   const auto spell = [&book](std::string& text) {
     if (book.spells_self_book_names(text)) {
       text = book.spell_self_book_names(text);
     }
+    text = with_formula_prefix(text);
   };
   spell(model.title.ref_formula);
   for (formulon::ChartAxis& axis : model.axes) {

@@ -939,7 +939,7 @@ test('ChartSourceKind is a numeric table and ChartDataSource.kind uses it', asyn
     assert.equal(series.name.kind, f.ChartSourceKind.Ref);
     assert.equal(series.categories.kind, f.ChartSourceKind.Ref);
     assert.equal(series.values.kind, f.ChartSourceKind.Ref);
-    assert.equal(series.values.formula, 'Sheet1!$B$2:$B$4');
+    assert.equal(series.values.formula, '=Sheet1!$B$2:$B$4');
     assert.equal(series.x.kind, f.ChartSourceKind.None);
     assert.equal(typeof series.x.kind, 'number');
   });

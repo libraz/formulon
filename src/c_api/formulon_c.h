@@ -17740,7 +17740,8 @@ typedef struct {
   int32_t kind;
   /** The flattened rich text of a text title; `NULL` for another kind. */
   const char* text;
-  /** The reference of a reference title; `NULL` for another kind. */
+  /** The reference of a reference title, leading `=` included on read and optional on input; `NULL` for another
+   *  kind. */
   const char* formula;
 } fm_chart_title_t;
 
@@ -17928,7 +17929,7 @@ typedef enum {
 typedef struct {
   /** Whether the input is empty, a range reference or literal points, an `fm_chart_source_kind_t`. */
   int32_t kind;
-  /** The reference text of a range-reference input; empty for another kind. */
+  /** The reference text of a range-reference input, leading `=` included; empty for another kind. */
   const char* formula;
   /** The number of literal points of a literal input, as `fm_chart_get_series_literal_at` reads them; 0 for another
    *  kind. */
@@ -18000,7 +18001,7 @@ typedef struct {
 typedef struct {
   /** Whether the input is empty, a range reference or literal points, an `fm_chart_source_kind_t`. */
   int32_t kind;
-  /** The reference text to write; read for a range-reference input only. */
+  /** The reference text to write, with or without one leading `=`; read for a range-reference input only. */
   const char* formula;
   /** The literal points to write; read for a literal input only. */
   const fm_chart_literal_info_t* literal;

@@ -3575,7 +3575,8 @@ class ChartDataSource:
 
     #: Whether the input is empty, a range reference or literal points.
     kind: ChartSourceKind
-    #: The reference text of a range-reference input; empty for another kind.
+    #: The reference text of a range-reference input, leading ``=`` included on read and optional on input; empty
+    #: for another kind.
     formula: str = ""
     #: The literal points of a literal input, numbers or strings in order; empty for another kind.
     literal: List[Union[float, str]] = field(default_factory=list)
@@ -3592,7 +3593,8 @@ class ChartTitle:
     kind: ChartTitleKind
     #: The flattened rich text of a text title; ``None`` for another kind.
     text: Optional[str] = None
-    #: The reference of a reference title; ``None`` for another kind.
+    #: The reference of a reference title, leading ``=`` included on read and optional on input; ``None`` for
+    #: another kind.
     formula: Optional[str] = None
 
 
@@ -4236,7 +4238,7 @@ class ChartLabelsPatch(TypedDict, total=False):
 
 
 class ChartSeriesPatch(TypedDict, total=False):
-    """Series patch."""
+    """Series patch. A reference input takes one leading ``=`` or none."""
 
     #: The series name input, a reference or a data source; ``None`` removes it and an empty reference is rejected
     #: (api-conventions §5 rule 30). Omitted keeps it.

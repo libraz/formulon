@@ -503,7 +503,7 @@ TEST(FormulonCApiExternalLinks, FileNameChartSeriesStoreAndSpellTheName) {
     ASSERT_EQ(present, 1);
     fm_chart_series_info_t series = FM_STRUCT_INIT(fm_chart_series_info_t);
     EXPECT_EQ(fm_chart_get_series_at(chart, 0, 0, &series), 0) << fm_get_last_error_message();
-    EXPECT_EQ(Str(series.values.formula), std::string(named ? "M5.xlsx!" : "[0]!") + "LR");
+    EXPECT_EQ(Str(series.values.formula), std::string(named ? "=M5.xlsx!" : "=[0]!") + "LR");
     fm_chart_destroy(chart);
   }
 }

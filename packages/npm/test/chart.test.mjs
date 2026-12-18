@@ -113,9 +113,9 @@ test('insertChart creates a two-cell chart that getChart and getChartData read b
     assert.equal(plot.series.length, 3);
     const s0 = plot.series[0];
     assert.equal(s0.name.kind, mod.ChartSourceKind.Ref);
-    assert.equal(s0.name.formula, 'Sheet1!$B$1');
-    assert.equal(s0.categories.formula, 'Sheet1!$A$2:$A$5');
-    assert.equal(s0.values.formula, 'Sheet1!$B$2:$B$5');
+    assert.equal(s0.name.formula, '=Sheet1!$B$1');
+    assert.equal(s0.categories.formula, '=Sheet1!$A$2:$A$5');
+    assert.equal(s0.values.formula, '=Sheet1!$B$2:$B$5');
     assert.equal(s0.x.kind, mod.ChartSourceKind.None);
     // A new chart's series take the palette colour as a theme reference (accent1 first).
     assert.equal(s0.fill.color.base.kind, mod.ColorKind.Theme);
@@ -316,7 +316,7 @@ test('typed chart edits are visible through getChart', async () => {
     wb.sheet(0)
       .chart(id)
       .updateAxis(valueAxis.id, { title: { kind: mod.ChartTitleKind.Ref, formula: 'Sheet1!$A$1' } });
-    assert.equal(chartOf(wb, id).axes.find((a) => a.id === valueAxis.id).title.formula, 'Sheet1!$A$1');
+    assert.equal(chartOf(wb, id).axes.find((a) => a.id === valueAxis.id).title.formula, '=Sheet1!$A$1');
     // null clears a bound.
     wb.sheet(0).chart(id).updateAxis(valueAxis.id, { max: null });
     assert.equal(chartOf(wb, id).axes.find((a) => a.id === valueAxis.id).max, null);
@@ -355,9 +355,18 @@ test('typed chart edits are visible through getChart', async () => {
     // Reference edits refill the cache and resolved data follows.
     wb.sheet(0).chart(id).updateSeries(0, 0, { values: 'Sheet1!$D$2:$D$5', name: null });
     series = chartOf(wb, id).plots[0].series[0];
-    assert.equal(series.values.formula, 'Sheet1!$D$2:$D$5');
+    assert.equal(series.values.formula, '=Sheet1!$D$2:$D$5');
     assert.equal(series.name.kind, mod.ChartSourceKind.None);
     assert.deepEqual([...dataOf(wb, id).series[0].values], [4, 8, 12, 16]);
+    // A reference reads back with its leading `=`, and the read-back text and record set the same input again.
+    wb.sheet(0).chart(id).updateSeries(0, 0, { values: series.values.formula });
+    wb.sheet(0)
+      .chart(id)
+      .updateSeries(0, 0, { values: chartOf(wb, id).plots[0].series[0].values });
+    assert.equal(chartOf(wb, id).plots[0].series[0].values.formula, '=Sheet1!$D$2:$D$5');
+    const axisTitle = chartOf(wb, id).axes.find((a) => a.id === valueAxis.id).title;
+    wb.sheet(0).chart(id).updateAxis(valueAxis.id, { title: axisTitle });
+    assert.equal(chartOf(wb, id).axes.find((a) => a.id === valueAxis.id).title.formula, '=Sheet1!$A$1');
 
     // A line point takes no fill; its line carries the colour.
     const otherPoints = chartOf(wb, id).plots[0].series[1].points.filter((point) => point.index !== 2);
