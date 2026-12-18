@@ -821,6 +821,27 @@ TEST(ShapeAnchorEdit, RotatedShapeKeepsItsUnrotatedFrameCentredInTheBox) {
   EXPECT_EQ(after[1], origin[1] - 350000);
 }
 
+TEST(ShapeAnchorEdit, TwoCellEndBeforeStartInOneCellIsRefused) {
+  Workbook wb = Workbook::create();
+  auto id = insert_shape(wb, 0, OneCellShape("rect"));
+  ASSERT_TRUE(static_cast<bool>(id));
+  const std::vector<long long> before = XfrmOf(wb, id.value());
+  ShapeSpec box = OneCellShape("rect");
+  box.fields = shape_field::kAnchor;
+  box.anchor_kind = AnchorKind::kTwoCell;
+  box.from = AnchorPoint{1, 2, 0, 500000};
+  box.to = AnchorPoint{3, 2, 0, 100000};
+  EXPECT_EQ(Code(update_shape(wb, 0, id.value(), box)), FormulonErrorCode::kInvalidArgument);
+  box.from = AnchorPoint{2, 1, 300000, 0};
+  box.to = AnchorPoint{2, 3, 100000, 0};
+  EXPECT_EQ(Code(update_shape(wb, 0, id.value(), box)), FormulonErrorCode::kInvalidArgument);
+  ShapeSpec fresh = box;
+  fresh.fields |= shape_field::kPrst;
+  EXPECT_EQ(Code(insert_shape(wb, 0, fresh)), FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(XfrmOf(wb, id.value()), before);
+  EXPECT_EQ(ShapeWithId(wb, id.value()).object.anchor_kind, AnchorKind::kOneCell);
+}
+
 TEST(ShapePresetGeometryValidation, UnknownPresetInvalidArgument) {
   Workbook wb = Workbook::create();
   EXPECT_EQ(Code(insert_shape(wb, 0, OneCellShape("notAShape"))), FormulonErrorCode::kInvalidArgument);

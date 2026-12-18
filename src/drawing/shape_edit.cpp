@@ -278,6 +278,12 @@ Expected<void, Error> place(const Workbook& wb, std::size_t sheet, pugi::xml_nod
                : !in_emu_range(spec.cx) || !in_emu_range(spec.cy)) {
     return invalid("anchor box and size must be in range");
   }
+  if (two_cell) {
+    const Geometry span_geo(wb, wb.sheet(sheet));
+    if (span_geo.span(false, spec.from, spec.to) < 0 || span_geo.span(true, spec.from, spec.to) < 0) {
+      return invalid(drawing_edit::kToBeforeFrom);
+    }
+  }
   if (read_drawing_object(anchor, {}).anchor_kind != spec.anchor_kind) {
     convert_anchor(anchor, spec.anchor_kind);
   }
