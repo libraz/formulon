@@ -19,6 +19,7 @@
 #include "io/xlsb/reader.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
+#include "styles.h"
 #include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -186,6 +187,21 @@ void Replace(std::string& text, const std::string& from, const std::string& to) 
 void SetPart(Workbook& wb, const std::string& path, const std::string& text) {
   auto stored = wb.replace_passthrough_part(path, std::vector<std::uint8_t>(text.begin(), text.end()));
   ASSERT_TRUE(static_cast<bool>(stored));
+}
+
+/// Gives cell (`row`, `col`) of sheet 0 the number format `code` under custom id `id`.
+void SetFormat(Workbook& wb, std::uint32_t row, std::uint32_t col, std::uint16_t id, const char* code) {
+  StylesTable& st = wb.mutable_styles();
+  if (code != nullptr) {
+    st.num_fmt_strings.emplace_back(code);
+    st.num_fmts.push_back(NumFmtRecord{id, static_cast<std::uint32_t>(st.num_fmt_strings.size() - 1U)});
+  }
+  CellXf xf;
+  xf.num_fmt_id = id;
+  xf.apply_number_format = true;
+  st.cell_xfs.push_back(xf);
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_cell_xf_index(0, row, col, static_cast<std::uint32_t>(st.cell_xfs.size() - 1U))));
 }
 
 // Excel's own caches already match its cells: nothing is rewritten.
@@ -548,6 +564,56 @@ TEST(ChartCache, FullyHiddenReferencesLoseTheirCache) {
     EXPECT_FALSE(Contains(text, "<c:v>i1</c:v>")) << path;
   }
   EXPECT_TRUE(Contains(RefreshedText(wb, multi), "<c:f>Sheet1!$F$2:$G$9</c:f></c:multiLvlStrRef>"));
+}
+
+// Excel's save refreshes a linked chart or axis title like a series name.
+TEST(ChartCache, LinkedTitlesAreRefreshed) {
+  Workbook wb = LoadFixture("chart_column.xlsx");
+  const std::string path = ChartPathWith(wb, "<c:f>Sheet1!$C$2:$C$5</c:f>");
+  const auto title = [](const char* ref) {
+    return std::string("<c:title><c:tx><c:strRef><c:f>") + ref +
+           "</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>STALE</c:v></c:pt></c:strCache>"
+           "</c:strRef></c:tx><c:overlay val=\"0\"/></c:title>";
+  };
+  std::string text = PartText(wb, path);
+  Replace(text, "<c:chart><c:autoTitleDeleted", "<c:chart>" + title("Sheet1!$B$1") + "<c:autoTitleDeleted");
+  Replace(text, "<c:axPos val=\"b\"/>", "<c:axPos val=\"b\"/>" + title("Sheet1!$C$1"));
+  SetPart(wb, path, text);
+  const std::string out = RefreshedText(wb, path);
+  EXPECT_FALSE(Contains(out, "STALE")) << out;
+  for (const char* name : {"S1", "S2"}) {
+    EXPECT_TRUE(Contains(out, std::string("<c:pt idx=\"0\"><c:v>") + name +
+                                  "</c:v></c:pt></c:strCache></c:strRef></c:tx><c:overlay val=\"0\"/></c:title>"))
+        << name;
+  }
+  SetPart(wb, path, out);
+  EXPECT_TRUE(RefreshedText(wb, path).empty());
+}
+
+// Excel caches text through its format: `"Item "@` over `b` is cached as `Item b`.
+TEST(ChartCache, TextIsCachedAsItsFormatDisplaysIt) {
+  Workbook wb = LoadFixture("chart_column.xlsx");
+  const std::string path = ChartPathWith(wb, "<c:f>Sheet1!$C$2:$C$5</c:f>");
+  SetFormat(wb, 2, 0, 200, "\"Item \"@");
+  const std::string text = RefreshedText(wb, path);
+  EXPECT_TRUE(Contains(text, "<c:pt idx=\"1\"><c:v>Item b</c:v></c:pt>")) << text;
+  EXPECT_TRUE(Contains(text, "<c:pt idx=\"0\"><c:v>a</c:v></c:pt>"));
+}
+
+// Measured on Excel: the cache takes the second cell's format, and a point whose format differs carries its own.
+TEST(ChartCache, ValueCacheTakesTheSecondCellFormat) {
+  Workbook wb = LoadFixture("chart_column.xlsx");
+  const std::string path = ChartPathWith(wb, "<c:f>Sheet1!$B$2:$B$5</c:f>");
+  SetFormat(wb, 1, 1, 14, nullptr);
+  SetFormat(wb, 2, 1, 201, "yyyy\\-mm\\-dd");
+  SetFormat(wb, 3, 1, 202, "0.0");
+  const std::string text = RefreshedText(wb, path);
+  EXPECT_TRUE(Contains(text,
+                       "<c:f>Sheet1!$B$2:$B$5</c:f><c:numCache><c:formatCode>yyyy\\-mm\\-dd</c:formatCode>"
+                       "<c:ptCount val=\"4\"/><c:pt idx=\"0\" formatCode=\"m/d/yy\"><c:v>1</c:v></c:pt>"
+                       "<c:pt idx=\"1\"><c:v>2</c:v></c:pt><c:pt idx=\"2\" formatCode=\"0.0\"><c:v>3</c:v></c:pt>"
+                       "<c:pt idx=\"3\" formatCode=\"General\"><c:v>7</c:v></c:pt>"))
+      << text;
 }
 
 }  // namespace

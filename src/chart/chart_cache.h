@@ -27,7 +27,7 @@ Expected<std::vector<PassthroughPart>, Error> refreshed_chart_parts(const Workbo
 
 /// Rewrites, in `doc`, the cache of every series reference (`c:tx`, `c:cat`,
 /// `c:val`, `c:xVal`, `c:yVal`, `c:bubbleSize`, filtered series included)
-/// that differs from its cells. `host_sheet` is the sheet holding the chart,
+/// and of every linked chart or axis title that differs from its cells. `host_sheet` is the sheet holding the chart,
 /// or `kChartNoHostSheet` for a chartsheet. Returns whether `doc` changed;
 /// a pivot chart or chartex `doc` is never changed.
 bool refresh_chart_caches(const Workbook& wb, std::size_t host_sheet, pugi::xml_document& doc);

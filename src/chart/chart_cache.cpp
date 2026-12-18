@@ -64,14 +64,17 @@ bool ref_kind_of(std::string_view n, ChartRefKind& kind) {
   return true;
 }
 
-/// Series references: `ser/<role>/<ref>`, including `c15:ser` of filtered series.
+/// Series references: `ser/<role>/<ref>`, including `c15:ser` of filtered series,
+/// and the `title/tx/<ref>` of a linked chart or axis title.
 void collect_refs(const pugi::xml_node& node, std::vector<pugi::xml_node>& out) {
   for (pugi::xml_node c = node.first_child(); c && c != node;) {
     if (c.type() == pugi::node_element) {
       ChartRefKind kind;
       const pugi::xml_node role = c.parent();
-      if (ref_kind_of(local_name(c.name()), kind) && is_role(local_name(role.name())) &&
-          local_name(role.parent().name()) == "ser") {
+      const std::string_view role_name = local_name(role.name());
+      const std::string_view holder = local_name(role.parent().name());
+      if (ref_kind_of(local_name(c.name()), kind) && is_role(role_name) &&
+          (holder == "ser" || (holder == "title" && role_name == "tx"))) {
         out.push_back(c);
       } else if (pugi::xml_node child = c.first_child()) {
         c = child;
@@ -175,11 +178,9 @@ class Gatherer {
   }
 
   std::string display(const Pos& p, const Value& v) const {
-    if (v.is_blank()) {
+    // Text is cached through its format, as Excel caches `"Item "@` over `x` as `Item x`.
+    if (v.is_blank() || (v.is_text() && v.as_text().empty())) {
       return {};
-    }
-    if (v.is_text()) {
-      return std::string(v.as_text());
     }
     return text_format::format_cell_for_display(wb_, wb_.sheet(p.sheet), p.row, p.col).text;
   }
