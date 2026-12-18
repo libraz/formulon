@@ -33,7 +33,7 @@ bool Value::as_boolean() const {
 
 ErrorCode Value::as_error() const {
   FM_CHECK(kind_ == ValueKind::Error, "Value::as_error() on non-Error");
-  return data_.error;
+  return data_.error.code;
 }
 
 std::string_view Value::as_text() const {
@@ -89,6 +89,22 @@ PicturePayload Value::as_picture() const {
 std::uint8_t Value::picture_origin() const {
   FM_CHECK(kind_ == ValueKind::Picture, "Value::picture_origin() on non-Picture");
   return aux_;
+}
+
+namespace {
+thread_local std::uint64_t g_error_handle_strips = 0;
+}  // namespace
+
+void Value::note_error_handle_strip() noexcept {
+  ++g_error_handle_strips;
+}
+
+std::uint64_t error_handle_strips() noexcept {
+  return g_error_handle_strips;
+}
+
+void reset_error_handle_strips() noexcept {
+  g_error_handle_strips = 0;
 }
 
 Value contain_escape(Value v) noexcept {
@@ -156,7 +172,7 @@ std::string Value::debug_to_string() const {
     case ValueKind::Bool:
       return std::string("Bool(") + (data_.boolean ? "true" : "false") + ")";
     case ValueKind::Error:
-      return std::string("Error(") + display_name(data_.error) + ")";
+      return std::string("Error(") + display_name(data_.error.code) + ")";
     case ValueKind::Text: {
       // Quote the payload and escape internal `"` as `""` and backslash as
       // `\\` so the debug output is unambiguous when the text contains
@@ -226,7 +242,7 @@ bool operator==(const Value& a, const Value& b) noexcept {
     case ValueKind::Bool:
       return a.data_.boolean == b.data_.boolean;
     case ValueKind::Error:
-      return a.data_.error == b.data_.error;
+      return a.data_.error.code == b.data_.error.code;
     case ValueKind::Text:
       return a.data_.text == b.data_.text;
     case ValueKind::Array: {

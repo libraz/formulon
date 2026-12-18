@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "sheet_metadata.h"
 #include "value.h"
@@ -15,6 +16,11 @@ namespace formulon::eval {
 namespace {
 
 thread_local ErrorOriginSnapshot g_origin_slot;
+// The error-origin table of the evaluation under the outermost open scope;
+// handle h is entry h - 1.
+thread_local std::vector<CellErrorDetail> g_handle_table;
+thread_local std::uint32_t g_scope_depth = 0;
+thread_local std::uint64_t g_handle_mints = 0;
 
 // Whether the stamp nearest the received cell is kept when a second of the
 // same kind meets it, per kind; Excel's choice is not yet measured.
@@ -99,12 +105,44 @@ void restore_error_origin(const ErrorOriginSnapshot& snapshot) noexcept {
   g_origin_slot = snapshot;
 }
 
+std::uint32_t mint_error_handle(CellErrorDetail detail) noexcept {
+  if (g_scope_depth == 0U) {
+    return 0U;
+  }
+  g_handle_table.push_back(detail);
+  ++g_handle_mints;
+  return static_cast<std::uint32_t>(g_handle_table.size());
+}
+
+std::optional<CellErrorDetail> error_handle_detail(std::uint32_t handle) noexcept {
+  if (handle == 0U || handle > g_handle_table.size()) {
+    return std::nullopt;
+  }
+  return g_handle_table[handle - 1U];
+}
+
+bool error_handles_minted() noexcept {
+  return !g_handle_table.empty();
+}
+
+std::uint64_t error_handle_mints() noexcept {
+  return g_handle_mints;
+}
+
+void reset_error_handle_mints() noexcept {
+  g_handle_mints = 0;
+}
+
 ErrorOriginScope::ErrorOriginScope() noexcept : saved_(g_origin_slot) {
   g_origin_slot.origin = ErrorOrigin::kNone;
+  ++g_scope_depth;
 }
 
 ErrorOriginScope::~ErrorOriginScope() noexcept {
   g_origin_slot = saved_;
+  if (--g_scope_depth == 0U) {
+    g_handle_table.clear();
+  }
 }
 
 }  // namespace formulon::eval

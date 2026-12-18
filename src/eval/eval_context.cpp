@@ -133,16 +133,25 @@ const Sheet* resolve_ref_target(const Sheet* current_sheet, const Workbook* work
   return target;
 }
 
-// A `#VALUE!` or `#NAME?` read from a cell that caches it with a rich detail arrives as received.
-void note_rich_error_read(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Value& value) {
+bool is_received_kind(ErrorCode code) noexcept {
+  return code == ErrorCode::Value || code == ErrorCode::Name;
+}
+
+// `value`, a `#VALUE!` or `#NAME?` read from a cell that caches it with a rich detail, arrives as received.
+Value received_error(const Value& value) {
   const ErrorCode code = value.as_error();
-  if (code != ErrorCode::Value && code != ErrorCode::Name) {
-    return;
+  note_received_error(code);
+  return Value::error(code, mint_error_handle(CellErrorDetail{code, CellErrorDetail::Shape::kPropagated, 0U, 0U}));
+}
+
+// The value of error cell `(row, col)` as read: received when it caches a rich `#VALUE!` or `#NAME?`.
+Value read_error_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Value& value) {
+  const ErrorCode code = value.as_error();
+  if (!is_received_kind(code)) {
+    return value;
   }
   const std::optional<CellErrorDetail> detail = sheet.error_detail_at(row, col);
-  if (detail.has_value() && detail->code == code) {
-    note_received_error(code);
-  }
+  return detail.has_value() && detail->code == code ? received_error(value) : value;
 }
 
 }  // namespace
@@ -321,10 +330,7 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
     // spill table so phantom cells of a committed region are visible to
     // cross-cell references.
     const Value literal = adopt_text_into(arena, read.value());
-    if (literal.is_error()) {
-      note_rich_error_read(*target, ref.row, ref.col, literal);
-    }
-    return literal;
+    return literal.is_error() ? read_error_cell(*target, ref.row, ref.col, literal) : literal;
   }
 
   // Same-sheet mutable references are dispatched through SpillCommitter and
@@ -340,10 +346,7 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
   // non-recursive behaviour so the two overloads agree.
   if (state_ == nullptr || state_->observing_reads()) {
     const Value cached = adopt_text_into(arena, read.value());
-    if (cached.is_error()) {
-      note_rich_error_read(*target, ref.row, ref.col, cached);
-    }
-    return finish(cached);
+    return finish(cached.is_error() ? read_error_cell(*target, ref.row, ref.col, cached) : cached);
   }
 
   if (const Value* memo = state_->lookup_memo(target, ref.row, ref.col); memo != nullptr) {
@@ -598,16 +601,30 @@ Expected<std::vector<Value>, ErrorCode> EvalContext::expand_range(const parser::
     // scalarizes ordinary formula references, including 3-D callers.
     out[index] = resolve_cell(*target_sheet, cell_ref, arena, registry);
   }
-  // The range arrives as its first error in range order; a later rich read does not stand in for it.
+  // The range arrives as its first error in range order; a later rich read does not stand in for it. Every
+  // rich cell of the range carries its own handle; an overlay value is a replacement and carries no detail.
   if (target_sheet->has_error_details()) {
     restore_error_origin(origin_before);
-    if (target_sheet->has_error_detail_in(r_min, c_min, r_max, c_max)) {
+    std::vector<std::pair<CellAddress, CellErrorDetail>> details;
+    target_sheet->error_details_in(r_min, c_min, r_max, c_max, &details);
+    if (!details.empty()) {
       const auto first = std::find_if(out.begin(), out.end(), [](const Value& v) { return v.is_error(); });
-      const auto index = static_cast<std::size_t>(first - out.begin());
-      // An overlay value is a replacement and carries no detail.
-      if (first != out.end() && overlay_index != index) {
-        note_rich_error_read(*target_sheet, r_min + static_cast<std::uint32_t>(index / width),
-                             c_min + static_cast<std::uint32_t>(index % width), *first);
+      const auto first_index = static_cast<std::size_t>(first - out.begin());
+      for (const auto& [address, detail] : details) {
+        const std::size_t index =
+            static_cast<std::size_t>(address.row - r_min) * width + static_cast<std::size_t>(address.col - c_min);
+        Value& cell = out[index];
+        if (index == overlay_index || !cell.is_error() || cell.as_error() != detail.code ||
+            !is_received_kind(detail.code)) {
+          continue;
+        }
+        if (cell.error_handle() == 0U) {
+          cell = Value::error(detail.code, mint_error_handle(CellErrorDetail{
+                                               detail.code, CellErrorDetail::Shape::kPropagated, 0U, 0U}));
+        }
+        if (index == first_index) {
+          note_received_error(detail.code);
+        }
       }
     }
   }

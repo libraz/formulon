@@ -322,7 +322,7 @@ void Sheet::set_cell_value(std::uint32_t row, std::uint32_t col, Value v) {
   // reader) own coordinate validation. A debug assert catches programming
   // errors without imposing a release-mode branch.
   assert(row < kMaxRows && col < kMaxCols);
-  v = contain_escape(v);
+  v = contain_escape(v).without_error_handle();
 
   const std::lock_guard<std::mutex> guard(*spill_mutex_);
 
@@ -395,7 +395,7 @@ void Sheet::set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::str
 }
 
 void Sheet::set_cell_cached_value_locked(Cell& slot, Value v) {
-  v = contain_escape(v);
+  v = contain_escape(v).without_error_handle();
   if (v.is_text()) {
     // Deep-copy the Text payload into a heap-stable `std::string` owned by
     // the Cell so the stored `cached_value` no longer references whatever
@@ -463,7 +463,7 @@ void Sheet::set_cell_cached_value_borrowed(std::uint32_t row, std::uint32_t col,
   RowCells& row_cells = rows_[row];
   Cell& slot = row_cells.ensure(col);
   slot.cached_text_owned.reset();
-  slot.cached_value = v;
+  slot.cached_value = v.without_error_handle();
   cell_enumeration_revision_.bump();
   if (v.is_blank()) {
     demote_locked(row, col);
@@ -1030,6 +1030,21 @@ bool Sheet::has_error_detail_in(std::uint32_t first_row, std::uint32_t first_col
     }
   }
   return false;
+}
+
+void Sheet::error_details_in(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
+                             std::uint32_t last_col, std::vector<std::pair<CellAddress, CellErrorDetail>>* out) const {
+  if (error_detail_count_.get() == 0U) {
+    return;
+  }
+  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  auto it = std::lower_bound(error_details_.begin(), error_details_.end(), CellAddress{first_row, first_col},
+                             error_detail_key_less);
+  for (; it != error_details_.end() && it->first.row <= last_row; ++it) {
+    if (it->first.col >= first_col && it->first.col <= last_col) {
+      out->push_back(*it);
+    }
+  }
 }
 
 void Sheet::set_error_detail(std::uint32_t row, std::uint32_t col, CellErrorDetail detail) {

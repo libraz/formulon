@@ -83,8 +83,26 @@ ErrorOriginSnapshot snapshot_error_origin() noexcept;
 /// Puts back `snapshot` once that first error operand becomes the result.
 void restore_error_origin(const ErrorOriginSnapshot& snapshot) noexcept;
 
+/// Adds `detail` to this thread's error-origin table and returns its handle
+/// for `Value::error(code, handle)`; 0 when no `ErrorOriginScope` is open.
+std::uint32_t mint_error_handle(CellErrorDetail detail) noexcept;
+
+/// The detail behind `handle`; nullopt for 0 or a handle not in the table.
+std::optional<CellErrorDetail> error_handle_detail(std::uint32_t handle) noexcept;
+
+/// Whether the table holds any entry; when false no value carries a handle.
+bool error_handles_minted() noexcept;
+
+/// How many handles this thread has minted; with `error_handle_strips()`, the
+/// table's work count.
+std::uint64_t error_handle_mints() noexcept;
+
+/// Resets `error_handle_mints()` to 0.
+void reset_error_handle_mints() noexcept;
+
 /// Bounds one evaluation that owns its result's origin: empties the slot on
-/// entry and restores the enclosing evaluation's on exit.
+/// entry and restores the enclosing evaluation's on exit. The outermost scope
+/// owns the error-origin table and empties it on exit, ending every handle.
 class ErrorOriginScope {
  public:
   ErrorOriginScope() noexcept;

@@ -691,6 +691,103 @@ TEST(ErrorDetail, RestoreRecordsTheLoadedDetail) {
 }
 
 // The detail lives beside the cell store, never in it.
+// ---------------------------------------------------------------------------
+// Origin handles
+// ---------------------------------------------------------------------------
+
+TEST(ErrorHandle, EqualityIgnoresTheHandle) {
+  static_assert(sizeof(Value) == 24U, "the handle lives in the error arm");
+  const Value with = Value::error(ErrorCode::Value, 7U);
+  EXPECT_EQ(with.error_handle(), 7U);
+  EXPECT_EQ(with, Value::error(ErrorCode::Value));
+  EXPECT_NE(with, Value::error(ErrorCode::Name, 7U));
+  EXPECT_EQ(with.as_error(), ErrorCode::Value);
+  EXPECT_EQ(with.without_error_handle().error_handle(), 0U);
+  EXPECT_EQ(with.without_error_handle(), with);
+  EXPECT_EQ(Value::error(ErrorCode::NA).error_handle(), 0U);
+  EXPECT_EQ(Value::number(7.0).error_handle(), 0U);
+  EXPECT_EQ(Value::number(7.0).without_error_handle(), Value::number(7.0));
+}
+
+TEST(ErrorHandle, TheTableLivesForTheOutermostScope) {
+  const CellErrorDetail detail{ErrorCode::Value, Shape::kPropagated, 0U, 0U};
+  EXPECT_EQ(eval::mint_error_handle(detail), 0U);
+  EXPECT_FALSE(eval::error_handles_minted());
+  {
+    const eval::ErrorOriginScope outer;
+    EXPECT_EQ(eval::mint_error_handle(detail), 1U);
+    {
+      const eval::ErrorOriginScope inner;
+      CellErrorDetail stamped = detail;
+      stamped.iftab = 27U;
+      EXPECT_EQ(eval::mint_error_handle(stamped), 2U);
+    }
+    ASSERT_TRUE(eval::error_handle_detail(2U).has_value());
+    EXPECT_EQ(eval::error_handle_detail(2U)->iftab, 27U);
+    EXPECT_EQ(eval::error_handle_detail(1U)->iftab, 0U);
+    EXPECT_FALSE(eval::error_handle_detail(0U).has_value());
+    EXPECT_FALSE(eval::error_handle_detail(3U).has_value());
+  }
+  EXPECT_FALSE(eval::error_handles_minted());
+  EXPECT_FALSE(eval::error_handle_detail(1U).has_value());
+}
+
+// A read of a rich cell mints a handle; the cell, spill and memo stores keep none.
+TEST(ErrorHandle, ReadsMintAndStoresKeepNoHandle) {
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kP = 15U;
+  Workbook wb = Book();
+  Set(wb, 2U, kP, "=GROUPBY(H1:H3,I1:I3,1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("rich", "=Sheet1!$P$3")));
+  Set(wb, 0U, kK, "=P3");
+  Set(wb, 1U, kK, "=LET(x,P3,x)");
+  Set(wb, 2U, kK, "=rich");
+  Set(wb, 3U, kK, "=SUM(P3:P4)");
+  Set(wb, 4U, kK, "={1;1}*P3");
+  eval::reset_error_handle_mints();
+  reset_error_handle_strips();
+  Recalc(wb);
+  EXPECT_GT(eval::error_handle_mints(), 0U);
+  EXPECT_GT(error_handle_strips(), 0U);
+  for (std::uint32_t row = 0; row < 6U; ++row) {
+    SCOPED_TRACE("row " + std::to_string(row));
+    const Value stored = wb.sheet(0U).resolve_cell_value(row, kK);
+    ASSERT_TRUE(stored.is_error());
+    EXPECT_EQ(stored.as_error(), ErrorCode::Value);
+    EXPECT_EQ(stored.error_handle(), 0U);
+  }
+  EXPECT_FALSE(eval::error_handles_minted());
+
+  eval::EvalState state;
+  state.memoize(&wb.sheet(0U), 0U, 0U, Value::error(ErrorCode::Value, 3U));
+  const Value* memo = state.lookup_memo(&wb.sheet(0U), 0U, 0U);
+  ASSERT_NE(memo, nullptr);
+  EXPECT_EQ(memo->error_handle(), 0U);
+}
+
+// Plain errors and details outside every read rectangle cost the table nothing.
+TEST(ErrorHandle, PlainErrorsAndUnreadDetailsDoNoWork) {
+  constexpr std::uint32_t kK = 10U;
+  Workbook wb = Book();
+  Sheet& sheet = wb.sheet(0U);
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 0U, Value::error(ErrorCode::NA))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(r + 1.0))));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 20U, 20U, Value::error(ErrorCode::Value))));
+  sheet.set_error_detail(20U, 20U, CellErrorDetail{ErrorCode::Value, Shape::kSubType, 37U, 0U});
+  Set(wb, 0U, kK, "=SUM(A1:A3)");
+  Set(wb, 1U, kK, "=VLOOKUP(1,A1:B3,2,FALSE)");
+  Set(wb, 2U, kK, "=SORT(A1:A3)");
+  Set(wb, 6U, kK, "=SUM(A1:B3,T1:T20)");
+  eval::reset_error_handle_mints();
+  reset_error_handle_strips();
+  Recalc(wb);
+  EXPECT_EQ(eval::error_handle_mints(), 0U);
+  EXPECT_EQ(error_handle_strips(), 0U);
+  EXPECT_EQ(ErrorAt(wb, 0U, kK), ErrorCode::NA);
+}
+
 struct CellLayoutMirror {
   std::string formula_text;
   Value cached_value = Value::blank();

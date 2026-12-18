@@ -941,6 +941,11 @@ class Sheet {
   bool has_error_detail_in(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
                            std::uint32_t last_col) const;
 
+  /// Appends to `out`, in row-major order, the details of the cells of the
+  /// inclusive rectangle.
+  void error_details_in(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
+                        std::uint32_t last_col, std::vector<std::pair<CellAddress, CellErrorDetail>>* out) const;
+
   /// Records `detail` for `(row, col)`, replacing any earlier one.
   void set_error_detail(std::uint32_t row, std::uint32_t col, CellErrorDetail detail);
 

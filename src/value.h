@@ -353,11 +353,16 @@ class Value {
     return out;
   }
 
-  /// Builds an `Error` value carrying the Excel-visible code `c`.
-  static Value error(ErrorCode c) noexcept {
+  /// Builds an `Error` value carrying the Excel-visible code `c` and no origin handle.
+  static Value error(ErrorCode c) noexcept { return error(c, 0U); }
+
+  /// Builds an `Error` value whose rich detail is entry `handle` of the evaluating
+  /// thread's error-origin table (`eval/error_origin.h`); 0 is no detail. A
+  /// handle is valid only inside the evaluation that minted it.
+  static Value error(ErrorCode c, std::uint32_t handle) noexcept {
     Value out;
     out.kind_ = ValueKind::Error;
-    out.data_.error = c;
+    out.data_.error = ErrorPayload{c, 0U, handle};
     return out;
   }
 
@@ -520,6 +525,20 @@ class Value {
   /// Returns the error-code payload. Aborts if `kind() != Error`.
   ErrorCode as_error() const;
 
+  /// The error's origin handle; 0 for no detail and for every non-error value.
+  std::uint32_t error_handle() const noexcept { return kind_ == ValueKind::Error ? data_.error.handle : 0U; }
+
+  /// This value with no origin handle: what a store that outlives the
+  /// evaluation keeps.
+  Value without_error_handle() const noexcept {
+    Value out = *this;
+    if (kind_ == ValueKind::Error && data_.error.handle != 0U) {
+      note_error_handle_strip();
+      out.data_.error.handle = 0U;
+    }
+    return out;
+  }
+
   /// Returns the text payload as a non-owning view. Aborts if
   /// `kind() != Text`.
   std::string_view as_text() const;
@@ -554,19 +573,30 @@ class Value {
   /// `Blank == Blank`. `Number` values compare via `operator==` on
   /// `double`, which means `NaN != NaN` (aligned with Excel's `#NUM!`
   /// propagation model: the evaluator handles NaN coercion separately).
-  /// `Bool` compares bools; `Error` compares `ErrorCode`. `Picture` is
+  /// `Bool` compares bools; `Error` compares `ErrorCode`, not the origin
+  /// handle. `Picture` is
   /// structural: both ids and the origin. Values with different kinds are
   /// never equal.
   friend bool operator==(const Value& a, const Value& b) noexcept;
   friend bool operator!=(const Value& a, const Value& b) noexcept { return !(a == b); }
 
  private:
+  static void note_error_handle_strip() noexcept;
+
   Value() noexcept : kind_(ValueKind::Blank), blank_projection_(BlankGridProjection::kPreserve), aux_(0), data_{} {}
+
+  /// The error arm: the code and the origin handle, in bytes the wider arms
+  /// leave unused.
+  struct ErrorPayload {
+    ErrorCode code;
+    std::uint16_t reserved;
+    std::uint32_t handle;
+  };
 
   union Payload {
     double number;
     bool boolean;
-    ErrorCode error;
+    ErrorPayload error;
     /// Transitional text payload: a non-owning view borrowed from
     /// arena-interned storage. The long-term plan is to replace this with a
     /// `uint32_t text_id` indexing a workbook-scoped SharedStringPool,
@@ -597,6 +627,8 @@ class Value {
   // Per-kind byte: `Ref` form and flags, `Picture` CalcOrigin; 0 otherwise.
   std::uint8_t aux_ = 0;
   Payload data_;
+
+  static_assert(sizeof(ErrorPayload) <= 8, "the error arm must not widen the payload union");
 };
 
 /// Backing storage for `Value::Array`. Allocated in the per-evaluation
@@ -630,6 +662,13 @@ static_assert(std::is_trivially_copyable_v<Value>, "Value must be trivially copy
 // the 16-byte `RefArea`; the 8-byte pointers fit inside. With the tag bytes
 // and alignment padding the struct lands at 24 bytes.
 static_assert(sizeof(Value) == 24, "Value must be exactly 24 bytes");
+
+/// How many handles `Value::without_error_handle` has stripped on this
+/// thread; a work count for the error-origin table (`eval/error_origin.h`).
+std::uint64_t error_handle_strips() noexcept;
+
+/// Resets `error_handle_strips()` to 0.
+void reset_error_handle_strips() noexcept;
 
 /// Builds a `Ref` of `form` over `area_count` areas, copying the areas (and,
 /// for `kGrid`, `element_books` of `rows * cols` entries when non-null) into

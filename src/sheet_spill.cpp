@@ -85,7 +85,7 @@ void CopyCellsWithOwnedText(const std::vector<Value>& src, SpillRegion& region) 
       region.owned_strings.emplace_back(v.as_text());
       region.cells.push_back(Value::text(region.owned_strings.back()));
     } else {
-      region.cells.push_back(v);
+      region.cells.push_back(v.without_error_handle());
     }
   }
 }
