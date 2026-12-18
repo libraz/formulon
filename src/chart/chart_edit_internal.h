@@ -57,9 +57,11 @@ inline constexpr const char* const kPlotAreaOrder[] = {"layout", "dTable", "spPr
 inline constexpr const char* const kTitleOrder[] = {"tx", "layout", "overlay", "spPr", "txPr", "extLst", nullptr};
 inline constexpr const char* const kLegendOrder[] = {"legendPos", "legendEntry", "layout", "overlay", "spPr", "txPr", "extLst",
     nullptr};
-inline constexpr const char* const kPlotOrder[] = {"barDir", "grouping", "scatterStyle", "radarStyle", "varyColors", "ser",
-    "dLbls", "gapWidth", "overlap", "serLines", "dropLines", "hiLowLines", "upDownBars", "marker", "smooth",
-    "firstSliceAng", "holeSize", "axId", "extLst", nullptr};
+inline constexpr const char* const kPlotOrder[] = {"barDir", "grouping", "ofPieType", "scatterStyle", "radarStyle",
+    "wireframe", "varyColors", "ser", "dLbls", "bandFmts", "gapWidth", "overlap", "splitType", "splitPos", "custSplit",
+    "secondPieSize", "serLines", "dropLines", "hiLowLines", "upDownBars", "gapDepth", "shape", "marker", "smooth",
+    "bubble3D", "bubbleScale", "showNegBubbles", "sizeRepresents", "firstSliceAng", "holeSize", "axId", "extLst",
+    nullptr};
 inline constexpr const char* const kSerOrder[] = {"idx", "order", "tx", "spPr", "invertIfNegative", "pictureOptions", "marker",
     "explosion", "dPt", "dLbls", "trendline", "errBars", "cat", "val", "xVal", "yVal", "shape", "smooth",
     "bubbleSize", "bubble3D", "extLst", nullptr};

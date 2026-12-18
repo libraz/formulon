@@ -1000,6 +1000,27 @@ TEST(ChartEdit, PatchMembersOutsideThePlotSchemaWriteNothing) {
   EXPECT_EQ(PartText(wb, c.path), before);
 }
 
+// A member the plot lacks is inserted at its schema position, ahead of plot-specific
+// elements such as a 3-D bar's gapDepth and shape.
+TEST(ChartEdit, PlotMemberLandsBeforeLaterSchemaElements) {
+  Workbook wb = GridBook();
+  const std::uint32_t id = Insert(wb, K::kBar);
+  const Located c = Find(wb);
+  std::string xml = PartText(wb, c.path);
+  xml = std::regex_replace(xml, std::regex("<c:(gapWidth|overlap) val=\"-?[0-9]+\"/>"), "");
+  xml = std::regex_replace(xml, std::regex("(</?c:)barChart>"), "$1bar3DChart>");
+  const std::size_t axis = xml.find("<c:axId", xml.find("<c:bar3DChart>"));
+  ASSERT_NE(axis, std::string::npos);
+  xml.insert(axis, "<c:gapDepth val=\"150\"/><c:shape val=\"box\"/>");
+  MustOk(wb.replace_passthrough_part(c.path, std::vector<std::uint8_t>(xml.begin(), xml.end())));
+
+  ChartPlotPatch gap;
+  gap.gap_width = 80U;
+  MustOk(set_chart_plot(wb, c.sheet, id, 0, gap));
+  EXPECT_NE(PartText(wb, c.path).find("<c:gapWidth val=\"80\"/><c:gapDepth val=\"150\"/><c:shape val=\"box\"/>"),
+            std::string::npos);
+}
+
 // Excel drops a line or scatter series' own fill on re-save, transparent or not; line and marker
 // transparency stay.
 TEST(ChartEdit, LineAndScatterSeriesTakeNoFill) {
