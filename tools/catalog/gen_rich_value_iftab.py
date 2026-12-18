@@ -13,7 +13,7 @@ Inputs (tools/catalog/data/):
   rich_value_iftab_variadic_tail.json   positions past the sweep cap, checked against the folded table
 
 Outputs:
-  src/io/generated/rich_value_iftab.inc        the table the writer reads
+  src/io/generated/rich_value_iftab.inc        the table eval/received_error_iftab.cpp reads
   tests/unit/io/rich_value_iftab_sweep_rows.inc  every measured sweep formula with Excel's shown value
 
 Usage:

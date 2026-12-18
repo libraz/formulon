@@ -37,20 +37,21 @@ namespace io {
 struct RichError {
   /// The structure (key set) of the value.
   enum class Kind : std::uint8_t {
-    kSpill,            ///< colOffset, errorType, rwOffset, subType
-    kSubType,          ///< errorType, subType
-    kIftab,            ///< errorType, iftab, subType
-    kPropagated,       ///< errorType, propagated
-    kPropagatedPtg,    ///< errorType, propagated, ptg
-    kPropagatedIftab,  ///< errorType, iftab, propagated
+    kSpill,               ///< colOffset, errorType, rwOffset, subType
+    kSubType,             ///< errorType, subType
+    kIftab,               ///< errorType, iftab, subType
+    kPropagated,          ///< errorType, propagated
+    kPropagatedPtg,       ///< errorType, propagated, ptg
+    kPropagatedIftab,     ///< errorType, iftab, propagated
+    kPropagatedIftabPtg,  ///< errorType, iftab, propagated, ptg
   };
   Kind kind = Kind::kPropagated;
   std::uint32_t error_type = 0;
   std::uint32_t col_offset = 0;  // kSpill
   std::uint32_t rw_offset = 0;   // kSpill
   std::uint32_t sub_type = 0;    // kSpill, kSubType, kIftab
-  std::uint32_t iftab = 0;       // kIftab, kPropagatedIftab
-  std::uint32_t ptg = 0;         // kPropagatedPtg
+  std::uint32_t iftab = 0;       // kIftab, kPropagatedIftab, kPropagatedIftabPtg
+  std::uint32_t ptg = 0;         // kPropagatedPtg, kPropagatedIftabPtg
 };
 
 bool operator==(const RichError& a, const RichError& b) noexcept;

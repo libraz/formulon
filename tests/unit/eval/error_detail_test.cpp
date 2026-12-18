@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -22,6 +23,7 @@
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/pivot_formula.h"
+#include "eval/received_error_iftab.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/xlsb/ptg.h"
@@ -263,57 +265,236 @@ TEST(ErrorDetail, LeftErrorOperandWins) {
   ExpectDetail(wb, 2U, kE, ErrorCode::Calc, Shape::kPropagated);
 }
 
-TEST(ErrorDetail, RichValueDependentIsPropagatedWithPtgThroughConcat) {
+// Mac Excel 16.118 captures: P3 and Q4 hold a rich #VALUE! (sub-type 37), P4 and
+// Q3 a plain one; S3 and T4 a made #NAME? (sub-type 1), S4 and T3 a plain one;
+// U3:U4 = S3, P3 and V3:V4 = P3, S3. iftab is the function the received error
+// passed and ptg the binary operator; a code without detail is a plain error.
+TEST(ErrorDetail, ReceivedErrorTakesTheStampsOfItsPath) {
   struct Case {
     const char* formula;
-    Shape shape;
+    ErrorCode code;
+    bool rich;
+    std::uint32_t iftab;
     std::uint32_t ptg;
-    const char* root_function;
-    std::uint8_t root_argpos;
   };
+  constexpr ErrorCode V = ErrorCode::Value;
+  constexpr ErrorCode N = ErrorCode::Name;
   const Case cases[] = {
-      {"=C5&\"x\"", Shape::kPropagatedPtg, 8U, "", 0U},
-      {"=C5+1", Shape::kPropagatedPtg, 3U, "", 0U},
-      {"=-C5", Shape::kPropagated, 0U, "", 0U},
-      {"=ABS(C5)", Shape::kPropagatedIftab, 0U, "ABS", 1U},
-      {"=SUM(1,C5)", Shape::kPropagatedIftab, 0U, "SUM", 2U},
-      {"=C5", Shape::kPropagated, 0U, "", 0U},
-      {"=IF(C5,1)", Shape::kPropagatedIftab, 0U, "IF", 1U},
-      {"=IF(1,C5)", Shape::kPropagatedIftab, 0U, "IF", 2U},
-      // A called LAMBDA is shaped by its body.
-      {"=LAMBDA(x,x+0)(C5)", Shape::kPropagatedPtg, 3U, "", 0U},
-      {"=LAMBDA(x,ABS(x))(C5)", Shape::kPropagatedIftab, 0U, "ABS", 1U},
+      {"=SUM(P3:P4)", V, true, 0U, 0U},
+      {"=SUM(Q3:Q4)", V, false, 0U, 0U},
+      {"=SUM(S3:S4)", N, true, 0U, 0U},
+      {"=SUM(T3:T4)", N, false, 0U, 0U},
+      {"=SUM(U3:U4)", N, true, 0U, 0U},
+      {"=SUM(V3:V4)", V, true, 0U, 0U},
+      {"=SUM(P3,1)", V, true, 0U, 0U},
+      {"=SUM(1,P3)", V, true, 0U, 0U},
+      {"=SUM(P3,P4)", V, true, 0U, 0U},
+      {"=SUM(P4,P3)", V, false, 0U, 0U},
+      {"=SUM(1,P3,P4)", V, true, 0U, 0U},
+      {"=SUM(1,P3,S3)", V, true, 0U, 0U},
+      {"=P3", V, true, 0U, 0U},
+      {"=S3", N, true, 0U, 0U},
+      {"=SUM(P3:P4,1)", V, true, 0U, 0U},
+      {"=ROUND(P3,1)", V, true, 27U, 0U},
+      {"=ROUND(1,P3)", V, true, 27U, 0U},
+      {"=ROUND(P3,P4)", V, true, 27U, 0U},
+      {"=ROUND(P4,P3)", V, false, 0U, 0U},
+      {"=IF(P3,P4)", V, true, 1U, 0U},
+      {"=IF(TRUE,P3,P4)", V, true, 0U, 0U},
+      {"=P3+P4", V, true, 0U, 3U},
+      {"=P3&P4", V, true, 0U, 8U},
+      {"=ABS(P3)+P4", V, true, 24U, 3U},
+      {"=-P3", V, true, 0U, 0U},
+      {"=-ABS(P3)", V, true, 24U, 0U},
+      {"=ABS(-P3)", V, true, 24U, 0U},
+      {"=ABS(P3+1)", V, true, 24U, 3U},
+      {"=SUM(P3+1,1)", V, true, 4U, 3U},
+      {"=ABS(SUM(1,P3))", V, true, 24U, 0U},
+      {"=LET(x,P3,x)", V, true, 0U, 0U},
+      {"=LET(x,P3,ABS(x))", V, true, 24U, 0U},
+      {"=LAMBDA(x,ABS(x))(P3)", V, true, 24U, 0U},
+      {"=LAMBDA(x,x+1)(P3)", V, true, 0U, 3U},
+      {"=LAMBDA(x,SUM(1,x))(P3)", V, true, 0U, 0U},
+      {"=LET(f,LAMBDA(x,ABS(x)),f(P3))", V, true, 24U, 0U},
+      {"=ABS(S3)", N, true, 0U, 0U},
+      {"=SUM(1,S3)", N, true, 0U, 0U},
+      {"=S3+1", N, true, 0U, 0U},
+      {"=S3&\"x\"", N, true, 0U, 0U},
+      {"=ABS(S3)+P3", N, true, 0U, 0U},
+      {"=ROUND(S3,P3)", N, true, 0U, 0U},
+      {"=IF(FALSE,1,NOSUCHFN(1))", N, false, 0U, 0U},
+      // Nested stamps of one kind keep the inner one.
+      {"=ABS(ROUND(P3,1))", V, true, 27U, 0U},
+      {"=(P3+1)&\"x\"", V, true, 0U, 3U},
+      {"=ABS(ROUND(P3,1)+1)", V, true, 27U, 3U},
+      // A lazy function's pass-through position stamps no computed value.
+      {"=IF(TRUE,P3+1,1)", V, true, 0U, 3U},
+      {"=CHOOSE(1,P3+1)", V, true, 0U, 3U},
+      {"=CHOOSE(1,P3)", V, true, 0U, 0U},
   };
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kP = 15U;
   Workbook wb = Book();
-  // C5 holds a rich #VALUE! of its own.
-  Set(wb, 4U, kC, "=GROUPBY(H1:H3,I1:I3,1)");
+  const char* const sources[][2] = {
+      {"=GROUPBY(H1:H3,I1:I3,1)", "=\"a\"+1"},        // P
+      {"=\"a\"+1", "=GROUPBY(H1:H3,I1:I3,1)"},        // Q
+      {nullptr, nullptr},                             // R
+      {"=_xlfn.R1C1(1)", "=NOSUCHFN(1)"},             // S
+      {"=NOSUCHFN(1)", "=_xlfn.R1C1(1)"},             // T
+      {"=_xlfn.R1C1(1)", "=GROUPBY(H1:H3,I1:I3,1)"},  // U
+      {"=GROUPBY(H1:H3,I1:I3,1)", "=_xlfn.R1C1(1)"},  // V
+  };
+  for (std::uint32_t c = 0; c < std::size(sources); ++c) {
+    for (std::uint32_t r = 0; r < 2U; ++r) {
+      if (sources[c][r] != nullptr) {
+        Set(wb, 2U + r, kP + c, sources[c][r]);
+      }
+    }
+  }
   std::uint32_t row = 0;
   for (const Case& entry : cases) {
-    Set(wb, row++, kE, entry.formula);
+    Set(wb, row++, kK, entry.formula);
   }
-  Set(wb, row, kE, "=\"a\"+1");
+  Set(wb, row, kK, "=IF(FALSE,1,_xlfn.R1C1(1))");
   Recalc(wb);
-  ExpectDetail(wb, 4U, kC, ErrorCode::Value, Shape::kSubType, 37U);
+  ExpectDetail(wb, 2U, kP, ErrorCode::Value, Shape::kSubType, 37U);
+  ExpectPlain(wb, 3U, kP, ErrorCode::Value);
+  ExpectDetail(wb, 2U, kP + 3U, ErrorCode::Name, Shape::kSubType, 1U);
+  ExpectPlain(wb, 3U, kP + 3U, ErrorCode::Name);
+  ExpectDetail(wb, row, kK, ErrorCode::Name, Shape::kSubType, 1U);
   row = 0;
   for (const Case& entry : cases) {
     SCOPED_TRACE(entry.formula);
     const std::uint32_t r = row++;
-    EXPECT_EQ(ErrorAt(wb, r, kE), ErrorCode::Value);
-    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(r, kE);
-    ASSERT_TRUE(detail.has_value());
-    EXPECT_EQ(detail->code, ErrorCode::Value);
-    EXPECT_EQ(detail->shape, entry.shape);
+    EXPECT_EQ(ErrorAt(wb, r, kK), entry.code);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(r, kK);
+    ASSERT_EQ(detail.has_value(), entry.rich);
+    if (!entry.rich) {
+      continue;
+    }
+    EXPECT_EQ(detail->code, entry.code);
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, entry.iftab);
     // The engine records the operator; the Ptg id is the writer's mapping.
     const std::uint32_t ptg =
-        detail->root_binop == 0U ? 0U : io::xlsb::ptg_of_binop(static_cast<parser::BinOp>(detail->root_binop - 1U));
+        detail->binop == 0U ? 0U : io::xlsb::ptg_of_binop(static_cast<parser::BinOp>(detail->binop - 1U));
     EXPECT_EQ(ptg, entry.ptg);
     EXPECT_EQ(detail->ptg, 0U);
-    EXPECT_EQ(detail->root_function, std::string_view(entry.root_function));
-    EXPECT_EQ(detail->root_argpos, entry.root_argpos);
-    EXPECT_EQ(detail->iftab, 0U);
   }
-  // No precedent holds a rich #VALUE!.
-  ExpectPlain(wb, row, kE, ErrorCode::Value);
+}
+
+// The same captures, spilled: an anchor whose own element is a received error
+// carries that error's stamps. Spills whose anchor element is plain (Q3:Q4,
+// ABS(Q3:Q4)) and the elements below each anchor are left out: Excel gives
+// every element the detail of its own error, and the engine notes one origin
+// per formula.
+TEST(ErrorDetail, SpillAnchorTakesItsOwnElementsStamps) {
+  struct Case {
+    const char* formula;
+    ErrorCode code;
+    bool rich;
+    std::uint32_t iftab;
+    std::uint32_t ptg;
+  };
+  constexpr ErrorCode V = ErrorCode::Value;
+  constexpr ErrorCode N = ErrorCode::Name;
+  const Case cases[] = {
+      {"=P3:P4", V, true, 0U, 0U},           {"=S3:S4", N, true, 0U, 0U},      {"=T3:T4", N, false, 0U, 0U},
+      {"=ABS(P3:P4)", V, true, 24U, 0U},     {"=P3:P4+1", V, true, 0U, 3U},    {"=ROUND(P3:P4,1)", V, true, 27U, 0U},
+      {"=ROUND(1,P3:P4)", V, true, 27U, 0U}, {"=ABS(S3:S4)", N, true, 0U, 0U}, {"=ABS(T3:T4)", N, false, 0U, 0U},
+  };
+  constexpr std::uint32_t kP = 15U;
+  Workbook wb = Book();
+  Set(wb, 2U, kP, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 3U, kP, "=\"a\"+1");
+  Set(wb, 2U, kP + 3U, "=_xlfn.R1C1(1)");
+  Set(wb, 3U, kP + 3U, "=NOSUCHFN(1)");
+  Set(wb, 2U, kP + 4U, "=NOSUCHFN(1)");
+  Set(wb, 3U, kP + 4U, "=_xlfn.R1C1(1)");
+  std::uint32_t row = 0;
+  for (const Case& entry : cases) {
+    Set(wb, row, kX, entry.formula);
+    row += 3U;
+  }
+  Recalc(wb);
+  row = 0;
+  for (const Case& entry : cases) {
+    SCOPED_TRACE(entry.formula);
+    const std::uint32_t r = row;
+    row += 3U;
+    EXPECT_EQ(ErrorAt(wb, r, kX), entry.code);
+    EXPECT_EQ(ErrorAt(wb, r + 1U, kX), entry.code);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(r, kX);
+    ASSERT_EQ(detail.has_value(), entry.rich);
+    if (!entry.rich) {
+      continue;
+    }
+    EXPECT_EQ(detail->code, entry.code);
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, entry.iftab);
+    const std::uint32_t ptg =
+        detail->binop == 0U ? 0U : io::xlsb::ptg_of_binop(static_cast<parser::BinOp>(detail->binop - 1U));
+    EXPECT_EQ(ptg, entry.ptg);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The measured (function, argument position) iftab table.
+// ---------------------------------------------------------------------------
+
+TEST(ReceivedErrorIftab, AFunctionThatCoercesTheErrorCarriesItsId) {
+  EXPECT_EQ(eval::received_error_iftab("ABS", 1U, true), 24U);
+  // A newer function's id is the internal one Excel writes.
+  EXPECT_EQ(eval::received_error_iftab("SEQUENCE", 1U, true), 632U);
+  EXPECT_EQ(eval::received_error_iftab("SORT", 1U, true), 615U);
+}
+
+TEST(ReceivedErrorIftab, APositionIsMeasuredOnItsOwn) {
+  // IF carries iftab at its condition only; NPV at its rate only.
+  EXPECT_EQ(eval::received_error_iftab("IF", 1U, true), 1U);
+  EXPECT_EQ(eval::received_error_iftab("IF", 2U, true), 0U);
+  EXPECT_EQ(eval::received_error_iftab("NPV", 1U, true), 11U);
+  EXPECT_EQ(eval::received_error_iftab("NPV", 2U, true), 0U);
+  // Past the sweep, a variadic position folds into its last measured group.
+  EXPECT_EQ(eval::received_error_iftab("NPV", 12U, true), 0U);
+  EXPECT_EQ(eval::received_error_iftab("SUM", 1U, true), 0U);
+  EXPECT_EQ(eval::received_error_iftab("NOSUCHFUNCTION", 1U, true), 0U);
+  EXPECT_EQ(eval::received_error_iftab("ABS", 0U, true), 0U);
+}
+
+TEST(ReceivedErrorIftab, PositionsPastSixAndNamesTableIdsCarryTheirIds) {
+  struct Row {
+    const char* fn;
+    std::uint32_t argpos;
+    std::uint32_t iftab;
+  };
+  const Row rows[] = {
+      {"GROUPBY", 7U, 666U},
+      {"PIVOTBY", 11U, 667U},
+      {"FORECAST.ETS.CONFINT", 7U, 599U},
+      {"VDB", 7U, 222U},
+      // Field-name arguments repeat in pairs from position 5, so 7 folds onto 5 and 8 onto the item at 6.
+      {"GETPIVOTDATA", 7U, 358U},
+      {"GETPIVOTDATA", 8U, 0U},
+      {"FLOOR.PRECISE", 1U, 547U},
+      {"INDIRECT", 1U, 148U},
+  };
+  for (const Row& row : rows) {
+    EXPECT_EQ(eval::received_error_iftab(row.fn, row.argpos, true), row.iftab) << row.fn << " " << row.argpos;
+  }
+}
+
+TEST(ReceivedErrorIftab, APlainPositionDropsTheOrigin) {
+  EXPECT_FALSE(eval::received_error_iftab("SUMIFS", 1U, true).has_value());
+  EXPECT_FALSE(eval::received_error_iftab("MAXIFS", 1U, true).has_value());
+  EXPECT_EQ(eval::received_error_iftab("SUMIFS", 2U, true), 0U);
+}
+
+TEST(ReceivedErrorIftab, AComputedValueTakesTheFunctionsOwnId) {
+  EXPECT_EQ(eval::received_error_iftab("SUM", 1U, false), 4U);
+  EXPECT_EQ(eval::received_error_iftab("SUM", 2U, false), 4U);
+  EXPECT_EQ(eval::received_error_iftab("ABS", 1U, false), 24U);
+  EXPECT_EQ(eval::received_error_iftab("NOSUCHFUNCTION", 1U, false), 0U);
 }
 
 TEST(ErrorDetail, TextCapCarriesItsIftab) {
@@ -464,6 +645,22 @@ TEST(ErrorDetail, CalculatedFieldLeavesTheEnclosingOriginAlone) {
 // ---------------------------------------------------------------------------
 // The side record itself
 // ---------------------------------------------------------------------------
+
+TEST(ErrorDetail, DetailInRectangleSeesOnlyItsOwnCells) {
+  Sheet sheet("Sheet1");
+  EXPECT_FALSE(sheet.has_error_detail_in(0U, 0U, 100U, 100U));
+  sheet.set_error_detail(3U, 4U, CellErrorDetail{ErrorCode::Value, Shape::kSubType, 37U, 0U});
+  // Inside, and on each edge of the rectangle.
+  EXPECT_TRUE(sheet.has_error_detail_in(0U, 0U, 10U, 10U));
+  EXPECT_TRUE(sheet.has_error_detail_in(3U, 4U, 3U, 4U));
+  EXPECT_TRUE(sheet.has_error_detail_in(3U, 0U, 9U, 4U));
+  EXPECT_TRUE(sheet.has_error_detail_in(0U, 4U, 3U, 9U));
+  // Outside: rows above / below, columns left / right within the row span.
+  EXPECT_FALSE(sheet.has_error_detail_in(0U, 0U, 2U, 10U));
+  EXPECT_FALSE(sheet.has_error_detail_in(4U, 0U, 10U, 10U));
+  EXPECT_FALSE(sheet.has_error_detail_in(0U, 0U, 10U, 3U));
+  EXPECT_FALSE(sheet.has_error_detail_in(0U, 5U, 10U, 10U));
+}
 
 TEST(ErrorDetail, SideRecordCountGuardsEveryAccessor) {
   Sheet sheet("Sheet1");

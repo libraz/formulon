@@ -451,6 +451,7 @@ set(FORMULON_CORE_SOURCES
   src/eval/recalc_engine_spill.cpp
   src/eval/cell_evaluator.cpp
   src/eval/error_origin.cpp
+  src/eval/received_error_iftab.cpp
   src/eval/adhoc_eval.cpp
   src/eval/scheduler.cpp
   src/eval/layer_worker_pool.cpp

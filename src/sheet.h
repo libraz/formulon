@@ -937,6 +937,10 @@ class Sheet {
   /// The detail recorded for `(row, col)`, or nullopt.
   std::optional<CellErrorDetail> error_detail_at(std::uint32_t row, std::uint32_t col) const;
 
+  /// True when a cell of the inclusive rectangle has a detail.
+  bool has_error_detail_in(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
+                           std::uint32_t last_col) const;
+
   /// Records `detail` for `(row, col)`, replacing any earlier one.
   void set_error_detail(std::uint32_t row, std::uint32_t col, CellErrorDetail detail);
 

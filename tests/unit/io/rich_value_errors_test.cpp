@@ -609,14 +609,10 @@ void ExpectRestoredCell(const Workbook& wb, const std::vector<std::uint8_t>& exc
   ASSERT_TRUE(detail.has_value());
   EXPECT_EQ(detail->code, code);
   using Shape = CellErrorDetail::Shape;
-  if (rv.count("ptg") != 0U) {
-    EXPECT_EQ(detail->shape, Shape::kPropagatedPtg);
-    EXPECT_EQ(detail->ptg, rv.at("ptg"));
-  } else if (rv.count("propagated") != 0U && rv.count("iftab") != 0U) {
-    EXPECT_EQ(detail->shape, Shape::kPropagatedIftab);
-    EXPECT_EQ(detail->iftab, rv.at("iftab"));
-  } else if (rv.count("propagated") != 0U) {
+  if (rv.count("propagated") != 0U) {
     EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->ptg, rv.count("ptg") != 0U ? rv.at("ptg") : 0U);
+    EXPECT_EQ(detail->iftab, rv.count("iftab") != 0U ? rv.at("iftab") : 0U);
   } else if (rv.count("iftab") != 0U) {
     EXPECT_EQ(detail->shape, Shape::kIftab);
     EXPECT_EQ(detail->iftab, rv.at("iftab"));
@@ -879,97 +875,42 @@ TEST(RichValueErrorRoundTrip, VValue) {
 }
 
 // ---------------------------------------------------------------------------
-// The measured (function, argument position) table.
+// The stamps a received error carries, written as Excel's key sets.
 // ---------------------------------------------------------------------------
 
-CellErrorDetail ThroughFunction(const char* name, std::uint8_t argpos) {
+TEST(RichValueErrorIftab, EachOperatorWritesItsPtgId) {
   CellErrorDetail d;
   d.code = ErrorCode::Value;
-  d.shape = CellErrorDetail::Shape::kPropagatedIftab;
-  d.root_function = name;
-  d.root_argpos = argpos;
-  return d;
-}
-
-TEST(RichValueErrorIftab, AFunctionThatCoercesTheErrorCarriesItsId) {
-  const std::optional<RichError> abs = rich_error_of_detail(ThroughFunction("ABS", 1U));
-  ASSERT_TRUE(abs.has_value());
-  EXPECT_EQ(abs->kind, RichError::Kind::kPropagatedIftab);
-  EXPECT_EQ(abs->iftab, 24U);
-  EXPECT_EQ(abs->error_type, 2U);
-  // A newer function's id is the internal one Excel writes.
-  const std::optional<RichError> sequence = rich_error_of_detail(ThroughFunction("SEQUENCE", 1U));
-  ASSERT_TRUE(sequence.has_value());
-  EXPECT_EQ(sequence->iftab, 632U);
-  const std::optional<RichError> sort = rich_error_of_detail(ThroughFunction("SORT", 1U));
-  ASSERT_TRUE(sort.has_value());
-  EXPECT_EQ(sort->iftab, 615U);
-}
-
-TEST(RichValueErrorIftab, APositionIsMeasuredOnItsOwn) {
-  // IF carries iftab at its condition only; NPV at its rate only.
-  EXPECT_EQ(rich_error_of_detail(ThroughFunction("IF", 1U))->kind, RichError::Kind::kPropagatedIftab);
-  EXPECT_EQ(rich_error_of_detail(ThroughFunction("IF", 2U))->kind, RichError::Kind::kPropagated);
-  EXPECT_EQ(rich_error_of_detail(ThroughFunction("NPV", 1U))->iftab, 11U);
-  EXPECT_EQ(rich_error_of_detail(ThroughFunction("NPV", 2U))->kind, RichError::Kind::kPropagated);
-  // Past the sweep, a variadic position folds into its last measured group.
-  EXPECT_EQ(rich_error_of_detail(ThroughFunction("NPV", 12U))->kind, RichError::Kind::kPropagated);
-  EXPECT_EQ(rich_error_of_detail(ThroughFunction("SUM", 1U))->kind, RichError::Kind::kPropagated);
-  EXPECT_EQ(rich_error_of_detail(ThroughFunction("NOSUCHFUNCTION", 1U))->kind, RichError::Kind::kPropagated);
-  EXPECT_EQ(rich_error_of_detail(ThroughFunction("ABS", 0U))->kind, RichError::Kind::kPropagated);
-}
-
-TEST(RichValueErrorIftab, PositionsPastSixAndNamesTableIdsCarryTheirIds) {
-  struct Row {
-    const char* fn;
-    std::uint8_t argpos;
-    RichError::Kind kind;
-    std::uint32_t iftab;
-  };
-  const Row rows[] = {
-      {"GROUPBY", 7U, RichError::Kind::kPropagatedIftab, 666U},
-      {"PIVOTBY", 11U, RichError::Kind::kPropagatedIftab, 667U},
-      {"FORECAST.ETS.CONFINT", 7U, RichError::Kind::kPropagatedIftab, 599U},
-      {"VDB", 7U, RichError::Kind::kPropagatedIftab, 222U},
-      // Field-name arguments repeat in pairs from position 5, so 7 folds onto 5 and 8 onto the item at 6.
-      {"GETPIVOTDATA", 7U, RichError::Kind::kPropagatedIftab, 358U},
-      {"GETPIVOTDATA", 8U, RichError::Kind::kPropagated, 0U},
-      {"FLOOR.PRECISE", 1U, RichError::Kind::kPropagatedIftab, 547U},
-      {"INDIRECT", 1U, RichError::Kind::kPropagatedIftab, 148U},
-  };
-  for (const Row& row : rows) {
-    const std::optional<RichError> v = rich_error_of_detail(ThroughFunction(row.fn, row.argpos));
-    ASSERT_TRUE(v.has_value()) << row.fn << " " << int{row.argpos};
-    EXPECT_EQ(v->error_type, 2U) << row.fn << " " << int{row.argpos};
-    EXPECT_EQ(v->kind, row.kind) << row.fn << " " << int{row.argpos};
-    if (row.kind == RichError::Kind::kPropagatedIftab) {
-      EXPECT_EQ(v->iftab, row.iftab) << row.fn << " " << int{row.argpos};
-    }
-  }
-}
-
-TEST(RichValueErrorIftab, APlainPositionWritesNoRichValue) {
-  EXPECT_FALSE(rich_error_of_detail(ThroughFunction("SUMIFS", 1U)).has_value());
-  EXPECT_FALSE(rich_error_of_detail(ThroughFunction("MAXIFS", 1U)).has_value());
-  EXPECT_TRUE(rich_error_of_detail(ThroughFunction("SUMIFS", 2U)).has_value());
-}
-
-TEST(RichValueErrorIftab, ARootOperatorWritesItsPtgId) {
-  CellErrorDetail d;
-  d.code = ErrorCode::Value;
-  d.shape = CellErrorDetail::Shape::kPropagatedPtg;
+  d.shape = CellErrorDetail::Shape::kPropagated;
   const std::pair<parser::BinOp, std::uint32_t> cases[] = {
       {parser::BinOp::Add, 3U}, {parser::BinOp::Sub, 4U},    {parser::BinOp::Mul, 5U}, {parser::BinOp::Div, 6U},
       {parser::BinOp::Pow, 7U}, {parser::BinOp::Concat, 8U}, {parser::BinOp::Lt, 9U},  {parser::BinOp::LtEq, 10U},
       {parser::BinOp::Eq, 11U}, {parser::BinOp::GtEq, 12U},  {parser::BinOp::Gt, 13U}, {parser::BinOp::NotEq, 14U},
   };
   for (const auto& [op, ptg] : cases) {
-    d.root_binop = static_cast<std::uint8_t>(static_cast<std::uint8_t>(op) + 1U);
+    d.binop = static_cast<std::uint8_t>(static_cast<std::uint8_t>(op) + 1U);
     const std::optional<RichError> v = rich_error_of_detail(d);
     ASSERT_TRUE(v.has_value());
     EXPECT_EQ(v->kind, RichError::Kind::kPropagatedPtg);
     EXPECT_EQ(v->ptg, ptg) << static_cast<int>(op);
   }
+}
+
+TEST(RichValueErrorIftab, TheStampsPresentChooseTheKeySet) {
+  CellErrorDetail d;
+  d.code = ErrorCode::Value;
+  d.shape = CellErrorDetail::Shape::kPropagated;
+  EXPECT_EQ(rich_error_of_detail(d)->kind, RichError::Kind::kPropagated);
+  d.iftab = 24U;
+  EXPECT_EQ(rich_error_of_detail(d)->kind, RichError::Kind::kPropagatedIftab);
+  d.binop = static_cast<std::uint8_t>(static_cast<std::uint8_t>(parser::BinOp::Add) + 1U);
+  const std::optional<RichError> both = rich_error_of_detail(d);
+  ASSERT_TRUE(both.has_value());
+  EXPECT_EQ(both->kind, RichError::Kind::kPropagatedIftabPtg);
+  EXPECT_EQ(both->iftab, 24U);
+  EXPECT_EQ(both->ptg, 3U);
+  d.iftab = 0U;
+  EXPECT_EQ(rich_error_of_detail(d)->kind, RichError::Kind::kPropagatedPtg);
 }
 
 TEST(RichValueErrorIftab, TheTypesPartIsExcelsConstant) {

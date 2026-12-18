@@ -27,7 +27,6 @@
 #include "io/xml_utils.h"
 #include "io/xsd_int.h"
 #include "parser/ast.h"
-#include "parser/func_id_table.h"
 #include "pivot/pivot_table.h"
 #include "pugixml.hpp"
 #include "sheet.h"
@@ -38,16 +37,6 @@
 namespace formulon {
 namespace io {
 namespace {
-
-struct RichValueIftabRow {
-  std::uint16_t id;
-  std::uint16_t iftab_mask;
-  std::uint16_t plain_mask;
-  std::uint8_t tail_start;
-  std::uint8_t group;
-};
-
-#include "io/generated/rich_value_iftab.inc"
 
 constexpr std::uint32_t kTypeValue = 2U;
 constexpr std::uint32_t kTypeName = 4U;
@@ -62,7 +51,6 @@ constexpr std::uint32_t kSubCap = 9U;
 constexpr std::uint32_t kSubUnknownFutureFunction = 1U;
 // A #NAME? value also carries its error as a fallback, `<fb t="e">#NAME?</fb>`, ahead of its keys.
 constexpr std::string_view kNameFallback = "#NAME?";
-constexpr std::uint16_t kSyntheticIdBase = 0x8000U;
 
 // Keys of rdRichValueTypes.xml's key flags, space-separated in Excel's order.
 constexpr std::string_view kTypeFlagKeys =
@@ -74,6 +62,7 @@ constexpr const char* kKeys[][4] = {
     {"colOffset", "errorType", "rwOffset", "subType"}, {"errorType", "subType", nullptr, nullptr},
     {"errorType", "iftab", "subType", nullptr},        {"errorType", "propagated", nullptr, nullptr},
     {"errorType", "propagated", "ptg", nullptr},       {"errorType", "iftab", "propagated", nullptr},
+    {"errorType", "iftab", "propagated", "ptg"},
 };
 
 std::size_t KindIndex(RichError::Kind kind) {
@@ -125,65 +114,6 @@ RichError SpillValue(std::uint32_t col_offset, std::uint32_t rw_offset, std::uin
   v.col_offset = col_offset;
   v.rw_offset = rw_offset;
   v.sub_type = sub_type;
-  return v;
-}
-
-// The function id the measured table is keyed by, or 0 when the function is in neither table.
-std::uint16_t FunctionId(std::string_view name) {
-  if (const parser::XlsbFuncEntry* entry = parser::lookup_func_by_name(name)) {
-    return entry->id;
-  }
-  const std::uint16_t* begin = std::begin(kRichValueIftabNameOffsets);
-  const std::uint16_t* end = std::end(kRichValueIftabNameOffsets);
-  const std::uint16_t* it = std::lower_bound(begin, end, name, [](std::uint16_t offset, std::string_view key) {
-    return std::string_view(kRichValueIftabNameText + offset) < key;
-  });
-  if (it != end && name == std::string_view(kRichValueIftabNameText + *it)) {
-    return kRichValueIftabNameIds[it - begin];
-  }
-  return 0;
-}
-
-// The measured row of function `id`; false when it has none.
-bool IftabRow(std::uint16_t id, RichValueIftabRow* out) {
-  const std::uint16_t* ids_end = std::end(kRichValueIftabFirstOnlyIds);
-  const std::uint16_t* first = std::lower_bound(std::begin(kRichValueIftabFirstOnlyIds), ids_end, id);
-  if (first != ids_end && *first == id) {
-    *out = RichValueIftabRow{id, 1U, 0U, 0U, 0U};
-    return true;
-  }
-  const auto* end = std::end(kRichValueIftabRows);
-  const auto* row = std::lower_bound(std::begin(kRichValueIftabRows), end, id,
-                                     [](const RichValueIftabRow& r, std::uint16_t key) { return r.id < key; });
-  if (row == end || row->id != id) {
-    return false;
-  }
-  *out = *row;
-  return true;
-}
-
-// The propagated `#VALUE!` a root function call at `argpos` is saved as; nullopt for a plain error.
-std::optional<RichError> PropagatedThroughFunction(std::string_view name, std::uint32_t argpos) {
-  RichError v;
-  v.error_type = kTypeValue;
-  const std::uint16_t id = FunctionId(name);
-  RichValueIftabRow row{};
-  if (id == 0U || argpos == 0U || !IftabRow(id, &row)) {
-    return v;
-  }
-  const std::uint32_t tail = row.tail_start;
-  const std::uint32_t group = row.group;
-  if (group != 0U && argpos >= tail + group) {
-    argpos = tail + (argpos - tail) % group;
-  }
-  const std::uint32_t bit = argpos <= 16U ? 1U << (argpos - 1U) : 0U;
-  if ((row.plain_mask & bit) != 0U) {
-    return std::nullopt;
-  }
-  if ((row.iftab_mask & bit) != 0U && id < kSyntheticIdBase) {
-    v.kind = RichError::Kind::kPropagatedIftab;
-    v.iftab = id;
-  }
   return v;
 }
 
@@ -302,6 +232,8 @@ bool Measured(const RichError& v) {
       return v.error_type == kTypeValue && v.ptg >= 3U && v.ptg <= 14U;
     case RichError::Kind::kPropagatedIftab:
       return v.error_type == kTypeValue;
+    case RichError::Kind::kPropagatedIftabPtg:
+      return v.error_type == kTypeValue && v.ptg >= 3U && v.ptg <= 14U;
   }
   return false;
 }
@@ -337,12 +269,6 @@ CellErrorDetail DetailOf(const RichError& v) {
       break;
     case RichError::Kind::kIftab:
       d.shape = CellErrorDetail::Shape::kIftab;
-      break;
-    case RichError::Kind::kPropagatedPtg:
-      d.shape = CellErrorDetail::Shape::kPropagatedPtg;
-      break;
-    case RichError::Kind::kPropagatedIftab:
-      d.shape = CellErrorDetail::Shape::kPropagatedIftab;
       break;
     default:
       d.shape = CellErrorDetail::Shape::kPropagated;
@@ -601,18 +527,12 @@ std::optional<RichError> rich_error_of_detail(const CellErrorDetail& detail) {
       v.iftab = detail.iftab;
       return v;
     case CellErrorDetail::Shape::kPropagated:
-      return v;
-    case CellErrorDetail::Shape::kPropagatedPtg:
-      v.kind = RichError::Kind::kPropagatedPtg;
-      v.ptg =
-          detail.root_binop != 0U ? xlsb::ptg_of_binop(static_cast<parser::BinOp>(detail.root_binop - 1U)) : detail.ptg;
-      return v;
-    case CellErrorDetail::Shape::kPropagatedIftab:
-      if (!detail.root_function.empty()) {
-        return PropagatedThroughFunction(detail.root_function, detail.root_argpos);
-      }
-      v.kind = RichError::Kind::kPropagatedIftab;
       v.iftab = detail.iftab;
+      v.ptg = detail.binop != 0U ? xlsb::ptg_of_binop(static_cast<parser::BinOp>(detail.binop - 1U)) : detail.ptg;
+      v.kind = v.iftab != 0U && v.ptg != 0U ? RichError::Kind::kPropagatedIftabPtg
+               : v.iftab != 0U              ? RichError::Kind::kPropagatedIftab
+               : v.ptg != 0U                ? RichError::Kind::kPropagatedPtg
+                                            : RichError::Kind::kPropagated;
       return v;
   }
   return std::nullopt;

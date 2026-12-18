@@ -55,6 +55,7 @@
 #include "eval/range_args.h"
 #include "eval/range_resolvers.h"
 #include "eval/recalc_engine.h"
+#include "eval/received_error_iftab.h"
 #include "eval/reference/deref.h"
 #include "eval/reference/ref_value.h"
 #include "eval/scalar_args.h"
@@ -703,6 +704,43 @@ Value dispatch_host_call(const parser::AstNode* const* args, std::uint32_t arity
   return result.value;
 }
 
+// Anchors an unanchored received error at `arg`, an argument whose cells were read in bulk.
+void anchor_bulk_read(const parser::AstNode& arg) {
+  if (error_origin() == ErrorOrigin::kReceived && received_error_anchor() == nullptr) {
+    anchor_received_error(&arg);
+  }
+}
+
+bool subtree_contains(const parser::AstNode& root, const parser::AstNode* target) {
+  return &root == target ||
+         parser::any_child_node(root, [&](const parser::AstNode& child) { return subtree_contains(child, target); });
+}
+
+// Stamps a received `#VALUE!` with the built-in `node` calls, at the argument it entered through.
+void stamp_received_call(const parser::AstNode& node, const FunctionRegistry& registry, const EvalContext& ctx) {
+  const parser::AstNode* anchor = received_error_anchor();
+  if (anchor == nullptr) {
+    return;
+  }
+  const ResolvedCall target =
+      resolve_call(node.as_call_name(), strip_future_prefix(node.as_call_name()), registry, ctx);
+  const std::string_view canonical = target.lazy != nullptr      ? std::string_view(target.lazy->name)
+                                     : target.builtin != nullptr ? target.builtin->canonical_name
+                                                                 : std::string_view();
+  if (canonical.empty()) {
+    return;
+  }
+  for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
+    const parser::AstNode& arg = node.as_call_arg(i);
+    if (subtree_contains(arg, anchor)) {
+      // A lazy callee passes a computed value through as it would a referenced one.
+      const bool by_reference = target.lazy != nullptr || evaluates_to_reference(arg);
+      stamp_received_function(received_error_iftab(canonical, i + 1U, by_reference));
+      return;
+    }
+  }
+}
+
 // The body of `dispatch_call`. A scalar function applied over a whole column /
 // row returns through `*tail_out` (the returned value is then unused).
 Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
@@ -764,6 +802,14 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   if (def == nullptr) {
     if (const HostFunctionEntry* host = target.host; host != nullptr) {
       return dispatch_host_call(node.as_call_args(), arity, *host, arena, registry, ctx);
+    }
+    // A stored future-function prefix names a function Excel knows of but cannot call here.
+    const std::string_view written = node.as_call_name();
+    if (strings::case_insensitive_starts_with(written, parser::kFnPrefix) ||
+        strings::case_insensitive_starts_with(written, parser::kWsPrefix)) {
+      note_error_origin(CellErrorDetail{ErrorCode::Name, CellErrorDetail::Shape::kSubType, 1U, 0U});
+    } else {
+      note_unknown_error_origin();
     }
     return Value::error(ErrorCode::Name);
   }
@@ -852,6 +898,9 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     }
     if ((def->last_arg_scalar && i > 0U && i + 1U == evaluated_arity) || (def->first_arg_scalar && i == 0U)) {
       const Value v = densify(eval_node_shaped(raw_arg, arena, registry, ctx), arena);
+      if (v.is_array()) {
+        anchor_bulk_read(raw_arg);
+      }
       if (v.is_error()) {
         if (def->propagate_errors) {
           return literal_text_not_numeric ? literal_text_failure(literal_text_origin) : v;
@@ -881,8 +930,10 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     Value range_arg_result = Value::blank();
     switch (collect_range_arg(*def, arg_node, arena, registry, ctx, values, had_range_shaped_arg, range_arg_result)) {
       case RangeArgOutcome::kCollected:
+        anchor_bulk_read(raw_arg);
         continue;
       case RangeArgOutcome::kReturn:
+        anchor_bulk_read(raw_arg);
         return range_arg_result;
       case RangeArgOutcome::kNotRange:
         break;
@@ -927,6 +978,12 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       continue;
     }
     Value v = densify(shaped_arg, arena);
+    if (&arg_node != &raw_arg && v.is_error()) {
+      // The error came through the name: it enters this call at the name, not at its binding.
+      anchor_received_error(&raw_arg);
+    } else if (v.is_array()) {
+      anchor_bulk_read(raw_arg);
+    }
     if (v.is_error() && passes_errors) {
       pass_error(v);
       continue;
@@ -1161,6 +1218,10 @@ Shaped dispatch_call(const parser::AstNode& node, Arena& arena, const FunctionRe
   }
   Shaped out;
   out.value = dispatch_call_impl(node, arena, registry, ctx, &out.tail_array);
+  if ((out.value.is_error() || out.value.is_array() || out.tail_array != nullptr) &&
+      error_origin() == ErrorOrigin::kReceived) {
+    stamp_received_call(node, registry, ctx);
+  }
   return out;
 }
 

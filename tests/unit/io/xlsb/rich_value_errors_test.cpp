@@ -724,14 +724,10 @@ void ExpectRestoredCell(const Workbook& wb, const std::vector<std::uint8_t>& exc
   ASSERT_TRUE(detail.has_value());
   EXPECT_EQ(detail->code, code);
   using Shape = CellErrorDetail::Shape;
-  if (rv.count("ptg") != 0U) {
-    EXPECT_EQ(detail->shape, Shape::kPropagatedPtg);
-    EXPECT_EQ(detail->ptg, rv.at("ptg"));
-  } else if (rv.count("propagated") != 0U && rv.count("iftab") != 0U) {
-    EXPECT_EQ(detail->shape, Shape::kPropagatedIftab);
-    EXPECT_EQ(detail->iftab, rv.at("iftab"));
-  } else if (rv.count("propagated") != 0U) {
+  if (rv.count("propagated") != 0U) {
     EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->ptg, rv.count("ptg") != 0U ? rv.at("ptg") : 0U);
+    EXPECT_EQ(detail->iftab, rv.count("iftab") != 0U ? rv.at("iftab") : 0U);
   } else if (rv.count("iftab") != 0U) {
     EXPECT_EQ(detail->shape, Shape::kIftab);
     EXPECT_EQ(detail->iftab, rv.at("iftab"));

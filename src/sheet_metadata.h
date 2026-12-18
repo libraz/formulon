@@ -406,21 +406,20 @@ struct BlockedSpillFootprint {
 };
 
 /// The rich detail of an error cell that a spill footprint or a blocked pivot
-/// does not already carry: a measured `#CALC!` / `#VALUE!` origin, or an error
-/// that arrived from another cell, shaped for `#VALUE!` by the formula's root.
+/// does not already carry: a measured `#CALC!` / `#VALUE!` / `#NAME?` origin,
+/// or an error that arrived from another cell. A received `#VALUE!` carries
+/// the stamps of the evaluation path it took: the function that read it, the
+/// operator that passed it on, both, or neither.
 struct CellErrorDetail {
-  enum class Shape : std::uint8_t { kSubType, kIftab, kPropagated, kPropagatedPtg, kPropagatedIftab };
+  enum class Shape : std::uint8_t { kSubType, kIftab, kPropagated };
   ErrorCode code = ErrorCode::Calc;  // Calc or Value; Name with kSubType or kPropagated; Spill with kPropagated
   Shape shape = Shape::kSubType;
   std::uint32_t sub_type = 0;  // kSubType, kIftab
-  std::uint32_t iftab = 0;     // kIftab, kPropagatedIftab
-  std::uint32_t ptg = 0;       // kPropagatedPtg read from a file: the root operator's Ptg id
-  // kPropagatedPtg from the engine: 1 + the root operator's parser::BinOp; the writer maps it to the Ptg id.
-  std::uint8_t root_binop = 0;
-  // kPropagatedIftab from the engine: the root function's canonical name, in static storage.
-  std::string_view root_function{};
-  std::uint8_t root_argpos = 0;  // 1-based root argument that carried the error; 0 when not determined
-  bool elements = false;         // also applies to the error elements of the spill anchored here
+  std::uint32_t iftab = 0;     // kIftab; kPropagated: the function id a received error passed, 0 for none
+  std::uint32_t ptg = 0;       // kPropagated read from a file: the operator's Ptg id, 0 for none
+  // kPropagated from the engine: 1 + the operator's parser::BinOp, 0 for none; the writer maps it to the Ptg id.
+  std::uint8_t binop = 0;
+  bool elements = false;  // also applies to the error elements of the spill anchored here
 };
 
 }  // namespace formulon

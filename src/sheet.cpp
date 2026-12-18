@@ -1016,6 +1016,22 @@ std::optional<CellErrorDetail> Sheet::error_detail_at(std::uint32_t row, std::ui
   return it->second;
 }
 
+bool Sheet::has_error_detail_in(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
+                                std::uint32_t last_col) const {
+  if (error_detail_count_.get() == 0U) {
+    return false;
+  }
+  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  auto it = std::lower_bound(error_details_.begin(), error_details_.end(), CellAddress{first_row, first_col},
+                             error_detail_key_less);
+  for (; it != error_details_.end() && it->first.row <= last_row; ++it) {
+    if (it->first.col >= first_col && it->first.col <= last_col) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void Sheet::set_error_detail(std::uint32_t row, std::uint32_t col, CellErrorDetail detail) {
   const std::lock_guard<std::mutex> guard(*spill_mutex_);
   const CellAddress key{row, col};

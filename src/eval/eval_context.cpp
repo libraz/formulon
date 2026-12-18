@@ -133,6 +133,18 @@ const Sheet* resolve_ref_target(const Sheet* current_sheet, const Workbook* work
   return target;
 }
 
+// A `#VALUE!` or `#NAME?` read from a cell that caches it with a rich detail arrives as received.
+void note_rich_error_read(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Value& value) {
+  const ErrorCode code = value.as_error();
+  if (code != ErrorCode::Value && code != ErrorCode::Name) {
+    return;
+  }
+  const std::optional<CellErrorDetail> detail = sheet.error_detail_at(row, col);
+  if (detail.has_value() && detail->code == code) {
+    note_received_error(code);
+  }
+}
+
 }  // namespace
 
 std::optional<std::uint32_t> EvalContext::current_sheet_index() const noexcept {
@@ -308,7 +320,11 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
     // Phantom-aware read: an absent or literal cell resolves through the
     // spill table so phantom cells of a committed region are visible to
     // cross-cell references.
-    return adopt_text_into(arena, read.value());
+    const Value literal = adopt_text_into(arena, read.value());
+    if (literal.is_error()) {
+      note_rich_error_read(*target, ref.row, ref.col, literal);
+    }
+    return literal;
   }
 
   // Same-sheet mutable references are dispatched through SpillCommitter and
@@ -324,6 +340,9 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
   // non-recursive behaviour so the two overloads agree.
   if (state_ == nullptr || state_->observing_reads()) {
     const Value cached = adopt_text_into(arena, read.value());
+    if (cached.is_error()) {
+      note_rich_error_read(*target, ref.row, ref.col, cached);
+    }
     return finish(cached);
   }
 
@@ -554,6 +573,7 @@ Expected<std::vector<Value>, ErrorCode> EvalContext::expand_range(const parser::
   // cached value and are re-resolved below. Text payloads land in `arena`,
   // the same lifetime the scalar path promises.
   std::vector<std::size_t> formula_indices;
+  const ErrorOriginSnapshot origin_before = snapshot_error_origin();
   note_value_reads(*target_sheet, r_min, c_min, r_max, c_max);
   target_sheet->read_range(r_min, r_max, c_min, c_max, arena, out, formula_indices);
   const std::uint32_t width = c_max - c_min + 1U;
@@ -577,6 +597,19 @@ Expected<std::vector<Value>, ErrorCode> EvalContext::expand_range(const parser::
     // the dispatcher can honour `propagate_errors`. The shared resolver
     // scalarizes ordinary formula references, including 3-D callers.
     out[index] = resolve_cell(*target_sheet, cell_ref, arena, registry);
+  }
+  // The range arrives as its first error in range order; a later rich read does not stand in for it.
+  if (target_sheet->has_error_details()) {
+    restore_error_origin(origin_before);
+    if (target_sheet->has_error_detail_in(r_min, c_min, r_max, c_max)) {
+      const auto first = std::find_if(out.begin(), out.end(), [](const Value& v) { return v.is_error(); });
+      const auto index = static_cast<std::size_t>(first - out.begin());
+      // An overlay value is a replacement and carries no detail.
+      if (first != out.end() && overlay_index != index) {
+        note_rich_error_read(*target_sheet, r_min + static_cast<std::uint32_t>(index / width),
+                             c_min + static_cast<std::uint32_t>(index % width), *first);
+      }
+    }
   }
   // Mark only the copied range values. The source sheet/cache remains plain
   // Blank; range-aware consumers still observe the Blank kind, while the

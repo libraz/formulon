@@ -343,16 +343,24 @@ Shaped eval_binary_op(const parser::AstNode& node, Arena& arena, const FunctionR
                                  : eval_node_shaped(node.as_binary_operand(i), arena, registry, ctx);
     const bool lhs_array = lhs.tail_array != nullptr || lhs.value.is_array();
     const bool rhs_array = rhs.tail_array != nullptr || rhs.value.is_array();
+    const auto stamp_operator = [&]() {
+      stamp_received_operator(static_cast<std::uint8_t>(static_cast<std::uint8_t>(node.as_binary_op(i - 1U)) + 1U));
+    };
     if (!rhs_array && lhs.tail_array == nullptr && lhs.value.is_error()) {
+      stamp_operator();
       return lhs;
     }
     if (!lhs_array && rhs.tail_array == nullptr && rhs.value.is_error() && !lhs_fails) {
+      stamp_operator();
       return rhs;
     }
     // Cellwise broadcast when either operand is an array (SpillRef #,
     // TRANSPOSE, SEQUENCE, a whole column / row, ...); two scalars take
     // the per-cell fast path.
     Shaped out = broadcast_binop(node.as_binary_op(i - 1U), lhs, rhs, arena);
+    if (lhs_array || rhs_array) {
+      stamp_operator();
+    }
     if (snap_cancellation_result && i + 1U == arity && out.tail_array == nullptr && lhs.tail_array == nullptr &&
         rhs.tail_array == nullptr) {
       if (out.value.is_array()) {
@@ -601,6 +609,21 @@ namespace {
   out.value = contain_escape(out.value);
 }
 
+// Whether `node` reads a value a cell or a name holds, where a received error enters a formula.
+bool reads_cell_value(const parser::AstNode& node) {
+  switch (node.kind()) {
+    case parser::NodeKind::Ref:
+    case parser::NodeKind::Ref3D:
+    case parser::NodeKind::StructuredRef:
+    case parser::NodeKind::NameRef:
+    case parser::NodeKind::ExternalRef:
+    case parser::NodeKind::SpillRef:
+      return true;
+    default:
+      return false;
+  }
+}
+
 }  // namespace
 
 Shaped eval_node_shaped(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
@@ -608,6 +631,9 @@ Shaped eval_node_shaped(const parser::AstNode& node, Arena& arena, const Functio
   Shaped out = eval_node_shaped_body(node, arena, registry, ctx);
   if (escapes_boundary(out.value)) {
     settle_escaping(out, arena, registry, ctx);
+  }
+  if (out.value.is_error() && reads_cell_value(node)) {
+    anchor_received_error(&node);
   }
   return out;
 }
