@@ -7,6 +7,7 @@
 #include <ostream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -780,6 +781,30 @@ TEST(ConnectorRoute, AConnectorGluedAtOneEndMovesWithTheShape) {
       const std::string guides = guide.empty() ? "<a:avLst/>" : "<a:avLst>" + guide + "</a:avLst>";
       EXPECT_EQ(GeometryXml(wb, 4), std::string("<a:prstGeom prst=\"") + prst + "\">" + guides + "</a:prstGeom>");
     }
+  }
+}
+
+TEST(ConnectorRoute, AConnectorInsideAlternateContentKeepsItsOwnAnchor) {
+  const Xfrm before{3810000, 3302000, 1270000, 762000, false, false};
+  const Box shape{5080000, 3810000, 1016000, 508000};
+  const std::string wrapped =
+      "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\">"
+      "<mc:Choice Requires=\"a14\">" +
+      Absolute(BoxOf(before), Cxn(4, "straightConnector1", before, Glue("endCxn", 3, 1))) +
+      "</mc:Choice><mc:Fallback/></mc:AlternateContent>";
+  Workbook wb = Book(Absolute(shape, Sp(3, "rect", shape)) + wrapped);
+  Move(wb, 3, Box{shape.x + 635000, shape.y + 381000, shape.w, shape.h});
+  const Xfrm after = ConnectorXfrm(wb, 4);
+  EXPECT_EQ(after, (Xfrm{4445000, 3683000, 1270000, 762000, false, false}));
+  pugi::xml_document doc;
+  Parse(wb, doc);
+  const pugi::xml_node anchor = Find(doc, 4).parent();
+  ASSERT_STREQ(anchor.name(), "xdr:absoluteAnchor");
+  EXPECT_EQ(anchor.child("xdr:pos").attribute("x").as_llong(), after.x);
+  EXPECT_EQ(anchor.child("xdr:pos").attribute("y").as_llong(), after.y);
+  const pugi::xml_node alternate = anchor.parent().parent();
+  for (const pugi::xml_node child : alternate.children()) {
+    EXPECT_TRUE(std::string_view(child.name()).rfind("mc:", 0) == 0) << child.name();
   }
 }
 

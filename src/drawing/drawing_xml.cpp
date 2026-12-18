@@ -26,12 +26,12 @@ Error unparseable(std::string_view what, std::string_view detail) {
 
 constexpr std::string_view kSlicerUri = "http://schemas.microsoft.com/office/drawing/2010/slicer";
 
+}  // namespace
+
 bool is_anchor(const pugi::xml_node& node) {
   const std::string_view name = local_name(node);
   return name == "twoCellAnchor" || name == "oneCellAnchor" || name == "absoluteAnchor";
 }
-
-}  // namespace
 
 DrawingObjectKind content_kind(const pugi::xml_node& content) {
   const std::string_view name = local_name(content);

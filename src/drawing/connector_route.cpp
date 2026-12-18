@@ -375,6 +375,16 @@ void place_connector_anchor(const Geometry& geo, pugi::xml_node anchor, const pu
   place_anchor(anchor, p);
 }
 
+// The anchor element holding `content`, through any mc:AlternateContent wrapped around it.
+pugi::xml_node anchor_of(const pugi::xml_node& content) {
+  for (pugi::xml_node node = content.parent(); node; node = node.parent()) {
+    if (is_anchor(node)) {
+      return node;
+    }
+  }
+  return {};
+}
+
 bool in_group(const pugi::xml_node& content) {
   for (pugi::xml_node node = content.parent(); node; node = node.parent()) {
     if (local_name(node) == "grpSp") {
@@ -477,7 +487,7 @@ void follow_glued_shapes(const Workbook& wb, std::size_t sheet, const pugi::xml_
       if (!geo) {
         geo.emplace(wb, wb.sheet(sheet));
       }
-      place_connector_anchor(*geo, top_of(root, connector), xfrm);
+      place_connector_anchor(*geo, anchor_of(connector), xfrm);
     }
   }
 }

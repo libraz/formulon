@@ -143,6 +143,9 @@ std::uint32_t drawing_element_id(const pugi::xml_node& node);
 /// The kind of drawing object `content` (an anchor's content or a group child).
 DrawingObjectKind content_kind(const pugi::xml_node& content);
 
+/// Whether `node` is a twoCellAnchor, oneCellAnchor or absoluteAnchor, by local name.
+bool is_anchor(const pugi::xml_node& node);
+
 /// Reads one anchor element.
 DrawingObject read_drawing_object(const pugi::xml_node& anchor, const std::vector<io::ooxml::DrawingRel>& rels);
 
