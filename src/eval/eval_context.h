@@ -792,6 +792,11 @@ class EvalContext {
   bool stored_formula_cell_ = false;
   // Whole-axis scope of the call being dispatched; see `WholeAxisScope`.
   WholeAxisScope* whole_axis_scope_ = nullptr;
+  // `current_sheet_index()` memo: only the constructors set the sheet and workbook, so a copy may inherit it; a setter
+  // for either must reset it. A context is confined to the thread that built it, so the const fill needs no lock.
+  static constexpr std::uint32_t kSheetIndexUnresolved = 0xFFFFFFFFU;
+  static constexpr std::uint32_t kSheetIndexAbsent = 0xFFFFFFFEU;
+  mutable std::uint32_t sheet_index_memo_ = kSheetIndexUnresolved;
 };
 
 }  // namespace eval

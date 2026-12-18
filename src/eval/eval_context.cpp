@@ -157,12 +157,19 @@ Value read_error_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, 
 }  // namespace
 
 std::optional<std::uint32_t> EvalContext::current_sheet_index() const noexcept {
-  for (std::size_t i = 0; workbook_ != nullptr && current_sheet_ != nullptr && i < workbook_->sheet_count(); ++i) {
-    if (&workbook_->sheet(i) == current_sheet_) {
-      return static_cast<std::uint32_t>(i);
+  if (sheet_index_memo_ == kSheetIndexUnresolved) {
+    sheet_index_memo_ = kSheetIndexAbsent;
+    for (std::size_t i = 0; workbook_ != nullptr && current_sheet_ != nullptr && i < workbook_->sheet_count(); ++i) {
+      if (&workbook_->sheet(i) == current_sheet_) {
+        sheet_index_memo_ = static_cast<std::uint32_t>(i);
+        break;
+      }
     }
   }
-  return std::nullopt;
+  if (sheet_index_memo_ == kSheetIndexAbsent) {
+    return std::nullopt;
+  }
+  return sheet_index_memo_;
 }
 
 const Sheet* EvalContext::sheet_for_qualifier(std::string_view sheet_name) const noexcept {

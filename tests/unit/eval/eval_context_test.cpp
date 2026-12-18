@@ -7,6 +7,7 @@
 #include "eval/eval_context.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "eval/adhoc_eval.h"
@@ -139,6 +140,22 @@ TEST(EvalContextResolve, CurrentSheetAccessor_ReflectsBinding) {
   Sheet sheet("Sheet1");
   const EvalContext bound(sheet);
   EXPECT_EQ(bound.current_sheet(), &sheet);
+}
+
+TEST(EvalContextResolve, CurrentSheetIndex_StableAcrossRepeatsAndCopies) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Second");
+  wb.add_sheet("Third");
+  const EvalContext ctx = EvalContext::workbook_only(wb, wb.sheet(1));
+  EXPECT_EQ(ctx.current_sheet_index(), std::optional<std::uint32_t>(1U));
+  EXPECT_EQ(ctx.current_sheet_index(), std::optional<std::uint32_t>(1U));
+  EXPECT_EQ(ctx.with_date1904(true).current_sheet_index(), std::optional<std::uint32_t>(1U));
+
+  Sheet stray("Stray");
+  const EvalContext unowned = EvalContext::workbook_only(wb, stray);
+  EXPECT_EQ(unowned.current_sheet_index(), std::nullopt);
+  EXPECT_EQ(unowned.current_sheet_index(), std::nullopt);
+  EXPECT_EQ(EvalContext(stray).current_sheet_index(), std::nullopt);
 }
 
 // ---------------------------------------------------------------------------

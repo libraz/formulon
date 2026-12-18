@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstddef>
 #include <future>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -131,6 +132,42 @@ TEST(DefinedNameResolve, SheetQualifiedNameUsesThatSheetsScope) {
     const Value v = EvalOrDie(c.src, a, ctx);
     ASSERT_TRUE(v.is_error()) << c.src << " -> " << v.debug_to_string();
     EXPECT_EQ(v.as_error(), c.want) << c.src;
+  }
+}
+
+// A context's sheet index is settled once and read again by every name lookup; reading another sheet's names,
+// cells and name bodies from a context whose index is already settled leaves each side's index and result intact.
+TEST(DefinedNameResolve, CrossSheetNamesKeepEachContextsSheetIndex) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Other");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1, 0, 0, Value::number(4.0))));
+  wb.set_defined_names({
+      DefinedName{"Cell", "Other!$A$1", 1, false, ""},
+      DefinedName{"Via", "ABS(Cell)*Scale", 1, false, ""},
+      DefinedName{"Scale", "2", 1, false, ""},
+      DefinedName{"Scale", "3", 0, false, ""},
+      DefinedName{"G", "10", -1, false, ""},
+  });
+  EvalState home_state;
+  const EvalContext home(wb, wb.sheet(0), home_state);
+  EvalState other_state;
+  const EvalContext other(wb, wb.sheet(1), other_state);
+  ASSERT_EQ(home.current_sheet_index(), std::optional<std::uint32_t>(0U));
+  ASSERT_EQ(other.current_sheet_index(), std::optional<std::uint32_t>(1U));
+  struct Case {
+    const EvalContext* ctx;
+    const char* src;
+    double want;
+  };
+  for (const Case& c : {Case{&home, "=Other!Via+Scale", 11.0}, Case{&other, "=Sheet1!Scale+Via", 11.0},
+                        Case{&home, "=ABS(Other!Cell)+G", 14.0}, Case{&other, "=ABS(Cell)+Sheet1!Scale", 7.0}}) {
+    Arena a;
+    const Value v = EvalOrDie(c.src, a, *c.ctx);
+    ASSERT_TRUE(v.is_number()) << c.src << " -> " << v.debug_to_string();
+    EXPECT_DOUBLE_EQ(v.as_number(), c.want) << c.src;
+    EXPECT_EQ(home.current_sheet_index(), std::optional<std::uint32_t>(0U)) << c.src;
+    EXPECT_EQ(other.current_sheet_index(), std::optional<std::uint32_t>(1U)) << c.src;
   }
 }
 
