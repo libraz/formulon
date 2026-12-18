@@ -808,6 +808,37 @@ TEST(ChartData, ResolvedRangesKeepTheReferencedExtent) {
   EXPECT_EQ(SeriesText(s), "N1|0 1 2");
 }
 
+// A series whose category another series reads still reports its own ranges, its unresolved category and the
+// category's cell budget.
+TEST(ChartData, CategoryReadByAnotherSeriesKeepsItsRangesNoteAndBudget) {
+  const Workbook wb = GridBook();
+  ChartModel model = OneSeries(ChartPlotType::kBar, "Sheet1!$A$2:$A$3", "Sheet1!$B$2:$B$3");
+  ChartSeries shared;
+  shared.idx = 1;
+  shared.cat = Ref("Sheet1!$A$2:$A$3");
+  shared.val = Ref("Sheet1!$C$2:$C$3");
+  model.plots[0].series.push_back(shared);
+  ChartSeries missing = shared;
+  missing.idx = 2;
+  missing.cat = Ref("Missing!$A$2:$A$3");
+  model.plots[0].series.push_back(missing);
+
+  const ChartData data = ResolveSynthetic(wb, model);
+  ASSERT_EQ(data.series.size(), 3U);
+  ASSERT_EQ(data.series[1].cat_ranges.size(), 1U);
+  EXPECT_EQ(data.series[1].cat_ranges[0].top, 1U);
+  EXPECT_EQ(data.series[1].cat_ranges[0].bottom, 2U);
+  EXPECT_EQ(data.series[1].cat_ranges[0].left, 0U);
+  EXPECT_TRUE(data.series[2].cat_ranges.empty());
+  ASSERT_EQ(data.unresolved.size(), 1U);
+  EXPECT_EQ(data.unresolved[0].series_idx, 2U);
+  EXPECT_EQ(data.unresolved[0].source, "cat");
+
+  // Ten columns by 1048575 rows exceed the cell budget although the first series owns the category.
+  model.plots[0].series[1].cat = Ref("Sheet1!$A$1:$J$1048575");
+  EXPECT_FALSE(static_cast<bool>(resolve_chart_data(wb, 0, model)));
+}
+
 TEST(ChartData, BubbleSizesAndXYDomain) {
   const Workbook wb = GridBook();
   ChartModel model;
