@@ -8,8 +8,10 @@
 
 #include "utils/number_text.h"
 
+#include <cassert>
 #include <cmath>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -174,8 +176,20 @@ bool exact_integer_precision(double v, int requested, Digits* g) {
   return true;
 }
 
+#ifndef NDEBUG
+/// True when the library's PRECISION conversion of `v` gives `g`'s digits, length and point.
+bool matches_library_precision(double v, int requested, const Digits& g) {
+  Digits ref;
+  bool sign;
+  DoubleToStringConverter::DoubleToAscii(v, DoubleToStringConverter::PRECISION, requested, ref.d, kDigitBufferSize,
+                                         &sign, &ref.len, &ref.point);
+  return ref.len == g.len && ref.point == g.point && std::memcmp(ref.d, g.d, static_cast<std::size_t>(g.len) + 1U) == 0;
+}
+#endif
+
 void to_ascii(double v, DoubleToStringConverter::DtoaMode mode, int requested, Digits* g) {
   if (mode == DoubleToStringConverter::PRECISION && exact_integer_precision(v, requested, g)) {
+    assert(matches_library_precision(v, requested, *g));
     return;
   }
   bool sign;

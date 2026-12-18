@@ -287,6 +287,31 @@ std::string RefInt(const char* fmt, T v) {
   return buf;
 }
 
+// Integer-valued doubles around the exact-integer digit path: digit count equal to and one over the requested
+// precision, and both sides of 2^53, at the precisions ROUND and the XML writer request.
+TEST(NumberText, IntegerEdgesAtRequestedPrecision) {
+  const double edges[] = {0.0,
+                          1.0,
+                          12.0,
+                          123.0,
+                          99.0,
+                          100.0,
+                          123456789012345.0,
+                          1234567890123456.0,
+                          9007199254740991.0,
+                          9007199254740992.0,
+                          9007199254740994.0};
+  for (const double e : edges) {
+    for (const double v : {e, -e}) {
+      for (const int frac : {0, 1, 14, 16}) {
+        char want[kBufSize];
+        std::snprintf(want, sizeof(want), "%.*e", frac, v);
+        EXPECT_EQ(Expo(v, frac), want) << v << " frac " << frac;
+      }
+    }
+  }
+}
+
 TEST(NumberText, SignedIntegers) {
   const long long values[] = {0, 1, -1, 9, 10, -10, 12345, -12345, INT_MIN, INT_MAX, LLONG_MIN, LLONG_MAX};
   for (long long v : values) {
@@ -334,6 +359,28 @@ TEST(NumberText, UnsignedAndHex) {
     }
     format_hex(buf, sizeof(buf), v, 0, true);
     EXPECT_EQ(std::string(buf), RefInt("%llX", v));
+  }
+}
+
+TEST(AppendXmlNumber, IntegerEdges) {
+  const struct {
+    double value;
+    const char* text;
+  } cases[] = {{0.0, "0"},
+               {-0.0, "0"},
+               {1.0, "1"},
+               {-1.0, "-1"},
+               {123456789012345.0, "123456789012345"},
+               {1234567890123456.0, "1234567890123456"},
+               {9007199254740991.0, "9007199254740991"},
+               {9007199254740992.0, "9007199254740992"},
+               {9007199254740994.0, "9007199254740994"},
+               {-9007199254740991.0, "-9007199254740991"},
+               {-9007199254740994.0, "-9007199254740994"}};
+  for (const auto& c : cases) {
+    std::string out;
+    append_xml_number(out, c.value);
+    EXPECT_EQ(out, c.text) << c.value;
   }
 }
 

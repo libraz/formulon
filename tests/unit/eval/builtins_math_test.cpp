@@ -422,6 +422,29 @@ TEST(MathRound, NegativeDigits) {
   EXPECT_EQ(v.as_number(), 1200.0);
 }
 
+// Integers at the edges of the exact-integer digit path read through ROUND's 15-digit view: digit count equal to
+// and one over 15, and both sides of 2^53.
+TEST(MathRound, IntegerEdgesReadThroughFifteenDigits) {
+  const struct {
+    const char* src;
+    double want;
+  } cases[] = {{"=ROUND(-0, 0)", 0.0},
+               {"=ROUND(1, 0)", 1.0},
+               {"=ROUND(-1, 0)", -1.0},
+               {"=ROUND(123456789012345, 0)", 123456789012345.0},
+               {"=ROUND(1234567890123450+6, 0)", 1234567890123460.0},
+               {"=ROUND(2^53-1, 0)", 9007199254740990.0},
+               {"=ROUND(2^53, 0)", 9007199254740990.0},
+               {"=ROUND(2^53+2, 0)", 9007199254740990.0},
+               {"=ROUND(-(2^53-1), 0)", -9007199254740990.0},
+               {"=ROUND(-(2^53+2), 0)", -9007199254740990.0}};
+  for (const auto& c : cases) {
+    const Value v = EvalSource(c.src);
+    ASSERT_TRUE(v.is_number()) << c.src;
+    EXPECT_EQ(v.as_number(), c.want) << c.src;
+  }
+}
+
 TEST(MathRound, OneAndAHalfRoundsUp) {
   const Value v = EvalSource("=ROUND(1.5, 0)");
   ASSERT_TRUE(v.is_number());
