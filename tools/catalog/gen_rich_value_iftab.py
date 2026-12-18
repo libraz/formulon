@@ -5,7 +5,8 @@ A cell whose formula hands on a rich `#VALUE!` from another cell is saved by Exc
 values, decided by the function at the formula's root and the argument that carried the error:
 `{errorType 2, iftab <function id>, propagated 1}`, a plain error (no rich value), or `{2, propagated 1}`.
 The measured sweep is the source of truth; no rule reproduces it. Every input was measured on Mac Excel 16.115.2
-(ja-JP) with the rich `#VALUE!` from `=GROUPBY(AZ1:AZ3,BA1:BA3,1)` in C5.
+(ja-JP; the Thai functions, DATESTRING and NUMBERSTRING on 16.118) with the rich `#VALUE!` from
+`=GROUPBY(AZ1:AZ3,BA1:BA3,1)` in C5.
 
 Inputs (tools/catalog/data/):
   rich_value_iftab_sweep.json           positions 1-2 of every catalog function

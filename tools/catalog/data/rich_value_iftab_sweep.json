@@ -15227,5 +15227,239 @@
   "argpos": null,
   "result": "no-args",
   "note": "takes no arguments"
+ },
+ {
+  "fn": "DATESTRING",
+  "ftab_or_internal_id": 352,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 352,
+  "cm": false,
+  "formula": "=DATESTRING(C5)",
+  "stored_formula": "=DATESTRING(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "352",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E10\" t=\"e\" vm=\"2\"><f>DATESTRING(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "ISTHAIDIGIT",
+  "ftab_or_internal_id": 375,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 375,
+  "cm": false,
+  "formula": "=ISTHAIDIGIT(C5)",
+  "stored_formula": "=ISTHAIDIGIT(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "375",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E30\" t=\"e\" vm=\"3\"><f>ISTHAIDIGIT(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "ROUNDBAHTDOWN",
+  "ftab_or_internal_id": 376,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 376,
+  "cm": false,
+  "formula": "=ROUNDBAHTDOWN(C5)",
+  "stored_formula": "=ROUNDBAHTDOWN(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "376",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E50\" t=\"e\" vm=\"4\"><f>ROUNDBAHTDOWN(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "ROUNDBAHTUP",
+  "ftab_or_internal_id": 377,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 377,
+  "cm": false,
+  "formula": "=ROUNDBAHTUP(C5)",
+  "stored_formula": "=ROUNDBAHTUP(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "377",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E70\" t=\"e\" vm=\"5\"><f>ROUNDBAHTUP(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "THAIDAYOFWEEK",
+  "ftab_or_internal_id": 369,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 369,
+  "cm": false,
+  "formula": "=THAIDAYOFWEEK(C5)",
+  "stored_formula": "=THAIDAYOFWEEK(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "369",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E90\" t=\"e\" vm=\"6\"><f>THAIDAYOFWEEK(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "THAIDIGIT",
+  "ftab_or_internal_id": 370,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 370,
+  "cm": false,
+  "formula": "=THAIDIGIT(C5)",
+  "stored_formula": "=THAIDIGIT(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "370",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E110\" t=\"e\" vm=\"7\"><f>THAIDIGIT(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "THAIMONTHOFYEAR",
+  "ftab_or_internal_id": 371,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 371,
+  "cm": false,
+  "formula": "=THAIMONTHOFYEAR(C5)",
+  "stored_formula": "=THAIMONTHOFYEAR(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "371",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E130\" t=\"e\" vm=\"8\"><f>THAIMONTHOFYEAR(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "THAINUMSOUND",
+  "ftab_or_internal_id": 372,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 372,
+  "cm": false,
+  "formula": "=THAINUMSOUND(C5)",
+  "stored_formula": "=THAINUMSOUND(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "372",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E150\" t=\"e\" vm=\"9\"><f>THAINUMSOUND(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "THAINUMSTRING",
+  "ftab_or_internal_id": 373,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 373,
+  "cm": false,
+  "formula": "=THAINUMSTRING(C5)",
+  "stored_formula": "=THAINUMSTRING(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "373",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E170\" t=\"e\" vm=\"10\"><f>THAINUMSTRING(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "THAISTRINGLENGTH",
+  "ftab_or_internal_id": 374,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 374,
+  "cm": false,
+  "formula": "=THAISTRINGLENGTH(C5)",
+  "stored_formula": "=THAISTRINGLENGTH(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "374",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E190\" t=\"e\" vm=\"11\"><f>THAISTRINGLENGTH(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "THAIYEAR",
+  "ftab_or_internal_id": 378,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 378,
+  "cm": false,
+  "formula": "=THAIYEAR(C5)",
+  "stored_formula": "=THAIYEAR(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "378",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E210\" t=\"e\" vm=\"12\"><f>THAIYEAR(C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "NUMBERSTRING",
+  "ftab_or_internal_id": 353,
+  "argpos": 1,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 353,
+  "cm": false,
+  "formula": "=NUMBERSTRING(C5,1)",
+  "stored_formula": "=NUMBERSTRING(C5,1)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "353",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E230\" t=\"e\" vm=\"13\"><f>NUMBERSTRING(C5,1)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "NUMBERSTRING",
+  "ftab_or_internal_id": 353,
+  "argpos": 2,
+  "id_source": "ftab",
+  "result": "iftab",
+  "iftab": 353,
+  "cm": false,
+  "formula": "=NUMBERSTRING(1,C5)",
+  "stored_formula": "=NUMBERSTRING(1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "353",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E250\" t=\"e\" vm=\"13\"><f>NUMBERSTRING(1,C5)</f><v>#VALUE!</v></c>"
  }
 ]

@@ -68,7 +68,18 @@ constexpr std::uint16_t kRichValueIftabFirstOnlyIds[] = {
     298U,  // ODD
     342U,  // RADIANS
     343U,  // DEGREES
+    352U,  // DATESTRING
     368U,  // BAHTTEXT
+    369U,  // THAIDAYOFWEEK
+    370U,  // THAIDIGIT
+    371U,  // THAIMONTHOFYEAR
+    372U,  // THAINUMSOUND
+    373U,  // THAINUMSTRING
+    374U,  // THAISTRINGLENGTH
+    375U,  // ISTHAIDIGIT
+    376U,  // ROUNDBAHTDOWN
+    377U,  // ROUNDBAHTUP
+    378U,  // THAIYEAR
     540U,  // NORM.S.INV
     545U,  // GAMMALN.PRECISE
     548U,  // ACOT
@@ -214,6 +225,7 @@ constexpr RichValueIftabRow kRichValueIftabRows[] = {
     {345U, 0x0000U, 0x0004U, 0U, 0U},  // SUMIF
     {350U, 0x000FU, 0x0000U, 0U, 0U},  // ISPMT
     {351U, 0x0007U, 0x0000U, 0U, 0U},  // DATEDIF
+    {353U, 0x0003U, 0x0000U, 0U, 0U},  // NUMBERSTRING
     {354U, 0x0003U, 0x0000U, 0U, 0U},  // ROMAN
     {358U, 0x0014U, 0x0000U, 5U, 2U},  // GETPIVOTDATA
     {359U, 0x0003U, 0x0000U, 0U, 0U},  // HYPERLINK
