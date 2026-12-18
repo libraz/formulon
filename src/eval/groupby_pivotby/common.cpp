@@ -335,21 +335,26 @@ bool read_fields_and_values(const parser::AstNode& call, std::uint32_t field_cou
     *out_err = *lone;
     return false;
   }
-  // Mac Excel surfaces #VALUE! when the rectangles have different row counts.
-  bool empty = values->rows == 0U || values->cols == 0U;
+  *out_values = values;
+  return true;
+}
+
+bool check_field_rows(const ArrayValue* const* fields, std::uint32_t field_count, const ArrayValue& values,
+                      Value* out_err) {
+  bool empty = values.rows == 0U || values.cols == 0U;
   for (std::uint32_t i = 0; i < field_count; ++i) {
-    if (out_fields[i]->rows != values->rows) {
+    if (fields[i]->rows != values.rows) {
+      note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, 32U, 0U});
       *out_err = Value::error(ErrorCode::Value);
       return false;
     }
-    empty = empty || out_fields[i]->cols == 0U;
+    empty = empty || fields[i]->cols == 0U;
   }
   if (empty) {
     note_unknown_error_origin();
     *out_err = Value::error(ErrorCode::Calc);
     return false;
   }
-  *out_values = values;
   return true;
 }
 

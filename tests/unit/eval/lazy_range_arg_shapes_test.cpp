@@ -294,10 +294,10 @@ TEST(LazyRangeArgShapes, RegressionFamilyAcceptsSpilledRange) {
   EXPECT_NEAR(forecast.as_number(), 4.0, 1e-12);
 }
 
-TEST(LazyRangeArgShapes, CorrelStillRejectsBareScalar) {
+TEST(LazyRangeArgShapes, CorrelReadsBareScalarsAsOnePair) {
   const Value v = EvalSource("=CORREL(5, 6)");
   ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.as_error(), ErrorCode::NA);
+  EXPECT_EQ(v.as_error(), ErrorCode::Div0);
 }
 
 // ---------------------------------------------------------------------------

@@ -40,11 +40,11 @@ class FunctionRegistry;
 ///
 /// Both arguments are interpreted as numeric rectangles. Rules (matches
 /// Mac Excel 365, ja-JP):
+///   * An error cell propagates verbatim with the leftmost-wins rule
+///     (left-to-right, row-major within each argument), ahead of the shape.
 ///   * `cols(array1)` must equal `rows(array2)`; otherwise `#VALUE!`.
 ///   * Every cell in either argument must be a `Number` (or numeric Bool).
-///     The first non-numeric / blank / text cell -> `#VALUE!`. Error cells
-///     propagate verbatim with the leftmost-wins rule (left-to-right,
-///     row-major within each argument).
+///     The first non-numeric / blank / text cell -> `#VALUE!`.
 ///   * Result shape is `rows(array1) x cols(array2)`. Each output cell is
 ///     the dot product of the corresponding row of A and column of B.
 ///   * NaN / Inf in the accumulated sum surfaces `#NUM!` (matches Mac
@@ -55,9 +55,9 @@ Value eval_mmult_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
 /// `MDETERM(array)` — determinant of a square matrix.
 ///
 /// Rules (matches Mac Excel 365, ja-JP):
+///   * An error cell propagates verbatim (leftmost-wins, row-major), ahead of the shape.
 ///   * `array` must be square (`rows == cols`); otherwise `#VALUE!`.
 ///   * Every cell must be a `Number` (or numeric Bool). Non-numeric -> `#VALUE!`.
-///     Error cells propagate verbatim (leftmost-wins, row-major).
 ///   * Result is a scalar `Number`. Singular / near-singular matrices
 ///     return `0` (Mac Excel rounds the determinant to 0 when the LU
 ///     pivot underflows below ~1e-13 relative scale; we replicate this
@@ -68,9 +68,9 @@ Value eval_mdeterm_lazy(const parser::AstNode& call, Arena& arena, const Functio
 /// `MINVERSE(array)` — inverse of a square matrix.
 ///
 /// Rules (matches Mac Excel 365, ja-JP):
+///   * An error cell propagates verbatim (leftmost-wins, row-major), ahead of the shape.
 ///   * `array` must be square; otherwise `#VALUE!`.
-///   * Every cell must be a `Number` (or numeric Bool). Non-numeric ->
-///     `#VALUE!`. Error cells propagate verbatim.
+///   * Every cell must be a `Number` (or numeric Bool). Non-numeric -> `#VALUE!`.
 ///   * Singular matrix (zero pivot during Gauss-Jordan) -> `#NUM!`.
 ///   * Result shape matches input (`n x n`).
 Value eval_minverse_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -78,7 +78,8 @@ Value eval_minverse_lazy(const parser::AstNode& call, Arena& arena, const Functi
 
 /// Strict numeric read of a matrix argument, shared by the matrix family
 /// and LINEST: every cell goes through `matrix_strict_number` in row-major
-/// order. False with the propagating error in `out_err` on the first bad cell.
+/// order. False with the propagating error in `out_err` on the first bad cell,
+/// an error cell returned as it is.
 bool coerce_matrix(const ArrayValue& src, std::vector<double>& out, Value& out_err);
 
 }  // namespace eval

@@ -76,6 +76,9 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   if (!resolve_aggregator(call.as_call_arg(3), arena, registry, ctx, &a.agg_arg, &err)) {
     return false;
   }
+  if (!check_field_rows(fields, 2U, *a.values, &err)) {
+    return false;
+  }
 
   // -- arg 4: field_headers ∈ {0,1,2,3}; omitted detects a header row ------
   a.field_headers = kFieldHeadersAuto;

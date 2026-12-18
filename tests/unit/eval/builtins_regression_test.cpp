@@ -445,14 +445,14 @@ TEST(RegressionArrayLiteral, SlopeMatchesRange) {
 }
 
 // ---------------------------------------------------------------------------
-// Scalar / non-array argument rejection
+// Scalar arguments
 // ---------------------------------------------------------------------------
 
-TEST(RegressionCORREL, ScalarArgIsNA) {
-  // A bare scalar is not an array; regression family reports #N/A.
+TEST(RegressionCORREL, ScalarArgsAreOnePairSample) {
+  // Two lone values are a one-pair sample, too few for a correlation.
   const Value v = EvalSource("=CORREL(5, 6)");
   ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.as_error(), ErrorCode::NA);
+  EXPECT_EQ(v.as_error(), ErrorCode::Div0);
 }
 
 // Asserts a numeric result within `rel` relative tolerance of `expected`.

@@ -605,7 +605,8 @@ Value eval_column_lazy(const parser::AstNode& call, Arena& arena, const Function
 //     than collapsing to a scalar at the top-level operator.
 //   * Scalar (any other) args evaluate to a 1x1 vector.
 //   * Errors propagate in row-major scan order: arrays are inspected
-//     left-to-right, and within each array top-to-bottom row-major.
+//     left-to-right, and within each array top-to-bottom row-major. The
+//     scan runs before the shape check, as in Mac Excel.
 //   * Non-numeric cells (Bool, Text, Blank) contribute zero. This is
 //     the long-standing Excel SUMPRODUCT rule: non-numerics are *not*
 //     coerced, they simply drop out of the product as 0.
@@ -655,8 +656,6 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
         a.rows = shaped.tail_array->rows;
         a.cols = shaped.tail_array->cols;
         a.tail = shaped.tail_array;
-      } else if (shaped.value.is_error()) {
-        return shaped.value;
       } else if (shaped.value.is_array()) {
         const ArrayValue* arr = shaped.value.as_array();
         a.rows = arr->rows;
@@ -667,9 +666,11 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
         a.cols = 1U;
         a.cells.push_back(shaped.value);
       }
-    } else if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::Call) {
-      // A Call (OFFSET / CHOOSE / IF after LET passthrough) is expanded the
-      // same way as a literal `RangeOp` argument, keeping its row/col shape.
+    } else if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
+               k == parser::NodeKind::Call) {
+      // A Call (OFFSET / CHOOSE / IF after LET passthrough) and a spill
+      // reference are expanded the same way as a literal `RangeOp` argument,
+      // keeping their row/col shape.
       ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg_node, arena, registry, ctx), Value::error);
       auto& rr = resolved;
       a.rows = rr.rows;
@@ -681,27 +682,13 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
         return err;
       }
     } else {
-      // Scalar argument: evaluate and treat as 1x1.
+      // Scalar argument: evaluate and treat as 1x1; an error is one error cell.
       const Value v = eval_node(arg_node, arena, registry, ctx);
-      if (v.is_error()) {
-        return v;
-      }
       a.rows = 1U;
       a.cols = 1U;
       a.cells.push_back(v);
     }
     all_args.push_back(std::move(a));
-  }
-
-  // Shape check: all arrays must share the reference shape taken from
-  // the first argument. Scalars (1x1) ride on this rule too — any
-  // mismatch (e.g. 1x1 vs 3x1) is `#VALUE!`.
-  const std::uint32_t ref_rows = all_args.front().rows;
-  const std::uint32_t ref_cols = all_args.front().cols;
-  for (std::size_t i = 1; i < all_args.size(); ++i) {
-    if (all_args[i].rows != ref_rows || all_args[i].cols != ref_cols) {
-      return Value::error(ErrorCode::Value);
-    }
   }
 
   // Scan for errors in canonical Excel order: for each argument
@@ -721,6 +708,17 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
       if (err.is_error()) {
         return err;
       }
+    }
+  }
+
+  // Shape check: all arrays must share the reference shape taken from
+  // the first argument. Scalars (1x1) ride on this rule too — any
+  // mismatch (e.g. 1x1 vs 3x1) is `#VALUE!`.
+  const std::uint32_t ref_rows = all_args.front().rows;
+  const std::uint32_t ref_cols = all_args.front().cols;
+  for (std::size_t i = 1; i < all_args.size(); ++i) {
+    if (all_args[i].rows != ref_rows || all_args[i].cols != ref_cols) {
+      return Value::error(ErrorCode::Value);
     }
   }
 

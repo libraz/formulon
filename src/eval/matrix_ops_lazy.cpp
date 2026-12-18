@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <utility>
 #include <vector>
 
@@ -54,7 +55,8 @@ bool coerce_matrix(const ArrayValue& src, std::vector<double>& out, Value& out_e
     // Mac Excel's matrix functions do not coerce Text-numeric strings ("3" -> 3).
     auto cell = matrix_strict_number(src.cells[i]);
     if (!cell) {
-      out_err = Value::error(cell.error());
+      // An error cell is returned as it is, keeping what its error carries.
+      out_err = src.cells[i].is_error() ? src.cells[i] : Value::error(cell.error());
       return false;
     }
     out[i] = cell.value();
@@ -65,6 +67,18 @@ bool coerce_matrix(const ArrayValue& src, std::vector<double>& out, Value& out_e
 namespace {
 
 using builtins_detail::to_finite_value;
+
+/// The first error cell of `arr` in row-major order, or nullptr. Mac Excel's
+/// matrix functions report it ahead of any shape check.
+const Value* first_error_cell(const ArrayValue& arr) {
+  const std::size_t n = static_cast<std::size_t>(arr.rows) * arr.cols;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (arr.cells[i].is_error()) {
+      return &arr.cells[i];
+    }
+  }
+  return nullptr;
+}
 
 /// Builds an arena-allocated `ArrayValue` from a flat row-major double
 /// buffer + shape. Returns `nullptr` on arena OOM.
@@ -101,6 +115,11 @@ Value eval_mmult_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     return err;
   }
 
+  for (const ArrayValue* operand : {a, b}) {
+    if (const Value* cell = first_error_cell(*operand)) {
+      return *cell;
+    }
+  }
   // Inner-dimension check: cols(a) must equal rows(b). Mismatch is
   // `#VALUE!`, not a per-cell error — Mac Excel collapses this to scalar.
   if (a->cols != b->rows) {
@@ -200,8 +219,8 @@ bool lu_decompose(std::vector<double>& m, std::uint32_t n, double* sign) {
 }
 
 // Resolves the single square-matrix argument MDETERM and MINVERSE both
-// take, into a row-major `n x n` buffer. A non-square or degenerate
-// (0x0) input is `#VALUE!`, which is what Mac Excel surfaces for both.
+// take, into a row-major `n x n` buffer. An error cell comes first, then a
+// non-square or degenerate (0x0) input is `#VALUE!`, as Mac Excel orders both.
 //
 // Returns `false` with the propagating error in `*out_err`.
 bool resolve_square_matrix(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -213,6 +232,10 @@ bool resolve_square_matrix(const parser::AstNode& call, Arena& arena, const Func
   }
   const ArrayValue* arr = nullptr;
   if (!resolve_array_value(call.as_call_arg(0), arena, registry, ctx, &arr, out_err)) {
+    return false;
+  }
+  if (const Value* cell = first_error_cell(*arr)) {
+    *out_err = *cell;
     return false;
   }
   if (arr->rows != arr->cols) {

@@ -1,15 +1,17 @@
 //
 // Paired numeric-sample collection shared by the regression family
-// (CORREL / COVARIANCE / SLOPE / INTERCEPT / RSQ / PEARSON / STEYX and the
-// LINEST-style drivers) and the hypothesis family (T.TEST's paired mode,
-// PROB).
+// (CORREL / COVARIANCE / SLOPE / INTERCEPT / RSQ / PEARSON / STEYX / FORECAST
+// and the SUMX* sums) and the hypothesis family (T.TEST's paired mode,
+// CHISQ.TEST, PROB).
 //
-// The two families agree on everything the pairing rule does and disagree on
-// the shape rule, named by `PairRule`.
+// Every member agrees on the extent rule; they differ only in the order the
+// error scan visits two equal-extent arguments, named by `PairScan` and
+// declared per function next to its implementation.
 
 #ifndef FORMULON_EVAL_NUMERIC_PAIRS_H_
 #define FORMULON_EVAL_NUMERIC_PAIRS_H_
 
+#include <cstdint>
 #include <variant>
 #include <vector>
 
@@ -27,37 +29,35 @@ namespace formulon::eval {
 /// naming that reads correctly at every call site. Both vectors always have
 /// the same length.
 struct NumericPairs {
-  std::vector<double> first;   ///< Numeric cells of the first argument.
-  std::vector<double> second;  ///< Numeric cells of the second argument.
+  std::vector<double> first;     ///< Numeric cells of the first argument.
+  std::vector<double> second;    ///< Numeric cells of the second argument.
+  std::uint32_t first_rows = 0;  ///< Declared extent of the first argument (a lone value is 1x1).
+  std::uint32_t first_cols = 0;
 };
 
-/// The shape rule of a pairing family.
-enum class PairRule {
-  /// A row vector pairs with a column vector of the same cell count; a lone value is #N/A.
-  kRegression,
-  /// Both dimensions must agree; a lone value is a one-cell sample (`T.TEST(1,2,1,1)` is #DIV/0!).
-  kHypothesis,
+/// Order in which the error scan visits two arguments of equal element count.
+enum class PairScan {
+  /// Element i of the first argument, then element i of the second, both row-major.
+  kByIndex,
+  /// Every element of the first argument row-major, then every element of the second.
+  kByArgument,
 };
 
-/// Resolves both array arguments, enforces shape agreement, propagates errors
-/// in row-major scan order (first argument first, so the leftmost error wins
-/// as Excel requires), and collects every pair whose *both* cells are numeric.
+/// Resolves both array arguments and applies Excel's paired-argument rules in order:
+///  1. an argument of one element (a lone value or a one-cell range) that is an
+///     error answers first, the first argument ahead of the second;
+///  2. otherwise two arguments whose element counts differ are `#N/A`, whatever
+///     errors they hold; a row pairs with a column of the same count;
+///  3. otherwise the first error in `scan` order answers, returned as the cell holds it.
+/// Then collects every pair whose *both* cells are numeric: Blank, Bool and Text
+/// are not samples, and dropping one side alone would misalign the sequences.
 ///
-/// A pair with a non-numeric cell on either side is dropped whole: Blank, Bool
-/// and Text are not numeric samples, and dropping one side alone would
-/// misalign the two sequences.
-///
-/// `rule` selects the shape rule; under `kRegression` the arrays are 1-D
-/// sequences read in row-major order and the transpose is implicit. A shape
-/// mismatch is `#N/A` either way.
-///
-/// Returns the error `Value` to propagate on the left of the variant, or the
-/// collected pairs on the right. `*shape_mismatch`, when given, is set when
-/// that error is the shape mismatch rather than a cell or argument error.
+/// Returns the error on the left of the variant, or the pairs on the right.
+/// `*extent_mismatch`, when given, is set when that error is rule 2's.
 std::variant<Value, NumericPairs> collect_numeric_pairs(const parser::AstNode& first_arg,
                                                         const parser::AstNode& second_arg, Arena& arena,
                                                         const FunctionRegistry& registry, const EvalContext& ctx,
-                                                        PairRule rule, bool* shape_mismatch = nullptr);
+                                                        PairScan scan, bool* extent_mismatch = nullptr);
 
 }  // namespace formulon::eval
 

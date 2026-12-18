@@ -3,8 +3,8 @@
 // (TTEST), F.TEST (FTEST), CHISQ.TEST (CHITEST), Z.TEST (ZTEST), PROB.
 //
 // A lone value as an array argument is a one-cell sample; Z.TEST's lazy-table
-// policy refuses lone text first. `collect_paired_samples` pairs two resolved
-// arrays for the shape-matched paths (T.TEST type==1, CHISQ.TEST, PROB);
+// policy refuses lone text first. `collect_numeric_pairs` pairs two resolved
+// arrays for the paired paths (T.TEST type==1, CHISQ.TEST, PROB);
 // the independent-collection paths (T.TEST types 2 and 3, F.TEST, Z.TEST)
 // use `collect_single_array_numeric`, which does NOT shape-match and
 // silently drops non-numeric cells from whichever array it is handed.
@@ -36,7 +36,6 @@
 #include "utils/arena.h"
 #include "utils/cancellation_snap.h"
 #include "utils/error.h"
-#include "utils/status_macros.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
 
@@ -46,14 +45,11 @@ namespace {
 
 using builtins_detail::to_finite_value;
 
-// Paired collection for the shape-matched paths. The hypothesis family
-// requires both dimensions to agree, so the transpose the regression family
-// tolerates is refused here.
-std::variant<Value, NumericPairs> collect_paired_samples(const parser::AstNode& a_arg, const parser::AstNode& b_arg,
-                                                         Arena& arena, const FunctionRegistry& registry,
-                                                         const EvalContext& ctx, bool* shape_mismatch = nullptr) {
-  return collect_numeric_pairs(a_arg, b_arg, arena, registry, ctx, PairRule::kHypothesis, shape_mismatch);
-}
+// Error-scan order of the paired paths' two equal-extent arguments (Mac Excel
+// 16.118; ArrayErrorOrder.PairedStatisticsScanInDeclaredOrder).
+constexpr PairScan kPairedTTestScan = PairScan::kByIndex;
+constexpr PairScan kChisqTestScan = PairScan::kByArgument;
+constexpr PairScan kProbScan = PairScan::kByArgument;
 
 // Resolves a single array argument and returns the numeric cells
 // (silently dropping Blank/Bool/Text). Error cells propagate via
@@ -141,9 +137,9 @@ Value eval_t_test_lazy(const parser::AstNode& call, Arena& arena, const Function
 
   stats::TestOutcome outcome{};
   if (type == 1) {
-    // Paired t-test: require shape match, then work on every (a, b) pair
-    // where both sides are numeric.
-    auto prepared = collect_paired_samples(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx);
+    // Paired t-test over every (a, b) pair where both sides are numeric.
+    auto prepared =
+        collect_numeric_pairs(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx, kPairedTTestScan);
     if (std::holds_alternative<Value>(prepared)) {
       return std::get<Value>(prepared);
     }
@@ -188,55 +184,35 @@ Value eval_chisq_test_lazy(const parser::AstNode& call, Arena& arena, const Func
   if (call.as_call_arity() != 2U) {
     return Value::error(ErrorCode::Value);
   }
-  // Resolved without the scalar rejection so an error argument propagates
-  // before the shape check.
-  ASSIGN_OR_RETURN_WITH(auto actual_resolved, resolve_range_arg_na(call.as_call_arg(0), arena, registry, ctx),
-                        Value::error);
-  RangeResult actual = std::move(actual_resolved);
-  ASSIGN_OR_RETURN_WITH(auto expected_resolved, resolve_range_arg_na(call.as_call_arg(1), arena, registry, ctx),
-                        Value::error);
-  RangeResult expected = std::move(expected_resolved);
-  // Errors propagate, left-to-right (actual first).
-  if (const Value* error_cell = first_error(actual.cells)) {
-    return *error_cell;
+  const auto prepared =
+      collect_numeric_pairs(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx, kChisqTestScan);
+  if (std::holds_alternative<Value>(prepared)) {
+    return std::get<Value>(prepared);
   }
-  if (const Value* error_cell = first_error(expected.cells)) {
-    return *error_cell;
-  }
-  if (actual.from_scalar || expected.from_scalar || actual.rows != expected.rows || actual.cols != expected.cols) {
-    return Value::error(ErrorCode::NA);
-  }
-  // Degrees of freedom: (r-1)(c-1) for a true 2-D contingency table;
-  // `n - 1` for a 1-D sequence (a single row or a single column). Fewer
-  // than one degree of freedom leaves no test to run; Mac Excel surfaces
-  // the degenerate-shape (e.g. 1x1) case as `#N/A`, distinct from the
-  // `#DIV/0!` it returns when an expected count is exactly zero.
+  const NumericPairs& pairs = std::get<NumericPairs>(prepared);
+  // Degrees of freedom follow the first argument's extent: (r-1)(c-1) for a
+  // 2-D table, `n - 1` for a single row or column. Fewer than one leaves no
+  // test to run (`#N/A`, distinct from the `#DIV/0!` of a zero expected count).
   double df = 0.0;
-  if (actual.rows > 1U && actual.cols > 1U) {
-    df = static_cast<double>((actual.rows - 1U) * (actual.cols - 1U));
+  if (pairs.first_rows > 1U && pairs.first_cols > 1U) {
+    df = static_cast<double>((pairs.first_rows - 1U) * (pairs.first_cols - 1U));
   } else {
-    const std::size_t n = actual.cells.size();
-    df = static_cast<double>(n) - 1.0;
+    df = static_cast<double>(pairs.first_rows) * pairs.first_cols - 1.0;
   }
   if (df < 1.0) {
     return Value::error(ErrorCode::NA);
   }
-  // A pair with a non-numeric side (Bool, Text, Blank) is dropped, though the
-  // degrees of freedom above still follow the declared shape. An expected
-  // count of exactly zero divides the term by zero; negative counts are
-  // allowed and only a negative statistic is rejected.
+  // Non-numeric pairs are dropped, though the degrees of freedom above still
+  // follow the declared extent. An expected count of exactly zero divides by
+  // zero; negative counts are allowed and only a negative statistic is rejected.
   double chi2 = 0.0;
-  std::size_t used = 0;
-  for (std::size_t i = 0; i < actual.cells.size(); ++i) {
-    if (!actual.cells[i].is_number() || !expected.cells[i].is_number()) {
-      continue;
-    }
-    const double e = expected.cells[i].as_number();
+  const std::size_t used = pairs.first.size();
+  for (std::size_t i = 0; i < used; ++i) {
+    const double e = pairs.second[i];
     if (e == 0.0) {
       return Value::error(ErrorCode::Div0);
     }
-    chi2 = stats::chisq_accumulate_excel(chi2, actual.cells[i].as_number(), e);
-    ++used;
+    chi2 = stats::chisq_accumulate_excel(chi2, pairs.first[i], e);
   }
   if (used == 0U) {
     return Value::error(ErrorCode::Div0);
@@ -356,7 +332,7 @@ Value eval_prob_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   // limits, then the shape and probability checks.
   bool shape_mismatch = false;
   auto prepared =
-      collect_paired_samples(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx, &shape_mismatch);
+      collect_numeric_pairs(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx, kProbScan, &shape_mismatch);
   if (std::holds_alternative<Value>(prepared) && !shape_mismatch) {
     return std::get<Value>(prepared);
   }

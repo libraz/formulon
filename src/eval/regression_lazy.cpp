@@ -7,8 +7,8 @@
 // Every function shares the same front-end work: walk two parallel AST
 // arguments — each of which may be a `Ref`, a `RangeOp`, or an inline
 // `ArrayLiteral` — produce a matching pair of flat `(cells, rows,
-// cols)` tuples, reject a shape mismatch with `#N/A`, propagate any
-// error cell in scan order, and otherwise distil the surviving
+// cols)` tuples, apply the paired-argument rules of `eval/numeric_pairs.h`
+// in the scan order each function declares, and otherwise distil the surviving
 // numeric pairs into two `std::vector<double>`. The mathematical
 // back-end is a handful of one-liners on the mean, sum-of-squared
 // deviations, and sum-of-cross-products.
@@ -22,7 +22,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -89,16 +88,48 @@ double pearson_r(const RegressionStats& s, double d) noexcept {
   return (s.sum_xy / d) / (std::sqrt(s.sum_xx / d) * std::sqrt(s.sum_yy / d));
 }
 
+enum class PairStat {
+  Correl,
+  CovarianceP,
+  CovarianceS,
+  Slope,
+  Intercept,
+  Rsq,
+  Steyx,
+  SumX2PY2,
+  SumX2MY2,
+  SumXMY2,
+};
+
+// Error-scan order of two equal-extent arguments, indexed by `PairStat`; the
+// statistics scan pairwise, the sums of squares argument by argument
+// (Mac Excel 16.118; ArrayErrorOrder.PairedStatisticsScanInDeclaredOrder).
+constexpr PairScan kPairStatScan[] = {
+    PairScan::kByIndex,     // Correl
+    PairScan::kByIndex,     // CovarianceP
+    PairScan::kByIndex,     // CovarianceS
+    PairScan::kByIndex,     // Slope
+    PairScan::kByIndex,     // Intercept
+    PairScan::kByIndex,     // Rsq
+    PairScan::kByIndex,     // Steyx
+    PairScan::kByArgument,  // SumX2PY2
+    PairScan::kByArgument,  // SumX2MY2
+    PairScan::kByArgument,  // SumXMY2
+};
+// FORECAST / FORECAST.LINEAR read their known pairs as the statistics do.
+constexpr PairScan kForecastScan = PairScan::kByIndex;
+
 // Shared front-end for every 2-arity regression lazy impl: arity check
 // + pair collection. Returns either the error `Value` to surface (on
 // the left of the variant) or the distilled pairs (on the right).
 std::variant<Value, NumericPairs> prepare_pairs(const parser::AstNode& call, Arena& arena,
-                                                const FunctionRegistry& registry, const EvalContext& ctx) {
+                                                const FunctionRegistry& registry, const EvalContext& ctx,
+                                                PairStat kind) {
   if (call.as_call_arity() != 2U) {
     return Value{Value::error(ErrorCode::Value)};
   }
-  // Excel accepts a row-vs-column pairing here as long as the cell counts match.
-  return collect_numeric_pairs(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx, PairRule::kRegression);
+  return collect_numeric_pairs(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx,
+                               kPairStatScan[static_cast<std::size_t>(kind)]);
 }
 
 // Computes slope / intercept together since INTERCEPT is just
@@ -127,71 +158,42 @@ bool compute_slope_intercept(const std::variant<Value, NumericPairs>& prepared, 
   return true;
 }
 
-// COVARIANCE.P / COVARIANCE.S given a scalar expression and a scalar or a
-// one-cell reference treat each as a one-element array. Returns the single
-// pair (a non-numeric scalar or cell leaves none, a blank cell is #VALUE!), or
-// an error Value when either argument evaluates to an error; nullopt when
-// neither argument is a scalar expression or either holds more than one cell.
-std::optional<std::variant<Value, NumericPairs>> scalar_covariance_pairs(const parser::AstNode& call, Arena& arena,
-                                                                         const FunctionRegistry& registry,
-                                                                         const EvalContext& ctx) {
-  RangeResult scalars[2];
+// COVARIANCE.P / COVARIANCE.S read a blank cell beside a lone value as
+// #VALUE!, where a text or Boolean cell there only leaves no pair.
+bool blank_cell_beside_lone_value(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                                  const EvalContext& ctx) {
+  RangeResult args[2];
   for (std::uint32_t i = 0; i < 2U; ++i) {
     auto resolved = resolve_range_arg(call.as_call_arg(i), arena, registry, ctx);
     if (!resolved || resolved.value().cells.size() != 1U) {
-      return std::nullopt;
+      return false;
     }
-    scalars[i] = std::move(resolved.value());
+    args[i] = std::move(resolved.value());
   }
-  if (!scalars[0].from_scalar && !scalars[1].from_scalar) {
-    return std::nullopt;
+  if (!args[0].from_scalar && !args[1].from_scalar) {
+    return false;
   }
-  for (const RangeResult& r : scalars) {
-    if (r.cells.front().is_error()) {
-      return std::variant<Value, NumericPairs>{r.cells.front()};
-    }
-  }
-  for (const RangeResult& r : scalars) {
+  for (const RangeResult& r : args) {
     if (!r.from_scalar && r.cells.front().is_blank()) {
-      return std::variant<Value, NumericPairs>{Value::error(ErrorCode::Value)};
+      return true;
     }
   }
-  NumericPairs pairs;
-  if (scalars[0].cells.front().is_number() && scalars[1].cells.front().is_number()) {
-    pairs.first.push_back(scalars[0].cells.front().as_number());
-    pairs.second.push_back(scalars[1].cells.front().as_number());
-  }
-  return std::variant<Value, NumericPairs>{std::move(pairs)};
+  return false;
 }
-
-enum class PairStat {
-  Correl,
-  CovarianceP,
-  CovarianceS,
-  Slope,
-  Intercept,
-  Rsq,
-  Steyx,
-  SumX2PY2,
-  SumX2MY2,
-  SumXMY2,
-};
 
 // Shared driver for the 2-arity pairwise statistics: prepares the pairs once, then reduces per `kind`.
 Value eval_pair_stat(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx, PairStat kind) {
-  auto prepared = prepare_pairs(call, arena, registry, ctx);
-  if ((kind == PairStat::CovarianceP || kind == PairStat::CovarianceS) && std::holds_alternative<Value>(prepared) &&
-      std::get<Value>(prepared).is_error() && std::get<Value>(prepared).as_error() == ErrorCode::NA) {
-    if (auto scalar = scalar_covariance_pairs(call, arena, registry, ctx)) {
-      prepared = std::move(*scalar);
-    }
-  }
+  const auto prepared = prepare_pairs(call, arena, registry, ctx, kind);
   if (std::holds_alternative<Value>(prepared)) {
     return std::get<Value>(prepared);
   }
   const NumericPairs& pairs = std::get<NumericPairs>(prepared);
   const std::size_t n = pairs.second.size();
+  if ((kind == PairStat::CovarianceP || kind == PairStat::CovarianceS) && n == 0U &&
+      blank_cell_beside_lone_value(call, arena, registry, ctx)) {
+    return Value::error(ErrorCode::Value);
+  }
   switch (kind) {
     case PairStat::Slope:
     case PairStat::Intercept: {
@@ -342,7 +344,7 @@ Value eval_forecast_linear_lazy(const parser::AstNode& call, Arena& arena, const
   }
 
   const auto prepared =
-      collect_numeric_pairs(call.as_call_arg(1), call.as_call_arg(2), arena, registry, ctx, PairRule::kRegression);
+      collect_numeric_pairs(call.as_call_arg(1), call.as_call_arg(2), arena, registry, ctx, kForecastScan);
   double slope = 0.0;
   double intercept = 0.0;
   Value err = Value::blank();

@@ -66,6 +66,9 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   if (!resolve_aggregator(call.as_call_arg(2), arena, registry, ctx, &agg_arg, &err)) {
     return err;
   }
+  if (!check_field_rows(&row_fields, 1U, *values, &err)) {
+    return err;
+  }
 
   // -- arg 3: field_headers ∈ {0,1,2,3}; omitted detects a header row ------
   int field_headers = kFieldHeadersAuto;

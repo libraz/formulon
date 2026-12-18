@@ -177,13 +177,18 @@ const ArrayValue* read_array_arg(const parser::AstNode& node, Arena& arena, cons
                                  const EvalContext& ctx, Value* out_err);
 
 /// Reads the key-field arrays at arguments `0..field_count-1` into
-/// `out_fields` and the values array after them into `*out_values`. A lone
-/// error in values is reported ahead of the other arguments; a key field
-/// whose row count differs from the values' is `#VALUE!`, and an empty
-/// rectangle `#CALC!`. Returns false with the result in `*out_err`.
+/// `out_fields` and the values array after them into `*out_values`. A values
+/// argument that is one error cell is that error, ahead of every other check.
+/// Returns false with the result in `*out_err`.
 bool read_fields_and_values(const parser::AstNode& call, std::uint32_t field_count, Arena& arena,
                             const FunctionRegistry& registry, const EvalContext& ctx, const ArrayValue** out_fields,
                             const ArrayValue** out_values, Value* out_err);
+
+/// Checked after the function argument, as Mac Excel orders them: a key field
+/// whose row count differs from the values' is `#VALUE!` sub-type 32, and an
+/// empty rectangle `#CALC!`. Returns false with the result in `*out_err`.
+bool check_field_rows(const ArrayValue* const* fields, std::uint32_t field_count, const ArrayValue& values,
+                      Value* out_err);
 
 /// Optional integer-in-set with a default; the optional position is at
 /// `arg_index` and the caller's `arity` is used to short-circuit missing args.
