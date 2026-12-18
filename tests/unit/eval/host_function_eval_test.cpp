@@ -1147,14 +1147,22 @@ TEST(HostFunctionEval, ExternalBookCalleeNestedAndMixed) {
   EXPECT_EQ(CellText(wb, 5U, 1U), "7");
   EXPECT_EQ(rec.calls(), 1U);
 
+  // As a range endpoint the call is evaluated once, since its own error would answer first; a value is #VALUE!.
   rec.reset();
   SetFormula(wb, 6U, 1U, "=A1:Src.xlsx!HOSTTEST(1)");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   EXPECT_EQ(CellText(wb, 6U, 1U), "#VALUE!");
-  EXPECT_EQ(rec.calls(), 0U);
+  EXPECT_EQ(rec.calls(), 1U);
+  rec.reset();
   SetFormula(wb, 7U, 1U, "=A1:HOSTTEST(1)");
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   EXPECT_EQ(CellText(wb, 7U, 1U), "#VALUE!");
+  EXPECT_EQ(rec.calls(), 1U);
+  // CELL asks only whether the chain names a range and leaves the call unevaluated.
+  rec.reset();
+  SetFormula(wb, 8U, 1U, "=CELL(\"address\",A1:HOSTTEST(1))");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellText(wb, 8U, 1U), "#VALUE!");
   EXPECT_EQ(rec.calls(), 0U);
 }
 

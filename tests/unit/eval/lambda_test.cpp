@@ -37,8 +37,11 @@
 //   * Reference arguments bind as references, in calls and helper callbacks.
 
 #include <cstdint>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "eval/eval_context.h"
@@ -48,6 +51,8 @@
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
+#include "sheet.h"
+#include "sheet_metadata.h"
 #include "test_eval_helpers.h"
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
@@ -615,8 +620,138 @@ TEST(EvalLambdaReferenceParam, BoundNameLeftOfColon) {
   for (const char* src : {"=LET(LE,5,LE:LE)", "=LET(LE,5,LE:LE(1))", "=LET(B,5,B:B)", "=LET(B,5,B:B(1))"}) {
     ExpectParamError(src, ErrorCode::Value);
   }
+  for (const char* src : {"=LET(LE,5,LE:B)", "=LET(LE,5,LE:B(1))"}) {
+    ExpectParamError(src, ErrorCode::Name);
+  }
   for (const char* src : {"=LET(LE,5,NA:LE())", "=LET(LE,5,B:LE(1))", "=LET(x,5,LE:NA())"}) {
     ExpectParamError(src, ErrorCode::Ref);
+  }
+}
+
+// `:`, union and intersection answer the first error operand, left to right, before a
+// non-reference operand's #VALUE!.
+TEST(EvalLambdaReferenceParam, ReferenceOperatorsAnswerTheFirstErrorOperand) {
+  struct Row {
+    const char* x;
+    const char* y;
+    ErrorCode want;
+  };
+  const Row rows[] = {
+      {"5", "NA()", ErrorCode::NA},   {"NA()", "5", ErrorCode::NA},  {"1/0", "NA()", ErrorCode::Div0},
+      {"NA()", "1/0", ErrorCode::NA}, {"A1", "NA()", ErrorCode::NA}, {"NA()", "A1", ErrorCode::NA},
+      {"5", "A1", ErrorCode::Value},  {"A1", "5", ErrorCode::Value}, {"5", "5", ErrorCode::Value},
+      {"5", "", ErrorCode::Name},     {"", "5", ErrorCode::Name},    {"A1", "", ErrorCode::Name},
+      {"", "A1", ErrorCode::Name},    {"NA()", "", ErrorCode::NA},   {"", "NA()", ErrorCode::Name},
+  };
+  // An empty operand is the undefined name `qqzzundef`, spelled in place; the rest are LET-bound.
+  for (const char* shape : {"{x}:{y}", "SUM(({x},{y}))", "{x} {y}"}) {
+    for (const Row& row : rows) {
+      std::string binds;
+      std::string body = shape;
+      for (const auto& [name, op] : {std::pair<std::string, std::string>{"x", row.x}, {"y", row.y}}) {
+        const std::string spelled = op.empty() ? "qqzzundef" : name;
+        if (!op.empty()) {
+          binds += name + "," + op + ",";
+        }
+        body.replace(body.find("{" + name + "}"), name.size() + 2U, spelled);
+      }
+      const std::string src = binds.empty() ? "=" + body : "=LET(" + binds + body + ")";
+      ExpectParamError(src, row.want);
+    }
+  }
+  // Two references stay a reference under each operator (A1 holds 1).
+  ExpectParamNumber("=LET(x,A1,y,A1,x:y)", 1.0);
+  ExpectParamNumber("=LET(x,A1,y,A1,SUM((x,y)))", 2.0);
+  ExpectParamNumber("=LET(x,A1,y,A1,x y)", 1.0);
+}
+
+// P3 caches a rich #VALUE! (GROUPBY over a function argument); H1:H3 and I1:I3 feed it. Cells answer in column K.
+Workbook UnionOriginBook() {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 7U, Value::number(r + 1.0))));
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 8U, Value::number(10.0 * (r + 1.0)))));
+  }
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 15U, "=GROUPBY(H1:H3,I1:I3,1)")));
+  return wb;
+}
+
+// Each `checked` cell is saved with the same error and detail as its `like` cell.
+void ExpectSameDetail(const Workbook& wb, std::uint32_t checked, std::uint32_t like) {
+  const Value got = wb.sheet(0U).resolve_cell_value(checked, 10U);
+  const Value want = wb.sheet(0U).resolve_cell_value(like, 10U);
+  ASSERT_TRUE(got.is_error() && want.is_error()) << got.debug_to_string() << " " << want.debug_to_string();
+  EXPECT_EQ(got.as_error(), want.as_error());
+  const std::optional<CellErrorDetail> a = wb.sheet(0U).error_detail_at(checked, 10U);
+  const std::optional<CellErrorDetail> b = wb.sheet(0U).error_detail_at(like, 10U);
+  ASSERT_EQ(a.has_value(), b.has_value()) << static_cast<int>(a ? a->shape : b->shape) << " "
+                                          << (a ? a->sub_type : b->sub_type) << " " << (a ? a->iftab : b->iftab);
+  if (a.has_value()) {
+    EXPECT_EQ(a->code, b->code);
+    EXPECT_EQ(a->shape, b->shape);
+    EXPECT_EQ(a->sub_type, b->sub_type);
+    EXPECT_EQ(a->iftab, b->iftab);
+    EXPECT_EQ(a->ptg, b->ptg);
+  }
+}
+
+// Writes `formulas` down K1.. and recalculates.
+void SetColumnK(Workbook& wb, const std::vector<const char*>& formulas) {
+  for (std::uint32_t r = 0; r < formulas.size(); ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, r, 10U, formulas[r]))) << formulas[r];
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+}
+
+// The origin a union leaves is the one of the error it answers, whichever area that came from.
+TEST(UnionErrorOrigin, TheAnsweringAreaKeepsItsOrigin) {
+  Workbook wb = UnionOriginBook();
+  SetColumnK(wb, {"=SUM(P3:P4)", "=SUM(FILTER(H1:H3,H1:H3>100))", "=SUM((P3:P4,FILTER(H1:H3,H1:H3>100)))",
+                  "=SUM((P3:P4,H1:FILTER(H1:H3,H1:H3>100)))", "=SUM((FILTER(H1:H3,H1:H3>100),P3:P4))"});
+  ASSERT_TRUE(wb.sheet(0U).error_detail_at(0U, 10U).has_value());
+  for (std::uint32_t r : {2U, 3U}) {
+    SCOPED_TRACE(r);
+    ExpectSameDetail(wb, r, 0U);
+  }
+  ExpectSameDetail(wb, 4U, 1U);
+}
+
+// A union with a lone value makes its own #VALUE!, so an area read before it lends no origin.
+TEST(UnionErrorOrigin, ALoneValueUnionMakesItsOwnValueError) {
+  Workbook wb = UnionOriginBook();
+  SetColumnK(wb, {"=SUM((H1:H2,5))", "=SUM(FILTER(H1:H3,H1:H3>100))", "=SUM((P3:P4,5))",
+                  "=SUM((5,P3:P4,FILTER(H1:H3,H1:H3>100)))"});
+  ExpectSameDetail(wb, 2U, 0U);
+  ExpectSameDetail(wb, 3U, 1U);
+}
+
+// A union after an argument whose received error answers leaves that argument's origin in place.
+TEST(UnionErrorOrigin, AnEarlierArgumentKeepsItsOrigin) {
+  Workbook wb = UnionOriginBook();
+  SetColumnK(wb, {"=SUM(P3:P4,H1,H2)", "=SUM(P3:P4,(H1,H2))", "=SUM(P3:P4,(H1,5))", "=MAX(P3:P4,H1,H2)",
+                  "=MAX(P3:P4,(H1,FILTER(H1:H3,H1:H3>100)))", "=AVERAGE(P3,H1,H2)", "=AVERAGE(P3,(H1:H2,I1))"});
+  ASSERT_TRUE(wb.sheet(0U).error_detail_at(0U, 10U).has_value());
+  ExpectSameDetail(wb, 1U, 0U);
+  ExpectSameDetail(wb, 2U, 0U);
+  ExpectSameDetail(wb, 4U, 3U);
+  ExpectSameDetail(wb, 6U, 5U);
+}
+
+// Reference-kind readers over an operator with a non-reference operand keep their results until Excel's are measured.
+TEST(ReferenceOperatorReaders, NonReferenceOperandResultsHold) {
+  const struct {
+    const char* formula;
+    const char* shown;
+  } rows[] = {
+      {"=ISREF(A1:NA())", "Bool(true)"},
+      {"=ISREF(A1:5)", "Bool(true)"},
+      {"=CELL(\"address\",A1:NA())", "Error(#VALUE!)"},
+      {"=AREAS((A1,NA()))", "Error(#VALUE!)"},
+      {"=AREAS(A1:NA())", "Number(1.000000)"},
+      {"=AREAS(A1 NA())", "Error(#VALUE!)"},
+  };
+  for (const auto& row : rows) {
+    EXPECT_EQ(EvalParam(row.formula).debug_to_string(), row.shown) << row.formula;
   }
 }
 

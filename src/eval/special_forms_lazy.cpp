@@ -111,9 +111,13 @@ LazyAggArg resolve_lazy_agg_arg(const parser::AstNode& raw_arg, Arena& arena, co
       out.cells.push_back(Value::error(*invalid));
       return out;
     }
-    const std::uint32_t area_count = raw_arg.as_union_arity();
-    for (std::uint32_t area = 0; area < area_count; ++area) {
-      auto area_result = resolve_range_arg(raw_arg.as_union_child(area), arena, registry, ctx);
+    UnionAreas areas(raw_arg, arena, registry, ctx);
+    if (const std::optional<ErrorCode> lone = areas.whole_error()) {
+      out.cells.push_back(Value::error(*lone));
+      return out;
+    }
+    for (std::uint32_t area = 0; area < areas.size(); ++area) {
+      Expected<RangeResult, ErrorCode> area_result = areas.take(area);
       if (!area_result) {
         out.cells.push_back(Value::error(area_result.error()));
         continue;

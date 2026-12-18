@@ -1,7 +1,8 @@
 //
 // The reference operators over `Ref` values: `:` (bounding box), space
 // (intersection) and `,` (union). Each takes the operands as `Ref` values and
-// returns a `Ref` or the error `Value`; an error operand is returned as it is.
+// returns a `Ref` or the error `Value`. The first error operand, left to right,
+// is returned before either operand's kind is checked.
 // The result is `kDynamic` when any operand is.
 //
 // Sheet qualifiers merge by `RefOrigin`: a bare (`kHomeSheet`) operand

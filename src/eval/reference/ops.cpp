@@ -55,6 +55,15 @@ std::uint16_t home_sheet_index(const EvalContext& ctx) noexcept {
   return RefArea::kHomeSheet;
 }
 
+// The first error operand, left to right; Excel returns it before checking
+// either operand's kind (`5:NA()` is #N/A).
+const Value* first_error(const Value& lhs, const Value& rhs) noexcept {
+  if (lhs.is_error()) {
+    return &lhs;
+  }
+  return rhs.is_error() ? &rhs : nullptr;
+}
+
 // Checks that `v` is a `Ref` of a form the operator takes. On failure `*out`
 // is the error to return: an error operand as it is, `#NAME?` for a 3-D span
 // under `,`, `#VALUE!` otherwise.
@@ -133,6 +142,9 @@ Value finish(Arena& arena, RefForm form, std::uint16_t book, const RefArea* area
 }  // namespace
 
 Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
+  if (const Value* err = first_error(lhs, rhs)) {
+    return *err;
+  }
   RefView a{};
   RefView b{};
   Value err = Value::blank();
@@ -157,6 +169,9 @@ Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalCont
 }
 
 Value ref_intersect(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
+  if (const Value* err = first_error(lhs, rhs)) {
+    return *err;
+  }
   (void)ctx;
   RefView a{};
   RefView b{};
@@ -203,6 +218,9 @@ Value ref_intersect(const Value& lhs, const Value& rhs, Arena& arena, const Eval
 }
 
 Value ref_union(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
+  if (const Value* err = first_error(lhs, rhs)) {
+    return *err;
+  }
   (void)ctx;
   RefView a{};
   RefView b{};

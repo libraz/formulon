@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "eval/coerce.h"
 #include "eval/declared_rect.h"
 #include "eval/dynamic_array/anchor.h"
+#include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
@@ -533,6 +535,67 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
     return err;
   }
   return result;
+}
+
+namespace {
+
+// A reference by its syntax never collapses to a lone value in `resolve_range_arg`.
+bool reference_by_syntax(const parser::AstNode& node) {
+  switch (node.kind()) {
+    case parser::NodeKind::Ref:
+    case parser::NodeKind::Ref3D:
+    case parser::NodeKind::RangeOp:
+    case parser::NodeKind::IntersectOp:
+      return true;
+    default:
+      return false;
+  }
+}
+
+}  // namespace
+
+UnionAreas::UnionAreas(const parser::AstNode& union_node, Arena& arena, const FunctionRegistry& registry,
+                       const EvalContext& ctx)
+    : union_node_(union_node), arena_(arena), registry_(registry), ctx_(ctx) {
+  bool by_syntax = true;
+  for (std::uint32_t area = 0; by_syntax && area < union_node.as_union_arity(); ++area) {
+    by_syntax = reference_by_syntax(union_node.as_union_child(area));
+  }
+  if (by_syntax) {
+    return;
+  }
+  resolved_.reserve(union_node.as_union_arity());
+  origins_.reserve(union_node.as_union_arity());
+  for (std::uint32_t area = 0; area < union_node.as_union_arity(); ++area) {
+    resolved_.push_back(resolve_range_arg(union_node.as_union_child(area), arena, registry, ctx));
+    origins_.push_back(snapshot_error_origin());
+  }
+  const auto lone_value = [](const Expected<RangeResult, ErrorCode>& area) { return area && area.value().from_scalar; };
+  if (std::none_of(resolved_.begin(), resolved_.end(), lone_value)) {
+    return;
+  }
+  for (std::size_t area = 0; area < resolved_.size(); ++area) {
+    if (!resolved_[area]) {
+      whole_error_ = resolved_[area].error();
+      restore_error_origin(origins_[area]);
+      return;
+    }
+  }
+  // The union itself makes this #VALUE!, saved plain until Excel's detail for it is measured.
+  whole_error_ = ErrorCode::Value;
+  note_unknown_error_origin();
+}
+
+std::uint32_t UnionAreas::size() const noexcept {
+  return union_node_.as_union_arity();
+}
+
+Expected<RangeResult, ErrorCode> UnionAreas::take(std::uint32_t index) {
+  if (resolved_.empty()) {
+    return resolve_range_arg(union_node_.as_union_child(index), arena_, registry_, ctx_);
+  }
+  restore_error_origin(origins_[index]);
+  return std::move(resolved_[index]);
 }
 
 Expected<RangeResult, ErrorCode> resolve_range_arg_na(const parser::AstNode& arg_node, Arena& arena,

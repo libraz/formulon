@@ -15,9 +15,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
+#include "eval/error_origin.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "value.h"
@@ -106,6 +108,35 @@ bool expand_ref3d_cells(const parser::AstNode& node, Arena& arena, const Functio
 /// arena exhaustion, …) cannot originate here.
 Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_node, Arena& arena,
                                                    const FunctionRegistry& registry, const EvalContext& ctx);
+
+/// The areas of the union `union_node`, each resolved once by `resolve_range_arg` and taken once, in order. When
+/// every area is a reference by its syntax (`A1`, `Sheet2!A1`, `:`, an intersection), none can be a lone value and
+/// each is resolved only as it is taken, so one area's cells are held at a time. Otherwise every area is resolved up
+/// front to learn whether one is a lone value. A taken area leaves the error-origin slot as streaming the areas up to
+/// it would.
+class UnionAreas {
+ public:
+  UnionAreas(const parser::AstNode& union_node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx);
+
+  /// The error the union answers as a whole when an area is a lone value rather than a reference: the first failed
+  /// area's error, else #VALUE! (`(5,NA())` is #N/A, `(5,A1)` #VALUE!), with the slot left to match. Nullopt when no
+  /// area is a lone value; the areas are then taken one by one.
+  std::optional<ErrorCode> whole_error() const noexcept { return whole_error_; }
+
+  std::uint32_t size() const noexcept;
+
+  /// Area `index`; each is taken once, in order.
+  Expected<RangeResult, ErrorCode> take(std::uint32_t index);
+
+ private:
+  const parser::AstNode& union_node_;
+  Arena& arena_;
+  const FunctionRegistry& registry_;
+  const EvalContext& ctx_;
+  std::vector<Expected<RangeResult, ErrorCode>> resolved_;
+  std::vector<ErrorOriginSnapshot> origins_;
+  std::optional<ErrorCode> whole_error_;
+};
 
 /// `resolve_range_arg` for the families where an argument naming no
 /// rectangle is `#N/A`: its `#VALUE!` becomes `#N/A`, other errors and a substituted literal's pass through.

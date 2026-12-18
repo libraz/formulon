@@ -110,22 +110,65 @@ bool is_reference_carrying_arg(std::string_view call_name, std::uint32_t arg_ind
   return false;
 }
 
-bool eval_reference_area(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, std::string_view* out_sheet, RefArea* out_area, ErrorCode* out_err) {
+namespace {
+
+// Why an operand of `:` or ` ` gave no rectangle: `own` when it evaluated to the error `code`, else it is a value or
+// a shape that is no usable reference. An own error answers before any operand's kind (`5:NA()` is #N/A).
+struct OperandFault {
+  ErrorCode code = ErrorCode::Value;
+  bool own = false;
+};
+
+bool reference_area(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                    std::string_view* out_sheet, RefArea* out_area, OperandFault* fault) {
   const Value ref = eval_node_ref(node, arena, registry, ctx);
   if (!ref.is_ref()) {
-    *out_err = ref.is_error() ? ref.as_error() : ErrorCode::Value;
+    *fault = ref.is_error() ? OperandFault{ref.as_error(), true} : OperandFault{ErrorCode::Value, false};
     return false;
   }
   const RefView view = ref.as_ref();
   const RefArea& area = view.areas[0];
   if (view.form != RefForm::kArea || view.book != 0U || !ref_sheet_name(ctx, area.sheet_first, out_sheet)) {
-    *out_err = ErrorCode::Ref;
+    *fault = OperandFault{ErrorCode::Ref, false};
     return false;
   }
   *out_area = area;
   if (ref.ref_is_dynamic()) {
     ctx.note_dynamic_read(*out_sheet, ref_area_rect(area));
+  }
+  return true;
+}
+
+// A shape that is no reference: the error it evaluates to, else `code` as a kind fault. Not evaluated under
+// `EndpointRead::kKindOnly`.
+bool non_reference_operand(const parser::AstNode& node, ErrorCode code, Arena& arena, const FunctionRegistry& registry,
+                           const EvalContext& ctx, OperandFault* fault, EndpointRead read = EndpointRead::kEvaluate) {
+  if (read == EndpointRead::kKindOnly) {
+    *fault = OperandFault{code, false};
+    return false;
+  }
+  const Value v = eval_node(node, arena, registry, ctx);
+  *fault = v.is_error() ? OperandFault{v.as_error(), true} : OperandFault{code, false};
+  return false;
+}
+
+bool resolve_endpoint(const parser::AstNode& endpoint, Arena& arena, const FunctionRegistry& registry,
+                      const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
+                      std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
+                      OperandFault* fault, EndpointRead read = EndpointRead::kEvaluate);
+bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const FunctionRegistry& registry,
+                       const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
+                       std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
+                       OperandFault* fault, EndpointRead read = EndpointRead::kEvaluate);
+
+}  // namespace
+
+bool eval_reference_area(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                         const EvalContext& ctx, std::string_view* out_sheet, RefArea* out_area, ErrorCode* out_err) {
+  OperandFault fault;
+  if (!reference_area(node, arena, registry, ctx, out_sheet, out_area, &fault)) {
+    *out_err = fault.code;
+    return false;
   }
   return true;
 }
@@ -139,10 +182,10 @@ namespace {
 bool resolve_name_endpoint(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                            const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
                            std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
-                           ErrorCode* out_err) {
+                           OperandFault* fault) {
   const Workbook* wb = ctx.workbook();
   if (wb == nullptr) {
-    *out_err = ErrorCode::Name;
+    *fault = OperandFault{ErrorCode::Name, true};
     return false;
   }
   const DefinedName* def = nullptr;
@@ -150,7 +193,7 @@ bool resolve_name_endpoint(const parser::AstNode& node, Arena& arena, const Func
     def = find_self_book_defined_name(*wb, node.as_external_ref_name());
   } else if (const std::string_view sheet = node.as_name_sheet(); !sheet.empty()) {
     if (wb->sheet_index_by_name(sheet) >= wb->sheet_count()) {
-      *out_err = ErrorCode::Ref;
+      *fault = OperandFault{ErrorCode::Ref, true};
       return false;
     }
     def = find_sheet_defined_name(*wb, sheet, node.as_name());
@@ -163,7 +206,7 @@ bool resolve_name_endpoint(const parser::AstNode& node, Arena& arena, const Func
           return deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted);
         };
         const Value bound = NameEnv::binding_value(*binding, arena, read);
-        *out_err = bound.is_error() ? bound.as_error() : ErrorCode::Value;
+        *fault = bound.is_error() ? OperandFault{bound.as_error(), true} : OperandFault{ErrorCode::Value, false};
         return false;
       }
     }
@@ -171,20 +214,19 @@ bool resolve_name_endpoint(const parser::AstNode& node, Arena& arena, const Func
   }
   DefinedNameFrame frame;
   EvalContext body_ctx = ctx;
-  const parser::AstNode* body = prepare_defined_name_body(def, arena, ctx, &frame, &body_ctx, out_err);
+  const parser::AstNode* body = prepare_defined_name_body(def, arena, ctx, &frame, &body_ctx, &fault->code);
   if (body == nullptr) {
+    fault->own = true;
     return false;
   }
   const parser::NodeKind k = body->kind();
   if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::NameRef ||
       k == parser::NodeKind::StructuredRef || parser::is_self_book_name_ref(*body) ||
       (k == parser::NodeKind::Call && is_reference_call_name(body->as_call_name()))) {
-    return resolve_range_endpoint(*body, arena, registry, body_ctx, out_sheet, out_top_row, out_left_col,
-                                  out_bottom_row, out_right_col, out_err);
+    return resolve_endpoint(*body, arena, registry, body_ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
+                            out_right_col, fault);
   }
-  const Value v = eval_node(*body, arena, registry, body_ctx);
-  *out_err = v.is_error() ? v.as_error() : ErrorCode::Value;
-  return false;
+  return non_reference_operand(*body, ErrorCode::Value, arena, registry, body_ctx, fault);
 }
 
 }  // namespace
@@ -235,13 +277,13 @@ namespace {
 bool evaluated_ref_rect(const parser::AstNode& node, bool allow_whole_axis, Arena& arena,
                         const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
                         std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
-                        std::uint32_t* out_right_col, ErrorCode* out_err) {
+                        std::uint32_t* out_right_col, OperandFault* fault) {
   RefArea area{};
-  if (!eval_reference_area(node, arena, registry, ctx, out_sheet, &area, out_err)) {
+  if (!reference_area(node, arena, registry, ctx, out_sheet, &area, fault)) {
     return false;
   }
   if (!allow_whole_axis && (area.whole_col != 0U || area.whole_row != 0U)) {
-    *out_err = ErrorCode::Value;
+    *fault = OperandFault{ErrorCode::Value, false};
     return false;
   }
   *out_top_row = area.row_first;
@@ -270,17 +312,15 @@ bool spans_books(const parser::AstNode& range) {
   return false;
 }
 
-}  // namespace
-
-bool resolve_range_endpoint(const parser::AstNode& endpoint, Arena& arena, const FunctionRegistry& registry,
-                            const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
-                            std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
-                            ErrorCode* out_err) {
+bool resolve_endpoint(const parser::AstNode& endpoint, Arena& arena, const FunctionRegistry& registry,
+                      const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
+                      std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
+                      OperandFault* fault, EndpointRead read) {
   // A LET-bound endpoint (`A1:r`) stands for the reference it was bound to.
   const parser::AstNode& node = resolve_name_ast(endpoint, ctx.name_env());
   if (is_literal_reference(node)) {
     return evaluated_ref_rect(node, /*allow_whole_axis=*/false, arena, registry, ctx, out_sheet, out_top_row,
-                              out_left_col, out_bottom_row, out_right_col, out_err);
+                              out_left_col, out_bottom_row, out_right_col, fault);
   }
   if (node.kind() == parser::NodeKind::Ref) {
     const parser::Reference& r = node.as_ref();
@@ -288,12 +328,12 @@ bool resolve_range_endpoint(const parser::AstNode& endpoint, Arena& arena, const
     // because the union rectangle would be unbounded; surface #VALUE! to
     // match `expand_range`'s existing degradation for these shapes.
     if (r.is_full_col || r.is_full_row) {
-      *out_err = ErrorCode::Value;
+      *fault = OperandFault{ErrorCode::Value, false};
       return false;
     }
     const Expected<DeclaredRect, ErrorCode> rect = ctx.declared_range_rect_or_bare(r, r);
     if (!rect) {
-      *out_err = rect.error();
+      *fault = OperandFault{rect.error(), false};
       return false;
     }
     *out_sheet = r.sheet;
@@ -310,36 +350,35 @@ bool resolve_range_endpoint(const parser::AstNode& endpoint, Arena& arena, const
     // range, matching Excel's `ROWS(IF(...))` / `COLUMNS(CHOOSE(...))`
     // semantics. Plain intersect-operand callers don't reach this branch
     // because they split RangeOp themselves before recursing.
-    return resolve_range_endpoints(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
-                                   out_right_col, out_err);
+    return resolve_endpoints(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
+                             out_right_col, fault, read);
   }
   if (node.kind() == parser::NodeKind::Call) {
     if (!is_reference_call_name(node.as_call_name())) {
-      *out_err = ErrorCode::Value;
-      return false;
+      return non_reference_operand(node, ErrorCode::Value, arena, registry, ctx, fault, read);
     }
     return evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row,
-                              out_left_col, out_bottom_row, out_right_col, out_err);
+                              out_left_col, out_bottom_row, out_right_col, fault);
   }
   // A call on an external-book name cannot return a reference.
   if (parser::is_external_name_call(node)) {
-    *out_err = ErrorCode::Value;
-    return false;
+    return non_reference_operand(node, ErrorCode::Value, arena, registry, ctx, fault, read);
   }
   // A LET, a lambda call or an `@` names its rectangle once evaluated, as a reference-returning call does.
   if (node.kind() == parser::NodeKind::LetBinding || node.kind() == parser::NodeKind::LambdaCall ||
       node.kind() == parser::NodeKind::ImplicitIntersection) {
     return evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row,
-                              out_left_col, out_bottom_row, out_right_col, out_err);
+                              out_left_col, out_bottom_row, out_right_col, fault);
   }
   if (node.kind() == parser::NodeKind::NameRef || parser::is_self_book_name_ref(node)) {
     return resolve_name_endpoint(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
-                                 out_right_col, out_err);
+                                 out_right_col, fault);
   }
   if (node.kind() == parser::NodeKind::StructuredRef) {
     parser::Reference lhs{};
     parser::Reference rhs{};
-    if (!reference_endpoint_pair(node, &lhs, &rhs, ctx, out_err)) {
+    if (!reference_endpoint_pair(node, &lhs, &rhs, ctx, &fault->code)) {
+      fault->own = true;
       return false;
     }
     *out_sheet = lhs.sheet;
@@ -351,61 +390,79 @@ bool resolve_range_endpoint(const parser::AstNode& endpoint, Arena& arena, const
   }
   // A sheet-span reference cannot anchor a `:` chain, like a whole-axis reference.
   if (node.kind() == parser::NodeKind::Ref3D) {
-    *out_err = three_d_reference_error(node);
+    *fault = OperandFault{three_d_reference_error(node), false};
     return false;
   }
   // Anything else (BinaryOp, ArrayLiteral, etc.) is not a recognized range
   // endpoint shape.
-  *out_err = ErrorCode::Ref;
-  return false;
+  return non_reference_operand(node, ErrorCode::Ref, arena, registry, ctx, fault, read);
 }
 
-bool resolve_range_endpoints(const parser::AstNode& range, Arena& arena, const FunctionRegistry& registry,
-                             const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
-                             std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
-                             ErrorCode* out_err) {
-  // Ends in different books make no range (#VALUE!), as `ref_range` rules for evaluated references; an operand
-  // before the other book's reference reports its own error first, and so does an other-book name that does not
-  // resolve (`A1:[1]!nm` through a link with no cache is #NAME?).
+// Every operand is evaluated once, left to right. The first one that evaluates to an error answers; a kind fault
+// before it (a value, a whole axis, sheets that differ) stands only when no later operand errs.
+bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const FunctionRegistry& registry,
+                       const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
+                       std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
+                       OperandFault* fault, EndpointRead read) {
+  // Ends in different books make no range (#VALUE!), as `ref_range` rules for evaluated references; an
+  // other-book name that does not resolve reports its own error (`A1:[1]!nm` through a link with no cache is #NAME?).
   const bool books_differ = spans_books(range);
-  const auto other_book = [&](const parser::AstNode& operand) {
-    if (books_differ && operand.kind() == parser::NodeKind::ExternalRef) {
-      const Value name =
-          operand.as_external_ref_name().empty() ? Value::blank() : eval_node(operand, arena, registry, ctx);
-      *out_err = name.is_error() ? name.as_error() : ErrorCode::Value;
-      return true;
-    }
-    return false;
-  };
+  std::optional<OperandFault> kind;
   std::string_view sheet;
   std::uint32_t top = 0;
   std::uint32_t left = 0;
   std::uint32_t bottom = 0;
   std::uint32_t right = 0;
-  if (other_book(range.as_range_operand(0)) || !resolve_range_endpoint(range.as_range_operand(0), arena, registry, ctx,
-                                                                       &sheet, &top, &left, &bottom, &right, out_err)) {
-    return false;
-  }
-  for (std::uint32_t i = 1; i < range.as_range_arity(); ++i) {
-    const parser::AstNode& rhs = range.as_range_operand(i);
-    std::string_view rhs_sheet;
-    std::uint32_t rhs_top = 0;
-    std::uint32_t rhs_left = 0;
-    std::uint32_t rhs_bottom = 0;
-    std::uint32_t rhs_right = 0;
-    if (other_book(rhs) || !resolve_range_endpoint(rhs, arena, registry, ctx, &rhs_sheet, &rhs_top, &rhs_left,
-                                                   &rhs_bottom, &rhs_right, out_err)) {
-      return false;
+  for (std::uint32_t i = 0; i < range.as_range_arity(); ++i) {
+    const parser::AstNode& operand = range.as_range_operand(i);
+    std::string_view op_sheet;
+    std::uint32_t op_top = 0;
+    std::uint32_t op_left = 0;
+    std::uint32_t op_bottom = 0;
+    std::uint32_t op_right = 0;
+    OperandFault op_fault;
+    bool resolved = false;
+    if (books_differ && operand.kind() == parser::NodeKind::ExternalRef) {
+      const Value name =
+          operand.as_external_ref_name().empty() ? Value::blank() : eval_node(operand, arena, registry, ctx);
+      op_fault = name.is_error() ? OperandFault{name.as_error(), true} : OperandFault{ErrorCode::Value, false};
+    } else {
+      resolved = resolve_endpoint(operand, arena, registry, ctx, &op_sheet, &op_top, &op_left, &op_bottom, &op_right,
+                                  &op_fault, read);
+    }
+    if (!resolved) {
+      if (op_fault.own || read == EndpointRead::kKindOnly) {
+        *fault = op_fault;
+        return false;
+      }
+      kind = kind.value_or(op_fault);
+      continue;
+    }
+    if (kind) {
+      continue;
+    }
+    if (i == 0U) {
+      sheet = op_sheet;
+      top = op_top;
+      left = op_left;
+      bottom = op_bottom;
+      right = op_right;
+      continue;
     }
     // Past the first link the left side is the chain written so far.
     const parser::AstNode& lhs = i == 1U ? range.as_range_operand(0) : range;
-    if (!merge_range_endpoint_sheets(lhs, sheet, rhs, rhs_sheet, ctx, &sheet, out_err)) {
-      return false;
+    if (!merge_range_endpoint_sheets(lhs, sheet, operand, op_sheet, ctx, &sheet, &op_fault.code)) {
+      kind = OperandFault{op_fault.code, false};
+      continue;
     }
-    top = std::min(top, rhs_top);
-    left = std::min(left, rhs_left);
-    bottom = std::max(bottom, rhs_bottom);
-    right = std::max(right, rhs_right);
+    top = std::min(top, op_top);
+    left = std::min(left, op_left);
+    bottom = std::max(bottom, op_bottom);
+    right = std::max(right, op_right);
+  }
+  if (kind) {
+    *fault = *kind;
+    return false;
   }
   *out_sheet = sheet;
   *out_top_row = top;
@@ -415,7 +472,10 @@ bool resolve_range_endpoints(const parser::AstNode& range, Arena& arena, const F
   return true;
 }
 
-namespace {
+bool intersect_rect(const parser::AstNode& lhs, const parser::AstNode& rhs, Arena& arena,
+                    const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
+                    std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
+                    std::uint32_t* out_right_col, bool* out_disjoint, OperandFault* fault);
 
 // Resolves an `IntersectOp` operand AST into a rectangle. Accepts the
 // same shapes the `:` operator produces: a `RangeOp` over two
@@ -426,25 +486,25 @@ namespace {
 bool resolve_intersect_operand(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
                                std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
-                               ErrorCode* out_err) {
+                               OperandFault* fault) {
   if (node.kind() == parser::NodeKind::IntersectOp) {
     // Left-associative chain: `(lhs rhs)` is itself an intersection
     // rectangle. A disjoint inner intersection has no overlapping cells,
     // so an enclosing intersection is necessarily empty too -> #NULL!.
     bool inner_disjoint = false;
-    if (!compute_intersect_rect(node.as_intersect_lhs(), node.as_intersect_rhs(), arena, registry, ctx, out_sheet,
-                                out_top_row, out_left_col, out_bottom_row, out_right_col, &inner_disjoint, out_err)) {
+    if (!intersect_rect(node.as_intersect_lhs(), node.as_intersect_rhs(), arena, registry, ctx, out_sheet, out_top_row,
+                        out_left_col, out_bottom_row, out_right_col, &inner_disjoint, fault)) {
       return false;
     }
     if (inner_disjoint) {
-      *out_err = ErrorCode::Null;
+      *fault = OperandFault{ErrorCode::Null, true};
       return false;
     }
     return true;
   }
   if (is_literal_reference(node)) {
     return evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row,
-                              out_left_col, out_bottom_row, out_right_col, out_err);
+                              out_left_col, out_bottom_row, out_right_col, fault);
   }
   // A full-axis endpoint carries a meaningful coordinate only on its bounded
   // axis, so its rectangle comes from the shared derivation rather than from
@@ -470,21 +530,20 @@ bool resolve_intersect_operand(const parser::AstNode& node, Arena& arena, const 
     }
   }
   if (node.kind() == parser::NodeKind::RangeOp) {
-    return resolve_range_endpoints(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
-                                   out_right_col, out_err);
+    return resolve_endpoints(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
+                             out_right_col, fault);
   }
   // Single `Ref` or reference-returning `Call` -> 1x1 rectangle (or the
   // synthesized rectangle from OFFSET / INDIRECT).
-  return resolve_range_endpoint(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
-                                out_right_col, out_err);
+  return resolve_endpoint(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
+                          out_right_col, fault);
 }
 
-}  // namespace
-
-bool compute_intersect_rect(const parser::AstNode& lhs, const parser::AstNode& rhs, Arena& arena,
-                            const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
-                            std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
-                            std::uint32_t* out_right_col, bool* out_disjoint, ErrorCode* out_err) {
+// Both operands are evaluated; the first error operand answers before either one's kind fault.
+bool intersect_rect(const parser::AstNode& lhs, const parser::AstNode& rhs, Arena& arena,
+                    const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
+                    std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
+                    std::uint32_t* out_right_col, bool* out_disjoint, OperandFault* fault) {
   *out_disjoint = false;
   std::string_view lhs_sheet;
   std::string_view rhs_sheet;
@@ -496,17 +555,24 @@ bool compute_intersect_rect(const parser::AstNode& lhs, const parser::AstNode& r
   std::uint32_t rhs_left = 0;
   std::uint32_t rhs_bottom = 0;
   std::uint32_t rhs_right = 0;
+  OperandFault lhs_fault;
   if (!resolve_intersect_operand(lhs, arena, registry, ctx, &lhs_sheet, &lhs_top, &lhs_left, &lhs_bottom, &lhs_right,
-                                 out_err)) {
+                                 &lhs_fault)) {
+    if (lhs_fault.own ||
+        resolve_intersect_operand(rhs, arena, registry, ctx, &rhs_sheet, &rhs_top, &rhs_left, &rhs_bottom, &rhs_right,
+                                  fault) ||
+        !fault->own) {
+      *fault = lhs_fault;
+    }
     return false;
   }
   if (!resolve_intersect_operand(rhs, arena, registry, ctx, &rhs_sheet, &rhs_top, &rhs_left, &rhs_bottom, &rhs_right,
-                                 out_err)) {
+                                 fault)) {
     return false;
   }
   const auto merged = merge_sheet_qualifiers(lhs_sheet, rhs_sheet, ctx.workbook());
   if (!merged) {
-    *out_err = merged.error();
+    *fault = OperandFault{merged.error(), false};
     return false;
   }
   *out_sheet = merged.value();
@@ -522,6 +588,47 @@ bool compute_intersect_rect(const parser::AstNode& lhs, const parser::AstNode& r
   *out_left_col = c1;
   *out_bottom_row = r2;
   *out_right_col = c2;
+  return true;
+}
+
+}  // namespace
+
+bool resolve_range_endpoint(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                            const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
+                            std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
+                            ErrorCode* out_err) {
+  OperandFault fault;
+  if (!resolve_endpoint(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row, out_right_col,
+                        &fault)) {
+    *out_err = fault.code;
+    return false;
+  }
+  return true;
+}
+
+bool resolve_range_endpoints(const parser::AstNode& range, Arena& arena, const FunctionRegistry& registry,
+                             const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
+                             std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
+                             ErrorCode* out_err, EndpointRead read) {
+  OperandFault fault;
+  if (!resolve_endpoints(range, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
+                         out_right_col, &fault, read)) {
+    *out_err = fault.code;
+    return false;
+  }
+  return true;
+}
+
+bool compute_intersect_rect(const parser::AstNode& lhs, const parser::AstNode& rhs, Arena& arena,
+                            const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
+                            std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
+                            std::uint32_t* out_right_col, bool* out_disjoint, ErrorCode* out_err) {
+  OperandFault fault;
+  if (!intersect_rect(lhs, rhs, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
+                      out_right_col, out_disjoint, &fault)) {
+    *out_err = fault.code;
+    return false;
+  }
   return true;
 }
 

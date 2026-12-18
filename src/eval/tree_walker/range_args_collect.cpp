@@ -375,13 +375,17 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
   // `SUM((A1:A2,A1:A2))` doubles the A1:A2 total.
   if (def.accepts_ranges && arg_node.kind() == parser::NodeKind::UnionOp) {
     had_range_shaped_arg = true;
-    if (const std::optional<ErrorCode> invalid = union_reference_error(arg_node, ctx)) {
-      const Value err = Value::error(*invalid);
+    // The union as a whole is an error value: the argument takes it as one.
+    const auto whole_union_error = [&](ErrorCode code) {
+      const Value err = Value::error(code);
       if (!absorb_arg_error(def, err, &values)) {
         result = err;
         return RangeArgOutcome::kReturn;
       }
       return RangeArgOutcome::kCollected;
+    };
+    if (const std::optional<ErrorCode> invalid = union_reference_error(arg_node, ctx)) {
+      return whole_union_error(*invalid);
     }
     // A function reading its values in order refuses a multi-area reference,
     // a union of one area with itself included.
@@ -389,11 +393,14 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       values.push_back(Value::error(ErrorCode::Value));
       return RangeArgOutcome::kCollected;
     }
-    const std::uint32_t area_count = arg_node.as_union_arity();
+    UnionAreas areas(arg_node, arena, registry, ctx);
+    if (const std::optional<ErrorCode> lone = areas.whole_error()) {
+      return whole_union_error(*lone);
+    }
     Value range_err = Value::blank();
     bool short_circuit = false;
-    for (std::uint32_t area = 0; area < area_count; ++area) {
-      auto resolved = resolve_range_arg(arg_node.as_union_child(area), arena, registry, ctx);
+    for (std::uint32_t area = 0; area < areas.size(); ++area) {
+      const Expected<RangeResult, ErrorCode> resolved = areas.take(area);
       if (!resolved) {
         const Value err = Value::error(resolved.error());
         if (!absorb_arg_error(def, err, &values)) {

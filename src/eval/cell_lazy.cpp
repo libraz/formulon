@@ -115,7 +115,8 @@ bool extract_topleft_ref(const parser::AstNode& ref_node, Arena& arena, const Fu
     std::uint32_t bottom = 0;
     std::uint32_t right = 0;
     ErrorCode err = ErrorCode::Ref;
-    if (!resolve_range_endpoints(ref_node, arena, registry, ctx, out_sheet, &top, &left, &bottom, &right, &err)) {
+    if (!resolve_range_endpoints(ref_node, arena, registry, ctx, out_sheet, &top, &left, &bottom, &right, &err,
+                                 EndpointRead::kKindOnly)) {
       *out_err = Value::error(err);
       return false;
     }

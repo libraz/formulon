@@ -125,6 +125,7 @@ TEST(SheetReader, BoundNameLeftOfColonLoadsAsARange) {
   const Row rows[] = {
       {"_xlfn.LET(_xlpm.LE,5,_xlpm.LE:_xlpm.LE)", "=LET(LE,5,LE:LE)", ErrorCode::Value},
       {"_xlfn.LET(_xlpm.B,5,_xlpm.B:_xlpm.B(1))", "=LET(B,5,B:B(1))", ErrorCode::Value},
+      {"_xlfn.LET(_xlpm.LE,5,_xlpm.LE:B(1))", "=LET(LE,5,LE:B(1))", ErrorCode::Name},
   };
   std::string xml = "<worksheet><sheetData>";
   for (std::uint32_t i = 0; i < std::size(rows); ++i) {

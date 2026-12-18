@@ -93,15 +93,20 @@ bool merge_range_endpoint_sheets(const parser::AstNode& lhs, std::string_view lh
                                  std::string_view rhs_sheet, const EvalContext& ctx, std::string_view* out_sheet,
                                  ErrorCode* out_err);
 
+/// How `resolve_range_endpoints` reads an endpoint whose shape is no reference (`A1:NA()`, `A1:5`).
+/// kEvaluate: evaluated, as the `:` operator does. kKindOnly: not evaluated; the first endpoint that gives no
+/// rectangle answers with its kind's code, for readers that ask only whether the chain names a range.
+enum class EndpointRead : std::uint8_t { kEvaluate, kKindOnly };
+
 /// Resolves every bounded endpoint of the `:` chain `range` left to right,
 /// merges their sheet qualifiers, and writes the inclusive bounding
-/// rectangle. A failure short-circuits without evaluating the endpoints to
-/// its right. Whole-column / whole-row endpoints are rejected by
-/// `resolve_range_endpoint` as unbounded compositions.
+/// rectangle. Every endpoint is evaluated once: the first one that evaluates
+/// to an error answers, and an endpoint that is no reference (a value, a whole
+/// axis, another sheet) fails the chain only when none after it errs.
 bool resolve_range_endpoints(const parser::AstNode& range, Arena& arena, const FunctionRegistry& registry,
                              const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
                              std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
-                             ErrorCode* out_err);
+                             ErrorCode* out_err, EndpointRead read = EndpointRead::kEvaluate);
 
 /// Computes the rectangular intersection of an `IntersectOp`'s two
 /// operands. Each operand is resolved via `resolve_range_endpoint`
@@ -118,7 +123,8 @@ bool resolve_range_endpoints(const parser::AstNode& range, Arena& arena, const F
 ///
 /// Returns false on hard error (cross-sheet mismatch -> `#REF!`,
 /// whole-column / whole-row endpoint -> `#VALUE!`, non-reference shape
-/// -> `#REF!`); writes the Excel error code to `*out_err`.
+/// -> `#REF!`); writes the Excel error code to `*out_err`. Both operands are
+/// evaluated, and an operand's own error answers before the other's kind.
 bool compute_intersect_rect(const parser::AstNode& lhs, const parser::AstNode& rhs, Arena& arena,
                             const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
                             std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
