@@ -69,7 +69,10 @@ void EnsureSpillTable(std::unique_ptr<SpillTable>& table) {
 // caller has just received it by value from `commit_spill`), but each `Value`
 // is trivially copyable and the Text payload must be deep-copied byte-by-byte
 // anyway, so a `std::move` of the outer vector would not save any work.
-void CopyCellsWithOwnedText(const std::vector<Value>& src, SpillRegion& region) {
+// The same pass asks `details` for each error element after the anchor and keeps
+// the details it returns for that element's code.
+void CopyCellsWithOwnedText(const std::vector<Value>& src, const SpillElementDetailSource& details,
+                            SpillRegion& region) {
   std::size_t text_count = 0;
   for (const Value& v : src) {
     if (v.is_text()) {
@@ -84,9 +87,16 @@ void CopyCellsWithOwnedText(const std::vector<Value>& src, SpillRegion& region) 
     if (v.is_text()) {
       region.owned_strings.emplace_back(v.as_text());
       region.cells.push_back(Value::text(region.owned_strings.back()));
-    } else {
-      region.cells.push_back(v.without_error_handle());
+      continue;
     }
+    const auto index = static_cast<std::uint32_t>(region.cells.size());
+    if (index != 0U && details.detail_of != nullptr && v.is_error()) {
+      const std::optional<CellErrorDetail> detail = details.detail_of(details.ctx, index, v);
+      if (detail.has_value() && detail->code == v.as_error()) {
+        region.element_details.push_back({index, *detail});
+      }
+    }
+    region.cells.push_back(v.without_error_handle());
   }
 }
 
@@ -508,7 +518,7 @@ void Sheet::reject_spill_footprint_locked(std::uint32_t anchor_row, std::uint32_
 }
 
 bool Sheet::commit_spill(std::uint32_t anchor_row, std::uint32_t anchor_col, std::uint32_t rows, std::uint32_t cols,
-                         std::vector<Value> cells) {
+                         std::vector<Value> cells, SpillElementDetailSource element_details) {
   // Shape validation. These conditions indicate caller bugs; report them
   // via the debug assert and refuse the registration so release builds
   // remain memory-safe.
@@ -583,7 +593,7 @@ bool Sheet::commit_spill(std::uint32_t anchor_row, std::uint32_t anchor_col, std
   region.anchor_col = anchor_col;
   region.rows = rows;
   region.cols = cols;
-  CopyCellsWithOwnedText(cells, region);
+  CopyCellsWithOwnedText(cells, element_details, region);
 
   // Register the anchor entry. Capture the first cell up-front because the
   // region is about to be moved into the map; afterwards the by-value
@@ -592,6 +602,20 @@ bool Sheet::commit_spill(std::uint32_t anchor_row, std::uint32_t anchor_col, std
   const bool inserted = spill_table_->add_region(anchor_addr, std::move(region));
   assert(inserted && "commit_spill: anchor entry already present after clear");
   (void)inserted;
+  spill_element_detail_count_.set(spill_table_->element_detail_total);
+  // The region owns its cells, so a detail stored on one of them other than the anchor is stale.
+  if (!error_details_.empty()) {
+    const auto row_less = [](const std::pair<CellAddress, CellErrorDetail>& e, std::uint32_t row) {
+      return e.first.row < row;
+    };
+    const auto band_first = std::lower_bound(error_details_.begin(), error_details_.end(), anchor_row, row_less);
+    const auto band_last = std::lower_bound(band_first, error_details_.end(), anchor_row + rows, row_less);
+    const auto kept = std::remove_if(band_first, band_last, [&](const std::pair<CellAddress, CellErrorDetail>& e) {
+      return e.first.col >= anchor_col && e.first.col - anchor_col < cols && !(e.first == anchor_addr);
+    });
+    error_details_.erase(kept, band_last);
+    error_detail_count_.set(error_details_.size());
+  }
 
   // Anchor's cached_value mirrors the first cell of the region so that
   // `cell_at(anchor)->cached_value` and `resolve_cell_value(anchor)` agree
@@ -667,6 +691,7 @@ void Sheet::clear_spill_locked(std::uint32_t anchor_row, std::uint32_t anchor_co
   }
   if (region_it != spill_table_->by_anchor.end()) {
     spill_table_->erase_region(region_it);
+    spill_element_detail_count_.set(spill_table_->element_detail_total);
   }
   if (blocked_it != spill_table_->blocked_by_anchor.end()) {
     spill_table_->blocked_by_anchor.erase(blocked_it);
@@ -679,6 +704,7 @@ void Sheet::clear_committed_spills_locked() noexcept {
     return;
   }
   spill_table_->clear_regions();
+  spill_element_detail_count_.set(0U);
   cell_enumeration_revision_.bump();
 }
 

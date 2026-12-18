@@ -930,19 +930,27 @@ class Sheet {
   //
   // The rich detail of an error cell, keyed by address. A blocked spill
   // anchor is never in it (its footprint is the detail), nor is a pivot
-  // anchor (its `BlockedReport` is). The accessors take `spill_mutex_`; the
-  // readers and `clear_error_detail` return after one relaxed load of the
-  // count when the record is empty.
+  // anchor (its `BlockedReport` is). A spilled element's detail lives in its
+  // region instead (`spill_element_detail_at`); the rectangle readers see
+  // both. The accessors take `spill_mutex_`; the readers and
+  // `clear_error_detail` return after one relaxed load of the counts when
+  // both records are empty.
 
-  /// The detail recorded for `(row, col)`, or nullopt.
+  /// The detail recorded for stored cell `(row, col)`, or nullopt.
   std::optional<CellErrorDetail> error_detail_at(std::uint32_t row, std::uint32_t col) const;
 
-  /// True when a cell of the inclusive rectangle has a detail.
+  /// The detail of the spilled error element at `(row, col)`, or nullopt.
+  std::optional<CellErrorDetail> spill_element_detail_at(std::uint32_t row, std::uint32_t col) const;
+
+  /// How many spilled elements carry a detail.
+  std::size_t spill_element_detail_count() const noexcept { return spill_element_detail_count_.get(); }
+
+  /// True when a cell or spilled element of the inclusive rectangle has a detail.
   bool has_error_detail_in(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
                            std::uint32_t last_col) const;
 
-  /// Appends to `out`, in row-major order, the details of the cells of the
-  /// inclusive rectangle.
+  /// Appends to `out` the details of the cells and spilled elements of the
+  /// inclusive rectangle, in no particular order.
   void error_details_in(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
                         std::uint32_t last_col, std::vector<std::pair<CellAddress, CellErrorDetail>>* out) const;
 
@@ -952,10 +960,15 @@ class Sheet {
   /// Drops the detail of `(row, col)`, if any.
   void clear_error_detail(std::uint32_t row, std::uint32_t col);
 
-  /// True when any cell of the sheet has a detail.
-  bool has_error_details() const noexcept { return error_detail_count_.get() != 0U; }
+  /// True when any cell or spilled element of the sheet has a detail.
+  bool has_error_details() const noexcept {
+    return error_detail_count_.get() != 0U || spill_element_detail_count_.get() != 0U;
+  }
 
-  /// Copies of every recorded detail with its address, in (row, col) order.
+  /// Copies of every spilled element's detail with its address, in no particular order.
+  std::vector<std::pair<CellAddress, CellErrorDetail>> spill_element_details() const;
+
+  /// Copies of every stored cell's detail with its address, in (row, col) order.
   std::vector<std::pair<CellAddress, CellErrorDetail>> error_details() const;
 
   /// Replaces the whole record with `entries`; the structural-edit path uses
@@ -1060,7 +1073,10 @@ class Sheet {
   ///     interned in `owned_strings`), reverse entries are written for each
   ///     phantom (the anchor itself is excluded from the reverse map), the
   ///     anchor's `cached_value` is set to `cells[0]`, and the function
-  ///     returns `true`.
+  ///     returns `true`. The region keeps the details `element_details`
+  ///     gives for its error elements after the anchor; they go with it.
+  ///     A detail stored on a footprint cell other than the anchor is
+  ///     dropped, so a phantom's detail is only ever the region's.
   ///   * A degenerate 1x1 region (`rows == cols == 1`) is accepted: no
   ///     phantoms are registered and only the anchor's `cached_value` is
   ///     written.
@@ -1072,7 +1088,7 @@ class Sheet {
   ///     builds its payload some other way cannot hand the sheet a region
   ///     whose phantom enumeration would exhaust a 32-bit host.
   bool commit_spill(std::uint32_t anchor_row, std::uint32_t anchor_col, std::uint32_t rows, std::uint32_t cols,
-                    std::vector<Value> cells);
+                    std::vector<Value> cells, SpillElementDetailSource element_details = {});
 
   /// Clears the spill region anchored at `(anchor_row, anchor_col)`.
   ///
@@ -1703,6 +1719,8 @@ class Sheet {
   // Guarded by `spill_mutex_`; the count mirrors its size for the lock-free checks.
   std::vector<std::pair<CellAddress, CellErrorDetail>> error_details_;
   sheet_copy::GuardedCount error_detail_count_;
+  // Mirrors the spill table's element-detail total for the lock-free checks; `clone_as` resets it.
+  sheet_copy::GuardedCount spill_element_detail_count_;
   // Opaque rich values sorted by (row, col); a copied sheet keeps them.
   // Guarded by `spill_mutex_`; the count mirrors its size.
   std::vector<CellRichValue> rich_values_;

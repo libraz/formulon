@@ -178,13 +178,11 @@ std::vector<Candidate> SheetCandidates(const Workbook& wb, std::size_t sheet_ind
     if (CachesError(sheet.cell_at(address.row, address.col), detail.code)) {
       out.push_back({address.row, address.col, *v});
     }
-    const SpillRegion* region = detail.elements ? sheet.spill_region_at_anchor(address.row, address.col) : nullptr;
-    for (std::size_t i = 1; region != nullptr && i < region->cells.size(); ++i) {
-      const Value& cell = region->cells[i];
-      if (cell.is_error() && cell.as_error() == detail.code) {
-        out.push_back({static_cast<std::uint32_t>(address.row + i / region->cols),
-                       static_cast<std::uint32_t>(address.col + i % region->cols), *v});
-      }
+  }
+  // A spilled element's detail always has its element's code (`Sheet::commit_spill`).
+  for (const auto& [address, detail] : sheet.spill_element_details()) {
+    if (const std::optional<RichError> v = rich_error_of_detail(detail); v.has_value()) {
+      out.push_back({address.row, address.col, *v});
     }
   }
   return out;
@@ -281,16 +279,6 @@ SpillCause CauseOfSubType(std::uint32_t sub_type) {
   return sub_type == kSubPastEdge ? SpillCause::kBeyondEdge
          : sub_type == kSubMerged ? SpillCause::kMerged
                                   : SpillCause::kOccupied;
-}
-
-// The anchor whose footprint holds `(row, col)` as a phantom, or null.
-const ArrayAnchor* PhantomOf(const std::vector<ArrayAnchor>& anchors, std::uint32_t row, std::uint32_t col) {
-  for (const ArrayAnchor& a : anchors) {
-    if (row >= a.row && row <= a.last_row && col >= a.col && col <= a.last_col && (row != a.row || col != a.col)) {
-      return &a;
-    }
-  }
-  return nullptr;
 }
 
 // The index of `rel` in `rels`, appending it on first use.
@@ -716,11 +704,8 @@ std::vector<std::optional<RichError>> parse_rich_errors(const std::vector<std::u
 }
 
 void restore_rich_error_cells(Workbook& wb, std::size_t sheet_index, const std::vector<RichErrorCell>& cells,
-                              const std::vector<ArrayAnchor>& anchors, const RichErrorSet& set,
-                              std::vector<DeferredSpillAnchor>* deferred) {
+                              const RichErrorSet& set, std::vector<DeferredSpillAnchor>* deferred) {
   Sheet& sheet = wb.sheet(sheet_index);
-  // Phantom values move to their anchor, which carries them for the elements.
-  std::vector<std::pair<const ArrayAnchor*, RichError>> element_values;
   for (const RichErrorCell& c : cells) {
     if (c.vm == 0U || c.vm > set.vm_rv.size() || set.vm_rv[c.vm - 1U] >= set.values.size()) {
       continue;
@@ -739,21 +724,7 @@ void restore_rich_error_cells(Workbook& wb, std::size_t sheet_index, const std::
       }
       continue;
     }
-    if (const ArrayAnchor* anchor = PhantomOf(anchors, c.row, c.col)) {
-      sheet.set_cell_cached_value(c.row, c.col, Value::error(CodeOfType(v.error_type)));
-      element_values.emplace_back(anchor, v);
-      continue;
-    }
     (void)wb.restore_error_detail(sheet_index, c.row, c.col, CodeOfType(v.error_type), DetailOf(v));
-  }
-  for (const auto& [anchor, v] : element_values) {
-    const std::optional<CellErrorDetail> own = sheet.error_detail_at(anchor->row, anchor->col);
-    if (own.has_value() && !(std::optional<RichError>(v) == rich_error_of_detail(*own))) {
-      continue;
-    }
-    CellErrorDetail detail = DetailOf(v);
-    detail.elements = true;
-    sheet.set_error_detail(anchor->row, anchor->col, detail);
   }
 }
 

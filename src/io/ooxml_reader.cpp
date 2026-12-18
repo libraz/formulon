@@ -848,8 +848,7 @@ static void RestoreSavedRichValues(ZipReader& zip, Workbook& wb, const std::vect
     for (std::size_t i = 0; i < sheet_contexts.size(); ++i) {
       const std::vector<RichErrorCell> error_cells =
           restore_opaque_rich_values(wb, i, sheet_contexts[i].value_metadata, rich_values);
-      restore_rich_error_cells(wb, i, error_cells, sheet_contexts[i].array_anchors, rich_values.errors,
-                               &deferred_spill_anchors);
+      restore_rich_error_cells(wb, i, error_cells, rich_values.errors, &deferred_spill_anchors);
     }
   } else if (consumption.verbatim_value_entries.has_value()) {
     for (std::size_t i = 0; i < sheet_contexts.size(); ++i) {

@@ -233,8 +233,12 @@ std::vector<std::string> VmCells(const std::vector<std::uint8_t>& package) {
   return out;
 }
 
+/// Excel's vm index to the saved file's, for a comparison that leaves cells out and so renumbers.
+using VmPairs = std::map<std::uint32_t, std::uint32_t>;
+
+/// `vm_pairs` null: vm compared as written; otherwise each pair recorded and required to be consistent.
 void ExpectSameCell(const std::vector<std::uint8_t>& expected, const std::vector<std::uint8_t>& actual,
-                    std::string_view ref) {
+                    std::string_view ref, VmPairs* vm_pairs = nullptr) {
   SCOPED_TRACE(std::string(ref));
   const CellRef r = ParseRef(ref);
   const auto want_bin = Part(expected, SheetPart(expected, r.sheet));
@@ -247,7 +251,11 @@ void ExpectSameCell(const std::vector<std::uint8_t>& expected, const std::vector
   ASSERT_TRUE(got.found);
   EXPECT_EQ(got.type, want.type);
   EXPECT_EQ(got.cm, want.cm);
-  EXPECT_EQ(got.vm, want.vm);
+  if (vm_pairs == nullptr || want.vm == 0U || got.vm == 0U) {
+    EXPECT_EQ(got.vm, want.vm);
+  } else {
+    EXPECT_EQ(vm_pairs->emplace(want.vm, got.vm).first->second, got.vm);
+  }
   EXPECT_EQ(got.error_byte, want.error_byte);
 }
 
@@ -380,7 +388,14 @@ struct WriterCase {
   bool rebuild = true;              // false: the sample itself, loaded
   bool recalc = true;               // false: saved as loaded, since a recalc re-plans a retained pivot part
   bool compare_parts = true;        // false: a left-out cell carries a rich value in Excel's file
+  // Engine gaps: left out of `cells`, so vm is compared through a one-to-one renumbering and the rich value
+  // it names rather than by index, and the rich parts are not compared whole.
+  std::vector<const char*> unmatched;
 };
+
+using RvKeys = std::map<std::string, std::uint32_t>;
+
+RvKeys ExcelRichValue(const std::vector<std::uint8_t>& package, std::uint32_t vm);
 
 WriterCase Golden(const char* sample, std::vector<const char*> cells, std::vector<const char*> skip = {}) {
   WriterCase c;
@@ -401,10 +416,16 @@ void ExpectWriterGolden(const WriterCase& c) {
   }
   const std::vector<std::uint8_t> saved = Save(wb);
   ASSERT_FALSE(saved.empty());
+  VmPairs vm_pairs;
   for (const char* cell : c.cells) {
-    ExpectSameCell(excel, saved, cell);
+    ExpectSameCell(excel, saved, cell, c.unmatched.empty() ? nullptr : &vm_pairs);
   }
-  if (c.compare_parts) {
+  VmPairs back;
+  for (const auto& [want, got] : vm_pairs) {
+    EXPECT_EQ(back.emplace(got, want).first->second, want) << "vm " << got;
+    EXPECT_EQ(ExcelRichValue(saved, got), ExcelRichValue(excel, want)) << "vm " << want;
+  }
+  if (c.compare_parts && c.unmatched.empty()) {
     ExpectSameRichParts(excel, saved);
   }
 }
@@ -589,6 +610,93 @@ TEST(XlsbRichValueErrorWriter, VValue) {
   ExpectWriterGolden(c);
 }
 
+// A received rich error keeps the detail of the value that carries it, each spilled element its own; the
+// samples are Excel's .xlsb saves of the xlsx pins. NOW() cells are left out.
+TEST(XlsbRichValueErrorWriter, ProvenancePaths) {
+  WriterCase c = Golden(
+      "provenance_paths",
+      {"Sheet1!K3",  "Sheet1!P3",  "Sheet1!Q3",  "Sheet1!S3",  "Sheet1!T3",  "Sheet1!U3",  "Sheet1!V3",  "Sheet1!X3",
+       "Sheet1!Z3",  "Sheet1!AA3", "Sheet1!K4",  "Sheet1!P4",  "Sheet1!Q4",  "Sheet1!S4",  "Sheet1!T4",  "Sheet1!U4",
+       "Sheet1!V4",  "Sheet1!Z4",  "Sheet1!AA4", "Sheet1!K5",  "Sheet1!AA5", "Sheet1!K6",  "Sheet1!X6",  "Sheet1!AA6",
+       "Sheet1!K7",  "Sheet1!X7",  "Sheet1!AA7", "Sheet1!K8",  "Sheet1!AA8", "Sheet1!K9",  "Sheet1!X9",  "Sheet1!K10",
+       "Sheet1!K11", "Sheet1!K12", "Sheet1!X12", "Sheet1!K13", "Sheet1!X13", "Sheet1!K14", "Sheet1!K15", "Sheet1!X15",
+       "Sheet1!K16", "Sheet1!K17", "Sheet1!K18", "Sheet1!X18", "Sheet1!K19", "Sheet1!X19", "Sheet1!K20", "Sheet1!K21",
+       "Sheet1!X21", "Sheet1!K22", "Sheet1!K23", "Sheet1!K24", "Sheet1!X24", "Sheet1!K25", "Sheet1!K26", "Sheet1!K27",
+       "Sheet1!X27", "Sheet1!K28", "Sheet1!K29", "Sheet1!K30", "Sheet1!X30", "Sheet1!K31", "Sheet1!K32", "Sheet1!K33",
+       "Sheet1!X33", "Sheet1!K34", "Sheet1!X34", "Sheet1!K35", "Sheet1!K36", "Sheet1!K37", "Sheet1!K38", "Sheet1!K39",
+       "Sheet1!K40", "Sheet1!K41", "Sheet1!K42", "Sheet1!K43", "Sheet1!K44", "Sheet1!K45", "Sheet1!K46", "Sheet1!K47",
+       "Sheet1!K48", "Sheet1!K49", "Sheet1!K50", "Sheet1!K51", "Sheet1!K52", "Sheet1!K53", "Sheet1!K54", "Sheet1!K55",
+       "Sheet1!K56", "Sheet1!K57", "Sheet1!K58", "Sheet1!K59", "Sheet1!K60"});
+  c.rebuild = false;
+  ExpectWriterGolden(c);
+}
+
+TEST(XlsbRichValueErrorWriter, ProvenanceReshape) {
+  WriterCase c =
+      Golden("provenance_reshape",
+             {"Sheet1!K3",   "Sheet1!P3",   "Sheet1!Q3",   "Sheet1!S3",   "Sheet1!Y3",   "Sheet1!AD3",  "Sheet1!AE3",
+              "Sheet1!AG3",  "Sheet1!AH3",  "Sheet1!K4",   "Sheet1!M4",   "Sheet1!P4",   "Sheet1!Q4",   "Sheet1!Y4",
+              "Sheet1!AE4",  "Sheet1!AH4",  "Sheet1!K5",   "Sheet1!M5",   "Sheet1!Y5",   "Sheet1!K6",   "Sheet1!M6",
+              "Sheet1!Y6",   "Sheet1!K7",   "Sheet1!K8",   "Sheet1!K9",   "Sheet1!Y9",   "Sheet1!K10",  "Sheet1!Y10",
+              "Sheet1!K11",  "Sheet1!K12",  "Sheet1!K13",  "Sheet1!K14",  "Sheet1!K15",  "Sheet1!Y15",  "Sheet1!K16",
+              "Sheet1!Y16",  "Sheet1!K17",  "Sheet1!Y17",  "Sheet1!Y18",  "Sheet1!Y21",  "Sheet1!Y22",  "Sheet1!Y23",
+              "Sheet1!Y27",  "Sheet1!Z27",  "Sheet1!AA27", "Sheet1!AB27", "Sheet1!Y33",  "Sheet1!Y34",  "Sheet1!Y35",
+              "Sheet1!Y39",  "Sheet1!Y40",  "Sheet1!Y41",  "Sheet1!Y45",  "Sheet1!Y46",  "Sheet1!Y51",  "Sheet1!Y52",
+              "Sheet1!Y53",  "Sheet1!Y57",  "Sheet1!Y58",  "Sheet1!Y59",  "Sheet1!Y60",  "Sheet1!Y63",  "Sheet1!Z63",
+              "Sheet1!Y69",  "Sheet1!Z69",  "Sheet1!Y75",  "Sheet1!Y76",  "Sheet1!Y77",  "Sheet1!Y78",  "Sheet1!Y81",
+              "Sheet1!Y82",  "Sheet1!Y83",  "Sheet1!Y84",  "Sheet1!Y87",  "Sheet1!Y88",  "Sheet1!Y89",  "Sheet1!Y90",
+              "Sheet1!Y93",  "Sheet1!Y94",  "Sheet1!Y95",  "Sheet1!Y96",  "Sheet1!Y99",  "Sheet1!Y100", "Sheet1!Y101",
+              "Sheet1!Y102", "Sheet1!Y105", "Sheet1!Y106", "Sheet1!Y107", "Sheet1!Y108", "Sheet1!Y111", "Sheet1!Y112",
+              "Sheet1!Y113", "Sheet1!Y114", "Sheet1!Y117", "Sheet1!Y118", "Sheet1!Y119", "Sheet1!Y123", "Sheet1!Y124"});
+  c.rebuild = false;
+  ExpectWriterGolden(c);
+}
+
+// A lazy callee passes the error elements of an array argument into its array unstamped, a lifted one stamps
+// its own per-element result, and a call whose scalar result is the error stamps it.
+TEST(XlsbRichValueErrorWriter, PassThrough) {
+  WriterCase c = Golden(
+      "pass_through",
+      {"Sheet1!K3",    "Sheet1!L3",    "Sheet1!P3",    "Sheet1!Q3",    "Sheet1!S3",    "Sheet1!Y3",    "Sheet1!Z3",
+       "Sheet1!AB3",   "Sheet1!M4",    "Sheet1!N4",    "Sheet1!P4",    "Sheet1!Q4",    "Sheet1!Y4",    "Sheet1!Z4",
+       "Sheet1!AB4",   "Sheet1!M5",    "Sheet1!N5",    "Sheet1!Y5",    "Sheet1!Z5",    "Sheet1!AB5",   "Sheet1!M6",
+       "Sheet1!N6",    "Sheet1!Y6",    "Sheet1!Z6",    "Sheet1!AB6",   "Sheet1!K9",    "Sheet1!L9",    "Sheet1!K15",
+       "Sheet1!L15",   "Sheet1!AB15",  "Sheet1!AC15",  "Sheet1!AD15",  "Sheet1!AE15",  "Sheet1!K21",   "Sheet1!L21",
+       "Sheet1!AB21",  "Sheet1!AB22",  "Sheet1!AB23",  "Sheet1!K27",   "Sheet1!L27",   "Sheet1!AB27",  "Sheet1!AB28",
+       "Sheet1!AB29",  "Sheet1!AB30",  "Sheet1!AB31",  "Sheet1!K33",   "Sheet1!L33",   "Sheet1!AB33",  "Sheet1!AB34",
+       "Sheet1!AB35",  "Sheet1!K39",   "Sheet1!L39",   "Sheet1!AB39",  "Sheet1!AC39",  "Sheet1!AB40",  "Sheet1!AC40",
+       "Sheet1!K45",   "Sheet1!L45",   "Sheet1!AB45",  "Sheet1!AC45",  "Sheet1!AB46",  "Sheet1!AC46",  "Sheet1!K51",
+       "Sheet1!L51",   "Sheet1!AB51",  "Sheet1!AB52",  "Sheet1!AB53",  "Sheet1!AB54",  "Sheet1!K57",   "Sheet1!L57",
+       "Sheet1!AB57",  "Sheet1!AC57",  "Sheet1!AD57",  "Sheet1!AE57",  "Sheet1!K63",   "Sheet1!L63",   "Sheet1!AB63",
+       "Sheet1!AB64",  "Sheet1!AB65",  "Sheet1!K69",   "Sheet1!L69",   "Sheet1!AB69",  "Sheet1!AB70",  "Sheet1!AB71",
+       "Sheet1!AB72",  "Sheet1!AB73",  "Sheet1!K75",   "Sheet1!L75",   "Sheet1!AB75",  "Sheet1!AB76",  "Sheet1!AB77",
+       "Sheet1!K81",   "Sheet1!L81",   "Sheet1!AB81",  "Sheet1!AC81",  "Sheet1!AB82",  "Sheet1!AC82",  "Sheet1!K87",
+       "Sheet1!L87",   "Sheet1!AB87",  "Sheet1!AB88",  "Sheet1!K93",   "Sheet1!L93",   "Sheet1!AB93",  "Sheet1!AC93",
+       "Sheet1!K99",   "Sheet1!L99",   "Sheet1!AB99",  "Sheet1!AB100", "Sheet1!K105",  "Sheet1!L105",  "Sheet1!AB105",
+       "Sheet1!AB106", "Sheet1!AB107", "Sheet1!K111",  "Sheet1!L111",  "Sheet1!AB111", "Sheet1!AB112", "Sheet1!K117",
+       "Sheet1!L117",  "Sheet1!AB117", "Sheet1!AB118", "Sheet1!AB119", "Sheet1!AB120", "Sheet1!K123",  "Sheet1!L123",
+       "Sheet1!AB123", "Sheet1!AB124", "Sheet1!AB125", "Sheet1!AB126", "Sheet1!K129",  "Sheet1!L129",  "Sheet1!AB129",
+       "Sheet1!AB130", "Sheet1!AB131", "Sheet1!AB132", "Sheet1!K135",  "Sheet1!L135",  "Sheet1!AB135", "Sheet1!AB136",
+       "Sheet1!AB137", "Sheet1!AB138", "Sheet1!K141",  "Sheet1!L141",  "Sheet1!AB141", "Sheet1!AB142", "Sheet1!AB143",
+       "Sheet1!AB144", "Sheet1!K147",  "Sheet1!L147",  "Sheet1!AB147", "Sheet1!AB148", "Sheet1!AB149", "Sheet1!AB150",
+       "Sheet1!K153",  "Sheet1!L153",  "Sheet1!AB153", "Sheet1!AB154", "Sheet1!AB155", "Sheet1!AB156", "Sheet1!K159",
+       "Sheet1!L159",  "Sheet1!AB159", "Sheet1!AB160", "Sheet1!AB161", "Sheet1!AB162", "Sheet1!K165",  "Sheet1!L165",
+       "Sheet1!AB165", "Sheet1!AB166", "Sheet1!AB167", "Sheet1!AB168", "Sheet1!K171",  "Sheet1!L171",  "Sheet1!AB171",
+       "Sheet1!AB172", "Sheet1!AB173", "Sheet1!K177",  "Sheet1!L177",  "Sheet1!AB177", "Sheet1!AB178", "Sheet1!AB179",
+       "Sheet1!K183",  "Sheet1!L183",  "Sheet1!AB183", "Sheet1!AB184", "Sheet1!AB185", "Sheet1!AB186", "Sheet1!K189",
+       "Sheet1!L189",  "Sheet1!AB189", "Sheet1!AB190", "Sheet1!AB191", "Sheet1!AB192", "Sheet1!K195",  "Sheet1!L195",
+       "Sheet1!AB195", "Sheet1!AB196", "Sheet1!AB197", "Sheet1!AB198", "Sheet1!K201",  "Sheet1!L201",  "Sheet1!AB201",
+       "Sheet1!AB202", "Sheet1!AB203", "Sheet1!AB204", "Sheet1!K207",  "Sheet1!L207",  "Sheet1!AB207", "Sheet1!AB208",
+       "Sheet1!AB209", "Sheet1!AB210", "Sheet1!K213",  "Sheet1!L213",  "Sheet1!AB213", "Sheet1!AB214", "Sheet1!AB215",
+       "Sheet1!AB216", "Sheet1!K219",  "Sheet1!L219",  "Sheet1!AB219", "Sheet1!AB220", "Sheet1!AB221", "Sheet1!AB222",
+       "Sheet1!K225",  "Sheet1!L225",  "Sheet1!AB225"});
+  c.rebuild = false;
+  // A scalar call reading a one-cell error through a grid parameter stamps its own iftab in Excel; the engine
+  // enters no handle for a one-cell read through a lazy grid parameter, so the error arrives unstamped.
+  c.unmatched = {"Sheet1!AE3", "Sheet1!AE4", "Sheet1!AE5", "Sheet1!AE6", "Sheet1!AE7", "Sheet1!AE8"};
+  ExpectWriterGolden(c);
+}
+
 TEST(XlsbRichValueErrorWriter, ABlockedSpillNamesBothMetadataEntries) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
@@ -625,8 +733,6 @@ TEST(XlsbRichValueErrorWriter, ABlockedSpillNamesBothMetadataEntries) {
 // Reader: a load restores each vm cell's real error and detail, no recalc.
 // ---------------------------------------------------------------------------
 
-using RvKeys = std::map<std::string, std::uint32_t>;
-
 /// Excel's rich value behind `vm` (1-based; valueMetadata n names rv n-1 in every capture).
 RvKeys ExcelRichValue(const std::vector<std::uint8_t>& package, std::uint32_t vm) {
   pugi::xml_document values;
@@ -662,7 +768,10 @@ RvKeys ExcelRichValue(const std::vector<std::uint8_t>& package, std::uint32_t vm
 }
 
 ErrorCode CodeOfType(std::uint32_t type) {
-  return type == 8U ? ErrorCode::Spill : type == 13U ? ErrorCode::Calc : ErrorCode::Value;
+  return type == 8U    ? ErrorCode::Spill
+         : type == 13U ? ErrorCode::Calc
+         : type == 4U  ? ErrorCode::Name
+                       : ErrorCode::Value;
 }
 
 const pivot::PivotTable* PivotAt(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
@@ -707,20 +816,15 @@ void ExpectRestoredCell(const Workbook& wb, const std::vector<std::uint8_t>& exc
     EXPECT_EQ(table->blocked()->past_edge, sub == 3U);
     return;
   }
-  if (const SpillRegion* region = sheet->spill_region_covering(r.row, r.col)) {
-    const std::size_t i =
-        static_cast<std::size_t>(r.row - region->anchor_row) * region->cols + (r.col - region->anchor_col);
-    ASSERT_LT(i, region->cells.size());
-    EXPECT_TRUE(region->cells[i].is_error() && region->cells[i].as_error() == code);
-    const std::optional<CellErrorDetail> anchor = sheet->error_detail_at(region->anchor_row, region->anchor_col);
-    ASSERT_TRUE(anchor.has_value());
-    EXPECT_TRUE(anchor->elements);
-    EXPECT_EQ(anchor->code, code);
-    return;
-  }
-  ASSERT_NE(cell, nullptr);
-  EXPECT_TRUE(cell->cached_value.is_error() && cell->cached_value.as_error() == code);
-  const std::optional<CellErrorDetail> detail = sheet->error_detail_at(r.row, r.col);
+  // A spilled element's detail is its region's; a stored cell's, the anchor's included, is the sheet's.
+  const SpillRegion* region = sheet->spill_region_covering(r.row, r.col);
+  const bool element = region != nullptr && (region->anchor_row != r.row || region->anchor_col != r.col);
+  const Value value = sheet->resolve_cell_value(r.row, r.col);
+  EXPECT_TRUE(value.is_error() && value.as_error() == code);
+  const std::optional<CellErrorDetail> detail =
+      element ? sheet->spill_element_detail_at(r.row, r.col) : sheet->error_detail_at(r.row, r.col);
+  EXPECT_EQ(element ? sheet->error_detail_at(r.row, r.col) : sheet->spill_element_detail_at(r.row, r.col),
+            std::nullopt);
   ASSERT_TRUE(detail.has_value());
   EXPECT_EQ(detail->code, code);
   using Shape = CellErrorDetail::Shape;
@@ -817,6 +921,18 @@ TEST(XlsbRichValueErrorReader, B5Fn) {
 TEST(XlsbRichValueErrorReader, VValue) {
   // IMAGE's {2, 10} has no engine producer; it is kept as a loaded detail.
   ExpectReaderRestores("v_value");
+}
+
+TEST(XlsbRichValueErrorReader, ProvenancePaths) {
+  ExpectReaderRestores("provenance_paths");
+}
+
+TEST(XlsbRichValueErrorReader, ProvenanceReshape) {
+  ExpectReaderRestores("provenance_reshape");
+}
+
+TEST(XlsbRichValueErrorReader, PassThrough) {
+  ExpectReaderRestores("pass_through");
 }
 
 TEST(XlsbRichValueErrorReader, ClassicErrorsStayPlain) {

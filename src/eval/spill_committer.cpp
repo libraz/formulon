@@ -18,6 +18,14 @@
 namespace formulon {
 namespace eval {
 
+namespace {
+
+std::optional<CellErrorDetail> ElementDetail(void* /*ctx*/, std::uint32_t /*index*/, const Value& element) {
+  return carried_error_detail(element);
+}
+
+}  // namespace
+
 void SpillCommitter::notify_release() const noexcept {
   if (sheet_ == nullptr || release_callback_ == nullptr) {
     return;
@@ -134,8 +142,9 @@ Value SpillCommitter::commit_cells(std::uint32_t rows, std::uint32_t cols, std::
     notify_release();
   }
   // The anchor's element keeps its error's origin for the commit; the stored copy carries none.
+  // Every later element's detail is read from its handle or the slot before the strip.
   const Value first = cells_vec.front();
-  (void)sheet_->commit_spill(row_, col_, rows, cols, std::move(cells_vec));
+  (void)sheet_->commit_spill(row_, col_, rows, cols, std::move(cells_vec), SpillElementDetailSource{ElementDetail});
   const Value anchored = sheet_->resolve_cell_value(row_, col_);
   return first.error_handle() != 0U && anchored == first ? first : anchored;
 }

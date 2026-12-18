@@ -145,6 +145,21 @@ std::optional<CellErrorDetail> error_handle_detail(std::uint32_t handle) noexcep
   return g_handle_table[handle - 1U].detail;
 }
 
+std::optional<CellErrorDetail> carried_error_detail(const Value& value) noexcept {
+  if (!value.is_error()) {
+    return std::nullopt;
+  }
+  const ErrorCode code = value.as_error();
+  const std::optional<CellErrorDetail> received = error_handle_detail(value.error_handle());
+  if (received.has_value() && received->code == code) {
+    return received;
+  }
+  if (g_origin_slot.origin == ErrorOrigin::kMeasured && g_origin_slot.detail.code == code) {
+    return g_origin_slot.detail;
+  }
+  return std::nullopt;
+}
+
 bool error_handles_minted() noexcept {
   return !g_handle_table.empty();
 }

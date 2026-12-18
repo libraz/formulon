@@ -144,14 +144,51 @@ Value received_error(const Value& value) {
   return Value::error(code, mint_error_handle(CellErrorDetail{code, CellErrorDetail::Shape::kPropagated, 0U, 0U}));
 }
 
-// The value of error cell `(row, col)` as read: received when it caches a rich `#VALUE!` or `#NAME?`.
+// The value of error cell `(row, col)` as read: received when it, or the spilled element there, caches a rich
+// `#VALUE!` or `#NAME?`.
 Value read_error_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Value& value) {
   const ErrorCode code = value.as_error();
   if (!is_received_kind(code)) {
     return value;
   }
-  const std::optional<CellErrorDetail> detail = sheet.error_detail_at(row, col);
+  std::optional<CellErrorDetail> detail;
+  if (sheet.spill_element_detail_count() != 0U) {
+    detail = sheet.spill_element_detail_at(row, col);
+  }
+  if (!detail.has_value()) {
+    detail = sheet.error_detail_at(row, col);
+  }
   return detail.has_value() && detail->code == code ? received_error(value) : value;
+}
+
+// Gives each rich `#VALUE!` / `#NAME?` of `cells`, the row-major values of the inclusive rectangle, a received
+// handle; the rectangle's first error, when rich, is noted as received. `skip` holds a replacement value.
+void receive_rich_errors(const Sheet& sheet, std::uint32_t r_min, std::uint32_t c_min, std::uint32_t r_max,
+                         std::uint32_t c_max, Value* cells, std::optional<std::size_t> skip) {
+  std::vector<std::pair<CellAddress, CellErrorDetail>> details;
+  sheet.error_details_in(r_min, c_min, r_max, c_max, &details);
+  if (details.empty()) {
+    return;
+  }
+  const std::size_t width = static_cast<std::size_t>(c_max - c_min) + 1U;
+  const std::size_t total = (static_cast<std::size_t>(r_max - r_min) + 1U) * width;
+  const Value* first = std::find_if(cells, cells + total, [](const Value& v) { return v.is_error(); });
+  const auto first_index = static_cast<std::size_t>(first - cells);
+  for (const auto& [address, detail] : details) {
+    const std::size_t index =
+        static_cast<std::size_t>(address.row - r_min) * width + static_cast<std::size_t>(address.col - c_min);
+    Value& cell = cells[index];
+    if (index == skip || !cell.is_error() || cell.as_error() != detail.code || !is_received_kind(detail.code)) {
+      continue;
+    }
+    if (cell.error_handle() == 0U) {
+      cell = Value::error(detail.code,
+                          mint_error_handle(CellErrorDetail{detail.code, CellErrorDetail::Shape::kPropagated, 0U, 0U}));
+    }
+    if (index == first_index) {
+      note_received_error(detail.code);
+    }
+  }
 }
 
 }  // namespace
@@ -293,6 +330,9 @@ bool EvalContext::read_spill_region(const Sheet& sheet, std::uint32_t row, std::
       ((overlay->row == row && overlay->col == col) || !overlay->value->is_blank())) {
     out_cells.erase(out_cells.begin() + static_cast<std::ptrdiff_t>(first_cell), out_cells.end());
     return false;
+  }
+  if (sheet.has_error_details()) {
+    receive_rich_errors(sheet, row, col, row + rows - 1U, col + cols - 1U, out_cells.data() + first_cell, std::nullopt);
   }
   set_shape(out_rows, out_cols, rows, cols);
   return true;
@@ -613,28 +653,7 @@ Expected<std::vector<Value>, ErrorCode> EvalContext::expand_range(const parser::
   // rich cell of the range carries its own handle; an overlay value is a replacement and carries no detail.
   if (target_sheet->has_error_details()) {
     restore_error_origin(origin_before);
-    std::vector<std::pair<CellAddress, CellErrorDetail>> details;
-    target_sheet->error_details_in(r_min, c_min, r_max, c_max, &details);
-    if (!details.empty()) {
-      const auto first = std::find_if(out.begin(), out.end(), [](const Value& v) { return v.is_error(); });
-      const auto first_index = static_cast<std::size_t>(first - out.begin());
-      for (const auto& [address, detail] : details) {
-        const std::size_t index =
-            static_cast<std::size_t>(address.row - r_min) * width + static_cast<std::size_t>(address.col - c_min);
-        Value& cell = out[index];
-        if (index == overlay_index || !cell.is_error() || cell.as_error() != detail.code ||
-            !is_received_kind(detail.code)) {
-          continue;
-        }
-        if (cell.error_handle() == 0U) {
-          cell = Value::error(detail.code, mint_error_handle(CellErrorDetail{
-                                               detail.code, CellErrorDetail::Shape::kPropagated, 0U, 0U}));
-        }
-        if (index == first_index) {
-          note_received_error(detail.code);
-        }
-      }
-    }
+    receive_rich_errors(*target_sheet, r_min, c_min, r_max, c_max, out.data(), overlay_index);
   }
   // Mark only the copied range values. The source sheet/cache remains plain
   // Blank; range-aware consumers still observe the Blank kind, while the

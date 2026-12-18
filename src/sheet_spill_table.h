@@ -6,6 +6,7 @@
 #define FORMULON_SHEET_SPILL_TABLE_H_
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -48,6 +49,8 @@ struct SpillTable {
   // Map nodes are stable across rehash, so the index holds region pointers.
   std::unordered_map<std::uint32_t, std::vector<const SpillRegion*>> regions_by_band;
   std::vector<const SpillRegion*> tall_regions;
+  // Sum of every region's `element_details` size.
+  std::size_t element_detail_total = 0;
 
   bool add_region(const CellAddress& anchor, SpillRegion region) {
     const auto inserted = by_anchor.emplace(anchor, std::move(region));
@@ -55,6 +58,7 @@ struct SpillTable {
       return false;
     }
     const SpillRegion* stored = &inserted.first->second;
+    element_detail_total += stored->element_details.size();
     const std::uint32_t first_band = first_band_of(*stored);
     const std::uint32_t last_band = last_band_of(*stored);
     if (static_cast<std::uint64_t>(last_band) - first_band + 1U > kMaxIndexedBands) {
@@ -69,6 +73,7 @@ struct SpillTable {
 
   void erase_region(std::unordered_map<CellAddress, SpillRegion, CellAddressHash>::iterator it) noexcept {
     const SpillRegion* stored = &it->second;
+    element_detail_total -= stored->element_details.size();
     const std::uint32_t first_band = first_band_of(*stored);
     const std::uint32_t last_band = last_band_of(*stored);
     if (static_cast<std::uint64_t>(last_band) - first_band + 1U > kMaxIndexedBands) {
@@ -93,6 +98,7 @@ struct SpillTable {
     by_anchor.clear();
     regions_by_band.clear();
     tall_regions.clear();
+    element_detail_total = 0;
   }
 
   // Calls `fn(const SpillRegion&)` for every committed region that may

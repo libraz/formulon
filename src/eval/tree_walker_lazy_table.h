@@ -161,6 +161,11 @@ static_assert(sizeof(LazyEntry) == (sizeof(void*) == 8 ? 32 : 20), "LazyEntry mu
 /// nullptr when it is not a lazy form.
 const LazyEntry* find_lazy_entry(std::string_view name) noexcept;
 
+/// Whether an error element argument `index` (0-based) carries into `entry`'s array result passes through
+/// unstamped. Grid-keeping and reshaping parameters pass their elements, and so do IF's condition and the
+/// WRAPROWS / WRAPCOLS vector; every other parameter whose received error the call stamps stamps it per element.
+bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept;
+
 /// Looks up `name` (canonical UPPERCASE, case-insensitive) in the lazy
 /// dispatch table. Returns the bound `LazyImpl` pointer on hit, or
 /// `nullptr` when the name is not registered as a lazy form. Callers

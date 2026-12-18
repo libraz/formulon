@@ -923,7 +923,7 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
   if (rich_values != nullptr && deferred != nullptr) {
     const std::vector<RichErrorCell> error_cells =
         restore_opaque_rich_values(wb, sheet_index, state.value_metadata, *rich_values);
-    restore_rich_error_cells(wb, sheet_index, error_cells, state.array_anchors, rich_values->errors, deferred);
+    restore_rich_error_cells(wb, sheet_index, error_cells, rich_values->errors, deferred);
   } else if (verbatim_value_entries.has_value()) {
     restore_verbatim_vms(wb, sheet_index, state.value_metadata, *verbatim_value_entries);
   }

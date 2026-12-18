@@ -6,8 +6,11 @@
 #ifndef FORMULON_IO_ARRAY_ANCHOR_BUDGET_H_
 #define FORMULON_IO_ARRAY_ANCHOR_BUDGET_H_
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -63,12 +66,32 @@ inline Expected<void, Error> consume_array_anchor_budget(ResourceBudget& budget,
   return charge(budget, cell_count, std::move(context));
 }
 
+/// The details restored on one footprint's phantoms, by row-major index; a
+/// committed region takes those whose code matches the element's.
+struct StagedElementDetails {
+  std::vector<SpillElementDetail> entries;
+
+  static std::optional<CellErrorDetail> take(void* ctx, std::uint32_t index, const Value& element) {
+    auto* self = static_cast<StagedElementDetails*>(ctx);
+    const auto it =
+        std::lower_bound(self->entries.begin(), self->entries.end(), index,
+                         [](const SpillElementDetail& entry, std::uint32_t key) { return entry.index < key; });
+    if (it == self->entries.end() || it->index != index || it->detail.code != element.as_error()) {
+      return std::nullopt;
+    }
+    return it->detail;
+  }
+};
+
 /// Registers each anchor's footprint as a spill region on `sheet`: captures
 /// the footprint's current cached values, blanks the non-anchor cells so
 /// they block neither the commit's collision scan nor the anchor's re-spill
-/// on recalc, then commits the region. An anchor restored as a blocked spill
-/// keeps its footprint instead. Must run after the whole sheet has been
-/// decoded. `reader` and `format` name the caller in error context.
+/// on recalc, then commits the region. A phantom's restored error detail
+/// moves into the committed region, which drops it as a stored one; any
+/// other stays the stored cell's. An
+/// anchor restored as a blocked spill keeps its footprint instead. Must run
+/// after the whole sheet has been read. `reader` and `format` name the
+/// caller in error context.
 inline Expected<void, Error> register_array_spills(Sheet& sheet, const std::vector<ArrayAnchor>& anchors,
                                                    FormulonErrorCode error_code, std::string_view reader,
                                                    std::string_view format) {
@@ -102,6 +125,7 @@ inline Expected<void, Error> register_array_spills(Sheet& sheet, const std::vect
     }
   }
 
+  const std::vector<std::pair<CellAddress, CellErrorDetail>> stored_details = sheet.error_details();
   for (const ArrayAnchor& a : anchors) {
     if (sheet.blocked_spill_footprint_at(a.row, a.col).has_value()) {
       continue;
@@ -109,6 +133,18 @@ inline Expected<void, Error> register_array_spills(Sheet& sheet, const std::vect
     const std::uint32_t rows = a.last_row - a.row + 1U;
     const std::uint32_t cols = a.last_col - a.col + 1U;
     const std::uint64_t cell_count = static_cast<std::uint64_t>(rows) * cols;
+    // The stored details are in (row, col) order, so a footprint's come out in index order.
+    StagedElementDetails staged;
+    auto it = std::lower_bound(
+        stored_details.begin(), stored_details.end(), a.row,
+        [](const std::pair<CellAddress, CellErrorDetail>& entry, std::uint32_t row) { return entry.first.row < row; });
+    for (; it != stored_details.end() && it->first.row <= a.last_row; ++it) {
+      const CellAddress address = it->first;
+      if (address.col >= a.col && address.col <= a.last_col && (address.row != a.row || address.col != a.col)) {
+        staged.entries.push_back(
+            {static_cast<std::uint32_t>((address.row - a.row) * cols + (address.col - a.col)), it->second});
+      }
+    }
     std::vector<Value> values;
     values.reserve(static_cast<std::size_t>(cell_count));
     for (std::uint32_t r = a.row; r <= a.last_row; ++r) {
@@ -127,7 +163,8 @@ inline Expected<void, Error> register_array_spills(Sheet& sheet, const std::vect
         sheet.set_cell_cached_value(r, c, Value::blank());
       }
     }
-    sheet.commit_spill(a.row, a.col, rows, cols, std::move(values));
+    (void)sheet.commit_spill(a.row, a.col, rows, cols, std::move(values),
+                             SpillElementDetailSource{StagedElementDetails::take, &staged});
   }
   return Expected<void, Error>::Ok();
 }

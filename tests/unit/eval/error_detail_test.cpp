@@ -4,6 +4,7 @@
 // plain error. Also the side record's lifecycle across writes, row edits and
 // sheet copies.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -24,6 +25,7 @@
 #include "eval/function_registry.h"
 #include "eval/pivot_formula.h"
 #include "eval/received_error_iftab.h"
+#include "eval/tree_walker_lazy_table.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/xlsb/ptg.h"
@@ -227,9 +229,16 @@ TEST(ErrorDetail, CommittedSpillAnchorKeepsItsElementsOrigin) {
   Set(wb, 0U, kC, "=SEQUENCE(3)/{1;0;1}");
   Recalc(wb);
   ExpectDetail(wb, 0U, kE, ErrorCode::Calc, Shape::kSubType, 3U);
-  EXPECT_TRUE(wb.sheet(0U).error_detail_at(0U, kE)->elements);
   EXPECT_EQ(ErrorAt(wb, 2U, kE), ErrorCode::Calc);
   EXPECT_FALSE(wb.sheet(0U).error_detail_at(2U, kE).has_value());
+  for (std::uint32_t row = 1U; row <= 2U; ++row) {
+    const std::optional<CellErrorDetail> element = wb.sheet(0U).spill_element_detail_at(row, kE);
+    ASSERT_TRUE(element.has_value());
+    EXPECT_EQ(element->code, ErrorCode::Calc);
+    EXPECT_EQ(element->shape, Shape::kSubType);
+    EXPECT_EQ(element->sub_type, 3U);
+  }
+  EXPECT_FALSE(wb.sheet(0U).spill_element_detail_at(0U, kE).has_value());
   // Classic error elements carry no origin.
   EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, kC).as_number(), 1.0);
   EXPECT_FALSE(wb.sheet(0U).error_detail_at(0U, kC).has_value());
@@ -243,9 +252,9 @@ TEST(ErrorDetail, ElementsOfANonErrorAnchorCarryTheOrigin) {
   Recalc(wb);
   EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, kE).as_number(), 1.0);
   EXPECT_EQ(ErrorAt(wb, 1U, kE), ErrorCode::Calc);
-  const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(0U, kE);
+  EXPECT_FALSE(wb.sheet(0U).error_detail_at(0U, kE).has_value());
+  const std::optional<CellErrorDetail> detail = wb.sheet(0U).spill_element_detail_at(1U, kE);
   ASSERT_TRUE(detail.has_value());
-  EXPECT_TRUE(detail->elements);
   EXPECT_EQ(detail->code, ErrorCode::Calc);
   EXPECT_EQ(detail->shape, Shape::kSubType);
   EXPECT_EQ(detail->sub_type, 3U);
@@ -385,9 +394,8 @@ TEST(ErrorDetail, ReceivedErrorTakesTheStampsOfItsPath) {
 
 // The same captures, spilled: an anchor whose own element is a received error
 // carries that error's stamps. Spills whose anchor element is plain (Q3:Q4,
-// ABS(Q3:Q4)) and the elements below each anchor are left out: Excel gives
-// every element the detail of its own error, and the engine notes one origin
-// per formula.
+// ABS(Q3:Q4)) are left out; the elements are pinned against Excel's saves in
+// the rich-value writer tests.
 TEST(ErrorDetail, SpillAnchorTakesItsOwnElementsStamps) {
   struct Case {
     const char* formula;
@@ -454,7 +462,7 @@ TEST(ErrorDetail, AReshapedErrorKeepsItsOwnDetail) {
   const Case scalars[] = {
       {"=SUM(DROP(M3:M6,2))", V, false},   {"=SUM(SORTBY(M3:M5,{3;2;1}))", V, false}, {"=SUM(VSTACK(Q3,P3))", V, false},
       {"=SUM(TRANSPOSE(M4:M5))", V, true}, {"=SUM(MAP(M4:M5,LAMBDA(x,x)))", V, true}, {"=INDEX(M3:M6,2)", V, true},
-      {"=INDEX(M3:M6,3)", V, false},
+      {"=INDEX(M3:M6,3)", V, false},       {"=SUM(ANCHORARRAY(X13))", V, false},
   };
   // Spill anchors, six rows apart in column X.
   const Case anchors[] = {
@@ -514,6 +522,13 @@ TEST(ErrorDetail, AReshapedErrorKeepsItsOwnDetail) {
     check(entry, row, kX);
     row += 6U;
   }
+  // Each element below an anchor carries the detail of its own error (=M4:M6).
+  EXPECT_EQ(ErrorAt(wb, 7U, kX), V);
+  EXPECT_FALSE(wb.sheet(0U).spill_element_detail_at(7U, kX).has_value());
+  const std::optional<CellErrorDetail> element = wb.sheet(0U).spill_element_detail_at(8U, kX);
+  ASSERT_TRUE(element.has_value());
+  EXPECT_EQ(element->code, N);
+  EXPECT_EQ(element->shape, Shape::kPropagated);
 }
 
 // No LAMBDA helper stamps an error leaving its body: a received error keeps the
@@ -1011,6 +1026,216 @@ TEST(ErrorHandle, ArgumentsNoteHandlesOnlyWhileOneLives) {
   Recalc(wb);
   EXPECT_GT(eval::error_through_arg_writes(), 0U);
   EXPECT_LE(eval::error_through_arg_writes(), 16U);
+}
+
+// X1 = VSTACK(1, P3): a number anchor over a received rich #VALUE! element at X2.
+Workbook ElementBook() {
+  Workbook wb = Book();
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 15U, "=GROUPBY(H1:H3,I1:I3,1)")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 3U, 15U, "=\"a\"+1")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kX, "=VSTACK(1,P3)")));
+  EXPECT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+  const std::optional<CellErrorDetail> element = wb.sheet(0U).spill_element_detail_at(1U, kX);
+  EXPECT_TRUE(element.has_value() && element->code == ErrorCode::Value && element->shape == Shape::kPropagated);
+  EXPECT_FALSE(wb.sheet(0U).error_detail_at(1U, kX).has_value());
+  EXPECT_EQ(wb.sheet(0U).spill_element_detail_count(), 1U);
+  return wb;
+}
+
+// An element's detail lives in its spill and goes with it on every path that drops or replaces the region.
+TEST(SpillElementDetail, GoesWithItsRegion) {
+  // P3's own GROUPBY error is a stored detail outside every region; each path below leaves it alone.
+  const auto gone = [](const Workbook& wb, std::uint32_t row, std::uint32_t col) {
+    EXPECT_FALSE(wb.sheet(0U).spill_element_detail_at(row, col).has_value());
+    EXPECT_TRUE(wb.sheet(0U).error_detail_at(2U, 15U).has_value());
+  };
+  {
+    SCOPED_TRACE("anchor edit");
+    Workbook wb = ElementBook();
+    Set(wb, 0U, kX, "=5");
+    Recalc(wb);
+    gone(wb, 1U, kX);
+    EXPECT_EQ(wb.sheet(0U).spill_element_detail_count(), 0U);
+  }
+  {
+    SCOPED_TRACE("recommit with a plain element");
+    Workbook wb = ElementBook();
+    Set(wb, 0U, kX, "=VSTACK(1,P4)");
+    Recalc(wb);
+    EXPECT_EQ(ErrorAt(wb, 1U, kX), ErrorCode::Value);
+    gone(wb, 1U, kX);
+  }
+  {
+    SCOPED_TRACE("shrink");
+    Workbook wb = ElementBook();
+    Set(wb, 0U, kX, "=VSTACK(1)");
+    Recalc(wb);
+    gone(wb, 1U, kX);
+  }
+  {
+    SCOPED_TRACE("blocked");
+    Workbook wb = ElementBook();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, kX, Value::number(9.0))));
+    Recalc(wb);
+    EXPECT_EQ(ErrorAt(wb, 0U, kX), ErrorCode::Spill);
+    gone(wb, 1U, kX);
+  }
+  {
+    SCOPED_TRACE("clear_spill");
+    Workbook wb = ElementBook();
+    wb.sheet(0U).clear_spill(0U, kX);
+    gone(wb, 1U, kX);
+    EXPECT_EQ(wb.sheet(0U).spill_element_detail_count(), 0U);
+  }
+  {
+    SCOPED_TRACE("structural edit");
+    Workbook wb = ElementBook();
+    ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 1U)));
+    Recalc(wb);
+    // The inserted row moves P3's stored detail down with the cell.
+    EXPECT_FALSE(wb.sheet(0U).spill_element_detail_at(1U, kX).has_value());
+    EXPECT_TRUE(wb.sheet(0U).error_detail_at(3U, 15U).has_value());
+    EXPECT_TRUE(wb.sheet(0U).spill_element_detail_at(2U, kX).has_value());
+    EXPECT_EQ(wb.sheet(0U).spill_element_detail_count(), 1U);
+  }
+  {
+    SCOPED_TRACE("sheet copy");
+    const Workbook wb = ElementBook();
+    const Sheet copy = wb.sheet(0U).clone_as("Copy");
+    EXPECT_EQ(copy.spill_element_detail_count(), 0U);
+    gone(wb, 0U, kX);
+  }
+}
+
+// A region owns its cells: committing it drops a detail stored on any of them but the anchor, so a phantom's
+// detail is only ever its element's and point and range reads agree on it. Nothing is lost: a footprint cell left
+// behind when the region shrinks or clears is blank, with no error to show a detail for.
+TEST(SpillElementDetail, CommitDropsDetailsStoredOnItsCells) {
+  constexpr std::uint32_t kK = 10U;
+  Workbook wb = ElementBook();
+  Sheet& sheet = wb.sheet(0U);
+  CellErrorDetail stale;
+  stale.code = ErrorCode::Value;
+  stale.shape = Shape::kIftab;
+  stale.sub_type = 1U;
+  stale.iftab = 5U;
+  sheet.set_error_detail(1U, kX, stale);
+  sheet.set_error_detail(5U, kX, stale);
+  Set(wb, 0U, kX, "=VSTACK(1,P3)");
+  Set(wb, 0U, kK, "=ABS(X2)");
+  Set(wb, 1U, kK, "=SUM(X1:X2)");
+  Recalc(wb);
+  EXPECT_FALSE(sheet.error_detail_at(1U, kX).has_value());
+  const std::optional<CellErrorDetail> element = sheet.spill_element_detail_at(1U, kX);
+  ASSERT_TRUE(element.has_value());
+  EXPECT_EQ(element->shape, Shape::kPropagated);
+  EXPECT_TRUE(sheet.error_detail_at(5U, kX).has_value());
+  EXPECT_EQ(sheet.error_detail_at(0U, kK)->iftab, 24U);
+  ExpectDetail(wb, 1U, kK, ErrorCode::Value, Shape::kPropagated);
+}
+
+// Over a received error element, a parameter that passes elements into the call's array leaves the element as it
+// arrived, while a lifted parameter stamps the call's own id on it. The pass list is exactly the stamping positions
+// Excel was measured to pass through; every other stamping position was measured to stamp per element.
+TEST(SpillElementDetail, PassThroughPositionsLeaveElementsUnstamped) {
+  struct Row {
+    const char* formula;
+    std::uint32_t row;  // the received element's offset in the result
+    std::uint32_t col;
+    std::uint32_t iftab;  // 0: passed through
+  };
+  const Row rows[] = {
+      {"=SORT(X1#)", 1U, 0U, 0U},       {"=SORTBY(X1#,{1;2})", 1U, 0U, 0U}, {"=UNIQUE(X1#)", 1U, 0U, 0U},
+      {"=TRANSPOSE(X1#)", 0U, 1U, 0U},  {"=EXPAND(X1#,3)", 1U, 0U, 0U},     {"=WRAPROWS(X1#,1)", 1U, 0U, 0U},
+      {"=WRAPCOLS(X1#,2)", 1U, 0U, 0U}, {"=IF(X1#,1)", 1U, 0U, 0U},         {"=YEAR(X1#)", 1U, 0U, 69U},
+      {"=VALUE(X1#)", 1U, 0U, 33U},     {"=TEXT(X1#,\"0\")", 1U, 0U, 48U},  {"=XLOOKUP(X1#,H1:H3,H1:H3)", 1U, 0U, 629U},
+  };
+  Workbook wb = ElementBook();
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U + 5U * static_cast<std::uint32_t>(i), 0U, rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t row = 10U + 5U * static_cast<std::uint32_t>(i) + rows[i].row;
+    EXPECT_EQ(ErrorAt(wb, row, rows[i].col), ErrorCode::Value);
+    const std::optional<CellErrorDetail> element = wb.sheet(0U).spill_element_detail_at(row, rows[i].col);
+    ASSERT_TRUE(element.has_value());
+    EXPECT_EQ(element->shape, Shape::kPropagated);
+    EXPECT_EQ(element->iftab, rows[i].iftab);
+  }
+  // The rule and the table annotations cannot drift: a stamping position passes elements iff it was measured to.
+  const std::vector<std::string> measured{"EXPAND",    "IF",     "SORT",     "SORTBY",
+                                          "TRANSPOSE", "UNIQUE", "WRAPCOLS", "WRAPROWS"};
+  for (const char* const* name = eval::lazy_table_names(); *name != nullptr; ++name) {
+    const eval::LazyEntry* entry = eval::find_lazy_entry(*name);
+    const std::uint32_t arity = entry->max_arity == eval::kLazyVariadic ? 8U : entry->max_arity;
+    for (std::uint32_t index = 0; index < arity; ++index) {
+      if (eval::received_error_iftab(*name, index + 1U, true).value_or(0U) == 0U) {
+        continue;
+      }
+      const bool listed = index == 0U && std::find(measured.begin(), measured.end(), *name) != measured.end();
+      EXPECT_EQ(eval::passes_error_elements(*entry, index), listed) << *name << " " << index;
+    }
+  }
+}
+
+// A region keeps a detail only for an error element of the detail's code, so a saved element never carries a
+// detail its value contradicts.
+TEST(SpillElementDetail, KeepsOnlyADetailOfItsElementsCode) {
+  Workbook wb = Book();
+  Sheet& sheet = wb.sheet(0U);
+  const SpillElementDetailSource every_value{+[](void*, std::uint32_t, const Value&) -> std::optional<CellErrorDetail> {
+    return CellErrorDetail{ErrorCode::Value, Shape::kPropagated, 0U, 0U};
+  }};
+  std::vector<Value> cells{Value::error(ErrorCode::Value), Value::error(ErrorCode::Value), Value::error(ErrorCode::NA),
+                           Value::number(1.0)};
+  ASSERT_TRUE(sheet.commit_spill(10U, 10U, 4U, 1U, std::move(cells), every_value));
+  EXPECT_FALSE(sheet.spill_element_detail_at(10U, 10U).has_value());
+  EXPECT_TRUE(sheet.spill_element_detail_at(11U, 10U).has_value());
+  EXPECT_FALSE(sheet.spill_element_detail_at(12U, 10U).has_value());
+  EXPECT_FALSE(sheet.spill_element_detail_at(13U, 10U).has_value());
+  EXPECT_EQ(sheet.spill_element_detail_count(), 1U);
+}
+
+// A read of an element sees its detail, one at a time or in a range, and a stored-cell snapshot never holds it.
+TEST(SpillElementDetail, ReadsSeeTheElement) {
+  constexpr std::uint32_t kK = 10U;
+  Workbook wb = ElementBook();
+  Set(wb, 0U, kK, "=ABS(X2)");
+  Set(wb, 1U, kK, "=SUM(X1:X2)");
+  Set(wb, 2U, kK, "=SUM(X1#)");
+  Recalc(wb);
+  ExpectDetail(wb, 0U, kK, ErrorCode::Value, Shape::kPropagated);
+  EXPECT_EQ(wb.sheet(0U).error_detail_at(0U, kK)->iftab, 24U);
+  ExpectDetail(wb, 1U, kK, ErrorCode::Value, Shape::kPropagated);
+  ExpectDetail(wb, 2U, kK, ErrorCode::Value, Shape::kPropagated);
+  EXPECT_TRUE(wb.sheet(0U).has_error_detail_in(1U, kX, 1U, kX));
+  for (const auto& [address, detail] : wb.sheet(0U).error_details()) {
+    EXPECT_FALSE(address.row == 1U && address.col == kX);
+  }
+}
+
+// A spill of plain errors stores nothing per element and mints nothing; a range read that misses every detail
+// region mints nothing either.
+TEST(SpillElementDetail, PlainSpillsAndMissingReadsDoNoWork) {
+  constexpr std::uint32_t kK = 10U;
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::error(ErrorCode::NA))));
+  Set(wb, 3U, 15U, "=\"a\"+1");
+  Set(wb, 0U, kE, "=SEQUENCE(3)/{1;0;1}");
+  Set(wb, 4U, kE, "=VSTACK(P4,P4,A1)");
+  eval::reset_error_handle_mints();
+  Recalc(wb);
+  EXPECT_EQ(wb.sheet(0U).spill_element_detail_count(), 0U);
+  EXPECT_EQ(eval::error_handle_mints(), 0U);
+
+  Workbook rich = ElementBook();
+  Set(rich, 0U, kK, "=SUM(H1:I3,A1:A2)");
+  eval::reset_error_handle_mints();
+  Recalc(rich);
+  EXPECT_EQ(eval::error_handle_mints(), 0U);
+  EXPECT_EQ(rich.sheet(0U).spill_element_detail_count(), 1U);
 }
 
 struct CellLayoutMirror {

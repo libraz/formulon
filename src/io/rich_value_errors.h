@@ -23,7 +23,6 @@
 #include <utility>
 #include <vector>
 
-#include "io/array_anchor_budget.h"
 #include "passthrough_part.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
@@ -154,12 +153,12 @@ struct DeferredSpillAnchor {
 
 /// Restores sheet `sheet_index`'s rich errors while its cells are decoded,
 /// before `register_array_spills`: a formula with a spill value becomes a
-/// blocked anchor, any other value restores the real error and its detail,
-/// and a phantom of `anchors` gets only the real error, its detail moving to
-/// the anchor. A constant with a spill value is appended to `deferred`.
+/// blocked anchor, and any other value restores the real error and its
+/// detail, which `register_array_spills` moves into the region of a footprint
+/// holding the cell as a phantom. A constant with a spill value is appended
+/// to `deferred`.
 void restore_rich_error_cells(Workbook& wb, std::size_t sheet_index, const std::vector<RichErrorCell>& cells,
-                              const std::vector<ArrayAnchor>& anchors, const RichErrorSet& set,
-                              std::vector<DeferredSpillAnchor>* deferred);
+                              const RichErrorSet& set, std::vector<DeferredSpillAnchor>* deferred);
 
 /// After the pivots attach: a deferred cell anchoring a pivot saved blocked
 /// (one-cell location, zero offsets, subType 7 or 3) restores that pivot as

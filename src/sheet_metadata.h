@@ -358,6 +358,36 @@ struct DataValidation {
   mutable RuntimeId runtime_id;
 };
 
+/// The rich detail of an error cell that a spill footprint or a blocked pivot
+/// does not already carry: a measured `#CALC!` / `#VALUE!` / `#NAME?` origin,
+/// or an error that arrived from another cell. A received `#VALUE!` carries
+/// the stamps of the evaluation path it took: the function that read it, the
+/// operator that passed it on, both, or neither.
+struct CellErrorDetail {
+  enum class Shape : std::uint8_t { kSubType, kIftab, kPropagated };
+  ErrorCode code = ErrorCode::Calc;  // Calc or Value; Name with kSubType or kPropagated; Spill with kPropagated
+  Shape shape = Shape::kSubType;
+  std::uint32_t sub_type = 0;  // kSubType, kIftab
+  std::uint32_t iftab = 0;     // kIftab; kPropagated: the function id a received error passed, 0 for none
+  std::uint32_t ptg = 0;       // kPropagated read from a file: the operator's Ptg id, 0 for none
+  // kPropagated from the engine: 1 + the operator's parser::BinOp, 0 for none; the writer maps it to the Ptg id.
+  std::uint8_t binop = 0;
+};
+
+/// The detail of a spilled error element at row-major `index` (> 0) of its
+/// region; the anchor's own detail is a stored cell's.
+struct SpillElementDetail {
+  std::uint32_t index = 0;
+  CellErrorDetail detail;
+};
+
+/// What `Sheet::commit_spill` asks for each error element after the anchor:
+/// its detail, or nullopt for a plain error. `ctx` is passed through.
+struct SpillElementDetailSource {
+  std::optional<CellErrorDetail> (*detail_of)(void* ctx, std::uint32_t index, const Value& element) = nullptr;
+  void* ctx = nullptr;
+};
+
 /// A registered spill region produced by a dynamic-array formula.
 ///
 /// `cells` is row-major (size = `rows * cols`) and holds heap-owned `Value`
@@ -378,6 +408,8 @@ struct SpillRegion {
   // vector itself remains a dense array of `Value` (which is trivially
   // copyable).
   std::vector<std::string> owned_strings;
+  // Details of the error elements after the anchor that carry one, sorted by index.
+  std::vector<SpillElementDetail> element_details;
 };
 
 /// The geometry of a dynamic-array spill footprint. It stores no values and
@@ -403,23 +435,6 @@ struct BlockedSpillFootprint {
   std::uint32_t rows = 0;
   std::uint32_t cols = 0;
   SpillCause cause = SpillCause::kOccupied;
-};
-
-/// The rich detail of an error cell that a spill footprint or a blocked pivot
-/// does not already carry: a measured `#CALC!` / `#VALUE!` / `#NAME?` origin,
-/// or an error that arrived from another cell. A received `#VALUE!` carries
-/// the stamps of the evaluation path it took: the function that read it, the
-/// operator that passed it on, both, or neither.
-struct CellErrorDetail {
-  enum class Shape : std::uint8_t { kSubType, kIftab, kPropagated };
-  ErrorCode code = ErrorCode::Calc;  // Calc or Value; Name with kSubType or kPropagated; Spill with kPropagated
-  Shape shape = Shape::kSubType;
-  std::uint32_t sub_type = 0;  // kSubType, kIftab
-  std::uint32_t iftab = 0;     // kIftab; kPropagated: the function id a received error passed, 0 for none
-  std::uint32_t ptg = 0;       // kPropagated read from a file: the operator's Ptg id, 0 for none
-  // kPropagated from the engine: 1 + the operator's parser::BinOp, 0 for none; the writer maps it to the Ptg id.
-  std::uint8_t binop = 0;
-  bool elements = false;  // also applies to the error elements of the spill anchored here
 };
 
 }  // namespace formulon

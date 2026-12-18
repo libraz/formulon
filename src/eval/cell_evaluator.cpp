@@ -66,41 +66,23 @@ Value fit_array_block(const Value& result, std::uint32_t rows, std::uint32_t col
 }
 
 // The detail `value` is saved with, from the origin slot of its evaluation.
-// A `#SPILL!` refused at this anchor carries its footprint instead, and a
-// committed spill whose elements carry a measured origin records it for them.
+// A `#SPILL!` refused at this anchor carries its footprint instead; a
+// committed spill's elements took theirs at the commit.
 CellResult classify_cell_result(const Sheet& sheet, std::uint32_t row, std::uint32_t col, Value value) {
   CellResult result;
   result.value = value;
-  const ErrorOrigin origin = error_origin();
-  if (origin == ErrorOrigin::kMeasured && sheet.spill_region_at_anchor(row, col) != nullptr) {
-    CellErrorDetail detail = noted_error_detail();
-    detail.elements = true;
-    result.detail = detail;
-    result.clear = false;
-    return result;
-  }
   if (!value.is_error()) {
     return result;
   }
   const ErrorCode code = value.as_error();
-  const bool measured = origin == ErrorOrigin::kMeasured && noted_error_detail().code == code;
   if (code == ErrorCode::Spill) {
     if (!sheet.blocked_spill_footprint_at(row, col).has_value()) {
       result.detail = CellErrorDetail{ErrorCode::Spill, CellErrorDetail::Shape::kPropagated, 0U, 0U};
     }
-  } else if (code == ErrorCode::Calc) {
-    if (measured) {
-      result.detail = noted_error_detail();
-    } else if (origin != ErrorOrigin::kUnknown) {
+  } else if (code == ErrorCode::Calc || code == ErrorCode::Value || code == ErrorCode::Name) {
+    result.detail = carried_error_detail(value);
+    if (!result.detail.has_value() && code == ErrorCode::Calc && error_origin() != ErrorOrigin::kUnknown) {
       result.detail = CellErrorDetail{ErrorCode::Calc, CellErrorDetail::Shape::kPropagated, 0U, 0U};
-    }
-  } else if (code == ErrorCode::Value || code == ErrorCode::Name) {
-    // A received error carries its detail on the value; a measured one is in the slot.
-    const std::optional<CellErrorDetail> received = error_handle_detail(value.error_handle());
-    if (received.has_value() && received->code == code) {
-      result.detail = *received;
-    } else if (measured) {
-      result.detail = noted_error_detail();
     }
   }
   result.clear = !result.detail.has_value();

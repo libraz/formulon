@@ -463,6 +463,15 @@ const LazyEntry* find_lazy_entry(std::string_view name) noexcept {
   return nullptr;
 }
 
+bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept {
+  const GridArg cls = param_in_set(entry.grid_params, index) ? entry.grid_sel : entry.grid_rest;
+  if (cls == GridArg::kKeepRef || cls == GridArg::kReshape) {
+    return true;
+  }
+  const std::string_view name = entry.name;
+  return index == 0U && (name == "IF" || name == "WRAPROWS" || name == "WRAPCOLS");
+}
+
 LazyImpl find_lazy_impl(std::string_view name) noexcept {
   const LazyEntry* entry = find_lazy_entry(name);
   return entry != nullptr ? entry->impl : nullptr;

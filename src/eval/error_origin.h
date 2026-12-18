@@ -92,6 +92,11 @@ std::uint32_t mint_error_handle(CellErrorDetail detail) noexcept;
 /// The detail behind `handle`; nullopt for 0 or a handle not in the table.
 std::optional<CellErrorDetail> error_handle_detail(std::uint32_t handle) noexcept;
 
+/// The detail error `value` is saved with: the received one its handle
+/// carries, else the measured origin noted for its code; nullopt for a plain
+/// error or any other value.
+std::optional<CellErrorDetail> carried_error_detail(const Value& value) noexcept;
+
 /// Whether the table holds any entry; when false no value carries a handle.
 bool error_handles_minted() noexcept;
 

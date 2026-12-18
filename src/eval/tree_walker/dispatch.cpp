@@ -805,6 +805,10 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
         if (written_in && arg.kind() == parser::NodeKind::Lambda) {
           return Decision{};
         }
+        // An element the parameter passes into the call's array was not returned by it.
+        if (value.is_array() && target->lazy != nullptr && passes_error_elements(*target->lazy, i)) {
+          return Decision{};
+        }
         // A lazy callee passes a computed value through as it would a referenced one, an array element read
         // in bulk arrives as a cell of a range does, and so does an error a LAMBDA body returns as it read it.
         const bool by_reference = target->lazy != nullptr || evaluates_to_reference(arg) ||
