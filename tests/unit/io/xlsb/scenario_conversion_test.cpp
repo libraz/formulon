@@ -14,6 +14,7 @@
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record_ids.h"
+#include "io/xlsb/scenario_records.h"
 #include "io/xlsb/writer.h"
 #include "xlsb_twin_compare.h"
 
@@ -129,6 +130,32 @@ TEST_P(XlsbScenarioConversion, XlsbRecordsSaveAsExcelsXlsxElement) {
 }
 
 INSTANTIATE_TEST_SUITE_P(ExcelPairs, XlsbScenarioConversion, ::testing::ValuesIn(kBooks));
+
+/// A one-scenario block whose single input cell carries `deleted` as its deleted flag field.
+std::optional<std::string> DecodeWithDeletedFlag(std::uint8_t deleted) {
+  const std::vector<std::uint8_t> manager = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  const std::vector<std::uint8_t> scenario = {1, 0, 0,   0, 0,    0,    0,    0,    0, 0, 1, 0,
+                                              0, 0, 's', 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0};
+  const std::vector<std::uint8_t> cell = {0, 0, 0, 0, 0, 0, 0, 0, deleted, 0, 0,   0,
+                                          0, 0, 0, 0, 0, 0, 1, 0, 0,       0, '1', 0};
+  const std::vector<XlsbRecord> records = {
+      {kBrtBeginScenMan, ByteSpan{manager.data(), manager.size()}},
+      {kBrtBeginSct, ByteSpan{scenario.data(), scenario.size()}},
+      {kBrtSlc, ByteSpan{cell.data(), cell.size()}},
+      {kBrtEndSct, ByteSpan{nullptr, 0U}},
+  };
+  return decode_scenarios(records);
+}
+
+TEST(XlsbScenarioRecords, InputCellFlagReadsOnlyZeroOrOne) {
+  const std::optional<std::string> kept = DecodeWithDeletedFlag(0U);
+  ASSERT_TRUE(kept.has_value());
+  EXPECT_EQ(kept->find("deleted"), std::string::npos);
+  const std::optional<std::string> deleted = DecodeWithDeletedFlag(1U);
+  ASSERT_TRUE(deleted.has_value());
+  EXPECT_NE(deleted->find("deleted=\"1\""), std::string::npos);
+  EXPECT_FALSE(DecodeWithDeletedFlag(2U).has_value());
+}
 
 }  // namespace
 }  // namespace formulon::io::xlsb

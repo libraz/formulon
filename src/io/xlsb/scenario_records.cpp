@@ -133,7 +133,7 @@ bool DecodeInputCell(ByteSpan payload, std::string& xml) {
   const std::optional<bool> deleted = FlagU32(p + 8);
   const std::optional<bool> undone = FlagU32(p + 12);
   const std::uint16_t num_fmt = load_u16(p + 16);
-  if (row >= a1::kMaxRows || col >= a1::kMaxCols) {
+  if (row >= a1::kMaxRows || col >= a1::kMaxCols || !deleted || !undone) {
     return false;
   }
   ByteSpan cursor{p + kSlcHead, payload.size - kSlcHead};
@@ -199,7 +199,7 @@ bool EncodeInputCell(const pugi::xml_node& cell, std::vector<std::uint8_t>& out)
     }
     num_fmt = *v;
   }
-  if (!a1::parse_a1_ref(attr_str(cell, "r"), &row, &col) || !deleted || !undone) {
+  if (!a1::parse_a1_ref(attr_str(cell, "r"), &row, &col)) {
     return false;
   }
   std::vector<std::uint8_t> payload;
