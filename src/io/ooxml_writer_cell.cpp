@@ -49,7 +49,6 @@
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/ast_shift.h"
-#include "parser/parser.h"
 #include "phonetic.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
@@ -307,9 +306,10 @@ bool SharableFormulaCell(const Sheet& sheet, std::uint32_t row, std::uint32_t co
          sheet.data_table_anchored_at(row, col) == nullptr;
 }
 
-const parser::AstNode* ParseCellFormula(std::string_view formula_text, Arena& arena) {
+// `formula_root_for_save` of `cell` with `arena` cleared first; a parse lives until the next call on `arena`.
+const parser::AstNode* CellFormulaRoot(const Cell& cell, Arena& arena) {
   arena.reset();
-  return parser::parse_strict(strip_formula_prefix(formula_text), arena);
+  return formula_root_for_save(cell, arena);
 }
 
 // The role of each cell of the sheet's shared-formula groups, verified now:
@@ -330,7 +330,7 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
         roles.count(dynamic_array_cell_key(ref.first_row, ref.first_col)) != 0U) {
       continue;
     }
-    const parser::AstNode* root = ParseCellFormula(master->formula_text, master_arena);
+    const parser::AstNode* root = CellFormulaRoot(*master, master_arena);
     if (root == nullptr || formula_cell_recalc_flags(sheet, ref.first_row, ref.first_col, *master, root, name_shapes,
                                                      host, RecalcMark::kNone)
                                .always_calculates) {
@@ -344,7 +344,7 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
         if (!SharableFormulaCell(sheet, row, col, cell) || roles.count(dynamic_array_cell_key(row, col)) != 0U) {
           continue;
         }
-        const parser::AstNode* own = ParseCellFormula(cell->formula_text, member_arena);
+        const parser::AstNode* own = CellFormulaRoot(*cell, member_arena);
         shift_arena.reset();
         const parser::AstNode* moved =
             parser::shift_relative_refs(*root, shift_arena, static_cast<std::int32_t>(row - ref.first_row),
@@ -423,12 +423,8 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
     const Value& shown = anchored != nullptr && !anchored->cells.empty() ? anchored->cells.front() : cell.cached_value;
     std::string_view formula = cell.formula_text;
     formula = strip_formula_prefix(formula);
-    Arena formula_arena;
-    parser::Parser formula_parser(formula, formula_arena);
-    parser::AstNode* formula_root = formula_parser.parse();
-    if (formula_root != nullptr && !formula_parser.errors().empty()) {
-      formula_root = nullptr;
-    }
+    Arena formula_arena;  // holds the parse when the cell keeps no tree, until the cell is written
+    const parser::AstNode* formula_root = formula_root_for_save(cell, formula_arena);
     // A dynamic-array formula keeps that form when it does not spill, or
     // Excel reads it with implicit intersection (`=@...`); it needs the
     // XLDAPR entry `cm=` names, so without one the plain form stays. A legacy
