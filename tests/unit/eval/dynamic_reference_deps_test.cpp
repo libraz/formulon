@@ -1117,6 +1117,49 @@ TEST(FormulaReaders, SpillCellsReadAsNoFormula) {
   EXPECT_TRUE(At_(wb, {31U, kA}).is_blank());
 }
 
+// Every member of a legacy array block reads as the block's formula, so
+// entering, growing, replacing or clearing the block through its anchor wakes
+// the readers of all its cells, not the anchor's alone.
+TEST(FormulaReaders, LegacyArrayBlockWakesTheReadersOfEveryMember) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0U; r < 4U; ++r) {
+    const std::string reader = "=ISFORMULA(A" + std::to_string(r + 1U) + ")";
+    Formula(wb, {r, kC}, reader.c_str());
+  }
+  Formula(wb, {1U, kD}, "=FORMULATEXT(A2)");
+  Recalc(wb);
+  ExpectBoolAt(wb, {1U, kC}, false, "before the block");
+  std::uint32_t top = 0U;
+  const auto expect_members = [&](std::uint32_t rows, const char* what) {
+    for (std::uint32_t r = 0U; r < 4U; ++r) {
+      ExpectBoolAt(wb, {top + r, kC}, r < rows, what);
+    }
+  };
+  ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 0U, kA, 3U, 1U, "=ROW(1:3)")));
+  Recalc(wb);
+  expect_members(3U, "entered");
+  ExpectTextAt(wb, 0U, {1U, kD}, "{=ROW(1:3)}", "entered");
+  ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 0U, kA, 4U, 1U, "=ROW(1:4)")));
+  Recalc(wb);
+  expect_members(4U, "grown");
+  ExpectTextAt(wb, 0U, {1U, kD}, "{=ROW(1:4)}", "grown");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kA, Value::blank())));
+  Recalc(wb);
+  expect_members(0U, "cleared through the anchor");
+  ExpectNaAt(wb, {1U, kD}, "cleared through the anchor");
+  ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 1U, kA, 2U, 1U, "=ROW(1:2)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 0U, kA, 4U, 1U, "=7")));
+  Recalc(wb);
+  expect_members(4U, "inner block replaced by a larger one");
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 10U)));
+  top = 10U;
+  Recalc(wb);
+  expect_members(4U, "moved by a row insert");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, top, kA, Value::blank())));
+  Recalc(wb);
+  expect_members(0U, "moved block cleared through its anchor");
+}
+
 // A sheet rename and a row insert wake the reader of a rewritten formula at
 // once. A table rename respells it and dirties nothing, so the reader shows
 // the old text until the next calculation, as in Excel.

@@ -70,6 +70,7 @@
 namespace formulon {
 
 class Arena;
+class Sheet;
 class Workbook;
 
 namespace eval {
@@ -222,10 +223,11 @@ class RecalcEngine {
     void register_formula(CellNodeId cell, const parser::AstNode& ast, const Workbook& workbook) const;
     void unregister_formula(CellNodeId cell) const;
     /// Drops the outgoing edges of `cell`; `registered_formula_removed` advances the graph revision.
-    void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed) const;
+    /// `sheet` is the cell's sheet before the write that replaces the formula.
+    void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, const Sheet& sheet) const;
     void mark_dirty(CellNodeId cell) const;
-    /// Marks dirty every ISFORMULA / FORMULATEXT reader observing `cell`, whose formula text changed.
-    void mark_observers_dirty(CellNodeId cell) const;
+    /// Marks dirty every ISFORMULA / FORMULATEXT reader observing `cell` (on `sheet`), whose formula text changed.
+    void mark_observers_dirty(CellNodeId cell, const Sheet& sheet) const;
     /// Marks formulas that own a compact whole-row / whole-column
     /// dependency covering `cell` dirty. Called alongside the ordinary
     /// reverse-edge walk for every workbook cell mutation.
@@ -331,7 +333,8 @@ class RecalcEngine {
   /// cell is overwritten with a literal: dependents must continue to
   /// re-evaluate against the new literal value.
   /// `registered_formula_removed` is true when `cell` held a registered formula; it advances the graph revision.
-  void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed);
+  /// `sheet` is the cell's sheet before the write that replaces the formula.
+  void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, const Sheet& sheet);
 
   /// Marks `cell` as dirty for the next `recalc()` pass. Idempotent.
   void mark_dirty(CellNodeId cell);
@@ -659,11 +662,13 @@ class RecalcEngine {
   void finish_structural_edit_locked(const Workbook& workbook);
   /// Records `cell` for the next closure search, or gives up on candidates past the cap.
   void note_closure_candidate_locked(CellNodeId cell);
-  void clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed);
+  void clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed, const Sheet& sheet);
   void mark_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(const CellRangeDependency& range);
-  void mark_observers_dirty_locked(CellNodeId cell);
+  /// Wakes the readers observing `cell`, or its whole legacy array block when
+  /// `sheet` (the cell's sheet, before any write to it) holds one anchored there.
+  void mark_observers_dirty_locked(CellNodeId cell, const Sheet* sheet);
   bool should_count_dirty_mark_locked() const noexcept;
   void reset_graph_locked();
   std::vector<CellNodeId> dependents_of_names_locked(const std::vector<NameRefKey>& names) const;

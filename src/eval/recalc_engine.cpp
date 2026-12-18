@@ -106,12 +106,13 @@ void RecalcEngine::LockedMutator::unregister_formula(CellNodeId cell) const {
   engine_.unregister_formula_locked(cell);
 }
 
-void RecalcEngine::LockedMutator::clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed) const {
-  engine_.clear_cell_dependencies_locked(cell, registered_formula_removed);
+void RecalcEngine::LockedMutator::clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed,
+                                                          const Sheet& sheet) const {
+  engine_.clear_cell_dependencies_locked(cell, registered_formula_removed, sheet);
 }
 
-void RecalcEngine::LockedMutator::mark_observers_dirty(CellNodeId cell) const {
-  engine_.mark_observers_dirty_locked(cell);
+void RecalcEngine::LockedMutator::mark_observers_dirty(CellNodeId cell, const Sheet& sheet) const {
+  engine_.mark_observers_dirty_locked(cell, &sheet);
 }
 
 void RecalcEngine::LockedMutator::mark_dirty(CellNodeId cell) const {
@@ -906,7 +907,7 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   forget_referenced_cells_locked(cell);
   graph_.clear_dependencies_of(cell);
   drop_cell_registrations_locked(cell);
-  mark_observers_dirty_locked(cell);
+  mark_observers_dirty_locked(cell, &workbook.sheet(cell.sheet_id));
 
   const ExtractedDeps deps = extract_deps(ast, cell, workbook);
   for (const CellRangeDependency& range : deps.observed) {
@@ -1008,7 +1009,7 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
     dirty_.mark(dependent);
   }
   mark_range_dependents_dirty_locked(cell);
-  mark_observers_dirty_locked(cell);
+  mark_observers_dirty_locked(cell, nullptr);
   forget_referenced_cells_locked(cell);
   forget_reader_counts_locked(cell);
   graph_.remove_node(cell);
@@ -1224,20 +1225,21 @@ void RecalcEngine::capture_lent_prior_locked(const Workbook& workbook, CellNodeI
   }
 }
 
-void RecalcEngine::clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed) {
+void RecalcEngine::clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, const Sheet& sheet) {
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
-  clear_cell_dependencies_locked(cell, registered_formula_removed);
+  clear_cell_dependencies_locked(cell, registered_formula_removed, sheet);
 }
 
-void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed) {
+void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed,
+                                                  const Sheet& sheet) {
   graph_.begin_revision_batch();
   if (host_tokens_ != nullptr) {
     host_tokens_->release_cell(cell);
   }
   if (registered_formula_removed) {
     graph_.advance_revision();
-    mark_observers_dirty_locked(cell);
+    mark_observers_dirty_locked(cell, &sheet);
   }
   forget_referenced_cells_locked(cell);
   graph_.clear_dependencies_of(cell);
@@ -1287,12 +1289,22 @@ void RecalcEngine::mark_range_dependents_dirty_locked(const CellRangeDependency&
   range_dependencies_.for_each_owner_intersecting(range, [this](CellNodeId owner) { dirty_.mark(owner); });
 }
 
-void RecalcEngine::mark_observers_dirty_locked(CellNodeId cell) {
+void RecalcEngine::mark_observers_dirty_locked(CellNodeId cell, const Sheet* sheet) {
   if (observers_.empty()) {
     return;
   }
   ++observer_lookup_count_;
-  observers_.for_each_owner_covering(cell, [this](CellNodeId owner) { dirty_.mark(owner); });
+  const auto mark = [this](CellNodeId owner) { dirty_.mark(owner); };
+  // Every member of a legacy array block reads as its anchor's formula.
+  const Cell* anchor = sheet != nullptr ? sheet->cell_at(cell.row, cell.col) : nullptr;
+  if (anchor != nullptr && anchor->array_block_rows != 0U && anchor->array_block_cols != 0U) {
+    observers_.for_each_owner_intersecting(
+        CellRangeDependency{cell.sheet_id, cell.row, cell.row + anchor->array_block_rows - 1U, cell.col,
+                            cell.col + anchor->array_block_cols - 1U},
+        mark);
+  } else {
+    observers_.for_each_owner_covering(cell, mark);
+  }
 }
 
 std::vector<CycleCellState> RecalcEngine::take_cycle_state_locked() {

@@ -348,7 +348,7 @@ bool rewrite_workbook_formulas(std::vector<Sheet>& sheets, DefinedNameTable& def
       if (rebind == FormulaRebind::kRebind) {
         const eval::CellNodeId node = make_node(sheet_idx, update.row, update.col);
         mutator.mark_dirty(node);
-        mutator.mark_observers_dirty(node);
+        mutator.mark_observers_dirty(node, sheets[sheet_idx]);
       }
     }
   }
