@@ -200,8 +200,9 @@ fm_status_t plan_add_anchor(const Workbook& wb, std::size_t sheet, const fm_draw
     if (!point_is_zero(plan.to)) {
       plan.cx = geo.span(false, plan.from, plan.to);
       plan.cy = geo.span(true, plan.from, plan.to);
-      if (plan.to.row < plan.from.row || plan.to.col < plan.from.col || plan.cx < 0 || plan.cy < 0) {
-        return invalid_argument("anchor.to_row must not lie before anchor.from_row", "field=anchor.to_row");
+      if (to_cell_precedes(plan.from, plan.to)) {
+        return invalid_argument("anchor.to_row and anchor.to_col must not precede anchor.from_row and anchor.from_col",
+                                "field=anchor");
       }
     } else {
       plan.to = plan.from;

@@ -50,15 +50,18 @@ class Geometry {
   }
 
   // EMU from marker `from` to marker `to` along the axis, summed line by line
-  // as `advance` walks them.
+  // as `advance` walks them. An end before the start spans 0, the extent Excel draws.
   std::int64_t span(bool row_axis, const AnchorPoint& from, const AnchorPoint& to) const {
     const std::uint32_t first = row_axis ? from.row : from.col;
     const std::uint32_t last = row_axis ? to.row : to.col;
+    if (last < first) {
+      return 0;
+    }
     std::int64_t extent = (row_axis ? to.row_off : to.col_off) - (row_axis ? from.row_off : from.col_off);
     for (std::uint32_t line = first; line < last; ++line) {
       extent += size(row_axis, line);
     }
-    return extent;
+    return extent < 0 ? 0 : extent;
   }
 
   // Moves the marker (`index`, `off`) `extent` EMU further along the axis.

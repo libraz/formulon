@@ -11,6 +11,7 @@
 
 #include "chart/chart_model.h"
 #include "drawing/drawing_edit.h"
+#include "drawing/drawing_geometry.h"
 #include "drawing/shape_edit.h"
 #include "drawing/slicer_edit.h"
 #include "gtest/gtest.h"
@@ -821,25 +822,103 @@ TEST(ShapeAnchorEdit, RotatedShapeKeepsItsUnrotatedFrameCentredInTheBox) {
   EXPECT_EQ(after[1], origin[1] - 350000);
 }
 
-TEST(ShapeAnchorEdit, TwoCellEndBeforeStartInOneCellIsRefused) {
+bool SamePoint(const AnchorPoint& a, const AnchorPoint& b) {
+  return a.row == b.row && a.col == b.col && a.row_off == b.row_off && a.col_off == b.col_off;
+}
+
+TEST(ShapeAnchorEdit, TwoCellEndBeforeStartInOneCellIsKeptWithZeroExtent) {
+  // Excel 16.118 opens such an anchor, draws the inverted axis with extent 0 at `from`, and saves it as read.
   Workbook wb = Workbook::create();
   auto id = insert_shape(wb, 0, OneCellShape("rect"));
   ASSERT_TRUE(static_cast<bool>(id));
-  const std::vector<long long> before = XfrmOf(wb, id.value());
+  const Geometry geo(wb, wb.sheet(0));
   ShapeSpec box = OneCellShape("rect");
   box.fields = shape_field::kAnchor;
   box.anchor_kind = AnchorKind::kTwoCell;
   box.from = AnchorPoint{1, 2, 0, 500000};
   box.to = AnchorPoint{3, 2, 0, 100000};
-  EXPECT_EQ(Code(update_shape(wb, 0, id.value(), box)), FormulonErrorCode::kInvalidArgument);
-  box.from = AnchorPoint{2, 1, 300000, 0};
-  box.to = AnchorPoint{2, 3, 100000, 0};
-  EXPECT_EQ(Code(update_shape(wb, 0, id.value(), box)), FormulonErrorCode::kInvalidArgument);
+  ASSERT_TRUE(static_cast<bool>(update_shape(wb, 0, id.value(), box)));
+  DrawingObject obj = ShapeWithId(wb, id.value()).object;
+  EXPECT_TRUE(SamePoint(obj.from, box.from));
+  EXPECT_TRUE(SamePoint(obj.to, box.to));
+  EXPECT_EQ(XfrmOf(wb, id.value()),
+            (std::vector<long long>{geo.point_offset(false, box.from), geo.point_offset(true, box.from), 0,
+                                    geo.span(true, box.from, box.to)}));
+  // The anchor merge keeps a same-row inversion as given.
+  DrawingCommonPatch patch;
+  patch.anchor.from_row = 2U;
+  patch.anchor.from_col = 1U;
+  patch.anchor.from_row_off = 150000;
+  patch.anchor.from_col_off = 0;
+  patch.anchor.to_row = 2U;
+  patch.anchor.to_col = 3U;
+  patch.anchor.to_row_off = 50000;
+  patch.anchor.to_col_off = 0;
+  ASSERT_TRUE(static_cast<bool>(update_drawing(wb, 0, id.value(), patch)));
+  obj = ShapeWithId(wb, id.value()).object;
+  EXPECT_TRUE(SamePoint(obj.from, AnchorPoint{2, 1, 150000, 0}));
+  EXPECT_TRUE(SamePoint(obj.to, AnchorPoint{2, 3, 50000, 0}));
+  EXPECT_EQ(XfrmOf(wb, id.value())[3], 0);
   ShapeSpec fresh = box;
   fresh.fields |= shape_field::kPrst;
-  EXPECT_EQ(Code(insert_shape(wb, 0, fresh)), FormulonErrorCode::kInvalidArgument);
-  EXPECT_EQ(XfrmOf(wb, id.value()), before);
-  EXPECT_EQ(ShapeWithId(wb, id.value()).object.anchor_kind, AnchorKind::kOneCell);
+  auto added = insert_shape(wb, 0, fresh);
+  ASSERT_TRUE(static_cast<bool>(added));
+  EXPECT_TRUE(SamePoint(ShapeWithId(wb, added.value()).object.to, box.to));
+  EXPECT_EQ(XfrmOf(wb, added.value())[2], 0);
+}
+
+TEST(ShapeAnchorEdit, SlicerFrameKeepsAnInOneCellInversionAndRefusesAnEarlierCell) {
+  SlicerBook book = MakeSlicerBook();
+  Workbook& wb = book.wb;
+  DrawingCommonPatch patch;
+  patch.anchor.from_col_off = 500000;
+  patch.anchor.to_col = 4U;
+  patch.anchor.to_col_off = 100000;
+  ASSERT_TRUE(static_cast<bool>(update_drawing(wb, 0, book.slicer, patch)));
+  auto slicers = list_slicers(wb, 0);
+  ASSERT_TRUE(static_cast<bool>(slicers));
+  ASSERT_EQ(slicers.value().size(), 1U);
+  EXPECT_TRUE(SamePoint(slicers.value()[0].object.from, AnchorPoint{3, 4, 0, 500000}));
+  EXPECT_TRUE(SamePoint(slicers.value()[0].object.to, AnchorPoint{13, 4, 0, 100000}));
+  // The fallback shape's box takes the drawn extent, never a negative width.
+  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, kDrawingPath);
+  ASSERT_NE(part, nullptr);
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_buffer(part->bytes.data(), part->bytes.size()));
+  const pugi::xml_node ext = doc.select_node("//*[local-name()='Fallback']//*[local-name()='ext']").node();
+  ASSERT_TRUE(ext);
+  EXPECT_EQ(ext.attribute("cx").as_llong(), 0);
+  const std::vector<Bytes> before = AllBytes(wb);
+  patch.anchor.to_col = 3U;
+  EXPECT_EQ(Code(update_drawing(wb, 0, book.slicer, patch)), FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(AllBytes(wb), before);
+}
+
+TEST(ShapeAnchorEdit, ExcelWrittenInOneCellInversionsReadWithZeroExtentAndSaveVerbatim) {
+  for (const char* name : {"same_col", "same_row", "both"}) {
+    const std::string path = std::string(FORMULON_FIXTURES_DIR) + "/excel/shapes/inverted_anchor_" + name + ".xlsx";
+    Bytes bytes;
+    if (FILE* file = std::fopen(path.c_str(), "rb")) {
+      for (int c = std::fgetc(file); c != EOF; c = std::fgetc(file)) {
+        bytes.push_back(static_cast<std::uint8_t>(c));
+      }
+      std::fclose(file);
+    }
+    auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
+    ASSERT_TRUE(static_cast<bool>(read)) << name;
+    const Workbook& wb = read.value().workbook;
+    // C2_rect, id 2, is the re-anchored shape.
+    const DrawingObject obj = ObjectWithId(wb, 2);
+    const Geometry geo(wb, wb.sheet(0));
+    const bool cols = std::string_view(name) != "same_row";
+    const bool rows = std::string_view(name) != "same_col";
+    EXPECT_EQ(geo.span(false, obj.from, obj.to) == 0, cols) << name;
+    EXPECT_EQ(geo.span(true, obj.from, obj.to) == 0, rows) << name;
+    const Workbook reloaded = RoundTrip(wb);
+    const DrawingObject back = ObjectWithId(reloaded, 2);
+    EXPECT_TRUE(SamePoint(back.from, obj.from)) << name;
+    EXPECT_TRUE(SamePoint(back.to, obj.to)) << name;
+  }
 }
 
 TEST(ShapeAnchorEdit, TwoCellEndInAnEarlierCellIsRefusedOnEveryRoute) {

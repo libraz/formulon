@@ -169,7 +169,8 @@ Expected<std::vector<ShapeInfo>, Error> list_shapes(const Workbook& wb, std::siz
 /// `kInvalidArgument` for a bad sheet, a missing anchor, a `prst` that is not
 /// an ECMA-376 `ST_ShapeType` name, a paint patch `write_paint_properties`
 /// refuses, an offset or size outside [0, 2^31) EMU, a cell outside the
-/// sheet, a two-cell `to` before `from`, a fill or outline that is not solid,
+/// sheet, a two-cell `to` cell in an earlier row or column than the `from`
+/// cell (an end before the start inside one cell is kept), a fill or outline that is not solid,
 /// none or unset, text with control characters, or an adjust-value edit with a bad or repeated name or a target
 /// without preset geometry; with `kSecurityResourceLimit` for more than `kMaxAdjustPatches` adjust edits.
 Expected<std::uint32_t, Error> insert_shape(Workbook& wb, std::size_t sheet, const ShapeSpec& spec);

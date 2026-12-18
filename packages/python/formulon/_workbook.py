@@ -1627,9 +1627,11 @@ class DrawingAnchor:
     to_row_offset_emu: int
     #: Horizontal offset of the bottom-right corner within ``to_col``, in EMU. 0 unless the anchor is two-cell.
     to_col_offset_emu: int
-    #: The object's own unrotated width in EMU; a two-cell anchor's width is its box.
+    #: The object's own unrotated width in EMU; a two-cell anchor's width is its box, 0 when its end lies before its
+    #: start within a column.
     width_emu: int
-    #: The object's own unrotated height in EMU; a two-cell anchor's height is its box.
+    #: The object's own unrotated height in EMU; a two-cell anchor's height is its box, 0 when its end lies before its
+    #: start within a row.
     height_emu: int
 
 
@@ -1641,7 +1643,9 @@ class DrawingAnchorInput:
     shape or slicer), an omitted ``edit_as`` the anchor's own kind and every other omitted field ``0``.
     A two-cell anchor takes its box from ``to_*`` (an all-zero ``to_*`` sizes the box from ``width_emu`` /
     ``height_emu``); a one-cell anchor takes the size. A zero size is the picture's pixel size times 9525
-    and Excel's default frame for a chart; a shape or slicer needs a non-zero one. On update the fields
+    and Excel's default frame for a chart; a shape or slicer needs a non-zero one. A two-cell ``to_*`` cell in an
+    earlier row or column than the ``from_*`` cell is refused; an end before the start inside one row or column is
+    kept as given, and the box is 0 along that axis, as Excel draws it. On update the fields
     merge into the current anchor: an omitted ``kind`` keeps the object's kind, a given one converts it,
     and a ``to_*`` field on a one-cell anchor or a size on a two-cell one is refused.
     """

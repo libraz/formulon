@@ -614,6 +614,35 @@ TEST(FormulonCApiShapes, DrawingPatchMergesAnchorFieldsIntoTheCurrentAnchor) {
   EXPECT_EQ(ObjectById(wb.handle, id).anchor.to_col, 7U);
 }
 
+// A two-cell end before its start inside one column is kept as given, with width 0; an end in an earlier column is
+// refused on add and on the anchor patch.
+TEST(FormulonCApiShapes, AnchorEndBeforeStartKeptInOneCellRefusedAcrossCells) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_shape_spec_t spec = Callout();
+  spec.placement.anchor.from_col = 2;
+  spec.placement.anchor.from_col_offset_emu = 500000;
+  spec.placement.anchor.to_col = 2;
+  spec.placement.anchor.to_col_offset_emu = 100000;
+  uint32_t id = 0;
+  ASSERT_EQ(fm_sheet_add_shape(wb.handle, 0, &spec, &id), 0) << fm_get_last_error_message();
+  fm_drawing_object_info_t out = ObjectById(wb.handle, id);
+  EXPECT_EQ(out.anchor.from_col_offset_emu, 500000);
+  EXPECT_EQ(out.anchor.to_col, 2U);
+  EXPECT_EQ(out.anchor.to_col_offset_emu, 100000);
+  EXPECT_EQ(out.anchor.width_emu, 0);
+  EXPECT_GT(out.anchor.height_emu, 0);
+
+  spec.placement.anchor.to_col = 1;
+  uint32_t refused = 0;
+  EXPECT_EQ(fm_sheet_add_shape(wb.handle, 0, &spec, &refused), kInvalidArgument);
+  fm_drawing_patch_t earlier = FM_STRUCT_INIT(fm_drawing_patch_t);
+  Set(earlier.anchor.to_col_op, earlier.anchor.to_col, 1U);
+  EXPECT_EQ(fm_sheet_update_drawing(wb.handle, 0, id, &earlier), kInvalidArgument);
+  EXPECT_EQ(ObjectCount(wb.handle), 1U);
+  EXPECT_EQ(ObjectById(wb.handle, id).anchor.to_col, 2U);
+}
+
 // Every field of `a` as SET in an anchor patch: a read record passed back whole.
 fm_drawing_patch_t WholeAnchorPatch(const fm_drawing_anchor_t& a) {
   fm_drawing_patch_t p = FM_STRUCT_INIT(fm_drawing_patch_t);

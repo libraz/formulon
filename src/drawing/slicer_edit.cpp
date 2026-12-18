@@ -292,8 +292,8 @@ void apply_anchor(const Workbook& wb, std::size_t sheet, pugi::xml_node anchor, 
   const std::int64_t y = geo.point_offset(true, s.from);
   io::set_attr(off, "x", x);
   io::set_attr(off, "y", y);
-  io::set_attr(ext, "cx", geo.point_offset(false, s.to) - x);
-  io::set_attr(ext, "cy", geo.point_offset(true, s.to) - y);
+  io::set_attr(ext, "cx", geo.span(false, s.from, s.to));
+  io::set_attr(ext, "cy", geo.span(true, s.from, s.to));
 }
 
 Expected<void, Error> check_spec(const SlicerSpec& s) {
@@ -308,9 +308,9 @@ Expected<void, Error> check_spec(const SlicerSpec& s) {
   if ((s.fields & kRowHeight) != 0U && (s.row_height <= 0 || s.row_height >= kEmuLimit)) {
     return invalid("row_height_pt must be positive and within the sheet");
   }
-  if ((s.fields & kAnchor) != 0U && (!anchor_point_in_range(s.from) || !anchor_point_in_range(s.to) ||
-                                     s.to.row < s.from.row || s.to.col < s.from.col)) {
-    return invalid("placement.anchor must lie within the sheet and not end before it starts");
+  if ((s.fields & kAnchor) != 0U &&
+      (!anchor_point_in_range(s.from) || !anchor_point_in_range(s.to) || to_cell_precedes(s.from, s.to))) {
+    return invalid("placement.anchor must lie within the sheet and its end cell must not precede its start cell");
   }
   return Expected<void, Error>::Ok();
 }

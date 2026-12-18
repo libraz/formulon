@@ -155,6 +155,21 @@ describe('the anchor is one nested record', () => {
     });
   });
 
+  it('an end before the start inside one column is kept with width 0 and an earlier column is InvalidArgument', () => {
+    withSheet((ws) => {
+      const inverted = { fromRow: 1, fromCol: 2, fromColOffsetEmu: 500000, toRow: 4, toCol: 2, toColOffsetEmu: 100000 };
+      const shape = ws.addShape({ anchor: inverted });
+      let anchor = shape.getDrawingProperties().anchor;
+      assert.deepEqual([anchor.fromColOffsetEmu, anchor.toCol, anchor.toColOffsetEmu], [500000, 2, 100000]);
+      assert.equal(anchor.widthEmu, 0);
+      assert.ok(anchor.heightEmu > 0);
+      expectCode(() => ws.addShape({ anchor: { ...inverted, toCol: 1 } }), StatusCode.InvalidArgument);
+      expectCode(() => shape.update({ anchor: { toCol: 1 } }), StatusCode.InvalidArgument);
+      anchor = shape.getDrawingProperties().anchor;
+      assert.equal(anchor.toCol, 2);
+    });
+  });
+
   it('an editAs of Default means the anchor kind and a read never reports Default', () => {
     withSheet((ws) => {
       const shape = ws.addShape({ anchor: { ...box, editAs: AnchorEditAs.Default } });

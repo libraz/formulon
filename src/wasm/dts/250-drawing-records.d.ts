@@ -83,16 +83,20 @@ export interface DrawingAnchor {
   readonly toRowOffsetEmu: number;
   /** Horizontal offset of the bottom-right corner within `toCol`, in EMU. 0 unless the anchor is two-cell. */
   readonly toColOffsetEmu: number;
-  /** The object's own unrotated width in EMU; a two-cell anchor's width is its box. */
+  /** The object's own unrotated width in EMU; a two-cell anchor's width is its box, 0 when its end lies before its
+   *  start within a column. */
   readonly widthEmu: number;
-  /** The object's own unrotated height in EMU; a two-cell anchor's height is its box. */
+  /** The object's own unrotated height in EMU; a two-cell anchor's height is its box, 0 when its end lies before its
+   *  start within a row. */
   readonly heightEmu: number;
 }
 
 /** The anchor of a new drawing object: the keys of {@link DrawingAnchor}, each optional. A two-cell anchor takes its
  *  box from `toRow` / `toCol` and their offsets, and ignores `widthEmu` / `heightEmu` unless all four `to*` keys are 0,
  *  when the size sizes the box; a one-cell anchor takes the size and ignores `to*`. A zero size is the image's pixel
- *  size times 9525 for a picture and Excel's default frame for a chart; a shape or slicer needs a non-zero one. */
+ *  size times 9525 for a picture and Excel's default frame for a chart; a shape or slicer needs a non-zero one. A
+ *  two-cell `to*` cell in an earlier row or column than the `from*` cell is refused; an end before the start inside
+ *  one row or column is kept as given, and the box is 0 along that axis, as Excel draws it. */
 export interface DrawingAnchorInput {
   /** The anchor kind: absolute, one-cell or two-cell; an absolute kind is not added. Omitted is the operation's
    *  default: `OneCell` for a picture, `TwoCell` for a chart, shape or slicer. */

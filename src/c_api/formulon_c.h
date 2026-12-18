@@ -15634,7 +15634,10 @@ typedef struct {
  * size means the image's pixel size times 9525 for a picture and Excel's
  * 360 x 216 pt frame for a chart; a shape or slicer needs a non-zero width
  * or height (a straight connector may be zero in one direction).
- * An absolute kind is not added.
+ * An absolute kind is not added. A two-cell `to_*` cell in an earlier row or
+ * column than the `from_*` cell is refused; an end before the start inside one
+ * row or column is kept as given, and the box is 0 along that axis, as Excel
+ * draws it.
  */
 typedef struct {
   /** The anchor kind: absolute, one-cell or two-cell, an `fm_anchor_kind_t`. */
@@ -15660,9 +15663,11 @@ typedef struct {
   int64_t to_row_offset_emu;
   /** Horizontal offset of the bottom-right corner within `to_col`, in EMU. 0 unless the anchor is two-cell. */
   int64_t to_col_offset_emu;
-  /** The object's own unrotated width in EMU; a two-cell anchor's width is its box. */
+  /** The object's own unrotated width in EMU; a two-cell anchor's width is its box, 0 when its end lies before its
+   *  start within a column. */
   int64_t width_emu;
-  /** The object's own unrotated height in EMU; a two-cell anchor's height is its box. */
+  /** The object's own unrotated height in EMU; a two-cell anchor's height is its box, 0 when its end lies before its
+   *  start within a row. */
   int64_t height_emu;
 } fm_drawing_anchor_t;
 
@@ -16083,7 +16088,8 @@ FM_API fm_status_t fm_sheet_set_cell_picture(fm_workbook_t* wb, size_t sheet_ind
  *         first layout of `fm_drawing_placement_spec_t`, an enum
  *         field is outside its domain, the anchor kind is absolute, an
  *         offset or size is negative or 2^31 EMU or more, the anchor lies
- *         outside the sheet, or a two-cell `to` marker lies before `from`;
+ *         outside the sheet, or a two-cell `to` cell lies in an earlier row or
+ *         column than the `from` cell;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the image exceeds 32 MiB, or the
  *         package would exceed the reader's limits (context `part=zip_parts` or
  *         `part=zip_total_bytes`, then `requested=` and `limit=`);
@@ -16147,7 +16153,8 @@ FM_API fm_status_t fm_sheet_remove_drawing(fm_workbook_t* wb, size_t sheet_index
  *         the resulting anchor kind does not hold is `SET` without one it
  *         holds (`fm_drawing_anchor_patch_t`), an offset or size
  *         is negative or 2^31 EMU or more, the anchor lies outside the sheet,
- *         a two-cell `to` marker lies before `from`, a slicer's anchor is not
+ *         a two-cell `to` cell lies in an earlier row or column than the
+ *         `from` cell, a slicer's anchor is not
  *         two-cell, or the sheet is a chartsheet;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `name` is `SET` on a slicer;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a `SET` string is not valid UTF-8;
@@ -16873,7 +16880,8 @@ FM_API fm_status_t fm_sheet_get_shape_effective_style(const fm_workbook_t* wb, s
  *         `fm_shape_spec_t` or its `placement`, a bad enumeration, a `rotation_deg` that is not
  *         finite or does not fit, an absolute anchor kind, a `preset_geometry` that is not an
  *         ECMA-376 `ST_ShapeType` name, an offset or size outside [0, 2^31) EMU, a zero size
- *         where the anchor needs one, a cell outside the sheet, a two-cell `to` before `from`,
+ *         where the anchor needs one, a cell outside the sheet, a two-cell `to` cell in an earlier row or column
+ *         than the `from` cell,
  *         `other` set on `fill` or `line`, an Indexed or Auto colour, a colour given with
  *         `none`, a transparency without a solid colour, a line width, dash or line end out of
  *         range, text with control characters, a `text_vert` or text key (`text_anchor`, `text_align`, an inset,

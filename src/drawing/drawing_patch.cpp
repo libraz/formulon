@@ -100,7 +100,7 @@ Expected<MergedAnchor, Error> merge_anchor(const Geometry& geo, const DrawingObj
   }
   m.cx = geo.span(false, m.from, m.to);
   m.cy = geo.span(true, m.from, m.to);
-  if (to_cell_precedes(m.from, m.to) || m.cx < 0 || m.cy < 0) {
+  if (to_cell_precedes(m.from, m.to)) {
     return invalid(kToBeforeFrom);
   }
   return m;

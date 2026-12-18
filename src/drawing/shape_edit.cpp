@@ -277,12 +277,8 @@ Expected<void, Error> place(const Workbook& wb, std::size_t sheet, pugi::xml_nod
   if (two_cell ? !anchor_point_in_range(spec.to) : !in_emu_range(spec.cx) || !in_emu_range(spec.cy)) {
     return invalid("anchor box and size must be in range");
   }
-  if (two_cell) {
-    const Geometry span_geo(wb, wb.sheet(sheet));
-    if (to_cell_precedes(spec.from, spec.to) || span_geo.span(false, spec.from, spec.to) < 0 ||
-        span_geo.span(true, spec.from, spec.to) < 0) {
-      return invalid(drawing_edit::kToBeforeFrom);
-    }
+  if (two_cell && to_cell_precedes(spec.from, spec.to)) {
+    return invalid(drawing_edit::kToBeforeFrom);
   }
   if (read_drawing_object(anchor, {}).anchor_kind != spec.anchor_kind) {
     convert_anchor(anchor, spec.anchor_kind);
@@ -304,8 +300,9 @@ Expected<void, Error> place(const Workbook& wb, std::size_t sheet, pugi::xml_nod
   }
   if (two_cell) {
     write_anchor_point(child_local(anchor, "to"), spec.to);
-    cx = geo->point_offset(false, spec.to) - off_x;
-    cy = geo->point_offset(true, spec.to) - off_y;
+    // An end before the start inside one cell is kept as given; Excel draws that axis with extent 0.
+    cx = geo->span(false, spec.from, spec.to);
+    cy = geo->span(true, spec.from, spec.to);
     write_edit_as(anchor, spec.edit_as);
   } else {
     pugi::xml_node ext = child_local(anchor, "ext");
@@ -315,8 +312,8 @@ Expected<void, Error> place(const Workbook& wb, std::size_t sheet, pugi::xml_nod
   pugi::xml_node xfrm = ensure_xfrm(props_of(content));
   const std::string ap = a_prefix(xfrm);
   // The box is the rotated frame's bounds; `a:off`/`a:ext` are the unrotated frame sharing its centre.
-  const std::int64_t box_w = std::max<std::int64_t>(cx, 0);
-  const std::int64_t box_h = std::max<std::int64_t>(cy, 0);
+  const std::int64_t box_w = cx;
+  const std::int64_t box_h = cy;
   const bool swap = drawing_edit::swaps_box(xfrm);
   const std::int64_t frame_w = swap ? box_h : box_w;
   const std::int64_t frame_h = swap ? box_w : box_h;

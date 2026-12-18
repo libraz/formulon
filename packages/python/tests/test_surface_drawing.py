@@ -236,9 +236,28 @@ class DrawingImageTests(unittest.TestCase):
             self.assertEqual((anchor.from_row, anchor.from_col), (5, 1))
             self.assertGreater(anchor.to_row + anchor.to_col, 0)
 
-            pic.update(anchor=DrawingAnchorInput(from_row=7))
+            pic.update(anchor=DrawingAnchorInput(from_row=7, to_row=9))
             anchor = pic.get_drawing_properties().anchor
             self.assertEqual((anchor.kind, anchor.from_row, anchor.from_col), (AnchorKind.TWO_CELL, 7, 1))
+
+    def test_an_end_before_the_start_is_kept_inside_one_column_and_refused_across_columns(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            inverted = DrawingAnchorInput(
+                from_row=1, from_col=2, from_col_offset_emu=500_000, to_row=4, to_col=2, to_col_offset_emu=100_000
+            )
+            shape = ws.add_shape(ShapeInput(anchor=inverted))
+            anchor = shape.get_drawing_properties().anchor
+            self.assertEqual(
+                (anchor.from_col_offset_emu, anchor.to_col, anchor.to_col_offset_emu), (500_000, 2, 100_000)
+            )
+            self.assertEqual(anchor.width_emu, 0)
+            self.assertGreater(anchor.height_emu, 0)
+            with self.assertRaises(FormulonError):
+                ws.add_shape(ShapeInput(anchor=dataclasses.replace(inverted, to_col=1)))
+            with self.assertRaises(FormulonError):
+                shape.update(anchor=DrawingAnchorInput(to_col=1))
+            self.assertEqual(shape.get_drawing_properties().anchor.to_col, 2)
 
     def test_update_anchor_rejects_a_missing_object_and_a_mismatched_field(self) -> None:
         with Workbook.create_default() as wb:
