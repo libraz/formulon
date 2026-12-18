@@ -25,7 +25,7 @@ struct RichValueIftabRow {
   std::uint8_t group;
 };
 
-#include "io/generated/rich_value_iftab.inc"
+#include "eval/generated/rich_value_iftab.inc"
 
 // Ids at or above this are table keys only; those functions never carry iftab.
 constexpr std::uint16_t kSyntheticIdBase = 0x8000U;

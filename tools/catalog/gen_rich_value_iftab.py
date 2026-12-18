@@ -14,7 +14,7 @@ Inputs (tools/catalog/data/):
   rich_value_iftab_variadic_tail.json   positions past the sweep cap, checked against the folded table
 
 Outputs:
-  src/io/generated/rich_value_iftab.inc        the table eval/received_error_iftab.cpp reads
+  src/eval/generated/rich_value_iftab.inc      the table eval/received_error_iftab.cpp reads
   tests/unit/io/rich_value_iftab_sweep_rows.inc  every measured sweep formula with Excel's shown value
 
 Usage:
@@ -39,7 +39,7 @@ SWEEP_PATHS = [DATA_DIR / "rich_value_iftab_sweep.json", DATA_DIR / "rich_value_
 TAIL_PATH = DATA_DIR / "rich_value_iftab_variadic_tail.json"
 CATALOG_PATH = REPO_ROOT / "tools" / "catalog" / "functions.txt"
 FUNC_ID_TABLE_PATH = REPO_ROOT / "src" / "parser" / "func_id_table.cpp"
-OUT_INC = REPO_ROOT / "src" / "io" / "generated" / "rich_value_iftab.inc"
+OUT_INC = REPO_ROOT / "src" / "eval" / "generated" / "rich_value_iftab.inc"
 OUT_ROWS = REPO_ROOT / "tests" / "unit" / "io" / "rich_value_iftab_sweep_rows.inc"
 
 # Results that state what Excel stored for the position.
