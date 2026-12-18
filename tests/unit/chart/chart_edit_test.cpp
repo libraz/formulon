@@ -2866,5 +2866,73 @@ TEST(ChartEditNamespaces, ChartNamespaceAsTheDefaultNamespaceInsertsUnprefixedNa
   }
 }
 
+TEST(ChartEdit, ReferenceInputIsStoredQualifiedAndAbsolute) {
+  Workbook wb = GridBook();
+  MustOk(wb.rename_sheet(0, "My Data"));
+  const std::uint32_t id = Insert(wb, K::kColumn, ChartGrouping::kClustered, "'My Data'!$A$1:$D$5");
+  ChartSeriesPatch p;
+  p.val = ChartSeriesSource::Ref("(B2:B3,'My Data'!B4:B5)");
+  p.name = ChartSeriesSource::Ref("B1");
+  MustOk(set_chart_series(wb, 0, id, 0, 0, p));
+  ChartModel m = Must(get_chart(wb, 0, id));
+  EXPECT_EQ(m.plots[0].series[0].val.formula, "('My Data'!$B$2:$B$3,'My Data'!$B$4:$B$5)");
+  EXPECT_EQ(m.plots[0].series[0].name.formula, "'My Data'!$B$1");
+
+  ChartTitle t;
+  t.kind = ChartTitleKind::kRef;
+  t.ref_formula = "B1";
+  ExpectCode(set_chart_title(wb, 0, id, t), Code::kIoChartInvalidReference);
+  t.ref_formula = "='My Data'!B1";
+  MustOk(set_chart_title(wb, 0, id, t));
+  EXPECT_EQ(Must(get_chart(wb, 0, id)).title.ref_formula, "'My Data'!$B$1");
+
+  // An axis title takes the same ingest.
+  const std::uint32_t axis = m.axes[0].id;
+  ChartAxisPatch ap;
+  ap.title = ChartPatchField<ChartTitle>::Set({ChartTitleKind::kRef, "", "C1"});
+  ExpectCode(set_chart_axis(wb, 0, id, axis, ap), Code::kIoChartInvalidReference);
+  ap.title = ChartPatchField<ChartTitle>::Set({ChartTitleKind::kRef, "", "'My Data'!C1"});
+  MustOk(set_chart_axis(wb, 0, id, axis, ap));
+  EXPECT_EQ(Must(get_chart(wb, 0, id)).axes[0].title.ref_formula, "'My Data'!$C$1");
+}
+
+TEST(ChartEdit, ChartsheetRefusesAnUnqualifiedSeriesReference) {
+  Workbook wb = LoadFixture("chart_ref_relative/qualified.xlsx");
+  const Located c = Find(wb, "xl/charts/chart1.xml");
+  ChartSeriesPatch p;
+  p.val = ChartSeriesSource::Ref("B2:B5");
+  ExpectCode(set_chart_series(wb, c.sheet, c.id, 0, 0, p), Code::kIoChartInvalidReference);
+  p.val = ChartSeriesSource::Ref("Host!B2:B5");
+  MustOk(set_chart_series(wb, c.sheet, c.id, 0, 0, p));
+  EXPECT_NE(PartText(wb, c.path).find("<c:f>Host!$B$2:$B$5</c:f>"), std::string::npos);
+}
+
+TEST(ChartEdit, EditedChartStoresLoadedRelativeReferencesAbsolute) {
+  // Each fixture holds a relative c:f in chart2; the expected element is Excel's own re-save of that file.
+  struct Case {
+    const char* fixture;
+    const char* loaded;
+    const char* stored;
+  };
+  const Case cases[] = {
+      {"chart_ref_relative/qualified.xlsx", "<c:f>Sheet1!B2:B5</c:f>", "<c:f>Sheet1!$B$2:$B$5</c:f>"},
+      {"chart_ref_relative/union.xlsx", "<c:f>(Sheet1!B2:B3,Sheet1!B4:B5)</c:f>",
+       "<c:f>(Sheet1!$B$2:$B$3,Sheet1!$B$4:$B$5)</c:f>"},
+  };
+  for (const auto& [fixture, loaded, stored] : cases) {
+    Workbook wb = LoadFixture(fixture);
+    const Located c = Find(wb, "xl/charts/chart2.xml");
+    const std::string untouched = PartText(wb, "xl/charts/chart3.xml");
+    // A save without an edit refreshes the cache but keeps the reference text.
+    EXPECT_NE(PartText(OoxmlRoundTrip(wb), c.path).find(loaded), std::string::npos) << fixture;
+    ChartTitle t;
+    t.kind = ChartTitleKind::kText;
+    t.text = "T";
+    MustOk(set_chart_title(wb, c.sheet, c.id, t));
+    EXPECT_NE(PartText(wb, c.path).find(stored), std::string::npos) << fixture;
+    EXPECT_EQ(PartText(wb, "xl/charts/chart3.xml"), untouched) << fixture;
+  }
+}
+
 }  // namespace
 }  // namespace formulon

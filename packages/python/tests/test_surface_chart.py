@@ -654,6 +654,17 @@ class ChartEditTests(unittest.TestCase):
                     wb.sheet(0).chart(oid).update_series(0, 2, name=empty)
             with self.assertRaises(FormulonError):
                 wb.sheet(0).chart(oid).update_series(0, 2, values="not a range")
+            # A relative or unqualified area is stored sheet-qualified and absolute; a title must name its sheet.
+            wb.sheet(0).chart(oid).update_series(0, 2, values="(D2:D3,Sheet1!D4:D5)")
+            self.assertEqual(
+                wb.sheet(0).chart(oid).get_properties().plots[0].series[2].values.formula,
+                "=(Sheet1!$D$2:$D$3,Sheet1!$D$4:$D$5)",
+            )
+            with self.assertRaises(FormulonError) as caught:
+                wb.sheet(0).chart(oid).set_title(ChartTitle(ChartTitleKind.REF, formula="B1"))
+            self.assertEqual(caught.exception.code, formulon.StatusCode.IO_CHART_INVALID_REFERENCE)
+            wb.sheet(0).chart(oid).set_title(ChartTitle(ChartTitleKind.REF, formula="Sheet1!B1"))
+            self.assertEqual(wb.sheet(0).chart(oid).get_properties().title.formula, "=Sheet1!$B$1")
             with self.assertRaises(FormulonError):
                 wb.sheet(0).chart(oid).update_series(0, 77, name="Sheet1!$B$1")
             with self.assertRaises(TypeError):

@@ -35,7 +35,10 @@ export interface ChartDataSource {
 
 /** A series input as text, or the {@link ChartDataSource} record a series reads back (a `ChartSourceKind.Ref`
  *  source sets its `formula`, a `None` source is `null`, a `Literal` source writes its points). Reference text takes
- *  one leading `=` or none. An empty string is `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+ *  one leading `=` or none. A reference made only of A1 areas is stored sheet-qualified and `$`-absolute
+ *  (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B` for a whole column), an unqualified area taking the chart's sheet and
+ *  refused on a chartsheet; a chart reference is not anchored to a cell, so unlike a rule range it keeps no relative
+ *  form. Other text is stored as given. An empty string is `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
 export type ChartDataSourceInput = ChartDataSource | string;
 
 /** One transform child of a DrawingML colour (`a:lumMod`, `a:shade`, `a:alpha`, ...). */
@@ -233,7 +236,8 @@ export interface ChartTitle {
   /** The flattened rich text of a text title; `null` for another kind. */
   readonly text: string | null;
   /** The reference of a reference title, leading `=` included on read and optional on input; `null` for another
-   *  kind. */
+   *  kind. On input every A1 area names its sheet (an area without one is refused with
+   *  `StatusCode.IoChartInvalidReference`), and is stored `$`-absolute as a series reference is. */
   readonly formula: string | null;
 }
 

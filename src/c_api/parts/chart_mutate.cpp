@@ -284,8 +284,8 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
     if (ref_title->ref_formula.empty()) {
       return formulon::c_api::parts::invalid_argument("title.formula must not be empty", "title.formula=");
     }
-    RETURN_IF_ERROR_WITH(formulon::resolve_chart_source(wb->workbook(), sheet_index, ref_title->ref_formula,
-                                                        formulon::eval::default_registry()),
+    RETURN_IF_ERROR_WITH(formulon::check_chart_title_ref(wb->workbook(), sheet_index, ref_title->ref_formula,
+                                                         formulon::eval::default_registry()),
                          set_last_error);
   }
   ASSIGN_OR_RETURN_WITH(auto kind, insert_kind_of(opts->type, opts->bar_direction), set_last_error);

@@ -1,16 +1,23 @@
 #include "chart/chart_source.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <string>
 
+#include "chart/chart_template.h"
+#include "eval/builtin_names.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/reference_areas.h"
+#include "parser/ast.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
 #include "utils/a1_ref.h"
+#include "utils/arena.h"
 #include "utils/formula_text.h"
 #include "utils/number_text.h"
 #include "utils/resource_budget.h"
+#include "utils/status_macros.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -19,6 +26,44 @@ namespace {
 Error invalid(std::string_view formula, std::string_view why) {
   return make_error(FormulonErrorCode::kIoChartInvalidReference, "Chart reference is invalid",
                     std::string(formula) + ": " + std::string(why));
+}
+
+/// Whether a reference is made only of A1 areas (a union included), and whether one of them omits its sheet.
+enum class AreaForm : std::uint8_t { kOther, kQualified, kUnqualified };
+
+AreaForm area_form(const Workbook& wb, std::string_view formula) {
+  const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
+  Arena arena{kDefaultArenaChunkBytes, kMaxEvalArenaBytes};
+  const parser::AstNode* root = eval::parse_formula_entry(strip_formula_prefix(formula), arena);
+  if (root == nullptr) {
+    return AreaForm::kOther;
+  }
+  // An area's sheet is its first endpoint's: `Sheet1!B2:B5` qualifies `B5` too.
+  const auto form = [](const parser::AstNode& n) {
+    const bool range = n.kind() == parser::NodeKind::RangeOp;
+    if (!range && n.kind() != parser::NodeKind::Ref) {
+      return AreaForm::kOther;
+    }
+    for (std::uint32_t i = 0; range && i < n.as_range_arity(); ++i) {
+      if (n.as_range_operand(i).kind() != parser::NodeKind::Ref) {
+        return AreaForm::kOther;
+      }
+    }
+    const parser::AstNode& first = range ? n.as_range_operand(0) : n;
+    return first.as_ref().sheet.empty() ? AreaForm::kUnqualified : AreaForm::kQualified;
+  };
+  if (root->kind() != parser::NodeKind::UnionOp) {
+    return form(*root);
+  }
+  AreaForm out = AreaForm::kQualified;
+  for (std::uint32_t i = 0; i < root->as_union_arity(); ++i) {
+    const AreaForm f = form(root->as_union_child(i));
+    if (f == AreaForm::kOther) {
+      return f;
+    }
+    out = f == AreaForm::kUnqualified ? f : out;
+  }
+  return out;
 }
 
 }  // namespace
@@ -34,6 +79,34 @@ Expected<ResolvedSource, Error> resolve_chart_source(const Workbook& wb, std::si
   ResolvedSource out;
   out.areas = std::move(areas.value());
   return out;
+}
+
+Expected<void, Error> check_chart_title_ref(const Workbook& wb, std::size_t host_sheet, std::string_view formula,
+                                            const eval::FunctionRegistry& registry) {
+  RETURN_IF_ERROR(resolve_chart_source(wb, host_sheet, formula, registry));
+  if (area_form(wb, formula) == AreaForm::kUnqualified) {
+    return invalid(strip_formula_prefix(formula), "a title reference names its sheet");
+  }
+  return Expected<void, Error>::Ok();
+}
+
+std::string chart_ref_storage(const Workbook& wb, std::size_t host_sheet, std::string_view formula,
+                              const eval::FunctionRegistry& registry) {
+  if (area_form(wb, formula) == AreaForm::kOther) {
+    return std::string(formula);
+  }
+  auto src = resolve_chart_source(wb, host_sheet, formula, registry);
+  if (!src) {
+    return std::string(formula);
+  }
+  const std::vector<SheetRect>& areas = src.value().areas;
+  std::string out = areas.size() > 1 ? "(" : "";
+  for (std::size_t i = 0; i < areas.size(); ++i) {
+    const SheetRect& r = areas[i];
+    out += i == 0 ? "" : ",";
+    out += chart_rect_ref(wb.sheet(r.sheet).name(), r.top, r.left, r.bottom, r.right);
+  }
+  return areas.size() > 1 ? out + ")" : out;
 }
 
 SheetRect trim_to_populated(const Workbook& wb, SheetRect r) {

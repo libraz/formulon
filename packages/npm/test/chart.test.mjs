@@ -566,6 +566,18 @@ test('chart calls throw on failure and reject malformed arguments', async () => 
       () => wb.sheet(0).chart(id).updateSeries(0, 0, { values: 'NoSuchSheet!A1:A2' }),
       mod.StatusCode.IoChartInvalidReference,
     );
+    // A relative or unqualified area is stored sheet-qualified and absolute; a title must name its sheet.
+    wb.sheet(0).chart(id).updateSeries(0, 0, { values: '(B2:B3,Sheet1!B4:B5)' });
+    assert.equal(
+      wb.sheet(0).chart(id).getProperties().plots[0].series[0].values.formula,
+      '=(Sheet1!$B$2:$B$3,Sheet1!$B$4:$B$5)',
+    );
+    expectFailure(
+      () => wb.sheet(0).chart(id).setTitle({ kind: mod.ChartTitleKind.Ref, text: null, formula: 'B1' }),
+      mod.StatusCode.IoChartInvalidReference,
+    );
+    wb.sheet(0).chart(id).setTitle({ kind: mod.ChartTitleKind.Ref, text: null, formula: 'Sheet1!B1' });
+    assert.equal(wb.sheet(0).chart(id).getProperties().title.formula, '=Sheet1!$B$1');
     expectFailure(() => wb.sheet(0).chart(id).updateSeries(5, 0, {}));
     expectFailure(() => wb.sheet(0).chart(id).updateSeries(0, 99, {}));
     assert.throws(

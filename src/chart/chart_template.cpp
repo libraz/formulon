@@ -20,6 +20,7 @@
 #include "parser/reference.h"
 #include "sheet.h"
 #include "style_resolve.h"
+#include "utils/a1_column.h"
 #include "utils/a1_ref.h"
 #include "utils/index_sort.h"
 #include "utils/number_text.h"
@@ -81,6 +82,19 @@ std::string rect_ref(const std::string& prefix, std::uint32_t r0, std::uint32_t 
                      std::uint32_t c1) {
   // Coordinates come from sheet cells or parsed references, so they are in the grid.
   std::string out = prefix;
+  // A whole column or row is written as Excel does, `$B:$C` / `$2:$3`.
+  if (a1::spans_all_rows(r0, r1) || a1::spans_all_cols(c0, c1)) {
+    const bool cols = a1::spans_all_rows(r0, r1);
+    for (const std::uint32_t at : {cols ? c0 : r0, cols ? c1 : r1}) {
+      out += out.size() == prefix.size() ? "$" : ":$";
+      if (cols) {
+        a1::append_column_letters(out, at);
+      } else {
+        out += count_text(at + 1U);
+      }
+    }
+    return out;
+  }
   a1::append_a1(out, r0, c0, /*absolute=*/true);
   if (r0 != r1 || c0 != c1) {
     out += ':';

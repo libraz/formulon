@@ -120,6 +120,49 @@ TEST(ChartSource, RejectsWhatIsNotAResolvableReference) {
   }
 }
 
+TEST(ChartSource, StorageQualifiesAndAbsolutisesAreaReferences) {
+  const Workbook wb = Book();
+  struct Case {
+    std::size_t host;
+    const char* formula;
+    const char* stored;
+  };
+  const Case cases[] = {
+      {0, "B2:B5", "Sheet1!$B$2:$B$5"},
+      {0, "=B2:B5", "Sheet1!$B$2:$B$5"},
+      {0, "Sheet1!B2:$B5", "Sheet1!$B$2:$B$5"},
+      {1, "B2", "'My Data'!$B$2"},
+      {1, "(B2:B3,Sheet1!B5)", "('My Data'!$B$2:$B$3,Sheet1!$B$5)"},
+      {0, "B:B", "Sheet1!$B:$B"},
+      {0, "2:3", "Sheet1!$2:$3"},
+      {0, "A1:C3:E5", "Sheet1!$A$1:$E$5"},
+      {kChartNoHostSheet, "Sheet1!B2:B5", "Sheet1!$B$2:$B$5"},
+      // An unqualified area without a host, a name, a function and an unknown sheet stay as given.
+      {kChartNoHostSheet, "B2:B5", "B2:B5"},
+      {0, "WbVals", "WbVals"},
+      {0, "Sheet1!LocVals", "Sheet1!LocVals"},
+      {0, "OFFSET(B2,0,0,4,1)", "OFFSET(B2,0,0,4,1)"},
+      {0, "Nope!B2:B5", "Nope!B2:B5"},
+  };
+  for (const Case& c : cases) {
+    EXPECT_EQ(chart_ref_storage(wb, c.host, c.formula, eval::default_registry()), c.stored) << c.formula;
+  }
+}
+
+TEST(ChartSource, TitleReferenceNamesItsSheet) {
+  const Workbook wb = Book();
+  const auto check = [&](const char* formula) {
+    return check_chart_title_ref(wb, 0, formula, eval::default_registry());
+  };
+  EXPECT_TRUE(static_cast<bool>(check("Sheet1!B1")));
+  EXPECT_TRUE(static_cast<bool>(check("WbVals")));
+  for (const char* unqualified : {"B1", "=B1", "(Sheet1!B1,B2)"}) {
+    const auto got = check(unqualified);
+    ASSERT_FALSE(static_cast<bool>(got)) << unqualified;
+    EXPECT_EQ(got.error().code, FormulonErrorCode::kIoChartInvalidReference) << unqualified;
+  }
+}
+
 TEST(ChartSource, DefinedNameBodiesResolveNamesInDeclaredScope) {
   Workbook wb = Workbook::create();
   wb.add_sheet("Other");

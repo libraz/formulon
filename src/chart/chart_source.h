@@ -35,6 +35,18 @@ struct ResolvedSource {
 Expected<ResolvedSource, Error> resolve_chart_source(const Workbook& wb, std::size_t host_sheet,
                                                      std::string_view formula, const eval::FunctionRegistry& registry);
 
+/// `resolve_chart_source` for a title, which also refuses an A1 area without its sheet: Excel's title takes a
+/// sheet-qualified reference only, where a series reference resolves an unqualified area on the host sheet.
+Expected<void, Error> check_chart_title_ref(const Workbook& wb, std::size_t host_sheet, std::string_view formula,
+                                            const eval::FunctionRegistry& registry);
+
+/// `formula` in the form Excel stores a chart reference: a reference made only of A1 areas (a union included) is
+/// sheet-qualified, an unqualified area taking `host_sheet`, and `$`-absolute, a whole column or row as `$B:$B` /
+/// `$2:$2`; other text, and text that does not resolve, comes back unchanged. Unlike a CF or validation range, a
+/// chart reference is not anchored to a cell, so no relative form survives.
+std::string chart_ref_storage(const Workbook& wb, std::size_t host_sheet, std::string_view formula,
+                              const eval::FunctionRegistry& registry);
+
 /// Whole-column / whole-row rectangles stop at the sheet's populated extent; an
 /// empty extent yields an inverted rectangle (`top > bottom`).
 SheetRect trim_to_populated(const Workbook& wb, SheetRect r);

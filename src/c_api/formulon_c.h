@@ -17741,7 +17741,8 @@ typedef struct {
   /** The flattened rich text of a text title; `NULL` for another kind. */
   const char* text;
   /** The reference of a reference title, leading `=` included on read and optional on input; `NULL` for another
-   *  kind. */
+   *  kind. On input every A1 area names its sheet, and is stored `$`-absolute as `fm_chart_data_source_spec_t`
+   *  stores one. */
   const char* formula;
 } fm_chart_title_t;
 
@@ -18001,7 +18002,10 @@ typedef struct {
 typedef struct {
   /** Whether the input is empty, a range reference or literal points, an `fm_chart_source_kind_t`. */
   int32_t kind;
-  /** The reference text to write, with or without one leading `=`; read for a range-reference input only. */
+  /** The reference text to write, with or without one leading `=`; read for a range-reference input only. A
+   *  reference made only of A1 areas is stored sheet-qualified and `$`-absolute (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B`
+   *  for a whole column), an unqualified area taking the chart's sheet and refused on a chartsheet; a chart reference
+   *  is not anchored to a cell, so unlike a rule range it keeps no relative form. Other text is stored as given. */
   const char* formula;
   /** The literal points to write; read for a literal input only. */
   const fm_chart_literal_info_t* literal;
@@ -18868,7 +18872,7 @@ typedef struct {
  *         `fm_sheet_add_picture`), a source that does not yield a series, or a
  *         title `fm_sheet_set_chart_title` refuses;
  *         `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026) when `source` does not resolve to
- *         one rectangle, or a `REF` title's `formula` does not resolve;
+ *         one rectangle, or a `REF` title's `formula` does not resolve or has an A1 area without its sheet;
  *         `FM_STATUS_IO_DRAWING_UNPARSEABLE` (5024) when the drawing part does not parse
  *         or is an `.xlsb` drawing the reader could not lift;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the package would exceed the
@@ -18904,7 +18908,8 @@ FM_API fm_status_t fm_sheet_set_chart_type(fm_workbook_t* wb, size_t sheet_index
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `title` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `kind` is outside
  *         `fm_chart_title_kind_t`, `TEXT` has empty text or `REF` no formula;
- *         `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026) when `formula` does not resolve.
+ *         `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026) when `formula` does not resolve or has an A1
+ *         area without its sheet.
  */
 FM_API fm_status_t fm_sheet_set_chart_title(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                             const fm_chart_title_t* title);

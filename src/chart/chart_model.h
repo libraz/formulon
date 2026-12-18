@@ -629,7 +629,7 @@ struct ChartLabelsPatch {
 /// A series input a patch writes: a reference, literal points, or none (removes the input).
 struct ChartSeriesSource {
   ChartDataSource::Kind kind = ChartDataSource::Kind::kNone;
-  std::string formula;              ///< kRef: the `c:f` text as stored, no leading `=`; empty is `kInvalidArgument`.
+  std::string formula;              ///< kRef: stored as `chart_ref_storage` spells it; empty is `kInvalidArgument`.
   std::vector<ChartValue> literal;  ///< kLiteral: points by `idx` (unique); empty is `kInvalidArgument`.
 
   static ChartSeriesSource None() { return ChartSeriesSource{}; }

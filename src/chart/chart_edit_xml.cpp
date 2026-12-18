@@ -9,9 +9,12 @@
 #include "chart/chart_cache.h"
 #include "chart/chart_edit_internal.h"
 #include "chart/chart_ns.h"
+#include "chart/chart_ref.h"
+#include "chart/chart_source.h"
 #include "chart/chart_template.h"
 #include "chart/chart_xml.h"
 #include "drawing/drawing_xml.h"
+#include "eval/function_registry.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml_defs.h"
@@ -220,6 +223,13 @@ Expected<void, Error> commit(Workbook& wb, Chart& c, bool refresh) {
   xml_node root = c.root();
   if (io::raw_xml(root) == c.before) {
     return ok();
+  }
+  // Excel's save stores every resolvable A1-area reference qualified and absolute; an unqualified one stays as is.
+  for (xml_node site : chart_ref::enumerate_sites(c.doc)) {
+    const std::string stored = chart_ref_storage(wb, kChartNoHostSheet, site.child_value(), eval::default_registry());
+    if (stored != site.child_value()) {
+      site.text().set(stored.c_str());
+    }
   }
   if (refresh) {
     refresh_chart_caches(wb, c.host, c.doc);

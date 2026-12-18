@@ -177,7 +177,7 @@ Expected<std::optional<std::string>, Error> title_text(const Workbook& wb, const
     if (title.ref_formula.empty()) {
       return bad_arg("title.formula must not be empty for a reference title");
     }
-    RETURN_IF_ERROR(resolve_chart_source(wb, c.host, title.ref_formula, eval::default_registry()));
+    RETURN_IF_ERROR(check_chart_title_ref(wb, c.host, title.ref_formula, eval::default_registry()));
   } else if (title.kind == ChartTitleKind::kText && title.text.empty()) {
     return bad_arg("title.text must not be empty for a text title");
   } else if (title.kind != ChartTitleKind::kText && title.kind != ChartTitleKind::kAuto) {
@@ -187,8 +187,9 @@ Expected<std::optional<std::string>, Error> title_text(const Workbook& wb, const
 }
 
 /// Writes `title` into the `c:title` of `host`, creating it from template title `from`. An existing title keeps
-/// its own formatting; `c:txPr` follows the template.
-void put_title(xml_node host, Order order, const xml_node& from, const ChartTitle& title) {
+/// its own formatting; `c:txPr` follows the template. A reference is stored in `chart_ref_storage` form.
+void put_title(const Workbook& wb, const Chart& c, xml_node host, Order order, const xml_node& from,
+               const ChartTitle& title) {
   xml_node node = child_local(host, "title");
   if (!node) {
     node = copy_at(host, from, order);
@@ -204,7 +205,7 @@ void put_title(xml_node host, Order order, const xml_node& from, const ChartTitl
   }
   if (title.kind == ChartTitleKind::kRef) {
     std::string x = "<c:tx><c:strRef><c:f>";
-    io::AppendXmlRawTextEscaped(x, title.ref_formula);
+    io::AppendXmlRawTextEscaped(x, chart_ref_storage(wb, c.host, title.ref_formula, eval::default_registry()));
     x += "</c:f></c:strRef></c:tx>";
     pugi::xml_document frag;
     copy_at(node, fragment(frag, x), kTitleOrder);
@@ -222,7 +223,7 @@ Expected<void, Error> patch_title(const Workbook& wb, const Chart& c, const Char
   pugi::xml_document t;
   RETURN_IF_ERROR(template_doc(wb, c, ChartInsertKind::kColumn, ChartGrouping::kClustered, text,
                                ChartLegendPosition::kRight, {}, t));
-  put_title(chart, kChartOrder, child_local(template_chart(t), "title"), title);
+  put_title(wb, c, chart, kChartOrder, child_local(template_chart(t), "title"), title);
   put_val(chart, "c:autoTitleDeleted", kChartOrder, "0");
   return ok();
 }
@@ -464,7 +465,8 @@ Expected<void, Error> set_chart_axis(Workbook& wb, std::size_t sheet, std::uint3
     ASSIGN_OR_RETURN(std::optional<std::string> text, title_text(wb, c, patch.title.value));
     const std::string_view pos = child_local(ax, "axPos").attribute("val").value();
     pugi::xml_document t;
-    put_title(ax, kAxisOrder, fragment(t, build_axis_title_xml(wb, text, pos == "l" || pos == "r")), patch.title.value);
+    put_title(wb, c, ax, kAxisOrder, fragment(t, build_axis_title_xml(wb, text, pos == "l" || pos == "r")),
+              patch.title.value);
   }
   const auto scaling = [&] { return ensure(ax, "c:scaling", kAxisOrder); };
   const ChartPatchField<double>* bounds[] = {&patch.min, &patch.max};

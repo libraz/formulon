@@ -350,7 +350,8 @@ Expected<void, Error> patch_series(const Workbook& wb, const Chart& c, xml_node 
                          resolve_chart_source(wb, c.host, source.formula, eval::default_registry()));
         const bool multi = f.categories && src.areas.size() == 1 && src.areas[0].top != src.areas[0].bottom &&
                            src.areas[0].left != src.areas[0].right;
-        put_ref(ser, f.tag, source.formula, multi, ser.parent() != plot);
+        put_ref(ser, f.tag, chart_ref_storage(wb, c.host, source.formula, eval::default_registry()), multi,
+                ser.parent() != plot);
         break;
       }
     }

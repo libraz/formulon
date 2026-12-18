@@ -3594,7 +3594,8 @@ class ChartTitle:
     #: The flattened rich text of a text title; ``None`` for another kind.
     text: Optional[str] = None
     #: The reference of a reference title, leading ``=`` included on read and optional on input; ``None`` for
-    #: another kind.
+    #: another kind. On input every A1 area names its sheet (an area without one is refused with
+    #: ``StatusCode.IO_CHART_INVALID_REFERENCE``), and is stored ``$``-absolute as a series reference is.
     formula: Optional[str] = None
 
 
@@ -4238,7 +4239,13 @@ class ChartLabelsPatch(TypedDict, total=False):
 
 
 class ChartSeriesPatch(TypedDict, total=False):
-    """Series patch. A reference input takes one leading ``=`` or none."""
+    """Series patch. A reference input takes one leading ``=`` or none.
+
+    A reference made only of A1 areas is stored sheet-qualified and ``$``-absolute (``Sheet1!$B$2:$B$5``,
+    ``Sheet1!$B:$B`` for a whole column), an unqualified area taking the chart's sheet and refused on a chartsheet;
+    a chart reference is not anchored to a cell, so unlike a rule range it keeps no relative form. Other text is
+    stored as given.
+    """
 
     #: The series name input, a reference or a data source; ``None`` removes it and an empty reference is rejected
     #: (api-conventions §5 rule 30). Omitted keeps it.
