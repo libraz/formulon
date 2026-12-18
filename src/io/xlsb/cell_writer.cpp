@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "cell.h"
+#include "io/dynamic_array_formula.h"
 #include "io/stored_cell_error.h"
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/record.h"
@@ -19,7 +20,6 @@
 #include "io/xlsb/sheet_record_flags.h"
 #include "io/xlsb/sst_writer.h"
 #include "parser/ast.h"
-#include "parser/parser.h"
 #include "phonetic.h"
 #include "utils/arena.h"
 #include "utils/formula_text.h"
@@ -114,16 +114,11 @@ Expected<EncodedFormula, Error> EncodeCellFormula(const Cell& cell, const std::v
                                                   bool array_formula, const NameShapes& name_shapes,
                                                   std::int32_t host_itab) {
   const std::string_view body = strip_formula_prefix(cell.formula_text);
-  Arena arena;
-  const parser::AstNode* root = cell.tree ? &cell.tree->root() : nullptr;
+  Arena arena;  // holds the parse when the cell keeps no tree, through the encode
+  const parser::AstNode* root = formula_root_for_save(cell, arena);
   if (root == nullptr) {
-    parser::Parser parser(body, arena);
-    root = parser.parse();
-    if (root == nullptr || !parser.errors().empty()) {
-      return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg,
-                        "xlsb writer: formula failed to parse for Ptg encoding",
-                        std::string("context=xlsb_cell_writer formula=") + cell.formula_text);
-    }
+    return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "xlsb writer: formula failed to parse for Ptg encoding",
+                      std::string("context=xlsb_cell_writer formula=") + cell.formula_text);
   }
   // Cell formulas: a bare reference/range as the whole formula promotes.
   return encode_ptgs(*root, sheet_names, sheet_ranges, name_table, PtgRootClass::kValue, std::nullopt,

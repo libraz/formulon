@@ -3,6 +3,10 @@
 // reads it instead of parsing the text again. A tree is a pure function of the
 // text bytes, so a cell that keeps none (the workbook's tree budget was spent,
 // or a write replaced the text alone) evaluates exactly as one that does.
+// `Sheet::set_cell_formula` and `Sheet::set_cell_formula_text` are the only
+// writers of a stored formula's text, and each takes the tree of the new text
+// or none; dropping a formula clears both and a cell copy keeps no tree.
+// Writers rely on this (`io::formula_root_for_save`).
 //
 // Every live tree's arena bytes count against a ledger shared with the owning
 // workbook. The ledger is reference-counted because trees move with their

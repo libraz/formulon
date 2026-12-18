@@ -1,12 +1,18 @@
 #include "io/dynamic_array_formula.h"
 
 #include <algorithm>
+#include <cassert>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "defined_name_table.h"
+#include "formula_tree.h"
+#include "parser/ast.h"
+#include "parser/ast_format.h"
 #include "parser/parser.h"
 #include "utils/arena.h"
 #include "utils/formula_text.h"
@@ -272,6 +278,50 @@ xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb) {
           &wb};
 }
 
+#ifndef NDEBUG
+namespace {
+
+/// True when `a` and `b` agree node for node on kind, source range, grouping
+/// parentheses and children (array elements included).
+bool same_tree_shape(const parser::AstNode& a, const parser::AstNode& b) {
+  std::vector<std::pair<const parser::AstNode*, const parser::AstNode*>> pending{{&a, &b}};
+  while (!pending.empty()) {
+    const auto [x, y] = pending.back();
+    pending.pop_back();
+    const std::uint32_t count = parser::detail::ast_child_count(*x);
+    if (x->kind() != y->kind() || x->range().start != y->range().start || x->range().end != y->range().end ||
+        x->paren_depth() != y->paren_depth() || count != parser::detail::ast_child_count(*y)) {
+      return false;
+    }
+    for (std::uint32_t i = 0; i < count; ++i) {
+      pending.emplace_back(&parser::detail::ast_child_at(*x, i), &parser::detail::ast_child_at(*y, i));
+    }
+  }
+  return true;
+}
+
+/// True when `cell`'s kept tree is the tree of its stored text: same shape
+/// and same canonical spelling as a fresh strict parse.
+bool kept_tree_matches_text(const Cell& cell) {
+  Arena arena;
+  const parser::AstNode* fresh = parser::parse_strict(strip_formula_prefix(cell.formula_text), arena);
+  const parser::AstNode& kept = cell.tree->root();
+  return fresh != nullptr && same_tree_shape(kept, *fresh) &&
+         parser::format_formula(kept) == parser::format_formula(*fresh);
+}
+
+}  // namespace
+#endif
+
+const parser::AstNode* formula_root_for_save(const Cell& cell, Arena& arena) {
+  if (cell.tree != nullptr) {
+    assert(kept_tree_matches_text(cell));
+    return &cell.tree->root();
+  }
+  const std::string_view body = strip_formula_prefix(cell.formula_text);
+  return body.empty() ? nullptr : parser::parse_strict(body, arena);
+}
+
 CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                                           const parser::AstNode* root, const xlsb::NameShapes& names,
                                           xlsb::HostFunctionRecalc host, RecalcMark mark) {
@@ -289,9 +339,8 @@ CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row,
   if (cell.formula_text.empty()) {
     return {false, mark != RecalcMark::kNone};
   }
-  Arena arena;
-  const parser::AstNode* root = parser::parse_strict(strip_formula_prefix(cell.formula_text), arena);
-  return formula_cell_recalc_flags(sheet, row, col, cell, root, names, host, mark);
+  Arena arena;  // holds the parse when the cell keeps no tree, until the flags return
+  return formula_cell_recalc_flags(sheet, row, col, cell, formula_root_for_save(cell, arena), names, host, mark);
 }
 
 bool entered_as_dynamic_array(const Workbook& wb, std::size_t sheet_index, const parser::AstNode& root) {

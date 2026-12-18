@@ -22,6 +22,7 @@
 #include "defined_name.h"
 #include "io/xlsb/ptg_writer.h"
 #include "sheet.h"
+#include "utils/arena.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -87,6 +88,12 @@ enum class RecalcMark : std::uint8_t {
 
 /// The mark the save gives the cell at (`row`, `col`); `marks` is null for none.
 RecalcMark recalc_mark_at(const Workbook::SavedRecalcMarks* marks, std::uint32_t row, std::uint32_t col);
+
+/// The tree of `cell`'s stored formula text, for a writer: the cell's kept
+/// tree, else a strict parse of the text into `arena` (null when the text is
+/// empty or does not parse). A parse lives only as long as `arena`. Assertion
+/// builds check a kept tree against a fresh parse of the text.
+const parser::AstNode* formula_root_for_save(const Cell& cell, Arena& arena);
 
 struct CellRecalcFlags {
   bool always_calculates;

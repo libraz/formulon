@@ -9,17 +9,22 @@
 
 #include "cell.h"
 #include "defined_name.h"
+#include "eval/formula_entry.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "formula_tree.h"
 #include "gtest/gtest.h"
+#include "io/dynamic_array_formula.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
+#include "parser/ast.h"
 #include "passthrough_part.h"
 #include "sheet.h"
+#include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
@@ -109,6 +114,75 @@ std::vector<std::uint8_t> FindFmlaNumRgce(const std::vector<std::uint8_t>& sheet
   return {};
 }
 }  // namespace
+
+// A cell keeping a tree saves from it; one keeping none (Excel refuses a
+// qualified built-in callee at entry, so no tree is kept) is parsed at save.
+TEST(XlsbWriter, FormulasWithAndWithoutAKeptTreeSaveTheirText) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SUM(1,2)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=Sheet1!SUM(1)")));
+  const Cell* kept = wb.sheet(0U).cell_at(0U, 0U);
+  const Cell* unkept = wb.sheet(0U).cell_at(1U, 0U);
+  ASSERT_NE(kept, nullptr);
+  ASSERT_NE(unkept, nullptr);
+  EXPECT_NE(kept->tree, nullptr);
+  EXPECT_EQ(unkept->tree, nullptr);
+
+  Arena arena;
+  EXPECT_EQ(formula_root_for_save(*kept, arena), &kept->tree->root());
+  const parser::AstNode* parsed = formula_root_for_save(*unkept, arena);
+  ASSERT_NE(parsed, nullptr);
+  EXPECT_EQ(parsed->kind(), parser::NodeKind::LambdaCall);
+  Cell bad;
+  bad.formula_text = "=SUM(";
+  EXPECT_EQ(formula_root_for_save(bad, arena), nullptr);
+  EXPECT_EQ(formula_root_for_save(Cell{}, arena), nullptr);
+
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  auto read = read_xlsb(SpanOf(bytes_or.value()));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  const Sheet& back = read.value().workbook.sheet(0U);
+  ASSERT_NE(back.cell_at(0U, 0U), nullptr);
+  ASSERT_NE(back.cell_at(1U, 0U), nullptr);
+  EXPECT_EQ(back.cell_at(0U, 0U)->formula_text, "=SUM(1,2)");
+  // The engine's current xlsb round trip reads the call back as an implicit
+  // intersection; not verified against what Excel stores or shows.
+  EXPECT_EQ(back.cell_at(1U, 0U)->formula_text, "=@Sheet1!SUM(1)");
+}
+
+// Typed entry keeps the parse it read (respelled numbers, case, the R1C1
+// re-read); the tree it hands the cell is the tree of the stored text, which
+// assertion builds check at save.
+TEST(XlsbWriter, EnteredFormulasSaveFromTheTreeTheirEntryKept) {
+  Workbook wb = Workbook::create();
+  eval::EnteredSpellings calls;
+  const char* const formulas[] = {"=A1 + 1.50", "=c1", "=sum(A1:B2)", "=R1C2+1", "=@A1:A3", "={1,2;3,4}"};
+  std::vector<std::string> stored_texts;
+  std::uint32_t row = 0U;
+  for (const char* formula : formulas) {
+    SCOPED_TRACE(formula);
+    std::string stored;
+    parser::ParseFailure failure;
+    PreparedFormula parsed;
+    ASSERT_EQ(eval::enter_cell_formula(wb, calls, 0, row, 0U, formula, &stored, &failure, &parsed),
+              eval::EntryResult::kStored);
+    ASSERT_TRUE(static_cast<bool>(
+        wb.set_cell_formula(0, row, 0U, wb.prepare_formula(stored, Workbook::FormulaSource::kEntered, &parsed))));
+    ASSERT_NE(wb.sheet(0U).cell_at(row, 0U)->tree, nullptr);
+    stored_texts.push_back(wb.sheet(0U).cell_at(row, 0U)->formula_text);
+    ++row;
+  }
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message << " | " << bytes_or.error().context;
+  auto read = read_xlsb(SpanOf(bytes_or.value()));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  for (std::uint32_t r = 0; r < row; ++r) {
+    const Cell* back = read.value().workbook.sheet(0U).cell_at(r, 0U);
+    ASSERT_NE(back, nullptr) << r;
+    EXPECT_EQ(back->formula_text, stored_texts[r]) << r;
+  }
+}
 
 TEST(XlsbWriter, RootLevelSameSheetRangeUsesValueClassArea) {
   Workbook wb = Workbook::create_empty();
