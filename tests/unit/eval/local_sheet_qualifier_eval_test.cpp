@@ -18,6 +18,7 @@
 #include "eval/formula_entry.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
@@ -877,6 +878,25 @@ TEST(EnteredSpellingUnknownNames, AnR1C1HeadedNameIsRefused) {
             eval::EntryResult::kStored);
   EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, "=_xlfn.R1X(1)", &stored, &failure),
             eval::EntryResult::kStored);
+}
+
+TEST(EnteredSpellingUnknownNames, AnInvariantR1C1ReferenceIsReadInADutchBook) {
+  Workbook wb = TwoSheetBook();
+  wb.set_excel_profile(ExcelProfile{ExcelHost::kMac365, ExcelLocale::kNlNL});
+  eval::EnteredSpellings spellings;
+  for (const char* typed : {"=r2c1", "=r0002c01", "=R2C1"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed;
+    EXPECT_EQ(stored, "=$A$2") << typed;
+  }
+  for (const char* typed : {"=R1K1X", "=R1C1X", "=R1X(1)"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, typed, &stored, &failure), eval::EntryResult::kRefused)
+        << typed;
+  }
 }
 
 // A name may end in `?`: Mac Excel refuses one beside a number as it refuses any name there, keeps one intersected

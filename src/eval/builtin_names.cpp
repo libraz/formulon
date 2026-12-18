@@ -443,6 +443,10 @@ bool refused_r1c1_name(std::string_view name, bool qualified, const R1C1NameScan
       return false;
     }
   }
+  // A whole invariant R1C1 reference is what the A1 entry fallback reads, in every locale.
+  if (opens_with_r1c1(name, 'R', 'C') && !opens_with_r1c1_run(name, 'R', 'C')) {
+    return false;
+  }
   return opens_with_r1c1_run(name, scan.row, scan.col);
 }
 
