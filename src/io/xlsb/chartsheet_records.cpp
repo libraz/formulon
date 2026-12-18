@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/color_spec_xml.h"
 #include "io/ooxml/print_settings_parse.h"
 #include "io/ooxml_defs.h"
 #include "io/passthrough_part_index.h"
@@ -72,16 +73,6 @@ constexpr std::uint16_t kPageBlackAndWhite = 0x0004U;
 constexpr std::uint16_t kPageUseFirstPage = 0x0010U;
 constexpr std::uint16_t kPageDraft = 0x0020U;
 constexpr std::uint16_t kPageKnownFlags = kPageLandscape | kPageBlackAndWhite | kPageUseFirstPage | kPageDraft;
-
-// `rgba` (red, green, blue, alpha) as the AARRGGBB text OOXML writes.
-std::string hex_argb(const std::uint8_t* rgba) {
-  std::string text;
-  for (const std::uint8_t byte : {rgba[3], rgba[0], rgba[1], rgba[2]}) {
-    text.push_back(strings::hex_digit_upper(byte >> 4U));
-    text.push_back(strings::hex_digit_upper(byte & 0x0FU));
-  }
-  return text;
-}
 
 // `text` as a hex number; nullopt unless it is exactly `digits` hex digits (eight for AARRGGBB).
 std::optional<std::uint32_t> parse_hex(std::string_view text, std::size_t digits) {
@@ -152,23 +143,15 @@ std::optional<std::string> sheet_pr_xml(ByteSpan payload) {
   if (color[0] == kColorAuto && color[1] == kColorIndexAuto && tint == 0) {
     return head + "/>";
   }
-  if (color[0] == kColorRgb && tint == 0) {
-    return head + "><tabColor rgb=\"" + hex_argb(color + 4) + "\"/></sheetPr>";
+  if (color[0] != kColorRgb && color[0] != kColorIndexed && color[0] != kColorTheme) {
+    return std::nullopt;
   }
-  if (color[0] == kColorIndexed && tint == 0) {
-    head.append("><tabColor");
-    append_xml_attr_uint(head, "indexed", color[1]);
-    return head + "/></sheetPr>";
-  }
-  if (color[0] == kColorTheme) {
-    head.append("><tabColor");
-    append_xml_attr_uint(head, "theme", color[1]);
-    if (tint != 0) {
-      append_xml_attr_number(head, "tint", static_cast<double>(tint) / kTintScale);
-    }
-    return head + "/></sheetPr>";
-  }
-  return std::nullopt;
+  ColorSpec spec;
+  decode_brt_color_selector(static_cast<std::uint8_t>(color[0] >> 1U), color[1], load_u16(color + 2),
+                            pack_argb(color[7], color[4], color[5], color[6]), spec);
+  head.append("><tabColor");
+  append_color_spec_attrs(head, spec, 0U);
+  return head + "/></sheetPr>";
 }
 
 // BrtCsProp for `<sheetPr>`; nullopt when it states something without a measured record form.
@@ -195,7 +178,7 @@ std::optional<std::vector<std::uint8_t>> cs_prop_record(const pugi::xml_node& sh
     const pugi::xml_attribute tint = child.attribute("tint");
     const pugi::xml_attribute automatic = child.attribute("auto");
     const int selectors = (rgb ? 1 : 0) + (theme_index ? 1 : 0) + (indexed ? 1 : 0) + (automatic ? 1 : 0);
-    if (selectors > 1 || (tint && !theme_index) || (automatic && !read_xsd_bool(automatic, false))) {
+    if (selectors > 1 || (tint && selectors == 0) || (automatic && !read_xsd_bool(automatic, false))) {
       return std::nullopt;
     }
     if (automatic) {
@@ -215,8 +198,8 @@ std::optional<std::vector<std::uint8_t>> cs_prop_record(const pugi::xml_node& sh
     } else if (theme_index) {
       spec.kind = ColorSpec::Kind::kTheme;
       spec.theme = parse_xml_u32_attr(theme_index, 0U);
-      spec.tint = quantize_tint(attr_f64(child, "tint", 0.0));
     }
+    spec.tint = quantize_tint(attr_f64(child, "tint", 0.0));
     const std::array<std::uint8_t, 8> color = encode_tab_color(spec, theme);
     std::copy(color.begin(), color.end(), payload.begin() + kCsPropColorAt);
   }
@@ -652,11 +635,11 @@ bool same_tab_color(const ColorSpec& a, const ColorSpec& b) {
   }
   switch (a.kind) {
     case ColorSpec::Kind::kRgb:
-      return a.rgb == b.rgb;
+      return a.rgb == b.rgb && a.tint == b.tint;
     case ColorSpec::Kind::kTheme:
       return a.theme == b.theme && a.tint == b.tint;
     case ColorSpec::Kind::kIndexed:
-      return a.indexed == b.indexed;
+      return a.indexed == b.indexed && a.tint == b.tint;
     case ColorSpec::Kind::kAuto:
     case ColorSpec::Kind::kNone:
       break;
@@ -669,27 +652,10 @@ std::string tab_color_xml(const ColorSpec& color, std::string_view prefix) {
   std::string xml = "<";
   xml.append(prefix);
   xml.append("tabColor");
-  switch (color.kind) {
-    case ColorSpec::Kind::kRgb:
-      xml.append(" rgb=\"");
-      for (int shift = 28; shift >= 0; shift -= 4) {
-        xml.push_back(strings::hex_digit_upper((color.rgb >> static_cast<unsigned>(shift)) & 0xFU));
-      }
-      xml.push_back('"');
-      break;
-    case ColorSpec::Kind::kTheme:
-      append_xml_attr_uint(xml, "theme", color.theme);
-      if (color.tint != 0.0) {
-        append_xml_attr_number(xml, "tint", color.tint);
-      }
-      break;
-    case ColorSpec::Kind::kIndexed:
-      append_xml_attr_uint(xml, "indexed", color.indexed);
-      break;
-    case ColorSpec::Kind::kAuto:
-    case ColorSpec::Kind::kNone:
-      xml.append(" auto=\"1\"");
-      break;
+  if (color.kind == ColorSpec::Kind::kAuto || color.kind == ColorSpec::Kind::kNone) {
+    xml.append(" auto=\"1\"");
+  } else {
+    append_color_spec_attrs(xml, color, 0U);
   }
   return xml + "/>";
 }

@@ -6043,11 +6043,11 @@ class Color:
     argb: int = 0
     #: The theme colour index; meaningful when ``kind`` is theme.
     theme: int = 0
-    #: The theme tint from -1 (darker) to 1 (lighter); meaningful when ``kind`` is theme. A spreadsheet colour
-    #: (cell, font, fill, border, conditional format, tab, sparkline) stores it as Excel does, a signed 16-bit
-    #: fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back as
-    #: 16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour keeps its 1e-5
-    #: quantisation.
+    #: The tint from -1 (darker) to 1 (lighter). A spreadsheet colour (cell, font, fill, border, conditional format,
+    #: tab, sparkline) carries it on any kind and draws it on all but none, auto and indexed 64, storing it as Excel
+    #: does, a signed 16-bit fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back
+    #: as 16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour reads it only when ``kind``
+    #: is theme and keeps its 1e-5 quantisation.
     tint: float = 0.0
     #: The legacy palette index; meaningful when ``kind`` is indexed.
     indexed: int = 0
@@ -12097,8 +12097,8 @@ class Workbook(_NoCopy):
         """Resolve ``spec`` to the ``0xAARRGGBB`` Excel renders.
 
         ``context`` decides what an automatic or absent colour means (black
-        for font and border, white for fills). A theme tint is quantised as a
-        stored spreadsheet tint is.
+        for font and border, white for fills). The tint applies to every kind
+        but none, auto and indexed 64, quantised as a stored spreadsheet tint is.
         """
         h = self._require()
         with _ArgScope() as scope:

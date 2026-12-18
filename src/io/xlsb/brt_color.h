@@ -24,6 +24,8 @@ inline constexpr std::uint8_t kBrtColorTypeRgb = 2;
 inline constexpr std::uint8_t kBrtColorTypeTheme = 3;
 /// The system palette slot Excel writes beside an automatic colour.
 inline constexpr std::uint8_t kBrtColorAutoIndex = 0x40U;
+/// The index byte Excel writes beside a literal RGB colour.
+inline constexpr std::uint8_t kBrtColorRgbIndex = 0xFFU;
 /// Scales a tint to its stored i16 fraction, truncated toward zero as Excel
 /// stores it; NaN stores no tint.
 inline std::int16_t encode_brt_tint(double tint) {
@@ -34,9 +36,9 @@ inline std::int16_t encode_brt_tint(double tint) {
 }
 
 /// Decodes the indexed (1), literal-RGB (2) and theme (3) `XColorType`
-/// selectors of a BrtColor into `spec`; `argb` is the literal RGBA word and
-/// `tint_raw` the stored tint. Returns false, leaving `spec` untouched, for
-/// the automatic selector and for any undefined one, which readers spell
+/// selectors of a BrtColor, with the stored tint `tint_raw`, into `spec`;
+/// `argb` is the literal RGBA word. Returns false, leaving `spec` untouched,
+/// for the automatic selector and for any undefined one, which readers spell
 /// differently.
 inline bool decode_brt_color_selector(std::uint8_t type, std::uint8_t index, std::uint16_t tint_raw, std::uint32_t argb,
                                       ColorSpec& spec) {
@@ -44,34 +46,35 @@ inline bool decode_brt_color_selector(std::uint8_t type, std::uint8_t index, std
     case kBrtColorTypeIndexed:
       spec.kind = ColorSpec::Kind::kIndexed;
       spec.indexed = index;
-      return true;
+      break;
     case kBrtColorTypeRgb:
       spec.kind = ColorSpec::Kind::kRgb;
       spec.rgb = argb;
-      return true;
+      break;
     case kBrtColorTypeTheme:
       spec.kind = ColorSpec::Kind::kTheme;
       spec.theme = index;
-      spec.tint = static_cast<double>(static_cast<std::int16_t>(tint_raw)) / kTintScale;
-      return true;
+      break;
     default:
       return false;
   }
+  spec.tint = static_cast<double>(static_cast<std::int16_t>(tint_raw)) / kTintScale;
+  return true;
 }
 
-/// Encodes `spec`, keeping a theme / indexed / auto selector; the RGBA
-/// bytes are `argb`, literal for an RGB selector and a fallback otherwise.
+/// Encodes `spec`, keeping a theme / indexed / auto selector and the tint of
+/// any of them; the RGBA bytes are `argb`, literal for an RGB selector and a
+/// fallback otherwise.
 /// Bit 7 of the flags byte stays clear: the reserved type 0x41 it would
 /// produce makes Excel reject the whole part.
 inline std::array<std::uint8_t, 8> encode_brt_color(std::uint32_t argb, const ColorSpec& spec) {
   std::uint8_t type = kBrtColorTypeRgb;
-  std::uint8_t index = 0xFFU;  // what Excel writes beside an RGB colour
-  std::int16_t tint = 0;
+  std::uint8_t index = kBrtColorRgbIndex;
+  const std::int16_t tint = spec.kind == ColorSpec::Kind::kNone ? 0 : encode_brt_tint(spec.tint);
   switch (spec.kind) {
     case ColorSpec::Kind::kTheme:
       type = kBrtColorTypeTheme;
       index = static_cast<std::uint8_t>(std::min<std::uint32_t>(spec.theme, 0xFFU));
-      tint = encode_brt_tint(spec.tint);
       break;
     case ColorSpec::Kind::kIndexed:
       type = kBrtColorTypeIndexed;

@@ -133,6 +133,13 @@ inline constexpr std::uint16_t kBrtTableStyleElement = 512;
 inline constexpr std::uint16_t kTableStyleIsPivot = 0x0002;
 inline constexpr std::uint16_t kTableStyleIsTable = 0x0004;
 
+// Custom colour palette (styles part, after the table styles). BrtIndexedColor: u8 red, green, blue, alpha.
+inline constexpr std::uint16_t kBrtBeginColorPalette = 473;
+inline constexpr std::uint16_t kBrtEndColorPalette = 474;
+inline constexpr std::uint16_t kBrtIndexedColor = 475;
+inline constexpr std::uint16_t kBrtBeginIndexedColors = 565;
+inline constexpr std::uint16_t kBrtEndIndexedColors = 566;
+
 /// A workbook's cell style (BrtStyle).
 inline constexpr std::uint16_t kBrtStyle = 48;
 

@@ -39,6 +39,7 @@
 
 #include "io/xlsb/styles_reader.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -730,6 +731,14 @@ Expected<StylesTable, Error> read_styles_bin(ByteSpan bytes) {
     }
     if (rec.type == kBrtStyle) {
       RETURN_IF_ERROR(DecodeStyle(rec.payload, table));
+      continue;
+    }
+    if (rec.type == kBrtIndexedColor) {
+      // A short entry still takes its slot, so later palette indexes stay aligned.
+      std::uint8_t c[4] = {0U, 0U, 0U, 0xFFU};
+      std::copy_n(rec.payload.data, std::min<std::size_t>(rec.payload.size, 4U), c);
+      table.indexed_colors.push_back((std::uint32_t{c[3]} << 24U) | (std::uint32_t{c[0]} << 16U) |
+                                     (std::uint32_t{c[1]} << 8U) | std::uint32_t{c[2]});
       continue;
     }
     switch (static_cast<XlsbRecordType>(rec.type)) {

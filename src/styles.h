@@ -38,14 +38,14 @@ struct ColorSpec {
   enum class Kind : std::uint8_t {
     kNone = 0,  ///< No `<color>` element, or none of the recognised attributes.
     kRgb,       ///< `rgb="AARRGGBB"` (or 6-hex `RRGGBB`).
-    kTheme,     ///< `theme="N"` with optional `tint`.
+    kTheme,     ///< `theme="N"`.
     kIndexed,   ///< `indexed="N"` legacy palette index.
     kAuto,      ///< `auto="1"` system foreground / background.
   };
   Kind kind = Kind::kNone;
   std::uint32_t rgb = 0;      ///< AARRGGBB when `kind == kRgb`.
   std::uint32_t theme = 0;    ///< Theme index when `kind == kTheme`.
-  double tint = 0.0;          ///< Theme tint (-1..1) when `kind == kTheme`.
+  double tint = 0.0;          ///< Tint (-1..1) of any kind; resolution applies it except to auto and indexed 64.
   std::uint32_t indexed = 0;  ///< Palette index when `kind == kIndexed`.
 };
 

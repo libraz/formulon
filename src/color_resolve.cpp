@@ -141,7 +141,7 @@ ResolvedColor resolve_color(const ColorSpec& spec, const Theme& theme, ThemeSour
                             const IndexedPalette& palette, ColorContext context) {
   switch (spec.kind) {
     case ColorSpec::Kind::kRgb:
-      return {spec.rgb, ColorResolution::kExact};
+      return {spec.tint == 0.0 ? spec.rgb : apply_tint(spec.rgb, spec.tint), ColorResolution::kExact};
     case ColorSpec::Kind::kTheme: {
       if (spec.theme >= kThemeColorCount) {
         return {kBlack, ColorResolution::kIndexOutOfRange};
@@ -155,17 +155,20 @@ ResolvedColor resolve_color(const ColorSpec& spec, const Theme& theme, ThemeSour
       return {apply_tint(theme.colors[kThemeToScheme[spec.theme]], spec.tint), resolution};
     }
     case ColorSpec::Kind::kIndexed:
-      if (spec.indexed == 64U || spec.indexed == 65U) {
-        // System foreground / background: windowText in text and lines, window in fills.
+      if (spec.indexed == 64U) {
+        // System foreground: windowText in text and lines, window in fills; like auto, it takes no tint.
         const bool fill = context == ColorContext::kFillForeground || context == ColorContext::kFillBackground;
-        const std::uint32_t argb = (spec.indexed == 65U || fill) ? kWhite : kBlack;
-        return {argb, ColorResolution::kAutoContext};
+        return {fill ? kWhite : kBlack, ColorResolution::kAutoContext};
+      }
+      if (spec.indexed == 65U) {
+        // System background: window, tinted as a palette entry is.
+        return {apply_tint(kWhite, spec.tint), ColorResolution::kAutoContext};
       }
       if (spec.indexed < palette.size()) {
-        return {palette[spec.indexed] | 0xFF000000U, ColorResolution::kExact};
+        return {apply_tint(palette[spec.indexed], spec.tint), ColorResolution::kExact};
       }
       if (spec.indexed < kDefaultPalette.size()) {
-        return {kDefaultPalette[spec.indexed], ColorResolution::kExact};
+        return {apply_tint(kDefaultPalette[spec.indexed], spec.tint), ColorResolution::kExact};
       }
       return {kBlack, ColorResolution::kIndexOutOfRange};
     case ColorSpec::Kind::kAuto:

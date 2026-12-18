@@ -163,6 +163,30 @@ TEST(ColorResolve, SystemIndexesAndAutoFollowContext) {
   }
 }
 
+// Excel's drawn colours: a tint lightens or darkens a literal, palette or system-background colour; the system
+// foreground and an automatic colour ignore it (a darkened automatic fill stays white).
+TEST(ColorResolve, TintAppliesToLiteralPaletteAndSystemBackground) {
+  const Theme theme = default_theme();
+  const auto drawn = [&theme](ColorSpec spec, double tint, ColorContext context, const IndexedPalette& palette = {}) {
+    spec.tint = quantize_tint(tint);
+    return resolve_color(spec, theme, ThemeSource::kPart, palette, context).argb;
+  };
+  ColorSpec red;
+  red.kind = ColorSpec::Kind::kRgb;
+  red.rgb = 0xFFFF0000U;
+  ColorSpec blue = red;
+  blue.rgb = 0xFF4472C4U;
+  ColorSpec automatic;
+  automatic.kind = ColorSpec::Kind::kAuto;
+  EXPECT_EQ(drawn(red, -0.5, ColorContext::kFont), 0xFF800000U);
+  EXPECT_EQ(drawn(blue, 0.6, ColorContext::kFillForeground), 0xFFB4C6E7U);
+  EXPECT_EQ(drawn(IndexedSpec(10), -0.5, ColorContext::kFont), 0xFF800000U);
+  EXPECT_EQ(drawn(IndexedSpec(65), -0.5, ColorContext::kFont), 0xFF808080U);
+  EXPECT_EQ(drawn(IndexedSpec(65), -0.5, ColorContext::kFillForeground), 0xFF808080U);
+  EXPECT_EQ(drawn(IndexedSpec(64), -0.5, ColorContext::kFillForeground), 0xFFFFFFFFU);
+  EXPECT_EQ(drawn(automatic, -0.5, ColorContext::kFillForeground), 0xFFFFFFFFU);
+}
+
 TEST(ColorResolve, PaletteOverrideReplacesLeadingEntries) {
   const IndexedPalette palette = {0xFF112233U, 0x00445566U};
   const Theme theme = default_theme();

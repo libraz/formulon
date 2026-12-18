@@ -54,17 +54,17 @@ std::optional<ColorSpec> DecodeSpec(const std::uint8_t* p) {
   if (std::equal(kAbsentColor.begin(), kAbsentColor.end(), p)) {
     return ColorSpec{};
   }
+  if (p[0] == ((kBrtColorTypeRgb << 1U) | 0x01U) && p[1] == kBrtColorRgbIndex) {
+    // A literal colour, with the tint Excel stores beside it.
+    ColorSpec rgb;
+    decode_brt_color_selector(kBrtColorTypeRgb, p[1], load_u16(p + 2U), pack_argb(p[7], p[4], p[5], p[6]), rgb);
+    return rgb;
+  }
   const std::optional<cf::Color> c = DecodeColor(ByteSpan{p, 8U});
   if (!c) {
     return std::nullopt;
   }
-  if (c->spec.kind != ColorSpec::Kind::kNone) {
-    return c->spec;
-  }
-  ColorSpec rgb;
-  rgb.kind = ColorSpec::Kind::kRgb;
-  rgb.rgb = pack_argb(c->a, c->r, c->g, c->b);
-  return rgb;
+  return c->spec;
 }
 
 std::array<ColorSpec*, 8> Colors(SparklineGroup& g) {

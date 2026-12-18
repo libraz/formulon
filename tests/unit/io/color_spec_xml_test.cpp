@@ -65,6 +65,30 @@ TEST(ColorSpecXml, AutoRoundTrips) {
   EXPECT_EQ(Write(spec), " auto=\"1\"");
 }
 
+// Excel keeps a tint on every selector, quantised as a theme tint is, and writes it after the selector.
+TEST(ColorSpecXml, TintIsKeptOnEverySelector) {
+  for (const char* xml : {"<color rgb=\"FFFF0000\" tint=\"-0.5\"/>", "<color indexed=\"65\" tint=\"-0.5\"/>",
+                          "<color auto=\"1\" tint=\"-0.5\"/>"}) {
+    const ColorSpec spec = Read(xml);
+    EXPECT_EQ(spec.tint, -16383.0 / 32767.0) << xml;
+    const std::string written = Write(spec);
+    EXPECT_EQ(written.substr(written.find(" tint=")), " tint=\"-0.499984740745262\"") << xml;
+  }
+  EXPECT_EQ(Write(Read("<color rgb=\"FF4472C4\" tint=\"0.6\"/>")), " rgb=\"FF4472C4\" tint=\"0.59999389629810485\"");
+}
+
+// The element form of the same attributes, replacing whatever the element held.
+TEST(ColorSpecXml, SetAttrsReplacesTheElementsAttributes) {
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_string("<tabColor theme=\"3\" tint=\"0.25\"/>"));
+  set_color_spec_attrs(doc.first_child(), Read("<color indexed=\"10\" tint=\"0.4\"/>"));
+  std::string attrs;
+  for (const pugi::xml_attribute a : doc.first_child().attributes()) {
+    attrs.append(" ").append(a.name()).append("=").append(a.value());
+  }
+  EXPECT_EQ(attrs, " indexed=10 tint=0.39997558519241921");
+}
+
 TEST(ColorSpecXml, AbsentOrEmptyIsNoneAndWritesFallback) {
   EXPECT_EQ(Read("<color/>").kind, ColorSpec::Kind::kNone);
   EXPECT_EQ(read_color_spec(pugi::xml_node()).kind, ColorSpec::Kind::kNone);

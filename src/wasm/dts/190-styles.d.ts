@@ -181,11 +181,11 @@ export interface Color {
   readonly argb: number;
   /** The theme colour index; meaningful when `kind` is theme. */
   readonly theme: number;
-  /** The theme tint from -1 (darker) to 1 (lighter); meaningful when `kind` is theme. A spreadsheet colour
-   *  (cell, font, fill, border, conditional format, tab, sparkline) stores it as Excel does, a signed 16-bit
-   *  fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back as
-   *  16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour keeps its 1e-5
-   *  quantisation. */
+  /** The tint from -1 (darker) to 1 (lighter). A spreadsheet colour (cell, font, fill, border, conditional format, tab,
+   *  sparkline) carries it on any kind and draws it on all but none, auto and indexed 64, storing it as Excel does, a
+   *  signed 16-bit fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back as
+   *  16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour reads it only when `kind` is
+   *  theme and keeps its 1e-5 quantisation. */
   readonly tint: number;
   /** The legacy palette index; meaningful when `kind` is indexed. */
   readonly indexed: number;

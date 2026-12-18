@@ -583,6 +583,17 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
   }
   emit_record(out, kBrtEndDxfs, empty);
   EmitTableStyles(out, table, plan);
+  if (!table.indexed_colors.empty()) {
+    emit_record(out, kBrtBeginColorPalette, empty);
+    emit_record(out, kBrtBeginIndexedColors, empty);
+    for (const std::uint32_t argb : table.indexed_colors) {
+      const std::uint8_t rgba[4] = {static_cast<std::uint8_t>(argb >> 16U), static_cast<std::uint8_t>(argb >> 8U),
+                                    static_cast<std::uint8_t>(argb), static_cast<std::uint8_t>(argb >> 24U)};
+      emit_record(out, kBrtIndexedColor, ByteSpan{rgba, sizeof(rgba)});
+    }
+    emit_record(out, kBrtEndIndexedColors, empty);
+    emit_record(out, kBrtEndColorPalette, empty);
+  }
   emit_record(out, kBrtEndStyleSheet, empty);
   return out;
 }

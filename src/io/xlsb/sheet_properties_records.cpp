@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "color_resolve.h"
+#include "io/color_spec_xml.h"
 #include "io/ooxml_defs.h"
 #include "io/sheet_phonetic.h"
 #include "io/xlsb/auto_filter_records.h"
@@ -28,7 +29,6 @@
 #include "utils/a1_ref.h"
 #include "utils/error.h"
 #include "utils/expected.h"
-#include "utils/number_text.h"
 #include "utils/status_macros.h"
 #include "utils/xsd_bool.h"
 
@@ -123,32 +123,13 @@ constexpr std::uint32_t kWsFmtReservedFlags = 0x0000FFF0U;
 /// the colour is automatic -- Excel writes no `<tabColor>` for the
 /// default tab, and an explicit `auto="1"` would make the two containers
 /// disagree on an otherwise identical sheet.
-void AppendTabColor(std::string& out, const ColorSpec& spec, std::uint32_t argb) {
-  char buf[16];
-  switch (spec.kind) {
-    case ColorSpec::Kind::kRgb:
-      format_hex(buf, sizeof(buf), argb, 8, true);
-      out.append("<tabColor rgb=\"").append(buf).append("\"/>");
-      break;
-    case ColorSpec::Kind::kTheme:
-      format_unsigned(buf, sizeof(buf), spec.theme);
-      out.append("<tabColor theme=\"").append(buf).push_back('"');
-      if (spec.tint != 0.0) {
-        // Shortest round-trip spelling, matching the styles writer: the
-        // same tint must not be spelled two ways depending on whether the
-        // sheet came in as XLSB or XLSX.
-        append_xml_attr_number(out, "tint", spec.tint);
-      }
-      out.append("/>");
-      break;
-    case ColorSpec::Kind::kIndexed:
-      format_unsigned(buf, sizeof(buf), spec.indexed);
-      out.append("<tabColor indexed=\"").append(buf).append("\"/>");
-      break;
-    case ColorSpec::Kind::kAuto:
-    case ColorSpec::Kind::kNone:
-      break;
+void AppendTabColor(std::string& out, const ColorSpec& spec) {
+  if (spec.kind == ColorSpec::Kind::kAuto || spec.kind == ColorSpec::Kind::kNone) {
+    return;
   }
+  out.append("<tabColor");
+  append_color_spec_attrs(out, spec, 0U);
+  out.append("/>");
 }
 
 /// The `<sheetPr>` members `BrtWsProp` carries besides the tab colour, in
@@ -287,7 +268,7 @@ Expected<bool, Error> decode_ws_prop(const XlsbRecord& rec, Sheet& sheet, std::s
 
   std::string sheet_pr;
   std::string body;
-  AppendTabColor(body, tab, argb);
+  AppendTabColor(body, tab);
   const bool has_tab_color = !body.empty();
   const std::uint16_t flags = flags_or.value();
   // Each member away from its default, spelled as Excel writes it in `.xlsx`.

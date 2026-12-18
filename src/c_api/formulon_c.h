@@ -370,7 +370,7 @@ typedef struct {
 typedef enum {
   FM_COLOR_KIND_NONE = 0,    /**< No colour. */
   FM_COLOR_KIND_RGB = 1,     /**< `rgb="AARRGGBB"`. */
-  FM_COLOR_KIND_THEME = 2,   /**< `theme="N"` with optional `tint`. */
+  FM_COLOR_KIND_THEME = 2,   /**< `theme="N"`. */
   FM_COLOR_KIND_INDEXED = 3, /**< `indexed="N"` legacy palette index. */
   FM_COLOR_KIND_AUTO = 4,    /**< `auto="1"` system foreground / background. */
 } fm_color_kind_t;
@@ -390,11 +390,11 @@ typedef enum {
  * colour is an `fm_drawing_color_t`, whose `base` is None, Rgb or Theme.
  */
 typedef struct {
-  /** The theme tint from -1 (darker) to 1 (lighter); meaningful when `kind` is theme. A spreadsheet colour
-   *  (cell, font, fill, border, conditional format, tab, sparkline) stores it as Excel does, a signed 16-bit
-   *  fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back as
-   *  16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour is not affected; see
-   *  the paragraph above for its 1e-5 quantisation. */
+  /** The tint from -1 (darker) to 1 (lighter). A spreadsheet colour (cell, font, fill, border, conditional format, tab,
+   *  sparkline) carries it on any kind and draws it on all but none, auto and indexed 64, storing it as Excel does, a
+   *  signed 16-bit fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back as
+   *  16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour reads it only when `kind` is
+   *  theme; see the paragraph above for its 1e-5 quantisation. */
   double tint;
   /** The colour as 0xAARRGGBB; meaningful when `kind` is RGB. */
   uint32_t argb;
@@ -15423,7 +15423,7 @@ FM_API fm_status_t fm_workbook_save_theme(const fm_workbook_t* wb, uint8_t** out
 /**
  * @brief Resolves a colour specification to the 0xAARRGGBB Excel renders.
  *
- * Theme colours take `spec.tint`, quantised as a stored spreadsheet tint is
+ * `spec.tint` applies to every kind but none, auto and indexed 64, quantised as a stored spreadsheet tint is
  * (truncated toward zero to a multiple of 1/32767); indexed colours read the workbook's
  * `<indexedColors>` over the built-in palette; `FM_COLOR_KIND_AUTO`,
  * `FM_COLOR_KIND_NONE` and the system indices 64 / 65 depend on `context`
@@ -15433,7 +15433,7 @@ FM_API fm_status_t fm_workbook_save_theme(const fm_workbook_t* wb, uint8_t** out
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unknown `context` or `spec.kind`, or a
- *         non-finite theme tint.
+ *         non-finite tint.
  */
 FM_API fm_status_t fm_workbook_resolve_color(const fm_workbook_t* wb, const fm_color_t* spec, int32_t context,
                                              uint32_t* out_argb, int32_t* out_resolution);
@@ -15478,7 +15478,7 @@ FM_API fm_status_t fm_sheet_get_tab_color(const fm_workbook_t* wb, size_t sheet_
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unknown `kind` or a non-finite theme tint.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unknown `kind` or a non-finite tint.
  */
 FM_API fm_status_t fm_sheet_set_tab_color(fm_workbook_t* wb, size_t sheet_index, const fm_color_t* color);
 

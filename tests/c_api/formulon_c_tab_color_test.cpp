@@ -68,6 +68,18 @@ TEST(FormulonCApiTabColor, ThemeIndexedAndAutoRoundTrip) {
   automatic.kind = FM_COLOR_KIND_AUTO;
   ASSERT_EQ(fm_sheet_set_tab_color(wb.handle, 0, &automatic), 0);
   EXPECT_EQ(GetColor(wb.handle).kind, FM_COLOR_KIND_AUTO);
+
+  // Excel keeps a tint on a literal or indexed tab colour too.
+  fm_color_t rgb{};
+  rgb.kind = FM_COLOR_KIND_RGB;
+  rgb.argb = 0xFFFF0000U;
+  rgb.tint = -0.5;
+  ASSERT_EQ(fm_sheet_set_tab_color(wb.handle, 0, &rgb), 0);
+  EXPECT_EQ(GetColor(wb.handle).tint, -16383.0 / 32767.0);
+  EXPECT_EQ(SheetPrXml(wb.handle), "<sheetPr><tabColor rgb=\"FFFF0000\" tint=\"-0.499984740745262\"/></sheetPr>");
+  indexed.tint = 0.4;
+  ASSERT_EQ(fm_sheet_set_tab_color(wb.handle, 0, &indexed), 0);
+  EXPECT_EQ(SheetPrXml(wb.handle), "<sheetPr><tabColor indexed=\"12\" tint=\"0.39997558519241921\"/></sheetPr>");
 }
 
 TEST(FormulonCApiTabColor, NullAndNoneClearTheColor) {
@@ -173,6 +185,8 @@ TEST(FormulonCApiTabColor, RejectsBadArguments) {
   fm_color_t nan_tint{};
   nan_tint.kind = FM_COLOR_KIND_THEME;
   nan_tint.tint = std::nan("");
+  EXPECT_EQ(fm_sheet_set_tab_color(wb.handle, 0, &nan_tint), FM_STATUS_INVALID_ARGUMENT);
+  nan_tint.kind = FM_COLOR_KIND_RGB;
   EXPECT_EQ(fm_sheet_set_tab_color(wb.handle, 0, &nan_tint), FM_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(GetColor(wb.handle).kind, FM_COLOR_KIND_NONE);
 }

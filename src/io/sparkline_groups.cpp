@@ -230,28 +230,7 @@ void set_color(pugi::xml_node group, const std::string& prefix, const char* name
   if (!node) {
     node = insert_ranked(group, prefix + name);
   }
-  while (node.first_attribute()) {
-    node.remove_attribute(node.first_attribute());
-  }
-  switch (spec.kind) {
-    case ColorSpec::Kind::kTheme:
-      node.append_attribute("theme").set_value(spec.theme);
-      if (spec.tint != 0.0) {
-        node.append_attribute("tint").set_value(number_text(spec.tint).c_str());
-      }
-      break;
-    case ColorSpec::Kind::kIndexed:
-      node.append_attribute("indexed").set_value(spec.indexed);
-      break;
-    case ColorSpec::Kind::kAuto:
-      node.append_attribute("auto").set_value("1");
-      break;
-    default: {
-      char hex[16];
-      format_hex(hex, sizeof hex, spec.rgb, 8, true);
-      node.append_attribute("rgb").set_value(hex);
-    }
-  }
+  set_color_spec_attrs(node, spec);
 }
 
 // The one range `text` names, a rectangle included; false for text that does not parse or names several.

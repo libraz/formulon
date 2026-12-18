@@ -56,6 +56,8 @@ ColorSpec with_literal_fallback(const ColorSpec& spec, std::uint32_t argb, std::
 /// Whether a colour is explicitly specified or has a non-zero literal value.
 bool has_color(const ColorSpec& spec, std::uint32_t argb);
 
+/// The colour `spec` draws in `context`. Its tint applies to a literal, theme or palette colour and to the system
+/// background (indexed 65); automatic colours and the system foreground (indexed 64) take none.
 ResolvedColor resolve_color(const ColorSpec& spec, const Theme& theme, ThemeSource source,
                             const IndexedPalette& palette, ColorContext context);
 
