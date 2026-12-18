@@ -181,11 +181,11 @@ TEST(SheetQuoting, StorageRequoteReachesQualifiersPastTheInlineStack) {
     const AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << entered;
     ASSERT_TRUE(p.errors().empty()) << entered;
-    EXPECT_EQ(formula_needs_storage_requote(*root), requote) << entered;
+    EXPECT_EQ(formula_needs_storage_spelling(*root), requote) << entered;
   }
 }
 
-TEST(SheetQuoting, StorageRequoteOnlyForBareQualifiersNeedingQuotes) {
+TEST(SheetQuoting, StorageSpellingForBareQualifiersNeedingQuotesAndOtherBooks) {
   struct Row {
     const char* entered;
     bool requote;
@@ -193,7 +193,7 @@ TEST(SheetQuoting, StorageRequoteOnlyForBareQualifiersNeedingQuotes) {
   constexpr Row kRows[] = {
       {"=S2!A1", true},          {"='S2'!A1", false},        {"=2024!A1", true},           {"=Data!A1", false},
       {"=XFE1!A1", false},       {"=SUM(Data:S2!A1)", true}, {"=SUM(Data:Zed!A1)", false}, {"=S2!LocalName", true},
-      {"=1+SUM(R!A1:B2)", true}, {"=A1+B2", false},
+      {"=1+SUM(R!A1:B2)", true}, {"=A1+B2", false},          {"=[1]Data!A1", true},        {"=1+SUM([1]Data!A1)", true},
   };
   for (const Row& row : kRows) {
     Arena arena;
@@ -201,7 +201,7 @@ TEST(SheetQuoting, StorageRequoteOnlyForBareQualifiersNeedingQuotes) {
     const AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << row.entered;
     ASSERT_TRUE(p.errors().empty()) << row.entered;
-    EXPECT_EQ(formula_needs_storage_requote(*root), row.requote) << row.entered;
+    EXPECT_EQ(formula_needs_storage_spelling(*root), row.requote) << row.entered;
   }
 }
 

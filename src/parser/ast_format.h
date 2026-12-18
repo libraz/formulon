@@ -241,10 +241,11 @@ std::string format_formula_storage(const AstNode& node, StorageFunctionNameSpell
 std::string respell_storage_over_source(std::string_view source, std::string_view storage);
 
 /// True when `root` holds a local sheet qualifier written bare that A1
-/// notation requires quoted (`S2!A1`, `2024!A1`, `Data:S2!A1`): stored
+/// notation requires quoted (`S2!A1`, `2024!A1`, `Data:S2!A1`), or a
+/// reference into another book, which storage names by index: stored
 /// verbatim, that text would not read back in a file, so the writer emits
 /// the storage formatter's spelling instead.
-bool formula_needs_storage_requote(const AstNode& root);
+bool formula_needs_storage_spelling(const AstNode& root);
 
 }  // namespace parser
 }  // namespace formulon

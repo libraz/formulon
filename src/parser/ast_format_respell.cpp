@@ -130,7 +130,7 @@ std::string respell_storage_over_source(std::string_view source, std::string_vie
   return stored[j].kind == TokenKind::Eof ? out : std::string(storage);
 }
 
-bool formula_needs_storage_requote(const AstNode& root) {
+bool formula_needs_storage_spelling(const AstNode& root) {
   const auto bare_but_needs_quotes = [](std::string_view sheet, bool quoted) {
     return !sheet.empty() && !quoted && local_sheet_needs_quoting_a1(sheet);
   };
@@ -171,6 +171,8 @@ bool formula_needs_storage_requote(const AstNode& root) {
           return true;
         }
         break;
+      case NodeKind::ExternalRef:
+        return true;
       default:
         break;
     }

@@ -174,21 +174,6 @@ void AppendSheetData(std::string& out, const ExternalBook& book, std::uint32_t s
   out.append("</sheetData>");
 }
 
-bool ContainsExternalRef(const parser::AstNode& root) {
-  std::vector<const parser::AstNode*> pending{&root};
-  while (!pending.empty()) {
-    const parser::AstNode& node = *pending.back();
-    pending.pop_back();
-    if (node.kind() == parser::NodeKind::ExternalRef) {
-      return true;
-    }
-    for (const parser::AstNode& child : parser::child_range(node)) {
-      pending.push_back(&child);
-    }
-  }
-  return false;
-}
-
 }  // namespace
 
 ExternalLinkOrdinals::ExternalLinkOrdinals(const Workbook& wb, std::vector<std::uint32_t> written_indices)
@@ -346,8 +331,7 @@ std::string BuildExternalLinkRels(const Workbook& wb, const ExternalLinkRecord& 
 }
 
 bool NeedsStorageSpelling(const parser::AstNode& root, std::string_view storage) {
-  return storage != parser::format_formula(root) || parser::formula_needs_storage_requote(root) ||
-         ContainsExternalRef(root);
+  return storage != parser::format_formula(root) || parser::formula_needs_storage_spelling(root);
 }
 
 namespace {

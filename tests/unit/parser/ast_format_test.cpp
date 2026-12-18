@@ -1060,13 +1060,13 @@ TEST(AstFormat, QualifiedRefErrorNeedingQuotesRequotesInStorage) {
   const AstNode* bare_root = bare.parse();
   ASSERT_NE(bare_root, nullptr);
   ASSERT_TRUE(bare.errors().empty());
-  EXPECT_TRUE(formula_needs_storage_requote(*bare_root));
+  EXPECT_TRUE(formula_needs_storage_spelling(*bare_root));
   EXPECT_EQ(format_formula_storage(*bare_root, &SpellVerbatim), "'S2'!#REF!");
 
   Parser quoted("='S2'!#REF!", arena);
   const AstNode* quoted_root = quoted.parse();
   ASSERT_NE(quoted_root, nullptr);
-  EXPECT_FALSE(formula_needs_storage_requote(*quoted_root));
+  EXPECT_FALSE(formula_needs_storage_spelling(*quoted_root));
 }
 
 TEST(AstFormat, WholeAxisPairIsStoredAsTheCompactSpelling) {
