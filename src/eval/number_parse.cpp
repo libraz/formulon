@@ -15,27 +15,12 @@
 #include "excel_locale.h"
 #include "utils/double_parse.h"
 #include "utils/strings.h"
+#include "utils/text_ops.h"
 #include "utils/utf8_length.h"
 
 namespace formulon {
 namespace eval {
 namespace {
-
-// Decodes the UTF-8 sequence at `s[i]`; a malformed byte decodes as itself.
-std::uint32_t decode_utf8(std::string_view s, std::size_t i, std::size_t* len) noexcept {
-  const unsigned char b0 = static_cast<unsigned char>(s[i]);
-  const std::size_t n = b0 < 0xC0u ? 1u : b0 < 0xE0u ? 2u : b0 < 0xF0u ? 3u : 4u;
-  if (n == 1u || i + n > s.size()) {
-    *len = 1;
-    return b0;
-  }
-  std::uint32_t cp = b0 & (0xFFu >> (n + 1u));
-  for (std::size_t k = 1; k < n; ++k) {
-    cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3Fu);
-  }
-  *len = n;
-  return cp;
-}
 
 // Decimal digits (Unicode Nd) of the non-ASCII scripts Excel reads; 0 when
 // `cp` is not one. Tamil has no zero, only 1..9.
@@ -276,7 +261,7 @@ std::string normalize_locale_numeric(std::string_view raw, int* percent_count) {
   out.reserve(raw.size());
   for (std::size_t i = 0; i < raw.size();) {
     std::size_t len = 1;
-    const std::uint32_t cp = decode_utf8(raw, i, &len);
+    const std::uint32_t cp = decode_utf8_step(raw, i, &len);
     char ascii = cp >= 0x80u ? fold_script_digit(cp) : '\0';
     if (ascii == '\0' && fold_fullwidth) {
       if (const char digit = fullwidth_digit_to_ascii(cp); digit != '\0') {
@@ -321,7 +306,7 @@ std::string fold_script_digits(std::string_view text) {
   out.reserve(text.size());
   for (std::size_t i = 0; i < text.size();) {
     std::size_t len = 1;
-    const char digit = fold_decimal_digit(decode_utf8(text, i, &len));
+    const char digit = fold_decimal_digit(decode_utf8_step(text, i, &len));
     if (digit != '\0') {
       out.push_back(digit);
     } else {
@@ -337,7 +322,7 @@ std::uint32_t first_utf16_unit(std::string_view text) noexcept {
     return 0;
   }
   std::size_t len = 1;
-  const std::uint32_t cp = decode_utf8(text, 0, &len);
+  const std::uint32_t cp = decode_utf8_step(text, 0, &len);
   return cp >= 0x10000u ? 0xD800u + ((cp - 0x10000u) >> 10) : cp;
 }
 
@@ -351,7 +336,7 @@ bool numbervalue_prepass(std::string_view text, std::uint32_t decimal_unit, std:
   bool seen_decimal = false;
   for (std::size_t i = 0; i < text.size();) {
     std::size_t len = 1;
-    const std::uint32_t cp = decode_utf8(text, i, &len);
+    const std::uint32_t cp = decode_utf8_step(text, i, &len);
     if (cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r') {
       // Dropped.
     } else if (cp == decimal_unit) {

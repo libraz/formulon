@@ -82,6 +82,15 @@ TEST(WildcardMatchCodepoint, LoneSurrogateIsOneQuestionMark) {
   EXPECT_TRUE(collated_wildcard_match("??", "\xF0\x9F\x98\x80", profile));
 }
 
+TEST(WildcardMatchCodepoint, MalformedLeadByteIsOneUnit) {
+  // A lead byte without its continuation is one unit; the next byte stays its own.
+  EXPECT_TRUE(wildcard_match("?A",
+                             "\xC3"
+                             "A"));
+  EXPECT_TRUE(wildcard_match("??", "\xE3\x81"));
+  EXPECT_FALSE(wildcard_match("?", "\xE3\x81"));
+}
+
 TEST(WildcardMatchCodepoint, StarSwallowsMultibyteRun) {
   // `*` skips a run of multibyte codepoints and the trailing literal aligns.
   EXPECT_TRUE(wildcard_match("*c",

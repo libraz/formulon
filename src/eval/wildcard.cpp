@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "utils/strings.h"
+#include "utils/text_ops.h"
 
 namespace formulon {
 namespace eval {
@@ -66,31 +67,6 @@ namespace {
 // criteria semantics (e.g. `*blue` matches `BLUE`). Non-ASCII bytes are
 // compared byte-for-byte, consistent with `strings::case_insensitive_eq`.
 
-// UTF-8 continuation: returns the byte length of the code point that
-// starts at `text[i]`, capped at `text.size() - i`. A leading byte with
-// an invalid continuation pattern falls back to 1 byte (mirrors Excel's
-// lenient "one display unit" heuristic for broken UTF-8).
-std::size_t utf8_codepoint_bytes(std::string_view text, std::size_t i) {
-  if (i >= text.size()) {
-    return 0;
-  }
-  const auto lead = static_cast<unsigned char>(text[i]);
-  std::size_t len = 1;
-  if ((lead & 0x80u) == 0x00u) {
-    len = 1;
-  } else if ((lead & 0xE0u) == 0xC0u) {
-    len = 2;
-  } else if ((lead & 0xF0u) == 0xE0u) {
-    len = 3;
-  } else if ((lead & 0xF8u) == 0xF0u) {
-    len = 4;
-  }
-  if (i + len > text.size()) {
-    len = text.size() - i;
-  }
-  return len;
-}
-
 // A text position: a byte offset, plus `half` when only the first of the two
 // UTF-16 units of the supplementary-plane character at `ti` is consumed.
 struct TextPos {
@@ -100,7 +76,8 @@ struct TextPos {
 
 // One UTF-16 unit further.
 TextPos advance_unit(std::string_view text, TextPos pos) {
-  const std::size_t bytes = utf8_codepoint_bytes(text, pos.ti);
+  std::size_t bytes = 0;
+  decode_utf8_step(text, pos.ti, &bytes);
   if (pos.half) {
     return {pos.ti + bytes, false};
   }

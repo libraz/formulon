@@ -2,6 +2,8 @@
 
 #include "eval/locale_text.h"
 
+#include <string>
+
 #include "eval/date_text_parse.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/logical_coerce.h"
@@ -379,6 +381,25 @@ TEST(LocaleNumberInput, SpaceGroupCapsTheMixedFractionNumerator) {
   ASSERT_TRUE(parse_excel_number("1 12/345", &v));
   EXPECT_EQ(v, 1.0 + 12.0 / 345.0);
   EXPECT_FALSE(parse_excel_number("1 100/1", &v));
+}
+
+TEST(LocaleNumberInput, StrayContinuationByteIsNotAGroupSeparator) {
+  // A lone 0xA0 byte is malformed UTF-8, not U+00A0.
+  const ScopedEvalProfile scope(mac_profile(ExcelLocale::kFrFR));
+  std::string out;
+  int percent = 0;
+  ASSERT_TRUE(
+      numbervalue_prepass("1\xA0"
+                          "000",
+                          0x2CU, 0xA0U, &out, &percent));
+  EXPECT_EQ(out,
+            "1\xA0"
+            "000");
+  ASSERT_TRUE(
+      numbervalue_prepass("1\xC2\xA0"
+                          "000",
+                          0x2CU, 0xA0U, &out, &percent));
+  EXPECT_EQ(out, "1000");
 }
 
 TEST(LocaleBooleanInput, OnlyTheLocaleNamesCoerce) {
