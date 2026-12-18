@@ -695,7 +695,7 @@ Expected<void, Error> set_chart_plot(Workbook& wb, std::size_t sheet, std::uint3
     if (name == "barChart" && was != *patch.vary_colors) {
       Palette palette;
       load_palette(wb, c.path, palette);
-      vary_bar(node, *patch.vary_colors, palette);
+      RETURN_IF_ERROR(vary_bar(node, *patch.vary_colors, palette));
     }
   }
   return commit(wb, c, false);

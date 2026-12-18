@@ -2170,6 +2170,28 @@ TEST(ChartEdit, FormatFormsMatchExcel) {
                  Between(vary_form, "<c:ser>", "<c:invertIfNegative"));
 }
 
+// Varying a column plot writes one point per cached slot, so a series past the row limit is
+// refused before any series is touched.
+TEST(ChartEdit, VaryColorsRefusesASeriesPastTheRowLimit) {
+  Workbook wb = GridBook();
+  const std::uint32_t id = Insert(wb, K::kBar);
+  const Located c = Find(wb);
+  std::string xml = PartText(wb, c.path);
+  const std::size_t second = xml.find("<c:ser>", xml.find("<c:ser>") + 1U);
+  ASSERT_NE(second, std::string::npos);
+  const std::size_t count = xml.find("<c:ptCount val=\"", xml.find("<c:val>", second));
+  ASSERT_NE(count, std::string::npos);
+  const std::size_t value = count + std::string("<c:ptCount val=\"").size();
+  xml.replace(value, xml.find('"', value) - value, "1048577");
+  MustOk(wb.replace_passthrough_part(c.path, std::vector<std::uint8_t>(xml.begin(), xml.end())));
+  const std::string before = PartText(wb, c.path);
+
+  ChartPlotPatch vary;
+  vary.vary_colors = true;
+  ExpectCode(set_chart_plot(wb, c.sheet, id, 0, vary), Code::kInvalidArgument);
+  EXPECT_EQ(PartText(wb, c.path), before);
+}
+
 TEST(ChartEdit, VaryColorsPreservesPointOrderAndSchemaPosition) {
   Workbook wb = GridBook();
   const std::uint32_t id = Insert(wb, K::kBar);

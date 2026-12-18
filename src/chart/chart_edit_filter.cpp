@@ -392,7 +392,14 @@ xml_node find_point(const xml_node& ser, std::uint32_t idx) {
   return {};
 }
 
-void vary_bar(xml_node plot, bool on, const Palette& palette) {
+Expected<void, Error> vary_bar(xml_node plot, bool on, const Palette& palette) {
+  if (on) {
+    for (const xml_node& ser : plot_series(plot)) {
+      if (point_count(ser) > Sheet::kMaxRows) {
+        return chart_point_limit_error(point_count(ser));
+      }
+    }
+  }
   for (xml_node ser : plot_series(plot)) {
     if (on) {
       drop(ser, "spPr");
@@ -441,6 +448,7 @@ void vary_bar(xml_node plot, bool on, const Palette& palette) {
       copy_at(ser, fragment(frag, accent_sppr(palette.colors.document_element(), val_u(ser, "idx"))), kSerOrder);
     }
   }
+  return {};
 }
 
 namespace {

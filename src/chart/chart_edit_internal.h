@@ -410,7 +410,8 @@ xml_node insert_point(xml_node ser, const xml_node& src, std::uint32_t idx);
 xml_node find_point(const xml_node& ser, std::uint32_t idx);
 
 /// Excel's column vary-colours form: per-point accent fills replace the series fill.
-void vary_bar(xml_node plot, bool on, const Palette& palette);
+/// Refuses, with nothing changed, a series past Excel's row limit of points.
+Expected<void, Error> vary_bar(xml_node plot, bool on, const Palette& palette);
 
 Expected<void, Error> patch_display(const Chart& c, const ChartDisplayPatch& patch);
 
