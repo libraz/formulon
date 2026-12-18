@@ -143,17 +143,6 @@ Expected<std::string, Error> internal_target(const std::vector<ooxml::DrawingRel
                     "type=" + std::string(type));
 }
 
-void ensure_default_content_type(Workbook& wb, const std::string& extension, const std::string& content_type) {
-  for (const DefaultContentType& def : wb.default_content_types()) {
-    if (def.extension == extension) {
-      return;
-    }
-  }
-  std::vector<DefaultContentType> defaults = wb.default_content_types();
-  defaults.push_back({extension, content_type});
-  wb.set_default_content_types(std::move(defaults));
-}
-
 /// Reads the theme part's own relationships out of the package, loading each
 /// internal target and choosing its destination path in `wb`.
 Expected<std::vector<CarriedRel>, Error> read_theme_rels(const Workbook& wb, const ZipReader& zip,
@@ -263,7 +252,7 @@ Expected<void, Error> apply_theme_package(Workbook& wb, const std::uint8_t* data
   for (CarriedRel& item : package.media) {
     if (!item.bytes.empty()) {
       RETURN_IF_ERROR(wb.add_passthrough_part(PassthroughPart(item.media_path, "", std::move(item.bytes))));
-      ensure_default_content_type(wb, item.ext, item.content_type);
+      drawing_edit::ensure_default_content_type(wb, item.ext.c_str(), item.content_type.c_str());
     }
     ooxml::DrawingRel rel = std::move(item.rel);
     if (!rel.external) {

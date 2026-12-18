@@ -1,5 +1,6 @@
 // Theme packages (.thmx): applying one to a workbook and saving the current theme as one.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -159,6 +160,13 @@ TEST(ThemePackage, CarriesImageRelationshipAndMedia) {
   const std::string xml(rels->bytes.begin(), rels->bytes.end());
   EXPECT_NE(xml.find("Id=\"rId1\""), std::string::npos);
   EXPECT_NE(xml.find("Target=\"../media/image1.png\""), std::string::npos);
+  // A second apply carries the same media extension, so its Default registration stays single.
+  ASSERT_TRUE(static_cast<bool>(Apply(wb, BuildPackage(ImageSpec()))));
+  const auto& defaults = wb.default_content_types();
+  EXPECT_EQ(
+      std::count_if(defaults.begin(), defaults.end(),
+                    [](const DefaultContentType& d) { return d.extension == "png" && d.content_type == "image/png"; }),
+      1);
 }
 
 TEST(ThemePackage, ReapplyDropsOldMedia) {
