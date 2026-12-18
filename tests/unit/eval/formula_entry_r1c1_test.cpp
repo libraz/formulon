@@ -15,6 +15,8 @@
 #include "eval/builtin_names.h"
 #include "eval/formula_entry.h"
 #include "eval/formula_localize.h"
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parse_error.h"
@@ -23,6 +25,7 @@
 #include "utils/arena.h"
 #include "utils/expected.h"
 #include "utils/formula_text.h"
+#include "value.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -461,6 +464,33 @@ TEST(FormulaEntryR1C1, TypedParamPrefixOnACellShapeIsDetected) {
   EXPECT_FALSE(has_entered_cell_shaped_param("='_xlpm.B1'!A1"));
   EXPECT_FALSE(has_entered_cell_shaped_param("=_xlnm.B2"));
   EXPECT_FALSE(has_entered_cell_shaped_param("=a_xlpm.B1"));
+}
+
+// A LAMBDA whose only parameter is cell-shaped enters as Excel stores it (the A1 parse refuses the parameter slot, so
+// the entry is read as R1C1, where `B1` is a name) and shows #CALC! uncalled, as Excel does, whether or not the
+// parameter is used.
+TEST(FormulaEntryR1C1, CellShapedLambdaParameterEntersAsAName) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=NA()")));
+  EnteredSpellings spellings;
+  struct Row {
+    const char* typed;
+    const char* stored;
+  };
+  std::uint32_t row = 2U;
+  for (const Row& r : {Row{"=LAMBDA(B1,x)", "=LAMBDA(_xlpm.B1,x)"}, Row{"=LAMBDA(B2,x)", "=LAMBDA(_xlpm.B2,x)"},
+                       Row{"=LAMBDA(B1,B1)", "=LAMBDA(_xlpm.B1,_xlpm.B1)"}}) {
+    SCOPED_TRACE(r.typed);
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(enter_cell_formula(wb, spellings, 0, row, 0, r.typed, &stored, &failure), EntryResult::kStored);
+    EXPECT_EQ(stored, r.stored);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 0, stored)));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    EXPECT_EQ(wb.sheet(0).resolve_cell_value(row, 0), Value::error(ErrorCode::Calc));
+    ++row;
+  }
 }
 
 }  // namespace
