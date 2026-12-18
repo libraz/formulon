@@ -1137,6 +1137,26 @@ TEST(FormulaReaders, SheetRenameAndRowInsertWakeTheReader) {
   ExpectTextAt(wb, 0U, {30U, kF}, "=B41", "row insert");
 }
 
+// A row insert moves a name's target without rewriting the reader's own text;
+// the reader follows the moved cell.
+TEST(FormulaReaders, NameTargetMovedByRowInsertStaysObserved) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "=Sheet1!$D$5")));
+  Number(wb, {4U, kD}, 1.0);
+  Formula(wb, {0U, kF}, "=ISFORMULA(nm)");
+  Recalc(wb);
+  ExpectBoolAt(wb, {0U, kF}, false, "constant target");
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 2U, 1U)));
+  Recalc(wb);
+  ExpectBoolAt(wb, {0U, kF}, false, "after insert");
+  Formula(wb, {5U, kD}, "=1");
+  Recalc(wb);
+  ExpectBoolAt(wb, {0U, kF}, true, "moved target set to a formula");
+  Number(wb, {5U, kD}, 2.0);
+  Recalc(wb);
+  ExpectBoolAt(wb, {0U, kF}, false, "moved target back to a constant");
+}
+
 TEST(FormulaReaders, TableRenameLeavesTheReaderStaleUntilTheNextCalculation) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "x")));

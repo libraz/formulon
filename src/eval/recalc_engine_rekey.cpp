@@ -260,7 +260,17 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
       });
   range_dependencies_.move_ranges(moves);
   range_dependencies_.rekey_owners(relocation);
-  // An observed rectangle that moves rewrites its reader, which registers again; only owners move here.
+  // An observed rectangle moves with its cells: a reader through a defined name keeps its own text.
+  moves.clear();
+  observers_.for_each_distinct_range(
+      [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
+        (void)owners;
+        CellRangeDependency moved;
+        if (range.sheet_id == sheet_id && classify_range(range, edit, &moved) == RangeFate::kTranslated) {
+          moves.emplace_back(range_id, moved);
+        }
+      });
+  observers_.move_ranges(moves);
   observers_.rekey_owners(relocation);
   graph_.rekey_cells(relocation);
 
