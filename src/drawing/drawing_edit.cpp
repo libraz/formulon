@@ -697,11 +697,14 @@ std::vector<std::pair<std::uint32_t, std::int64_t>> slicer_frame_extents(const W
   if (path.empty() || !load_drawing_part(wb, path, doc)) {
     return extents;
   }
-  const Geometry geo(wb, wb.sheet(sheet));
+  std::optional<Geometry> geo;  // built at the first slicer frame
   for (const pugi::xml_node& anchor : drawing_anchors(doc.document_element(), true)) {
     const DrawingObject obj = read_drawing_object(anchor, {});
     if (obj.anchor_kind == AnchorKind::kTwoCell && obj.edit_as == EditAs::kOneCell && is_slicer_frame(anchor)) {
-      extents.emplace_back(obj.object_id, geo.point_offset(row_axis, obj.to) - geo.point_offset(row_axis, obj.from));
+      if (!geo) {
+        geo.emplace(wb, wb.sheet(sheet));
+      }
+      extents.emplace_back(obj.object_id, geo->point_offset(row_axis, obj.to) - geo->point_offset(row_axis, obj.from));
     }
   }
   return extents;
@@ -716,7 +719,7 @@ std::vector<std::uint32_t> shift_drawing_anchors(
   if (path.empty() || count == 0 || !load_drawing_part(wb, path, doc)) {
     return removed_ids;
   }
-  const Geometry geo(wb, wb.sheet(sheet));
+  std::optional<Geometry> geo;  // built at the first move-only object with a size
   const StructuralEdit edit{index, count, is_delete, row_axis};
   const pugi::xml_node root = doc.document_element();
   const auto line = [row_axis](const AnchorPoint& p) { return row_axis ? p.row : p.col; };
@@ -760,7 +763,10 @@ std::vector<std::uint32_t> shift_drawing_anchors(
       std::int64_t& to_off = row_axis ? to.row_off : to.col_off;
       to_line = line(from);
       to_off = row_axis ? from.row_off : from.col_off;
-      geo.advance(row_axis, to_line, to_off, extent);
+      if (!geo) {
+        geo.emplace(wb, wb.sheet(sheet));
+      }
+      geo->advance(row_axis, to_line, to_off, extent);
     }
     if (!same_point(from, obj.from)) {
       write_anchor_point(from_node, from);
