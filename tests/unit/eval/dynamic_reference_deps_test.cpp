@@ -25,6 +25,7 @@
 #include "eval/volatile_tracker.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
+#include "table.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -948,6 +949,273 @@ TEST(DynamicReadLogCommits, LaterCommitOfACellWinsAndAClearedWaveForgetsIt) {
   log.clear_wave();
   log.note_commit(b1, 9U);
   EXPECT_EQ(log.commit_ordinal(b1), std::optional<std::uint64_t>{9U});
+}
+
+// ISFORMULA and FORMULATEXT read a cell's formula, never its value: no
+// route to their own cell is circular, and a formula edit at the target
+// wakes them. Mac Excel 365 16.118, each formula in A1.
+void ExpectTextAt(const Workbook& wb, std::size_t sheet, At at, std::string_view want, const char* what) {
+  const Value v = wb.sheet(sheet).resolve_cell_value(at.row, at.col);
+  ASSERT_TRUE(v.is_text()) << what << " -> " << v.debug_to_string();
+  EXPECT_EQ(v.as_text(), want) << what;
+}
+
+void ExpectBoolAt(const Workbook& wb, At at, bool want, const char* what) {
+  const Value v = At_(wb, at);
+  ASSERT_TRUE(v.is_boolean()) << what << " -> " << v.debug_to_string();
+  EXPECT_EQ(v.as_boolean(), want) << what;
+}
+
+void ExpectNaAt(const Workbook& wb, At at, const char* what) {
+  const Value v = At_(wb, at);
+  ASSERT_TRUE(v.is_error()) << what << " -> " << v.debug_to_string();
+  EXPECT_EQ(v.as_error(), ErrorCode::NA) << what;
+}
+
+TEST(FormulaReaders, OwnCellByAnyRouteIsNotCircular) {
+  const char* formulas[] = {
+      "=IF(ISFORMULA(A1),7,8)",
+      "=IF(ISFORMULA(INDIRECT(\"A1\")),7,8)",
+      "=IF(ISFORMULA(OFFSET(A1,0,0)),7,8)",
+      "=IF(ISFORMULA(self_A1),7,8)",
+      "=LET(r,A1,IF(ISFORMULA(r),7,8))",
+      "=LEN(FORMULATEXT(A1))",
+      "=LEN(FORMULATEXT(INDIRECT(\"A1\")))",
+      "=LEN(FORMULATEXT(OFFSET(A1,0,0)))",
+      "=LEN(FORMULATEXT(self_A1))",
+  };
+  for (const char* f : formulas) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("self_A1", "=Sheet1!$A$1")));
+    Formula(wb, {0U, kA}, f);
+    EXPECT_EQ(Recalc(wb).cycle_cells, 0U) << f;
+    const double want = std::string_view(f).find("LEN") != std::string_view::npos
+                            ? static_cast<double>(std::string_view(f).size())
+                            : 7.0;
+    ExpectNumberAt(wb, {0U, kA}, want, f);
+  }
+}
+
+TEST(FormulaReaders, TwoCellLoopThroughAReaderIsNotCircular) {
+  const char* readers[] = {"=IF(ISFORMULA(B1),7,8)", "=IF(ISFORMULA(INDIRECT(\"B1\")),7,8)"};
+  for (const char* f : readers) {
+    Workbook wb = Workbook::create();
+    Formula(wb, {0U, kA}, f);
+    Formula(wb, {0U, kB}, "=A1+1");
+    EXPECT_EQ(Recalc(wb).cycle_cells, 0U) << f;
+    ExpectNumberAt(wb, {0U, kA}, 7.0, f);
+    ExpectNumberAt(wb, {0U, kB}, 8.0, f);
+  }
+}
+
+// D5..D8 targets read statically, through INDIRECT and through a name; each
+// reader follows the target's formula edits at once.
+TEST(FormulaReaders, TargetFormulaEditsWakeEveryRoute) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("tgt", "=Sheet1!$D$8")));
+  Formula(wb, {4U, kD}, "=1+1");
+  Formula(wb, {4U, kF}, "=FORMULATEXT(D5)");
+  Formula(wb, {5U, kD}, "=1");
+  Formula(wb, {5U, kF}, "=ISFORMULA(D6)");
+  Formula(wb, {6U, kD}, "=1");
+  Formula(wb, {6U, kF}, "=ISFORMULA(INDIRECT(\"D7\"))");
+  Formula(wb, {7U, kD}, "=1");
+  Formula(wb, {7U, kF}, "=ISFORMULA(tgt)");
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {4U, kF}, "=1+1", "FORMULATEXT before");
+  Formula(wb, {4U, kD}, "=2+2");
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {4U, kF}, "=2+2", "FORMULATEXT after the edit");
+  for (std::uint32_t row = 5U; row <= 7U; ++row) {
+    Number(wb, {row, kD}, 5.0);
+  }
+  Recalc(wb);
+  ExpectBoolAt(wb, {5U, kF}, false, "static, constant");
+  ExpectBoolAt(wb, {6U, kF}, false, "INDIRECT, constant");
+  ExpectBoolAt(wb, {7U, kF}, false, "name, constant");
+  for (std::uint32_t row = 5U; row <= 7U; ++row) {
+    Formula(wb, {row, kD}, "=3");
+  }
+  Recalc(wb);
+  ExpectBoolAt(wb, {5U, kF}, true, "static, formula again");
+  ExpectBoolAt(wb, {6U, kF}, true, "INDIRECT, formula again");
+  ExpectBoolAt(wb, {7U, kF}, true, "name, formula again");
+}
+
+TEST(FormulaReaders, MovedIndirectTargetFollowsTheNewCell) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 23U, "D11")));
+  Formula(wb, {10U, kD}, "=5");
+  Formula(wb, {11U, kD}, "=7");
+  Formula(wb, {10U, kF}, "=FORMULATEXT(INDIRECT(X1))");
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {10U, kF}, "=5", "first target");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 23U, "D12")));
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {10U, kF}, "=7", "moved target");
+  Formula(wb, {10U, kD}, "=6");
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {10U, kF}, "=7", "old target edited");
+  Formula(wb, {11U, kD}, "=8");
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {10U, kF}, "=8", "new target edited");
+}
+
+TEST(FormulaReaders, RetargetedNameFollowsTheNewCell) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "=Sheet1!$D$13")));
+  Number(wb, {12U, kD}, 1.0);
+  Formula(wb, {13U, kD}, "=1");
+  Formula(wb, {12U, kF}, "=ISFORMULA(nm)");
+  Formula(wb, {13U, kF}, "=FORMULATEXT(nm)");
+  Recalc(wb);
+  ExpectBoolAt(wb, {12U, kF}, false, "D13 constant");
+  ExpectNaAt(wb, {13U, kF}, "D13 constant");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "=Sheet1!$D$14")));
+  Recalc(wb);
+  ExpectBoolAt(wb, {12U, kF}, true, "retargeted");
+  ExpectTextAt(wb, 0U, {13U, kF}, "=1", "retargeted");
+  Formula(wb, {13U, kD}, "=2");
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {13U, kF}, "=2", "new target edited");
+  Formula(wb, {12U, kD}, "=5");
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {13U, kF}, "=2", "old target edited");
+}
+
+// A dynamic spill's cells and a blocked spill's area hold no formula; a
+// blocked anchor keeps its own.
+TEST(FormulaReaders, SpillCellsReadAsNoFormula) {
+  Workbook wb = Workbook::create();
+  Formula(wb, {0U, kA}, "=SEQUENCE(3)");
+  Formula(wb, {0U, kC}, "=ISFORMULA(A2)");
+  Formula(wb, {1U, kC}, "=FORMULATEXT(A2)");
+  Formula(wb, {2U, kC}, "=ISFORMULA(A1)");
+  Number(wb, {12U, kA}, 1.0);
+  Formula(wb, {10U, kA}, "=SEQUENCE(3)");
+  Formula(wb, {10U, kC}, "=ISFORMULA(A11)");
+  Formula(wb, {11U, kC}, "=FORMULATEXT(A11)");
+  Formula(wb, {12U, kC}, "=ISFORMULA(A12)");
+  Formula(wb, {13U, kC}, "=FORMULATEXT(A12)");
+  Number(wb, {0U, kE}, 2.0);
+  Formula(wb, {20U, kA}, "=SEQUENCE(E1)");
+  Formula(wb, {20U, kC}, "=ISFORMULA(A23)");
+  Formula(wb, {30U, kA}, "=SEQUENCE(1+ISFORMULA(A32))");
+  EXPECT_EQ(Recalc(wb).cycle_cells, 0U);
+  ExpectBoolAt(wb, {0U, kC}, false, "spill child");
+  ExpectNaAt(wb, {1U, kC}, "spill child");
+  ExpectBoolAt(wb, {2U, kC}, true, "spill anchor");
+  ExpectBoolAt(wb, {10U, kC}, true, "blocked anchor");
+  ExpectTextAt(wb, 0U, {11U, kC}, "=SEQUENCE(3)", "blocked anchor");
+  ExpectBoolAt(wb, {12U, kC}, false, "blocked area");
+  ExpectNaAt(wb, {13U, kC}, "blocked area");
+  Number(wb, {0U, kE}, 4.0);
+  Recalc(wb);
+  ExpectNumberAt(wb, {22U, kA}, 3.0, "grown spill");
+  ExpectBoolAt(wb, {20U, kC}, false, "cell the spill grew over");
+  ExpectNumberAt(wb, {30U, kA}, 1.0, "self-sized spill");
+  EXPECT_TRUE(At_(wb, {31U, kA}).is_blank());
+}
+
+// A sheet rename and a row insert wake the reader of a rewritten formula at
+// once. A table rename respells it and dirties nothing, so the reader shows
+// the old text until the next calculation, as in Excel.
+TEST(FormulaReaders, SheetRenameAndRowInsertWakeTheReader) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 0U, 0U, Value::number(1.0))));
+  Formula(wb, {19U, kD}, "=Sheet2!A1");
+  Formula(wb, {19U, kF}, "=FORMULATEXT(D20)");
+  Formula(wb, {29U, kD}, "=B40");
+  Formula(wb, {29U, kF}, "=FORMULATEXT(D30)");
+  Recalc(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(1U, "Data")));
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {19U, kF}, "=Data!A1", "sheet rename");
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 25U, 1U)));
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {30U, kF}, "=B41", "row insert");
+}
+
+TEST(FormulaReaders, TableRenameLeavesTheReaderStaleUntilTheNextCalculation) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "x")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 1U, "y")));
+  for (std::uint32_t r = 1U; r <= 2U; ++r) {
+    Number(wb, {r, kA}, 2.0 * r - 1.0);
+    Number(wb, {r, kB}, 2.0 * r);
+  }
+  TableMetadata table;
+  table.sheet_index = 0;
+  table.name = "Table1";
+  table.display_name = "Table1";
+  table.ref = "A1:B3";
+  for (const char* column_name : {"x", "y"}) {
+    TableColumn column;
+    column.name = column_name;
+    table.columns.push_back(std::move(column));
+  }
+  ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+  Formula(wb, {1U, kD}, "=SUM(Table1[x])");
+  Formula(wb, {1U, kF}, "=FORMULATEXT(D2)");
+  Recalc(wb);
+  ExpectTextAt(wb, 0U, {1U, kF}, "=SUM(Table1[x])", "before the rename");
+  ASSERT_TRUE(static_cast<bool>(wb.rename_table(0U, "TabB", "TabB")));
+  EXPECT_FALSE(wb.has_dirty_cells());
+  ExpectTextAt(wb, 0U, {1U, kF}, "=SUM(Table1[x])", "stale after the rename");
+  Recalc(wb);
+  ExpectNumberAt(wb, {1U, kD}, 4.0, "renamed table");
+  ExpectTextAt(wb, 0U, {1U, kF}, "=SUM(TabB[x])", "after the next calculation");
+}
+
+// The observer index costs no probe while no formula reads ISFORMULA /
+// FORMULATEXT, one per edited formula cell once one does, and none once the
+// reader is gone.
+TEST(FormulaReaders, ObserverProbesOnlyWhileAReaderExists) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t row = 0U; row < 50U; ++row) {
+    Formula(wb, {row, kA}, "=ROW()");
+  }
+  Recalc(wb);
+  EXPECT_EQ(wb.recalc_engine().observer_lookup_count(), 0U);
+  Formula(wb, {0U, kF}, "=ISFORMULA(A1:A50)");
+  const std::uint64_t before = wb.recalc_engine().observer_lookup_count();
+  for (std::uint32_t row = 0U; row < 50U; ++row) {
+    Formula(wb, {row, kA}, "=ROW()+1");
+  }
+  EXPECT_EQ(wb.recalc_engine().observer_lookup_count() - before, 50U);
+  Number(wb, {0U, kF}, 0.0);
+  const std::uint64_t cleared = wb.recalc_engine().observer_lookup_count();
+  for (std::uint32_t row = 0U; row < 50U; ++row) {
+    Formula(wb, {row, kA}, "=ROW()+2");
+  }
+  EXPECT_EQ(wb.recalc_engine().observer_lookup_count(), cleared);
+}
+
+// Deleting a reader's row or sheet leaves no observer behind; deleting the
+// target rewrites the reader's reference to #REF!, an error argument.
+TEST(FormulaReaders, DeletedReadersAndTargetsLeaveNoObserver) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  Formula(wb, {0U, kB}, "=1");
+  Formula(wb, {4U, kA}, "=ISFORMULA(B1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 0U, 0U, "=ISFORMULA(Sheet1!B1)")));
+  Recalc(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0U, 4U, 1U)));
+  ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(1U)));
+  const std::uint64_t before = wb.recalc_engine().observer_lookup_count();
+  Formula(wb, {0U, kB}, "=2");
+  EXPECT_EQ(wb.recalc_engine().observer_lookup_count(), before);
+
+  Formula(wb, {9U, kB}, "=1");
+  Formula(wb, {0U, kD}, "=ISFORMULA(B10)");
+  Recalc(wb);
+  ExpectBoolAt(wb, {0U, kD}, true, "before the delete");
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0U, 9U, 1U)));
+  Recalc(wb);
+  const Value v = At_(wb, {0U, kD});
+  EXPECT_TRUE(v.is_error()) << v.debug_to_string();
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, kD)->formula_text, "=ISFORMULA(#REF!)");
 }
 
 }  // namespace

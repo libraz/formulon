@@ -312,7 +312,9 @@ Value eval_isformula_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // range resolver used by ROWS/COLUMNS and CELL. This retains OFFSET and
   // CHOOSE coordinates instead of flattening their target to a Value.
   if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::RangeOp || is_reference_producer(arg)) {
-    auto target = resolve_reference_rect(arg, arena, registry, ctx);
+    // The cells are read for their formulas, which order nothing and close no cycle: a formula
+    // edit there wakes this reader through the recalc engine's observers instead.
+    auto target = resolve_reference_rect(arg, arena, registry, ctx.without_dynamic_read_callback());
     if (target) {
       const Sheet& sheet = *target.value().sheet;
       return map_reference_rect(target.value(), arena, [&](std::uint32_t row, std::uint32_t col) {
@@ -343,7 +345,10 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
   if (call.as_call_arity() != 1U) {
     return Value::error(ErrorCode::Value);
   }
-  ASSIGN_OR_RETURN_WITH(auto target, resolve_reference_rect(call.as_call_arg(0), arena, registry, ctx), Value::error);
+  // Read for formulas only, as ISFORMULA's argument.
+  ASSIGN_OR_RETURN_WITH(
+      auto target, resolve_reference_rect(call.as_call_arg(0), arena, registry, ctx.without_dynamic_read_callback()),
+      Value::error);
   const Sheet& sheet = *target.sheet;
   return map_reference_rect(target, arena, [&](std::uint32_t row, std::uint32_t col) {
     return formula_text_at(sheet, row, col, arena, ctx);

@@ -343,10 +343,12 @@ bool rewrite_workbook_formulas(std::vector<Sheet>& sheets, DefinedNameTable& def
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     for (FormulaCellUpdate& update : cell_updates[sheet_idx]) {
       rewrite_cell_formula_text(sheets[sheet_idx], update.row, update.col, std::move(update.formula), ledger);
-      // Rebinding dirties changed formulas; a spelling-only change keeps its
-      // existing dependency edges.
+      // Rebinding dirties changed formulas and the FORMULATEXT / ISFORMULA readers observing them; a
+      // spelling-only change keeps its edges and leaves those readers as they were until the next calculation.
       if (rebind == FormulaRebind::kRebind) {
-        mutator.mark_dirty(make_node(sheet_idx, update.row, update.col));
+        const eval::CellNodeId node = make_node(sheet_idx, update.row, update.col);
+        mutator.mark_dirty(node);
+        mutator.mark_observers_dirty(node);
       }
     }
   }

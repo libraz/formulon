@@ -1262,17 +1262,13 @@ TEST_F(SelectedRefTest, InfoFunctionsReadReturnedReferences) {
   ExpectError(Eval("=FORMULATEXT(INDEX(A1:A5,2))"), ErrorCode::NA, "FORMULATEXT over a value cell");
 }
 
-// FORMULATEXT reads no value, so the cell an OFFSET names is reported as read for recalculation.
-TEST_F(SelectedRefTest, FormulaTextReportsTheDynamicCellItNames) {
+// FORMULATEXT reads the formula of the cell an OFFSET names, which orders nothing: no dynamic read is reported.
+TEST_F(SelectedRefTest, FormulaTextReportsNoDynamicRead) {
   std::vector<Note> notes;
   const EvalContext ctx = Ctx().with_dynamic_read_callback(&CollectNote, &notes);
   const Value v = evaluate(Parse("=FORMULATEXT(OFFSET(A1,2,1))"), arena_, default_registry(), ctx);
   ExpectError(v, ErrorCode::NA, "FORMULATEXT over a value cell");
-  ASSERT_EQ(notes.size(), 1U);
-  EXPECT_EQ(notes[0].sheet, "");
-  EXPECT_EQ(notes[0].rect.row_first, 2U);
-  EXPECT_EQ(notes[0].rect.col_first, 1U);
-  EXPECT_TRUE(notes[0].rect.single_cell());
+  EXPECT_TRUE(notes.empty());
 }
 
 // A two-argument IF whose condition fails selects the value FALSE, which a range argument reads as a direct value;

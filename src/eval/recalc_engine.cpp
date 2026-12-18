@@ -110,6 +110,10 @@ void RecalcEngine::LockedMutator::clear_cell_dependencies(CellNodeId cell, bool 
   engine_.clear_cell_dependencies_locked(cell, registered_formula_removed);
 }
 
+void RecalcEngine::LockedMutator::mark_observers_dirty(CellNodeId cell) const {
+  engine_.mark_observers_dirty_locked(cell);
+}
+
 void RecalcEngine::LockedMutator::mark_dirty(CellNodeId cell) const {
   if (engine_.should_count_dirty_mark_locked()) {
     ++engine_.dirty_mark_count_;
@@ -312,6 +316,11 @@ std::uint64_t RecalcEngine::closure_visits() const {
 std::uint64_t RecalcEngine::dirty_mark_count() const {
   std::lock_guard<std::mutex> guard(mutex_);
   return dirty_mark_count_;
+}
+
+std::uint64_t RecalcEngine::observer_lookup_count() const {
+  std::lock_guard<std::mutex> guard(mutex_);
+  return observer_lookup_count_;
 }
 
 std::uint64_t RecalcEngine::explicit_cycle_tarjan_runs() const {
@@ -897,8 +906,12 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   forget_referenced_cells_locked(cell);
   graph_.clear_dependencies_of(cell);
   drop_cell_registrations_locked(cell);
+  mark_observers_dirty_locked(cell);
 
   const ExtractedDeps deps = extract_deps(ast, cell, workbook);
+  for (const CellRangeDependency& range : deps.observed) {
+    observers_.add(cell, range);
+  }
   for (CellNodeId dep : deps.cell_deps) {
     graph_.add_dependency(cell, dep);
     referenced_cells_.add(dep);
@@ -995,6 +1008,7 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
     dirty_.mark(dependent);
   }
   mark_range_dependents_dirty_locked(cell);
+  mark_observers_dirty_locked(cell);
   forget_referenced_cells_locked(cell);
   forget_reader_counts_locked(cell);
   graph_.remove_node(cell);
@@ -1223,6 +1237,7 @@ void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool register
   }
   if (registered_formula_removed) {
     graph_.advance_revision();
+    mark_observers_dirty_locked(cell);
   }
   forget_referenced_cells_locked(cell);
   graph_.clear_dependencies_of(cell);
@@ -1232,6 +1247,9 @@ void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool register
 
 void RecalcEngine::drop_cell_registrations_locked(CellNodeId cell) {
   remove_range_nodes(graph_, range_dependencies_.erase_owner(cell));
+  if (!observers_.empty()) {
+    (void)observers_.erase_owner(cell);
+  }
   if (three_d_span_owners_.erase(cell) != 0U) {
     three_d_span_dependencies_.erase(
         std::remove_if(three_d_span_dependencies_.begin(), three_d_span_dependencies_.end(),
@@ -1267,6 +1285,14 @@ void RecalcEngine::mark_range_dependents_dirty_locked(CellNodeId cell) {
 
 void RecalcEngine::mark_range_dependents_dirty_locked(const CellRangeDependency& range) {
   range_dependencies_.for_each_owner_intersecting(range, [this](CellNodeId owner) { dirty_.mark(owner); });
+}
+
+void RecalcEngine::mark_observers_dirty_locked(CellNodeId cell) {
+  if (observers_.empty()) {
+    return;
+  }
+  ++observer_lookup_count_;
+  observers_.for_each_owner_covering(cell, [this](CellNodeId owner) { dirty_.mark(owner); });
 }
 
 std::vector<CycleCellState> RecalcEngine::take_cycle_state_locked() {
@@ -1342,6 +1368,7 @@ void RecalcEngine::install_loaded_cycle_state_locked(const std::unordered_set<Ce
 void RecalcEngine::reset_graph_locked() {
   graph_.clear();
   range_dependencies_.clear();
+  observers_.clear();
   referenced_cells_.clear();
   three_d_span_dependencies_.clear();
   three_d_span_owners_.clear();

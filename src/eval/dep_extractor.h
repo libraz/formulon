@@ -183,6 +183,9 @@ struct ExtractedDeps {
   /// True when a structured reference reached carries `[#This Row]`, so its
   /// rectangle follows the reading cell's row.
   bool reads_this_row = false;
+  /// Rectangles ISFORMULA / FORMULATEXT read for their formulas only: no
+  /// ordering edge, but a formula edit inside one wakes the formula.
+  std::vector<CellRangeDependency> observed;
 };
 
 /// Walks `node` and reports the cell dependencies and volatility status of

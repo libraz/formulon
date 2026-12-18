@@ -90,6 +90,11 @@ struct WalkState {
   /// Set just before walking a call that sits in a position-only slot, and
   /// consumed by that call: the reference it returns is only positioned too.
   bool position_only_call = false;
+  /// As `position_only_call`, for a call in a slot that reads only whether its cells hold formulas.
+  bool formula_only_call = false;
+  /// Set while walking a reference whose cells are read for their formulas only: the rectangles go
+  /// to `ExtractedDeps::observed` instead of the dependencies.
+  bool observing = false;
   /// Host-call facts, folded into `out` once the walk ends. Kept here so a
   /// lambda value's body, scanned into a scratch `out`, still contributes them.
   bool calls_external_name = false;
@@ -219,21 +224,34 @@ bool resolve_sheet_id(const parser::Reference& ref, const WalkState& state, std:
   return true;
 }
 
+void add_range_dep(WalkState& state, CellRangeDependency range);
+
 // Adds a single cell to the dependency set, deduplicating against `seen`.
 void add_cell_dep(WalkState& state, CellNodeId cell) {
+  if (state.observing) {
+    add_range_dep(state, CellRangeDependency{cell.sheet_id, cell.row, cell.row, cell.col, cell.col});
+    return;
+  }
   if (state.seen.insert(cell).second) {
     state.out->cell_deps.push_back(cell);
   }
 }
 
 void add_range_dep(WalkState& state, CellRangeDependency range) {
+  if (state.observing) {
+    if (std::find(state.out->observed.begin(), state.out->observed.end(), range) == state.out->observed.end()) {
+      state.out->observed.push_back(range);
+    }
+    return;
+  }
   if (std::find(state.out->range_deps.begin(), state.out->range_deps.end(), range) == state.out->range_deps.end()) {
     state.out->range_deps.push_back(range);
   }
 }
 
 void add_three_d_span_dep(WalkState& state, std::size_t sheet_first, std::size_t sheet_last) {
-  if (sheet_first >= kRangeNodeSheetId || sheet_last >= kRangeNodeSheetId) {
+  // A formula reader's per-sheet rectangles are observed; inserting a sheet into its span is no edit to them.
+  if (state.observing || sheet_first >= kRangeNodeSheetId || sheet_last >= kRangeNodeSheetId) {
     return;
   }
   const ThreeDSheetSpanDependency span{static_cast<std::uint16_t>(sheet_first), static_cast<std::uint16_t>(sheet_last)};
@@ -697,29 +715,47 @@ bool reads_cells_at_run_time(std::string_view name, const parser::AstNode* call)
   return call == nullptr || (call->as_call_arity() == 2U && call->as_call_arg(0).kind() != parser::NodeKind::Literal);
 }
 
-// Builtins that read only the position or shape of a reference argument,
-// never its values: a static reference there is no dependency, so `=ROW(A1)`
-// in A1 is not circular. OFFSET's base only anchors the rectangle it
-// returns, whose cells are recorded when the formula runs. FORMULATEXT /
-// ISFORMULA read the cell and stay out.
+// What a builtin reads of a reference argument other than its values.
+enum class ReferenceUse : std::uint8_t {
+  kValues,
+  // Only the position or shape: a static reference there is no dependency, so `=ROW(A1)` in A1 is not
+  // circular. OFFSET's base only anchors the rectangle it returns, whose cells are recorded when it runs.
+  kPosition,
+  // Only whether the cells hold formulas, and which (ISFORMULA, FORMULATEXT): no dependency either, so
+  // `=ISFORMULA(A1)` in A1 is not circular; the rectangle is observed, and a formula edit there wakes the reader.
+  kFormula,
+};
+
 struct ReferenceOnlyArg {
   std::string_view name;
   std::uint32_t arg_index;
+  ReferenceUse use;
   /// Further condition on the call, or nullptr when the slot always qualifies.
   bool (*applies)(const parser::AstNode& call);
 };
 constexpr ReferenceOnlyArg kReferenceOnlyArgs[] = {
-    {"ROW", 0U, nullptr},     {"COLUMN", 0U, nullptr}, {"ROWS", 0U, nullptr},
-    {"COLUMNS", 0U, nullptr}, {"AREAS", 0U, nullptr},  {"ISREF", 0U, nullptr},
-    {"SHEET", 0U, nullptr},   {"OFFSET", 0U, nullptr}, {"CELL", 1U, &cell_info_is_positional},
+    {"ROW", 0U, ReferenceUse::kPosition, nullptr},
+    {"COLUMN", 0U, ReferenceUse::kPosition, nullptr},
+    {"ROWS", 0U, ReferenceUse::kPosition, nullptr},
+    {"COLUMNS", 0U, ReferenceUse::kPosition, nullptr},
+    {"AREAS", 0U, ReferenceUse::kPosition, nullptr},
+    {"ISREF", 0U, ReferenceUse::kPosition, nullptr},
+    {"SHEET", 0U, ReferenceUse::kPosition, nullptr},
+    {"OFFSET", 0U, ReferenceUse::kPosition, nullptr},
+    {"CELL", 1U, ReferenceUse::kPosition, &cell_info_is_positional},
+    {"ISFORMULA", 0U, ReferenceUse::kFormula, nullptr},
+    {"FORMULATEXT", 0U, ReferenceUse::kFormula, nullptr},
 };
 
-bool is_reference_only_arg(const parser::AstNode& call, std::uint32_t arg_index) {
+ReferenceUse reference_arg_use(const parser::AstNode& call, std::uint32_t arg_index) {
   const std::string_view bare = strip_future_prefix(call.as_call_name());
-  return std::any_of(std::begin(kReferenceOnlyArgs), std::end(kReferenceOnlyArgs), [&](const ReferenceOnlyArg& e) {
-    return e.arg_index == arg_index && strings::case_insensitive_eq(bare, e.name) &&
-           (e.applies == nullptr || e.applies(call));
-  });
+  for (const ReferenceOnlyArg& e : kReferenceOnlyArgs) {
+    if (e.arg_index == arg_index && strings::case_insensitive_eq(bare, e.name) &&
+        (e.applies == nullptr || e.applies(call))) {
+      return e.use;
+    }
+  }
+  return ReferenceUse::kValues;
 }
 
 // True for a reference whose rectangle is fixed by the formula text: a `Ref`,
@@ -977,7 +1013,9 @@ void walk_name_ref(const parser::AstNode& node, WalkState& state) {
 
 void walk_call(const parser::AstNode& node, WalkState& state) {
   const bool in_position_only = state.position_only_call;
+  const bool in_formula_only = state.formula_only_call;
   state.position_only_call = false;
+  state.formula_only_call = false;
   const WalkState::LexicalBinding* lexical = lookup_lexical(node.as_call_name(), state);
   const DefinedName* defined = lexical == nullptr ? find_call_name_definition(node.as_call_name(), state) : nullptr;
   const bool builtin = lexical == nullptr && defined == nullptr;
@@ -1010,10 +1048,19 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
     const parser::AstNode& arg = node.as_call_arg(i);
     // A reference-returning call whose result is only positioned passes
     // that on to the arguments it can return (`ROW(INDEX(A1:A3,2))`).
-    const bool position_only =
-        builtin && (is_reference_only_arg(node, i) ||
-                    (in_position_only && is_reference_carrying_arg(node.as_call_name(), i, arity)));
+    const ReferenceUse use = builtin ? reference_arg_use(node, i) : ReferenceUse::kValues;
+    const bool carries =
+        builtin && (in_position_only || in_formula_only) && is_reference_carrying_arg(node.as_call_name(), i, arity);
+    const bool position_only = use == ReferenceUse::kPosition || (in_position_only && carries);
+    const bool formula_only = use == ReferenceUse::kFormula || (in_formula_only && carries);
     if (position_only && is_static_reference(arg, state)) {
+      continue;
+    }
+    if (formula_only && is_static_reference(arg, state)) {
+      const bool outer = state.observing;
+      state.observing = true;
+      walk(arg, state);
+      state.observing = outer;
       continue;
     }
     if (deferred[i] != nullptr) {
@@ -1025,8 +1072,10 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
     }
     walk_deferred_args(bound, 0U, state);
     state.position_only_call = position_only && arg.kind() == parser::NodeKind::Call;
+    state.formula_only_call = formula_only && arg.kind() == parser::NodeKind::Call;
     walk(arg, state);
     state.position_only_call = false;
+    state.formula_only_call = false;
   }
 
   // A lexical binding or a visible defined name shadows a built-in name;

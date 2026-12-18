@@ -224,6 +224,8 @@ class RecalcEngine {
     /// Drops the outgoing edges of `cell`; `registered_formula_removed` advances the graph revision.
     void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed) const;
     void mark_dirty(CellNodeId cell) const;
+    /// Marks dirty every ISFORMULA / FORMULATEXT reader observing `cell`, whose formula text changed.
+    void mark_observers_dirty(CellNodeId cell) const;
     /// Marks formulas that own a compact whole-row / whole-column
     /// dependency covering `cell` dirty. Called alongside the ordinary
     /// reverse-edge walk for every workbook cell mutation.
@@ -432,6 +434,10 @@ class RecalcEngine {
 
   /// Number of edit-path dirty-mark calls.
   std::uint64_t dirty_mark_count() const;
+
+  /// Number of observer-index probes an edited formula cell made; none while
+  /// no formula reads ISFORMULA / FORMULATEXT.
+  std::uint64_t observer_lookup_count() const;
 
   /// Number of full Tarjan passes used to seed iterative members.
   std::uint64_t explicit_cycle_tarjan_runs() const;
@@ -657,6 +663,7 @@ class RecalcEngine {
   void mark_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(const CellRangeDependency& range);
+  void mark_observers_dirty_locked(CellNodeId cell);
   bool should_count_dirty_mark_locked() const noexcept;
   void reset_graph_locked();
   std::vector<CellNodeId> dependents_of_names_locked(const std::vector<NameRefKey>& names) const;
@@ -897,6 +904,9 @@ class RecalcEngine {
   // `graph_`, this stores one interned rectangle per authored range rather
   // than one edge per cell.
   RangeDepIndex range_dependencies_;
+  // Rectangles ISFORMULA / FORMULATEXT read for their formulas, owned by the
+  // reader. No graph edge: a formula edit inside one marks its owners dirty.
+  RangeDepIndex observers_;
   /// The single cells formulas read, per sheet, each with the number of
   /// formula edges naming it. Spill reconciliation looks up the ones inside
   /// a committed spill to link each spilled cell to its anchor. Maintained
@@ -987,6 +997,7 @@ class RecalcEngine {
   std::vector<std::uint32_t> rekeyed_ranges_;
   mutable std::uint64_t closure_visits_ = 0U;
   std::uint64_t dirty_mark_count_ = 0U;
+  std::uint64_t observer_lookup_count_ = 0U;
   std::uint32_t injected_calc_failures_ = 0U;
   std::unordered_set<CellNodeId, CellNodeIdHash> iterative_members_;
   std::optional<std::uint64_t> iterative_members_revision_;

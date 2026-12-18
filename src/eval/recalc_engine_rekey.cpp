@@ -260,6 +260,8 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
       });
   range_dependencies_.move_ranges(moves);
   range_dependencies_.rekey_owners(relocation);
+  // An observed rectangle that moves rewrites its reader, which registers again; only owners move here.
+  observers_.rekey_owners(relocation);
   graph_.rekey_cells(relocation);
 
   referenced_cells_.rekey(relocation);
