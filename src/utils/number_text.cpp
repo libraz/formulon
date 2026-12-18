@@ -387,10 +387,8 @@ struct Sci {
   int exp10 = 0;
 };
 
-// Rounds |value| to `sig` significant digits through format_exponential.
-Sci SplitSci(double value, int sig) {
-  char buf[48];
-  const int len = format_exponential(buf, sizeof(buf), value, sig - 1);
+// Splits format_exponential's output `buf` of length `len`.
+Sci ParseSci(const char* buf, int len) {
   Sci r;
   int i = buf[0] == '-' ? 1 : 0;
   for (; i < len && buf[i] != 'e'; ++i) {
@@ -423,7 +421,9 @@ void append_xml_number(std::string& out, double value) {
     out.push_back('-');
   }
   const double mag = std::fabs(value);
-  Sci s = SplitSci(mag, 17);
+  char buf[48];
+  int buf_len = format_exponential(buf, sizeof(buf), mag, 16);
+  Sci s = ParseSci(buf, buf_len);
   if (s.exp10 < -1 || s.exp10 > 15) {
     out.push_back(s.digits[0]);
     if (s.n > 1) {
@@ -437,12 +437,15 @@ void append_xml_number(std::string& out, double value) {
     out.append(eb, static_cast<std::size_t>(el));
     return;
   }
-  // Fixed notation: 15 significant digits when they round-trip, else 17.
-  char buf[48];
-  const int buf_len = format_exponential(buf, sizeof(buf), mag, 14);
-  double round_trip = 0.0;
-  if (parse_double_exact(std::string_view(buf, static_cast<std::size_t>(buf_len)), &round_trip) && round_trip == mag) {
-    s = SplitSci(mag, 15);
+  // Fixed notation: 15 significant digits when they round-trip, else 17. Seventeen digits that trim to 15 or fewer
+  // already are the 15-digit rounding, and it round-trips.
+  if (s.n > 15) {
+    buf_len = format_exponential(buf, sizeof(buf), mag, 14);
+    double round_trip = 0.0;
+    if (parse_double_exact(std::string_view(buf, static_cast<std::size_t>(buf_len)), &round_trip) &&
+        round_trip == mag) {
+      s = ParseSci(buf, buf_len);
+    }
   }
   if (s.exp10 < 0) {
     out.append("0.");
