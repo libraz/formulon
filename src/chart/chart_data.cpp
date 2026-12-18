@@ -67,8 +67,10 @@ class Reader {
   Reader(const Workbook& wb, std::size_t host_sheet, bool plot_vis_only, bool pivot)
       : wb_(wb), host_sheet_(host_sheet), plot_vis_only_(plot_vis_only), pivot_(pivot) {}
 
-  /// Resolves `src` from its cells, or from its literal / cache when it has no usable reference.
-  Expected<Gathered, Error> gather(const ChartDataSource& src, bool want_display, bool multi_level) const {
+  /// Resolves `src` from its cells, or from its literal / cache when it has no usable reference. `ranges_only` stops
+  /// a resolved reference after its cell-budget check, leaving the points unread.
+  Expected<Gathered, Error> gather(const ChartDataSource& src, bool want_display, bool multi_level,
+                                   bool ranges_only = false) const {
     Gathered out;
     if (src.kind == ChartDataSource::Kind::kLiteral) {
       out.resolved = true;
@@ -124,6 +126,9 @@ class Reader {
       trimmed.push_back(r);
     }
     out.had_cells = cells != 0;
+    if (ranges_only) {
+      return out;
+    }
     Pos first{};
     Pos second{};
     bool has_first = false;
@@ -438,7 +443,8 @@ Expected<ChartData, Error> resolve_chart_data(const Workbook& wb, std::size_t ho
         if (&s == cat_owner) {
           RETURN_IF_ERROR(fill_categories(reader, s, data, out));
         } else {
-          ASSIGN_OR_RETURN(const Gathered cat, reader.gather(s.cat, false, false));
+          // A category the owner already read: only its references and resolution are needed here.
+          ASSIGN_OR_RETURN(const Gathered cat, reader.gather(s.cat, false, false, /*ranges_only=*/true));
           note_unresolved(data, s.idx, s.cat, cat, "cat");
           out.cat_ranges = cat.ranges;
         }
