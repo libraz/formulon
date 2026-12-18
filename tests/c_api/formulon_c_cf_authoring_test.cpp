@@ -565,8 +565,8 @@ TEST(FormulonCApiCfMutate, AddRuleRejectsIconThresholdCountsOtherThanIconsMinusO
   EXPECT_EQ(count, 3U);
 }
 
-// The icon set table is in `ST_IconSetType` order: the 17 built-ins a rule
-// draws, then the x14-only sets a custom icon level can name.
+// The icon set table is in `ST_IconSetType` order: the ECMA-376 sets, the
+// x14-only sets, then `NO_ICONS`, which only a custom icon level names.
 TEST(FormulonCApiCfMutate, IconSetNameOrdinalsFollowTheSchemaOrder) {
   EXPECT_EQ(FM_ICON_SET_NAME_THREE_ARROWS, 0);
   EXPECT_EQ(FM_ICON_SET_NAME_THREE_ARROWS_GRAY, 1);
@@ -591,8 +591,9 @@ TEST(FormulonCApiCfMutate, IconSetNameOrdinalsFollowTheSchemaOrder) {
   EXPECT_EQ(FM_ICON_SET_NAME_NO_ICONS, 20);
 }
 
-// A rule draws only a built-in set; the x14-only sets are for custom levels.
-TEST(FormulonCApiCfMutate, RuleRejectsAnIconSetOnlyACustomLevelNames) {
+// A rule draws any set through Five_Boxes: the x14-only sets read back as set
+// and survive both writers.
+TEST(FormulonCApiCfMutate, RuleDrawsAnX14OnlyIconSet) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_rect_t sqref{0, 0, 9, 0};
@@ -605,27 +606,93 @@ TEST(FormulonCApiCfMutate, RuleRejectsAnIconSetOnlyACustomLevelNames) {
   const struct {
     int32_t name;
     std::uint32_t threshold_count;
-  } kCases[] = {{FM_ICON_SET_NAME_THREE_STARS, 2U},
-                {FM_ICON_SET_NAME_THREE_TRIANGLES, 2U},
-                {FM_ICON_SET_NAME_FIVE_BOXES, 4U},
-                {FM_ICON_SET_NAME_NO_ICONS, 2U}};
+  } kCases[] = {
+      {FM_ICON_SET_NAME_THREE_STARS, 2U}, {FM_ICON_SET_NAME_THREE_TRIANGLES, 2U}, {FM_ICON_SET_NAME_FIVE_BOXES, 4U}};
   for (const auto& c : kCases) {
     fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
     rule.type = 4;  // IconSet
     rule.ranges = &sqref;
     rule.range_count = 1;
     rule.has_icon_set = 1;
-    rule.icon_set = static_cast<std::int32_t>(c.name);
+    rule.icon_set = c.name;
     rule.icon_set_thresholds = thresholds;
     rule.icon_set_threshold_count = c.threshold_count;
     const char* rule_id = nullptr;
+    ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), 0) << c.name << ": " << fm_get_last_error_message();
+  }
+  for (std::size_t i = 0; i < std::size(kCases); ++i) {
+    fm_cf_rule_t out = FM_STRUCT_INIT(fm_cf_rule_t);
+    ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, i, &out), 0);
+    EXPECT_EQ(out.icon_set, kCases[i].name) << "rule=" << i;
+  }
+  for (std::int32_t format :
+       {static_cast<std::int32_t>(FM_WORKBOOK_FORMAT_XLSX), static_cast<std::int32_t>(FM_WORKBOOK_FORMAT_XLSB)}) {
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, format, &saved.data, &saved.len), 0)
+        << "format=" << format << ": " << fm_get_last_error_message();
+    WorkbookGuard reloaded;
+    ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &reloaded.handle), 0);
+    std::size_t count = 0;
+    ASSERT_EQ(fm_sheet_get_cf_rule_count(reloaded.handle, 0, &count), 0);
+    ASSERT_EQ(count, std::size(kCases)) << "format=" << format;
+    for (std::size_t i = 0; i < count; ++i) {
+      fm_cf_rule_t out = FM_STRUCT_INIT(fm_cf_rule_t);
+      ASSERT_EQ(fm_sheet_get_cf_rule_at(reloaded.handle, 0, i, &out), 0);
+      EXPECT_EQ(out.icon_set, kCases[i].name) << "format=" << format << " rule=" << i;
+    }
+  }
+}
+
+// `NO_ICONS` is only a custom level's icon, and the table ends there: as a rule's
+// set both are refused, by the add and by the patch, and nothing changes.
+TEST(FormulonCApiCfMutate, RuleRefusesNoIconsAndASetPastTheTable) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cfvo_t thresholds[2]{};
+  for (fm_cfvo_t& t : thresholds) {
+    t.type = 1;  // Percent
+    t.value = "50";
+    t.gte = FM_TRISTATE_TRUE;
+  }
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  rule.type = 4;  // IconSet
+  rule.ranges = &sqref;
+  rule.range_count = 1;
+  rule.has_icon_set = 1;
+  rule.icon_set_thresholds = thresholds;
+  rule.icon_set_threshold_count = 2U;
+  for (int32_t name :
+       {static_cast<int32_t>(FM_ICON_SET_NAME_NO_ICONS), static_cast<int32_t>(FM_ICON_SET_NAME_NO_ICONS) + 1}) {
+    rule.icon_set = name;
+    const char* rule_id = nullptr;
     EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id),
               static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument))
-        << c.name;
+        << name;
   }
   std::size_t count = 0;
   ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
-  EXPECT_EQ(count, 0U);
+  ASSERT_EQ(count, 0U);
+
+  rule.icon_set = FM_ICON_SET_NAME_THREE_STARS;
+  const char* rule_id = nullptr;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), 0) << fm_get_last_error_message();
+  const std::string id = rule_id;
+  fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  patch.icon_set.name_op = FM_PATCH_OP_SET;
+  patch.icon_set.name = FM_ICON_SET_NAME_NO_ICONS;
+  EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &patch),
+            static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument));
+  fm_cf_rule_t out = FM_STRUCT_INIT(fm_cf_rule_t);
+  int32_t present = 0;
+  ASSERT_EQ(fm_sheet_get_cf_rule(wb.handle, 0, id.c_str(), &present, &out), 0);
+  ASSERT_EQ(present, 1);
+  EXPECT_EQ(out.icon_set, FM_ICON_SET_NAME_THREE_STARS);
+
+  patch.icon_set.name = FM_ICON_SET_NAME_THREE_TRIANGLES;
+  ASSERT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &patch), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_get_cf_rule(wb.handle, 0, id.c_str(), &present, &out), 0);
+  EXPECT_EQ(out.icon_set, FM_ICON_SET_NAME_THREE_TRIANGLES);
 }
 
 // Text, blanks, errors and timePeriod rules authored without a formula carry

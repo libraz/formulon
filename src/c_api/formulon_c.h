@@ -6201,11 +6201,14 @@ typedef enum {
  *        `fm_cf_icon_t::icon_set`), in OOXML `ST_IconSetType` order.
  *
  * `FM_ICON_SET_NAME_THREE_ARROWS` .. `FM_ICON_SET_NAME_FIVE_QUARTERS` are
- * the built-in sets a rule draws and mirror `formulon::cf::IconSetName`.
- * `FM_ICON_SET_NAME_THREE_STARS` .. `FM_ICON_SET_NAME_NO_ICONS` are the
- * x14-only sets a custom icon level (`fm_cf_icon_t`) can take its icon from;
- * every other `icon_set` field refuses them with `FM_STATUS_INVALID_ARGUMENT`
- * (2). `FM_ICON_SET_NAME_ABSENT` is read and accepted by `fm_cf_icon_t` only.
+ * the ECMA-376 `iconSet` sets; `FM_ICON_SET_NAME_THREE_STARS` ..
+ * `FM_ICON_SET_NAME_FIVE_BOXES` exist only as x14 sets. `THREE_ARROWS` ..
+ * `FIVE_BOXES` are the sets a rule draws (`fm_cf_rule_t`,
+ * `fm_cf_icon_set_patch_t`) and mirror `formulon::cf::IconSetName`.
+ * `FM_ICON_SET_NAME_NO_ICONS` is only a custom level's icon (`fm_cf_icon_t`);
+ * the other `icon_set` fields refuse it, and the AutoFilter fields refuse
+ * every set past `FIVE_QUARTERS`, with `FM_STATUS_INVALID_ARGUMENT` (2).
+ * `FM_ICON_SET_NAME_ABSENT` is read and accepted by `fm_cf_icon_t` only.
  */
 typedef enum {
   FM_ICON_SET_NAME_ABSENT = -1, /**< A custom icon level that names no icon of a known set. */
@@ -6299,7 +6302,7 @@ typedef struct {
   /** 1 when the data bar is filled with a gradient; 0 for a solid fill. */
   int32_t bar_gradient;
   /** The icon set an icon-set match draws from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
-   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`. */
+   *  `FM_ICON_SET_NAME_FIVE_BOXES`. */
   int32_t icon_set;
   /** The 0-based index of the icon within the set, after the rule's reverse setting has been applied. Active for an
    *  icon-set match; otherwise 0. */
@@ -7671,7 +7674,7 @@ typedef struct {
   /** 1 when the icon-set fields are set; 0 means the rule has no icon-set payload. */
   int32_t has_icon_set;
   /** The icon set the rule draws from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
-   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; the x14-only sets are refused with `FM_STATUS_INVALID_ARGUMENT`. */
+   *  `FM_ICON_SET_NAME_FIVE_BOXES`; `FM_ICON_SET_NAME_NO_ICONS` is refused with `FM_STATUS_INVALID_ARGUMENT`. */
   int32_t icon_set;
   /** The thresholds between the icons, N-1 for an icon set of N icons; `icon_set_threshold_count` entries. */
   const fm_cfvo_t* icon_set_thresholds;
@@ -7934,7 +7937,7 @@ typedef struct {
   /** Operation on `name`; it cannot be cleared. */
   fm_patch_op_t name_op;
   /** The icon set the rule draws from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
-   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; the x14-only sets are refused with `FM_STATUS_INVALID_ARGUMENT`. */
+   *  `FM_ICON_SET_NAME_FIVE_BOXES`; `FM_ICON_SET_NAME_NO_ICONS` is refused with `FM_STATUS_INVALID_ARGUMENT`. */
   int32_t name;
   /** Operation on `thresholds`; it cannot be cleared. */
   fm_patch_op_t thresholds_op;
@@ -12262,7 +12265,8 @@ typedef struct {
   /** 1 when the color filter matches the cell fill, 0 when it matches the font colour. */
   int32_t cell_color;
   /** The icon set the icon filter's icon comes from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
-   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; the x14-only sets are refused with `FM_STATUS_INVALID_ARGUMENT`. */
+   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; a later set is refused with `FM_STATUS_INVALID_ARGUMENT`, because the core
+   *  `iconFilter` and `sortCondition` cannot name an x14 set. */
   int32_t icon_set;
   /** The index of the icon the icon filter keeps. */
   int32_t icon_index;
@@ -12286,7 +12290,8 @@ typedef struct {
   /** 1 when `dxf_index` is set; 0 means the condition names no differential format. */
   int32_t has_dxf_index;
   /** The icon set the condition's icon comes from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
-   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; the x14-only sets are refused with `FM_STATUS_INVALID_ARGUMENT`. */
+   *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; a later set is refused with `FM_STATUS_INVALID_ARGUMENT`, because the core
+   *  `iconFilter` and `sortCondition` cannot name an x14 set. */
   int32_t icon_set;
   /** The index of the icon the condition sorts by. */
   int32_t icon_index;

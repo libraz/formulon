@@ -308,7 +308,7 @@ static_assert(FM_CF_RULE_TYPE_UNIQUE_VALUES == static_cast<int>(formulon::cf::Ru
               "fm_cf_rule_type_t drift");
 static_assert(FM_CF_VALUE_OBJECT_TYPE_AUTO_MAX == static_cast<int>(formulon::cf::CfvoType::AutoMax),
               "fm_cf_value_object_type_t drift");
-static_assert(FM_ICON_SET_NAME_FIVE_QUARTERS == static_cast<int>(formulon::cf::IconSetName::Five_Quarters),
+static_assert(FM_ICON_SET_NAME_FIVE_BOXES == static_cast<int>(formulon::cf::IconSetName::Five_Boxes),
               "fm_icon_set_name_t drift");
 
 fm_color_t color_spec_to_c(const formulon::ColorSpec& src, std::uint32_t fallback_argb) {

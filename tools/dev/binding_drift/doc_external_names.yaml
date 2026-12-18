@@ -11,9 +11,11 @@ ooxml:
   - endsWith
   - firstSheet
   - horizontalDpi
+  - iconFilter
   - nextTo
   - notContainsText
   - phoneticPr
+  - sortCondition
   - topLeftCell
 excel_object_model:
   - Range.Width

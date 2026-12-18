@@ -71,8 +71,8 @@ export const CfValueObjectType: Readonly<{
 /** Union of the {@link CfValueObjectType} ordinals. */
 export type CfValueObjectType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-/** An icon set (`ST_IconSetType`); the leading word is the level count. The first 17 are the built-in sets a rule
- *  draws; the last four are x14-only and only a custom icon level ({@link CfIconInput}) takes them. */
+/** An icon set (`ST_IconSetType`); the leading word is the level count. The first 20 are the sets a rule draws, the
+ *  last three of them x14-only; `NoIcons` is only a custom level's icon ({@link CfIconInput}). */
 export const IconSetName: Readonly<{
   ThreeArrows: 0;
   ThreeArrowsGray: 1;
@@ -163,7 +163,7 @@ export interface CfMatchBar {
 
 /** The icon of a {@link CfIconSetMatch}. */
 export interface CfMatchIcon {
-  /** The icon set the icon comes from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`). */
+  /** The icon set the icon comes from, `ThreeArrows` .. `FiveBoxes`. */
   readonly iconSet: IconSetName;
   /** The 0-based index of the icon within the set, after the rule's reverse setting has been applied. */
   readonly iconIndex: number;

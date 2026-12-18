@@ -536,8 +536,9 @@ static_assert(kTickLabelPositionTokens.size() == FM_CHART_TICK_LABEL_POSITION_NO
 inline constexpr std::array<std::string_view, 2> kWidthPlatformTokens = {"win", "mac"};
 static_assert(kWidthPlatformTokens.size() == FM_WIDTH_PLATFORM_MAC + 1);
 
-/// `fm_icon_set_name_t` -> `ST_IconSetType`: the 17 built-ins, then the
-/// x14-only sets a custom icon level can name.
+/// `fm_icon_set_name_t` -> `ST_IconSetType`: the 17 ECMA-376 sets, then
+/// `3Stars`, `3Triangles` and `5Boxes`, x14-only but drawn by a rule, then
+/// `NoIcons`, which only a custom icon level names.
 inline constexpr std::array<std::string_view, 21> kIconSetNameTokens = {
     "3Arrows",     "3ArrowsGray", "3Flags",      "3TrafficLights1", "3TrafficLights2", "3Signs",         "3Symbols",
     "3Symbols2",   "4Arrows",     "4ArrowsGray", "4RedToBlack",     "4Rating",         "4TrafficLights", "5Arrows",

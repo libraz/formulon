@@ -102,7 +102,7 @@ export interface CfDataBar {
 
 /** The payload of an `IconSet` rule, as a read returns it. */
 export interface CfIconSet {
-  /** The icon set the rule draws from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`). */
+  /** The icon set the rule draws from, `ThreeArrows` .. `FiveBoxes`. */
   readonly name: IconSetName;
   /** The thresholds between the icons: N-1 for an icon set of N icons; the lowest bound is `floor`, not a threshold. A
    *  formula value carries its leading `=` on read. */
@@ -231,8 +231,7 @@ export interface CfDataBarInput {
 /** The payload of an `IconSet` rule input. A {@link CfIconSet} read back passes as is; `null` on an optional key
  *  is the same as leaving it out. */
 export interface CfIconSetInput {
-  /** The icon set the rule draws from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`); an x14-only set
-   *  throws an `InvalidArgument` error. */
+  /** The icon set the rule draws from, `ThreeArrows` .. `FiveBoxes`; `NoIcons` throws an `InvalidArgument` error. */
   name: IconSetName;
   /** The thresholds between the icons: exactly N-1 for an icon set of N icons (the lowest bound is `floor`, not a
    *  threshold); any other count is rejected as an invalid argument. A formula value takes a leading `=` with or

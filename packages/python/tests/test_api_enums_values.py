@@ -17,6 +17,8 @@ from formulon import (
     AutoFilter,
     AutoFilterColumn,
     AutoFilterCondition,
+    AutoFilterSortCondition,
+    AutoFilterSortState,
     BlanksAs,
     CellAddress,
     CellRect,
@@ -53,6 +55,7 @@ from formulon import (
     PivotInput,
     PivotSortOrder,
     SlicerSortOrder,
+    SortBy,
     TableColumnPatch,
     TableInput,
     TableStyle,
@@ -496,6 +499,60 @@ class EnumRecordFieldTests(unittest.TestCase):
                 [IconSetName.THREE_STARS, IconSetName.FIVE_BOXES, IconSetName.NO_ICONS],
             )
             self.assertEqual([i.icon_index for i in got.icons], [0, 2, 0])
+
+    def test_rule_draws_the_x14_only_sets_and_refuses_no_icons(self) -> None:
+        def rule(name: IconSetName, levels: int) -> CfIconSetRuleInput:
+            thresholds = [CfValueObject(1, str((i + 1) * 20)) for i in range(levels - 1)]
+            return CfIconSetRuleInput(ranges=[CellRect(0, 0, 9, 0)], icon_set=CfIconSetInput(name, thresholds))
+
+        drawn = [IconSetName.THREE_STARS, IconSetName.THREE_TRIANGLES, IconSetName.FIVE_BOXES]
+        with Workbook.create_default() as wb:
+            sheet = wb.sheet(0)
+            sheet.add_cf_rule(rule(IconSetName.THREE_STARS, 3))
+            sheet.add_cf_rule(rule(IconSetName.THREE_TRIANGLES, 3))
+            rule_id = sheet.add_cf_rule(rule(IconSetName.FIVE_BOXES, 5))
+            self.assertEqual([r.icon_set.name for r in sheet.list_cf_rules()], drawn)
+            with self.assertRaises(InvalidArgumentError):
+                sheet.add_cf_rule(rule(IconSetName.NO_ICONS, 3))
+            self.assertEqual(len(sheet.list_cf_rules()), 3)
+            with self.assertRaises(InvalidArgumentError):
+                sheet.update_cf_rule(rule_id, icon_set={"name": IconSetName.NO_ICONS})
+            self.assertIs(sheet.list_cf_rules()[-1].icon_set.name, IconSetName.FIVE_BOXES)
+            saved = wb.save()
+        with Workbook.load(saved) as reloaded:
+            self.assertEqual([r.icon_set.name for r in reloaded.sheet(0).list_cf_rules()], drawn)
+
+    def test_autofilter_icon_criteria_refuse_the_x14_only_sets(self) -> None:
+        def icon_filter(filter_set: IconSetName, sort_set: IconSetName) -> AutoFilter:
+            return AutoFilter(
+                range=CellRect(0, 0, 4, 1),
+                columns=[AutoFilterColumn(column_offset=1, kind=FilterKind.ICON, icon_set=filter_set, icon_index=1)],
+                sort=AutoFilterSortState(
+                    range=CellRect(1, 0, 4, 1),
+                    conditions=[
+                        AutoFilterSortCondition(
+                            CellRect(1, 1, 4, 1), sort_by=SortBy.ICON, icon_set=sort_set, icon_index=1
+                        )
+                    ],
+                ),
+            )
+
+        with Workbook.create_default() as wb:
+            sheet = wb.sheet(0)
+            for i in range(1, 5):
+                sheet.set_number(i, 1, float(i))
+            quarters = IconSetName.FIVE_QUARTERS
+            sheet.set_auto_filter(icon_filter(quarters, quarters))
+            for x14 in (IconSetName.THREE_STARS, IconSetName.FIVE_BOXES):
+                with self.subTest(set=x14):
+                    with self.assertRaises(InvalidArgumentError):
+                        sheet.set_auto_filter(icon_filter(x14, quarters))
+                    with self.assertRaises(InvalidArgumentError):
+                        sheet.set_auto_filter(icon_filter(quarters, x14))
+            got = sheet.get_auto_filter()
+            assert got is not None and got.sort is not None
+            self.assertEqual(got.columns[0].icon_set, quarters)
+            self.assertEqual(got.sort.conditions[0].icon_set, quarters)
 
     def test_phonetic_properties_take_and_return_enums(self) -> None:
         with Workbook.create_default() as wb:

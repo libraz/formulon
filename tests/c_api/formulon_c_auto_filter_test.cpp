@@ -535,6 +535,49 @@ TEST(FormulonCApiAutoFilter, RejectsMalformedRecords) {
   EXPECT_EQ(present, 0);
 }
 
+// The core iconFilter and sortCondition name only the ECMA-376 sets: the same
+// record that takes Five_Quarters refuses an x14-only set and leaves the filter as it was.
+TEST(FormulonCApiAutoFilter, IconCriteriaRefuseAnX14OnlySet) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_filter_column_t column{};
+  column.show_button = 1;
+  column.kind = 6;
+  column.icon_set = FM_ICON_SET_NAME_FIVE_QUARTERS;
+  column.has_icon_index = 1;
+  column.icon_index = 1;
+  fm_sort_condition_t by_icon{};
+  by_icon.ref = fm_cell_rect_t{1, 1, 5, 1};
+  by_icon.sort_by = 3;
+  by_icon.icon_set = FM_ICON_SET_NAME_FIVE_QUARTERS;
+  by_icon.has_icon_index = 1;
+  by_icon.custom_list = "";
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  filter.range = fm_cell_rect_t{0, 0, 5, 1};
+  filter.columns = &column;
+  filter.column_count = 1;
+  filter.has_sort = 1;
+  filter.sort_ref = fm_cell_rect_t{1, 0, 5, 1};
+  filter.conditions = &by_icon;
+  filter.condition_count = 1;
+  ASSERT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), 0) << fm_get_last_error_message();
+
+  for (int32_t set :
+       {static_cast<int32_t>(FM_ICON_SET_NAME_THREE_STARS), static_cast<int32_t>(FM_ICON_SET_NAME_FIVE_BOXES)}) {
+    column.icon_set = set;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << "filter " << set;
+    column.icon_set = FM_ICON_SET_NAME_FIVE_QUARTERS;
+    by_icon.icon_set = set;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << "sort " << set;
+    by_icon.icon_set = FM_ICON_SET_NAME_FIVE_QUARTERS;
+  }
+  const FilterCopy got = GetSheetFilter(wb.handle);
+  ASSERT_EQ(got.columns.size(), 1U);
+  EXPECT_EQ(got.columns[0].record.icon_set, FM_ICON_SET_NAME_FIVE_QUARTERS);
+  ASSERT_EQ(got.conditions.size(), 1U);
+  EXPECT_EQ(got.conditions[0].icon_set, FM_ICON_SET_NAME_FIVE_QUARTERS);
+}
+
 namespace {
 
 constexpr std::int32_t kI32Max = std::numeric_limits<std::int32_t>::max();

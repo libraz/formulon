@@ -158,7 +158,7 @@ fm_status_t validate(const fm_cf_rule_t& rule) {
       return rc;
     }
     if (auto rc =
-            check_enum_domain(rule.icon_set, 0, static_cast<std::int64_t>(cf::IconSetName::Five_Quarters), "icon_set");
+            check_enum_domain(rule.icon_set, 0, static_cast<std::int64_t>(cf::IconSetName::Five_Boxes), "icon_set");
         rc != 0) {
       return rc;
     }

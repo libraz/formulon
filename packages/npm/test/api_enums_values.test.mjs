@@ -712,22 +712,63 @@ describe('closed string sets are numeric tables on input and output', () => {
     });
   });
 
-  it('a rule drawn set rejects the custom-only IconSetName members', () => {
+  it('a rule draws the x14-only sets, through save and load, and refuses NoIcons as its set', () => {
+    withSheet((ws, wb) => {
+      fillColumns(ws);
+      const percent = (n) =>
+        Array.from({ length: n }, (_, i) => ({ type: f.CfValueObjectType.Percent, value: String((i + 1) * 20) }));
+      const rule = (name, levels) => ({
+        type: f.CfRuleType.IconSet,
+        ranges: 'B2:B4',
+        iconSet: { name, thresholds: percent(levels - 1) },
+      });
+      const drawn = [f.IconSetName.ThreeStars, f.IconSetName.ThreeTriangles, f.IconSetName.FiveBoxes];
+      ws.addCfRule(rule(f.IconSetName.ThreeStars, 3));
+      ws.addCfRule(rule(f.IconSetName.ThreeTriangles, 3));
+      const id = ws.addCfRule(rule(f.IconSetName.FiveBoxes, 5));
+      assert.deepEqual(
+        ws.listCfRules().map((r) => r.iconSet.name),
+        drawn,
+      );
+      const reloaded = f.Workbook.load(wb.save());
+      try {
+        assert.deepEqual(
+          reloaded
+            .sheet(0)
+            .listCfRules()
+            .map((r) => r.iconSet.name),
+          drawn,
+        );
+      } finally {
+        reloaded.dispose();
+      }
+
+      expectInvalid(() => ws.addCfRule(rule(f.IconSetName.NoIcons, 3)));
+      assert.equal(ws.listCfRules().length, 3);
+      expectInvalid(() => ws.updateCfRule(id, { iconSet: { name: f.IconSetName.NoIcons } }));
+      assert.equal(ws.listCfRules().at(-1).iconSet.name, f.IconSetName.FiveBoxes);
+    });
+  });
+
+  it('auto filter icon criteria refuse the x14-only sets', () => {
     withSheet((ws) => {
       fillColumns(ws);
-      expectInvalid(() =>
-        ws.addCfRule({
-          type: f.CfRuleType.IconSet,
-          ranges: 'B2:B4',
-          iconSet: {
-            name: f.IconSetName.ThreeStars,
-            thresholds: [
-              { type: f.CfValueObjectType.Percent, value: '33' },
-              { type: f.CfValueObjectType.Percent, value: '67' },
-            ],
-          },
-        }),
-      );
+      const filter = (filterSet, sortSet) => ({
+        range: 'A1:B4',
+        columns: [{ columnOffset: 1, kind: f.FilterKind.Icon, iconSet: filterSet, iconIndex: 1 }],
+        sort: {
+          range: 'A2:B4',
+          conditions: [{ range: 'B2:B4', sortBy: f.SortBy.Icon, iconSet: sortSet, iconIndex: 1 }],
+        },
+      });
+      ws.setAutoFilter(filter(f.IconSetName.FiveQuarters, f.IconSetName.FiveQuarters));
+      for (const set of [f.IconSetName.ThreeStars, f.IconSetName.FiveBoxes]) {
+        expectInvalid(() => ws.setAutoFilter(filter(set, f.IconSetName.FiveQuarters)));
+        expectInvalid(() => ws.setAutoFilter(filter(f.IconSetName.FiveQuarters, set)));
+      }
+      const got = ws.getAutoFilter();
+      assert.equal(got.columns[0].iconSet, f.IconSetName.FiveQuarters);
+      assert.equal(got.sort.conditions[0].iconSet, f.IconSetName.FiveQuarters);
     });
   });
 });

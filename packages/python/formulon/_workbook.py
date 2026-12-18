@@ -1519,7 +1519,7 @@ class IconSetName(IntEnum):
     FIVE_ARROWS_GRAY = 14
     FIVE_RATING = 15
     FIVE_QUARTERS = 16
-    #: The sets below exist only as levels of a custom icon set (:class:`CfIcon`).
+    #: The three sets below exist only as x14 sets; ``NO_ICONS`` is only a level of a custom icon set (:class:`CfIcon`).
     THREE_STARS = 17
     THREE_TRIANGLES = 18
     FIVE_BOXES = 19
@@ -2591,7 +2591,7 @@ class AutoFilterColumn:
     #: ``True`` when the color filter matches the cell fill, ``False`` when it matches the font colour.
     cell_color: bool = False
     #: The icon set the icon filter's icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``);
-    #: an x14-only set raises :class:`InvalidArgumentError`.
+    #: a later set raises :class:`InvalidArgumentError`, because the core ``iconFilter`` cannot name one.
     icon_set: int = 0
     #: The index of the icon the icon filter keeps; ``None`` when the filter names no icon.
     icon_index: Optional[int] = None
@@ -2612,7 +2612,7 @@ class AutoFilterSortCondition:
     #: The index of the differential format whose colour the condition sorts by; ``None`` when it names none.
     dxf_index: Optional[int] = None
     #: The icon set the condition's icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``);
-    #: an x14-only set raises :class:`InvalidArgumentError`.
+    #: a later set raises :class:`InvalidArgumentError`, because the core ``sortCondition`` cannot name one.
     icon_set: int = 0
     #: The index of the icon the condition sorts by; ``None`` when it names no icon.
     icon_index: Optional[int] = None
@@ -5239,7 +5239,7 @@ class CfMatchBar:
 class CfMatchIcon:
     """The icon of an icon-set :class:`CfMatch`: its set and the 0-based icon index within it."""
 
-    #: The icon set the icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``).
+    #: The icon set the icon comes from, ``THREE_ARROWS`` .. ``FIVE_BOXES``.
     icon_set: IconSetName
     #: The 0-based index of the icon within the set, after the rule's reverse setting has been applied.
     icon_index: int
@@ -5392,7 +5392,7 @@ class CfDataBarInput:
 class CfIconSet:
     """``<iconSet>`` payload of a conditional-format rule as read."""
 
-    #: The icon set the rule draws from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``).
+    #: The icon set the rule draws from, ``THREE_ARROWS`` .. ``FIVE_BOXES``.
     name: IconSetName
     #: The thresholds between the icons: N-1 for an icon set of N icons; the lowest bound is ``floor``, not a threshold.
     #: A formula value carries its leading ``=`` on read.
@@ -5417,7 +5417,7 @@ class CfIconSet:
 class CfIconSetInput:
     """``<iconSet>`` payload of a rule to add."""
 
-    #: The icon set the rule draws from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``); an x14-only set raises :class:`InvalidArgumentError`.
+    #: The icon set the rule draws from, ``THREE_ARROWS`` .. ``FIVE_BOXES``; ``NO_ICONS`` raises :class:`InvalidArgumentError`.
     name: IconSetName
     #: The thresholds between the icons: exactly N-1 for an icon set of N icons (the lowest bound is ``floor``, not a
     #: threshold); any other count is rejected as an invalid argument. A formula value takes a leading ``=`` with or
@@ -5516,7 +5516,8 @@ class CfIconSetPatch(TypedDict, total=False):
     :class:`CfIconSet` read back is accepted in its place.
     """
 
-    #: The icon set the rule draws from. Omitted keeps it.
+    #: The icon set the rule draws from, ``THREE_ARROWS`` .. ``FIVE_BOXES``; ``NO_ICONS`` raises
+    #: :class:`InvalidArgumentError`. Omitted keeps it.
     name: IconSetName
     #: The thresholds between the icons: exactly N-1 for an icon set of N icons. Omitted keeps them.
     thresholds: List[CfValueObject]
