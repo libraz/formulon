@@ -134,8 +134,10 @@ void AppendBorderSide(std::string& out, const char* tag, const BorderSide& side)
 void AppendFillFragment(std::string& out, const FillRecord& fill);
 void AppendBorderFragment(std::string& out, const BorderRecord& b);
 
-void AppendFontToggle(std::string& out, std::string_view name, bool was_explicit, bool value) {
-  if (!was_explicit && !value) {
+// A cell font writes true bare and omits false; a dxf font keeps an explicit false as `val="0"`, which turns
+// the flag off over the cell's font (Excel 16.118).
+void AppendFontToggle(std::string& out, std::string_view name, bool was_explicit, bool value, bool keeps_false) {
+  if (!value && !(was_explicit && keeps_false)) {
     return;
   }
   out.push_back('<');
@@ -146,11 +148,11 @@ void AppendFontToggle(std::string& out, std::string_view name, bool was_explicit
   out.append("/>");
 }
 
-void AppendFontCondenseExtendOutlineShadow(std::string& out, const FontRecord& f) {
-  AppendFontToggle(out, "condense", f.has_condense, f.condense);
-  AppendFontToggle(out, "extend", f.has_extend, f.extend);
-  AppendFontToggle(out, "outline", f.has_outline, f.outline);
-  AppendFontToggle(out, "shadow", f.has_shadow, f.shadow);
+void AppendFontCondenseExtendOutlineShadow(std::string& out, const FontRecord& f, bool keeps_false) {
+  AppendFontToggle(out, "condense", f.has_condense, f.condense, keeps_false);
+  AppendFontToggle(out, "extend", f.has_extend, f.extend, keeps_false);
+  AppendFontToggle(out, "outline", f.has_outline, f.outline, keeps_false);
+  AppendFontToggle(out, "shadow", f.has_shadow, f.shadow, keeps_false);
 }
 
 void AppendFontSize(std::string& out, double size) {
@@ -211,13 +213,14 @@ void AppendRecordListOpen(std::string& out, std::string_view tag, std::size_t re
   out.push_back('\n');
 }
 
-/// Font children in schema order. An empty `f.name` emits `default_name` (omitted when that is empty).
+/// Font children in schema order. An empty `f.name` emits `default_name` (omitted when that is empty);
+/// `keeps_false` writes an explicit false flag as `val="0"` (see AppendFontToggle).
 void AppendFontBody(std::string& out, const FontRecord& f, bool always_size, std::string_view default_name,
-                    std::string_view name_tag) {
-  AppendFontToggle(out, "b", f.has_bold, f.bold);
-  AppendFontToggle(out, "i", f.has_italic, f.italic);
-  AppendFontToggle(out, "strike", f.has_strike, f.strike);
-  AppendFontCondenseExtendOutlineShadow(out, f);
+                    std::string_view name_tag, bool keeps_false) {
+  AppendFontToggle(out, "b", f.has_bold, f.bold, keeps_false);
+  AppendFontToggle(out, "i", f.has_italic, f.italic, keeps_false);
+  AppendFontToggle(out, "strike", f.has_strike, f.strike, keeps_false);
+  AppendFontCondenseExtendOutlineShadow(out, f, keeps_false);
   if (const char* uname = UnderlineName(f.underline); uname != nullptr) {
     out.append("<u");
     append_xml_attr(out, "val", uname);
@@ -248,7 +251,7 @@ void AppendFonts(std::string& out, const std::vector<FontRecord>& fonts) {
   } else {
     for (const FontRecord& f : fonts) {
       out.append("    <font>");
-      AppendFontBody(out, f, /*always_size=*/true, "Calibri", "name");
+      AppendFontBody(out, f, /*always_size=*/true, "Calibri", "name", /*keeps_false=*/false);
       out.append("</font>\n");
     }
   }
@@ -533,7 +536,7 @@ void AppendFontFragment(std::string& out, const FontRecord& f, std::string_view 
   out.push_back('<');
   out.append(tag);
   out.push_back('>');
-  AppendFontBody(out, f, /*always_size=*/false, /*default_name=*/{}, name_tag);
+  AppendFontBody(out, f, /*always_size=*/false, /*default_name=*/{}, name_tag, /*keeps_false=*/true);
   out.append("</");
   out.append(tag);
   out.push_back('>');

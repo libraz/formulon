@@ -224,6 +224,32 @@ TEST(StylesWriter, CustomTableStylesRoundTripAfterDxfsBeforeColors) {
   EXPECT_EQ(write_styles(round_or.value()), xml);
 }
 
+// Excel 16.118 writes a cell font's flags bare when true and omits them when false, explicit or not.
+TEST(StylesWriter, CellFontOmitsFalseFlagsAndWritesTrueBare) {
+  StylesTable table;
+  table.fonts.emplace_back();
+  FontRecord& font = table.fonts.back();
+  font.has_bold = font.bold = true;
+  font.has_italic = true;
+  font.has_strike = true;
+  font.has_condense = true;
+  font.has_extend = font.extend = true;
+  font.has_outline = true;
+  font.has_shadow = font.shadow = true;
+
+  const std::string xml = write_styles(table);
+  const std::size_t open = xml.find("<font>");
+  ASSERT_NE(open, std::string::npos);
+  const std::string body = xml.substr(open, xml.find("</font>", open) - open);
+  EXPECT_EQ(body.find("val=\"0\""), std::string::npos) << body;
+  EXPECT_NE(body.find("<b/>"), std::string::npos) << body;
+  EXPECT_NE(body.find("<extend/>"), std::string::npos) << body;
+  EXPECT_NE(body.find("<shadow/>"), std::string::npos) << body;
+  for (const char* omitted : {"<i", "<strike", "<condense", "<outline"}) {
+    EXPECT_EQ(body.find(omitted), std::string::npos) << omitted << " in " << body;
+  }
+}
+
 TEST(StylesWriter, EmitsExplicitFalseFontTogglesForDifferentialFormat) {
   StylesTable table;
   DifferentialFormat dxf;

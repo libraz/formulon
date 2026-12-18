@@ -403,8 +403,9 @@ TEST(StyleFidelity, FontTogglesAreModelledAndSaved) {
   EXPECT_FALSE(loaded.styles().fonts[0].has_outline);
   EXPECT_TRUE(loaded.styles().dxfs[0].font.shadow);
 
+  // A cell font writes a false flag by omitting it, as Excel does.
   const std::string xml = ReadPart(SaveOrDie(loaded), "xl/styles.xml");
-  EXPECT_TRUE(Has(xml, "<font><condense/><extend/><outline/><shadow val=\"0\"/><sz val=\"11\"/>")) << xml;
+  EXPECT_TRUE(Has(xml, "<font><condense/><extend/><outline/><sz val=\"11\"/>")) << xml;
 }
 
 // ---------------------------------------------------------------------------

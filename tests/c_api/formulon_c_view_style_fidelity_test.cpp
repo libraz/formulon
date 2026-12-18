@@ -214,7 +214,8 @@ TEST(FormulonCApiFontToggles, OutlineShadowCondenseExtendRoundTrip) {
   ASSERT_EQ(fm_workbook_get_font_at(reloaded.handle, index, &back), 0);
   EXPECT_EQ(back.has_outline, 1);
   EXPECT_EQ(back.outline, 1);
-  EXPECT_EQ(back.has_shadow, 1);
+  // A cell font saves a false flag by omitting it, as Excel does, so the reload has no explicit shadow.
+  EXPECT_EQ(back.has_shadow, 0);
   EXPECT_EQ(back.shadow, 0);
   EXPECT_EQ(back.condense, 1);
   EXPECT_EQ(back.extend, 1);
