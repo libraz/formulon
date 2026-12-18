@@ -44,6 +44,9 @@ void read_sheet_view_element(const pugi::xml_node& sheet_view, SheetView& view) 
     view.view_mode.assign(mode);
   }
   view.top_left_cell = attr_str(sheet_view, "topLeftCell");
+  if (std::uint32_t row = 0, col = 0; a1::parse_a1_ref(view.top_left_cell, &row, &col)) {
+    view.top_left_cell = a1::encode_a1(row, col);
+  }
   for (pugi::xml_node sel = sheet_view.child("selection"); sel; sel = sel.next_sibling("selection")) {
     const std::string_view pane_name = attr_str(sel, "pane");
     view.selections.push_back(SheetSelection{pane_name.empty() ? std::string("topLeft") : std::string(pane_name),

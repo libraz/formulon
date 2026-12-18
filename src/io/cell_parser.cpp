@@ -89,16 +89,19 @@ Expected<std::pair<std::uint32_t, std::uint32_t>, Error> parse_a1(std::string_vi
   if (ref.find('!') != std::string_view::npos || ref.find(':') != std::string_view::npos) {
     return CellRefError("cell ref: must not be qualified or a range", ref);
   }
-  // Reject `$` markers: OOXML cell refs in `<c r=...>` are always plain.
-  if (ref.find('$') != std::string_view::npos) {
-    return CellRefError("cell ref: must not contain '$'", ref);
-  }
-
+  // Letters of either case and `$` anchors decode to the same cell as the plain upper-case spelling.
   std::size_t i = 0;
+  const auto skip_anchor = [&]() {
+    if (i < ref.size() && ref[i] == '$') {
+      ++i;
+    }
+  };
+  skip_anchor();
   const std::uint32_t col_1based = ParseColumnLetters(ref, &i);
   if (col_1based == 0U) {
     return CellRefError("cell ref: missing or oversized column letters", ref);
   }
+  skip_anchor();
   const std::uint32_t row_1based = ParseUintAdvance(ref, &i);
   if (row_1based == 0U) {
     return CellRefError("cell ref: missing or invalid row number", ref);

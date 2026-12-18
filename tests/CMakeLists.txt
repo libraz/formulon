@@ -94,6 +94,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/deps/miniz_smoke_test.cpp
   unit/deps/pugixml_smoke_test.cpp
   unit/io/a1_ref_test.cpp
+  unit/io/a1_attribute_case_test.cpp
   unit/io/preset_geometry_test.cpp
   unit/io/drawing_guides_test.cpp
   unit/io/cell_parser_test.cpp

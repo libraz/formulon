@@ -119,17 +119,12 @@ inline bool IsAllAsciiDigits(std::string_view text) noexcept {
 // Decodes a column-letter run (ASCII letters, either case) to a 1-based column
 // index. Returns 0 for an empty run, a non-letter, or a column past a1::kMaxCols.
 inline std::uint32_t DecodeColumnLetters(std::string_view letters) noexcept {
-  std::uint32_t v = 0;
-  for (const char c : letters) {
-    if (!strings::is_ascii_alpha(c)) {
-      return 0;
-    }
-    v = v * 26U + static_cast<std::uint32_t>(strings::ascii_to_upper(c) - 'A') + 1U;
-    if (v > a1::kMaxCols) {
-      return 0;
-    }
+  std::size_t pos = 0;
+  std::uint32_t col = 0;
+  if (!a1::parse_column_letters(letters, &pos, &col) || pos != letters.size() || col > a1::kMaxCols) {
+    return 0;
   }
-  return v;
+  return col;
 }
 
 // Byte length of the bare qualifier run starting at `pos` of `text`: ASCII

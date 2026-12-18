@@ -85,10 +85,17 @@ TEST(CellParser_A1, RejectsInvalidShapes) {
   EXPECT_FALSE(static_cast<bool>(parse_a1("A1B")));        // trailing chars
   EXPECT_FALSE(static_cast<bool>(parse_a1("A1:B2")));      // range
   EXPECT_FALSE(static_cast<bool>(parse_a1("Sheet1!A1")));  // sheet-qualified
-  EXPECT_FALSE(static_cast<bool>(parse_a1("$A$1")));       // absolute markers
-  EXPECT_FALSE(static_cast<bool>(parse_a1("a1")));         // lowercase column
   EXPECT_FALSE(static_cast<bool>(parse_a1("XFE1")));       // out-of-range column
   EXPECT_FALSE(static_cast<bool>(parse_a1("ABCD1")));      // too many letters
+}
+
+TEST(CellParser_A1, FoldsCaseAndAbsoluteMarkers) {
+  for (const char* text : {"$A$1", "a1", "$a1", "A$1"}) {
+    const auto cell = parse_a1(text);
+    ASSERT_TRUE(static_cast<bool>(cell)) << text;
+    EXPECT_EQ(cell.value().first, 0U) << text;
+    EXPECT_EQ(cell.value().second, 0U) << text;
+  }
 }
 
 TEST(CellParser_A1, RejectsRowOutOfRange) {

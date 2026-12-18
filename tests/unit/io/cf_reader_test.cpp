@@ -971,22 +971,9 @@ TEST(CFReader, OutOfRangePriorityFallsBackToDefault) {
 // upper-case its input while the cell decoder did not, so `a:a` parsed
 // and `a1:a10` dropped the block — the same file shape deciding two ways
 // depending on which half of the token parser saw it.
-TEST(CFReader, LowerCaseColumnLettersAreRejectedInEveryTokenShape) {
-  for (const char* sqref : {"a:a", "a1:a10", "a1", "A1:a10"}) {
-    std::string xml("<worksheet><conditionalFormatting sqref=\"");
-    xml.append(sqref);
-    xml.append("\"><cfRule type=\"expression\" priority=\"1\"/></conditionalFormatting></worksheet>");
-    pugi::xml_document doc = Load(xml.c_str());
-    auto cfs = read_conditional_formats(doc.child("worksheet"));
-    // The block is skipped with a diagnostic, never accepted and never
-    // fatal; the disposition does not depend on the token shape.
-    ASSERT_TRUE(cfs) << sqref;
-    EXPECT_TRUE(cfs.value().empty()) << sqref;
-  }
-}
-
-TEST(CFReader, UpperCaseColumnLettersAreAcceptedInEveryTokenShape) {
-  for (const char* sqref : {"A:A", "A1:A10", "A1"}) {
+// Excel opens a lower-case or mixed-case sqref and re-saves it upper-case.
+TEST(CFReader, ColumnLettersOfEitherCaseAreAcceptedInEveryTokenShape) {
+  for (const char* sqref : {"A:A", "A1:A10", "A1", "a:a", "a1:a10", "a1", "A1:a10"}) {
     std::string xml("<worksheet><conditionalFormatting sqref=\"");
     xml.append(sqref);
     xml.append("\"><cfRule type=\"expression\" priority=\"1\"/></conditionalFormatting></worksheet>");

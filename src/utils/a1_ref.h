@@ -40,7 +40,7 @@ constexpr bool spans_all_cols(std::uint32_t col_first, std::uint32_t col_last) n
   return col_first == 0U && col_last == kLastCol;
 }
 
-/// Parses Excel column letters (A-Z, AA-XFD) starting at `text[*pos]` into
+/// Parses Excel column letters (A-Z, AA-XFD, either case) starting at `text[*pos]` into
 /// a 1-based column index. Advances `*pos` past the consumed letters. On
 /// failure (no letter consumed, or 4+ letters i.e. past XFD) returns false
 /// and leaves `*out_col` and `*pos` unchanged, except that `*pos` may have
@@ -54,7 +54,7 @@ bool parse_column_letters(std::string_view text, std::size_t* pos, std::uint32_t
 /// `*pos` is positioned just past the digits scanned so far.
 bool parse_uint(std::string_view text, std::size_t* pos, std::uint32_t* out_val) noexcept;
 
-/// Parses an A1-shaped cell reference (e.g. "AB12") into 0-based row and
+/// Parses an A1-shaped cell reference (e.g. "AB12", "ab12", "$AB$12") into 0-based row and
 /// 0-based column. Returns false on empty input, malformed letters, missing
 /// row digits, trailing characters, or any overflow. Also rejects
 /// references beyond Excel's `kMaxCols` / `kMaxRows` ceilings

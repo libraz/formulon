@@ -43,14 +43,34 @@ TEST(A1RefParseColumnLetters, FourLettersRejected) {
   EXPECT_FALSE(parse_column_letters("ABCD", &pos, &col));
 }
 
-TEST(A1RefParseColumnLetters, EmptyOrLowercaseRejected) {
+TEST(A1RefParseColumnLetters, EmptyOrNonLetterRejected) {
   std::size_t pos = 0;
   std::uint32_t col = 0;
   EXPECT_FALSE(parse_column_letters("", &pos, &col));
   pos = 0;
-  EXPECT_FALSE(parse_column_letters("a1", &pos, &col));
-  pos = 0;
   EXPECT_FALSE(parse_column_letters("123", &pos, &col));
+}
+
+TEST(A1RefParseColumnLetters, LowercaseFoldsToUppercase) {
+  std::size_t pos = 0;
+  std::uint32_t col = 0;
+  ASSERT_TRUE(parse_column_letters("xfd1", &pos, &col));
+  EXPECT_EQ(col, 16384u);
+  EXPECT_EQ(pos, 3u);
+}
+
+TEST(A1RefParseA1, CaseAndAnchorFold) {
+  for (const char* text : {"ab12", "Ab12", "$AB$12", "$ab12", "ab$12"}) {
+    std::uint32_t row = 0;
+    std::uint32_t col = 0;
+    ASSERT_TRUE(parse_a1_ref(text, &row, &col)) << text;
+    EXPECT_EQ(row, 11u) << text;
+    EXPECT_EQ(col, 27u) << text;
+  }
+  std::uint32_t row = 0;
+  std::uint32_t col = 0;
+  EXPECT_FALSE(parse_a1_ref("A$$1", &row, &col));
+  EXPECT_FALSE(parse_a1_ref("A1$", &row, &col));
 }
 
 TEST(A1RefParseColumnLetters, StopsAtFirstNonLetter) {

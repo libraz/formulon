@@ -9,13 +9,15 @@
 #include <string>
 #include <string_view>
 
+#include "utils/strings.h"
+
 namespace formulon::a1 {
 
 bool parse_column_letters(std::string_view text, std::size_t* pos, std::uint32_t* out_col) noexcept {
   std::uint32_t col = 0;
   std::size_t consumed = 0;
   while (*pos < text.size()) {
-    const char c = text[*pos];
+    const char c = strings::ascii_to_upper(text[*pos]);
     if (c < 'A' || c > 'Z') {
       break;
     }
@@ -61,9 +63,16 @@ bool parse_uint(std::string_view text, std::size_t* pos, std::uint32_t* out_val)
 bool parse_a1_ref(std::string_view text, std::uint32_t* out_row, std::uint32_t* out_col) noexcept {
   std::size_t i = 0;
   std::uint32_t col_1based = 0;
+  const auto skip_anchor = [&]() {
+    if (i < text.size() && text[i] == '$') {
+      ++i;
+    }
+  };
+  skip_anchor();
   if (!parse_column_letters(text, &i, &col_1based)) {
     return false;
   }
+  skip_anchor();
   std::uint32_t row_1based = 0;
   if (!parse_uint(text, &i, &row_1based)) {
     return false;
