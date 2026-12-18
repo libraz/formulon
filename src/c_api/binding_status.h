@@ -142,8 +142,6 @@ inline const char* status_name(std::int32_t status) {
       return "DATA_TABLE_INVALID";
     case FM_STATUS_AUTO_FILTER_INVALID:
       return "AUTO_FILTER_INVALID";
-    case FM_STATUS_PRINT_INVALID_AREA:
-      return "PRINT_INVALID_AREA";
     default:
       return nullptr;
   }

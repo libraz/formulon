@@ -73,7 +73,6 @@ export const StatusCode: Readonly<{
   BindingCallbackException: 7003;
   DataTableInvalid: 8005;
   AutoFilterInvalid: 8006;
-  PrintInvalidArea: 9002;
 }>;
 /** Union of the {@link StatusCode} values. */
 export type StatusCode =
@@ -132,8 +131,7 @@ export type StatusCode =
   | 7002
   | 7003
   | 8005
-  | 8006
-  | 9002;
+  | 8006;
 // <status-codes:end>
 
 /** Why a formula failed to parse, as carried by {@link ParseError.code}. Values are fixed; new codes are only

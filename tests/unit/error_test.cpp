@@ -65,7 +65,6 @@ TEST(ErrorTest, ErrorCodesAreWithinDocumentedRanges) {
   static_assert(band(FormulonErrorCode::kSecurityResourceLimit) == 6, "security band is 6000-6999");
   static_assert(band(FormulonErrorCode::kBindingInvalidHandle) == 7, "bindings band is 7000-7999");
   static_assert(band(FormulonErrorCode::kDataTableInvalid) == 8, "pivot band is 8000-8999");
-  static_assert(band(FormulonErrorCode::kPrintInvalidArea) == 9, "print band is 9000-9999");
   SUCCEED();
 }
 

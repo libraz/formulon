@@ -131,7 +131,6 @@ enum class FormulonErrorCode : int32_t {
   kAutoFilterInvalid = 8006,
 
   // ===== 9000-9999: UI integration / Printing =====
-  kPrintInvalidArea = 9002,
 };
 
 /// Structured error payload returned by every fallible internal API.
@@ -304,10 +303,6 @@ inline const char* to_cstring(FormulonErrorCode code) {
       return "kDataTableInvalid";
     case FormulonErrorCode::kAutoFilterInvalid:
       return "kAutoFilterInvalid";
-
-    // UI / Printing
-    case FormulonErrorCode::kPrintInvalidArea:
-      return "kPrintInvalidArea";
   }
   return "kUnknownError";
 }

@@ -740,7 +740,6 @@ export const StatusCode = Object.freeze({
   BindingCallbackException: 7003,
   DataTableInvalid: 8005,
   AutoFilterInvalid: 8006,
-  PrintInvalidArea: 9002,
 });
 // <status-codes:end>
 

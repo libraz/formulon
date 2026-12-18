@@ -64,10 +64,13 @@ TEST(FormulonCStatus, StatusStringIsOkForZero) {
 #ifdef FM_STATUS_THREADED_COMMENT_INVALID
 #error "FM_STATUS_THREADED_COMMENT_INVALID is no longer a status code"
 #endif
+#ifdef FM_STATUS_PRINT_INVALID_AREA
+#error "FM_STATUS_PRINT_INVALID_AREA is no longer a status code"
+#endif
 
 TEST(FormulonCStatus, UnknownValuesAreUnrecognized) {
   for (const fm_status_t value :
-       {-1, 1, 14, 999, 1015, 5050, 5052, 5054, 5051 + 100, 9006, 10000, 123456, INT32_MIN, INT32_MAX}) {
+       {-1, 1, 14, 999, 1015, 5050, 5052, 5054, 5051 + 100, 9002, 9006, 10000, 123456, INT32_MIN, INT32_MAX}) {
     EXPECT_STREQ(fm_get_status_name(value), "UNRECOGNIZED_STATUS") << value;
   }
 }
@@ -84,7 +87,7 @@ TEST(FormulonCStatus, EveryEngineCodeIsNamedAndNothingElseIs) {
       EXPECT_EQ(c_name, UpperSnake(engine_name)) << value;
     }
   }
-  EXPECT_EQ(named, 57);
+  EXPECT_EQ(named, 56);
 }
 
 namespace {

@@ -66,7 +66,6 @@ class StatusCode(IntEnum):
     BINDING_CALLBACK_EXCEPTION = 7003
     DATA_TABLE_INVALID = 8005
     AUTO_FILTER_INVALID = 8006
-    PRINT_INVALID_AREA = 9002
 
 
 # Codes raised as `NotFoundError`.

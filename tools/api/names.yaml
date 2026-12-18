@@ -14979,6 +14979,7 @@ entries:
     c: FM_STATUS_PRINT_INVALID_AREA
     enum: enum.status_code
     surfaces: [c]
+    drop: { c: FM_STATUS_PRINT_INVALID_AREA, closes: R0.coverage }
   constant.fm_status_ui_view_state_invalid:
     kind: constant
     c: FM_STATUS_UI_VIEW_STATE_INVALID
