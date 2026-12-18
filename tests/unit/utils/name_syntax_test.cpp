@@ -133,6 +133,13 @@ TEST(NameSyntax, DefinedNamesRefuseBackslashAndOneCharacter) {
                            "Print_Area", "_xlnm.Print_Area", "XFE1", "A1048577"}) {
     EXPECT_TRUE(is_valid_defined_name(name)) << name;
   }
+  // The full-width backslash folds first: Mac Excel 16.118 Names.Add refuses `＼a` and accepts `a＼b`.
+  for (const char* name : {"＼a", "＼ａ", "\\＼"}) {
+    EXPECT_FALSE(is_valid_defined_name(name)) << name;
+  }
+  for (const char* name : {"a＼b", "＼ab"}) {
+    EXPECT_TRUE(is_valid_defined_name(name)) << name;
+  }
   for (const char* name : {"T1", "A1", "R1C1", "RC", "R", "C", "1a", ".a", "a b", "a-b", "TRUE"}) {
     EXPECT_FALSE(is_valid_defined_name(name)) << name;
   }

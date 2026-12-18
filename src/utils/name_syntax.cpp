@@ -134,12 +134,14 @@ bool is_valid_defined_name(std::string_view name) {
   if (!is_valid_table_name(name)) {
     return false;
   }
-  if (name[0] != '\\' || name.size() < 2U) {
+  // A backslash, full-width included, followed by exactly one character is refused.
+  const std::string folded = FoldName(name);
+  if (folded[0] != '\\' || folded.size() < 2U) {
     return true;
   }
   std::size_t bytes = 0;
-  decode_utf8_step(name, 1U, &bytes);
-  return 1U + bytes != name.size();
+  decode_utf8_step(folded, 1U, &bytes);
+  return 1U + bytes != folded.size();
 }
 
 }  // namespace formulon
