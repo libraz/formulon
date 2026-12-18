@@ -15,6 +15,15 @@
 
 namespace formulon::date_time {
 
+/// Which reader's lexical set a payload is read with.
+enum class IsoDateForm {
+  /// Pivot-cache `<d>` items and grouping bounds: real calendar days, hour 0..23.
+  kPivotItem,
+  /// A `<c t="d">` cached value as Excel 16.118 reads it: also 1900-02-29 (serial 60), `T24:00:00` as the next
+  /// day's midnight, and a bare trailing `T`.
+  kCellValue,
+};
+
 /// Parses a strict ISO 8601 date / date-time body into an Excel serial
 /// number (1900 date system, the convention the rest of the engine uses).
 ///
@@ -28,7 +37,8 @@ namespace formulon::date_time {
 /// On success returns true and writes the serial to `*out_serial`. On any
 /// lexical violation returns false and leaves `*out_serial` untouched, so
 /// the caller can fall back to surfacing the raw text.
-bool parse_iso_date_serial(std::string_view text, double* out_serial) noexcept;
+bool parse_iso_date_serial(std::string_view text, double* out_serial,
+                           IsoDateForm form = IsoDateForm::kPivotItem) noexcept;
 
 }  // namespace formulon::date_time
 

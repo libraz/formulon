@@ -319,9 +319,13 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
   // workbook epoch is applied exactly once at this shared storage boundary,
   // and only for a successfully parsed `t="d"` payload. Ordinary numeric
   // literals with the same value must keep their original serial unchanged.
+  // A date before the workbook's first calendar day reads #VALUE!, as Excel 16.118 reads it.
   Value stored_value = parsed.value;
-  if (workbook.date1904() && parsed.is_iso_date && stored_value.is_number()) {
-    stored_value = Value::number(stored_value.as_number() - date_time::kDate1904EpochGap);
+  if (parsed.is_iso_date && stored_value.is_number()) {
+    const bool date1904 = workbook.date1904();
+    const double serial = stored_value.as_number() - (date1904 ? date_time::kDate1904EpochGap : 0.0);
+    stored_value =
+        serial < date_time::first_calendar_serial(date1904) ? Value::error(ErrorCode::Value) : Value::number(serial);
   }
 
   // A `<c s="900">` against a five-entry `<cellXfs>` names no style. Fall

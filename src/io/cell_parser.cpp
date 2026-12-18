@@ -235,18 +235,11 @@ Expected<ParsedCell, Error> decode_cell_payload(std::string_view t, std::string_
     return out;
   }
   if (t == "d") {
-    if (!value_present) {
-      out.value = Value::text(std::string_view{});
-      return out;
-    }
+    // The serial is on the 1900 axis; the reader applies the workbook's epoch.
     double serial = 0.0;
-    if (date_time::parse_iso_date_serial(v_text, &serial)) {
+    if (value_present && date_time::parse_iso_date_serial(v_text, &serial, date_time::IsoDateForm::kCellValue)) {
       out.value = Value::number(serial);
       out.is_iso_date = true;
-    } else {
-      // Non-conforming producer: keep the raw text rather than failing.
-      text_storage.emplace_back(std::string(v_text));
-      out.value = Value::text(text_storage.back());
     }
     return out;
   }

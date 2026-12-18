@@ -18,6 +18,9 @@ namespace {
 // @limit: internal
 constexpr int kMaxFractionDigits = 15;
 
+// Excel's 1900-02-29, a day the proleptic calendar does not have.
+constexpr double kPhantomDaySerial = 60.0;
+
 /// Consumes exactly `count` ASCII digits from `s` starting at `*pos`,
 /// accumulating their decimal value into `*out`. Returns false (leaving
 /// `*pos` / `*out` partially advanced) if fewer than `count` digits are
@@ -77,7 +80,8 @@ bool TakeTimezoneSuffix(std::string_view s, std::size_t* pos) noexcept {
 
 }  // namespace
 
-bool parse_iso_date_serial(std::string_view text, double* out_serial) noexcept {
+bool parse_iso_date_serial(std::string_view text, double* out_serial, IsoDateForm form) noexcept {
+  const bool cell_value = form == IsoDateForm::kCellValue;
   std::size_t pos = 0;
   int year = 0;
   int month = 0;
@@ -90,16 +94,24 @@ bool parse_iso_date_serial(std::string_view text, double* out_serial) noexcept {
   // `2024-02-30`, `2023-02-29`): `serial_from_ymd` silently normalizes an
   // out-of-range day into the following month, which would violate this
   // parser's "strict" lexical contract by accepting non-canonical input.
-  if (month < 1 || month > 12 || day < 1 ||
-      day > static_cast<int>(date_time::days_in_month(year, static_cast<unsigned>(month)))) {
+  // A cell value also names Excel's phantom 1900-02-29, serial 60.
+  const bool phantom_day = cell_value && year == 1900 && month == 2 && day == 29;
+  if (!phantom_day && (month < 1 || month > 12 || day < 1 ||
+                       day > static_cast<int>(date_time::days_in_month(year, static_cast<unsigned>(month))))) {
     return false;
   }
 
-  double serial = date_time::serial_from_ymd(year, static_cast<unsigned>(month), static_cast<unsigned>(day));
+  double serial = phantom_day
+                      ? kPhantomDaySerial
+                      : date_time::serial_from_ymd(year, static_cast<unsigned>(month), static_cast<unsigned>(day));
 
   if (pos < text.size() && (text[pos] == 'T' || text[pos] == 't' || text[pos] == ' ')) {
     // A time component follows 'T' (strict OOXML) or a space (lenient producers).
     ++pos;
+    if (cell_value && pos == text.size()) {
+      *out_serial = serial;
+      return true;
+    }
     int hour = 0;
     int minute = 0;
     int second = 0;
@@ -107,7 +119,9 @@ bool parse_iso_date_serial(std::string_view text, double* out_serial) noexcept {
         !TakeChar(text, &pos, ':') || !TakeDigits(text, &pos, 2, &second)) {
       return false;
     }
-    if (hour > 23 || minute > 59 || second > 59) {
+    // A cell value reads 24:00:00 as the next day's midnight.
+    const bool end_of_day = cell_value && hour == 24 && minute == 0 && second == 0;
+    if ((hour > 23 && !end_of_day) || minute > 59 || second > 59) {
       return false;
     }
     double seconds =
@@ -130,7 +144,7 @@ bool parse_iso_date_serial(std::string_view text, double* out_serial) noexcept {
         ++pos;
         any = true;
       }
-      if (!any) {
+      if (!any || (end_of_day && digits != 0U)) {
         return false;
       }
       seconds += static_cast<double>(digits) / scale;

@@ -471,14 +471,25 @@ TEST(CellParser, IsoDateTimeWithZuluOffsetParses) {
   EXPECT_NEAR(parsed.value.as_number(), 45366.520833, 1e-6);
 }
 
-TEST(CellParser, IsoDateMalformedBodyFallsBackToText) {
-  // A non-conforming body must not fail the cell; it degrades to text.
+TEST(CellParser, IsoDateExcelRefusesLoadsBlank) {
+  // Excel refuses the file over a body it cannot read as a date; the cell loads blank.
+  for (const char* body : {"not-a-date", "2023-02-30", "10000-01-01", ""}) {
+    pugi::xml_document doc;
+    std::deque<std::string> storage;
+    const std::string xml = std::string("<c r=\"A1\" t=\"d\"><v>") + body + "</v></c>";
+    ASSERT_PARSE_OK(parsed, xml.c_str(), doc, storage);
+    EXPECT_TRUE(parsed.value.is_blank()) << body;
+    EXPECT_FALSE(parsed.is_iso_date) << body;
+  }
+}
+
+TEST(CellParser, IsoDateReadsTheCellForm) {
   pugi::xml_document doc;
   std::deque<std::string> storage;
-  ASSERT_PARSE_OK(parsed, "<c r=\"A1\" t=\"d\"><v>not-a-date</v></c>", doc, storage);
-  ASSERT_TRUE(parsed.value.is_text());
-  EXPECT_EQ(parsed.value.as_text(), "not-a-date");
-  EXPECT_FALSE(parsed.is_iso_date);
+  ASSERT_PARSE_OK(parsed, "<c r=\"A1\" t=\"d\"><v>1900-02-29</v></c>", doc, storage);
+  ASSERT_TRUE(parsed.value.is_number());
+  EXPECT_EQ(parsed.value.as_number(), 60.0);
+  EXPECT_TRUE(parsed.is_iso_date);
 }
 
 TEST(CellParser, NumericSerialIsNotAnIsoDate) {

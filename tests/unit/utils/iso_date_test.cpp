@@ -3,6 +3,8 @@
 
 #include "utils/iso_date.h"
 
+#include <optional>
+
 #include "gtest/gtest.h"
 
 namespace formulon::date_time {
@@ -125,6 +127,47 @@ TEST(IsoDate, ValidOffsetsPreserveWallClockInBothSigns) {
 TEST(IsoDate, TrailingZDesignatorIsAccepted) {
   double serial = 0.0;
   EXPECT_TRUE(parse_iso_date_serial("2024-01-01T00:00:00Z", &serial));
+}
+
+// A `<c t="d">` value as Excel 16.118 reads it (1900 date system); nullopt where Excel refuses the file.
+TEST(IsoDate, CellValueFormReadsAsExcelDoes) {
+  const struct {
+    const char* text;
+    std::optional<double> serial;
+  } rows[] = {
+      {"1900-01-01", 1.0},
+      {"1900-02-28", 59.0},
+      {"1900-02-29", 60.0},
+      {"1900-03-01", 61.0},
+      {"9999-12-31", 2958465.0},
+      {"2023-01-01T24:00:00", 44928.0},
+      {"2023-01-01T00:00:00Z", 44927.0},
+      {"2023-01-01T", 44927.0},
+      {"2023-13-01", std::nullopt},
+      {"2023-02-30", std::nullopt},
+      {"10000-01-01", std::nullopt},
+      {"abc", std::nullopt},
+      {"2023-01-01T24:00:01", std::nullopt},
+      {"2023-01-01T24:00:00.5", std::nullopt},
+  };
+  for (const auto& row : rows) {
+    SCOPED_TRACE(row.text);
+    double serial = -1.0;
+    const bool ok = parse_iso_date_serial(row.text, &serial, IsoDateForm::kCellValue);
+    ASSERT_EQ(ok, row.serial.has_value());
+    if (ok) {
+      EXPECT_EQ(serial, *row.serial);
+    }
+  }
+}
+
+// The pivot-item form keeps the real calendar: no phantom day, no hour 24, no bare `T`.
+TEST(IsoDate, PivotItemFormRefusesTheCellOnlySpellings) {
+  for (const char* text : {"1900-02-29", "2023-01-01T24:00:00", "2023-01-01T"}) {
+    SCOPED_TRACE(text);
+    double serial = 0.0;
+    EXPECT_FALSE(parse_iso_date_serial(text, &serial));
+  }
 }
 
 }  // namespace

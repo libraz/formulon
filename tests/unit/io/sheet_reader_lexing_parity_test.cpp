@@ -52,6 +52,7 @@ struct CellSnapshot {
   ValueKind kind = ValueKind::Blank;
   double number = 0.0;
   std::string text;
+  ErrorCode error{};
   std::uint32_t xf_index = 0;
   std::vector<PhoneticRun> phonetic_runs;
   PhoneticProperties phonetic_props;
@@ -80,6 +81,8 @@ void SnapshotSheet(const Sheet& sheet, LoadResult* out) {
         snap.number = cell.cached_value.as_number();
       } else if (snap.kind == ValueKind::Text) {
         snap.text = std::string(cell.cached_value.as_text());
+      } else if (snap.kind == ValueKind::Error) {
+        snap.error = cell.cached_value.as_error();
       }
       snap.xf_index = cell.xf_index;
       snap.phonetic_runs = cell.phonetic_runs;
@@ -186,7 +189,7 @@ LoadResult LoadSax(std::string_view sheet_xml, bool date1904 = false) {
       return ::testing::AssertionFailure()
              << "cell " << i << " formula differs: '" << a.formula << "' vs '" << b.formula << "'";
     }
-    if (a.kind != b.kind || a.number != b.number || a.text != b.text) {
+    if (a.kind != b.kind || a.number != b.number || a.text != b.text || a.error != b.error) {
       return ::testing::AssertionFailure() << "cell " << i << " value differs";
     }
     if (a.xf_index != b.xf_index) {
@@ -354,6 +357,28 @@ TEST(SheetReaderDateSystem, IsoDatesMatchBetweenDomAndSaxAndRebase1904Values) {
   EXPECT_EQ(dom.cells[1].number, 1.0);
   EXPECT_EQ(dom.cells[2].kind, ValueKind::Number);
   EXPECT_EQ(dom.cells[2].number, 1462.0);
+}
+
+TEST(SheetReaderDateSystem, IsoDatesBeforeThe1904EpochReadAsValueErrors) {
+  // Excel 16.118 reads a date that parses but precedes the workbook's epoch as #VALUE!.
+  const std::string xml = WrapSheet(
+      "<row r=\"1\">"
+      "<c r=\"A1\" t=\"d\"><v>1903-12-31</v></c>"
+      "<c r=\"B1\" t=\"d\"><v>1900-02-29</v></c>"
+      "<c r=\"C1\" t=\"d\"><v>1900-01-01T12:00:00</v></c>"
+      "<c r=\"D1\" t=\"d\"><v>1904-01-02</v></c>"
+      "</row>");
+  const LoadResult dom = LoadDom(xml, /*date1904=*/true);
+  const LoadResult sax = LoadSax(xml, /*date1904=*/true);
+  ASSERT_TRUE(dom.ok);
+  EXPECT_TRUE(SameOutcome(dom, sax));
+  ASSERT_EQ(dom.cells.size(), 4U);
+  for (std::size_t i = 0; i < 3U; ++i) {
+    EXPECT_EQ(dom.cells[i].kind, ValueKind::Error) << i;
+    EXPECT_EQ(dom.cells[i].error, ErrorCode::Value) << i;
+  }
+  EXPECT_EQ(dom.cells[3].kind, ValueKind::Number);
+  EXPECT_EQ(dom.cells[3].number, 1.0);
 }
 
 TEST(SheetReaderLexingParity, EntityDecodedFormulaAndRowAttributesAgree) {
