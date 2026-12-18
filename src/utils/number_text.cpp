@@ -142,7 +142,42 @@ void round_tie_even(Digits* g, int keep) {
   }
 }
 
+/// PRECISION digits of an integer-valued |v| below 2^53 whose significant digits fit `requested`: exact, so
+/// nothing rounds. The library's fast path cannot finish such a value and falls to its bignum path. Like the
+/// library, the digits are padded with zeros to `requested`. False, leaving `g` untouched, for any other value.
+bool exact_integer_precision(double v, int requested, Digits* g) {
+  const double a = std::fabs(v);
+  if (!(a >= 1.0 && a < 9007199254740992.0) || a != std::floor(a) || requested < 1 || requested >= kDigitBufferSize) {
+    return false;
+  }
+  auto n = static_cast<std::uint64_t>(a);
+  int zeros = 0;
+  for (; n % 10U == 0U; n /= 10U) {
+    ++zeros;
+  }
+  int len = 0;
+  for (std::uint64_t rest = n; rest != 0U; rest /= 10U) {
+    ++len;
+  }
+  if (len > requested) {
+    return false;
+  }
+  g->len = requested;
+  g->point = len + zeros;
+  g->d[requested] = '\0';
+  for (int i = len; i < requested; ++i) {
+    g->d[i] = '0';
+  }
+  for (int i = len - 1; i >= 0; --i, n /= 10U) {
+    g->d[i] = static_cast<char>('0' + n % 10U);
+  }
+  return true;
+}
+
 void to_ascii(double v, DoubleToStringConverter::DtoaMode mode, int requested, Digits* g) {
+  if (mode == DoubleToStringConverter::PRECISION && exact_integer_precision(v, requested, g)) {
+    return;
+  }
   bool sign;
   DoubleToStringConverter::DoubleToAscii(v, mode, requested, g->d, kDigitBufferSize, &sign, &g->len, &g->point);
 }
