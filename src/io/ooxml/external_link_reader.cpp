@@ -2,6 +2,7 @@
 #include "io/ooxml/external_link_reader.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -9,6 +10,7 @@
 
 #include "external_book.h"
 #include "external_link.h"
+#include "io/cell_parser.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/relationship_xml.h"
 #include "io/ooxml/workbook_rels_reader.h"
@@ -19,7 +21,6 @@
 #include "io/zip_reader.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
-#include "utils/double_parse.h"
 #include "utils/formula_text.h"
 #include "utils/status_macros.h"
 #include "value.h"
@@ -154,18 +155,30 @@ void DecodeExternalBook(const pugi::xml_node& book_node, ExternalBook* out) {
         }
         const std::string_view type = cell.attribute("t").value();
         const std::string_view raw = cell.child("v").text().get();
+        // The cached value reads as a sheet cell's does; one Excel cannot read leaves the cell uncached.
         ExternalCell out_cell;
         if (type == "str") {
           out_cell.value = Value::text({});
           AppendOoxmlTextUnescaped(out_cell.text, raw);
         } else if (type == "b") {
-          out_cell.value = Value::boolean(raw == "1");
+          const std::optional<bool> flag = parse_cell_bool(raw);
+          if (!flag) {
+            continue;
+          }
+          out_cell.value = Value::boolean(*flag);
         } else if (type == "e") {
-          out_cell.value = Value::error(error_from_display_name(raw).value_or(ErrorCode::NA));
+          const std::optional<ErrorCode> code = parse_cell_error(raw);
+          if (!code) {
+            continue;
+          }
+          out_cell.value = Value::error(*code);
         } else {
           // No `t` (or an unrecognised one) is the numeric default.
-          // Longest decimal prefix, ±inf on overflow: pugi's strtod reading without the host locale.
-          out_cell.value = Value::number(parse_double_prefix(raw).value);
+          const std::optional<Value> number = parse_cell_number(raw);
+          if (!number) {
+            continue;
+          }
+          out_cell.value = *number;
         }
         out->cells.emplace(ExternalBook::cell_key(sheet_id, cell_row, cell_col), std::move(out_cell));
       }

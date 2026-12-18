@@ -8,7 +8,6 @@
 // `<externalReferences>`.
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <regex>
@@ -301,7 +300,8 @@ TEST(OoxmlExternalLinkWriter, NonFiniteCachedNumbersAreStoredAsNumErrors) {
   EXPECT_EQ(book.cached_cell(0, 0, 5).as_text(), "control");
 }
 
-TEST(OoxmlExternalLinkWriter, NonFiniteNumbersInLoadedBodyStayVerbatimUntilRegenerated) {
+// An overflowing cached number reads #NULL!, as a sheet cell's does; the loaded body is still saved verbatim.
+TEST(OoxmlExternalLinkWriter, OverflowingNumberInLoadedBodyStaysVerbatimUntilRegenerated) {
   constexpr std::string_view kLinkPart = "xl/externalLinks/externalLink1.xml";
   const std::vector<std::uint8_t> fixture = FixtureBytes("external_link_cell_kinds.xlsx");
   ASSERT_FALSE(fixture.empty());
@@ -312,9 +312,8 @@ TEST(OoxmlExternalLinkWriter, NonFiniteNumbersInLoadedBodyStayVerbatimUntilRegen
   Workbook wb = Load(patched);
   ASSERT_EQ(wb.external_links().size(), 1U);
   const Value cached = wb.external_links()[0].book.cached_cell(1, 1, 1);
-  ASSERT_TRUE(cached.is_number());
-  ASSERT_TRUE(std::isinf(cached.as_number()));
-  EXPECT_GT(cached.as_number(), 0.0);
+  ASSERT_TRUE(cached.is_error());
+  EXPECT_EQ(cached.as_error(), ErrorCode::Null);
 
   const std::vector<std::uint8_t> untouched = Save(wb);
   EXPECT_EQ(Part(untouched, kLinkPart), patched_body);
@@ -330,37 +329,43 @@ TEST(OoxmlExternalLinkWriter, NonFiniteNumbersInLoadedBodyStayVerbatimUntilRegen
   const pugi::xml_node cell = FindCachedCell(doc, "B2");
   ASSERT_TRUE(cell) << body;
   EXPECT_STREQ(cell.attribute("t").value(), "e");
-  EXPECT_STREQ(cell.child("v").text().get(), "#NUM!");
+  EXPECT_STREQ(cell.child("v").text().get(), "#NULL!");
 
   const Workbook reloaded = Load(regenerated);
   ASSERT_EQ(reloaded.external_links().size(), 1U);
   const Value error = reloaded.external_links()[0].book.cached_cell(1, 1, 1);
   ASSERT_TRUE(error.is_error());
-  EXPECT_EQ(error.as_error(), ErrorCode::Num);
+  EXPECT_EQ(error.as_error(), ErrorCode::Null);
 }
 
-// A cached numeric <v> reads as its longest decimal prefix with no host-locale
-// dependence: non-decimal spellings ("inf", "nan", hex) are not numbers.
-TEST(OoxmlExternalLinkWriter, CachedNumberReadsDecimalPrefixOnly) {
+// A cached numeric <v> reads as a sheet cell's does, with no host-locale dependence: a spelling Excel refuses
+// ("inf", "nan", hex, a trailing tail, a leading "+") leaves the address uncached, and overflow reads #NULL!.
+TEST(OoxmlExternalLinkWriter, CachedNumberReadsAsSheetCellsDo) {
   constexpr std::string_view kLinkPart = "xl/externalLinks/externalLink1.xml";
   const std::vector<std::uint8_t> fixture = FixtureBytes("external_link_cell_kinds.xlsx");
   ASSERT_FALSE(fixture.empty());
   const struct {
     const char* body;
-    double value;
-  } cases[] = {{"<v>inf</v>", 0.0},
-               {"<v>nan</v>", 0.0},
-               {"<v>0x1A</v>", 0.0},
-               {"<v>1.5abc</v>", 1.5},
-               {"<v>-1e999</v>", -std::numeric_limits<double>::infinity()}};
+    Value value;
+  } cases[] = {{"<v>inf</v>", Value::blank()},
+               {"<v>nan</v>", Value::blank()},
+               {"<v>0x1A</v>", Value::blank()},
+               {"<v>1.5abc</v>", Value::blank()},
+               {"<v>+1</v>", Value::blank()},
+               {"<v> 1.5 </v>", Value::number(1.5)},
+               {"<v>-1e999</v>", Value::error(ErrorCode::Null)}};
   for (const auto& c : cases) {
     const std::vector<std::uint8_t> patched = ReplaceZipPart(fixture, kLinkPart, "<v>42</v>", c.body);
     ASSERT_FALSE(patched.empty()) << c.body;
     Workbook wb = Load(patched);
     ASSERT_EQ(wb.external_links().size(), 1U) << c.body;
     const Value cached = wb.external_links()[0].book.cached_cell(1, 1, 1);
-    ASSERT_TRUE(cached.is_number()) << c.body;
-    EXPECT_EQ(cached.as_number(), c.value) << c.body;
+    ASSERT_EQ(cached.kind(), c.value.kind()) << c.body;
+    if (c.value.is_number()) {
+      EXPECT_EQ(cached.as_number(), c.value.as_number()) << c.body;
+    } else if (c.value.is_error()) {
+      EXPECT_EQ(cached.as_error(), c.value.as_error()) << c.body;
+    }
   }
 }
 

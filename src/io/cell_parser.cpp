@@ -2,9 +2,8 @@
 // `<c>` element parser. See cell_parser.h for the public contract.
 //
 // Implementation notes:
-//   * The OOXML `<v>` payload of a numeric cell is C-locale ASCII (Excel
-//     emits `%.17g`-style printouts, never localised) and is read with the
-//     shared `parse_xsd_double`.
+//   * A cached `<v>` follows what Excel reads (parse_cell_bool / _number /
+//     _error); a value Excel refuses the file over loads as a blank cell.
 //   * Inline-string handling walks the `<is>` element's text nodes in
 //     document order, concatenating `<t>` children. Rich-text shape (a
 //     sequence of `<r><t>...</t></r>`) is preserved as plain text since
@@ -20,10 +19,12 @@
 
 #include "io/cell_parser.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -32,16 +33,17 @@
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "io/xsd_bool.h"
-#include "io/xsd_double.h"
 #include "io/xsd_int.h"
 #include "phonetic.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "utils/a1_ref.h"
+#include "utils/double_parse.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/iso_date.h"
 #include "utils/status_macros.h"
+#include "utils/strings.h"
 #include "value.h"
 
 namespace formulon {
@@ -73,10 +75,14 @@ Error CellRefError(const char* message, std::string_view ref) {
   return make_error(FormulonErrorCode::kIoSheetCorrupt, message, std::move(ctx));
 }
 
-Error CellValueError(const char* message, std::string_view v_text) {
-  std::string ctx("context=cell_parser v=");
-  ctx.append(v_text);
-  return make_error(FormulonErrorCode::kIoSheetCorrupt, message, std::move(ctx));
+std::string_view TrimXmlSpace(std::string_view text) {
+  while (!text.empty() && is_xml_space(text.front())) {
+    text.remove_prefix(1);
+  }
+  while (!text.empty() && is_xml_space(text.back())) {
+    text.remove_suffix(1);
+  }
+  return text;
 }
 
 }  // namespace
@@ -158,83 +164,74 @@ bool next_sqref_token(std::string_view sqref, std::size_t* pos, std::string_view
   return true;
 }
 
+std::optional<bool> parse_cell_bool(std::string_view v_text) {
+  return parse_xsd_bool(TrimXmlSpace(v_text));
+}
+
+std::optional<Value> parse_cell_number(std::string_view v_text) {
+  const std::string_view text = TrimXmlSpace(v_text);
+  if (text.empty() || text.front() == '+') {
+    return std::nullopt;
+  }
+  ParsedDouble parsed = parse_double_prefix(text);
+  if (parsed.consumed == 0) {
+    return std::nullopt;
+  }
+  // A mantissa with a trailing point (`5.`) is still the number.
+  const std::string_view head = text.substr(0, parsed.consumed);
+  if (parsed.consumed < text.size() && text[parsed.consumed] == '.' &&
+      head.find_first_of(".eE") == std::string_view::npos) {
+    ++parsed.consumed;
+  }
+  if (parsed.consumed != text.size()) {
+    return std::nullopt;
+  }
+  if (parsed.out_of_range) {
+    // Overflow of either sign reads as #NULL!; underflow and subnormals as 0.
+    return std::isfinite(parsed.value) ? Value::number(0.0) : Value::error(ErrorCode::Null);
+  }
+  return Value::number(parsed.value);
+}
+
+std::optional<ErrorCode> parse_cell_error(std::string_view v_text) {
+  return error_from_display_name(strings::to_ascii_upper(v_text));
+}
+
 Expected<ParsedCell, Error> decode_cell_payload(std::string_view t, std::string_view v_text, bool value_present,
                                                 bool is_inline_string, std::deque<std::string>& text_storage) {
+  // Every value Excel cannot read loads as a blank cell; its formula and style are kept by the caller.
   ParsedCell out;
-  if (t.empty()) {
-    t = std::string_view("n");
-  }
-  const bool t_ok = (t == "n" || t == "b" || t == "e" || t == "s" || t == "str" || t == "inlineStr" || t == "d");
-  if (!t_ok) {
-    std::string ctx("context=cell_parser t=");
-    ctx.append(t);
-    return make_error(FormulonErrorCode::kIoSheetCorrupt, "cell parser: unsupported t= value", std::move(ctx));
-  }
-
-  if (t == "inlineStr" || is_inline_string) {
-    if (!value_present) {
-      out.value = Value::text(std::string_view{});
-      return out;
-    }
-    text_storage.emplace_back(std::string(v_text));
-    out.value = Value::text(text_storage.back());
-    return out;
-  }
-  if (t == "str") {
+  if (t == "inlineStr" || is_inline_string || t == "str") {
     if (value_present) {
       text_storage.emplace_back(std::string(v_text));
       out.value = Value::text(text_storage.back());
-    } else {
-      out.value = Value::text(std::string_view{});
     }
     return out;
   }
   if (t == "s") {
-    if (!value_present) {
-      return make_error(FormulonErrorCode::kIoSheetCorrupt, "cell parser: t='s' without <v> child",
-                        "context=cell_parser");
-    }
     // Parse the SST index directly as a 32-bit unsigned integer. Going
     // through `double` here would silently round indices >= 2^24+1 onto
-    // even neighbours and surface the wrong shared string. The pugixml
-    // text() payload is NUL-terminated so strtoul is safe.
+    // even neighbours and surface the wrong shared string. `i` short of the
+    // end flags an empty, non-digit or overflowing index.
     std::size_t i = 0;
     const std::uint32_t parsed_idx = ParseUintAdvance(v_text, &i);
-    // ParseUintAdvance returns 0 both for "no digits consumed" and for
-    // overflow past 2^32-1. Distinguish: empty / non-digit / overflow
-    // leaves `i == 0` or `i < v_text.size()`.
-    if (i == 0U || i != v_text.size()) {
-      return CellValueError("cell parser: t='s' has unparseable index", v_text);
+    if (value_present && i != 0U && i == v_text.size()) {
+      out.is_sst_index = true;
+      out.sst_index = parsed_idx;
+      out.value = Value::text(std::string_view{});
     }
-    out.is_sst_index = true;
-    out.sst_index = parsed_idx;
-    out.value = Value::text(std::string_view{});
     return out;
   }
   if (t == "b") {
-    if (!value_present) {
-      return make_error(FormulonErrorCode::kIoSheetCorrupt, "cell parser: t='b' without <v> child",
-                        "context=cell_parser");
-    }
-    if (v_text == "1") {
-      out.value = Value::boolean(true);
-    } else if (v_text == "0") {
-      out.value = Value::boolean(false);
-    } else {
-      return CellValueError("cell parser: t='b' must be 0 or 1", v_text);
+    if (const std::optional<bool> flag = value_present ? parse_cell_bool(v_text) : std::nullopt) {
+      out.value = Value::boolean(*flag);
     }
     return out;
   }
   if (t == "e") {
-    if (!value_present) {
-      return make_error(FormulonErrorCode::kIoSheetCorrupt, "cell parser: t='e' without <v> child",
-                        "context=cell_parser");
+    if (const std::optional<ErrorCode> code = value_present ? parse_cell_error(v_text) : std::nullopt) {
+      out.value = Value::error(*code);
     }
-    const auto code = error_from_display_name(v_text);
-    if (!code.has_value()) {
-      return CellValueError("cell parser: unrecognised error display", v_text);
-    }
-    out.value = Value::error(*code);
     return out;
   }
   if (t == "d") {
@@ -253,20 +250,10 @@ Expected<ParsedCell, Error> decode_cell_payload(std::string_view t, std::string_
     }
     return out;
   }
-  // Default / t == "n".
-  // Excel and several third-party producers use an empty <v/> for a
-  // cached blank numeric cell. Treat it exactly like an absent <v>; this
-  // keeps the DOM reader aligned with the streaming reader, which has no
-  // payload to distinguish in either form.
-  if (!value_present || v_text.empty()) {
-    out.value = Value::blank();
-    return out;
+  // `n`, and any other `t`, which Excel reads as `n`.
+  if (const std::optional<Value> number = value_present ? parse_cell_number(v_text) : std::nullopt) {
+    out.value = *number;
   }
-  double num = 0.0;
-  if (!parse_xsd_double(v_text, &num)) {
-    return CellValueError("cell parser: t='n' has unparseable <v>", v_text);
-  }
-  out.value = Value::number(num);
   return out;
 }
 

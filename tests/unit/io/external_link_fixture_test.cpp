@@ -546,6 +546,30 @@ TEST(ExternalLinkFixtureEdited, AnIndexWithNoLinkCreatesARecordThatSurvivesTheLo
   ExpectSameAsExcel(OurAnswer(wb, 6), Value::error(ErrorCode::Ref), "[3]Data!A1");
 }
 
+// A cached value reads as a sheet cell's does; one Excel cannot read leaves the address uncached (not measured
+// for external links).
+TEST(ExternalLinkFixtureEdited, CachedValuesReadAsSheetCellsDo) {
+  Workbook wb = LoadBytes(EditedFixture(
+      "external_link_mixed",
+      {{kLink2, Replace("<row r=\"7\"><cell r=\"D7\"><v>77</v></cell></row>",
+                        "<row r=\"7\"><cell r=\"D7\"><v> 77 </v></cell><cell r=\"E7\" t=\"b\"><v>2</v></cell>"
+                        "<cell r=\"F7\" t=\"e\"><v>#n/a</v></cell><cell r=\"G7\" t=\"e\"><v>#FOO!</v></cell>"
+                        "<cell r=\"H7\"><v>+1</v></cell><cell r=\"I7\"><v>-1e400</v></cell></row>")}}));
+  const ExternalBook& book = wb.external_links()[1].book;
+  const auto cached = [&book](std::uint32_t col) {
+    return book.cells.find(ExternalBook::cell_key(0U, 6U, col)) != book.cells.end();
+  };
+  ASSERT_TRUE(cached(3U));
+  EXPECT_EQ(book.cached_cell(0U, 6U, 3U).as_number(), 77.0);
+  EXPECT_FALSE(cached(4U));
+  ASSERT_TRUE(cached(5U));
+  EXPECT_EQ(book.cached_cell(0U, 6U, 5U).as_error(), ErrorCode::NA);
+  EXPECT_FALSE(cached(6U));
+  EXPECT_FALSE(cached(7U));
+  ASSERT_TRUE(cached(8U));
+  EXPECT_EQ(book.cached_cell(0U, 6U, 8U).as_error(), ErrorCode::Null);
+}
+
 TEST(ExternalLinkFixtureEdited, ARefreshErrorSheetWithoutCellsReadsRef) {
   Workbook wb = LoadBytes(EditedFixture(
       "external_link_mixed",

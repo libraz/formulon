@@ -620,46 +620,23 @@ static Expected<std::vector<PassthroughPart>, Error> CollectUnknownParts(
   return unknown_parts;
 }
 
-/// Error context for a pending shared-string cell, up to its SST index.
-static std::string SstCellContext(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::uint32_t idx) {
-  std::string ctx("context=ooxml_reader sheet_index=");
-  ctx.append(std::to_string(sheet_index));
-  ctx.append(" row=").append(std::to_string(row));
-  ctx.append(" col=").append(std::to_string(col));
-  ctx.append(" sst_index=").append(std::to_string(idx));
-  return ctx;
-}
-
 /// Replaces each queued shared-string cell's `Text("")` placeholder with a
 /// view into its SST entry. `Sheet::set_cell_cached_value_borrowed` is used
 /// directly: these cells are pure data and the workbook has no live
-/// dep-graph state to dirty. `*resolved` receives the number of cells set.
-static Expected<void, Error> ResolveSharedStrings(Workbook& wb, const std::vector<SheetReadContext>& sheet_contexts,
-                                                  const SharedStringTable& sst, bool sst_part_declared,
-                                                  std::uint32_t* resolved) {
+/// dep-graph state to dirty. An index past the table, which Excel refuses,
+/// leaves a blank cell. `*resolved` receives the number of cells set.
+static void ResolveSharedStrings(Workbook& wb, const std::vector<SheetReadContext>& sheet_contexts,
+                                 const SharedStringTable& sst, std::uint32_t* resolved) {
   for (std::size_t i = 0; i < sheet_contexts.size(); ++i) {
     const SheetReadContext& sctx = sheet_contexts[i];
-    if (sctx.pending_sst_cells.empty()) {
-      continue;
-    }
-    if (!sst_part_declared && sst.entries.empty()) {
-      // Sheet referenced an SST index but the package did not declare a
-      // sharedStrings part. The first such reference is the diagnostic
-      // anchor.
-      const auto& first = sctx.pending_sst_cells.front();
-      return make_error(FormulonErrorCode::kIoSheetCorrupt,
-                        "sheet references SST but package has no sharedStrings part",
-                        SstCellContext(i, std::get<0>(first), std::get<1>(first), std::get<2>(first)));
-    }
     Sheet& sheet = wb.sheet(i);
     for (const auto& triple : sctx.pending_sst_cells) {
       const std::uint32_t row = std::get<0>(triple);
       const std::uint32_t col = std::get<1>(triple);
       const std::uint32_t idx = std::get<2>(triple);
       if (idx >= sst.entries.size()) {
-        std::string ctx = SstCellContext(i, row, col, idx);
-        ctx.append(" sst_size=").append(std::to_string(sst.entries.size()));
-        return make_error(FormulonErrorCode::kIoSheetCorrupt, "shared-string index out of range", std::move(ctx));
+        sheet.set_cell_cached_value_borrowed(row, col, Value::blank());
+        continue;
       }
       sheet.set_cell_cached_value_borrowed(row, col, Value::text(sst.entries[idx]));
       // Propagate any <rPh> annotation from the SST entry onto the cell
@@ -679,7 +656,6 @@ static Expected<void, Error> ResolveSharedStrings(Workbook& wb, const std::vecto
       ++*resolved;
     }
   }
-  return Expected<void, Error>::Ok();
 }
 
 /// Consumes `xl/metadata.xml` and the rich values into `*set` when every part
@@ -1065,7 +1041,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   // (no formula text to disturb) and (b) the workbook is freshly built
   // from disk, so there is no live dep-graph state to dirty.
   std::uint32_t pending_sst_count = 0;
-  RETURN_IF_ERROR(ResolveSharedStrings(wb, sheet_contexts, sst, !wb_rels.sst_path.empty(), &pending_sst_count));
+  ResolveSharedStrings(wb, sheet_contexts, sst, &pending_sst_count);
 
   // 6a. Restore the rich values the file saved, before the spill regions are
   // registered: a blocked anchor keeps its footprint rather than a one-cell

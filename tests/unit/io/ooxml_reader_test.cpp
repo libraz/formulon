@@ -295,6 +295,40 @@ TEST(OoxmlReader, MultiMillionCellRangeLoadsWithoutMaterialisingItsCells) {
   EXPECT_EQ(wb.recalc_engine().dep_graph().node_count(), 1U);
 }
 
+// Excel loads a shared-string index past the table as a blank cell and keeps the formula and style.
+// A package without a sharedStrings part takes the same path (not measured in Excel).
+TEST(OoxmlReader, SharedStringIndexPastTheTableReadsBlank) {
+  constexpr std::string_view kSheetXml =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+      "<row r=\"1\"><c r=\"A1\" t=\"s\"><f>B1</f><v>1</v></c></row>"
+      "<row r=\"2\"><c r=\"A2\" t=\"s\"><v>0</v></c></row>"
+      "</sheetData></worksheet>";
+  Workbook with_string = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(with_string.set_cell_value(0U, 1U, 0U, Value::text("a"))));
+  const Workbook without_string = Workbook::create();
+  for (const bool has_sst : {true, false}) {
+    const std::vector<std::uint8_t> saved = SaveOrDie(has_sst ? with_string : without_string);
+    const std::vector<std::uint8_t> bytes = test::replace_part(SpanOf(saved), "xl/worksheets/sheet1.xml", kSheetXml);
+    auto result_or = read_ooxml(SpanOf(bytes));
+    ASSERT_TRUE(static_cast<bool>(result_or)) << has_sst << ": " << result_or.error().message;
+    const Sheet& sheet = result_or.value().workbook.sheet(0);
+    const Cell* a1 = sheet.cell_at(0U, 0U);
+    ASSERT_NE(a1, nullptr) << has_sst;
+    EXPECT_TRUE(a1->cached_value.is_blank()) << has_sst;
+    EXPECT_EQ(a1->formula_text, "=B1") << has_sst;
+    // Without a table A2 holds nothing at all, so the sheet may not store it.
+    const Cell* a2 = sheet.cell_at(1U, 0U);
+    if (has_sst) {
+      ASSERT_NE(a2, nullptr);
+      ASSERT_TRUE(a2->cached_value.is_text());
+      EXPECT_EQ(a2->cached_value.as_text(), "a");
+    } else {
+      EXPECT_TRUE(a2 == nullptr || a2->cached_value.is_blank());
+    }
+  }
+}
+
 TEST(OoxmlReader, JapaneseSheetNameSurvivesRoundTrip) {
   Workbook wb = Workbook::create();
   // "日本シート" in UTF-8: E6 97 A5 E6 9C AC E3 82 B7 E3 83 BC E3 83 88

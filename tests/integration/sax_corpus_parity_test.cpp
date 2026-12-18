@@ -341,9 +341,10 @@ Expected<Workbook, Error> read_via_sax(io::ByteSpan bytes, const Workbook& templ
       return rs.error();
     }
     for (const auto& [row, col, sst_index] : ctx.pending_sst_cells) {
+      // As the reader does: an index past the table leaves the cell blank.
       if (sst_index >= sst.entries.size()) {
-        return make_error(FormulonErrorCode::kIoSheetCorrupt, "shared-string index out of range",
-                          "context=sax_corpus_parity sheet_index=" + std::to_string(i));
+        wb.sheet(i).set_cell_cached_value_borrowed(row, col, Value::blank());
+        continue;
       }
       wb.sheet(i).set_cell_cached_value_borrowed(row, col, Value::text(sst.entries[sst_index]));
       if (sst_index < sst.phonetic_for_entries.size() && !sst.phonetic_for_entries[sst_index].empty()) {

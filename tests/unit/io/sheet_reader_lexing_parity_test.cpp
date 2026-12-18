@@ -612,16 +612,16 @@ TEST(SheetReaderLexingParity, ZeroRowHeightIsKeptOnBothPaths) {
   EXPECT_EQ(dom.rows[0].height, 0.0);
 }
 
-TEST(SheetReaderLexingParity, NonFiniteCellValueFailsBothPaths) {
-  // A magnitude IEEE 754 cannot hold is rejected at load rather than
-  // stored as +inf and re-emitted as `#NUM!` by the next save.
+TEST(SheetReaderLexingParity, OverflowingCellValueReadsAsNullOnBothPaths) {
+  // Excel reads a magnitude IEEE 754 cannot hold as #NULL! rather than
+  // refusing the sheet or storing an infinity.
   const std::string xml = WrapSheet("<row r=\"1\"><c r=\"A1\"><v>1e999</v></c></row>");
   const LoadResult dom = LoadDom(xml);
   const LoadResult sax = LoadSax(xml);
-  EXPECT_FALSE(dom.ok);
-  EXPECT_FALSE(sax.ok);
-  EXPECT_EQ(dom.code, FormulonErrorCode::kIoSheetCorrupt);
-  EXPECT_EQ(sax.code, FormulonErrorCode::kIoSheetCorrupt);
+  ASSERT_TRUE(dom.ok);
+  EXPECT_TRUE(SameOutcome(dom, sax));
+  ASSERT_EQ(dom.cells.size(), 1U);
+  EXPECT_EQ(dom.cells[0].kind, ValueKind::Error);
 }
 
 // ---------------------------------------------------------------------------

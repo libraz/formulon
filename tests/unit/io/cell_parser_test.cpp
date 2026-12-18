@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -149,15 +150,6 @@ TEST(CellParser, BooleanTrueFalse) {
   EXPECT_FALSE(f_cell.value.as_boolean());
 }
 
-TEST(CellParser, BooleanRejectsBadBody) {
-  pugi::xml_document doc;
-  ASSERT_TRUE(doc.load_string("<c r=\"A1\" t=\"b\"><v>2</v></c>"));
-  std::deque<std::string> storage;
-  auto result = parse_cell_element(doc.first_child(), storage);
-  EXPECT_FALSE(static_cast<bool>(result));
-  EXPECT_EQ(result.error().code, FormulonErrorCode::kIoSheetCorrupt);
-}
-
 TEST(CellParser, ErrorDiv0AndName) {
   pugi::xml_document doc;
   std::deque<std::string> storage;
@@ -174,15 +166,6 @@ TEST(CellParser, ErrorDiv0AndName) {
   EXPECT_EQ(name_err.col, 4U);
   ASSERT_TRUE(name_err.value.is_error());
   EXPECT_EQ(name_err.value.as_error(), ErrorCode::Name);
-}
-
-TEST(CellParser, ErrorRejectsUnknownDisplay) {
-  pugi::xml_document doc;
-  ASSERT_TRUE(doc.load_string("<c r=\"A1\" t=\"e\"><v>#WAT?</v></c>"));
-  std::deque<std::string> storage;
-  auto result = parse_cell_element(doc.first_child(), storage);
-  EXPECT_FALSE(static_cast<bool>(result));
-  EXPECT_EQ(result.error().code, FormulonErrorCode::kIoSheetCorrupt);
 }
 
 TEST(CellParser, InlineStringSimple) {
@@ -315,24 +298,6 @@ TEST(CellParser, RejectsInvalidRef) {
   EXPECT_EQ(result.error().code, FormulonErrorCode::kIoSheetCorrupt);
 }
 
-TEST(CellParser, RejectsBogusType) {
-  pugi::xml_document doc;
-  ASSERT_TRUE(doc.load_string("<c r=\"A1\" t=\"totally-bogus\"><v>x</v></c>"));
-  std::deque<std::string> storage;
-  auto result = parse_cell_element(doc.first_child(), storage);
-  ASSERT_FALSE(static_cast<bool>(result));
-  EXPECT_EQ(result.error().code, FormulonErrorCode::kIoSheetCorrupt);
-}
-
-TEST(CellParser, NumberWithUnparseableValue) {
-  pugi::xml_document doc;
-  ASSERT_TRUE(doc.load_string("<c r=\"A1\"><v>not-a-number</v></c>"));
-  std::deque<std::string> storage;
-  auto result = parse_cell_element(doc.first_child(), storage);
-  ASSERT_FALSE(static_cast<bool>(result));
-  EXPECT_EQ(result.error().code, FormulonErrorCode::kIoSheetCorrupt);
-}
-
 TEST(CellParser, SharedStringIndexLargeIsExact) {
   // Regression: SST indices >= 2^24 + 1 used to be parsed via `double`
   // and silently rounded onto an even neighbour, surfacing the wrong
@@ -345,23 +310,110 @@ TEST(CellParser, SharedStringIndexLargeIsExact) {
   EXPECT_EQ(parsed.sst_index, 16777217U);
 }
 
-TEST(CellParser, SharedStringIndexNegativeIsRejected) {
-  pugi::xml_document doc;
-  ASSERT_TRUE(doc.load_string("<c r=\"A1\" t=\"s\"><v>-1</v></c>"));
-  std::deque<std::string> storage;
-  auto result = parse_cell_element(doc.first_child(), storage);
-  ASSERT_FALSE(static_cast<bool>(result));
-  EXPECT_EQ(result.error().code, FormulonErrorCode::kIoSheetCorrupt);
+// The cached `<v>` as Mac Excel 16.118 reads it. A value Excel refuses the file over loads blank; `measured`
+// false marks a row with no Excel observation, kept at today's value or, where today refused, blank.
+struct CachedValueRow {
+  const char* t;
+  const char* v;  // nullptr: no <v>
+  const char* expected;
+  bool measured;
+};
+
+constexpr CachedValueRow kCachedValueRows[] = {
+    {"b", "1", "b:1", true},
+    {"b", " 1", "b:1", true},
+    {"b", "1 ", "b:1", true},
+    {"b", "\t1", "b:1", true},
+    {"b", " true", "b:1", true},
+    {"b", " 0", "b:0", true},
+    {"b", "false", "b:0", true},
+    {"b", " false", "b:0", true},
+    {"b", "", "blank", true},
+    {"b", "TRUE", "blank", true},
+    {"b", "2", "blank", true},
+    {"b", "yes", "blank", true},
+    {"b", nullptr, "blank", false},
+    {"n", " 1", "n:1", true},
+    {"n", "1 ", "n:1", true},
+    {"n", "\t1", "n:1", true},
+    {"n", "1\n", "n:1", true},
+    {"n", "", "blank", true},
+    {"n", ".5", "n:0.5", true},
+    {"n", "5.", "n:5", true},
+    {"n", "1E5", "n:100000", true},
+    {"n", "1e+5", "n:100000", true},
+    {"n", "1e400", "e:#NULL!", true},
+    {"n", "-1e400", "e:#NULL!", true},
+    {"n", "1.7976931348623159e308", "e:#NULL!", true},
+    {"n", "1e-400", "n:0", true},
+    {"n", "4.9e-324", "n:0", true},
+    {"n", "+1", "blank", true},
+    {"n", "abc", "blank", true},
+    {"n", "1,5", "blank", true},
+    {"n", "INF", "blank", true},
+    {"n", "NaN", "blank", true},
+    {"n", "0x10", "blank", true},
+    {"n", "1d5", "blank", true},
+    {"n", "\xd9\xa1", "blank", true},
+    {"n", nullptr, "blank", false},
+    {"x", "1", "n:1", true},
+    {"totally-bogus", "x", "blank", false},
+    {"e", "#name?", "e:#NAME?", true},
+    {"e", "#DIV/0!", "e:#DIV/0!", true},
+    {"e", nullptr, "blank", true},
+    {"e", "#FOO!", "blank", true},
+    {"s", "3", "sst:3", true},
+    {"s", nullptr, "blank", true},
+    {"s", "-1", "blank", true},
+    {"s", "abc", "blank", true},
+    {"s", "4294967296", "blank", false},
+    {"str", nullptr, "blank", true},
+};
+
+std::string ShowParsed(const ParsedCell& cell) {
+  if (cell.is_sst_index) {
+    return "sst:" + std::to_string(cell.sst_index);
+  }
+  const Value& v = cell.value;
+  if (v.is_boolean()) {
+    return v.as_boolean() ? "b:1" : "b:0";
+  }
+  if (v.is_number()) {
+    std::ostringstream out;
+    out.precision(17);
+    out << "n:" << v.as_number();
+    return out.str();
+  }
+  if (v.is_error()) {
+    return "e:" + std::string(display_name(v.as_error()));
+  }
+  return v.is_blank() ? "blank" : "other";
 }
 
-TEST(CellParser, SharedStringIndexOverflowIsRejected) {
-  // 4294967296 (= 2^32) overflows uint32; must be rejected, not wrapped.
+TEST(CellParser, CachedValuesReadAsExcelDoes) {
+  for (const CachedValueRow& row : kCachedValueRows) {
+    std::string xml = std::string("<c r=\"A1\" s=\"2\" t=\"") + row.t + "\"><f>B1</f>";
+    if (row.v != nullptr) {
+      xml.append("<v>").append(row.v).append("</v>");
+    }
+    xml.append("</c>");
+    pugi::xml_document doc;
+    ASSERT_TRUE(doc.load_string(xml.c_str())) << xml;
+    std::deque<std::string> storage;
+    const auto parsed = parse_cell_element(doc.first_child(), storage);
+    ASSERT_TRUE(parsed.has_value()) << xml;
+    EXPECT_EQ(ShowParsed(parsed.value()), row.expected) << xml << (row.measured ? "" : " (unmeasured)");
+    // A refused value keeps the cell's formula and style.
+    EXPECT_EQ(parsed.value().formula, "B1") << xml;
+    EXPECT_EQ(parsed.value().xf_index, 2U) << xml;
+  }
+}
+
+TEST(CellParser, InlineStringWithoutPayloadIsBlank) {
   pugi::xml_document doc;
-  ASSERT_TRUE(doc.load_string("<c r=\"A1\" t=\"s\"><v>4294967296</v></c>"));
   std::deque<std::string> storage;
-  auto result = parse_cell_element(doc.first_child(), storage);
-  ASSERT_FALSE(static_cast<bool>(result));
-  EXPECT_EQ(result.error().code, FormulonErrorCode::kIoSheetCorrupt);
+  ASSERT_PARSE_OK(parsed, "<c r=\"A1\" t=\"inlineStr\"/>", doc, storage);
+  EXPECT_TRUE(parsed.value.is_blank());
 }
 
 TEST(CellParser, LegacyStrTypeIsTextFromValue) {

@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -55,16 +56,18 @@ struct ParsedCell {
   /// both spellings, but we strip the `=` here to keep the contract narrow).
   std::string formula;
   /// The literal / cached value:
-  ///   * `Bool`  — parsed from `<v>0</v>` / `<v>1</v>` when `t="b"`
-  ///   * `Error` — parsed from `<v>#DIV/0!</v>` etc. when `t="e"`
-  ///   * `Number` — parsed from `<v>3.14</v>` (default or `t="n"`)
+  ///   * `Bool`  — parsed by `parse_cell_bool` when `t="b"`
+  ///   * `Error` — parsed by `parse_cell_error` when `t="e"`, or #NULL! for an
+  ///               overflowing number
+  ///   * `Number` — parsed by `parse_cell_number` (default or `t="n"`)
   ///   * `Text`  — concatenation of all `<t>` text nodes inside `<is>` when
   ///               `t="inlineStr"` (rich-text `<r>` children are walked in
   ///               document order; formatting is dropped). Backed by an
   ///               entry appended into the caller's `text_storage`.
   ///   * `Text("")` — placeholder when `t="s"`; the SST index is in
   ///                  `sst_index`, with `is_sst_index = true`
-  ///   * `Blank` — when `<v>` and `<is>` are both absent
+  ///   * `Blank` — when `<v>` and `<is>` are both absent, or the payload is one
+  ///               Excel cannot read
   Value value = Value::blank();
   /// True only when `value` came from a successfully parsed `t="d"` ISO
   /// 8601 date payload. The decoder keeps that payload on the canonical
@@ -117,9 +120,8 @@ struct ParsedCell {
 /// context):
 ///   * missing `r=` attribute
 ///   * malformed cell reference (whole-row, whole-col, range, sheet-qualified)
-///   * `t=` value outside the supported set (b / e / n / s / str /
-///     inlineStr / d are accepted; anything else fails)
-///   * `<v>` content unparseable for the declared `t=`
+///
+/// A cached value Excel cannot read decodes as blank (see `decode_cell_payload`).
 Expected<ParsedCell, Error> parse_cell_element(const pugi::xml_node& node, std::deque<std::string>& text_storage);
 
 /// Helper: parses an A1-style reference into 0-based `(row, col)`.
@@ -146,6 +148,20 @@ bool parse_a1_range(std::string_view ref, MergeRange* out);
 /// token; returns false once the input is exhausted.
 bool next_sqref_token(std::string_view sqref, std::size_t* pos, std::string_view* token);
 
+/// A `t="b"` `<v>` as Excel reads it: XML whitespace trimmed on both sides,
+/// then `1` / `true` / `0` / `false`; nullopt for a value Excel refuses.
+std::optional<bool> parse_cell_bool(std::string_view v_text);
+
+/// A `t="n"` `<v>` as Excel reads it: XML whitespace either side, an
+/// unsigned decimal (`.5` and `5.` included) with an optional exponent.
+/// Overflow of either sign is #NULL!; underflow and subnormals are 0.
+/// nullopt for a value Excel refuses (empty, a leading `+`, INF / NaN, hex).
+std::optional<Value> parse_cell_number(std::string_view v_text);
+
+/// A `t="e"` `<v>` as Excel reads it: an error display name in any ASCII
+/// case; nullopt for a value Excel refuses.
+std::optional<ErrorCode> parse_cell_error(std::string_view v_text);
+
 /// String-view-only cell-payload decoder, shared between the DOM and
 /// SAX read paths. Encodes the type-specific behaviour ("n", "b",
 /// "e", "s", "str", "inlineStr", "d") of the OOXML `<c>` payload
@@ -165,8 +181,8 @@ bool next_sqref_token(std::string_view sqref, std::size_t* pos, std::string_view
 ///   * `is_sst_index`       - true iff `t="s"`; the index is in
 ///                            `sst_index`
 ///
-/// Returns `kIoSheetCorrupt` on any per-type contract violation
-/// (unsupported `t=`, malformed `<v>` payload, ...).
+/// A payload Excel cannot read decodes as a blank value; an unknown `t`
+/// reads as `n`. The decoder does not fail on any payload.
 Expected<ParsedCell, Error> decode_cell_payload(std::string_view t, std::string_view v_text, bool value_present,
                                                 bool is_inline_string, std::deque<std::string>& text_storage);
 
