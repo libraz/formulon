@@ -88,7 +88,7 @@ class DefinedNameRespell final : public parser::RefTransform {
   }
 
  private:
-  // Assumed rule: a same-key sheet-local name hides a workbook-scope name from a call as it does from a name.
+  // A same-key sheet-local name hides a workbook-scope name from a call as it does from a name.
   bool binds_here() const { return scope_ >= 0 ? host_ == scope_ : host_ < 0 || !has_local(host_); }
 
   bool has_local(std::int32_t sheet) const {
