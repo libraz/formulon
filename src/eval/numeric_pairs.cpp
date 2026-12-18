@@ -29,10 +29,16 @@ std::variant<Value, NumericPairs> collect_numeric_pairs(const parser::AstNode& f
   const std::vector<Value>& x = args[0].cells;
   const std::vector<Value>& y = args[1].cells;
 
-  // A one-element argument is read before the extents are compared.
+  // A one-element argument is read before the extents are compared: its error, or #VALUE! for a blank cell.
   for (const RangeResult& arg : args) {
-    if (arg.cells.size() == 1U && arg.cells.front().is_error()) {
+    if (arg.cells.size() != 1U) {
+      continue;
+    }
+    if (arg.cells.front().is_error()) {
       return arg.cells.front();
+    }
+    if (arg.cells.front().is_blank()) {
+      return Value{Value::error(ErrorCode::Value)};
     }
   }
   if (x.size() != y.size()) {

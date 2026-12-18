@@ -339,12 +339,25 @@ bool read_fields_and_values(const parser::AstNode& call, std::uint32_t field_cou
   return true;
 }
 
+FilterArg read_filter_arg(const parser::AstNode& call, std::uint32_t filter_arg_index, std::uint32_t arity,
+                          Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
+  FilterArg filter;
+  if (arity <= filter_arg_index || is_omitted_arg(call.as_call_arg(filter_arg_index))) {
+    return filter;
+  }
+  filter.node = &call.as_call_arg(filter_arg_index);
+  filter.mask = read_array_arg(*filter.node, arena, registry, ctx, &filter.error);
+  return filter;
+}
+
 bool check_field_rows(const ArrayValue* const* fields, std::uint32_t field_count, const ArrayValue& values,
-                      Value* out_err) {
+                      const FilterArg& filter, Value* out_err) {
   bool empty = values.rows == 0U || values.cols == 0U;
   for (std::uint32_t i = 0; i < field_count; ++i) {
     if (fields[i]->rows != values.rows) {
-      note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, 32U, 0U});
+      if (!filter.is_array()) {
+        note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, 32U, 0U});
+      }
       *out_err = Value::error(ErrorCode::Value);
       return false;
     }
@@ -659,27 +672,27 @@ Expected<HeaderLayout, ErrorCode> resolve_header_layout(int field_headers, std::
   return Expected<HeaderLayout, ErrorCode>::Ok(layout);
 }
 
-// Reads the optional filter_array argument: a 1D column-shaped boolean mask
-// over the data rows.
-bool read_filter_mask(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                      const EvalContext& ctx, std::uint32_t data_row_count, std::vector<bool>* include_row,
-                      Value* out_err) {
-  const ArrayValue* mask = read_array_arg(node, arena, registry, ctx, out_err);
-  if (mask == nullptr) {
+// Applies a filter read by `read_filter_arg` to `data_row_count` rows.
+bool apply_filter_mask(const FilterArg& filter, const EvalContext& ctx, std::uint32_t data_row_count,
+                       std::vector<bool>* include_row, Value* out_err) {
+  if (filter.mask == nullptr) {
+    *out_err = filter.error;
     return false;
   }
-  const std::uint32_t mask_n = (mask->rows >= mask->cols) ? mask->rows : mask->cols;
-  if (!dynamic_array::is_declared_vector(node, ctx, mask->rows, mask->cols)) {
-    *out_err = Value::error(ErrorCode::Value);
-    return false;
-  }
-  if (mask_n != data_row_count) {
+  const ArrayValue& mask = *filter.mask;
+  const bool lone = !filter.is_array();
+  if (!lone && (!dynamic_array::is_declared_vector(*filter.node, ctx, mask.rows, mask.cols) || mask.cols != 1U ||
+                mask.rows != data_row_count)) {
     *out_err = Value::error(ErrorCode::Value);
     return false;
   }
   for (std::uint32_t i = 0; i < data_row_count; ++i) {
+    const Value& cell = mask.cells[lone ? 0U : i];
     bool keep = false;
-    if (!bool_from_value(mask->cells[i], keep, *out_err)) {
+    Value ignored = Value::blank();
+    // Text and error entries are #VALUE!, whatever they hold.
+    if (cell.is_error() || !bool_from_value(cell, keep, ignored)) {
+      *out_err = Value::error(ErrorCode::Value);
       return false;
     }
     (*include_row)[i] = keep;
@@ -689,10 +702,8 @@ bool read_filter_mask(const parser::AstNode& node, Arena& arena, const FunctionR
 
 }  // namespace
 
-bool read_layout_and_mask(const parser::AstNode& call, std::uint32_t filter_arg_index, std::uint32_t arity,
-                          int field_headers, std::uint32_t input_rows, Arena& arena, const FunctionRegistry& registry,
-                          const EvalContext& ctx, HeaderLayout* layout, std::vector<bool>* include_row,
-                          Value* out_err) {
+bool read_layout_and_mask(const FilterArg& filter, int field_headers, std::uint32_t input_rows, const EvalContext& ctx,
+                          HeaderLayout* layout, std::vector<bool>* include_row, Value* out_err) {
   auto layout_result = resolve_header_layout(field_headers, input_rows);
   if (!layout_result) {
     *out_err = Value::error(layout_result.error());
@@ -700,9 +711,8 @@ bool read_layout_and_mask(const parser::AstNode& call, std::uint32_t filter_arg_
   }
   *layout = layout_result.take();
   include_row->assign(layout->data_row_count, true);
-  if (arity > filter_arg_index && !is_omitted_arg(call.as_call_arg(filter_arg_index))) {
-    return read_filter_mask(call.as_call_arg(filter_arg_index), arena, registry, ctx, layout->data_row_count,
-                            include_row, out_err);
+  if (filter.node != nullptr) {
+    return apply_filter_mask(filter, ctx, layout->data_row_count, include_row, out_err);
   }
   return true;
 }

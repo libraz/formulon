@@ -66,7 +66,9 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   if (!resolve_aggregator(call.as_call_arg(2), arena, registry, ctx, &agg_arg, &err)) {
     return err;
   }
-  if (!check_field_rows(&row_fields, 1U, *values, &err)) {
+  // -- arg 6: filter_array, read here for the row agreement ----------------
+  const FilterArg filter = read_filter_arg(call, 6, arity, arena, registry, ctx);
+  if (!check_field_rows(&row_fields, 1U, *values, filter, &err)) {
     return err;
   }
 
@@ -89,13 +91,12 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
     return err;
   }
 
-  // -- arg 6: filter_array --------------------------------------------------
+  // -- arg 6: filter_array, applied to the data rows ------------------------
   // Resolves the header layout (inputs have a header row when field_headers
-  // is 1 or 3; outputs emit one when it is 1, 2 or 3) and reads the mask.
+  // is 1 or 3; outputs emit one when it is 1, 2 or 3) and applies the filter.
   HeaderLayout layout;
   std::vector<bool> include_row;
-  if (!read_layout_and_mask(call, 6, arity, field_headers, row_fields->rows, arena, registry, ctx, &layout,
-                            &include_row, &err)) {
+  if (!read_layout_and_mask(filter, field_headers, row_fields->rows, ctx, &layout, &include_row, &err)) {
     return err;
   }
   const std::uint32_t data_start_row = layout.data_start_row;

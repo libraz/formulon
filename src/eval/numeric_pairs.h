@@ -44,8 +44,9 @@ enum class PairScan {
 };
 
 /// Resolves both array arguments and applies Excel's paired-argument rules in order:
-///  1. an argument of one element (a lone value or a one-cell range) that is an
-///     error answers first, the first argument ahead of the second;
+///  1. an argument of one element (a lone value or a one-cell range) answers
+///     first, the first argument ahead of the second: its error as held, or
+///     #VALUE! for a blank cell;
 ///  2. otherwise two arguments whose element counts differ are `#N/A`, whatever
 ///     errors they hold; a row pairs with a column of the same count;
 ///  3. otherwise the first error in `scan` order answers, returned as the cell holds it.

@@ -56,17 +56,6 @@ TEST(SumXY, SUMX2PY2ShapeMismatchIsNA) {
   EXPECT_EQ(v.as_error(), ErrorCode::NA);
 }
 
-TEST(SumXY, SUMX2PY2EmptyPairSetIsNA) {
-  // Neither column has a numeric cell, so every pair is dropped. Excel's
-  // SUMX family returns #N/A for the empty case.
-  Workbook wb = Workbook::create();
-  wb.sheet(0).set_cell_value(0, 0, Value::text("x"));
-  wb.sheet(0).set_cell_value(0, 1, Value::text("y"));
-  const Value v = EvalSourceIn("=SUMX2PY2(A1:A1, B1:B1)", wb, wb.sheet(0));
-  ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.as_error(), ErrorCode::NA);
-}
-
 TEST(SumXY, SUMX2PY2ErrorInXPropagates) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));

@@ -184,11 +184,25 @@ bool read_fields_and_values(const parser::AstNode& call, std::uint32_t field_cou
                             const FunctionRegistry& registry, const EvalContext& ctx, const ArrayValue** out_fields,
                             const ArrayValue** out_values, Value* out_err);
 
+/// The filter_array argument, read once ahead of the row agreement it takes part in.
+struct FilterArg {
+  const parser::AstNode* node = nullptr;  ///< Null when the argument is absent or omitted.
+  const ArrayValue* mask = nullptr;       ///< Null when absent, omitted, or unreadable (`error`).
+  Value error = Value::blank();           ///< The read failure, reported where the mask is applied.
+  /// More than one element; a lone value applies to every row.
+  bool is_array() const { return mask != nullptr && static_cast<std::uint64_t>(mask->rows) * mask->cols > 1U; }
+};
+
+/// Reads the filter argument at `filter_arg_index` when the call supplies it.
+FilterArg read_filter_arg(const parser::AstNode& call, std::uint32_t filter_arg_index, std::uint32_t arity,
+                          Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx);
+
 /// Checked after the function argument, as Mac Excel orders them: a key field
-/// whose row count differs from the values' is `#VALUE!` sub-type 32, and an
-/// empty rectangle `#CALC!`. Returns false with the result in `*out_err`.
+/// whose row count differs from the values' is `#VALUE!` sub-type 32, or a
+/// plain `#VALUE!` when the filter is an array; an empty rectangle is `#CALC!`.
+/// Returns false with the result in `*out_err`.
 bool check_field_rows(const ArrayValue* const* fields, std::uint32_t field_count, const ArrayValue& values,
-                      Value* out_err);
+                      const FilterArg& filter, Value* out_err);
 
 /// Optional integer-in-set with a default; the optional position is at
 /// `arg_index` and the caller's `arity` is used to short-circuit missing args.
@@ -282,12 +296,13 @@ inline constexpr int kFieldHeadersAuto = -1;
 /// text in its first row and a non-text cell below it, and 0 otherwise.
 int resolve_auto_field_headers(int field_headers, const ArrayValue& values);
 
-/// Resolves the header layout for `field_headers` and, when the call supplies
-/// the filter argument (present and not omitted), reads its mask.
+/// Resolves the header layout for `field_headers` and applies `filter` to its
+/// data rows: an array must be a column of one entry per data row, a lone value
+/// applies to every row, and each entry must read as a Boolean (numbers do);
+/// any failure, or a filter keeping no row, is `#VALUE!`.
 /// `*include_row` is sized to the layout's data row count.
-bool read_layout_and_mask(const parser::AstNode& call, std::uint32_t filter_arg_index, std::uint32_t arity,
-                          int field_headers, std::uint32_t input_rows, Arena& arena, const FunctionRegistry& registry,
-                          const EvalContext& ctx, HeaderLayout* layout, std::vector<bool>* include_row, Value* out_err);
+bool read_layout_and_mask(const FilterArg& filter, int field_headers, std::uint32_t input_rows, const EvalContext& ctx,
+                          HeaderLayout* layout, std::vector<bool>* include_row, Value* out_err);
 
 /// Returns the list of absolute row indices included by `include_row`,
 /// offset by `data_start_row`.

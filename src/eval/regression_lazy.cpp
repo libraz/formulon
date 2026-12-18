@@ -158,29 +158,6 @@ bool compute_slope_intercept(const std::variant<Value, NumericPairs>& prepared, 
   return true;
 }
 
-// COVARIANCE.P / COVARIANCE.S read a blank cell beside a lone value as
-// #VALUE!, where a text or Boolean cell there only leaves no pair.
-bool blank_cell_beside_lone_value(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                                  const EvalContext& ctx) {
-  RangeResult args[2];
-  for (std::uint32_t i = 0; i < 2U; ++i) {
-    auto resolved = resolve_range_arg(call.as_call_arg(i), arena, registry, ctx);
-    if (!resolved || resolved.value().cells.size() != 1U) {
-      return false;
-    }
-    args[i] = std::move(resolved.value());
-  }
-  if (!args[0].from_scalar && !args[1].from_scalar) {
-    return false;
-  }
-  for (const RangeResult& r : args) {
-    if (!r.from_scalar && r.cells.front().is_blank()) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Shared driver for the 2-arity pairwise statistics: prepares the pairs once, then reduces per `kind`.
 Value eval_pair_stat(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx, PairStat kind) {
@@ -190,10 +167,6 @@ Value eval_pair_stat(const parser::AstNode& call, Arena& arena, const FunctionRe
   }
   const NumericPairs& pairs = std::get<NumericPairs>(prepared);
   const std::size_t n = pairs.second.size();
-  if ((kind == PairStat::CovarianceP || kind == PairStat::CovarianceS) && n == 0U &&
-      blank_cell_beside_lone_value(call, arena, registry, ctx)) {
-    return Value::error(ErrorCode::Value);
-  }
   switch (kind) {
     case PairStat::Slope:
     case PairStat::Intercept: {
@@ -212,7 +185,7 @@ Value eval_pair_stat(const parser::AstNode& call, Arena& arena, const FunctionRe
       const std::vector<double>& x = pairs.first;
       const std::vector<double>& y = pairs.second;
       if (x.empty()) {
-        return Value::error(ErrorCode::NA);
+        return Value::error(ErrorCode::Div0);
       }
       double total = 0.0;
       for (std::size_t i = 0; i < x.size(); ++i) {

@@ -76,7 +76,9 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   if (!resolve_aggregator(call.as_call_arg(3), arena, registry, ctx, &a.agg_arg, &err)) {
     return false;
   }
-  if (!check_field_rows(fields, 2U, *a.values, &err)) {
+  // -- arg 9: filter_array, read here for the row agreement ----------------
+  const FilterArg filter = read_filter_arg(call, 9, arity, arena, registry, ctx);
+  if (!check_field_rows(fields, 2U, *a.values, filter, &err)) {
     return false;
   }
 
@@ -132,9 +134,8 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   // Determine header row layout. Same as GROUPBY but the header / output
   // emission flags drive both the row-axis labels (left edge) and the
   // col-axis labels (top edge).
-  // -- arg 9: filter_array --------------------------------------------------
-  if (!read_layout_and_mask(call, 9, arity, a.field_headers, a.row_fields->rows, arena, registry, ctx, &a.layout,
-                            &a.include_row, &err)) {
+  // -- arg 9: filter_array, applied to the data rows ------------------------
+  if (!read_layout_and_mask(filter, a.field_headers, a.row_fields->rows, ctx, &a.layout, &a.include_row, &err)) {
     return false;
   }
 
