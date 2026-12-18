@@ -14,6 +14,7 @@
 #include "drawing/shape_edit.h"
 #include "drawing/slicer_edit.h"
 #include "gtest/gtest.h"
+#include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -775,6 +776,49 @@ TEST(SlicerRead, IntegersTakePlainDigits) {
   const SlicerInfo signed_form = read_with(" columnCount=\"+3\" rowHeight=\" 241300\"");
   EXPECT_EQ(signed_form.column_count, 1U);
   EXPECT_EQ(signed_form.row_height, 0);
+}
+
+// The unrotated `a:xfrm` of drawing object `id`: off x, off y, ext cx, ext cy.
+std::vector<long long> XfrmOf(const Workbook& wb, std::uint32_t id) {
+  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, kDrawingPath);
+  EXPECT_NE(part, nullptr);
+  pugi::xml_document doc;
+  if (part == nullptr || !doc.load_buffer(part->bytes.data(), part->bytes.size())) {
+    return {};
+  }
+  const std::string xpath = "//*[local-name()='cNvPr'][@id='" + std::to_string(id) + "']/../..";
+  const pugi::xml_node content = doc.select_node(xpath.c_str()).node();
+  const pugi::xml_node xfrm = content.select_node(".//*[local-name()='xfrm']").node();
+  const pugi::xml_node off = xfrm.select_node("*[local-name()='off']").node();
+  const pugi::xml_node ext = xfrm.select_node("*[local-name()='ext']").node();
+  return {off.attribute("x").as_llong(), off.attribute("y").as_llong(), ext.attribute("cx").as_llong(),
+          ext.attribute("cy").as_llong()};
+}
+
+TEST(ShapeAnchorEdit, RotatedShapeKeepsItsUnrotatedFrameCentredInTheBox) {
+  Workbook wb = Workbook::create();
+  auto id = insert_shape(wb, 0, OneCellShape("rect"));
+  ASSERT_TRUE(static_cast<bool>(id));
+  // Unrotated, the frame starts at the box origin (the from marker's corner).
+  const std::vector<long long> origin = XfrmOf(wb, id.value());
+  ASSERT_EQ(origin.size(), 4U);
+  ShapeSpec rotate;
+  rotate.fields = shape_field::kRotation;
+  rotate.rotation = 90 * 60000;
+  ASSERT_TRUE(static_cast<bool>(update_shape(wb, 0, id.value(), rotate)));
+  // The box (the anchor's ext) is 1000000 wide and 300000 tall; the quarter-turned frame is its transpose.
+  ShapeSpec move = OneCellShape("rect");
+  move.fields = shape_field::kAnchor;
+  move.cx = 1000000;
+  move.cy = 300000;
+  ASSERT_TRUE(static_cast<bool>(update_shape(wb, 0, id.value(), move)));
+  const std::vector<long long> after = XfrmOf(wb, id.value());
+  ASSERT_EQ(after.size(), 4U);
+  EXPECT_EQ(after[2], 300000);
+  EXPECT_EQ(after[3], 1000000);
+  // The from marker is unchanged, so the frame sits half the size difference inside the same box.
+  EXPECT_EQ(after[0], origin[0] + 350000);
+  EXPECT_EQ(after[1], origin[1] - 350000);
 }
 
 TEST(ShapePresetGeometryValidation, UnknownPresetInvalidArgument) {

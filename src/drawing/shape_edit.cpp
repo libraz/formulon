@@ -308,12 +308,18 @@ Expected<void, Error> place(const Workbook& wb, std::size_t sheet, pugi::xml_nod
   }
   pugi::xml_node xfrm = ensure_xfrm(props_of(content));
   const std::string ap = a_prefix(xfrm);
+  // The box is the rotated frame's bounds; `a:off`/`a:ext` are the unrotated frame sharing its centre.
+  const std::int64_t box_w = std::max<std::int64_t>(cx, 0);
+  const std::int64_t box_h = std::max<std::int64_t>(cy, 0);
+  const bool swap = drawing_edit::swaps_box(xfrm);
+  const std::int64_t frame_w = swap ? box_h : box_w;
+  const std::int64_t frame_h = swap ? box_w : box_h;
   pugi::xml_node off = ensure_child(xfrm, ap + "off", true);
-  io::set_attr(off, "x", off_x);
-  io::set_attr(off, "y", off_y);
+  io::set_attr(off, "x", off_x + (box_w - frame_w) / 2);
+  io::set_attr(off, "y", off_y + (box_h - frame_h) / 2);
   pugi::xml_node ext = ensure_child(xfrm, ap + "ext");
-  io::set_attr(ext, "cx", std::max<std::int64_t>(cx, 0));
-  io::set_attr(ext, "cy", std::max<std::int64_t>(cy, 0));
+  io::set_attr(ext, "cx", frame_w);
+  io::set_attr(ext, "cy", frame_h);
   return Expected<void, Error>::Ok();
 }
 
