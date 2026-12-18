@@ -51,9 +51,7 @@ namespace xlsb {
 /// equal only under the wide fold misses the key; `find_name_key` adds that
 /// resolver step.
 struct NameKeyHash {
-  std::size_t operator()(std::string_view name) const {
-    return std::hash<std::string>{}(collection_names::fold_key(name));
-  }
+  std::size_t operator()(std::string_view name) const { return collection_names::fold_hash(name); }
 };
 struct NameKeyEqual {
   bool operator()(std::string_view lhs, std::string_view rhs) const noexcept {
