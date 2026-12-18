@@ -581,6 +581,9 @@ ComponentList RecalcEngine::condense_dirty_locked(DynamicReadPass& dynamic, cons
     }
   }
   ComponentList sccs = graph_.tarjan_scc_subset(nodes);
+  if (iterative_.holds_cycle_closure()) {
+    hold_cycle_closure_locked(&sccs, nodes);
+  }
   dynamic.settle_sccs(sccs, nodes);
   if (iterative_.runs_passes()) {
     fuse_cyclic_components(&sccs, graph_);
@@ -633,6 +636,57 @@ ComponentList RecalcEngine::condense_dirty_locked(DynamicReadPass& dynamic, cons
     dynamic.log().capture_fed_by_readers(nodes);
   }
   return sccs;
+}
+
+void RecalcEngine::hold_cycle_closure_locked(ComponentList* sccs, std::vector<CellNodeId>& nodes) {
+  std::vector<CellNodeId> queue;
+  std::unordered_set<CellNodeId, CellNodeIdHash> seen;
+  const auto enqueue = [&](CellNodeId cell) {
+    if (seen.insert(cell).second) {
+      queue.push_back(cell);
+    }
+  };
+  // A held cycle or reader outside the wave still holds its readers; one inside is judged by this wave's components.
+  for (const CellNodeId cell : unresolved_cycle_cells_) {
+    if (!sorted_cells_contain(nodes, cell)) {
+      enqueue(cell);
+    }
+  }
+  for (const auto& [cell, kind] : cycle_readers_) {
+    if (kind == ReaderKind::kBlocked && !sorted_cells_contain(nodes, cell)) {
+      enqueue(cell);
+    }
+  }
+  for (const ComponentCells component : *sccs) {
+    if (is_cyclic_component(component, graph_)) {
+      for (const CellNodeId cell : component) {
+        enqueue(cell);
+      }
+    }
+  }
+  std::vector<CellNodeId> held;
+  for (std::size_t i = 0; i < queue.size(); ++i) {
+    for (const CellNodeId dependent : graph_.dependents_of_ref(queue[i])) {
+      if (seen.insert(dependent).second) {
+        queue.push_back(dependent);
+        if (!is_range_node(dependent) && sorted_cells_contain(nodes, dependent)) {
+          held.push_back(dependent);
+        }
+      }
+    }
+  }
+  if (held.empty()) {
+    return;
+  }
+  sort_cell_ids(held);
+  nodes.erase(
+      std::remove_if(nodes.begin(), nodes.end(), [&](CellNodeId cell) { return sorted_cells_contain(held, cell); }),
+      nodes.end());
+  for (const CellNodeId cell : held) {
+    dirty_.unmark(cell);
+    cycle_readers_.insert_or_assign(cell, ReaderKind::kBlocked);
+  }
+  *sccs = graph_.tarjan_scc_subset(nodes);
 }
 
 bool RecalcEngine::cycle_state_needs_caller_locked(const ComponentList& sccs) const {

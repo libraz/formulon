@@ -124,6 +124,10 @@ struct IterativeOptions {
   /// Whether a recalc runs iteration passes: enabled with a non-zero count.
   /// Otherwise cycle members keep their current values (0 if none).
   bool runs_passes() const noexcept { return enabled && max_iterations != 0U; }
+
+  /// Whether a recalc leaves every cell downstream of a cycle uncalculated:
+  /// enabled with a zero count, so no pass runs and readers keep their values.
+  bool holds_cycle_closure() const noexcept { return enabled && max_iterations == 0U; }
 };
 
 /// Whether every calculation setting holds its default, i.e. no `<calcPr>` / `BrtCalcProp` is written.

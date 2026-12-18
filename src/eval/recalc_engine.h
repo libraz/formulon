@@ -851,6 +851,12 @@ class RecalcEngine {
                                       std::vector<CellNodeId>& nodes,
                                       std::unordered_set<CellNodeId, CellNodeIdHash>* observed);
 
+  /// With `IterativeOptions::holds_cycle_closure`, removes from `nodes` the
+  /// non-member cells downstream of a cycle, at any depth, unmarks them dirty
+  /// and records them as blocked readers, so they keep their values. Recomputes
+  /// `sccs` when anything was removed.
+  void hold_cycle_closure_locked(ComponentList* sccs, std::vector<CellNodeId>& nodes);
+
   /// Whether an iteration-disabled wave needs the calling-thread evaluator.
   bool cycle_state_needs_caller_locked(const ComponentList& sccs) const;
 
