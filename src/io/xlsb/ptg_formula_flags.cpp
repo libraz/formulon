@@ -412,6 +412,22 @@ bool RefersToCalcExpName(const parser::AstNode& node, const NameShapes& names) {
   return false;
 }
 
+/// A LET / LAMBDA name in scope; `value` marks a LET name bound to something other than a LAMBDA.
+struct LocalName {
+  std::string_view name;
+  bool value = false;
+};
+
+/// The innermost binding of `name`, or null when it is not a local name.
+const LocalName* FindLocal(const std::vector<LocalName>& bound, std::string_view name) {
+  for (auto it = bound.rbegin(); it != bound.rend(); ++it) {
+    if (strings::case_insensitive_eq(it->name, name)) {
+      return &*it;
+    }
+  }
+  return nullptr;
+}
+
 /// `name` is a LET / LAMBDA name in scope.
 bool IsBoundName(const std::vector<std::string_view>& bound, std::string_view name) {
   return std::any_of(bound.begin(), bound.end(),
@@ -440,13 +456,13 @@ void IncludeHostCall(HostRecalc registered, FormulaRecalcFlags& flags) {
 }
 
 /// An already volatile formula still needs host presence to interpret the stored cell mark.
-void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, std::vector<std::string_view>& bound,
+void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, std::vector<LocalName>& bound,
                         HostFunctionRecalc host, FormulaRecalcFlags& flags) {
   using parser::NodeKind;
   if (flags.always_calculates && (host.lookup == nullptr || flags.calls_registered_host)) {
     return;
   }
-  const auto is_bound = [&](std::string_view name) { return IsBoundName(bound, name); };
+  const auto is_bound = [&](std::string_view name) { return FindLocal(bound, name) != nullptr; };
   const auto include_shape = [&](NameShape shape) {
     flags.always_calculates |= shape.always_calculates;
     flags.calls_registered_host |= shape.calls_registered_host;
@@ -480,6 +496,9 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
         if (!written_bound) {
           include_shape(written_shape);
           flags.always_calculates |= !written_shape.defined;
+        } else {
+          // `LET(B,5,B(1))` calls a value, not a function.
+          flags.always_calculates |= FindLocal(bound, written)->value;
         }
       }
       break;
@@ -511,7 +530,7 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
       const std::size_t depth = bound.size();
       for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
         CollectRecalcFlags(node.as_let_binding_expr(i), names, bound, host, flags);
-        bound.push_back(node.as_let_binding_name(i));
+        bound.push_back({node.as_let_binding_name(i), node.as_let_binding_expr(i).kind() != NodeKind::Lambda});
       }
       CollectRecalcFlags(node.as_let_body(), names, bound, host, flags);
       bound.resize(depth);
@@ -520,7 +539,7 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
     case NodeKind::Lambda: {
       const std::size_t depth = bound.size();
       for (std::uint32_t i = 0; i < node.as_lambda_param_count(); ++i) {
-        bound.push_back(node.as_lambda_param(i));
+        bound.push_back({node.as_lambda_param(i)});
       }
       CollectRecalcFlags(node.as_lambda_body(), names, bound, host, flags);
       bound.resize(depth);
@@ -606,7 +625,7 @@ bool formula_calls_volatile(const parser::AstNode& root) {
 
 FormulaRecalcFlags formula_recalc_flags(const parser::AstNode& root, const NameShapes& names, HostFunctionRecalc host) {
   FormulaRecalcFlags flags{};
-  std::vector<std::string_view> bound;
+  std::vector<LocalName> bound;
   CollectRecalcFlags(root, names, bound, host, flags);
   return flags;
 }

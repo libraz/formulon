@@ -519,5 +519,91 @@ TEST(LetBoundBareNamesFixture, BareTwinOfABoundNameFollowsTheWorkbook) {
   EXPECT_EQ(wb.sheet(0).resolve_cell_value(2, 1), Value::text("=LET(LE,5,LF:NB())"));
 }
 
+/// The grbitFlags of every formula cell in a sheet part, in sheet order, as {row, flags}.
+std::vector<std::pair<std::uint32_t, std::uint16_t>> FormulaCellFlags(const std::string& sheet_bin) {
+  using io::xlsb::XlsbRecordType;
+  std::vector<std::pair<std::uint32_t, std::uint16_t>> out;
+  const std::vector<std::uint8_t> bytes(sheet_bin.begin(), sheet_bin.end());
+  io::ByteSpan cursor = test::span_of(bytes);
+  std::uint32_t row = 0U;
+  while (cursor.size > 0U) {
+    auto rec = io::xlsb::read_record(cursor);
+    if (!rec) {
+      break;
+    }
+    io::ByteSpan p = rec.value().payload;
+    const auto type = static_cast<XlsbRecordType>(rec.value().type);
+    if (type == XlsbRecordType::BrtRowHdr) {
+      auto rw = io::xlsb::read_u32(p);
+      row = rw ? rw.value() : row;
+      continue;
+    }
+    // Each BrtFmla* is the 8-byte cell header, the cached value, then grbitFlags.
+    std::size_t value_size = 0U;
+    if (type == XlsbRecordType::BrtFmlaNum) {
+      value_size = 8U;
+    } else if (type == XlsbRecordType::BrtFmlaBool || type == XlsbRecordType::BrtFmlaError) {
+      value_size = 1U;
+    } else if (type == XlsbRecordType::BrtFmlaString && p.size >= 12U) {
+      value_size = 4U + 2U * (p.data[8] | (p.data[9] << 8) | (p.data[10] << 16) | (std::uint32_t{p.data[11]} << 24));
+    } else {
+      continue;
+    }
+    if (p.size < 8U + value_size + 2U) {
+      break;
+    }
+    const std::uint8_t* flags = p.data + 8U + value_size;
+    out.emplace_back(row, static_cast<std::uint16_t>(flags[0] | (flags[1] << 8)));
+  }
+  return out;
+}
+
+// Excel-saved `LET(B,5,B(1))` (a LET name bound to a value, called), the same call of a LAMBDA-bound name, NOW()
+// and 1+1: the value call is always-calculate (`ca="1"`, grbitFlags 0x0002), the LAMBDA call is not, in both formats.
+TEST(LetValueCallFixture, AlwaysCalculateMarkMatchesExcel) {
+  const std::vector<std::uint8_t> xlsx_bytes = test::read_file_bytes(FixturePath("let_value_call.xlsx"));
+  const std::vector<std::uint8_t> xlsb_bytes = test::read_file_bytes(FixturePath("let_value_call.xlsb"));
+  ASSERT_FALSE(xlsx_bytes.empty());
+  ASSERT_FALSE(xlsb_bytes.empty());
+  std::string excel_xml;
+  ASSERT_TRUE(test::extract_part(test::span_of(xlsx_bytes), "xl/worksheets/sheet1.xml", &excel_xml));
+  std::string excel_bin;
+  ASSERT_TRUE(test::extract_part(test::span_of(xlsb_bytes), "xl/worksheets/sheet1.bin", &excel_bin));
+  const auto excel_flags = FormulaCellFlags(excel_bin);
+  ASSERT_EQ(excel_flags.size(), 4U);
+
+  auto from_xlsx = io::read_ooxml(test::span_of(xlsx_bytes));
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  auto from_xlsb = io::xlsb::read_xlsb(test::span_of(xlsb_bytes));
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  Workbook* books[] = {&from_xlsx.value().workbook, &from_xlsb.value().workbook};
+  for (Workbook* wb : books) {
+    SCOPED_TRACE(wb == books[0] ? "loaded from xlsx" : "loaded from xlsb");
+    auto saved_xlsx = io::write_ooxml(*wb);
+    ASSERT_TRUE(static_cast<bool>(saved_xlsx)) << saved_xlsx.error().message;
+    std::string ours_xml;
+    ASSERT_TRUE(test::extract_part(test::span_of(saved_xlsx.value()), "xl/worksheets/sheet1.xml", &ours_xml));
+    for (const char* ref : {"A1", "A2", "A4"}) {
+      SCOPED_TRACE(ref);
+      EXPECT_EQ(CellElement(ours_xml, ref), CellElement(excel_xml, ref));
+    }
+    // NOW() is compared on its `<f>` only: Excel saved the xlsx and the xlsb at different instants.
+    const auto formula_of = [](const std::string& element) {
+      const std::size_t f = element.find("<f");
+      const std::size_t end = element.find("</f>");
+      return f == std::string::npos || end == std::string::npos ? std::string() : element.substr(f, end - f);
+    };
+    const std::string excel_now = formula_of(CellElement(excel_xml, "A3"));
+    ASSERT_FALSE(excel_now.empty());
+    EXPECT_EQ(formula_of(CellElement(ours_xml, "A3")), excel_now);
+
+    auto saved_xlsb = io::xlsb::write_xlsb(*wb);
+    ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message;
+    std::string ours_bin;
+    ASSERT_TRUE(test::extract_part(test::span_of(saved_xlsb.value()), "xl/worksheets/sheet1.bin", &ours_bin));
+    EXPECT_EQ(FormulaCellFlags(ours_bin), excel_flags);
+  }
+}
+
 }  // namespace
 }  // namespace formulon
