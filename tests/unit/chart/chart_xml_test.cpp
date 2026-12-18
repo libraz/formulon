@@ -1432,5 +1432,38 @@ TEST(ChartXml, RemappedColourMapKeepsBaseSchemeColoursAsRgb) {
   EXPECT_EQ(identity.fill.color->base.kind, ColorSpec::Kind::kTheme);
 }
 
+/// The data-label font colour of a bar chart whose label `defRPr` fill holds `clr`.
+std::optional<ColorSpec> ReadLabelColour(const std::string& clr, const std::string& space_children = "") {
+  const Workbook wb = Workbook::create();
+  const ChartModel m =
+      Read(Wrap("<c:plotArea><c:barChart><c:ser><c:idx val=\"0\"/><c:order val=\"0\"/><c:dLbls><c:txPr>"
+                "<a:bodyPr/><a:p><a:pPr><a:defRPr><a:solidFill>" +
+                    clr +
+                    "</a:solidFill></a:defRPr></a:pPr></a:p></c:txPr></c:dLbls></c:ser>"
+                    "</c:barChart></c:plotArea>",
+                space_children),
+           wb);
+  return m.plots[0].series[0].labels ? m.plots[0].series[0].labels->font_color : std::nullopt;
+}
+
+TEST(ChartXml, LabelColourRendersAsExcelDraws) {
+  // Mac Excel draws lumMod 40000 + lumOff 60000 over E97132 as F6C6AD, and over 156082 at 20000 / 80000 as C1E5F5.
+  const auto light =
+      ReadLabelColour("<a:srgbClr val=\"E97132\"><a:lumMod val=\"40000\"/><a:lumOff val=\"60000\"/></a:srgbClr>");
+  ASSERT_TRUE(light.has_value());
+  EXPECT_EQ(light->kind, ColorSpec::Kind::kRgb);
+  EXPECT_EQ(light->rgb, 0xFFF6C6ADU);
+  const auto pale =
+      ReadLabelColour("<a:srgbClr val=\"156082\"><a:lumMod val=\"20000\"/><a:lumOff val=\"80000\"/></a:srgbClr>");
+  ASSERT_TRUE(pale.has_value());
+  EXPECT_EQ(pale->rgb, 0xFFC1E5F5U);
+  // A remapped tx1 draws the slot it maps to.
+  const auto mapped =
+      ReadLabelColour("<a:schemeClr val=\"tx1\"/>", "<c:clrMapOvr bg1=\"dk1\" tx1=\"lt1\" bg2=\"dk2\" tx2=\"lt2\"/>");
+  ASSERT_TRUE(mapped.has_value());
+  EXPECT_EQ(mapped->kind, ColorSpec::Kind::kRgb);
+  EXPECT_EQ(mapped->rgb, 0xFFFFFFFFU);
+}
+
 }  // namespace
 }  // namespace formulon

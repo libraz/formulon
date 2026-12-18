@@ -107,7 +107,7 @@ Paint read_solid(const ColorEnv& env, const xml_node& solid_fill) {
 /// A text colour as a Theme or rendered Rgb.
 std::optional<ColorSpec> read_text_color(const ColorEnv& env, const xml_node& solid_fill) {
   const xml_node clr = child_local(solid_fill, "");
-  return clr ? drawing_color::read_color(env.wb, clr, drawing_color::remaps_color_map(env.clr_map_ovr)) : std::nullopt;
+  return clr ? drawing_color::read_color(env.wb, clr, env.clr_map_ovr) : std::nullopt;
 }
 
 // True when `holder` states its paint with a fill element the paint records cannot carry.

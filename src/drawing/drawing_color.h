@@ -99,8 +99,8 @@ void write_drawing_color(pugi::xml_node parent, const std::string& prefix, const
 /// `bg2` / `tx2`.
 std::optional<ColorSpec> read_theme(const pugi::xml_node& clr, bool remapped);
 
-/// Theme when representable, else the rendered Rgb.
-std::optional<ColorSpec> read_color(const Workbook& wb, const pugi::xml_node& clr, bool remapped);
+/// Theme when representable, else the rendered Rgb; `clr_map_ovr` remaps `bg1` / `tx1` / `bg2` / `tx2`.
+std::optional<ColorSpec> read_color(const Workbook& wb, const pugi::xml_node& clr, const pugi::xml_node& clr_map_ovr);
 
 /// The colour `write_color` would write back as the same element: the Theme form, or the Rgb of an
 /// `a:srgbClr` whose only transform is `alpha`; unset for a colour `read_color` only approximates.

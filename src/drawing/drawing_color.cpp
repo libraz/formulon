@@ -592,42 +592,29 @@ std::optional<ColorSpec> read_theme(const xml_node& clr, bool remapped) {
 
 namespace {
 
-// The rendered colour of a `srgbClr` / `schemeClr` / `sysClr` element as an opaque Rgb (`lumMod` / `lumOff`
-// applied as a tint); unset for any other element.
-std::optional<ColorSpec> read_rendered(const Workbook& wb, const xml_node& clr) {
-  const std::string_view kind = io::local_name(clr);
-  const std::string_view val = clr.attribute("val").value();
-  if (kind == "srgbClr") {
-    if (const std::optional<std::uint32_t> rgb = io::parse_hex_color_rgb(val)) {
-      return rgb_spec(apply_luminance(*rgb, clr));
-    }
+// The colour a `srgbClr` / `schemeClr` / `sysClr` element renders as, an opaque Rgb; unset for any other
+// element. A transform the model lacks falls back to `lumMod` / `lumOff` applied as a tint.
+std::optional<ColorSpec> read_rendered(const Workbook& wb, const xml_node& clr, const xml_node& clr_map_ovr) {
+  const std::optional<DrawingColor> color = parse_drawing_color(&wb, clr, clr_map_ovr);
+  if (!color) {
     return std::nullopt;
   }
-  if (kind == "schemeClr") {
-    if (const auto index = scheme_index(val)) {
-      ColorSpec spec;
-      spec.kind = ColorSpec::Kind::kTheme;
-      spec.theme = *index;
-      return rgb_spec(apply_luminance(resolve_color(wb, spec, ColorContext::kFont).argb, clr));
-    }
-    return std::nullopt;
+  if (color->resolved_argb) {
+    return rgb_spec(*color->resolved_argb);
   }
-  if (kind == "sysClr") {
-    if (const std::optional<std::uint32_t> last = sys_clr_last(clr)) {
-      return rgb_spec(apply_luminance(*last, clr));
-    }
-    return rgb_spec(sys_clr_fallback(val));
-  }
-  return std::nullopt;
+  const std::uint32_t base = color->base.kind == ColorSpec::Kind::kTheme
+                                 ? resolve_color(wb, color->base, ColorContext::kFont).argb
+                                 : color->base.rgb;
+  return rgb_spec(apply_luminance(base | 0xFF000000U, clr));
 }
 
 }  // namespace
 
-std::optional<ColorSpec> read_color(const Workbook& wb, const xml_node& clr, bool remapped) {
-  if (auto theme = read_theme(clr, remapped)) {
+std::optional<ColorSpec> read_color(const Workbook& wb, const xml_node& clr, const xml_node& clr_map_ovr) {
+  if (auto theme = read_theme(clr, remaps_color_map(clr_map_ovr))) {
     return theme;
   }
-  return read_rendered(wb, clr);
+  return read_rendered(wb, clr, clr_map_ovr);
 }
 
 std::optional<ColorSpec> read_exact(const xml_node& clr, bool remapped) {
