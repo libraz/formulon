@@ -143,8 +143,7 @@ TEST_P(OracleTest, Matches) {
   }
   // Pre-register the formula-under-test on its target cell so cross-references
   // (e.g. setup formulas calling FORMULATEXT(<test-cell>)) see the cell as a
-  // formula cell. The actual value comes from `eval::evaluate` below; the
-  // formula_text stored here is only consulted by FORMULATEXT / ISFORMULA.
+  // formula cell. A typed case is re-staged in its entered form after setup.
   // The external corpus keeps only the formulas its workbooks store without the dynamic-array mark, so each one is a
   // legacy formula: it is entered as the reader loads one, with an `@` wherever Excel 365 shows it intersecting.
   const JsonValue* source_v = param.environment.find("source");
@@ -222,6 +221,21 @@ TEST_P(OracleTest, Matches) {
   if (legacy_formulas) {
     wb.apply_legacy_implicit_intersections();
   }
+  // The capture types the case formula after its setup, so both modes stage the text entry stores, with the
+  // spellings setup entry recorded; a refused entry leaves the cell blank, as Excel does.
+  std::string case_stored = case_formula;
+  bool case_refused = false;
+  if (!legacy_formulas) {
+    parser::ParseFailure failure;
+    if (eval::enter_cell_formula(wb, entered_calls, 0U, case_row, case_col, formula_src, &case_stored, &failure) ==
+        eval::EntryResult::kStored) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, case_row, case_col, case_stored)))
+          << param.suite << "." << param.case_id;
+    } else {
+      case_refused = true;
+      wb.sheet(0).erase_cell(case_row, case_col);
+    }
+  }
   for (SetupFormulaCell& setup_formula : setup_formulas) {
     Sheet::CellRead stored;
     wb.sheet(setup_formula.sheet_index).read_formula_cell(setup_formula.row, setup_formula.col, stored);
@@ -262,7 +276,7 @@ TEST_P(OracleTest, Matches) {
   // Parse and evaluate the formula through the default registry. Leading '='
   // is stripped to match Formulon's parser expectation (the tokenizer treats
   // the formula body as starting at the first token after '=').
-  const std::string entered = legacy_formulas ? wb.with_legacy_intersections(case_formula, 0) : formula_src;
+  const std::string entered = legacy_formulas ? wb.with_legacy_intersections(case_formula, 0) : case_stored;
   std::string_view body = entered;
   if (!body.empty() && body.front() == '=')
     body.remove_prefix(1);
@@ -270,8 +284,9 @@ TEST_P(OracleTest, Matches) {
   Arena parse_arena;
   Arena eval_arena;
   Parser p(body, parse_arena);
-  AstNode* root = p.parse();
-  ASSERT_NE(root, nullptr) << param.suite << "." << param.case_id << ": parse failed for '" << formula_src << "'";
+  AstNode* root = case_refused ? nullptr : p.parse();
+  ASSERT_TRUE(case_refused || root != nullptr)
+      << param.suite << "." << param.case_id << ": parse failed for '" << formula_src << "'";
 
   // Use the full evaluator entry point so recursive cell refs, cycle
   // detection, and the default function registry all kick in — matching
@@ -287,7 +302,9 @@ TEST_P(OracleTest, Matches) {
   // whole-axis spill footprint still fits inside the grid.
   ctx = ctx.with_formula_cell(case_row, case_col);
   Value actual = Value::blank();
-  if (via_recalc) {
+  if (case_refused) {
+    // Excel's cell stays blank.
+  } else if (via_recalc) {
     Sheet::CellRead stored;
     wb.sheet(0).read_formula_cell(case_row, case_col, stored);
     const std::string stored_formula(stored.formula_text());
