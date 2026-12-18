@@ -90,6 +90,11 @@ std::vector<SparklineGroup> read_sparkline_groups(std::string_view ext_lst_xml);
 /// sheet-qualified `#REF!` are not.
 bool is_sparkline_source(std::string_view text);
 
+/// `is_sparkline_source` for a sparkline's own data: a cell or rectangle must
+/// name its sheet, as Excel refuses to open a file whose sparkline data has
+/// none. A date-axis reference keeps `is_sparkline_source`.
+bool is_sparkline_item_source(std::string_view text);
+
 /// Whether `text` is a deleted reference (`#REF!`), which is stored as an
 /// absent `xm:f`.
 bool is_deleted_sparkline_source(std::string_view text);
@@ -103,9 +108,10 @@ std::string normalize_sparkline_locations(const std::string& ext_lst_xml, ReadDi
 
 /// Appends `group` with its `items`; a `#REF!` source or date-axis reference
 /// is stored absent. Fails with `kInvalidArgument` for no items, an item whose
-/// location is not one cell or whose formula is empty, a formula or date-axis
-/// reference `is_sparkline_source` refuses, a non-finite number, or an
-/// out-of-range enumeration.
+/// location is not one cell or whose formula is empty, a formula
+/// `is_sparkline_item_source` refuses, a date-axis reference
+/// `is_sparkline_source` refuses, a non-finite number, or an out-of-range
+/// enumeration.
 Expected<void, Error> add_sparkline_group(std::string& ext_lst_xml, const SparklineGroup& group);
 
 /// Rewrites the modelled attributes, colours and date-axis reference of group

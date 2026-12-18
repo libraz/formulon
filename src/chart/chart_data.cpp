@@ -63,9 +63,10 @@ class Reader {
  public:
   /// `pivot` takes points from the cache: a pivot chart's references span the
   /// pivot's grand total, which Excel leaves out, and its series are named by
-  /// the pivot rather than by the cell.
-  Reader(const Workbook& wb, std::size_t host_sheet, bool plot_vis_only, bool pivot)
-      : wb_(wb), host_sheet_(host_sheet), plot_vis_only_(plot_vis_only), pivot_(pivot) {}
+  /// the pivot rather than by the cell. `chartex` resolves a `cx:f` as written: Excel stores it as a hidden
+  /// `_xlchart.v1.N` name with no sheet, where a `c:f` resolves only sheet- or book-qualified.
+  Reader(const Workbook& wb, std::size_t host_sheet, bool plot_vis_only, bool pivot, bool chartex)
+      : wb_(wb), host_sheet_(host_sheet), plot_vis_only_(plot_vis_only), pivot_(pivot), chartex_(chartex) {}
 
   /// Resolves `src` from its cells, or from its literal / cache when it has no usable reference. `ranges_only` stops
   /// a resolved reference after its cell-budget check, leaving the points unread.
@@ -84,7 +85,8 @@ class Reader {
     // A category filter narrows c:f to the shown cells; the data keeps every category so
     // that the model's hidden category indices address it.
     const std::string& formula = src.full_formula.empty() ? src.formula : src.full_formula;
-    auto resolved = resolve_stored_chart_ref(wb_, host_sheet_, formula, eval::default_registry());
+    auto resolved = chartex_ ? resolve_chart_source(wb_, host_sheet_, formula, eval::default_registry())
+                             : resolve_stored_chart_ref(wb_, host_sheet_, formula, eval::default_registry());
     if (!resolved) {
       RETURN_IF_ERROR(
           from_points(src.cache, src.cache_levels, src.point_count, src.cache_format_code, want_display, out));
@@ -289,6 +291,7 @@ class Reader {
   std::size_t host_sheet_;
   bool plot_vis_only_;
   bool pivot_;
+  bool chartex_;
 };
 
 /// Rules 3-5: blanks, `#N/A`, then any other error / text / boolean.
@@ -344,7 +347,7 @@ void note_unresolved(ChartData& data, std::uint32_t idx, const ChartDataSource& 
 }
 
 Expected<std::optional<std::string>, Error> title_text(const Workbook& wb, std::size_t host_sheet,
-                                                       const ChartTitle& title, bool* unresolved) {
+                                                       const ChartTitle& title, bool chartex, bool* unresolved) {
   if (title.kind == ChartTitleKind::kText) {
     return std::optional<std::string>(title.text);
   }
@@ -354,7 +357,7 @@ Expected<std::optional<std::string>, Error> title_text(const Workbook& wb, std::
   ChartDataSource src;
   src.kind = ChartDataSource::Kind::kRef;
   src.formula = title.ref_formula;
-  ASSIGN_OR_RETURN(const Gathered g, Reader(wb, host_sheet, false, false).gather(src, true, false));
+  ASSIGN_OR_RETURN(const Gathered g, Reader(wb, host_sheet, false, false, chartex).gather(src, true, false));
   if (!g.resolved) {
     *unresolved = true;
     return std::optional<std::string>{};
@@ -406,9 +409,9 @@ Expected<void, Error> fill_categories(const Reader& reader, const ChartSeries& s
 Expected<ChartData, Error> resolve_chart_data(const Workbook& wb, std::size_t host_sheet, const ChartModel& model) {
   eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
   const bool plot_vis_only = model.plot_vis_only != Tri::kFalse;
-  const Reader reader(wb, host_sheet, plot_vis_only, model.is_pivot_chart);
+  const Reader reader(wb, host_sheet, plot_vis_only, model.is_pivot_chart, model.is_chartex);
   // A series name keeps its text in a hidden row or column.
-  const Reader name_reader(wb, host_sheet, false, model.is_pivot_chart);
+  const Reader name_reader(wb, host_sheet, false, model.is_pivot_chart, model.is_chartex);
   ChartData data;
 
   bool all_xy = !model.plots.empty();
@@ -520,13 +523,14 @@ Expected<ChartData, Error> resolve_chart_data(const Workbook& wb, std::size_t ho
   data.point_count = longest;
 
   bool unresolved = false;
-  ASSIGN_OR_RETURN(data.title_text, title_text(wb, host_sheet, model.title, &unresolved));
+  ASSIGN_OR_RETURN(data.title_text, title_text(wb, host_sheet, model.title, model.is_chartex, &unresolved));
   if (unresolved) {
     data.unresolved.push_back(ChartUnresolved{0, "title"});
   }
   for (const ChartAxis& axis : model.axes) {
     unresolved = false;
-    ASSIGN_OR_RETURN(std::optional<std::string> axis_title, title_text(wb, host_sheet, axis.title, &unresolved));
+    ASSIGN_OR_RETURN(std::optional<std::string> axis_title,
+                     title_text(wb, host_sheet, axis.title, model.is_chartex, &unresolved));
     if (axis_title.has_value()) {
       data.axis_title_texts.push_back(ChartAxisTitleText{axis.id, std::move(*axis_title)});
     }

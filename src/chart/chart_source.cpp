@@ -66,6 +66,37 @@ AreaForm area_form(const Workbook& wb, std::string_view formula) {
   return out;
 }
 
+/// Whether a reference leaf of `n` (an area's first endpoint, or a defined name) names no sheet; `[0]!Name` names
+/// its own book and counts as qualified.
+bool has_unqualified_leaf(const parser::AstNode& n) {
+  switch (n.kind()) {
+    case parser::NodeKind::Ref:
+      return n.as_ref().sheet.empty();
+    case parser::NodeKind::NameRef:
+      return n.as_name_sheet().empty();
+    case parser::NodeKind::RangeOp:
+      return has_unqualified_leaf(n.as_range_operand(0));
+    case parser::NodeKind::UnionOp:
+      for (std::uint32_t i = 0; i < n.as_union_arity(); ++i) {
+        if (has_unqualified_leaf(n.as_union_child(i))) {
+          return true;
+        }
+      }
+      return false;
+    default:
+      return false;
+  }
+}
+
+/// Whether a stored chart reference names no sheet for one of its areas or names: Excel resolves a stored c:f only
+/// when each is sheet-qualified or `[0]!`-qualified.
+bool stored_ref_unqualified(const Workbook& wb, std::string_view formula) {
+  const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
+  Arena arena{kDefaultArenaChunkBytes, kMaxEvalArenaBytes};
+  const parser::AstNode* root = eval::parse_formula_entry(strip_formula_prefix(formula), arena);
+  return root != nullptr && has_unqualified_leaf(*root);
+}
+
 }  // namespace
 
 Expected<ResolvedSource, Error> resolve_chart_source(const Workbook& wb, std::size_t host_sheet,
@@ -84,8 +115,8 @@ Expected<ResolvedSource, Error> resolve_chart_source(const Workbook& wb, std::si
 Expected<ResolvedSource, Error> resolve_stored_chart_ref(const Workbook& wb, std::size_t host_sheet,
                                                          std::string_view formula,
                                                          const eval::FunctionRegistry& registry) {
-  if (area_form(wb, formula) == AreaForm::kUnqualified) {
-    return invalid(strip_formula_prefix(formula), "a stored area reference names its sheet");
+  if (stored_ref_unqualified(wb, formula)) {
+    return invalid(strip_formula_prefix(formula), "a stored reference names its sheet or book");
   }
   return resolve_chart_source(wb, host_sheet, formula, registry);
 }

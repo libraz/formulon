@@ -2970,5 +2970,31 @@ TEST(ChartEdit, UnqualifiedStoredReferenceStaysUnresolved) {
   }
 }
 
+/// The `c:f` text and cached values of the first `c:val` in a chart part.
+std::string ValueRefState(const std::string& chart) {
+  const std::string val = Between(chart, "<c:val>", "</c:val>");
+  std::string out = Between(val, "<c:f>", "</c:f>");
+  for (std::size_t at = val.find("<c:v>"); at != std::string::npos; at = val.find("<c:v>", at + 1)) {
+    out += ' ' + val.substr(at + 5, val.find("</c:v>", at) - at - 5);
+  }
+  return out;
+}
+
+TEST(ChartEdit, StoredReferenceResolvesOnlyWhenSheetOrBookQualified) {
+  // Each book stores 7s in the value cache; after B2 edits on both sheets and a save, the value reference matches
+  // Excel's save: refreshed when every area and name in it is sheet- or [0]-qualified, else kept as loaded.
+  for (const char* key :
+       {"ctl", "unq", "wb", "loc_host", "oth_only", "sheet_qual", "oth_qual", "zero_qual", "c35c_book_qual"}) {
+    const std::string dir = "chart_stored_name_refs/";
+    Workbook wb = LoadFixture(dir + key + ".xlsx");
+    wb.sheet(0).set_cell_value(1, 1, Value::number(55));
+    wb.sheet(1).set_cell_value(1, 1, Value::number(99));
+    const Workbook saved = OoxmlRoundTrip(wb);
+    const std::string excel = PartText(LoadFixture(dir + key + "_excel.xlsx"), "xl/charts/chart1.xml");
+    ASSERT_FALSE(ValueRefState(excel).empty()) << key;
+    EXPECT_EQ(ValueRefState(PartText(saved, "xl/charts/chart1.xml")), ValueRefState(excel)) << key;
+  }
+}
+
 }  // namespace
 }  // namespace formulon

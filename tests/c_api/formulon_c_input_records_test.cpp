@@ -354,6 +354,14 @@ TEST(FormulonCApiInputRecords, WorksheetSourceReadsPresenceAndSetsOrClearsAsOneR
   EXPECT_STREQ(source.sheet, "Elsewhere");
   EXPECT_EQ(source.name, nullptr);
 
+  // A ref carrying its sheet is refused, as Excel refuses to open one, and leaves the source as it was.
+  fm_pivot_worksheet_source_t qualified = FM_STRUCT_INIT(fm_pivot_worksheet_source_t);
+  qualified.ref = "Sheet1!$A$1:$C$5";
+  EXPECT_EQ(fm_workbook_set_pivot_cache_worksheet_source(wb.handle, cache_id, &qualified), FM_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(fm_workbook_get_pivot_cache_worksheet_source(wb.handle, cache_id, &present, &source), FM_STATUS_OK);
+  EXPECT_STREQ(source.ref, "$A$1:$C$5");
+  EXPECT_STREQ(source.sheet, "Elsewhere");
+
   // The record as read is a valid input; a name replaces the reference.
   fm_pivot_worksheet_source_t named = FM_STRUCT_INIT(fm_pivot_worksheet_source_t);
   named.name = "Sales";

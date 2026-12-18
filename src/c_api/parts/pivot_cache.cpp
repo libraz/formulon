@@ -19,6 +19,7 @@
 #include "c_api/parts/common.h"
 #include "c_api/parts/pivot_internal.h"
 #include "c_api/parts/struct_v1_sizes.h"
+#include "eval/a1_parse.h"
 #include "eval/builtin_names.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
@@ -318,6 +319,10 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_worksheet_source(fm_workbook_
       if (attribute.text != nullptr && attribute.text[0] == '\0') {
         return empty_field(attribute.field);
       }
+    }
+    // Excel refuses to open a worksheet source whose ref carries the sheet.
+    if (source->ref != nullptr && !formulon::eval::refs_internal::parse_a1_ref(source->ref).sheet.empty()) {
+      return invalid_argument("ref must not name a sheet; give the sheet in sheet");
     }
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {

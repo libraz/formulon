@@ -9153,7 +9153,7 @@ FM_API fm_status_t fm_workbook_remove_pivot_cache(fm_workbook_t* wb, uint32_t ca
  */
 typedef struct {
   uint32_t struct_size;
-  /** The source range as A1 text; `NULL` when absent. */
+  /** The source range as A1 text without a sheet, which goes in `sheet`; `NULL` when absent. */
   const char* ref;
   /** The name of the source sheet, kept as written (it may name a sheet the workbook does not have); `NULL` when
    *  absent. */
@@ -9199,7 +9199,8 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_worksheet_source(const fm_workboo
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
  *         `FM_STATUS_NOT_FOUND` (6) when no cache matches `cache_id`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a string is not valid UTF-8;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `ref`, `sheet` or `name` is an empty string.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `ref`, `sheet` or `name` is an empty string, or `ref` names a
+ *         sheet.
  */
 FM_API fm_status_t fm_workbook_set_pivot_cache_worksheet_source(fm_workbook_t* wb, uint32_t cache_id,
                                                                 const fm_pivot_worksheet_source_t* source);
@@ -17201,8 +17202,9 @@ typedef enum {
  *        Read-scratch-backed views on read.
  */
 typedef struct {
-  /** The data range as sheet-qualified text, read with a leading `=`; input takes it with or without one. `NULL` stores
-   *  a deleted (`#REF!`) source and an empty string is `FM_STATUS_INVALID_ARGUMENT` (2) (api-conventions §5 rule 30).
+  /** The data range as sheet-qualified text, read with a leading `=`; input takes it with or without one, and a cell
+   *  or rectangle without its sheet is `FM_STATUS_INVALID_ARGUMENT` (2). `NULL` stores a deleted (`#REF!`) source and
+   *  an empty string is `FM_STATUS_INVALID_ARGUMENT` (2) (api-conventions §5 rule 30).
    */
   const char* formula;
   /** The single cell that shows the sparkline. */
@@ -17480,8 +17482,8 @@ FM_API fm_status_t fm_sheet_get_sparkline_at(const fm_workbook_t* wb, size_t she
  * Attributes and children outside the model are not written. A sheet without
  * a worksheet extension list gets one; other extensions are kept. A sparkline
  * formula or `date_axis_ref` names one cell or rectangle (on any sheet, a 3-D
- * span or another workbook) or a defined name; `#REF!` is stored without a
- * formula and reads back empty.
+ * span or another workbook) or a defined name, a formula's cell or rectangle
+ * naming its sheet; `#REF!` is stored without a formula and reads back empty.
  *
  * Lifetime: transient.
  *
@@ -17492,7 +17494,8 @@ FM_API fm_status_t fm_sheet_get_sparkline_at(const fm_workbook_t* wb, size_t she
  *         location is not one A1 cell, a formula or
  *         `date_axis_ref` that is not one reference or defined name (a union,
  *         a structured reference, an expression, a sheet-qualified `#REF!`;
- *         context `formula=<text>` or `date_axis_ref=<text>`), a non-finite
+ *         context `formula=<text>` or `date_axis_ref=<text>`), a formula
+ *         whose cell or rectangle names no sheet, a non-finite
  *         number, a negative line weight, an enumeration out of range, or an empty formula or `date_axis_ref`
  *         (api-conventions §5 rule 30). A `NULL` formula is not refused: it is stored as a deleted (`#REF!`) source;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when `count` is above 65536

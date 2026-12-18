@@ -257,8 +257,9 @@ Expected<void, Error> validate_items(const std::vector<SparklineItem>& items) {
         range.first_col != range.last_col) {
       return invalid("items each need one location cell");
     }
-    if (!item.formula.empty() && !is_sparkline_source(item.formula)) {
-      return make_error(FormulonErrorCode::kInvalidArgument, "a sparkline formula must be one reference or name",
+    if (!item.formula.empty() && !is_sparkline_item_source(item.formula)) {
+      return make_error(FormulonErrorCode::kInvalidArgument,
+                        "a sparkline formula must be a sheet-qualified reference or a defined name",
                         "formula=" + item.formula);
     }
   }
@@ -410,6 +411,13 @@ Expected<pugi::xml_node, Error> group_at(pugi::xml_document& doc, const std::str
 
 bool is_sparkline_source(std::string_view text) {
   return root_holds(text, is_single_reference);
+}
+
+bool is_sparkline_item_source(std::string_view text) {
+  return root_holds(text, [](const parser::AstNode& n) {
+    const parser::AstNode& first = n.kind() == parser::NodeKind::RangeOp ? n.as_range_operand(0) : n;
+    return is_single_reference(n) && (first.kind() != parser::NodeKind::Ref || !first.as_ref().sheet.empty());
+  });
 }
 
 bool is_deleted_sparkline_source(std::string_view text) {

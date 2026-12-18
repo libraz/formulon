@@ -274,10 +274,8 @@ TEST(ChartStructural, FixtureRefsFollowEditAndSurviveReload) {
   EXPECT_TRUE(Has(PartText(reloaded, "xl/charts/chart1.xml"), "<c:f>Sheet1!$B$4:$B$7</c:f>"));
 }
 
-/// The filtered series of a chart part, without the per-save series id and namespace declarations.
-std::string FilteredSeries(const std::string& chart) {
-  const std::string open = "<c15:ser>";
-  const std::string close = "</c15:ser>";
+/// The first `open` ... `close` series of a chart part, without the per-save series id and namespace declarations.
+std::string SeriesXml(const std::string& chart, const std::string& open, const std::string& close) {
   const std::size_t begin = chart.find(open);
   const std::size_t end = chart.find(close);
   if (begin == std::string::npos || end == std::string::npos) {
@@ -295,17 +293,22 @@ std::string FilteredSeries(const std::string& chart) {
 }
 
 // A filtered series states its references as c15:formulaRef sqrefs. Deleting one moves it as Excel does: a value
-// area turns to #REF! with the single-point cache, a series name is filed as filtered with a #REF! cache; deleting
-// another column only shifts them.
+// area turns to #REF! with the single-point cache, a series name is filed as filtered with a #REF! cache, and a
+// category is filed as filtered with no cache on both series; deleting another column only shifts them.
 TEST(ChartStructural, FilteredSeriesReferencesFollowAColumnDeleteAsExcelDoes) {
   for (const auto& [col, expected] :
-       {std::pair<std::uint32_t, const char*>{2U, "deleted_c.xlsx"}, {1U, "deleted_b.xlsx"}}) {
+       {std::pair<std::uint32_t, const char*>{2U, "deleted_c.xlsx"}, {1U, "deleted_b.xlsx"}, {0U, "deleted_a.xlsx"}}) {
     Workbook wb = LoadFixture("chart_filtered_delete/control.xlsx");
     ASSERT_TRUE(static_cast<bool>(wb.delete_cols(0, col, 1)));
     const std::string excel =
-        FilteredSeries(PartText(LoadFixture(std::string("chart_filtered_delete/") + expected), "xl/charts/chart1.xml"));
-    ASSERT_FALSE(excel.empty()) << expected;
-    EXPECT_EQ(FilteredSeries(PartText(wb, "xl/charts/chart1.xml")), excel) << expected;
+        PartText(LoadFixture(std::string("chart_filtered_delete/") + expected), "xl/charts/chart1.xml");
+    const std::string ours = PartText(wb, "xl/charts/chart1.xml");
+    for (const auto& [open, close] :
+         {std::pair<const char*, const char*>{"<c15:ser>", "</c15:ser>"}, {"<c:ser>", "</c:ser>"}}) {
+      const std::string want = SeriesXml(excel, open, close);
+      ASSERT_FALSE(want.empty()) << expected << ' ' << open;
+      EXPECT_EQ(SeriesXml(ours, open, close), want) << expected << ' ' << open;
+    }
   }
 }
 

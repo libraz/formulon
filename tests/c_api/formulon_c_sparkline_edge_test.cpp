@@ -20,14 +20,21 @@ constexpr fm_status_t kInvalidArgument = static_cast<fm_status_t>(formulon::Form
 
 // Sources Excel refuses to open a workbook with.
 const char* const kRefusedSources[] = {
-    "(Sheet1!E1:E3,Sheet1!E5:E6)", "tblData[Val]", "Sheet1!E1:E6*2", "SUM(Sheet1!E1:E6)", "Sheet1!#REF!",
+    "(Sheet1!E1:E3,Sheet1!E5:E6)",
+    "tblData[Val]",
+    "Sheet1!E1:E6*2",
+    "SUM(Sheet1!E1:E6)",
+    "Sheet1!#REF!",
+    "E1:E6",
+    "$B$2:$B$5",
 };
 // Shapes no Excel save holds; refused with them.
-const char* const kOtherRefusedSources[] = {"Sheet1!E1:E6 Sheet1!E2:E3", "(Sheet1!E1:E6)", "Sheet1!E1:", "1"};
+const char* const kOtherRefusedSources[] = {
+    "Sheet1!E1:E6 Sheet1!E2:E3", "(Sheet1!E1:E6)", "Sheet1!E1:", "1", "E1", "E:E"};
 // Sources Excel stores.
 const char* const kAcceptedSources[] = {
-    "Sheet1!E1:E6",        "=Sheet1!E1:E6",   "E1:E6", "Sheet1!E1", "Data!A1:A6",
-    "Sheet1:Sheet2!E1:E6", "[1]Sheet1!E1:E6", "Rates", "#REF!",
+    "Sheet1!E1:E6",        "=Sheet1!E1:E6",   "Sheet1!E1", "Data!A1:A6",
+    "Sheet1:Sheet2!E1:E6", "[1]Sheet1!E1:E6", "Rates",     "#REF!",
 };
 
 fm_sparkline_group_t LineGroup() {
