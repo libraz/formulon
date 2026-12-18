@@ -45,6 +45,34 @@ class MissingNamesTest(unittest.TestCase):
         self.assertEqual(check.missing_names(check.ledger_names(LEDGER), self.released, guide), [])
 
 
+class EvaluateTest(unittest.TestCase):
+    owed = ["fm_old_one", "fm_changed"]
+
+    def test_between_releases_the_owed_names_are_listed_and_pass(self) -> None:
+        code, lines = check.evaluate((2, 3, 0), (2, 3, 0), self.owed, "upgrading-2.3.md", "names nothing")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            lines, ["owed to the next upgrade guide: fm_old_one", "owed to the next upgrade guide: fm_changed"]
+        )
+
+    def test_a_raised_version_without_its_guide_fails(self) -> None:
+        code, lines = check.evaluate((2, 4, 0), (2, 3, 0), self.owed, "upgrading-2.4.md", None)
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            lines, ["upgrading-2.4.md: missing; it owes fm_old_one", "upgrading-2.4.md: missing; it owes fm_changed"]
+        )
+
+    def test_a_raised_version_checks_its_guide(self) -> None:
+        code, lines = check.evaluate((2, 4, 0), (2, 3, 0), self.owed, "upgrading-2.4.md", "`fm_old_one` only")
+        self.assertEqual(code, 1)
+        self.assertEqual(lines, ["upgrading-2.4.md: no mention of fm_changed"])
+        code, lines = check.evaluate((2, 4, 0), (2, 3, 0), self.owed, "upgrading-2.4.md", "`fm_old_one`, `fm_changed`")
+        self.assertEqual((code, lines), (0, []))
+
+    def test_a_raised_version_with_nothing_owed_needs_no_guide(self) -> None:
+        self.assertEqual(check.evaluate((2, 4, 0), (2, 3, 0), [], "upgrading-2.4.md", None), (0, []))
+
+
 class RepositoryTest(unittest.TestCase):
     def test_the_guide_names_every_published_break(self) -> None:
         self.assertEqual(check.main([]), 0)
