@@ -4,7 +4,6 @@
 
 #include "parser/ast.h"
 
-#include <array>
 #include <cstddef>
 #include <string_view>
 #include <vector>
@@ -105,42 +104,15 @@ const AstNode& ChildAt(const AstNode& node, std::uint64_t index) {
   return node;
 }
 
-struct DepthFrame {
+// One frame of an explicit depth-first walk; `calls` and `parens` are kept
+// only by `first_node_past_excel_nesting`.
+struct WalkFrame {
   const AstNode* node;
   std::uint64_t next_child;
   std::uint64_t child_count;
+  std::uint32_t calls;   // functions along the path, this node included
+  std::uint32_t parens;  // grouping parentheses along the path, this node's included
 };
-
-// Fixed-capacity stack with the vector subset DepthWithinLimit uses; the caller
-// never pushes past kMaxFormulaAstDepth frames.
-struct FixedFrameStack {
-  std::array<DepthFrame, kMaxFormulaAstDepth> frames;
-  std::size_t count = 0;
-
-  bool empty() const noexcept { return count == 0; }
-  std::size_t size() const noexcept { return count; }
-  DepthFrame& back() noexcept { return frames[count - 1]; }
-  void push_back(const DepthFrame& frame) noexcept { frames[count++] = frame; }
-  void pop_back() noexcept { --count; }
-};
-
-template <typename Stack>
-bool DepthWithinLimit(Stack& stack, const AstNode& root, std::uint32_t max_depth) {
-  stack.push_back(DepthFrame{&root, 0, ChildCount(root)});
-  while (!stack.empty()) {
-    DepthFrame& frame = stack.back();
-    if (frame.next_child == frame.child_count) {
-      stack.pop_back();
-      continue;
-    }
-    const AstNode& child = ChildAt(*frame.node, frame.next_child++);
-    if (stack.size() >= max_depth) {
-      return false;
-    }
-    stack.push_back(DepthFrame{&child, 0, ChildCount(child)});
-  }
-  return true;
-}
 
 }  // namespace
 
@@ -160,45 +132,46 @@ bool ast_depth_within_limit(const AstNode& root, std::uint32_t max_depth) {
   if (max_depth == 0) {
     return false;
   }
-  // The formula-depth limit walks a fixed stack array; a larger requested limit uses a vector.
-  if (max_depth <= kMaxFormulaAstDepth) {
-    FixedFrameStack stack;
-    return DepthWithinLimit(stack, root, max_depth);
-  }
-  std::vector<DepthFrame> stack;
-  return DepthWithinLimit(stack, root, max_depth);
-}
-
-const AstNode* first_node_past_excel_nesting(const AstNode& root) {
-  struct Frame {
-    const AstNode* node;
-    std::uint64_t next_child;
-    std::uint64_t child_count;
-    std::uint32_t calls;   // functions along the path, this node included
-    std::uint32_t parens;  // grouping parentheses along the path, this node's included
-  };
-  const auto enter = [](const AstNode& node, std::uint32_t calls, std::uint32_t parens) {
-    const NodeKind kind = node.kind();
-    const bool function = (kind == NodeKind::Call && trim_ref_call_mode(node) == TrimRefMode::None) ||
-                          kind == NodeKind::Lambda || kind == NodeKind::LetBinding;
-    return Frame{&node, 0, ChildCount(node), calls + (function ? 1U : 0U), parens + node.paren_depth()};
-  };
-  const auto past = [](const Frame& frame) {
-    return frame.calls > kMaxFunctionNesting || frame.parens > kMaxGroupingParenDepth;
-  };
-  std::vector<Frame> stack;
-  stack.push_back(enter(root, 0, 0));
-  if (past(stack.back())) {
-    return &root;
-  }
+  detail::InlineStack<WalkFrame> stack;
+  stack.push_back(WalkFrame{&root, 0, ChildCount(root), 0, 0});
   while (!stack.empty()) {
-    Frame& frame = stack.back();
+    WalkFrame& frame = stack.back();
     if (frame.next_child == frame.child_count) {
       stack.pop_back();
       continue;
     }
     const AstNode& child = ChildAt(*frame.node, frame.next_child++);
-    const Frame next = enter(child, frame.calls, frame.parens);
+    if (stack.size() >= max_depth) {
+      return false;
+    }
+    stack.push_back(WalkFrame{&child, 0, ChildCount(child), 0, 0});
+  }
+  return true;
+}
+
+const AstNode* first_node_past_excel_nesting(const AstNode& root) {
+  const auto enter = [](const AstNode& node, std::uint32_t calls, std::uint32_t parens) {
+    const NodeKind kind = node.kind();
+    const bool function = (kind == NodeKind::Call && trim_ref_call_mode(node) == TrimRefMode::None) ||
+                          kind == NodeKind::Lambda || kind == NodeKind::LetBinding;
+    return WalkFrame{&node, 0, ChildCount(node), calls + (function ? 1U : 0U), parens + node.paren_depth()};
+  };
+  const auto past = [](const WalkFrame& frame) {
+    return frame.calls > kMaxFunctionNesting || frame.parens > kMaxGroupingParenDepth;
+  };
+  detail::InlineStack<WalkFrame> stack;
+  stack.push_back(enter(root, 0, 0));
+  if (past(stack.back())) {
+    return &root;
+  }
+  while (!stack.empty()) {
+    WalkFrame& frame = stack.back();
+    if (frame.next_child == frame.child_count) {
+      stack.pop_back();
+      continue;
+    }
+    const AstNode& child = ChildAt(*frame.node, frame.next_child++);
+    const WalkFrame next = enter(child, frame.calls, frame.parens);
     if (past(next)) {
       return &child;
     }
@@ -250,6 +223,10 @@ const Reference& AstNode::as_ref3d_cell() const {
 const Reference& AstNode::as_ref3d_cell_end() const {
   FM_CHECK(kind_ == NodeKind::Ref3D, "AstNode::as_ref3d_cell_end on non-Ref3D");
   return data_.ref3d->cell_end;
+}
+
+ChildRange child_range(const AstNode& node) {
+  return ChildRange(&node, node.kind() == NodeKind::ArrayLiteral ? 0U : detail::ast_child_count(node));
 }
 
 std::vector<const AstNode*> child_nodes(const AstNode& node) {

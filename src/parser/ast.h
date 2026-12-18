@@ -679,6 +679,43 @@ const AstNode& ast_child_at(const AstNode& node, std::uint32_t index);
 /// must be visited.
 std::vector<const AstNode*> child_nodes(const AstNode& node);
 
+/// The expressions directly under a node, by index and without allocating:
+/// the members and order `child_nodes` gives (array-constant elements are
+/// excluded). Iterate with range-for, or `size()` and `operator[]`.
+class ChildRange {
+ public:
+  class Iterator {
+   public:
+    Iterator(const AstNode* node, std::uint32_t index) noexcept : node_(node), index_(index) {}
+    const AstNode& operator*() const { return detail::ast_child_at(*node_, index_); }
+    Iterator& operator++() noexcept {
+      ++index_;
+      return *this;
+    }
+    bool operator==(const Iterator& other) const noexcept { return index_ == other.index_; }
+    bool operator!=(const Iterator& other) const noexcept { return index_ != other.index_; }
+
+   private:
+    const AstNode* node_;
+    std::uint32_t index_;
+  };
+
+  ChildRange(const AstNode* node, std::uint32_t count) noexcept : node_(node), count_(count) {}
+  std::uint32_t size() const noexcept { return count_; }
+  bool empty() const noexcept { return count_ == 0; }
+  /// The `index`-th child; `index` must be below `size()`.
+  const AstNode& operator[](std::uint32_t index) const { return detail::ast_child_at(*node_, index); }
+  Iterator begin() const noexcept { return Iterator(node_, 0); }
+  Iterator end() const noexcept { return Iterator(node_, count_); }
+
+ private:
+  const AstNode* node_;
+  std::uint32_t count_;
+};
+
+/// The children of `node` as a `ChildRange`.
+ChildRange child_range(const AstNode& node);
+
 /// Invokes `predicate` for each expression directly under `node`, stopping
 /// when the predicate returns true. Non-array children use the same source
 /// order as `child_nodes`; array elements are additionally visited in

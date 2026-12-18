@@ -8,6 +8,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "excel_locale.h"
 #include "excel_profile.h"
@@ -151,6 +152,37 @@ TEST(SheetQuoting, R1C1IgnoresTheSourceQuotingHint) {
   const AstNode* data = make_ref(arena, cell);
   EXPECT_EQ(format_formula(*data), "'Data'!A1");
   EXPECT_EQ(format_formula_r1c1(*data, 0, 0), "Data!RC");
+}
+
+// Past the walk's inline stack capacity, wide and deep formulas still find a qualifier needing quotes.
+TEST(SheetQuoting, StorageRequoteReachesQualifiersPastTheInlineStack) {
+  std::string wide = "=SUM(S2!A1";
+  std::string wide_clean = "=SUM(Data!A1";
+  for (int i = 0; i < 60; ++i) {
+    wide.append(",1");
+    wide_clean.append(",1");
+  }
+  wide.append(")");
+  wide_clean.append(")");
+  std::string deep = "=";
+  std::string deep_clean = "=";
+  for (int i = 0; i < 60; ++i) {
+    deep.append("ABS(");
+    deep_clean.append("ABS(");
+  }
+  deep.append("S2!A1");
+  deep_clean.append("Data!A1");
+  deep.append(60, ')');
+  deep_clean.append(60, ')');
+  const std::pair<std::string, bool> rows[] = {{wide, true}, {wide_clean, false}, {deep, true}, {deep_clean, false}};
+  for (const auto& [entered, requote] : rows) {
+    Arena arena;
+    Parser p(entered, arena);
+    const AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << entered;
+    ASSERT_TRUE(p.errors().empty()) << entered;
+    EXPECT_EQ(formula_needs_storage_requote(*root), requote) << entered;
+  }
 }
 
 TEST(SheetQuoting, StorageRequoteOnlyForBareQualifiersNeedingQuotes) {

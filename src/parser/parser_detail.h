@@ -6,6 +6,7 @@
 #ifndef FORMULON_PARSER_PARSER_DETAIL_H_
 #define FORMULON_PARSER_PARSER_DETAIL_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -237,6 +238,37 @@ ParseErrorCode PromoteLexerCode(LexerErrorCode lc) noexcept;
 /// Drops layout whitespace from `raw` into `tokens`, keeping runs that can be an
 /// intersection operator, then reclassifies cell-shaped function names.
 void FilterWhitespaceTokens(const std::vector<Token>& raw, std::vector<Token>& tokens);
+
+/// A LIFO stack for tree walks: the first 32 entries live inline, later ones
+/// in a vector, so a typical formula's walk does not allocate. `back()` is
+/// invalidated by the next `push_back`.
+template <typename T>
+class InlineStack {
+ public:
+  bool empty() const noexcept { return size_ == 0; }
+  std::size_t size() const noexcept { return size_; }
+  T& back() noexcept { return size_ <= kInline ? inline_[size_ - 1] : spill_[size_ - 1 - kInline]; }
+  void push_back(const T& value) {
+    if (size_ < kInline) {
+      inline_[size_] = value;
+    } else {
+      spill_.push_back(value);
+    }
+    ++size_;
+  }
+  void pop_back() noexcept {
+    --size_;
+    if (size_ >= kInline) {
+      spill_.pop_back();
+    }
+  }
+
+ private:
+  static constexpr std::size_t kInline = 32;
+  std::array<T, kInline> inline_;  // entries at or past size_ are never read
+  std::vector<T> spill_;
+  std::size_t size_ = 0;
+};
 
 }  // namespace detail
 }  // namespace parser

@@ -4,6 +4,8 @@
 
 #include "parser/ast.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -497,6 +499,119 @@ TEST(AstNodeChildren, VisitsInSourceOrderAndStopsEarly) {
   EXPECT_EQ(seen[0], literal_elements[0]);
   EXPECT_EQ(seen[1], literal_elements[1]);
   EXPECT_TRUE(child_nodes(*array).empty());
+}
+
+// The children each kind owns, read through its accessors; array elements are not children here.
+// The switch names every kind, so a new kind draws a -Wswitch warning here until the test covers it.
+std::vector<const AstNode*> ExpectedChildren(const AstNode& node) {
+  std::vector<const AstNode*> out;
+  switch (node.kind()) {
+    case NodeKind::UnaryOp:
+      out.push_back(&node.as_unary_operand());
+      break;
+    case NodeKind::ImplicitIntersection:
+      out.push_back(&node.as_implicit_intersection_operand());
+      break;
+    case NodeKind::Lambda:
+      out.push_back(&node.as_lambda_body());
+      break;
+    case NodeKind::BinaryOp:
+      for (std::uint32_t i = 0; i < node.as_binary_arity(); ++i) {
+        out.push_back(&node.as_binary_operand(i));
+      }
+      break;
+    case NodeKind::RangeOp:
+      for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
+        out.push_back(&node.as_range_operand(i));
+      }
+      break;
+    case NodeKind::IntersectOp:
+      out.push_back(&node.as_intersect_lhs());
+      out.push_back(&node.as_intersect_rhs());
+      break;
+    case NodeKind::UnionOp:
+      for (std::uint32_t i = 0; i < node.as_union_arity(); ++i) {
+        out.push_back(&node.as_union_child(i));
+      }
+      break;
+    case NodeKind::Call:
+      for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
+        out.push_back(&node.as_call_arg(i));
+      }
+      break;
+    case NodeKind::LetBinding:
+      for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
+        out.push_back(&node.as_let_binding_expr(i));
+      }
+      out.push_back(&node.as_let_body());
+      break;
+    case NodeKind::LambdaCall:
+      out.push_back(&node.as_lambda_call_callee());
+      for (std::uint32_t i = 0; i < node.as_lambda_call_arity(); ++i) {
+        out.push_back(&node.as_lambda_call_arg(i));
+      }
+      break;
+    case NodeKind::SpillRef:
+      if (node.as_spill_ref_anchor_expr() != nullptr) {
+        out.push_back(node.as_spill_ref_anchor_expr());
+      }
+      break;
+    case NodeKind::Literal:
+    case NodeKind::Ref:
+    case NodeKind::StructuredRef:
+    case NodeKind::NameRef:
+    case NodeKind::ArrayLiteral:
+    case NodeKind::ErrorLiteral:
+    case NodeKind::ErrorPlaceholder:
+    case NodeKind::Ref3D:
+    case NodeKind::ExternalRef:
+      break;
+  }
+  return out;
+}
+
+TEST(AstNodeChildren, ChildRangeMatchesEachKindsOwnChildren) {
+  Arena arena;
+  std::vector<const AstNode*> roots;
+  for (const char* formula :
+       {"=-A1%", "=@A1:A2", "=LAMBDA(x,x+1)(2)", "=A1:B2 B1:C3", "=SUM((A1,B2),A1:B2:C3)", "={1,2;3,4}+1",
+        "=LET(x,1,y,x,x+y)", "=A1#", "=SUM(Jan:Feb!A1)", "=[1]Sheet1!A1", "=Table1[Col]", "=#N/A", "=Name1&\"t\""}) {
+    Parser parser(formula, arena);
+    const AstNode* root = parser.parse();
+    ASSERT_NE(root, nullptr) << formula;
+    ASSERT_TRUE(parser.errors().empty()) << formula;
+    roots.push_back(root);
+  }
+  roots.push_back(make_spill_ref_expr(arena, make_name_ref(arena, "anchor")));
+  roots.push_back(make_error_placeholder(arena));
+
+  std::vector<bool> kinds_seen(static_cast<std::size_t>(NodeKind::ExternalRef) + 1U, false);
+  std::vector<const AstNode*> pending = roots;
+  while (!pending.empty()) {
+    const AstNode& node = *pending.back();
+    pending.pop_back();
+    kinds_seen[static_cast<std::size_t>(node.kind())] = true;
+    const std::vector<const AstNode*> want = ExpectedChildren(node);
+    const ChildRange range = child_range(node);
+    ASSERT_EQ(range.size(), want.size()) << static_cast<int>(node.kind());
+    EXPECT_EQ(range.empty(), want.empty());
+    std::vector<const AstNode*> iterated;
+    for (const AstNode& child : range) {
+      iterated.push_back(&child);
+    }
+    EXPECT_EQ(iterated, want) << static_cast<int>(node.kind());
+    EXPECT_EQ(iterated, child_nodes(node)) << static_cast<int>(node.kind());
+    for (std::uint32_t i = 0; i < range.size(); ++i) {
+      EXPECT_EQ(&range[i], want[i]);
+    }
+    any_child_node(node, [&](const AstNode& child) {
+      pending.push_back(&child);
+      return false;
+    });
+  }
+  for (std::size_t kind = 0; kind < kinds_seen.size(); ++kind) {
+    EXPECT_TRUE(kinds_seen[kind]) << "kind " << kind;
+  }
 }
 
 TEST(AstNodeChildren, ArrayElementsRemainVisibleToConsumers) {

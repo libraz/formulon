@@ -15,6 +15,7 @@
 #include "parser/ast_format.h"
 #include "parser/ast_format_internal.h"
 #include "parser/formula_prefix.h"
+#include "parser/parser_detail.h"
 #include "parser/reference.h"
 #include "parser/token.h"
 #include "parser/tokenizer.h"
@@ -133,7 +134,8 @@ bool formula_needs_storage_requote(const AstNode& root) {
   const auto bare_but_needs_quotes = [](std::string_view sheet, bool quoted) {
     return !sheet.empty() && !quoted && local_sheet_needs_quoting_a1(sheet);
   };
-  std::vector<const AstNode*> pending{&root};
+  detail::InlineStack<const AstNode*> pending;
+  pending.push_back(&root);
   while (!pending.empty()) {
     const AstNode& node = *pending.back();
     pending.pop_back();
@@ -172,11 +174,8 @@ bool formula_needs_storage_requote(const AstNode& root) {
       default:
         break;
     }
-    if (node.kind() != NodeKind::ArrayLiteral) {
-      any_child_node(node, [&](const AstNode& child) {
-        pending.push_back(&child);
-        return false;
-      });
+    for (const AstNode& child : child_range(node)) {
+      pending.push_back(&child);
     }
   }
   return false;
