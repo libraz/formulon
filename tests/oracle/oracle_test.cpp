@@ -6,12 +6,15 @@
 // the same registration topology. Comparison/setup/provider helpers live in
 // oracle_test_support.h.
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <random>
 #include <string>
 
+#include "eval/array_context.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "tests/oracle/oracle_test_support.h"
 
@@ -57,6 +60,11 @@ TEST_P(OracleTest, Matches) {
     return;
   }
   const std::string& formula_src = formula_v->as_string();
+  // FORMULON_ORACLE_VIA_RECALC=1 selects the recalc mode: the setup formulas and the case are entered into the
+  // workbook and recalculated, and the comparison reads what the case cell holds (the committed spill for an array)
+  // instead of a direct evaluate of the formula. Off by default.
+  const char* via_recalc_env = std::getenv("FORMULON_ORACLE_VIA_RECALC");
+  const bool via_recalc = via_recalc_env != nullptr && std::string(via_recalc_env) == "1";
 
   // Build an in-memory workbook seeded with the case's setup cells.
   Workbook wb = Workbook::create();
@@ -95,8 +103,9 @@ TEST_P(OracleTest, Matches) {
   // (Excel's "Enable iterative calculation" option) instead of surfacing a
   // circular-reference error. Defaults match Excel: 100 iterations,
   // max-change 0.001.
-  if (const JsonValue* iter_v = param.environment.find("iterative");
-      iter_v != nullptr && iter_v->is_bool() && iter_v->as_bool()) {
+  const JsonValue* iter_v = param.environment.find("iterative");
+  const bool iterative = iter_v != nullptr && iter_v->is_bool() && iter_v->as_bool();
+  if (iterative) {
     IterativeOptions iopts;
     iopts.enabled = true;
     wb.set_iterative_options(iopts);
@@ -226,7 +235,9 @@ TEST_P(OracleTest, Matches) {
   // formula text only, so spill-aware consumers saw no committed region.
   const eval::FunctionRegistry& registry = eval::default_registry();
   eval::EvalState setup_state;
-  for (const SetupFormulaCell& setup_formula : setup_formulas) {
+  // The recalc mode leaves the setup formulas to the recalc rather than materialising them here.
+  const std::vector<SetupFormulaCell> no_setup_formulas;
+  for (const SetupFormulaCell& setup_formula : via_recalc ? no_setup_formulas : setup_formulas) {
     Sheet& setup_sheet = wb.sheet(setup_formula.sheet_index);
     std::string_view setup_body = setup_formula.formula;
     if (!setup_body.empty() && setup_body.front() == '=') {
@@ -275,7 +286,30 @@ TEST_P(OracleTest, Matches) {
   // that uses `@`-prefixed range arguments, and it decides whether a
   // whole-axis spill footprint still fits inside the grid.
   ctx = ctx.with_formula_cell(case_row, case_col);
-  Value actual = eval::evaluate(*root, eval_arena, registry, ctx);
+  Value actual = Value::blank();
+  if (via_recalc) {
+    Sheet::CellRead stored;
+    wb.sheet(0).read_formula_cell(case_row, case_col, stored);
+    const std::string stored_formula(stored.formula_text());
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, case_row, case_col, stored_formula)))
+        << param.suite << "." << param.case_id;
+    // An iterative case is captured as the entry's calculation and then one Calculate.
+    for (int pass = 0; pass < (iterative ? 2 : 1); ++pass) {
+      ASSERT_TRUE(static_cast<bool>(wb.recalc(registry))) << param.suite << "." << param.case_id;
+    }
+    std::vector<Value> spill_cells;
+    std::uint32_t spill_rows = 0U;
+    std::uint32_t spill_cols = 0U;
+    if (wb.sheet(0).read_spill_region_at_anchor(case_row, case_col, eval_arena, spill_cells, &spill_rows,
+                                                &spill_cols)) {
+      actual = eval::detail::array_value_or_num_error(
+          eval::detail::make_array_value(eval_arena, spill_rows, spill_cols, spill_cells));
+    } else {
+      actual = wb.sheet(0).resolve_cell_value(case_row, case_col);
+    }
+  } else {
+    actual = eval::evaluate(*root, eval_arena, registry, ctx);
+  }
 
   // A shape-captured golden needs the formula cell to resolve its sample
   // addresses, which the value comparator does not carry.
