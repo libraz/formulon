@@ -404,8 +404,8 @@ bool RefersToCalcExpName(const parser::AstNode& node, const NameShapes& names) {
   if (name_ref && names && names(node).calc_exp) {
     return true;
   }
-  for (const parser::AstNode* child : parser::child_nodes(node)) {
-    if (RefersToCalcExpName(*child, names)) {
+  for (const parser::AstNode& child : parser::child_range(node)) {
+    if (RefersToCalcExpName(child, names)) {
       return true;
     }
   }
@@ -548,8 +548,8 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
     default:
       break;
   }
-  for (const parser::AstNode* child : parser::child_nodes(node)) {
-    CollectRecalcFlags(*child, names, bound, host, flags);
+  for (const parser::AstNode& child : parser::child_range(node)) {
+    CollectRecalcFlags(child, names, bound, host, flags);
   }
 }
 
@@ -558,8 +558,8 @@ bool ContainsVolatileCall(const parser::AstNode& node) {
   if (node.kind() == parser::NodeKind::Call && parser::is_volatile_function_name(node.as_call_name())) {
     return true;
   }
-  for (const parser::AstNode* child : parser::child_nodes(node)) {
-    if (ContainsVolatileCall(*child)) {
+  for (const parser::AstNode& child : parser::child_range(node)) {
+    if (ContainsVolatileCall(child)) {
       return true;
     }
   }
@@ -597,8 +597,8 @@ void CollectFunctionValues(const parser::AstNode& node, const NameShapes& names,
       bound.resize(depth);
       return;
     default:
-      for (const parser::AstNode* child : parser::child_nodes(node)) {
-        CollectFunctionValues(*child, names, bound, out);
+      for (const parser::AstNode& child : parser::child_range(node)) {
+        CollectFunctionValues(child, names, bound, out);
       }
       return;
   }

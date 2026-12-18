@@ -77,25 +77,25 @@ class OperatorRespeller {
       }
       return text(arg, false) + "#";
     }
-    const std::vector<const AstNode*> children = child_nodes(node);
+    const ChildRange children = child_range(node);
     const auto by_start = [&](std::uint32_t lhs, std::uint32_t rhs) {
-      return children[lhs]->range().start < children[rhs]->range().start;
+      return children[lhs].range().start < children[rhs].range().start;
     };
     std::vector<std::uint32_t> order;
-    sorted_index_order(order, static_cast<std::uint32_t>(children.size()), make_index_less(by_start));
+    sorted_index_order(order, children.size(), make_index_less(by_start));
     const bool tight = node.kind() == NodeKind::RangeOp || node.kind() == NodeKind::IntersectOp ||
                        node.kind() == NodeKind::SpillRef ||
                        (node.kind() == NodeKind::UnaryOp && node.as_unary_op() == UnaryOp::Percent);
     std::string out;
     std::uint32_t at = r.start;
     for (const std::uint32_t index : order) {
-      const AstNode* child = children[index];
-      if (!HasStorageOperatorCall(*child)) {
+      const AstNode& child = children[index];
+      if (!HasStorageOperatorCall(child)) {
         continue;
       }
-      out.append(slice(at, child->range().start));
-      out.append(text(*child, tight));
-      at = child->range().end;
+      out.append(slice(at, child.range().start));
+      out.append(text(child, tight));
+      at = child.range().end;
     }
     out.append(slice(at, r.end));
     return out;

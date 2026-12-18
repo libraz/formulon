@@ -498,7 +498,7 @@ TEST(AstNodeChildren, VisitsInSourceOrderAndStopsEarly) {
   ASSERT_EQ(seen.size(), 2u);
   EXPECT_EQ(seen[0], literal_elements[0]);
   EXPECT_EQ(seen[1], literal_elements[1]);
-  EXPECT_TRUE(child_nodes(*array).empty());
+  EXPECT_TRUE(child_range(*array).empty());
 }
 
 // The children each kind owns, read through its accessors; array elements are not children here.
@@ -600,7 +600,6 @@ TEST(AstNodeChildren, ChildRangeMatchesEachKindsOwnChildren) {
       iterated.push_back(&child);
     }
     EXPECT_EQ(iterated, want) << static_cast<int>(node.kind());
-    EXPECT_EQ(iterated, child_nodes(node)) << static_cast<int>(node.kind());
     for (std::uint32_t i = 0; i < range.size(); ++i) {
       EXPECT_EQ(&range[i], want[i]);
     }

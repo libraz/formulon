@@ -576,8 +576,10 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
         note_xti_use_unlocked(0, first, last.empty() ? first : last);
       }
       // Reversed, so references bind in source order.
-      const std::vector<const parser::AstNode*> children = parser::child_nodes(*node);
-      pending.insert(pending.end(), children.rbegin(), children.rend());
+      const parser::ChildRange children = parser::child_range(*node);
+      for (std::uint32_t i = children.size(); i > 0; --i) {
+        pending.push_back(&children[i - 1]);
+      }
       continue;
     }
     const std::size_t at = FindLinkPosition(external_links_, path, book, main_root);

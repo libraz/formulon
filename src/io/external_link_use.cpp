@@ -111,8 +111,10 @@ class LinkUse {
           continue;
         }
       }
-      const std::vector<const parser::AstNode*> children = parser::child_nodes(*node);
-      pending.insert(pending.end(), children.rbegin(), children.rend());
+      const parser::ChildRange children = parser::child_range(*node);
+      for (std::uint32_t i = children.size(); i > 0; --i) {
+        pending.push_back(&children[i - 1]);
+      }
     }
   }
 
@@ -286,8 +288,9 @@ std::vector<std::uint32_t> table_reference_link_indices(const Workbook& wb) {
         }
         continue;
       }
-      const std::vector<const parser::AstNode*> children = parser::child_nodes(*node);
-      pending.insert(pending.end(), children.begin(), children.end());
+      for (const parser::AstNode& child : parser::child_range(*node)) {
+        pending.push_back(&child);
+      }
     }
   };
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {

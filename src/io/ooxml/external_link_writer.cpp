@@ -182,8 +182,8 @@ bool ContainsExternalRef(const parser::AstNode& root) {
     if (node.kind() == parser::NodeKind::ExternalRef) {
       return true;
     }
-    for (const parser::AstNode* child : parser::child_nodes(node)) {
-      pending.push_back(child);
+    for (const parser::AstNode& child : parser::child_range(node)) {
+      pending.push_back(&child);
     }
   }
   return false;

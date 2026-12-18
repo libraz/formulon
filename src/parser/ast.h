@@ -672,16 +672,11 @@ std::uint32_t ast_child_count(const AstNode& node);
 const AstNode& ast_child_at(const AstNode& node, std::uint32_t index);
 }  // namespace detail
 
-/// The expressions directly under `node`, in source order: operands,
-/// arguments, a lambda call's callee, LET binding values and body, a lambda
-/// body and a computed spill anchor. The legacy vector API intentionally
-/// excludes array-constant elements; use `any_child_node` when those elements
-/// must be visited.
-std::vector<const AstNode*> child_nodes(const AstNode& node);
-
-/// The expressions directly under a node, by index and without allocating:
-/// the members and order `child_nodes` gives (array-constant elements are
-/// excluded). Iterate with range-for, or `size()` and `operator[]`.
+/// The expressions directly under a node, in source order and without
+/// allocating: operands, arguments, a lambda call's callee, LET binding values
+/// and body, a lambda body and a computed spill anchor. Array-constant elements
+/// are excluded; `any_child_node` visits those too. Iterate with range-for, or
+/// `size()` and `operator[]`.
 class ChildRange {
  public:
   class Iterator {
@@ -718,10 +713,8 @@ ChildRange child_range(const AstNode& node);
 
 /// Invokes `predicate` for each expression directly under `node`, stopping
 /// when the predicate returns true. Non-array children use the same source
-/// order as `child_nodes`; array elements are additionally visited in
-/// row-major order. Returns true when the predicate stopped the walk. This
-/// visitor does not allocate; callers that only need a match should use it
-/// instead of `child_nodes`.
+/// order as `child_range`; array elements are additionally visited in
+/// row-major order. Returns true when the predicate stopped the walk.
 template <typename Predicate>
 bool any_child_node(const AstNode& node, Predicate&& predicate) {
   const std::uint32_t count = detail::ast_child_count(node);

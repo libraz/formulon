@@ -6,7 +6,6 @@
 
 #include <cstddef>
 #include <string_view>
-#include <vector>
 
 #include "parser/parser_detail.h"
 #include "parser/reference.h"
@@ -227,21 +226,6 @@ const Reference& AstNode::as_ref3d_cell_end() const {
 
 ChildRange child_range(const AstNode& node) {
   return ChildRange(&node, node.kind() == NodeKind::ArrayLiteral ? 0U : detail::ast_child_count(node));
-}
-
-std::vector<const AstNode*> child_nodes(const AstNode& node) {
-  std::vector<const AstNode*> out;
-  // Preserve the historical API contract: array elements are not returned,
-  // even though any_child_node visits them for consumers that need a full
-  // direct-child scan.
-  if (node.kind() == NodeKind::ArrayLiteral) {
-    return out;
-  }
-  any_child_node(node, [&](const AstNode& child) {
-    out.push_back(&child);
-    return false;
-  });
-  return out;
 }
 
 std::string_view AstNode::as_external_ref_book() const {
