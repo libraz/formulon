@@ -350,7 +350,8 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
   }
 
   if (const Value* memo = state_->lookup_memo(target, ref.row, ref.col); memo != nullptr) {
-    return finish(*memo);
+    // The memo holds no handle; a rich error is received again as the cell stores it.
+    return finish(memo->is_error() ? read_error_cell(*target, ref.row, ref.col, *memo) : *memo);
   }
 
   if (!state_->push_cell(target, ref.row, ref.col)) {

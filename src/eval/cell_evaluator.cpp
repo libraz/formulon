@@ -95,7 +95,11 @@ CellResult classify_cell_result(const Sheet& sheet, std::uint32_t row, std::uint
       result.detail = CellErrorDetail{ErrorCode::Calc, CellErrorDetail::Shape::kPropagated, 0U, 0U};
     }
   } else if (code == ErrorCode::Value || code == ErrorCode::Name) {
-    if (measured || (origin == ErrorOrigin::kReceived && noted_error_detail().code == code)) {
+    // A received error carries its detail on the value; a measured one is in the slot.
+    const std::optional<CellErrorDetail> received = error_handle_detail(value.error_handle());
+    if (received.has_value() && received->code == code) {
+      result.detail = *received;
+    } else if (measured) {
       result.detail = noted_error_detail();
     }
   }

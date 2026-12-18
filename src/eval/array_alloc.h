@@ -29,9 +29,11 @@
 #ifndef FORMULON_EVAL_ARRAY_ALLOC_H_
 #define FORMULON_EVAL_ARRAY_ALLOC_H_
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
+#include "eval/error_origin.h"
 #include "eval/formula_abandon.h"
 #include "utils/resource_budget.h"
 #include "value.h"
@@ -138,6 +140,23 @@ Value map_array_with(const ArrayValue& in, const Fn& fn, Arena& arena) {
   return map_array_cells(
       in, [](const Value& cell, void* ctx) { return (*static_cast<const Fn*>(ctx))(cell); },
       const_cast<void*>(static_cast<const void*>(&fn)), arena);
+}
+
+/// `value` with `stamp` applied to every element of an array that carries a
+/// received error a stamp may change; `value` itself when there is none.
+template <typename Fn>
+Value stamp_array_errors(const Value& value, const Fn& stamp, Arena& arena) {
+  if (!value.is_array() || !error_handles_minted()) {
+    return value;
+  }
+  const ArrayValue& array = *value.as_array();
+  const std::size_t count = static_cast<std::size_t>(array.rows) * array.cols;
+  const Value* end = array.cells + count;
+  note_error_stamp_scan(count);
+  if (std::none_of(array.cells, end, [](const Value& cell) { return carries_stampable_error(cell); })) {
+    return value;
+  }
+  return map_array_with(array, stamp, arena);
 }
 
 }  // namespace eval

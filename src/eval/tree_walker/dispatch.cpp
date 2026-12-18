@@ -291,6 +291,11 @@ Value collect_grid(const std::vector<Value>& results, std::uint32_t rows, std::u
       other_book = other_book || view.book != 0U;
     } else if (v.is_ref() || v.is_error()) {
       areas[i] = RefArea::error_element(v.is_error() ? v.as_error() : ErrorCode::Value);
+      // An error keeps its value, and so its handle, beside its element.
+      if (v.is_error() && v.error_handle() != 0U) {
+        values[i] = v;
+        has_values = true;
+      }
     } else {
       areas[i] = RefArea::value_element();
       values[i] = element_of(v);
@@ -372,12 +377,14 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
       values[i] = source.values[k];
     } else if (v.is_error()) {
       areas[i] = RefArea::error_element(v.as_error());
+      // An error keeps its value, and so its handle, beside its element.
+      values[i] = v.error_handle() != 0U ? v : Value::blank();
     } else {
       areas[i] = RefArea::value_element();
       values[i] = v;
     }
     other_book = other_book || books[i] != 0U;
-    has_values = has_values || areas[i].is_value_element();
+    has_values = has_values || areas[i].is_value_element() || values[i].is_error();
   }
   return make_ref(arena, RefForm::kGrid, 0U, areas.data(), static_cast<std::uint32_t>(n), rows, cols,
                   other_book ? books.data() : nullptr, has_values ? values.data() : nullptr);
@@ -704,17 +711,47 @@ Value dispatch_host_call(const parser::AstNode* const* args, std::uint32_t arity
   return result.value;
 }
 
-// Anchors an unanchored received error at `arg`, an argument whose cells were read in bulk.
-void anchor_bulk_read(const parser::AstNode& arg) {
+// Anchors an unanchored received error at `arg`, an argument whose cells were read in bulk, as are the handles
+// minted since `mark` that entered nowhere yet.
+void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark) {
   if (error_origin() == ErrorOrigin::kReceived && received_error_anchor() == nullptr) {
     anchor_received_error(&arg);
   }
+  enter_error_handles(mark, &arg, /*overwrite=*/false);
+  note_bulk_read_handles(mark, &arg);
 }
 
 bool subtree_contains(const parser::AstNode& root, const parser::AstNode* target) {
   return &root == target ||
          parser::any_child_node(root, [&](const parser::AstNode& child) { return subtree_contains(child, target); });
 }
+
+// Whether `target` lies in the body of a LAMBDA written inside `root`.
+bool inside_lambda(const parser::AstNode& root, const parser::AstNode* target) {
+  if (root.kind() == parser::NodeKind::Lambda) {
+    return subtree_contains(root, target);
+  }
+  return parser::any_child_node(root, [&](const parser::AstNode& child) { return inside_lambda(child, target); });
+}
+
+// Whether an error that came out of `arg` entered in a LAMBDA body: one written in `arg`, or one bound outside
+// the formula's text (a defined name), whose reads are the only entries outside it.
+bool entered_in_lambda_body(const parser::AstNode& arg, const parser::AstNode* entry, bool written_in) {
+  return !written_in || inside_lambda(arg, entry);
+}
+
+// On leaving an argument's evaluation by any path, notes the handles it minted as coming out of it; one not
+// yet entered (a cell the argument's reference result was read from) enters there.
+struct ArgumentHandleNote {
+  std::uint32_t mark;
+  const parser::AstNode* arg;
+  ~ArgumentHandleNote() {
+    if (error_handle_mark() > mark) {
+      enter_error_handles(mark, arg, /*overwrite=*/false);
+      note_argument_handles(mark, arg);
+    }
+  }
+};
 
 // Stamps a received `#VALUE!` with the built-in `node` calls, at the argument it entered through.
 void stamp_received_call(const parser::AstNode& node, const FunctionRegistry& registry, const EvalContext& ctx) {
@@ -739,6 +776,68 @@ void stamp_received_call(const parser::AstNode& node, const FunctionRegistry& re
       return;
     }
   }
+}
+
+// `value` with each received `#VALUE!` in it stamped by the built-in `node` calls, at the argument it entered through.
+Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& registry, const EvalContext& ctx,
+                        const Value& value, Arena& arena) {
+  std::optional<ResolvedCall> target;
+  std::string_view canonical;
+  // What the call does to a received error: nothing, or the stamp its argument position gives.
+  struct Decision {
+    bool stamps = false;
+    std::optional<std::uint32_t> iftab;
+  };
+  const auto decide = [&](std::uint32_t handle, const parser::AstNode* entry) -> Decision {
+    if (!target.has_value()) {
+      target = resolve_call(node.as_call_name(), strip_future_prefix(node.as_call_name()), registry, ctx);
+      canonical = target->lazy != nullptr      ? std::string_view(target->lazy->name)
+                  : target->builtin != nullptr ? target->builtin->canonical_name
+                                               : std::string_view();
+    }
+    for (std::uint32_t i = 0; !canonical.empty() && i < node.as_call_arity(); ++i) {
+      const parser::AstNode& arg = node.as_call_arg(i);
+      // An error a LAMBDA bound outside the formula's text returns entered in no argument but came out of one.
+      const bool written_in = subtree_contains(arg, entry);
+      if (written_in || error_handle_through_arg(handle) == &arg) {
+        // An error leaving a LAMBDA the callee invokes is that lambda's result, not an argument it received.
+        if (written_in && arg.kind() == parser::NodeKind::Lambda) {
+          return Decision{};
+        }
+        // A lazy callee passes a computed value through as it would a referenced one, an array element read
+        // in bulk arrives as a cell of a range does, and so does an error a LAMBDA body returns as it read it.
+        const bool by_reference = target->lazy != nullptr || evaluates_to_reference(arg) ||
+                                  error_handle_bulk_arg(handle) == &arg ||
+                                  (!error_handle_stamped(handle) && entered_in_lambda_body(arg, entry, written_in));
+        return Decision{true, received_error_iftab(canonical, i + 1U, by_reference)};
+      }
+    }
+    return Decision{};
+  };
+  // Elements read through one reference share what decides, so the last decision is kept.
+  struct Key {
+    const parser::AstNode* entry;
+    const parser::AstNode* through_arg;
+    const parser::AstNode* bulk_arg;
+    bool stamped;
+  };
+  std::optional<Key> last_key;
+  Decision last;
+  const auto stamp = [&](const Value& cell) -> Value {
+    const std::uint32_t handle = cell.error_handle();
+    const parser::AstNode* entry = carries_stampable_error(cell) ? error_handle_entry(handle) : nullptr;
+    if (entry == nullptr) {
+      return cell;
+    }
+    const Key key{entry, error_handle_through_arg(handle), error_handle_bulk_arg(handle), error_handle_stamped(handle)};
+    if (!last_key.has_value() || last_key->entry != key.entry || last_key->through_arg != key.through_arg ||
+        last_key->bulk_arg != key.bulk_arg || last_key->stamped != key.stamped) {
+      last = decide(handle, entry);
+      last_key = key;
+    }
+    return last.stamps ? stamp_error_function(cell, last.iftab) : cell;
+  };
+  return value.is_array() ? stamp_array_errors(value, stamp, arena) : stamp(value);
 }
 
 // The body of `dispatch_call`. A scalar function applied over a whole column /
@@ -889,7 +988,9 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
           : (def->omitted_defaults != nullptr ? trim_absent_omitted_args(node, *def, arity) : arity);
   for (std::uint32_t i = 0; i < evaluated_arity; ++i) {
     note_collected_error();
+    const std::uint32_t arg_mark = error_handle_mark();
     const parser::AstNode& raw_arg = node.as_call_arg(i);
+    const ArgumentHandleNote handle_note{arg_mark, &raw_arg};
     // An omitted slot with a declared default takes it; a blank reference does not.
     Value omitted_default = Value::blank();
     if (def->omitted_defaults != nullptr && is_omitted_arg(raw_arg) && omitted_arg_value(*def, i, &omitted_default)) {
@@ -899,7 +1000,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     if ((def->last_arg_scalar && i > 0U && i + 1U == evaluated_arity) || (def->first_arg_scalar && i == 0U)) {
       const Value v = densify(eval_node_shaped(raw_arg, arena, registry, ctx), arena);
       if (v.is_array()) {
-        anchor_bulk_read(raw_arg);
+        anchor_bulk_read(raw_arg, arg_mark);
       }
       if (v.is_error()) {
         if (def->propagate_errors) {
@@ -930,10 +1031,10 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     Value range_arg_result = Value::blank();
     switch (collect_range_arg(*def, arg_node, arena, registry, ctx, values, had_range_shaped_arg, range_arg_result)) {
       case RangeArgOutcome::kCollected:
-        anchor_bulk_read(raw_arg);
+        anchor_bulk_read(raw_arg, arg_mark);
         continue;
       case RangeArgOutcome::kReturn:
-        anchor_bulk_read(raw_arg);
+        anchor_bulk_read(raw_arg, arg_mark);
         return range_arg_result;
       case RangeArgOutcome::kNotRange:
         break;
@@ -981,8 +1082,9 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     if (&arg_node != &raw_arg && v.is_error()) {
       // The error came through the name: it enters this call at the name, not at its binding.
       anchor_received_error(&raw_arg);
+      v = reenter_error(v, &raw_arg);
     } else if (v.is_array()) {
-      anchor_bulk_read(raw_arg);
+      anchor_bulk_read(raw_arg, arg_mark);
     }
     if (v.is_error() && passes_errors) {
       pass_error(v);
@@ -1221,6 +1323,9 @@ Shaped dispatch_call(const parser::AstNode& node, Arena& arena, const FunctionRe
   if ((out.value.is_error() || out.value.is_array() || out.tail_array != nullptr) &&
       error_origin() == ErrorOrigin::kReceived) {
     stamp_received_call(node, registry, ctx);
+  }
+  if (error_handles_minted() && out.tail_array == nullptr) {
+    out.value = stamp_call_errors(node, registry, ctx, out.value, arena);
   }
   return out;
 }

@@ -96,6 +96,10 @@ Value apply_binop_per_cell(parser::BinOp op, const Value& lhs, const Value& rhs,
       if (!ln) {
         return Value::error(ln.error());
       }
+      // A right error passes on as the value it is, its origin included.
+      if (rhs.is_error()) {
+        return rhs;
+      }
       auto rn = coerce_to_number(rhs);
       if (!rn) {
         return Value::error(rn.error());
@@ -130,7 +134,7 @@ bool is_arithmetic_op(parser::BinOp op) noexcept {
 
 Value call_scalar_impl(const FunctionDef& def, const Value* args, std::uint32_t arity, Arena& arena) {
   const Value result = def.impl(args, arity, arena);
-  if (!def.propagate_errors || result.is_error()) {
+  if (!def.propagate_errors) {
     return result;
   }
   return report_error_arg(result, args, arity, def.checks_args_last_first);

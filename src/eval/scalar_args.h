@@ -67,7 +67,7 @@ void eval_scalar_call_args(const parser::AstNode& call, std::uint32_t min_arity,
 const Value* reported_error_arg(const Value* args, std::uint32_t arity, bool last_first);
 
 /// `result` of an impl over `args`, or the reported error argument when the
-/// impl returned a non-error beside one.
+/// impl returned a non-error beside one, or its code without a failure of its own.
 Value report_error_arg(const Value& result, const Value* args, std::uint32_t arity, bool last_first);
 
 /// Keeps the origin of a reported error argument once it is the result: the

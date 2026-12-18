@@ -346,13 +346,17 @@ Shaped eval_binary_op(const parser::AstNode& node, Arena& arena, const FunctionR
     const auto stamp_operator = [&]() {
       stamp_received_operator(static_cast<std::uint8_t>(static_cast<std::uint8_t>(node.as_binary_op(i - 1U)) + 1U));
     };
+    const std::uint8_t binop = static_cast<std::uint8_t>(static_cast<std::uint8_t>(node.as_binary_op(i - 1U)) + 1U);
     if (!rhs_array && lhs.tail_array == nullptr && lhs.value.is_error()) {
       stamp_operator();
+      lhs.value = stamp_error_operator(lhs.value, binop);
       return lhs;
     }
     if (!lhs_array && rhs.tail_array == nullptr && rhs.value.is_error() && !lhs_fails) {
       stamp_operator();
-      return rhs;
+      Shaped out = rhs;
+      out.value = stamp_error_operator(out.value, binop);
+      return out;
     }
     // Cellwise broadcast when either operand is an array (SpillRef #,
     // TRANSPOSE, SEQUENCE, a whole column / row, ...); two scalars take
@@ -360,6 +364,8 @@ Shaped eval_binary_op(const parser::AstNode& node, Arena& arena, const FunctionR
     Shaped out = broadcast_binop(node.as_binary_op(i - 1U), lhs, rhs, arena);
     if (lhs_array || rhs_array) {
       stamp_operator();
+      out.value = stamp_array_errors(
+          out.value, [binop](const Value& cell) { return stamp_error_operator(cell, binop); }, arena);
     }
     if (snap_cancellation_result && i + 1U == arity && out.tail_array == nullptr && lhs.tail_array == nullptr &&
         rhs.tail_array == nullptr) {
@@ -628,12 +634,22 @@ bool reads_cell_value(const parser::AstNode& node) {
 
 Shaped eval_node_shaped(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx) {
+  const bool reads = reads_cell_value(node);
+  const std::uint32_t mark = reads ? error_handle_mark() : 0U;
   Shaped out = eval_node_shaped_body(node, arena, registry, ctx);
   if (escapes_boundary(out.value)) {
     settle_escaping(out, arena, registry, ctx);
   }
-  if (out.value.is_error() && reads_cell_value(node)) {
+  if (out.value.is_error() && reads) {
     anchor_received_error(&node);
+  }
+  // A received error enters the formula at the outermost reference or name that read it.
+  if (reads && error_handles_minted()) {
+    enter_error_handles(mark, &node, /*overwrite=*/true);
+    if (out.value.error_handle() > mark || out.value.error_handle() == 0U) {
+      return out;
+    }
+    out.value = reenter_error(out.value, &node);
   }
   return out;
 }

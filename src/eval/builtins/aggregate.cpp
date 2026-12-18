@@ -58,7 +58,8 @@ Value fold_values(const FoldOps& ops, const Value* args, std::uint32_t arity) {
 bool step_number(const Value& value, double* out, Value* err) {
   auto coerced = coerce_to_number(value);
   if (!coerced) {
-    *err = Value::error(coerced.error());
+    // An error input passes on as the value it is; text that does not coerce makes a fresh #VALUE!.
+    *err = value.is_error() ? value : Value::error(coerced.error());
     return false;
   }
   *out = coerced.value();

@@ -438,6 +438,187 @@ TEST(ErrorDetail, SpillAnchorTakesItsOwnElementsStamps) {
   }
 }
 
+// A reshape keeps each element's own error, so the first error a reader meets
+// decides its detail by value: M4 and M6 are rich, M5 is a plain #VALUE!. An
+// array element SUM reads arrives without SUM's stamp, and MAP adds none to an
+// error leaving its LAMBDA (measured on a Mac Excel save: K16, K17,
+// and the MAP / BYROW children Y76, Y88).
+TEST(ErrorDetail, AReshapedErrorKeepsItsOwnDetail) {
+  struct Case {
+    const char* formula;
+    ErrorCode code;
+    bool rich;
+  };
+  constexpr ErrorCode V = ErrorCode::Value;
+  constexpr ErrorCode N = ErrorCode::Name;
+  const Case scalars[] = {
+      {"=SUM(DROP(M3:M6,2))", V, false},   {"=SUM(SORTBY(M3:M5,{3;2;1}))", V, false}, {"=SUM(VSTACK(Q3,P3))", V, false},
+      {"=SUM(TRANSPOSE(M4:M5))", V, true}, {"=SUM(MAP(M4:M5,LAMBDA(x,x)))", V, true}, {"=INDEX(M3:M6,2)", V, true},
+      {"=INDEX(M3:M6,3)", V, false},
+  };
+  // Spill anchors, six rows apart in column X.
+  const Case anchors[] = {
+      {"=M4:M6", V, true},
+      {"=SORTBY(M3:M5,{3;2;1})", V, false},
+      {"=SORTBY(M3:M6,{4;3;2;1})", N, true},
+      {"=FILTER(M3:M6,{FALSE;TRUE;TRUE;TRUE})", V, true},
+      {"=INDEX(M3:M6,{2;3;4})", V, true},
+      {"=TAKE(M3:M6,-2)", V, false},
+      {"=DROP(M3:M6,1)", V, true},
+      {"=VSTACK(P3:P4,Q3:Q4)", V, true},
+      {"=IF({TRUE,FALSE},P3,Q3)", V, true},
+      {"=IF({FALSE,TRUE},P3,Q3)", V, false},
+  };
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kM = 12U;
+  constexpr std::uint32_t kP = 15U;
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, kM, Value::number(2.0))));
+  Set(wb, 3U, kM, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 4U, kM, "=\"a\"+1");
+  Set(wb, 5U, kM, "=_xlfn.R1C1(1)");
+  Set(wb, 2U, kP, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 3U, kP, "=\"a\"+1");
+  Set(wb, 2U, kP + 1U, "=\"a\"+1");
+  Set(wb, 3U, kP + 1U, "=GROUPBY(H1:H3,I1:I3,1)");
+  std::uint32_t row = 0;
+  for (const Case& entry : scalars) {
+    Set(wb, row++, kK, entry.formula);
+  }
+  row = 6U;
+  for (const Case& entry : anchors) {
+    Set(wb, row, kX, entry.formula);
+    row += 6U;
+  }
+  Recalc(wb);
+  const auto check = [&wb](const Case& entry, std::uint32_t r, std::uint32_t c) {
+    SCOPED_TRACE(entry.formula);
+    if (entry.rich) {
+      ExpectDetail(wb, r, c, entry.code, Shape::kPropagated);
+    } else {
+      ExpectPlain(wb, r, c, entry.code);
+    }
+  };
+  row = 0;
+  for (const Case& entry : scalars) {
+    check(entry, row, kK);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(row++, kK);
+    if (entry.rich && detail.has_value()) {
+      SCOPED_TRACE(entry.formula);
+      EXPECT_EQ(detail->iftab, 0U);
+      EXPECT_EQ(detail->binop, 0U);
+    }
+  }
+  row = 6U;
+  for (const Case& entry : anchors) {
+    check(entry, row, kX);
+    row += 6U;
+  }
+}
+
+// No LAMBDA helper stamps an error leaving its body: a received error keeps the
+// stamps of its path inside the body, a made one stays plain, and a function
+// over the helper's result stamps as over any computed value (measured on a
+// Mac Excel save).
+TEST(ErrorDetail, ALambdaHelperAddsNoStampToItsBodysError) {
+  struct Case {
+    const char* formula;
+    ErrorCode code;
+    bool rich;
+    std::uint32_t iftab;
+    std::uint32_t binop = 0U;
+  };
+  constexpr ErrorCode V = ErrorCode::Value;
+  constexpr ErrorCode D = ErrorCode::Div0;
+  constexpr std::uint32_t kAdd = static_cast<std::uint32_t>(parser::BinOp::Add) + 1U;
+  const Case scalars[] = {
+      {"=SUM(MAP(M4:M5,LAMBDA(x,x)))", V, true, 0U},
+      {"=SUM(BYROW(M4:M5,LAMBDA(r,r)))", V, true, 0U},
+      {"=SUM(SCAN(0,M4:M5,LAMBDA(a,x,x)))", V, true, 0U},
+      {"=SUM(BYCOL(AK1:AL1,LAMBDA(c,c)))", V, true, 0U},
+      {"=SUM(MAKEARRAY(2,1,LAMBDA(r,c,INDEX(M4:M5,r))))", V, true, 0U},
+      {"=SUM(REDUCE(0,M4,LAMBDA(a,x,x)))", V, true, 0U},
+      {"=REDUCE(0,M4,LAMBDA(a,x,x))", V, true, 0U},
+      {"=REDUCE(0,{1},LAMBDA(a,x,P3))", V, true, 0U},
+      {"=REDUCE(0,{1},LAMBDA(a,x,ABS(P3)))", V, true, 24U},
+      {"=REDUCE(0,M4,LAMBDA(a,x,ABS(x)))", V, true, 24U},
+      {"=REDUCE(0,{1},LAMBDA(a,x,ABS(\"a\")))", V, false, 0U},
+      {"=REDUCE(0,{1},LAMBDA(a,x,1/0))", D, false, 0U},
+      {"=ABS(REDUCE(0,{1},LAMBDA(a,x,P3)))", V, true, 24U},
+      {"=SUM(MAP({1;2},LAMBDA(x,P3)))", V, true, 0U},
+      {"=ABS(MAP({1},LAMBDA(x,P3)))", V, true, 24U},
+      // An error the body computes arrives by value; one it returns as read, through any callback, does not.
+      {"=SUM(REDUCE(0,M4,LAMBDA(a,x,x+\"z\")))", V, true, 4U, kAdd},
+      {"=ABS(REDUCE(0,M4,LAMBDA(a,x,x+\"z\")))", V, true, 24U, kAdd},
+      {"=ABS(REDUCE(0,M4,Fn))", V, true, 24U},
+      {"=ABS(LAMBDA(x,x)(M4))", V, true, 24U},
+      {"=REDUCE(0,M4,Fn)", V, true, 0U},
+      {"=SUM(REDUCE(0,M4,Fn))", V, true, 0U},
+      {"=SUM(LET(f,LAMBDA(a,x,x),REDUCE(0,M4,f)))", V, true, 0U},
+      {"=SUM(LAMBDA(x,x)(M4))", V, true, 0U},
+  };
+  // Spill anchors, six rows apart in column Y.
+  const Case anchors[] = {
+      {"=MAP({1;2},LAMBDA(x,P3))", V, true, 0U},
+      {"=SCAN(0,{1;2},LAMBDA(a,x,P3))", V, true, 0U},
+      {"=BYROW({1;2},LAMBDA(r,P3))", V, true, 0U},
+      {"=BYCOL({1,2},LAMBDA(c,P3))", V, true, 0U},
+      {"=MAKEARRAY(2,1,LAMBDA(r,c,P3))", V, true, 0U},
+      {"=MAP({1;2},LAMBDA(x,ABS(\"a\")))", V, false, 0U},
+      {"=SCAN(0,{1;2},LAMBDA(a,x,ABS(\"a\")))", V, false, 0U},
+      {"=BYROW({1;2},LAMBDA(r,ABS(\"a\")))", V, false, 0U},
+      {"=BYCOL({1,2},LAMBDA(c,ABS(\"a\")))", V, false, 0U},
+      {"=MAKEARRAY(2,1,LAMBDA(r,c,ABS(\"a\")))", V, false, 0U},
+      {"=MAP({1;2},LAMBDA(x,1/0))", D, false, 0U},
+      {"=SCAN(0,{1;2},LAMBDA(a,x,1/0))", D, false, 0U},
+      {"=MAKEARRAY(2,1,LAMBDA(r,c,1/0))", D, false, 0U},
+  };
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kM = 12U;
+  constexpr std::uint32_t kP = 15U;
+  constexpr std::uint32_t kY = 24U;
+  constexpr std::uint32_t kAK = 36U;
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, kM, Value::number(2.0))));
+  Set(wb, 3U, kM, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 4U, kM, "=\"a\"+1");
+  Set(wb, 5U, kM, "=_xlfn.R1C1(1)");
+  Set(wb, 0U, kAK, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 0U, kAK + 1U, "=\"a\"+1");
+  Set(wb, 2U, kP, "=GROUPBY(H1:H3,I1:I3,1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fn", "LAMBDA(a,x,x)")));
+  std::uint32_t row = 2U;
+  for (const Case& entry : scalars) {
+    Set(wb, row++, kK, entry.formula);
+  }
+  row = 2U;
+  for (const Case& entry : anchors) {
+    Set(wb, row, kY, entry.formula);
+    row += 6U;
+  }
+  Recalc(wb);
+  const auto check = [&wb](const Case& entry, std::uint32_t r, std::uint32_t c) {
+    SCOPED_TRACE(entry.formula);
+    EXPECT_EQ(ErrorAt(wb, r, c), entry.code);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(r, c);
+    ASSERT_EQ(detail.has_value(), entry.rich);
+    if (entry.rich) {
+      EXPECT_EQ(detail->shape, Shape::kPropagated);
+      EXPECT_EQ(detail->iftab, entry.iftab);
+      EXPECT_EQ(detail->binop, entry.binop);
+    }
+  };
+  row = 2U;
+  for (const Case& entry : scalars) {
+    check(entry, row++, kK);
+  }
+  row = 2U;
+  for (const Case& entry : anchors) {
+    check(entry, row, kY);
+    row += 6U;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The measured (function, argument position) iftab table.
 // ---------------------------------------------------------------------------
@@ -786,6 +967,50 @@ TEST(ErrorHandle, PlainErrorsAndUnreadDetailsDoNoWork) {
   EXPECT_EQ(eval::error_handle_mints(), 0U);
   EXPECT_EQ(error_handle_strips(), 0U);
   EXPECT_EQ(ErrorAt(wb, 0U, kK), ErrorCode::NA);
+}
+
+// Array results are scanned for a stampable error only inside an evaluation that minted a handle: the table
+// ends with each cell's evaluation, so a handle in one cell costs the next cell's array calls nothing.
+TEST(ErrorHandle, ArrayResultsAreScannedOnlyWhileAHandleLives) {
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kP = 15U;
+  Workbook wb = Book();
+  Set(wb, 2U, kP, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 0U, kK, "=SORT(SEQUENCE(50)*2)");
+  Set(wb, 6U, kK, "=SUM(P3)");
+  Set(wb, 7U, kK, "=SUM(SORT(SEQUENCE(50)*2))");
+  eval::reset_error_handle_mints();
+  eval::reset_error_stamp_scans();
+  Recalc(wb);
+  EXPECT_GT(eval::error_handle_mints(), 0U);
+  EXPECT_EQ(eval::error_stamp_scans(), 0U);
+  EXPECT_FALSE(eval::error_handles_minted());
+  ExpectDetail(wb, 6U, kK, ErrorCode::Value, Shape::kPropagated);
+
+  // A handle in the evaluating cell scans that cell's array results and no other cell's.
+  Set(wb, 8U, kK, "=IFERROR(P3,0)+SUM(SORT(SEQUENCE(50)*2))");
+  eval::reset_error_stamp_scans();
+  Recalc(wb);
+  EXPECT_GT(eval::error_stamp_scans(), 0U);
+  EXPECT_LE(eval::error_stamp_scans(), 3U * 50U);
+}
+
+TEST(ErrorHandle, ArgumentsNoteHandlesOnlyWhileOneLives) {
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kP = 15U;
+  Workbook wb = Book();
+  Set(wb, 0U, kK, "=SUM(ABS(H1),ROUND(I1,1),SUM(H1:H3))");
+  Set(wb, 1U, kK, "=REDUCE(0,H1:H3,LAMBDA(a,x,a+ABS(x)))");
+  eval::reset_error_through_arg_writes();
+  Recalc(wb);
+  EXPECT_EQ(eval::error_through_arg_writes(), 0U);
+
+  Set(wb, 2U, kP, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 2U, kK, "=ABS(REDUCE(0,P3,LAMBDA(a,x,x)))");
+  eval::reset_error_through_arg_writes();
+  Recalc(wb);
+  EXPECT_GT(eval::error_through_arg_writes(), 0U);
+  EXPECT_LE(eval::error_through_arg_writes(), 16U);
 }
 
 struct CellLayoutMirror {

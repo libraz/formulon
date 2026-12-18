@@ -198,7 +198,8 @@ Value grid_lanes(const Value& grid, const std::vector<std::uint32_t>& lanes, boo
 bool grid_element_value(const RefView& view, std::size_t index, Value* out) {
   const RefArea& element = view.areas[index];
   if (element.is_error_element()) {
-    *out = Value::error(element.error_code());
+    const Value* kept = view.element_values != nullptr ? &view.element_values[index] : nullptr;
+    *out = kept != nullptr && kept->is_error() ? *kept : Value::error(element.error_code());
     return true;
   }
   if (element.is_value_element()) {

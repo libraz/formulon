@@ -104,11 +104,14 @@ const Value* reported_error_arg(const Value* args, std::uint32_t arity, bool las
 }
 
 Value report_error_arg(const Value& result, const Value* args, std::uint32_t arity, bool last_first) {
-  if (result.is_error()) {
-    return result;
-  }
   const Value* reported = reported_error_arg(args, arity, last_first);
-  return reported != nullptr ? *reported : result;
+  if (!result.is_error()) {
+    return reported != nullptr ? *reported : result;
+  }
+  // An impl that noted no failure of its own returned the reported argument's error; the argument keeps its handle.
+  const bool carried = reported != nullptr && reported->error_handle() != 0U &&
+                       reported->as_error() == result.as_error() && error_origin() != ErrorOrigin::kMeasured;
+  return carried ? *reported : result;
 }
 
 void restore_reported_origin(const Value& result, const Value* args, std::uint32_t arity, bool last_first,

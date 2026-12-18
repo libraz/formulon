@@ -133,8 +133,11 @@ Value SpillCommitter::commit_cells(std::uint32_t rows, std::uint32_t cols, std::
   if (release_needed) {
     notify_release();
   }
+  // The anchor's element keeps its error's origin for the commit; the stored copy carries none.
+  const Value first = cells_vec.front();
   (void)sheet_->commit_spill(row_, col_, rows, cols, std::move(cells_vec));
-  return sheet_->resolve_cell_value(row_, col_);
+  const Value anchored = sheet_->resolve_cell_value(row_, col_);
+  return first.error_handle() != 0U && anchored == first ? first : anchored;
 }
 
 }  // namespace eval

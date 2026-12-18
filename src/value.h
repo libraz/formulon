@@ -98,7 +98,8 @@ enum class RefOrigin : std::uint8_t { kImplicit = 0, kSpelled = 1, kDerived = 2 
 /// One rectangular reference. Trivially copyable, 16 bytes. An error element
 /// has `sheet_first == kErrorElement` and the `ErrorCode` in `row_first`; a
 /// grid's value element has `sheet_first == kValueElement`, its value at the
-/// same index of `RefValue::element_values`.
+/// same index of `RefValue::element_values`, where an error element may keep
+/// its error value with its handle.
 struct RefArea {
   /// `sheet_first` / `sheet_last` value meaning the formula's own sheet.
   static constexpr std::uint16_t kHomeSheet = 0xFFFF;
@@ -157,7 +158,7 @@ struct RefValue {
   std::uint32_t cols;
   std::uint16_t book;  ///< 0 = this workbook, n = `external_links()[n-1]`.
   RefForm form;
-  const Value* element_values;  ///< kGrid only; per element, read at value elements; nullptr when none.
+  const Value* element_values;  ///< kGrid only; per element, read at value and error elements; nullptr when none.
 };
 
 /// Read-only view of any `Ref`, inline or out-of-line. Valid while the
@@ -170,7 +171,7 @@ struct RefView {
   std::uint32_t cols;  ///< kGrid only; 0 otherwise.
   std::uint16_t book;
   RefForm form;
-  const Value* element_values;  ///< kGrid only; nullptr when the grid has no value element.
+  const Value* element_values;  ///< kGrid only; nullptr when no element keeps a value.
 };
 
 /// Excel-visible error codes that surface in cell values.

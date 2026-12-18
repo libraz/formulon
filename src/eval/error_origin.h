@@ -12,10 +12,12 @@
 #ifndef FORMULON_EVAL_ERROR_ORIGIN_H_
 #define FORMULON_EVAL_ERROR_ORIGIN_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
 #include "sheet_metadata.h"
+#include "value.h"
 
 namespace formulon::parser {
 class AstNode;
@@ -93,12 +95,71 @@ std::optional<CellErrorDetail> error_handle_detail(std::uint32_t handle) noexcep
 /// Whether the table holds any entry; when false no value carries a handle.
 bool error_handles_minted() noexcept;
 
+/// The table's size: handles minted after this mark are above it.
+std::uint32_t error_handle_mark() noexcept;
+
+/// Records `node` as where each handle minted since `mark` entered the
+/// formula: every one for a reference or name just read (the outermost read
+/// wins), only those not yet entered for an argument read in bulk.
+void enter_error_handles(std::uint32_t mark, const parser::AstNode* node, bool overwrite) noexcept;
+
+/// Where `handle`'s error entered the formula; null when not entered.
+const parser::AstNode* error_handle_entry(std::uint32_t handle) noexcept;
+
+/// Records `arg` as the argument that read each handle minted since `mark` in
+/// bulk, as an array element; the innermost such argument is replaced by the next.
+void note_bulk_read_handles(std::uint32_t mark, const parser::AstNode* arg) noexcept;
+
+/// The argument that last read `handle` in bulk; null when none did.
+const parser::AstNode* error_handle_bulk_arg(std::uint32_t handle) noexcept;
+
+/// Records `arg` as the argument each handle minted since `mark` came out of;
+/// an enclosing argument evaluated later replaces it.
+void note_argument_handles(std::uint32_t mark, const parser::AstNode* arg) noexcept;
+
+/// The argument `handle`'s error last came out of; null when none was noted.
+const parser::AstNode* error_handle_through_arg(std::uint32_t handle) noexcept;
+
+/// Whether an operator or function stamped `handle`'s error after it last
+/// entered the formula.
+bool error_handle_stamped(std::uint32_t handle) noexcept;
+
+/// `value` entering the formula afresh at `node` (a name whose bound value is
+/// an error): a new handle with the same detail.
+Value reenter_error(const Value& value, const parser::AstNode* node);
+
+/// `value` with a received `#VALUE!` stamped by binary operator `binop`
+/// (1 + parser::BinOp), the stamp nearest the read kept; any other value as is.
+Value stamp_error_operator(const Value& value, std::uint8_t binop);
+
+/// `value` with a received `#VALUE!` read by a function that takes `iftab` (0
+/// for none), or plain when nullopt; any other value as is.
+Value stamp_error_function(const Value& value, std::optional<std::uint32_t> iftab);
+
+/// Whether `value` carries a received `#VALUE!` a stamp may still change.
+bool carries_stampable_error(const Value& value) noexcept;
+
 /// How many handles this thread has minted; with `error_handle_strips()`, the
 /// table's work count.
 std::uint64_t error_handle_mints() noexcept;
 
 /// Resets `error_handle_mints()` to 0.
 void reset_error_handle_mints() noexcept;
+
+/// Notes `count` array elements scanned for a stampable error.
+void note_error_stamp_scan(std::size_t count) noexcept;
+
+/// How many array elements this thread has scanned for a stampable error.
+std::uint64_t error_stamp_scans() noexcept;
+
+/// Resets `error_stamp_scans()` to 0.
+void reset_error_stamp_scans() noexcept;
+
+/// How many handles this thread has noted as coming out of an argument.
+std::uint64_t error_through_arg_writes() noexcept;
+
+/// Resets `error_through_arg_writes()` to 0.
+void reset_error_through_arg_writes() noexcept;
 
 /// Bounds one evaluation that owns its result's origin: empties the slot on
 /// entry and restores the enclosing evaluation's on exit. The outermost scope
