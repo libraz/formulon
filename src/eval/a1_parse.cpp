@@ -14,7 +14,7 @@
 #include "excel_locale.h"
 #include "parser/parser_detail.h"
 #include "sheet.h"
-#include "utils/a1_column.h"
+#include "utils/a1_ref.h"
 #include "utils/strings.h"
 
 namespace formulon {
@@ -25,20 +25,10 @@ namespace {
 
 // Parses letters (A..XFD) at `text[*i]` into a 1-based column index, then
 // advances `*i` past the consumed bytes. Returns 0 on malformed input
-// (no letters, too many letters, or overflow past XFD = 16384).
+// (no letters, too many letters, or past XFD = 16384).
 std::uint32_t parse_column_letters(std::string_view text, std::size_t* i) {
   std::uint32_t col = 0;
-  std::size_t letters_seen = 0;
-  while (*i < text.size() && strings::is_ascii_alpha(text[*i])) {
-    const char ch = strings::ascii_to_upper(text[*i]);
-    col = col * 26u + static_cast<std::uint32_t>(ch - 'A' + 1);
-    ++(*i);
-    ++letters_seen;
-    if (letters_seen > a1::kMaxColumnLetters || col > Sheet::kMaxCols) {
-      return 0;
-    }
-  }
-  if (letters_seen == 0) {
+  if (!a1::parse_column_letters(text, i, &col) || col > Sheet::kMaxCols) {
     return 0;
   }
   return col;
