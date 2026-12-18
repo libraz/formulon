@@ -1,5 +1,6 @@
 #include "new_workbook_defaults.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -94,6 +95,16 @@ std::string_view new_workbook_file_version_xml(ExcelHost host) {
 
 std::vector<std::string> new_workbook_calc_features() {
   return {kCalcFeatures.begin(), kCalcFeatures.end()};
+}
+
+bool calc_features_trust_cached_values(const std::vector<std::string>& names) {
+  constexpr std::size_t kRequired = 4U;
+  for (std::size_t i = 0; i < kRequired; ++i) {
+    if (std::find(names.begin(), names.end(), kCalcFeatures[i]) == names.end()) {
+      return false;
+    }
+  }
+  return true;
 }
 
 const NewWorkbookDefaults& new_workbook_defaults(ExcelLocale locale) {

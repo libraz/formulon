@@ -37,6 +37,7 @@
 #include "style_region.h"
 #include "style_resolve.h"
 #include "styles.h"
+#include "support/ooxml_package_fixture.h"
 #include "utils/a1_ref.h"
 #include "value.h"
 #include "workbook.h"
@@ -168,9 +169,10 @@ Workbook ManualChain() {
   return wb;
 }
 
-// A one-sheet package with `<calcPr calc_pr/>` (none when empty) and `sheet_data` as its cells.
-std::vector<std::uint8_t> Package(std::string_view calc_pr, std::string_view sheet_data,
-                                  std::string_view sheet_name = "Sheet1", std::string_view metadata_xml = {}) {
+// A one-sheet package with `<calcPr calc_pr/>` (none when empty) and `sheet_data` as its cells. An Excel-saved one
+// also carries the `<fileVersion>` and calc features an Excel save writes.
+std::vector<std::uint8_t> BuildPackage(bool excel_saved, std::string_view calc_pr, std::string_view sheet_data,
+                                       std::string_view sheet_name, std::string_view metadata_xml) {
   const std::string decl = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
   const std::string rels_ns = "http://schemas.openxmlformats.org/package/2006/relationships";
   const std::string doc_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -190,13 +192,14 @@ std::vector<std::uint8_t> Package(std::string_view calc_pr, std::string_view she
           "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>");
   add("_rels/.rels", decl + "<Relationships xmlns=\"" + rels_ns + "\"><Relationship Id=\"rId1\" Type=\"" + doc_rel +
                          "/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
-  add("xl/workbook.xml", decl +
-                             "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
-                             "xmlns:r=\"" +
-                             doc_rel + "\"><sheets><sheet name=\"" + std::string(sheet_name) +
-                             "\" sheetId=\"1\" r:id=\"rId1\"/></sheets>" +
-                             (calc_pr.empty() ? std::string() : "<calcPr " + std::string(calc_pr) + "/>") +
-                             "</workbook>");
+  add("xl/workbook.xml",
+      decl +
+          "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+          "xmlns:r=\"" +
+          doc_rel + "\">" + (excel_saved ? std::string(test::kExcelSavedFileVersionXml) : std::string()) +
+          "<sheets><sheet name=\"" + std::string(sheet_name) + "\" sheetId=\"1\" r:id=\"rId1\"/></sheets>" +
+          (calc_pr.empty() ? std::string() : "<calcPr " + std::string(calc_pr) + "/>") +
+          (excel_saved ? std::string(test::kExcelSavedCalcFeaturesXml) : std::string()) + "</workbook>");
   add("xl/_rels/workbook.xml.rels", decl + "<Relationships xmlns=\"" + rels_ns +
                                         "\"><Relationship Id=\"rId1\" Type=\"" + doc_rel +
                                         "/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
@@ -210,6 +213,17 @@ std::vector<std::uint8_t> Package(std::string_view calc_pr, std::string_view she
   auto out = io::FinalizeArchive(writer, "stale_roundtrip_test");
   EXPECT_TRUE(static_cast<bool>(out));
   return out ? std::move(out.value()) : std::vector<std::uint8_t>{};
+}
+
+// The package as an Excel save writes it.
+std::vector<std::uint8_t> Package(std::string_view calc_pr, std::string_view sheet_data,
+                                  std::string_view sheet_name = "Sheet1", std::string_view metadata_xml = {}) {
+  return BuildPackage(true, calc_pr, sheet_data, sheet_name, metadata_xml);
+}
+
+// The package without `<fileVersion>` or calc features, as a non-Excel producer writes it.
+std::vector<std::uint8_t> MinimalPackage(std::string_view calc_pr, std::string_view sheet_data) {
+  return BuildPackage(false, calc_pr, sheet_data, "Sheet1", {});
 }
 
 // `xl/metadata.xml` whose cell metadata 1 is the dynamic-array (XLDAPR) mark a `cm="1"` cell carries.
@@ -508,6 +522,18 @@ TEST(StaleRoundtrip, AutomaticBookRecalculatesOnFullCalcOnLoadOrAnotherCalcId) {
     ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
     EXPECT_EQ(Number(wb, 0, 0, 1), 20.0);
   }
+}
+
+// Without the `<fileVersion>` and calc features an Excel save writes, the current calcId alone does not keep the
+// cache, in either container.
+TEST(StaleRoundtrip, AutomaticBookWithoutExcelSaveItemsRecalculates) {
+  Workbook wb = Load(MinimalPackage("calcId=\"191029\"", kCachedRow));
+  EXPECT_TRUE(wb.opens_with_recalc());
+  Workbook xlsb = LoadXlsb(SaveXlsb(Load(MinimalPackage("calcId=\"191029\"", kCachedRow))));
+  EXPECT_TRUE(xlsb.calc_features().empty());
+  EXPECT_TRUE(xlsb.opens_with_recalc());
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0, 0, 1), 20.0);
 }
 
 // Manual calculation keeps the cache whatever calcId and fullCalcOnLoad say.

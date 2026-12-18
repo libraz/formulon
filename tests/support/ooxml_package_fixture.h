@@ -63,6 +63,19 @@ inline constexpr std::string_view kOneSheetWorkbookXml =
     "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
     "</workbook>";
 
+/// The `<fileVersion>` a Mac Excel save writes before `<sheets>`.
+inline constexpr std::string_view kExcelSavedFileVersionXml =
+    "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"11122\"/>";
+
+/// The workbook `<extLst>` carrying the calc features an Excel save writes after `<calcPr>`; with the current
+/// calcId and `kExcelSavedFileVersionXml` it makes an automatic book keep its cached values at open.
+inline constexpr std::string_view kExcelSavedCalcFeaturesXml =
+    "<extLst><ext uri=\"{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}\" "
+    "xmlns:xcalcf=\"http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures\"><xcalcf:calcFeatures>"
+    "<xcalcf:feature name=\"microsoft.com:RD\"/><xcalcf:feature name=\"microsoft.com:Single\"/>"
+    "<xcalcf:feature name=\"microsoft.com:FV\"/><xcalcf:feature name=\"microsoft.com:CNMTM\"/>"
+    "</xcalcf:calcFeatures></ext></extLst>";
+
 /// The fixed `xl/_rels/workbook.xml.rels`: `rId1` to the one worksheet.
 inline constexpr std::string_view kOneSheetWorkbookRels =
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"

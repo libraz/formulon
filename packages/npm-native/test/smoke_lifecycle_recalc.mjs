@@ -5,8 +5,9 @@ const MAIN_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const PKG_REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
-// A1 = 1, B1 = A1+1 storing 99 and C1 = "a"&" " storing "a", in an automatic workbook with the current calcId;
-// `fullCalcOnLoad` asks for a recalculation on open.
+// A1 = 1, B1 = A1+1 storing 99 and C1 = "a"&" " storing "a", in an automatic workbook saved as Excel saves it
+// (current calcId, fileVersion and calc features), so it opens with its stored values; `fullCalcOnLoad` asks for a
+// recalculation on open.
 function staleCacheBook(mod, fullCalcOnLoad) {
   const calcPr = fullCalcOnLoad ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : '<calcPr calcId="191029"/>';
   return mod.Workbook.load(
@@ -26,7 +27,14 @@ function staleCacheBook(mod, fullCalcOnLoad) {
       ],
       [
         'xl/workbook.xml',
-        `<workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>${calcPr}</workbook>`,
+        `<workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}">` +
+          '<fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="11122"/>' +
+          `<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>${calcPr}` +
+          '<extLst><ext uri="{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}" ' +
+          'xmlns:xcalcf="http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures"><xcalcf:calcFeatures>' +
+          '<xcalcf:feature name="microsoft.com:RD"/><xcalcf:feature name="microsoft.com:Single"/>' +
+          '<xcalcf:feature name="microsoft.com:FV"/><xcalcf:feature name="microsoft.com:CNMTM"/>' +
+          '</xcalcf:calcFeatures></ext></extLst></workbook>',
       ],
       [
         'xl/_rels/workbook.xml.rels',

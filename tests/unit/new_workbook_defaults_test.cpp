@@ -2,6 +2,8 @@
 // Excel 365 saves in each UI locale. Every expected value below is copied
 // from those captures, never from engine output.
 
+#include "new_workbook_defaults.h"
+
 #include <cstdint>
 #include <iterator>
 #include <string>
@@ -337,6 +339,17 @@ TEST(NewWorkbookDefaults, CalcPropertiesFollowTheHost) {
     EXPECT_EQ(workbook.calc_options().calc_id, original_calc_id);
     EXPECT_EQ(workbook.calc_features(), original_features);
   }
+}
+
+// Excel trusts a file's cached values only with the four features spelled with their `microsoft.com:` prefix.
+TEST(NewWorkbookDefaults, CachedValuesNeedTheFourPrefixedCalcFeatures) {
+  EXPECT_TRUE(calc_features_trust_cached_values(
+      {"microsoft.com:RD", "microsoft.com:Single", "microsoft.com:FV", "microsoft.com:CNMTM"}));
+  EXPECT_TRUE(calc_features_trust_cached_values(
+      {"microsoft.com:CNMTM", "microsoft.com:LET_WF", "microsoft.com:FV", "microsoft.com:Single", "microsoft.com:RD"}));
+  EXPECT_FALSE(calc_features_trust_cached_values({"RD", "Single", "FV", "CNMTM"}));
+  EXPECT_FALSE(calc_features_trust_cached_values({"microsoft.com:RD", "microsoft.com:Single", "microsoft.com:FV"}));
+  EXPECT_FALSE(calc_features_trust_cached_values({}));
 }
 
 }  // namespace

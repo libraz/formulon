@@ -1032,7 +1032,7 @@ class Workbook {
   /// whose formulas registration left all dirty. A book Excel recalculates at
   /// open (`opens_with_recalc`) keeps every formula dirty, so the first read
   /// computes them all. Otherwise (manual calculation, or an automatic book
-  /// stamped with the current `calcId` and no `fullCalcOnLoad`) only the
+  /// Excel trusts: `keeps_cached_values_on_open`) only the
   /// formulas the file marked for recalculation (`marked`, per sheet index:
   /// `ca="1"`, fAlwaysCalc) and those loaded without a cached value stay
   /// dirty; the rest keep their cached values as computed.
@@ -1043,9 +1043,13 @@ class Workbook {
   /// `keeps_cached_values_on_open`.
   bool opens_with_recalc() const noexcept { return opens_with_recalc_; }
 
-  /// Whether a reader of this workbook's file keeps its cached values on open
-  /// under manual calculation or with the current `calcId` and no
-  /// `fullCalcOnLoad`. The load rule (`opens_with_recalc`) is its negation.
+  /// Whether a reader of this workbook's file keeps its cached values on open:
+  /// under manual calculation, or in automatic calculation when the file has
+  /// the current `calcId`, no `fullCalcOnLoad`, a file version and the calc
+  /// features `calc_features_trust_cached_values` requires; any other book is
+  /// recalculated whole, iterating cycles included. Measured on Mac Excel
+  /// 16.115 and 16.118 and applied to every profile. The load rule
+  /// (`opens_with_recalc`) is its negation.
   bool keeps_cached_values_on_open() const noexcept;
 
   /// One sheet's `saved_recalc_marks`, by the reason a cell is marked; the two sets are disjoint.

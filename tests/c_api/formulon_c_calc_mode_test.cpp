@@ -1224,7 +1224,8 @@ void LoadStaleCacheBook(WorkbookGuard* out, bool full_calc_on_load = false) {
   const std::string calc_pr =
       full_calc_on_load ? "<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/>" : "<calcPr calcId=\"191029\"/>";
   std::string workbook(formulon::test::kOneSheetWorkbookXml);
-  workbook.insert(workbook.find("</workbook>"), calc_pr);
+  workbook.insert(workbook.find("</workbook>"), calc_pr + std::string(formulon::test::kExcelSavedCalcFeaturesXml));
+  workbook.insert(workbook.find("<sheets>"), formulon::test::kExcelSavedFileVersionXml);
   const std::string sheet =
       "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\">"
       "<c r=\"A1\"><v>1</v></c><c r=\"B1\"><f>A1+1</f><v>99</v></c>"

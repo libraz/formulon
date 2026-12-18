@@ -917,8 +917,10 @@ void Workbook::respell_loaded_cell_formulas(ExcelLocale locale, const std::vecto
 }
 
 bool Workbook::keeps_cached_values_on_open() const noexcept {
-  return calc_mode_ == CalcMode::kManual || (!calc_options_.full_calc_on_load && calc_options_.has_calc_id &&
-                                             calc_options_.calc_id == kCurrentExcelCalcId);
+  return calc_mode_ == CalcMode::kManual ||
+         (!calc_options_.full_calc_on_load && calc_options_.has_calc_id &&
+          calc_options_.calc_id == kCurrentExcelCalcId && !file_version_xml_.empty() &&
+          calc_features_trust_cached_values(calc_features_));
 }
 
 void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked) {

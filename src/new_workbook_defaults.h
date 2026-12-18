@@ -75,6 +75,10 @@ std::string_view new_workbook_file_version_xml(ExcelHost host);
 /// Calculation-feature names a new workbook carries in Excel's order.
 std::vector<std::string> new_workbook_calc_features();
 
+/// Whether `names` holds the four features Excel requires before it trusts a file's cached values at open
+/// (`microsoft.com:RD`, `Single`, `FV`, `CNMTM`, spelled exactly so); other names are ignored.
+bool calc_features_trust_cached_values(const std::vector<std::string>& names);
+
 }  // namespace formulon
 
 #endif  // FORMULON_NEW_WORKBOOK_DEFAULTS_H_
