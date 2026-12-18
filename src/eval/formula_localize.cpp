@@ -30,6 +30,7 @@
 #include "builtin_defined_names.h"
 #include "eval/a1_parse.h"
 #include "eval/builtin_names.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/formula_entry_r1c1.h"
 #include "eval/locale_function_names.h"
 #include "excel_locale.h"
@@ -946,6 +947,8 @@ Expected<MappedFormulaText, parser::ParseFailure> canonicalize_formula_text_r1c1
   if (!notation.r1c1) {
     return canonicalize_formula_text_mapped(formula, profile);
   }
+  // The R1C1 reading asks which calls are built-ins of the profile's host.
+  const ScopedEvalProfile profile_scope(profile);
   const LocaleFacts& facts = locale_facts(profile);
   R1C1RewriteOptions options;
   options.letters = refs_internal::R1C1Letters{facts.r1c1_row, facts.r1c1_col, facts.r1c1_open, facts.r1c1_close};

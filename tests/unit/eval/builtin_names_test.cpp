@@ -12,11 +12,13 @@
 #include <string_view>
 
 #include "eval/datetime_lazy.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/financial_lazy.h"
 #include "eval/function_registry.h"
 #include "eval/special_forms_catalog.h"
 #include "eval/tree_walker.h"
 #include "eval/tree_walker_lazy_table.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/formula_prefix.h"
@@ -27,13 +29,20 @@ namespace formulon {
 namespace eval {
 namespace {
 
+// Name resolution reads the host of the active evaluation profile, as the entry and
+// storage callers that hold one do.
+class BuiltinNames : public ::testing::Test {
+ private:
+  ScopedEvalProfile profile_scope_{default_excel_profile()};
+};
+
 // Mirrors formula entry: storage prefixes are stripped before the parse.
 const parser::AstNode* ParseEntry(std::string_view formula, Arena& arena, std::string& storage) {
   storage = parser::strip_storage_prefixes(formula);
   return parser::parse_strict(storage, arena);
 }
 
-TEST(BuiltinNames, ResolvesEverySource) {
+TEST_F(BuiltinNames, ResolvesEverySource) {
   EXPECT_STREQ(resolve_builtin_function_name("sum"), "SUM");
   EXPECT_STREQ(resolve_builtin_function_name("XLOOKUP"), "XLOOKUP");
   EXPECT_STREQ(resolve_builtin_function_name("Let"), "LET");
@@ -42,7 +51,7 @@ TEST(BuiltinNames, ResolvesEverySource) {
   EXPECT_EQ(resolve_builtin_function_name("EUROCONVERT"), nullptr);
 }
 
-TEST(BuiltinNames, QualifiedBuiltinCallIsFound) {
+TEST_F(BuiltinNames, QualifiedBuiltinCallIsFound) {
   for (const char* src :
        {"Sheet1!SUM(1)", "'My Sheet'!SUM(1)", "[0]!SUM(1)", "Sheet1!sum(1)", "Sheet1!XLOOKUP(1,A1:A5,A1:A5)",
         "Sheet1!_xlfn.XLOOKUP(1,A1:A5,A1:A5)", "Sheet1!LET(a,1,a)", "Sheet1!LAMBDA(x,x)(1)", "Sheet1!IF(1,2)",
@@ -55,7 +64,7 @@ TEST(BuiltinNames, QualifiedBuiltinCallIsFound) {
   }
 }
 
-TEST(BuiltinNames, RejectedSpellingsTheParserAlreadyRefuses) {
+TEST_F(BuiltinNames, RejectedSpellingsTheParserAlreadyRefuses) {
   for (const char* src : {"Sheet1!TRUE(1)", "Sheet1!SUM (1)", "Sheet1:Sheet2!SUM(1)"}) {
     Arena a;
     std::string storage;
@@ -63,7 +72,7 @@ TEST(BuiltinNames, RejectedSpellingsTheParserAlreadyRefuses) {
   }
 }
 
-TEST(BuiltinNames, AcceptedQualifiedFormsAreNotFlagged) {
+TEST_F(BuiltinNames, AcceptedQualifiedFormsAreNotFlagged) {
   for (const char* src :
        {"Sheet1!MyFn(1)", "MyFn(1)", "[0]!WFn(1)", "WFn(1)", "'My Sheet'!QFn(1)", "Sheet1!NOSUCH(1)", "Sheet1!SUMX(1)",
         "Sheet1!EUROCONVERT(1,\"FRF\",\"EUR\")", "Sheet1!SUM", "Sheet1!SVal", "SUM(1)", "LAMBDA(x,x)(1)"}) {
@@ -75,7 +84,7 @@ TEST(BuiltinNames, AcceptedQualifiedFormsAreNotFlagged) {
   }
 }
 
-TEST(BuiltinNames, FormulaEntryGateRejectsQualifiedBuiltinsOnly) {
+TEST_F(BuiltinNames, FormulaEntryGateRejectsQualifiedBuiltinsOnly) {
   for (const char* src : {"Sheet1!SUM(1)", "[0]!LET(a,1,a)", "SUM(Sheet1!SUM(1))"}) {
     Arena arena;
     std::string storage = parser::strip_storage_prefixes(src);
@@ -94,7 +103,7 @@ TEST(BuiltinNames, FormulaEntryGateRejectsQualifiedBuiltinsOnly) {
 
 // Mac Excel 365 at entry: what a reference-only parameter (SUMIF's range)
 // accepts and refuses.
-TEST(BuiltinNames, ReferenceOnlyParameterTakesReferenceExpressionsOnly) {
+TEST_F(BuiltinNames, ReferenceOnlyParameterTakesReferenceExpressionsOnly) {
   for (const char* arg : {"A1",
                           "(A1)",
                           "(A1,A2)",
@@ -170,7 +179,7 @@ TEST(BuiltinNames, ReferenceOnlyParameterTakesReferenceExpressionsOnly) {
 
 // Each reference-only parameter Excel has, given an empty argument, and the
 // parameters beside it, which take any value.
-TEST(BuiltinNames, ReferenceOnlyParametersPerFunction) {
+TEST_F(BuiltinNames, ReferenceOnlyParametersPerFunction) {
   for (const char* src : {"AREAS(1)",           "COUNTBLANK(1)",
                           "FORMULATEXT(1)",     "ISFORMULA(1)",
                           "PHONETIC(1)",        "ROW(1)",
@@ -782,7 +791,7 @@ constexpr ExpectedArity kExpectedArity[] = {
     {"_TRO_TRAILING", 1U, 1U},
 };
 
-TEST(BuiltinNames, BuiltinArityMatchesExcel) {
+TEST_F(BuiltinNames, BuiltinArityMatchesExcel) {
   std::set<std::string> expected;
   for (const ExpectedArity& row : kExpectedArity) {
     expected.insert(row.name);
@@ -804,7 +813,7 @@ TEST(BuiltinNames, BuiltinArityMatchesExcel) {
   EXPECT_EQ(known, expected);
 }
 
-TEST(BuiltinNames, EagerAndLazyRegistrationsAgreeOnArity) {
+TEST_F(BuiltinNames, EagerAndLazyRegistrationsAgreeOnArity) {
   for (const char* const* p = lazy_form_names(); *p != nullptr; ++p) {
     std::uint32_t min_arity = 0U;
     std::uint32_t max_arity = 0U;
@@ -832,7 +841,7 @@ std::string Arguments(std::uint32_t count) {
   return out;
 }
 
-TEST(BuiltinNames, WrongArgumentCountIsFound) {
+TEST_F(BuiltinNames, WrongArgumentCountIsFound) {
   for (const std::string& formula :
        {std::string("ROWS()"), std::string("ABS(1,2)"), std::string("ABS(1,)"), std::string("SUM()"),
         std::string("IF(1)"), std::string("1+ROWS()"), std::string("COUNTIFS(A1,1,A1)"),
@@ -863,7 +872,7 @@ TEST(BuiltinNames, WrongArgumentCountIsFound) {
 
 // Mac Excel 365 refuses each first-list formula at entry as an Excel 4.0 macro
 // call and stores each second-list one.
-TEST(BuiltinNames, RefusedCommandCallIsFound) {
+TEST_F(BuiltinNames, RefusedCommandCallIsFound) {
   for (const char* formula :
        {"GOTO(A1)", "goto(A1)", "FOPEN(\"x\")", "GET.CELL(1,A1)", "CALLER()", "RETURN(1)", "OPEN(\"x\")", "SAVE()",
         "SAVE.AS(\"x\")", "BEEP()", "SELECT(A1)", "1+GOTO(A1)", "SUM(1,OPEN(\"x\"))",
@@ -887,7 +896,7 @@ TEST(BuiltinNames, RefusedCommandCallIsFound) {
 
 // Mac Excel 365 refuses each first-list formula at entry for a name that opens
 // with an R1C1 reference and goes on past it, and stores each second-list one.
-TEST(BuiltinNames, RefusedR1C1NameIsFound) {
+TEST_F(BuiltinNames, RefusedR1C1NameIsFound) {
   for (const char* formula : {"R1X(1)",
                               "C1X(1)",
                               "RC1X(1)",
@@ -939,7 +948,7 @@ TEST(BuiltinNames, RefusedR1C1NameIsFound) {
 
 // With `?` continuing a name, the same rule covers the dialog-shaped names Mac
 // Excel 365 measures: the first list refused at entry, the second stored.
-TEST(BuiltinNames, RefusedR1C1NameCoversQuestionMarkNames) {
+TEST_F(BuiltinNames, RefusedR1C1NameCoversQuestionMarkNames) {
   for (const char* formula : {"R1?", "C1?", "R2C3?", "RC1?", "R1C?", "R1C1?", "R1?(1)", "R1C1X?(1)", "R1C1A?(1)"}) {
     Arena arena;
     std::string storage;
@@ -959,7 +968,7 @@ TEST(BuiltinNames, RefusedR1C1NameCoversQuestionMarkNames) {
 // The dialog form, a callee with one trailing `?`: Mac Excel 365 refuses it at
 // entry for a built-in, an Ftab row or a macro-only command, and stores it as an
 // unknown call otherwise.
-TEST(BuiltinNames, RefusedDialogFormCallIsFound) {
+TEST_F(BuiltinNames, RefusedDialogFormCallIsFound) {
   for (const char* formula : {"ABS?(1)", "SORT?(1)", "XLOOKUP?(1)", "_xlfn.XLOOKUP?(1)", "LAMBDA?(1)", "OPEN?()",
                               "BEEP?()", "GET.CELL?(1)", "1+ABS?(1)", "Sheet1!ABS?(1)"}) {
     Arena arena;

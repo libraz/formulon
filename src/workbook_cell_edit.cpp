@@ -13,7 +13,6 @@
 
 #include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
-#include "eval/eval_profile_scope.h"
 #include "eval/recalc_engine.h"
 #include "eval/recalc_reentry.h"
 #include "io/dynamic_array_formula.h"
@@ -351,7 +350,6 @@ PreparedFormula Workbook::prepare_formula(std::string formula, FormulaSource sou
     prepared.root = reuse->root;
     reuse->root = nullptr;
   } else {
-    const eval::ScopedEvalProfile profile_scope(excel_profile(), text_index_unit());
     prepared.root = parse_indexable_formula(body, prepared.arena);
   }
   return prepared;

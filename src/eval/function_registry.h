@@ -17,6 +17,7 @@
 #include <memory>
 #include <string_view>
 
+#include "excel_profile.h"
 #include "utils/arena.h"
 #include "utils/cancellation_snap.h"
 #include "value.h"
@@ -291,6 +292,9 @@ class FunctionRegistry {
 /// built-ins. Thread-safe lazy initialization (Meyers singleton). The returned
 /// reference has program lifetime; callers must not free or mutate it.
 const FunctionRegistry& default_registry();
+
+/// Whether `host` provides the function `def` defines (`FunctionDef::absent_on_mac`).
+bool present_on_host(const FunctionDef& def, ExcelHost host) noexcept;
 
 /// Returns the definition `name` calls under the current evaluation profile:
 /// `registry.lookup(name)`, or nullptr when the function is absent on the

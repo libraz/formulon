@@ -13,10 +13,12 @@
 
 #include "eval/a1_parse.h"
 #include "eval/builtin_names.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/formula_entry.h"
 #include "eval/formula_localize.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parse_error.h"
@@ -31,6 +33,13 @@
 namespace formulon {
 namespace eval {
 namespace {
+
+// Name resolution reads the host of the active evaluation profile, as the entry and
+// storage callers that hold one do.
+class FormulaEntryR1C1 : public ::testing::Test {
+ private:
+  ScopedEvalProfile profile_scope_{default_excel_profile()};
+};
 
 using refs_internal::parse_r1c1_endpoint_axes;
 using refs_internal::R1C1Endpoint;
@@ -57,7 +66,7 @@ bool NeedsR1C1(std::string_view text, const Workbook& book) {
 // parse_r1c1_endpoint_axes
 // ---------------------------------------------------------------------------
 
-TEST(FormulaEntryR1C1, EndpointInsideTheGridIsAReference) {
+TEST_F(FormulaEntryR1C1, EndpointInsideTheGridIsAReference) {
   for (const char* text :
        {"R1C1", "R1048576", "C16384", "R", "C", "RC", "R[1048576]", "R[-1048576]C[+16384]", "r1c1", "rc[-1]", "R001"}) {
     SCOPED_TRACE(text);
@@ -65,14 +74,14 @@ TEST(FormulaEntryR1C1, EndpointInsideTheGridIsAReference) {
   }
 }
 
-TEST(FormulaEntryR1C1, AbsoluteAxisOutsideTheGridIsAName) {
+TEST_F(FormulaEntryR1C1, AbsoluteAxisOutsideTheGridIsAName) {
   for (const char* text : {"R0", "R1048577", "C0", "C16385", "R4294967296", "R1C16385", "R99999999999999999999"}) {
     SCOPED_TRACE(text);
     EXPECT_EQ(KindOf(text), R1C1EndpointKind::kName);
   }
 }
 
-TEST(FormulaEntryR1C1, BadBracketIsMalformed) {
+TEST_F(FormulaEntryR1C1, BadBracketIsMalformed) {
   for (const char* text :
        {"R[1048577]", "R[4294967296]", "C[-1048577]", "R[", "R[]", "R[x]", "R[1", "R[1]C0", "X1", ""}) {
     SCOPED_TRACE(text);
@@ -80,7 +89,7 @@ TEST(FormulaEntryR1C1, BadBracketIsMalformed) {
   }
 }
 
-TEST(FormulaEntryR1C1, EndpointReportsAxesAndWhereItStops) {
+TEST_F(FormulaEntryR1C1, EndpointReportsAxesAndWhereItStops) {
   const R1C1Endpoint ep = parse_r1c1_endpoint_axes("=R5C[-2]+1", 1, R1C1Letters{});
   EXPECT_EQ(ep.kind, R1C1EndpointKind::kReference);
   EXPECT_TRUE(ep.bracketed);
@@ -105,7 +114,7 @@ TEST(FormulaEntryR1C1, EndpointReportsAxesAndWhereItStops) {
 // translate_r1c1_entry: references
 // ---------------------------------------------------------------------------
 
-TEST(FormulaEntryR1C1, CellEndpointsBecomeA1) {
+TEST_F(FormulaEntryR1C1, CellEndpointsBecomeA1) {
   EXPECT_EQ(Translate("=RC[-1]", 2, 4), "=D3");
   EXPECT_EQ(Translate("RC[-1]", 2, 4), "D3");
   EXPECT_EQ(Translate("=R1C1"), "=$A$1");
@@ -117,14 +126,14 @@ TEST(FormulaEntryR1C1, CellEndpointsBecomeA1) {
   EXPECT_EQ(Translate("=R1C1#"), "=$A$1#");
 }
 
-TEST(FormulaEntryR1C1, RelativeAxisWrapsAroundTheGrid) {
+TEST_F(FormulaEntryR1C1, RelativeAxisWrapsAroundTheGrid) {
   EXPECT_EQ(Translate("=RC[-10]", 12, 4), "=XEY13");
   EXPECT_EQ(Translate("=R[1]C", 1048575, 0), "=A1");
   EXPECT_EQ(Translate("=R[-1048576]C", 0, 0), "=A1");
   EXPECT_EQ(Translate("=RC[1]", 0, 16383), "=A1");
 }
 
-TEST(FormulaEntryR1C1, LoneRowOrColumnSpansItself) {
+TEST_F(FormulaEntryR1C1, LoneRowOrColumnSpansItself) {
   EXPECT_EQ(Translate("=COUNT(R1)"), "=COUNT($1:$1)");
   EXPECT_EQ(Translate("=COLUMNS(R[1])", 11, 4), "=COLUMNS(13:13)");
   EXPECT_EQ(Translate("=SUM(C1)"), "=SUM($A:$A)");
@@ -133,7 +142,7 @@ TEST(FormulaEntryR1C1, LoneRowOrColumnSpansItself) {
   EXPECT_EQ(Translate("=C", 4, 4), "=E:E");
 }
 
-TEST(FormulaEntryR1C1, RangesJoinWholeAxesAndKeepCellEndpoints) {
+TEST_F(FormulaEntryR1C1, RangesJoinWholeAxesAndKeepCellEndpoints) {
   EXPECT_EQ(Translate("=SUM(R1:R2)"), "=SUM($1:$2)");
   EXPECT_EQ(Translate("=SUM(C1:C2)"), "=SUM($A:$B)");
   EXPECT_EQ(Translate("=SUM(R[1]:R[2])", 9, 4), "=SUM(11:12)");
@@ -143,14 +152,14 @@ TEST(FormulaEntryR1C1, RangesJoinWholeAxesAndKeepCellEndpoints) {
   EXPECT_EQ(Translate("=Sheet1!R1C1:R2C1"), "=Sheet1!$A$1:$A$2");
 }
 
-TEST(FormulaEntryR1C1, AbsoluteAxisOutsideTheGridStaysAName) {
+TEST_F(FormulaEntryR1C1, AbsoluteAxisOutsideTheGridStaysAName) {
   EXPECT_EQ(Translate("=LET(B1,5,B1+R1048577)"), "=LET(_xlpm.B1,5,_xlpm.B1+R1048577)");
   EXPECT_EQ(Translate("=LET(B1,5,B1+R0)"), "=LET(_xlpm.B1,5,_xlpm.B1+R0)");
   EXPECT_EQ(Translate("=LET(B1,5,B1+R4294967296)"), "=LET(_xlpm.B1,5,_xlpm.B1+R4294967296)");
   EXPECT_EQ(Translate("=LET(B1,5,B1+C16385)"), "=LET(_xlpm.B1,5,_xlpm.B1+_xlnm.C16385)");
 }
 
-TEST(FormulaEntryR1C1, RefusesWhatR1C1EntryCannotHold) {
+TEST_F(FormulaEntryR1C1, RefusesWhatR1C1EntryCannotHold) {
   for (const char* text :
        {"=LET(B1,5,B1+$B1)", "=LET(B1,5,B1+$A$1)", "=LET(B1,5,SUM(1:2))", "=SUM(1 :2)", "=R[-5000000]C[-1]",
         "=R[1048577]", "=RC[x]", "=LET(RC,1,RC)+R1C1", "=LET(B1,5,R1,6,B1+R1)", "=LET(R1C,2,R1C)+R1C1", "=SUM("}) {
@@ -163,7 +172,7 @@ TEST(FormulaEntryR1C1, RefusesWhatR1C1EntryCannotHold) {
 // translate_r1c1_entry: names and verbatim runs
 // ---------------------------------------------------------------------------
 
-TEST(FormulaEntryR1C1, CellShapedNamesTakeTheirStoredPrefix) {
+TEST_F(FormulaEntryR1C1, CellShapedNamesTakeTheirStoredPrefix) {
   EXPECT_EQ(Translate("=LET(B1,5,B1+R1C1)"), "=LET(_xlpm.B1,5,_xlpm.B1+$A$1)");
   EXPECT_EQ(Translate("=B2+LET(B1,5,B1)"), "=_xlnm.B2+LET(_xlpm.B1,5,_xlpm.B1)");
   EXPECT_EQ(Translate("=LET(B1,5,B1+A1:B2)"), "=LET(_xlpm.B1,5,_xlpm.B1+_xlnm.A1:_xlnm.B2)");
@@ -173,19 +182,19 @@ TEST(FormulaEntryR1C1, CellShapedNamesTakeTheirStoredPrefix) {
   EXPECT_EQ(Translate("=LET(x,B1,B1,2,B1+x)"), "=LET(x,_xlnm.B1,_xlpm.B1,2,_xlpm.B1+x)");
 }
 
-TEST(FormulaEntryR1C1, SheetQualifiedCellShapeIsAnUndefinedName) {
+TEST_F(FormulaEntryR1C1, SheetQualifiedCellShapeIsAnUndefinedName) {
   EXPECT_EQ(Translate("=LET(B1,5,Sheet1!B1)"), "=LET(_xlpm.B1,5,Sheet1!_xlnm.B1)");
   EXPECT_EQ(Translate("=LET(B1,5,SUM(Sheet1!A1:B2))"), "=LET(_xlpm.B1,5,SUM(Sheet1!_xlnm.A1:_xlnm.B2))");
 }
 
-TEST(FormulaEntryR1C1, CellShapedCalleeIsANameUnlessBuiltIn) {
+TEST_F(FormulaEntryR1C1, CellShapedCalleeIsANameUnlessBuiltIn) {
   EXPECT_EQ(Translate("=LET(B1,100,LOG10(B1))"), "=LET(_xlpm.B1,100,LOG10(_xlpm.B1))");
   EXPECT_EQ(Translate("=LET(B1,LAMBDA(x,x+1),B1(2))"), "=LET(_xlpm.B1,LAMBDA(x,x+1),_xlpm.B1(2))");
   EXPECT_EQ(Translate("=LAMBDA(B1,B1(1))(LAMBDA(x,x*2))"), "=LAMBDA(_xlpm.B1,_xlpm.B1(1))(LAMBDA(x,x*2))");
   EXPECT_EQ(Translate("=B2(1)+R1C1"), "=_xlnm.B2(1)+$A$1");
 }
 
-TEST(FormulaEntryR1C1, ColumnShapedNameRightOfANameColonIsParenthesised) {
+TEST_F(FormulaEntryR1C1, ColumnShapedNameRightOfANameColonIsParenthesised) {
   EXPECT_EQ(Translate("=LET(B1,5,B1+A:A)"), "=LET(_xlpm.B1,5,_xlpm.B1+A:(A))");
   EXPECT_EQ(Translate("=LET(B1,5,SUM(A:B))"), "=LET(_xlpm.B1,5,SUM(A:(B)))");
   EXPECT_EQ(Translate("=LET(B1,5,B1+A1:A)"), "=LET(_xlpm.B1,5,_xlpm.B1+_xlnm.A1:(A))");
@@ -193,7 +202,7 @@ TEST(FormulaEntryR1C1, ColumnShapedNameRightOfANameColonIsParenthesised) {
   EXPECT_EQ(Translate("=LET(B1,5,R1C1:B1)"), "=LET(_xlpm.B1,5,$A$1:_xlpm.B1)");
 }
 
-TEST(FormulaEntryR1C1, StringsQuotedNamesAndBracketsAreVerbatim) {
+TEST_F(FormulaEntryR1C1, StringsQuotedNamesAndBracketsAreVerbatim) {
   EXPECT_EQ(Translate("=LET(B1,5,INDIRECT(\"R1C1\",FALSE)+B1)"), "=LET(_xlpm.B1,5,INDIRECT(\"R1C1\",FALSE)+_xlpm.B1)");
   EXPECT_EQ(Translate("=LEN(\"$B1 \"\"R1\"\"\")+R1C1"), "=LEN(\"$B1 \"\"R1\"\"\")+$A$1");
   EXPECT_EQ(Translate("=Tbl[RC]+R1C1"), "=Tbl[RC]+$A$1");
@@ -204,7 +213,7 @@ TEST(FormulaEntryR1C1, StringsQuotedNamesAndBracketsAreVerbatim) {
   EXPECT_EQ(Translate("=LET(B1,5,B1+_xlnm.B2)"), "=LET(_xlpm.B1,5,_xlpm.B1+_xlnm.B2)");
 }
 
-TEST(FormulaEntryR1C1, WhitespaceIsKept) {
+TEST_F(FormulaEntryR1C1, WhitespaceIsKept) {
   EXPECT_EQ(Translate("=LET(B1,5,B1 + R1C1)"), "=LET(_xlpm.B1,5,_xlpm.B1 + $A$1)");
   EXPECT_EQ(Translate("= LET( B1 , 5 , B1+B2 )"), "= LET( _xlpm.B1 , 5 , _xlpm.B1+_xlnm.B2 )");
   EXPECT_EQ(Translate("=SUM( RC[-1] , 1 )", 12, 4), "=SUM( D13 , 1 )");
@@ -231,7 +240,7 @@ std::string Rewrite(std::string_view text, const R1C1RewriteOptions& options) {
   return a1 ? a1.value().text : std::string("<failed>");
 }
 
-TEST(FormulaEntryR1C1, RewriteReadsTheGivenLetters) {
+TEST_F(FormulaEntryR1C1, RewriteReadsTheGivenLetters) {
   const R1C1RewriteOptions de = Rewriting(R1C1Letters{'Z', 'S', '(', ')'}, ';', 4, 4);
   EXPECT_EQ(Rewrite("=SUMME(Z(-2)S(-2);Z2S2)", de), "=SUMME(C3;$B$2)");
   EXPECT_EQ(Rewrite("=SUMME(S1:S2)+ZEILE(Z)", de), "=SUMME($A:$B)+ZEILE(5:5)");
@@ -244,21 +253,21 @@ TEST(FormulaEntryR1C1, RewriteReadsTheGivenLetters) {
   EXPECT_EQ(Rewrite("=[1]S2!Z1S1+'[1]S2'!Z1S1", de), "=[1]S2!$A$1+'[1]S2'!$A$1");
 }
 
-TEST(FormulaEntryR1C1, RewriteOutsideEntryKeepsArrayRows) {
+TEST_F(FormulaEntryR1C1, RewriteOutsideEntryKeepsArrayRows) {
   const R1C1RewriteOptions ru = Rewriting(R1C1Letters{}, ':', 4, 4);
   EXPECT_EQ(Rewrite("=SUM(R1C1;{1;2:3;4})", ru), "=SUM($A$1;{1;2:3;4})");
   // Entry refuses a number before `:` even inside braces.
   EXPECT_EQ(Translate("={1,2:3,4}"), "<refused>");
 }
 
-TEST(FormulaEntryR1C1, RewriteJoinsTrimOperatorsOutsideEntry) {
+TEST_F(FormulaEntryR1C1, RewriteJoinsTrimOperatorsOutsideEntry) {
   const R1C1RewriteOptions en = Rewriting(R1C1Letters{}, ';', 4, 2);
   EXPECT_EQ(Rewrite("=SUM(R[-4]C[-2].:R[-3]C[-1])", en), "=SUM(A1.:B2)");
   EXPECT_EQ(Rewrite("=SUM(C[-2]:.C[-2])", en), "=SUM(A:.A)");
   EXPECT_EQ(Rewrite("=SUM(R1.:.R3)", en), "=SUM($1.:.$3)");
 }
 
-TEST(FormulaEntryR1C1, RewriteFailuresCarryTheEndpoint) {
+TEST_F(FormulaEntryR1C1, RewriteFailuresCarryTheEndpoint) {
   R1C1RewriteOptions no_base;
   const Expected<MappedFormulaText, parser::ParseFailure> relative = rewrite_r1c1_text("=1+RC[-1]", no_base);
   ASSERT_FALSE(relative);
@@ -276,7 +285,7 @@ TEST(FormulaEntryR1C1, RewriteFailuresCarryTheEndpoint) {
 // needs_r1c1_entry and has_entered_cell_shaped_param
 // ---------------------------------------------------------------------------
 
-TEST(FormulaEntryR1C1, UnboundR1C1ShapedNameTriggersTheFallback) {
+TEST_F(FormulaEntryR1C1, UnboundR1C1ShapedNameTriggersTheFallback) {
   const Workbook book = Workbook::create();
   for (const char* text : {"=R1C1+1", "=LET(x,5,x+R1C1)", "=Sheet1!R1C1", "=RC", "=R", "=r1c1", "=LET(R1C,2,R1C)+R1C1",
                            "=LAMBDA(x,x+RC)(1)", "=LET(RC,1,Sheet1!RC)", "=R1C1(1)", "=R(1)", "=r1c1()",
@@ -286,7 +295,7 @@ TEST(FormulaEntryR1C1, UnboundR1C1ShapedNameTriggersTheFallback) {
   }
 }
 
-TEST(FormulaEntryR1C1, BoundOrPrefixedR1C1ShapedCalleeKeepsItsParse) {
+TEST_F(FormulaEntryR1C1, BoundOrPrefixedR1C1ShapedCalleeKeepsItsParse) {
   const Workbook book = Workbook::create();
   for (const char* text : {"=LET(R1C,LAMBDA(x,x),R1C(1))", "=LAMBDA(R1C1,R1C1(1))(LAMBDA(x,x))", "=_xlfn.R1C1(1)",
                            "=R1(1)", "=RC1(1)", "=C1(1)", "=RX(1)"}) {
@@ -298,7 +307,7 @@ TEST(FormulaEntryR1C1, BoundOrPrefixedR1C1ShapedCalleeKeepsItsParse) {
 // Mac Excel re-reads the whole entry as R1C1 when a callee is R1C1-shaped, keeps a bound or prefixed callee and an
 // A1-shaped one as typed, and refuses one set apart from its parentheses as it refuses any name beside a number
 // (typed in column B on the row given).
-TEST(FormulaEntryR1C1, R1C1ShapedCalleeAtCellEntry) {
+TEST_F(FormulaEntryR1C1, R1C1ShapedCalleeAtCellEntry) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
   EnteredSpellings spellings;
@@ -362,7 +371,7 @@ TEST(FormulaEntryR1C1, R1C1ShapedCalleeAtCellEntry) {
 
 // Excel 365 refuses a built-in, called, bare or parenthesised, right of a LET / LAMBDA name left of `:`, and keeps
 // every other bound-left range as typed.
-TEST(FormulaEntryR1C1, BoundNameLeftOfColonAtCellEntry) {
+TEST_F(FormulaEntryR1C1, BoundNameLeftOfColonAtCellEntry) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
   EnteredSpellings spellings;
@@ -384,7 +393,7 @@ TEST(FormulaEntryR1C1, BoundNameLeftOfColonAtCellEntry) {
   }
 }
 
-TEST(FormulaEntryR1C1, EndpointDotNameTriggersTheFallback) {
+TEST_F(FormulaEntryR1C1, EndpointDotNameTriggersTheFallback) {
   const Workbook book = Workbook::create();
   for (const char* text :
        {"=ROWS(A1.:nmend)", "=ROWS(A1.:Sheet2!A10)", "=LET(x,A10,ROWS(A1.:x))", "=ROWS(A1.:INDEX(A:A,10))",
@@ -400,7 +409,7 @@ TEST(FormulaEntryR1C1, EndpointDotNameTriggersTheFallback) {
   }
 }
 
-TEST(FormulaEntryR1C1, EndpointDotNameReadsTheWholeFormulaAsR1C1) {
+TEST_F(FormulaEntryR1C1, EndpointDotNameReadsTheWholeFormulaAsR1C1) {
   // Each row is an Excel readback ('A10' in display) of the same entry, in stored form: a cell-shaped name Excel
   // re-read as R1C1 is stored `_xlnm.A10` (mirrors `B2` in CellShapedNamesTakeTheirStoredPrefix).
   // Excel reads `A1.:nmend` back unchanged.
@@ -425,7 +434,7 @@ TEST(FormulaEntryR1C1, EndpointDotNameReadsTheWholeFormulaAsR1C1) {
   EXPECT_EQ(Translate("=ROWS(Sheet2!A1:B2.:C10)"), "=ROWS(Sheet2!_xlnm.A1:B2.:$J:$J)");
 }
 
-TEST(FormulaEntryR1C1, BracketedEndpointTriggersTheFallback) {
+TEST_F(FormulaEntryR1C1, BracketedEndpointTriggersTheFallback) {
   const Workbook book = Workbook::create();
   for (const char* text : {"=RC[-1]", "=rc[-1]", "=SUM(R[1]:R[2])", "=ROWS(C[-1])", "=COLUMNS(R[1])", "=R1C[2]+1"}) {
     SCOPED_TRACE(text);
@@ -433,7 +442,7 @@ TEST(FormulaEntryR1C1, BracketedEndpointTriggersTheFallback) {
   }
 }
 
-TEST(FormulaEntryR1C1, A1EntryWithoutR1C1ShapesKeepsItsParse) {
+TEST_F(FormulaEntryR1C1, A1EntryWithoutR1C1ShapesKeepsItsParse) {
   const Workbook book = Workbook::create();
   for (const char* text : {"=LET(R1C1,3,R1C1)", "=LAMBDA(R1C,R1C)(3)", "=LET(R1C,2,R1C)", "=R1C1C", "=R0+R1048577",
                            "=SUM(R1:R2)", "=\"R1C1\"&\"RC[-1]\"", "=INDIRECT(\"RC[-1]\",FALSE)", "=Tbl[Qty]",
@@ -443,7 +452,7 @@ TEST(FormulaEntryR1C1, A1EntryWithoutR1C1ShapesKeepsItsParse) {
   }
 }
 
-TEST(FormulaEntryR1C1, TableNameBeforeTheBracketKeepsTheStructuredReference) {
+TEST_F(FormulaEntryR1C1, TableNameBeforeTheBracketKeepsTheStructuredReference) {
   Workbook book = Workbook::create();
   TableMetadata table;
   table.id = 1;
@@ -456,7 +465,7 @@ TEST(FormulaEntryR1C1, TableNameBeforeTheBracketKeepsTheStructuredReference) {
   EXPECT_FALSE(NeedsR1C1("=SUM(rc[Qty])", book));
 }
 
-TEST(FormulaEntryR1C1, TypedParamPrefixOnACellShapeIsDetected) {
+TEST_F(FormulaEntryR1C1, TypedParamPrefixOnACellShapeIsDetected) {
   EXPECT_TRUE(has_entered_cell_shaped_param("=LET(_xlpm.B1,5,_xlpm.B1)"));
   EXPECT_TRUE(has_entered_cell_shaped_param("=1+_XLPM.b1"));
   EXPECT_FALSE(has_entered_cell_shaped_param("=LET(_xlpm.x,5,_xlpm.x)"));
@@ -469,7 +478,7 @@ TEST(FormulaEntryR1C1, TypedParamPrefixOnACellShapeIsDetected) {
 // A LAMBDA whose only parameter is cell-shaped enters as Excel stores it (the A1 parse refuses the parameter slot, so
 // the entry is read as R1C1, where `B1` is a name) and shows #CALC! uncalled, as Excel does, whether or not the
 // parameter is used.
-TEST(FormulaEntryR1C1, CellShapedLambdaParameterEntersAsAName) {
+TEST_F(FormulaEntryR1C1, CellShapedLambdaParameterEntersAsAName) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=NA()")));

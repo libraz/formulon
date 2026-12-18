@@ -339,7 +339,9 @@ using EntryParse = AstNode* (*)(std::string_view, Arena&, ParseFailure*);
 const AstNode* refuse_entry(const AstNode& root, std::string_view src, ParseFailure* failure) {
   ParseErrorCode code = ParseErrorCode::EntryReferenceRequired;
   const AstNode* call = nullptr;
-  if (const AstNode* arg = find_non_reference_argument(root); arg != nullptr) {
+  if ((call = find_qualified_builtin_call(root)) != nullptr) {
+    code = ParseErrorCode::EntryQualifiedBuiltin;
+  } else if (const AstNode* arg = find_non_reference_argument(root); arg != nullptr) {
     call = call_taking(root, arg);
   } else if ((call = find_wrong_arity_call(root)) != nullptr) {
     code = ParseErrorCode::EntryWrongArity;

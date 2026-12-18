@@ -128,14 +128,16 @@ extern "C" fm_status_t fm_get_function_metadata(const char* name, int32_t* out_p
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
   }
-  const char* canonical = formulon::eval::resolve_builtin_function_name(std::string_view(name));
+  // The catalog lists the default profile's host set.
+  const formulon::ExcelHost host = formulon::default_excel_profile().host;
+  const char* canonical = formulon::eval::resolve_builtin_function_name(std::string_view(name), host);
   if (canonical == nullptr) {
     return 0;
   }
   *out_present = 1;
   // `canonical_name` is static storage; callers may hold the result indefinitely.
   out->canonical_name = canonical;
-  formulon::eval::builtin_arity(canonical, &out->min_arity, &out->max_arity);
+  formulon::eval::builtin_arity(canonical, host, &out->min_arity, &out->max_arity);
   if (out->max_arity == formulon::eval::kVariadic) {
     out->has_max_arity = 0;
     out->max_arity = 0U;
@@ -193,7 +195,7 @@ fm_status_t resolve_function_name(const char* name_field, const char* name, cons
       lookup = canonical;
     }
   }
-  const char* canonical = formulon::eval::resolve_builtin_function_name(lookup);
+  const char* canonical = formulon::eval::resolve_builtin_function_name(lookup, formulon::default_excel_profile().host);
   if (canonical == nullptr) {
     return not_found("unknown function", std::string(name_field) + "=\"" + name + "\"");
   }

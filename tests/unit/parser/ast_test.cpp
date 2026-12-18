@@ -13,6 +13,8 @@
 #include <vector>
 
 #include "eval/builtin_names.h"
+#include "eval/eval_profile_scope.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "parser/parser.h"
 #include "parser/reference.h"
@@ -623,6 +625,8 @@ TEST(AstNodeChildren, ArrayElementsRemainVisibleToConsumers) {
   ASSERT_NE(array, nullptr);
 
   EXPECT_TRUE(::formulon::references_any_name(*array, {"Target"}));
+  // Which qualified calls are built-ins depends on the entry profile's host.
+  const ::formulon::eval::ScopedEvalProfile profile_scope(::formulon::default_excel_profile());
   EXPECT_EQ(::formulon::eval::find_qualified_builtin_call(*array), qualified_callee);
 }
 

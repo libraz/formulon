@@ -1,10 +1,12 @@
 #include "eval/builtin_names.h"
 
+#include <cassert>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
 #include "eval/special_forms_catalog.h"
 #include "eval/tree_walker.h"
@@ -35,7 +37,18 @@ const char* find_in(const char* const* names, std::string_view name) {
   return nullptr;
 }
 
-bool is_qualified_builtin_callee(const AstNode& callee) {
+// Whether `name` is a built-in on every host: the stored-text grammar refuses
+// only what no host could have written.
+bool builtin_on_every_host(std::string_view name) {
+  return resolve_builtin_function_name(name, ExcelHost::kMac365) != nullptr &&
+         resolve_builtin_function_name(name, ExcelHost::kWin365) != nullptr;
+}
+
+bool builtin_on_current_host(std::string_view name) {
+  return resolve_builtin_function_name(name) != nullptr;
+}
+
+bool is_qualified_builtin_callee(const AstNode& callee, bool (*is_builtin)(std::string_view)) {
   std::string_view name;
   if (callee.kind() == NodeKind::NameRef && !callee.as_name_sheet().empty()) {
     name = callee.as_name();
@@ -44,7 +57,7 @@ bool is_qualified_builtin_callee(const AstNode& callee) {
   } else {
     return false;
   }
-  return resolve_builtin_function_name(name) != nullptr;
+  return is_builtin(name);
 }
 
 // Whether parameter `index` of the lazy form `name` takes only a reference.
@@ -131,8 +144,8 @@ bool is_reference_expression(const AstNode& node) {
 
 }  // namespace
 
-const char* resolve_builtin_function_name(std::string_view name) {
-  if (const FunctionDef* def = lookup_on_current_host(default_registry(), name); def != nullptr) {
+const char* resolve_builtin_function_name(std::string_view name, ExcelHost host) {
+  if (const FunctionDef* def = default_registry().lookup(name); def != nullptr && present_on_host(*def, host)) {
     return def->canonical_name.data();
   }
   if (const char* lazy = find_in(lazy_form_names(), name); lazy != nullptr) {
@@ -141,11 +154,16 @@ const char* resolve_builtin_function_name(std::string_view name) {
   return find_in(parser_special_form_names(), name);
 }
 
-bool builtin_arity(std::string_view name, std::uint32_t* min_arity, std::uint32_t* max_arity) {
+const char* resolve_builtin_function_name(std::string_view name) {
+  assert(eval_profile_scope_active());
+  return resolve_builtin_function_name(name, current_eval_profile().host);
+}
+
+bool builtin_arity(std::string_view name, ExcelHost host, std::uint32_t* min_arity, std::uint32_t* max_arity) {
   if (find_lazy_arity(name, min_arity, max_arity)) {
     return true;
   }
-  if (const FunctionDef* def = lookup_on_current_host(default_registry(), name); def != nullptr) {
+  if (const FunctionDef* def = default_registry().lookup(name); def != nullptr && present_on_host(*def, host)) {
     *min_arity = def->min_arity;
     *max_arity = def->max_arity;
     return true;
@@ -153,7 +171,14 @@ bool builtin_arity(std::string_view name, std::uint32_t* min_arity, std::uint32_
   return find_special_form_arity(name, min_arity, max_arity);
 }
 
-const AstNode* find_qualified_builtin_call(const AstNode& root) {
+bool builtin_arity(std::string_view name, std::uint32_t* min_arity, std::uint32_t* max_arity) {
+  assert(eval_profile_scope_active());
+  return builtin_arity(name, current_eval_profile().host, min_arity, max_arity);
+}
+
+namespace {
+
+const AstNode* find_qualified_builtin_call_in(const AstNode& root, bool (*is_builtin)(std::string_view)) {
   switch (root.kind()) {
     case NodeKind::Literal:
     case NodeKind::Ref:
@@ -166,7 +191,7 @@ const AstNode* find_qualified_builtin_call(const AstNode& root) {
       return nullptr;
     case NodeKind::LambdaCall: {
       const AstNode& callee = root.as_lambda_call_callee();
-      if (is_qualified_builtin_callee(callee)) {
+      if (is_qualified_builtin_callee(callee, is_builtin)) {
         return &callee;
       }
       break;
@@ -177,10 +202,16 @@ const AstNode* find_qualified_builtin_call(const AstNode& root) {
 
   const AstNode* hit = nullptr;
   parser::any_child_node(root, [&](const AstNode& child) {
-    hit = find_qualified_builtin_call(child);
+    hit = find_qualified_builtin_call_in(child, is_builtin);
     return hit != nullptr;
   });
   return hit;
+}
+
+}  // namespace
+
+const AstNode* find_qualified_builtin_call(const AstNode& root) {
+  return find_qualified_builtin_call_in(root, &builtin_on_current_host);
 }
 
 const AstNode* find_non_reference_argument(const AstNode& root) {
@@ -511,7 +542,7 @@ namespace {
 
 AstNode* parse_entry(std::string_view src, Arena& arena, parser::ParserOptions opts) {
   AstNode* root = parser::parse_strict(src, arena, opts);
-  if (root == nullptr || find_qualified_builtin_call(*root) != nullptr) {
+  if (root == nullptr || find_qualified_builtin_call_in(*root, &builtin_on_every_host) != nullptr) {
     return nullptr;
   }
   return root;
@@ -523,7 +554,7 @@ AstNode* parse_entry_reporting(std::string_view src, Arena& arena, parser::Parse
   if (root == nullptr) {
     return nullptr;
   }
-  if (const AstNode* callee = find_qualified_builtin_call(*root); callee != nullptr) {
+  if (const AstNode* callee = find_qualified_builtin_call_in(*root, &builtin_on_every_host); callee != nullptr) {
     out->code = parser::ParseErrorCode::EntryQualifiedBuiltin;
     out->range = callee->range();
     out->message = parser::default_message(out->code);

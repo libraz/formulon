@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <string_view>
 
+#include "excel_profile.h"
 #include "parser/ast.h"
 #include "parser/parse_status.h"
 
@@ -30,22 +31,29 @@ inline constexpr std::uint32_t kMaxCallArguments = 255U;
 
 /// Returns the canonical UPPERCASE name of the built-in `name` refers to
 /// (ASCII case-insensitive, no storage prefix), or nullptr when `name` is
-/// not a built-in on the current evaluation profile's host (a function the
-/// host lacks is an unknown name). The returned pointer has program lifetime.
+/// not a built-in on `host` (a function the host lacks is an unknown name).
+/// The returned pointer has program lifetime.
+const char* resolve_builtin_function_name(std::string_view name, ExcelHost host);
+
+/// `resolve_builtin_function_name` on the host of the open `ScopedEvalProfile`,
+/// which the caller must have opened (entry opens the book's).
 const char* resolve_builtin_function_name(std::string_view name);
 
 /// Stores the inclusive bounds of the written argument count Excel accepts
 /// for the built-in `name` (ASCII case-insensitive, no storage prefix;
 /// `kVariadic` for an open list) and returns true, or returns false when
-/// `name` is not a built-in on the current evaluation profile's host. Lazy
-/// forms are consulted first, as the evaluator dispatches them first.
+/// `name` is not a built-in on `host`. Lazy forms are consulted first, as the
+/// evaluator dispatches them first.
+bool builtin_arity(std::string_view name, ExcelHost host, std::uint32_t* min_arity, std::uint32_t* max_arity);
+
+/// `builtin_arity` on the host of the open `ScopedEvalProfile`.
 bool builtin_arity(std::string_view name, std::uint32_t* min_arity, std::uint32_t* max_arity);
 
 /// Returns the first callee in `root` that qualifies a built-in function
 /// name with a sheet (`Sheet1!SUM`) or with the formula's own workbook
-/// (`[0]!SUM`), or nullptr when there is none. A non-null result means
-/// Excel would reject the formula at entry; its `range()` locates the
-/// offending callee.
+/// (`[0]!SUM`), or nullptr when there is none; a built-in on the host of the
+/// open `ScopedEvalProfile`. A non-null result means Excel would reject the
+/// formula at entry; its `range()` locates the offending callee.
 const parser::AstNode* find_qualified_builtin_call(const parser::AstNode& root);
 
 /// Returns the first argument in `root` that Excel refuses at entry because
@@ -128,10 +136,12 @@ const parser::AstNode* find_refused_r1c1_name(const parser::AstNode& root, char 
 
 /// Parses a formula body at a public formula-entry boundary. The parser
 /// accepts qualified names syntactically because they may denote defined
-/// names; a qualified built-in is nevertheless invalid formula entry and is
-/// treated like any other parse failure by evaluation and indexing callers.
+/// names; a qualified call of a function every host provides is nevertheless
+/// invalid and is treated like any other parse failure by evaluation and
+/// indexing callers. A function some host lacks may be qualified, as that
+/// host stores it; entry refuses it per host (`find_qualified_builtin_call`).
 /// The returned AST is owned by `arena`, or nullptr when parsing fails or the
-/// AST contains a qualified built-in call.
+/// AST contains such a qualified call.
 parser::AstNode* parse_formula_entry(std::string_view src, Arena& arena);
 
 /// `parse_formula_entry` that reports why it failed: the parse diagnostic, or

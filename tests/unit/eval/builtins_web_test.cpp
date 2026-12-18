@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 
+#include "eval/builtin_names.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/formula_entry.h"
 #include "eval/function_registry.h"
@@ -417,6 +418,53 @@ TEST(BuiltinsWebEntry, MacStoredCallEvaluatesToName) {
   std::string stored;
   parser::ParseFailure failure;
   ASSERT_EQ(enter_cell_formula(wb, spellings, 0, 1U, 1U, "=filterXml()", &stored, &failure), EntryResult::kStored);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1U, 1U, stored)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const Value v = wb.sheet(0).resolve_cell_value(1U, 1U);
+  ASSERT_TRUE(v.is_error()) << v.debug_to_string();
+  EXPECT_EQ(v.as_error(), ErrorCode::Name);
+}
+
+TEST(BuiltinsWebEntry, MacEncodeUrlTakesTheFirstSpellingBookWide) {
+  // Measured on Mac Excel 16.118: every position reads ENCODEURL as an
+  // unknown name spelled as first typed, except a sheet-qualified call.
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  EnteredSpellings spellings;
+  const auto enter = [&](const char* formula) {
+    std::string stored;
+    parser::ParseFailure failure;
+    return enter_cell_formula(wb, spellings, 0, 1U, 1U, formula, &stored, &failure) == EntryResult::kStored
+               ? stored
+               : std::string("<refused>");
+  };
+  EXPECT_EQ(enter("=encodeUrl(\"a b\")"), "=encodeUrl(\"a b\")");
+  EXPECT_EQ(enter("=ENCODEURL(\"x\",\"y\")"), "=encodeUrl(\"x\",\"y\")");
+  EXPECT_EQ(enter("=ENCODEURL()"), "=encodeUrl()");
+  EXPECT_EQ(enter("=A1:ENCODEURL"), "=A1:encodeUrl");
+  EXPECT_EQ(enter("=ENCODEURL+1"), "=encodeUrl+1");
+  EXPECT_EQ(enter("=Sheet1!ENCODEURL(1)"), "=Sheet1!ENCODEURL(1)");
+  EXPECT_EQ(enter("=ABS()"), "<refused>");
+  EXPECT_EQ(enter("=Sheet1!ABS(1)"), "<refused>");
+}
+
+TEST(BuiltinsWebEntry, StoredQualifiedCallParsesWithoutAProfile) {
+  // Stored text parses the same whatever profile is open: a qualified call
+  // is refused only for a function every host provides.
+  Arena arena;
+  EXPECT_NE(parse_formula_entry("Sheet1!FILTERXML(1)", arena), nullptr);
+  EXPECT_NE(parse_name_body("Sheet1!WEBSERVICE(1)", arena), nullptr);
+  EXPECT_EQ(parse_formula_entry("Sheet1!ABS(1)", arena), nullptr);
+}
+
+TEST(BuiltinsWebEntry, MacQualifiedCallEvaluatesToName) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  EnteredSpellings spellings;
+  std::string stored;
+  parser::ParseFailure failure;
+  ASSERT_EQ(enter_cell_formula(wb, spellings, 0, 1U, 1U, "=Sheet1!FILTERXML(1)", &stored, &failure),
+            EntryResult::kStored);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 1U, 1U, stored)));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   const Value v = wb.sheet(0).resolve_cell_value(1U, 1U);

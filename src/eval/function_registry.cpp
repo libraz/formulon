@@ -116,12 +116,13 @@ const FunctionRegistry& default_registry() {
   return instance;
 }
 
+bool present_on_host(const FunctionDef& def, ExcelHost host) noexcept {
+  return !(def.absent_on_mac && host == ExcelHost::kMac365);
+}
+
 const FunctionDef* lookup_on_current_host(const FunctionRegistry& registry, std::string_view name) noexcept {
   const FunctionDef* def = registry.lookup(name);
-  if (def != nullptr && def->absent_on_mac && current_eval_profile().host == ExcelHost::kMac365) {
-    return nullptr;
-  }
-  return def;
+  return def != nullptr && present_on_host(*def, current_eval_profile().host) ? def : nullptr;
 }
 
 }  // namespace eval
