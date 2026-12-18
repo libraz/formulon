@@ -164,9 +164,10 @@ Napi::Value Workbook::GetExternalLink(const Napi::CallbackInfo& info) {
 Napi::Value FunctionMetadata(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   const std::string name = Workbook::ArgString(info, 0);
+  const std::string profile_id = Workbook::ArgString(info, 1);
   int32_t present = 0;
   fm_function_metadata_info_t md = FM_STRUCT_INIT(fm_function_metadata_info_t);
-  fm_status_t rc = fm_get_function_metadata(name.c_str(), &present, &md);
+  fm_status_t rc = fm_get_function_metadata(name.c_str(), profile_id.c_str(), &present, &md);
   return OptionalOrNull(env, rc, present, [&]() -> Napi::Value {
     Napi::Object out = Napi::Object::New(env);
     out.Set("name", JsString(env, md.canonical_name));
@@ -181,9 +182,10 @@ Napi::Value FunctionMetadata(const Napi::CallbackInfo& info) {
 
 Napi::Value FunctionNames(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  const std::string profile_id = Workbook::ArgString(info, 0);
   return ListOrThrow<const char*>(
-      env, [](size_t* n) { return fm_get_function_count(n); },
-      [](size_t i, const char** name) { return fm_get_function_name_at(i, name); },
+      env, [&](size_t* n) { return fm_get_function_count(profile_id.c_str(), n); },
+      [&](size_t i, const char** name) { return fm_get_function_name_at(profile_id.c_str(), i, name); },
       [&](const char* name) { return JsString(env, name); });
 }
 

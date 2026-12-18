@@ -1046,8 +1046,8 @@ describe('colours, fills and styles', () => {
 
   it('function metadata names its signature', () => {
     withSheet(() => {
-      for (const name of f.listFunctionNames()) {
-        const meta = f.getFunctionMetadata(name);
+      for (const name of f.listFunctionNames('win-365-en_US')) {
+        const meta = f.getFunctionMetadata(name, 'win-365-en_US');
         lacksKeys(meta, ['signatureTemplate']);
         assert.ok(meta.signature === null || typeof meta.signature === 'string', name);
         assert.ok(meta.description === null || typeof meta.description === 'string', name);

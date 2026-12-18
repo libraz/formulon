@@ -1,7 +1,7 @@
 # Function metadata provider schema
 
 Formulon's calculation engine deliberately ships **no** human-readable
-function documentation. `getFunctionMetadata(name)` returns only the
+function documentation. `getFunctionMetadata(name, profileId)` returns only the
 data the engine actually owns — canonical name, arity bounds, and an
 availability class — and leaves `signature` / `description` as
 `null` (`None` in Python). Display-name tables beyond the engine's own function-name
@@ -79,7 +79,7 @@ A host resolves the displayed metadata for a function by calling the
 engine, then merging a provider entry over it with the pure helper
 `mergeFunctionMetadata` (the native Node package, and also the WASM
 `@libraz/formulon` package for browser/worker hosts) or
-`merge_function_metadata` (Python). Given `base` (the engine metadata: the `getFunctionMetadata(name)` result in JavaScript, or the `get_function_metadata(name)` return value in Python), `entry`
+`merge_function_metadata` (Python). Given `base` (the engine metadata: the `getFunctionMetadata(name, profileId)` result in JavaScript, or the `get_function_metadata(name, profile_id)` return value in Python), `entry`
 (`functions[NAME]`, or absent), and a display `locale` tag, each field is
 resolved by first-non-null precedence:
 

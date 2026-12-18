@@ -31,3 +31,6 @@
 
 retyped fm_sheet_set_column_outline :: `level` is int32_t (a bounded setting, 0..7) and a negative level is refused by the C layer
 retyped fm_sheet_set_row_outline :: `level` is int32_t (a bounded setting, 0..7) and a negative level is refused by the C layer
+signature fm_get_function_count :: takes `profile_id` before `out_count`: the catalog lists the functions the profile's host offers
+signature fm_get_function_metadata :: takes `profile_id` after `name`: the catalog answers for the profile's host
+signature fm_get_function_name_at :: takes `profile_id` before `index`: the catalog lists the functions the profile's host offers

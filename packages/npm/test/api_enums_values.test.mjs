@@ -830,7 +830,7 @@ describe('numbers that were bare become enum members', () => {
   });
 
   it('function metadata reports availability as a FunctionAvailability member', () => {
-    const availability = f.getFunctionMetadata('SUM').availability;
+    const availability = f.getFunctionMetadata('SUM', 'win-365-en_US').availability;
     assert.equal(availability, f.FunctionAvailability.Implemented);
   });
 

@@ -616,7 +616,7 @@ class EnumRecordFieldTests(unittest.TestCase):
                 wb.set_theme_script_font(ThemeScriptFont(scheme=FontScheme.NONE, script="Jpan", typeface="x"))
 
     def test_merged_function_metadata_availability_is_an_enum(self) -> None:
-        base = formulon.get_function_metadata("XLOOKUP")
+        base = formulon.get_function_metadata("XLOOKUP", "win-365-en_US")
         assert base is not None
         self.assertIsInstance(base.availability, FunctionAvailability)
         merged = formulon.merge_function_metadata(base, {"signature": "XLOOKUP(a, b, c)"}, "en-US")

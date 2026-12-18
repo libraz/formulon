@@ -200,7 +200,7 @@ test('missing required positional arguments are rejected; optional ones keep the
     assert.throws(() => wb.updateIterative(), TypeError);
     assert.throws(() => wb.setVisibility(0), TypeError);
     assert.equal(wb.getIterative().maxIterations, 100, 'the rejected updateIterative must not store a cap');
-    addon.getFunctionMetadata('SUM');
+    addon.getFunctionMetadata('SUM', 'win-365-en_US');
     const range = { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 };
     assert.doesNotThrow(() => wb.getCellsInRange(0, range, undefined, undefined));
     assert.doesNotThrow(() => wb.getInvalidCells(0, undefined, undefined));

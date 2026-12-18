@@ -1157,7 +1157,7 @@ test('fallible accessors succeed, throw on a rejection and on a released handle'
   assert.equal(wb.getProfileId(), 'win-365-en_US');
   assert.equal(mod.localizeFunctionName('SUM', 'win-365-ja_JP'), 'SUM');
   assert.throws(() => mod.localizeFunctionName('SUM', 'nope'), isFormulonError);
-  assert.equal(mod.listFunctionNames().includes('SUM'), true);
+  assert.equal(mod.listFunctionNames('win-365-en_US').includes('SUM'), true);
   assert.throws(() => mod.getLocaleFacts('nope'), isFormulonError);
   assert.throws(() => mod.compareText('a', 'b', 0, 'nope'), isFormulonError);
 

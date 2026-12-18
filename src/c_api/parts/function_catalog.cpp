@@ -10,7 +10,10 @@
 // function text, and a host merges its own document over this structural
 // result at display time (`docs/function-metadata-schema.md`). Anything
 // that would populate these fields from inside the engine contradicts
-// that contract. Localize / canonicalize read the function-name table
+// that contract. The catalog answers for the given profile's host: a
+// built-in the host's Excel lacks (`FILTERXML`, `WEBSERVICE`, `ENCODEURL` on
+// Mac) is an unknown name there, absent from the listing and from keyed reads.
+// Localize / canonicalize read the function-name table
 // FORMULATEXT uses (`eval/locale_function_names.h`) through the profile's
 // locale: de-DE, fr-FR, es-ES, es-MX, pt-BR, ru-RU, it-IT and nl-NL localize
 // the catalog, ja-JP three functions and zh-TW one; en-US, zh-CN, ko-KR and
@@ -25,8 +28,8 @@
 // resolves through `eval::resolve_builtin_function_name`, and its arity
 // through `eval::builtin_arity`, the bounds formula entry enforces.
 //
-// The sorted name list is computed on first use and cached for the
-// process lifetime - order matters for UIs that expect deterministic
+// The sorted name list of each host is computed on first use and cached for
+// the process lifetime - order matters for UIs that expect deterministic
 // enumeration, and the underlying iteration hooks do not promise any
 // order.
 
@@ -92,34 +95,56 @@ fm_function_availability_t function_availability(std::string_view canonical_name
   return FM_FUNCTION_AVAILABILITY_IMPLEMENTED;
 }
 
-const std::vector<std::string>& sorted_function_names() {
-  static const std::vector<std::string> names = []() {
-    std::vector<std::string> out;
-    formulon::eval::default_registry().for_each_name(
-        [](std::string_view name, void* ctx) { static_cast<std::vector<std::string>*>(ctx)->emplace_back(name); },
-        &out);
-    for (const char* const* p = formulon::eval::lazy_form_names(); p != nullptr && *p != nullptr; ++p) {
-      out.emplace_back(*p);
-    }
-    for (const char* const* p = formulon::eval::parser_special_form_names(); p != nullptr && *p != nullptr; ++p) {
-      out.emplace_back(*p);
-    }
-    formulon::sort_by_index(out, [](const std::string& lhs, const std::string& rhs) { return lhs < rhs; });
-    // A name can appear in more than one source (e.g. registry + lazy); keep a
-    // single entry so the enumeration count matches the recognised set.
-    out.erase(std::unique(out.begin(), out.end()), out.end());
-    return out;
-  }();
-  return names;
+// Every name recognised on any host, sorted and de-duplicated.
+std::vector<std::string> all_function_names() {
+  std::vector<std::string> out;
+  formulon::eval::default_registry().for_each_name(
+      [](std::string_view name, void* ctx) { static_cast<std::vector<std::string>*>(ctx)->emplace_back(name); }, &out);
+  for (const char* const* p = formulon::eval::lazy_form_names(); p != nullptr && *p != nullptr; ++p) {
+    out.emplace_back(*p);
+  }
+  for (const char* const* p = formulon::eval::parser_special_form_names(); p != nullptr && *p != nullptr; ++p) {
+    out.emplace_back(*p);
+  }
+  formulon::sort_by_index(out, [](const std::string& lhs, const std::string& rhs) { return lhs < rhs; });
+  // A name can appear in more than one source (e.g. registry + lazy); keep a
+  // single entry so the enumeration count matches the recognised set.
+  out.erase(std::unique(out.begin(), out.end()), out.end());
+  return out;
+}
+
+// The sorted names `host` offers.
+std::vector<std::string> names_on_host(formulon::ExcelHost host) {
+  std::vector<std::string> out = all_function_names();
+  out.erase(std::remove_if(out.begin(), out.end(),
+                           [host](const std::string& name) {
+                             return formulon::eval::resolve_builtin_function_name(name, host) == nullptr;
+                           }),
+            out.end());
+  return out;
+}
+
+// One list per host, not per profile; indexed by `ExcelHost`.
+const std::vector<std::string>& sorted_function_names(formulon::ExcelHost host) {
+  static_assert(
+      static_cast<int>(formulon::ExcelHost::kMac365) == 0 && static_cast<int>(formulon::ExcelHost::kWin365) == 1,
+      "the cached lists are indexed by ExcelHost");
+  static const std::vector<std::string> lists[] = {names_on_host(formulon::ExcelHost::kMac365),
+                                                   names_on_host(formulon::ExcelHost::kWin365)};
+  return lists[static_cast<std::size_t>(host)];
 }
 
 }  // namespace
 
-extern "C" fm_status_t fm_get_function_metadata(const char* name, int32_t* out_present,
+extern "C" fm_status_t fm_get_function_metadata(const char* name, const char* profile_id, int32_t* out_present,
                                                 fm_function_metadata_info_t* out) {
   clear_last_error();
-  if (name == nullptr || out_present == nullptr || out == nullptr) {
+  if (name == nullptr || profile_id == nullptr || out_present == nullptr || out == nullptr) {
     return null_argument();
+  }
+  formulon::ExcelProfile profile;
+  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+    return rc;
   }
   if (auto rc = begin_record(out); rc != 0) {
     return rc;
@@ -128,8 +153,7 @@ extern "C" fm_status_t fm_get_function_metadata(const char* name, int32_t* out_p
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
   }
-  // The catalog lists the default profile's host set.
-  const formulon::ExcelHost host = formulon::default_excel_profile().host;
+  const formulon::ExcelHost host = profile.host;
   const char* canonical = formulon::eval::resolve_builtin_function_name(std::string_view(name), host);
   if (canonical == nullptr) {
     return 0;
@@ -151,21 +175,35 @@ extern "C" fm_status_t fm_get_function_metadata(const char* name, int32_t* out_p
   return 0;
 }
 
-extern "C" fm_status_t fm_get_function_count(std::size_t* out_count) {
+extern "C" fm_status_t fm_get_function_count(const char* profile_id, std::size_t* out_count) {
   clear_last_error();
+  if (profile_id == nullptr) {
+    return null_argument("profile_id");
+  }
   if (out_count == nullptr) {
     return null_argument("out_count");
   }
-  *out_count = sorted_function_names().size();
+  formulon::ExcelProfile profile;
+  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+    return rc;
+  }
+  *out_count = sorted_function_names(profile.host).size();
   return 0;
 }
 
-extern "C" fm_status_t fm_get_function_name_at(std::size_t idx, const char** out_name) {
+extern "C" fm_status_t fm_get_function_name_at(const char* profile_id, std::size_t idx, const char** out_name) {
   clear_last_error();
+  if (profile_id == nullptr) {
+    return null_argument("profile_id");
+  }
   if (out_name == nullptr) {
     return null_argument("out_name");
   }
-  const auto& names = sorted_function_names();
+  formulon::ExcelProfile profile;
+  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+    return rc;
+  }
+  const auto& names = sorted_function_names(profile.host);
   if (auto rc = check_index(idx, names.size(), "index"); rc != 0) {
     return rc;
   }
@@ -195,7 +233,7 @@ fm_status_t resolve_function_name(const char* name_field, const char* name, cons
       lookup = canonical;
     }
   }
-  const char* canonical = formulon::eval::resolve_builtin_function_name(lookup, formulon::default_excel_profile().host);
+  const char* canonical = formulon::eval::resolve_builtin_function_name(lookup, profile.host);
   if (canonical == nullptr) {
     return not_found("unknown function", std::string(name_field) + "=\"" + name + "\"");
   }

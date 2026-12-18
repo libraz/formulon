@@ -201,7 +201,7 @@ class WasmLocatorTests(unittest.TestCase):
 
 class CatalogProfileTests(unittest.TestCase):
     def test_unknown_function_returns_none(self) -> None:
-        self.assertIsNone(get_function_metadata("NOPE"))
+        self.assertIsNone(get_function_metadata("NOPE", "win-365-en_US"))
 
     def test_unknown_profile_raises_on_every_profile_keyed_call(self) -> None:
         for call in (

@@ -1158,8 +1158,14 @@ export function drawingRecords(): void {
   const info = sheet.listPictures()[0].getProperties();
   const width: number = info.widthPx;
   sheet.restoreDrawing(bytes, { assignNewId: true });
-  const metadata = formulon.getFunctionMetadata('SUM');
+  const metadata = formulon.getFunctionMetadata('SUM', 'win-365-en_US');
   const signature: string | null | undefined = metadata?.signature;
+  const functionNames: readonly string[] = formulon.listFunctionNames('mac-365-en_US');
+  void functionNames;
+  // @ts-expect-error the profile is required
+  void formulon.getFunctionMetadata('SUM');
+  // @ts-expect-error the profile is required
+  void formulon.listFunctionNames();
   void [format, width, signature, drawingProps, anchorKind, hidden];
   // @ts-expect-error the format is a picture field
   void props.format;
@@ -1807,7 +1813,7 @@ export function dateSystemAndMetadata(): void {
   formulon.convertSerialToCivil(1, true);
   // @ts-expect-error the flag is an options object
   formulon.convertCivilToSerial({ year: 1904, month: 1, day: 2 }, true);
-  const merged: MergedFunctionMetadata = formulon.mergeFunctionMetadata(formulon.getFunctionMetadata('SUM')!, undefined, 'fr-FR');
+  const merged: MergedFunctionMetadata = formulon.mergeFunctionMetadata(formulon.getFunctionMetadata('SUM', 'win-365-en_US')!, undefined, 'fr-FR');
   const localized: string = merged.localizedName;
   void localized;
 }

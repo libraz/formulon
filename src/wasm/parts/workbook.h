@@ -918,11 +918,11 @@ std::string version_string();
 
 /// Returns the static C string for `status`.
 
-/// The catalog record of a built-in, or `null`. See `fm_get_function_metadata`.
-emscripten::val function_metadata(const std::string& name);
+/// The catalog record of a built-in the profile's host offers, or `null`. See `fm_get_function_metadata`.
+emscripten::val function_metadata(const std::string& name, const std::string& profile_id);
 
-/// Every built-in's canonical name.
-emscripten::val function_names();
+/// The canonical name of every built-in the profile's host offers.
+emscripten::val function_names(const std::string& profile_id);
 
 std::string localize_function_name(const std::string& canonical_name, const std::string& profile_id);
 std::string canonicalize_function_name(const std::string& localized_name, const std::string& profile_id);

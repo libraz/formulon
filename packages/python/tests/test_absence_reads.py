@@ -260,10 +260,10 @@ class WorkbookAbsenceTests(unittest.TestCase):
             self.assertIsNone(wb.get_cell_picture(2**31))
 
     def test_open_ended_function_has_no_max_arity(self) -> None:
-        self.assertIsNone(get_function_metadata("SUM").max_arity)
-        self.assertEqual(get_function_metadata("PI").max_arity, 0)
-        self.assertEqual(get_function_metadata("IF").max_arity, 3)
-        self.assertIsNone(get_function_metadata("NOT_A_FUNCTION"))
+        self.assertIsNone(get_function_metadata("SUM", "win-365-en_US").max_arity)
+        self.assertEqual(get_function_metadata("PI", "win-365-en_US").max_arity, 0)
+        self.assertEqual(get_function_metadata("IF", "win-365-en_US").max_arity, 3)
+        self.assertIsNone(get_function_metadata("NOT_A_FUNCTION", "win-365-en_US"))
 
 
 class ChartTitleAbsenceTests(unittest.TestCase):

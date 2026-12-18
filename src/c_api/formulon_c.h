@@ -11166,27 +11166,29 @@ typedef enum {
  * `docs/function-metadata-schema.md`; the WASM, native Node and Python
  * bindings ship pure merge helpers (`mergeFunctionMetadata` /
  * `merge_function_metadata`) for it. This
- * metadata is display-only: formula input parsing stays fixed to the
- * English canonical names, so `fm_localize_function_name` /
- * `fm_canonicalize_function_name` are unaffected by any injected document
- * (formula input parsing never accepts localized names).
+ * metadata is display-only: an injected document never changes
+ * `fm_localize_function_name` / `fm_canonicalize_function_name`.
  *
- * String storage is process-static (the catalog is initialised at
- * static-init time); callers do not free the returned pointers.
+ * The metadata depends on the profile's host (Mac or Windows) and not on its
+ * locale. A built-in the host's Excel does not have is not listed for that
+ * profile; entry there treats the name as unknown.
+ *
+ * String storage is process-static (each host's catalog is built on first
+ * use); callers do not free the returned pointers.
  */
 typedef struct {
   uint32_t struct_size;
   /** The canonical function name; always populated when the function is known. */
   const char* canonical_name;
-  /** The minimum number of arguments Excel accepts at entry, the bound formula entry enforces. */
+  /** The minimum number of arguments Excel accepts at entry on the profile's host, the bound formula entry enforces. */
   uint32_t min_arity;
   /** 1 when `max_arity` bounds the argument count; 0 for an open argument list. */
   int32_t has_max_arity;
-  /** The maximum number of arguments Excel accepts at entry, the bound formula entry enforces; meaningful only when
-   *  `has_max_arity` is 1. */
+  /** The maximum number of arguments Excel accepts at entry on the profile's host, the bound formula entry enforces;
+   *  meaningful only when `has_max_arity` is 1. */
   uint32_t max_arity;
-  /** How far the engine implements the function: a real implementation, host-bound, or an intentionally unavailable
-   *  fixed-error stub, an `fm_function_availability_t`. */
+  /** How far the engine implements a function the profile's host offers: a real implementation, host-bound, or an
+   *  intentionally unavailable fixed-error stub, an `fm_function_availability_t`. */
   int32_t availability;
   /* Always `NULL` - supplied by the host's provider document. */
   /** Always `NULL`: display text is host-injected, not engine-owned. */
@@ -11197,35 +11199,48 @@ typedef struct {
 } fm_function_metadata_info_t;
 
 /**
- * @brief Returns metadata for the function `name`.
+ * @brief Returns metadata for the function `name` as the host of profile
+ *        `profile_id` offers it.
  *
  * `name` is matched case-insensitively against the canonical name.
- * `*out_present` is `1` when a function matches, and `*out` then receives a
- * view into the catalog's static storage, valid for the lifetime of the
- * process; otherwise `*out_present` is `0` and `*out` zeroed (still
- * `FM_STATUS_OK` (0)). The metadata is locale-invariant.
+ * `*out_present` is `1` when a function the profile's host offers matches, and
+ * `*out` then receives a view into the catalog's static storage, valid for the
+ * lifetime of the process; otherwise `*out_present` is `0` and `*out` zeroed
+ * (still `FM_STATUS_OK` (0)). The metadata depends on the profile's host and
+ * not on its locale: `FILTERXML`, `WEBSERVICE` and `ENCODEURL` are absent for a
+ * `mac-365-*` profile. `profile_id` is one of the ids `fm_localize_function_name`
+ * documents. Nothing is written to `*out_present` or `*out` when the call is
+ * refused for a `NULL` pointer or an unknown profile.
  *
  * Lifetime: static.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `name`, `out_present` or `out` is `NULL`;
- *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `name` is malformed UTF-8.
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `name`, `profile_id`, `out_present` or `out` is `NULL`;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `name` is malformed UTF-8;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `profile_id` is not a documented profile
+ *           (context `profile_id=<id>`).
  */
-FM_API fm_status_t fm_get_function_metadata(const char* name, int32_t* out_present, fm_function_metadata_info_t* out);
+FM_API fm_status_t fm_get_function_metadata(const char* name, const char* profile_id, int32_t* out_present,
+                                            fm_function_metadata_info_t* out);
 
 /**
- * @brief Writes the total number of registered Formulon functions to
- *        `*out_count`.
+ * @brief Writes the number of functions the host of profile `profile_id`
+ *        offers to `*out_count`.
  *
- * Drives the canonical-name iterator (`fm_get_function_name_at`).
+ * Drives the canonical-name iterator (`fm_get_function_name_at`). The count
+ * depends on the profile's host only: a `mac-365-*` profile omits the
+ * functions Excel on a Mac lacks.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `out_count` is `NULL`.
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `profile_id` or `out_count` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `profile_id` is not a documented profile
+ *           (context `profile_id=<id>`).
  */
-FM_API fm_status_t fm_get_function_count(size_t* out_count);
+FM_API fm_status_t fm_get_function_count(const char* profile_id, size_t* out_count);
 
 /**
- * @brief Returns the canonical name of the `index`-th registered function.
+ * @brief Returns the canonical name of the `index`-th function the host of
+ *        profile `profile_id` offers.
  *
  * Order is sorted ascending so consumers can build deterministic UI
  * lists. `*out_name` is a static view into the catalog's process-static
@@ -11234,10 +11249,12 @@ FM_API fm_status_t fm_get_function_count(size_t* out_count);
  * Lifetime: static.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `out_name` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `profile_id` or `out_name` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `profile_id` is not a documented profile
+ *           (context `profile_id=<id>`);
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `index` is out of range.
  */
-FM_API fm_status_t fm_get_function_name_at(size_t index, const char** out_name);
+FM_API fm_status_t fm_get_function_name_at(const char* profile_id, size_t index, const char** out_name);
 
 /**
  * @brief Returns the localized display name for `canonical_name` under the
@@ -11251,7 +11268,9 @@ FM_API fm_status_t fm_get_function_name_at(size_t index, const char** out_name);
  * function names Excel shows in that locale; `en-US`, `zh-CN`, `ko-KR` and
  * `th-TH` show the canonical names and return `canonical_name` unchanged.
  * `ja-JP` renames only `DOLLAR` (`YEN`), `USDOLLAR` (`DOLLAR`) and `DBCS`
- * (`JIS`); `zh-TW` renames only `DBCS` (`BIG5`).
+ * (`JIS`); `zh-TW` renames only `DBCS` (`BIG5`). A function the profile's host
+ * lacks (`FILTERXML`, `WEBSERVICE`, `ENCODEURL` on a `mac-365-*` profile) is
+ * an unknown name: `FM_STATUS_NOT_FOUND`.
  *
  * Lifetime: static.
  *
@@ -11261,7 +11280,7 @@ FM_API fm_status_t fm_get_function_name_at(size_t index, const char** out_name);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `profile_id` is not a documented profile
  *           (context `profile_id=<id>`);
  *         `FM_STATUS_NOT_FOUND` (6) when `canonical_name` does not match a
- *           registered function.
+ *           function the profile's host offers.
  */
 FM_API fm_status_t fm_localize_function_name(const char* canonical_name, const char* profile_id,
                                              const char** out_localized);
@@ -11274,7 +11293,8 @@ FM_API fm_status_t fm_localize_function_name(const char* canonical_name, const c
  * Inverts the per-locale name table of `fm_localize_function_name`
  * (ASCII case-insensitive), accepting the canonical spelling as a fallback; a
  * locale without renames reduces to that canonical match. `*out_canonical` is a
- * static view into process-static storage and must not be freed.
+ * static view into process-static storage and must not be freed. A function
+ * the profile's host lacks is an unknown name: `FM_STATUS_NOT_FOUND`.
  *
  * Lifetime: static.
  *

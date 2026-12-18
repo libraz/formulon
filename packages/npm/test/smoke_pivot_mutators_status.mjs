@@ -1200,7 +1200,7 @@ const MODULE_FUNCTIONS = [
   ['compareText', ['a', 'b', 0, 'win-365-en_US'], ['a', 'b', 0, 'nope']],
   ['localizeFunctionName', ['SUM', 'win-365-en_US'], ['NOPE_XYZ', 'win-365-en_US']],
   ['canonicalizeFunctionName', ['SUM', 'win-365-en_US'], ['NOPE_XYZ', 'win-365-en_US']],
-  ['listFunctionNames', [], null],
+  ['listFunctionNames', ['win-365-en_US'], ['nope']],
   ['getLocaleFacts', ['win-365-en_US'], ['nope']],
   [
     'convertCivilToSerial',

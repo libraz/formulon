@@ -349,25 +349,29 @@ export interface Formulon {
   /** Library version string (UTF-8). */
   getVersion(): string;
 
-  /** Returns metadata for the function `name` (case-insensitive); `null` when no function
-   *  matches. The result is locale-invariant: the description / signature fields are null until mergeFunctionMetadata
-   *  (see {@link FunctionMetadata}). */
-  getFunctionMetadata(name: string): FunctionMetadata | null;
-  /** Returns every registered function's canonical name in ascending
-   *  sort order. */
-  listFunctionNames(): readonly string[];
+  /** Returns metadata for the function `name` (case-insensitive) as the host of `profileId` offers it; `null` when no
+   *  function the host offers matches (`FILTERXML`, `WEBSERVICE` and `ENCODEURL` are absent for a `mac-365-*`
+   *  profile). The result depends on the profile's host and not on its locale: the description / signature fields are
+   *  null until mergeFunctionMetadata (see {@link FunctionMetadata}). Fails with `StatusCode.InvalidArgument` when
+   *  `profileId` is unknown. */
+  getFunctionMetadata(name: string, profileId: ProfileId): FunctionMetadata | null;
+  /** Returns the canonical name of every function the host of `profileId` offers, in ascending sort order. Fails with
+   *  `StatusCode.InvalidArgument` when `profileId` is unknown. */
+  listFunctionNames(profileId: ProfileId): readonly string[];
 
   /** Returns the localized display name for the canonical function
    *  `canonicalName` under `profileId`. `de_DE`, `fr_FR`, `es_ES`, `es_MX`,
    *  `pt_BR`, `ru_RU`, `it_IT` and `nl_NL` profiles return Excel's function
    *  names for that locale; `en_US`, `zh_CN`, `ko_KR` and `th_TH` return the
    *  canonical name unchanged. `ja_JP` renames only `DOLLAR`, `USDOLLAR` and
-   *  `DBCS`; `zh_TW` renames only `DBCS`. Fails with `StatusCode.InvalidArgument`
-   *  when `profileId` is unknown and `StatusCode.NotFound` when the name does not match a registered
-   *  function. */
+   *  `DBCS`; `zh_TW` renames only `DBCS`. A function the profile's host lacks is an unknown name: it has no localized
+   *  or canonical form. Fails with `StatusCode.InvalidArgument`
+   *  when `profileId` is unknown and `StatusCode.NotFound` when the name does not match a function the
+   *  profile's host offers. */
   localizeFunctionName(canonicalName: string, profileId: ProfileId): string;
   /** Inverse of `localizeFunctionName`: returns the canonical English
    *  name for the localized function `localizedName` under `profileId`.
+   *  A function the profile's host lacks is an unknown name: it has no localized or canonical form.
    *  Fails with `StatusCode.InvalidArgument` when
    *  `profileId` is unknown and `StatusCode.NotFound` when no function matches. */
   canonicalizeFunctionName(localizedName: string, profileId: ProfileId): string;

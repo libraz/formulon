@@ -33,10 +33,10 @@ Napi::Value SetLogMinLevel(const Napi::CallbackInfo& info);
 /// Process-wide, not per workbook handle.
 Napi::Value SetLogSink(const Napi::CallbackInfo& info);
 
-/// `getFunctionMetadata(name)`: the catalog record of a built-in, or `null`.
+/// `getFunctionMetadata(name, profileId)`: the catalog record of a built-in the profile's host offers, or `null`.
 Napi::Value FunctionMetadata(const Napi::CallbackInfo& info);
 
-/// `listFunctionNames()`: every built-in's canonical name.
+/// `listFunctionNames(profileId)`: the canonical name of every built-in the profile's host offers.
 Napi::Value FunctionNames(const Napi::CallbackInfo& info);
 
 /// `listProfileIds()`: every profile id the engine accepts, in table order.

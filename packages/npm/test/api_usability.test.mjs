@@ -1283,7 +1283,7 @@ test('criterion 9: the stateless functions are Formulon members and not Workbook
     assert.equal(f.canonicalizeFormula('=SUMME(1,5;2)', 'mac-365-de_DE'), '=SUM(1.5,2)');
     assert.equal(f.localizeFunctionName('SUM', 'mac-365-de_DE'), 'SUMME');
     assert.equal(f.canonicalizeFunctionName('SUMME', 'win-365-de_DE'), 'SUM');
-    assert.ok(f.listFunctionNames().includes('SUM'));
+    assert.ok(f.listFunctionNames('win-365-en_US').includes('SUM'));
     assert.equal(f.getLocaleFacts('win-365-en_US').decimalSeparator, '.');
     assert.ok(Array.isArray(f.getLocaleFacts('win-365-en_US').errorNames));
     assert.equal('listLocaleErrorNames' in f, false);
@@ -1292,6 +1292,79 @@ test('criterion 9: the stateless functions are Formulon members and not Workbook
     assert.equal(typeof f.getCollationClasses, 'function');
     assert.equal(typeof f.getImageInfo, 'function');
   });
+});
+
+// The built-ins Excel on a Mac does not have, with their entry arity.
+const HOST_ABSENT_FUNCTIONS = [
+  ['FILTERXML', 2, 2],
+  ['WEBSERVICE', 1, 1],
+  ['ENCODEURL', 1, 1],
+];
+
+test('the function catalog answers for the host of the profile', async () => {
+  const f = await getFormulon();
+  for (const profileId of ['mac-365-en_US', 'mac-365-ja_JP', 'mac-365-de_DE']) {
+    for (const [name] of HOST_ABSENT_FUNCTIONS) {
+      assert.equal(f.getFunctionMetadata(name, profileId), null, `${profileId} ${name}`);
+    }
+  }
+  for (const profileId of ['win-365-en_US', 'win-365-ja_JP']) {
+    for (const [name, minArity, maxArity] of HOST_ABSENT_FUNCTIONS) {
+      const metadata = f.getFunctionMetadata(name, profileId);
+      assert.equal(metadata?.name, name, `${profileId} ${name}`);
+      assert.equal(metadata.minArity, minArity, `${profileId} ${name}`);
+      assert.equal(metadata.maxArity, maxArity, `${profileId} ${name}`);
+    }
+  }
+  assert.deepEqual(
+    plain(f.getFunctionMetadata('ABS', 'mac-365-en_US')),
+    plain(f.getFunctionMetadata('ABS', 'win-365-en_US')),
+  );
+});
+
+test('the function listing is per host, sorted, and agrees with the keyed read', async () => {
+  const f = await getFormulon();
+  const mac = f.listFunctionNames('mac-365-en_US');
+  const win = f.listFunctionNames('win-365-en_US');
+  assert.equal(mac.length + HOST_ABSENT_FUNCTIONS.length, win.length);
+  assert.deepEqual(f.listFunctionNames('mac-365-de_DE'), mac);
+  assert.deepEqual(f.listFunctionNames('win-365-ja_JP'), win);
+  assert.deepEqual([...mac].sort(), [...mac]);
+  assert.deepEqual([...win].sort(), [...win]);
+  for (const [name] of HOST_ABSENT_FUNCTIONS) {
+    assert.equal(mac.includes(name), false, `mac lists ${name}`);
+    assert.equal(win.includes(name), true, `win lacks ${name}`);
+  }
+  const listed = new Set(mac);
+  for (const name of mac) {
+    assert.notEqual(f.getFunctionMetadata(name, 'mac-365-en_US'), null, name);
+  }
+  for (const name of win) {
+    assert.equal(f.getFunctionMetadata(name, 'mac-365-en_US') !== null, listed.has(name), name);
+  }
+});
+
+test('the function catalog refuses an unknown profile and requires one', async () => {
+  const f = await getFormulon();
+  expectCode(() => f.getFunctionMetadata('SUM', 'nope'), f.StatusCode.InvalidArgument);
+  expectCode(() => f.listFunctionNames('nope'), f.StatusCode.InvalidArgument);
+  assert.throws(
+    () => f.getFunctionMetadata('SUM'),
+    (e) => TYPE_ERROR(e) && e.message.includes('Formulon.getFunctionMetadata profileId'),
+  );
+  assert.throws(
+    () => f.listFunctionNames(),
+    (e) => TYPE_ERROR(e) && e.message.includes('Formulon.listFunctionNames profileId'),
+  );
+});
+
+test('a function the host lacks has no localized or canonical name on that host', async () => {
+  const f = await getFormulon();
+  for (const [name] of HOST_ABSENT_FUNCTIONS) {
+    expectCode(() => f.localizeFunctionName(name, 'mac-365-en_US'), f.StatusCode.NotFound);
+    expectCode(() => f.canonicalizeFunctionName(name, 'mac-365-de_DE'), f.StatusCode.NotFound);
+    assert.equal(f.canonicalizeFunctionName(name, 'win-365-de_DE'), name);
+  }
 });
 
 test('criterion 9: Formulon exposes no stateless function under the retired error-name helper', async () => {

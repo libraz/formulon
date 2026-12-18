@@ -12775,23 +12775,30 @@ def get_image_info(
 
 # -- Function catalog and locale (process-wide) -----------------------------
 @_lock_workbook_method
-def get_function_metadata(name: str) -> Optional[FunctionMetadata]:
-    """Return metadata for ``name`` or ``None`` when unknown.
+def get_function_metadata(name: str, profile_id: ProfileId) -> Optional[FunctionMetadata]:
+    """Return metadata for ``name`` as the host of ``profile_id`` offers it, or ``None``.
 
-    The metadata is locale-invariant.
+    The metadata depends on the profile's host (Mac or Windows) and not on its
+    locale: ``FILTERXML``, ``WEBSERVICE`` and ``ENCODEURL`` are absent for a
+    ``mac-365-*`` profile.
 
     Args:
       name: canonical function name, matched case-insensitively.
+      profile_id: the profile whose host is asked.
 
     Returns:
-      The metadata, or ``None`` when ``name`` matches no registered
-      function.
+      The metadata, or ``None`` when ``name`` matches no function the host
+      offers.
+
+    Raises:
+      InvalidArgumentError: when ``profile_id`` is not a documented profile.
     """
     with _ArgScope() as scope:
         name_ptr = scope.cstr(name)
+        pid_ptr = scope.cstr(profile_id)
         present = scope.out_ptr()
         ptr = scope.struct(S.FUNCTION_METADATA)
-        _check(LIB.fm_get_function_metadata(name_ptr, present, ptr))
+        _check(LIB.fm_get_function_metadata(name_ptr, pid_ptr, present, ptr))
         if not LIB.read_u32(present):
             return None
         d = S.FUNCTION_METADATA.unpack(LIB, ptr)
@@ -12847,20 +12854,28 @@ def _map_formula_text(
 
 
 @_lock_workbook_method
-def list_function_names() -> List[str]:
-    """Return the canonical names of every registered Formulon function, sorted."""
-    return [
-        _read_cstr_out(LIB.fm_get_function_name_at, _uint(index, "idx", role="position"))
-        for index in range(_read_count(LIB.fm_get_function_count))
-    ]
+def list_function_names(profile_id: ProfileId) -> List[str]:
+    """Return the canonical names of every function the host of ``profile_id`` offers, sorted.
+
+    Raises:
+      InvalidArgumentError: when ``profile_id`` is not a documented profile.
+    """
+    with _ArgScope() as scope:
+        pid_ptr = scope.cstr(profile_id)
+        return [
+            _read_cstr_out(LIB.fm_get_function_name_at, pid_ptr, _uint(index, "idx", role="position"))
+            for index in range(_read_count(LIB.fm_get_function_count, pid_ptr))
+        ]
 
 
 @_lock_workbook_method
 def localize_function_name(canonical_name: str, profile_id: ProfileId) -> str:
     """Return the display name of ``canonical_name`` under ``profile_id``.
 
+    A function the profile's host lacks is an unknown name: it has no localized or canonical form.
+
     Raises:
-      NotFoundError: when ``canonical_name`` is not a registered function.
+      NotFoundError: when ``canonical_name`` is not a function the profile's host offers.
       InvalidArgumentError: when ``profile_id`` is not a documented profile.
     """
     return _map_profile_text("fm_localize_function_name", canonical_name, profile_id)
@@ -12869,6 +12884,8 @@ def localize_function_name(canonical_name: str, profile_id: ProfileId) -> str:
 @_lock_workbook_method
 def canonicalize_function_name(localized_name: str, profile_id: ProfileId) -> str:
     """Return the canonical English name for ``localized_name`` under ``profile_id``.
+
+    A function the profile's host lacks is an unknown name: it has no localized or canonical form.
 
     Raises:
       NotFoundError: when ``localized_name`` matches no function under the profile.

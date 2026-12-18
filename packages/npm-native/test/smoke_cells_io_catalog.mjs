@@ -491,22 +491,39 @@ test('setProfileId switches a live workbook through every profile id', async () 
 
 test('listFunctionNames + getFunctionMetadata expose the catalog', async () => {
   const mod = await getModule();
-  const names = mod.listFunctionNames();
+  const names = mod.listFunctionNames('win-365-en_US');
   assert.ok(Array.isArray(names));
   assert.ok(names.length > 0, 'expected a non-empty function catalog');
   assert.ok(names.includes('SUM'), 'expected SUM in the catalog');
-  const md = mod.getFunctionMetadata('SUM');
+  const md = mod.getFunctionMetadata('SUM', 'win-365-en_US');
   assert.equal(md.name, 'SUM');
   assert.equal(typeof md.minArity, 'number');
   // An unknown function reads as null.
-  const miss = mod.getFunctionMetadata('NOT_A_REAL_FUNCTION_XYZ');
+  const miss = mod.getFunctionMetadata('NOT_A_REAL_FUNCTION_XYZ', 'win-365-en_US');
   assert.equal(miss, null);
+});
+
+test('the catalog of a mac profile omits the functions Excel on a Mac lacks', async () => {
+  const mod = await getModule();
+  const mac = mod.listFunctionNames('mac-365-en_US');
+  const win = mod.listFunctionNames('win-365-en_US');
+  assert.equal(win.length - mac.length, 3);
+  for (const name of ['FILTERXML', 'WEBSERVICE', 'ENCODEURL']) {
+    assert.equal(mac.includes(name), false, name);
+    assert.equal(mod.getFunctionMetadata(name, 'mac-365-en_US'), null, name);
+    assert.equal(mod.getFunctionMetadata(name, 'win-365-en_US')?.name, name);
+  }
+  assert.throws(
+    () => mod.getFunctionMetadata('SUM', 'nope'),
+    (e) => isFormulonError(e, mod.StatusCode.InvalidArgument),
+  );
+  assert.throws(() => mod.listFunctionNames(), TypeError);
 });
 
 test('mergeFunctionMetadata overlays provider metadata; without a provider it adds only the canonical name', async () => {
   const mod = await getModule();
   assert.equal(typeof mod.mergeFunctionMetadata, 'function');
-  const base = mod.getFunctionMetadata('XLOOKUP');
+  const base = mod.getFunctionMetadata('XLOOKUP', 'win-365-en_US');
   assert.equal(base.name, 'XLOOKUP');
   // The engine leaves display metadata empty.
   assert.equal(base.signature, null);

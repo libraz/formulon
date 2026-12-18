@@ -403,7 +403,7 @@ class RecordShapeTests(unittest.TestCase):
         self.assertIn("show_detail", names)
 
     def test_merged_function_metadata_is_always_the_merged_shape(self) -> None:
-        base = formulon.get_function_metadata("SUM")
+        base = formulon.get_function_metadata("SUM", "win-365-en_US")
         merged = formulon.merge_function_metadata(base, None, "fr-FR")
         self.assertIsInstance(merged, formulon.MergedFunctionMetadata)
         self.assertEqual(merged.localized_name, base.name)

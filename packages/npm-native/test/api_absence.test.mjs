@@ -269,11 +269,11 @@ test('an auto-filter column reads its differential format index and null for a v
 
 test('function metadata reads null for an open upper arity and for absent display text', async () => {
   const f = await getModule();
-  const sum = f.getFunctionMetadata('SUM');
+  const sum = f.getFunctionMetadata('SUM', 'win-365-en_US');
   assert.equal(sum.maxArity, null);
   assert.equal(sum.signature, null);
   assert.equal(sum.description, null);
-  assert.equal(f.getFunctionMetadata('ABS').maxArity, 1);
+  assert.equal(f.getFunctionMetadata('ABS', 'win-365-en_US').maxArity, 1);
 });
 
 test('evaluateCfRange without time-period rules matches no time-period rule', async () => {

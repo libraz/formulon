@@ -670,14 +670,14 @@ describe('the date system is an options object', () => {
 
 describe('merged function metadata always has the merged shape', () => {
   it('a missing entry still yields localizedName equal to the canonical name', () => {
-    const base = f.getFunctionMetadata('SUM');
+    const base = f.getFunctionMetadata('SUM', 'win-365-en_US');
     const merged = f.mergeFunctionMetadata(base, undefined, 'fr-FR');
     assert.equal(merged.localizedName, 'SUM');
     assert.equal(merged.name, base.name);
   });
 
   it('a null entry behaves as a missing one', () => {
-    const merged = f.mergeFunctionMetadata(f.getFunctionMetadata('SUM'), null, 'fr-FR');
+    const merged = f.mergeFunctionMetadata(f.getFunctionMetadata('SUM', 'win-365-en_US'), null, 'fr-FR');
     assert.equal(typeof merged.localizedName, 'string');
   });
 });

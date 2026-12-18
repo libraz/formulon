@@ -82,17 +82,17 @@ export const FunctionAvailability: Readonly<{
 /** Union of the {@link FunctionAvailability} ordinals. */
 export type FunctionAvailability = 0 | 1 | 2 | 3;
 
-/** Metadata of a registered function, as `getFunctionMetadata(name)` returns it. `mergeFunctionMetadata` fills
+/** Metadata of a registered function, as `getFunctionMetadata(name, profileId)` returns it. `mergeFunctionMetadata` fills
  *  `signature` and `description` from a host-supplied provider document (`docs/function-metadata-schema.md`): the
  *  engine ships no human-readable function text. */
 export interface FunctionMetadata {
   /** The canonical function name. */
   readonly name: string;
-  /** The minimum number of arguments written at entry. */
+  /** The minimum number of arguments written at entry on the profile's host. */
   readonly minArity: number;
-  /** The maximum number of arguments written at entry; `null` for an open argument list. */
+  /** The maximum number of arguments written at entry on the profile's host; `null` for an open argument list. */
   readonly maxArity: number | null;
-  /** How far the engine implements the function: a real implementation, host-bound, or an intentionally unavailable
+  /** How far the engine implements a function the profile's host offers: a real implementation, host-bound, or an intentionally unavailable
    *  fixed-error stub. */
   readonly availability: FunctionAvailability;
   /** The signature template; `null` until a host metadata document fills it in. */

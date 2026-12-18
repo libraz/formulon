@@ -81,10 +81,10 @@ emscripten::val JsWorkbook::dependents(uint32_t sheet, uint32_t row, uint32_t co
 
 // ---- Function catalog --------------------------------------------------
 
-emscripten::val function_metadata(const std::string& name) {
+emscripten::val function_metadata(const std::string& name, const std::string& profile_id) {
   int32_t present = 0;
   fm_function_metadata_info_t md = FM_STRUCT_INIT(fm_function_metadata_info_t);
-  const fm_status_t rc = fm_get_function_metadata(name.c_str(), &present, &md);
+  const fm_status_t rc = fm_get_function_metadata(name.c_str(), profile_id.c_str(), &present, &md);
   if (rc != 0 || present == 0) {
     return optional_or_null(rc, present, emscripten::val::null());
   }
@@ -99,13 +99,13 @@ emscripten::val function_metadata(const std::string& name) {
   return optional_or_null(rc, present, o);
 }
 
-emscripten::val function_names() {
+emscripten::val function_names(const std::string& profile_id) {
   emscripten::val arr = emscripten::val::array();
   std::size_t n = 0;
-  fm_status_t rc = fm_get_function_count(&n);
+  fm_status_t rc = fm_get_function_count(profile_id.c_str(), &n);
   for (std::size_t i = 0; rc == 0 && i < n; ++i) {
     const char* name = nullptr;
-    rc = fm_get_function_name_at(i, &name);
+    rc = fm_get_function_name_at(profile_id.c_str(), i, &name);
     if (rc != 0) {
       break;
     }
