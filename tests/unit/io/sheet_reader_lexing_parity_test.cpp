@@ -381,6 +381,29 @@ TEST(SheetReaderDateSystem, IsoDatesBeforeThe1904EpochReadAsValueErrors) {
   EXPECT_EQ(dom.cells[3].number, 1.0);
 }
 
+TEST(SheetReaderDateSystem, IsoDatesBeforeThe1900EpochReadAsValueErrors) {
+  // Excel 16.118 reads every parsed date before 1900-01-01 in a 1900-system book as #VALUE!.
+  const std::string xml = WrapSheet(
+      "<row r=\"1\">"
+      "<c r=\"A1\" t=\"d\"><v>1899-12-31</v></c>"
+      "<c r=\"B1\" t=\"d\"><v>1899-12-30</v></c>"
+      "<c r=\"C1\" t=\"d\"><v>0001-01-01</v></c>"
+      "<c r=\"D1\" t=\"d\"><v>1899-12-31T12:00:00</v></c>"
+      "<c r=\"E1\" t=\"d\"><v>1900-01-01</v></c>"
+      "</row>");
+  const LoadResult dom = LoadDom(xml);
+  const LoadResult sax = LoadSax(xml);
+  ASSERT_TRUE(dom.ok);
+  EXPECT_TRUE(SameOutcome(dom, sax));
+  ASSERT_EQ(dom.cells.size(), 5U);
+  for (std::size_t i = 0; i < 4U; ++i) {
+    EXPECT_EQ(dom.cells[i].kind, ValueKind::Error) << i;
+    EXPECT_EQ(dom.cells[i].error, ErrorCode::Value) << i;
+  }
+  EXPECT_EQ(dom.cells[4].kind, ValueKind::Number);
+  EXPECT_EQ(dom.cells[4].number, 1.0);
+}
+
 TEST(SheetReaderLexingParity, EntityDecodedFormulaAndRowAttributesAgree) {
   const std::string xml = WrapSheet(
       "<row r=\"&#53;\" ht=\"&#50;&#48;\" hidden=\"&#116;&#114;&#117;&#101;\" "
