@@ -224,7 +224,10 @@ Expected<void, Error> patch_category_filter(const Workbook& wb, const Chart& c, 
   };
   for (xml_node plot : plots_of(c)) {
     for (xml_node ser : plot_series(plot)) {
-      for (const char* role : {"cat", "val", "xVal", "yVal"}) {
+      for (const std::string_view role : kRoles) {
+        if (role == "tx") {
+          continue;  // the series name is not per category
+        }
         xml_node ref = ref_of(child_local(ser, role));
         xml_node text = formula_node(ref);
         if (!text) {

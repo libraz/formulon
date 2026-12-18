@@ -2005,6 +2005,32 @@ TEST(ChartEdit, PointsSeriesAndSource) {
              Code::kIoChartInvalidReference);
 }
 
+// Hiding a category drops the point from every per-point input, a bubble's sizes included.
+TEST(ChartEdit, CategoryFilterCoversBubbleSizes) {
+  Workbook wb = GridBook();
+  const std::uint32_t id = Insert(wb, K::kScatter);
+  const Located c = Find(wb);
+  std::string xml = std::regex_replace(PartText(wb, c.path), std::regex("(</?c:)scatterChart>"), "$1bubbleChart>");
+  xml = std::regex_replace(xml, std::regex("<c:scatterStyle val=\"[a-zA-Z]+\"/>"), "");
+  const std::string y_ref = Between(Between(xml, "<c:yVal>", "</c:yVal>"), "<c:f>", "</c:f>");
+  ASSERT_FALSE(y_ref.empty());
+  std::size_t at = xml.find("</c:yVal>") + std::string("</c:yVal>").size();
+  if (xml.compare(at, std::string("<c:smooth").size(), "<c:smooth") == 0) {
+    at = xml.find("/>", at) + 2U;
+  }
+  xml.insert(at, "<c:bubbleSize><c:numRef>" + y_ref + "</c:numRef></c:bubbleSize>");
+  MustOk(wb.replace_passthrough_part(c.path, std::vector<std::uint8_t>(xml.begin(), xml.end())));
+
+  MustOk(set_chart_filter(wb, c.sheet, id, {}, {1}));
+  const std::string edited = PartText(wb, c.path);
+  const std::string y = Between(edited, "<c:yVal>", "</c:yVal>");
+  const std::string size = Between(edited, "<c:bubbleSize>", "</c:bubbleSize>");
+  ASSERT_FALSE(size.empty());
+  EXPECT_NE(Between(y, "<c:f>", "</c:f>"), y_ref);
+  EXPECT_EQ(Between(size, "<c:f>", "</c:f>"), Between(y, "<c:f>", "</c:f>"));
+  EXPECT_NE(size.find("fullRef"), std::string::npos);
+}
+
 TEST(ChartEdit, FilterRoundTrip) {
   Workbook wb = GridBook();
   const std::uint32_t id = Insert(wb, K::kColumn);

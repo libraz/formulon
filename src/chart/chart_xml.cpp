@@ -634,7 +634,10 @@ std::vector<std::uint32_t> read_category_filter(const xml_node& plot_area) {
       }
     }
     for (const xml_node& ser : sers) {
-      for (const char* tag : {"cat", "xVal", "val", "yVal"}) {
+      for (const std::string_view tag : kRoles) {
+        if (tag == "tx") {
+          continue;
+        }
         const xml_node holder = child_local(ser, tag);
         std::vector<std::uint32_t> hidden = hidden_positions(child_local(holder, ""));
         if (!hidden.empty()) {
