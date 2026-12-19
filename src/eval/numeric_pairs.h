@@ -51,7 +51,7 @@ enum class PairScan {
 ///  2. otherwise two arguments whose element counts differ are `#N/A`, whatever
 ///     errors they hold; a row pairs with a column of the same count;
 ///  3. otherwise the first error in `scan` order answers.
-/// An error read from a cell is returned as its code alone, with no detail.
+/// Rule 1's error comes back as read; an error found by rule 3 is returned as its code alone, with no detail.
 /// Then collects every pair whose *both* cells are numeric: Blank, Bool and Text
 /// are not samples, and dropping one side alone would misalign the sequences.
 ///

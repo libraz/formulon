@@ -41,7 +41,7 @@ std::optional<Value> ResolveInTurn(const parser::AstNode& first_arg, const parse
     }
     const Value& only = args[a].cells.front();
     if (only.is_error()) {
-      return PlainError(only);
+      return only;
     }
     if (only.is_blank()) {
       return Value::error(ErrorCode::Value);
