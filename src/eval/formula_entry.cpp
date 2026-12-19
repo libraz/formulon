@@ -492,6 +492,33 @@ std::optional<ParseFailure> refused_chartsheet_reference(std::string_view formul
   return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, ref->range()), prefix_units(formula, body));
 }
 
+// The refusal of typed `formula` text using a built-in's name as a `:` endpoint
+// that no binding or defined name visible from `sheet` (`Workbook::kNoSheet`
+// outside a cell: workbook scope) takes. `root` as `refused_typed_table_reference`.
+std::optional<ParseFailure> refused_builtin_name_endpoint(std::string_view formula, const AstNode* root,
+                                                          const Workbook& book, std::size_t sheet) {
+  struct Visible {
+    const Workbook* book;
+    std::int32_t local;
+  };
+  const Visible visible{&book, sheet == Workbook::kNoSheet ? -1 : static_cast<std::int32_t>(sheet)};
+  const AstNode* endpoint = root != nullptr
+                                ? find_builtin_name_range_endpoint(
+                                      *root,
+                                      [](const void* ctx, std::string_view name) {
+                                        const auto& v = *static_cast<const Visible*>(ctx);
+                                        return scoped_name(*v.book, name, v.local, false) != nullptr ||
+                                               (v.local >= 0 && scoped_name(*v.book, name, -1, false) != nullptr);
+                                      },
+                                      &visible)
+                                : nullptr;
+  if (endpoint == nullptr) {
+    return std::nullopt;
+  }
+  const std::string_view body = strip_formula_prefix(formula);
+  return shift_parse_failure(failure_at(ParseErrorCode::InvalidRange, endpoint->range()), prefix_units(formula, body));
+}
+
 // The first refusal of typed `formula` by prefix, typed table reference or
 // chartsheet reference, in that order. Past the prefix, the body's entry
 // parse goes to `*typed` (`formula` as its text) for a later stage to reuse.
@@ -566,7 +593,13 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
                                std::string* stored, ParseFailure* failure, EntryParse parse) {
   const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
   // The parser skips one '=' of its own, so a second one is refused here.
-  if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book)) {
+  PreparedFormula typed;
+  if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book, &typed)) {
+    *failure = *refused;
+    return EntryResult::kRefused;
+  }
+  if (const std::optional<ParseFailure> refused =
+          refused_builtin_name_endpoint(formula, typed.root, book, Workbook::kNoSheet)) {
     *failure = *refused;
     return EntryResult::kRefused;
   }
@@ -650,6 +683,10 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
     return EntryResult::kRefused;
   }
   if (const std::optional<ParseFailure> refused = refused_typed_r1c1_name(formula, typed.root, book)) {
+    *failure = *refused;
+    return EntryResult::kRefused;
+  }
+  if (const std::optional<ParseFailure> refused = refused_builtin_name_endpoint(formula, typed.root, book, sheet)) {
     *failure = *refused;
     return EntryResult::kRefused;
   }

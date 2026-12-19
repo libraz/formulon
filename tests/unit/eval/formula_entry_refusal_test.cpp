@@ -1,6 +1,6 @@
 // Entry refusals Mac Excel 16.118 applies to typed text only: a built-in callee
-// that cannot return a reference. A file holding the same text loads,
-// evaluates and saves it back verbatim.
+// that cannot return a reference, and a built-in's name as a `:` endpoint. A
+// file holding the same text loads, evaluates and saves it back verbatim.
 
 #include <cstdint>
 #include <string>
@@ -107,6 +107,82 @@ TEST(EntryRefusalCallee, AFileKeepsARefusedCallee) {
   for (const char* text : {">SUM(1)(1)<", ">IFERROR(A1,0)(1)<"}) {
     EXPECT_NE(sheet.find(text), std::string::npos) << text << "\n" << sheet;
   }
+}
+
+// A built-in's bare name as a `:` endpoint is refused at entry, located at the
+// name, in a cell and outside one.
+TEST(EntryRefusalEndpoint, ABuiltInNameEndpointIsRefused) {
+  Workbook wb = EntryBook();
+  eval::EnteredSpellings spellings;
+  struct Refused {
+    const char* typed;
+    std::uint32_t start;
+    std::uint32_t end;
+  };
+  for (const Refused& r : {Refused{"=A1:ABS", 4U, 7U}, Refused{"=A1:abs", 4U, 7U}, Refused{"=ABS:A1", 1U, 4U},
+                           Refused{"=A1:B1:ABS", 7U, 10U}, Refused{"=Sheet1!A1:ABS", 11U, 14U},
+                           Refused{"=A1:SUM", 4U, 7U}, Refused{"=A1:INDEX", 4U, 9U}}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, r.typed, &stored, &failure), eval::EntryResult::kRefused)
+        << r.typed;
+    EXPECT_EQ(failure.code, parser::ParseErrorCode::InvalidRange) << r.typed;
+    EXPECT_EQ(failure.range.start, r.start) << r.typed;
+    EXPECT_EQ(failure.range.end, r.end) << r.typed;
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, "=A1:ABS(1)", &stored, &failure),
+            eval::EntryResult::kRefused);
+  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=A1:ABS", &stored, &failure), eval::EntryResult::kRefused);
+  EXPECT_EQ(failure.code, parser::ParseErrorCode::InvalidRange);
+}
+
+// A binding or a visible defined name takes the name; a call, an unknown name
+// and a whole column are not names of a built-in.
+TEST(EntryRefusalEndpoint, ABoundOrDefinedNameEndpointIsStored) {
+  Workbook wb = EntryBook();
+  eval::EnteredSpellings spellings;
+  for (const char* typed : {"=LET(ABS,A1,A1:ABS)", "=A1:INDEX(B1:B2,1)", "=A1:Zzq", "=ABS:ABS"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed << ": " << failure.message;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("SUM", "=Sheet1!$B$1", 0)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("ABS", "=Sheet1!$B$1")));
+  for (const char* typed : {"=A1:ABS", "=A1:SUM"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed << ": " << failure.message;
+    EXPECT_EQ(stored, typed);
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=A1:ABS", &stored, &failure), eval::EntryResult::kStored)
+      << failure.message;
+}
+
+// A file keeps a built-in's name as an endpoint, which reads #NAME?; so does a
+// cell whose defined name was deleted after entry.
+TEST(EntryRefusalEndpoint, AnUndefinedNameEndpointKeepsItsTextAndReadsName) {
+  Workbook wb = EntryBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("ABS", "=Sheet1!$B$1")));
+  eval::EnteredSpellings spellings;
+  std::string stored;
+  parser::ParseFailure failure;
+  ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 5, "=A1:ABS", &stored, &failure), eval::EntryResult::kStored)
+      << failure.message;
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 9, 5, stored)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 9, 6, "=A1:SUM")));
+  wb.set_defined_names({});
+  auto recalc = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  for (std::uint32_t col = 5; col < 7U; ++col) {
+    EXPECT_EQ(wb.sheet(0).resolve_cell_value(9U, col), Value::error(ErrorCode::Name)) << col;
+  }
+  EXPECT_EQ(wb.sheet(0).cell_at(9U, 5U)->formula_text, "=A1:ABS");
 }
 
 }  // namespace

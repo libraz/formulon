@@ -76,11 +76,22 @@ const parser::AstNode* find_non_reference_argument(const parser::AstNode& root);
 
 /// Returns the first `:` endpoint in `root` that cannot stand for a reference
 /// in the sense of `find_non_reference_argument` (`A9:IFERROR(A2:A4,0)`,
-/// `SORT(A2:A4):A9`), or a bare built-in name right of a LET / LAMBDA name
-/// (`LET(LE,5,LE:NA)`), which Excel refuses when typed. nullptr when there is
+/// `SORT(A2:A4):A9`), which Excel refuses when typed. nullptr when there is
 /// none. Meaningful for entered text only: a file keeps such a range, which
 /// evaluates to #VALUE!.
 const parser::AstNode* find_non_reference_range_endpoint(const parser::AstNode& root);
+
+/// Whether the defined name `name` is visible to the text being entered.
+using NameDefined = bool (*)(const void* ctx, std::string_view name);
+
+/// Returns the first `:` endpoint in `root` that is an unqualified name
+/// spelling a built-in function of the open profile's host (`A1:ABS`,
+/// `LET(LE,5,LE:NA)`) and that neither a LET / LAMBDA binding nor a visible
+/// defined name (`defined`) takes; Excel refuses such text when typed.
+/// nullptr when there is none. Meaningful for entered text only: a file keeps
+/// such a range, whose name evaluates to #NAME?.
+const parser::AstNode* find_builtin_name_range_endpoint(const parser::AstNode& root, NameDefined defined,
+                                                        const void* ctx);
 
 /// Returns the first call in `root` that Excel refuses at entry for its
 /// argument count: more than 255 arguments for any callee, or, for a
