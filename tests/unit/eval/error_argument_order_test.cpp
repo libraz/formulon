@@ -29,14 +29,15 @@ void CollectName(std::string_view name, void* ctx) {
 }
 
 // The call with `first` in slot `i`, `second` in slot `j` (unless j == arity)
-// and 1 everywhere else.
+// and 1 everywhere else; COMPLEX's suffix slot takes "i", as 1 is no suffix and refuses first.
 std::string CallText(std::string_view name, std::uint32_t arity, std::uint32_t i, std::uint32_t j) {
   std::string text = "=" + std::string(name) + "(";
   for (std::uint32_t k = 0; k < arity; ++k) {
     if (k != 0U) {
       text += ",";
     }
-    text += k == i ? "H1" : k == j ? "H2" : "1";
+    const char* filler = name == "COMPLEX" && k == 2U ? "\"i\"" : "1";
+    text += k == i ? "H1" : k == j ? "H2" : filler;
   }
   return text + ")";
 }
