@@ -52,6 +52,7 @@
 #include "eval/name_env.h"
 #include "eval/name_env_resolve.h"
 #include "eval/omitted_arg.h"
+#include "eval/paired_reference.h"
 #include "eval/range_args.h"
 #include "eval/range_resolvers.h"
 #include "eval/recalc_engine.h"
@@ -275,6 +276,102 @@ const parser::AstNode* atp_value_slot(const parser::AstNode& arg, Arena& arena, 
     *refused = Value::error(ErrorCode::Num);
   }
   return read;
+}
+
+// Whether `v` is one rectangle of two or more cells on one sheet, no whole row or column.
+bool is_cell_block(const Value& v) {
+  if (!v.is_ref() || is_one_element(v)) {
+    return false;
+  }
+  const RefView view = v.as_ref();
+  if (view.area_count != 1U || view.form != RefForm::kArea) {
+    return false;
+  }
+  const RefArea& area = view.areas[0];
+  return !area.whole_row && !area.whole_col && area.sheet_first == area.sheet_last;
+}
+
+// Whether `node` is a cell or a two-endpoint range written on the formula's own sheet (`A1`, `A1:B2`).
+bool is_written_cell_range(const parser::AstNode& node) {
+  const auto unqualified = [](const parser::AstNode& n) {
+    return n.kind() == parser::NodeKind::Ref && n.as_ref().sheet.empty();
+  };
+  if (node.kind() != parser::NodeKind::RangeOp) {
+    return unqualified(node);
+  }
+  return node.as_range_arity() == 2U && unqualified(node.as_range_operand(0)) && unqualified(node.as_range_operand(1));
+}
+
+// `call` of the function with canonical name `canonical` with its reference of several cells replaced by the elements
+// it pairs with the call's array literal (see `eval/paired_reference.h`), or null when the call holds no such pair.
+const parser::AstNode* paired_reference_call(const parser::AstNode& call, std::string_view canonical, Arena& arena,
+                                             const FunctionRegistry& registry, const EvalContext& ctx) {
+  const std::uint32_t arity = call.as_call_arity();
+  std::uint32_t array_at = arity;
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    if (call.as_call_arg(i).kind() == parser::NodeKind::ArrayLiteral) {
+      if (array_at != arity) {
+        return nullptr;
+      }
+      array_at = i;
+    }
+  }
+  const ParamSet params = array_at == arity ? ParamSet::kNone : paired_reference_params(canonical);
+  if (!param_in_set(params, array_at)) {
+    return nullptr;
+  }
+  std::uint32_t ref_at = arity;
+  Value ref = Value::blank();
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    const parser::AstNode& arg = call.as_call_arg(i);
+    // A list parameter (WORKDAY's holidays) reads its reference as given.
+    if (!is_written_cell_range(arg) || !param_in_set(params, i)) {
+      continue;
+    }
+    const Value v = eval_node_ref(arg, arena, registry, ctx);
+    if (!v.is_ref() || is_one_element(v)) {
+      continue;
+    }
+    if (ref_at != arity || !is_cell_block(v)) {
+      return nullptr;
+    }
+    ref_at = i;
+    ref = v;
+  }
+  const Value array = eval_node(call.as_call_arg(array_at), arena, registry, ctx);
+  if (ref_at == arity || !array.is_array()) {
+    return nullptr;
+  }
+  const std::uint32_t rows = array.as_array()->rows;
+  const std::uint32_t cols = array.as_array()->cols;
+  const std::size_t count = static_cast<std::size_t>(rows) * cols;
+  if (count < 2U) {
+    return nullptr;
+  }
+  const Value block = densify(deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted), arena);
+  if (!block.is_array()) {
+    return nullptr;
+  }
+  const ArrayValue& read = *block.as_array();
+  const std::size_t read_count = static_cast<std::size_t>(read.rows) * read.cols;
+  Value* cells = nullptr;
+  ArrayValue* paired = allocate_derived_array_value(rows, cols, arena, cells);
+  if (paired == nullptr) {
+    return nullptr;
+  }
+  cells[0] = Value::error(ErrorCode::Value);
+  cells[1] = read.cells[0];
+  for (std::size_t k = 2; k < count; ++k) {
+    cells[k] = read.cells[read_count - 1U];
+  }
+  std::vector<const parser::AstNode*> args(arity);
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    args[i] = &call.as_call_arg(i);
+  }
+  if ((args[ref_at] = value_literal(arena, Value::array(paired))) == nullptr) {
+    return nullptr;
+  }
+  return parser::make_call(arena, call.as_call_name(), args.data(), arity);
 }
 
 // One synthesized call of a lift: the prepared arguments, a lifted position
@@ -1030,6 +1127,16 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   if (target.defined_name) {
     return apply_callee(resolve_defined_name_callee(name, arena, registry, ctx), arity, node.as_call_args(), arena,
                         registry, ctx);
+  }
+
+  // A reference of several cells paired with an array literal reads its first and last cell, element by element.
+  if (target.lazy != nullptr || target.builtin != nullptr) {
+    const std::string_view canonical =
+        target.lazy != nullptr ? std::string_view(target.lazy->name) : target.builtin->canonical_name;
+    if (const parser::AstNode* paired = paired_reference_call(node, canonical, arena, registry, ctx);
+        paired != nullptr) {
+      return dispatch_call_impl(*paired, arena, registry, ctx, tail_out, reads);
+    }
   }
 
   if (const LazyEntry* entry = target.lazy; entry != nullptr) {

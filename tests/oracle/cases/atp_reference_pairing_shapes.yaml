@@ -1,0 +1,605 @@
+suite: atp_reference_pairing_shapes
+description: >
+  A reference of two or three cells paired with an array of two or three
+  elements, the reference first or second, a column or a row: the result
+  takes the array's shape, whichever is longer.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: quotient_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=QUOTIENT(A1:A2,{2;4;8})'
+  - id: quotient_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(QUOTIENT(A1:A2,{2;4;8}),2)'
+  - id: quotient_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(QUOTIENT(A1:A2,{2;4;8}),3)'
+  - id: quotient_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=QUOTIENT(A1:A3,{2;4})'
+  - id: quotient_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(QUOTIENT(A1:A3,{2;4}),2)'
+  - id: quotient_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(QUOTIENT(A1:A3,{2;4}),3)'
+  - id: quotient_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=QUOTIENT(A1:A2,{2,4,8})'
+  - id: quotient_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(QUOTIENT(A1:A2,{2,4,8}),1,2)'
+  - id: quotient_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(QUOTIENT(A1:A2,{2,4,8}),1,3)'
+  - id: quotient_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=QUOTIENT(A1:A2,{2})'
+  - id: quotient_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=QUOTIENT({80;160;320},A1:A2)'
+  - id: quotient_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(QUOTIENT({80;160;320},A1:A2),2)'
+  - id: quotient_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(QUOTIENT({80;160;320},A1:A2),3)'
+  - id: mround_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=MROUND(A1:A2,{2;4;8})'
+  - id: mround_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(MROUND(A1:A2,{2;4;8}),2)'
+  - id: mround_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(MROUND(A1:A2,{2;4;8}),3)'
+  - id: mround_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=MROUND(A1:A3,{2;4})'
+  - id: mround_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(MROUND(A1:A3,{2;4}),2)'
+  - id: mround_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(MROUND(A1:A3,{2;4}),3)'
+  - id: mround_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=MROUND(A1:A2,{2,4,8})'
+  - id: mround_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(MROUND(A1:A2,{2,4,8}),1,2)'
+  - id: mround_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(MROUND(A1:A2,{2,4,8}),1,3)'
+  - id: mround_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=MROUND(A1:A2,{2})'
+  - id: mround_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=MROUND({80;160;320},A1:A2)'
+  - id: mround_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(MROUND({80;160;320},A1:A2),2)'
+  - id: mround_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(MROUND({80;160;320},A1:A2),3)'
+  - id: delta_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DELTA(A1:A2,{7;3;5})'
+  - id: delta_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DELTA(A1:A2,{7;3;5}),2)'
+  - id: delta_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DELTA(A1:A2,{7;3;5}),3)'
+  - id: delta_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DELTA(A1:A3,{7;3})'
+  - id: delta_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DELTA(A1:A3,{7;3}),2)'
+  - id: delta_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DELTA(A1:A3,{7;3}),3)'
+  - id: delta_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DELTA(A1:A2,{7,3,5})'
+  - id: delta_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DELTA(A1:A2,{7,3,5}),1,2)'
+  - id: delta_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DELTA(A1:A2,{7,3,5}),1,3)'
+  - id: delta_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DELTA(A1:A2,{7})'
+  - id: delta_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DELTA({7;3;5},A1:A2)'
+  - id: delta_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DELTA({7;3;5},A1:A2),2)'
+  - id: delta_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DELTA({7;3;5},A1:A2),3)'
+  - id: gestep_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=GESTEP(A1:A2,{2;4;8})'
+  - id: gestep_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(GESTEP(A1:A2,{2;4;8}),2)'
+  - id: gestep_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(GESTEP(A1:A2,{2;4;8}),3)'
+  - id: gestep_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=GESTEP(A1:A3,{2;4})'
+  - id: gestep_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(GESTEP(A1:A3,{2;4}),2)'
+  - id: gestep_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(GESTEP(A1:A3,{2;4}),3)'
+  - id: gestep_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=GESTEP(A1:A2,{2,4,8})'
+  - id: gestep_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(GESTEP(A1:A2,{2,4,8}),1,2)'
+  - id: gestep_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(GESTEP(A1:A2,{2,4,8}),1,3)'
+  - id: gestep_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=GESTEP(A1:A2,{2})'
+  - id: gestep_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=GESTEP({2;4;8},A1:A2)'
+  - id: gestep_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(GESTEP({2;4;8},A1:A2),2)'
+  - id: gestep_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(GESTEP({2;4;8},A1:A2),3)'
+  - id: effect_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EFFECT(E1:E2,{2;4;8})'
+  - id: effect_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EFFECT(E1:E2,{2;4;8}),2)'
+  - id: effect_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EFFECT(E1:E2,{2;4;8}),3)'
+  - id: effect_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EFFECT(E1:E3,{2;4})'
+  - id: effect_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EFFECT(E1:E3,{2;4}),2)'
+  - id: effect_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EFFECT(E1:E3,{2;4}),3)'
+  - id: effect_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EFFECT(E1:E2,{2,4,8})'
+  - id: effect_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EFFECT(E1:E2,{2,4,8}),1,2)'
+  - id: effect_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EFFECT(E1:E2,{2,4,8}),1,3)'
+  - id: effect_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EFFECT(E1:E2,{2})'
+  - id: effect_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EFFECT({0.1;0.2;0.3},A1:A2)'
+  - id: effect_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EFFECT({0.1;0.2;0.3},A1:A2),2)'
+  - id: effect_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EFFECT({0.1;0.2;0.3},A1:A2),3)'
+  - id: nominal_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=NOMINAL(E1:E2,{2;4;8})'
+  - id: nominal_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(NOMINAL(E1:E2,{2;4;8}),2)'
+  - id: nominal_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(NOMINAL(E1:E2,{2;4;8}),3)'
+  - id: nominal_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=NOMINAL(E1:E3,{2;4})'
+  - id: nominal_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(NOMINAL(E1:E3,{2;4}),2)'
+  - id: nominal_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(NOMINAL(E1:E3,{2;4}),3)'
+  - id: nominal_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=NOMINAL(E1:E2,{2,4,8})'
+  - id: nominal_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(NOMINAL(E1:E2,{2,4,8}),1,2)'
+  - id: nominal_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(NOMINAL(E1:E2,{2,4,8}),1,3)'
+  - id: nominal_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=NOMINAL(E1:E2,{2})'
+  - id: nominal_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=NOMINAL({0.1;0.2;0.3},A1:A2)'
+  - id: nominal_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(NOMINAL({0.1;0.2;0.3},A1:A2),2)'
+  - id: nominal_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(NOMINAL({0.1;0.2;0.3},A1:A2),3)'
+  - id: besselj_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=BESSELJ(A1:A2,{0;1;2})'
+  - id: besselj_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BESSELJ(A1:A2,{0;1;2}),2)'
+  - id: besselj_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BESSELJ(A1:A2,{0;1;2}),3)'
+  - id: besselj_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=BESSELJ(A1:A3,{0;1})'
+  - id: besselj_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BESSELJ(A1:A3,{0;1}),2)'
+  - id: besselj_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BESSELJ(A1:A3,{0;1}),3)'
+  - id: besselj_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=BESSELJ(A1:A2,{0,1,2})'
+  - id: besselj_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BESSELJ(A1:A2,{0,1,2}),1,2)'
+  - id: besselj_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BESSELJ(A1:A2,{0,1,2}),1,3)'
+  - id: besselj_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=BESSELJ(A1:A2,{0})'
+  - id: besselj_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=BESSELJ({1;2;4},A1:A2)'
+  - id: besselj_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BESSELJ({1;2;4},A1:A2),2)'
+  - id: besselj_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BESSELJ({1;2;4},A1:A2),3)'
+  - id: dollarde_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DOLLARDE(A1:A2,{2;4;8})'
+  - id: dollarde_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DOLLARDE(A1:A2,{2;4;8}),2)'
+  - id: dollarde_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DOLLARDE(A1:A2,{2;4;8}),3)'
+  - id: dollarde_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DOLLARDE(A1:A3,{2;4})'
+  - id: dollarde_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DOLLARDE(A1:A3,{2;4}),2)'
+  - id: dollarde_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DOLLARDE(A1:A3,{2;4}),3)'
+  - id: dollarde_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DOLLARDE(A1:A2,{2,4,8})'
+  - id: dollarde_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DOLLARDE(A1:A2,{2,4,8}),1,2)'
+  - id: dollarde_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DOLLARDE(A1:A2,{2,4,8}),1,3)'
+  - id: dollarde_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DOLLARDE(A1:A2,{2})'
+  - id: dollarde_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=DOLLARDE({1.1;1.2;1.3},A1:A2)'
+  - id: dollarde_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DOLLARDE({1.1;1.2;1.3},A1:A2),2)'
+  - id: dollarde_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(DOLLARDE({1.1;1.2;1.3},A1:A2),3)'
+  - id: erf_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=ERF(A1:A2,{2;4;8})'
+  - id: erf_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(ERF(A1:A2,{2;4;8}),2)'
+  - id: erf_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(ERF(A1:A2,{2;4;8}),3)'
+  - id: erf_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=ERF(A1:A3,{2;4})'
+  - id: erf_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(ERF(A1:A3,{2;4}),2)'
+  - id: erf_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(ERF(A1:A3,{2;4}),3)'
+  - id: erf_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=ERF(A1:A2,{2,4,8})'
+  - id: erf_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(ERF(A1:A2,{2,4,8}),1,2)'
+  - id: erf_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(ERF(A1:A2,{2,4,8}),1,3)'
+  - id: erf_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=ERF(A1:A2,{2})'
+  - id: erf_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=ERF({0.5;1;1.5},A1:A2)'
+  - id: erf_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(ERF({0.5;1;1.5},A1:A2),2)'
+  - id: erf_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(ERF({0.5;1;1.5},A1:A2),3)'
+  - id: convert_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=CONVERT(A1:A2,"m",{"cm";"mm";"km"})'
+  - id: convert_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(CONVERT(A1:A2,"m",{"cm";"mm";"km"}),2)'
+  - id: convert_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(CONVERT(A1:A2,"m",{"cm";"mm";"km"}),3)'
+  - id: convert_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=CONVERT(A1:A3,"m",{"cm";"mm"})'
+  - id: convert_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(CONVERT(A1:A3,"m",{"cm";"mm"}),2)'
+  - id: convert_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(CONVERT(A1:A3,"m",{"cm";"mm"}),3)'
+  - id: convert_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=CONVERT(A1:A2,"m",{"cm","mm","km"})'
+  - id: convert_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(CONVERT(A1:A2,"m",{"cm","mm","km"}),1,2)'
+  - id: convert_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(CONVERT(A1:A2,"m",{"cm","mm","km"}),1,3)'
+  - id: convert_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=CONVERT(A1:A2,"m",{"cm"})'
+  - id: randbetween_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=RANDBETWEEN(C1:C2,{5;5;5})'
+  - id: randbetween_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(RANDBETWEEN(C1:C2,{5;5;5}),2)'
+  - id: randbetween_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(RANDBETWEEN(C1:C2,{5;5;5}),3)'
+  - id: randbetween_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=RANDBETWEEN(C1:C3,{5;5})'
+  - id: randbetween_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(RANDBETWEEN(C1:C3,{5;5}),2)'
+  - id: randbetween_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(RANDBETWEEN(C1:C3,{5;5}),3)'
+  - id: randbetween_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=RANDBETWEEN(C1:C2,{5,5,5})'
+  - id: randbetween_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(RANDBETWEEN(C1:C2,{5,5,5}),1,2)'
+  - id: randbetween_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(RANDBETWEEN(C1:C2,{5,5,5}),1,3)'
+  - id: randbetween_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=RANDBETWEEN(C1:C2,{5})'
+  - id: randbetween_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=RANDBETWEEN({5;5;5},C1:C2)'
+  - id: randbetween_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(RANDBETWEEN({5;5;5},C1:C2),2)'
+  - id: randbetween_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(RANDBETWEEN({5;5;5},C1:C2),3)'
+  - id: bin2hex_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=BIN2HEX(A1:A2,{2;4;8})'
+  - id: bin2hex_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BIN2HEX(A1:A2,{2;4;8}),2)'
+  - id: bin2hex_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BIN2HEX(A1:A2,{2;4;8}),3)'
+  - id: bin2hex_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=BIN2HEX(A1:A3,{2;4})'
+  - id: bin2hex_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BIN2HEX(A1:A3,{2;4}),2)'
+  - id: bin2hex_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BIN2HEX(A1:A3,{2;4}),3)'
+  - id: bin2hex_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=BIN2HEX(A1:A2,{2,4,8})'
+  - id: bin2hex_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BIN2HEX(A1:A2,{2,4,8}),1,2)'
+  - id: bin2hex_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(BIN2HEX(A1:A2,{2,4,8}),1,3)'
+  - id: bin2hex_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=BIN2HEX(A1:A2,{2})'
+  - id: edate_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EDATE(D1:D2,{1;2;3})'
+  - id: edate_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EDATE(D1:D2,{1;2;3}),2)'
+  - id: edate_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EDATE(D1:D2,{1;2;3}),3)'
+  - id: edate_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EDATE(D1:D3,{1;2})'
+  - id: edate_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EDATE(D1:D3,{1;2}),2)'
+  - id: edate_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EDATE(D1:D3,{1;2}),3)'
+  - id: edate_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EDATE(D1:D2,{1,2,3})'
+  - id: edate_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EDATE(D1:D2,{1,2,3}),1,2)'
+  - id: edate_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EDATE(D1:D2,{1,2,3}),1,3)'
+  - id: edate_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EDATE(D1:D2,{1})'
+  - id: edate_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EDATE({40000;40100;40200},A1:A2)'
+  - id: edate_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EDATE({40000;40100;40200},A1:A2),2)'
+  - id: edate_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EDATE({40000;40100;40200},A1:A2),3)'
+  - id: eomonth_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EOMONTH(D1:D2,{1;2;3})'
+  - id: eomonth_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EOMONTH(D1:D2,{1;2;3}),2)'
+  - id: eomonth_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EOMONTH(D1:D2,{1;2;3}),3)'
+  - id: eomonth_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EOMONTH(D1:D3,{1;2})'
+  - id: eomonth_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EOMONTH(D1:D3,{1;2}),2)'
+  - id: eomonth_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EOMONTH(D1:D3,{1;2}),3)'
+  - id: eomonth_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EOMONTH(D1:D2,{1,2,3})'
+  - id: eomonth_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EOMONTH(D1:D2,{1,2,3}),1,2)'
+  - id: eomonth_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EOMONTH(D1:D2,{1,2,3}),1,3)'
+  - id: eomonth_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EOMONTH(D1:D2,{1})'
+  - id: eomonth_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=EOMONTH({40000;40100;40200},A1:A2)'
+  - id: eomonth_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EOMONTH({40000;40100;40200},A1:A2),2)'
+  - id: eomonth_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(EOMONTH({40000;40100;40200},A1:A2),3)'
+  - id: workday_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=WORKDAY(D1:D2,{1;2;3})'
+  - id: workday_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(WORKDAY(D1:D2,{1;2;3}),2)'
+  - id: workday_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(WORKDAY(D1:D2,{1;2;3}),3)'
+  - id: workday_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=WORKDAY(D1:D3,{1;2})'
+  - id: workday_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(WORKDAY(D1:D3,{1;2}),2)'
+  - id: workday_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(WORKDAY(D1:D3,{1;2}),3)'
+  - id: workday_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=WORKDAY(D1:D2,{1,2,3})'
+  - id: workday_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(WORKDAY(D1:D2,{1,2,3}),1,2)'
+  - id: workday_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(WORKDAY(D1:D2,{1,2,3}),1,3)'
+  - id: workday_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=WORKDAY(D1:D2,{1})'
+  - id: workday_swap_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=WORKDAY({40000;40100;40200},A1:A2)'
+  - id: workday_swap_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(WORKDAY({40000;40100;40200},A1:A2),2)'
+  - id: workday_swap_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(WORKDAY({40000;40100;40200},A1:A2),3)'
+  - id: yearfrac_r2_c3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=YEARFRAC(D1:D2,{40500;40600;40700})'
+  - id: yearfrac_r2_c3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(YEARFRAC(D1:D2,{40500;40600;40700}),2)'
+  - id: yearfrac_r2_c3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(YEARFRAC(D1:D2,{40500;40600;40700}),3)'
+  - id: yearfrac_r3_c2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=YEARFRAC(D1:D3,{40500;40600})'
+  - id: yearfrac_r3_c2_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(YEARFRAC(D1:D3,{40500;40600}),2)'
+  - id: yearfrac_r3_c2_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(YEARFRAC(D1:D3,{40500;40600}),3)'
+  - id: yearfrac_r2_row3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=YEARFRAC(D1:D2,{40500,40600,40700})'
+  - id: yearfrac_r2_row3_e2
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(YEARFRAC(D1:D2,{40500,40600,40700}),1,2)'
+  - id: yearfrac_r2_row3_e3
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=INDEX(YEARFRAC(D1:D2,{40500,40600,40700}),1,3)'
+  - id: yearfrac_r2_one
+    setup: { A1: 7, A2: 3, A3: 5, C1: 5, C2: 5, C3: 5, D1: 40000, D2: 40100, D3: 40200, E1: 0.07, E2: 0.03, E3: 0.05 }
+    formula: '=YEARFRAC(D1:D2,{40500})'

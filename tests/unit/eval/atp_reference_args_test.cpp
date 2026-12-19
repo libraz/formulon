@@ -13,7 +13,9 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/paired_reference.h"
 #include "eval/tree_walker.h"
+#include "eval/tree_walker_lazy_table.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
@@ -142,6 +144,91 @@ TEST(AtpReferenceArgs, EagerAnalysisToolPakSetIsListed) {
       &got);
   EXPECT_EQ(got.single, single_value);
   EXPECT_EQ(got.ranges, range_reading);
+}
+
+// A1 = 40000, B1 = 40100, A2 = 40200, B2 = 40300, C1 = 7, C2 = 3.
+Workbook DateBook() {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(40000.0));
+  wb.sheet(0).set_cell_value(0, 1, Value::number(40100.0));
+  wb.sheet(0).set_cell_value(1, 0, Value::number(40200.0));
+  wb.sheet(0).set_cell_value(1, 1, Value::number(40300.0));
+  wb.sheet(0).set_cell_value(0, 2, Value::number(7.0));
+  wb.sheet(0).set_cell_value(1, 2, Value::number(3.0));
+  return wb;
+}
+
+// `v` is a rows x cols array whose first element is a plain #VALUE! and whose later elements are `rest`.
+void ExpectPaired(const Value& v, std::uint32_t rows, std::uint32_t cols, const std::vector<double>& rest) {
+  ASSERT_TRUE(v.is_array());
+  ASSERT_EQ(v.as_array_rows(), rows);
+  ASSERT_EQ(v.as_array_cols(), cols);
+  const Value* cells = v.as_array_cells();
+  ASSERT_TRUE(cells[0].is_error());
+  EXPECT_EQ(cells[0].as_error(), ErrorCode::Value);
+  ASSERT_EQ(rest.size() + 1U, static_cast<std::size_t>(rows) * cols);
+  for (std::size_t i = 0; i < rest.size(); ++i) {
+    ASSERT_TRUE(cells[i + 1U].is_number()) << "cell " << i + 1U;
+    EXPECT_EQ(cells[i + 1U].as_number(), rest[i]) << "cell " << i + 1U;
+  }
+}
+
+// The second element reads the reference's first cell, every later one its last cell.
+TEST(AtpReferenceArgs, PairedReferenceReadsFirstThenLastCell) {
+  const Workbook wb = DateBook();
+  ExpectPaired(EvalIn("=EDATE(A1:A2,{1;2;3;4})", wb), 4U, 1U, {40062.0, 40290.0, 40320.0});
+  ExpectPaired(EvalIn("=EDATE(A1:B2,{1;2;3;4})", wb), 4U, 1U, {40062.0, 40392.0, 40423.0});
+  ExpectPaired(EvalIn("=EDATE(A1:B2,{1,2;3,4})", wb), 2U, 2U, {40062.0, 40392.0, 40423.0});
+  ExpectPaired(EvalIn("=EDATE(A1:B1,{1,2,3})", wb), 1U, 3U, {40062.0, 40192.0});
+  ExpectPaired(EvalIn("=QUOTIENT(C1:C2,{2;4;8})", wb), 3U, 1U, {1.0, 0.0});
+  ExpectPaired(EvalIn("=QUOTIENT({80;160;320},C1:C2)", wb), 3U, 1U, {22.0, 106.0});
+  ExpectPaired(EvalIn("=WORKDAY(A1:B1,{1;2;3})", wb), 3U, 1U, {40002.0, 40105.0});
+}
+
+// A paired array of one element, two references or a computed array keep the plain #VALUE! of the slot.
+TEST(AtpReferenceArgs, PairingNeedsOneReferenceAndOneArrayLiteral) {
+  const Workbook wb = DateBook();
+  const Value one = EvalIn("=EDATE(A1:A2,{7})", wb);
+  ASSERT_TRUE(one.is_error() || (one.is_array() && one.as_array_cells()[0].is_error()));
+  ExpectPlainValueError("=EDATE(A1:A2,A1:B1)", wb);
+  // A chained range, another sheet's range and a whole column keep the slot's error in every element.
+  for (const char* src : {"=EDATE(A1:A2:A2,{1;2;3})", "=EDATE(Sheet1!A1:A2,{1;2;3})", "=EDATE(A:A,{1;2;3})"}) {
+    const Value v = EvalIn(src, wb);
+    ASSERT_TRUE(v.is_array()) << src;
+    EXPECT_TRUE(v.as_array_cells()[1].is_error()) << src;
+  }
+  const Value derived = EvalIn("=EDATE(A1:A2,{1;2}+0)", wb);
+  ASSERT_TRUE(derived.is_array());
+  EXPECT_TRUE(derived.as_array_cells()[1].is_error());
+}
+
+// A function outside the pairing list, and a parameter outside a function's paired set, read as before.
+TEST(AtpReferenceArgs, UnpairedFunctionsAndParametersKeepTheSlotError) {
+  const Workbook wb = DateBook();
+  const Value mround = EvalIn("=MROUND(C1:C2,{2;4;8})", wb);
+  ASSERT_TRUE(mround.is_array());
+  for (std::size_t i = 0; i < 3U; ++i) {
+    ASSERT_TRUE(mround.as_array_cells()[i].is_error()) << i;
+    EXPECT_EQ(mround.as_array_cells()[i].as_error(), ErrorCode::Value) << i;
+  }
+  // A holiday list keeps its reference; the paired start date still pairs.
+  ExpectPaired(EvalIn("=WORKDAY(A1:B1,{1;2;3},C1:C2)", wb), 3U, 1U, {40002.0, 40105.0});
+}
+
+// The pairing list, as captured: every function whose element 2 and later read a cell of the reference.
+TEST(AtpReferenceArgs, PairedReferenceFunctionsAreListed) {
+  const std::set<std::string> captured = {
+      "ACCRINTM",  "AMORDEGRC",   "AMORLINC",         "BESSELI",      "BESSELJ",  "BESSELK",   "BESSELY",   "COUPDAYBS",
+      "COUPDAYS",  "COUPDAYSNC",  "COUPNCD",          "COUPPCD",      "CUMIPMT",  "CUMPRINC",  "DELTA",     "DISC",
+      "DOLLARDE",  "DOLLARFR",    "DURATION",         "EDATE",        "EFFECT",   "EOMONTH",   "GESTEP",    "INTRATE",
+      "MDURATION", "NETWORKDAYS", "NETWORKDAYS.INTL", "NOMINAL",      "PRICE",    "PRICEDISC", "PRICEMAT",  "QUOTIENT",
+      "RECEIVED",  "WEEKNUM",     "WORKDAY",          "WORKDAY.INTL", "YEARFRAC", "YIELD",     "YIELDDISC", "YIELDMAT"};
+  std::set<std::string> listed;
+  for (const PairedReferenceFunction& fn : kPairedReferenceFunctions) {
+    listed.emplace(fn.name);
+    EXPECT_TRUE(default_registry().lookup(fn.name) != nullptr || find_lazy_entry(fn.name) != nullptr) << fn.name;
+  }
+  EXPECT_EQ(listed, captured);
 }
 
 }  // namespace
