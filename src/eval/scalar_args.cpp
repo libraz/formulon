@@ -75,7 +75,7 @@ void eval_scalar_call_args(const parser::AstNode& call, std::uint32_t min_arity,
     Value v = eval_node(call.as_call_arg(i), arena, registry, ctx);
     if (!v.is_error() && atp_rule) {
       const bool logical = ((logical_args >> i) & 1U) != 0U;
-      const Value atp = atp_arg_error(call.as_call_arg(i), v, atp_slot_required(i, min_arity, max_arity), logical);
+      const Value atp = atp_arg_error(call.as_call_arg(i), v, atp_slot_required(i, min_arity), logical);
       if (atp.is_error()) {
         v = atp;
       }

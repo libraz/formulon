@@ -1,0 +1,57 @@
+suite: atp_omitted_slots
+description: >
+  A variadic Analysis-ToolPak function (GCD, LCM, IMSUM, IMPRODUCT) gives
+  #N/A for an omitted first argument, and drops a later omitted argument as
+  if it were not written. A99 is a blank cell, which each function reads by
+  its own rule.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: gcd_mid_omitted
+    formula: '=GCD(2,,3)'
+  - id: gcd_blank_mid_omitted
+    formula: '=GCD(A99,,2)'
+  - id: gcd_trail_omitted
+    formula: '=GCD(2,)'
+  - id: gcd_blank_trail_omitted
+    formula: '=GCD(A99,)'
+  - id: gcd_first_omitted
+    formula: '=GCD(,2)'
+  - id: gcd_all_omitted
+    formula: '=GCD(,)'
+  - id: lcm_mid_omitted
+    formula: '=LCM(2,,3)'
+  - id: lcm_blank_mid_omitted
+    formula: '=LCM(A99,,2)'
+  - id: lcm_trail_omitted
+    formula: '=LCM(2,)'
+  - id: lcm_blank_trail_omitted
+    formula: '=LCM(A99,)'
+  - id: lcm_first_omitted
+    formula: '=LCM(,2)'
+  - id: lcm_all_omitted
+    formula: '=LCM(,)'
+  - id: imsum_mid_omitted
+    formula: '=IMSUM(2,,3)'
+  - id: imsum_blank_mid_omitted
+    formula: '=IMSUM(A99,,2)'
+  - id: imsum_trail_omitted
+    formula: '=IMSUM(2,)'
+  - id: imsum_blank_trail_omitted
+    formula: '=IMSUM(A99,)'
+  - id: imsum_first_omitted
+    formula: '=IMSUM(,2)'
+  - id: imsum_all_omitted
+    formula: '=IMSUM(,)'
+  - id: improduct_mid_omitted
+    formula: '=IMPRODUCT(2,,3)'
+  - id: improduct_blank_mid_omitted
+    formula: '=IMPRODUCT(A99,,2)'
+  - id: improduct_trail_omitted
+    formula: '=IMPRODUCT(2,)'
+  - id: improduct_blank_trail_omitted
+    formula: '=IMPRODUCT(A99,)'
+  - id: improduct_first_omitted
+    formula: '=IMPRODUCT(,2)'
+  - id: improduct_all_omitted
+    formula: '=IMPRODUCT(,)'

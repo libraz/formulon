@@ -1,0 +1,233 @@
+{
+  "suite": "atp_omitted_slots",
+  "description": "A variadic Analysis-ToolPak function (GCD, LCM, IMSUM, IMPRODUCT) gives #N/A for an omitted first argument, and drops a later omitted argument as if it were not written. A99 is a blank cell, which each function reads by its own rule.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T09:55:47Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "gcd_mid_omitted",
+      "formula": "=GCD(2,,3)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "gcd_blank_mid_omitted",
+      "formula": "=GCD(A99,,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "gcd_trail_omitted",
+      "formula": "=GCD(2,)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "gcd_blank_trail_omitted",
+      "formula": "=GCD(A99,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_first_omitted",
+      "formula": "=GCD(,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "gcd_all_omitted",
+      "formula": "=GCD(,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lcm_mid_omitted",
+      "formula": "=LCM(2,,3)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 6.0
+      }
+    },
+    {
+      "id": "lcm_blank_mid_omitted",
+      "formula": "=LCM(A99,,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "lcm_trail_omitted",
+      "formula": "=LCM(2,)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "lcm_blank_trail_omitted",
+      "formula": "=LCM(A99,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_first_omitted",
+      "formula": "=LCM(,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lcm_all_omitted",
+      "formula": "=LCM(,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "imsum_mid_omitted",
+      "formula": "=IMSUM(2,,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "5"
+      }
+    },
+    {
+      "id": "imsum_blank_mid_omitted",
+      "formula": "=IMSUM(A99,,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "2"
+      }
+    },
+    {
+      "id": "imsum_trail_omitted",
+      "formula": "=IMSUM(2,)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "2"
+      }
+    },
+    {
+      "id": "imsum_blank_trail_omitted",
+      "formula": "=IMSUM(A99,)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "0"
+      }
+    },
+    {
+      "id": "imsum_first_omitted",
+      "formula": "=IMSUM(,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "imsum_all_omitted",
+      "formula": "=IMSUM(,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "improduct_mid_omitted",
+      "formula": "=IMPRODUCT(2,,3)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "6"
+      }
+    },
+    {
+      "id": "improduct_blank_mid_omitted",
+      "formula": "=IMPRODUCT(A99,,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "0"
+      }
+    },
+    {
+      "id": "improduct_trail_omitted",
+      "formula": "=IMPRODUCT(2,)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "2"
+      }
+    },
+    {
+      "id": "improduct_blank_trail_omitted",
+      "formula": "=IMPRODUCT(A99,)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "0"
+      }
+    },
+    {
+      "id": "improduct_first_omitted",
+      "formula": "=IMPRODUCT(,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "improduct_all_omitted",
+      "formula": "=IMPRODUCT(,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    }
+  ]
+}

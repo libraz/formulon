@@ -817,6 +817,43 @@ TEST(MathAnalysisToolPak, GcdOmittedIsNA) {
   EXPECT_EQ(v.as_error(), ErrorCode::NA);
 }
 
+TEST(MathAnalysisToolPak, LaterOmittedSlotOfAVariadicIsDropped) {
+  Workbook wb = Workbook::create();
+  struct NumberCase {
+    const char* src;
+    double expected;
+  };
+  for (const NumberCase& c :
+       {NumberCase{"=GCD(2,,3)", 1.0}, NumberCase{"=GCD(A99,,2)", 2.0}, NumberCase{"=GCD(2,)", 2.0},
+        NumberCase{"=LCM(2,,3)", 6.0}, NumberCase{"=LCM(A99,,2)", 2.0}, NumberCase{"=LCM(2,)", 2.0}}) {
+    const Value v = EvalSourceIn(c.src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << c.src;
+    EXPECT_EQ(v.as_number(), c.expected) << c.src;
+  }
+  struct TextCase {
+    const char* src;
+    const char* expected;
+  };
+  for (const TextCase& c :
+       {TextCase{"=IMSUM(2,,3)", "5"}, TextCase{"=IMSUM(A99,,2)", "2"}, TextCase{"=IMSUM(2,)", "2"},
+        TextCase{"=IMSUM(A99,)", "0"}, TextCase{"=IMPRODUCT(2,,3)", "6"}, TextCase{"=IMPRODUCT(A99,,2)", "0"},
+        TextCase{"=IMPRODUCT(2,)", "2"}, TextCase{"=IMPRODUCT(A99,)", "0"}}) {
+    const Value v = EvalSourceIn(c.src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_text()) << c.src;
+    EXPECT_EQ(v.as_text(), c.expected) << c.src;
+  }
+  for (const char* src : {"=GCD(A99,)", "=LCM(A99,)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+  for (const char* src : {"=GCD(,)", "=LCM(,2)", "=IMSUM(,2)", "=IMPRODUCT(,)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::NA) << src;
+  }
+}
+
 TEST(MathAnalysisToolPak, GcdBoolCellIsValue) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::boolean(true));

@@ -1133,7 +1133,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       if (lift_extent(&v, 1U, nullptr, &lift_rows, &lift_cols)) {
         lift_scalar_slot = true;
       } else if (def->analysis_toolpak_args) {
-        const Value err = atp_arg_error(raw_arg, v, atp_slot_required(i, def->min_arity, def->max_arity));
+        const Value err = atp_arg_error(raw_arg, v, atp_slot_required(i, def->min_arity));
         if (err.is_error()) {
           if (!absorb_arg_error(*def, err, &values)) {
             return err;
@@ -1269,7 +1269,10 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     // (Literal, Ref, BinaryOp, ...). The Analysis-ToolPak rule fires
     // eagerly so the left-most offending slot wins.
     if (def->analysis_toolpak_args) {
-      const bool required = def->atp_omitted_optional_is_na || atp_slot_required(i, def->min_arity, def->max_arity);
+      const bool required = def->atp_omitted_optional_is_na || atp_slot_required(i, def->min_arity);
+      if (!required && is_omitted_arg(arg_node)) {
+        continue;
+      }
       const Value err = atp_arg_error(arg_node, v, required);
       if (err.is_error()) {
         if (passes_errors) {

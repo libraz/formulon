@@ -70,9 +70,10 @@ inline std::uint32_t trim_absent_omitted_args(const parser::AstNode& call, const
 }
 
 /// Whether an omitted slot at `index` is a required argument under the
-/// Analysis-ToolPak rule: below `min_arity`, or any slot of a variadic.
-inline bool atp_slot_required(std::uint32_t index, std::uint32_t min_arity, std::uint32_t max_arity) noexcept {
-  return index < min_arity || max_arity == kVariadic;
+/// Analysis-ToolPak rule (#N/A). A later omitted slot of a variadic is
+/// dropped as if unwritten (`GCD(2,,3)` is `GCD(2,3)`).
+inline bool atp_slot_required(std::uint32_t index, std::uint32_t min_arity) noexcept {
+  return index < min_arity;
 }
 
 /// Number of leading argument slots of `call` an Analysis-ToolPak function
