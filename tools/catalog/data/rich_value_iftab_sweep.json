@@ -1438,10 +1438,39 @@
  },
  {
   "fn": "RANDARRAY",
-  "ftab_or_internal_id": null,
-  "argpos": null,
-  "result": "skipped",
-  "reason": "random"
+  "ftab_or_internal_id": 631,
+  "argpos": 1,
+  "result": "iftab",
+  "iftab": 631,
+  "cm": true,
+  "formula": "=RANDARRAY(C5)",
+  "stored_formula": "=RANDARRAY(C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "631",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E1210\" t=\"e\" cm=\"1\" vm=\"2\"><f t=\"array\" aca=\"1\" ref=\"E1210\" ca=\"1\">_xlfn.RANDARRAY(C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
+ },
+ {
+  "fn": "RANDARRAY",
+  "ftab_or_internal_id": 631,
+  "argpos": 2,
+  "result": "iftab",
+  "iftab": 631,
+  "cm": true,
+  "formula": "=RANDARRAY(1,C5)",
+  "stored_formula": "=RANDARRAY(1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "631",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E1230\" t=\"e\" cm=\"1\" vm=\"2\"><f t=\"array\" aca=\"1\" ref=\"E1230\" ca=\"1\">_xlfn.RANDARRAY(1,C5)</f><v>#VALUE!</v></c>",
+  "id_source": "measured iftab"
  },
  {
   "fn": "RANDBETWEEN",

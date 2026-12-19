@@ -319,6 +319,7 @@ constexpr RichValueIftabRow kRichValueIftabRows[] = {
     {628U, 0x000DU, 0x0000U, 0U, 0U},  // XMATCH
     {629U, 0x0031U, 0x0000U, 0U, 0U},  // XLOOKUP
     {630U, 0x001FU, 0x0000U, 0U, 0U},  // SORTBY
+    {631U, 0x001FU, 0x0000U, 0U, 0U},  // RANDARRAY
     {632U, 0x000FU, 0x0000U, 0U, 0U},  // SEQUENCE
     {634U, 0x0003U, 0x0000U, 0U, 0U},  // WRAPROWS
     {637U, 0x003EU, 0x0000U, 6U, 1U},  // CHOOSEROWS
@@ -442,6 +443,7 @@ constexpr char kRichValueIftabNameText[] =
     "POISSON.DIST\0"
     "QUARTILE.EXC\0"
     "QUARTILE.INC\0"
+    "RANDARRAY\0"
     "RANK.AVG\0"
     "RANK.EQ\0"
     "REDUCE\0"
@@ -571,44 +573,45 @@ constexpr std::uint16_t kRichValueIftabNameOffsets[] = {
     905U,  // POISSON.DIST
     918U,  // QUARTILE.EXC
     931U,  // QUARTILE.INC
-    944U,  // RANK.AVG
-    953U,  // RANK.EQ
-    961U,  // REDUCE
-    968U,  // REGEXEXTRACT
-    981U,  // REGEXREPLACE
-    994U,  // REGEXTEST
-    1004U,  // RRI
-    1008U,  // SCAN
-    1013U,  // SEC
-    1017U,  // SECH
-    1022U,  // SEQUENCE
-    1031U,  // SORT
-    1036U,  // SORTBY
-    1043U,  // T.DIST
-    1050U,  // T.DIST.2T
-    1060U,  // T.DIST.RT
-    1070U,  // T.INV
-    1076U,  // T.INV.2T
-    1085U,  // T.TEST
-    1092U,  // TAKE
-    1097U,  // TEXTAFTER
-    1107U,  // TEXTBEFORE
-    1118U,  // TEXTJOIN
-    1127U,  // TEXTSPLIT
-    1137U,  // TOCOL
-    1143U,  // TOROW
-    1149U,  // TRIMRANGE
-    1159U,  // UNICHAR
-    1167U,  // UNICODE
-    1175U,  // UNIQUE
-    1182U,  // VALUETOTEXT
-    1194U,  // WEIBULL.DIST
-    1207U,  // WORKDAY.INTL
-    1220U,  // WRAPCOLS
-    1229U,  // WRAPROWS
-    1238U,  // XLOOKUP
-    1246U,  // XMATCH
-    1253U,  // Z.TEST
+    944U,  // RANDARRAY
+    954U,  // RANK.AVG
+    963U,  // RANK.EQ
+    971U,  // REDUCE
+    978U,  // REGEXEXTRACT
+    991U,  // REGEXREPLACE
+    1004U,  // REGEXTEST
+    1014U,  // RRI
+    1018U,  // SCAN
+    1023U,  // SEC
+    1027U,  // SECH
+    1032U,  // SEQUENCE
+    1041U,  // SORT
+    1046U,  // SORTBY
+    1053U,  // T.DIST
+    1060U,  // T.DIST.2T
+    1070U,  // T.DIST.RT
+    1080U,  // T.INV
+    1086U,  // T.INV.2T
+    1095U,  // T.TEST
+    1102U,  // TAKE
+    1107U,  // TEXTAFTER
+    1117U,  // TEXTBEFORE
+    1128U,  // TEXTJOIN
+    1137U,  // TEXTSPLIT
+    1147U,  // TOCOL
+    1153U,  // TOROW
+    1159U,  // TRIMRANGE
+    1169U,  // UNICHAR
+    1177U,  // UNICODE
+    1185U,  // UNIQUE
+    1192U,  // VALUETOTEXT
+    1204U,  // WEIBULL.DIST
+    1217U,  // WORKDAY.INTL
+    1230U,  // WRAPCOLS
+    1239U,  // WRAPROWS
+    1248U,  // XLOOKUP
+    1256U,  // XMATCH
+    1263U,  // Z.TEST
 };
 constexpr std::uint16_t kRichValueIftabNameIds[] = {
     548U,  // ACOT
@@ -701,6 +704,7 @@ constexpr std::uint16_t kRichValueIftabNameIds[] = {
     505U,  // POISSON.DIST
     506U,  // QUARTILE.EXC
     507U,  // QUARTILE.INC
+    631U,  // RANDARRAY
     508U,  // RANK.AVG
     509U,  // RANK.EQ
     32774U,  // REDUCE

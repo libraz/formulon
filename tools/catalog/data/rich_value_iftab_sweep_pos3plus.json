@@ -5400,6 +5400,60 @@
   "note": "no entry form accepted at this position; no higher position accepted either"
  },
  {
+  "fn": "RANDARRAY",
+  "ftab_or_internal_id": 631,
+  "argpos": 3,
+  "id_source": "measured iftab",
+  "result": "iftab",
+  "iftab": 631,
+  "cm": true,
+  "formula": "=RANDARRAY(1,1,C5)",
+  "stored_formula": "=RANDARRAY(1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "631",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E1250\" t=\"e\" cm=\"1\" vm=\"2\"><f t=\"array\" aca=\"1\" ref=\"E1250\" ca=\"1\">_xlfn.RANDARRAY(1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "RANDARRAY",
+  "ftab_or_internal_id": 631,
+  "argpos": 4,
+  "id_source": "measured iftab",
+  "result": "iftab",
+  "iftab": 631,
+  "cm": true,
+  "formula": "=RANDARRAY(1,1,1,C5)",
+  "stored_formula": "=RANDARRAY(1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "631",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E1270\" t=\"e\" cm=\"1\" vm=\"2\"><f t=\"array\" aca=\"1\" ref=\"E1270\" ca=\"1\">_xlfn.RANDARRAY(1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
+  "fn": "RANDARRAY",
+  "ftab_or_internal_id": 631,
+  "argpos": 5,
+  "id_source": "measured iftab",
+  "result": "iftab",
+  "iftab": 631,
+  "cm": true,
+  "formula": "=RANDARRAY(1,1,1,1,C5)",
+  "stored_formula": "=RANDARRAY(1,1,1,1,C5)",
+  "shown": "#VALUE!",
+  "rv": {
+   "errorType": "2",
+   "iftab": "631",
+   "propagated": "1"
+  },
+  "raw": "<c r=\"E1290\" t=\"e\" cm=\"1\" vm=\"2\"><f t=\"array\" aca=\"1\" ref=\"E1290\" ca=\"1\">_xlfn.RANDARRAY(1,1,1,1,C5)</f><v>#VALUE!</v></c>"
+ },
+ {
   "fn": "RANK",
   "ftab_or_internal_id": 216,
   "argpos": 3,

@@ -1151,6 +1151,32 @@ TEST(RichValueErrorIftabSweep, ShownValuesMatchExcel) {
   EXPECT_EQ(mismatches, 0U) << "of " << std::size(kIftabSweepRows);
 }
 
+// RANDARRAY hands on a received rich #VALUE! with its own id at every argument position.
+TEST(RichValueErrorIftab, RandarrayCarriesItsIdAtEveryPosition) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, r, 51U, Value::number(r + 1.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, r, 52U, Value::number((r + 1.0) * 10.0))));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 4U, 2U, "=GROUPBY(AZ1:AZ3,BA1:BA3,1)")));
+  const char* formulas[] = {"=RANDARRAY(C5)", "=RANDARRAY(1,C5)", "=RANDARRAY(1,1,C5)", "=RANDARRAY(1,1,1,C5)",
+                            "=RANDARRAY(1,1,1,1,C5)"};
+  for (std::uint32_t i = 0; i < std::size(formulas); ++i) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 10U + i, 4U, formulas[i]))) << formulas[i];
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  for (std::uint32_t i = 0; i < std::size(formulas); ++i) {
+    SCOPED_TRACE(formulas[i]);
+    const Value v = wb.sheet(0).resolve_cell_value(10U + i, 4U);
+    ASSERT_TRUE(v.is_error());
+    EXPECT_EQ(v.as_error(), ErrorCode::Value);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0).error_detail_at(10U + i, 4U);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, 631U);
+  }
+}
+
 }  // namespace
 }  // namespace io
 }  // namespace formulon
