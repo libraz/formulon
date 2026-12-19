@@ -1234,6 +1234,89 @@ TEST(SpillElementDetail, GroupbyAndPivotbyValuesStampAOneCellError) {
   }
 }
 
+// A paired statistic reads a one-cell error as a value and stamps its own id on it; Z.TEST's and ZTEST's array
+// argument passes it unstamped.
+TEST(SpillElementDetail, PairedStatisticsStampAOneCellError) {
+  struct Row {
+    const char* formula;
+    std::uint32_t iftab;  // 0: returned unstamped
+  };
+  const Row rows[] = {
+      {"=SUMX2MY2(C5,1)", 304U},
+      {"=SUMX2MY2(1,C5)", 304U},
+      {"=SUMX2PY2(C5,1)", 305U},
+      {"=SUMX2PY2(1,C5)", 305U},
+      {"=SUMXMY2(C5,1)", 303U},
+      {"=SUMXMY2(1,C5)", 303U},
+      {"=CORREL(C5,1)", 307U},
+      {"=CORREL(1,C5)", 307U},
+      {"=PEARSON(C5,1)", 312U},
+      {"=PEARSON(1,C5)", 312U},
+      {"=RSQ(C5,1)", 313U},
+      {"=RSQ(1,C5)", 313U},
+      {"=SLOPE(C5,1)", 315U},
+      {"=SLOPE(1,C5)", 315U},
+      {"=INTERCEPT(C5,1)", 311U},
+      {"=INTERCEPT(1,C5)", 311U},
+      {"=STEYX(C5,1)", 314U},
+      {"=STEYX(1,C5)", 314U},
+      {"=COVAR(C5,1)", 308U},
+      {"=COVAR(1,C5)", 308U},
+      {"=COVARIANCE.P(C5,1)", 492U},
+      {"=COVARIANCE.P(1,C5)", 492U},
+      {"=COVARIANCE.S(C5,1)", 493U},
+      {"=COVARIANCE.S(1,C5)", 493U},
+      {"=FORECAST(C5,1,1)", 309U},
+      {"=FORECAST(1,C5,1)", 309U},
+      {"=FORECAST(1,1,C5)", 309U},
+      {"=FORECAST.LINEAR(C5,1,1)", 601U},
+      {"=FORECAST.LINEAR(1,C5,1)", 601U},
+      {"=FORECAST.LINEAR(1,1,C5)", 601U},
+      {"=PROB(C5,1,1)", 317U},
+      {"=PROB(1,C5,1)", 317U},
+      {"=PROB(1,1,C5)", 317U},
+      {"=PROB(1,1,1,C5)", 317U},
+      {"=CHISQ.TEST(C5,1)", 490U},
+      {"=CHISQ.TEST(1,C5)", 490U},
+      {"=CHITEST(C5,1)", 306U},
+      {"=CHITEST(1,C5)", 306U},
+      {"=F.TEST(C5,1)", 491U},
+      {"=F.TEST(1,C5)", 491U},
+      {"=FTEST(C5,1)", 310U},
+      {"=FTEST(1,C5)", 310U},
+      {"=T.TEST(C5,1,1,1)", 541U},
+      {"=T.TEST(1,C5,1,1)", 541U},
+      {"=T.TEST(1,1,C5,1)", 541U},
+      {"=T.TEST(1,1,1,C5)", 541U},
+      {"=TTEST(C5,1,1,1)", 316U},
+      {"=TTEST(1,C5,1,1)", 316U},
+      {"=TTEST(1,1,C5,1)", 316U},
+      {"=TTEST(1,1,1,C5)", 316U},
+      {"=Z.TEST(C5,1)", 0U},
+      {"=Z.TEST(1,C5)", 542U},
+      {"=Z.TEST(1,1,C5)", 542U},
+      {"=ZTEST(C5,1)", 0U},
+      {"=ZTEST(1,C5)", 324U},
+      {"=ZTEST(1,1,C5)", 324U},
+  };
+  Workbook wb = Book();
+  // C5 holds #VALUE!: 1 is not a function.
+  Set(wb, 4U, 2U, "=GROUPBY(H1:H3,I1:I3,1)");
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U + static_cast<std::uint32_t>(i), 0U, rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t row = 10U + static_cast<std::uint32_t>(i);
+    EXPECT_EQ(ErrorAt(wb, row, 0U), ErrorCode::Value);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(row, 0U);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, rows[i].iftab);
+  }
+}
+
 // A grid parameter stamps a one-element argument that is a reference or a scalar, and passes the element of a
 // one-element array unstamped: INDEX picks a scalar from a one-row array and keeps a one-row slice of a taller one,
 // `@` reads a scalar, TAKE keeps a reference, and CHOOSEROWS, VSTACK and HSTACK build arrays even over a reference.
