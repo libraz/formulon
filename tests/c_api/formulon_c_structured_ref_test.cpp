@@ -485,4 +485,24 @@ TEST(FormulonCApiStructuredRef, HeaderCellFormulaLeavesTheTextZero) {
   EXPECT_NE(strings.find("<si><t xml:space=\"preserve\">0</t></si>"), std::string::npos) << strings;
 }
 
+// A table made over header formulas replaces each with its value, which names
+// the column, as Excel does.
+TEST(FormulonCApiStructuredRef, NewTableTakesHeaderFormulaValues) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=\"x\"&\"y\""), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=1+1"), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 2, "c"), 0);
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 2, 2}), "Table1", nullptr, 0, nullptr, 1, 0, &index),
+            0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(ColumnName(wb, 0), "xy");
+  EXPECT_EQ(ColumnName(wb, 1), "2");
+  EXPECT_EQ(ColumnName(wb, 2), "c");
+  EXPECT_EQ(Stored(wb, 0, 0, 0), "");
+  EXPECT_EQ(Stored(wb, 0, 0, 1), "");
+  EXPECT_EQ(CellText(wb, 0, 0), "xy");
+}
+
 }  // namespace

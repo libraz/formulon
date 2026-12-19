@@ -18,11 +18,13 @@
 #include "c_api/parts/enum_map.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "c_api/parts/table_style_defaults.h"
+#include "cell.h"
 #include "drawing/slicer_edit.h"
 #include "eval/text_format/display_text.h"
 #include "io/auto_filter_xml.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
+#include "sheet.h"
 #include "sheet_name.h"
 #include "table.h"
 #include "utils/error.h"
@@ -257,6 +259,38 @@ fm_status_t table_column_names(const formulon::Workbook& book, std::size_t sheet
             ("column_names[" + std::to_string(i) + "] must match its header cell").c_str(),
             "column_names[" + std::to_string(i) + "]=\"" + (*names)[i] + "\" header=\"" + header + "\"");
       }
+    }
+  }
+  return 0;
+}
+
+/// Whether a header cell of a new table over `rect` holds a formula.
+bool has_header_formula(const formulon::Workbook& book, std::size_t sheet_index, const fm_cell_rect_t& rect) {
+  const formulon::Sheet& sheet = book.sheet(sheet_index);
+  for (std::uint32_t col = rect.first_col; col <= rect.last_col; ++col) {
+    const formulon::Cell* cell = sheet.cell_at(rect.first_row, col);
+    if (cell != nullptr && !cell->formula_text.empty()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Replaces each header formula of a new table over `rect` with its value, as Excel does.
+fm_status_t freeze_header_formulas(formulon::Workbook& book, std::size_t sheet_index, const fm_cell_rect_t& rect) {
+  for (std::uint32_t col = rect.first_col; col <= rect.last_col; ++col) {
+    const formulon::Cell* cell = book.sheet(sheet_index).cell_at(rect.first_row, col);
+    if (cell == nullptr || cell->formula_text.empty()) {
+      continue;
+    }
+    const formulon::Value value = book.sheet(sheet_index).resolve_cell_value(rect.first_row, col);
+    if (value.is_text()) {
+      const std::string text(value.as_text());
+      if (auto rc = finish_status(book.set_cell_text(sheet_index, rect.first_row, col, text)); rc != 0) {
+        return rc;
+      }
+    } else if (auto rc = finish_status(book.set_cell_value(sheet_index, rect.first_row, col, value)); rc != 0) {
+      return rc;
     }
   }
   return 0;
@@ -611,6 +645,11 @@ static fm_status_t apply_add_table(formulon::Workbook& book, size_t sheet_index,
       return rc;
     }
   }
+  if (header_row) {
+    if (auto rc = freeze_header_formulas(book, sheet_index, rect); rc != 0) {
+      return rc;
+    }
+  }
   formulon::TableMetadata table;
   table.sheet_index = sheet_index;
   table.name = spec->name;
@@ -752,7 +791,11 @@ extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index,
     return finish_status(checked);
   }
   const bool recheck = book.calc_mode() != formulon::CalcMode::kManual;
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+  // A header formula's value names its column, so pending cells are computed first.
+  const formulon::EditSettle settle = header_row && has_header_formula(book, sheet_index, rect)
+                                          ? formulon::EditSettle::kBeforeClosing
+                                          : formulon::EditSettle::kWhenCounting;
+  if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
     return gate;
   }
   const fm_status_t applied = apply_add_table(book, sheet_index, spec, ref, std::move(names), std::move(blank_headers),
