@@ -54,6 +54,38 @@ test('dispose is rejected while this workbook is executing its progress callback
   wb.dispose();
 });
 
+test('an iterative progress callback returning a non-boolean is read by truthiness', async () => {
+  const mod = await getModule();
+  for (const [returned, expectedSweeps] of [
+    ['keep going', 0],
+    [0, 1],
+    [undefined, 0],
+  ]) {
+    const wb = mod.Workbook.createDefault();
+    try {
+      wb.updateIterative({ enabled: true, maxIterations: 100, maxChange: 0.0001 });
+      let calls = 0;
+      wb.setIterativeProgress(() => {
+        calls += 1;
+        return returned;
+      });
+      // Entering the cycle solves it from 0, which takes several sweeps; a
+      // Calculate on the converged cycle afterwards would run only one.
+      wb.sheet(0).setFormula(0, 0, '=(A1+10)/2');
+      // A falsy return aborts after the first sweep; anything else lets
+      // the solve run to convergence.
+      if (expectedSweeps === 1) {
+        assert.equal(calls, 1, `returned=${String(returned)}`);
+      } else {
+        assert.ok(calls > 1, `returned=${String(returned)}, calls=${calls}`);
+      }
+    } finally {
+      wb.setIterativeProgress(null);
+      wb.dispose();
+    }
+  }
+});
+
 test('evaluateCfRange returns an empty list for a CF-less workbook', async () => {
   const mod = await getModule();
   const wb = mod.Workbook.createDefault();
