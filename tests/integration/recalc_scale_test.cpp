@@ -14,8 +14,11 @@
 // Lives in its own `SLOW`-labelled executable: a thousand registrations over
 // a large rectangle is far above the fast tier's per-case budget.
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,6 +31,52 @@
 #include "io/ooxml_writer.h"
 #include "value.h"
 #include "workbook.h"
+
+// Sanitizers intercept the allocator, so the counter is compiled out under them.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define FORMULON_SCALE_COUNTS_ALLOCATIONS 0
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define FORMULON_SCALE_COUNTS_ALLOCATIONS 0
+#endif
+#endif
+#ifndef FORMULON_SCALE_COUNTS_ALLOCATIONS
+#define FORMULON_SCALE_COUNTS_ALLOCATIONS 1
+#endif
+
+// Counts every allocation in this executable, so a test can bound the
+// allocations of the one call it measures.
+std::atomic<std::uint64_t> g_allocations{0U};
+
+#if FORMULON_SCALE_COUNTS_ALLOCATIONS
+
+void* counted_allocation(std::size_t size) {
+  g_allocations.fetch_add(1U, std::memory_order_relaxed);
+  if (void* block = std::malloc(size != 0U ? size : 1U)) {
+    return block;
+  }
+  std::abort();
+}
+
+void* operator new(std::size_t size) {
+  return counted_allocation(size);
+}
+void* operator new[](std::size_t size) {
+  return counted_allocation(size);
+}
+void operator delete(void* block) noexcept {
+  std::free(block);
+}
+void operator delete[](void* block) noexcept {
+  std::free(block);
+}
+void operator delete(void* block, std::size_t) noexcept {
+  std::free(block);
+}
+void operator delete[](void* block, std::size_t) noexcept {
+  std::free(block);
+}
+#endif
 
 namespace formulon {
 namespace {
@@ -51,42 +100,76 @@ TEST(RecalcScaleSlow, DraggedLookupOverLargeTableKeepsGraphFootprintFlat) {
   EXPECT_LT(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count(), 10);
 }
 
-// Every row pairs a literal with a formula watching the whole literal column,
-// so the reader interleaves them: each literal lands under N already
-// registered watchers and each formula's rectangle spans every literal
-// loaded so far. Load has to stay linear in the row count on both counts.
-TEST(RecalcScaleSlow, LoadingWholeColumnWatchersStaysLinear) {
-  constexpr std::uint32_t kRows = 40000U;
+// Allocations and authored edges of loading `rows` literals in column A, each
+// paired with a formula in column B watching the whole of column A.
+struct WatcherLoad {
+  std::uint64_t allocations = 0U;
+  std::size_t authored_edges = 0U;
+  bool last_is_full_column = false;
+};
+
+WatcherLoad LoadWholeColumnWatchers(std::uint32_t rows) {
   std::vector<std::uint8_t> bytes;
   {
     Workbook wb = Workbook::create();
     // Literals first so building the fixture through the live API does not
     // itself pay the per-write watcher walk being measured on load.
-    for (std::uint32_t row = 0; row < kRows; ++row) {
-      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, row, 0U, Value::number(row + 1.0))));
+    for (std::uint32_t row = 0; row < rows; ++row) {
+      EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, row, 0U, Value::number(row + 1.0))));
     }
     // `ROWS(A:A)` alone reads no values and registers nothing; the untaken
     // IF branch keeps a genuine whole-column watch at O(1) evaluation cost.
-    for (std::uint32_t row = 0; row < kRows; ++row) {
-      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 1U, "=IF(FALSE,A:A,ROWS(A:A))")));
+    for (std::uint32_t row = 0; row < rows; ++row) {
+      EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 1U, "=IF(FALSE,A:A,ROWS(A:A))")));
     }
     auto written = io::write_ooxml(wb);
-    ASSERT_TRUE(static_cast<bool>(written));
+    EXPECT_TRUE(static_cast<bool>(written));
+    if (!written) {
+      return {};
+    }
     bytes = std::move(written.value());
   }
 
-  const auto started = std::chrono::steady_clock::now();
+  WatcherLoad result;
+  const std::uint64_t allocations_before = g_allocations.load(std::memory_order_relaxed);
   auto loaded = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
-  const auto elapsed = std::chrono::steady_clock::now() - started;
-  ASSERT_TRUE(static_cast<bool>(loaded));
-  EXPECT_LT(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count(), 10);
-
+  result.allocations = g_allocations.load(std::memory_order_relaxed) - allocations_before;
+  EXPECT_TRUE(static_cast<bool>(loaded));
+  if (!loaded) {
+    return result;
+  }
   Workbook& wb = loaded.value().workbook;
-  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  const Cell* last = wb.sheet(0U).cell_at(kRows - 1U, 1U);
-  ASSERT_NE(last, nullptr);
-  ASSERT_TRUE(last->cached_value.is_number());
-  EXPECT_EQ(last->cached_value.as_number(), 1048576.0);
+  result.authored_edges = wb.recalc_engine().dep_graph().source_edge_count(eval::DepGraph::DependencySource::kAuthored);
+  EXPECT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const Cell* last = wb.sheet(0U).cell_at(rows - 1U, 1U);
+  result.last_is_full_column =
+      last != nullptr && last->cached_value.is_number() && last->cached_value.as_number() == 1048576.0;
+  return result;
+}
+
+// Each literal lands under every watcher registered so far and each formula's
+// rectangle spans every literal loaded so far. Load has to stay linear in the
+// row count anyway: one graph edge per formula into the shared column node,
+// and allocations that double, not quadruple, when the rows double.
+TEST(RecalcScaleSlow, LoadingWholeColumnWatchersStaysLinear) {
+  constexpr std::uint32_t kRows = 20000U;
+  const WatcherLoad half = LoadWholeColumnWatchers(kRows);
+  const WatcherLoad full = LoadWholeColumnWatchers(2U * kRows);
+  EXPECT_EQ(half.authored_edges, kRows);
+  EXPECT_EQ(full.authored_edges, 2U * kRows);
+  EXPECT_TRUE(half.last_is_full_column);
+  EXPECT_TRUE(full.last_is_full_column);
+#if FORMULON_SCALE_COUNTS_ALLOCATIONS
+  EXPECT_LE(100U * full.allocations, 205U * half.allocations);
+#if defined(__GLIBCXX__)
+  // Measured on libstdc++: about 53.2 blocks per row with one edge per row, so
+  // one more allocation per edge or per row crosses this.
+  constexpr std::uint64_t kAllocationsPerRow = 54U;
+  EXPECT_LT(full.allocations, kAllocationsPerRow * 2U * kRows);
+#endif
+#else
+  GTEST_SKIP() << "allocation counting is compiled out under sanitizers";
+#endif
 }
 
 // Every formula in column A measures column A itself. The measurement reads
