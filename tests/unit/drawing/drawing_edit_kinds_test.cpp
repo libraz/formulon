@@ -983,22 +983,39 @@ std::vector<long long> AllFrameValues(const Workbook& wb) {
   return values;
 }
 
-TEST(ShapeAnchorEdit, InsertMovesAGroupsFrameWithItsAnchorButNotAShapes) {
-  // Excel 16.118 adds the inserted extent to a moved group's own off; a shape's frame and the group's child
-  // frame stay as stored.
-  for (const bool row_axis : {true, false}) {
-    SCOPED_TRACE(row_axis ? "insert row 1" : "insert column A");
-    Workbook wb = ReadFixtureBook("drawing_group_move/turned.xlsx");
-    wb.set_excel_profile(mac_365_ja_jp_profile());
-    const Workbook excel =
-        ReadFixtureBook(row_axis ? "drawing_group_move/row_excel.xlsx" : "drawing_group_move/col_excel.xlsx");
-    ASSERT_TRUE(static_cast<bool>(row_axis ? wb.insert_rows(0, 0, 1) : wb.insert_cols(0, 0, 1)));
-    for (const std::uint32_t id : {2U, 3U}) {
-      EXPECT_TRUE(SamePoint(ObjectWithId(wb, id).from, ObjectWithId(excel, id).from)) << id;
-      EXPECT_TRUE(SamePoint(ObjectWithId(wb, id).to, ObjectWithId(excel, id).to)) << id;
+TEST(ShapeAnchorEdit, RowAndColumnEditsMoveAGroupsFrameWithItsAnchorButNotAShapes) {
+  // Excel 16.118 moves a moved group's own off by the lines inserted or deleted before it, turned a quarter or not;
+  // a shape's frame and the group's child frame stay as stored.
+  for (const char* book : {"turned", "flat"}) {
+    for (const char* edit : {"insrow", "inscol", "delrow", "delcol"}) {
+      SCOPED_TRACE(std::string(book) + " " + edit);
+      Workbook wb = ReadFixtureBook(std::string("drawing_group_move/") + book + ".xlsx");
+      wb.set_excel_profile(mac_365_ja_jp_profile());
+      const Workbook excel = ReadFixtureBook(std::string("drawing_group_move/") + book + "_" + edit + "_excel.xlsx");
+      const std::string_view e = edit;
+      const bool done = e == "insrow"   ? static_cast<bool>(wb.insert_rows(0, 0, 1))
+                        : e == "inscol" ? static_cast<bool>(wb.insert_cols(0, 0, 1))
+                        : e == "delrow" ? static_cast<bool>(wb.delete_rows(0, 0, 1))
+                                        : static_cast<bool>(wb.delete_cols(0, 0, 1));
+      ASSERT_TRUE(done);
+      for (const std::uint32_t id : {2U, 3U}) {
+        EXPECT_TRUE(SamePoint(ObjectWithId(wb, id).from, ObjectWithId(excel, id).from)) << id;
+        EXPECT_TRUE(SamePoint(ObjectWithId(wb, id).to, ObjectWithId(excel, id).to)) << id;
+      }
+      EXPECT_EQ(AllFrameValues(wb), AllFrameValues(excel));
     }
-    EXPECT_EQ(AllFrameValues(wb), AllFrameValues(excel));
   }
+}
+
+TEST(ShapeAnchorEdit, GroupFrameStaysWhenADeleteCoversItsFromPoint) {
+  // The group's from point sits on row 9 (index 8); deleting rows 8:9 moves the anchor to row 8 and leaves its off
+  // as stored.
+  Workbook wb = ReadFixtureBook("drawing_group_move/turned.xlsx");
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  const std::vector<long long> before = XfrmOf(wb, 3);
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 7, 2)));
+  EXPECT_EQ(ObjectWithId(wb, 3).from.row, 7U);
+  EXPECT_EQ(XfrmOf(wb, 3), before);
 }
 
 TEST(ShapeAnchorEdit, TwoCellEndInAnEarlierCellIsRefusedOnEveryRoute) {

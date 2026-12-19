@@ -244,22 +244,30 @@ Expected<void, Error> remove_drawing(Workbook& wb, std::size_t sheet, std::uint3
 /// The refusals of `remove_drawing` made before the workbook changes.
 Expected<void, Error> check_remove_drawing(const Workbook& wb, std::size_t sheet, std::uint32_t object_id);
 
-/// The extent along the row (`row_axis`) or column axis of each move-only
-/// slicer frame of sheet `sheet`, by `cNvPr/@id`. A slicer frame stores no
-/// size, so this is read from its markers before an edit moves the lines.
-std::vector<std::pair<std::uint32_t, std::int64_t>> slicer_frame_extents(const Workbook& wb, std::size_t sheet,
-                                                                         bool row_axis);
+/// What a row (`row_axis`) or column edit of `count` lines at `index` needs
+/// measured before the lines move: the extent of each move-only slicer frame
+/// (which stores no size) by `cNvPr/@id`, and the span of the lines a delete
+/// removes, which moves a group's own frame.
+struct DrawingLineMeasure {
+  std::vector<std::pair<std::uint32_t, std::int64_t>> slicer_extents;
+  std::int64_t deleted_extent = 0;
+};
+
+/// Takes the `DrawingLineMeasure` of sheet `sheet` before the edit.
+DrawingLineMeasure measure_drawing_lines(const Workbook& wb, std::size_t sheet, std::uint32_t index,
+                                         std::uint32_t count, bool is_delete, bool row_axis);
 
 /// Moves sheet `sheet`'s anchors for a row (`row_axis`) or column edit of
 /// `count` lines at `index`, after the sheet's own cells and layout moved. A
 /// delete covering every line of a move-and-size object removes it with the
 /// parts only it used, and the drawing part once it is empty. A move-only
-/// slicer frame keeps its `slicer_extents` size, read before the edit.
-/// Returns the `cNvPr/@id` of each removed object. A drawing that does not
-/// parse is left untouched.
-std::vector<std::uint32_t> shift_drawing_anchors(
-    Workbook& wb, std::size_t sheet, std::uint32_t index, std::uint32_t count, bool is_delete, bool row_axis,
-    const std::vector<std::pair<std::uint32_t, std::int64_t>>& slicer_extents = {});
+/// slicer frame keeps its measured size, and a group moved by the edit moves
+/// its own frame by the lines inserted or deleted (`before`, taken by
+/// `measure_drawing_lines`). Returns the `cNvPr/@id` of each removed object.
+/// A drawing that does not parse is left untouched.
+std::vector<std::uint32_t> shift_drawing_anchors(Workbook& wb, std::size_t sheet, std::uint32_t index,
+                                                 std::uint32_t count, bool is_delete, bool row_axis,
+                                                 const DrawingLineMeasure& before = {});
 
 }  // namespace formulon
 

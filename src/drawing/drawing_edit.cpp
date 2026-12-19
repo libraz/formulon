@@ -722,30 +722,39 @@ Expected<void, Error> remove_drawing(Workbook& wb, std::size_t sheet, std::uint3
   return remove_slicer(wb, sheet, *removal.slicer);
 }
 
-std::vector<std::pair<std::uint32_t, std::int64_t>> slicer_frame_extents(const Workbook& wb, std::size_t sheet,
-                                                                         bool row_axis) {
-  std::vector<std::pair<std::uint32_t, std::int64_t>> extents;
+DrawingLineMeasure measure_drawing_lines(const Workbook& wb, std::size_t sheet, std::uint32_t index,
+                                         std::uint32_t count, bool is_delete, bool row_axis) {
+  DrawingLineMeasure measure;
   const std::string path = wb.sheet(sheet).drawing_rel_target();
   pugi::xml_document doc;
   if (path.empty() || !load_drawing_part(wb, path, doc)) {
-    return extents;
+    return measure;
   }
-  std::optional<Geometry> geo;  // built at the first slicer frame
+  std::optional<Geometry> geo;  // built at the first use
+  const auto geometry = [&]() -> const Geometry& {
+    if (!geo) {
+      geo.emplace(wb, wb.sheet(sheet));
+    }
+    return *geo;
+  };
+  bool group = false;
   for (const pugi::xml_node& anchor : drawing_anchors(doc.document_element(), true)) {
+    group = group || local_name(anchor_content(anchor)) == "grpSp";
     const DrawingObject obj = read_drawing_object(anchor, {});
     if (obj.anchor_kind == AnchorKind::kTwoCell && obj.edit_as == EditAs::kOneCell && is_slicer_frame(anchor)) {
-      if (!geo) {
-        geo.emplace(wb, wb.sheet(sheet));
-      }
-      extents.emplace_back(obj.object_id, geo->point_offset(row_axis, obj.to) - geo->point_offset(row_axis, obj.from));
+      measure.slicer_extents.emplace_back(
+          obj.object_id, geometry().point_offset(row_axis, obj.to) - geometry().point_offset(row_axis, obj.from));
     }
   }
-  return extents;
+  if (is_delete && group) {
+    measure.deleted_extent = geometry().offset(row_axis, index + count) - geometry().offset(row_axis, index);
+  }
+  return measure;
 }
 
-std::vector<std::uint32_t> shift_drawing_anchors(
-    Workbook& wb, std::size_t sheet, std::uint32_t index, std::uint32_t count, bool is_delete, bool row_axis,
-    const std::vector<std::pair<std::uint32_t, std::int64_t>>& slicer_extents) {
+std::vector<std::uint32_t> shift_drawing_anchors(Workbook& wb, std::size_t sheet, std::uint32_t index,
+                                                 std::uint32_t count, bool is_delete, bool row_axis,
+                                                 const DrawingLineMeasure& before) {
   std::vector<std::uint32_t> removed_ids;
   const std::string path = wb.sheet(sheet).drawing_rel_target();
   pugi::xml_document doc;
@@ -781,7 +790,7 @@ std::vector<std::uint32_t> shift_drawing_anchors(
     }
     // The anchor holds the rotated box, so a quarter turn takes the extent from the other xfrm axis.
     std::int64_t extent = row_axis != swaps_box(object_xfrm(anchor)) ? obj.cy : obj.cx;
-    for (const auto& [id, size] : slicer_extents) {
+    for (const auto& [id, size] : before.slicer_extents) {
       if (id == obj.object_id && extent == 0 && is_slicer_frame(anchor)) {
         extent = size;
       }
@@ -805,16 +814,21 @@ std::vector<std::uint32_t> shift_drawing_anchors(
     if (!same_point(from, obj.from)) {
       write_anchor_point(from_node, from);
       changed = true;
-      // An insert moves a group's own frame with its anchor; a shape's frame stays as stored.
+      // A group's own frame moves with its anchor by the lines inserted or deleted before it; a shape's frame
+      // stays as stored. A from point inside a deleted span keeps its frame.
       const pugi::xml_node content = anchor_content(anchor);
-      if (!is_delete && line(from) != line(obj.from) && local_name(content) == "grpSp") {
+      const bool past_delete = is_delete && line(obj.from) >= index + count;
+      if ((!is_delete || past_delete) && line(from) != line(obj.from) && local_name(content) == "grpSp") {
         if (const pugi::xml_node off = child_local(content_xfrm(content), "off")) {
-          if (!geo) {
-            geo.emplace(wb, wb.sheet(sheet));
+          std::int64_t moved = -before.deleted_extent;
+          if (!is_delete) {
+            if (!geo) {
+              geo.emplace(wb, wb.sheet(sheet));
+            }
+            moved = geo->offset(row_axis, index + count) - geo->offset(row_axis, index);
           }
           const char* axis = row_axis ? "y" : "x";
-          io::set_attr(off, axis,
-                       io::attr_i64(off, axis) + geo->offset(row_axis, index + count) - geo->offset(row_axis, index));
+          io::set_attr(off, axis, io::attr_i64(off, axis) + moved);
         }
       }
     }
