@@ -104,6 +104,7 @@ inline constexpr std::uint16_t kPCDIError = 23;
 inline constexpr std::uint16_t kPCDIString = 24;
 inline constexpr std::uint16_t kPCDIDatetime = 25;
 inline constexpr std::uint16_t kPCDIAMissing = 27;
+inline constexpr std::uint16_t kPCDIANumber = 28;
 inline constexpr std::uint16_t kPCDIAString = 31;
 inline constexpr std::uint16_t kBeginPCDIRun = 191;
 inline constexpr std::uint16_t kEndPCDIRun = 192;

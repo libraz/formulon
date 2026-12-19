@@ -313,6 +313,30 @@ TEST(XlsbPivotCacheDefinitionRecords, A5C9SumNumberMissingAndUnusedItems) {
   EXPECT_EQ(amt.items->max, 9007199254740992.0);
 }
 
+// Amt: eight numbers in a run, then <n v="100" u="1"/><n v="25" u="1"/> as attributed number records.
+TEST(XlsbPivotCacheDefinitionRecords, UnusedNumberItemsAreAttributedNumbers) {
+  const auto bytes =
+      PartNamed(Fixture("xlsb_pivot_twins/g2_numgroup_auto_widen.xlsb"), "xl/pivotCache/pivotCacheDefinition1.bin");
+  auto decoded = decode_pivot_cache_definition(SpanOf(bytes));
+  ASSERT_TRUE(decoded) << decoded.error().message;
+  const pcd::Document& doc = decoded.value();
+  ASSERT_EQ(doc.fields.size(), 5U);
+  const pcd::Field& amt = doc.fields[3];
+  EXPECT_EQ(amt.name, "Amt");
+  ASSERT_TRUE(amt.items.has_value());
+  const auto& items = amt.items->entries;
+  ASSERT_EQ(items.size(), 3U);
+  EXPECT_TRUE(items[0].is_run);
+  EXPECT_EQ(items[0].run.size(), 8U);
+  EXPECT_EQ(items[1].item.type, pcd::ItemType::kAttributedNumber);
+  EXPECT_EQ(items[1].item.number, 100.0);
+  EXPECT_EQ(items[1].item.attributes, pcd::kItemUnused);
+  EXPECT_EQ(items[2].item.type, pcd::ItemType::kAttributedNumber);
+  EXPECT_EQ(items[2].item.number, 25.0);
+  EXPECT_EQ(amt.items->item_count(), 10U);
+  EXPECT_EQ(encode_pivot_cache_definition(doc), bytes);
+}
+
 TEST(XlsbPivotCacheDefinitionRecords, C13CalculatedItemMarkerAndBlock) {
   const auto bytes =
       PartNamed(Fixture("xlsb_pivot_twins/C13_calc_item.xlsb"), "xl/pivotCache/pivotCacheDefinition1.bin");

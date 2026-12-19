@@ -89,6 +89,7 @@ enum class ItemType : std::uint8_t {
   kNumber,             ///< BrtPCDINumber (21): `number`.
   kAttributedString,   ///< BrtPCDIAString (31): `text` + `attributes`.
   kAttributedMissing,  ///< BrtPCDIAMissing (27): `attributes` only.
+  kAttributedNumber,   ///< BrtPCDIANumber (28): `number` + `attributes`.
   kMissing,            ///< BrtPCDIMissing (20): no payload (`<m/>`).
   kBoolean,            ///< BrtPCDIBoolean (22): `boolean`.
   kError,              ///< BrtPCDIError (23): `error`, the BErr byte.

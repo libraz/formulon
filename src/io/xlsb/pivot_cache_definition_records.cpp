@@ -71,6 +71,7 @@ using pivot_records::kEndPNames;
 using pivot_records::kEndPNPair;
 using pivot_records::kEndPRFItem;
 using pivot_records::kPCDIAMissing;
+using pivot_records::kPCDIANumber;
 using pivot_records::kPCDIAString;
 using pivot_records::kPCDIDatetime;
 using pivot_records::kPCDIError;
@@ -119,7 +120,7 @@ constexpr std::uint16_t kAtblKnownFlags = pcd::kAtblSemiMixedTypesString | pcd::
                                           pcd::kAtblBlank | pcd::kAtblMixedTypes | pcd::kAtblNumber |
                                           pcd::kAtblInteger | pcd::kAtblMinMax | pcd::kAtblLongText | pcd::kAtblAlways;
 
-/// Attribute block of BrtPCDIAString / BrtPCDIAMissing: flag byte then five zero bytes.
+/// Attribute block of BrtPCDIAString / BrtPCDIAMissing / BrtPCDIANumber: flag byte then five zero bytes.
 constexpr std::size_t kItemAttributeBytes = 6;
 constexpr std::uint8_t kItemKnownAttributes = pcd::kItemUnused | pcd::kItemFormula;
 
@@ -207,7 +208,7 @@ Expected<pcd::Date, Error> ReadDate(ByteSpan& payload) {
   return date;
 }
 
-/// Reads the attribute block that ends a BrtPCDIAString / BrtPCDIAMissing.
+/// Reads the attribute block that ends a BrtPCDIAString / BrtPCDIAMissing / BrtPCDIANumber.
 Expected<std::uint8_t, Error> ReadItemAttributes(ByteSpan payload, std::uint16_t type) {
   if (payload.size != kItemAttributeBytes) {
     return Corrupt("xlsb pivot cache item attribute block has the wrong size", type);
@@ -365,6 +366,12 @@ Expected<pcd::Item, Error> DecodeItem(const XlsbRecord& rec) {
     }
     case kPCDIAMissing: {
       item.type = pcd::ItemType::kAttributedMissing;
+      ASSIGN_OR_RETURN(item.attributes, ReadItemAttributes(p, rec.type));
+      break;
+    }
+    case kPCDIANumber: {
+      item.type = pcd::ItemType::kAttributedNumber;
+      ASSIGN_OR_RETURN(item.number, read_double(p));
       ASSIGN_OR_RETURN(item.attributes, ReadItemAttributes(p, rec.type));
       break;
     }
@@ -639,6 +646,11 @@ void EmitItemEntry(std::vector<std::uint8_t>& dst, const pcd::ItemEntry& entry) 
     case pcd::ItemType::kAttributedMissing:
       EmitItemAttributes(p, item.attributes);
       emit_record(dst, kPCDIAMissing, p);
+      break;
+    case pcd::ItemType::kAttributedNumber:
+      emit_double(p, item.number);
+      EmitItemAttributes(p, item.attributes);
+      emit_record(dst, kPCDIANumber, p);
       break;
     case pcd::ItemType::kMissing:
       emit_record(dst, kPCDIMissing, p);

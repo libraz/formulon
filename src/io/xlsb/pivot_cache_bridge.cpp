@@ -524,6 +524,12 @@ Expected<void, Error> ReadItems(const pcd::ItemTable& table, pivot::PivotCache& 
           }
           PushItem(field, Value::blank(), false, item.attributes);
           break;
+        case pcd::ItemType::kAttributedNumber:
+          if (item.attributes == 0U) {
+            return Unmeasured("attributed number item without an attribute");
+          }
+          PushItem(field, Value::number(item.number), false, item.attributes);
+          break;
         case pcd::ItemType::kMissing:
           PushItem(field, Value::blank(), false, 0U);
           break;
@@ -984,6 +990,7 @@ enum class ItemClass : std::uint8_t {
   kDate,
   kAttributedString,
   kAttributedMissing,
+  kAttributedNumber,
   kMissing,
   kBoolean,
   kError
@@ -1002,7 +1009,11 @@ bool ClassifyItem(const pivot::PivotCacheField& field, std::size_t i, ItemClass*
     *out = *attributes != 0U ? ItemClass::kAttributedMissing : ItemClass::kMissing;
     return true;
   }
-  // Only a string or a blank carries the attribute block.
+  if (v.is_number() && !is_date && *attributes != 0U) {
+    *out = ItemClass::kAttributedNumber;
+    return true;
+  }
+  // Only a string, a blank or a number carries the attribute block.
   if (*attributes != 0U) {
     return false;
   }
@@ -1045,6 +1056,10 @@ bool WriteItems(const pivot::PivotCacheField& field, bool date1904, pcd::ItemTab
           break;
         case ItemClass::kAttributedMissing:
           entry.item.type = pcd::ItemType::kAttributedMissing;
+          break;
+        case ItemClass::kAttributedNumber:
+          entry.item.type = pcd::ItemType::kAttributedNumber;
+          entry.item.number = v.as_number();
           break;
         case ItemClass::kMissing:
           entry.item.type = pcd::ItemType::kMissing;
