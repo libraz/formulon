@@ -104,10 +104,12 @@ Value eval_node_plain(const parser::AstNode& node, Arena& arena, const FunctionR
       std::string_view anchor_sheet;
       std::uint32_t anchor_row = 0;
       std::uint32_t anchor_col = 0;
-      ErrorCode spill_err = ErrorCode::Ref;
-      if (!resolve_spill_anchor_node(node, arena, registry, ctx, &anchor_sheet, &anchor_row, &anchor_col, &spill_err)) {
-        return Value::error(spill_err);
+      Value unresolved = Value::blank();
+      if (!resolve_spill_anchor_node(node, arena, registry, ctx, &anchor_sheet, &anchor_row, &anchor_col,
+                                     &unresolved)) {
+        return unresolved;
       }
+      ErrorCode spill_err = ErrorCode::Ref;
       ArrayValue* arr = project_spill_at_anchor(anchor_sheet, anchor_row, anchor_col, arena, registry, ctx, &spill_err);
       if (arr == nullptr) {
         return Value::error(spill_err);
@@ -809,10 +811,11 @@ namespace {
   std::string_view sheet;
   std::uint32_t row = 0;
   std::uint32_t col = 0;
-  ErrorCode err = ErrorCode::Ref;
-  if (!resolve_spill_anchor_node(node, arena, registry, ctx, &sheet, &row, &col, &err)) {
-    return Value::error(err);
+  Value unresolved = Value::blank();
+  if (!resolve_spill_anchor_node(node, arena, registry, ctx, &sheet, &row, &col, &unresolved)) {
+    return unresolved;
   }
+  ErrorCode err = ErrorCode::Ref;
   const ArrayValue* region = project_spill_at_anchor(sheet, row, col, arena, registry, ctx, &err);
   if (region == nullptr) {
     return Value::error(err);

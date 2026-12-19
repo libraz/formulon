@@ -93,7 +93,7 @@ struct Resolver {
     std::uint32_t col = 0;
     if (const parser::AstNode* anchor = node.as_spill_ref_anchor_expr(); anchor != nullptr) {
       RefArea area{};
-      ErrorCode err = ErrorCode::Ref;
+      Value err = Value::blank();
       if (!eval_reference_area(*anchor, arena, registry, ctx, &qualifier, &area, &err)) {
         return "spill anchor is not a reference";
       }
@@ -140,7 +140,7 @@ struct Resolver {
     }
     std::string_view qualifier;
     RefArea area{};
-    ErrorCode err = ErrorCode::Ref;
+    Value err = Value::blank();
     if (!eval_reference_area(node, arena, registry, ctx, &qualifier, &area, &err)) {
       return "not a reference";
     }

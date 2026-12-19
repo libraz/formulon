@@ -22,12 +22,12 @@ namespace eval {
 
 bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_row,
-                               std::uint32_t* out_col, ErrorCode* out_err) {
+                               std::uint32_t* out_col, Value* out_err) {
   // A LET binding is transparent here: `=LET(x, A4, SUM(x#))` anchors on
   // A4, so walk the name through to the AST it was bound to before
   // dispatching on shape.
   const parser::AstNode& target = resolve_name_ast(node, ctx.name_env());
-  *out_err = ErrorCode::Ref;
+  *out_err = Value::error(ErrorCode::Ref);
   switch (target.kind()) {
     case parser::NodeKind::Ref: {
       const parser::Reference& ref = target.as_ref();
@@ -55,7 +55,7 @@ bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const 
     }
     case parser::NodeKind::ErrorLiteral:
       // A collapsed anchor (`#REF!#`) answers with its own error.
-      *out_err = target.as_error_literal();
+      *out_err = Value::error(target.as_error_literal());
       return false;
     case parser::NodeKind::Literal: {
       // A name bound to a reference anchors on it when it is one cell.
@@ -63,12 +63,12 @@ bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const 
       if (!target.as_literal().is_ref() ||
           !eval_reference_area(target, arena, registry, ctx, out_sheet, &area, out_err)) {
         if (!target.as_literal().is_ref()) {
-          *out_err = ErrorCode::Value;
+          *out_err = Value::error(ErrorCode::Value);
         }
         return false;
       }
       if (area.row_first != area.row_last || area.col_first != area.col_last) {
-        *out_err = ErrorCode::Ref;
+        *out_err = Value::error(ErrorCode::Ref);
         return false;
       }
       *out_row = area.row_first;
@@ -78,7 +78,7 @@ bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const 
     case parser::NodeKind::Call: {
       RefArea area{};
       if (!is_reference_call_name(target.as_call_name())) {
-        *out_err = ErrorCode::Value;
+        *out_err = Value::error(ErrorCode::Value);
         return false;
       }
       if (!eval_reference_area(target, arena, registry, ctx, out_sheet, &area, out_err)) {
@@ -90,7 +90,7 @@ bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const 
         // An anchor is a single cell, and Excel does not narrow a wider
         // reference down to its top-left corner: `=SUM(OFFSET(A1,0,0,2,2)#)`
         // is `#REF!` even when A1 anchors a live spill.
-        *out_err = ErrorCode::Ref;
+        *out_err = Value::error(ErrorCode::Ref);
         return false;
       }
       return true;
@@ -100,7 +100,7 @@ bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const 
       // result). Excel refuses `1#` and `"A1"#` at entry, so it never
       // answers here; `#VALUE!` is what the argument-shape surface of every
       // other reference consumer reports.
-      *out_err = ErrorCode::Value;
+      *out_err = Value::error(ErrorCode::Value);
       return false;
   }
 }
@@ -113,11 +113,12 @@ Value eval_anchorarray_lazy(const parser::AstNode& call, Arena& arena, const Fun
   std::string_view sheet_name;
   std::uint32_t anchor_row = 0;
   std::uint32_t anchor_col = 0;
-  ErrorCode err = ErrorCode::Ref;
+  Value unresolved = Value::blank();
   if (!resolve_spill_anchor_node(call.as_call_arg(0), arena, registry, ctx, &sheet_name, &anchor_row, &anchor_col,
-                                 &err)) {
-    return Value::error(err);
+                                 &unresolved)) {
+    return unresolved;
   }
+  ErrorCode err = ErrorCode::Ref;
   ArrayValue* arr = project_spill_at_anchor(sheet_name, anchor_row, anchor_col, arena, registry, ctx, &err);
   if (arr == nullptr) {
     return Value::error(err);

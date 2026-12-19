@@ -55,7 +55,7 @@ constexpr std::int64_t kAreasPropagate = -4;  // -> the error stored in `*propag
 // threaded through to call `compute_intersect_rect`. Other kinds answer
 // from shape alone.
 std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, ErrorCode* propagated) noexcept {
+                         const EvalContext& ctx, Value* propagated) noexcept {
   const parser::NodeKind k = n.kind();
   // Every node kind the engine treats as a single rectangular reference
   // counts as exactly one area. `SpillRef` (`A1#`) belongs here for the
@@ -71,7 +71,7 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
   if (is_evaluated_reference(n)) {
     const Value v = eval_node_ref(n, arena, registry, ctx.without_dynamic_read_callback());
     if (v.is_error()) {
-      *propagated = v.as_error();
+      *propagated = v;
       return kAreasPropagate;
     }
     if (!v.is_ref()) {
@@ -84,12 +84,12 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
     return view.form == RefForm::kArea ? 1 : kAreasInvalid;
   }
   if (is_grouped_ref3d(n)) {
-    *propagated = ErrorCode::Name;
+    *propagated = Value::error(ErrorCode::Name);
     return kAreasPropagate;
   }
   if (k == parser::NodeKind::UnionOp) {
     if (const std::optional<ErrorCode> invalid = union_reference_error(n, ctx)) {
-      *propagated = *invalid;
+      *propagated = Value::error(*invalid);
       return kAreasPropagate;
     }
     std::int64_t total = 0;
@@ -139,7 +139,7 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
     if (strings::case_insensitive_eq(fname, "INDIRECT")) {
       const Value resolved = eval_node(n, arena, registry, ctx);
       if (resolved.is_error()) {
-        *propagated = resolved.as_error();
+        *propagated = resolved;
         return kAreasPropagate;
       }
       return 1;
@@ -148,7 +148,7 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
     // resolves; the resolution error is what AREAS reports otherwise.
     if (is_reference_call_name(fname)) {
       std::string_view sheet;
-      ErrorCode err = ErrorCode::Value;
+      Value err = Value::blank();
       RefArea area{};
       if (!eval_reference_area(n, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)) {
         *propagated = err;
@@ -186,7 +186,7 @@ Value eval_areas_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   if (call.as_call_arity() != 1U) {
     return Value::error(ErrorCode::Value);
   }
-  ErrorCode propagated = ErrorCode::Value;
+  Value propagated = Value::blank();
   const std::int64_t n = count_areas(call.as_call_arg(0), arena, registry, ctx, &propagated);
   if (n == kAreasNull) {
     return Value::error(ErrorCode::Null);
@@ -195,7 +195,7 @@ Value eval_areas_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     return Value::error(ErrorCode::Ref);
   }
   if (n == kAreasPropagate) {
-    return Value::error(propagated);
+    return propagated;
   }
   if (n < 0) {
     return Value::error(ErrorCode::Value);

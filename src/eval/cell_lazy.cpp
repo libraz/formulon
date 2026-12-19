@@ -129,7 +129,7 @@ bool extract_topleft_ref(const parser::AstNode& ref_node, Arena& arena, const Fu
   // the `Ref` it evaluates to.
   if (is_reference_producer(ref_node)) {
     RefArea area{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     if (eval_reference_area(ref_node, arena, registry, ctx, out_sheet, &area, &err)) {
       *out_row = area.row_first;
       *out_col = area.col_first;

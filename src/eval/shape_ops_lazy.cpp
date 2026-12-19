@@ -362,7 +362,7 @@ bool resolve_shape(const parser::AstNode& arg_node, Arena& arena, const Function
   if (k == parser::NodeKind::Call && is_reference_call_name(arg_node.as_call_name())) {
     std::string_view sheet;
     RefArea area{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     // Only the shape is read, so the reference is no read of its cells.
     if (eval_reference_area(arg_node, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)) {
       area_extent(area, out_rows, out_cols);
@@ -545,9 +545,9 @@ Value eval_row_or_column(const parser::AstNode& call, Arena& arena, const Functi
     // A `RangeOp` over a name endpoint names its rectangle once the name is resolved.
     std::string_view sheet;
     RefArea area{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     if (!eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)) {
-      return Value::error(err);
+      return err;
     }
     return index_array(area.row_first, area.col_first, area.row_last, area.col_last);
   }
@@ -562,7 +562,7 @@ Value eval_row_or_column(const parser::AstNode& call, Arena& arena, const Functi
   if (k == parser::NodeKind::Call && is_reference_call_name(arg.as_call_name())) {
     std::string_view sheet;
     RefArea area{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     if (eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)) {
       return index_array(area.row_first, area.col_first, area.row_last, area.col_last);
     }

@@ -816,7 +816,7 @@ TEST_F(BuiltRefTest, TheAreaReaderRecordsOnTheCallersContext) {
   const parser::AstNode& indirect = Parse("=INDIRECT(\"Sheet2!B2:C3\")");
   std::string_view sheet;
   RefArea area{};
-  ErrorCode err = ErrorCode::Value;
+  Value err = Value::blank();
   ASSERT_TRUE(eval_reference_area(indirect, arena_, default_registry(), ctx, &sheet, &area, &err));
   EXPECT_EQ(sheet, "Sheet2");
   EXPECT_EQ(area.row_first, 1U);
@@ -834,7 +834,7 @@ TEST_F(BuiltRefTest, TheAreaReaderRecordsOnTheCallersContext) {
 
   ASSERT_FALSE(
       eval_reference_area(Parse("=INDIRECT(\"Nope!A1\")"), arena_, default_registry(), ctx, &sheet, &area, &err));
-  EXPECT_EQ(err, ErrorCode::Ref);
+  EXPECT_EQ(err.as_error(), ErrorCode::Ref);
 }
 
 // IF / CHOOSE / IFS / SWITCH with a scalar selector return the selected argument as it is.

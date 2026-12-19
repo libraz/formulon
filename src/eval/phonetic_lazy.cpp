@@ -148,9 +148,9 @@ Value eval_phonetic_lazy(const parser::AstNode& call, Arena& arena, const Functi
   if (arg.kind() == parser::NodeKind::RangeOp || arg.kind() == parser::NodeKind::Ref || is_literal_reference(arg)) {
     std::string_view qualifier;
     RefArea area{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     if (!eval_reference_area(arg, arena, registry, ctx, &qualifier, &area, &err)) {
-      return Value::error(err);
+      return err;
     }
     const Sheet* target = ctx.sheet_for_qualifier(qualifier);
     if (target == nullptr) {

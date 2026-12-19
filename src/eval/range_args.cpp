@@ -264,8 +264,11 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
     std::string_view anchor_sheet;
     std::uint32_t anchor_row = 0;
     std::uint32_t anchor_col = 0;
+    Value unresolved = Value::blank();
     if (!resolve_spill_anchor_node(arg_node, arena, registry, ctx, &anchor_sheet, &anchor_row, &anchor_col,
-                                   out_err_code)) {
+                                   &unresolved)) {
+      // This path reports a code only.
+      *out_err_code = unresolved.as_error();
       return false;
     }
     const Sheet* current = ctx.current_sheet();

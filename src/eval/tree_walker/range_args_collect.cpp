@@ -195,11 +195,12 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
     std::string_view anchor_sheet;
     std::uint32_t anchor_row = 0;
     std::uint32_t anchor_col = 0;
-    ErrorCode spill_err = ErrorCode::Ref;
+    Value unresolved = Value::blank();
     if (!resolve_spill_anchor_node(arg_node, arena, registry, ctx, &anchor_sheet, &anchor_row, &anchor_col,
-                                   &spill_err)) {
-      return absorb_error_outcome(def, Value::error(spill_err), values, result);
+                                   &unresolved)) {
+      return absorb_error_outcome(def, unresolved, values, result);
     }
+    ErrorCode spill_err = ErrorCode::Ref;
     const Sheet* current = ctx.current_sheet();
     const Sheet* target = current;
     if (current == nullptr) {

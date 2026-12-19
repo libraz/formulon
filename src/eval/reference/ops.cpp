@@ -142,8 +142,9 @@ Value finish(Arena& arena, RefForm form, std::uint16_t book, const RefArea* area
 }  // namespace
 
 Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
+  // A failing endpoint answers its code only: `ROW(A1:INDIRECT(x))` over a detailed error is a plain one.
   if (const Value* err = first_error(lhs, rhs)) {
-    return *err;
+    return Value::error(err->as_error());
   }
   RefView a{};
   RefView b{};

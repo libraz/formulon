@@ -49,12 +49,13 @@ class FunctionRegistry;
 /// `=SUM(OFFSET(A1,0,0,2,2)#)` is `#REF!` in Excel even when A1 anchors a
 /// live spill.
 ///
-/// Returns false on failure with the Excel error code in `*out_err`.
+/// Returns false on failure with the error in `*out_err`; a computed anchor that evaluates to an error passes it on,
+/// origin handle included; `*out_err` is always set on false.
 /// Every anchor that fails to resolve surfaces `#REF!`, matching Excel,
 /// which does not distinguish a missing spill from an unusable anchor.
 bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_row,
-                               std::uint32_t* out_col, ErrorCode* out_err);
+                               std::uint32_t* out_col, Value* out_err);
 
 Value eval_anchorarray_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                             const EvalContext& ctx);

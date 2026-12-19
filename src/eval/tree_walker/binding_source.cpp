@@ -76,7 +76,7 @@ const parser::AstNode* resolve_binding_reference(const parser::AstNode& expr, Ar
   }
   std::string_view sheet;
   RefArea area{};
-  ErrorCode err = ErrorCode::Value;
+  Value err = Value::blank();
   if (!eval_reference_area(expr, arena, registry, ctx, &sheet, &area, &err)) {
     return nullptr;
   }

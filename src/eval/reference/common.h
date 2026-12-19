@@ -98,7 +98,7 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
 // `OFFSET(INDIRECT("A1"), …)` and `OFFSET(OFFSET(A1,0,0,2,2), …)` resolve
 // without dereferencing the base.
 bool resolve_offset_base(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, OffsetBase* out, ErrorCode* out_err);
+                         const EvalContext& ctx, OffsetBase* out, Value* out_err);
 
 // Computes the (0-based) top-left corner and the (height, width) of the
 // rectangle produced by `OFFSET(base, rows, cols, [height], [width])`.

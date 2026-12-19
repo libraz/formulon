@@ -114,17 +114,24 @@ bool is_reference_carrying_arg(std::string_view call_name, std::uint32_t arg_ind
 namespace {
 
 // Why an operand of `:` or ` ` gave no rectangle: `own` when it evaluated to the error `code`, else it is a value or
-// a shape that is no usable reference. An own error answers before any operand's kind (`5:NA()` is #N/A).
+// a shape that is no usable reference. An own error answers before any operand's kind (`5:NA()` is #N/A), and keeps
+// the origin handle it was evaluated with.
 struct OperandFault {
   ErrorCode code = ErrorCode::Value;
   bool own = false;
+  std::uint32_t handle = 0U;
+
+  // The fault of an operand that evaluated to `v`: its own error, else `kind` as a kind fault.
+  static OperandFault of(const Value& v, ErrorCode kind) {
+    return v.is_error() ? OperandFault{v.as_error(), true, v.error_handle()} : OperandFault{kind, false};
+  }
 };
 
 bool reference_area(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                     std::string_view* out_sheet, RefArea* out_area, OperandFault* fault) {
   const Value ref = eval_node_ref(node, arena, registry, ctx);
   if (!ref.is_ref()) {
-    *fault = ref.is_error() ? OperandFault{ref.as_error(), true} : OperandFault{ErrorCode::Value, false};
+    *fault = OperandFault::of(ref, ErrorCode::Value);
     return false;
   }
   const RefView view = ref.as_ref();
@@ -149,7 +156,7 @@ bool non_reference_operand(const parser::AstNode& node, ErrorCode code, Arena& a
     return false;
   }
   const Value v = eval_node(node, arena, registry, ctx);
-  *fault = v.is_error() ? OperandFault{v.as_error(), true} : OperandFault{code, false};
+  *fault = OperandFault::of(v, code);
   return false;
 }
 
@@ -165,10 +172,10 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
 }  // namespace
 
 bool eval_reference_area(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, std::string_view* out_sheet, RefArea* out_area, ErrorCode* out_err) {
+                         const EvalContext& ctx, std::string_view* out_sheet, RefArea* out_area, Value* out_err) {
   OperandFault fault;
   if (!reference_area(node, arena, registry, ctx, out_sheet, out_area, &fault)) {
-    *out_err = fault.code;
+    *out_err = Value::error(fault.code, fault.handle);
     return false;
   }
   return true;
@@ -207,7 +214,7 @@ bool resolve_name_endpoint(const parser::AstNode& node, Arena& arena, const Func
           return deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted);
         };
         const Value bound = NameEnv::binding_value(*binding, arena, read);
-        *fault = bound.is_error() ? OperandFault{bound.as_error(), true} : OperandFault{ErrorCode::Value, false};
+        *fault = OperandFault::of(bound, ErrorCode::Value);
         return false;
       }
     }
@@ -426,7 +433,7 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
     if (books_differ && operand.kind() == parser::NodeKind::ExternalRef) {
       const Value name =
           operand.as_external_ref_name().empty() ? Value::blank() : eval_node(operand, arena, registry, ctx);
-      op_fault = name.is_error() ? OperandFault{name.as_error(), true} : OperandFault{ErrorCode::Value, false};
+      op_fault = OperandFault::of(name, ErrorCode::Value);
     } else {
       resolved = resolve_endpoint(operand, arena, registry, ctx, &op_sheet, &op_top, &op_left, &op_bottom, &op_right,
                                   &op_fault, read);

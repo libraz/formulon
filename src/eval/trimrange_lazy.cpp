@@ -237,10 +237,11 @@ Value eval_trim(const parser::AstNode& call, Arena& arena, const FunctionRegistr
   }
   std::string_view sheet;
   RefArea area{};
-  ErrorCode err = ErrorCode::Value;
-  if (!eval_reference_area(call.as_call_arg(0), arena, registry, ctx, &sheet, &area, &err)) {
+  Value unresolved = Value::blank();
+  if (!eval_reference_area(call.as_call_arg(0), arena, registry, ctx, &sheet, &area, &unresolved)) {
     return trim_array_value(call.as_call_arg(0), call, arena, registry, ctx);
   }
+  ErrorCode err = ErrorCode::Value;
   std::uint32_t top = area.row_first;
   std::uint32_t left = area.col_first;
   std::uint32_t bottom = area.row_last;

@@ -76,9 +76,9 @@ TEST(BuiltinsOffset, WholeAxisRangeBaseValidatesMismatchedSheetQualifiers) {
     ASSERT_NE(range, nullptr);
 
     refs_internal::OffsetBase base{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     EXPECT_FALSE(refs_internal::resolve_offset_base(*range, work_arena, default_registry(), ctx, &base, &err));
-    EXPECT_EQ(err, ErrorCode::Ref);
+    EXPECT_EQ(err.as_error(), ErrorCode::Ref);
   }
 }
 
@@ -113,7 +113,7 @@ TEST(BuiltinsOffset, WholeAxisRangeBaseAcceptsCaseInsensitiveMatchingQualifiers)
     ASSERT_NE(range, nullptr);
 
     refs_internal::OffsetBase base{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     ASSERT_TRUE(refs_internal::resolve_offset_base(*range, work_arena, default_registry(), ctx, &base, &err));
     EXPECT_EQ(base.sheet, "Sheet1");
   }

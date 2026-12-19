@@ -60,9 +60,10 @@ bool is_reference_carrying_arg(std::string_view call_name, std::uint32_t arg_ind
 /// Evaluates `node` as the reference it denotes (`eval_node_ref`), reading none of its cells. True for a one-area
 /// reference into this workbook, with its area and sheet qualifier (empty = the formula's own sheet); a dynamic one
 /// (OFFSET, INDIRECT) is reported to `ctx` as read. Otherwise false with `*out_err`: the error the node evaluates to,
-/// `#REF!` for any other reference, `#VALUE!` for any other value.
+/// origin handle included, `#REF!` for any other reference, `#VALUE!` for any other value; `*out_err` is always set
+/// on false.
 bool eval_reference_area(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, std::string_view* out_sheet, RefArea* out_area, ErrorCode* out_err);
+                         const EvalContext& ctx, std::string_view* out_sheet, RefArea* out_area, Value* out_err);
 
 /// Resolves a `:` operator endpoint into a rectangle. `node` may be a
 /// plain `Ref` (1x1 rectangle), a reference-returning `Call` (the area

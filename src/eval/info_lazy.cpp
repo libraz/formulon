@@ -147,7 +147,7 @@ Value eval_first_cell_coercion(const parser::AstNode& call, Arena& arena, const 
       is_reference_producer(target)) {
     std::string_view sheet;
     RefArea area{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     if (eval_reference_area(target, arena, registry, ctx, &sheet, &area, &err)) {
       parser::Reference first{};
       first.sheet = sheet;
@@ -188,8 +188,9 @@ struct ReferenceRect {
   std::uint32_t right = 0;
 };
 
-Expected<ReferenceRect, ErrorCode> resolve_reference_rect(const parser::AstNode& node, Arena& arena,
-                                                          const FunctionRegistry& registry, const EvalContext& ctx) {
+// Fails with the error the reference evaluates to, origin handle included.
+Expected<ReferenceRect, Value> resolve_reference_rect(const parser::AstNode& node, Arena& arena,
+                                                      const FunctionRegistry& registry, const EvalContext& ctx) {
   std::string_view sheet_name;
   ReferenceRect rect;
   if (node.kind() == parser::NodeKind::Ref && !node.as_ref().is_full_col && !node.as_ref().is_full_row) {
@@ -200,7 +201,7 @@ Expected<ReferenceRect, ErrorCode> resolve_reference_rect(const parser::AstNode&
   } else if (node.kind() == parser::NodeKind::RangeOp || node.kind() == parser::NodeKind::Ref ||
              is_reference_producer(node)) {
     RefArea area{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     if (!eval_reference_area(node, arena, registry, ctx, &sheet_name, &area, &err)) {
       return err;
     }
@@ -209,11 +210,11 @@ Expected<ReferenceRect, ErrorCode> resolve_reference_rect(const parser::AstNode&
     rect.left = area.col_first;
     rect.right = area.col_last;
   } else {
-    return ErrorCode::Value;
+    return Value::error(ErrorCode::Value);
   }
   rect.sheet = ctx.sheet_for_qualifier(sheet_name);
   if (rect.sheet == nullptr) {
-    return ctx.current_sheet() == nullptr ? ErrorCode::Name : ErrorCode::Ref;
+    return Value::error(ctx.current_sheet() == nullptr ? ErrorCode::Name : ErrorCode::Ref);
   }
   return rect;
 }
@@ -335,7 +336,7 @@ Value eval_isformula_lazy(const parser::AstNode& call, Arena& arena, const Funct
       }
       return Value::boolean(false);
     }
-    return Value::error(target.error());
+    return target.error();
   }
 
   // Excel: `ISFORMULA(1)` and `ISFORMULA("A1")` both surface `#VALUE!`.
@@ -348,9 +349,8 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
     return Value::error(ErrorCode::Value);
   }
   // Read for formulas only, as ISFORMULA's argument.
-  ASSIGN_OR_RETURN_WITH(
-      auto target, resolve_reference_rect(call.as_call_arg(0), arena, registry, ctx.without_dynamic_read_callback()),
-      Value::error);
+  ASSIGN_OR_RETURN(auto target,
+                   resolve_reference_rect(call.as_call_arg(0), arena, registry, ctx.without_dynamic_read_callback()));
   const Sheet& sheet = *target.sheet;
   return map_reference_rect(target, arena, [&](std::uint32_t row, std::uint32_t col) {
     return formula_text_at(sheet, row, col, arena, ctx);
@@ -456,7 +456,7 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     // result to count as "ref". E.g. `ISREF(INDIRECT("not a ref"))`
     // is FALSE because INDIRECT surfaces `#REF!`.
     std::string_view sheet;
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     RefArea area{};
     return Value::boolean(
         eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err));
@@ -534,7 +534,7 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     // A name, table reference, LET, lambda call or `@` standing for a reference names its sheet; one standing for a
     // value is read below.
     RefArea area{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     have_ref_shape = eval_reference_area(arg, arena, registry, ctx, &sheet_qualifier, &area, &err);
   } else if (arg.kind() == parser::NodeKind::Ref) {
     sheet_qualifier = arg.as_ref().sheet;
@@ -549,10 +549,10 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     // A spill reference or a call that returns a reference names that reference's sheet (`SHEET(INDEX(F1:F2,0,1))`,
     // `SHEET(A1#)`); one that fails answers its error, and one that returns a value is read below.
     RefArea area{};
-    ErrorCode err = ErrorCode::Value;
+    Value err = Value::blank();
     have_ref_shape = eval_reference_area(arg, arena, registry, ctx, &sheet_qualifier, &area, &err);
-    if (!have_ref_shape && err != ErrorCode::Value) {
-      return Value::error(err);
+    if (!have_ref_shape && err.as_error() != ErrorCode::Value) {
+      return err;
     }
   }
   if (have_ref_shape) {

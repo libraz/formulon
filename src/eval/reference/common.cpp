@@ -138,7 +138,7 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
 }
 
 bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, OffsetBase* out, ErrorCode* out_err) {
+                         const EvalContext& ctx, OffsetBase* out, Value* out_err) {
   // LET-bound NameRef lookthrough: `LET(r, A1:A3, OFFSET(r, 1, 0))` must see
   // the underlying RangeOp, not the opaque NameRef the scalar path would
   // collapse to its spill anchor. Shared with the sibling reference/shape
@@ -176,7 +176,7 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
     // Sheet agreement precedes the whole-axis branches; mirrors `expand_range`.
     const auto merged = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook());
     if (!merged) {
-      *out_err = merged.error();
+      *out_err = Value::error(merged.error());
       return false;
     }
     if (!merged.value().empty()) {
@@ -188,7 +188,7 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
     // span; the open axis spans the full grid, mirroring the single-Ref
     // branch above. A whole axis on one side only is `#REF!`.
     if (lhs.is_full_col != rhs.is_full_col || (!lhs.is_full_col && lhs.is_full_row != rhs.is_full_row)) {
-      *out_err = ErrorCode::Ref;
+      *out_err = Value::error(ErrorCode::Ref);
       return false;
     }
     if (lhs.is_full_col) {
@@ -206,7 +206,7 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
     return true;
   }
   if (k == parser::NodeKind::RangeOp && !evaluates_to_reference(arg)) {
-    *out_err = ErrorCode::Ref;
+    *out_err = Value::error(ErrorCode::Ref);
     return false;
   }
   // A `:` over a name or a reference-returning call (`A1:[0]!nm`) is the area it evaluates to.
@@ -228,7 +228,7 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
   // whose LET binding -- already looked through above -- has no AST or is
   // scalar-valued) is not a valid reference shape for OFFSET. Excel
   // returns `#VALUE!`.
-  *out_err = ErrorCode::Value;
+  *out_err = Value::error(ErrorCode::Value);
   return false;
 }
 
@@ -241,9 +241,7 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
     *out_error = Value::error(ErrorCode::Value);
     return false;
   }
-  ErrorCode base_err = ErrorCode::Value;
-  if (!resolve_offset_base(call.as_call_arg(0), arena, registry, ctx, out_base, &base_err)) {
-    *out_error = Value::error(base_err);
+  if (!resolve_offset_base(call.as_call_arg(0), arena, registry, ctx, out_base, out_error)) {
     return false;
   }
 
