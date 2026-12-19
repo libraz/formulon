@@ -193,7 +193,11 @@ const parser::AstNode* error_handle_bulk_arg(std::uint32_t handle) noexcept {
   return handle == 0U || handle > g_handle_table.size() ? nullptr : g_handle_table[handle - 1U].bulk_arg;
 }
 
-void note_many_read_handles(std::uint32_t mark, const parser::AstNode* arg) noexcept {
+void note_argument_read(std::uint32_t mark, const parser::AstNode* arg, std::size_t elements) noexcept {
+  enter_error_handles(mark, arg, /*overwrite=*/false);
+  if (elements < 2U) {
+    return;
+  }
   for (std::size_t i = mark; i < g_handle_table.size(); ++i) {
     g_handle_table[i].many_arg = arg;
   }

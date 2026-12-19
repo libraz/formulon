@@ -57,7 +57,7 @@ namespace {
 // (with `false`) when `def` propagates errors.
 bool append_expanded_range(const FunctionDef& def, const parser::Reference& lhs, const parser::Reference& rhs,
                            Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                           std::vector<Value>* values, Value* immediate_return) {
+                           std::vector<Value>* values, Value* immediate_return, std::size_t* read_cells) {
   auto expanded = ctx.expand_range(lhs, rhs, arena, registry);
   if (!expanded) {
     const Value err = Value::error(expanded.error());
@@ -69,6 +69,7 @@ bool append_expanded_range(const FunctionDef& def, const parser::Reference& lhs,
   }
   Value range_err = Value::blank();
   const std::vector<Value>& cells = expanded.value();
+  *read_cells += cells.size();
   values->reserve(values->size() + cells.size());
   if (!append_range_sourced_values(def, cells.data(), cells.size(), values, &range_err)) {
     *immediate_return = range_err;
@@ -114,7 +115,8 @@ RangeArgOutcome absorb_error_outcome(const FunctionDef& def, const Value& err, s
 // Ends a `collect_range_arg` branch by appending `count` range cells through
 // `def`'s range filters.
 RangeArgOutcome append_sourced_outcome(const FunctionDef& def, const Value* cells, std::size_t count,
-                                       std::vector<Value>& values, Value& result) {
+                                       std::vector<Value>& values, Value& result, std::size_t& read_cells) {
+  read_cells += count;
   Value range_err = Value::blank();
   if (!append_range_sourced_values(def, cells, count, &values, &range_err)) {
     result = range_err;
@@ -126,9 +128,9 @@ RangeArgOutcome append_sourced_outcome(const FunctionDef& def, const Value* cell
 // Ends a `collect_range_arg` branch by expanding `lhs:rhs` into `values`.
 RangeArgOutcome expanded_outcome(const FunctionDef& def, const parser::Reference& lhs, const parser::Reference& rhs,
                                  Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                                 std::vector<Value>& values, Value& result) {
+                                 std::vector<Value>& values, Value& result, std::size_t& read_cells) {
   Value range_return = Value::blank();
-  if (!append_expanded_range(def, lhs, rhs, arena, registry, ctx, &values, &range_return)) {
+  if (!append_expanded_range(def, lhs, rhs, arena, registry, ctx, &values, &range_return, &read_cells)) {
     result = range_return;
     return RangeArgOutcome::kReturn;
   }
@@ -143,7 +145,7 @@ RangeArgOutcome expanded_outcome(const FunctionDef& def, const parser::Reference
 // argument aborts the call or lands in `values` per `propagate_errors`.
 RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode& arg_node, Arena& arena,
                                   const FunctionRegistry& registry, const EvalContext& ctx, std::vector<Value>& values,
-                                  bool& had_range_shaped_arg, Value& result) {
+                                  bool& had_range_shaped_arg, Value& result, std::size_t& read_cells) {
   // Minimal array-literal support: when a range-aware function receives
   // a `{a;b;c}` style literal, flatten it in row-major order exactly like
   // a RangeOp argument. This is just enough to let LARGE / SMALL /
@@ -224,7 +226,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       return absorb_error_outcome(def, Value::error(spill_read_failure_code(*target, anchor_row, anchor_col)), values,
                                   result);
     }
-    return append_sourced_outcome(def, region_cells.data(), region_cells.size(), values, result);
+    return append_sourced_outcome(def, region_cells.data(), region_cells.size(), values, result, read_cells);
   }
   // 3-D reference argument (`SUM(Sheet2:Sheet3!A1)`): resolve the inclusive
   // sheet span by workbook order, read the referenced cell from each sheet,
@@ -240,7 +242,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       return absorb_error_outcome(def, Value::error(ref3d_err), values, result);
     }
     had_range_shaped_arg = true;
-    return append_sourced_outcome(def, ref3d_cells.data(), ref3d_cells.size(), values, result);
+    return append_sourced_outcome(def, ref3d_cells.data(), ref3d_cells.size(), values, result, read_cells);
   }
   // Cross-workbook 3-D reference (`SUM([Book.xlsx]S1:S2!A1)`): the same
   // flattening over the link's sheet order, read from its cache.
@@ -251,7 +253,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       return absorb_error_outcome(def, Value::error(ErrorCode::Ref), values, result);
     }
     had_range_shaped_arg = true;
-    return append_sourced_outcome(def, ref3d_cells.data(), ref3d_cells.size(), values, result);
+    return append_sourced_outcome(def, ref3d_cells.data(), ref3d_cells.size(), values, result, read_cells);
   }
   if (def.accepts_ranges && arg_node.kind() == parser::NodeKind::RangeOp) {
     had_range_shaped_arg = true;
@@ -284,7 +286,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
         return absorb_error_outcome(def, Value::error(endpoint_err), values, result);
       }
     }
-    return expanded_outcome(def, chain_lhs, chain_rhs, arena, registry, ctx, values, result);
+    return expanded_outcome(def, chain_lhs, chain_rhs, arena, registry, ctx, values, result, read_cells);
   }
   // Scalar (non-range-aware) function receiving a bounded `A1:B2`
   // RangeOp: Excel 365 evaluates the function element-wise over the
@@ -366,7 +368,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
     parser::Reference isect_lhs{};
     parser::Reference isect_rhs{};
     set_rect_corner_refs(isect_sheet, isect_r1, isect_c1, isect_r2, isect_c2, &isect_lhs, &isect_rhs);
-    return expanded_outcome(def, isect_lhs, isect_rhs, arena, registry, ctx, values, result);
+    return expanded_outcome(def, isect_lhs, isect_rhs, arena, registry, ctx, values, result, read_cells);
   }
   // Union operator (`(A1:A2,B1:B2)`) as a range-aware function argument:
   // Excel's comma operator concatenates the areas, and an aggregator must
@@ -412,6 +414,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
         continue;
       }
       const RangeResult& rr = resolved.value();
+      read_cells += rr.cells.size();
       if (!append_range_sourced_values(def, rr.cells.data(), rr.cells.size(), &values, &range_err)) {
         short_circuit = true;
         break;
@@ -438,7 +441,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
         values.push_back(Value::error(ErrorCode::Value));
         return RangeArgOutcome::kCollected;
       }
-      return append_sourced_outcome(def, read.cells.data(), read.cells.size(), values, result);
+      return append_sourced_outcome(def, read.cells.data(), read.cells.size(), values, result, read_cells);
     }
     if (picked.is_error()) {
       return absorb_error_outcome(def, picked, values, result);
@@ -481,7 +484,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       had_range_shaped_arg = true;
       const ArrayValue* a = sr_val.as_array();
       const std::size_t sr_total = static_cast<std::size_t>(a->rows) * static_cast<std::size_t>(a->cols);
-      return append_sourced_outcome(def, a->cells, sr_total, values, result);
+      return append_sourced_outcome(def, a->cells, sr_total, values, result, read_cells);
     }
     // Scalar single-cell result: push without range-filtering. Falling
     // through to the bottom-of-loop scalar handling would re-eval the
@@ -498,7 +501,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       (arg_node.as_ref().is_full_col || arg_node.as_ref().is_full_row)) {
     had_range_shaped_arg = true;
     const parser::Reference& ref = arg_node.as_ref();
-    return expanded_outcome(def, ref, ref, arena, registry, ctx, values, result);
+    return expanded_outcome(def, ref, ref, arena, registry, ctx, values, result, read_cells);
   }
   return RangeArgOutcome::kNotRange;
 }

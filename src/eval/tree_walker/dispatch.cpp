@@ -800,12 +800,12 @@ Value dispatch_host_call(const parser::AstNode* const* args, std::uint32_t arity
 }
 
 // Anchors an unanchored received error at `arg`, an argument whose cells were read in bulk, as are the handles
-// minted since `mark` that entered nowhere yet.
-void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark) {
+// minted since `mark` that entered nowhere yet; `elements` counts the reference cells it read (0: an array value).
+void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_t elements) {
   if (error_origin() == ErrorOrigin::kReceived && received_error_anchor() == nullptr) {
     anchor_received_error(&arg);
   }
-  enter_error_handles(mark, &arg, /*overwrite=*/false);
+  note_argument_read(mark, &arg, elements);
   note_bulk_read_handles(mark, &arg);
 }
 
@@ -1120,7 +1120,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
         v = reenter_error(v, &raw_arg);
       }
       if (v.is_array()) {
-        anchor_bulk_read(raw_arg, arg_mark);
+        anchor_bulk_read(raw_arg, arg_mark, 0U);
       }
       if (v.is_error()) {
         if (def->propagate_errors) {
@@ -1149,12 +1149,14 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     // value flows through the scalar branch below.
     const parser::AstNode& arg_node = resolve_name_ast(raw_arg, ctx.name_env());
     Value range_arg_result = Value::blank();
-    switch (collect_range_arg(*def, arg_node, arena, registry, ctx, values, had_range_shaped_arg, range_arg_result)) {
+    std::size_t read_cells = 0;
+    switch (collect_range_arg(*def, arg_node, arena, registry, ctx, values, had_range_shaped_arg, range_arg_result,
+                              read_cells)) {
       case RangeArgOutcome::kCollected:
-        anchor_bulk_read(raw_arg, arg_mark);
+        anchor_bulk_read(raw_arg, arg_mark, read_cells);
         continue;
       case RangeArgOutcome::kReturn:
-        anchor_bulk_read(raw_arg, arg_mark);
+        anchor_bulk_read(raw_arg, arg_mark, read_cells);
         return range_arg_result;
       case RangeArgOutcome::kNotRange:
         break;
@@ -1217,7 +1219,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       anchor_received_error(&raw_arg);
       v = reenter_error(v, &raw_arg);
     } else if (v.is_array()) {
-      anchor_bulk_read(raw_arg, arg_mark);
+      anchor_bulk_read(raw_arg, arg_mark, 0U);
     }
     if (v.is_error() && passes_errors) {
       pass_error(v);

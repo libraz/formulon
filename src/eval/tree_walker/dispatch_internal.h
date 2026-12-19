@@ -35,10 +35,11 @@ enum class RangeArgOutcome {
 // Collects the cells of an argument that denotes a range into `values`: for
 // a range-aware function every range-shaped spelling, for a scalar function
 // a bounded rectangle (which the caller then lifts element-wise). A failed
-// argument aborts the call or lands in `values` per `propagate_errors`.
+// argument aborts the call or lands in `values` per `propagate_errors`. `read_cells` counts the cells read
+// through a reference.
 RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode& arg_node, Arena& arena,
                                   const FunctionRegistry& registry, const EvalContext& ctx, std::vector<Value>& values,
-                                  bool& had_range_shaped_arg, Value& result);
+                                  bool& had_range_shaped_arg, Value& result, std::size_t& read_cells);
 
 // A derived whole column / row argument of a reducer with `FoldOps`, streamed
 // instead of built; `position` counts the collected values before it.

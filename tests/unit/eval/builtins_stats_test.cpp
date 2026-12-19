@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -23,6 +24,7 @@
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -1119,6 +1121,38 @@ TEST(BuiltinsQuantileDirectArgs, ControlsStayPut) {
   ExpectNumber(EvalSource("=MEDIAN(\"5\")"), 5.0);
   ExpectNumber(EvalSource("=MEDIAN(TRUE)"), 1.0);
   ExpectNumber(EvalSource("=LARGE(\"5\",1)"), 5.0);
+}
+
+TEST(BuiltinsStatsReceivedError, ModeFamilyPassesARangeElementErrorAsReceived) {
+  // C1 is a #VALUE! from GROUPBY; C1:C2 and the D1# spill hold it beside a 1.
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 0U, Value::number(r + 1.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(10.0 * (r + 1.0)))));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=GROUPBY(A1:A3,B1:B3,1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 2U, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=IF(SEQUENCE(2)=1,C1,1)")));
+  const char* const formulas[] = {"=MEDIAN(C1:C2)",    "=MODE(C1:C2)",        "=MODE(1,C1:C2)",
+                                  "=MODE(D1#)",        "=MODE.SNGL(C1:C2)",   "=MODE.SNGL(1,D1#)",
+                                  "=MODE.MULT(C1:C2)", "=MODE.MULT(1,C1:C2)", "=MODE.MULT(D1#)"};
+  std::uint32_t row = 0U;
+  for (const char* formula : formulas) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row++, 5U, formula))) << formula;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  row = 0U;
+  for (const char* formula : formulas) {
+    SCOPED_TRACE(formula);
+    const Value v = wb.sheet(0U).resolve_cell_value(row, 5U);
+    ASSERT_TRUE(v.is_error());
+    EXPECT_EQ(v.as_error(), ErrorCode::Value);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(row, 5U);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, 0U);
+    ++row;
+  }
 }
 
 }  // namespace
