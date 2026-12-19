@@ -84,6 +84,10 @@ jobs:
           corepack enable
           make CMAKE=/usr/bin/cmake npm-typecheck
 
+      - name: npm package tests (single-threaded and threads entries)
+        # Reuses the trees built above: npm-package only re-checks the WASM targets before restaging.
+        run: make CMAKE=/usr/bin/cmake npm-test
+
       - name: Size report (human)
         run: |
           tools/bench/wasm_size_report.sh build-wasm/formulon.wasm
