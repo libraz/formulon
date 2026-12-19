@@ -5369,6 +5369,29 @@ const HOST_FUNCTION_CALLBACK_STATE = { depth: 0 };
 // Facade members a host function callback may use; every other member refuses with 4005.
 const HOST_CALLBACK_MEMBERS = new Set(['hasPendingHostCalls']);
 
+// Workbooks whose iterative progress callback is running; every member of such a workbook refuses with 4005.
+// `resolving` stops the owner lookup, itself a guarded getter on some handles, from re-entering the check.
+const PROGRESS_CALLBACK_STATE = { workbooks: new Set(), resolving: false };
+
+function refuseProgressCallbackReentry(self, workbookOf) {
+  const state = PROGRESS_CALLBACK_STATE;
+  if (state.workbooks.size === 0 || state.resolving) return;
+  state.resolving = true;
+  let busy;
+  try {
+    busy = state.workbooks.has(workbookOf(self));
+  } finally {
+    state.resolving = false;
+  }
+  if (busy) {
+    throw new FormulonError(
+      StatusCode.GraphRecalcReentrant,
+      'cannot call a Workbook method from its iterative progress callback',
+      '',
+    );
+  }
+}
+
 function refuseHostCallbackReentry() {
   if (HOST_FUNCTION_CALLBACK_STATE.depth !== 0) {
     throw new FormulonError(
@@ -10025,6 +10048,25 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       call,
     );
   }
+  // The callback runs with its workbook marked, so the call guards refuse the members the facade answers itself.
+  const setProgress = Workbook.prototype.setIterativeProgress;
+  defineMethod(
+    Workbook.prototype,
+    'setIterativeProgress',
+    namedFunction('setIterativeProgress', function (args) {
+      const [callback] = args;
+      if (typeof callback !== 'function') return setProgress.apply(this, args);
+      const workbook = this;
+      return setProgress.call(this, function (...progress) {
+        PROGRESS_CALLBACK_STATE.workbooks.add(workbook);
+        try {
+          return callback.apply(this, progress);
+        } finally {
+          PROGRESS_CALLBACK_STATE.workbooks.delete(workbook);
+        }
+      });
+    }),
+  );
   const handleClasses = [
     ['Sheet', Sheet, sheetCall],
     ['Table', Table, tableCall],
@@ -10413,7 +10455,8 @@ function installInputGuards(proto, owner) {
  * Wraps every method `proto` defines itself (not `dispose`) so that the workbook's handle is checked before the
  * call reads or validates its arguments, and so that the workbook counts the call as active until it returns.
  * Every member, `dispose` and getters included, refuses inside a host function callback unless it is in
- * `HOST_CALLBACK_MEMBERS`.
+ * `HOST_CALLBACK_MEMBERS`. Every member but `dispose` refuses inside its workbook's iterative progress callback;
+ * `dispose` refuses there as during any other active call.
  */
 function installCallGuards(proto, workbookOf, liveRaw, activeCalls) {
   for (const name of Object.getOwnPropertyNames(proto)) {
@@ -10421,12 +10464,12 @@ function installCallGuards(proto, workbookOf, liveRaw, activeCalls) {
     const desc = Object.getOwnPropertyDescriptor(proto, name);
     const allowed = HOST_CALLBACK_MEMBERS.has(name);
     if (desc.get !== undefined) {
-      if (allowed) continue;
       const get = desc.get;
       Object.defineProperty(proto, name, {
         ...desc,
         get() {
-          refuseHostCallbackReentry();
+          if (!allowed) refuseHostCallbackReentry();
+          refuseProgressCallbackReentry(this, workbookOf);
           return get.call(this);
         },
       });
@@ -10450,6 +10493,7 @@ function installCallGuards(proto, workbookOf, liveRaw, activeCalls) {
       name,
       namedFunction(name, function (args) {
         if (!allowed) refuseHostCallbackReentry();
+        refuseProgressCallbackReentry(this, workbookOf);
         const workbook = workbookOf(this);
         liveRaw(workbook);
         activeCalls.set(workbook, (activeCalls.get(workbook) ?? 0) + 1);

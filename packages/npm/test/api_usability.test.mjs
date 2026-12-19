@@ -753,6 +753,59 @@ test('criterion 5: hasDirtyCells inside an iteration progress callback is a reen
   }
 });
 
+test('criterion 5: every member a progress callback reaches refuses with its call and 4005', async () => {
+  const f = await getFormulon();
+  for (const trigger of ['setFormula', 'recalc']) {
+    const wb = f.Workbook.createDefault();
+    const ws = wb.sheet(0);
+    try {
+      wb.updateIterative({ enabled: true, maxIterations: 100, maxChange: 0.0001 });
+      if (trigger === 'recalc') {
+        wb.setCalcMode(f.CalcMode.Manual);
+        ws.setFormula(0, 0, '=(A1+10)/2');
+      }
+      const calls = {
+        'Workbook.listSheets': () => wb.listSheets(),
+        'Workbook.hasDirtyCells': () => wb.hasDirtyCells(),
+        'Workbook.hasPendingHostCalls': () => wb.hasPendingHostCalls(),
+        'Workbook.setIterativeProgress': () => wb.setIterativeProgress(null),
+        'Sheet.name': () => ws.name,
+        'Sheet.getValue': () => ws.getValue('B1'),
+      };
+      const caught = [];
+      wb.setIterativeProgress(() => {
+        if (caught.length === 0) {
+          for (const [label, call] of Object.entries(calls)) {
+            try {
+              call();
+              caught.push([label, null]);
+            } catch (e) {
+              caught.push([label, e]);
+            }
+          }
+        }
+        return true;
+      });
+      if (trigger === 'recalc') wb.recalc();
+      else ws.setFormula(0, 0, '=(A1+10)/2');
+      assert.deepEqual(
+        caught.map(([label]) => label),
+        Object.keys(calls),
+      );
+      for (const [label, error] of caught) {
+        assert.ok(error, `${label} did not throw (${trigger})`);
+        assert.equal(error.name, 'FormulonError');
+        assert.equal(error.code, f.StatusCode.GraphRecalcReentrant);
+        assert.equal(error.message, `${label} cannot call a Workbook method from its iterative progress callback`);
+      }
+      assert.ok(Math.abs(ws.getTypedValue('A1').number - 10) < 0.001);
+    } finally {
+      wb.setIterativeProgress(null);
+      wb.dispose();
+    }
+  }
+});
+
 // ---- Criterion 6: enumeration names ----------------------------------------
 
 test('criterion 6: no public name keeps a get...Count or get...At form except the exempt record count', async () => {

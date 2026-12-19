@@ -384,8 +384,7 @@ def _render(metadata: dict[str, object]) -> str:
   const hostCallbackMembers = new Set([
     'Workbook.hasPendingHostCalls', 'Workbook.postHostResult', 'Workbook.postHostFailure',
   ]);
-  const hostCallbackMessage = 'cannot call a Workbook method from a host function callback ' +
-                              '(kGraphRecalcReentrant, 4005)';
+  const hostCallbackMessage = 'cannot call a Workbook method from a host function callback';
   const UINT32_MAX = 0xffffffff;
   const INT32_MIN = -0x80000000;
   const INT32_MAX = 0x7fffffff;
@@ -545,8 +544,7 @@ def _render(metadata: dict[str, object]) -> str:
         const busy = module[progressCallbackKey];
         if (busy !== undefined && busy.size > 0 && receiverKey !== null && busy.has(receiverKey.ptr)) {{
           throw pendingError({{ kind: 3, code: 4005, context: '',
-            message: 'cannot call a Workbook method from its iterative progress callback ' +
-                     '(kGraphRecalcReentrant, 4005)' }});
+            message: 'cannot call a Workbook method from its iterative progress callback' }});
         }}
         if (receiverTracked) activeWorkbookCalls.set(receiverKey, (activeWorkbookCalls.get(receiverKey) ?? 0) + 1);
         // A getter or callback may re-enter another wrapped method mid-call;
@@ -689,7 +687,7 @@ def _render(metadata: dict[str, object]) -> str:
         const receiverKey = receiverStateKey(this);
         if (receiverKey !== null && activeWorkbookCalls.get(receiverKey) > 0) {{
           throw pendingError({{ kind: 3, code: 4005, context: '',
-            message: 'cannot dispose Workbook during an active method call (kGraphRecalcReentrant, 4005)' }});
+            message: 'cannot dispose Workbook during an active method call' }});
         }}
         return Reflect.apply(original, this, args);
       }};
