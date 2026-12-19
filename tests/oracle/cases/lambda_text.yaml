@@ -1,5 +1,5 @@
 suite: lambda_text
-description: VALUETOTEXT, ARRAYTOTEXT and text functions over an uncalled LAMBDA value.
+description: VALUETOTEXT, ARRAYTOTEXT, text functions and N over an uncalled LAMBDA value.
 tolerance:
   abs: 0
   rel: 0
@@ -51,3 +51,9 @@ cases:
   formula: "=TYPE(LAMBDA(x,x))"
 - id: vt_lambda_errtype
   formula: "=ERROR.TYPE(VALUETOTEXT(LAMBDA(x,x)))"
+- id: n_lambda
+  formula: "=N(LAMBDA(x,x))"
+- id: n_lambda_errtype
+  formula: "=ERROR.TYPE(N(LAMBDA(x,x)))"
+- id: n_lambda_call
+  formula: "=N(LAMBDA(x,x)(5))"

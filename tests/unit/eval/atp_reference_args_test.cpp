@@ -251,11 +251,11 @@ TEST(AtpReferenceArgs, ComputedArrayAndWholeAxisPair) {
 }
 
 // A call giving a reference is no array side, even where it gives a range: the call keeps the slot's plain #VALUE!.
-// Unmeasured in Excel; today's result.
+// Capture: atp_reference_forms edate_index_side, edate_offset_side, edate_if_side, edate_choose_side.
 TEST(AtpReferenceArgs, AReferenceGivingCallIsNoArraySide) {
   const Workbook wb = DateBook();
-  for (const char* src :
-       {"=EDATE(A1:A2,INDEX(C1:C2,0))", "=EDATE(A1:A2,OFFSET(C1,0,0,2,1))", "=EDATE(A1:A2,IF(TRUE,C1:C2))"}) {
+  for (const char* src : {"=EDATE(A1:A2,INDEX(C1:C2,0))", "=EDATE(A1:A2,OFFSET(C1,0,0,2,1))",
+                          "=EDATE(A1:A2,IF(TRUE,C1:C2))", "=EDATE(A1:A2,CHOOSE(1,C1:C2))"}) {
     ExpectPlainValueError(src, wb);
   }
 }

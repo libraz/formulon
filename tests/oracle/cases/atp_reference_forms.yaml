@@ -2,7 +2,8 @@ suite: atp_reference_forms
 description: >
   Analysis-ToolPak single-value arguments paired with an array literal where
   the reference is written as a chained range, a sheet-qualified range, or
-  two references (ranges or a spill) at once.
+  two references (ranges or a spill) at once; and a range paired with a call
+  that gives a reference, which is no array side.
 tolerance: { abs: 0, rel: 0 }
 locale: ja-JP
 cases:
@@ -24,3 +25,18 @@ cases:
   - id: price_ref_spill_lit
     setup: { A1: 1, A2: 2, A5: 40000, L1: 40000, L2: 40100, L3: 40200, N1: 10, N2: 17, G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', K1: '=SEQUENCE(2,1,10,7)', S1: 39763, S2: 39770, T1: 39485, T2: 39492, I1: '=SEQUENCE(2,1,39763,7)', J1: '=SEQUENCE(2,1,39485,7)', U1: 4, U2: 5, V1: '=SEQUENCE(2,1,4)', W1: 45000, W2: 45100, P1: 0.1, P2: 0.2, Q1: 100, Q2: 200, R1: '=SEQUENCE(2,1,100,100)', X1: '=SEQUENCE(2,1,45000,100)' }
     formula: '=PRICE(L1:L2,X1#,{0.04;0.05;0.06;0.07},0.06,100,2)'
+  - id: edate_index_side
+    setup: { A1: 40000, A2: 40200, C1: 7, C2: 3 }
+    formula: '=EDATE(A1:A2,INDEX(C1:C2,0))'
+  - id: edate_offset_side
+    setup: { A1: 40000, A2: 40200, C1: 7, C2: 3 }
+    formula: '=EDATE(A1:A2,OFFSET(C1,0,0,2,1))'
+  - id: edate_if_side
+    setup: { A1: 40000, A2: 40200, C1: 7, C2: 3 }
+    formula: '=EDATE(A1:A2,IF(TRUE,C1:C2))'
+  - id: edate_choose_side
+    setup: { A1: 40000, A2: 40200, C1: 7, C2: 3 }
+    formula: '=EDATE(A1:A2,CHOOSE(1,C1:C2))'
+  - id: quotient_index_side
+    setup: { C1: 7, C2: 3, D1: 2, D2: 4 }
+    formula: '=QUOTIENT(C1:C2,INDEX(D1:D2,0))'

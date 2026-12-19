@@ -1,6 +1,6 @@
 {
   "suite": "atp_reference_forms",
-  "description": "Analysis-ToolPak single-value arguments paired with an array literal where the reference is written as a chained range, a sheet-qualified range, or two references (ranges or a spill) at once.\n",
+  "description": "Analysis-ToolPak single-value arguments paired with an array literal where the reference is written as a chained range, a sheet-qualified range, or two references (ranges or a spill) at once; and a range paired with a call that gives a reference, which is no array side.\n",
   "environment": {
     "excel_version": "16.118",
     "excel_locale": "ja-JP",
@@ -472,6 +472,136 @@
           4,
           1
         ]
+      }
+    },
+    {
+      "id": "edate_index_side",
+      "formula": "=EDATE(A1:A2,INDEX(C1:C2,0))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "edate_offset_side",
+      "formula": "=EDATE(A1:A2,OFFSET(C1,0,0,2,1))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "edate_if_side",
+      "formula": "=EDATE(A1:A2,IF(TRUE,C1:C2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "edate_choose_side",
+      "formula": "=EDATE(A1:A2,CHOOSE(1,C1:C2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "quotient_index_side",
+      "formula": "=QUOTIENT(C1:C2,INDEX(D1:D2,0))",
+      "setup": {
+        "C1": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "D1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
       }
     }
   ]

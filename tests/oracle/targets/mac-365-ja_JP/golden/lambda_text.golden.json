@@ -1,6 +1,6 @@
 {
   "suite": "lambda_text",
-  "description": "VALUETOTEXT, ARRAYTOTEXT and text functions over an uncalled LAMBDA value.",
+  "description": "VALUETOTEXT, ARRAYTOTEXT, text functions and N over an uncalled LAMBDA value.",
   "environment": {
     "excel_version": "16.118",
     "excel_locale": "ja-JP",
@@ -218,6 +218,33 @@
       "expect": {
         "kind": "error",
         "code": "#N/A"
+      }
+    },
+    {
+      "id": "n_lambda",
+      "formula": "=N(LAMBDA(x,x))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "n_lambda_errtype",
+      "formula": "=ERROR.TYPE(N(LAMBDA(x,x)))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "n_lambda_call",
+      "formula": "=N(LAMBDA(x,x)(5))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 5.0
       }
     }
   ]

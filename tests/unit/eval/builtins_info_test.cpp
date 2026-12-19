@@ -422,6 +422,16 @@ TEST(BuiltinsN, EmptyTextIsZero) {
   EXPECT_EQ(v.as_number(), 0.0);
 }
 
+// An uncalled lambda is #VALUE!; a called one gives its result. Capture: lambda_text n_lambda, n_lambda_call.
+TEST(BuiltinsN, LambdaIsValueError) {
+  const Value v = EvalSource("=N(LAMBDA(x,x))");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Value);
+  const Value called = EvalSource("=N(LAMBDA(x,x)(5))");
+  ASSERT_TRUE(called.is_number());
+  EXPECT_EQ(called.as_number(), 5.0);
+}
+
 TEST(BuiltinsN, BlankIsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=N(A1)", wb, wb.sheet(0));
