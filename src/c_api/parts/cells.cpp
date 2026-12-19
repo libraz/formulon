@@ -327,6 +327,10 @@ fm_status_t apply_set_value(fm_workbook_t* wb, size_t sheet_index, uint32_t row,
 
 fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                               formulon::PreparedFormula formula) {
+  // A formula entered into a table's header cell leaves the text 0 there, as Excel does.
+  if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
+    return rename_from_header(wb, *header, "0");
+  }
   if (auto rc = enter_cell(
           wb, sheet_index, row, col,
           [&](formulon::Workbook& book) { return book.set_cell_formula(sheet_index, row, col, std::move(formula)); });

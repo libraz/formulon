@@ -441,4 +441,48 @@ TEST(FormulonCApiStructuredRef, HeaderCellValueSettersRenameTheColumn) {
   EXPECT_EQ(ColumnName(wb, 0), "Amount");
 }
 
+// Excel leaves the text 0 in a header cell given any formula, renames the
+// column through the duplicate-name rule, and respells its readers.
+TEST(FormulonCApiStructuredRef, HeaderCellFormulaLeavesTheTextZero) {
+  for (const char* formula : {"=\"x\"&\"y\"", "=1+1", "=G1", "=\"abc\"", "=TRUE", "=\"b\""}) {
+    WorkbookGuard wb;
+    BuildSales(wb);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, kOutsideRow, kOutsideCol, "=SUM(tblSales[Qty])"), 0);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, formula), 0) << formula << ": " << fm_get_last_error_message();
+    EXPECT_EQ(ColumnName(wb, 0), "0") << formula;
+    EXPECT_EQ(CellText(wb, 0, 0), "0") << formula;
+    EXPECT_EQ(Stored(wb, 0, 0, 0), "") << formula;
+    EXPECT_EQ(Formula(wb, 0, kOutsideRow, kOutsideCol), "=SUM(tblSales[0])") << formula;
+  }
+
+  WorkbookGuard wb;
+  BuildSales(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=1+1"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=1+1"), 0);
+  EXPECT_EQ(ColumnName(wb, 1), "02");
+  EXPECT_EQ(CellText(wb, 0, 1), "02");
+
+  // A refused formula leaves the header as it was.
+  EXPECT_NE(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=1+"), 0);
+  EXPECT_EQ(ColumnName(wb, 2), "a#b");
+
+  // The totals row and a data cell keep the formula.
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 0, "=1+1"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 1, "=1+1"), 0);
+  EXPECT_EQ(Stored(wb, 0, 4, 0), "=1+1");
+  EXPECT_EQ(Stored(wb, 0, 1, 1), "=1+1");
+
+  const std::vector<std::uint8_t> xlsx = SaveAs(wb, FM_WORKBOOK_FORMAT_XLSX);
+  const std::string table = ExtractZipEntry(xlsx, "xl/tables/table1.xml");
+  EXPECT_NE(table.find("<tableColumn id=\"1\" name=\"0\""), std::string::npos) << table;
+  const std::string sheet = ExtractZipEntry(xlsx, "xl/worksheets/sheet1.xml");
+  const std::size_t a1 = sheet.find("<c r=\"A1\"");
+  ASSERT_NE(a1, std::string::npos) << sheet;
+  const std::string a1_cell = sheet.substr(a1, sheet.find("</c>", a1) - a1);
+  EXPECT_NE(a1_cell.find("t=\"s\""), std::string::npos) << a1_cell;
+  EXPECT_EQ(a1_cell.find("<f>"), std::string::npos) << a1_cell;
+  const std::string strings = ExtractZipEntry(xlsx, "xl/sharedStrings.xml");
+  EXPECT_NE(strings.find("<si><t xml:space=\"preserve\">0</t></si>"), std::string::npos) << strings;
+}
+
 }  // namespace
