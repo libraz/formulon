@@ -120,6 +120,13 @@ TEST(ExternalBookSpellingRewrite, MultipleQualifiersInOneFormula) {
   EXPECT_EQ(Spell("[2]A!A1+[3]B!A1+[2]!N"), "[ExtSource.xlsx]A!A1+'[My Book.xlsx]B'!A1+ExtSource.xlsx!N");
 }
 
+TEST(ExternalBookSpellingRewrite, RightOperandOfRangeIsQuoted) {
+  EXPECT_EQ(Spell("SUM(A1:'[2]Nope'!B2)"), "SUM(A1:'[ExtSource.xlsx]Nope'!B2)");
+  EXPECT_EQ(Spell("SUM(Data:[2]Nope!A1)"), "SUM(Data:'[ExtSource.xlsx]Nope'!A1)");
+  EXPECT_EQ(Spell("SUM(Data:Data2!A1:'[2]Nope'!B2)"), "SUM(Data:Data2!A1:'[ExtSource.xlsx]Nope'!B2)");
+  EXPECT_EQ(Spell("SUM([2]Nope!B2:A1)"), "SUM([ExtSource.xlsx]Nope!B2:A1)");
+}
+
 TEST(ExternalBookSpellingUntouched, TextWithoutBracketIsReturnedAsIs) {
   EXPECT_EQ(Spell("SUM(A1:B2)+'My Sheet'!C3"), "SUM(A1:B2)+'My Sheet'!C3");
 }

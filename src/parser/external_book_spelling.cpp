@@ -43,10 +43,17 @@ struct Qualifier {
   std::string_view sheet_end;  // empty unless 3-D
 };
 
+// True when the qualifier about to be appended to `out` opens the right operand of `:`.
+bool FollowsRangeColon(const std::string& out) noexcept {
+  return !out.empty() && out.back() == ':';
+}
+
 // Appends the formula-bar spelling of the qualifier `path[book]sheet` (`sheet_end` set for a span), including its
-// `!`. `resolved` is false for an index with no link.
+// `!`. `resolved` is false for an index with no link. A sheet-qualified one on the right of `:` is quoted
+// (`A1:'[1]Nope'!B2`).
 void AppendDisplayed(std::string* out, const ExternalBookDisplay& link, bool resolved, std::string_view sheet,
                      std::string_view sheet_end) {
+  const bool right_operand = FollowsRangeColon(*out);
   Qualifier q;
   q.sheet = sheet;
   q.sheet_end = sheet_end;
@@ -57,7 +64,7 @@ void AppendDisplayed(std::string* out, const ExternalBookDisplay& link, bool res
   const bool span_quoted =
       !q.sheet_end.empty() && (local_sheet_needs_quoting_a1(q.sheet) || local_sheet_needs_quoting_a1(q.sheet_end));
   bool quote = !link.path.empty() || external_book_needs_quoting(link.book) ||
-               (!book_scope && (external_sheet_needs_quoting(q.sheet) || span_quoted));
+               (!book_scope && (right_operand || external_sheet_needs_quoting(q.sheet) || span_quoted));
   // A bare `Book!Name` reads as a local sheet's name, so it takes that quoting.
   if (!bracketed && !quote) {
     quote = local_sheet_needs_quoting_a1(link.book);

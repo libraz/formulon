@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "cell.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
@@ -127,6 +128,30 @@ TEST(PathMissingLinkRecords, AuthoredBooksRecalculatedSaveAsExcel) {
     for (const std::string& line : AuthoredSaveMismatches(stem)) {
       ADD_FAILURE() << line;
     }
+  }
+}
+
+/// The text of the first sheet's A1 formula.
+std::string A1Text(const Workbook& wb) {
+  const Cell* cell = wb.sheet(0).cell_at(0U, 0U);
+  return cell == nullptr ? std::string() : cell->formula_text;
+}
+
+// Another book's sheet-qualified reference on the right of `:` keeps its qualifier quoted
+// (`SUM(A1:'[1]Nope'!B2)`), as Excel saves it, whichever format the formula was read from.
+TEST(PathMissingLinkRecords, QualifiedRightOperandReadsQuotedFromEitherFormat) {
+  const std::string excel_dir = std::string(FORMULON_FIXTURES_DIR) + "/excel/";
+  const Workbook excel_xlsx = Load(Fixture("span_name", ".xlsx"), false);
+  const Workbook excel_xlsb = Load(Fixture("span_name", ".xlsb"), true);
+  EXPECT_NE(A1Text(excel_xlsx).find(":'["), std::string::npos) << A1Text(excel_xlsx);
+  EXPECT_EQ(A1Text(excel_xlsb), A1Text(excel_xlsx));
+  for (const char* stem : {"Y1_saved", "Y3_saved", "Y4_saved"}) {
+    SCOPED_TRACE(stem);
+    const Workbook wb = Load(test::ReadBytes(excel_dir + "unknown_qualifier_load/" + stem + ".xlsx"), false);
+    EXPECT_NE(A1Text(wb).find(":'["), std::string::npos) << A1Text(wb);
+    auto saved = write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    EXPECT_EQ(A1Text(Load(saved.value(), true)), A1Text(wb));
   }
 }
 
