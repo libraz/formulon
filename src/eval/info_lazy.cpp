@@ -127,7 +127,7 @@ Value text_of(const Value& v) {
   if (v.is_text() || v.is_error()) {
     return v;
   }
-  if (v.is_picture()) {
+  if (v.is_picture() || v.is_lambda()) {
     return Value::error(ErrorCode::Value);
   }
   return Value::text({});

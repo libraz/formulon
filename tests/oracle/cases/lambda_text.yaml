@@ -45,6 +45,8 @@ cases:
   formula: "=TEXTJOIN(\",\",,LAMBDA(x,x))"
 - id: upper_lambda
   formula: "=UPPER(LAMBDA(x,x))"
+- id: t_lambda
+  formula: "=T(LAMBDA(x,x))"
 - id: type_lambda
   formula: "=TYPE(LAMBDA(x,x))"
 - id: vt_lambda_errtype

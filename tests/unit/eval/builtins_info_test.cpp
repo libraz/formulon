@@ -511,6 +511,12 @@ TEST(BuiltinsT, BoolBecomesEmptyText) {
   EXPECT_EQ(v.as_text(), "");
 }
 
+TEST(BuiltinsT, LambdaIsValueError) {
+  const Value v = EvalSource("=T(LAMBDA(x,x))");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Value);
+}
+
 TEST(BuiltinsT, BlankBecomesEmptyText) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=T(A1)", wb, wb.sheet(0));

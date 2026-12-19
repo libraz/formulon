@@ -194,6 +194,15 @@
       }
     },
     {
+      "id": "t_lambda",
+      "formula": "=T(LAMBDA(x,x))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
       "id": "type_lambda",
       "formula": "=TYPE(LAMBDA(x,x))",
       "setup": {},
