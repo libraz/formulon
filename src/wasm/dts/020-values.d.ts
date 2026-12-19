@@ -120,10 +120,15 @@ export interface ReadDiagnostics {
   /** The number of package parts whose content type could not be resolved, so they were not decoded. XLSB only; the
    *  XLSX reader keeps unmodelled parts as passthrough. */
   readonly undecodedPartCount: number;
-  /** The number of entries dropped on load: one per merge, hyperlink or data validation and one per
-   *  conditional-format block with an unusable reference (XLSX only), and one per table column whose header dxf or
-   *  header cell style was dropped, which Excel refuses to open (XLSX and XLSB), and one per XLSB table part dropped
-   *  whole because its header slots could not be cleared. */
+  /** The number of items dropped or left unmodelled on load. XLSX: one per merge, hyperlink or data validation and
+   *  one per conditional-format block with an unusable reference, one per data-table formula whose range does not
+   *  parse, one per sparkline group whose location is not one range, and one per defined name whose macro flag is
+   *  dropped because the book has no macro sheet. XLSB: one per sparkline group, protected range, sheet view or
+   *  sheet format default that cannot be read, one per defined name marked as a function without being a macro,
+   *  whose function mark is dropped, one per table part dropped whole because its header slots could not be
+   *  cleared, and one each for a file version record and a calculation feature block that cannot be read. Both: one
+   *  per table column whose header dxf or header cell style was dropped, which Excel refuses to open, and one per
+   *  pivot table part or pivot cache left unmodelled (its parts are kept as read). */
   readonly skippedFeatureCount: number;
   /** The number of workbook parts whose content type was unrecognised; at most 1. XLSX only. */
   readonly unknownContentTypeCount: number;
