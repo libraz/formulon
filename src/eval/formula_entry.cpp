@@ -770,14 +770,25 @@ std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, E
   const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
   const EntrySpellingContext ctx{&book, nullptr, sheet, locale, &folds};
   const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &kept_unknown_name, &ctx};
-  return order_loaded_qualifiers(book, parser::spell_entered_names(formula, names));
+  std::string spelled = parser::spell_entered_names(formula, names);
+  if (spelled.find('!') == std::string::npos) {
+    return spelled;
+  }
+  return order_loaded_qualifiers(book, spelled);
 }
 
 std::string order_loaded_sheet_spans(const Workbook& book, std::string_view formula) {
+  // Both qualifier passes act only on a qualifier ending in `!`.
+  if (formula.find('!') == std::string_view::npos) {
+    return std::string(formula);
+  }
   return parser::order_sheet_spans(formula, parser::SheetOrder{&entry_sheet_position, &book});
 }
 
 std::string order_loaded_qualifiers(const Workbook& book, std::string_view formula) {
+  if (formula.find('!') == std::string_view::npos) {
+    return std::string(formula);
+  }
   const parser::SheetOrder order{&entry_sheet_position, &book};
   return parser::unquote_loaded_qualifiers(parser::order_sheet_spans(formula, order), order);
 }
