@@ -131,7 +131,8 @@ TEST(RoundtripSymmetry, IconSetCfvoSurvivesReadWrite) {
   ASSERT_TRUE(static_cast<bool>(model)) << "cf read failed: " << model.error().message;
 
   const std::string written =
-      "<worksheet>" + io::write_conditional_formattings(model.value(), kDxfCount) + "</worksheet>";
+      "<worksheet>" + io::write_conditional_formattings(model.value(), kDxfCount, default_excel_profile().host) +
+      "</worksheet>";
   pugi::xml_document after;
   ASSERT_TRUE(test::parse_xml(written, &after));
 
@@ -159,7 +160,8 @@ TEST(RoundtripSymmetry, DataBarCfvoSurvivesReadWrite) {
   ASSERT_TRUE(static_cast<bool>(model)) << "cf read failed: " << model.error().message;
 
   const std::string written =
-      "<worksheet>" + io::write_conditional_formattings(model.value(), kDxfCount) + "</worksheet>";
+      "<worksheet>" + io::write_conditional_formattings(model.value(), kDxfCount, default_excel_profile().host) +
+      "</worksheet>";
   pugi::xml_document after;
   ASSERT_TRUE(test::parse_xml(written, &after));
 

@@ -245,9 +245,9 @@ TEST(XlsbFormulaWhitespace, EncodesExcelTokens) {
       parser::Parser p(body, arena);
       const parser::AstNode* root = p.parse();
       ASSERT_NE(root, nullptr) << body;
-      auto encoded = encode_ptgs(*root, sheets, excel.sheet_ranges, names, PtgRootClass::kValue, std::nullopt,
-                                 cell->dynamic_array ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy,
-                                 name_shapes(wb, 0), body);
+      auto encoded = encode_ptgs(
+          *root, sheets, excel.sheet_ranges, names, PtgRootClass::kValue, wb.excel_profile().host, std::nullopt,
+          cell->dynamic_array ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy, name_shapes(wb, 0), body);
       ASSERT_TRUE(static_cast<bool>(encoded)) << body;
       const auto it = excel.cells.find({r.row, col});
       ASSERT_NE(it, excel.cells.end()) << body;
@@ -280,8 +280,9 @@ std::vector<std::uint8_t> Encode(const std::string& body) {
   if (root == nullptr) {
     return {};
   }
-  auto encoded = encode_ptgs(*root, {}, SheetRangeTable{}, NameTable{}, PtgRootClass::kValue, std::nullopt,
-                             PtgEvaluation::kDynamicArray, NameShapes(), body);
+  auto encoded =
+      encode_ptgs(*root, {}, SheetRangeTable{}, NameTable{}, PtgRootClass::kValue, default_excel_profile().host,
+                  std::nullopt, PtgEvaluation::kDynamicArray, NameShapes(), body);
   EXPECT_TRUE(static_cast<bool>(encoded)) << body;
   return encoded ? encoded.value().rgce : std::vector<std::uint8_t>{};
 }
@@ -370,9 +371,9 @@ TEST(XlsbFormulaWhitespace, EncodesPlacementTokens) {
     parser::Parser p(body, arena);
     const parser::AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << body;
-    auto encoded = encode_ptgs(*root, sheets, excel.sheet_ranges, names, PtgRootClass::kValue, std::nullopt,
-                               cell->dynamic_array ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy,
-                               name_shapes(wb, 0), body);
+    auto encoded = encode_ptgs(
+        *root, sheets, excel.sheet_ranges, names, PtgRootClass::kValue, wb.excel_profile().host, std::nullopt,
+        cell->dynamic_array ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy, name_shapes(wb, 0), body);
     ASSERT_TRUE(static_cast<bool>(encoded)) << body << ": " << encoded.error().message;
     const auto it = excel.cells.find({row, 2U});
     ASSERT_NE(it, excel.cells.end()) << body;
@@ -413,8 +414,9 @@ TEST(XlsbFormulaWhitespace, UnionListSpacesRoundTrip) {
     parser::Parser p(text, enc_arena);
     const parser::AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << text;
-    auto encoded = encode_ptgs(*root, {}, SheetRangeTable{}, NameTable{}, PtgRootClass::kValue, std::nullopt,
-                               PtgEvaluation::kDynamicArray, NameShapes(), text);
+    auto encoded =
+        encode_ptgs(*root, {}, SheetRangeTable{}, NameTable{}, PtgRootClass::kValue, default_excel_profile().host,
+                    std::nullopt, PtgEvaluation::kDynamicArray, NameShapes(), text);
     ASSERT_TRUE(static_cast<bool>(encoded)) << text;
     const EncodedFormula& f = encoded.value();
     Arena dec_arena;

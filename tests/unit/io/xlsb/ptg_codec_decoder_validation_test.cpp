@@ -365,7 +365,7 @@ TEST(XlsbPtgCodec, DecoderRejectsAstDeeperThanSharedLimit) {
     root = parser::make_unary_op(enc_arena, parser::UnaryOp::Plus, root);
   }
   ASSERT_NE(root, nullptr);
-  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue);
+  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host);
   ASSERT_TRUE(static_cast<bool>(encoded));
 
   Arena dec_arena;
@@ -381,7 +381,7 @@ TEST(XlsbPtgCodec, EncoderUsesExcelClassesForReferenceArgumentsAndFunctionResult
   parser::AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(p.errors().empty());
-  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue);
+  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host);
   ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
 
   // Real Excel writes the range argument as reference-class PtgArea (0x25)
@@ -399,7 +399,7 @@ TEST(XlsbPtgCodec, EncoderRejectsUnregisteredDefinedName) {
   parser::Parser p("MyName", arena);
   parser::AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
-  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue);
+  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host);
   ASSERT_FALSE(static_cast<bool>(encoded));
   EXPECT_EQ(encoded.error().code, FormulonErrorCode::kIoXlsbUnsupportedPtg);
 }
@@ -409,7 +409,7 @@ TEST(XlsbPtgCodec, EncoderLowersRegisteredDefinedName) {
   parser::AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
   const NameTable names = {{"MyName", 1U}};
-  auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue);
+  auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host);
   ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
 
   Arena dec_arena;

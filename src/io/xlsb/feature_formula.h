@@ -40,6 +40,8 @@ struct FeatureFormulaWriteContext {
   const std::vector<std::string>& sheet_names;
   const SheetRangeTable& sheet_ranges;
   const NameTable& name_table;
+  /// The host the formulas are written for.
+  ExcelHost host;
 };
 
 /// The load-time view of records encoded through a write context: `ixti`

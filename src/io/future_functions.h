@@ -65,10 +65,10 @@ std::string_view canonical_function_name(std::string_view name);
 /// serialising a model.
 std::string storage_call_name(std::string_view name);
 
-/// True when a call spelled `name` binds a built-in of the host of the open
-/// `eval::ScopedEvalProfile`. Such a call is stored as a function call even
-/// inside the scope of a LET / LAMBDA name of the same spelling.
-bool call_binds_builtin(std::string_view name);
+/// True when a call spelled `name` binds a built-in of `host`. Such a call is
+/// stored as a function call even inside the scope of a LET / LAMBDA name of
+/// the same spelling.
+bool call_binds_builtin(ExcelHost host, std::string_view name);
 
 /// True when a bare call spelled `name` in stored text calls a built-in on
 /// every host, so reading drops the `_xlpm.` of a LET / LAMBDA name of the

@@ -158,7 +158,7 @@ TEST(CfThemeColor, ThemeEditIsReflected) {
 TEST(CfThemeColor, WriterKeepsThemeAttributesOnRoundTrip) {
   const auto first = ReadBlocks(std::string(kColorScaleXml) + kDataBarXml);
   ASSERT_EQ(first.size(), 2u);
-  const std::string written = io::write_conditional_formattings(first, 0);
+  const std::string written = io::write_conditional_formattings(first, 0, default_excel_profile().host);
   EXPECT_NE(written.find("theme=\"4\""), std::string::npos);
   EXPECT_NE(written.find("theme=\"8\""), std::string::npos);
   EXPECT_NE(written.find("tint=\""), std::string::npos);
@@ -184,7 +184,7 @@ TEST(CfThemeColor, IndexedAndAutoSurviveWriterRoundTrip) {
       "<conditionalFormatting sqref=\"A1:A3\"><cfRule type=\"colorScale\" priority=\"1\"><colorScale>"
       "<cfvo type=\"min\"/><cfvo type=\"max\"/><color indexed=\"2\"/><color auto=\"1\"/>"
       "</colorScale></cfRule></conditionalFormatting>");
-  const auto second = ReadBlocks(io::write_conditional_formattings(first, 0));
+  const auto second = ReadBlocks(io::write_conditional_formattings(first, 0, default_excel_profile().host));
   ASSERT_EQ(second.size(), 1u);
   const auto& colors = second[0].rules[0].color_scale->colors;
   ASSERT_EQ(colors.size(), 2u);

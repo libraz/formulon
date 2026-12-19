@@ -177,7 +177,7 @@ Expected<std::string, Error> SavedDxfPart(std::string xml, std::size_t from, con
 }
 
 std::string BuildTableXml(const TableMetadata& t, std::uint32_t numeric_id, const CellStyleSavePlan& style_plan,
-                          const parser::ExternalBookIndexer& indexer) {
+                          ExcelHost host, const parser::ExternalBookIndexer& indexer) {
   std::string out;
   out.reserve(256 + t.columns.size() * 64);
   out.append(kXmlDecl);
@@ -251,12 +251,12 @@ std::string BuildTableXml(const TableMetadata& t, std::uint32_t numeric_id, cons
       if (!col.calculated_column_formula.empty()) {
         out.append(col.calculated_column_formula_array ? "      <calculatedColumnFormula array=\"1\">"
                                                        : "      <calculatedColumnFormula>");
-        AppendXmlEscaped(out, storage_feature_formula(col.calculated_column_formula, &indexer));
+        AppendXmlEscaped(out, storage_feature_formula(col.calculated_column_formula, host, &indexer));
         out.append("</calculatedColumnFormula>\n");
       }
       if (!col.totals_row_formula.empty()) {
         out.append(col.totals_row_formula_array ? "      <totalsRowFormula array=\"1\">" : "      <totalsRowFormula>");
-        AppendXmlEscaped(out, storage_feature_formula(col.totals_row_formula, &indexer));
+        AppendXmlEscaped(out, storage_feature_formula(col.totals_row_formula, host, &indexer));
         out.append("</totalsRowFormula>\n");
       }
       if (!col.trailing_children_xml.empty()) {
@@ -309,8 +309,6 @@ std::uint32_t FindDynamicArrayCellMetadataIndex(const std::vector<PassthroughPar
 }  // namespace
 
 Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
-  // Formula spelling and pivot item collation follow the workbook's host.
-  const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
   WriteDiagnostics diagnostics;
   const std::size_t sheet_count = wb.sheet_count();
   if (sheet_count == 0) {
@@ -404,10 +402,10 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
     const HiddenBuiltinScope hidden_scope{&wb.defined_name_table(), static_cast<std::int32_t>(i)};
     const parser::ExternalBookIndexer sheet_indexer = WithBareHiddenBuiltins(external_book_indexer, hidden_scope);
     std::string sheet_xml = BuildWorksheetXml(
-        wb.sheet(i), workbook_host_recalc(wb), sheet_tables, rels_result.table_rids, rels_result.hyperlink_rids,
-        rels_result.printer_settings_rid, rels_result.drawing_rid, rels_result.legacy_drawing_rid, &shared_strings,
-        wb.styles().dxfs, i, dynamic_array_cm_index, name_shapes(wb, i, defined_shapes), &sheet_indexer,
-        default_column_width_chars(wb.sheet(i), column_width_model),
+        wb.sheet(i), workbook_host_recalc(wb), wb.excel_profile().host, sheet_tables, rels_result.table_rids,
+        rels_result.hyperlink_rids, rels_result.printer_settings_rid, rels_result.drawing_rid,
+        rels_result.legacy_drawing_rid, &shared_strings, wb.styles().dxfs, i, dynamic_array_cm_index,
+        name_shapes(wb, i, defined_shapes), &sheet_indexer, default_column_width_chars(wb.sheet(i), column_width_model),
         default_row_height_pt(wb.sheet(i), column_width_model), &sheet_names,
         plan.rich_errors.vm_by_sheet.empty() ? nullptr : &plan.rich_errors.vm_by_sheet[i], plan.book_directory,
         font_plan.absent_sheet_phonetic(), &style_plan, &plan.recalc_marks[i], plan.custom_views.sheet_xml[i],
@@ -467,130 +465,133 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
       const EmissionPlan::PerSheetTable& t = plan.tables_by_sheet[si][ti];
       ASSIGN_OR_RETURN(
           const std::string table_xml,
-          SavedDxfPart(BuildTableXml(*t.table, t.numeric_id, style_plan, external_book_indexer), 0U, dxf_plan,
-                       DxfPartKey{static_cast<std::int32_t>(si), DxfPartType::kTable, static_cast<std::uint32_t>(ti)}));
+          SavedDxfPart(
+              BuildTableXml(*t.table, t.numeric_id, style_plan, wb.excel_profile().host, external_book_indexer), 0U,
+              dxf_plan,
+              DxfPartKey{static_cast<std::int32_t>(si), DxfPartType::kTable, static_cast<std::uint32_t>(ti)}));
       RETURN_IF_ERROR(AddPart(writer.get(), t.path, table_xml, &written_paths));
     }
   }
 
-  // Write plans bind each cache's inline text and blank columns to shared
-  // items. Dedupe and ordering collate text, so they run under the workbook's
-  // profile, as does the projection of each written table, whose lines
-  // address the `<items>` those plans bind.
-  std::map<std::uint32_t, PivotCacheWritePlan> cache_plans;
-  const auto plan_for = [&cache_plans](std::uint32_t cache_id) -> const PivotCacheWritePlan* {
-    const auto it = cache_plans.find(cache_id);
-    return it == cache_plans.end() ? nullptr : &it->second;
-  };
-  // Parallel to `plan.pivot_tables_by_sheet`.
-  std::vector<std::vector<ProjectedPivot>> projected(plan.pivot_tables_by_sheet.size());
+  // Pivot write plans collate shared items like evaluation.
   {
+    const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
+    std::map<std::uint32_t, PivotCacheWritePlan> cache_plans;
+    const auto plan_for = [&cache_plans](std::uint32_t cache_id) -> const PivotCacheWritePlan* {
+      const auto it = cache_plans.find(cache_id);
+      return it == cache_plans.end() ? nullptr : &it->second;
+    };
+    // Parallel to `plan.pivot_tables_by_sheet`.
+    std::vector<std::vector<ProjectedPivot>> projected(plan.pivot_tables_by_sheet.size());
+    {
+      for (const std::unique_ptr<pivot::PivotCache>& cache : wb.pivot_caches()) {
+        if (cache == nullptr) {
+          continue;
+        }
+        std::vector<const pivot::PivotTable*> users;
+        for (std::size_t si = 0; si < wb.sheet_count(); ++si) {
+          for (const std::unique_ptr<pivot::PivotTable>& table : wb.sheet(si).pivot_tables()) {
+            if (table != nullptr && table->pivot_cache_id() == cache->cache_id()) {
+              users.push_back(table.get());
+            }
+          }
+        }
+        cache_plans.emplace(cache->cache_id(), build_pivot_cache_write_plan(*cache, users, wb.date1904()));
+      }
+      for (std::size_t si = 0; si < plan.pivot_tables_by_sheet.size(); ++si) {
+        for (const EmissionPlan::PivotTablePlan& t : plan.pivot_tables_by_sheet[si]) {
+          projected[si].push_back(project_pivot(wb, *t.table, plan_for(t.table->pivot_cache_id())));
+        }
+      }
+    }
+    // A cache read or set to refresh on load keeps doing so, and one an edited
+    // table draws on without generated lines asks Excel to rebuild the report on
+    // open. That rebuild needs a source Excel can re-read; any other loaded cache
+    // keeps its attributes as read.
     for (const std::unique_ptr<pivot::PivotCache>& cache : wb.pivot_caches()) {
-      if (cache == nullptr) {
+      const auto it = cache == nullptr ? cache_plans.end() : cache_plans.find(cache->cache_id());
+      if (it == cache_plans.end()) {
         continue;
       }
-      std::vector<const pivot::PivotTable*> users;
-      for (std::size_t si = 0; si < wb.sheet_count(); ++si) {
-        for (const std::unique_ptr<pivot::PivotTable>& table : wb.sheet(si).pivot_tables()) {
-          if (table != nullptr && table->pivot_cache_id() == cache->cache_id()) {
-            users.push_back(table.get());
+      PivotCacheWritePlan& cache_plan = it->second;
+      cache_plan.refresh_on_load = cache_plan.refresh_on_load || cache->refresh_on_load();
+      for (std::size_t si = 0; si < projected.size(); ++si) {
+        for (std::size_t ti = 0; ti < projected[si].size(); ++ti) {
+          const ProjectedPivot& projection = projected[si][ti];
+          if (plan.pivot_tables_by_sheet[si][ti].table->pivot_cache_id() == cache->cache_id() &&
+              projection.needs_items && !projection.items.has_value()) {
+            cache_plan.refresh_on_load = true;
           }
         }
       }
-      cache_plans.emplace(cache->cache_id(), build_pivot_cache_write_plan(*cache, users, wb.date1904()));
-    }
-    for (std::size_t si = 0; si < plan.pivot_tables_by_sheet.size(); ++si) {
-      for (const EmissionPlan::PivotTablePlan& t : plan.pivot_tables_by_sheet[si]) {
-        projected[si].push_back(project_pivot(wb, *t.table, plan_for(t.table->pivot_cache_id())));
+      if (!cache->passthrough_attrs().empty() && !CacheSourceInWorkbook(wb, *cache)) {
+        cache_plan.refresh_on_load = false;
       }
     }
-  }
-  // A cache read or set to refresh on load keeps doing so, and one an edited
-  // table draws on without generated lines asks Excel to rebuild the report on
-  // open. That rebuild needs a source Excel can re-read; any other loaded cache
-  // keeps its attributes as read.
-  for (const std::unique_ptr<pivot::PivotCache>& cache : wb.pivot_caches()) {
-    const auto it = cache == nullptr ? cache_plans.end() : cache_plans.find(cache->cache_id());
-    if (it == cache_plans.end()) {
-      continue;
-    }
-    PivotCacheWritePlan& cache_plan = it->second;
-    cache_plan.refresh_on_load = cache_plan.refresh_on_load || cache->refresh_on_load();
-    for (std::size_t si = 0; si < projected.size(); ++si) {
-      for (std::size_t ti = 0; ti < projected[si].size(); ++ti) {
-        const ProjectedPivot& projection = projected[si][ti];
-        if (plan.pivot_tables_by_sheet[si][ti].table->pivot_cache_id() == cache->cache_id() && projection.needs_items &&
-            !projection.items.has_value()) {
-          cache_plan.refresh_on_load = true;
-        }
+
+    // Pivot caches — for each planned cache, emit the definition, the
+    // records, and the definition's own rels file (which points at the
+    // matching records part). The records target stored on the rels file
+    // is just the basename because both parts live in the same package
+    // directory (`xl/pivotCache/`).
+    for (const EmissionPlan::PivotCachePlan& c : plan.pivot_caches) {
+      // A cache with no declared source cannot be saved: Excel offers to
+      // repair any package whose `<cacheSource type="worksheet"/>` lacks a
+      // `<worksheetSource>`. A declared range is enough even when the sheet
+      // holds no data, because the records carry the values. The package would
+      // otherwise be well-formed and schema-valid, so failing here is the only
+      // way the host learns of it.
+      if (!c.cache->worksheet_source().present) {
+        std::string context("context=ooxml_writer cache_id=");
+        context.append(std::to_string(c.cache_id));
+        return make_error(FormulonErrorCode::kIoWriteFailed,
+                          "pivot cache has no worksheet source; set one before saving", std::move(context));
       }
-    }
-    if (!cache->passthrough_attrs().empty() && !CacheSourceInWorkbook(wb, *cache)) {
-      cache_plan.refresh_on_load = false;
-    }
-  }
-
-  // Pivot caches — for each planned cache, emit the definition, the
-  // records, and the definition's own rels file (which points at the
-  // matching records part). The records target stored on the rels file
-  // is just the basename because both parts live in the same package
-  // directory (`xl/pivotCache/`).
-  for (const EmissionPlan::PivotCachePlan& c : plan.pivot_caches) {
-    // A cache with no declared source cannot be saved: Excel offers to
-    // repair any package whose `<cacheSource type="worksheet"/>` lacks a
-    // `<worksheetSource>`. A declared range is enough even when the sheet
-    // holds no data, because the records carry the values. The package would
-    // otherwise be well-formed and schema-valid, so failing here is the only
-    // way the host learns of it.
-    if (!c.cache->worksheet_source().present) {
-      std::string context("context=ooxml_writer cache_id=");
-      context.append(std::to_string(c.cache_id));
-      return make_error(FormulonErrorCode::kIoWriteFailed, "pivot cache has no worksheet source; set one before saving",
-                        std::move(context));
-    }
-    RETURN_IF_ERROR(AddPart(writer.get(), c.definition_path,
-                            write_pivot_cache_definition(*c.cache, plan_for(c.cache_id)), &written_paths));
-    if (c.records_path.empty()) {
-      continue;
-    }
-    RETURN_IF_ERROR(AddPart(writer.get(), c.records_path, write_pivot_cache_records(*c.cache, plan_for(c.cache_id)),
-                            &written_paths));
-    {
-      // Records target is relative to the definition's directory, so
-      // pass the basename of `records_path` (everything after the last
-      // `/`). The basename is guaranteed to be present given the path
-      // template, but defend against unexpected reshapes anyway.
-      const std::size_t slash = c.records_path.find_last_of('/');
-      const std::string_view records_filename = slash == std::string::npos
-                                                    ? std::string_view(c.records_path)
-                                                    : std::string_view(c.records_path).substr(slash + 1);
-      RETURN_IF_ERROR(AddPart(
-          writer.get(), c.definition_rels_path,
-          BuildSingleRelationshipRels(c.rich_records ? kRelRichPivotRecords : kRelPivotCacheRecords, records_filename),
-          &written_paths));
-    }
-  }
-
-  // Pivot tables — one per planned pivot-table entry, package-wide.
-  // The per-sheet rels already wired a rId to each part.
-  for (std::size_t si = 0; si < plan.pivot_tables_by_sheet.size(); ++si) {
-    for (std::size_t ti = 0; ti < plan.pivot_tables_by_sheet[si].size(); ++ti) {
-      const EmissionPlan::PivotTablePlan& t = plan.pivot_tables_by_sheet[si][ti];
-      const ProjectedPivot& projection = projected[si][ti];
-      ASSIGN_OR_RETURN(
-          const std::string pivot_xml,
-          SavedDxfPart(write_pivot_table_definition(*t.table, projection.span, plan_for(t.table->pivot_cache_id()),
-                                                    projection.items ? &*projection.items : nullptr),
-                       0U, dxf_plan,
-                       DxfPartKey{static_cast<std::int32_t>(si), DxfPartType::kPivot, static_cast<std::uint32_t>(ti)}));
-      RETURN_IF_ERROR(AddPart(writer.get(), t.path, pivot_xml, &written_paths));
-      // The table's own rels file names the cache definition it draws
-      // from. A table whose cache id resolved to no planned cache gets
-      // no rels part, so the package never carries a dangling target.
-      if (!t.cache_definition_target.empty()) {
-        RETURN_IF_ERROR(AddPart(writer.get(), t.rels_path,
-                                BuildSingleRelationshipRels(kRelPivotCacheDefinition, t.cache_definition_target),
+      RETURN_IF_ERROR(AddPart(writer.get(), c.definition_path,
+                              write_pivot_cache_definition(*c.cache, plan_for(c.cache_id)), &written_paths));
+      if (c.records_path.empty()) {
+        continue;
+      }
+      RETURN_IF_ERROR(AddPart(writer.get(), c.records_path, write_pivot_cache_records(*c.cache, plan_for(c.cache_id)),
+                              &written_paths));
+      {
+        // Records target is relative to the definition's directory, so
+        // pass the basename of `records_path` (everything after the last
+        // `/`). The basename is guaranteed to be present given the path
+        // template, but defend against unexpected reshapes anyway.
+        const std::size_t slash = c.records_path.find_last_of('/');
+        const std::string_view records_filename = slash == std::string::npos
+                                                      ? std::string_view(c.records_path)
+                                                      : std::string_view(c.records_path).substr(slash + 1);
+        RETURN_IF_ERROR(AddPart(writer.get(), c.definition_rels_path,
+                                BuildSingleRelationshipRels(
+                                    c.rich_records ? kRelRichPivotRecords : kRelPivotCacheRecords, records_filename),
                                 &written_paths));
+      }
+    }
+
+    // Pivot tables — one per planned pivot-table entry, package-wide.
+    // The per-sheet rels already wired a rId to each part.
+    for (std::size_t si = 0; si < plan.pivot_tables_by_sheet.size(); ++si) {
+      for (std::size_t ti = 0; ti < plan.pivot_tables_by_sheet[si].size(); ++ti) {
+        const EmissionPlan::PivotTablePlan& t = plan.pivot_tables_by_sheet[si][ti];
+        const ProjectedPivot& projection = projected[si][ti];
+        ASSIGN_OR_RETURN(
+            const std::string pivot_xml,
+            SavedDxfPart(
+                write_pivot_table_definition(*t.table, projection.span, plan_for(t.table->pivot_cache_id()),
+                                             projection.items ? &*projection.items : nullptr),
+                0U, dxf_plan,
+                DxfPartKey{static_cast<std::int32_t>(si), DxfPartType::kPivot, static_cast<std::uint32_t>(ti)}));
+        RETURN_IF_ERROR(AddPart(writer.get(), t.path, pivot_xml, &written_paths));
+        // The table's own rels file names the cache definition it draws
+        // from. A table whose cache id resolved to no planned cache gets
+        // no rels part, so the package never carries a dangling target.
+        if (!t.cache_definition_target.empty()) {
+          RETURN_IF_ERROR(AddPart(writer.get(), t.rels_path,
+                                  BuildSingleRelationshipRels(kRelPivotCacheDefinition, t.cache_definition_target),
+                                  &written_paths));
+        }
       }
     }
   }

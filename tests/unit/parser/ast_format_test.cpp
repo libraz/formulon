@@ -28,6 +28,12 @@ namespace formulon {
 namespace parser {
 namespace {
 
+bool BindsNoBuiltin(ExcelHost /*host*/, std::string_view /*name*/) {
+  return false;
+}
+
+const StorageBuiltinCallTest kNoBuiltinCalls{&BindsNoBuiltin, ExcelHost::kWin365};
+
 // Parses `src` and returns the dump of the resulting AST. Asserts no parse
 // errors so the test fails loudly when a round-trip produces bad text.
 std::string ParseDump(std::string_view src, Arena& arena) {
@@ -221,7 +227,9 @@ TEST(AstFormat, NonSpanRangeKeepsQuotedRightOperand) {
   AstNode* range = make_range_op(a, make_name_ref(a, "Data"), make_ref(a, r), /*spliced=*/false);
   ASSERT_NE(range, nullptr);
   EXPECT_EQ(format_formula(*range), "Data:'Mid2'!A1");
-  EXPECT_EQ(format_formula_storage(*range, [](std::string_view n) { return std::string(n); }), "Data:'Mid2'!A1");
+  EXPECT_EQ(format_formula_storage(
+                *range, [](std::string_view n) { return std::string(n); }, kNoBuiltinCalls),
+            "Data:'Mid2'!A1");
   AstNode* span = make_range_op(a, make_name_ref(a, "Data"), make_ref3d(a, "Mid", "End", Reference{}), false);
   ASSERT_NE(span, nullptr);
   EXPECT_EQ(format_formula(*span), "Data:'Mid:End'!A1");
@@ -229,11 +237,15 @@ TEST(AstFormat, NonSpanRangeKeepsQuotedRightOperand) {
   ASSERT_NE(name, nullptr);
   // A qualified name after a name is the range operator, not a span: `=SUM(Sheet1:Sheet2!snm)` is stored bare.
   EXPECT_EQ(format_formula(*name), "Data:Mid!Rate");
-  EXPECT_EQ(format_formula_storage(*name, [](std::string_view n) { return std::string(n); }), "Data:Mid!Rate");
+  EXPECT_EQ(format_formula_storage(
+                *name, [](std::string_view n) { return std::string(n); }, kNoBuiltinCalls),
+            "Data:Mid!Rate");
   AstNode* cell = make_range_op(a, make_ref(a, Reference{}), make_sheet_name_ref(a, "Sheet2", "snm", false), false);
   ASSERT_NE(cell, nullptr);
   // `=SUM(A1:Sheet2!snm)` stores the qualified name bare after a cell.
-  EXPECT_EQ(format_formula_storage(*cell, [](std::string_view n) { return std::string(n); }), "A1:Sheet2!snm");
+  EXPECT_EQ(format_formula_storage(
+                *cell, [](std::string_view n) { return std::string(n); }, kNoBuiltinCalls),
+            "A1:Sheet2!snm");
 }
 
 // A sheet renamed to TRUE/FALSE cannot be written as source text directly
@@ -288,7 +300,8 @@ TEST(AstFormat, StorageFormNeverPrefixesSheetQualifiedName) {
   AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(p.errors().empty());
-  const std::string stored = format_formula_storage(*root, [](std::string_view n) { return std::string(n); });
+  const std::string stored =
+      format_formula_storage(*root, [](std::string_view n) { return std::string(n); }, kNoBuiltinCalls);
   EXPECT_NE(stored.find("_xlpm.Rate*Sheet1!Rate"), std::string::npos) << stored;
 }
 
@@ -309,7 +322,8 @@ std::string StoreWith(std::string_view src, const ExternalBookIndexer* indexer) 
   if (root == nullptr) {
     return "<null>";
   }
-  return format_formula_storage(*root, [](std::string_view n) { return std::string(n); }, nullptr, indexer);
+  return format_formula_storage(
+      *root, [](std::string_view n) { return std::string(n); }, kNoBuiltinCalls, nullptr, indexer);
 }
 
 // The book-scope name of a book with no workbook extension keeps its
@@ -424,7 +438,8 @@ TEST(AstFormat, StorageFormNeverPrefixesSelfBookName) {
   AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(p.errors().empty());
-  const std::string stored = format_formula_storage(*root, [](std::string_view n) { return std::string(n); });
+  const std::string stored =
+      format_formula_storage(*root, [](std::string_view n) { return std::string(n); }, kNoBuiltinCalls);
   EXPECT_NE(stored.find("_xlpm.Rate*[0]!Rate"), std::string::npos) << stored;
 }
 
@@ -779,7 +794,7 @@ TEST(AstFormat, StorageFormAgreesWithCanonicalFormOnReferenceSpellings) {
     AstNode* root = parser.parse();
     ASSERT_NE(root, nullptr) << src;
     ASSERT_TRUE(parser.errors().empty()) << src;
-    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), format_formula(*root))
+    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), format_formula(*root))
         << "storage form diverged for: " << src;
   }
 }
@@ -794,7 +809,7 @@ TEST(AstFormat, LetStorageFormMatchesParameterCaseInsensitively) {
   AstNode* root = parser.parse();
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(parser.errors().empty());
-  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), "LET(_xlpm.x,1,_xlpm.X+1)");
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), "LET(_xlpm.x,1,_xlpm.X+1)");
 }
 
 TEST(AstFormat, LambdaStorageFormMatchesParameterCaseInsensitively) {
@@ -803,7 +818,7 @@ TEST(AstFormat, LambdaStorageFormMatchesParameterCaseInsensitively) {
   AstNode* root = parser.parse();
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(parser.errors().empty());
-  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), "LAMBDA(_xlpm.x,_xlpm.X+1)");
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), "LAMBDA(_xlpm.x,_xlpm.X+1)");
 }
 
 // A call the caller judges a built-in stays a function call inside the scope
@@ -814,10 +829,11 @@ TEST(AstFormat, StorageCallOfABuiltInInScopeIsAFunctionCall) {
   AstNode* root = parser.parse();
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(parser.errors().empty());
-  const auto is_abs = [](std::string_view name) { return name == "ABS" || name == "Abs"; };
-  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, nullptr, nullptr, nullptr, is_abs),
+  const StorageBuiltinCallTest is_abs{[](ExcelHost, std::string_view name) { return name == "ABS" || name == "Abs"; },
+                                      ExcelHost::kWin365};
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, is_abs),
             "LET(_xlpm.Abs,LAMBDA(_xlpm.x,_xlpm.x+1),_xlpm.f,_xlpm.Abs,ABS(-5)+_xlpm.f(1))");
-  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim),
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls),
             "LET(_xlpm.Abs,LAMBDA(_xlpm.x,_xlpm.x+1),_xlpm.f,_xlpm.Abs,_xlpm.ABS(-5)+_xlpm.f(1))");
 }
 
@@ -840,7 +856,7 @@ TEST(AstFormat, BoundNameLeftOfColonPrintsBare) {
     AstNode* root = parser.parse();
     ASSERT_NE(root, nullptr) << c.src;
     EXPECT_EQ("=" + format_formula(*root), c.src);
-    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), c.stored);
+    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), c.stored);
   }
 }
 
@@ -925,7 +941,7 @@ TEST(AstFormat, RespelledStorageKeepsSourceWhitespace) {
     if (c.omit_at) {
       CollectImplicitIntersections(*root, omitted);
     }
-    const std::string storage = format_formula_storage(*root, &SpellPrefixed, &omitted);
+    const std::string storage = format_formula_storage(*root, &SpellPrefixed, kNoBuiltinCalls, &omitted);
     const std::string respelled = respell_storage_over_source(c.src, storage);
     EXPECT_EQ(StripUnquotedWhitespace(respelled), StripUnquotedWhitespace(storage)) << c.src;
     EXPECT_EQ(respelled, c.expected != nullptr ? std::string(c.expected) : storage) << c.src;
@@ -939,7 +955,7 @@ TEST(AstFormat, OptionalLambdaParameterStoresAsXlop) {
   AstNode* root = parser.parse();
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(parser.errors().empty());
-  const std::string storage = format_formula_storage(*root, &SpellPrefixed);
+  const std::string storage = format_formula_storage(*root, &SpellPrefixed, kNoBuiltinCalls);
   EXPECT_EQ(storage, "_xlfn.LAMBDA(_xlpm.a,_xlop.b,IF(ISOMITTED(_xlpm.b),_xlpm.a/2,_xlpm.a*_xlpm.b))(A5)");
   EXPECT_EQ(strip_storage_prefixes(storage), "LAMBDA(a,[b],IF(ISOMITTED(b),a/2,a*b))(A5)");
   EXPECT_EQ(strip_storage_prefixes("_xlfn.LAMBDA(_xlop.B1,1)"), "LAMBDA([_xlpm.B1],1)");
@@ -965,7 +981,7 @@ TEST(AstFormat, SpillRefStorageFormUsesAnchorarrayCall) {
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(parser.errors().empty());
   EXPECT_EQ(format_formula(*root), "SUM(A1#)");
-  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), "SUM(ANCHORARRAY(A1))");
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), "SUM(ANCHORARRAY(A1))");
 }
 
 TEST(AstFormat, SpillRefStorageFormWithComputedAnchor) {
@@ -974,7 +990,7 @@ TEST(AstFormat, SpillRefStorageFormWithComputedAnchor) {
   AstNode* root = parser.parse();
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(parser.errors().empty());
-  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), "ANCHORARRAY(SEQUENCE(3))");
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), "ANCHORARRAY(SEQUENCE(3))");
 }
 
 TEST(AstFormat, CollapsedSpillAnchorStorageForm) {
@@ -996,7 +1012,7 @@ TEST(AstFormat, CollapsedSpillAnchorStorageForm) {
     ASSERT_NE(root, nullptr) << c.src;
     ASSERT_TRUE(parser.errors().empty()) << c.src;
     EXPECT_EQ(format_formula(*root), c.display) << c.src;
-    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), c.storage) << c.src;
+    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), c.storage) << c.src;
   }
 }
 
@@ -1042,7 +1058,7 @@ TEST(AstFormat, RefErrorSitesFormulaBarAndStoredSpellings) {
     ASSERT_TRUE(p.errors().empty()) << c.src;
     const std::string display = format_formula(*root);
     EXPECT_EQ(display, c.display) << c.src;
-    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), c.stored) << c.src;
+    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), c.stored) << c.src;
     Arena again;
     Parser reparse(display, again);
     const AstNode* reparsed = reparse.parse();
@@ -1061,7 +1077,7 @@ TEST(AstFormat, QualifiedRefErrorNeedingQuotesRequotesInStorage) {
   ASSERT_NE(bare_root, nullptr);
   ASSERT_TRUE(bare.errors().empty());
   EXPECT_TRUE(formula_needs_storage_spelling(*bare_root));
-  EXPECT_EQ(format_formula_storage(*bare_root, &SpellVerbatim), "'S2'!#REF!");
+  EXPECT_EQ(format_formula_storage(*bare_root, &SpellVerbatim, kNoBuiltinCalls), "'S2'!#REF!");
 
   Parser quoted("='S2'!#REF!", arena);
   const AstNode* quoted_root = quoted.parse();
@@ -1082,7 +1098,7 @@ TEST(AstFormat, WholeAxisPairIsStoredAsTheCompactSpelling) {
     AstNode* root = parser.parse();
     ASSERT_NE(root, nullptr) << src;
     ASSERT_TRUE(parser.errors().empty()) << src;
-    const std::string stored = format_formula_storage(*root, &SpellVerbatim);
+    const std::string stored = format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls);
     EXPECT_EQ(stored, src) << "the stored spelling is not the one that was written";
 
     // And it has to be a fixpoint, or the text keeps moving on every save.
@@ -1091,7 +1107,7 @@ TEST(AstFormat, WholeAxisPairIsStoredAsTheCompactSpelling) {
     AstNode* reparsed = reparser.parse();
     ASSERT_NE(reparsed, nullptr) << stored;
     ASSERT_TRUE(reparser.errors().empty()) << stored;
-    EXPECT_EQ(format_formula_storage(*reparsed, &SpellVerbatim), stored)
+    EXPECT_EQ(format_formula_storage(*reparsed, &SpellVerbatim, kNoBuiltinCalls), stored)
         << "storage form is not a fixpoint for: " << src;
   }
 }
@@ -1118,7 +1134,8 @@ TEST(AstFormat, ChainedRangeOperatorIsAFormatterFixpoint) {
     ASSERT_NE(reparsed, nullptr) << once;
     ASSERT_TRUE(second.errors().empty()) << once;
     EXPECT_EQ(format_formula(*reparsed), once) << "formatter is not a fixpoint for: " << src;
-    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim), once) << "storage form diverged for: " << src;
+    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), once)
+        << "storage form diverged for: " << src;
   }
 }
 
@@ -1230,7 +1247,7 @@ TEST(AstFormat, RangeOverNamesRoundTrips) {
       EXPECT_EQ(format_formula(*root), row.a1) << row.src;
       EXPECT_EQ(format_formula_r1c1(*root, 0, 0), row.a1) << row.src;
     }
-    EXPECT_EQ(format_formula_storage(*root, identity), row.storage) << row.src;
+    EXPECT_EQ(format_formula_storage(*root, identity, kNoBuiltinCalls), row.storage) << row.src;
   }
 }
 

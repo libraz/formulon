@@ -258,12 +258,7 @@ LAYER_BASELINE: dict[tuple[str, str], str] = {
     ("pivot/pivot_source.cpp", "eval/a1_parse.h"): (
         "A worksheet source ref is A1 text read with the grammar INDIRECT and names use."
     ),
-    ("io/ooxml_writer.cpp", "eval/eval_profile_scope.h"): (
-        "The write runs under the book's host: pivot collation and built-in call spelling."
-    ),
-    ("io/xlsb/writer.cpp", "eval/eval_profile_scope.h"): (
-        "The write runs under the book's host: pivot collation and built-in call encoding."
-    ),
+    ("io/ooxml_writer.cpp", "eval/eval_profile_scope.h"): "Pivot write plans collate shared items like evaluation.",
     ("io/future_functions.cpp", "eval/builtin_names.h"): (
         "A call is stored as a built-in exactly when evaluation binds it to one."
     ),

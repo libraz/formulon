@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "excel_profile.h"
 #include "io/xlsb/ptg.h"
 #include "io/xlsb/ptg_operand_class.h"
 #include "io/xlsb/ptg_writer.h"
@@ -41,7 +42,7 @@ std::uint8_t error_wire_code(ErrorCode e);
 class Encoder {
  public:
   Encoder(const parser::AstNode& root, const std::vector<std::string>& sheet_names, const SheetRangeTable& sheet_ranges,
-          const NameTable& name_table, PtgRootClass root_class, std::optional<PtgBaseCell> base,
+          const NameTable& name_table, PtgRootClass root_class, ExcelHost host, std::optional<PtgBaseCell> base,
           PtgEvaluation evaluation, const NameShapes& names, parser::FormulaWhitespace whitespace,
           const NameOperandHook& name_operand, std::int32_t host_itab);
 
@@ -327,6 +328,7 @@ class Encoder {
   const NameOperandHook& name_operand_;
   /// The sheet holding the formula, -1 when it has none.
   const std::int32_t host_itab_;
+  const ExcelHost host_;
   const std::vector<std::string>& sheet_names_;
   const SheetRangeTable& sheet_ranges_;
   const NameTable& name_table_;

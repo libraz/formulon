@@ -42,11 +42,11 @@ TEST(XlsbPtgCodec, SxNameHooksEncodeAndDecodePivotNameOperands) {
     return node.as_name() == "Beta" ? std::optional<std::uint32_t>(7U) : std::nullopt;
   };
   // Without a hook the names resolve through the (empty) name table and the encode fails.
-  EXPECT_FALSE(encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue).has_value());
+  EXPECT_FALSE(encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host).has_value());
   NameTable names;
   names.emplace("Alpha", 1U);
-  auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, std::nullopt, PtgEvaluation::kDynamicArray,
-                             NameShapes(), {}, encode_hook);
+  auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
+                             PtgEvaluation::kDynamicArray, NameShapes(), {}, encode_hook);
   ASSERT_TRUE(encoded.has_value()) << encoded.error().message;
   const std::vector<std::uint8_t>& rgce = encoded.value().rgce;
   const std::vector<std::uint8_t> tail = {0x18, 0x1D, 0x07, 0x00, 0x00, 0x00, 0x03};
@@ -72,7 +72,7 @@ TEST(XlsbPtgCodec, NegativeNumberLiteralOperandEncodesWithoutPtgParen) {
   parser::AstNode* rhs = parser::make_literal(arena, Value::number(-1.0));
   parser::AstNode* root = parser::make_binary_op(arena, parser::BinOp::Mul, lhs, rhs);
   ASSERT_NE(root, nullptr);
-  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue);
+  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host);
   ASSERT_TRUE(encoded.has_value()) << encoded.error().message;
   const std::vector<std::uint8_t>& rgce = encoded.value().rgce;
   EXPECT_EQ(std::count(rgce.begin(), rgce.end(), static_cast<std::uint8_t>(0x15)), 0);
@@ -200,8 +200,8 @@ TEST(XlsbPtgCodec, WorkbookNameHiddenByTheHostLocalNameEncodesPtgName) {
     SheetRangeTable ranges;
     std::unordered_set<std::uint64_t> seen;
     collect_ptg_sheet_ranges(*root, sheets, ranges, seen);
-    auto encoded = encode_ptgs(*root, sheets, ranges, table, PtgRootClass::kValue, std::nullopt,
-                               PtgEvaluation::kDynamicArray, NameShapes(), {}, nullptr, c.host);
+    auto encoded = encode_ptgs(*root, sheets, ranges, table, PtgRootClass::kValue, default_excel_profile().host,
+                               std::nullopt, PtgEvaluation::kDynamicArray, NameShapes(), {}, nullptr, c.host);
     ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
     EXPECT_EQ(encoded.value().rgce, c.want) << "host=" << c.host;
   }
@@ -231,7 +231,7 @@ TEST(XlsbPtgCodec, SheetQualifiedNameEncodesPtgNameX) {
     ASSERT_EQ(ranges.xti.size(), 1U) << c.formula;
     EXPECT_EQ(ranges.xti[0].first, -2);
     EXPECT_EQ(ranges.xti[0].last, -2);
-    auto encoded = encode_ptgs(*root, sheets, ranges, table, PtgRootClass::kValue);
+    auto encoded = encode_ptgs(*root, sheets, ranges, table, PtgRootClass::kValue, default_excel_profile().host);
     ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << (encoded ? "" : encoded.error().message);
     EXPECT_EQ(encoded.value().rgce, c.want) << c.formula;
 
@@ -262,7 +262,7 @@ TEST(XlsbPtgCodec, CellReferenceCalleeMatchesExcelBytes) {
     SheetRangeTable ranges;
     std::unordered_set<std::uint64_t> seen;
     collect_ptg_sheet_ranges(*root, sheets, ranges, seen);
-    auto encoded = encode_ptgs(*root, sheets, ranges, {}, PtgRootClass::kValue);
+    auto encoded = encode_ptgs(*root, sheets, ranges, {}, PtgRootClass::kValue, default_excel_profile().host);
     ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << (encoded ? "" : encoded.error().message);
     EXPECT_EQ(encoded.value().rgce, c.want) << c.formula;
 
@@ -495,7 +495,7 @@ TEST(XlsbPtgCodec, RelativeReferencesAgainstABaseCellMatchExcelBytes) {
     parser::Parser p(c.formula, arena);
     parser::AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << c.formula;
-    auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, c.base);
+    auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, c.base);
     ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << (encoded ? "" : encoded.error().message);
     EXPECT_EQ(encoded.value().rgce, c.rgce) << c.formula;
 
@@ -523,7 +523,7 @@ TEST(XlsbPtgCodec, RelativeOffsetsWrapAroundTheGrid) {
     parser::Parser p(c.formula, arena);
     parser::AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << c.formula;
-    auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, c.base);
+    auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, c.base);
     ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula;
     EXPECT_EQ(encoded.value().rgce, c.rgce) << c.formula;
     Arena dec_arena;
@@ -559,7 +559,7 @@ TEST(XlsbPtgCodec, Relative3dReferencesAgainstABaseCellMatchExcelBytes) {
     SheetRangeTable ranges;
     std::unordered_set<std::uint64_t> seen;
     collect_ptg_sheet_ranges(*root, sheets, ranges, seen);
-    auto encoded = encode_ptgs(*root, sheets, ranges, {}, PtgRootClass::kValue, c.base);
+    auto encoded = encode_ptgs(*root, sheets, ranges, {}, PtgRootClass::kValue, default_excel_profile().host, c.base);
     ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << (encoded ? "" : encoded.error().message);
     EXPECT_EQ(encoded.value().rgce, c.rgce) << c.formula;
 

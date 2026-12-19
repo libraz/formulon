@@ -40,6 +40,7 @@
 #include <vector>
 
 #include "cf/cf_types.h"
+#include "excel_profile.h"
 #include "styles.h"
 #include "utils/error.h"
 
@@ -71,9 +72,11 @@ struct CfSheetContext {
 /// CF / DV formula into .xlsx: storage prefixes
 /// re-applied, `@` / `#` spelled as the functions Excel stores, each
 /// external book named by `indexer`'s `[N]`, a bare sheet that needs quotes
-/// quoted. A formula that needs none of that, or does not parse, is
+/// quoted, and a LET / LAMBDA name spelled as a call kept for a built-in of
+/// `host`. A formula that needs none of that, or does not parse, is
 /// returned unchanged.
-std::string storage_feature_formula(std::string_view formula, const parser::ExternalBookIndexer* indexer = nullptr);
+std::string storage_feature_formula(std::string_view formula, ExcelHost host,
+                                    const parser::ExternalBookIndexer* indexer = nullptr);
 
 /// Emits all `<conditionalFormatting>` blocks for one sheet as a single
 /// concatenated XML chunk. The output has neither outer XML declaration
@@ -98,7 +101,7 @@ std::string storage_feature_formula(std::string_view formula, const parser::Exte
 /// A rule `sheet` places in the extension is left out; a block all of whose
 /// rules it places there is left out entirely.
 std::string write_conditional_formattings(const std::vector<cf::ConditionalFormat>& formats, std::size_t dxf_count,
-                                          const parser::ExternalBookIndexer* indexer = nullptr,
+                                          ExcelHost host, const parser::ExternalBookIndexer* indexer = nullptr,
                                           const CfSheetContext& sheet = {});
 
 /// Refuses a colour-scale threshold of type AutoMin or AutoMax in `formats`: Excel does not open a workbook
@@ -126,7 +129,7 @@ Expected<void, Error> check_color_scale_thresholds_writable(const std::vector<cf
 /// A rule `sheet` places in the extension is written whole here, one
 /// `<x14:conditionalFormatting>` per rule; an id minted for it avoids every
 /// model id and `reserved_ids`.
-std::string build_x14_cf_overlay_entries(const std::vector<cf::ConditionalFormat>& formats,
+std::string build_x14_cf_overlay_entries(const std::vector<cf::ConditionalFormat>& formats, ExcelHost host,
                                          const parser::ExternalBookIndexer* indexer = nullptr,
                                          const CfSheetContext& sheet = {},
                                          const std::unordered_set<std::string>& reserved_ids = {});
@@ -138,11 +141,12 @@ bool data_bar_needs_x14(const cf::DataBarSpec& bar);
 /// `bar`'s `<x14:dataBar>` element, as `build_x14_cf_overlay_entries`
 /// writes it, with its external books spelled by name: only its attributes
 /// and colours are meant to be read.
-std::string build_x14_data_bar_element(const cf::DataBarSpec& bar);
+std::string build_x14_data_bar_element(const cf::DataBarSpec& bar, ExcelHost host);
 
 /// `icon_set`'s `<x14:iconSet>` element (custom icons included), as
 /// `build_x14_cf_overlay_entries` emits it.
-std::string build_x14_icon_set_element(const cf::IconSetSpec& icon_set, const parser::ExternalBookIndexer* indexer);
+std::string build_x14_icon_set_element(const cf::IconSetSpec& icon_set, ExcelHost host,
+                                       const parser::ExternalBookIndexer* indexer);
 
 }  // namespace formulon::io
 

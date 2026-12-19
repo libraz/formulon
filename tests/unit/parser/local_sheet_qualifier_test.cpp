@@ -29,6 +29,12 @@ namespace formulon {
 namespace parser {
 namespace {
 
+bool BindsNoBuiltin(ExcelHost /*host*/, std::string_view /*name*/) {
+  return false;
+}
+
+const StorageBuiltinCallTest kNoBuiltinCalls{&BindsNoBuiltin, ExcelHost::kWin365};
+
 constexpr std::string_view kNames[] = {"S2", "2024", "R1C1", "R", "C", "A1", "XFE1", "TRUE", "Data"};
 
 enum class Form { kCell, kAbsoluteCell, kColumn, kRow, kArea, kLocalName, kSpanFirst, kSpanLast };
@@ -252,7 +258,7 @@ TEST(LocalSheetQualifier, AQualifiedRightOperandIsStoredQuoted) {
     const AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << c.entered;
     ASSERT_TRUE(p.errors().empty()) << c.entered;
-    EXPECT_EQ(format_formula_storage(*root, &StorageAsIs), c.stored) << c.entered;
+    EXPECT_EQ(format_formula_storage(*root, &StorageAsIs, kNoBuiltinCalls), c.stored) << c.entered;
     EXPECT_EQ(format_formula(*root), std::string_view(c.entered).substr(1)) << c.entered;
   }
 }

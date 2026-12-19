@@ -243,19 +243,18 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
         table_paths.push_back(kept[2U + m]->path);
       }
     } else {
+      // Pivot write plans collate shared items like evaluation.
+      const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
       pivot::ParsedCacheFormulas formulas;
       if (id_free) {
         Workbook::parse_pivot_cache_formulas(*cache, &formulas);
       }
-      auto parts = id_free ? pivot_cache_to_xlsb(*cache, std::move(formulas), wb.date1904(), kPivotCacheRecordsRelId)
+      auto parts = id_free ? pivot_cache_to_xlsb(*cache, std::move(formulas), wb.date1904(), wb.excel_profile().host,
+                                                 kPivotCacheRecordsRelId)
                            : Expected<XlsbPivotCacheParts, Error>(not_writable("pivot_cache", 0));
       for (std::size_t m = 0; parts && m < group.size(); ++m) {
         // Each field's items are saved as modelled, so the lines address them without a write plan.
-        ProjectedPivot projection;
-        {
-          const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
-          projection = project_pivot(wb, *group[m].table, nullptr);
-        }
+        const ProjectedPivot projection = project_pivot(wb, *group[m].table, nullptr);
         auto bytes = pivot_table_to_xlsb(*group[m].table, wb.excel_profile().host, group[m].sheet, projection.span,
                                          projection.items ? &*projection.items : nullptr);
         if (!bytes) {

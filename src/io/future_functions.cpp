@@ -184,8 +184,8 @@ std::string storage_call_name(std::string_view name) {
   return std::string(stored);
 }
 
-bool call_binds_builtin(std::string_view name) {
-  return eval::resolve_builtin_function_name(canonical_function_name(name)) != nullptr;
+bool call_binds_builtin(ExcelHost host, std::string_view name) {
+  return eval::resolve_builtin_function_name(canonical_function_name(name), host) != nullptr;
 }
 
 bool stored_call_is_builtin(std::string_view name) {

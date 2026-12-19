@@ -25,7 +25,6 @@
 #include "cell_style_save_plan.h"
 #include "chart/chart_cache.h"
 #include "column_width.h"
-#include "eval/eval_profile_scope.h"
 #include "external_link.h"
 #include "io/comments_writer.h"
 #include "io/dxf_save_plan.h"
@@ -305,8 +304,6 @@ XlsbEmission DxfStreams(const Workbook& wb, std::vector<std::vector<std::uint8_t
 }  // namespace
 
 Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook) {
-  // Formula encoding and pivot item collation follow the workbook's host.
-  const eval::ScopedEvalProfile profile_scope(workbook.excel_profile(), workbook.text_index_unit());
   const std::size_t sheet_count = workbook.sheet_count();
   if (sheet_count == 0) {
     return make_error(FormulonErrorCode::kInvalidArgument, "Workbook has zero sheets", kWriteXlsbContext);
@@ -434,9 +431,10 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
       taken_rel_ids.insert(rel_id);
     }
     std::uint32_t tables_lost = 0;
-    sheet_tables[i] =
-        encode_sheet_tables(workbook, i, FeatureFormulaWriteContext{sheet_names, sheet_ranges, sheet_name_table},
-                            style_plan, taken_rel_ids, table_allocator, &tables_lost);
+    sheet_tables[i] = encode_sheet_tables(
+        workbook, i,
+        FeatureFormulaWriteContext{sheet_names, sheet_ranges, sheet_name_table, workbook.excel_profile().host},
+        style_plan, taken_rel_ids, table_allocator, &tables_lost);
     ReportDeferred(&diagnostics.deferred_feature_count, "tables", tables_lost, i);
     std::vector<std::string> table_rel_ids;
     for (const XlsbTablePart& table : sheet_tables[i]) {
@@ -462,14 +460,14 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     }
     ASSIGN_OR_RETURN(
         auto sheet_body_or,
-        emit_sheet(workbook.sheet(i), host, sst, sheet_names, sheet_ranges, sheet_name_table, sheet_hyperlink_rids[i],
-                   default_column_width_chars(workbook.sheet(i), column_width_model),
-                   default_row_height_pt(workbook.sheet(i), column_width_model), &downgraded_formula_count,
-                   metadata.ifmd, name_shapes(workbook, i, defined_shapes), table_rel_ids, sheet_drawing_rids[i],
-                   sheet_owns_drawing[i], metadata.rich.vm_by_sheet.empty() ? nullptr : &metadata.rich.vm_by_sheet[i],
-                   book_directory, absent_phonetic, sheet_style_plan, comment_rids[i].vml, &recalc_marks[i],
-                   &custom_views.sheet_blocks[i], theme.theme, tab_selected_by_save(workbook, i),
-                   &workbook.styles().dxfs));
+        emit_sheet(
+            workbook.sheet(i), host, workbook.excel_profile().host, sst, sheet_names, sheet_ranges, sheet_name_table,
+            sheet_hyperlink_rids[i], default_column_width_chars(workbook.sheet(i), column_width_model),
+            default_row_height_pt(workbook.sheet(i), column_width_model), &downgraded_formula_count, metadata.ifmd,
+            name_shapes(workbook, i, defined_shapes), table_rel_ids, sheet_drawing_rids[i], sheet_owns_drawing[i],
+            metadata.rich.vm_by_sheet.empty() ? nullptr : &metadata.rich.vm_by_sheet[i], book_directory,
+            absent_phonetic, sheet_style_plan, comment_rids[i].vml, &recalc_marks[i], &custom_views.sheet_blocks[i],
+            theme.theme, tab_selected_by_save(workbook, i), &workbook.styles().dxfs));
     sheet_bodies.push_back(std::move(sheet_body_or));
   }
   const bool emit_sst_part = !sst.empty();

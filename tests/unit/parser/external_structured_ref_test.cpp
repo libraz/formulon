@@ -33,6 +33,12 @@ namespace formulon {
 namespace parser {
 namespace {
 
+bool BindsNoBuiltin(ExcelHost /*host*/, std::string_view /*name*/) {
+  return false;
+}
+
+const StorageBuiltinCallTest kNoBuiltinCalls{&BindsNoBuiltin, ExcelHost::kWin365};
+
 bool HasErrorCode(const std::vector<ParseError>& errors, ParseErrorCode code) {
   for (const ParseError& e : errors) {
     if (e.code == code) {
@@ -80,7 +86,7 @@ TEST(ExternalStructuredRef, DisplayAndStorageSpellingsRoundTrip) {
     ASSERT_NE(root, nullptr);
     EXPECT_EQ(format_formula(*root), std::string(row.entered).substr(1)) << row.entered;
     EXPECT_EQ(format_formula_r1c1(*root, 1, 1), std::string(row.entered).substr(1)) << row.entered;
-    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, nullptr, &indexer), row.stored) << row.entered;
+    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, kNoBuiltinCalls, nullptr, &indexer), row.stored) << row.entered;
   }
 }
 
@@ -113,7 +119,7 @@ TEST(ExternalStructuredRef, ASheetWrittenBeforeTheTableIsDropped) {
   ASSERT_EQ(root->kind(), NodeKind::ExternalRef);
   EXPECT_TRUE(root->as_external_ref_sheet().empty());
   EXPECT_EQ(format_formula(*root), "Book.xlsx!Tbl[v]");
-  EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, nullptr, &indexer), "[1]!Tbl[v]");
+  EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, kNoBuiltinCalls, nullptr, &indexer), "[1]!Tbl[v]");
 }
 
 TEST(ExternalStructuredRef, TheOwnBookTableIsAStructuredRef) {

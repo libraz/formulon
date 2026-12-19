@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "excel_profile.h"
 #include "sheet_metadata.h"
 
 namespace formulon::parser {
@@ -36,7 +37,8 @@ void append_data_validation_attrs(std::string& out, const DataValidation& v);
 /// ` name="value"` pairs) go on `<x14:dataValidations>`. Returns the input
 /// unchanged when no validation is selected or it does not parse.
 std::string merge_x14_dv_entries(const std::string& ext_lst_xml, const std::vector<DataValidation>& validations,
-                                 std::string_view own_sheet, const parser::ExternalBookIndexer* indexer = nullptr,
+                                 std::string_view own_sheet, ExcelHost host,
+                                 const parser::ExternalBookIndexer* indexer = nullptr,
                                  std::string_view container_extra_attrs = {},
                                  const std::vector<std::string>* sheet_list = nullptr);
 

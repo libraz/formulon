@@ -32,6 +32,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "excel_profile.h"
 #include "parser/ast.h"
 
 namespace formulon {
@@ -198,9 +199,12 @@ enum class StoragePrefixKind {
 /// parser holds the name as typed and does not own the catalog.
 using StorageFunctionNameSpeller = std::string (*)(std::string_view name);
 
-/// Whether a call spelled `name` binds a built-in of the host being written
-/// for, which outranks a LET / LAMBDA name of the same spelling.
-using StorageBuiltinCallTest = bool (*)(std::string_view name);
+/// Whether a call spelled `name` binds a built-in of `host`, the host being written for, which outranks a
+/// LET / LAMBDA name of the same spelling.
+struct StorageBuiltinCallTest {
+  bool (*binds)(ExcelHost host, std::string_view name);
+  ExcelHost host;
+};
 
 /// Like `format_formula`, but emits what a real Excel worksheet stores in
 /// `<f>`:
@@ -223,13 +227,13 @@ using StorageBuiltinCallTest = bool (*)(std::string_view name);
 /// Without one, the book is spelled as `format_formula` spells it.
 /// Each of `function_values` (`NameRef`s naming a built-in used as a value,
 /// `=TYPE(SUM)`) is written `_xleta.` plus the upper-cased name.
-/// A call `binds_builtin` accepts is written as a function call even inside
+/// A call `builtin_calls` accepts is written as a function call even inside
 /// the scope of a binding of the same name.
 std::string format_formula_storage(const AstNode& node, StorageFunctionNameSpeller spell,
+                                   const StorageBuiltinCallTest& builtin_calls,
                                    const std::vector<const AstNode*>* omitted_at = nullptr,
                                    const ExternalBookIndexer* indexer = nullptr,
-                                   const std::vector<const AstNode*>* function_values = nullptr,
-                                   StorageBuiltinCallTest binds_builtin = nullptr);
+                                   const std::vector<const AstNode*>* function_values = nullptr);
 
 /// `storage` (the `format_formula_storage` form of `source`'s AST) written
 /// over `source`'s own text: every byte of `source` stays as written —

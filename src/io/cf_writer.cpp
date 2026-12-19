@@ -123,12 +123,13 @@ void AppendColor(std::string& out, const cf::Color& c) {
   out.append("/>");
 }
 
-void AppendCfvo(std::string& out, const cf::CfValueObject& v, const parser::ExternalBookIndexer* indexer) {
+void AppendCfvo(std::string& out, const cf::CfValueObject& v, ExcelHost host,
+                const parser::ExternalBookIndexer* indexer) {
   out.append("<cfvo type=\"");
   out.append(enum_name(kCfvoTypeNames, v.type, "num"));
   out.push_back('"');
   if (!v.value.empty()) {
-    append_xml_attr(out, "val", cf::cfvo_holds_formula(v) ? storage_feature_formula(v.value, indexer) : v.value);
+    append_xml_attr(out, "val", cf::cfvo_holds_formula(v) ? storage_feature_formula(v.value, host, indexer) : v.value);
   }
   if (!v.gte) {
     out.append(" gte=\"0\"");
@@ -136,10 +137,11 @@ void AppendCfvo(std::string& out, const cf::CfValueObject& v, const parser::Exte
   out.append("/>");
 }
 
-void AppendColorScale(std::string& out, const cf::ColorScaleSpec& s, const parser::ExternalBookIndexer* indexer) {
+void AppendColorScale(std::string& out, const cf::ColorScaleSpec& s, ExcelHost host,
+                      const parser::ExternalBookIndexer* indexer) {
   out.append("<colorScale>");
   for (const auto& th : s.thresholds) {
-    AppendCfvo(out, th, indexer);
+    AppendCfvo(out, th, host, indexer);
   }
   for (const auto& c : s.colors) {
     AppendColor(out, c);
@@ -150,7 +152,7 @@ void AppendColorScale(std::string& out, const cf::ColorScaleSpec& s, const parse
 /// `linked`: the bar has an x14 counterpart, which carries its lengths.
 /// Excel then leaves the legacy lengths at the pre-2010 defaults (10/90,
 /// omitted), and so does this writer.
-void AppendDataBar(std::string& out, const cf::DataBarSpec& d, bool linked,
+void AppendDataBar(std::string& out, const cf::DataBarSpec& d, bool linked, ExcelHost host,
                    const parser::ExternalBookIndexer* indexer) {
   out.append("<dataBar");
   if (!linked) {
@@ -161,13 +163,14 @@ void AppendDataBar(std::string& out, const cf::DataBarSpec& d, bool linked,
     out.append(" showValue=\"0\"");
   }
   out.push_back('>');
-  AppendCfvo(out, d.min, indexer);
-  AppendCfvo(out, d.max, indexer);
+  AppendCfvo(out, d.min, host, indexer);
+  AppendCfvo(out, d.max, host, indexer);
   AppendColor(out, d.fill);
   out.append("</dataBar>");
 }
 
-void AppendIconSet(std::string& out, const cf::IconSetSpec& i, const parser::ExternalBookIndexer* indexer) {
+void AppendIconSet(std::string& out, const cf::IconSetSpec& i, ExcelHost host,
+                   const parser::ExternalBookIndexer* indexer) {
   out.append("<iconSet");
   // Excel omits the attribute for the schema default, 3TrafficLights1.
   if (i.name != cf::IconSetName::Three_TrafficLights1) {
@@ -185,9 +188,9 @@ void AppendIconSet(std::string& out, const cf::IconSetSpec& i, const parser::Ext
     out.append(" percent=\"0\"");
   }
   out.push_back('>');
-  AppendCfvo(out, i.floor, indexer);
+  AppendCfvo(out, i.floor, host, indexer);
   for (const auto& th : i.thresholds) {
-    AppendCfvo(out, th, indexer);
+    AppendCfvo(out, th, host, indexer);
   }
   out.append("</iconSet>");
 }
@@ -300,7 +303,7 @@ void AppendX14Color(std::string& out, std::string_view element, const cf::Color&
 /// The x14 shape differs: the value is an `<xm:f>` child, not a `val`
 /// attribute. Only an `icon` set threshold states `gte`; Excel drops it from
 /// data bar and colour scale thresholds.
-void AppendX14Cfvo(std::string& out, const cf::CfValueObject& v, bool icon,
+void AppendX14Cfvo(std::string& out, const cf::CfValueObject& v, bool icon, ExcelHost host,
                    const parser::ExternalBookIndexer* indexer) {
   out.append("<x14:cfvo type=\"");
   out.append(enum_name(kCfvoTypeNames, v.type, "num"));
@@ -314,7 +317,8 @@ void AppendX14Cfvo(std::string& out, const cf::CfValueObject& v, bool icon,
   }
   out.append("><xm:f>");
   const parser::RefErrorsByName x14_indexer(indexer);
-  AppendXmlEscaped(out, cf::cfvo_holds_formula(v) ? storage_feature_formula(v.value, x14_indexer.get()) : v.value);
+  AppendXmlEscaped(out,
+                   cf::cfvo_holds_formula(v) ? storage_feature_formula(v.value, host, x14_indexer.get()) : v.value);
   out.append("</xm:f></x14:cfvo>");
 }
 
@@ -322,8 +326,8 @@ void AppendX14Cfvo(std::string& out, const cf::CfValueObject& v, bool icon,
 /// stated here: the legacy element of a linked bar leaves them at the
 /// pre-2010 defaults, as Excel does. A `standalone` bar has no legacy
 /// element, so its `showValue` and fill colour are stated here too.
-void AppendX14DataBar(std::string& out, const cf::DataBarSpec& d, const parser::ExternalBookIndexer* indexer,
-                      bool standalone) {
+void AppendX14DataBar(std::string& out, const cf::DataBarSpec& d, ExcelHost host,
+                      const parser::ExternalBookIndexer* indexer, bool standalone) {
   out.append("<x14:dataBar");
   append_xml_attr_uint(out, "minLength", d.min_length_pct);
   append_xml_attr_uint(out, "maxLength", d.max_length_pct);
@@ -355,8 +359,8 @@ void AppendX14DataBar(std::string& out, const cf::DataBarSpec& d, const parser::
   out.push_back('>');
   // Schema order inside `<x14:dataBar>`: two cfvo, then the colour slots
   // fill / border / negativeFill / negativeBorder / axis.
-  AppendX14Cfvo(out, d.min, /*icon=*/false, indexer);
-  AppendX14Cfvo(out, d.max, /*icon=*/false, indexer);
+  AppendX14Cfvo(out, d.min, /*icon=*/false, host, indexer);
+  AppendX14Cfvo(out, d.max, /*icon=*/false, host, indexer);
   if (standalone) {
     AppendX14Color(out, "x14:fillColor", d.fill);
   }
@@ -378,7 +382,8 @@ void AppendX14DataBar(std::string& out, const cf::DataBarSpec& d, const parser::
 
 /// Emits `i`'s `<x14:iconSet>` element: the legacy set's thresholds restated
 /// as `<x14:cfvo>` plus one `<x14:cfIcon>` per level.
-void AppendX14IconSet(std::string& out, const cf::IconSetSpec& i, const parser::ExternalBookIndexer* indexer) {
+void AppendX14IconSet(std::string& out, const cf::IconSetSpec& i, ExcelHost host,
+                      const parser::ExternalBookIndexer* indexer) {
   out.append("<x14:iconSet");
   append_xml_attr(out, "iconSet", IconSetNameToString(i.name));
   if (!i.custom_icons.empty()) {
@@ -394,9 +399,9 @@ void AppendX14IconSet(std::string& out, const cf::IconSetSpec& i, const parser::
     out.append(" reverse=\"1\"");
   }
   out.push_back('>');
-  AppendX14Cfvo(out, i.floor, /*icon=*/true, indexer);
+  AppendX14Cfvo(out, i.floor, /*icon=*/true, host, indexer);
   for (const auto& th : i.thresholds) {
-    AppendX14Cfvo(out, th, /*icon=*/true, indexer);
+    AppendX14Cfvo(out, th, /*icon=*/true, host, indexer);
   }
   for (const cf::CfIcon& icon : i.custom_icons) {
     out.append("<x14:cfIcon");
@@ -412,7 +417,7 @@ void AppendX14IconSet(std::string& out, const cf::IconSetSpec& i, const parser::
 /// block's range union, restated because the entry is a sibling of the legacy
 /// block rather than a child of it).
 void AppendX14CfRuleEntry(std::string& out, const cf::CFRule& r, const std::vector<cf::CFCellRange>& sqref,
-                          const parser::ExternalBookIndexer* indexer) {
+                          ExcelHost host, const parser::ExternalBookIndexer* indexer) {
   out.append("<x14:conditionalFormatting xmlns:xm=\"");
   out.append(kNsExcelMain);
   const bool icon_set = r.icon_set.has_value() && !r.icon_set->custom_icons.empty();
@@ -424,9 +429,9 @@ void AppendX14CfRuleEntry(std::string& out, const cf::CFRule& r, const std::vect
   AppendXmlAttrEscaped(out, r.id);
   out.append("\">");
   if (icon_set) {
-    AppendX14IconSet(out, *r.icon_set, indexer);
+    AppendX14IconSet(out, *r.icon_set, host, indexer);
   } else {
-    AppendX14DataBar(out, r.data_bar.value(), indexer, /*standalone=*/false);
+    AppendX14DataBar(out, r.data_bar.value(), host, indexer, /*standalone=*/false);
   }
   out.append("</x14:cfRule><xm:sqref>");
   AppendXmlEscaped(out, EncodeSqref(sqref));
@@ -453,7 +458,7 @@ void AppendX14Dxf(std::string& out, const cf::CFRule& r, const std::vector<Diffe
 /// Excel's order, `<xm:f>` formulas and an inline `<x14:dxf>`, or the x14 form
 /// of a colour scale, data bar or icon set.
 void AppendX14OnlyRuleEntry(std::string& out, const cf::CFRule& r, std::string_view id,
-                            const cf::ConditionalFormat& block, const CfSheetContext& sheet,
+                            const cf::ConditionalFormat& block, const CfSheetContext& sheet, ExcelHost host,
                             const parser::ExternalBookIndexer* indexer) {
   out.append("<x14:conditionalFormatting xmlns:xm=\"");
   out.append(kNsExcelMain);
@@ -510,22 +515,22 @@ void AppendX14OnlyRuleEntry(std::string& out, const cf::CFRule& r, std::string_v
   if (r.color_scale.has_value()) {
     out.append("<x14:colorScale>");
     for (const cf::CfValueObject& th : r.color_scale->thresholds) {
-      AppendX14Cfvo(out, th, /*icon=*/false, indexer);
+      AppendX14Cfvo(out, th, /*icon=*/false, host, indexer);
     }
     for (const cf::Color& c : r.color_scale->colors) {
       AppendX14Color(out, "x14:color", c);
     }
     out.append("</x14:colorScale>");
   } else if (r.data_bar.has_value()) {
-    AppendX14DataBar(out, *r.data_bar, indexer, /*standalone=*/true);
+    AppendX14DataBar(out, *r.data_bar, host, indexer, /*standalone=*/true);
   } else if (r.icon_set.has_value()) {
-    AppendX14IconSet(out, *r.icon_set, indexer);
+    AppendX14IconSet(out, *r.icon_set, host, indexer);
   } else {
     for (const std::optional<std::string>* formula : {&r.formula1, &r.formula2}) {
       if (formula->has_value()) {
         out.append("<xm:f>");
         const parser::RefErrorsByName x14_indexer(indexer);
-        AppendXmlEscaped(out, storage_feature_formula(**formula, x14_indexer.get()));
+        AppendXmlEscaped(out, storage_feature_formula(**formula, host, x14_indexer.get()));
         out.append("</xm:f>");
       }
     }
@@ -536,7 +541,7 @@ void AppendX14OnlyRuleEntry(std::string& out, const cf::CFRule& r, std::string_v
   out.append("</xm:sqref></x14:conditionalFormatting>");
 }
 
-void AppendCfRule(std::string& out, const cf::CFRule& r, std::size_t dxf_count,
+void AppendCfRule(std::string& out, const cf::CFRule& r, std::size_t dxf_count, ExcelHost host,
                   const parser::ExternalBookIndexer* indexer) {
   out.append("<cfRule type=\"");
   out.append(enum_name(kCfRuleTypeNames, r.type, "expression"));
@@ -600,22 +605,22 @@ void AppendCfRule(std::string& out, const cf::CFRule& r, std::size_t dxf_count,
 
   if (r.formula1.has_value()) {
     out.append("<formula>");
-    AppendXmlFormulaEscaped(out, storage_feature_formula(r.formula1.value(), indexer));
+    AppendXmlFormulaEscaped(out, storage_feature_formula(r.formula1.value(), host, indexer));
     out.append("</formula>");
   }
   if (r.formula2.has_value()) {
     out.append("<formula>");
-    AppendXmlFormulaEscaped(out, storage_feature_formula(r.formula2.value(), indexer));
+    AppendXmlFormulaEscaped(out, storage_feature_formula(r.formula2.value(), host, indexer));
     out.append("</formula>");
   }
   if (r.color_scale.has_value()) {
-    AppendColorScale(out, r.color_scale.value(), indexer);
+    AppendColorScale(out, r.color_scale.value(), host, indexer);
   }
   if (r.data_bar.has_value()) {
-    AppendDataBar(out, r.data_bar.value(), RuleNeedsX14Payload(r) || HasCapturedX14Link(r), indexer);
+    AppendDataBar(out, r.data_bar.value(), RuleNeedsX14Payload(r) || HasCapturedX14Link(r), host, indexer);
   }
   if (r.icon_set.has_value()) {
-    AppendIconSet(out, r.icon_set.value(), indexer);
+    AppendIconSet(out, r.icon_set.value(), host, indexer);
   }
   AppendRuleExtLst(out, r);
 
@@ -625,7 +630,8 @@ void AppendCfRule(std::string& out, const cf::CFRule& r, std::size_t dxf_count,
 }  // namespace
 
 std::string write_conditional_formattings(const std::vector<cf::ConditionalFormat>& formats, std::size_t dxf_count,
-                                          const parser::ExternalBookIndexer* indexer, const CfSheetContext& sheet) {
+                                          ExcelHost host, const parser::ExternalBookIndexer* indexer,
+                                          const CfSheetContext& sheet) {
   if (formats.empty()) {
     return std::string{};
   }
@@ -637,7 +643,7 @@ std::string write_conditional_formattings(const std::vector<cf::ConditionalForma
     rules.clear();
     for (const cf::CFRule* rule : view.rules) {
       if (!cf::rule_is_x14_only(*rule, sheet.sheet_name, sheet.sheet_names)) {
-        AppendCfRule(rules, *rule, dxf_count, legacy_indexer.get());
+        AppendCfRule(rules, *rule, dxf_count, host, legacy_indexer.get());
       }
     }
     if (rules.empty() && !view.rules.empty()) {
@@ -680,7 +686,8 @@ Expected<void, Error> check_color_scale_thresholds_writable(const std::vector<cf
   return Expected<void, Error>::Ok();
 }
 
-std::string storage_feature_formula(std::string_view formula, const parser::ExternalBookIndexer* indexer) {
+std::string storage_feature_formula(std::string_view formula, ExcelHost host,
+                                    const parser::ExternalBookIndexer* indexer) {
   Arena arena;
   parser::Parser parser(formula, arena);
   const parser::AstNode* root = parser.parse();
@@ -688,8 +695,8 @@ std::string storage_feature_formula(std::string_view formula, const parser::Exte
     return std::string(formula);
   }
   const std::vector<const parser::AstNode*> function_values = xlsb::function_value_refs(*root, {});
-  std::string storage = parser::format_formula_storage(*root, &storage_call_name, /*omitted_at=*/nullptr, indexer,
-                                                       &function_values, &call_binds_builtin);
+  std::string storage = parser::format_formula_storage(*root, &storage_call_name, {&call_binds_builtin, host},
+                                                       /*omitted_at=*/nullptr, indexer, &function_values);
   // A classic formula is written verbatim, keeping its exact spelling.
   return NeedsStorageSpelling(*root, storage) ? parser::respell_storage_over_source(formula, storage)
                                               : std::string(formula);
@@ -699,19 +706,20 @@ bool data_bar_needs_x14(const cf::DataBarSpec& bar) {
   return NeedsX14DataBarPayload(bar);
 }
 
-std::string build_x14_data_bar_element(const cf::DataBarSpec& bar) {
+std::string build_x14_data_bar_element(const cf::DataBarSpec& bar, ExcelHost host) {
   std::string out;
-  AppendX14DataBar(out, bar, /*indexer=*/nullptr, /*standalone=*/false);
+  AppendX14DataBar(out, bar, host, /*indexer=*/nullptr, /*standalone=*/false);
   return out;
 }
 
-std::string build_x14_icon_set_element(const cf::IconSetSpec& icon_set, const parser::ExternalBookIndexer* indexer) {
+std::string build_x14_icon_set_element(const cf::IconSetSpec& icon_set, ExcelHost host,
+                                       const parser::ExternalBookIndexer* indexer) {
   std::string out;
-  AppendX14IconSet(out, icon_set, indexer);
+  AppendX14IconSet(out, icon_set, host, indexer);
   return out;
 }
 
-std::string build_x14_cf_overlay_entries(const std::vector<cf::ConditionalFormat>& formats,
+std::string build_x14_cf_overlay_entries(const std::vector<cf::ConditionalFormat>& formats, ExcelHost host,
                                          const parser::ExternalBookIndexer* indexer, const CfSheetContext& sheet,
                                          const std::unordered_set<std::string>& reserved_ids) {
   std::unordered_set<std::string> used_ids = reserved_ids;
@@ -732,9 +740,9 @@ std::string build_x14_cf_overlay_entries(const std::vector<cf::ConditionalFormat
           id = cf::x14_rule_id(sheet.sheet_index, ordinal, used_ids);
           used_ids.insert(id);
         }
-        AppendX14OnlyRuleEntry(out, rule, id, block, sheet, indexer);
+        AppendX14OnlyRuleEntry(out, rule, id, block, sheet, host, indexer);
       } else if (RuleNeedsX14Payload(rule)) {
-        AppendX14CfRuleEntry(out, rule, block.sqref, indexer);
+        AppendX14CfRuleEntry(out, rule, block.sqref, host, indexer);
       }
     }
   }

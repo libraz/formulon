@@ -36,7 +36,7 @@ inline std::string RoundTrip(std::string_view formula, const std::vector<std::st
   std::unordered_set<std::uint64_t> seen;
   collect_ptg_sheet_ranges(*root, sheet_names, sheet_ranges, seen);
 
-  auto encoded = encode_ptgs(*root, sheet_names, sheet_ranges, {}, PtgRootClass::kValue);
+  auto encoded = encode_ptgs(*root, sheet_names, sheet_ranges, {}, PtgRootClass::kValue, default_excel_profile().host);
   EXPECT_TRUE(static_cast<bool>(encoded))
       << "encode failed for: " << formula << " | " << (encoded ? "" : encoded.error().message);
   if (!encoded) {
@@ -81,7 +81,8 @@ inline EncodedFormula EncodeOnSheet1(std::string_view formula, PtgRootClass root
       root_class == PtgRootClass::kReference || formula_is_dynamic_array(*root, NameShapes())
           ? PtgEvaluation::kDynamicArray
           : PtgEvaluation::kLegacy;
-  auto encoded = encode_ptgs(*root, sheets, ranges, {}, root_class, std::nullopt, evaluation);
+  auto encoded =
+      encode_ptgs(*root, sheets, ranges, {}, root_class, default_excel_profile().host, std::nullopt, evaluation);
   EXPECT_TRUE(static_cast<bool>(encoded)) << formula << " | " << (encoded ? "" : encoded.error().message);
   return encoded ? encoded.value() : EncodedFormula{};
 }

@@ -67,10 +67,11 @@ Expected<void, Error> emit_ptg_string_body(std::vector<std::uint8_t>& dst, std::
 
 Encoder::Encoder(const parser::AstNode& root, const std::vector<std::string>& sheet_names,
                  const SheetRangeTable& sheet_ranges, const NameTable& name_table, PtgRootClass root_class,
-                 std::optional<PtgBaseCell> base, PtgEvaluation evaluation, const NameShapes& names,
+                 ExcelHost host, std::optional<PtgBaseCell> base, PtgEvaluation evaluation, const NameShapes& names,
                  parser::FormulaWhitespace whitespace, const NameOperandHook& name_operand, std::int32_t host_itab)
     : name_operand_(name_operand),
       host_itab_(host_itab),
+      host_(host),
       sheet_names_(sheet_names),
       sheet_ranges_(sheet_ranges),
       name_table_(name_table),
@@ -450,15 +451,15 @@ using detail::SourceWhitespace;
 
 Expected<EncodedFormula, Error> encode_ptgs(const parser::AstNode& node, const std::vector<std::string>& sheet_names,
                                             const SheetRangeTable& sheet_ranges, const NameTable& name_table,
-                                            PtgRootClass root_class, std::optional<PtgBaseCell> base,
+                                            PtgRootClass root_class, ExcelHost host, std::optional<PtgBaseCell> base,
                                             PtgEvaluation evaluation, const NameShapes& names, std::string_view source,
                                             const NameOperandHook& name_operand, std::int32_t host_itab) {
   parser::FormulaWhitespace whitespace;
   if (source.find_first_of(" \n") != std::string_view::npos) {
     SourceWhitespace(source, whitespace).collect(node);
   }
-  Encoder enc(node, sheet_names, sheet_ranges, name_table, root_class, base, evaluation, names, std::move(whitespace),
-              name_operand, host_itab);
+  Encoder enc(node, sheet_names, sheet_ranges, name_table, root_class, host, base, evaluation, names,
+              std::move(whitespace), name_operand, host_itab);
   // A formula calling a volatile function itself (not through a name) opens
   // with `PtgAttrSemi`, without which Excel does not recalculate it
   // (in cells and name bodies; the u16 is unused). A whitespace

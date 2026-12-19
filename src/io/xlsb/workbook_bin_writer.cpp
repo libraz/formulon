@@ -750,7 +750,7 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
                                std::int32_t itab, bool hidden, bool calc_exp, NameMacroKind macro_kind,
                                bool macro_future_function, std::uint16_t function_group, std::string_view comment,
                                const std::vector<std::string>& sheet_names, const SheetRangeTable& sheet_ranges,
-                               const NameTable& name_table) {
+                               const NameTable& name_table, ExcelHost host) {
   // Names carrying Excel's hidden storage prefixes are not ordinary
   // defined names: `_xlfn.<FN>` registers a post-2007 "future function"
   // and `_xlpm.<param>` a LET / LAMBDA parameter. Real Excel stores each
@@ -822,7 +822,7 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
     }
     // A defined-name body's root reference stays reference class.
     ASSIGN_OR_RETURN(const EncodedFormula encoded,
-                     encode_ptgs(*root, sheet_names, sheet_ranges, name_table, PtgRootClass::kReference));
+                     encode_ptgs(*root, sheet_names, sheet_ranges, name_table, PtgRootClass::kReference, host));
     emit_u32(p, static_cast<std::uint32_t>(encoded.rgce.size()));
     p.insert(p.end(), encoded.rgce.begin(), encoded.rgce.end());
     emit_u32(p, static_cast<std::uint32_t>(encoded.rgcb.size()));
@@ -973,7 +973,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
       const DefinedName& dn = wb.defined_names()[i];
       RETURN_IF_ERROR(EmitName(body, dn.name, dn.formula, dn.local_sheet_id, dn.hidden, shapes[i].calc_exp,
                                dn.macro_kind, dn.macro_future_function, dn.function_group, dn.comment, sheet_names,
-                               sheet_ranges, table_for_scope(dn.local_sheet_id)));
+                               sheet_ranges, table_for_scope(dn.local_sheet_id), wb.excel_profile().host));
     } else {
       // Placeholders carry no formula body, so the table they are handed is
       // never consulted; the workbook-scope one keeps the call uniform. A
@@ -981,7 +981,8 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
       const OrderedName& slot = ordered_names[i];
       RETURN_IF_ERROR(EmitName(body, slot.name, /*formula=*/{}, slot.itab, /*hidden=*/false, /*calc_exp=*/false,
                                NameMacroKind::kNone, /*macro_future_function=*/false, /*function_group=*/0U,
-                               /*comment=*/{}, sheet_names, sheet_ranges, table_for_scope(-1)));
+                               /*comment=*/{}, sheet_names, sheet_ranges, table_for_scope(-1),
+                               wb.excel_profile().host));
     }
   }
 

@@ -303,9 +303,9 @@ TEST(XlsbPtgClassFixture, CellFormulaTokensMatchExcel) {
     parser::Parser p(body, arena);
     const parser::AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << body;
-    auto encoded =
-        encode_ptgs(*root, sheets, excel.sheet_ranges, excel.name_table, PtgRootClass::kValue, std::nullopt,
-                    cell->dynamic_array ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy, name_shapes(wb, 0));
+    auto encoded = encode_ptgs(
+        *root, sheets, excel.sheet_ranges, excel.name_table, PtgRootClass::kValue, wb.excel_profile().host,
+        std::nullopt, cell->dynamic_array ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy, name_shapes(wb, 0));
     ASSERT_TRUE(static_cast<bool>(encoded)) << body;
     const auto it = excel.cells.find({a.row, a.col});
     ASSERT_NE(it, excel.cells.end()) << body;
@@ -329,7 +329,8 @@ TEST(XlsbPtgClassFixture, DefinedNameTokensMatchExcel) {
     parser::Parser p(body, arena);
     const parser::AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << body;
-    auto encoded = encode_ptgs(*root, sheets, excel.sheet_ranges, excel.name_table, PtgRootClass::kReference);
+    auto encoded = encode_ptgs(*root, sheets, excel.sheet_ranges, excel.name_table, PtgRootClass::kReference,
+                               default_excel_profile().host);
     ASSERT_TRUE(static_cast<bool>(encoded)) << name.name;
     EXPECT_EQ(encoded.value().rgce, it->second) << name.name << " = " << body;
     ++checked;
@@ -374,8 +375,8 @@ TEST(XlsbPtgClassFixture, LegacyFormulasIntersectAndEncodeAsExcel) {
     parser::Parser p(body, arena);
     const parser::AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << body;
-    auto encoded = encode_ptgs(*root, sheets, excel.sheet_ranges, excel.name_table, PtgRootClass::kValue, std::nullopt,
-                               PtgEvaluation::kLegacy, name_shapes(wb, 0));
+    auto encoded = encode_ptgs(*root, sheets, excel.sheet_ranges, excel.name_table, PtgRootClass::kValue,
+                               wb.excel_profile().host, std::nullopt, PtgEvaluation::kLegacy, name_shapes(wb, 0));
     ASSERT_TRUE(static_cast<bool>(encoded)) << body;
     const auto it = excel.cells.find({row, 4U});
     ASSERT_NE(it, excel.cells.end()) << body;

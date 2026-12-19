@@ -131,7 +131,8 @@ TEST(XlsbPtgCodec, LegacyFormulaIntersectsOperatorOperands) {
     parser::Parser p(formula, arena);
     parser::AstNode* root = p.parse();
     EXPECT_NE(root, nullptr) << formula;
-    auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, std::nullopt, evaluation);
+    auto encoded =
+        encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, std::nullopt, evaluation);
     EXPECT_TRUE(static_cast<bool>(encoded)) << formula;
     return encoded ? encoded.value().rgce : std::vector<std::uint8_t>{};
   };
@@ -156,7 +157,8 @@ TEST(XlsbPtgCodec, WrittenAtStoresAsSingleCall) {
     parser::Parser p("@A1", arena);
     parser::AstNode* root = p.parse();
     ASSERT_NE(root, nullptr);
-    auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, std::nullopt, evaluation);
+    auto encoded =
+        encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt, evaluation);
     ASSERT_TRUE(static_cast<bool>(encoded)) << encoded.error().message;
     EXPECT_EQ(encoded.value().rgce, expected);
   }
@@ -168,7 +170,8 @@ TEST(XlsbPtgCodec, LegacyFormulaStoresNoImpliedAt) {
     parser::Parser p(formula, arena);
     parser::AstNode* root = p.parse();
     EXPECT_NE(root, nullptr) << formula;
-    auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, std::nullopt, evaluation);
+    auto encoded =
+        encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt, evaluation);
     EXPECT_TRUE(static_cast<bool>(encoded)) << formula;
     return encoded ? encoded.value().rgce : std::vector<std::uint8_t>{};
   };
@@ -340,8 +343,8 @@ TEST(XlsbPtgCodec, ConditionalFormatArrayOperandsCarryArrayClassInward) {
     parser::Parser p(formula, arena);
     parser::AstNode* root = p.parse();
     EXPECT_NE(root, nullptr) << formula;
-    auto encoded =
-        encode_ptgs(*root, {"S"}, {}, {}, PtgRootClass::kValue, PtgBaseCell{5U, 7U}, PtgEvaluation::kConditionalFormat);
+    auto encoded = encode_ptgs(*root, {"S"}, {}, {}, PtgRootClass::kValue, default_excel_profile().host,
+                               PtgBaseCell{5U, 7U}, PtgEvaluation::kConditionalFormat);
     EXPECT_TRUE(static_cast<bool>(encoded)) << formula;
     std::vector<std::uint8_t> rgce = encoded ? encoded.value().rgce : std::vector<std::uint8_t>{};
     if (rgce.size() >= 4U && rgce[0] == 0x19 && rgce[1] == 0x01) {

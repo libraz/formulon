@@ -128,7 +128,8 @@ TEST(CfOverlay, DeeplyClaimedRuleDoesNotRecurseOrDuplicate) {
       "<extLst><ext xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">" +
       DeepXml(10000U, "<x14:cfRule id=\"" + std::string(kIdA) + "\"/>") + "</ext></extLst>";
   std::string merged;
-  testing_support::RunOnSmallStack([&] { merged = merge_x14_cf_entries(overlay, ModelWithIds({kIdA})); });
+  testing_support::RunOnSmallStack(
+      [&] { merged = merge_x14_cf_entries(overlay, ModelWithIds({kIdA}), default_excel_profile().host); });
   EXPECT_EQ(merged, overlay);
 }
 
@@ -247,7 +248,8 @@ TEST(CfOverlay, CrossSheetRuleJoinsTheOverlayAheadOfOtherExtensions) {
   rule.formula1 = "Sheet1!$A$1>0";
   rule.id = kExcelId1;
   block.rules.push_back(rule);
-  const std::string merged = merge_x14_cf_entries(captured, {block}, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
+  const std::string merged = merge_x14_cf_entries(captured, {block}, default_excel_profile().host, nullptr,
+                                                  CfSheetContext{"Sheet2", 1, nullptr});
   const std::size_t cf_ext = merged.find("{78C0D931-6437-407d-A8EE-F0AAD7539E65}");
   const std::size_t dv_ext = merged.find("{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}");
   ASSERT_NE(cf_ext, std::string::npos) << merged;
@@ -271,7 +273,8 @@ TEST(CfOverlay, TwoRulesSharingAnIdAreBothWritten) {
     block.rules.push_back(rule);
     blocks.push_back(std::move(block));
   }
-  const std::string merged = merge_x14_cf_entries("", blocks, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
+  const std::string merged =
+      merge_x14_cf_entries("", blocks, default_excel_profile().host, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
   const std::string entry = "id=\"" + std::string(kExcelId1) + "\"";
   const std::size_t first = merged.find(entry);
   ASSERT_NE(first, std::string::npos) << merged;
@@ -304,13 +307,15 @@ TEST(CfOverlay, AWholeRuleSharingAnIdWithACapturedRuleIsWrittenUnlessAPayloadHol
       "<x14:iconSet iconSet=\"3Moons\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
       "<x14:cfvo type=\"percent\"><xm:f>33</xm:f></x14:cfvo><x14:cfvo type=\"percent\"><xm:f>67</xm:f></x14:cfvo>"
       "</x14:iconSet>");
-  std::string merged = merge_x14_cf_entries(stars, {block}, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
+  std::string merged =
+      merge_x14_cf_entries(stars, {block}, default_excel_profile().host, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
   EXPECT_TRUE(Contains(merged, whole)) << merged;
   EXPECT_TRUE(Contains(merged, "3Moons")) << merged;
   // A legacy rule's payload at that id still claims it.
   const std::string payload = CapturedRuleAtExcelId(
       "type=\"dataBar\"", "<x14:dataBar><x14:cfvo type=\"min\"/><x14:cfvo type=\"max\"/></x14:dataBar>");
-  merged = merge_x14_cf_entries(payload, {block}, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
+  merged = merge_x14_cf_entries(payload, {block}, default_excel_profile().host, nullptr,
+                                CfSheetContext{"Sheet2", 1, nullptr});
   EXPECT_FALSE(Contains(merged, whole)) << merged;
 }
 
@@ -331,7 +336,8 @@ TEST(CfOverlay, ALegacyPayloadIdIsWrittenOnce) {
     block.rules.push_back(rule);
     blocks.push_back(std::move(block));
   }
-  const std::string merged = merge_x14_cf_entries("", blocks, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
+  const std::string merged =
+      merge_x14_cf_entries("", blocks, default_excel_profile().host, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
   const std::string entry = "id=\"" + std::string(kExcelId1) + "\"";
   const std::size_t first = merged.find(entry);
   ASSERT_NE(first, std::string::npos) << merged;
@@ -349,7 +355,8 @@ TEST(CfOverlay, MintedIdAvoidsAnIdTheOverlayAlreadyHolds) {
   rule.priority = 1;
   rule.formula1 = "Sheet3!$A$1>0";
   block.rules.push_back(rule);
-  const std::string merged = merge_x14_cf_entries(captured, {block}, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
+  const std::string merged = merge_x14_cf_entries(captured, {block}, default_excel_profile().host, nullptr,
+                                                  CfSheetContext{"Sheet2", 1, nullptr});
   EXPECT_TRUE(Contains(merged, "id=\"{00000000-000E-0000-0100-000002000000}\"><xm:f>Sheet3!$A$1&gt;0</xm:f>"))
       << merged;
 }

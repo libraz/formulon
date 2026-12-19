@@ -23,6 +23,12 @@ namespace formulon {
 namespace parser {
 namespace {
 
+bool BindsNoBuiltin(ExcelHost /*host*/, std::string_view /*name*/) {
+  return false;
+}
+
+const StorageBuiltinCallTest kNoBuiltinCalls{&BindsNoBuiltin, ExcelHost::kWin365};
+
 const AstNode* ParseClean(std::string_view src, Arena& arena) {
   Parser p(src, arena);
   const AstNode* root = p.parse();
@@ -93,7 +99,7 @@ TEST(RangeChain, StorageEmitterKeepsTheSpellingNextToAPrefixedFunction) {
     ASSERT_NE(root, nullptr);
     std::string expected = text;
     expected.replace(expected.find("XLOOKUP"), 7, "_xlfn.XLOOKUP");
-    EXPECT_EQ(format_formula_storage(*root, spell), expected);
+    EXPECT_EQ(format_formula_storage(*root, spell, kNoBuiltinCalls), expected);
   }
 }
 

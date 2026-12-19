@@ -417,7 +417,7 @@ std::optional<std::vector<std::uint8_t>> EncodeListFormula(const std::string& te
   if (root == nullptr || !parser.errors().empty()) {
     return std::nullopt;
   }
-  auto encoded = encode_ptgs(*root, ctx.sheet_names, ctx.sheet_ranges, ctx.name_table, PtgRootClass::kValue);
+  auto encoded = encode_ptgs(*root, ctx.sheet_names, ctx.sheet_ranges, ctx.name_table, PtgRootClass::kValue, ctx.host);
   if (!encoded || encoded.value().rgce.empty()) {
     return std::nullopt;
   }

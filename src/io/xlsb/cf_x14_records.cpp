@@ -1121,7 +1121,7 @@ bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::
         sheet_names = sheet_names_of(wb);
         BuildOrderedNames(wb, ordered_names);
         name_table = BuildNameTableForScope(wb, ordered_names, static_cast<std::int32_t>(sheet_index));
-        write_ctx.emplace(FeatureFormulaWriteContext{sheet_names, no_ranges, name_table});
+        write_ctx.emplace(FeatureFormulaWriteContext{sheet_names, no_ranges, name_table, wb.excel_profile().host});
         load_view.emplace(*write_ctx, tail.extern_sheets, sheet.name());
       }
       if (IsAdoptedFormulaRule14(recs, first, last, ranges, load_view->context())) {

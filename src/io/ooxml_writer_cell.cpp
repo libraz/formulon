@@ -372,7 +372,7 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
 // `Workbook::saved_recalc_marks` entry.
 bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                    const SharedStrings* shared_strings, std::uint32_t dynamic_array_cm_index,
-                   const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host,
+                   const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host, ExcelHost excel_host,
                    const parser::ExternalBookIndexer* indexer, const SharedRole* shared, std::uint32_t vm,
                    const CellStyleSavePlan* style_plan, bool merged, RecalcMark mark) {
   const bool has_formula = !cell.formula_text.empty();
@@ -510,8 +510,8 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
         implied_at = xlsb::legacy_intersections(*formula_root, name_shapes);
       }
       const std::vector<const parser::AstNode*> function_values = xlsb::function_value_refs(*formula_root, name_shapes);
-      const std::string storage = parser::format_formula_storage(*formula_root, &storage_call_name, &implied_at,
-                                                                 indexer, &function_values, &call_binds_builtin);
+      const std::string storage = parser::format_formula_storage(
+          *formula_root, &storage_call_name, {&call_binds_builtin, excel_host}, &implied_at, indexer, &function_values);
       // Only re-spell when the storage form differs in substance: a
       // storage prefix, an external book's `[N]`, or a bare sheet name that
       // needs quotes. The edit keeps the text's own whitespace where it can;
@@ -604,7 +604,7 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
                   const std::vector<EmittedRun>& runs, const std::vector<std::uint32_t>& phantom_cols,
                   std::string_view override_attrs, bool keep_empty_row, bool implicit_hidden,
                   const SharedStrings* shared_strings, std::uint32_t dynamic_array_cm_index,
-                  const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host,
+                  const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host, ExcelHost excel_host,
                   std::unordered_map<std::uint64_t, bool>& calculate_on_open_by_anchor,
                   const parser::ExternalBookIndexer* indexer, const SharedRoles& shared_roles,
                   const RichErrorVmMap* rich_error_vm, const CellStyleSavePlan* style_plan,
@@ -691,8 +691,9 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
     const RowCells::Entry e = *entry;
     const auto role = shared_roles.find(dynamic_array_cell_key(row, e.col));
     (void)AppendCellXml(out, sheet, row, e.col, e.cell, shared_strings, dynamic_array_cm_index, name_shapes, host,
-                        indexer, role != shared_roles.end() ? &role->second : nullptr, VmAt(rich_error_vm, row, e.col),
-                        style_plan, merged_cells.covers(row, e.col), recalc_mark_at(recalc_marks, row, e.col));
+                        excel_host, indexer, role != shared_roles.end() ? &role->second : nullptr,
+                        VmAt(rich_error_vm, row, e.col), style_plan, merged_cells.covers(row, e.col),
+                        recalc_mark_at(recalc_marks, row, e.col));
     ++entry;
   }
   if (out.size() == body_start) {
@@ -781,7 +782,7 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
   return SheetDimension{row_span.first, col_span.first, row_span.second, col_span.second};
 }
 
-void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunctionRecalc host,
+void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunctionRecalc host, ExcelHost excel_host,
                         const SharedStrings* shared_strings, std::uint32_t dynamic_array_cm_index,
                         const xlsb::NameShapes& name_shapes, const parser::ExternalBookIndexer* indexer,
                         const RichErrorVmMap* rich_error_vm, const CellStyleSavePlan* style_plan,
@@ -862,10 +863,11 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
       AppendRowOverrideAttrs(override_attrs, converted, style_plan, default_observable);
       implicit_hidden = false;
     }
-    AppendRowXml(
-        out, sheet, row, row_cells, plan.runs, phantoms_it != phantom_cols.end() ? phantoms_it->second : kNoPhantoms,
-        override_attrs, keep_empty_row, implicit_hidden, shared_strings, dynamic_array_cm_index, name_shapes, host,
-        calculate_on_open_by_anchor, indexer, shared_roles, rich_error_vm, style_plan, merged_cells, recalc_marks);
+    AppendRowXml(out, sheet, row, row_cells, plan.runs,
+                 phantoms_it != phantom_cols.end() ? phantoms_it->second : kNoPhantoms, override_attrs, keep_empty_row,
+                 implicit_hidden, shared_strings, dynamic_array_cm_index, name_shapes, host, excel_host,
+                 calculate_on_open_by_anchor, indexer, shared_roles, rich_error_vm, style_plan, merged_cells,
+                 recalc_marks);
   }
 
   if (out.size() == rows_start) {

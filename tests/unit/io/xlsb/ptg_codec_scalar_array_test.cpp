@@ -93,7 +93,7 @@ TEST(XlsbPtgCodec, GenuineThreeDimensionalRangeRoundTrips) {
 
   SheetRangeTable sheet_ranges;
   sheet_ranges.xti = {{0U, 0, 2}};  // Sheet1 (itab 0) : Sheet3 (itab 2)
-  auto encoded = encode_ptgs(*node, sheets, sheet_ranges, {}, PtgRootClass::kValue);
+  auto encoded = encode_ptgs(*node, sheets, sheet_ranges, {}, PtgRootClass::kValue, default_excel_profile().host);
   ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
 
   Arena dec_arena;
@@ -122,7 +122,7 @@ TEST(XlsbPtgCodec, GenuineThreeDimensionalRangeTailRoundTrips) {
   ASSERT_NE(node, nullptr);
   SheetRangeTable sheet_ranges;
   sheet_ranges.xti = {{0U, 0, 2}};
-  auto encoded = encode_ptgs(*node, sheets, sheet_ranges, {}, PtgRootClass::kValue);
+  auto encoded = encode_ptgs(*node, sheets, sheet_ranges, {}, PtgRootClass::kValue, default_excel_profile().host);
   ASSERT_TRUE(static_cast<bool>(encoded)) << (encoded ? "" : encoded.error().message);
   Arena dec_arena;
   ByteSpan rgce{encoded.value().rgce.data(), encoded.value().rgce.size()};

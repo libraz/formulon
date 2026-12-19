@@ -23,6 +23,12 @@ namespace formulon {
 namespace parser {
 namespace {
 
+bool BindsNoBuiltin(ExcelHost /*host*/, std::string_view /*name*/) {
+  return false;
+}
+
+const StorageBuiltinCallTest kNoBuiltinCalls{&BindsNoBuiltin, ExcelHost::kWin365};
+
 const AstNode* ParseOk(std::string_view src, Arena& arena) {
   Parser p(src, arena);
   const AstNode* root = p.parse();
@@ -49,7 +55,7 @@ std::string SpellFuture(std::string_view name) {
 std::string Store(std::string_view src) {
   Arena arena;
   const AstNode* root = ParseOk(src, arena);
-  return root == nullptr ? std::string("<null>") : format_formula_storage(*root, &SpellFuture);
+  return root == nullptr ? std::string("<null>") : format_formula_storage(*root, &SpellFuture, kNoBuiltinCalls);
 }
 
 bool KnowsEverything(std::string_view /*name*/) {
@@ -191,18 +197,18 @@ TEST(CellShapedNames, BareNamesFromBinaryRecordsTakeTheirPrefix) {
   AstNode* let = make_let_binding(a, names, exprs, 1, body);
   ASSERT_NE(let, nullptr);
   EXPECT_EQ(format_formula(*let), "LET(_xlpm.B1,5,_xlpm.B1+_xlnm.B2)");
-  EXPECT_EQ(format_formula_storage(*let, &SpellFuture), "_xlfn.LET(_xlpm.B1,5,_xlpm.B1+_xlnm.B2)");
+  EXPECT_EQ(format_formula_storage(*let, &SpellFuture, kNoBuiltinCalls), "_xlfn.LET(_xlpm.B1,5,_xlpm.B1+_xlnm.B2)");
 
   AstNode* qualified = make_let_binding(a, names, exprs, 1, make_sheet_name_ref(a, "Sheet1", "B1", false));
   ASSERT_NE(qualified, nullptr);
   EXPECT_EQ(format_formula(*qualified), "LET(_xlpm.B1,5,Sheet1!_xlnm.B1)");
-  EXPECT_EQ(format_formula_storage(*qualified, &SpellFuture), "_xlfn.LET(_xlpm.B1,5,Sheet1!_xlnm.B1)");
+  EXPECT_EQ(format_formula_storage(*qualified, &SpellFuture, kNoBuiltinCalls), "_xlfn.LET(_xlpm.B1,5,Sheet1!_xlnm.B1)");
 
   const AstNode* args[] = {make_literal(a, Value::number(2.0))};
   AstNode* called = make_let_binding(a, names, exprs, 1, make_call(a, "B1", args, 1));
   ASSERT_NE(called, nullptr);
   EXPECT_EQ(format_formula(*called), "LET(_xlpm.B1,5,_xlpm.B1(2))");
-  EXPECT_EQ(format_formula_storage(*called, &SpellFuture), "_xlfn.LET(_xlpm.B1,5,_xlpm.B1(2))");
+  EXPECT_EQ(format_formula_storage(*called, &SpellFuture, kNoBuiltinCalls), "_xlfn.LET(_xlpm.B1,5,_xlpm.B1(2))");
 
   // The built-in LOG10 is a function, not a name.
   const AstNode* log_args[] = {make_name_ref(a, "B1")};

@@ -130,7 +130,7 @@ Expected<EncodedFeatureFormula, Error> encode_feature_formula(std::string_view t
                       "context=xlsb_feature_formula formula=" + std::string(text));
   }
   ASSIGN_OR_RETURN(const auto encoded, encode_ptgs(*root, ctx.sheet_names, ctx.sheet_ranges, ctx.name_table, root_class,
-                                                   PtgBaseCell{base_row, base_col}, evaluation));
+                                                   ctx.host, PtgBaseCell{base_row, base_col}, evaluation));
   const std::vector<std::uint8_t>& rgce = encoded.rgce;
   out.cb_fmla =
       legacy_cf_formula_size_field(rgce.data(), rgce.size()).value_or(static_cast<std::uint32_t>(rgce.size()));

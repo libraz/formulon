@@ -29,6 +29,12 @@ namespace formulon {
 namespace parser {
 namespace {
 
+bool BindsNoBuiltin(ExcelHost /*host*/, std::string_view /*name*/) {
+  return false;
+}
+
+const StorageBuiltinCallTest kNoBuiltinCalls{&BindsNoBuiltin, ExcelHost::kWin365};
+
 // Parses `src` (with `=`), failing the test on any diagnostic.
 const AstNode* ParseOk(Arena& arena, std::string_view src) {
   Parser p(src, arena);
@@ -158,7 +164,7 @@ TEST(TrimRefParse, StorageFormIsTheFutureFunctionCall) {
     Arena arena;
     const AstNode* root = ParseOk(arena, c.text);
     ASSERT_NE(root, nullptr);
-    EXPECT_EQ(format_formula_storage(*root, &SpellForTest), c.stored) << c.text;
+    EXPECT_EQ(format_formula_storage(*root, &SpellForTest, kNoBuiltinCalls), c.stored) << c.text;
   }
 }
 
@@ -372,9 +378,9 @@ TEST(TrimRefParse, ExternalSingleSheetIsATrimRange) {
     ASSERT_NE(plain, nullptr);
     EXPECT_EQ(dump_sexpr(root->as_call_arg(0)), dump_sexpr(*plain)) << c.text;
     EXPECT_EQ("=" + format_formula(*root), c.text);
-    EXPECT_EQ(format_formula_storage(*root, &SpellForTest), "_xlfn." + std::string(trim_ref_function_name(c.mode)) +
-                                                                "(" + format_formula_storage(*plain, &SpellForTest) +
-                                                                ")")
+    EXPECT_EQ(format_formula_storage(*root, &SpellForTest, kNoBuiltinCalls),
+              "_xlfn." + std::string(trim_ref_function_name(c.mode)) + "(" +
+                  format_formula_storage(*plain, &SpellForTest, kNoBuiltinCalls) + ")")
         << c.text;
   }
 }
@@ -469,8 +475,8 @@ TEST(TrimRefParse, UnformedLeadingIsAName) {
     ASSERT_NE(root, nullptr);
     EXPECT_EQ(trim_ref_call_mode(root->as_call_arg(0)), TrimRefMode::None) << text;
     EXPECT_EQ("=" + format_formula(*root), text) << text;
-    EXPECT_EQ(format_formula_storage(*root, &SpellForTest), std::string(text).substr(1)) << text;
-    EXPECT_EQ(format_formula_storage(*root, &SpellForTest).find("_TRO_"), std::string::npos) << text;
+    EXPECT_EQ(format_formula_storage(*root, &SpellForTest, kNoBuiltinCalls), std::string(text).substr(1)) << text;
+    EXPECT_EQ(format_formula_storage(*root, &SpellForTest, kNoBuiltinCalls).find("_TRO_"), std::string::npos) << text;
   }
   Arena arena;
   const AstNode* root = ParseOk(arena, "=ROWS(A1.:nmend)");
@@ -548,7 +554,7 @@ TEST(TrimRefFormat, CallSpellingWhenTheOperatorCannotReadBack) {
     const AstNode* again = ParseOk(arena, printed);
     ASSERT_NE(again, nullptr);
     EXPECT_EQ(dump_sexpr(*again), dump_sexpr(*root)) << text;
-    const std::string storage = format_formula_storage(*root, &SpellForTest);
+    const std::string storage = format_formula_storage(*root, &SpellForTest, kNoBuiltinCalls);
     EXPECT_NE(storage.find("_xlfn._TRO_"), std::string::npos) << text;
     EXPECT_EQ(storage.find(".:"), std::string::npos) << text;
     EXPECT_EQ(storage.find(":."), std::string::npos) << text;
@@ -588,7 +594,7 @@ TEST(FunctionValueParse, StorageFormSpellsListedNamesWithTheValuePrefix) {
   ASSERT_NE(root, nullptr);
   const AstNode& let = root->as_binary_operand(0);
   const std::vector<const AstNode*> values = {&let.as_let_binding_expr(0)};
-  EXPECT_EQ(format_formula_storage(*root, &SpellForTest, nullptr, nullptr, &values),
+  EXPECT_EQ(format_formula_storage(*root, &SpellForTest, kNoBuiltinCalls, nullptr, nullptr, &values),
             "LET(_xlpm.f,_xleta.ABS,_xlpm.f(-2))+TYPE(Rate)");
 }
 

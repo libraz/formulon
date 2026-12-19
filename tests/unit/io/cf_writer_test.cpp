@@ -35,7 +35,7 @@ constexpr std::size_t kDxfCount = 8;
 
 std::vector<cf::ConditionalFormat> RoundTrip(const std::vector<cf::ConditionalFormat>& input) {
   std::string xml = "<worksheet>";
-  xml.append(write_conditional_formattings(input, kDxfCount));
+  xml.append(write_conditional_formattings(input, kDxfCount, default_excel_profile().host));
   xml.append("</worksheet>");
   pugi::xml_document doc;
   pugi::xml_parse_result rc = doc.load_string(xml.c_str());
@@ -47,7 +47,7 @@ std::vector<cf::ConditionalFormat> RoundTrip(const std::vector<cf::ConditionalFo
 
 TEST(CFWriter, EmptyListProducesEmptyString) {
   std::vector<cf::ConditionalFormat> input;
-  EXPECT_TRUE(write_conditional_formattings(input, kDxfCount).empty());
+  EXPECT_TRUE(write_conditional_formattings(input, kDxfCount, default_excel_profile().host).empty());
 }
 
 TEST(CFWriter, CellIsRuleRoundTrips) {
@@ -115,7 +115,7 @@ TEST(CFWriter, SqrefSingleCellEmitsShortForm) {
   r.dxf_id = 0u;
   cf.rules.push_back(std::move(r));
 
-  std::string xml = write_conditional_formattings({cf}, kDxfCount);
+  std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   // Single-cell range emits as plain "A1", not "A1:A1".
   EXPECT_NE(xml.find("sqref=\"A1 D5:D15\""), std::string::npos) << xml;
 
@@ -136,7 +136,7 @@ TEST(CFWriter, FullColumnSqrefEmitsCompactFormAndRoundTrips) {
   r.dxf_id = 0u;
   cf.rules.push_back(std::move(r));
 
-  std::string xml = write_conditional_formattings({cf}, kDxfCount);
+  std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   EXPECT_NE(xml.find("sqref=\"A:A B:C\""), std::string::npos) << xml;
 
   auto out = RoundTrip({cf});
@@ -156,7 +156,7 @@ TEST(CFWriter, FullRowSqrefEmitsCompactFormAndRoundTrips) {
   r.dxf_id = 0u;
   cf.rules.push_back(std::move(r));
 
-  std::string xml = write_conditional_formattings({cf}, kDxfCount);
+  std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   EXPECT_NE(xml.find("sqref=\"3:3\""), std::string::npos) << xml;
 
   auto out = RoundTrip({cf});
@@ -250,7 +250,7 @@ TEST(CFWriter, IconSetReverseAndPercentRoundTrip) {
   r.icon_set = std::move(i);
   cf.rules.push_back(std::move(r));
 
-  std::string xml = write_conditional_formattings({cf}, kDxfCount);
+  std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   // The default floor (percent 0) plus the 2 boundaries: 3 `<cfvo>`
   // elements for the 3-icon set. `gte` is omitted when true (the default)
   // and emitted as `gte="0"` only when false.
@@ -285,7 +285,7 @@ TEST(CFWriter, IconSetFloorRoundTrips) {
   r.icon_set = std::move(i);
   cf.rules.push_back(std::move(r));
 
-  const std::string xml = write_conditional_formattings({cf}, kDxfCount);
+  const std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   EXPECT_NE(xml.find(R"(<cfvo type="formula" val="$F$1" gte="0"/>)"), std::string::npos) << xml;
   auto out = RoundTrip({cf});
   ASSERT_TRUE(out[0].rules[0].icon_set.has_value());
@@ -357,7 +357,7 @@ TEST(CFWriter, ContainsTextWithNewlineIsAttributeEscaped) {
   r.dxf_id = 0u;
   cf.rules.push_back(std::move(r));
 
-  const std::string xml = write_conditional_formattings({cf}, kDxfCount);
+  const std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   EXPECT_NE(xml.find("text=\"line one&#10;line two\""), std::string::npos) << xml;
 
   auto out = RoundTrip({cf});
@@ -393,7 +393,7 @@ TEST(CFWriter, IdOnARuleWithNoExtensionPayloadIsNotEmitted) {
   r.dxf_id = 0u;
   cf.rules.push_back(std::move(r));
 
-  const std::string xml = write_conditional_formattings({cf}, kDxfCount);
+  const std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   EXPECT_EQ(xml.find("12345678-90AB-CDEF-1234-567890ABCDEF"), std::string::npos) << xml;
   EXPECT_TRUE(RoundTrip({cf})[0].rules[0].id.empty());
 }
@@ -415,7 +415,7 @@ TEST(CFWriter, RuleExtLstRoundTrips) {
       "<x14:id>{5A9D8B1C-3E4F-4A2B-9C1D-1234567890AB}</x14:id></ext></extLst>";
   cf.rules.push_back(std::move(r));
 
-  std::string xml = write_conditional_formattings({cf}, kDxfCount);
+  std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   EXPECT_NE(xml.find("<x14:id>{5A9D8B1C-3E4F-4A2B-9C1D-1234567890AB}</x14:id>"), std::string::npos) << xml;
 
   auto out = RoundTrip({cf});
@@ -436,7 +436,7 @@ TEST(CFWriter, ConditionalFormattingBlockExtLstRoundTrips) {
   cf.rules.push_back(std::move(r));
   cf.ext_lst_raw = "<extLst><ext uri=\"{some-future-extension}\"><futureThing/></ext></extLst>";
 
-  std::string xml = write_conditional_formattings({cf}, kDxfCount);
+  std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   EXPECT_NE(xml.find("<futureThing/>"), std::string::npos) << xml;
 
   auto out = RoundTrip({cf});
@@ -557,7 +557,7 @@ TEST(CFWriter, DxfIdBeyondTheDxfsTableIsNotEmitted) {
   cf.rules.push_back(in_range);
   cf.rules.push_back(dangling);
 
-  const std::string xml = write_conditional_formattings({cf}, /*dxf_count=*/2u);
+  const std::string xml = write_conditional_formattings({cf}, /*dxf_count=*/2u, default_excel_profile().host);
   EXPECT_NE(xml.find("dxfId=\"1\""), std::string::npos) << xml;
   EXPECT_EQ(xml.find("dxfId=\"2\""), std::string::npos) << xml;
   // The rule itself is still written; only its unresolvable format
@@ -576,8 +576,10 @@ TEST(CFWriter, EveryEmittedDxfIdResolvesAgainstAnEmptyDxfsTable) {
   r.dxf_id = 0u;
   cf.rules.push_back(r);
 
-  EXPECT_EQ(write_conditional_formattings({cf}, /*dxf_count=*/0u).find("dxfId="), std::string::npos);
-  EXPECT_NE(write_conditional_formattings({cf}, /*dxf_count=*/1u).find("dxfId=\"0\""), std::string::npos);
+  EXPECT_EQ(write_conditional_formattings({cf}, /*dxf_count=*/0u, default_excel_profile().host).find("dxfId="),
+            std::string::npos);
+  EXPECT_NE(write_conditional_formattings({cf}, /*dxf_count=*/1u, default_excel_profile().host).find("dxfId=\"0\""),
+            std::string::npos);
 }
 
 // --- x14 data-bar extension ------------------------------------------
@@ -621,8 +623,8 @@ cf::ConditionalFormat DataBarWithExtensionSettings(std::string id) {
 std::vector<cf::ConditionalFormat> RoundTripWithOverlay(const std::vector<cf::ConditionalFormat>& input,
                                                         const std::string& existing_ext_lst = std::string()) {
   std::string xml = "<worksheet>";
-  xml.append(write_conditional_formattings(input, kDxfCount));
-  xml.append(merge_x14_cf_entries(existing_ext_lst, input));
+  xml.append(write_conditional_formattings(input, kDxfCount, default_excel_profile().host));
+  xml.append(merge_x14_cf_entries(existing_ext_lst, input, default_excel_profile().host));
   xml.append("</worksheet>");
   pugi::xml_document doc;
   pugi::xml_parse_result rc = doc.load_string(xml.c_str());
@@ -657,7 +659,7 @@ TEST(CFWriter, ProgrammaticDataBarExtensionSettingsSurviveASaveCycle) {
 
 TEST(CFWriter, DataBarExtensionIsReachedThroughTheNestedIdNotAnAttribute) {
   const auto input = DataBarWithExtensionSettings("{FC000000-0000-0000-0000-000000000001}");
-  const std::string legacy = write_conditional_formattings({input}, kDxfCount);
+  const std::string legacy = write_conditional_formattings({input}, kDxfCount, default_excel_profile().host);
 
   EXPECT_NE(legacy.find("<x14:id>{FC000000-0000-0000-0000-000000000001}</x14:id>"), std::string::npos) << legacy;
   EXPECT_NE(legacy.find("uri=\"{B025F937-C7B1-47D3-B67F-A62EFF666E3E}\""), std::string::npos) << legacy;
@@ -690,8 +692,9 @@ TEST(CFWriter, PlainDataBarProducesNoExtensionContent) {
   // overlay: a file that never had one would gain extension bytes on
   // every save.
   const cf::ConditionalFormat cf = LegacyShapedDataBar();
-  EXPECT_TRUE(build_x14_cf_overlay_entries({cf}).empty());
-  EXPECT_EQ(write_conditional_formattings({cf}, kDxfCount).find("x14:id"), std::string::npos);
+  EXPECT_TRUE(build_x14_cf_overlay_entries({cf}, default_excel_profile().host).empty());
+  EXPECT_EQ(write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host).find("x14:id"),
+            std::string::npos);
   EXPECT_EQ(RoundTrip({cf})[0].rules[0].data_bar->axis_position, cf::DataBarAxisPosition::None);
 }
 
@@ -700,10 +703,11 @@ TEST(CFWriter, AutomaticAxisDataBarNeedsTheExtension) {
   // only through the x14 counterpart, which states it by omitting the attribute.
   cf::ConditionalFormat cf = LegacyShapedDataBar();
   cf.rules[0].data_bar->axis_position = cf::DataBarAxisPosition::Automatic;
-  const std::string entries = build_x14_cf_overlay_entries({cf});
+  const std::string entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host);
   ASSERT_NE(entries.find("<x14:dataBar"), std::string::npos) << entries;
   EXPECT_EQ(entries.find("axisPosition"), std::string::npos) << entries;
-  EXPECT_NE(write_conditional_formattings({cf}, kDxfCount).find("x14:id"), std::string::npos);
+  EXPECT_NE(write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host).find("x14:id"),
+            std::string::npos);
 }
 
 TEST(CFWriter, EditedModelRewritesTheLoadedOverlayAndKeepsWhatItDoesNotModel) {
@@ -721,7 +725,7 @@ TEST(CFWriter, EditedModelRewritesTheLoadedOverlayAndKeepsWhatItDoesNotModel) {
       "<x14:cfvo type=\"autoMax\"/><x14:someUnmodelledThing/></x14:dataBar></x14:cfRule>"
       "<xm:sqref>A1:A5</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>";
 
-  const std::string merged = merge_x14_cf_entries(loaded, {input});
+  const std::string merged = merge_x14_cf_entries(loaded, {input}, default_excel_profile().host);
   EXPECT_NE(merged.find("direction=\"leftToRight\""), std::string::npos) << merged;
   EXPECT_EQ(merged.find("rightToLeft"), std::string::npos) << merged;
   EXPECT_NE(merged.find("<x14:cfvo type=\"autoMin\"/>"), std::string::npos) << merged;
@@ -733,7 +737,7 @@ TEST(CFWriter, EditedModelRewritesTheLoadedOverlayAndKeepsWhatItDoesNotModel) {
       << merged;
 
   // Merging again against the same model changes nothing further.
-  EXPECT_EQ(merge_x14_cf_entries(merged, {input}), merged);
+  EXPECT_EQ(merge_x14_cf_entries(merged, {input}, default_excel_profile().host), merged);
 }
 
 TEST(CFWriter, LoadedOverlayMatchingTheModelStaysByteIdentical) {
@@ -753,7 +757,7 @@ TEST(CFWriter, LoadedOverlayMatchingTheModelStaysByteIdentical) {
       "<x14:dataBar minLength=\"0\" maxLength=\"100\"><x14:cfvo type=\"autoMin\"/>"
       "<x14:cfvo type=\"autoMax\"/></x14:dataBar></x14:cfRule>"
       "<xm:sqref>A1:A5</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>";
-  EXPECT_EQ(merge_x14_cf_entries(loaded, {input}), loaded);
+  EXPECT_EQ(merge_x14_cf_entries(loaded, {input}, default_excel_profile().host), loaded);
 }
 
 TEST(CFWriter, RebuiltEntryJoinsAnOverlayThatBelongsToAnotherRule) {
@@ -767,7 +771,7 @@ TEST(CFWriter, RebuiltEntryJoinsAnOverlayThatBelongsToAnotherRule) {
       "</x14:cfRule><xm:sqref>B1:B5</xm:sqref>"
       "</x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>";
 
-  const std::string merged = merge_x14_cf_entries(loaded, {input});
+  const std::string merged = merge_x14_cf_entries(loaded, {input}, default_excel_profile().host);
   EXPECT_NE(merged.find("{5A9D8B1C-3E4F-4A2B-9C1D-1234567890AB}"), std::string::npos) << merged;
   EXPECT_NE(merged.find("{FC000000-0000-0000-0000-000000000001}"), std::string::npos) << merged;
   // One `<ext>`, not a second one alongside the existing block.
@@ -778,8 +782,8 @@ TEST(CFWriter, RebuiltEntryJoinsAnOverlayThatBelongsToAnotherRule) {
 
 TEST(CFWriter, EmptyEntryListLeavesTheOverlayByteIdentical) {
   const std::string loaded = "<extLst><ext uri=\"{some-future-extension}\"><futureThing/></ext></extLst>";
-  EXPECT_EQ(merge_x14_cf_entries(loaded, {}), loaded);
-  EXPECT_TRUE(merge_x14_cf_entries(std::string(), {}).empty());
+  EXPECT_EQ(merge_x14_cf_entries(loaded, {}, default_excel_profile().host), loaded);
+  EXPECT_TRUE(merge_x14_cf_entries(std::string(), {}, default_excel_profile().host).empty());
 }
 
 TEST(CFWriter, ExtensionEntryReusesTheRuleExtLstWhenTheRuleAlreadyHasOne) {
@@ -789,7 +793,7 @@ TEST(CFWriter, ExtensionEntryReusesTheRuleExtLstWhenTheRuleAlreadyHasOne) {
   auto input = DataBarWithExtensionSettings("{FC000000-0000-0000-0000-000000000001}");
   input.rules[0].ext_lst_raw = "<extLst><ext uri=\"{some-future-extension}\"><futureThing/></ext></extLst>";
 
-  const std::string legacy = write_conditional_formattings({input}, kDxfCount);
+  const std::string legacy = write_conditional_formattings({input}, kDxfCount, default_excel_profile().host);
   EXPECT_EQ(legacy.find("<extLst>"), legacy.rfind("<extLst>")) << legacy;
   EXPECT_NE(legacy.find("<futureThing/>"), std::string::npos) << legacy;
   EXPECT_NE(legacy.find("<x14:id>{FC000000-0000-0000-0000-000000000001}</x14:id>"), std::string::npos) << legacy;
@@ -813,7 +817,7 @@ TEST(CFWriter, RangeWithNoA1SpellingIsDroppedFromTheSqref) {
   rule.formula1 = "TRUE";
   input.rules.push_back(std::move(rule));
 
-  const std::string xml = write_conditional_formattings({input}, kDxfCount);
+  const std::string xml = write_conditional_formattings({input}, kDxfCount, default_excel_profile().host);
   EXPECT_NE(xml.find("sqref=\"A1:A10\""), std::string::npos) << xml;
 
   const auto out = RoundTrip({input});
@@ -849,18 +853,21 @@ cf::ConditionalFormat MixedBlock() {
 const CfSheetContext kSheet2{"Sheet2", 1, nullptr};
 
 TEST(CFWriter, CrossSheetRuleLeavesTheMainElement) {
-  const std::string legacy = write_conditional_formattings({MixedBlock()}, kDxfCount, nullptr, kSheet2);
+  const std::string legacy =
+      write_conditional_formattings({MixedBlock()}, kDxfCount, default_excel_profile().host, nullptr, kSheet2);
   EXPECT_NE(legacy.find("<conditionalFormatting sqref=\"C1:C3\"><cfRule type=\"expression\" priority=\"2\">"
                         "<formula>$A$1&gt;0</formula></cfRule></conditionalFormatting>"),
             std::string::npos)
       << legacy;
   EXPECT_EQ(legacy.find("Sheet1!"), std::string::npos) << legacy;
   // Without a sheet name nothing is placed by reference.
-  EXPECT_NE(write_conditional_formattings({MixedBlock()}, kDxfCount).find("Sheet1!"), std::string::npos);
+  EXPECT_NE(write_conditional_formattings({MixedBlock()}, kDxfCount, default_excel_profile().host).find("Sheet1!"),
+            std::string::npos);
 }
 
 TEST(CFWriter, CrossSheetRuleIsWrittenInExcelsX14Shape) {
-  const std::string entries = build_x14_cf_overlay_entries({MixedBlock()}, nullptr, kSheet2);
+  const std::string entries =
+      build_x14_cf_overlay_entries({MixedBlock()}, default_excel_profile().host, nullptr, kSheet2);
   EXPECT_EQ(entries, std::string("<x14:conditionalFormatting xmlns:xm=\"") + kXmNs +
                          "\"><x14:cfRule type=\"expression\" priority=\"1\" "
                          "id=\"{00000000-000E-0000-0100-000001000000}\"><xm:f>Sheet1!$A$1&gt;0</xm:f><x14:dxf/>"
@@ -874,7 +881,7 @@ TEST(CFWriter, CrossSheetCellIsRuleKeepsExcelsAttributeOrder) {
   r.type = cf::RuleType::CellIs;
   r.op = cf::CellIsOperator::GreaterThan;
   cf.rules.push_back(r);
-  const std::string entries = build_x14_cf_overlay_entries({cf}, nullptr, kSheet2);
+  const std::string entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host, nullptr, kSheet2);
   EXPECT_NE(entries.find("<x14:cfRule type=\"cellIs\" priority=\"4\" operator=\"greaterThan\" "
                          "id=\"{00000000-000E-0000-0100-000004000000}\"><xm:f>Sheet1!$A$1</xm:f><x14:dxf/>"
                          "</x14:cfRule><xm:sqref>E1:E3</xm:sqref>"),
@@ -891,7 +898,8 @@ TEST(CFWriter, CrossSheetRuleInlinesItsDxf) {
   cf::ConditionalFormat cf = MixedBlock();
   cf.rules[0].stop_if_true = true;
   cf.rules[0].dxf_id = 1U;
-  const std::string entries = build_x14_cf_overlay_entries({cf}, nullptr, CfSheetContext{"Sheet2", 1, &dxfs});
+  const std::string entries =
+      build_x14_cf_overlay_entries({cf}, default_excel_profile().host, nullptr, CfSheetContext{"Sheet2", 1, &dxfs});
   EXPECT_NE(entries.find("<x14:cfRule type=\"expression\" priority=\"1\" stopIfTrue=\"1\" "
                          "id=\"{00000000-000E-0000-0100-000001000000}\"><xm:f>Sheet1!$A$1&gt;0</xm:f><x14:dxf>" +
                          dxf_body_fragment(dxf) + "</x14:dxf></x14:cfRule>"),
@@ -911,8 +919,8 @@ TEST(CFWriter, CrossSheetCfvoPutsAColourScaleInX14) {
   scale.colors = {cf::Color{0xFF, 0x00, 0x00, 0xFF}, cf::Color{0x00, 0xFF, 0x00, 0xFF}};
   r.color_scale = scale;
   cf.rules.push_back(r);
-  EXPECT_TRUE(write_conditional_formattings({cf}, kDxfCount, nullptr, kSheet2).empty());
-  const std::string entries = build_x14_cf_overlay_entries({cf}, nullptr, kSheet2);
+  EXPECT_TRUE(write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host, nullptr, kSheet2).empty());
+  const std::string entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host, nullptr, kSheet2);
   EXPECT_EQ(entries, std::string("<x14:conditionalFormatting xmlns:xm=\"") + kXmNs +
                          "\"><x14:cfRule type=\"colorScale\" priority=\"3\" "
                          "id=\"{00000000-000E-0000-0100-000003000000}\"><x14:colorScale><x14:cfvo type=\"formula\">"
@@ -926,7 +934,8 @@ TEST(CFWriter, X14RuleKeepsItsOwnSheetReferencesBare) {
   cf::ConditionalFormat cf{};
   cf.sqref.push_back({{0, 0}, {0, 0}});
   cf.rules.push_back(ExpressionRule(1, "Sheet1!$A$1>SUM($B$1:$B$3)+C1"));
-  const std::string entries = build_x14_cf_overlay_entries({cf}, nullptr, CfSheetContext{"My Sheet", 0, nullptr});
+  const std::string entries =
+      build_x14_cf_overlay_entries({cf}, default_excel_profile().host, nullptr, CfSheetContext{"My Sheet", 0, nullptr});
   EXPECT_NE(entries.find("<xm:f>Sheet1!$A$1&gt;SUM($B$1:$B$3)+C1</xm:f>"), std::string::npos) << entries;
 }
 
@@ -934,20 +943,23 @@ TEST(CFWriter, BareRefErrorRuleIsWrittenToTheBaseElement) {
   cf::ConditionalFormat cf = MixedBlock();
   cf.rules[0].formula1 = "#REF!>0";
   cf.rules[0].id = "{00000000-000E-0000-0100-000001000000}";
-  EXPECT_NE(write_conditional_formattings({cf}, kDxfCount, nullptr, kSheet2).find("#REF!"), std::string::npos);
-  EXPECT_EQ(build_x14_cf_overlay_entries({cf}, nullptr, kSheet2).find("#REF!"), std::string::npos);
+  EXPECT_NE(
+      write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host, nullptr, kSheet2).find("#REF!"),
+      std::string::npos);
+  EXPECT_EQ(build_x14_cf_overlay_entries({cf}, default_excel_profile().host, nullptr, kSheet2).find("#REF!"),
+            std::string::npos);
 }
 
 TEST(CFWriter, MintedIdAvoidsIdsInUse) {
-  const std::string entries =
-      build_x14_cf_overlay_entries({MixedBlock()}, nullptr, kSheet2, {"{00000000-000E-0000-0100-000001000000}"});
+  const std::string entries = build_x14_cf_overlay_entries({MixedBlock()}, default_excel_profile().host, nullptr,
+                                                           kSheet2, {"{00000000-000E-0000-0100-000001000000}"});
   EXPECT_NE(entries.find("id=\"{00000000-000E-0000-0100-000002000000}\""), std::string::npos) << entries;
 }
 
 TEST(CFWriter, PivotScopedCrossSheetRuleCarriesPivot) {
   cf::ConditionalFormat cf = MixedBlock();
   cf.pivot_scope = true;
-  EXPECT_NE(build_x14_cf_overlay_entries({cf}, nullptr, kSheet2)
+  EXPECT_NE(build_x14_cf_overlay_entries({cf}, default_excel_profile().host, nullptr, kSheet2)
                 .find(std::string("<x14:conditionalFormatting xmlns:xm=\"") + kXmNs + "\" pivot=\"1\">"),
             std::string::npos);
 }
@@ -962,8 +974,8 @@ TEST(CFWriter, X14OnlyRulesReadBackIntoTheModel) {
   cf.rules[0].dxf_id = 0U;
   const CfSheetContext sheet{"Sheet2", 1, &dxfs};
   std::string xml = "<worksheet>";
-  xml.append(write_conditional_formattings({cf}, dxfs.size(), nullptr, sheet));
-  xml.append(merge_x14_cf_entries(std::string(), {cf}, nullptr, sheet));
+  xml.append(write_conditional_formattings({cf}, dxfs.size(), default_excel_profile().host, nullptr, sheet));
+  xml.append(merge_x14_cf_entries(std::string(), {cf}, default_excel_profile().host, nullptr, sheet));
   xml.append("</worksheet>");
   pugi::xml_document doc;
   ASSERT_TRUE(doc.load_string(xml.c_str())) << xml;

@@ -114,7 +114,7 @@ Workbook MakeStylelessHost(bool date1904 = false) {
 
 std::string SerializeSheet(const Sheet& sheet) {
   std::string out = "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">";
-  AppendSheetDataXml(out, sheet, {});
+  AppendSheetDataXml(out, sheet, {}, default_excel_profile().host);
   out.append("</worksheet>");
   return out;
 }

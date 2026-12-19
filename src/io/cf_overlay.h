@@ -89,7 +89,7 @@ std::string place_x14_cf_rule(const std::string& ext_lst_xml, std::string_view i
 /// returned unchanged. `indexer` numbers the external books a built entry's
 /// formulas name (see `storage_feature_formula`).
 std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vector<cf::ConditionalFormat>& formats,
-                                 const parser::ExternalBookIndexer* indexer = nullptr,
+                                 ExcelHost host, const parser::ExternalBookIndexer* indexer = nullptr,
                                  const CfSheetContext& sheet = {});
 
 /// Removes from `ext_lst_xml` the `<x14:cfRule>` elements at `adopted` (ascending

@@ -103,8 +103,8 @@ TEST(XlsbOperatorChain, WhitespaceBeforeEachOperatorRoundTrips) {
   parser::AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
   ASSERT_TRUE(p.errors().empty());
-  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, std::nullopt, PtgEvaluation::kDynamicArray,
-                             NameShapes(), formula);
+  auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
+                             PtgEvaluation::kDynamicArray, NameShapes(), formula);
   ASSERT_TRUE(static_cast<bool>(encoded)) << encoded.error().message;
   Arena dec_arena;
   parser::FormulaWhitespace whitespace;

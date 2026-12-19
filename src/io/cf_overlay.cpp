@@ -131,9 +131,9 @@ bool SameX14BarSettings(const cf::DataBarSpec& a, const cf::DataBarSpec& b) {
 /// Rewrites the model-owned attributes and colours of a captured
 /// `<x14:dataBar>` from `bar`, keeping its thresholds and any
 /// child this engine does not model.
-void PatchX14DataBar(pugi::xml_node captured, const cf::DataBarSpec& bar) {
+void PatchX14DataBar(pugi::xml_node captured, const cf::DataBarSpec& bar, ExcelHost host) {
   pugi::xml_document built_doc;
-  const std::string built_xml = build_x14_data_bar_element(bar);
+  const std::string built_xml = build_x14_data_bar_element(bar, host);
   if (!built_doc.load_string(built_xml.c_str())) {
     return;
   }
@@ -178,7 +178,8 @@ bool SameCustomIcons(const std::vector<cf::CfIcon>& a, const std::vector<cf::CfI
 /// Brings a captured `<x14:iconSet>` in line with the model's custom icons:
 /// rebuilt from the model when it has any, stripped of its `custom` flag and
 /// `<x14:cfIcon>` children when it has none. Returns whether anything changed.
-bool PatchX14IconSet(pugi::xml_node x14_rule, const cf::IconSetSpec& spec, const parser::ExternalBookIndexer* indexer) {
+bool PatchX14IconSet(pugi::xml_node x14_rule, const cf::IconSetSpec& spec, ExcelHost host,
+                     const parser::ExternalBookIndexer* indexer) {
   pugi::xml_node captured = x14_rule.child("x14:iconSet");
   if (!captured) {
     return false;
@@ -192,7 +193,7 @@ bool PatchX14IconSet(pugi::xml_node x14_rule, const cf::IconSetSpec& spec, const
     return true;
   }
   pugi::xml_document built_doc;
-  const std::string built_xml = build_x14_icon_set_element(spec, indexer);
+  const std::string built_xml = build_x14_icon_set_element(spec, host, indexer);
   if (!built_doc.load_string(built_xml.c_str())) {
     return false;
   }
@@ -220,7 +221,8 @@ void PruneHollowCfContainers(const pugi::xml_node& ext_lst) {
 }  // namespace
 
 std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vector<cf::ConditionalFormat>& formats,
-                                 const parser::ExternalBookIndexer* indexer, const CfSheetContext& sheet) {
+                                 ExcelHost host, const parser::ExternalBookIndexer* indexer,
+                                 const CfSheetContext& sheet) {
   if (formats.empty()) {
     return ext_lst_xml;
   }
@@ -241,7 +243,7 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
   std::unordered_set<std::string> claimed_payloads;
   CollectClaimedRuleIds(ext_lst, &claimed, &claimed_payloads);
 
-  const std::string entries = build_x14_cf_overlay_entries(formats, indexer, sheet, claimed);
+  const std::string entries = build_x14_cf_overlay_entries(formats, host, indexer, sheet, claimed);
   std::unordered_map<std::string, const cf::DataBarSpec*> model_bars;
   std::unordered_map<std::string, const cf::IconSetSpec*> model_icon_sets;
   std::unordered_set<std::string> whole_ids;
@@ -276,7 +278,7 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
   ForEachX14Block(ext_lst, [&](const pugi::xml_node& block) {
     for (pugi::xml_node rule = block.child("x14:cfRule"); rule; rule = rule.next_sibling("x14:cfRule")) {
       if (const auto icons = model_icon_sets.find(rule.attribute("id").value()); icons != model_icon_sets.end()) {
-        changed |= PatchX14IconSet(rule, *icons->second, indexer);
+        changed |= PatchX14IconSet(rule, *icons->second, host, indexer);
         continue;
       }
       const auto it = model_bars.find(rule.attribute("id").value());
@@ -287,7 +289,7 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
       cf::DataBarSpec decoded = *it->second;
       apply_x14_data_bar_overlay(bar, &decoded);
       if (!SameX14BarSettings(decoded, *it->second)) {
-        PatchX14DataBar(bar, *it->second);
+        PatchX14DataBar(bar, *it->second, host);
         changed = true;
       }
     }

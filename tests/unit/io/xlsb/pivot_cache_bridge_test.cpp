@@ -38,7 +38,7 @@ Expected<XlsbPivotCacheParts, Error> ToXlsb(const pivot::PivotCache& cache, bool
                                             std::string_view records_rel_id) {
   pivot::ParsedCacheFormulas formulas;
   Workbook::parse_pivot_cache_formulas(cache, &formulas);
-  return pivot_cache_to_xlsb(cache, std::move(formulas), date1904, records_rel_id);
+  return pivot_cache_to_xlsb(cache, std::move(formulas), date1904, default_excel_profile().host, records_rel_id);
 }
 
 /// One cache of a corpus package: its two binary parts and the xlsx twin's parts of the same number.

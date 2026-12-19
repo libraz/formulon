@@ -337,7 +337,7 @@ std::string SynchronizedWorkbookPr(const Workbook& wb) {
   return raw_xml(root);
 }
 
-void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table,
+void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table, ExcelHost host,
                              const parser::ExternalBookIndexer& indexer, WriteDiagnostics* diagnostics) {
   const std::vector<DefinedName>& names = table.entries();
   bool opened = false;
@@ -392,8 +392,8 @@ void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table,
       const HiddenBuiltinScope hidden_scope{&table, n.local_sheet_id};
       const parser::ExternalBookIndexer name_indexer = WithBareHiddenBuiltins(indexer, hidden_scope);
       const std::string storage =
-          parser::format_formula_storage(*formula_root, &storage_call_name, /*omitted_at=*/nullptr, &name_indexer,
-                                         &function_values, &call_binds_builtin);
+          parser::format_formula_storage(*formula_root, &storage_call_name, {&call_binds_builtin, host},
+                                         /*omitted_at=*/nullptr, &name_indexer, &function_values);
       // Only re-spell when the storage form differs in substance, keeping
       // the text's own whitespace; a classic formula is emitted verbatim
       // below to preserve its exact spelling.
@@ -752,7 +752,7 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
   // <definedNames> sits between <sheets> and <calcPr>/end-of-workbook
   // per OOXML schema (cf. ECMA-376 sheet ordering).
   const parser::ExternalBookIndexer indexer = plan.external_link_ordinals.indexer();
-  AppendDefinedNamesBlock(out, wb.defined_name_table(), indexer, diagnostics);
+  AppendDefinedNamesBlock(out, wb.defined_name_table(), wb.excel_profile().host, indexer, diagnostics);
   flush_raw_before("calcPr");
   // <calcPr> persists Excel's workbook-level calculation policy
   // (`calcMode` + iterative trio). Emit only when at least one

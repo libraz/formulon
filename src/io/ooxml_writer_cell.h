@@ -71,6 +71,8 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
 /// Appends the <sheetData>...</sheetData> markup for a single sheet to `out`.
 /// The caller wraps it in <worksheet>. Pure function: no I/O.
 ///
+/// `excel_host` is the host the save writes for: a call it binds to a built-in
+/// is stored as one inside a LET / LAMBDA scope of the same name.
 /// `dynamic_array_cm_index` is the 1-based `<cellMetadata>/<bk>` index a
 /// spill anchor's `<c cm="N">` names; 0 (the default) omits `cm=`
 /// entirely, which is correct whenever the saved package carries no
@@ -84,7 +86,7 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
 /// writes model indices. `recalc_marks` (this sheet's
 /// `Workbook::saved_recalc_marks`, null for none) marks each formula it holds
 /// `ca="1"`, and a dynamic-array formula in its `cycle` set `aca="1"` too.
-void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunctionRecalc host,
+void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunctionRecalc host, ExcelHost excel_host,
                         const SharedStrings* shared_strings = nullptr, std::uint32_t dynamic_array_cm_index = 0U,
                         const xlsb::NameShapes& name_shapes = xlsb::NameShapes(),
                         const parser::ExternalBookIndexer* indexer = nullptr,

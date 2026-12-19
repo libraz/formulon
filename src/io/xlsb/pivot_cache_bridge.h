@@ -24,6 +24,7 @@
 #include <string_view>
 #include <vector>
 
+#include "excel_profile.h"
 #include "io/zip_reader.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_formula_host.h"
@@ -56,7 +57,7 @@ Expected<pivot::PivotCache, Error> pivot_cache_from_xlsb(ByteSpan definition_par
 /// with no Excel-saved sample, is kIoFeatureNotWritable (`kind=pivot_cache`).
 Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache& cache,
                                                          pivot::ParsedCacheFormulas formulas, bool date1904,
-                                                         std::string_view records_rel_id);
+                                                         ExcelHost host, std::string_view records_rel_id);
 
 /// A cache definition part kept from load, as Excel 16.118 saves it: Autorefresh listed last in its version info,
 /// the block added after the x14 one when absent. A part with no x14 block, or one that does not frame, is unchanged.

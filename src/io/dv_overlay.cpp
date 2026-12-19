@@ -26,7 +26,8 @@
 namespace formulon::io {
 namespace {
 
-void AppendX14Entry(std::string& out, const DataValidation& v, const parser::ExternalBookIndexer* indexer) {
+void AppendX14Entry(std::string& out, const DataValidation& v, ExcelHost host,
+                    const parser::ExternalBookIndexer* indexer) {
   out.append("<x14:dataValidation");
   append_data_validation_attrs(out, v);
   out.append(">");
@@ -36,7 +37,7 @@ void AppendX14Entry(std::string& out, const DataValidation& v, const parser::Ext
       return;
     }
     out.append("<").append(tag).append("><xm:f>");
-    AppendXmlEscaped(out, storage_feature_formula(formula, x14_indexer.get()));
+    AppendXmlEscaped(out, storage_feature_formula(formula, host, x14_indexer.get()));
     out.append("</xm:f></").append(tag).append(">");
   };
   append_formula("x14:formula1", v.formula1);
@@ -104,13 +105,13 @@ void append_data_validation_attrs(std::string& out, const DataValidation& v) {
 }
 
 std::string merge_x14_dv_entries(const std::string& ext_lst_xml, const std::vector<DataValidation>& validations,
-                                 std::string_view own_sheet, const parser::ExternalBookIndexer* indexer,
+                                 std::string_view own_sheet, ExcelHost host, const parser::ExternalBookIndexer* indexer,
                                  std::string_view container_extra_attrs, const std::vector<std::string>* sheet_list) {
   std::string entries;
   std::size_t count = 0;
   for (const DataValidation& v : validations) {
     if (data_validation_in_x14(v, own_sheet, sheet_list)) {
-      AppendX14Entry(entries, v, indexer);
+      AppendX14Entry(entries, v, host, indexer);
       ++count;
     }
   }

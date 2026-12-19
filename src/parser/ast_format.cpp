@@ -666,7 +666,7 @@ struct StorageEmitter {
   const std::vector<const AstNode*>* omitted_at = nullptr;
   const ExternalBookIndexer* indexer = nullptr;
   const std::vector<const AstNode*>* function_values = nullptr;
-  StorageBuiltinCallTest binds_builtin = nullptr;
+  StorageBuiltinCallTest builtin_calls;
   ParenCounts parens;
 
   // A NameRef spelled in a different case than its binding is still that
@@ -813,7 +813,7 @@ struct StorageEmitter {
     const std::string_view name = node.as_call_name();
     if (AppendCellShapedCallName(name, scope, out)) {
       // Spelled with its prefix already.
-    } else if (in_scope(name) && (binds_builtin == nullptr || !binds_builtin(name))) {
+    } else if (in_scope(name) && !builtin_calls.binds(builtin_calls.host, name)) {
       AppendParamName(name, out);
     } else {
       append_function_name(out, name);
@@ -940,13 +940,13 @@ std::string format_formula_in_scope(const AstNode& node, const std::vector<std::
 }
 
 std::string format_formula_storage(const AstNode& node, StorageFunctionNameSpeller spell,
+                                   const StorageBuiltinCallTest& builtin_calls,
                                    const std::vector<const AstNode*>* omitted_at, const ExternalBookIndexer* indexer,
-                                   const std::vector<const AstNode*>* function_values,
-                                   StorageBuiltinCallTest binds_builtin) {
+                                   const std::vector<const AstNode*>* function_values) {
   if (!ast_depth_within_limit(node, kMaxFormulaAstDepth)) {
     return std::string(display_name(ErrorCode::Ref));
   }
-  StorageEmitter emitter{spell, {}, omitted_at, indexer, function_values, binds_builtin, {}};
+  StorageEmitter emitter{spell, {}, omitted_at, indexer, function_values, builtin_calls, {}};
   detail::CollectRootParens(node, {}, emitter.parens);
   std::string out;
   out.reserve(64);

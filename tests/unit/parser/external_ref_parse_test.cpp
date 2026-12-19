@@ -31,6 +31,12 @@ namespace formulon {
 namespace parser {
 namespace {
 
+bool BindsNoBuiltin(ExcelHost /*host*/, std::string_view /*name*/) {
+  return false;
+}
+
+const StorageBuiltinCallTest kNoBuiltinCalls{&BindsNoBuiltin, ExcelHost::kWin365};
+
 constexpr std::string_view kSafeBooks[] = {"Book.xlsx",
                                            "2024.xlsx",
                                            "1.xlsx",
@@ -524,7 +530,7 @@ TEST(ExternalRefParse, RefErrorKeepsTheExternalQualifier) {
     ASSERT_TRUE(p.errors().empty()) << row.entered;
     EXPECT_EQ(format_formula(*root), row.a1) << row.entered;
     EXPECT_EQ(format_formula_r1c1(*root, 0, 0), row.r1c1) << row.entered;
-    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, nullptr, &indexer), row.stored) << row.entered;
+    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, kNoBuiltinCalls, nullptr, &indexer), row.stored) << row.entered;
   }
 }
 
@@ -557,9 +563,9 @@ TEST(ExternalRefParse, StorageSpellingNamesTheLinkIndex) {
     const AstNode* root = p.parse();
     ASSERT_NE(root, nullptr) << row.entered;
     ASSERT_TRUE(p.errors().empty()) << row.entered;
-    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, nullptr, &indexer), row.stored) << row.entered;
+    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, kNoBuiltinCalls, nullptr, &indexer), row.stored) << row.entered;
     // Without an indexer the book keeps its spelling.
-    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs), format_formula(*root)) << row.entered;
+    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, kNoBuiltinCalls), format_formula(*root)) << row.entered;
   }
 }
 

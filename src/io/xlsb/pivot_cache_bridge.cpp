@@ -1201,7 +1201,7 @@ bool HasTextItem(const pivot::PivotCache& cache, std::size_t field, std::string_
 /// not parse), to rgce and its PNames entries; false when the text is not one Excel stores the same way, so that it
 /// does not read back as written.
 bool LowerFormula(const std::string& text, std::optional<pivot::ParsedFormula>* parsed_slot,
-                  const pivot::PivotCache& cache, std::vector<std::uint8_t>* rgce,
+                  const pivot::PivotCache& cache, ExcelHost host, std::vector<std::uint8_t>* rgce,
                   std::vector<pivot_calc::PName>* names) {
   if (parsed_slot == nullptr || !parsed_slot->has_value()) {
     return false;
@@ -1256,7 +1256,7 @@ bool LowerFormula(const std::string& text, std::optional<pivot::ParsedFormula>* 
   const std::vector<std::string> no_sheets;
   const SheetRangeTable no_ranges;
   const NameTable no_names;
-  auto encoded = encode_ptgs(*root, no_sheets, no_ranges, no_names, PtgRootClass::kValue, std::nullopt,
+  auto encoded = encode_ptgs(*root, no_sheets, no_ranges, no_names, PtgRootClass::kValue, host, std::nullopt,
                              PtgEvaluation::kDynamicArray, NameShapes(), {}, name_operand);
   if (!encoded || !encoded.value().rgcb.empty()) {
     return false;
@@ -1270,10 +1270,10 @@ bool LowerFormula(const std::string& text, std::optional<pivot::ParsedFormula>* 
 }
 
 bool WriteFieldFormula(const std::string& text, std::optional<pivot::ParsedFormula>* parsed,
-                       const pivot::PivotCache& cache, pcd::Field* out) {
+                       const pivot::PivotCache& cache, ExcelHost host, pcd::Field* out) {
   std::vector<pivot_calc::PName> names;
   std::vector<std::uint8_t> rgce;
-  if (!LowerFormula(text, parsed, cache, &rgce, &names) || names.empty()) {
+  if (!LowerFormula(text, parsed, cache, host, &rgce, &names) || names.empty()) {
     return false;
   }
   out->formula_rgce = std::move(rgce);
@@ -1282,12 +1282,12 @@ bool WriteFieldFormula(const std::string& text, std::optional<pivot::ParsedFormu
 }
 
 Expected<void, Error> WriteField(const pivot::PivotCacheField& in, std::optional<pivot::ParsedFormula>* parsed,
-                                 const pivot::PivotCache& cache, bool date1904, pcd::Field* out) {
+                                 const pivot::PivotCache& cache, bool date1904, ExcelHost host, pcd::Field* out) {
   if (!in.extra_attrs.empty() || !in.trailing_children_xml.empty() || !in.num_fmt_id || *in.num_fmt_id > 0xFFFFU) {
     return NotWritable();
   }
   if (in.formula && (in.is_database_field || !in.shared_items.empty() || in.shared_items_hints.present ||
-                     in.field_group || !WriteFieldFormula(*in.formula, parsed, cache, out))) {
+                     in.field_group || !WriteFieldFormula(*in.formula, parsed, cache, host, out))) {
     return NotWritable();
   }
   out->flags = in.is_database_field ? pcd::kFieldDatabase : 0U;
@@ -1350,7 +1350,7 @@ bool WriteArea(const pivot::PivotArea& in, pivot_area::PivotArea* out) {
 }
 
 bool WriteCalcItem(const pivot::PivotCalculatedItem& in, std::optional<pivot::ParsedFormula>* parsed,
-                   const pivot::PivotCache& cache, pivot_calc::CalcItem* out) {
+                   const pivot::PivotCache& cache, ExcelHost host, pivot_calc::CalcItem* out) {
   if (in.has_field_attr || !in.extra_children_xml.empty()) {
     return false;
   }
@@ -1359,7 +1359,7 @@ bool WriteCalcItem(const pivot::PivotCalculatedItem& in, std::optional<pivot::Pa
   }
   std::vector<pivot_calc::PName> names;
   std::vector<std::uint8_t> rgce;
-  if (!LowerFormula(in.formula, parsed, cache, &rgce, &names)) {
+  if (!LowerFormula(in.formula, parsed, cache, host, &rgce, &names)) {
     return false;
   }
   out->field = pivot_calc::kNoField;
@@ -1790,7 +1790,7 @@ std::vector<std::uint8_t> with_saved_version_info(const std::vector<std::uint8_t
 
 Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache& cache,
                                                          pivot::ParsedCacheFormulas formulas, bool date1904,
-                                                         std::string_view records_rel_id) {
+                                                         ExcelHost host, std::string_view records_rel_id) {
   const auto slot = [](std::vector<std::optional<pivot::ParsedFormula>>& parsed,
                        std::size_t index) -> std::optional<pivot::ParsedFormula>* {
     return index < parsed.size() ? &parsed[index] : nullptr;
@@ -1823,14 +1823,14 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
   doc.record_count = static_cast<std::uint32_t>(cache.record_count_to_save());
   for (std::size_t i = 0; i < cache.fields().size(); ++i) {
     pcd::Field field;
-    RETURN_IF_ERROR(WriteField(cache.fields()[i], slot(formulas.fields, i), cache, date1904, &field));
+    RETURN_IF_ERROR(WriteField(cache.fields()[i], slot(formulas.fields, i), cache, date1904, host, &field));
     doc.fields.push_back(std::move(field));
   }
   if (!cache.calculated_items().empty()) {
     std::vector<pivot_calc::CalcItem> items;
     for (std::size_t i = 0; i < cache.calculated_items().size(); ++i) {
       pivot_calc::CalcItem item;
-      if (!WriteCalcItem(cache.calculated_items()[i], slot(formulas.items, i), cache, &item)) {
+      if (!WriteCalcItem(cache.calculated_items()[i], slot(formulas.items, i), cache, host, &item)) {
         return NotWritable();
       }
       items.push_back(std::move(item));

@@ -339,15 +339,16 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet) {
 }
 
 Expected<std::vector<std::uint8_t>, Error> emit_sheet(
-    const Sheet& sheet, HostFunctionRecalc host, SstBuilder& sst, const std::vector<std::string>& sheet_names,
-    const SheetRangeTable& sheet_ranges, const NameTable& name_table, const std::vector<std::string>& hyperlink_ids,
-    double unsized_column_width, double unsized_row_height, std::uint32_t* downgraded_formula_count,
-    std::uint32_t dynamic_array_ifmd, const NameShapes& name_shapes, const std::vector<std::string>& table_part_rel_ids,
-    std::string_view drawing_rel_id, bool owns_drawing, const RichErrorVmMap* rich_error_vm,
-    std::string_view book_directory, const std::optional<PhoneticProperties>& absent_phonetic,
-    const CellStyleSavePlan* style_plan, std::string_view legacy_drawing_rel_id,
-    const Workbook::SavedRecalcMarks* recalc_marks, const std::vector<std::uint8_t>* custom_views, const Theme& theme,
-    bool selected_by_save, const std::vector<DifferentialFormat>* dxfs) {
+    const Sheet& sheet, HostFunctionRecalc host, ExcelHost excel_host, SstBuilder& sst,
+    const std::vector<std::string>& sheet_names, const SheetRangeTable& sheet_ranges, const NameTable& name_table,
+    const std::vector<std::string>& hyperlink_ids, double unsized_column_width, double unsized_row_height,
+    std::uint32_t* downgraded_formula_count, std::uint32_t dynamic_array_ifmd, const NameShapes& name_shapes,
+    const std::vector<std::string>& table_part_rel_ids, std::string_view drawing_rel_id, bool owns_drawing,
+    const RichErrorVmMap* rich_error_vm, std::string_view book_directory,
+    const std::optional<PhoneticProperties>& absent_phonetic, const CellStyleSavePlan* style_plan,
+    std::string_view legacy_drawing_rel_id, const Workbook::SavedRecalcMarks* recalc_marks,
+    const std::vector<std::uint8_t>* custom_views, const Theme& theme, bool selected_by_save,
+    const std::vector<DifferentialFormat>* dxfs) {
   std::vector<std::uint8_t> body;
   // Every part of the save reads one view of the sheet's conditional formats.
   const std::vector<cf::ConditionalFormat> cf_formats =
@@ -610,7 +611,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
           emit_value_meta(row, col, anchor_value);
           RETURN_IF_ERROR(emit_array_anchor(body, cell_payload, *cell, anchor_value, recalc.always_calculates,
                                             recalc.calculate_on_open, col, xf, row, last_row, last_col, sheet_names,
-                                            sheet_ranges, name_table, sst, downgraded_formula_count,
+                                            sheet_ranges, name_table, excel_host, sst, downgraded_formula_count,
                                             &downgraded_to_literal, name_shapes, host_itab));
           if (downgraded_to_literal) {
             downgraded_array_anchors.insert(dynamic_array_cell_key(row, col));
@@ -621,7 +622,8 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
         } else {
           emit_value_meta(row, col, cell->cached_value);
           RETURN_IF_ERROR(emit_cell(body, cell_payload, *cell, row, col, xf, recalc.calculate_on_open, sst, sheet_names,
-                                    sheet_ranges, name_table, downgraded_formula_count, name_shapes, host_itab));
+                                    sheet_ranges, name_table, excel_host, downgraded_formula_count, name_shapes,
+                                    host_itab));
         }
         continue;
       }
@@ -655,7 +657,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   if (custom_views != nullptr) {
     tail.before_merges.insert(tail.before_merges.end(), custom_views->begin(), custom_views->end());
   }
-  const FeatureFormulaWriteContext frt_ctx{sheet_names, sheet_ranges, name_table};
+  const FeatureFormulaWriteContext frt_ctx{sheet_names, sheet_ranges, name_table, excel_host};
   std::unordered_set<std::string> x14_linked;
   for (std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {

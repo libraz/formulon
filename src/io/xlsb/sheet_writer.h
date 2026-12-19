@@ -101,13 +101,13 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet);
 /// table) writes the sheet's conditional formats as `saved_conditional_formats`
 /// leaves them; null writes them as the model holds them.
 Expected<std::vector<std::uint8_t>, Error> emit_sheet(
-    const Sheet& sheet, HostFunctionRecalc host, SstBuilder& sst, const std::vector<std::string>& sheet_names,
-    const SheetRangeTable& sheet_ranges, const NameTable& name_table, const std::vector<std::string>& hyperlink_ids,
-    double unsized_column_width, double unsized_row_height, std::uint32_t* downgraded_formula_count = nullptr,
-    std::uint32_t dynamic_array_ifmd = 0, const NameShapes& name_shapes = NameShapes(),
-    const std::vector<std::string>& table_part_rel_ids = {}, std::string_view drawing_rel_id = {},
-    bool owns_drawing = false, const RichErrorVmMap* rich_error_vm = nullptr, std::string_view book_directory = {},
-    const std::optional<PhoneticProperties>& absent_phonetic = std::nullopt,
+    const Sheet& sheet, HostFunctionRecalc host, ExcelHost excel_host, SstBuilder& sst,
+    const std::vector<std::string>& sheet_names, const SheetRangeTable& sheet_ranges, const NameTable& name_table,
+    const std::vector<std::string>& hyperlink_ids, double unsized_column_width, double unsized_row_height,
+    std::uint32_t* downgraded_formula_count = nullptr, std::uint32_t dynamic_array_ifmd = 0,
+    const NameShapes& name_shapes = NameShapes(), const std::vector<std::string>& table_part_rel_ids = {},
+    std::string_view drawing_rel_id = {}, bool owns_drawing = false, const RichErrorVmMap* rich_error_vm = nullptr,
+    std::string_view book_directory = {}, const std::optional<PhoneticProperties>& absent_phonetic = std::nullopt,
     const CellStyleSavePlan* style_plan = nullptr, std::string_view legacy_drawing_rel_id = {},
     const Workbook::SavedRecalcMarks* recalc_marks = nullptr, const std::vector<std::uint8_t>* custom_views = nullptr,
     const Theme& theme = default_theme(), bool selected_by_save = false,
