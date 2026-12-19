@@ -693,6 +693,34 @@ TEST(OrderSheetSpans, KeepsEverythingElseVerbatim) {
   EXPECT_EQ(OrderSpans("=SUM( C:A!A1 )"), "=SUM( A:C!A1 )");
 }
 
+std::size_t SpacedSheetPosition(const void*, std::string_view, std::string_view book, std::string_view sheet) {
+  if (!book.empty()) {
+    return kUnknownSheet;
+  }
+  return sheet == "Data" ? 0U : sheet == "Mid" ? 1U : sheet == "My Sheet" ? 2U : kUnknownSheet;
+}
+
+std::string JoinSpans(std::string_view text) {
+  return order_sheet_spans(text, SheetOrder{&SpacedSheetPosition, nullptr, /*joins_quoted_first=*/true});
+}
+
+// Mac Excel stores a quoted first sheet and a bare last one as one span in tab
+// order, quoted as a unit only when a sheet needs quotes.
+TEST(OrderSheetSpans, AQuotedFirstSheetJoinsTheSpan) {
+  EXPECT_EQ(JoinSpans("=SUM('My Sheet':Mid!A1:A2)"), "=SUM('Mid:My Sheet'!A1:A2)");
+  EXPECT_EQ(JoinSpans("='My Sheet':Data!A1"), "='Data:My Sheet'!A1");
+  EXPECT_EQ(JoinSpans("='Data':Mid!A1"), "=Data:Mid!A1");
+}
+
+TEST(OrderSheetSpans, AQuotedFirstSheetElsewhereIsKept) {
+  for (const char* text : {"=\"'My Sheet':Mid!A1\"", "=T[['My Sheet':Mid]]", "='[X.xlsx]My Sheet':Mid!A1",
+                           "=SUM('My Sheet':Mid!nm)", "='Nope':Mid!A1"}) {
+    EXPECT_EQ(JoinSpans(text), text);
+  }
+  // Without the join, as on load, the form keeps its text.
+  EXPECT_EQ(order_sheet_spans("='My Sheet':Mid!A1", SheetOrder{&SpacedSheetPosition, nullptr}), "='My Sheet':Mid!A1");
+}
+
 // Mac Excel links `'Sheet1:Sheet2'!nm` and `'a:b:c'!nm` to a file named by the span, and stores
 // `'A b:Cd':Sheet2!nm` as a name ranged with `Sheet2!nm`; `'Host:Nope'!A1` is a 3-D reference.
 TEST(BindQuotedSpanNames, AQuotedSpanBeforeANameBecomesABookQualifier) {

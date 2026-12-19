@@ -1052,6 +1052,23 @@ TEST(FormulonCApiFormulaEntry, LoadedCellFormulaTakesTheEnteredSpelling) {
   EXPECT_EQ(saved_xml.find("sum(a1)"), std::string::npos) << saved_xml;
 }
 
+// A quoted first sheet and a bare second one make one span, stored in tab
+// order and quoted as a unit only when a sheet needs quotes.
+TEST(FormulonCApiFormulaEntry, QuotedFirstReversedSpanIsStoredQuotedAsOne) {
+  WorkbookGuard wb;
+  MakeWorkbook(&wb);
+  for (const char* name : {"Mid", "My Sheet"}) {
+    ASSERT_EQ(fm_workbook_add_sheet(wb.handle, name, append_position(wb.handle), ignored_index()), 0)
+        << fm_get_last_error_message();
+  }
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=SUM('My Sheet':Mid!A1:A2)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 0, 1), "=SUM('Mid:My Sheet'!A1:A2)");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 1, "='My Sheet':Data!A1"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 1, 1), "='Data:My Sheet'!A1");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 1, "='Data':Mid!A1"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 2, 1), "=Data:Mid!A1");
+}
+
 // Excel puts a cell formula's reversed 3-D span in tab order on open and saves
 // that order. A defined name keeps its stored text.
 TEST(FormulonCApiFormulaEntry, LoadedReversedSpanInACellIsReadInTabOrder) {
@@ -1086,8 +1103,8 @@ TEST(FormulonCApiFormulaEntry, LoadedReversedSpanInACellIsReadInTabOrder) {
   EXPECT_EQ(saved_xml.find("Mid:Data"), std::string::npos) << saved_xml;
 
   // The .xlsb writer stores the span's sheets as the text gives them, so the
-  // ordered span round-trips. How Excel opens an .xlsb whose sheet pair is
-  // stored last-to-first is unmeasured; the reader keeps that order.
+  // ordered span round-trips. Mac Excel refuses to open an .xlsb whose sheet
+  // pair is stored last-to-first; the reader keeps that order.
   std::uint8_t* bytes = nullptr;
   std::size_t len = 0;
   ASSERT_EQ(fm_workbook_save(loaded.handle, FM_WORKBOOK_FORMAT_XLSB, &bytes, &len), 0) << fm_get_last_error_message();

@@ -832,6 +832,29 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
     if (walk.brackets > 0) {
       continue;
     }
+    // A quoted first sheet and a bare last one of this workbook: `'first':last!`.
+    if (order.joins_quoted_first && token.kind == TokenKind::SheetName && touches(tokens, i, i + 1) &&
+        tokens[i + 1].kind == TokenKind::Colon && touches(tokens, i + 1, i + 2) &&
+        tokens[i + 2].kind == TokenKind::Ident && touches(tokens, i + 2, i + 3) &&
+        tokens[i + 3].kind == TokenKind::Bang && qualified_tail(tokens, i + 3) != QualifiedTail::kName) {
+      std::string_view first = token.text;
+      std::string_view last = tokens[i + 2].lexeme;
+      const std::size_t at_first = order.position(order.ctx, {}, {}, first);
+      const std::size_t at_last = order.position(order.ctx, {}, {}, last);
+      if (first.find('[') != std::string_view::npos || at_first == kUnknownSheet || at_last == kUnknownSheet) {
+        continue;
+      }
+      if (at_first > at_last) {
+        std::swap(first, last);
+      }
+      std::string span(first);
+      span.append(1, ':').append(last);
+      std::string spelled;
+      append_sheet_name_quoted_if(span, local_sheet_needs_quoting_a1(first) || local_sheet_needs_quoting_a1(last),
+                                  spelled);
+      replace(token, tokens[i + 2], spelled);
+      continue;
+    }
     // A bare local span: `first:last!`.
     if (token.kind == TokenKind::Ident && touches(tokens, i, i + 1) && tokens[i + 1].kind == TokenKind::Colon &&
         touches(tokens, i + 1, i + 2) && tokens[i + 2].kind == TokenKind::Ident && touches(tokens, i + 2, i + 3) &&

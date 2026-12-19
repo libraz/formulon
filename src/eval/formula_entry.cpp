@@ -288,7 +288,7 @@ std::string spell_entered_names_in(const Workbook& book, EnteredSpellings& spell
   const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &entry_unknown_name, &ctx,
                                    &entry_link_spelling};
   return parser::order_sheet_spans(parser::spell_entered_names(text, names),
-                                   parser::SheetOrder{&entry_sheet_position, &book});
+                                   parser::SheetOrder{&entry_sheet_position, &book, /*joins_quoted_first=*/true});
 }
 
 // `code` over `range`, with its default message.
