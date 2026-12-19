@@ -980,6 +980,10 @@ TEST(FormulonCApiFormulaEntry, WildcardSheetQualifierIsRefusedAtEntry) {
     EXPECT_EQ(GetFormula(wb.handle, 0, 1), "=1");
   }
   EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 1, "='a\\b'!A1"), 0);
+  // A defined name's text is refused the same way.
+  ASSERT_EQ(SetDefinedName(wb.handle, "Ctl", "=Sheet1!$A$1"), 0);
+  EXPECT_EQ(SetDefinedName(wb.handle, "Wild", "='a*b'!A1"), kInvalidReference);
+  EXPECT_EQ(count_of(fm_workbook_get_defined_name_count, wb.handle), 1U);
 }
 
 // A chartsheet holds no cells: a formula naming one as a reference's sheet is
