@@ -37,6 +37,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/formula_text.h"
 #include "utils/utf8_length.h"
 #include "value.h"
 #include "workbook.h"
@@ -1333,7 +1334,7 @@ class EntryHost final : public formulon::pivot::PivotFormulaHost {
 // range into the caller's text) when it does not parse as a plain formula;
 // returns 0 when it does.
 fm_status_t entered_formula_syntax(std::string_view formula) {
-  const std::uint32_t prefix = !formula.empty() && formula.front() == '=' ? 1U : 0U;
+  const auto prefix = static_cast<std::uint32_t>(formulon::formula_prefix_len(formula));
   formulon::Arena arena;
   formulon::parser::ParseFailure failure;
   if (formulon::eval::parse_formula_entry_with_diagnostics(formula.substr(prefix), arena, &failure) != nullptr) {
