@@ -364,6 +364,78 @@ std::string spell_self_book_names(std::string_view text, std::string_view file_n
   return out;
 }
 
+namespace {
+
+// Appends `name` followed by `!`, quoted by the local-sheet rule.
+void AppendUnbracketed(std::string_view name, std::string& out) {
+  append_sheet_name_quoted_if(name, local_sheet_needs_quoting_a1(name), out);
+  out.push_back('!');
+}
+
+}  // namespace
+
+std::string unbracket_external_books(std::string_view text, const UnbracketedBook& rule) {
+  if (text.find('[') == std::string_view::npos) {
+    return std::string(text);
+  }
+  std::string out;
+  out.reserve(text.size());
+  std::size_t i = 0;
+  while (i < text.size()) {
+    const char c = text[i];
+    if (c == '"') {
+      i = CopyQuotedRun(text, i, c, out);
+      continue;
+    }
+    if (c == '\'') {
+      std::string content;
+      std::size_t j = i + 1U;
+      for (; j < text.size(); ++j) {
+        if (text[j] == '\'') {
+          if (j + 1U < text.size() && text[j + 1U] == '\'') {
+            content.push_back('\'');
+            ++j;
+            continue;
+          }
+          break;
+        }
+        content.push_back(text[j]);
+      }
+      const std::size_t close = content.find(']');
+      if (j + 1U < text.size() && text[j + 1U] == '!' && !content.empty() && content[0] == '[' &&
+          close != std::string::npos) {
+        const std::string_view book = std::string_view(content).substr(1U, close - 1U);
+        const std::string_view sheet = std::string_view(content).substr(close + 1U);
+        if (sheet.find(':') == std::string_view::npos && rule.unbracketed(rule.ctx, book, sheet)) {
+          AppendUnbracketed(sheet.empty() ? book : sheet, out);
+          i = j + 2U;
+          continue;
+        }
+      }
+      i = CopyQuotedRun(text, i, c, out);
+      continue;
+    }
+    if (c == '[' && (i == 0 || !ContinuesOperand(text[i - 1]))) {
+      const std::size_t close = text.find(']', i + 1U);
+      if (close != std::string_view::npos && text.find('[', i + 1U) > close) {
+        const std::size_t j = ident_run_end(text, close + 1U);
+        if (j < text.size() && text[j] == '!') {
+          const std::string_view book = text.substr(i + 1U, close - i - 1U);
+          const std::string_view sheet = text.substr(close + 1U, j - close - 1U);
+          if (rule.unbracketed(rule.ctx, book, sheet)) {
+            AppendUnbracketed(sheet.empty() ? book : sheet, out);
+            i = j + 1U;
+            continue;
+          }
+        }
+      }
+    }
+    out.push_back(c);
+    ++i;
+  }
+  return out;
+}
+
 std::string bind_self_book_names(std::string_view text, std::string_view file_name) {
   if (file_name.empty()) {
     return std::string(text);

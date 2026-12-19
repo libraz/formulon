@@ -1001,12 +1001,27 @@ Expected<void, Error> Workbook::set_location(std::optional<WorkbookLocation> new
   return Expected<void, Error>::Ok();
 }
 
-std::string Workbook::spell_self_book_names(std::string_view text) const {
-  return parser::spell_self_book_names(text, file_name());
+std::string Workbook::spell_book_qualifiers(std::string_view text) const {
+  const auto unbracketed = [](const void* ctx, std::string_view book, std::string_view sheet) {
+    const auto& wb = *static_cast<const Workbook*>(ctx);
+    if ((!sheet.empty() && !sheet_names::equal(sheet, book)) || wb.sheet_by_name(book) != nullptr) {
+      return false;
+    }
+    for (const ExternalLinkRecord& rec : wb.external_links()) {
+      if (rec.target_path_missing && IsBookLink(rec) && rec.book.sheet_names.size() == 1U &&
+          sheet_names::equal(rec.book.sheet_names[0], book) && LinkBookName(rec) == book) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return parser::unbracket_external_books(parser::spell_self_book_names(text, file_name()),
+                                          parser::UnbracketedBook{unbracketed, this});
 }
 
-bool Workbook::spells_self_book_names(std::string_view text) const noexcept {
-  return !file_name().empty() && text.find("[0]!") != std::string_view::npos;
+bool Workbook::spells_book_qualifiers(std::string_view text) const noexcept {
+  return (!file_name().empty() && text.find("[0]!") != std::string_view::npos) ||
+         (!external_links().empty() && text.find('[') != std::string_view::npos);
 }
 
 std::string Workbook::bind_self_book_names(std::string_view text) const {

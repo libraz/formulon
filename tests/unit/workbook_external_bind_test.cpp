@@ -1065,5 +1065,94 @@ TEST(WorkbookSpanPathLink, AWindowsBookKeepsAPathMissingLink) {
   ExpectPathMissingLink(wb.external_links()[0], "Sheet1:Sheet2", {"Sheet1:Sheet2"});
 }
 
+// ---------------------------------------------------------------------------
+// Readback of a path-missing link
+// ---------------------------------------------------------------------------
+
+Workbook LoadPathMissing(const std::string& stem) {
+  auto loaded = io::read_ooxml(test::span_of(test::read_file_bytes(
+      std::string(FORMULON_FIXTURES_DIR) + "/excel/external_link_path_missing/" + stem + ".xlsx")));
+  EXPECT_TRUE(static_cast<bool>(loaded)) << stem;
+  return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
+}
+
+std::string Shown(const Workbook& wb, std::uint32_t row) {
+  const Cell* cell = wb.sheet(0).cell_at(row, 0U);
+  return cell == nullptr ? std::string() : wb.spell_book_qualifiers(cell->formula_text);
+}
+
+ExternalLinkRecord PathMissingLink(std::uint32_t index, std::string book, std::vector<std::string> sheets) {
+  ExternalLinkRecord rec = LoadedLink(index, std::move(book), "");
+  rec.target_path_missing = true;
+  rec.book.sheet_data.assign(sheets.size(), false);
+  rec.book.sheet_names = std::move(sheets);
+  return rec;
+}
+
+// Mac Excel's formula bar for books where unknown qualifiers were typed: a link whose path is missing and whose one
+// sheet is named as its book reads without the brackets.
+TEST(WorkbookPathMissingDisplay, ALoadedBookReadsAsExcelShowsIt) {
+  EXPECT_EQ(Shown(LoadPathMissing("one_link"), 0U), "=Nope!A1");
+  const Workbook two = LoadPathMissing("two_links");
+  EXPECT_EQ(Shown(two, 0U), "=Nope!A1");
+  EXPECT_EQ(Shown(two, 1U), "=Other!B3");
+  EXPECT_EQ(Shown(LoadPathMissing("span_name"), 0U), "=SUM(Data:Nope!A1)");
+  EXPECT_EQ(Shown(LoadPathMissing("book_name"), 0U), "=@Nope!LocalName");
+}
+
+// Authored books Mac Excel opened: `[Bk]Other!A1` with Other the link's one sheet, and `[Bk]Bk!A1` with two sheets.
+TEST(WorkbookPathMissingDisplay, BracketsStayUnlessTheOneSheetNamesTheBook) {
+  Workbook wb = OneSheet();
+  wb.set_external_links({PathMissingLink(1U, "Bk", {"Other"}), PathMissingLink(2U, "Two", {"Two", "Other"}),
+                         PathMissingLink(3U, "One", {"One"})});
+  EXPECT_EQ(wb.spell_book_qualifiers("=[Bk]Other!A1"), "=[Bk]Other!A1");
+  EXPECT_EQ(wb.spell_book_qualifiers("=[Two]Two!A1+[Two]Other!A1"), "=[Two]Two!A1+[Two]Other!A1");
+  EXPECT_EQ(wb.spell_book_qualifiers("=[One]One!A1"), "=One!A1");
+}
+
+TEST(WorkbookPathMissingDisplay, ALinkWithAPathKeepsItsBrackets) {
+  Workbook wb = OneSheet();
+  ExternalLinkRecord rec = LoadedLink(1U, "One", "/Users/x/One");
+  rec.book.sheet_names = {"One"};
+  wb.set_external_links({rec});
+  EXPECT_EQ(wb.spell_book_qualifiers("=[One]One!A1"), "=[One]One!A1");
+}
+
+TEST(WorkbookPathMissingDisplay, AnEnteredQualifierReadsAsTyped) {
+  Workbook wb = OneSheet();
+  Enter(wb, 0, 0, "=Nope!A1+'My Sheet'!B2+Nope!LocalName");
+  EXPECT_EQ(Shown(wb, 0U), "=Nope!A1+'My Sheet'!B2+Nope!LocalName");
+}
+
+TEST(WorkbookPathMissingDisplay, FormulaTextReadsAsTheFormulaBar) {
+  Workbook wb = LoadPathMissing("one_link");
+  SetFormula(wb, 0, 1, "=FORMULATEXT(A1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 1U)->cached_value.as_text(), "=Nope!A1");
+}
+
+// The shown text entered again binds the same link and saves the same `[1]` form, in a cell and in a name body.
+TEST(WorkbookPathMissingDisplay, TheShownTextReentersOntoTheSameLink) {
+  Workbook wb = LoadPathMissing("one_link");
+  const std::string model = wb.sheet(0).cell_at(0U, 0U)->formula_text;
+  EXPECT_EQ(Enter(wb, 1, 0, Shown(wb, 0U)), model);
+  eval::EnteredSpellings calls;
+  std::string stored;
+  parser::ParseFailure failure;
+  ASSERT_EQ(eval::enter_name_body(wb, calls, Shown(wb, 0U), &stored, &failure), eval::EntryResult::kStored);
+  EXPECT_EQ(stored, model);
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Far", stored)));
+  ASSERT_EQ(wb.external_links().size(), 1U);
+  const auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved));
+  std::string sheet;
+  std::string book;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet));
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/workbook.xml", &book));
+  EXPECT_NE(sheet.find("<c r=\"A1\" t=\"e\"><f>[1]Nope!A1</f>"), std::string::npos) << sheet;
+  EXPECT_NE(sheet.find("<c r=\"A2\"><f ca=\"1\">[1]Nope!A1</f>"), std::string::npos) << sheet;
+  EXPECT_NE(book.find(">[1]Nope!A1</definedName>"), std::string::npos) << book;
+}
+
 }  // namespace
 }  // namespace formulon

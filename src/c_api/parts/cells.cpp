@@ -578,7 +578,7 @@ extern "C" fm_status_t fm_sheet_get_lambda_text(const fm_workbook_t* wb, size_t 
     return null_field("lambda");
   }
   std::string formatted =
-      with_formula_prefix(wb->workbook().spell_self_book_names(formulon::eval::format_lambda_value(*lv)));
+      with_formula_prefix(wb->workbook().spell_book_qualifiers(formulon::eval::format_lambda_value(*lv)));
   // Read-path scratch: cleared per call so the lambda text does not
   // accumulate across repeated reads. The returned pointer is valid until
   // the next read on this handle (see `formulon_c.h`).
@@ -957,7 +957,7 @@ extern "C" fm_status_t fm_sheet_get_formula_r1c1(const fm_workbook_t* wb, size_t
   const formulon::parser::StructuredRefDisplay display{table_display_name_at(wb->workbook(), sheet_index, row, col),
                                                        &table_list};
   *out_present = 1;
-  *out_formula = publish_scratch(wb, with_formula_prefix(wb->workbook().spell_self_book_names(
+  *out_formula = publish_scratch(wb, with_formula_prefix(wb->workbook().spell_book_qualifiers(
                                          formulon::parser::format_formula_r1c1(*root, row, col, &display))));
   return 0;
 }

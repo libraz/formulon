@@ -284,9 +284,9 @@ Value formula_text_at(const Sheet& sheet, std::uint32_t row, std::uint32_t col, 
   std::string shown =
       localize_formula_text(parser::display_structured_refs(stripped, own_table, table_list ? &*table_list : nullptr),
                             current_eval_profile());
-  // The workbook's own names show under its file name, as in the formula bar.
-  if (wb != nullptr && wb->spells_self_book_names(shown)) {
-    shown = wb->spell_self_book_names(shown);
+  // Book qualifiers show as in the formula bar.
+  if (wb != nullptr && wb->spells_book_qualifiers(shown)) {
+    shown = wb->spell_book_qualifiers(shown);
   }
   // Cell-shaped names show bare or quoted (`B1`, `'B2'`); last, so the localizer never sees the quotes.
   shown = parser::spell_names_for_display(shown);

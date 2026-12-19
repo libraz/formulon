@@ -696,12 +696,15 @@ class Workbook {
   /// formula bar spells `[0]!Name` with it (`M5.xlsx!Name`).
   const std::string& file_name() const noexcept;
 
-  /// `text` with every `[0]!Name` spelled with `file_name()`
-  /// (`parser::spell_self_book_names`); unchanged when no name is set.
-  std::string spell_self_book_names(std::string_view text) const;
+  /// `text`'s book qualifiers as a formula bar shows them: every `[0]!Name`
+  /// spelled with `file_name()` (`parser::spell_self_book_names`), and a link
+  /// with a missing path whose book has one sheet named like the book, when no
+  /// sheet of this workbook takes that name, shown without its brackets
+  /// (`Nope!A1`, `Nope!Name`; `parser::unbracket_external_books`).
+  std::string spell_book_qualifiers(std::string_view text) const;
 
-  /// Whether `spell_self_book_names` may change `text`.
-  bool spells_self_book_names(std::string_view text) const noexcept;
+  /// Whether `spell_book_qualifiers` may change `text`.
+  bool spells_book_qualifiers(std::string_view text) const noexcept;
 
   /// Entered `text` bound to this workbook (`parser::bind_self_book_names`):
   /// `<file_name>!Name` becomes `[0]!Name` and `[<file_name>]Sheet!ref`

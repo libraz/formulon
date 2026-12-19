@@ -1138,8 +1138,8 @@ std::string display_formula_text(const formulon::Workbook& book, std::string_vie
           ? std::nullopt
           : std::optional<formulon::sheet_names::NameList>(formulon::sheet_names::table_name_list(book.tables()));
   std::string shown = formulon::parser::display_structured_refs(model, own_table, table_list ? &*table_list : nullptr);
-  if (book.spells_self_book_names(shown)) {
-    shown = book.spell_self_book_names(shown);
+  if (book.spells_book_qualifiers(shown)) {
+    shown = book.spell_book_qualifiers(shown);
   }
   return formulon::parser::spell_names_for_display(shown);
 }

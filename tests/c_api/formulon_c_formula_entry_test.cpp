@@ -693,7 +693,7 @@ TEST(FormulonCApiFormulaEntry, ReversedSheetSpanIsStoredInTabOrder) {
       {"=SUM([Src.xlsx]Y:X!A1)", "=SUM([Src.xlsx]Y:X!A1)"},
       {"=SUM('[Src.xlsx]Y:X'!A1)", "=SUM('[Src.xlsx]Y:X'!A1)"},
       {"=SUM([Other.xlsx]B:A!A1)", "=SUM([Other.xlsx]B:A!A1)"},
-      {"=SUM(Data:Nope!A1)", "=SUM(Data:'[Nope]Nope'!A1)"},
+      {"=SUM(Data:Nope!A1)", "=SUM(Data:Nope!A1)"},
   };
   std::uint32_t row = 10;
   for (const auto& [typed, stored] : cases) {

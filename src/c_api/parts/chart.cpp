@@ -168,8 +168,8 @@ fm_chart_data_source_t to_fm(const formulon::ChartDataSource& d) {
 /// Respells every formula `model` carries as the workbook's getters hand formulas out, leading `=` included.
 void spell_formulas(const formulon::Workbook& book, formulon::ChartModel& model) {
   const auto spell = [&book](std::string& text) {
-    if (book.spells_self_book_names(text)) {
-      text = book.spell_self_book_names(text);
+    if (book.spells_book_qualifiers(text)) {
+      text = book.spell_book_qualifiers(text);
     }
     text = with_formula_prefix(text);
   };

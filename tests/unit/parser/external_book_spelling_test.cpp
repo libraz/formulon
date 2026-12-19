@@ -226,6 +226,37 @@ TEST(SelfBook, SpellingLeavesLiteralsAndEmptyNameAlone) {
   EXPECT_EQ(spell_self_book_names("[0]!LN", ""), "[0]!LN");
 }
 
+// Drops the brackets of book "Nope" when the sheet is empty or also "Nope".
+bool NopeUnbracketed(const void*, std::string_view book, std::string_view sheet) {
+  return book == "Nope" && (sheet.empty() || sheet == "Nope");
+}
+
+constexpr UnbracketedBook kNopeRule{NopeUnbracketed, nullptr};
+
+TEST(UnbracketBook, DropsBracketsOfASheetReference) {
+  EXPECT_EQ(unbracket_external_books("[Nope]Nope!A1", kNopeRule), "Nope!A1");
+  EXPECT_EQ(unbracket_external_books("'[Nope]Nope'!A1+1", kNopeRule), "Nope!A1+1");
+  EXPECT_EQ(unbracket_external_books("SUM(Data:[Nope]Nope!A1)", kNopeRule), "SUM(Data:Nope!A1)");
+  EXPECT_EQ(unbracket_external_books("SUM(Data:'[Nope]Nope'!A1)", kNopeRule), "SUM(Data:Nope!A1)");
+}
+
+TEST(UnbracketBook, DropsBracketsOfABookLevelName) {
+  EXPECT_EQ(unbracket_external_books("[Nope]!LocalName", kNopeRule), "Nope!LocalName");
+  EXPECT_EQ(unbracket_external_books("'[Nope]'!LocalName", kNopeRule), "Nope!LocalName");
+}
+
+TEST(UnbracketBook, KeepsBracketsTheRuleRefuses) {
+  EXPECT_EQ(unbracket_external_books("[Nope]Other!A1", kNopeRule), "[Nope]Other!A1");
+  EXPECT_EQ(unbracket_external_books("[Bk]Bk!A1", kNopeRule), "[Bk]Bk!A1");
+  EXPECT_EQ(unbracket_external_books("'[Nope]Nope:Two'!A1", kNopeRule), "'[Nope]Nope:Two'!A1");
+}
+
+TEST(UnbracketBook, LeavesLiteralsAndStructuredReferencesAlone) {
+  EXPECT_EQ(unbracket_external_books("\"[Nope]Nope!A1\"&[Nope]Nope!A1", kNopeRule), "\"[Nope]Nope!A1\"&Nope!A1");
+  EXPECT_EQ(unbracket_external_books("SUM(T[Nope])+[@Nope]", kNopeRule), "SUM(T[Nope])+[@Nope]");
+  EXPECT_EQ(unbracket_external_books("A1+1", kNopeRule), "A1+1");
+}
+
 TEST(SelfBook, BindsBookPrefixedNames) {
   EXPECT_EQ(bind_self_book_names("M5.xlsx!LN*3", "M5.xlsx"), "[0]!LN*3");
   EXPECT_EQ(bind_self_book_names("'M5.xlsx'!LN", "M5.xlsx"), "[0]!LN");

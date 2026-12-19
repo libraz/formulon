@@ -42,6 +42,19 @@ std::string spell_external_books(std::string_view stored, const ExternalBookReso
 /// alone; an empty `file_name` returns `text` unchanged.
 std::string spell_self_book_names(std::string_view text, std::string_view file_name);
 
+/// Decides whether the external book `book`, qualifying the sheet `sheet`
+/// (empty for a book-scope name), displays without its brackets.
+struct UnbracketedBook {
+  bool (*unbracketed)(const void* ctx, std::string_view book, std::string_view sheet);
+  const void* ctx;
+};
+
+/// Rewrites every displayed `[Book]Sheet!`, `'[Book]Sheet'!` and book-scope
+/// `[Book]!Name` qualifier in `text` for which `rule` holds to `Sheet!` or
+/// `Book!Name`, quoted by the local-sheet rule. Everything else, string
+/// literals and structured references included, is kept byte for byte.
+std::string unbracket_external_books(std::string_view text, const UnbracketedBook& rule);
+
 /// The inverse for entered text: `<file_name>!Name` and `'<file_name>'!Name`
 /// (the book equal to `file_name` ignoring case, followed by a name rather
 /// than a cell or area) become `[0]!Name`, and `[<file_name>]Sheet!ref`
