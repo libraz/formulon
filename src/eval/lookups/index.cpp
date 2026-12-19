@@ -395,7 +395,8 @@ Expected<IndexPick, ErrorCode> index_pick(std::uint32_t rows, std::uint32_t cols
     if (col_idx > cols) {
       return ErrorCode::Ref;
     }
-    return IndexPick{IndexPickKind::kCell, 0U, col_idx - 1U};
+    // A zero row keeps the column as a slice, a one-element array over an array source.
+    return IndexPick{row_idx == 0U ? IndexPickKind::kColumn : IndexPickKind::kCell, 0U, col_idx - 1U};
   }
   if (cols == 1U) {
     // Column vector: col_num must be 1 (or 0 "whole column", which spans
@@ -410,7 +411,8 @@ Expected<IndexPick, ErrorCode> index_pick(std::uint32_t rows, std::uint32_t cols
     if (row_idx > rows) {
       return ErrorCode::Ref;
     }
-    return IndexPick{IndexPickKind::kCell, row_idx - 1U, 0U};
+    // A zero column keeps the row as a slice, a one-element array over an array source.
+    return IndexPick{col_idx == 0U ? IndexPickKind::kRow : IndexPickKind::kCell, row_idx - 1U, 0U};
   }
   // 2-D array. Zero indices spill the spanned dimension.
   if (row_idx == 0U && col_idx == 0U) {

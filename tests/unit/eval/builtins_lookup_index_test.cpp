@@ -714,6 +714,99 @@ TEST(BuiltinsCountif, ThreeDimensionalReferenceIsValueError) {
   EXPECT_EQ(EvalError("=COUNTIFS(Sheet1:Sheet3!A1,1)", wb), ErrorCode::Value);
 }
 
+// One element taken from a row, a column, a single cell or a 2x2 block, each as an array and as a reference:
+// INDEX picks a scalar with both indices or with a sole index over a one-row array, keeps an array slice for a
+// sole index over a taller array or for an empty index, and keeps a reference over a reference; CHOOSEROWS and
+// CHOOSECOLS build an array even over a reference; TAKE and DROP keep a reference over a reference. A sole index
+// over a 2x2 reference is #REF!.
+TEST(BuiltinsIndex, OneElementTakenFromAnArrayOrAReference) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(2U, 15U, Value::number(1.0));
+  wb.sheet(0).set_cell_value(3U, 15U, Value::number(2.0));
+  wb.sheet(0).set_cell_value(2U, 16U, Value::number(3.0));
+  wb.sheet(0).set_cell_value(3U, 16U, Value::number(4.0));
+  const struct {
+    const char* argument;
+    double type;
+    bool is_ref;
+  } cases[] = {
+      {"INDEX(HSTACK(P3,Q3),1)", 1, false},
+      {"INDEX(HSTACK(P3,Q3),1,1)", 1, false},
+      {"INDEX(HSTACK(P3,Q3),1,)", 64, false},
+      {"INDEX(HSTACK(P3,Q3),,1)", 64, false},
+      {"CHOOSEROWS(HSTACK(P3,Q3),1)", 64, false},
+      {"CHOOSECOLS(HSTACK(P3,Q3),1)", 64, false},
+      {"TAKE(HSTACK(P3,Q3),1,1)", 64, false},
+      {"DROP(HSTACK(P3,Q3),0,1)", 64, false},
+      {"INDEX(VSTACK(P3,P4),1)", 64, false},
+      {"INDEX(VSTACK(P3,P4),1,1)", 1, false},
+      {"INDEX(VSTACK(P3,P4),1,)", 64, false},
+      {"INDEX(VSTACK(P3,P4),,1)", 64, false},
+      {"CHOOSEROWS(VSTACK(P3,P4),1)", 64, false},
+      {"CHOOSECOLS(VSTACK(P3,P4),1)", 64, false},
+      {"TAKE(VSTACK(P3,P4),1,1)", 64, false},
+      {"DROP(VSTACK(P3,P4),1,0)", 64, false},
+      {"INDEX(VSTACK(P3),1)", 1, false},
+      {"INDEX(VSTACK(P3),1,1)", 1, false},
+      {"INDEX(VSTACK(P3),1,)", 64, false},
+      {"INDEX(VSTACK(P3),,1)", 64, false},
+      {"CHOOSEROWS(VSTACK(P3),1)", 64, false},
+      {"CHOOSECOLS(VSTACK(P3),1)", 64, false},
+      {"TAKE(VSTACK(P3),1,1)", 64, false},
+      {"DROP(VSTACK(P3),0,0)", 64, false},
+      {"INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1)", 64, false},
+      {"INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1)", 1, false},
+      {"INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,)", 64, false},
+      {"INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),,1)", 64, false},
+      {"CHOOSEROWS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1)", 64, false},
+      {"CHOOSECOLS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1)", 64, false},
+      {"TAKE(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1)", 64, false},
+      {"DROP(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1)", 64, false},
+      {"INDEX(P3:Q3,1)", 1, true},
+      {"INDEX(P3:Q3,1,1)", 1, true},
+      {"INDEX(P3:Q3,1,)", 64, true},
+      {"INDEX(P3:Q3,,1)", 1, true},
+      {"CHOOSEROWS(P3:Q3,1)", 64, false},
+      {"CHOOSECOLS(P3:Q3,1)", 64, false},
+      {"TAKE(P3:Q3,1,1)", 1, true},
+      {"DROP(P3:Q3,0,1)", 1, true},
+      {"INDEX(P3:P4,1)", 1, true},
+      {"INDEX(P3:P4,1,1)", 1, true},
+      {"INDEX(P3:P4,1,)", 1, true},
+      {"INDEX(P3:P4,,1)", 64, true},
+      {"CHOOSEROWS(P3:P4,1)", 64, false},
+      {"CHOOSECOLS(P3:P4,1)", 64, false},
+      {"TAKE(P3:P4,1,1)", 1, true},
+      {"DROP(P3:P4,1,0)", 1, true},
+      {"INDEX(P3:P3,1)", 1, true},
+      {"INDEX(P3:P3,1,1)", 1, true},
+      {"INDEX(P3:P3,1,)", 1, true},
+      {"INDEX(P3:P3,,1)", 1, true},
+      {"CHOOSEROWS(P3:P3,1)", 64, false},
+      {"CHOOSECOLS(P3:P3,1)", 64, false},
+      {"TAKE(P3:P3,1,1)", 1, true},
+      {"DROP(P3:P3,0,0)", 1, true},
+      {"INDEX(P3:Q4,1)", 16, false},
+      {"INDEX(P3:Q4,1,1)", 1, true},
+      {"INDEX(P3:Q4,1,)", 64, true},
+      {"INDEX(P3:Q4,,1)", 64, true},
+      {"CHOOSEROWS(P3:Q4,1)", 64, false},
+      {"CHOOSECOLS(P3:Q4,1)", 64, false},
+      {"TAKE(P3:Q4,1,1)", 1, true},
+      {"DROP(P3:Q4,1,1)", 1, true},
+  };
+  for (const auto& c : cases) {
+    const std::string type_formula = std::string("=TYPE(") + c.argument + ")";
+    const Value type = EvalSourceIn(type_formula, wb, wb.sheet(0));
+    ASSERT_TRUE(type.is_number()) << type_formula << ": " << type.debug_to_string();
+    EXPECT_EQ(type.as_number(), c.type) << type_formula;
+    const std::string ref_formula = std::string("=ISREF(") + c.argument + ")";
+    const Value ref = EvalSourceIn(ref_formula, wb, wb.sheet(0));
+    ASSERT_TRUE(ref.is_boolean()) << ref_formula << ": " << ref.debug_to_string();
+    EXPECT_EQ(ref.as_boolean(), c.is_ref) << ref_formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
