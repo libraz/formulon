@@ -17276,8 +17276,8 @@ typedef struct {
    *  `FM_BLANKS_AS_ABSENT`. */
   int32_t empty_cells_as;
   /** The group's date range as sheet-qualified text, read with a leading `=`; `NULL` when absent. Input takes it with
-   *  or without one; `NULL` writes none and an empty string is `FM_STATUS_INVALID_ARGUMENT` (2) (api-conventions §5
-   *  rule 30). */
+   *  or without one, and a cell or rectangle without its sheet is `FM_STATUS_INVALID_ARGUMENT` (2); `NULL` writes none
+   *  and an empty string is `FM_STATUS_INVALID_ARGUMENT` (2) (api-conventions §5 rule 30). */
   const char* date_axis_ref;
   /** The number of sparklines in the group; filled on read and ignored on input. */
   uint32_t sparkline_count;
@@ -17404,8 +17404,8 @@ typedef struct {
   int32_t empty_cells_as;
   /** Patch operation for `date_axis_ref`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t date_axis_ref_op;
-  /** The new date range as sheet-qualified text, with or without a leading `=`; an empty string is
-   *  `FM_STATUS_INVALID_ARGUMENT` (2). Applies when `date_axis_ref_op` sets it. */
+  /** The new date range as sheet-qualified text, with or without a leading `=`; a cell or rectangle without its sheet
+   *  or an empty string is `FM_STATUS_INVALID_ARGUMENT` (2). Applies when `date_axis_ref_op` sets it. */
   const char* date_axis_ref;
   /** Patch operation for `items`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t items_op;
@@ -17481,9 +17481,9 @@ FM_API fm_status_t fm_sheet_get_sparkline_at(const fm_workbook_t* wb, size_t she
  *
  * Attributes and children outside the model are not written. A sheet without
  * a worksheet extension list gets one; other extensions are kept. A sparkline
- * formula or `date_axis_ref` names one cell or rectangle (on any sheet, a 3-D
- * span or another workbook) or a defined name, a formula's cell or rectangle
- * naming its sheet; `#REF!` is stored without a formula and reads back empty.
+ * formula or `date_axis_ref` names one cell or rectangle with its sheet, a 3-D
+ * span, another workbook or a defined name; `#REF!` is stored without a
+ * formula and reads back empty.
  *
  * Lifetime: transient.
  *
@@ -17494,8 +17494,8 @@ FM_API fm_status_t fm_sheet_get_sparkline_at(const fm_workbook_t* wb, size_t she
  *         location is not one A1 cell, a formula or
  *         `date_axis_ref` that is not one reference or defined name (a union,
  *         a structured reference, an expression, a sheet-qualified `#REF!`;
- *         context `formula=<text>` or `date_axis_ref=<text>`), a formula
- *         whose cell or rectangle names no sheet, a non-finite
+ *         context `formula=<text>` or `date_axis_ref=<text>`), a formula or
+ *         `date_axis_ref` whose cell or rectangle names no sheet, a non-finite
  *         number, a negative line weight, an enumeration out of range, or an empty formula or `date_axis_ref`
  *         (api-conventions §5 rule 30). A `NULL` formula is not refused: it is stored as a deleted (`#REF!`) source;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when `count` is above 65536

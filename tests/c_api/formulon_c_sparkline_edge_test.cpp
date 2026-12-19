@@ -198,6 +198,12 @@ TEST(ApiEdge, SparklineDateAxisShape) {
   EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, items, 1, ignored_id()), kInvalidArgument);
   EXPECT_EQ(std::string(fm_get_last_error_context()).rfind("date_axis_ref=", 0), 0U) << fm_get_last_error_context();
   EXPECT_EQ(GroupCount(wb.handle), 0U);
+  // Excel refuses to open a date range without its sheet; a defined name is stored as written.
+  for (const char* unqualified : {"A1:D1", "$A$1:$D$1"}) {
+    g.date_axis_ref = unqualified;
+    EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, items, 1, ignored_id()), kInvalidArgument) << unqualified;
+  }
+  EXPECT_EQ(GroupCount(wb.handle), 0U);
   g.date_axis_ref = "Sheet1:Sheet2!A1:D1";
   EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, items, 1, ignored_id()), 0) << fm_get_last_error_message();
 
@@ -214,6 +220,10 @@ TEST(ApiEdge, SparklineDateAxisShape) {
   patch.date_axis_ref_op = FM_PATCH_OP_SET;
   patch.date_axis_ref = "SUM(Sheet1!A1:D1)";
   EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+  patch.date_axis_ref = "A1:D1";
+  EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+  patch.date_axis_ref = "Dates";
+  EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), 0) << fm_get_last_error_message();
   patch.date_axis_ref = "Sheet1!A1:D1";
   EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), 0) << fm_get_last_error_message();
   ASSERT_EQ(fm_sheet_get_sparkline_group_at(wb.handle, 0, 1, &out), 0);
