@@ -285,6 +285,26 @@ TEST(FinancialVdb, StartPeriodEqEndPeriodIsZero) {
   EXPECT_EQ(v.as_number(), 0.0);
 }
 
+// Once the remaining value reaches the period charge it is spread over the remaining life; a life already used up
+// is #DIV/0!, while a remaining value below the charge takes the charge (Excel).
+TEST(FinancialVdb, SpreadOverAnUsedUpLifeIsDivZero) {
+  for (const char* src : {"=VDB(1,0,1,1,1)", "=VDB(1,0,2,2,2)", "=VDB(1,1,1,1,1,0)", "=VDB(0,0,1,1,1)",
+                          "=VDB(1,0,1.5,1.5,1.5,2,FALSE)", "=VDB(1,10,1,1,1,0,FALSE)"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Div0) << src;
+  }
+  for (const char* src : {"=VDB(1,0.5,1,1,1)", "=VDB(1,0,1,1,1,0)", "=VDB(1,0,1,1,1,2,TRUE)", "=VDB(1,1,1,0,1,0)"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 0.0) << src;
+  }
+  // A remaining value equal to the charge with half a period of life left switches to straight line.
+  const Value half = EvalSource("=VDB(1,0,1,0.5,1,1,FALSE)");
+  ASSERT_TRUE(half.is_number());
+  EXPECT_EQ(half.as_number(), 0.5);
+}
+
 TEST(FinancialVdb, StartPeriodGtEndPeriodIsNum) {
   // start_period > end_period is still rejected.
   const Value v = EvalSource("=VDB(1000, 100, 5, 4, 3)");

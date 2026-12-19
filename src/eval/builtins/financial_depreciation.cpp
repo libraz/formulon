@@ -291,9 +291,10 @@ Value Db(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 //   - salvage  <  0                        ->  #NUM!
 //   - life    <=  0                        ->  #NUM!
 //   - start_period < 0                     ->  #NUM!
-//   - start_period >= end_period           ->  #NUM!
+//   - start_period >  end_period           ->  #NUM!
 //   - end_period  > life                   ->  #NUM!
-//   - factor  <=  0                        ->  #NUM!
+//   - factor  <   0                        ->  #NUM!
+// With the switch enabled, a remaining value of at least the period charge over a used-up life is #DIV/0!.
 Value Vdb(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto parsed, read_vdb_args(args, arity), Value::error);
   const VdbArgs& in = parsed;
@@ -347,29 +348,42 @@ Value Vdb(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
     book = -(fraction * first) + cost;
     life = life - fraction;
   }
-  // One step of the declining-balance walk: the charge for the current
-  // period, or the straight-line charge `slope` once that beats it.
+  // One step of the declining-balance walk: the charge for the current period, or the straight-line charge `slope`
+  // once that beats it. A remaining value of at least the charge is spread over the remaining life, which is #DIV/0!
+  // once that life is used up.
+  enum class Step { kDeclining, kStraight, kDivZero };
   const auto walk = [&](double* charge, double* slope) {
     *charge = book * rate;
     const double remaining = book - salvage;
-    if (!(remaining - *charge > 0.0)) {
+    if (remaining - *charge < 0.0) {
       *charge = remaining;
-      return false;
+      return Step::kDeclining;
+    }
+    if (life == 0.0) {
+      return Step::kDivZero;
     }
     *slope = remaining / life;
-    return *slope - *charge > 0.0;
+    return *slope - *charge > 0.0 ? Step::kStraight : Step::kDeclining;
   };
   double charge = 0.0;
   double slope = 0.0;
   for (auto i = static_cast<std::int64_t>(whole); i > 0; --i) {
-    if (walk(&charge, &slope)) {
+    const Step step = walk(&charge, &slope);
+    if (step == Step::kDivZero) {
+      return Value::error(ErrorCode::Div0);
+    }
+    if (step == Step::kStraight) {
       return to_finite_value((end_period - start) * slope + total);
     }
     book = book - charge;
     life = life - 1.0;
   }
   while (true) {
-    if (walk(&charge, &slope)) {
+    const Step step = walk(&charge, &slope);
+    if (step == Step::kDivZero) {
+      return Value::error(ErrorCode::Div0);
+    }
+    if (step == Step::kStraight) {
       return to_finite_value((end_period - start) * slope + total);
     }
     if (!((end_period - start) - 1.0 > 0.0)) {

@@ -2,11 +2,11 @@
   "suite": "financial_accrual",
   "description": "Accrued-interest and specialized-depreciation financial builtins — ACCRINT / ACCRINTM / VDB / AMORDEGRC / AMORLINC. See `eval/builtins/financial_accrual.cpp` and `eval/builtins/financial_depreciation.cpp`.",
   "environment": {
-    "excel_version": "16.114.1",
+    "excel_version": "16.118",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-11-04T02:02:19Z"
+    "generated_at": "2026-12-19T08:07:47Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -1232,6 +1232,564 @@
       "expect": {
         "kind": "number",
         "value": 129.16666666666666
+      }
+    },
+    {
+      "id": "vdb_salvage0_start_end_life",
+      "formula": "=VDB(1,0,1,1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_salvage_blank_start_end_life",
+      "formula": "=VDB(1,A99,1,1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_salvage_half_start_end_life",
+      "formula": "=VDB(1,0.5,1,1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_salvage0_whole_life",
+      "formula": "=VDB(1,0,1,0,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "vdb_salvage0_half_period",
+      "formula": "=VDB(1,0,1,0.5,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.25
+      }
+    },
+    {
+      "id": "vdb_salvage0_life2_end",
+      "formula": "=VDB(1,0,2,2,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_salvage0_life2_mid",
+      "formula": "=VDB(1,0,2,1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_salvage0_factor1",
+      "formula": "=VDB(1,0,1,1,1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_salvage0_no_switch",
+      "formula": "=VDB(1,0,1,1,1,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_salvage0_factor0",
+      "formula": "=VDB(1,0,1,1,1,0)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_cost_eq_salvage_factor0",
+      "formula": "=VDB(1,1,1,1,1,0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_cost_eq_salvage_factor_blank",
+      "formula": "=VDB(1,1,1,1,1,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_cost_eq_salvage_factor1",
+      "formula": "=VDB(1,1,1,1,1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_cost_eq_salvage_default",
+      "formula": "=VDB(1,1,1,1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_cost_eq_salvage_factor0_whole",
+      "formula": "=VDB(1,1,1,0,1,0)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_factor0_start_end_life",
+      "formula": "=VDB(1,0.5,1,1,1,0)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_factor0_cost2_salvage1",
+      "formula": "=VDB(2,1,1,1,1,0)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_factor0_life2",
+      "formula": "=VDB(1,1,2,1,1,0)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_cost0_salvage0",
+      "formula": "=VDB(0,0,1,1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_00",
+      "formula": "=VDB(1,0,1,0.5,1,1,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "vdb_life_end_01",
+      "formula": "=VDB(2,0,1,0.5,1,1,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "vdb_life_end_02",
+      "formula": "=VDB(10,0,1,0.5,1,1,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "vdb_life_end_03",
+      "formula": "=VDB(1,10,1,1,1,0,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_04",
+      "formula": "=VDB(1,1,0.5,0.5,0.5,0,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_05",
+      "formula": "=VDB(2,0,1,1,1,1,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_06",
+      "formula": "=VDB(2,10,1.5,1.5,1.5,0,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_07",
+      "formula": "=VDB(1,0,1.5,1.5,1.5,2,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_08",
+      "formula": "=VDB(1,0,1.5,1.5,1.5,3,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_09",
+      "formula": "=VDB(10,0,2.5,2.5,2.5,3,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_10",
+      "formula": "=VDB(2,2,0.5,0.5,0.5,0,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_11",
+      "formula": "=VDB(1,0,2,2,2,3,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_12",
+      "formula": "=VDB(1,10,2.5,2.5,2.5,0,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_13",
+      "formula": "=VDB(2,2,2,2,2,0,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_14",
+      "formula": "=VDB(10,10,1,1,1,0,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_15",
+      "formula": "=VDB(2,0,2.5,2.5,2.5,3,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_16",
+      "formula": "=VDB(1,1,2.5,2.5,2.5,0,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "vdb_life_end_17",
+      "formula": "=VDB(1,0,3,0.5,0.5,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_18",
+      "formula": "=VDB(1,0.5,2.5,2.5,2.5,1,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_19",
+      "formula": "=VDB(2,2,2.5,1,1,0.5,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_20",
+      "formula": "=VDB(2,2,1.5,1,1.5,1,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_21",
+      "formula": "=VDB(1,0.5,2,1,2,0.5,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.1875
+      }
+    },
+    {
+      "id": "vdb_life_end_22",
+      "formula": "=VDB(1,10,3,0.5,0.5,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_23",
+      "formula": "=VDB(1,0.5,3,1,1,1,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_24",
+      "formula": "=VDB(10,0,3,2,2,0,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_25",
+      "formula": "=VDB(2,2,2,1,1,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_26",
+      "formula": "=VDB(1,0.5,1.5,0.5,0.5,1,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_27",
+      "formula": "=VDB(10,0.5,1.5,0.5,0.5,0,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_28",
+      "formula": "=VDB(1,1,2,1.5,2,3,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_29",
+      "formula": "=VDB(1,10,2,1.5,1.5,0.5,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_30",
+      "formula": "=VDB(10,1,2,1.5,2,1,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.1666666666666665
+      }
+    },
+    {
+      "id": "vdb_life_end_31",
+      "formula": "=VDB(10,1,3,0,3,2,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 9.0
+      }
+    },
+    {
+      "id": "vdb_life_end_32",
+      "formula": "=VDB(10,1,2.5,0.5,2.5,1.5,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 6.0
+      }
+    },
+    {
+      "id": "vdb_life_end_33",
+      "formula": "=VDB(10,0,3,1.5,3,2,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.2222222222222223
+      }
+    },
+    {
+      "id": "vdb_life_end_34",
+      "formula": "=VDB(10,0,3,2.5,3,2,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.7407407407407408
+      }
+    },
+    {
+      "id": "vdb_life_end_35",
+      "formula": "=VDB(10,1,3,2,3,1,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.4814814814814818
+      }
+    },
+    {
+      "id": "vdb_life_end_36",
+      "formula": "=VDB(10,0,2,0,2,1,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 10.0
+      }
+    },
+    {
+      "id": "vdb_life_end_37",
+      "formula": "=VDB(10,0,2,1,2,1,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "vdb_life_end_38",
+      "formula": "=VDB(10,0,4,0,4,2,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 10.0
+      }
+    },
+    {
+      "id": "vdb_life_end_39",
+      "formula": "=VDB(10,0,4,3,4,2,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.25
+      }
+    },
+    {
+      "id": "vdb_life_end_40",
+      "formula": "=VDB(10,0,4,3.5,4,2,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.625
+      }
+    },
+    {
+      "id": "vdb_life_end_41",
+      "formula": "=VDB(1,0,2,1.5,2,2,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "vdb_life_end_42",
+      "formula": "=VDB(1,0,1,0.25,1,2,FALSE)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.5625
       }
     }
   ]
