@@ -21,12 +21,14 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
+#include "workbook.h"
 
 namespace formulon {
 namespace eval {
 namespace {
 
 using formulon::test::EvalSource;
+using formulon::test::EvalSourceIn;
 
 // ---------------------------------------------------------------------------
 // Registry pins
@@ -184,6 +186,22 @@ TEST(BuiltinsTInv, PZeroIsNum) {
   const Value v = EvalSource("=T.INV(0, 10)");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
+}
+
+// At one degree of freedom (after truncation) p = 0 divides by zero; a blank p reads as 0 (Excel).
+TEST(BuiltinsTInv, PZeroAtOneDfIsDivZero) {
+  const Workbook wb = Workbook::create();
+  for (const char* src : {"=T.INV(0,1)", "=T.INV(0,1.9)", "=T.INV(A99,1)", "=T.INV.2T(0,1)", "=T.INV.2T(A99,1)",
+                          "=TINV(0,1)", "=TINV(0,1.5)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Div0) << src;
+  }
+  for (const char* src : {"=T.INV(0,2)", "=T.INV.2T(0,2)", "=TINV(0,2)", "=T.INV(1,1)"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;
+  }
 }
 
 TEST(BuiltinsTInv, POneIsNum) {

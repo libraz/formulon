@@ -524,3 +524,17 @@ cases:
     description: "Standard-normal CDF at -1.96 = 0.025"
     formula: "=NORMSDIST(-1.96)"
     tolerance: { abs: 0, rel: 0 }
+
+  # -- Degenerate parameters: zero, a blank reference and their neighbours --
+  - id: tinv_p0_df1
+    description: "p=0 at df=1"
+    formula: '=TINV(0,1)'
+  - id: tinv_blank_df1
+    description: "a blank p at df=1"
+    formula: '=TINV(A99,1)'
+  - id: tinv_p0_df2
+    description: "p=0 at df=2"
+    formula: '=TINV(0,2)'
+  - id: tinv_p0_df1_frac
+    description: "p=0 at df=1.5 (truncated to 1)"
+    formula: '=TINV(0,1.5)'

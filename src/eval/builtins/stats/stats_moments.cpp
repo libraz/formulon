@@ -34,13 +34,15 @@ namespace stats_detail {
 
 namespace {
 
-Expected<std::vector<double>, ErrorCode> collect_nonempty_direct_stats(const Value* args, std::uint32_t arity) {
+/// The numbers `collect_direct_stats` reads, or `when_empty` when there are none.
+Expected<std::vector<double>, ErrorCode> collect_nonempty_direct_stats(const Value* args, std::uint32_t arity,
+                                                                       ErrorCode when_empty) {
   auto collected = collect_direct_stats(args, arity);
   if (!collected) {
     return std::move(collected.error());
   }
   if (collected.value().empty()) {
-    return ErrorCode::Num;
+    return when_empty;
   }
   return std::move(collected.value());
 }
@@ -54,7 +56,7 @@ Expected<std::vector<double>, ErrorCode> collect_nonempty_direct_stats(const Val
 // neither overflow nor underflow; the root is exp(log(m * 2^rem) * (1/n)) times
 // 2^q, with q = trunc(E / n) and rem = E - q * n.
 Value GeoMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity, ErrorCode::Num), Value::error);
   const std::vector<double>& xs = collected;
   double mantissa = 1.0;
   long long exponent = 0;
@@ -77,10 +79,10 @@ Value GeoMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 }
 
 // HARMEAN(value, ...) - harmonic mean. Every input must be strictly
-// positive; any value <= 0 yields `#NUM!`. `1 / (sum(1/x_i) / n)`, the sum in
-// argument order.
+// positive; any value <= 0 yields `#NUM!`, no number at all `#N/A`.
+// `1 / (sum(1/x_i) / n)`, the sum in argument order.
 Value HarMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity, ErrorCode::NA), Value::error);
   const std::vector<double>& xs = collected;
   double inv_sum = 0.0;
   for (double x : xs) {
@@ -95,14 +97,10 @@ Value HarMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 }
 
 // DEVSQ(value, ...) - sum of squared deviations from the mean,
-// `sum((x_i - mean)^2)`. Empty numeric slice yields 0 per Excel (the
-// empty sum is zero; there is no division involved).
+// `sum((x_i - mean)^2)`. No number at all yields `#NUM!`.
 Value DevSq(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto collected, collect_direct_stats(args, arity), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity, ErrorCode::Num), Value::error);
   const std::vector<double>& xs = collected;
-  if (xs.empty()) {
-    return Value::number(0.0);
-  }
   const MeanSS ms = compute_mean_ss(xs);
   return to_finite_value(ms.ss);
 }
@@ -110,7 +108,7 @@ Value DevSq(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // AVEDEV(value, ...) - mean absolute deviation from the mean,
 // `sum(|x_i - mean|) / n`. Empty numeric slice yields `#NUM!`.
 Value AveDev(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto collected, collect_nonempty_direct_stats(args, arity, ErrorCode::Num), Value::error);
   const std::vector<double>& xs = collected;
   const double mean = mean_of(xs);
   double abs_sum = 0.0;

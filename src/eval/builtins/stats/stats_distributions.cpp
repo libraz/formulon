@@ -324,13 +324,22 @@ Value TDistRt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   return to_finite_value(stats::t_dist_tail_excel(input.first, input.second, true));
 }
 
+// At one degree of freedom a zero p is #DIV/0!; at any other it is #NUM!.
+static bool t_inv_divides_by_zero(double p, double df) {
+  return p == 0.0 && df == 1.0;
+}
+
 // T.INV(probability, deg_freedom) - inverse of Student's t CDF.
-// `p` must lie in the open unit interval; the median is returned exactly
-// at `p == 0.5`. `df` floors toward -inf and must satisfy `df >= 1`.
+// `p` must lie in the open unit interval (a zero `p` at one degree of
+// freedom is #DIV/0!); the median is returned exactly at `p == 0.5`. `df`
+// floors toward -inf and must satisfy `df >= 1`.
 Value TInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto input, read_floored_df_pair(args), Value::error);
   const double p = input.first;
   const double df = input.second;
+  if (t_inv_divides_by_zero(p, df)) {
+    return Value::error(ErrorCode::Div0);
+  }
   if (p <= 0.0 || p >= 1.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -338,7 +347,8 @@ Value TInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 }
 
 // T.INV.2T(probability, deg_freedom) - inverse of the two-tailed Student's
-// t. Solves `T.DIST.2T(x, df) == p`, equivalent to `T.INV(1 - p/2, df)`.
+// t. Solves `T.DIST.2T(x, df) == p`, equivalent to `T.INV(1 - p/2, df)`;
+// a zero `p` at one degree of freedom is #DIV/0! as in T.INV.
 // Documented domain is `0 < p <= 1`, but Mac Excel quietly extends the
 // formula to `1 < p < 2` (yielding negative quantiles since `1 - p/2`
 // then lies in (0, 0.5)). We mirror that behaviour for 1-bit parity:
@@ -351,6 +361,9 @@ Value TInv2T(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto input, read_floored_df_pair(args), Value::error);
   const double p = input.first;
   const double df = input.second;
+  if (t_inv_divides_by_zero(p, df)) {
+    return Value::error(ErrorCode::Div0);
+  }
   if (p <= 0.0 || p >= 2.0) {
     return Value::error(ErrorCode::Num);
   }

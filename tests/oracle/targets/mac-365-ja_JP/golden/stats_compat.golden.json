@@ -2,11 +2,11 @@
   "suite": "stats_compat",
   "description": "Legacy (pre-2010) statistical spellings — NORMDIST/BINOMDIST/POISSON/CHIDIST/TDIST/COVAR/PEARSON etc.",
   "environment": {
-    "excel_version": "16.113.3",
+    "excel_version": "16.118",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-10-08T04:37:32Z"
+    "generated_at": "2026-12-19T07:45:44Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -1623,6 +1623,42 @@
       "tolerance": {
         "abs": 0.0,
         "rel": 0.0
+      }
+    },
+    {
+      "id": "tinv_p0_df1",
+      "formula": "=TINV(0,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "tinv_blank_df1",
+      "formula": "=TINV(A99,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "tinv_p0_df2",
+      "formula": "=TINV(0,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "tinv_p0_df1_frac",
+      "formula": "=TINV(0,1.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
       }
     }
   ]

@@ -2,11 +2,11 @@
   "suite": "stats",
   "description": "MEDIAN / MODE / LARGE / SMALL / PERCENTILE / QUARTILE / STDEV / VAR",
   "environment": {
-    "excel_version": "16.114.4",
+    "excel_version": "16.118",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-11-07T19:40:43Z"
+    "generated_at": "2026-12-19T07:47:43Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -3804,6 +3804,97 @@
       "expect": {
         "kind": "error",
         "code": "#NUM!"
+      }
+    },
+    {
+      "id": "devsq_blank_ref",
+      "formula": "=DEVSQ(A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "devsq_blank_range",
+      "formula": "=DEVSQ(A98:A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "devsq_text_ref",
+      "formula": "=DEVSQ(A97)",
+      "setup": {
+        "A97": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "devsq_zero",
+      "formula": "=DEVSQ(0)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "devsq_one_number",
+      "formula": "=DEVSQ(5)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "harmean_blank_ref",
+      "formula": "=HARMEAN(A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "harmean_blank_range",
+      "formula": "=HARMEAN(A98:A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "harmean_text_ref",
+      "formula": "=HARMEAN(A97)",
+      "setup": {
+        "A97": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "harmean_one_number",
+      "formula": "=HARMEAN(5)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 5.0
       }
     }
   ]

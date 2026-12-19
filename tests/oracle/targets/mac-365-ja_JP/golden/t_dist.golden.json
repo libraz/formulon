@@ -2,11 +2,11 @@
   "suite": "t_dist",
   "description": "T.DIST / T.DIST.2T / T.DIST.RT / T.INV / T.INV.2T — Student's t distribution family",
   "environment": {
-    "excel_version": "16.113.3",
+    "excel_version": "16.118",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-10-08T06:50:06Z"
+    "generated_at": "2026-12-19T07:45:16Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -553,6 +553,105 @@
       "expect": {
         "kind": "error",
         "code": "#NUM!"
+      }
+    },
+    {
+      "id": "t_inv_p0_df1",
+      "formula": "=T.INV(0,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "t_inv_blank_df1",
+      "formula": "=T.INV(A99,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "t_inv_p0_df2",
+      "formula": "=T.INV(0,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "t_inv_p0_df1_frac",
+      "formula": "=T.INV(0,1.9)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "t_inv_p1_df1",
+      "formula": "=T.INV(1,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "t_inv_tiny_df1",
+      "formula": "=T.INV(1E-300,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": -3.183098861837907e+299
+      }
+    },
+    {
+      "id": "t_inv_quarter_df1",
+      "formula": "=T.INV(0.25,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": -1.0000000000000002
+      }
+    },
+    {
+      "id": "t_inv_2t_p0_df1",
+      "formula": "=T.INV.2T(0,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "t_inv_2t_blank_df1",
+      "formula": "=T.INV.2T(A99,1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "t_inv_2t_p0_df2",
+      "formula": "=T.INV.2T(0,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "t_inv_2t_tiny_df1",
+      "formula": "=T.INV.2T(1E-300,1)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 6.366197723675814e+299
       }
     }
   ]

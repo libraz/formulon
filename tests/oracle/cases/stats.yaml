@@ -1298,3 +1298,34 @@ cases:
   - id: percentrank_inc_blank_ref_significance
     description: 'A blank reference as significance is zero'
     formula: '=PERCENTRANK.INC({1,2,3},2,A99)'
+
+  # -- Degenerate parameters: zero, a blank reference and their neighbours --
+  - id: devsq_blank_ref
+    description: "a lone blank reference"
+    formula: '=DEVSQ(A99)'
+  - id: devsq_blank_range
+    description: "a blank range"
+    formula: '=DEVSQ(A98:A99)'
+  - id: devsq_text_ref
+    description: "a reference to text only"
+    setup: { A97: "x" }
+    formula: '=DEVSQ(A97)'
+  - id: devsq_zero
+    description: "a single zero"
+    formula: '=DEVSQ(0)'
+  - id: devsq_one_number
+    description: "a single number"
+    formula: '=DEVSQ(5)'
+  - id: harmean_blank_ref
+    description: "a lone blank reference"
+    formula: '=HARMEAN(A99)'
+  - id: harmean_blank_range
+    description: "a blank range"
+    formula: '=HARMEAN(A98:A99)'
+  - id: harmean_text_ref
+    description: "a reference to text only"
+    setup: { A97: "x" }
+    formula: '=HARMEAN(A97)'
+  - id: harmean_one_number
+    description: "a single number"
+    formula: '=HARMEAN(5)'

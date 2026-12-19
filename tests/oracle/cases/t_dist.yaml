@@ -232,3 +232,38 @@ cases:
   - id: tinv_df0
     description: "Excel 365: #NUM!"
     formula: "=T.INV(0.5,0)"
+
+  # -- Degenerate parameters: zero, a blank reference and their neighbours --
+  - id: t_inv_p0_df1
+    description: "p=0 at df=1"
+    formula: '=T.INV(0,1)'
+  - id: t_inv_blank_df1
+    description: "a blank p at df=1"
+    formula: '=T.INV(A99,1)'
+  - id: t_inv_p0_df2
+    description: "p=0 at df=2"
+    formula: '=T.INV(0,2)'
+  - id: t_inv_p0_df1_frac
+    description: "p=0 at df=1.9 (truncated to 1)"
+    formula: '=T.INV(0,1.9)'
+  - id: t_inv_p1_df1
+    description: "p=1 at df=1"
+    formula: '=T.INV(1,1)'
+  - id: t_inv_tiny_df1
+    description: "p=1E-300 at df=1"
+    formula: '=T.INV(1E-300,1)'
+  - id: t_inv_quarter_df1
+    description: "p=0.25 at df=1"
+    formula: '=T.INV(0.25,1)'
+  - id: t_inv_2t_p0_df1
+    description: "p=0 at df=1"
+    formula: '=T.INV.2T(0,1)'
+  - id: t_inv_2t_blank_df1
+    description: "a blank p at df=1"
+    formula: '=T.INV.2T(A99,1)'
+  - id: t_inv_2t_p0_df2
+    description: "p=0 at df=2"
+    formula: '=T.INV.2T(0,2)'
+  - id: t_inv_2t_tiny_df1
+    description: "p=1E-300 at df=1"
+    formula: '=T.INV.2T(1E-300,1)'

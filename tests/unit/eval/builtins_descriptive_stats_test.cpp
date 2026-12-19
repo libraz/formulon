@@ -31,6 +31,7 @@ namespace eval {
 namespace {
 
 using formulon::test::EvalSource;
+using formulon::test::EvalSourceIn;
 
 // ---------------------------------------------------------------------------
 // GEOMEAN
@@ -73,6 +74,14 @@ TEST(BuiltinsHarMean, TwoValues) {
   EXPECT_NEAR(v.as_number(), 8.0 / 3.0, 1e-12);
 }
 
+TEST(BuiltinsHarMean, NoNumbersIsNa) {
+  // A blank reference leaves no numbers: #N/A, where a non-positive number is #NUM! (Excel).
+  const Workbook wb = Workbook::create();
+  const Value v = EvalSourceIn("=HARMEAN(A99)", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::NA);
+}
+
 TEST(BuiltinsHarMean, NegativeIsNum) {
   const Value v = EvalSource("=HARMEAN(1,-2,3)");
   ASSERT_TRUE(v.is_error());
@@ -96,8 +105,8 @@ TEST(BuiltinsDevSq, SingleValueIsZero) {
   EXPECT_EQ(v.as_number(), 0.0);
 }
 
-TEST(BuiltinsDevSq, AllNonNumericIsZero) {
-  // Range of only text -> filtered out -> empty -> returns 0 (empty sum).
+TEST(BuiltinsDevSq, NoNumbersIsNum) {
+  // A range of text only leaves no numbers: #NUM! (Excel).
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::text("a"));
   wb.sheet(0).set_cell_value(1, 0, Value::text("b"));
@@ -109,8 +118,12 @@ TEST(BuiltinsDevSq, AllNonNumericIsZero) {
   EvalState state;
   const EvalContext ctx(wb, wb.sheet(0), state);
   const Value v = evaluate(*root, arena, default_registry(), ctx);
-  ASSERT_TRUE(v.is_number());
-  EXPECT_EQ(v.as_number(), 0.0);
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Num);
+  // A blank reference leaves none either.
+  const Value blank = EvalSourceIn("=DEVSQ(A99)", wb, wb.sheet(0));
+  ASSERT_TRUE(blank.is_error());
+  EXPECT_EQ(blank.as_error(), ErrorCode::Num);
 }
 
 // ---------------------------------------------------------------------------
