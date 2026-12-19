@@ -1395,9 +1395,24 @@ TEST(SpillElementDetail, DispatcherLiftOverARangeStampsItsElements) {
     std::uint32_t iftab;  // 0: returned unstamped
   };
   const Row rows[] = {
-      {"=TEXTBEFORE(M4:M5,1)", 623U}, {"=TEXTBEFORE(1,1,M4:M5)", 623U},  {"=TEXTBEFORE(1,1,1,1,M4:M5)", 623U},
-      {"=TEXTAFTER(M4:M5,1)", 624U},  {"=TEXTAFTER(1,1,1,M4:M5)", 624U}, {"=SUBTOTAL(M4:M5,H1:H3)", 344U},
+      {"=TEXTBEFORE(M4:M5,1)", 623U},
+      {"=TEXTBEFORE(1,1,M4:M5)", 623U},
+      {"=TEXTBEFORE(1,1,1,1,M4:M5)", 623U},
+      {"=TEXTAFTER(M4:M5,1)", 624U},
+      {"=TEXTAFTER(1,1,1,M4:M5)", 624U},
+      {"=SUBTOTAL(M4:M5,H1:H3)", 344U},
       {"=TEXTBEFORE(1,M4:M5)", 0U},
+      {"=GROUPBY(H1:H3,I1:I3,SUM,M4:M5)", 666U},
+      {"=GROUPBY(H1:H3,I1:I3,SUM,,M4:M5)", 666U},
+      {"=GROUPBY(H1:H3,I1:I3,SUM,,,,,M4:M5)", 666U},
+      {"=TEXTSPLIT(M4:M5,\",\")", 625U},
+      {"=TEXTSPLIT(\"a,,b\",\",\",,M4:M5)", 625U},
+      {"=TEXTSPLIT(\"a,b\",\",\",,,M4:M5)", 625U},
+      {"=REGEXTEST(M4:M5,\"a\")", 676U},
+      {"=REGEXEXTRACT(M4:M5,\"a\")", 678U},
+      {"=REGEXREPLACE(M4:M5,\"a\",\"b\")", 677U},
+      {"=ARRAYTOTEXT({1,2},M4:M5)", 648U},
+      {"=CELL(\"contents\",M4:M5)", 0U},
   };
   Workbook wb = Book();
   Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
