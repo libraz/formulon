@@ -2,11 +2,11 @@
   "suite": "math_combinatorics",
   "description": "Combinatorial, numeral-system, precise-rounding, and miscellaneous scalar math builtins (ARABIC, ROMAN, BASE, DECIMAL, CEILING.PRECISE, FLOOR.PRECISE, ISO.CEILING, COMBIN, COMBINA, FACT, FACTDOUBLE, GCD, LCM, MULTINOMIAL, SQRTPI). Kept in a separate suite so the existing math golden stays bit-stable and only new cases need to be populated by `make oracle-gen` on macOS.\n",
   "environment": {
-    "excel_version": "16.113.4",
+    "excel_version": "16.118",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-10-15T07:35:14Z"
+    "generated_at": "2026-12-19T08:07:36Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -2336,6 +2336,1053 @@
       "expect": {
         "kind": "error",
         "code": "#NUM!"
+      }
+    },
+    {
+      "id": "multinomial_blank_ref",
+      "formula": "=MULTINOMIAL(A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_range",
+      "formula": "=MULTINOMIAL(A98:A99)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_two_blank_refs",
+      "formula": "=MULTINOMIAL(A98,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_text_ref",
+      "formula": "=MULTINOMIAL(A97)",
+      "setup": {
+        "A97": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_zero",
+      "formula": "=MULTINOMIAL(0)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_blank_and_zero",
+      "formula": "=MULTINOMIAL(A99,0)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_blank_ref_and_range",
+      "formula": "=MULTINOMIAL(A99,A98:A99)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_blank_range_and_ref",
+      "formula": "=MULTINOMIAL(A98:A99,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_blank_ref_and_two",
+      "formula": "=MULTINOMIAL(A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_two_blank_refs_and_two",
+      "formula": "=MULTINOMIAL(A99,A98,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_text_ref_and_two",
+      "formula": "=MULTINOMIAL(A97,2)",
+      "setup": {
+        "A97": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_text_single_cell_range",
+      "formula": "=MULTINOMIAL(A97:A97)",
+      "setup": {
+        "A97": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_bool_ref",
+      "formula": "=MULTINOMIAL(A96)",
+      "setup": {
+        "A96": {
+          "kind": "bool",
+          "value": true
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_bool_text_range",
+      "formula": "=MULTINOMIAL(A96:A97)",
+      "setup": {
+        "A96": {
+          "kind": "bool",
+          "value": true
+        },
+        "A97": {
+          "kind": "text",
+          "value": "x"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_omitted",
+      "formula": "=MULTINOMIAL(,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_empty_string_ref",
+      "formula": "=MULTINOMIAL(A95)",
+      "setup": {
+        "A95": {
+          "kind": "formula",
+          "formula": "=\"\""
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_range_and_two",
+      "formula": "=MULTINOMIAL(A98:A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_blank_ref_in_parens",
+      "formula": "=MULTINOMIAL((A99))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_neg_then_true",
+      "formula": "=MULTINOMIAL(-1,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_true_then_neg",
+      "formula": "=MULTINOMIAL(TRUE,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_neg_then_text",
+      "formula": "=MULTINOMIAL(-1,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_text_then_neg",
+      "formula": "=MULTINOMIAL(\"x\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_neg_then_div0",
+      "formula": "=MULTINOMIAL(-1,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_div0_then_neg",
+      "formula": "=MULTINOMIAL(1/0,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_neg_then_na",
+      "formula": "=MULTINOMIAL(-1,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_na_then_neg",
+      "formula": "=MULTINOMIAL(NA(),-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_big_then_true",
+      "formula": "=MULTINOMIAL(171,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_true_then_big",
+      "formula": "=MULTINOMIAL(TRUE,171)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_big_then_text",
+      "formula": "=MULTINOMIAL(171,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_text_then_big",
+      "formula": "=MULTINOMIAL(\"x\",171)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_big_then_div0",
+      "formula": "=MULTINOMIAL(171,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_div0_then_big",
+      "formula": "=MULTINOMIAL(1/0,171)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_big_then_na",
+      "formula": "=MULTINOMIAL(171,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_na_then_big",
+      "formula": "=MULTINOMIAL(NA(),171)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_frac_then_true",
+      "formula": "=MULTINOMIAL(2.5,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_true_then_frac",
+      "formula": "=MULTINOMIAL(TRUE,2.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_frac_then_text",
+      "formula": "=MULTINOMIAL(2.5,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_text_then_frac",
+      "formula": "=MULTINOMIAL(\"x\",2.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_frac_then_div0",
+      "formula": "=MULTINOMIAL(2.5,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_div0_then_frac",
+      "formula": "=MULTINOMIAL(1/0,2.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_frac_then_na",
+      "formula": "=MULTINOMIAL(2.5,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_na_then_frac",
+      "formula": "=MULTINOMIAL(NA(),2.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_neg_two_true",
+      "formula": "=MULTINOMIAL(-1,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_true_two_neg",
+      "formula": "=MULTINOMIAL(TRUE,2,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_neg_true",
+      "formula": "=MULTINOMIAL(2,-1,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_true_neg",
+      "formula": "=MULTINOMIAL(2,TRUE,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_neg_two_text",
+      "formula": "=MULTINOMIAL(-1,2,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_text_two_neg",
+      "formula": "=MULTINOMIAL(\"x\",2,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_neg_text",
+      "formula": "=MULTINOMIAL(2,-1,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_text_neg",
+      "formula": "=MULTINOMIAL(2,\"x\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_big_two_true",
+      "formula": "=MULTINOMIAL(171,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_true_two_big",
+      "formula": "=MULTINOMIAL(TRUE,2,171)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_big_true",
+      "formula": "=MULTINOMIAL(2,171,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_true_big",
+      "formula": "=MULTINOMIAL(2,TRUE,171)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_big_two_text",
+      "formula": "=MULTINOMIAL(171,2,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_text_two_big",
+      "formula": "=MULTINOMIAL(\"x\",2,171)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_big_text",
+      "formula": "=MULTINOMIAL(2,171,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_text_big",
+      "formula": "=MULTINOMIAL(2,\"x\",171)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_frac_two_true",
+      "formula": "=MULTINOMIAL(2.5,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_true_two_frac",
+      "formula": "=MULTINOMIAL(TRUE,2,2.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_frac_true",
+      "formula": "=MULTINOMIAL(2,2.5,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_true_frac",
+      "formula": "=MULTINOMIAL(2,TRUE,2.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_frac_two_text",
+      "formula": "=MULTINOMIAL(2.5,2,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_text_two_frac",
+      "formula": "=MULTINOMIAL(\"x\",2,2.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_frac_text",
+      "formula": "=MULTINOMIAL(2,2.5,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_text_frac",
+      "formula": "=MULTINOMIAL(2,\"x\",2.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_sum_over_then_true",
+      "formula": "=MULTINOMIAL(100,71,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_true_then_sum_over",
+      "formula": "=MULTINOMIAL(TRUE,100,71)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_ref_omitted",
+      "formula": "=MULTINOMIAL(A99,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_omitted_blank_ref",
+      "formula": "=MULTINOMIAL(,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_two_trailing_omitted",
+      "formula": "=MULTINOMIAL(2,)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_two_two_trailing_omitted",
+      "formula": "=MULTINOMIAL(2,,)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_two_middle_omitted_three",
+      "formula": "=MULTINOMIAL(2,,3)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 9.999999999999998
+      }
+    },
+    {
+      "id": "multinomial_blank_two_trailing_omitted",
+      "formula": "=MULTINOMIAL(A99,,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_middle_omitted_two",
+      "formula": "=MULTINOMIAL(A99,,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_blank_range_trailing_omitted",
+      "formula": "=MULTINOMIAL(A98:A99,)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_zero_trailing_omitted",
+      "formula": "=MULTINOMIAL(0,)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_true_trailing_omitted",
+      "formula": "=MULTINOMIAL(TRUE,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_negative_trailing_omitted",
+      "formula": "=MULTINOMIAL(-1,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "multinomial_blank_two_then_omitted",
+      "formula": "=MULTINOMIAL(A99,2,)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_three_omitted",
+      "formula": "=MULTINOMIAL(,,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_two_three_trailing_omitted",
+      "formula": "=MULTINOMIAL(2,3,)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 9.999999999999998
+      }
+    },
+    {
+      "id": "multinomial_text_trailing_omitted",
+      "formula": "=MULTINOMIAL(\"x\",)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_two_blanks_trailing_omitted",
+      "formula": "=MULTINOMIAL(A99,A98,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_omitted_blank_omitted",
+      "formula": "=MULTINOMIAL(,A99,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_error_trailing_omitted",
+      "formula": "=MULTINOMIAL(1/0,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_blank_trailing_omitted_again",
+      "formula": "=MULTINOMIAL(A99,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_omitted_two_trailing_omitted",
+      "formula": "=MULTINOMIAL(,2,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_omitted_then_true",
+      "formula": "=MULTINOMIAL(,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_omitted_then_text",
+      "formula": "=MULTINOMIAL(,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_omitted_then_negative",
+      "formula": "=MULTINOMIAL(,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_omitted_then_error",
+      "formula": "=MULTINOMIAL(,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_omitted_omitted_two",
+      "formula": "=MULTINOMIAL(,,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_omitted_then_array",
+      "formula": "=MULTINOMIAL(,{2})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_true_two_omitted",
+      "formula": "=MULTINOMIAL(TRUE,,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_negative_omitted_two",
+      "formula": "=MULTINOMIAL(-1,,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "multinomial_two_two_omitted_three",
+      "formula": "=MULTINOMIAL(2,,,3)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 9.999999999999998
+      }
+    },
+    {
+      "id": "multinomial_blank_three_omitted",
+      "formula": "=MULTINOMIAL(A99,,,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_range_two_omitted",
+      "formula": "=MULTINOMIAL(A98:A99,,)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_two_blank_omitted_three",
+      "formula": "=MULTINOMIAL(2,A99,,3)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 9.999999999999998
+      }
+    },
+    {
+      "id": "multinomial_error_two_omitted",
+      "formula": "=MULTINOMIAL(1/0,,)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_text_number_omitted_two",
+      "formula": "=MULTINOMIAL(\"3\",,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 9.999999999999998
+      }
+    },
+    {
+      "id": "multinomial_two_omitted_blank",
+      "formula": "=MULTINOMIAL(2,,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_blank_omitted_blank",
+      "formula": "=MULTINOMIAL(A99,,A98)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_omitted_blank_range",
+      "formula": "=MULTINOMIAL(A99,,A98:A99)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_array_omitted",
+      "formula": "=MULTINOMIAL({2,3},)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 9.999999999999998
+      }
+    },
+    {
+      "id": "multinomial_range_two_omitted",
+      "formula": "=MULTINOMIAL(A90:A91,,)",
+      "setup": {
+        "A90": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A91": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 9.999999999999998
+      }
+    },
+    {
+      "id": "multinomial_omitted_middle_text",
+      "formula": "=MULTINOMIAL(2,,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_omitted_middle_true",
+      "formula": "=MULTINOMIAL(2,,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_omitted_error",
+      "formula": "=MULTINOMIAL(A99,,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_omitted_cell_ref_empty_string",
+      "formula": "=MULTINOMIAL(2,,A95)",
+      "setup": {
+        "A95": {
+          "kind": "formula",
+          "formula": "=\"\""
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
       }
     }
   ]

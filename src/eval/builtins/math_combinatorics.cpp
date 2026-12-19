@@ -280,11 +280,18 @@ Value PermutationA(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/)
 // one term at a time.
 Value Multinomial(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   constexpr std::uint64_t kMaxSum = 170;
-  std::uint64_t total = 0;
+  // Every argument is read before any is range-checked: a non-numeric one outranks #NUM! wherever it sits.
   for (std::uint32_t i = 0; i < arity; ++i) {
     if (args[i].is_boolean()) {
       return Value::error(ErrorCode::Value);
     }
+    const auto number = read_required_number(args, i);
+    if (!number) {
+      return Value::error(number.error());
+    }
+  }
+  std::uint64_t total = 0;
+  for (std::uint32_t i = 0; i < arity; ++i) {
     ASSIGN_OR_RETURN_WITH(auto k_e, read_nonneg_uint_arg(args, i, kMaxSum), Value::error);
     total += k_e;
     if (total > kMaxSum) {
@@ -697,7 +704,8 @@ void register_math_combinatorics_builtins(FunctionRegistry& registry) {
       {"FLOOR.PRECISE", 1u, 2u, &FloorPrecise},
       {"ISO.CEILING", 1u, 2u, &IsoCeiling},
       builtins_detail::analysis_toolpak({"SQRTPI", 1u, 1u, &SqrtPi}),
-      builtins_detail::analysis_toolpak({"MULTINOMIAL", 1u, kVariadic, &Multinomial, true, true}),
+      builtins_detail::analysis_toolpak({"MULTINOMIAL", 1u, kVariadic, &Multinomial, true, true, false, false, false,
+                                         FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank, ErrorCode::Value}),
       builtins_detail::analysis_toolpak({"GCD", 1u, kVariadic, &Gcd, true, true, false, false, false,
                                          FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank, ErrorCode::Value}),
       builtins_detail::analysis_toolpak({"LCM", 1u, kVariadic, &Lcm, true, true, false, false, false,

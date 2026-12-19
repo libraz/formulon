@@ -836,3 +836,255 @@ cases:
   - id: radix_b_11_decimal_0_16
     description: "radix rule: DECIMAL('+0',16)"
     formula: "=DECIMAL(\"+0\",16)"
+
+  # -- Degenerate parameters: zero, a blank reference and their neighbours --
+  - id: multinomial_blank_ref
+    description: "a lone blank reference"
+    formula: '=MULTINOMIAL(A99)'
+  - id: multinomial_blank_range
+    description: "a blank range"
+    formula: '=MULTINOMIAL(A98:A99)'
+  - id: multinomial_two_blank_refs
+    description: "two blank references"
+    formula: '=MULTINOMIAL(A98,A99)'
+  - id: multinomial_text_ref
+    description: "a reference to text only"
+    setup: { A97: "x" }
+    formula: '=MULTINOMIAL(A97)'
+  - id: multinomial_zero
+    description: "a single zero"
+    formula: '=MULTINOMIAL(0)'
+  - id: multinomial_blank_and_zero
+    description: "a blank reference and a zero"
+    formula: '=MULTINOMIAL(A99,0)'
+
+  # -- Blank, text and boolean references with and without numbers --
+  - id: multinomial_blank_ref_and_range
+    description: "a blank reference and a blank range"
+    formula: '=MULTINOMIAL(A99,A98:A99)'
+  - id: multinomial_blank_range_and_ref
+    description: "a blank range and a blank reference"
+    formula: '=MULTINOMIAL(A98:A99,A99)'
+  - id: multinomial_blank_ref_and_two
+    description: "a blank reference and 2"
+    formula: '=MULTINOMIAL(A99,2)'
+  - id: multinomial_two_blank_refs_and_two
+    description: "two blank references and 2"
+    formula: '=MULTINOMIAL(A99,A98,2)'
+  - id: multinomial_text_ref_and_two
+    description: "a text reference and 2"
+    setup: { A97: "x" }
+    formula: '=MULTINOMIAL(A97,2)'
+  - id: multinomial_text_single_cell_range
+    description: "a text single-cell range"
+    setup: { A97: "x" }
+    formula: '=MULTINOMIAL(A97:A97)'
+  - id: multinomial_bool_ref
+    description: "a reference to TRUE"
+    setup: { A96: true }
+    formula: '=MULTINOMIAL(A96)'
+  - id: multinomial_bool_text_range
+    description: "a range of TRUE and text"
+    setup: { A96: true, A97: "x" }
+    formula: '=MULTINOMIAL(A96:A97)'
+  - id: multinomial_two_omitted
+    description: "two omitted arguments"
+    formula: '=MULTINOMIAL(,)'
+  - id: multinomial_empty_string_ref
+    description: "a reference to an empty string"
+    setup: { A95: "=\"\"" }
+    formula: '=MULTINOMIAL(A95)'
+  - id: multinomial_blank_range_and_two
+    description: "a blank range and 2"
+    formula: '=MULTINOMIAL(A98:A99,2)'
+  - id: multinomial_blank_ref_in_parens
+    description: "a blank reference in parentheses"
+    formula: '=MULTINOMIAL((A99))'
+  - id: multinomial_neg_then_true
+    formula: '=MULTINOMIAL(-1,TRUE)'
+  - id: multinomial_true_then_neg
+    formula: '=MULTINOMIAL(TRUE,-1)'
+  - id: multinomial_neg_then_text
+    formula: '=MULTINOMIAL(-1,"x")'
+  - id: multinomial_text_then_neg
+    formula: '=MULTINOMIAL("x",-1)'
+  - id: multinomial_neg_then_div0
+    formula: '=MULTINOMIAL(-1,1/0)'
+  - id: multinomial_div0_then_neg
+    formula: '=MULTINOMIAL(1/0,-1)'
+  - id: multinomial_neg_then_na
+    formula: '=MULTINOMIAL(-1,NA())'
+  - id: multinomial_na_then_neg
+    formula: '=MULTINOMIAL(NA(),-1)'
+  - id: multinomial_big_then_true
+    formula: '=MULTINOMIAL(171,TRUE)'
+  - id: multinomial_true_then_big
+    formula: '=MULTINOMIAL(TRUE,171)'
+  - id: multinomial_big_then_text
+    formula: '=MULTINOMIAL(171,"x")'
+  - id: multinomial_text_then_big
+    formula: '=MULTINOMIAL("x",171)'
+  - id: multinomial_big_then_div0
+    formula: '=MULTINOMIAL(171,1/0)'
+  - id: multinomial_div0_then_big
+    formula: '=MULTINOMIAL(1/0,171)'
+  - id: multinomial_big_then_na
+    formula: '=MULTINOMIAL(171,NA())'
+  - id: multinomial_na_then_big
+    formula: '=MULTINOMIAL(NA(),171)'
+  - id: multinomial_frac_then_true
+    formula: '=MULTINOMIAL(2.5,TRUE)'
+  - id: multinomial_true_then_frac
+    formula: '=MULTINOMIAL(TRUE,2.5)'
+  - id: multinomial_frac_then_text
+    formula: '=MULTINOMIAL(2.5,"x")'
+  - id: multinomial_text_then_frac
+    formula: '=MULTINOMIAL("x",2.5)'
+  - id: multinomial_frac_then_div0
+    formula: '=MULTINOMIAL(2.5,1/0)'
+  - id: multinomial_div0_then_frac
+    formula: '=MULTINOMIAL(1/0,2.5)'
+  - id: multinomial_frac_then_na
+    formula: '=MULTINOMIAL(2.5,NA())'
+  - id: multinomial_na_then_frac
+    formula: '=MULTINOMIAL(NA(),2.5)'
+  - id: multinomial_neg_two_true
+    formula: '=MULTINOMIAL(-1,2,TRUE)'
+  - id: multinomial_true_two_neg
+    formula: '=MULTINOMIAL(TRUE,2,-1)'
+  - id: multinomial_two_neg_true
+    formula: '=MULTINOMIAL(2,-1,TRUE)'
+  - id: multinomial_two_true_neg
+    formula: '=MULTINOMIAL(2,TRUE,-1)'
+  - id: multinomial_neg_two_text
+    formula: '=MULTINOMIAL(-1,2,"x")'
+  - id: multinomial_text_two_neg
+    formula: '=MULTINOMIAL("x",2,-1)'
+  - id: multinomial_two_neg_text
+    formula: '=MULTINOMIAL(2,-1,"x")'
+  - id: multinomial_two_text_neg
+    formula: '=MULTINOMIAL(2,"x",-1)'
+  - id: multinomial_big_two_true
+    formula: '=MULTINOMIAL(171,2,TRUE)'
+  - id: multinomial_true_two_big
+    formula: '=MULTINOMIAL(TRUE,2,171)'
+  - id: multinomial_two_big_true
+    formula: '=MULTINOMIAL(2,171,TRUE)'
+  - id: multinomial_two_true_big
+    formula: '=MULTINOMIAL(2,TRUE,171)'
+  - id: multinomial_big_two_text
+    formula: '=MULTINOMIAL(171,2,"x")'
+  - id: multinomial_text_two_big
+    formula: '=MULTINOMIAL("x",2,171)'
+  - id: multinomial_two_big_text
+    formula: '=MULTINOMIAL(2,171,"x")'
+  - id: multinomial_two_text_big
+    formula: '=MULTINOMIAL(2,"x",171)'
+  - id: multinomial_frac_two_true
+    formula: '=MULTINOMIAL(2.5,2,TRUE)'
+  - id: multinomial_true_two_frac
+    formula: '=MULTINOMIAL(TRUE,2,2.5)'
+  - id: multinomial_two_frac_true
+    formula: '=MULTINOMIAL(2,2.5,TRUE)'
+  - id: multinomial_two_true_frac
+    formula: '=MULTINOMIAL(2,TRUE,2.5)'
+  - id: multinomial_frac_two_text
+    formula: '=MULTINOMIAL(2.5,2,"x")'
+  - id: multinomial_text_two_frac
+    formula: '=MULTINOMIAL("x",2,2.5)'
+  - id: multinomial_two_frac_text
+    formula: '=MULTINOMIAL(2,2.5,"x")'
+  - id: multinomial_two_text_frac
+    formula: '=MULTINOMIAL(2,"x",2.5)'
+  - id: multinomial_sum_over_then_true
+    formula: '=MULTINOMIAL(100,71,TRUE)'
+  - id: multinomial_true_then_sum_over
+    formula: '=MULTINOMIAL(TRUE,100,71)'
+  - id: multinomial_blank_ref_omitted
+    formula: '=MULTINOMIAL(A99,)'
+  - id: multinomial_omitted_blank_ref
+    formula: '=MULTINOMIAL(,A99)'
+  - id: multinomial_two_trailing_omitted
+    formula: '=MULTINOMIAL(2,)'
+  - id: multinomial_two_two_trailing_omitted
+    formula: '=MULTINOMIAL(2,,)'
+  - id: multinomial_two_middle_omitted_three
+    formula: '=MULTINOMIAL(2,,3)'
+  - id: multinomial_blank_two_trailing_omitted
+    formula: '=MULTINOMIAL(A99,,)'
+  - id: multinomial_blank_middle_omitted_two
+    formula: '=MULTINOMIAL(A99,,2)'
+  - id: multinomial_blank_range_trailing_omitted
+    formula: '=MULTINOMIAL(A98:A99,)'
+  - id: multinomial_zero_trailing_omitted
+    formula: '=MULTINOMIAL(0,)'
+  - id: multinomial_true_trailing_omitted
+    formula: '=MULTINOMIAL(TRUE,)'
+  - id: multinomial_negative_trailing_omitted
+    formula: '=MULTINOMIAL(-1,)'
+  - id: multinomial_blank_two_then_omitted
+    formula: '=MULTINOMIAL(A99,2,)'
+  - id: multinomial_three_omitted
+    formula: '=MULTINOMIAL(,,)'
+  - id: multinomial_two_three_trailing_omitted
+    formula: '=MULTINOMIAL(2,3,)'
+  - id: multinomial_text_trailing_omitted
+    formula: '=MULTINOMIAL("x",)'
+  - id: multinomial_two_blanks_trailing_omitted
+    formula: '=MULTINOMIAL(A99,A98,)'
+  - id: multinomial_omitted_blank_omitted
+    formula: '=MULTINOMIAL(,A99,)'
+  - id: multinomial_error_trailing_omitted
+    formula: '=MULTINOMIAL(1/0,)'
+  - id: multinomial_blank_trailing_omitted_again
+    formula: '=MULTINOMIAL(A99,)'
+  - id: multinomial_omitted_two_trailing_omitted
+    formula: '=MULTINOMIAL(,2,)'
+  - id: multinomial_omitted_then_true
+    formula: '=MULTINOMIAL(,TRUE)'
+  - id: multinomial_omitted_then_text
+    formula: '=MULTINOMIAL(,"x")'
+  - id: multinomial_omitted_then_negative
+    formula: '=MULTINOMIAL(,-1)'
+  - id: multinomial_omitted_then_error
+    formula: '=MULTINOMIAL(,1/0)'
+  - id: multinomial_omitted_omitted_two
+    formula: '=MULTINOMIAL(,,2)'
+  - id: multinomial_omitted_then_array
+    formula: '=MULTINOMIAL(,{2})'
+  - id: multinomial_true_two_omitted
+    formula: '=MULTINOMIAL(TRUE,,)'
+  - id: multinomial_negative_omitted_two
+    formula: '=MULTINOMIAL(-1,,2)'
+  - id: multinomial_two_two_omitted_three
+    formula: '=MULTINOMIAL(2,,,3)'
+  - id: multinomial_blank_three_omitted
+    formula: '=MULTINOMIAL(A99,,,)'
+  - id: multinomial_blank_range_two_omitted
+    formula: '=MULTINOMIAL(A98:A99,,)'
+  - id: multinomial_two_blank_omitted_three
+    formula: '=MULTINOMIAL(2,A99,,3)'
+  - id: multinomial_error_two_omitted
+    formula: '=MULTINOMIAL(1/0,,)'
+  - id: multinomial_text_number_omitted_two
+    formula: '=MULTINOMIAL("3",,2)'
+  - id: multinomial_two_omitted_blank
+    formula: '=MULTINOMIAL(2,,A99)'
+  - id: multinomial_blank_omitted_blank
+    formula: '=MULTINOMIAL(A99,,A98)'
+  - id: multinomial_blank_omitted_blank_range
+    formula: '=MULTINOMIAL(A99,,A98:A99)'
+  - id: multinomial_array_omitted
+    formula: '=MULTINOMIAL({2,3},)'
+  - id: multinomial_range_two_omitted
+    setup: { A90: 2, A91: 3 }
+    formula: '=MULTINOMIAL(A90:A91,,)'
+  - id: multinomial_omitted_middle_text
+    formula: '=MULTINOMIAL(2,,"x")'
+  - id: multinomial_omitted_middle_true
+    formula: '=MULTINOMIAL(2,,TRUE)'
+  - id: multinomial_blank_omitted_error
+    formula: '=MULTINOMIAL(A99,,1/0)'
+  - id: multinomial_omitted_cell_ref_empty_string
+    setup: { A95: "=\"\"" }
+    formula: '=MULTINOMIAL(2,,A95)'

@@ -172,9 +172,10 @@ struct FunctionDef {
   ///   * `Allow` (default) - Blank coerces to 0 via `coerce_to_number`.
   ///   * `RejectAllScalarsBlank` - Blank scalar `Ref` slots are omitted from
   ///     the callee's arguments. If every scalar argument is such a blank,
-  ///     `blank_scalar_error` is surfaced. Used by `GCD` / `LCM`, where Mac
-  ///     surfaces `#VALUE!` for `=GCD(A1,B1,C1)` (all blank refs) but
-  ///     returns `0` for `=GCD(A1:C1)` (range form, same blank cells).
+  ///     `blank_scalar_error` is surfaced. Used by `GCD` / `LCM` /
+  ///     `MULTINOMIAL`, where Mac surfaces `#VALUE!` for `=GCD(A1,B1,C1)`
+  ///     (all blank refs) but returns `0` for `=GCD(A1:C1)` (range form,
+  ///     same blank cells).
   ///     `analysis_toolpak_args` decides an omitted slot first.
   ///   * `RejectAnyScalarBlank` - Any blank scalar `Ref` slot surfaces
   ///     `blank_scalar_error`. Used by `MODE` / `MODE.SNGL` / `MODE.MULT`,

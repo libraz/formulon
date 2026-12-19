@@ -281,6 +281,39 @@ TEST(BuiltinsMath4Multinomial, NegativeYieldsNum) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
+TEST(BuiltinsMath4Multinomial, ArgumentErrorsComeBeforeTheDomain) {
+  // Every argument is read before any is range-checked, so a later
+  // non-numeric or error argument outranks an earlier negative or too-large one.
+  const struct {
+    const char* formula;
+    ErrorCode want;
+  } cases[] = {
+      {"=MULTINOMIAL(-1,TRUE)", ErrorCode::Value},     {"=MULTINOMIAL(-1,1/0)", ErrorCode::Div0},
+      {"=MULTINOMIAL(171,NA())", ErrorCode::NA},       {"=MULTINOMIAL(2,-1,\"x\")", ErrorCode::Value},
+      {"=MULTINOMIAL(100,71,TRUE)", ErrorCode::Value}, {"=MULTINOMIAL(TRUE,-1)", ErrorCode::Value},
+      {"=MULTINOMIAL(2,-1,3)", ErrorCode::Num},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_error()) << c.formula;
+    EXPECT_EQ(v.as_error(), c.want) << c.formula;
+  }
+}
+
+TEST(BuiltinsMath4Multinomial, BlankScalarRefsAreOmitted) {
+  Workbook wb = Workbook::create();
+  for (const char* formula : {"=MULTINOMIAL(A1)", "=MULTINOMIAL(A1,B1)"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << formula;
+  }
+  for (const char* formula : {"=MULTINOMIAL(A1,2)", "=MULTINOMIAL(A1:A2)", "=MULTINOMIAL(A1,B1,2)"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << formula;
+    EXPECT_EQ(v.as_number(), 1.0) << formula;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // GCD
 // ---------------------------------------------------------------------------
