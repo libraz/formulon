@@ -54,6 +54,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/formula_text.h"
+#include "utils/index_sort.h"
 #include "utils/status_macros.h"
 #include "workbook.h"
 #include "workbook_formula_index.h"
@@ -691,7 +692,7 @@ std::vector<eval::NameRefKey> name_record_keys(const DefinedNameTable& names) {
   for (const DefinedName& entry : names.entries()) {
     keys.push_back(name_ref_key(entry));
   }
-  std::sort(keys.begin(), keys.end(), name_key_less);
+  sort_by_index(keys, name_key_less);
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
 }
@@ -721,7 +722,7 @@ std::vector<NameText> name_texts(const DefinedNameTable& names) {
   for (const DefinedName& entry : names.entries()) {
     texts.emplace_back(name_ref_key(entry), entry.formula);
   }
-  std::sort(texts.begin(), texts.end(), name_text_less);
+  sort_by_index(texts, name_text_less);
   return texts;
 }
 
