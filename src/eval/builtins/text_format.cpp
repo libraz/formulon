@@ -430,19 +430,18 @@ Expected<bool, ErrorCode> read_text_format_arg(const Value* args, std::uint32_t 
 //     * Bools   → "TRUE" / "FALSE".
 //     * Text    → unchanged, no quoting.
 //     * Blank   → "".
+//     * Error   → the profile's error name as text (`#NV` in de-DE).
 //   strict:
 //     * Text    → wrapped in double-quotes; embedded `"` become `""`.
-//     * Booleans, numbers, blanks → same as concise.
+//     * Booleans, numbers, blanks, errors → same as concise.
 //
-// Errors are NOT suppressed — they propagate as the function's result
-// (matching Excel's behaviour where `VALUETOTEXT(#DIV/0!)` returns
-// `#DIV/0!`, not the text "#DIV/0!").
+// An error in `format` is the result; an error in `value` is not.
 Value ValueToText_(const Value* args, std::uint32_t arity, Arena& arena) {
   // The format is read before the value.
   ASSIGN_OR_RETURN_WITH(auto format, read_text_format_arg(args, arity), Value::error);
   const Value& v = args[0];
   if (v.is_error()) {
-    return v;
+    return Value::text(arena.intern(locale_error_text(v.as_error())));
   }
   const bool strict = format;
   if (strict && v.is_text()) {
@@ -659,7 +658,7 @@ void register_text_format_builtins(FunctionRegistry& registry) {
   // `find_date_entry` hook (VM), which pass `EvalContext::date1904()` /
   // `EvalContext::wall_clock()` into `text_builtin_impl` / `value_builtin_impl`.
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
-      builtins_detail::checks_args_last_first({"VALUETOTEXT", 1u, 2u, &ValueToText_}),
+      builtins_detail::checks_args_last_first({"VALUETOTEXT", 1u, 2u, &ValueToText_, /*propagate_errors=*/false}),
       {"ARRAYTOTEXT", 1u, 2u, &ArrayToText_},
       builtins_detail::with_omitted_defaults({"FIXED", 1u, 3u, &Fixed_}, kFixedOmitted),
       {"DOLLAR", 1u, 2u, &Dollar_},

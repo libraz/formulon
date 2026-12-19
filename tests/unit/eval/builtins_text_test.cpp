@@ -849,6 +849,35 @@ TEST(TextExact, ErrorPropagates) {
 }
 
 // ---------------------------------------------------------------------------
+// VALUETOTEXT
+// ---------------------------------------------------------------------------
+
+TEST(TextValueToText, ErrorValueIsItsNameAsText) {
+  for (const char* src : {"=VALUETOTEXT(1/0)", "=VALUETOTEXT(#DIV/0!,0)", "=VALUETOTEXT(#DIV/0!,1)"}) {
+    SCOPED_TRACE(src);
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_text());
+    EXPECT_EQ(v.as_text(), "#DIV/0!");
+  }
+}
+
+TEST(TextValueToText, ErrorNameFollowsTheProfileLocale) {
+  const std::pair<ExcelLocale, std::string_view> cases[] = {
+      {ExcelLocale::kDeDE, "#NV"}, {ExcelLocale::kEsES, "#N/D"}, {ExcelLocale::kNlNL, "#N/B"}};
+  for (const auto& [locale, want] : cases) {
+    const Value v = EvalWithProfile("=VALUETOTEXT(NA())", ExcelProfile{ExcelHost::kMac365, locale});
+    ASSERT_TRUE(v.is_text());
+    EXPECT_EQ(v.as_text(), want);
+  }
+}
+
+TEST(TextValueToText, FormatErrorIsTheResult) {
+  const Value v = EvalSource("=VALUETOTEXT(#DIV/0!,#NUM!)");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Num);
+}
+
+// ---------------------------------------------------------------------------
 // ARRAYTOTEXT
 // ---------------------------------------------------------------------------
 

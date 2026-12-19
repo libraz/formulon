@@ -54,8 +54,8 @@
       "formula": "=VALUETOTEXT(NA())",
       "setup": {},
       "expect": {
-        "kind": "error",
-        "code": "#N/A"
+        "kind": "text",
+        "value": "#N/A"
       }
     }
   ]
