@@ -1,0 +1,940 @@
+{
+  "suite": "strict_rich_error_text",
+  "description": "ARRAYTOTEXT and VALUETOTEXT over a #SPILL! cell, a FILTER #CALC! cell or inline, a GROUPBY #VALUE! and a plain #VALUE!, read alone and as an element, concise and strict.",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T13:00:47Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "arraytotext_spill_cell_0",
+      "formula": "=ARRAYTOTEXT(H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H2": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#SPILL!"
+      }
+    },
+    {
+      "id": "arraytotext_spill_range_0",
+      "formula": "=ARRAYTOTEXT(G1:H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H2": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "5, #スピル!"
+      }
+    },
+    {
+      "id": "arraytotext_spill_cell_1",
+      "formula": "=ARRAYTOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H2": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#SPILL!"
+      }
+    },
+    {
+      "id": "arraytotext_spill_range_1",
+      "formula": "=ARRAYTOTEXT(G1:H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H2": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "{5,\"#スピル!\"}"
+      }
+    },
+    {
+      "id": "valuetotext_spill_cell_0",
+      "formula": "=VALUETOTEXT(H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H2": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#スピル!"
+      }
+    },
+    {
+      "id": "valuetotext_spill_range_0",
+      "formula": "=INDEX(VALUETOTEXT(G1:H1,0),1,2)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H2": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#スピル!"
+      }
+    },
+    {
+      "id": "valuetotext_spill_cell_1",
+      "formula": "=VALUETOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H2": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "\"#スピル!\""
+      }
+    },
+    {
+      "id": "valuetotext_spill_range_1",
+      "formula": "=INDEX(VALUETOTEXT(G1:H1,1),1,2)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H2": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "\"#スピル!\""
+      }
+    },
+    {
+      "id": "arraytotext_calc_cell_0",
+      "formula": "=ARRAYTOTEXT(H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=FILTER(J1:J2,J1:J2>5)"
+        },
+        "J1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "J2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "arraytotext_calc_range_0",
+      "formula": "=ARRAYTOTEXT(G1:H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=FILTER(J1:J2,J1:J2>5)"
+        },
+        "J1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "J2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "5, #CALC!"
+      }
+    },
+    {
+      "id": "arraytotext_calc_cell_1",
+      "formula": "=ARRAYTOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=FILTER(J1:J2,J1:J2>5)"
+        },
+        "J1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "J2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "arraytotext_calc_range_1",
+      "formula": "=ARRAYTOTEXT(G1:H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=FILTER(J1:J2,J1:J2>5)"
+        },
+        "J1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "J2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "{5,\"#CALC!\"}"
+      }
+    },
+    {
+      "id": "valuetotext_calc_cell_0",
+      "formula": "=VALUETOTEXT(H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=FILTER(J1:J2,J1:J2>5)"
+        },
+        "J1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "J2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#CALC!"
+      }
+    },
+    {
+      "id": "valuetotext_calc_range_0",
+      "formula": "=INDEX(VALUETOTEXT(G1:H1,0),1,2)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=FILTER(J1:J2,J1:J2>5)"
+        },
+        "J1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "J2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#CALC!"
+      }
+    },
+    {
+      "id": "valuetotext_calc_cell_1",
+      "formula": "=VALUETOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=FILTER(J1:J2,J1:J2>5)"
+        },
+        "J1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "J2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "\"#CALC!\""
+      }
+    },
+    {
+      "id": "valuetotext_calc_range_1",
+      "formula": "=INDEX(VALUETOTEXT(G1:H1,1),1,2)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=FILTER(J1:J2,J1:J2>5)"
+        },
+        "J1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "J2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "\"#CALC!\""
+      }
+    },
+    {
+      "id": "arraytotext_rich_value_cell_0",
+      "formula": "=ARRAYTOTEXT(H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=GROUPBY(K1:K3,L1:L3,1)"
+        },
+        "K1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "K2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "K3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "arraytotext_rich_value_range_0",
+      "formula": "=ARRAYTOTEXT(G1:H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=GROUPBY(K1:K3,L1:L3,1)"
+        },
+        "K1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "K2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "K3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "5, #VALUE!"
+      }
+    },
+    {
+      "id": "arraytotext_rich_value_cell_1",
+      "formula": "=ARRAYTOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=GROUPBY(K1:K3,L1:L3,1)"
+        },
+        "K1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "K2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "K3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "arraytotext_rich_value_range_1",
+      "formula": "=ARRAYTOTEXT(G1:H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=GROUPBY(K1:K3,L1:L3,1)"
+        },
+        "K1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "K2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "K3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "{5,\"#VALUE!\"}"
+      }
+    },
+    {
+      "id": "valuetotext_rich_value_cell_0",
+      "formula": "=VALUETOTEXT(H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=GROUPBY(K1:K3,L1:L3,1)"
+        },
+        "K1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "K2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "K3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#VALUE!"
+      }
+    },
+    {
+      "id": "valuetotext_rich_value_range_0",
+      "formula": "=INDEX(VALUETOTEXT(G1:H1,0),1,2)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=GROUPBY(K1:K3,L1:L3,1)"
+        },
+        "K1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "K2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "K3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#VALUE!"
+      }
+    },
+    {
+      "id": "valuetotext_rich_value_cell_1",
+      "formula": "=VALUETOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=GROUPBY(K1:K3,L1:L3,1)"
+        },
+        "K1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "K2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "K3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "\"#VALUE!\""
+      }
+    },
+    {
+      "id": "valuetotext_rich_value_range_1",
+      "formula": "=INDEX(VALUETOTEXT(G1:H1,1),1,2)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=GROUPBY(K1:K3,L1:L3,1)"
+        },
+        "K1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "K2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "K3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "\"#VALUE!\""
+      }
+    },
+    {
+      "id": "arraytotext_plain_value_cell_0",
+      "formula": "=ARRAYTOTEXT(H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "arraytotext_plain_value_range_0",
+      "formula": "=ARRAYTOTEXT(G1:H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "5, #VALUE!"
+      }
+    },
+    {
+      "id": "arraytotext_plain_value_cell_1",
+      "formula": "=ARRAYTOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "arraytotext_plain_value_range_1",
+      "formula": "=ARRAYTOTEXT(G1:H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "{5,#VALUE!}"
+      }
+    },
+    {
+      "id": "valuetotext_plain_value_cell_0",
+      "formula": "=VALUETOTEXT(H1,0)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#VALUE!"
+      }
+    },
+    {
+      "id": "valuetotext_plain_value_range_0",
+      "formula": "=INDEX(VALUETOTEXT(G1:H1,0),1,2)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#VALUE!"
+      }
+    },
+    {
+      "id": "valuetotext_plain_value_cell_1",
+      "formula": "=VALUETOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#VALUE!"
+      }
+    },
+    {
+      "id": "valuetotext_plain_value_range_1",
+      "formula": "=INDEX(VALUETOTEXT(G1:H1,1),1,2)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        },
+        "G1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "#VALUE!"
+      }
+    },
+    {
+      "id": "arraytotext_calc_inline_0",
+      "formula": "=ARRAYTOTEXT(FILTER({1;2},{FALSE;FALSE}),0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "arraytotext_calc_inline_1",
+      "formula": "=ARRAYTOTEXT(FILTER({1;2},{FALSE;FALSE}),1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "valuetotext_calc_inline_0",
+      "formula": "=VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),0)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "#CALC!"
+      }
+    },
+    {
+      "id": "valuetotext_calc_inline_1",
+      "formula": "=VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "\"#CALC!\""
+      }
+    },
+    {
+      "id": "valuetotext_calc_lambda_cell_1",
+      "formula": "=VALUETOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=LAMBDA(x,x)"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "\"#CALC!\""
+      }
+    },
+    {
+      "id": "valuetotext_calc_empty_sequence_1",
+      "formula": "=VALUETOTEXT(SEQUENCE(0),1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "\"#CALC!\""
+      }
+    }
+  ]
+}

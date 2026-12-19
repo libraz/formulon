@@ -6,6 +6,8 @@
 // `builtins_value_numbervalue_test.cpp` next to their shared format engine.
 
 #include <array>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -13,12 +15,14 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "value.h"
@@ -875,6 +879,63 @@ TEST(TextValueToText, FormatErrorIsTheResult) {
   const Value v = EvalSource("=VALUETOTEXT(#DIV/0!,#NUM!)");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
+}
+
+// A Mac ja-JP workbook whose E column reads errors with and without a rich detail.
+Workbook RichErrorBook() {
+  ExcelProfile profile;
+  EXPECT_TRUE(parse_excel_profile_id("mac-365-ja_JP", &profile));
+  Workbook wb = Workbook::create_for_profile(profile);
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, r, 10U, Value::number(r + 1.0))));
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, r, 11U, Value::number((r + 1.0) * 10.0))));
+  }
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0U, 6U, Value::number(5.0))));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1U, 7U, Value::number(7.0))));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0U, 7U, "=SEQUENCE(2)")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 4U, 2U, "=GROUPBY(K1:K3,L1:L3,1)")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 5U, 2U, "=\"a\"+1")));
+  return wb;
+}
+
+Value FormulaResult(Workbook& wb, std::uint32_t row, const char* formula) {
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 4U, formula))) << formula;
+  EXPECT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  return wb.sheet(0).resolve_cell_value(row, 4U);
+}
+
+// Strict text quotes an error saved with a rich detail (#SPILL!, #CALC!, a received rich #VALUE!), not a plain one.
+TEST(TextValueToText, StrictQuotesAnErrorWithARichDetail) {
+  Workbook wb = RichErrorBook();
+  const std::pair<const char*, std::string_view> cases[] = {
+      {"=VALUETOTEXT(H1,1)", "\"#スピル!\""},
+      {"=VALUETOTEXT(H1,0)", "#スピル!"},
+      {"=VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),1)", "\"#CALC!\""},
+      {"=VALUETOTEXT(C5,1)", "\"#VALUE!\""},
+      {"=VALUETOTEXT(C6,1)", "#VALUE!"},
+      {"=INDEX(VALUETOTEXT(G1:H1,1),1,2)", "\"#スピル!\""},
+      {"=ARRAYTOTEXT(G1:H1,1)", "{5,\"#スピル!\"}"},
+      {"=ARRAYTOTEXT(G1:H1,0)", "5, #スピル!"},
+  };
+  std::uint32_t row = 20U;
+  for (const auto& [formula, want] : cases) {
+    SCOPED_TRACE(formula);
+    const Value v = FormulaResult(wb, row++, formula);
+    ASSERT_TRUE(v.is_text());
+    EXPECT_EQ(v.as_text(), want);
+  }
+}
+
+// A received rich #VALUE! in the format argument is the result, carrying VALUETOTEXT's id.
+TEST(TextValueToText, ReceivedFormatErrorCarriesTheFunctionId) {
+  Workbook wb = RichErrorBook();
+  const Value v = FormulaResult(wb, 20U, "=VALUETOTEXT(1,C5)");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Value);
+  const std::optional<CellErrorDetail> detail = wb.sheet(0).error_detail_at(20U, 4U);
+  ASSERT_TRUE(detail.has_value());
+  EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kPropagated);
+  EXPECT_EQ(detail->iftab, 647U);
 }
 
 // ---------------------------------------------------------------------------

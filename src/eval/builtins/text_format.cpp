@@ -23,6 +23,7 @@
 #include "eval/builtins/text_format_detail.h"
 #include "eval/coerce.h"
 #include "eval/date_text_parse.h"
+#include "eval/error_origin.h"
 #include "eval/eval_clock_scope.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
@@ -403,6 +404,20 @@ void append_quoted_text(std::string_view src, std::string& out) {
   out.push_back('"');
 }
 
+bool is_rich_error(const Value& v) {
+  const ErrorCode code = v.as_error();
+  return code == ErrorCode::Spill || code == ErrorCode::Calc || carried_error_detail(v).has_value();
+}
+
+void append_error_text(const Value& v, bool quoted, std::string& out) {
+  const std::string_view text = locale_error_text(v.as_error());
+  if (quoted) {
+    append_quoted_text(text, out);
+    return;
+  }
+  out.append(text);
+}
+
 Expected<bool, ErrorCode> decode_text_format(const Value& evaluated_value) {
   if (evaluated_value.is_error()) {
     return evaluated_value.as_error();
@@ -417,9 +432,9 @@ Expected<bool, ErrorCode> decode_text_format(const Value& evaluated_value) {
   return ErrorCode::Value;
 }
 
-bool append_arraytotext_cell(const Value& v, bool strict, std::string& out, ErrorCode* error) {
+bool append_value_text(const Value& v, bool strict, std::string& out, ErrorCode* error) {
   if (v.is_error()) {
-    out.append(locale_error_text(v.as_error()));
+    append_error_text(v, strict && is_rich_error(v), out);
     return true;
   }
   if (strict && v.is_text()) {
@@ -438,7 +453,7 @@ bool append_arraytotext_cell(const Value& v, bool strict, std::string& out, Erro
 Value arraytotext_scalar(const Value& v, bool strict, Arena& arena) {
   std::string out;
   ErrorCode error = ErrorCode::Value;
-  if (!append_arraytotext_cell(v, strict, out, &error)) {
+  if (!append_value_text(v, strict, out, &error)) {
     return Value::error(error);
   }
   return Value::text(arena.intern(out));
@@ -479,7 +494,7 @@ Value arraytotext_from_array(const ArrayValue& arr, bool strict, Arena& arena) {
   return arraytotext_emit(arr.rows, arr.cols, strict, arena,
                           [&](std::uint32_t r, std::uint32_t c, std::string& out, ErrorCode* error) {
                             const Value& cell = arr.cells[static_cast<std::size_t>(r) * arr.cols + c];
-                            return append_arraytotext_cell(cell, strict, out, error);
+                            return append_value_text(cell, strict, out, error);
                           });
 }
 
@@ -492,7 +507,7 @@ Value arraytotext_from_array_literal(const parser::AstNode& literal, bool strict
                               *error = ErrorCode::Value;
                               return false;
                             }
-                            return append_arraytotext_cell(cell, strict, out, error);
+                            return append_value_text(cell, strict, out, error);
                           });
 }
 
@@ -500,7 +515,7 @@ Value arraytotext_from_array_literal(const parser::AstNode& literal, bool strict
 
 namespace {
 
-using text_format_detail::append_quoted_text;
+using text_format_detail::append_value_text;
 using text_format_detail::arraytotext_from_array;
 using text_format_detail::arraytotext_scalar;
 using text_format_detail::decode_text_format;
@@ -527,29 +542,25 @@ Expected<bool, ErrorCode> read_text_format_arg(const Value* args, std::uint32_t 
 //     * Error   → the profile's error name as text (`#NV` in de-DE).
 //   strict:
 //     * Text    → wrapped in double-quotes; embedded `"` become `""`.
-//     * Booleans, numbers, blanks, errors → same as concise.
+//     * Booleans, numbers, blanks → same as concise.
+//     * Errors  → quoted for a #SPILL!, a #CALC! or an error read with a rich
+//                 detail (a received rich #VALUE!), else as concise.
 //
-// An error in `format` is the result; an error in `value` is not.
+// An error in `format` is the result; an error in `value` is not. A call with an
+// evaluation context takes the lazy form (eval/value_text_lazy.cpp), which also
+// sees the detail of an error made inside the value argument.
 Value ValueToText_(const Value* args, std::uint32_t arity, Arena& arena) {
-  // The format is read before the value.
+  // The format is read before the value; an error format is the result as received, keeping its origin.
+  if (arity >= 2U && args[1].is_error()) {
+    return args[1];
+  }
   ASSIGN_OR_RETURN_WITH(auto format, read_text_format_arg(args, arity), Value::error);
-  const Value& v = args[0];
-  if (v.is_error()) {
-    return Value::text(arena.intern(locale_error_text(v.as_error())));
+  std::string out;
+  ErrorCode error = ErrorCode::Value;
+  if (!append_value_text(args[0], format, out, &error)) {
+    return Value::error(error);
   }
-  const bool strict = format;
-  if (strict && v.is_text()) {
-    const std::string_view src = v.as_text();
-    std::string out;
-    out.reserve(src.size() + 2);
-    append_quoted_text(src, out);
-    return Value::text(arena.intern(out));
-  }
-  auto text = coerce_to_text(v);
-  if (!text) {
-    return Value::error(text.error());
-  }
-  return Value::text(arena.intern(text.value()));
+  return Value::text(arena.intern(out));
 }
 
 // ARRAYTOTEXT(array, [format]) — scalar inputs mirror VALUETOTEXT except

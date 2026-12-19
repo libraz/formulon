@@ -1,0 +1,146 @@
+suite: strict_rich_error_text
+description: 'ARRAYTOTEXT and VALUETOTEXT over a #SPILL! cell, a FILTER #CALC! cell
+  or inline, a GROUPBY #VALUE! and a plain #VALUE!, read alone and as an element,
+  concise and strict.'
+tolerance:
+  abs: 0
+  rel: 0
+locale: ja-JP
+cases:
+- id: arraytotext_spill_cell_0
+  setup: &id001
+    H1:
+      kind: formula
+      formula: =SEQUENCE(2)
+    H2: 7
+    G1: 5
+  formula: =ARRAYTOTEXT(H1,0)
+- id: arraytotext_spill_range_0
+  setup: *id001
+  formula: =ARRAYTOTEXT(G1:H1,0)
+- id: arraytotext_spill_cell_1
+  setup: *id001
+  formula: =ARRAYTOTEXT(H1,1)
+- id: arraytotext_spill_range_1
+  setup: *id001
+  formula: =ARRAYTOTEXT(G1:H1,1)
+- id: valuetotext_spill_cell_0
+  setup: *id001
+  formula: =VALUETOTEXT(H1,0)
+- id: valuetotext_spill_range_0
+  setup: *id001
+  formula: =INDEX(VALUETOTEXT(G1:H1,0),1,2)
+- id: valuetotext_spill_cell_1
+  setup: *id001
+  formula: =VALUETOTEXT(H1,1)
+- id: valuetotext_spill_range_1
+  setup: *id001
+  formula: =INDEX(VALUETOTEXT(G1:H1,1),1,2)
+- id: arraytotext_calc_cell_0
+  setup: &id002
+    H1:
+      kind: formula
+      formula: =FILTER(J1:J2,J1:J2>5)
+    J1: 1
+    J2: 2
+    G1: 5
+  formula: =ARRAYTOTEXT(H1,0)
+- id: arraytotext_calc_range_0
+  setup: *id002
+  formula: =ARRAYTOTEXT(G1:H1,0)
+- id: arraytotext_calc_cell_1
+  setup: *id002
+  formula: =ARRAYTOTEXT(H1,1)
+- id: arraytotext_calc_range_1
+  setup: *id002
+  formula: =ARRAYTOTEXT(G1:H1,1)
+- id: valuetotext_calc_cell_0
+  setup: *id002
+  formula: =VALUETOTEXT(H1,0)
+- id: valuetotext_calc_range_0
+  setup: *id002
+  formula: =INDEX(VALUETOTEXT(G1:H1,0),1,2)
+- id: valuetotext_calc_cell_1
+  setup: *id002
+  formula: =VALUETOTEXT(H1,1)
+- id: valuetotext_calc_range_1
+  setup: *id002
+  formula: =INDEX(VALUETOTEXT(G1:H1,1),1,2)
+- id: arraytotext_rich_value_cell_0
+  setup: &id003
+    H1:
+      kind: formula
+      formula: =GROUPBY(K1:K3,L1:L3,1)
+    K1: 1
+    K2: 2
+    K3: 3
+    L1: 10
+    L2: 20
+    L3: 30
+    G1: 5
+  formula: =ARRAYTOTEXT(H1,0)
+- id: arraytotext_rich_value_range_0
+  setup: *id003
+  formula: =ARRAYTOTEXT(G1:H1,0)
+- id: arraytotext_rich_value_cell_1
+  setup: *id003
+  formula: =ARRAYTOTEXT(H1,1)
+- id: arraytotext_rich_value_range_1
+  setup: *id003
+  formula: =ARRAYTOTEXT(G1:H1,1)
+- id: valuetotext_rich_value_cell_0
+  setup: *id003
+  formula: =VALUETOTEXT(H1,0)
+- id: valuetotext_rich_value_range_0
+  setup: *id003
+  formula: =INDEX(VALUETOTEXT(G1:H1,0),1,2)
+- id: valuetotext_rich_value_cell_1
+  setup: *id003
+  formula: =VALUETOTEXT(H1,1)
+- id: valuetotext_rich_value_range_1
+  setup: *id003
+  formula: =INDEX(VALUETOTEXT(G1:H1,1),1,2)
+- id: arraytotext_plain_value_cell_0
+  setup: &id004
+    H1:
+      kind: formula
+      formula: ="a"+1
+    G1: 5
+  formula: =ARRAYTOTEXT(H1,0)
+- id: arraytotext_plain_value_range_0
+  setup: *id004
+  formula: =ARRAYTOTEXT(G1:H1,0)
+- id: arraytotext_plain_value_cell_1
+  setup: *id004
+  formula: =ARRAYTOTEXT(H1,1)
+- id: arraytotext_plain_value_range_1
+  setup: *id004
+  formula: =ARRAYTOTEXT(G1:H1,1)
+- id: valuetotext_plain_value_cell_0
+  setup: *id004
+  formula: =VALUETOTEXT(H1,0)
+- id: valuetotext_plain_value_range_0
+  setup: *id004
+  formula: =INDEX(VALUETOTEXT(G1:H1,0),1,2)
+- id: valuetotext_plain_value_cell_1
+  setup: *id004
+  formula: =VALUETOTEXT(H1,1)
+- id: valuetotext_plain_value_range_1
+  setup: *id004
+  formula: =INDEX(VALUETOTEXT(G1:H1,1),1,2)
+- id: arraytotext_calc_inline_0
+  formula: =ARRAYTOTEXT(FILTER({1;2},{FALSE;FALSE}),0)
+- id: arraytotext_calc_inline_1
+  formula: =ARRAYTOTEXT(FILTER({1;2},{FALSE;FALSE}),1)
+- id: valuetotext_calc_inline_0
+  formula: =VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),0)
+- id: valuetotext_calc_inline_1
+  formula: =VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),1)
+- id: valuetotext_calc_lambda_cell_1
+  setup:
+    H1:
+      kind: formula
+      formula: =LAMBDA(x,x)
+  formula: =VALUETOTEXT(H1,1)
+- id: valuetotext_calc_empty_sequence_1
+  formula: =VALUETOTEXT(SEQUENCE(0),1)

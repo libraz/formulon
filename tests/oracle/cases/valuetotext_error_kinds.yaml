@@ -1,0 +1,856 @@
+suite: valuetotext_error_kinds
+description: >
+  VALUETOTEXT over each error kind held by a computed cell, a constant cell, an inline
+  expression, a literal error and a received rich error, in the default, concise and strict formats.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: vtek_cell_null
+    setup:
+      H1: { kind: "formula", formula: "=H5:H6 I5:I6" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_const_null
+    setup:
+      H1: { kind: "error", code: "#NULL!" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_inline_null
+    formula: "=VALUETOTEXT(H5:H6 I5:I6)"
+  - id: vtek_cell_null_concise
+    setup:
+      H1: { kind: "formula", formula: "=H5:H6 I5:I6" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_const_null_concise
+    setup:
+      H1: { kind: "error", code: "#NULL!" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_inline_null_concise
+    formula: "=VALUETOTEXT(H5:H6 I5:I6,0)"
+  - id: vtek_cell_null_strict
+    setup:
+      H1: { kind: "formula", formula: "=H5:H6 I5:I6" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_const_null_strict
+    setup:
+      H1: { kind: "error", code: "#NULL!" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_inline_null_strict
+    formula: "=VALUETOTEXT(H5:H6 I5:I6,1)"
+  - id: vtek_lit_null
+    formula: "=VALUETOTEXT(#NULL!)"
+  - id: vtek_cell_div0
+    setup:
+      H1: { kind: "formula", formula: "=1/0" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_const_div0
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_inline_div0
+    formula: "=VALUETOTEXT(1/0)"
+  - id: vtek_cell_div0_concise
+    setup:
+      H1: { kind: "formula", formula: "=1/0" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_const_div0_concise
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_inline_div0_concise
+    formula: "=VALUETOTEXT(1/0,0)"
+  - id: vtek_cell_div0_strict
+    setup:
+      H1: { kind: "formula", formula: "=1/0" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_const_div0_strict
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_inline_div0_strict
+    formula: "=VALUETOTEXT(1/0,1)"
+  - id: vtek_lit_div0
+    formula: "=VALUETOTEXT(#DIV/0!)"
+  - id: vtek_cell_value
+    setup:
+      H1: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_const_value
+    setup:
+      H1: { kind: "error", code: "#VALUE!" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_inline_value
+    formula: '=VALUETOTEXT("a"+1)'
+  - id: vtek_cell_value_concise
+    setup:
+      H1: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_const_value_concise
+    setup:
+      H1: { kind: "error", code: "#VALUE!" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_inline_value_concise
+    formula: '=VALUETOTEXT("a"+1,0)'
+  - id: vtek_cell_value_strict
+    setup:
+      H1: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_const_value_strict
+    setup:
+      H1: { kind: "error", code: "#VALUE!" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_inline_value_strict
+    formula: '=VALUETOTEXT("a"+1,1)'
+  - id: vtek_lit_value
+    formula: "=VALUETOTEXT(#VALUE!)"
+  - id: vtek_cell_ref
+    setup:
+      H1: { kind: "formula", formula: "=INDIRECT(\"\")" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_const_ref
+    setup:
+      H1: { kind: "error", code: "#REF!" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_inline_ref
+    formula: '=VALUETOTEXT(INDIRECT(""))'
+  - id: vtek_cell_ref_concise
+    setup:
+      H1: { kind: "formula", formula: "=INDIRECT(\"\")" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_const_ref_concise
+    setup:
+      H1: { kind: "error", code: "#REF!" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_inline_ref_concise
+    formula: '=VALUETOTEXT(INDIRECT(""),0)'
+  - id: vtek_cell_ref_strict
+    setup:
+      H1: { kind: "formula", formula: "=INDIRECT(\"\")" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_const_ref_strict
+    setup:
+      H1: { kind: "error", code: "#REF!" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_inline_ref_strict
+    formula: '=VALUETOTEXT(INDIRECT(""),1)'
+  - id: vtek_lit_ref
+    formula: "=VALUETOTEXT(#REF!)"
+  - id: vtek_cell_name
+    setup:
+      H1: { kind: "formula", formula: "=nosuchname" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_const_name
+    setup:
+      H1: { kind: "error", code: "#NAME?" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_inline_name
+    formula: "=VALUETOTEXT(nosuchname)"
+  - id: vtek_cell_name_concise
+    setup:
+      H1: { kind: "formula", formula: "=nosuchname" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_const_name_concise
+    setup:
+      H1: { kind: "error", code: "#NAME?" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_inline_name_concise
+    formula: "=VALUETOTEXT(nosuchname,0)"
+  - id: vtek_cell_name_strict
+    setup:
+      H1: { kind: "formula", formula: "=nosuchname" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_const_name_strict
+    setup:
+      H1: { kind: "error", code: "#NAME?" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_inline_name_strict
+    formula: "=VALUETOTEXT(nosuchname,1)"
+  - id: vtek_lit_name
+    formula: "=VALUETOTEXT(#NAME?)"
+  - id: vtek_cell_num
+    setup:
+      H1: { kind: "formula", formula: "=SQRT(-1)" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_const_num
+    setup:
+      H1: { kind: "error", code: "#NUM!" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_inline_num
+    formula: "=VALUETOTEXT(SQRT(-1))"
+  - id: vtek_cell_num_concise
+    setup:
+      H1: { kind: "formula", formula: "=SQRT(-1)" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_const_num_concise
+    setup:
+      H1: { kind: "error", code: "#NUM!" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_inline_num_concise
+    formula: "=VALUETOTEXT(SQRT(-1),0)"
+  - id: vtek_cell_num_strict
+    setup:
+      H1: { kind: "formula", formula: "=SQRT(-1)" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_const_num_strict
+    setup:
+      H1: { kind: "error", code: "#NUM!" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_inline_num_strict
+    formula: "=VALUETOTEXT(SQRT(-1),1)"
+  - id: vtek_lit_num
+    formula: "=VALUETOTEXT(#NUM!)"
+  - id: vtek_cell_na
+    setup:
+      H1: { kind: "formula", formula: "=NA()" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_const_na
+    setup:
+      H1: { kind: "error", code: "#N/A" }
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_inline_na
+    formula: "=VALUETOTEXT(NA())"
+  - id: vtek_cell_na_concise
+    setup:
+      H1: { kind: "formula", formula: "=NA()" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_const_na_concise
+    setup:
+      H1: { kind: "error", code: "#N/A" }
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_inline_na_concise
+    formula: "=VALUETOTEXT(NA(),0)"
+  - id: vtek_cell_na_strict
+    setup:
+      H1: { kind: "formula", formula: "=NA()" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_const_na_strict
+    setup:
+      H1: { kind: "error", code: "#N/A" }
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_inline_na_strict
+    formula: "=VALUETOTEXT(NA(),1)"
+  - id: vtek_lit_na
+    formula: "=VALUETOTEXT(#N/A)"
+  - id: vtek_cell_spill
+    setup:
+      H1: { kind: "formula", formula: "=SEQUENCE(2)" }
+      H2: 7
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_cell_spill_concise
+    setup:
+      H1: { kind: "formula", formula: "=SEQUENCE(2)" }
+      H2: 7
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_cell_spill_strict
+    setup:
+      H1: { kind: "formula", formula: "=SEQUENCE(2)" }
+      H2: 7
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_cell_calc
+    setup:
+      H1: { kind: "formula", formula: "=FILTER(J1:J2,J1:J2>5)" }
+      J1: 1
+      J2: 2
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_inline_calc
+    formula: "=VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}))"
+  - id: vtek_cell_calc_concise
+    setup:
+      H1: { kind: "formula", formula: "=FILTER(J1:J2,J1:J2>5)" }
+      J1: 1
+      J2: 2
+    formula: "=VALUETOTEXT(H1,0)"
+  - id: vtek_inline_calc_concise
+    formula: "=VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),0)"
+  - id: vtek_cell_calc_strict
+    setup:
+      H1: { kind: "formula", formula: "=FILTER(J1:J2,J1:J2>5)" }
+      J1: 1
+      J2: 2
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_inline_calc_strict
+    formula: "=VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),1)"
+  - id: vtek_rich_value
+    setup:
+      H1: { kind: "formula", formula: "=GROUPBY(K1:K3,L1:L3,1)" }
+      K1: 1
+      K2: 2
+      K3: 3
+      L1: 10
+      L2: 20
+      L3: 30
+    formula: "=VALUETOTEXT(H1)"
+  - id: vtek_rich_value_strict
+    setup:
+      H1: { kind: "formula", formula: "=GROUPBY(K1:K3,L1:L3,1)" }
+      K1: 1
+      K2: 2
+      K3: 3
+      L1: 10
+      L2: 20
+      L3: 30
+    formula: "=VALUETOTEXT(H1,1)"
+  - id: vtek_type_cell_null
+    setup:
+      H1: { kind: "formula", formula: "=H5:H6 I5:I6" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_const_null
+    setup:
+      H1: { kind: "error", code: "#NULL!" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_inline_null
+    formula: "=TYPE(VALUETOTEXT(H5:H6 I5:I6))"
+  - id: vtek_type_cell_null_concise
+    setup:
+      H1: { kind: "formula", formula: "=H5:H6 I5:I6" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_const_null_concise
+    setup:
+      H1: { kind: "error", code: "#NULL!" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_inline_null_concise
+    formula: "=TYPE(VALUETOTEXT(H5:H6 I5:I6,0))"
+  - id: vtek_type_cell_null_strict
+    setup:
+      H1: { kind: "formula", formula: "=H5:H6 I5:I6" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_const_null_strict
+    setup:
+      H1: { kind: "error", code: "#NULL!" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_inline_null_strict
+    formula: "=TYPE(VALUETOTEXT(H5:H6 I5:I6,1))"
+  - id: vtek_type_lit_null
+    formula: "=TYPE(VALUETOTEXT(#NULL!))"
+  - id: vtek_type_cell_div0
+    setup:
+      H1: { kind: "formula", formula: "=1/0" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_const_div0
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_inline_div0
+    formula: "=TYPE(VALUETOTEXT(1/0))"
+  - id: vtek_type_cell_div0_concise
+    setup:
+      H1: { kind: "formula", formula: "=1/0" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_const_div0_concise
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_inline_div0_concise
+    formula: "=TYPE(VALUETOTEXT(1/0,0))"
+  - id: vtek_type_cell_div0_strict
+    setup:
+      H1: { kind: "formula", formula: "=1/0" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_const_div0_strict
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_inline_div0_strict
+    formula: "=TYPE(VALUETOTEXT(1/0,1))"
+  - id: vtek_type_lit_div0
+    formula: "=TYPE(VALUETOTEXT(#DIV/0!))"
+  - id: vtek_type_cell_value
+    setup:
+      H1: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_const_value
+    setup:
+      H1: { kind: "error", code: "#VALUE!" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_inline_value
+    formula: "=TYPE(VALUETOTEXT(\"a\"+1))"
+  - id: vtek_type_cell_value_concise
+    setup:
+      H1: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_const_value_concise
+    setup:
+      H1: { kind: "error", code: "#VALUE!" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_inline_value_concise
+    formula: "=TYPE(VALUETOTEXT(\"a\"+1,0))"
+  - id: vtek_type_cell_value_strict
+    setup:
+      H1: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_const_value_strict
+    setup:
+      H1: { kind: "error", code: "#VALUE!" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_inline_value_strict
+    formula: "=TYPE(VALUETOTEXT(\"a\"+1,1))"
+  - id: vtek_type_lit_value
+    formula: "=TYPE(VALUETOTEXT(#VALUE!))"
+  - id: vtek_type_cell_ref
+    setup:
+      H1: { kind: "formula", formula: "=INDIRECT(\"\")" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_const_ref
+    setup:
+      H1: { kind: "error", code: "#REF!" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_inline_ref
+    formula: "=TYPE(VALUETOTEXT(INDIRECT(\"\")))"
+  - id: vtek_type_cell_ref_concise
+    setup:
+      H1: { kind: "formula", formula: "=INDIRECT(\"\")" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_const_ref_concise
+    setup:
+      H1: { kind: "error", code: "#REF!" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_inline_ref_concise
+    formula: "=TYPE(VALUETOTEXT(INDIRECT(\"\"),0))"
+  - id: vtek_type_cell_ref_strict
+    setup:
+      H1: { kind: "formula", formula: "=INDIRECT(\"\")" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_const_ref_strict
+    setup:
+      H1: { kind: "error", code: "#REF!" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_inline_ref_strict
+    formula: "=TYPE(VALUETOTEXT(INDIRECT(\"\"),1))"
+  - id: vtek_type_lit_ref
+    formula: "=TYPE(VALUETOTEXT(#REF!))"
+  - id: vtek_type_cell_name
+    setup:
+      H1: { kind: "formula", formula: "=nosuchname" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_const_name
+    setup:
+      H1: { kind: "error", code: "#NAME?" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_inline_name
+    formula: "=TYPE(VALUETOTEXT(nosuchname))"
+  - id: vtek_type_cell_name_concise
+    setup:
+      H1: { kind: "formula", formula: "=nosuchname" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_const_name_concise
+    setup:
+      H1: { kind: "error", code: "#NAME?" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_inline_name_concise
+    formula: "=TYPE(VALUETOTEXT(nosuchname,0))"
+  - id: vtek_type_cell_name_strict
+    setup:
+      H1: { kind: "formula", formula: "=nosuchname" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_const_name_strict
+    setup:
+      H1: { kind: "error", code: "#NAME?" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_inline_name_strict
+    formula: "=TYPE(VALUETOTEXT(nosuchname,1))"
+  - id: vtek_type_lit_name
+    formula: "=TYPE(VALUETOTEXT(#NAME?))"
+  - id: vtek_type_cell_num
+    setup:
+      H1: { kind: "formula", formula: "=SQRT(-1)" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_const_num
+    setup:
+      H1: { kind: "error", code: "#NUM!" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_inline_num
+    formula: "=TYPE(VALUETOTEXT(SQRT(-1)))"
+  - id: vtek_type_cell_num_concise
+    setup:
+      H1: { kind: "formula", formula: "=SQRT(-1)" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_const_num_concise
+    setup:
+      H1: { kind: "error", code: "#NUM!" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_inline_num_concise
+    formula: "=TYPE(VALUETOTEXT(SQRT(-1),0))"
+  - id: vtek_type_cell_num_strict
+    setup:
+      H1: { kind: "formula", formula: "=SQRT(-1)" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_const_num_strict
+    setup:
+      H1: { kind: "error", code: "#NUM!" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_inline_num_strict
+    formula: "=TYPE(VALUETOTEXT(SQRT(-1),1))"
+  - id: vtek_type_lit_num
+    formula: "=TYPE(VALUETOTEXT(#NUM!))"
+  - id: vtek_type_cell_na
+    setup:
+      H1: { kind: "formula", formula: "=NA()" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_const_na
+    setup:
+      H1: { kind: "error", code: "#N/A" }
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_inline_na
+    formula: "=TYPE(VALUETOTEXT(NA()))"
+  - id: vtek_type_cell_na_concise
+    setup:
+      H1: { kind: "formula", formula: "=NA()" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_const_na_concise
+    setup:
+      H1: { kind: "error", code: "#N/A" }
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_inline_na_concise
+    formula: "=TYPE(VALUETOTEXT(NA(),0))"
+  - id: vtek_type_cell_na_strict
+    setup:
+      H1: { kind: "formula", formula: "=NA()" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_const_na_strict
+    setup:
+      H1: { kind: "error", code: "#N/A" }
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_inline_na_strict
+    formula: "=TYPE(VALUETOTEXT(NA(),1))"
+  - id: vtek_type_lit_na
+    formula: "=TYPE(VALUETOTEXT(#N/A))"
+  - id: vtek_type_cell_spill
+    setup:
+      H1: { kind: "formula", formula: "=SEQUENCE(2)" }
+      H2: 7
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_cell_spill_concise
+    setup:
+      H1: { kind: "formula", formula: "=SEQUENCE(2)" }
+      H2: 7
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_cell_spill_strict
+    setup:
+      H1: { kind: "formula", formula: "=SEQUENCE(2)" }
+      H2: 7
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_cell_calc
+    setup:
+      H1: { kind: "formula", formula: "=FILTER(J1:J2,J1:J2>5)" }
+      J1: 1
+      J2: 2
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_inline_calc
+    formula: "=TYPE(VALUETOTEXT(FILTER({1;2},{FALSE;FALSE})))"
+  - id: vtek_type_cell_calc_concise
+    setup:
+      H1: { kind: "formula", formula: "=FILTER(J1:J2,J1:J2>5)" }
+      J1: 1
+      J2: 2
+    formula: "=TYPE(VALUETOTEXT(H1,0))"
+  - id: vtek_type_inline_calc_concise
+    formula: "=TYPE(VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),0))"
+  - id: vtek_type_cell_calc_strict
+    setup:
+      H1: { kind: "formula", formula: "=FILTER(J1:J2,J1:J2>5)" }
+      J1: 1
+      J2: 2
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_type_inline_calc_strict
+    formula: "=TYPE(VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),1))"
+  - id: vtek_type_rich_value
+    setup:
+      H1: { kind: "formula", formula: "=GROUPBY(K1:K3,L1:L3,1)" }
+      K1: 1
+      K2: 2
+      K3: 3
+      L1: 10
+      L2: 20
+      L3: 30
+    formula: "=TYPE(VALUETOTEXT(H1))"
+  - id: vtek_type_rich_value_strict
+    setup:
+      H1: { kind: "formula", formula: "=GROUPBY(K1:K3,L1:L3,1)" }
+      K1: 1
+      K2: 2
+      K3: 3
+      L1: 10
+      L2: 20
+      L3: 30
+    formula: "=TYPE(VALUETOTEXT(H1,1))"
+  - id: vtek_text_cell_null
+    setup:
+      H1: { kind: "formula", formula: "=H5:H6 I5:I6" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_const_null
+    setup:
+      H1: { kind: "error", code: "#NULL!" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_inline_null
+    formula: "=\"[\"&VALUETOTEXT(H5:H6 I5:I6)&\"]\""
+  - id: vtek_text_cell_null_concise
+    setup:
+      H1: { kind: "formula", formula: "=H5:H6 I5:I6" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_const_null_concise
+    setup:
+      H1: { kind: "error", code: "#NULL!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_inline_null_concise
+    formula: "=\"[\"&VALUETOTEXT(H5:H6 I5:I6,0)&\"]\""
+  - id: vtek_text_cell_null_strict
+    setup:
+      H1: { kind: "formula", formula: "=H5:H6 I5:I6" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_const_null_strict
+    setup:
+      H1: { kind: "error", code: "#NULL!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_inline_null_strict
+    formula: "=\"[\"&VALUETOTEXT(H5:H6 I5:I6,1)&\"]\""
+  - id: vtek_text_lit_null
+    formula: "=\"[\"&VALUETOTEXT(#NULL!)&\"]\""
+  - id: vtek_text_cell_div0
+    setup:
+      H1: { kind: "formula", formula: "=1/0" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_const_div0
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_inline_div0
+    formula: "=\"[\"&VALUETOTEXT(1/0)&\"]\""
+  - id: vtek_text_cell_div0_concise
+    setup:
+      H1: { kind: "formula", formula: "=1/0" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_const_div0_concise
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_inline_div0_concise
+    formula: "=\"[\"&VALUETOTEXT(1/0,0)&\"]\""
+  - id: vtek_text_cell_div0_strict
+    setup:
+      H1: { kind: "formula", formula: "=1/0" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_const_div0_strict
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_inline_div0_strict
+    formula: "=\"[\"&VALUETOTEXT(1/0,1)&\"]\""
+  - id: vtek_text_lit_div0
+    formula: "=\"[\"&VALUETOTEXT(#DIV/0!)&\"]\""
+  - id: vtek_text_cell_value
+    setup:
+      H1: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_const_value
+    setup:
+      H1: { kind: "error", code: "#VALUE!" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_inline_value
+    formula: "=\"[\"&VALUETOTEXT(\"a\"+1)&\"]\""
+  - id: vtek_text_cell_value_concise
+    setup:
+      H1: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_const_value_concise
+    setup:
+      H1: { kind: "error", code: "#VALUE!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_inline_value_concise
+    formula: "=\"[\"&VALUETOTEXT(\"a\"+1,0)&\"]\""
+  - id: vtek_text_cell_value_strict
+    setup:
+      H1: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_const_value_strict
+    setup:
+      H1: { kind: "error", code: "#VALUE!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_inline_value_strict
+    formula: "=\"[\"&VALUETOTEXT(\"a\"+1,1)&\"]\""
+  - id: vtek_text_lit_value
+    formula: "=\"[\"&VALUETOTEXT(#VALUE!)&\"]\""
+  - id: vtek_text_cell_ref
+    setup:
+      H1: { kind: "formula", formula: "=INDIRECT(\"\")" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_const_ref
+    setup:
+      H1: { kind: "error", code: "#REF!" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_inline_ref
+    formula: "=\"[\"&VALUETOTEXT(INDIRECT(\"\"))&\"]\""
+  - id: vtek_text_cell_ref_concise
+    setup:
+      H1: { kind: "formula", formula: "=INDIRECT(\"\")" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_const_ref_concise
+    setup:
+      H1: { kind: "error", code: "#REF!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_inline_ref_concise
+    formula: "=\"[\"&VALUETOTEXT(INDIRECT(\"\"),0)&\"]\""
+  - id: vtek_text_cell_ref_strict
+    setup:
+      H1: { kind: "formula", formula: "=INDIRECT(\"\")" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_const_ref_strict
+    setup:
+      H1: { kind: "error", code: "#REF!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_inline_ref_strict
+    formula: "=\"[\"&VALUETOTEXT(INDIRECT(\"\"),1)&\"]\""
+  - id: vtek_text_lit_ref
+    formula: "=\"[\"&VALUETOTEXT(#REF!)&\"]\""
+  - id: vtek_text_cell_name
+    setup:
+      H1: { kind: "formula", formula: "=nosuchname" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_const_name
+    setup:
+      H1: { kind: "error", code: "#NAME?" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_inline_name
+    formula: "=\"[\"&VALUETOTEXT(nosuchname)&\"]\""
+  - id: vtek_text_cell_name_concise
+    setup:
+      H1: { kind: "formula", formula: "=nosuchname" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_const_name_concise
+    setup:
+      H1: { kind: "error", code: "#NAME?" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_inline_name_concise
+    formula: "=\"[\"&VALUETOTEXT(nosuchname,0)&\"]\""
+  - id: vtek_text_cell_name_strict
+    setup:
+      H1: { kind: "formula", formula: "=nosuchname" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_const_name_strict
+    setup:
+      H1: { kind: "error", code: "#NAME?" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_inline_name_strict
+    formula: "=\"[\"&VALUETOTEXT(nosuchname,1)&\"]\""
+  - id: vtek_text_lit_name
+    formula: "=\"[\"&VALUETOTEXT(#NAME?)&\"]\""
+  - id: vtek_text_cell_num
+    setup:
+      H1: { kind: "formula", formula: "=SQRT(-1)" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_const_num
+    setup:
+      H1: { kind: "error", code: "#NUM!" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_inline_num
+    formula: "=\"[\"&VALUETOTEXT(SQRT(-1))&\"]\""
+  - id: vtek_text_cell_num_concise
+    setup:
+      H1: { kind: "formula", formula: "=SQRT(-1)" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_const_num_concise
+    setup:
+      H1: { kind: "error", code: "#NUM!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_inline_num_concise
+    formula: "=\"[\"&VALUETOTEXT(SQRT(-1),0)&\"]\""
+  - id: vtek_text_cell_num_strict
+    setup:
+      H1: { kind: "formula", formula: "=SQRT(-1)" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_const_num_strict
+    setup:
+      H1: { kind: "error", code: "#NUM!" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_inline_num_strict
+    formula: "=\"[\"&VALUETOTEXT(SQRT(-1),1)&\"]\""
+  - id: vtek_text_lit_num
+    formula: "=\"[\"&VALUETOTEXT(#NUM!)&\"]\""
+  - id: vtek_text_cell_na
+    setup:
+      H1: { kind: "formula", formula: "=NA()" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_const_na
+    setup:
+      H1: { kind: "error", code: "#N/A" }
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_inline_na
+    formula: "=\"[\"&VALUETOTEXT(NA())&\"]\""
+  - id: vtek_text_cell_na_concise
+    setup:
+      H1: { kind: "formula", formula: "=NA()" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_const_na_concise
+    setup:
+      H1: { kind: "error", code: "#N/A" }
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_inline_na_concise
+    formula: "=\"[\"&VALUETOTEXT(NA(),0)&\"]\""
+  - id: vtek_text_cell_na_strict
+    setup:
+      H1: { kind: "formula", formula: "=NA()" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_const_na_strict
+    setup:
+      H1: { kind: "error", code: "#N/A" }
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_inline_na_strict
+    formula: "=\"[\"&VALUETOTEXT(NA(),1)&\"]\""
+  - id: vtek_text_lit_na
+    formula: "=\"[\"&VALUETOTEXT(#N/A)&\"]\""
+  - id: vtek_text_cell_spill
+    setup:
+      H1: { kind: "formula", formula: "=SEQUENCE(2)" }
+      H2: 7
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_cell_spill_concise
+    setup:
+      H1: { kind: "formula", formula: "=SEQUENCE(2)" }
+      H2: 7
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_cell_spill_strict
+    setup:
+      H1: { kind: "formula", formula: "=SEQUENCE(2)" }
+      H2: 7
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_cell_calc
+    setup:
+      H1: { kind: "formula", formula: "=FILTER(J1:J2,J1:J2>5)" }
+      J1: 1
+      J2: 2
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_inline_calc
+    formula: "=\"[\"&VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}))&\"]\""
+  - id: vtek_text_cell_calc_concise
+    setup:
+      H1: { kind: "formula", formula: "=FILTER(J1:J2,J1:J2>5)" }
+      J1: 1
+      J2: 2
+    formula: "=\"[\"&VALUETOTEXT(H1,0)&\"]\""
+  - id: vtek_text_inline_calc_concise
+    formula: "=\"[\"&VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),0)&\"]\""
+  - id: vtek_text_cell_calc_strict
+    setup:
+      H1: { kind: "formula", formula: "=FILTER(J1:J2,J1:J2>5)" }
+      J1: 1
+      J2: 2
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""
+  - id: vtek_text_inline_calc_strict
+    formula: "=\"[\"&VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),1)&\"]\""
+  - id: vtek_text_rich_value
+    setup:
+      H1: { kind: "formula", formula: "=GROUPBY(K1:K3,L1:L3,1)" }
+      K1: 1
+      K2: 2
+      K3: 3
+      L1: 10
+      L2: 20
+      L3: 30
+    formula: "=\"[\"&VALUETOTEXT(H1)&\"]\""
+  - id: vtek_text_rich_value_strict
+    setup:
+      H1: { kind: "formula", formula: "=GROUPBY(K1:K3,L1:L3,1)" }
+      K1: 1
+      K2: 2
+      K3: 3
+      L1: 10
+      L2: 20
+      L3: 30
+    formula: "=\"[\"&VALUETOTEXT(H1,1)&\"]\""

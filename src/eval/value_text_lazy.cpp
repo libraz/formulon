@@ -4,9 +4,11 @@
 #include "eval/value_text_lazy.h"
 
 #include <cstdint>
+#include <string>
 
 #include "eval/array_context.h"
 #include "eval/builtins/text_format_detail.h"
+#include "eval/error_origin.h"
 #include "eval/lazy_impls.h"
 #include "parser/ast.h"
 #include "utils/status_macros.h"
@@ -16,10 +18,13 @@ namespace eval {
 
 namespace {
 
+using text_format_detail::append_error_text;
+using text_format_detail::append_value_text;
 using text_format_detail::arraytotext_from_array;
 using text_format_detail::arraytotext_from_array_literal;
 using text_format_detail::arraytotext_scalar;
 using text_format_detail::decode_text_format;
+using text_format_detail::is_rich_error;
 
 Value parse_arraytotext_format(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                                const EvalContext& ctx, bool* strict) {
@@ -78,6 +83,40 @@ Value eval_arraytotext_lazy(const parser::AstNode& call, Arena& arena, const Fun
     return arraytotext_from_array(arr, strict, arena);
   }
   return arraytotext_scalar(array_v, strict, arena);
+}
+
+Value eval_valuetotext_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                            const EvalContext& ctx) {
+  const std::uint32_t arity = call.as_call_arity();
+  if (arity < 1U || arity > 2U) {
+    return Value::error(ErrorCode::Value);
+  }
+  const Value value = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  // Read before the format argument can overwrite the detail its producer noted.
+  const bool rich = value.is_error() && is_rich_error(value);
+  if (value.is_error()) {
+    // The error becomes text, so no origin reaches the result through it.
+    forget_error_origin();
+  }
+  bool strict = false;
+  if (arity == 2U) {
+    // An error format is the result as received, keeping its origin.
+    const Value fmt = eval_node(call.as_call_arg(1), arena, registry, ctx);
+    if (fmt.is_error()) {
+      return fmt;
+    }
+    ASSIGN_OR_RETURN_WITH(strict, decode_text_format(fmt), Value::error);
+  }
+  std::string out;
+  if (value.is_error()) {
+    append_error_text(value, strict && rich, out);
+    return Value::text(arena.intern(out));
+  }
+  ErrorCode error = ErrorCode::Value;
+  if (!append_value_text(value, strict, out, &error)) {
+    return Value::error(error);
+  }
+  return Value::text(arena.intern(out));
 }
 
 }  // namespace eval

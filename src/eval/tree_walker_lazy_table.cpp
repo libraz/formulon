@@ -441,6 +441,7 @@ constexpr LazyEntry kLazyDispatch[] = {
         reads_grid({"UNIQUE", &eval_unique_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kKeepRef),
         ParamSet::kSecondAndThird),
     {"VALUE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
+    lifting({"VALUETOTEXT", &eval_valuetotext_lazy, LazyResultShape::kScalar, 1U, 2U}, ParamSet::kFirstAndSecond),
     value_lifting({"VLOOKUP", &eval_vlookup_lazy, LazyResultShape::kArray, 3U, 4U}, ParamSet::kFourthOn),
     reads_grid({"VSTACK", &eval_vstack_lazy, LazyResultShape::kArray, 1U, kLazyVariadic}, ParamSet::kAll,
                GridArg::kReshape),
