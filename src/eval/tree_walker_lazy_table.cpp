@@ -14,7 +14,6 @@
 #include "eval/aggregate_lazy.h"
 #include "eval/areas_lazy.h"
 #include "eval/builtins/aggregate.h"
-#include "eval/builtins/text_format.h"
 #include "eval/cell_lazy.h"
 #include "eval/conditional_aggregates.h"
 #include "eval/database_lazy.h"
@@ -50,6 +49,7 @@
 #include "eval/textjoin_lazy.h"
 #include "eval/textsplit_lazy.h"
 #include "eval/trimrange_lazy.h"
+#include "eval/value_text_lazy.h"
 #include "eval/workdays_lazy.h"
 #include "utils/strings.h"
 

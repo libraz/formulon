@@ -20,11 +20,13 @@
 #include "eval/array_context.h"
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/registration_helpers.h"
+#include "eval/builtins/text_format_detail.h"
 #include "eval/coerce.h"
 #include "eval/date_text_parse.h"
 #include "eval/eval_clock_scope.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
+#include "eval/lazy_impls.h"
 #include "eval/locale_text.h"
 #include "eval/number_parse.h"
 #include "eval/text_format/number_format.h"
@@ -386,6 +388,10 @@ Value NumberValue_(const Value* args, std::uint32_t arity, Arena& /*arena*/, int
   return Value::number(result);
 }
 
+}  // namespace
+
+namespace text_format_detail {
+
 void append_quoted_text(std::string_view src, std::string& out) {
   out.push_back('"');
   for (char c : src) {
@@ -409,53 +415,6 @@ Expected<bool, ErrorCode> decode_text_format(const Value& evaluated_value) {
     return true;
   }
   return ErrorCode::Value;
-}
-
-// Decodes the optional `format` argument (`args[1]`); concise when omitted.
-Expected<bool, ErrorCode> read_text_format_arg(const Value* args, std::uint32_t arity) {
-  if (arity < 2U) {
-    return false;
-  }
-  return decode_text_format(args[1]);
-}
-
-// VALUETOTEXT(value, [format])
-//
-// Converts `value` to text, exactly as Excel 365 does when the user types
-// `=VALUETOTEXT(x)` into a cell. The `format` second argument is 0
-// ("concise", the default) or 1 ("strict").
-//
-//   concise:
-//     * Numbers → General format (same as `coerce_to_text`).
-//     * Bools   → "TRUE" / "FALSE".
-//     * Text    → unchanged, no quoting.
-//     * Blank   → "".
-//     * Error   → the profile's error name as text (`#NV` in de-DE).
-//   strict:
-//     * Text    → wrapped in double-quotes; embedded `"` become `""`.
-//     * Booleans, numbers, blanks, errors → same as concise.
-//
-// An error in `format` is the result; an error in `value` is not.
-Value ValueToText_(const Value* args, std::uint32_t arity, Arena& arena) {
-  // The format is read before the value.
-  ASSIGN_OR_RETURN_WITH(auto format, read_text_format_arg(args, arity), Value::error);
-  const Value& v = args[0];
-  if (v.is_error()) {
-    return Value::text(arena.intern(locale_error_text(v.as_error())));
-  }
-  const bool strict = format;
-  if (strict && v.is_text()) {
-    const std::string_view src = v.as_text();
-    std::string out;
-    out.reserve(src.size() + 2);
-    append_quoted_text(src, out);
-    return Value::text(arena.intern(out));
-  }
-  auto text = coerce_to_text(v);
-  if (!text) {
-    return Value::error(text.error());
-  }
-  return Value::text(arena.intern(text.value()));
 }
 
 bool append_arraytotext_cell(const Value& v, bool strict, std::string& out, ErrorCode* error) {
@@ -483,21 +442,6 @@ Value arraytotext_scalar(const Value& v, bool strict, Arena& arena) {
     return Value::error(error);
   }
   return Value::text(arena.intern(out));
-}
-
-Value parse_arraytotext_format(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                               const EvalContext& ctx, bool* strict) {
-  *strict = false;
-  if (call.as_call_arity() < 2U) {
-    return Value::blank();
-  }
-  const Value fmt = eval_node(call.as_call_arg(1), arena, registry, ctx);
-  if (fmt.is_error()) {
-    return fmt;
-  }
-  ASSIGN_OR_RETURN_WITH(auto decoded, decode_text_format(fmt), Value::error);
-  *strict = decoded;
-  return Value::blank();
 }
 
 // Emits the rows x cols grid; fetch(r, c, &cell) returns false when the cell
@@ -552,6 +496,62 @@ Value arraytotext_from_array_literal(const parser::AstNode& literal, bool strict
                           });
 }
 
+}  // namespace text_format_detail
+
+namespace {
+
+using text_format_detail::append_quoted_text;
+using text_format_detail::arraytotext_from_array;
+using text_format_detail::arraytotext_scalar;
+using text_format_detail::decode_text_format;
+
+// Decodes the optional `format` argument (`args[1]`); concise when omitted.
+Expected<bool, ErrorCode> read_text_format_arg(const Value* args, std::uint32_t arity) {
+  if (arity < 2U) {
+    return false;
+  }
+  return decode_text_format(args[1]);
+}
+
+// VALUETOTEXT(value, [format])
+//
+// Converts `value` to text, exactly as Excel 365 does when the user types
+// `=VALUETOTEXT(x)` into a cell. The `format` second argument is 0
+// ("concise", the default) or 1 ("strict").
+//
+//   concise:
+//     * Numbers → General format (same as `coerce_to_text`).
+//     * Bools   → "TRUE" / "FALSE".
+//     * Text    → unchanged, no quoting.
+//     * Blank   → "".
+//     * Error   → the profile's error name as text (`#NV` in de-DE).
+//   strict:
+//     * Text    → wrapped in double-quotes; embedded `"` become `""`.
+//     * Booleans, numbers, blanks, errors → same as concise.
+//
+// An error in `format` is the result; an error in `value` is not.
+Value ValueToText_(const Value* args, std::uint32_t arity, Arena& arena) {
+  // The format is read before the value.
+  ASSIGN_OR_RETURN_WITH(auto format, read_text_format_arg(args, arity), Value::error);
+  const Value& v = args[0];
+  if (v.is_error()) {
+    return Value::text(arena.intern(locale_error_text(v.as_error())));
+  }
+  const bool strict = format;
+  if (strict && v.is_text()) {
+    const std::string_view src = v.as_text();
+    std::string out;
+    out.reserve(src.size() + 2);
+    append_quoted_text(src, out);
+    return Value::text(arena.intern(out));
+  }
+  auto text = coerce_to_text(v);
+  if (!text) {
+    return Value::error(text.error());
+  }
+  return Value::text(arena.intern(text.value()));
+}
+
 // ARRAYTOTEXT(array, [format]) — scalar inputs mirror VALUETOTEXT except
 // that error values are rendered as their display text. Array inputs must
 // preserve row/column shape long enough to emit Excel's concise list or
@@ -596,48 +596,6 @@ Value numbervalue_builtin_host_clock_impl(const Value* args, std::uint32_t arity
 // evaluation clock. Mirrors `DatevalueHostClock_` in `builtins/datetime.cpp`.
 Value value_builtin_host_clock_impl(const Value* args, std::uint32_t arity, Arena& arena, bool date1904) {
   return value_builtin_impl(args, arity, arena, date1904, current_eval_now());
-}
-
-Value eval_arraytotext_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                            const EvalContext& ctx) {
-  const std::uint32_t arity = call.as_call_arity();
-  if (arity < 1U || arity > 2U) {
-    return Value::error(ErrorCode::Value);
-  }
-  const parser::AstNode& array_arg = call.as_call_arg(0);
-  if (array_arg.kind() == parser::NodeKind::ArrayLiteral) {
-    bool strict = false;
-    const Value fmt_status = parse_arraytotext_format(call, arena, registry, ctx, &strict);
-    if (fmt_status.is_error()) {
-      return fmt_status;
-    }
-    return arraytotext_from_array_literal(array_arg, strict, arena, registry, ctx);
-  }
-  // A lone error argument propagates, ahead of the format, rather than
-  // rendering as the error's display text.
-  const Value array_v = eval_node_as_array(array_arg, arena, registry, ctx);
-  if (array_v.is_error()) {
-    return array_v;
-  }
-  if (array_v.is_array()) {
-    if (const Value* lone = lone_error_cell(*array_v.as_array())) {
-      return *lone;
-    }
-  }
-  bool strict = false;
-  const Value fmt_status = parse_arraytotext_format(call, arena, registry, ctx, &strict);
-  if (fmt_status.is_error()) {
-    return fmt_status;
-  }
-  if (array_v.is_array()) {
-    const ArrayValue& arr = *array_v.as_array();
-    // A lone blank cell is #VALUE! in either format.
-    if (arr.rows == 1U && arr.cols == 1U && arr.cells[0].is_blank()) {
-      return Value::error(ErrorCode::Value);
-    }
-    return arraytotext_from_array(arr, strict, arena);
-  }
-  return arraytotext_scalar(array_v, strict, arena);
 }
 
 namespace {

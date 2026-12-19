@@ -10,8 +10,9 @@
 
 #include <cstdint>
 
-#include "eval/lazy_impls.h"
+#include "utils/arena.h"
 #include "utils/date_time.h"
+#include "value.h"
 
 namespace formulon {
 namespace eval {
@@ -53,11 +54,6 @@ Value numbervalue_builtin_impl(const Value* args, std::uint32_t arity, Arena& ar
 
 /// Host-clock fallback for `numbervalue_builtin_impl`.
 Value numbervalue_builtin_host_clock_impl(const Value* args, std::uint32_t arity, Arena& arena, bool date1904);
-
-/// ARRAYTOTEXT(array, [format]) must preserve the 2-D shape of range and
-/// inline-array arguments, so it rides the lazy dispatch path.
-Value eval_arraytotext_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                            const EvalContext& ctx);
 
 }  // namespace eval
 }  // namespace formulon

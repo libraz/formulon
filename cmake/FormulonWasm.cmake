@@ -243,6 +243,7 @@ else()
     "^src/eval/collation_kana\\.cpp$"
     "^src/eval/structured_ref_project\\.cpp$"
     "^src/eval/builtins/text_format\\.cpp$"
+    "^src/eval/value_text_lazy\\.cpp$"
     "^src/eval/builtins/dynamic_array\\.cpp$"
     "^src/eval/shape_ops_lazy\\.cpp$"
     "^src/parser/structured_ref_payload\\.cpp$"
