@@ -111,11 +111,19 @@ std::string sheet_scoped_name_key(std::int32_t itab, std::string_view name);
 /// links (see `workbook_bin_writer.cpp`). A
 /// single-sheet qualified reference (`Sheet1!A1`) stores `first == last`, a
 /// genuine 3-D range (`Sheet1:Sheet3!A1`) the full span, and a book-scope
-/// `PtgNameX` `kXtiNoSheet` for both.
+/// `PtgNameX` `kXtiNoSheet` for both. A span is stored first-to-last
+/// whatever order its text names it in: Excel does not open an .xlsb whose
+/// 3-D sheet pair is stored last-to-first.
 struct XtiEntry {
   std::uint32_t book = 0;
   std::int32_t first = 0;
   std::int32_t last = 0;
+
+  XtiEntry() = default;
+  XtiEntry(std::uint32_t book_in, std::int32_t first_in, std::int32_t last_in) noexcept
+      : book(book_in),
+        first(first_in <= last_in || last_in < 0 ? first_in : last_in),
+        last(first_in <= last_in || last_in < 0 ? last_in : first_in) {}
 
   bool operator==(const XtiEntry& other) const noexcept {
     return book == other.book && first == other.first && last == other.last;

@@ -1,7 +1,8 @@
 //
 // A 3-D reference into an external workbook whose span is written against the link's stored sheet order (Z, X),
 // saved as .xlsb. The engine's save is compared with Excel's save of the same book on three facts: the link's
-// sheet list, the XTI list of `BrtExternSheet`, and the XTI that B2's `PtgRef3d` selects.
+// sheet list, the XTI list of `BrtExternSheet`, and the XTI that B2's `PtgRef3d` selects. A span named
+// last-to-first by a name, CF rule, DV rule or table formula is stored first-to-last in every book.
 
 #include <cstddef>
 #include <cstdint>
@@ -9,13 +10,18 @@
 #include <utility>
 #include <vector>
 
+#include "cell.h"
+#include "cf/cf_types.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
+#include "sheet.h"
 #include "support/roundtrip_symmetry.h"
+#include "table.h"
+#include "value.h"
 #include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -155,6 +161,116 @@ TEST(ReversedSpanXlsb, TheXtiListIsAsExcelSaves) {
 
 TEST(ReversedSpanXlsb, TheSpanFormulaUsesTheXtiExcelUses) {
   EXPECT_EQ(LeadingIxti(EngineSave(), 1U), LeadingIxti(ExcelSave(), 1U));
+}
+
+// Excel does not open an .xlsb whose 3-D sheet pair is stored last-to-first, so every formula holder stores the
+// pair in tab order whatever order its text names it in; the reloaded text therefore reads in tab order.
+constexpr const char* kReversed = "SUM(Mid:Data!A1:A2)";
+constexpr const char* kOrdered = "SUM(Data:Mid!A1:A2)";
+
+void ExpectNoReversedXti(const Bytes& package) {
+  for (const auto& [first, last] : XtiList(package)) {
+    EXPECT_FALSE(first >= 0 && last >= 0 && first > last) << first << ":" << last;
+  }
+}
+
+Workbook LoadXlsb(const Bytes& package) {
+  auto loaded = read_xlsb(test::span_of(package));
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
+}
+
+Bytes SaveXlsb(const Workbook& wb) {
+  auto saved = write_xlsb(wb);
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  return saved ? std::move(saved.value()) : Bytes{};
+}
+
+Workbook SpanBook() {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Data");
+  wb.add_sheet("Mid");
+  for (std::uint32_t sheet = 1; sheet <= 2; ++sheet) {
+    for (std::uint32_t row = 0; row < 2; ++row) {
+      EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(sheet, row, 0, Value::number(1.0 + row))));
+    }
+  }
+  return wb;
+}
+
+TEST(SheetPairOrderXlsb, ANameStoresTheSpanInTabOrder) {
+  Workbook wb = SpanBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("Rate", kReversed, -1)));
+  const Bytes saved = SaveXlsb(wb);
+  ExpectNoReversedXti(saved);
+  const Workbook back = LoadXlsb(saved);
+  ASSERT_EQ(back.defined_names().size(), 1U);
+  EXPECT_EQ(back.defined_names()[0].formula, kOrdered);
+}
+
+TEST(SheetPairOrderXlsb, AConditionalFormatRuleStoresTheSpanInTabOrder) {
+  Workbook wb = SpanBook();
+  cf::ConditionalFormat format;
+  format.sqref.push_back(cf::CFCellRange{{0U, 0U}, {9U, 0U}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::Expression;
+  rule.formula1 = kReversed;
+  format.rules.push_back(std::move(rule));
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  const Bytes saved = SaveXlsb(wb);
+  ExpectNoReversedXti(saved);
+  const Workbook back = LoadXlsb(saved);
+  ASSERT_EQ(back.sheet(0).conditional_formats().size(), 1U);
+  ASSERT_EQ(back.sheet(0).conditional_formats()[0].rules.size(), 1U);
+  EXPECT_EQ(back.sheet(0).conditional_formats()[0].rules[0].formula1.value_or(""), kOrdered);
+}
+
+TEST(SheetPairOrderXlsb, AValidationRuleStoresTheSpanInTabOrder) {
+  Workbook wb = SpanBook();
+  DataValidation validation;
+  validation.ranges.push_back(MergeRange{0U, 1U, 9U, 1U});
+  validation.type = 7;  // custom
+  validation.formula1 = kReversed;
+  wb.sheet(0).mutable_validations().push_back(std::move(validation));
+  const Bytes saved = SaveXlsb(wb);
+  ExpectNoReversedXti(saved);
+  const Workbook back = LoadXlsb(saved);
+  ASSERT_EQ(back.sheet(0).validations().size(), 1U);
+  EXPECT_EQ(back.sheet(0).validations()[0].formula1, kOrdered);
+}
+
+TEST(SheetPairOrderXlsb, ATableCalculatedColumnStoresTheSpanInTabOrder) {
+  Workbook wb = SpanBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0, 0, 3, "Total")));
+  TableMetadata table;
+  table.sheet_index = 0;
+  table.name = "Table1";
+  table.display_name = "Table1";
+  table.ref = "D1:D3";
+  table.columns.push_back(TableColumn(1U, "Total", "", "", kReversed));
+  ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+  const Bytes saved = SaveXlsb(wb);
+  ExpectNoReversedXti(saved);
+  const Workbook back = LoadXlsb(saved);
+  ASSERT_EQ(back.tables().size(), 1U);
+  ASSERT_EQ(back.tables()[0].columns.size(), 1U);
+  EXPECT_EQ(back.tables()[0].columns[0].calculated_column_formula, kOrdered);
+}
+
+TEST(SheetPairOrderXlsb, ALinkSpanInANameIsStoredInTheLinkSheetOrder) {
+  const Bytes input = test::read_file_bytes(FixturePath("reversed_span_input.xlsx"));
+  auto loaded = read_ooxml(test::span_of(input));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  const Cell* span_cell = wb.sheet(0).cell_at(1U, 1U);
+  ASSERT_NE(span_cell, nullptr);
+  std::string text = span_cell->formula_text.substr(1);
+  const std::size_t at = text.find("Z:X!");
+  ASSERT_NE(at, std::string::npos) << text;
+  text.replace(at, 3U, "X:Z");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("LinkSpan", text, -1)));
+  ExpectNoReversedXti(SaveXlsb(wb));
 }
 
 }  // namespace
