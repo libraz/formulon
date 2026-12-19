@@ -1,5 +1,6 @@
 #include "parser/external_book_spelling.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -543,7 +544,10 @@ std::string display_path_for_link_target(std::string_view target, std::string_vi
       if (drive || strings::starts_with(path, "\\\\")) {
         return WithBackslashes(DirectoryPrefix(path));
       }
-      return std::string(DirectoryPrefix(percent_decode(rest)));
+      // Mac Excel shows the slashes after `file://` as one (`file://///srv/share/` -> `/srv/share/`).
+      const std::string posix = percent_decode(rest);
+      const std::size_t body = std::min(posix.find_first_not_of('/'), posix.size());
+      return std::string(DirectoryPrefix(std::string_view(posix).substr(body - 1U)));
     }
     // file://server/share/...: a UNC path.
     const std::string path = percent_decode(rest);

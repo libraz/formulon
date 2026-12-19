@@ -159,6 +159,11 @@ TEST(ExternalBookSpellingDisplayPath, PosixPaths) {
   EXPECT_EQ(display_path_for_link_target("/Users/x/Book.xlsx"), "/Users/x/");
 }
 
+// Mac Excel shows the slashes after `file://` as one.
+TEST(ExternalBookSpellingDisplayPath, FileUrlSlashRunIsOne) {
+  EXPECT_EQ(display_path_for_link_target("file://///srv/share/Book.xlsx"), "/srv/share/");
+}
+
 TEST(ExternalBookSpellingDisplayPath, UncShare) {
   EXPECT_EQ(display_path_for_link_target("file://server/share/dir/Book.xlsx"), "\\\\server\\share\\dir\\");
   EXPECT_EQ(display_path_for_link_target("file://server/share/Book.xlsx"), "\\\\server\\share\\");
