@@ -24,7 +24,8 @@ namespace detail {
 namespace {
 
 /// Built-ins whose result can be a reference, for the class of their
-/// call token.
+/// call token. This is the call class Excel stores, pinned apart from the
+/// entry rule (`eval::builtin_returns_reference`).
 bool ReturnsReference(std::string_view name) {
   for (const std::string_view fn : {"INDEX", "INDIRECT", "CHOOSE", "IF", "OFFSET", "IFS", "SWITCH", "XLOOKUP",
                                     "TRIMRANGE", "_TRO_ALL", "_TRO_LEADING", "_TRO_TRAILING"}) {

@@ -1,0 +1,113 @@
+// Entry refusals Mac Excel 16.118 applies to typed text only: a built-in callee
+// that cannot return a reference. A file holding the same text loads,
+// evaluates and saves it back verbatim.
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "eval/formula_entry.h"
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
+#include "gtest/gtest.h"
+#include "io/ooxml_reader.h"
+#include "parser/parse_error.h"
+#include "sheet.h"
+#include "support/ooxml_package_fixture.h"
+#include "support/roundtrip_symmetry.h"
+#include "value.h"
+#include "workbook.h"
+
+namespace formulon {
+namespace {
+
+Workbook EntryBook() {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
+  wb.sheet(0).set_cell_value(1, 0, Value::number(2.0));
+  return wb;
+}
+
+// A callee call refused at entry, located at the callee.
+TEST(EntryRefusalCallee, ABuiltInThatCannotReturnAReferenceIsRefused) {
+  Workbook wb = EntryBook();
+  eval::EnteredSpellings spellings;
+  struct Refused {
+    const char* typed;
+    std::uint32_t start;
+    std::uint32_t end;
+  };
+  for (const Refused& r : {Refused{"=SUM(1)(1)", 1U, 7U}, Refused{"=IFERROR(A1,0)(1)", 1U, 14U},
+                           Refused{"=IFNA(LAMBDA(x,x+1),0)(1)", 1U, 22U},
+                           Refused{"=FILTER(A1:A2,{TRUE;TRUE})(1)", 1U, 26U}, Refused{"=1+ABS(1)(1)", 3U, 9U}}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, r.typed, &stored, &failure), eval::EntryResult::kRefused)
+        << r.typed;
+    EXPECT_EQ(failure.code, parser::ParseErrorCode::UnexpectedToken) << r.typed;
+    EXPECT_EQ(failure.range.start, r.start) << r.typed;
+    EXPECT_EQ(failure.range.end, r.end) << r.typed;
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=IFERROR(A1,0)(1)", &stored, &failure),
+            eval::EntryResult::kRefused);
+  EXPECT_EQ(failure.code, parser::ParseErrorCode::UnexpectedToken);
+}
+
+// The built-ins Excel takes as a callee are those that can return a reference;
+// a LET result, a defined name and a lambda call are callees as well.
+TEST(EntryRefusalCallee, AReferenceReturningCalleeIsStored) {
+  Workbook wb = EntryBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fn", "=LAMBDA(x,LAMBDA(y,x+y))")));
+  eval::EnteredSpellings spellings;
+  for (const char* typed :
+       {"=IFS(TRUE,LAMBDA(x,x+1))(1)", "=SWITCH(1,1,LAMBDA(x,x+1))(1)", "=LET(f,LAMBDA(x,x+1),f)(1)",
+        "=INDEX(LAMBDA(x,x+1),1)(1)", "=XLOOKUP(1,{1},A1:A1)(1)", "=IFS(TRUE,A1)(1)", "=SWITCH(1,1,A1)(1)",
+        "=LET(x,A1,x)(1)", "=XLOOKUP(1,{1},{5})(1)", "=CHOOSE(1,LAMBDA(x,x+1))(1)", "=IF(TRUE,LAMBDA(x,x+1))(1)",
+        "=DROP(A1:A2,1)(1)", "=TAKE(A1:A2,1)(1)", "=TAKE({1,2},1)(1)", "=DROP(LAMBDA(x,x+1),0)(1)",
+        "=OFFSET(A1,0,0)(1)", "=Fn(1)(2)"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed << ": " << failure.message;
+    EXPECT_EQ(stored, typed);
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, "=SINGLE(A1:A2)(1)", &stored, &failure),
+            eval::EntryResult::kStored)
+      << failure.message;
+}
+
+// A file keeps a callee text that entry refuses.
+TEST(EntryRefusalCallee, AFileKeepsARefusedCallee) {
+  constexpr std::string_view kSheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+      "<row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><f>SUM(1)(1)</f></c>"
+      "<c r=\"C1\"><f>IFERROR(A1,0)(1)</f></c></row></sheetData></worksheet>";
+  const std::vector<std::uint8_t> bytes =
+      test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
+  auto loaded = io::read_ooxml(test::span_of(bytes));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  auto recalc = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  for (std::uint32_t col = 1; col < 3U; ++col) {
+    EXPECT_TRUE(wb.sheet(0).resolve_cell_value(0U, col).is_error()) << col;
+  }
+  auto saved = wb.save();
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string sheet;
+  const ::testing::AssertionResult got_sheet =
+      test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
+  ASSERT_TRUE(static_cast<bool>(got_sheet)) << got_sheet.message();
+  for (const char* text : {">SUM(1)(1)<", ">IFERROR(A1,0)(1)<"}) {
+    EXPECT_NE(sheet.find(text), std::string::npos) << text << "\n" << sheet;
+  }
+}
+
+}  // namespace
+}  // namespace formulon

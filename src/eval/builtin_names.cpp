@@ -335,6 +335,29 @@ const AstNode* find_refused_error_literal(const AstNode& root) {
   return hit;
 }
 
+bool builtin_returns_reference(std::string_view name) {
+  const LazyEntry* entry = find_lazy_entry(name);
+  return entry != nullptr && entry->ref_result != RefResult::kNone;
+}
+
+const AstNode* find_uncallable_builtin_callee(const AstNode& root) {
+  if (root.kind() == NodeKind::LambdaCall) {
+    const AstNode& callee = root.as_lambda_call_callee();
+    if (callee.kind() == NodeKind::Call) {
+      const std::string name = parser::strip_storage_prefixes(callee.as_call_name());
+      if (resolve_builtin_function_name(name) != nullptr && !builtin_returns_reference(name)) {
+        return &callee;
+      }
+    }
+  }
+  const AstNode* hit = nullptr;
+  parser::any_child_node(root, [&](const AstNode& child) {
+    hit = find_uncallable_builtin_callee(child);
+    return hit != nullptr;
+  });
+  return hit;
+}
+
 const AstNode* find_overlong_external_sheet(const AstNode& root) {
   const auto overlong = [](std::string_view sheet) { return utf16_units_in(sheet) > sheet_names::kMaxNameUnits; };
   if (root.kind() == NodeKind::ExternalRef &&

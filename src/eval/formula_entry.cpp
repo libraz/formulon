@@ -351,6 +351,8 @@ const AstNode* refuse_entry(const AstNode& root, std::string_view src, ParseFail
     code = ParseErrorCode::EntryAnchorArrayCall;
   } else if ((call = find_refused_command_call(root)) != nullptr) {
     code = ParseErrorCode::EntryMacroCall;
+  } else if ((call = find_uncallable_builtin_callee(root)) != nullptr) {
+    code = ParseErrorCode::UnexpectedToken;
   } else if ((call = find_non_reference_range_endpoint(root)) != nullptr) {
     code = ParseErrorCode::InvalidRange;
   } else if ((call = find_overlong_external_sheet(root)) != nullptr) {

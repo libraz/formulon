@@ -340,6 +340,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/host_function_eval_test.cpp
   unit/eval/host_function_async_test.cpp
   unit/eval/local_sheet_qualifier_eval_test.cpp
+  unit/eval/formula_entry_refusal_test.cpp
   unit/eval/eval_sweep_batch_test.cpp
   unit/eval/scalar_ops_test.cpp
   unit/eval/x87_arith_test.cpp

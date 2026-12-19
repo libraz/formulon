@@ -110,6 +110,17 @@ const parser::AstNode* find_anchor_array_call(const parser::AstNode& root);
 /// such a call verbatim.
 const parser::AstNode* find_refused_command_call(const parser::AstNode& root);
 
+/// Whether the built-in `name` (ASCII case-insensitive, no storage prefix) can
+/// return a reference, which is what lets Excel take its result as a callee
+/// when typed (`INDEX(A1:A2,1)(1)`, `TAKE(A1:A2,1)(1)`).
+bool builtin_returns_reference(std::string_view name);
+
+/// Returns the first call in `root` invoked as a callee (`SUM(1)(1)`) that
+/// names a built-in of the open profile's host which cannot return a
+/// reference; Excel refuses such text when typed. nullptr when there is none.
+/// Meaningful for entered text only: a file keeps such a call verbatim.
+const parser::AstNode* find_uncallable_builtin_callee(const parser::AstNode& root);
+
 /// Returns the first reference into another workbook in `root` whose sheet,
 /// or either end of whose sheet span, is longer than a sheet name may be,
 /// which Excel refuses when typed. nullptr when there is none. Meaningful for

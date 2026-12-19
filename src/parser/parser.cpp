@@ -176,7 +176,7 @@ bool IsCellRef(const AstNode& node) noexcept {
   return node.kind() == NodeKind::Ref && !node.as_ref().is_full_col && !node.as_ref().is_full_row;
 }
 
-// Whether an `(` after `node` can open a LambdaCall: a lambda, a call result,
+// Whether an `(` after `node` can open a LambdaCall: a lambda, a call or LET result,
 // a sheet-, self-book- or other-book-qualified name, or a cell/area/whole-axis/union/intersection callee.
 bool IsCallableLhs(const AstNode& node) noexcept {
   const NodeKind lk = node.kind();
@@ -188,7 +188,8 @@ bool IsCallableLhs(const AstNode& node) noexcept {
       lk == NodeKind::Ref || lk == NodeKind::UnionOp || lk == NodeKind::IntersectOp ||
       (lk == NodeKind::RangeOp && node.as_range_arity() == 2U &&
        ((IsCellRef(node.as_range_operand(0)) && IsCellRef(node.as_range_operand(1))) || node.as_range_spliced(0)));
-  return lk == NodeKind::Lambda || lk == NodeKind::LambdaCall || lk == NodeKind::Call || sheet_name || cell_callee;
+  return lk == NodeKind::Lambda || lk == NodeKind::LambdaCall || lk == NodeKind::Call || lk == NodeKind::LetBinding ||
+         sheet_name || cell_callee;
 }
 
 // Maps a binary token kind to its `BinOp` enum value.

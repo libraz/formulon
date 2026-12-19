@@ -583,6 +583,12 @@ TEST(EvalLambdaCallee, LambdaFromACallIsInvoked) {
   ExpectParamNumber("=IF(TRUE,LAMBDA(x,x))(1)", 1.0);
 }
 
+// A LET result is a callee like a call result (Excel 16.118).
+TEST(EvalLambdaCallee, LetResultIsCalled) {
+  ExpectParamNumber("=LET(f,LAMBDA(x,x+1),f)(1)", 2.0);
+  ExpectParamError("=LET(x,A1,x)(1)", ErrorCode::Ref);
+}
+
 TEST(EvalLambdaReferenceParam, ValueArgumentIsNotReference) {
   ExpectParamBool("=LAMBDA(r,ISREF(r))(1)", false);
   ExpectParamBool("=LAMBDA(r,ISREF(r))(A1+0)", false);
