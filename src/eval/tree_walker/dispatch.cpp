@@ -280,6 +280,8 @@ Value run_lifted_call(const Value* elements, std::uint32_t arity, const void* st
   if (call == nullptr) {
     return Value::error(ErrorCode::Num);
   }
+  // Each element is its own call: no origin a sibling element's run noted reaches this one's result.
+  forget_error_origin();
   // A lifted run's reads stay here: the lift's result is collected, not read from an argument.
   LazyCallReads reads;
   return run_lazy_call(*call, lift.entry, lift.arena, lift.registry, lift.ctx, &reads);

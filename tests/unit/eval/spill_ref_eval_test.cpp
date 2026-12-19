@@ -888,6 +888,8 @@ TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
     EXPECT_TRUE(sheet.resolve_cell_value(4U, 0U).is_blank());
     const std::optional<CellErrorDetail> stamped = sheet.spill_element_detail_at(1U, 0U);
     EXPECT_EQ(stamped.has_value() ? stamped->iftab : 0U, row.iftab);
+    // The plain element is saved plain: no detail an earlier element's call noted reaches it.
+    EXPECT_FALSE(sheet.spill_element_detail_at(2U, 0U).has_value());
   }
 }
 
