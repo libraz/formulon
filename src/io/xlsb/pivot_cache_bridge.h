@@ -51,6 +51,12 @@ struct XlsbPivotCacheParts {
 Expected<pivot::PivotCache, Error> pivot_cache_from_xlsb(ByteSpan definition_part, ByteSpan records_part,
                                                          bool date1904);
 
+/// Decodes a cache from its definition part alone, keeping `records_part`, a records stream
+/// `pivot_cache_from_xlsb` refused, as read: the cache holds no records (`records_invalid`), saves the definition's
+/// record count, and an `.xlsb` save writes the stream back unchanged. Errors are the definition codec's.
+Expected<pivot::PivotCache, Error> pivot_cache_keeping_unread_records(ByteSpan definition_part, ByteSpan records_part,
+                                                                      bool date1904);
+
 /// Encodes `cache` as its two parts; the definition names its records part
 /// by `records_rel_id`. With `saveData` off there is no records part. `formulas` holds the cache's calculated
 /// formulas as `Workbook::parse_pivot_cache_formulas` parses them. A model state the records cannot hold, or one

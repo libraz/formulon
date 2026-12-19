@@ -443,8 +443,8 @@ class PivotCache {
   void set_save_data(bool value) { save_data_ = value; }
 
   /// True when the saved records are invalid (`invalid` with no rich records; xlsb `fInvalid`) or could not be read
-  /// (`unread_records_xml`): the cache holds no records, its report stays as saved, and a save writes it without
-  /// records, or with the unread part, until a refresh rebuilds them.
+  /// (`unread_records_xml`, `unread_records_xlsb`): the cache holds no records, its report stays as saved, and a save
+  /// writes it without records, or with the unread part, until a refresh rebuilds them.
   bool records_invalid() const { return records_invalid_; }
   void set_records_invalid(bool value) { records_invalid_ = value; }
 
@@ -453,6 +453,11 @@ class PivotCache {
   /// and a refresh, which rebuilds the records, drops it.
   const std::string& unread_records_xml() const { return unread_records_xml_; }
   void set_unread_records_xml(std::string xml) { unread_records_xml_ = std::move(xml); }
+
+  /// The `.xlsb` counterpart of `unread_records_xml`: a records stream the reader could not read, kept as read and
+  /// written back by an `.xlsb` save. An `.xlsx` save writes the cache with its records invalid.
+  const std::vector<std::uint8_t>& unread_records_xlsb() const { return unread_records_xlsb_; }
+  void set_unread_records_xlsb(std::vector<std::uint8_t> bytes) { unread_records_xlsb_ = std::move(bytes); }
 
   /// `recordCount` of a cache read without its records (`saveData` off, or invalid): the count its last refresh
   /// found.
@@ -512,6 +517,7 @@ class PivotCache {
   bool save_data_ = true;
   bool records_invalid_ = false;
   std::string unread_records_xml_;
+  std::vector<std::uint8_t> unread_records_xlsb_;
   std::optional<std::uint32_t> unsaved_record_count_;
   std::optional<std::uint32_t> missing_items_limit_;
   std::optional<bool> refresh_on_load_;

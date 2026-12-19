@@ -1481,10 +1481,11 @@ bool WriteRoot(const pivot::PivotCache& cache, pcd::Document* doc) {
     return false;
   }
   const bool refresh_on_load = cache.refresh_on_load() || built_cache_refreshes_on_load(cache);
-  doc->flags =
-      static_cast<std::uint8_t>(pcd::kCacheEnableRefresh | (cache.save_data() ? pcd::kCacheSaveData : 0U) |
-                                (refresh_on_load ? pcd::kCacheRefreshOnLoad : 0U) |
-                                ((seen & kInvalid) != 0U || cache.records_invalid() ? pcd::kCacheInvalid : 0U));
+  // Records kept unread are written back, so the cache is not saved invalid for them.
+  const bool invalid = (seen & kInvalid) != 0U || (cache.records_invalid() && cache.unread_records_xlsb().empty());
+  doc->flags = static_cast<std::uint8_t>(pcd::kCacheEnableRefresh | (cache.save_data() ? pcd::kCacheSaveData : 0U) |
+                                         (refresh_on_load ? pcd::kCacheRefreshOnLoad : 0U) |
+                                         (invalid ? pcd::kCacheInvalid : 0U));
   if (const std::optional<std::uint32_t> limit = cache.missing_items_limit(); limit) {
     if (*limit == 0xFFFFFFFFU) {
       return false;
@@ -1756,16 +1757,16 @@ Expected<std::vector<std::uint8_t>, Error> WriteRecords(const pivot::PivotCache&
   return std::move(bytes.value());
 }
 
-}  // namespace
-
-Expected<pivot::PivotCache, Error> pivot_cache_from_xlsb(ByteSpan definition_part, ByteSpan records_part,
-                                                         bool date1904) {
+/// `pivot_cache_from_xlsb`, or with `keep_records_unread` the cache without reading `records_part`: it is kept as
+/// read, with the records invalid and the definition's record count.
+Expected<pivot::PivotCache, Error> CacheFromXlsb(ByteSpan definition_part, ByteSpan records_part, bool date1904,
+                                                 bool keep_records_unread) {
   ASSIGN_OR_RETURN(const pcd::Document doc, decode_pivot_cache_definition(definition_part));
   // The records of an invalid cache are not the cache, so a part its header names is not read.
   const bool holds_records =
       (doc.flags & pcd::kCacheSaveData) != 0U && ((doc.flags & pcd::kCacheInvalid) == 0U || doc.rich.has_value());
   cache_records::PivotCacheRecordsDoc records;
-  if (holds_records) {
+  if (holds_records && !keep_records_unread) {
     ASSIGN_OR_RETURN(const std::vector<CellKind> kinds, cell_kinds_of_cache_definition(definition_part));
     ASSIGN_OR_RETURN(records, decode_pivot_cache_records(records_part, kinds));
     if (records.rows.size() != doc.record_count) {
@@ -1799,7 +1800,24 @@ Expected<pivot::PivotCache, Error> pivot_cache_from_xlsb(ByteSpan definition_par
   }
   RETURN_IF_ERROR(ReadExtLst(doc, cache));
   RETURN_IF_ERROR(ReadRecords(records, cache, date1904));
+  if (holds_records && keep_records_unread) {
+    cache.set_records_invalid(true);
+    cache.set_unsaved_record_count(doc.record_count);
+    cache.set_unread_records_xlsb(std::vector<std::uint8_t>(records_part.data, records_part.data + records_part.size));
+  }
   return cache;
+}
+
+}  // namespace
+
+Expected<pivot::PivotCache, Error> pivot_cache_from_xlsb(ByteSpan definition_part, ByteSpan records_part,
+                                                         bool date1904) {
+  return CacheFromXlsb(definition_part, records_part, date1904, /*keep_records_unread=*/false);
+}
+
+Expected<pivot::PivotCache, Error> pivot_cache_keeping_unread_records(ByteSpan definition_part, ByteSpan records_part,
+                                                                      bool date1904) {
+  return CacheFromXlsb(definition_part, records_part, date1904, /*keep_records_unread=*/true);
 }
 
 std::vector<std::uint8_t> with_saved_version_info(const std::vector<std::uint8_t>& definition) {
@@ -1846,9 +1864,10 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
   if (!WriteRoot(cache, &doc) || !WriteExtLst(cache, &doc)) {
     return NotWritable();
   }
-  // An invalid cache is saved without its records; one holding a record whose index does not read is saved invalid
-  // with its records stopped there, as Excel saves it.
-  const bool holds_records = cache.save_data() && !cache.records_invalid();
+  // An invalid cache is saved without its records, unless it keeps an unread records stream; one holding a record
+  // whose index does not read is saved invalid with its records stopped there, as Excel saves it.
+  const bool unread_records = !cache.unread_records_xlsb().empty();
+  const bool holds_records = cache.save_data() && (!cache.records_invalid() || unread_records);
   if (holds_records &&
       std::any_of(cache.records().begin(), cache.records().end(), pivot::record_has_unreadable_index)) {
     if (doc.rich) {
@@ -1890,7 +1909,9 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
   if (!decode_pivot_cache_definition(ByteSpan{parts.definition.data(), parts.definition.size()})) {
     return NotWritable();
   }
-  if (holds_records) {
+  if (unread_records && holds_records) {
+    parts.records = cache.unread_records_xlsb();
+  } else if (holds_records) {
     ASSIGN_OR_RETURN(parts.records,
                      WriteRecords(cache, ByteSpan{parts.definition.data(), parts.definition.size()}, date1904));
   }

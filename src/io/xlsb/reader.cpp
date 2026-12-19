@@ -335,8 +335,17 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
       log_pivot_part_skipped(kXlsbFormat, definition, "records relationship id differs from rId1", diagnostics);
       continue;
     }
-    auto cache = pivot_cache_from_xlsb(ByteSpan{definition_bytes->data(), definition_bytes->size()},
-                                       ByteSpan{records_bytes->data(), records_bytes->size()}, wb.date1904());
+    const ByteSpan definition_span{definition_bytes->data(), definition_bytes->size()};
+    const ByteSpan records_span{records_bytes->data(), records_bytes->size()};
+    auto cache = pivot_cache_from_xlsb(definition_span, records_span, wb.date1904());
+    // Records that do not read leave the cache modelled from its definition, with the stream kept as read.
+    if (!cache && holds_records && cache.error().code != FormulonErrorCode::kSecurityResourceLimit) {
+      auto kept = pivot_cache_keeping_unread_records(definition_span, records_span, wb.date1904());
+      if (kept) {
+        log_pivot_part_skipped(kXlsbFormat, records_path, cache.error().message, diagnostics);
+        cache = std::move(kept);
+      }
+    }
     if (!cache) {
       log_pivot_part_skipped(kXlsbFormat, definition, cache.error().message, diagnostics);
       continue;

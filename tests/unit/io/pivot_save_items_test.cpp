@@ -23,6 +23,7 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/pivot_cache_bridge.h"
 #include "io/xlsb/pivot_cache_ids.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/retained_part_fingerprint.h"
@@ -738,6 +739,144 @@ TEST(PivotSaveItems, UnreadableRecordsKeepTheGroupModelledAndSaveAsRead) {
 
 // Before any refresh, GETPIVOTDATA and a plain reference into a report whose records cannot be read, or were not
 // saved, answer what the report shows, as they do on the clean book.
+/// The record boundaries of an .xlsb stream: each record's start offset, then the stream size.
+std::vector<std::size_t> XlsbRecordStarts(const std::string& stream) {
+  std::vector<std::size_t> starts;
+  std::size_t at = 0;
+  const auto varint = [&stream, &at](int max_bytes) {
+    std::size_t value = 0;
+    for (int i = 0, shift = 0; i < max_bytes && at < stream.size(); ++i, shift += 7) {
+      const auto byte = static_cast<std::uint8_t>(stream[at++]);
+      value |= static_cast<std::size_t>(byte & 0x7FU) << shift;
+      if ((byte & 0x80U) == 0U) {
+        break;
+      }
+    }
+    return value;
+  };
+  while (at < stream.size()) {
+    starts.push_back(at);
+    varint(2);
+    at += varint(4);
+  }
+  starts.push_back(stream.size());
+  return starts;
+}
+
+// An .xlsb records stream that does not read keeps the table and definition modelled: the cache holds no records,
+// the report stays as drawn, an .xlsb save writes the stream back byte for byte with the definition the clean book
+// saves, and a refresh rebuilds the records from the source.
+TEST(PivotSaveItems, UnreadableXlsbRecordsKeepTheGroupModelledAndSaveAsRead) {
+  constexpr const char* kXlsbDefinition = "xl/pivotCache/pivotCacheDefinition1.bin";
+  constexpr const char* kXlsbRecords = "xl/pivotCache/pivotCacheRecords1.bin";
+  const std::map<std::string, std::string> fixture =
+      Entries(ReadFileBytes(ExcelFixture("xlsb_pivot_twins/B01_base.xlsb")));
+  ASSERT_EQ(fixture.count(kXlsbRecords), 1U);
+  const std::string& stream = fixture.at(kXlsbRecords);
+  const std::vector<std::size_t> starts = XlsbRecordStarts(stream);
+  ASSERT_GT(starts.size(), 5U);
+  ASSERT_EQ(starts.back(), stream.size());
+  // Truncated: the stream ends before its fourth record. Overrun: the third record's size runs past the stream.
+  std::map<std::string, std::string> truncated = fixture;
+  truncated[kXlsbRecords] = stream.substr(0, starts[3]);
+  std::map<std::string, std::string> overrun = fixture;
+  ASSERT_EQ(starts[3] - starts[2], 2U + static_cast<std::uint8_t>(stream[starts[2] + 1U]));
+  overrun[kXlsbRecords][starts[2] + 1U] = static_cast<char>(0x7F);
+
+  const std::vector<std::uint8_t> clean_package = Pack(fixture);
+  auto clean_or = io::xlsb::read_xlsb(SpanOf(clean_package));
+  ASSERT_TRUE(static_cast<bool>(clean_or)) << clean_or.error().message;
+  const Workbook& clean = clean_or.value().workbook;
+  ASSERT_EQ(clean.pivot_caches().size(), 1U);
+  const std::size_t record_count = clean.pivot_caches().front()->records().size();
+  const std::uint32_t cache_id = clean.pivot_caches().front()->cache_id();
+  auto clean_saved = io::xlsb::write_xlsb_with_result(clean);
+  ASSERT_TRUE(static_cast<bool>(clean_saved)) << clean_saved.error().message;
+  const std::map<std::string, std::string> clean_written = Entries(clean_saved.value().bytes);
+  Workbook clean_refreshed = ReadXlsbEntries(fixture);
+  ASSERT_TRUE(clean_refreshed.refresh_pivot_cache(cache_id, eval::default_registry()).has_value());
+  auto refreshed_saved = io::xlsb::write_xlsb_with_result(clean_refreshed);
+  ASSERT_TRUE(static_cast<bool>(refreshed_saved)) << refreshed_saved.error().message;
+  const std::string refreshed_records = Entries(refreshed_saved.value().bytes).at(kXlsbRecords);
+
+  const struct {
+    const char* what;
+    const std::map<std::string, std::string>* entries;
+  } kCases[] = {{"truncated", &truncated}, {"overrun", &overrun}};
+  for (const auto& c : kCases) {
+    SCOPED_TRACE(c.what);
+    const std::string& bad = c.entries->at(kXlsbRecords);
+    const std::vector<std::uint8_t> package = Pack(*c.entries);
+    auto read_or = io::xlsb::read_xlsb(SpanOf(package));
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+    EXPECT_EQ(read_or.value().skipped_feature_count, clean_or.value().skipped_feature_count + 1U);
+    Workbook wb = std::move(read_or.value().workbook);
+    EXPECT_TRUE(wb.unmodelled_pivot_caches().empty());
+    ASSERT_EQ(wb.pivot_caches().size(), 1U);
+    const pivot::PivotCache& cache = *wb.pivot_caches().front();
+    EXPECT_TRUE(cache.records_invalid());
+    EXPECT_TRUE(cache.records().empty());
+    EXPECT_EQ(std::string(cache.unread_records_xlsb().begin(), cache.unread_records_xlsb().end()), bad);
+    EXPECT_EQ(cache.record_count_to_save(), record_count);
+    ASSERT_NE(FirstPivot(wb), nullptr);
+    EXPECT_FALSE(wb.check_show_pivot_details(1, 0).has_value());
+    for (std::uint32_t row = 0; row < 12; ++row) {
+      for (std::uint32_t col = 0; col < 4; ++col) {
+        const Cell* drawn = wb.sheet(1).cell_at(row, col);
+        const Cell* clean_drawn = clean.sheet(1).cell_at(row, col);
+        ASSERT_EQ(drawn == nullptr, clean_drawn == nullptr) << row << "," << col;
+        if (drawn != nullptr) {
+          EXPECT_EQ(drawn->cached_value, clean_drawn->cached_value) << row << "," << col;
+        }
+      }
+    }
+
+    // An .xlsb save writes the stream as read and the definition the clean book saves.
+    auto saved = io::xlsb::write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    const std::map<std::string, std::string> written = Entries(saved.value().bytes);
+    ASSERT_EQ(written.count(kXlsbRecords), 1U);
+    EXPECT_EQ(written.at(kXlsbRecords), bad);
+    EXPECT_EQ(written.at(kXlsbDefinition), clean_written.at(kXlsbDefinition));
+    const std::vector<std::string> findings = test::ValidateXlsbPackage(SpanOf(saved.value().bytes));
+    EXPECT_TRUE(findings.empty()) << findings.front();
+
+    // A definition the writer builds from the model names the stream and is the clean cache's.
+    auto parts = io::xlsb::pivot_cache_to_xlsb(cache, {}, false, ExcelHost::kMac365, "rId1");
+    auto clean_parts =
+        io::xlsb::pivot_cache_to_xlsb(*clean.pivot_caches().front(), {}, false, ExcelHost::kMac365, "rId1");
+    ASSERT_TRUE(static_cast<bool>(parts)) << parts.error().message;
+    ASSERT_TRUE(static_cast<bool>(clean_parts)) << clean_parts.error().message;
+    EXPECT_EQ(parts.value().definition, clean_parts.value().definition);
+    EXPECT_EQ(std::string(parts.value().records.begin(), parts.value().records.end()), bad);
+
+    // The saved book loads into the same state.
+    auto again = io::xlsb::read_xlsb(SpanOf(saved.value().bytes));
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_EQ(again.value().workbook.pivot_caches().size(), 1U);
+    EXPECT_EQ(again.value().workbook.pivot_caches().front()->unread_records_xlsb(), cache.unread_records_xlsb());
+
+    // An .xlsx save cannot carry binary records: the cache is written with its records invalid.
+    auto xlsx = io::write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    auto xlsx_again = io::read_ooxml(SpanOf(xlsx.value()));
+    ASSERT_TRUE(static_cast<bool>(xlsx_again)) << xlsx_again.error().message;
+    ASSERT_EQ(xlsx_again.value().workbook.pivot_caches().size(), 1U);
+    EXPECT_TRUE(xlsx_again.value().workbook.pivot_caches().front()->records_invalid());
+    EXPECT_TRUE(xlsx_again.value().workbook.pivot_caches().front()->unread_records_xml().empty());
+
+    // A refresh reads the source again; the records it writes are the clean book's refreshed records.
+    ASSERT_TRUE(wb.refresh_pivot_cache(cache_id, eval::default_registry()).has_value());
+    ASSERT_EQ(wb.pivot_caches().size(), 1U);
+    EXPECT_FALSE(wb.pivot_caches().front()->records_invalid());
+    EXPECT_TRUE(wb.pivot_caches().front()->unread_records_xlsb().empty());
+    EXPECT_EQ(wb.pivot_caches().front()->records().size(), record_count);
+    auto after = io::xlsb::write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(after)) << after.error().message;
+    EXPECT_EQ(Entries(after.value().bytes).at(kXlsbRecords), refreshed_records);
+  }
+}
+
 TEST(PivotSaveItems, ReportKeptAsDrawnAnswersGetPivotDataAsTheCleanBook) {
   const std::map<std::string, std::string> fixture =
       Entries(ReadFileBytes(ExcelFixture("xlsb_pivot_twins/B01_base.xlsx")));
