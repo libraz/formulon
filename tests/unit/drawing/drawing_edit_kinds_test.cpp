@@ -965,6 +965,42 @@ TEST(ShapeAnchorEdit, QuarterTurnReboxesTheAnchorAboutTheFrameCentre) {
   EXPECT_EQ(XfrmOf(wb, 2), frame);
 }
 
+// Every off / ext / chOff / chExt value of the drawing part, in document order.
+std::vector<long long> AllFrameValues(const Workbook& wb) {
+  std::vector<long long> values;
+  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, kDrawingPath);
+  pugi::xml_document doc;
+  if (part == nullptr || !doc.load_buffer(part->bytes.data(), part->bytes.size())) {
+    return values;
+  }
+  for (const pugi::xpath_node& n : doc.select_nodes("//*[local-name()='xfrm']/*")) {
+    for (const char* attr : {"x", "y", "cx", "cy"}) {
+      if (const pugi::xml_attribute a = n.node().attribute(attr)) {
+        values.push_back(a.as_llong());
+      }
+    }
+  }
+  return values;
+}
+
+TEST(ShapeAnchorEdit, InsertMovesAGroupsFrameWithItsAnchorButNotAShapes) {
+  // Excel 16.118 adds the inserted extent to a moved group's own off; a shape's frame and the group's child
+  // frame stay as stored.
+  for (const bool row_axis : {true, false}) {
+    SCOPED_TRACE(row_axis ? "insert row 1" : "insert column A");
+    Workbook wb = ReadFixtureBook("drawing_group_move/turned.xlsx");
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    const Workbook excel =
+        ReadFixtureBook(row_axis ? "drawing_group_move/row_excel.xlsx" : "drawing_group_move/col_excel.xlsx");
+    ASSERT_TRUE(static_cast<bool>(row_axis ? wb.insert_rows(0, 0, 1) : wb.insert_cols(0, 0, 1)));
+    for (const std::uint32_t id : {2U, 3U}) {
+      EXPECT_TRUE(SamePoint(ObjectWithId(wb, id).from, ObjectWithId(excel, id).from)) << id;
+      EXPECT_TRUE(SamePoint(ObjectWithId(wb, id).to, ObjectWithId(excel, id).to)) << id;
+    }
+    EXPECT_EQ(AllFrameValues(wb), AllFrameValues(excel));
+  }
+}
+
 TEST(ShapeAnchorEdit, TwoCellEndInAnEarlierCellIsRefusedOnEveryRoute) {
   // Excel 16.118 refuses to open a two-cell anchor whose end column precedes its start column.
   Workbook wb = Workbook::create();
