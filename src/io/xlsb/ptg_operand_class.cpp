@@ -9,7 +9,6 @@
 #include <string_view>
 #include <utility>
 
-#include "eval/builtin_names.h"
 #include "eval/function_registry.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "io/future_functions.h"
@@ -226,7 +225,7 @@ bool Shapes::computes_value(const parser::AstNode& body) {
       return &value != &body;
     case NodeKind::Call: {
       const std::string_view name = canonical_function_name(value.as_call_name());
-      return IsBuiltin(name) && !eval::builtin_returns_reference(name);
+      return IsBuiltin(name);
     }
     default:
       return false;

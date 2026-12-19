@@ -374,9 +374,9 @@ struct NameShape {
 
 /// True when a defined name's formula `body` computes a value rather than
 /// naming cells: a LAMBDA, an operator, an array constant, a call of a
-/// built-in that cannot return a reference, or a LET giving one of these or a
-/// constant. A reference parameter takes such a name element by element
-/// (`T(nm)`, `AREAS(nm)`).
+/// built-in (one that returns a reference, such as INDEX, included), or a LET
+/// giving one of these or a constant. A reference parameter takes such a name
+/// element by element (`T(nm)`, `AREAS(nm)`).
 bool name_formula_computes_value(const parser::AstNode& body);
 
 /// The `NameShape` of the defined name a `NameRef`, `[0]!Name` or name-call

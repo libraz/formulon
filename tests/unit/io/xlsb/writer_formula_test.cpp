@@ -1290,8 +1290,9 @@ TEST(XlsbWriter, DropTakeAndSingleTakeTheirSlotsReferenceClass) {
   }
 }
 
-// A defined name whose formula computes a value is taken element by element at a reference parameter (T, N, AREAS),
-// so the formula is a dynamic-array one; a reference-bodied name is not. Other parameters are unaffected. The
+// A defined name whose formula computes a value or calls a built-in, even one returning a reference, is taken element
+// by element at a reference parameter (T, N, AREAS), so the formula is a dynamic-array one; a name whose formula is a
+// plain reference or a constant is not. Other parameters are unaffected. The
 // reference-returning built-ins keep reference class over an array literal at SUM. Each row is as Excel 365 saved it.
 TEST(XlsbWriter, ComputedNamesAtReferenceParametersTakeCmAsExcel) {
   struct Case {
@@ -1348,6 +1349,38 @@ TEST(XlsbWriter, ComputedNamesAtReferenceParametersTakeCmAsExcel) {
       {"=ABS(nmRef)", true, 0U},
       {"=SUM(nmRef)", false, 0U},
       {"=nmRef", true, 0U},
+      {"=T(nmOne)", false, 0U},
+      {"=N(nmOne)", false, 0U},
+      {"=AREAS(nmOne)", false, 0U},
+      {"=ROWS(nmOne)", false, 0U},
+      {"=TYPE(nmOne)", false, 0U},
+      {"=ABS(nmOne)", false, 0U},
+      {"=SUM(nmOne)", false, 0U},
+      {"=nmOne", false, 0U},
+      {"=T(nmIdx)", true, 0U},
+      {"=N(nmIdx)", true, 0U},
+      {"=AREAS(nmIdx)", true, 0U},
+      {"=ROWS(nmIdx)", false, 0U},
+      {"=TYPE(nmIdx)", true, 0U},
+      {"=ABS(nmIdx)", true, 0U},
+      {"=SUM(nmIdx)", false, 0U},
+      {"=nmIdx", true, 0U},
+      {"=T(nmOff)", true, 0U},
+      {"=N(nmOff)", true, 0U},
+      {"=AREAS(nmOff)", true, 0U},
+      {"=ROWS(nmOff)", false, 0U},
+      {"=TYPE(nmOff)", true, 0U},
+      {"=ABS(nmOff)", true, 0U},
+      {"=SUM(nmOff)", false, 0U},
+      {"=nmOff", true, 0U},
+      {"=T(nmIf)", true, 0U},
+      {"=N(nmIf)", true, 0U},
+      {"=AREAS(nmIf)", true, 0U},
+      {"=ROWS(nmIf)", false, 0U},
+      {"=TYPE(nmIf)", true, 0U},
+      {"=ABS(nmIf)", true, 0U},
+      {"=SUM(nmIf)", false, 0U},
+      {"=nmIf", true, 0U},
       {"=COLUMN(nmLam)", true, 0U},
       {"=ISREF(nmLam)", false, 0U},
       {"=CELL(\"row\",nmLam)", true, 0U},
@@ -1367,7 +1400,9 @@ TEST(XlsbWriter, ComputedNamesAtReferenceParametersTakeCmAsExcel) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 0, Value::number(2.0))));
   for (const auto& [name, body] :
        {std::pair{"nmLam", "LAMBDA(x,x)"}, std::pair{"nmSeq", "SEQUENCE(2)"}, std::pair{"nmCalc", "1+1"},
-        std::pair{"nmLet", "LET(a,1,a)"}, std::pair{"nmArr", "{1;2}"}, std::pair{"nmRef", "Sheet1!$A$1:$A$2"}}) {
+        std::pair{"nmLet", "LET(a,1,a)"}, std::pair{"nmArr", "{1;2}"}, std::pair{"nmRef", "Sheet1!$A$1:$A$2"},
+        std::pair{"nmOne", "1"}, std::pair{"nmIdx", "INDEX(Sheet1!$A$1:$A$2,1)"},
+        std::pair{"nmOff", "OFFSET(Sheet1!$A$1,0,0,2)"}, std::pair{"nmIf", "IF(TRUE,Sheet1!$A$1:$A$2)"}}) {
     ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped(name, body, -1))) << name;
   }
   std::uint32_t row = 9;
