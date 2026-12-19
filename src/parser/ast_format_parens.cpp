@@ -114,6 +114,11 @@ bool IsUnqualifiedName(const AstNode& node) noexcept {
   return node.kind() == NodeKind::NameRef && node.as_name_sheet().empty();
 }
 
+// Another book's sheet-qualified reference (`'[1]S'!A1`): a name on its left is that span's first sheet.
+bool IsSheetQualifiedExternal(const AstNode& node) noexcept {
+  return node.kind() == NodeKind::ExternalRef && !node.as_external_ref_sheet().empty();
+}
+
 }  // namespace
 
 std::string RangeOperandQuotedUnit(const AstNode& range, std::uint32_t i,
@@ -127,6 +132,7 @@ std::string RangeOperandQuotedUnit(const AstNode& range, std::uint32_t i,
   }
   if (i + 1U < range.as_range_arity() && IsUnqualifiedName(operand) &&
       (!LocalQualifier(range.as_range_operand(i + 1U)).empty() ||
+       IsSheetQualifiedExternal(range.as_range_operand(i + 1U)) ||
        is_self_book_name_ref(range.as_range_operand(i + 1U)))) {
     return std::string(quoted_name(operand.as_name()));
   }
@@ -139,7 +145,7 @@ bool QuotesQualifiedRightOperand(const AstNode& range, std::uint32_t i, bool sto
   }
   const AstNode& operand = range.as_range_operand(i);
   if (operand.kind() == NodeKind::ExternalRef) {
-    return !operand.as_external_ref_sheet().empty();
+    return IsSheetQualifiedExternal(operand);
   }
   if (LocalQualifier(operand).empty()) {
     return false;

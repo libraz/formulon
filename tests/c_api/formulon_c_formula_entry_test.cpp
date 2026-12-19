@@ -1284,9 +1284,8 @@ TEST(FormulonCApiFormulaEntry, LoadedSplitQuotedSpanKeepsOnlyTheFirstSheetsNeede
   EXPECT_EQ(GetFormula(loaded.handle, 2, 3), "=SUM('Data:My Sheet'!A1)");
 }
 
-// A span whose first sheet is quoted and whose last names no sheet of the book
-// opens with the first sheet's needless quotes dropped, as Excel shows it.
-TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetDropsTheFirstSheetsNeedlessQuotes) {
+// A package of sheets Main and `second_sheet`, with Main!B1 holding the stored text `b1_formula`.
+std::vector<std::uint8_t> TwoSheetPackageWithB1(const std::string& second_sheet, const std::string& b1_formula) {
   const std::string content_types =
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
@@ -1303,7 +1302,9 @@ TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetDropsTheFirstSheetsNeedl
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
       "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
       "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
-      "<sheets><sheet name=\"Main\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Data\" sheetId=\"2\" r:id=\"rId2\"/>"
+      "<sheets><sheet name=\"Main\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"" +
+      second_sheet +
+      "\" sheetId=\"2\" r:id=\"rId2\"/>"
       "</sheets></workbook>";
   const std::string workbook_rels =
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
@@ -1317,12 +1318,19 @@ TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetDropsTheFirstSheetsNeedl
       "</Relationships>";
   const std::string sheet_xml =
       "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
-      "<row r=\"1\"><c r=\"B1\"><f>SUM(&apos;Data&apos;:&apos;Nowhere&apos;!A1)</f></c></row>"
+      "<row r=\"1\"><c r=\"B1\"><f>" +
+      b1_formula +
+      "</f></c></row>"
       "</sheetData></worksheet>";
-  const std::vector<std::uint8_t> package =
-      formulon::test::BuildOoxmlPackage(content_types, sheet_xml, workbook_xml, workbook_rels,
-                                        {{"xl/worksheets/sheet2.xml", formulon::test::kEmptySheetXml}});
+  return formulon::test::BuildOoxmlPackage(content_types, sheet_xml, workbook_xml, workbook_rels,
+                                           {{"xl/worksheets/sheet2.xml", formulon::test::kEmptySheetXml}});
+}
 
+// A span whose first sheet is quoted and whose last names no sheet of the book
+// opens with the first sheet's needless quotes dropped, as Excel shows it.
+TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetDropsTheFirstSheetsNeedlessQuotes) {
+  const std::vector<std::uint8_t> package =
+      TwoSheetPackageWithB1("Data", "SUM(&apos;Data&apos;:&apos;Nowhere&apos;!A1)");
   WorkbookGuard loaded;
   ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
       << fm_get_last_error_message();
@@ -1335,6 +1343,38 @@ TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetDropsTheFirstSheetsNeedl
   EXPECT_STREQ(value.u.text, "=SUM(Data:Nowhere!A1)");
   const std::string saved_xml = SaveXlsx(loaded.handle).second;
   EXPECT_NE(saved_xml.find("<f>SUM(Data:&apos;[1]Nowhere&apos;!A1)</f>"), std::string::npos) << saved_xml;
+}
+
+// A loaded span whose first sheet needs its quotes keeps them in the stored
+// text when the last end names no sheet, as it does beside a local last end.
+TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetKeepsTheFirstSheetsNeededQuotes) {
+  const std::vector<std::uint8_t> package =
+      TwoSheetPackageWithB1("My Sheet", "SUM(&apos;My Sheet&apos;:&apos;Nowhere&apos;!A1)");
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(loaded.handle, 0, 1), "=SUM('My Sheet':Nowhere!A1)");
+  const std::string saved_xml = SaveXlsx(loaded.handle).second;
+  EXPECT_NE(saved_xml.find("<f>SUM(&apos;My Sheet&apos;:&apos;[1]Nowhere&apos;!A1)</f>"), std::string::npos)
+      << saved_xml;
+  std::uint8_t* bytes = nullptr;
+  std::size_t len = 0;
+  ASSERT_EQ(fm_workbook_save(loaded.handle, FM_WORKBOOK_FORMAT_XLSB, &bytes, &len), 0) << fm_get_last_error_message();
+  const std::vector<std::uint8_t> xlsb(bytes, bytes + len);
+  fm_buffer_destroy(bytes);
+  WorkbookGuard reread;
+  ASSERT_EQ(fm_workbook_load(xlsb.data(), xlsb.size(), nullptr, &reread.handle), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(reread.handle, 0, 1), "=SUM('My Sheet':Nowhere!A1)");
+  EXPECT_NE(SaveXlsx(reread.handle).second.find("<f>SUM(&apos;My Sheet&apos;:&apos;[1]Nowhere&apos;!A1)</f>"),
+            std::string::npos);
+
+  const std::vector<std::uint8_t> local =
+      TwoSheetPackageWithB1("My Sheet", "SUM(&apos;My Sheet&apos;:&apos;Main&apos;!A1)");
+  WorkbookGuard local_loaded;
+  ASSERT_EQ(fm_workbook_load(local.data(), local.size(), nullptr, &local_loaded.handle), 0)
+      << fm_get_last_error_message();
+  const std::string local_xml = SaveXlsx(local_loaded.handle).second;
+  EXPECT_NE(local_xml.find("<f>SUM(&apos;My Sheet&apos;:&apos;Main&apos;!A1)</f>"), std::string::npos) << local_xml;
 }
 
 // On open Excel writes a table column's calculated formula with its spans in
