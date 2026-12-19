@@ -45,6 +45,12 @@ std::string TargetRelativeToWorkbook(std::string_view package_path);
 /// `"../../customXml/item1.xml"`).
 std::string TargetRelativeToWorksheet(std::string_view package_path);
 
+/// The `Target=` value naming package part `to` from the rels of part `from`:
+/// `../` for each directory of `from` below their common prefix, then the rest
+/// of `to` (`xl/pivotTables/pivotTable1.xml` names
+/// `xl/pivotCache/pivotCacheDefinition1.xml` as `../pivotCache/pivotCacheDefinition1.xml`).
+std::string TargetRelativeToPart(std::string_view from, std::string_view to);
+
 // ---------------------------------------------------------------------------
 // Relationship / Override XML emitters
 // ---------------------------------------------------------------------------
@@ -86,6 +92,11 @@ void AppendRelationship(std::string& out, std::string_view id, std::string_view 
 /// relationship id.
 void AppendRelationship(std::string& out, std::uint32_t rid, std::string_view type, std::string_view target,
                         bool target_external = false, bool escape_target = false);
+
+/// A whole `_rels` part holding the single relationship `rId1` of `type` to
+/// `target`, as a pivot cache definition names its records and a pivot table
+/// its cache definition.
+std::string BuildSingleRelationshipRels(std::string_view type, std::string_view target);
 
 /// `target` with each literal space written as `%20`, the form Excel saves an
 /// external hyperlink target in. Existing escapes are left alone.

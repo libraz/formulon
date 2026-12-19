@@ -641,13 +641,11 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       entry.numeric_id = next_pivot_table_id++;
       entry.path = NumberedPartPath("xl/pivotTables/pivotTable", entry.numeric_id, ".xml");
       entry.rels_path = NumberedPartPath("xl/pivotTables/_rels/pivotTable", entry.numeric_id, ".xml.rels");
-      // Resolve the cache this table draws from so its rels file can name
-      // the definition part. Both live under `xl/`, so the target steps
-      // out of `pivotTables/` and into `pivotCache/`. A table whose
-      // cache id matches nothing leaves the target empty.
+      // The rels file names the definition of the cache this table draws from; a table whose cache id matches
+      // nothing leaves the target empty.
       for (const EmissionPlan::PivotCachePlan& c : plan.pivot_caches) {
         if (c.cache_id == tbl->pivot_cache_id()) {
-          entry.cache_definition_target = NumberedPartPath("../pivotCache/pivotCacheDefinition", c.numeric_id, ".xml");
+          entry.cache_definition_target = TargetRelativeToPart(entry.path, c.definition_path);
           break;
         }
       }

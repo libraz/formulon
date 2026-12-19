@@ -51,14 +51,8 @@ bool is_retained_pivot_part(const Workbook& wb, const PassthroughPart& part);
 /// planned cache under the `pivot_cache_rel_key` the workbook rels map.
 std::vector<std::uint8_t> book_pivot_cache_ids(const std::vector<std::uint8_t>& retained, const EmissionPlan& plan);
 
-/// The relationship target naming package part `to` from the rels of part `from`.
-std::string relative_part_target(std::string_view from, std::string_view to);
-
 /// The id a written cache definition names its records relationship by.
 inline constexpr std::string_view kPivotCacheRecordsRelId = "rId1";
-
-/// A `.rels` part relating its source to `target` by `rId1`.
-std::string single_relationship_part(std::string_view type, std::string_view target);
 
 }  // namespace xlsb
 }  // namespace io

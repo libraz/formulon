@@ -46,6 +46,25 @@ std::string TargetRelativeToWorksheet(std::string_view package_path) {
   return out;
 }
 
+std::string TargetRelativeToPart(std::string_view from, std::string_view to) {
+  const std::size_t from_dir = from.rfind('/') == std::string_view::npos ? 0U : from.rfind('/') + 1U;
+  // The longest common directory prefix, ending at a '/'.
+  std::size_t common = 0;
+  for (std::size_t i = 0; i < from_dir && i < to.size() && from[i] == to[i]; ++i) {
+    if (from[i] == '/') {
+      common = i + 1U;
+    }
+  }
+  std::string out;
+  for (std::size_t i = common; i < from_dir; ++i) {
+    if (from[i] == '/') {
+      out.append("../");
+    }
+  }
+  out.append(to.substr(common));
+  return out;
+}
+
 void BeginRelationships(std::string& out) {
   out.append("<Relationships xmlns=\"");
   out.append(kNsPackageRelationships);
@@ -113,6 +132,14 @@ void AppendRelationship(std::string& out, std::string_view id, std::string_view 
 void AppendRelationship(std::string& out, std::uint32_t rid, std::string_view type, std::string_view target,
                         bool target_external, bool escape_target) {
   AppendRelationship(out, rel_id_text(rid), type, target, target_external, escape_target);
+}
+
+std::string BuildSingleRelationshipRels(std::string_view type, std::string_view target) {
+  std::string out(kXmlDecl);
+  BeginRelationships(out);
+  AppendRelationship(out, 1U, type, target);
+  EndRelationships(out);
+  return out;
 }
 
 std::string EncodeTargetSpaces(std::string_view target) {

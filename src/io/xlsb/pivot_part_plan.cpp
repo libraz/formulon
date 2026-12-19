@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "eval/eval_profile_scope.h"
-#include "io/ooxml/relationship_writer.h"
 #include "io/ooxml_defs.h"
 #include "io/pivot_projection.h"
 #include "io/xlsb/pivot_cache_bridge.h"
@@ -19,7 +18,6 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
-#include "io/xml_utils.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_formula_host.h"
 #include "pivot/pivot_table.h"
@@ -349,33 +347,6 @@ std::vector<std::uint8_t> book_pivot_cache_ids(const std::vector<std::uint8_t>& 
     emit_record(out, kBrtEndPivotCacheId, ByteSpan{});
   }
   emit_record(out, kBrtEndPivotCacheIds, ByteSpan{});
-  return out;
-}
-
-std::string relative_part_target(std::string_view from, std::string_view to) {
-  const std::size_t from_dir = from.rfind('/') == std::string_view::npos ? 0U : from.rfind('/') + 1U;
-  // The longest common directory prefix, ending at a '/'.
-  std::size_t common = 0;
-  for (std::size_t i = 0; i < from_dir && i < to.size() && from[i] == to[i]; ++i) {
-    if (from[i] == '/') {
-      common = i + 1U;
-    }
-  }
-  std::string out;
-  for (std::size_t i = common; i < from_dir; ++i) {
-    if (from[i] == '/') {
-      out.append("../");
-    }
-  }
-  out.append(to.substr(common));
-  return out;
-}
-
-std::string single_relationship_part(std::string_view type, std::string_view target) {
-  std::string out(kXmlDecl);
-  BeginRelationships(out);
-  AppendRelationship(out, 1U, type, target);
-  EndRelationships(out);
   return out;
 }
 

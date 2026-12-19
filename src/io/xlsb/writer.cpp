@@ -625,7 +625,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
       const std::string& definition = plan.pivot_caches[pivot.cache].definition_path;
       RETURN_IF_ERROR(
           AddPart(writer.get(), ooxml::rels_path_for_part(pivot.path),
-                  single_relationship_part(kRelPivotCacheDefinition, relative_part_target(pivot.path, definition))));
+                  BuildSingleRelationshipRels(kRelPivotCacheDefinition, TargetRelativeToPart(pivot.path, definition))));
     }
     const std::string sheet_rels =
         BuildSheetRels(workbook.sheet(i), plan, plan.sheet_tables[i], sheet_hyperlink_rids[i],
@@ -664,9 +664,10 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     if (cache.records_path.empty()) {
       continue;
     }
-    RETURN_IF_ERROR(AddPart(writer.get(), ooxml::rels_path_for_part(cache.definition_path),
-                            single_relationship_part(kRelPivotCacheRecords,
-                                                     relative_part_target(cache.definition_path, cache.records_path))));
+    RETURN_IF_ERROR(
+        AddPart(writer.get(), ooxml::rels_path_for_part(cache.definition_path),
+                BuildSingleRelationshipRels(kRelPivotCacheRecords,
+                                            TargetRelativeToPart(cache.definition_path, cache.records_path))));
     RETURN_IF_ERROR(AddPartBytes(writer.get(), cache.records_path, cache.records));
   }
   // 5b. xl/externalLinks/externalLink<N>.bin and its rels, one per link, in

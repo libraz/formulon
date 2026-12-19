@@ -14,8 +14,8 @@
 // builders (worksheet part, sheet views, cols, merge cells, data
 // validations, hyperlinks, sheet protection, page breaks, sheet rels)
 // live in `src/io/ooxml/sheet_xml_builder.{h,cpp}`. The pipeline-only
-// pieces — `BuildTableXml`, `BuildSingleRelationshipRels`, and
-// `write_ooxml()` itself — stay here because each is consumed only by
+// pieces — `BuildTableXml` and `write_ooxml()` itself — stay here
+// because each is consumed only by
 // `write_ooxml()`. External-link bodies and rels are built in
 // `src/io/ooxml/external_link_writer.{h,cpp}`.
 
@@ -84,21 +84,6 @@
 namespace formulon {
 namespace io {
 namespace {
-
-/// Builds a `_rels` document holding the single relationship `rId1` of
-/// `type` to `target`. A pivotCacheDefinition part relates to its records
-/// part (a basename in the same directory); a pivotTable part relates to
-/// its cache definition, which ECMA-376 §12.3.19 requires even though the
-/// table also names the cache by `cacheId`.
-std::string BuildSingleRelationshipRels(std::string_view type, std::string_view target) {
-  std::string out;
-  out.reserve(256 + target.size());
-  out.append(kXmlDecl);
-  BeginRelationships(out);
-  AppendRelationship(out, 1, type, target);
-  EndRelationships(out);
-  return out;
-}
 
 /// True when `cache` reads a worksheet range or name of `wb` itself, so Excel
 /// can rebuild it on open.
@@ -554,20 +539,10 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
       }
       RETURN_IF_ERROR(AddPart(writer.get(), c.records_path, write_pivot_cache_records(*c.cache, plan_for(c.cache_id)),
                               &written_paths));
-      {
-        // Records target is relative to the definition's directory, so
-        // pass the basename of `records_path` (everything after the last
-        // `/`). The basename is guaranteed to be present given the path
-        // template, but defend against unexpected reshapes anyway.
-        const std::size_t slash = c.records_path.find_last_of('/');
-        const std::string_view records_filename = slash == std::string::npos
-                                                      ? std::string_view(c.records_path)
-                                                      : std::string_view(c.records_path).substr(slash + 1);
-        RETURN_IF_ERROR(AddPart(writer.get(), c.definition_rels_path,
-                                BuildSingleRelationshipRels(
-                                    c.rich_records ? kRelRichPivotRecords : kRelPivotCacheRecords, records_filename),
-                                &written_paths));
-      }
+      RETURN_IF_ERROR(AddPart(writer.get(), c.definition_rels_path,
+                              BuildSingleRelationshipRels(c.rich_records ? kRelRichPivotRecords : kRelPivotCacheRecords,
+                                                          TargetRelativeToPart(c.definition_path, c.records_path)),
+                              &written_paths));
     }
 
     // Pivot tables — one per planned pivot-table entry, package-wide.
