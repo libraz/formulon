@@ -812,8 +812,8 @@ Value eval_financial_date_lazy(const parser::AstNode& call, Arena& arena, const 
   // the calendar family does.
   std::vector<Value> args;
   std::optional<ErrorOriginSnapshot> error_arg_origin;
-  eval_scalar_call_args(call, entry->min_arity, entry->max_arity, /*atp_rule=*/true, entry->logical_args, arena,
-                        registry, ctx, args, error_arg_origin);
+  eval_scalar_call_args(call, entry->min_arity, entry->max_arity, entry->logical_args, arena, registry, ctx, args,
+                        error_arg_origin);
   const bool date1904 = ctx.date1904();
   const auto evaluated = static_cast<std::uint32_t>(args.size());
   const Value result = lift_over_array_args(args.empty() ? nullptr : args.data(), evaluated, arena,

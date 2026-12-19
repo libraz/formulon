@@ -44,7 +44,7 @@ struct BuiltinRegistration {
   // array-valued children. A registration may override this for a less
   // common shape, including an intrinsic array producer.
   FunctionDef::ResultShape result_shape = FunctionDef::ResultShape::kAuto;
-  bool analysis_toolpak_args = false;
+  ParamSet atp_params = ParamSet::kNone;
   bool atp_omitted_optional_is_na = false;
   bool last_arg_scalar = false;
   bool absent_on_mac = false;
@@ -55,6 +55,7 @@ struct BuiltinRegistration {
   bool first_arg_scalar = false;
   GridArg grid_arg = GridArg::kElementError;
   ParamSet pass_params = ParamSet::kNone;
+  ParamSet paired_params = ParamSet::kNone;
 };
 
 /// Gives a range-aware reducer its one-value-at-a-time form; see `FoldOps`.
@@ -69,6 +70,12 @@ constexpr BuiltinRegistration passing(BuiltinRegistration def, ParamSet params) 
   return def;
 }
 
+/// `def` pairing a reference of several cells with an array literal across `params` (`FunctionDef::paired_params`).
+constexpr BuiltinRegistration paired(BuiltinRegistration def, ParamSet params) noexcept {
+  def.paired_params = params;
+  return def;
+}
+
 /// Declares the defaults `def`'s omitted argument slots take; see
 /// `FunctionDef::omitted_defaults`.
 template <std::size_t N>
@@ -79,17 +86,17 @@ constexpr BuiltinRegistration with_omitted_defaults(BuiltinRegistration def,
   return def;
 }
 
-/// Marks `def` as a former Analysis-ToolPak function; see
-/// `FunctionDef::analysis_toolpak_args`.
+/// Marks `def` as a former Analysis-ToolPak function, every parameter under the rule; see
+/// `FunctionDef::atp_params`.
 constexpr BuiltinRegistration analysis_toolpak(BuiltinRegistration def) noexcept {
-  def.analysis_toolpak_args = true;
+  def.atp_params = ParamSet::kAll;
   return def;
 }
 
 /// `analysis_toolpak` whose omitted optional slots are `#N/A` as well; see
 /// `FunctionDef::atp_omitted_optional_is_na`.
 constexpr BuiltinRegistration analysis_toolpak_no_omitted_default(BuiltinRegistration def) noexcept {
-  def.analysis_toolpak_args = true;
+  def.atp_params = ParamSet::kAll;
   def.atp_omitted_optional_is_na = true;
   return def;
 }
@@ -195,7 +202,7 @@ inline void register_builtin_functions(FunctionRegistry& registry, const Builtin
     fn.result_shape = def.result_shape == FunctionDef::ResultShape::kAuto
                           ? infer_builtin_result_shape(def.name, def.accepts_ranges)
                           : def.result_shape;
-    fn.analysis_toolpak_args = def.analysis_toolpak_args;
+    fn.atp_params = def.atp_params;
     fn.atp_omitted_optional_is_na = def.atp_omitted_optional_is_na;
     fn.last_arg_scalar = def.last_arg_scalar;
     fn.absent_on_mac = def.absent_on_mac;
@@ -206,6 +213,7 @@ inline void register_builtin_functions(FunctionRegistry& registry, const Builtin
     fn.omitted_default_count = def.omitted_default_count;
     fn.first_arg_scalar = def.first_arg_scalar;
     fn.pass_params = def.pass_params;
+    fn.paired_params = def.paired_params;
     registry.register_function(fn);
   }
 }

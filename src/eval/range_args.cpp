@@ -53,7 +53,7 @@ bool filter_range_sourced_value(const FunctionDef& def, const Value& value, Valu
     return filter_range_sourced_value(def, Value::error(ErrorCode::Value), out, keep, out_err);
   }
   // An Analysis-ToolPak function answers an error it reads among a range's cells itself, plainly.
-  if (def.analysis_toolpak_args && value.is_error() && value.error_handle() != 0U) {
+  if (def.atp_params != ParamSet::kNone && value.is_error() && value.error_handle() != 0U) {
     forget_error_origin();
     return filter_range_sourced_value(def, Value::error(value.as_error()), out, keep, out_err);
   }

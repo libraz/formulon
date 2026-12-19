@@ -459,8 +459,10 @@ void register_engineering_builtins(FunctionRegistry& registry) {
       {"BITXOR", 2u, 2u, &BitXor},
       {"BITLSHIFT", 2u, 2u, &BitLShift},
       {"BITRSHIFT", 2u, 2u, &BitRShift},
-      builtins_detail::checks_args_last_first(builtins_detail::analysis_toolpak({"DELTA", 1u, 2u, &Delta})),
-      builtins_detail::checks_args_last_first(builtins_detail::analysis_toolpak({"GESTEP", 1u, 2u, &Gestep})),
+      builtins_detail::checks_args_last_first(
+          builtins_detail::paired(builtins_detail::analysis_toolpak({"DELTA", 1u, 2u, &Delta}), ParamSet::kAll)),
+      builtins_detail::checks_args_last_first(
+          builtins_detail::paired(builtins_detail::analysis_toolpak({"GESTEP", 1u, 2u, &Gestep}), ParamSet::kAll)),
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));
 }

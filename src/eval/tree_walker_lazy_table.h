@@ -99,10 +99,13 @@ struct LazyEntry {
   // Value parameters that pass the error elements of a computed array or of two or more elements into the call's
   // result unstamped, and read a one-element reference or scalar as a value.
   ParamSet pass_params = ParamSet::kNone;
-  // Analysis-ToolPak single-value arguments: a reference of more than one cell in a value position is a plain
-  // #VALUE!, not an array to lift over. The family-local spellings (DateEntry::analysis_toolpak, read_rate_value,
-  // atp_arg_error) carry the boolean and omitted-slot rules, not this one.
-  bool analysis_toolpak = false;
+  // Parameters under the former Analysis-ToolPak argument rule; the same field as `FunctionDef::atp_params`. The
+  // dispatcher refuses a reference of more than one cell there with a plain #VALUE!; impls reading their own
+  // arguments apply the boolean and omitted-slot rules through `eval_scalar_call_args`.
+  ParamSet atp_params = ParamSet::kNone;
+  // Single-value parameters where a reference of several cells meets an array literal in another such parameter.
+  // The same field as `FunctionDef::paired_params`.
+  ParamSet paired_params = ParamSet::kNone;
 };
 
 static_assert(sizeof(LazyEntry) == (sizeof(void*) == 8 ? 32 : 24), "LazyEntry must not grow");

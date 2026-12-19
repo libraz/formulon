@@ -571,10 +571,10 @@ void register_engineering_special_builtins(FunctionRegistry& registry) {
       builtins_detail::analysis_toolpak({"ERFC", 1u, 1u, &Erfc}),
       builtins_detail::analysis_toolpak({"ERFC.PRECISE", 1u, 1u, &ErfcPrecise}),
       // BESSEL family. All are strict 2-arg (x, n).
-      builtins_detail::analysis_toolpak({"BESSELJ", 2u, 2u, &BesselJ}),
-      builtins_detail::analysis_toolpak({"BESSELY", 2u, 2u, &BesselY}),
-      builtins_detail::analysis_toolpak({"BESSELI", 2u, 2u, &BesselI}),
-      builtins_detail::analysis_toolpak({"BESSELK", 2u, 2u, &BesselK}),
+      builtins_detail::paired(builtins_detail::analysis_toolpak({"BESSELJ", 2u, 2u, &BesselJ}), ParamSet::kAll),
+      builtins_detail::paired(builtins_detail::analysis_toolpak({"BESSELY", 2u, 2u, &BesselY}), ParamSet::kAll),
+      builtins_detail::paired(builtins_detail::analysis_toolpak({"BESSELI", 2u, 2u, &BesselI}), ParamSet::kAll),
+      builtins_detail::paired(builtins_detail::analysis_toolpak({"BESSELK", 2u, 2u, &BesselK}), ParamSet::kAll),
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));
 }

@@ -13,7 +13,6 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
-#include "eval/paired_reference.h"
 #include "eval/tree_walker.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "gtest/gtest.h"
@@ -135,7 +134,7 @@ TEST(AtpReferenceArgs, EagerAnalysisToolPakSetIsListed) {
   default_registry().for_each_name(
       [](std::string_view name, void* out) {
         const FunctionDef* def = default_registry().lookup(name);
-        if (def == nullptr || !def->analysis_toolpak_args) {
+        if (def == nullptr || def->atp_params == ParamSet::kNone) {
           return;
         }
         auto* sets = static_cast<Sets*>(out);
@@ -223,12 +222,34 @@ TEST(AtpReferenceArgs, PairedReferenceFunctionsAreListed) {
       "DOLLARDE",  "DOLLARFR",    "DURATION",         "EDATE",        "EFFECT",   "EOMONTH",   "GESTEP",    "INTRATE",
       "MDURATION", "NETWORKDAYS", "NETWORKDAYS.INTL", "NOMINAL",      "PRICE",    "PRICEDISC", "PRICEMAT",  "QUOTIENT",
       "RECEIVED",  "WEEKNUM",     "WORKDAY",          "WORKDAY.INTL", "YEARFRAC", "YIELD",     "YIELDDISC", "YIELDMAT"};
-  std::set<std::string> listed;
-  for (const PairedReferenceFunction& fn : kPairedReferenceFunctions) {
-    listed.emplace(fn.name);
-    EXPECT_TRUE(default_registry().lookup(fn.name) != nullptr || find_lazy_entry(fn.name) != nullptr) << fn.name;
+  // The workday family pairs its start date and day count only; the holiday list reads a range.
+  const std::set<std::string> first_two = {"NETWORKDAYS", "NETWORKDAYS.INTL", "WORKDAY", "WORKDAY.INTL"};
+  std::set<std::string> eager;
+  default_registry().for_each_name(
+      [](std::string_view name, void* out) {
+        const FunctionDef* def = default_registry().lookup(name);
+        if (def != nullptr && def->paired_params != ParamSet::kNone) {
+          EXPECT_EQ(def->paired_params, ParamSet::kAll) << name;
+          static_cast<std::set<std::string>*>(out)->emplace(name);
+        }
+      },
+      &eager);
+  std::set<std::string> listed = eager;
+  for (const std::string& name : captured) {
+    const LazyEntry* entry = find_lazy_entry(name);
+    if (entry == nullptr) {
+      EXPECT_TRUE(eager.count(name) == 1U) << name;
+      continue;
+    }
+    EXPECT_EQ(entry->paired_params, first_two.count(name) == 1U ? ParamSet::kFirstAndSecond : ParamSet::kAll) << name;
+    listed.emplace(name);
   }
   EXPECT_EQ(listed, captured);
+  // Every element of these is #VALUE!.
+  for (const char* name : {"ACCRINT", "COUPNUM", "TBILLEQ", "TBILLPRICE", "TBILLYIELD"}) {
+    ASSERT_NE(find_lazy_entry(name), nullptr) << name;
+    EXPECT_EQ(find_lazy_entry(name)->paired_params, ParamSet::kNone) << name;
+  }
 }
 
 }  // namespace

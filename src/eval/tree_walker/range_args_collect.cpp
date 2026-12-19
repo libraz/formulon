@@ -165,7 +165,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
     for (const Value& value : resolved.value().cells) {
       // A boolean inside an array literal is #VALUE! under the
       // Analysis-ToolPak rule (`GCD({TRUE,2})`).
-      if (def.analysis_toolpak_args && value.is_boolean()) {
+      if (def.atp_params != ParamSet::kNone && value.is_boolean()) {
         if (reads_range_errors_in_order(def)) {
           values.push_back(Value::error(ErrorCode::Value));
           continue;
@@ -303,7 +303,7 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
   // `eval_node_shaped`, which reads it at its declared size without
   // materialising the unused part.
   // An Analysis-ToolPak function does not lift over a reference: its slot read refuses one of many cells.
-  if (!def.accepts_ranges && !def.analysis_toolpak_args && arg_node.kind() == parser::NodeKind::RangeOp) {
+  if (!def.accepts_ranges && def.atp_params == ParamSet::kNone && arg_node.kind() == parser::NodeKind::RangeOp) {
     const parser::AstNode& lhs_ast = arg_node.as_range_operand(0);
     const parser::AstNode& rhs_ast = arg_node.as_range_operand(1);
     const bool whole =

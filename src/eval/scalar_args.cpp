@@ -9,6 +9,8 @@
 #include "eval/lazy_impls.h"
 #include "eval/omitted_arg.h"
 #include "eval/reference/ref_value.h"
+#include "eval/tree_walker/dispatch.h"
+#include "eval/tree_walker_lazy_table.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
 
@@ -63,17 +65,20 @@ bool eval_truncated_number_arg(const parser::AstNode& node, Arena& arena, const 
   return true;
 }
 
-void eval_scalar_call_args(const parser::AstNode& call, std::uint32_t min_arity, std::uint32_t max_arity, bool atp_rule,
+void eval_scalar_call_args(const parser::AstNode& call, std::uint32_t min_arity, std::uint32_t max_arity,
                            std::uint32_t logical_args, Arena& arena, const FunctionRegistry& registry,
                            const EvalContext& ctx, std::vector<Value>& out,
                            std::optional<ErrorOriginSnapshot>& first_error_origin) {
-  const std::uint32_t evaluated = atp_rule ? atp_evaluated_arity(call, min_arity, max_arity) : call.as_call_arity();
+  const LazyEntry* entry = find_lazy_entry(strip_future_prefix(call.as_call_name()));
+  const ParamSet atp_params = entry != nullptr ? entry->atp_params : ParamSet::kNone;
+  const std::uint32_t evaluated =
+      atp_params != ParamSet::kNone ? atp_evaluated_arity(call, min_arity, max_arity) : call.as_call_arity();
   out.clear();
   out.reserve(evaluated);
   first_error_origin.reset();
   for (std::uint32_t i = 0; i < evaluated; ++i) {
     Value v = eval_node(call.as_call_arg(i), arena, registry, ctx);
-    if (!v.is_error() && atp_rule) {
+    if (!v.is_error() && param_in_set(atp_params, i)) {
       const bool logical = ((logical_args >> i) & 1U) != 0U;
       const Value atp = atp_arg_error(call.as_call_arg(i), v, atp_slot_required(i, min_arity), logical);
       if (atp.is_error()) {

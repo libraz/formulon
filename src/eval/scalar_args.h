@@ -51,13 +51,13 @@ bool eval_truncated_number_arg(const parser::AstNode& node, Arena& arena, const 
 
 /// Evaluates the scalar arguments of a call with `min_arity`..`max_arity`
 /// left to right into `out`, an error argument kept in its slot so the impl's
-/// coercion order decides what is reported. With `atp_rule` the
-/// Analysis-ToolPak rule applies: trailing omitted optional slots are dropped,
-/// and each slot rejects a boolean unless bit `i` of `logical_args` is set
-/// (see `atp_arg_error`); a rejected slot holds the error it answers.
-/// `first_error_origin` receives the error origin as the first error argument
-/// left it.
-void eval_scalar_call_args(const parser::AstNode& call, std::uint32_t min_arity, std::uint32_t max_arity, bool atp_rule,
+/// coercion order decides what is reported. The Analysis-ToolPak rule applies
+/// over the lazy entry's `atp_params`: with any, trailing omitted optional
+/// slots are dropped, and each slot in them rejects a boolean unless bit `i`
+/// of `logical_args` is set (see `atp_arg_error`); a rejected slot holds the
+/// error it answers. `first_error_origin` receives the error origin as the
+/// first error argument left it.
+void eval_scalar_call_args(const parser::AstNode& call, std::uint32_t min_arity, std::uint32_t max_arity,
                            std::uint32_t logical_args, Arena& arena, const FunctionRegistry& registry,
                            const EvalContext& ctx, std::vector<Value>& out,
                            std::optional<ErrorOriginSnapshot>& first_error_origin);

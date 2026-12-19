@@ -418,7 +418,7 @@ void register_math_builtins(FunctionRegistry& registry) {
       {"SQRT", 1u, 1u, &Sqrt},
       {"MOD", 2u, 2u, &Mod},
       {"POWER", 2u, 2u, &Power},
-      builtins_detail::analysis_toolpak({"QUOTIENT", 2u, 2u, &Quotient}),
+      builtins_detail::paired(builtins_detail::analysis_toolpak({"QUOTIENT", 2u, 2u, &Quotient}), ParamSet::kAll),
       {"ROUND", 2u, 2u, &Round},
       {"ROUNDDOWN", 2u, 2u, &RoundDown},
       {"ROUNDUP", 2u, 2u, &RoundUp},

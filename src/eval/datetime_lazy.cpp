@@ -61,8 +61,7 @@ Value eval_datetime_lazy(const parser::AstNode& call, Arena& arena, const Functi
   // dispatcher does; `invoke_date_entry` lifts over arrays.
   std::vector<Value> args;
   std::optional<ErrorOriginSnapshot> error_arg_origin;
-  eval_scalar_call_args(call, entry->min_arity, entry->max_arity, entry->analysis_toolpak, 0U, arena, registry, ctx,
-                        args, error_arg_origin);
+  eval_scalar_call_args(call, entry->min_arity, entry->max_arity, 0U, arena, registry, ctx, args, error_arg_origin);
   const auto arity_n = static_cast<std::uint32_t>(args.size());
   const Value result =
       invoke_date_entry(*entry, args.empty() ? nullptr : args.data(), arity_n, arena, ctx.date1904(), ctx.wall_clock());

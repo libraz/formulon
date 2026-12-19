@@ -5,7 +5,7 @@
 // rather than ordinary blank coercion.
 //
 // Also hosts the former Analysis-ToolPak argument rule, shared by the eager
-// dispatcher (`FunctionDef::analysis_toolpak_args`) and the lazy impls that
+// dispatcher (`FunctionDef::atp_params`) and the lazy impls that
 // evaluate their own arguments: a boolean argument is `#VALUE!`, an omitted
 // required slot is `#N/A`, and an omitted optional slot keeps its default.
 

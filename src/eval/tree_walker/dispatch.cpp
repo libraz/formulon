@@ -52,7 +52,6 @@
 #include "eval/name_env.h"
 #include "eval/name_env_resolve.h"
 #include "eval/omitted_arg.h"
-#include "eval/paired_reference.h"
 #include "eval/range_args.h"
 #include "eval/range_resolvers.h"
 #include "eval/recalc_engine.h"
@@ -232,7 +231,8 @@ ParamSet resolve_grid_params(const LazyEntry& entry, const Value& first) {
 // Whether any argument of `entry` is evaluated before its impl runs.
 bool prepares_args(const LazyEntry& entry) {
   return entry.scalar_params != ParamSet::kNone || entry.grid_params != ParamSet::kNone ||
-         entry.lift_params != ParamSet::kNone || entry.pass_params != ParamSet::kNone || entry.analysis_toolpak;
+         entry.lift_params != ParamSet::kNone || entry.pass_params != ParamSet::kNone ||
+         entry.atp_params != ParamSet::kNone;
 }
 
 // Whether `v` is one element: a one-cell reference or a value that is no array. A grid of references is a computed
@@ -302,9 +302,11 @@ bool is_written_cell_range(const parser::AstNode& node) {
   return node.as_range_arity() == 2U && unqualified(node.as_range_operand(0)) && unqualified(node.as_range_operand(1));
 }
 
-// `call` of the function with canonical name `canonical` with its reference of several cells replaced by the elements
-// it pairs with the call's array literal (see `eval/paired_reference.h`), or null when the call holds no such pair.
-const parser::AstNode* paired_reference_call(const parser::AstNode& call, std::string_view canonical, Arena& arena,
+// `call` with its reference of several cells replaced by the elements it pairs with the call's array literal, both in
+// `params`, or null when the call holds no such pair. When one parameter holds a written reference of two or more cells
+// and another an array literal of two or more elements, the result takes the array's shape: its first element is
+// #VALUE!, its second is computed with the reference's first cell and every later one with its last cell (row-major).
+const parser::AstNode* paired_reference_call(const parser::AstNode& call, ParamSet params, Arena& arena,
                                              const FunctionRegistry& registry, const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
   std::uint32_t array_at = arity;
@@ -316,8 +318,7 @@ const parser::AstNode* paired_reference_call(const parser::AstNode& call, std::s
       array_at = i;
     }
   }
-  const ParamSet params = array_at == arity ? ParamSet::kNone : paired_reference_params(canonical);
-  if (!param_in_set(params, array_at)) {
+  if (array_at == arity || !param_in_set(params, array_at)) {
     return nullptr;
   }
   std::uint32_t ref_at = arity;
@@ -586,7 +587,7 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
     }
     // An Analysis-ToolPak value argument is evaluated here once; what it gave stands in for it.
     bool atp_read = false;
-    if (entry.analysis_toolpak) {
+    if (param_in_set(entry.atp_params, i)) {
       Value refused = Value::blank();
       const parser::AstNode* read = atp_value_slot(*args[i], arena, registry, ctx, &refused);
       if (read == nullptr && !replace(i, refused)) {
@@ -1130,10 +1131,11 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   }
 
   // A reference of several cells paired with an array literal reads its first and last cell, element by element.
-  if (target.lazy != nullptr || target.builtin != nullptr) {
-    const std::string_view canonical =
-        target.lazy != nullptr ? std::string_view(target.lazy->name) : target.builtin->canonical_name;
-    if (const parser::AstNode* paired = paired_reference_call(node, canonical, arena, registry, ctx);
+  const ParamSet paired_params = target.lazy != nullptr      ? target.lazy->paired_params
+                                 : target.builtin != nullptr ? target.builtin->paired_params
+                                                             : ParamSet::kNone;
+  if (paired_params != ParamSet::kNone) {
+    if (const parser::AstNode* paired = paired_reference_call(node, paired_params, arena, registry, ctx);
         paired != nullptr) {
       return dispatch_call_impl(*paired, arena, registry, ctx, tail_out, reads);
     }
@@ -1229,7 +1231,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     }
   };
   const std::uint32_t evaluated_arity =
-      def->analysis_toolpak_args && !def->atp_omitted_optional_is_na
+      def->atp_params != ParamSet::kNone && !def->atp_omitted_optional_is_na
           ? atp_evaluated_arity(node, def->min_arity, def->max_arity)
           : (def->omitted_defaults != nullptr ? trim_absent_omitted_args(node, *def, arity) : arity);
   for (std::uint32_t i = 0; i < evaluated_arity; ++i) {
@@ -1246,7 +1248,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     if ((def->last_arg_scalar && i > 0U && i + 1U == evaluated_arity) || (def->first_arg_scalar && i == 0U)) {
       const parser::AstNode* read_node = &raw_arg;
       Value refused = Value::blank();
-      if (def->analysis_toolpak_args &&
+      if (param_in_set(def->atp_params, i) &&
           (read_node = atp_value_slot(raw_arg, arena, registry, ctx, &refused)) == nullptr) {
         if (!absorb_arg_error(*def, refused, &values)) {
           return refused;
@@ -1271,7 +1273,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       std::uint32_t lift_cols = 0;
       if (lift_extent(&v, 1U, nullptr, &lift_rows, &lift_cols)) {
         lift_scalar_slot = true;
-      } else if (def->analysis_toolpak_args) {
+      } else if (param_in_set(def->atp_params, i)) {
         const Value err = atp_arg_error(raw_arg, v, atp_slot_required(i, def->min_arity));
         if (err.is_error()) {
           if (!absorb_arg_error(*def, err, &values)) {
@@ -1315,7 +1317,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     // A scalar function keeps a whole column / row at its declared size for
     // the element-wise broadcast below; a range-aware one takes it expanded.
     const parser::AstNode* read_node = &arg_node;
-    if (def->analysis_toolpak_args && !def->accepts_ranges && !classed) {
+    if (param_in_set(def->atp_params, i) && !def->accepts_ranges && !classed) {
       Value refused = Value::blank();
       read_node = atp_value_slot(arg_node, arena, registry, ctx, &refused);
       if (read_node == nullptr) {
@@ -1418,7 +1420,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     // `continue`'d, so reaching this point implies a scalar arg slot
     // (Literal, Ref, BinaryOp, ...). The Analysis-ToolPak rule fires
     // eagerly so the left-most offending slot wins.
-    if (def->analysis_toolpak_args) {
+    if (param_in_set(def->atp_params, i)) {
       const bool required = def->atp_omitted_optional_is_na || atp_slot_required(i, def->min_arity);
       if (!required && is_omitted_arg(arg_node)) {
         continue;

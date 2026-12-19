@@ -177,7 +177,7 @@ struct FunctionDef {
   ///     `MULTINOMIAL`, where Mac surfaces `#VALUE!` for `=GCD(A1,B1,C1)`
   ///     (all blank refs) but returns `0` for `=GCD(A1:C1)` (range form,
   ///     same blank cells).
-  ///     `analysis_toolpak_args` decides an omitted slot first.
+  ///     `atp_params` decides an omitted slot first.
   ///   * `RejectAnyScalarBlank` - Any blank scalar `Ref` slot surfaces
   ///     `blank_scalar_error`. Used by `MODE` / `MODE.SNGL` / `MODE.MULT`,
   ///     where Mac returns `#VALUE!` for `=MODE(B2,2,2)` with B2 blank but
@@ -198,15 +198,13 @@ struct FunctionDef {
   /// to the conservative array-capable policy.
   ResultShape result_shape = ResultShape::kArray;
 
-  /// Former Analysis-ToolPak argument rule (QUOTIENT, MROUND, the
-  /// engineering and bond families, ...): a scalar argument that evaluates
-  /// to a boolean is `#VALUE!`, an omitted required slot (below
-  /// `min_arity`, or any slot of a variadic) is `#N/A`, and trailing
-  /// omitted optional slots are dropped so the impl applies its defaults.
-  /// A blank-cell reference still coerces to 0. Lazy impls apply the same
-  /// rule through the helpers in `eval/omitted_arg.h`.
-  bool analysis_toolpak_args = false;
-  /// With `analysis_toolpak_args`, an omitted optional slot is `#N/A` too
+  /// Parameters under the former Analysis-ToolPak argument rule (QUOTIENT, MROUND, the engineering and bond
+  /// families, ...): a scalar argument that evaluates to a boolean is `#VALUE!`, an omitted required slot (below
+  /// `min_arity`, or any slot of a variadic) is `#N/A`, trailing omitted optional slots are dropped so the impl
+  /// applies its defaults, and a reference of more than one cell in a single-value slot is `#VALUE!`. A blank-cell
+  /// reference still coerces to 0. The same field as `LazyEntry::atp_params`.
+  ParamSet atp_params = ParamSet::kNone;
+  /// With `atp_params`, an omitted optional slot is `#N/A` too
   /// instead of taking its default (ERF's `upper_limit`: `ERF(0.5,)`).
   bool atp_omitted_optional_is_na = false;
   /// For a range-aware function whose last argument is a single value (the
@@ -239,9 +237,12 @@ struct FunctionDef {
   /// reference of two or more cells) into the result unstamped, and read a one-cell reference or scalar as a
   /// value. The eager twin of `LazyEntry::pass_params`.
   ParamSet pass_params = ParamSet::kNone;
+  /// Single-value parameters where a reference of several cells meets an array literal in another such parameter.
+  /// The same field as `LazyEntry::paired_params`.
+  ParamSet paired_params = ParamSet::kNone;
 };
 
-// The tail after `pass_params` has 3 spare bytes on 64-bit and 3 on wasm32.
+// The tail after `paired_params` has 2 spare bytes on 64-bit and 2 on wasm32.
 static_assert(sizeof(FunctionDef) == (sizeof(void*) == 8 ? 72 : 52), "FunctionDef must not grow");
 
 /// A range-aware function that reads every value as given - no range filter

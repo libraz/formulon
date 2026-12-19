@@ -19,6 +19,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "eval/a1_parse.h"
 #include "eval/array_alloc.h"
@@ -32,7 +33,6 @@
 #include "eval/implicit_intersection.h"
 #include "eval/lazy_impls.h"
 #include "eval/name_env.h"
-#include "eval/omitted_arg.h"
 #include "eval/range_resolvers.h"
 #include "eval/scalar_args.h"
 #include "eval/tree_walker/dispatch.h"
@@ -758,19 +758,14 @@ Value eval_weeknum_lazy(const parser::AstNode& call, Arena& arena, const Functio
   if (arity < 1U || arity > 2U) {
     return Value::error(ErrorCode::Value);
   }
-  // Analysis-ToolPak rule: a boolean is #VALUE!, an omitted serial is #N/A, an omitted return_type is its default.
-  const std::uint32_t evaluated = atp_evaluated_arity(call, 1U, 2U);
-  Value args[2] = {eval_node(call.as_call_arg(0), arena, registry, ctx), Value::number(1.0)};
-  for (std::uint32_t i = 0; i < evaluated; ++i) {
-    if (i == 1U) {
-      args[1] = eval_node(call.as_call_arg(1), arena, registry, ctx);
-    }
-    if (args[i].is_error()) {
-      return args[i];
-    }
-    if (const Value atp = atp_arg_error(call.as_call_arg(i), args[i], atp_slot_required(i, 1U)); atp.is_error()) {
-      return atp;
-    }
+  // The first argument error, a rejected boolean or omitted serial among them, is the result.
+  std::vector<Value> args;
+  std::optional<ErrorOriginSnapshot> error_arg_origin;
+  eval_scalar_call_args(call, 1U, 2U, 0U, arena, registry, ctx, args, error_arg_origin);
+  if (const Value* err = reported_error_arg(args.data(), static_cast<std::uint32_t>(args.size()), false);
+      err != nullptr) {
+    restore_error_origin(*error_arg_origin);
+    return *err;
   }
   // WEEKNUM is date1904-sensitive and no longer in the eager registry; reach
   // its shared calendar impl through `find_date_entry` and thread the
@@ -781,7 +776,7 @@ Value eval_weeknum_lazy(const parser::AstNode& call, Arena& arena, const Functio
     return Value::error(ErrorCode::Name);
   }
   const bool date1904 = ctx.date1904();
-  return lift_over_array_args(args, evaluated, arena,
+  return lift_over_array_args(args.data(), static_cast<std::uint32_t>(args.size()), arena,
                               [&](const Value* a, std::uint32_t n) { return entry->impl(a, n, arena, date1904); });
 }
 
