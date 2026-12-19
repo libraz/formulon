@@ -214,14 +214,26 @@ TEST(AtpReferenceArgs, UnpairedFunctionsAndParametersKeepTheSlotError) {
   ExpectPaired(EvalIn("=WORKDAY(A1:B1,{1;2;3},C1:C2)", wb), 3U, 1U, {40002.0, 40105.0});
 }
 
+// An array literal where the callee does not lift (a holiday list, SERIESSUM's coefficients) takes no part in the
+// pairing; a second one where it lifts leaves the slot's error.
+TEST(AtpReferenceArgs, OnlyALiftedArrayLiteralPairs) {
+  const Workbook wb = DateBook();
+  ExpectPaired(EvalIn("=WORKDAY(A1:B1,{1;2;3},{7})", wb), 3U, 1U, {40002.0, 40105.0});
+  // x^n + 2 x^(n+1): 7^2 + 2 * 7^3, then 3^3 + 2 * 3^4.
+  ExpectPaired(EvalIn("=SERIESSUM(C1:C2,{1;2;3},1,{1,2})", wb), 3U, 1U, {735.0, 189.0});
+  const Value both = EvalIn("=WORKDAY.INTL(A1:B1,{1;2;3},{1;2;3})", wb);
+  EXPECT_TRUE(both.is_error() || (both.is_array() && both.as_array_cells()[1].is_error()));
+}
+
 // The pairing list, as captured: every function whose element 2 and later read a cell of the reference.
 TEST(AtpReferenceArgs, PairedReferenceFunctionsAreListed) {
   const std::set<std::string> captured = {
-      "ACCRINTM",  "AMORDEGRC",   "AMORLINC",         "BESSELI",      "BESSELJ",  "BESSELK",   "BESSELY",   "COUPDAYBS",
-      "COUPDAYS",  "COUPDAYSNC",  "COUPNCD",          "COUPPCD",      "CUMIPMT",  "CUMPRINC",  "DELTA",     "DISC",
-      "DOLLARDE",  "DOLLARFR",    "DURATION",         "EDATE",        "EFFECT",   "EOMONTH",   "GESTEP",    "INTRATE",
-      "MDURATION", "NETWORKDAYS", "NETWORKDAYS.INTL", "NOMINAL",      "PRICE",    "PRICEDISC", "PRICEMAT",  "QUOTIENT",
-      "RECEIVED",  "WEEKNUM",     "WORKDAY",          "WORKDAY.INTL", "YEARFRAC", "YIELD",     "YIELDDISC", "YIELDMAT"};
+      "ACCRINTM",  "AMORDEGRC",   "AMORLINC",         "BESSELI", "BESSELJ",      "BESSELK",   "BESSELY",  "COUPDAYBS",
+      "COUPDAYS",  "COUPDAYSNC",  "COUPNCD",          "COUPPCD", "CUMIPMT",      "CUMPRINC",  "DELTA",    "DISC",
+      "DOLLARDE",  "DOLLARFR",    "DURATION",         "EDATE",   "EFFECT",       "EOMONTH",   "GESTEP",   "INTRATE",
+      "MDURATION", "NETWORKDAYS", "NETWORKDAYS.INTL", "NOMINAL", "PRICE",        "PRICEDISC", "PRICEMAT", "QUOTIENT",
+      "RECEIVED",  "SERIESSUM",   "WEEKNUM",          "WORKDAY", "WORKDAY.INTL", "YEARFRAC",  "YIELD",    "YIELDDISC",
+      "YIELDMAT"};
   // The workday family pairs its start date and day count only; the holiday list reads a range.
   const std::set<std::string> first_two = {"NETWORKDAYS", "NETWORKDAYS.INTL", "WORKDAY", "WORKDAY.INTL"};
   std::set<std::string> eager;
@@ -230,6 +242,7 @@ TEST(AtpReferenceArgs, PairedReferenceFunctionsAreListed) {
         const FunctionDef* def = default_registry().lookup(name);
         if (def != nullptr && def->paired_params != ParamSet::kNone) {
           EXPECT_EQ(def->paired_params, ParamSet::kAll) << name;
+          EXPECT_TRUE(lifts_array_at(*def, 0U)) << name;
           static_cast<std::set<std::string>*>(out)->emplace(name);
         }
       },
@@ -241,7 +254,14 @@ TEST(AtpReferenceArgs, PairedReferenceFunctionsAreListed) {
       EXPECT_TRUE(eager.count(name) == 1U) << name;
       continue;
     }
-    EXPECT_EQ(entry->paired_params, first_two.count(name) == 1U ? ParamSet::kFirstAndSecond : ParamSet::kAll) << name;
+    const ParamSet want = first_two.count(name) == 1U ? ParamSet::kFirstAndSecond
+                          : name == "SERIESSUM"       ? ParamSet::kFirstThree
+                                                      : ParamSet::kAll;
+    EXPECT_EQ(entry->paired_params, want) << name;
+    // The array literal side is every position the reference side is, and more where the callee lifts more.
+    for (std::uint32_t i = 0; i < 8U; ++i) {
+      EXPECT_TRUE(!param_in_set(want, i) || lifts_array_at(*entry, i)) << name << " " << i;
+    }
     listed.emplace(name);
   }
   EXPECT_EQ(listed, captured);

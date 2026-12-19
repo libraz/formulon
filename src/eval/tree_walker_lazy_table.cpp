@@ -396,9 +396,10 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"RSQ", &eval_rsq_lazy, LazyResultShape::kScalar, 2U, 2U},
     reads_grid({"SCAN", &eval_scan_lazy, LazyResultShape::kArray, 3U, 3U}, ParamSet::kSecond, GridArg::kLambdaElement),
     {"SECOND", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
-    analysis_toolpak(
-        value_lifting({"SERIESSUM", &eval_series_sum_lazy, LazyResultShape::kScalar, 4U, 4U}, ParamSet::kFirstThree),
-        ParamSet::kFirstThree),
+    paired(analysis_toolpak(value_lifting({"SERIESSUM", &eval_series_sum_lazy, LazyResultShape::kScalar, 4U, 4U},
+                                          ParamSet::kFirstThree),
+                            ParamSet::kFirstThree),
+           ParamSet::kFirstThree),
     // SHEET / SHEETS consult the bound Workbook + current Sheet on the
     // EvalContext; AST introspection of an optional reference argument
     // tells them which sheet to answer for.
@@ -565,6 +566,11 @@ const LazyEntry* find_lazy_entry(std::string_view name) noexcept {
     }
   }
   return nullptr;
+}
+
+bool lifts_array_at(const LazyEntry& entry, std::uint32_t index) noexcept {
+  return entry.shape == LazyResultShape::kBroadcast || param_in_set(entry.lift_params, index) ||
+         param_in_set(entry.value_lifts, index);
 }
 
 bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept {

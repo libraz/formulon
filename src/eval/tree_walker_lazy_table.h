@@ -93,8 +93,9 @@ struct LazyEntry {
   ParamSet scalar_params = ParamSet::kNone;  // parameters under the lone-value policy
   ScalarArg scalar_error = ScalarArg::kAccept;
   ParamSet lift_params = ParamSet::kNone;  // value parameters evaluated once to join the lift
-  // Value parameters over whose array argument the impl itself lifts the call. Declarative only:
-  // dispatch never reads it; spill_potential does, and a table drift test holds the impls to it.
+  // Value parameters over whose array argument the impl itself lifts the call. Dispatch reads it through
+  // `lifts_array_at` (where pairing takes its array literal), spill_potential reads it, and a table drift test holds
+  // the impls to it.
   ParamSet value_lifts = ParamSet::kNone;
   // Value parameters that pass the error elements of a computed array or of two or more elements into the call's
   // result unstamped, and read a one-element reference or scalar as a value.
@@ -113,6 +114,10 @@ static_assert(sizeof(LazyEntry) == (sizeof(void*) == 8 ? 32 : 24), "LazyEntry mu
 /// Returns the row for `name` (canonical UPPERCASE, case-insensitive), or
 /// nullptr when it is not a lazy form.
 const LazyEntry* find_lazy_entry(std::string_view name) noexcept;
+
+/// Whether a call of `entry` lifts over an array in argument `index` (0-based): every argument of a broadcasting form,
+/// else a `lift_params` or `value_lifts` position. The same predicate as `lifts_array_at(const FunctionDef&, ...)`.
+bool lifts_array_at(const LazyEntry& entry, std::uint32_t index) noexcept;
 
 /// Whether an error element argument `index` (0-based) carries into `entry`'s array result passes through
 /// unstamped. Grid-keeping and reshaping parameters pass their elements, and so does every `pass_params`

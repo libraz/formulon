@@ -245,6 +245,12 @@ struct FunctionDef {
 // The tail after `paired_params` has 2 spare bytes on 64-bit and 2 on wasm32.
 static_assert(sizeof(FunctionDef) == (sizeof(void*) == 8 ? 72 : 52), "FunctionDef must not grow");
 
+/// Whether a call of `def` lifts over an array in argument `index` (0-based): every argument of a broadcasting
+/// function. The same predicate as `lifts_array_at(const LazyEntry&, ...)`.
+constexpr bool lifts_array_at(const FunctionDef& def, std::uint32_t /*index*/) noexcept {
+  return def.result_shape == FunctionDef::ResultShape::kBroadcast;
+}
+
 /// A range-aware function that reads every value as given - no range filter
 /// and no single-value slot (GCD, LCM, MULTINOMIAL, IMSUM, IMPRODUCT, CONCAT):
 /// its range cells, error cells included, reach the impl in argument order and

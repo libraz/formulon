@@ -1,0 +1,135 @@
+suite: atp_pairing_forms
+description: >
+  A spill reference beside its written-range twin in the paired mix of
+  Analysis-ToolPak functions, the workday family with a holiday list given
+  as a literal, a range or nothing, and SERIESSUM with an array literal in
+  its coefficients.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: edate_spill_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=EDATE(H1#,{1;2;3;4})'
+  - id: edate_range_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=EDATE(L1:L2,{1;2;3;4})'
+  - id: yearfrac_spill_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=YEARFRAC(H1#,{41000;41100;41200;41300})'
+  - id: yearfrac_range_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=YEARFRAC(L1:L2,{41000;41100;41200;41300})'
+  - id: price_spill_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=PRICE(H1#,{45000;45100;45200;45300},0.05,0.06,100,2)'
+  - id: price_range_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=PRICE(L1:L2,{45000;45100;45200;45300},0.05,0.06,100,2)'
+  - id: besselj_spill_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=BESSELJ(J1#,{0;1;2;3})'
+  - id: besselj_range_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=BESSELJ(M1:M2,{0;1;2;3})'
+  - id: quotient_spill_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=QUOTIENT(K1#,{2;3;4;5})'
+  - id: quotient_range_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=QUOTIENT(N1:N2,{2;3;4;5})'
+  - id: workday_spill_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY(H1#,{1;2;3;4})'
+  - id: workday_range_pair
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY(L1:L2,{1;2;3;4})'
+  - id: workday_s0ref_hlit
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY(L1:L2,{1;2;3;4},{40001,40102})'
+  - id: workday_s1ref_hlit
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY({40000;40100;40200;40300},A1:A2,{40001,40102})'
+  - id: workday_s0ref_hrange
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY(L1:L2,{1;2;3;4},P1:P2)'
+  - id: workday_s1ref_hrange
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY({40000;40100;40200;40300},A1:A2,P1:P2)'
+  - id: workday_s0ref_hnone
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY(L1:L2,{1;2;3;4})'
+  - id: workday_s1ref_hnone
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY({40000;40100;40200;40300},A1:A2)'
+  - id: networkdays_s0ref_hlit
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS(L1:L2,{41000;41100;41200;41300},{40001,40102})'
+  - id: networkdays_s1ref_hlit
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS({40000;40100;40200;40300},Q1:Q2,{40001,40102})'
+  - id: networkdays_s0ref_hrange
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS(L1:L2,{41000;41100;41200;41300},P1:P2)'
+  - id: networkdays_s1ref_hrange
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS({40000;40100;40200;40300},Q1:Q2,P1:P2)'
+  - id: networkdays_s0ref_hnone
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS(L1:L2,{41000;41100;41200;41300})'
+  - id: networkdays_s1ref_hnone
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS({40000;40100;40200;40300},Q1:Q2)'
+  - id: workday_intl_s0ref_hlit
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL(L1:L2,{1;2;3;4},1,{40001,40102})'
+  - id: workday_intl_s1ref_hlit
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL({40000;40100;40200;40300},A1:A2,1,{40001,40102})'
+  - id: workday_intl_s0ref_hrange
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL(L1:L2,{1;2;3;4},1,P1:P2)'
+  - id: workday_intl_s1ref_hrange
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL({40000;40100;40200;40300},A1:A2,1,P1:P2)'
+  - id: workday_intl_s0ref_hnone
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL(L1:L2,{1;2;3;4},1)'
+  - id: workday_intl_s1ref_hnone
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL({40000;40100;40200;40300},A1:A2,1)'
+  - id: networkdays_intl_s0ref_hlit
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL(L1:L2,{41000;41100;41200;41300},1,{40001,40102})'
+  - id: networkdays_intl_s1ref_hlit
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL({40000;40100;40200;40300},Q1:Q2,1,{40001,40102})'
+  - id: networkdays_intl_s0ref_hrange
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL(L1:L2,{41000;41100;41200;41300},1,P1:P2)'
+  - id: networkdays_intl_s1ref_hrange
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL({40000;40100;40200;40300},Q1:Q2,1,P1:P2)'
+  - id: networkdays_intl_s0ref_hnone
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL(L1:L2,{41000;41100;41200;41300},1)'
+  - id: networkdays_intl_s1ref_hnone
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL({40000;40100;40200;40300},Q1:Q2,1)'
+  - id: seriessum_x_ref_n_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(A1:A2,{1;2;3;4},1,{1,2,3})'
+  - id: seriessum_x_spill_n_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(G1#,{1;2;3;4},1,{1,2,3})'
+  - id: seriessum_n_ref_x_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM({0.5;2;3;4},B1:B2,1,{1,2,3})'
+  - id: seriessum_n_spill_x_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM({0.5;2;3;4},H1#,1,{1,2,3})'
+  - id: seriessum_m_ref_x_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM({0.5;2;3;4},1,C1:C2,{1,2,3})'
+  - id: seriessum_m_spill_x_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM({0.5;2;3;4},1,H1#,{1,2,3})'

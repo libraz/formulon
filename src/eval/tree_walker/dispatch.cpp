@@ -291,34 +291,46 @@ bool is_cell_block(const Value& v) {
   return !area.whole_row && !area.whole_col && area.sheet_first == area.sheet_last;
 }
 
-// Whether `node` is a cell or a two-endpoint range written on the formula's own sheet (`A1`, `A1:B2`).
-bool is_written_cell_range(const parser::AstNode& node) {
+// Whether `node` is a reference form that pairs: a cell, a two-endpoint range or a spill reference written on the
+// formula's own sheet (`A1`, `A1:B2`, `A1#`).
+bool is_pairing_reference_form(const parser::AstNode& node) {
   const auto unqualified = [](const parser::AstNode& n) {
     return n.kind() == parser::NodeKind::Ref && n.as_ref().sheet.empty();
   };
+  if (node.kind() == parser::NodeKind::SpillRef) {
+    return node.as_spill_ref_anchor_expr() == nullptr && node.as_spill_ref().sheet.empty();
+  }
   if (node.kind() != parser::NodeKind::RangeOp) {
     return unqualified(node);
   }
   return node.as_range_arity() == 2U && unqualified(node.as_range_operand(0)) && unqualified(node.as_range_operand(1));
 }
 
-// `call` with its reference of several cells replaced by the elements it pairs with the call's array literal, both in
-// `params`, or null when the call holds no such pair. When one parameter holds a written reference of two or more cells
-// and another an array literal of two or more elements, the result takes the array's shape: its first element is
-// #VALUE!, its second is computed with the reference's first cell and every later one with its last cell (row-major).
-const parser::AstNode* paired_reference_call(const parser::AstNode& call, ParamSet params, Arena& arena,
+// Whether the callee, `lazy` or else `builtin`, lifts over an array in argument `index`.
+bool callee_lifts_array_at(const LazyEntry* lazy, const FunctionDef* builtin, std::uint32_t index) {
+  return lazy != nullptr ? lifts_array_at(*lazy, index) : lifts_array_at(*builtin, index);
+}
+
+// `call` with its reference of several cells, in a `paired_params` position, replaced by the elements it pairs with
+// the call's array literal in a position the callee lifts, or null when the call holds no such pair; a literal in any
+// other position (a holiday list, SERIESSUM's coefficients) takes no part. When one parameter holds a written
+// reference of two or more cells and another an array literal of two or more elements, the result takes the array's
+// shape: its first element is #VALUE!, its second is computed with the reference's first cell and every later one with
+// its last cell (row-major).
+const parser::AstNode* paired_reference_call(const parser::AstNode& call, const LazyEntry* lazy,
+                                             const FunctionDef* builtin, ParamSet params, Arena& arena,
                                              const FunctionRegistry& registry, const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
   std::uint32_t array_at = arity;
   for (std::uint32_t i = 0; i < arity; ++i) {
-    if (call.as_call_arg(i).kind() == parser::NodeKind::ArrayLiteral) {
+    if (call.as_call_arg(i).kind() == parser::NodeKind::ArrayLiteral && callee_lifts_array_at(lazy, builtin, i)) {
       if (array_at != arity) {
         return nullptr;
       }
       array_at = i;
     }
   }
-  if (array_at == arity || !param_in_set(params, array_at)) {
+  if (array_at == arity) {
     return nullptr;
   }
   std::uint32_t ref_at = arity;
@@ -326,7 +338,7 @@ const parser::AstNode* paired_reference_call(const parser::AstNode& call, ParamS
   for (std::uint32_t i = 0; i < arity; ++i) {
     const parser::AstNode& arg = call.as_call_arg(i);
     // A list parameter (WORKDAY's holidays) reads its reference as given.
-    if (!is_written_cell_range(arg) || !param_in_set(params, i)) {
+    if (!is_pairing_reference_form(arg) || !param_in_set(params, i)) {
       continue;
     }
     const Value v = eval_node_ref(arg, arena, registry, ctx);
@@ -1135,7 +1147,8 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
                                  : target.builtin != nullptr ? target.builtin->paired_params
                                                              : ParamSet::kNone;
   if (paired_params != ParamSet::kNone) {
-    if (const parser::AstNode* paired = paired_reference_call(node, paired_params, arena, registry, ctx);
+    if (const parser::AstNode* paired =
+            paired_reference_call(node, target.lazy, target.builtin, paired_params, arena, registry, ctx);
         paired != nullptr) {
       return dispatch_call_impl(*paired, arena, registry, ctx, tail_out, reads);
     }
