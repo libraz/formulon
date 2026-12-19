@@ -989,6 +989,24 @@ TEST(FieldGrouping, AutoBoundsKeepAMinimumAndATimedMaximum) {
   EXPECT_EQ(group_date_iso(date_time::serial_from_ymd(2024, 1U, 15U, true), true), "2024-01-15T00:00:00");
 }
 
+// Measured on Mac Excel 16.118: a cache's `<d>`, minDate and rangePr bounds count from 1899-12-30 with no phantom
+// 1900-02-29, so the days before 1900-03-01 are spelled one day early, unlike a cell's t="d" value.
+TEST(FieldGrouping, DateTextBeforeMarch1900CountsWithoutThePhantomDay) {
+  const std::vector<std::pair<double, const char*>> rows = {
+      {1.0, "1899-12-31T00:00:00"},  {2.0, "1900-01-01T00:00:00"},  {3.0, "1900-01-02T00:00:00"},
+      {58.0, "1900-02-26T00:00:00"}, {59.0, "1900-02-27T00:00:00"}, {60.0, "1900-02-28T00:00:00"},
+      {61.0, "1900-03-01T00:00:00"}, {62.0, "1900-03-02T00:00:00"}, {100.0, "1900-04-09T00:00:00"},
+      {101.0, "1900-04-10T00:00:00"}};
+  for (const auto& [serial, text] : rows) {
+    EXPECT_EQ(group_date_iso(serial, false), text) << serial;
+    EXPECT_EQ(group_date_serial(text, false).value_or(-1.0), serial) << text;
+  }
+  // The auto group over those days ends a day past the last, which is also the cache's maxDate.
+  const GroupBounds bounds = auto_date_group_bounds(1.0, 100.0, false);
+  EXPECT_EQ(group_date_iso(bounds.start, false), "1899-12-31T00:00:00");
+  EXPECT_EQ(group_date_iso(bounds.end, false), "1900-04-10T00:00:00");
+}
+
 TEST(FieldGrouping, JapaneseCalendarGroupsYearsByEraYear) {
   const std::vector<double> dates = {Day(2018, 12U, 31U), Day(2019, 4U, 30U), Day(2019, 5U, 1U),
                                      Day(2019, 12U, 31U), Day(2024, 3U, 15U), Day(2019, 4U, 30U)};
