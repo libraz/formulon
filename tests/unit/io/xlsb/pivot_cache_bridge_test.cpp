@@ -865,6 +865,36 @@ TEST(XlsbPivotCacheBridge, FourItemsInARowAreOneRun) {
   EXPECT_FALSE(three[0].is_run);
 }
 
+// A time with no day, 1899-12-30T12:00:00 in the xlsx twin, is the date item 1900-01-00 12:00:00.
+TEST(XlsbPivotCacheBridge, TimeWithoutADayIsAnItemOnTheZerothOfJanuary1900) {
+  pivot::PivotCache cache = FirstCache("type_basic_rows");
+  std::size_t time_index = cache.fields().size();
+  for (std::size_t i = 0; i < cache.fields().size(); ++i) {
+    if (cache.fields()[i].name == "Time") {
+      time_index = i;
+    }
+  }
+  ASSERT_LT(time_index, cache.fields().size());
+  const pivot::PivotCacheField& time = cache.fields()[time_index];
+  ASSERT_GE(time.shared_items.size(), 3U);
+  EXPECT_EQ(time.shared_items[0], Value::number(0.5));
+  EXPECT_EQ(time.shared_items[1], Value::number(0.25));
+  EXPECT_EQ(time.shared_items[2], Value::number(0.75));
+
+  const ItemEntries written = WrittenItems(cache, time_index);
+  ASSERT_GE(written.size(), 1U);
+  ASSERT_FALSE(written[0].is_run);
+  const pivot_cache_definition::Date& d = written[0].item.date;
+  EXPECT_EQ(d.year, 1900U);
+  EXPECT_EQ(d.month, 1U);
+  EXPECT_EQ(d.day, 0U);
+  EXPECT_EQ(d.hour, 12U);
+
+  pivot::PivotCacheField& edited = cache.mutable_fields()[time_index];
+  edited.shared_items[0] = Value::number(0.5 + 0.5 / 86400.0);
+  ExpectNotWritable(cache);
+}
+
 TEST(XlsbPivotCacheBridge, Date1904TimedRunItem) {
   const pivot::PivotCache cache = FirstCache("d1904_items");
   const pivot::PivotCacheField& date = cache.fields()[2];

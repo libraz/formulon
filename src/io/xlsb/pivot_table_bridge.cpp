@@ -131,9 +131,10 @@ Expected<void, Error> ReadLocation(const SxLocation& loc, pivot::PivotTable& tab
       loc.last_col >= a1::kMaxCols) {
     return Corrupt("location rectangle is inverted or past the grid");
   }
+  // The data area may be empty: a report with row fields and no values starts its data one column past the table.
   if (loc.first_header_row < loc.first_row || loc.first_data_row < loc.first_row ||
       loc.first_data_col < loc.first_col || loc.first_header_row > loc.last_row || loc.first_data_row > loc.last_row ||
-      loc.first_data_col > loc.last_col) {
+      loc.first_data_col > loc.last_col + 1U) {
     return Corrupt("location offsets fall outside the table");
   }
   table.set_anchor(loc.first_row, loc.first_col, loc.last_row - loc.first_row + 1U, loc.last_col - loc.first_col + 1U);

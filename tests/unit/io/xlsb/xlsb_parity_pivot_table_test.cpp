@@ -251,7 +251,7 @@ bool SamePayload(std::uint16_t type, const Bytes& excel, const Bytes& ours) {
 
 TEST(XlsbParityPivotTableTwins, CorpusIsPresent) {
   // Every twin pair in the directory, so a pair missing from the checkout fails here.
-  EXPECT_EQ(TwinPairs().size(), 102U);
+  EXPECT_EQ(TwinPairs().size(), 104U);
 }
 
 TEST(XlsbParityPivotTableTwins, ReadMatchesXlsxTwin) {

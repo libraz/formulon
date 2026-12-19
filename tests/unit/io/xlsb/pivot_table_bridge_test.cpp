@@ -338,7 +338,7 @@ std::string Join(const std::vector<std::string>& lines) {
 }
 
 TEST(PivotTableBridge, CorpusIsPresent) {
-  EXPECT_EQ(TwinPairs().size(), 98U);
+  EXPECT_EQ(TwinPairs().size(), 100U);
 }
 
 // (a) Each Excel-saved table part reads into the model its xlsx twin reads into.
@@ -382,7 +382,7 @@ TEST(PivotTableBridge, ReadMatchesTheXlsxTwin) {
       }
     }
   }
-  EXPECT_EQ(parts, 115U);
+  EXPECT_EQ(parts, 117U);
   EXPECT_TRUE(failures.empty()) << matched << " of " << parts << " parts match\n" << Join(failures);
 }
 
@@ -420,7 +420,7 @@ TEST(PivotTableBridge, WriteOfTheXlsxTwinMatchesExcelsPart) {
       }
     }
   }
-  EXPECT_EQ(tables, 115U);
+  EXPECT_EQ(tables, 117U);
   EXPECT_TRUE(failures.empty()) << matched << " of " << tables << " tables match\n" << Join(failures);
 }
 
@@ -690,7 +690,15 @@ TEST(PivotTableBridge, ReadRefusesLocationOffsetsPastTheTable) {
   ExpectReadRefused(
       "B01_base", [](PivotTableDoc& doc) { doc.location.first_data_row = doc.location.last_row + 1U; }, kCorrupt);
   ExpectReadRefused(
-      "B01_base", [](PivotTableDoc& doc) { doc.location.first_data_col = doc.location.last_col + 1U; }, kCorrupt);
+      "B01_base", [](PivotTableDoc& doc) { doc.location.first_data_col = doc.location.last_col + 2U; }, kCorrupt);
+}
+
+// A report with row fields and no values: Excel starts the data one column past a one-column table.
+TEST(PivotTableBridge, ReadsADataColumnOnePastATableWithoutValues) {
+  auto read = pivot_table_from_xlsb(SpanOf(TablePart("type_basic_rows")));
+  ASSERT_TRUE(read.has_value()) << read.error().message;
+  EXPECT_EQ(read.value().span_cols(), 1U);
+  EXPECT_EQ(read.value().location_first_data_col(), std::optional<std::uint32_t>(1U));
 }
 
 TEST(PivotTableBridge, ReadRefusesAFilterPastTheFieldsOrDataFields) {

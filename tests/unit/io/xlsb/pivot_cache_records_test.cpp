@@ -131,7 +131,7 @@ TEST(XlsbPivotCacheRecords, EveryCorpusRecordsPartRoundTripsByteForByte) {
     }
   }
   // Every records part of the corpus; most twins have one cache, the day-grouping books several.
-  EXPECT_EQ(parts_seen, 103U);
+  EXPECT_EQ(parts_seen, 105U);
 }
 
 TEST(XlsbPivotCacheRecords, InlineDateTwinsDecodeAsIndexIndexDateNumberNumber) {
