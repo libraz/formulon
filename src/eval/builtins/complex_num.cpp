@@ -130,34 +130,26 @@ bool reconcile_suffix(Complex a, Complex b, char* out) {
 }
 
 Value Complex_fn(const Value* args, std::uint32_t arity, Arena& arena) {
-  ASSIGN_OR_RETURN_WITH(auto real_imaginary, builtins_detail::read_number_pair(args, 0, 1), Value::error);
-  const auto& pair = real_imaginary;
+  // Suffix argument: Text "i" or "j"; Blank and "" default to "i"; an error is
+  // itself, after the number pair's; anything else is #VALUE!, ahead of an
+  // error in the number pair (`COMPLEX(1/0,1,"k")` is #VALUE!).
   char suffix = 'i';
+  const Value* suffix_error = nullptr;
   if (arity >= 3) {
-    // Suffix argument: must be Text "i" or "j"; Blank defaults to "i"; an
-    // error is itself; anything else is #VALUE!.
     const Value& s = args[2];
     if (s.is_error()) {
-      return s;
-    }
-    if (s.is_blank()) {
-      suffix = 'i';
-    } else if (s.is_text()) {
-      const std::string_view sv = s.as_text();
-      if (sv.empty() || sv == "i") {
-        // Excel treats "" (including the result of `=""`) the same as
-        // omitted / blank — both default the suffix to "i".
-        suffix = 'i';
-      } else if (sv == "j") {
-        suffix = 'j';
-      } else {
-        return Value::error(ErrorCode::Value);
-      }
-    } else {
+      suffix_error = &s;
+    } else if (s.is_text() && s.as_text() == "j") {
+      suffix = 'j';
+    } else if (!s.is_blank() && !(s.is_text() && (s.as_text().empty() || s.as_text() == "i"))) {
       return Value::error(ErrorCode::Value);
     }
   }
-  return Value::text(arena.intern(format_complex(pair.first, pair.second, suffix)));
+  ASSIGN_OR_RETURN_WITH(auto real_imaginary, builtins_detail::read_number_pair(args, 0, 1), Value::error);
+  if (suffix_error != nullptr) {
+    return *suffix_error;
+  }
+  return Value::text(arena.intern(format_complex(real_imaginary.first, real_imaginary.second, suffix)));
 }
 
 Value ImAbs(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {

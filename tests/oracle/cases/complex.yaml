@@ -959,3 +959,30 @@ cases:
   - id: imsum_range_error_cell
     setup: { A1: "1+i", A2: "=1/0" }
     formula: "=IMSUM(A1:A2)"
+
+  # A suffix other than "i", "j", "" or blank is #VALUE! ahead of an error or a
+  # non-number in the real or imaginary argument.
+
+  - id: suffix_order_boolreal_badsuffix
+    formula: '=COMPLEX(TRUE,1,"k")'
+
+  - id: suffix_order_badsuffix_boolimag
+    formula: '=COMPLEX(1,TRUE,"k")'
+
+  - id: suffix_order_textreal_badsuffix
+    formula: '=COMPLEX("x",1,"k")'
+
+  - id: suffix_order_badsuffix_textimag
+    formula: '=COMPLEX(1,"x","k")'
+
+  - id: suffix_order_div0real_badsuffix
+    formula: '=COMPLEX(1/0,1,"k")'
+
+  - id: suffix_order_badsuffix_div0imag
+    formula: '=COMPLEX(1,1/0,"k")'
+
+  - id: suffix_order_nareal_badsuffix
+    formula: '=COMPLEX(NA(),1,"k")'
+
+  - id: suffix_order_badsuffix_naimag
+    formula: '=COMPLEX(1,NA(),"k")'

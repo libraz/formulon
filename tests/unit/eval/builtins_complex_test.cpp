@@ -809,6 +809,15 @@ TEST(ComplexRules, ErrorsMatchExcel) {
   }
 }
 
+TEST(ComplexRules, BadSuffixIsRefusedBeforeAnArgumentError) {
+  for (const char* formula :
+       {"=COMPLEX(1/0,1,\"k\")", "=COMPLEX(1,1/0,\"k\")", "=COMPLEX(NA(),1,\"k\")", "=COMPLEX(1,NA(),\"k\")"}) {
+    const Value v = EvalSource(formula);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << formula;
+  }
+}
+
 TEST(ComplexReciprocalTrig, MatchesExcelValues) {
   const Value csc = EvalSource("=IMCSC(\"1+i\")");
   ASSERT_TRUE(csc.is_text());

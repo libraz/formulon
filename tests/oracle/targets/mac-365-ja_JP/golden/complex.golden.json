@@ -2573,6 +2573,78 @@
         "kind": "error",
         "code": "#DIV/0!"
       }
+    },
+    {
+      "id": "suffix_order_boolreal_badsuffix",
+      "formula": "=COMPLEX(TRUE,1,\"k\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "suffix_order_badsuffix_boolimag",
+      "formula": "=COMPLEX(1,TRUE,\"k\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "suffix_order_textreal_badsuffix",
+      "formula": "=COMPLEX(\"x\",1,\"k\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "suffix_order_badsuffix_textimag",
+      "formula": "=COMPLEX(1,\"x\",\"k\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "suffix_order_div0real_badsuffix",
+      "formula": "=COMPLEX(1/0,1,\"k\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "suffix_order_badsuffix_div0imag",
+      "formula": "=COMPLEX(1,1/0,\"k\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "suffix_order_nareal_badsuffix",
+      "formula": "=COMPLEX(NA(),1,\"k\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "suffix_order_badsuffix_naimag",
+      "formula": "=COMPLEX(1,NA(),\"k\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
     }
   ]
 }
