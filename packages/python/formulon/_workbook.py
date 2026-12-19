@@ -719,7 +719,7 @@ class ExcelError:
 
     def __post_init__(self) -> None:
         if isinstance(self.code, bool):
-            raise TypeError("ExcelError.code must be an ErrorCode, got bool")
+            raise TypeError("ExcelError.code must be an ErrorCode")
         object.__setattr__(self, "code", ErrorCode(_sint(self.code, "code")))
 
     def __str__(self) -> str:
@@ -792,14 +792,14 @@ class Value:
             raise ValueError(f"Value(kind={kind.name}) requires {required}")
         if kind == ValueKind.NUMBER:
             if isinstance(payload, bool) or not isinstance(payload, numbers.Real):
-                raise TypeError(f"Value.number must be a real number, got {type(payload).__name__}")
+                raise TypeError("Value.number must be a real number")
             object.__setattr__(self, "number", float(payload))
         elif kind == ValueKind.BOOL:
             if not isinstance(payload, bool):
-                raise TypeError(f"Value.boolean must be a bool, got {type(payload).__name__}")
+                raise TypeError("Value.boolean must be a bool")
         elif kind == ValueKind.TEXT:
             if not isinstance(payload, str):
-                raise TypeError(f"Value.text must be a str, got {type(payload).__name__}")
+                raise TypeError("Value.text must be a string")
         elif kind == ValueKind.ERROR:
             object.__setattr__(self, "error_code", ErrorCode(_sint(payload, "error_code")))
         elif kind == ValueKind.PICTURE:
@@ -887,7 +887,7 @@ def to_native(value: Value) -> NativeValue:
 def _array_payload(rows: object) -> Tuple[Tuple[Value, ...], ...]:
     """``rows`` as a non-empty rectangle of scalar :class:`Value` cells, rows and cells as tuples."""
     if isinstance(rows, (str, bytes)) or not isinstance(rows, (list, tuple)):
-        raise TypeError(f"Value.array must be a sequence of rows, got {type(rows).__name__}")
+        raise TypeError("Value.array must be a sequence of rows")
     grid = tuple(tuple(row) if isinstance(row, (list, tuple)) else row for row in rows)
     if not grid or not all(isinstance(row, tuple) and row for row in grid):
         raise ValueError("Value.array must hold at least one non-empty row")
@@ -896,7 +896,7 @@ def _array_payload(rows: object) -> Tuple[Tuple[Value, ...], ...]:
     for row in grid:
         for cell in row:
             if not isinstance(cell, Value) or cell.kind is ValueKind.ARRAY:
-                raise TypeError(f"Value.array cells must be scalar Values, got {cell!r}")
+                raise TypeError("Value.array cells must be scalar Values")
     return grid
 
 
@@ -1534,7 +1534,7 @@ def enum_name(enum_type: "type[enum.Enum]", value: int) -> Optional[str]:
         enum_name(CfRuleType, 3)  # "DATA_BAR"
     """
     if not (isinstance(enum_type, type) and issubclass(enum_type, enum.Enum)):
-        raise TypeError(f"enum_type must be an enum class, got {enum_type!r}")
+        raise TypeError(_argument_message("enum_type", "must be an enum class"))
     try:
         return enum_type(value).name
     except ValueError:
@@ -3910,7 +3910,7 @@ def _resolve_chart_axis(axis: ChartAxisRef, properties: ChartProperties) -> int:
       NotFoundError: when the plot group has no axis of that kind.
     """
     if isinstance(axis, bool) or not isinstance(axis, (int, ChartAxisKey)):
-        raise TypeError(f"axis must be an int, a ChartAxisKind or a ChartAxisKey, got {type(axis).__name__}")
+        raise TypeError(_argument_message("axis", "must be an int, a ChartAxisKind or a ChartAxisKey"))
     if isinstance(axis, int) and not isinstance(axis, ChartAxisKind):
         return axis
     key = axis if isinstance(axis, ChartAxisKey) else ChartAxisKey(axis)
@@ -6487,7 +6487,7 @@ def _pack_font(ptr: int, record: Font, scope: _ArgScope, path: str) -> None:
         fields[name] = 0 if value is None else int(_require_bool(value, name))
         fields[f"has_{name}"] = 0 if value is None else 1
     S.FONT_RECORD.pack(LIB, ptr, fields)
-    _pack_optional_color(ptr + S.FONT_RECORD.offsets["color"][1], record.color, "Font.color")
+    _pack_optional_color(ptr + S.FONT_RECORD.offsets["color"][1], record.color, f"{path}.color")
     S.write_str_field(LIB, ptr, S.FONT_RECORD, "name", record.name, scope, path=f"{path}.name")
 
 
@@ -6519,7 +6519,7 @@ def _decode_fill(ptr: int) -> Fill:
     )
 
 
-def _pack_fill(ptr: int, record: Fill, scope: _ArgScope) -> None:
+def _pack_fill(ptr: int, record: Fill, scope: _ArgScope, path: str) -> None:
     """Write ``record`` into the fill record struct at ``ptr``; the gradient
     stops are allocated through ``scope``."""
     values: Dict[str, object] = {
@@ -6539,7 +6539,9 @@ def _pack_fill(ptr: int, record: Fill, scope: _ArgScope) -> None:
                 S.GRADIENT_STOP.pack(
                     LIB, stop_ptr, {"position": _require_number(stop.position, "position", finite=False)}
                 )
-                _pack_color(stop_ptr + S.GRADIENT_STOP.offsets["color"][1], stop.color, f"GradientStop[{i}].color")
+                _pack_color(
+                    stop_ptr + S.GRADIENT_STOP.offsets["color"][1], stop.color, f"{path}.gradient.stops[{i}].color"
+                )
         values.update(
             has_gradient=1,
             gradient_type=_sint(gradient.type, "gradient.type"),
@@ -6552,8 +6554,8 @@ def _pack_fill(ptr: int, record: Fill, scope: _ArgScope) -> None:
             gradient_stop_count=len(gradient_stops),
         )
     S.FILL_RECORD.pack(LIB, ptr, values)
-    _pack_color(ptr + S.FILL_RECORD.offsets["foreground"][1], record.foreground, "Fill.foreground")
-    _pack_color(ptr + S.FILL_RECORD.offsets["background"][1], record.background, "Fill.background")
+    _pack_color(ptr + S.FILL_RECORD.offsets["foreground"][1], record.foreground, f"{path}.foreground")
+    _pack_color(ptr + S.FILL_RECORD.offsets["background"][1], record.background, f"{path}.background")
 
 
 def _decode_border_record(ptr: int) -> Border:
@@ -6567,9 +6569,9 @@ def _decode_border_record(ptr: int) -> Border:
     return Border(**sides, diagonal_up=bool(outer["diagonal_up"]), diagonal_down=bool(outer["diagonal_down"]))
 
 
-def _pack_border_record(ptr: int, border: Border) -> None:
+def _pack_border_record(ptr: int, border: Border, path: str) -> None:
     if not isinstance(border, Border):
-        raise TypeError(f"expected a Border, got {type(border).__name__}")
+        raise TypeError(_argument_message(path, "must be a Border"))
     S.BORDER_RECORD.pack(
         LIB,
         ptr,
@@ -6582,7 +6584,7 @@ def _pack_border_record(ptr: int, border: Border) -> None:
         spec: BorderSide = getattr(border, side)
         side_ptr = ptr + S.BORDER_RECORD.offsets[side][1]
         S.BORDER_SIDE.pack(LIB, side_ptr, {"style": _sint(spec.style, "style")})
-        _pack_color(side_ptr + S.BORDER_SIDE.offsets["color"][1], spec.color, f"Border.{side}.color")
+        _pack_color(side_ptr + S.BORDER_SIDE.offsets["color"][1], spec.color, f"{path}.{side}.color")
 
 
 _ALIGNMENT_ENUMS = {"horizontal": HorizontalAlign, "vertical": VerticalAlign, "reading_order": ReadingOrder}
@@ -6595,7 +6597,7 @@ def _pack_alignment_fields(alignment: Optional[Alignment], label: str) -> Dict[s
     if alignment is None:
         return {}
     if not isinstance(alignment, Alignment):
-        raise TypeError(f"{label} must be an Alignment, got {type(alignment).__name__}")
+        raise TypeError(_argument_message(label, "must be an Alignment"))
     fields: Dict[str, object] = {}
     for f in dataclasses.fields(Alignment):
         value = getattr(alignment, f.name)
@@ -6632,7 +6634,7 @@ def _pack_protection_fields(protection: Optional[CellProtection], label: str) ->
     if protection is None:
         return {}
     if not isinstance(protection, CellProtection):
-        raise TypeError(f"{label} must be a CellProtection, got {type(protection).__name__}")
+        raise TypeError(_argument_message(label, "must be a CellProtection"))
     fields: Dict[str, object] = {}
     for f in dataclasses.fields(CellProtection):
         value = getattr(protection, f.name)
@@ -7353,7 +7355,7 @@ def _operand_fields(value: object, name: str, *, count_filter: bool) -> Dict[str
     if isinstance(value, str):
         return {name + "_kind": _OPERAND_TEXT, name + "_text": value}
     if isinstance(value, bool) or not isinstance(value, numbers.Real):
-        raise TypeError(f"{name} must be a number, a str or None, got {type(value).__name__}")
+        raise TypeError(_argument_message(name, "must be a number, a str or None"))
     if count_filter and math.isfinite(value) and value == int(value) and abs(value) < (1 << 31):
         return {name + "_kind": _OPERAND_INT, name + "_int": int(value)}
     return {name + "_kind": _OPERAND_DOUBLE, name + "_double": float(value)}
@@ -7415,7 +7417,7 @@ _PIVOT_STYLE_PATCH_CLEARABLE = ("style_name",)
 
 
 def _encode_clearable_patch(
-    spec: Sequence, clearable: Sequence[str], patch: Mapping, what: str, scope: _ArgScope, extra: Sequence[str] = ()
+    spec: Sequence, clearable: Sequence[str], patch: Mapping, path: str, scope: _ArgScope, extra: Sequence[str] = ()
 ) -> Dict[str, object]:
     """Encode a flat patch: a key left out keeps, ``None`` clears a ``clearable`` key, else is a ``TypeError``.
 
@@ -7423,15 +7425,15 @@ def _encode_clearable_patch(
     """
     for key, value in patch.items():
         if value is None and key not in clearable and key not in extra:
-            raise TypeError(f"{key} cannot be None in a {what}")
-    return _encode_patch(spec, patch, extra, what, scope)
+            raise TypeError(_argument_message(f"{path}.{key}" if path else key, "must not be None"))
+    return _encode_patch(spec, patch, extra, scope, path)
 
 
 def _pack_pivot_patch(
-    layout: S.Struct, spec: Sequence, clearable: Sequence[str], patch: Mapping, what: str, scope: _ArgScope
+    layout: S.Struct, spec: Sequence, clearable: Sequence[str], patch: Mapping, scope: _ArgScope
 ) -> int:
     """Pack a pivot field, item or style patch into a fresh struct and return its pointer."""
-    fields = _encode_clearable_patch(spec, clearable, patch, what, scope)
+    fields = _encode_clearable_patch(spec, clearable, patch, "", scope)
     ptr = scope.struct(layout)
     layout.pack(LIB, ptr, fields)
     return ptr
@@ -7439,16 +7441,12 @@ def _pack_pivot_patch(
 
 def _pack_pivot_field_patch(patch: Mapping, scope: _ArgScope) -> int:
     """An ``fm_pivot_field_patch_t`` for ``fm_sheet_update_pivot_field``."""
-    return _pack_pivot_patch(
-        S.PIVOT_FIELD_PATCH, _PIVOT_FIELD_PATCH_SPEC, _PIVOT_FIELD_PATCH_CLEARABLE, patch, "pivot field patch", scope
-    )
+    return _pack_pivot_patch(S.PIVOT_FIELD_PATCH, _PIVOT_FIELD_PATCH_SPEC, _PIVOT_FIELD_PATCH_CLEARABLE, patch, scope)
 
 
 def _pack_pivot_item_patch(patch: Mapping, scope: _ArgScope) -> int:
     """An ``fm_pivot_item_patch_t`` for ``fm_sheet_update_pivot_field_item``."""
-    return _pack_pivot_patch(
-        S.PIVOT_ITEM_PATCH, _PIVOT_ITEM_PATCH_SPEC, _PIVOT_ITEM_PATCH_CLEARABLE, patch, "pivot item patch", scope
-    )
+    return _pack_pivot_patch(S.PIVOT_ITEM_PATCH, _PIVOT_ITEM_PATCH_SPEC, _PIVOT_ITEM_PATCH_CLEARABLE, patch, scope)
 
 
 def _pack_pivot_style_options_patch(patch: Mapping, scope: _ArgScope) -> int:
@@ -7458,7 +7456,6 @@ def _pack_pivot_style_options_patch(patch: Mapping, scope: _ArgScope) -> int:
         _PIVOT_STYLE_PATCH_SPEC,
         _PIVOT_STYLE_PATCH_CLEARABLE,
         patch,
-        "pivot style options patch",
         scope,
     )
 
@@ -7488,9 +7485,9 @@ def _pack_pivot_date_group(scope: _ArgScope, group: PivotDateGroupInput, *, date
     from ._inputs import civil_datetime, date_serial
 
     fields: Dict[str, object] = {
-        "periods": _uint(group.periods, "periods"),
-        "calendar": _sint(group.calendar, "calendar"),
-        "interval_days": _uint(group.interval_days, "interval_days"),
+        "periods": _uint(group.periods, "group.periods"),
+        "calendar": _sint(group.calendar, "group.calendar"),
+        "interval_days": _uint(group.interval_days, "group.interval_days"),
     }
     for name, bound in (("start", group.start), ("end", group.end)):
         auto = getattr(group, "auto_" + name)
@@ -7500,7 +7497,7 @@ def _pack_pivot_date_group(scope: _ArgScope, group: PivotDateGroupInput, *, date
             raise TypeError(_argument_message("group." + name, "is required"))
         if bound is not None and auto is not True:
             fields["auto_" + name] = _tristate_default(False)
-            fields[name] = float(date_serial(civil_datetime(bound, name), date1904=date1904)[0])
+            fields[name] = float(date_serial(civil_datetime(bound, "group." + name), date1904=date1904)[0])
         else:
             fields["auto_" + name] = _tristate_default(True)
     ptr = scope.struct(S.PIVOT_DATE_GROUP)
@@ -7554,7 +7551,7 @@ def _pack_pivot_worksheet_source(
     The range's sheet is written as a name and the A1 text unqualified, as the element stores them.
     """
     if not isinstance(source, (PivotWorksheetSourceInput, PivotWorksheetSource)):
-        raise TypeError(f"expected a PivotWorksheetSourceInput, got {type(source).__name__}")
+        raise TypeError(_argument_message("source", "must be a PivotWorksheetSourceInput"))
     given = getattr(source, "sheet", None)
     given_name = None if given is None else (given if isinstance(given, str) else workbook.sheet(given).name)
     value = source.range
@@ -7569,7 +7566,7 @@ def _pack_pivot_worksheet_source(
         if parsed.sheet_name is not None:
             sheet_name = parsed.sheet_name
     elif value is not None:
-        raise TypeError(f"range must be a SheetRect, an A1 string or None, got {type(value).__name__}")
+        raise TypeError(_argument_message("source.range", "must be a SheetRect, an A1 string or None"))
     # A name the workbook resolves is written in its stored spelling; one it does not stays verbatim.
     given_index = None if given_name is None else workbook._find_sheet(given_name, path="source.sheet")
     sheet_index = None if sheet_name is None else workbook._find_sheet(sheet_name, path="source.range")
@@ -7623,7 +7620,7 @@ def _cf_match_from(d: Dict[str, Any]) -> CfMatch:
     return CfMatch(**match)  # type: ignore[arg-type]
 
 
-def _cell_xf_fields(record: Union[CellXfInput, CellXf]) -> Dict[str, object]:
+def _cell_xf_fields(record: Union[CellXfInput, CellXf], path: str = "record") -> Dict[str, object]:
     """Project a :class:`CellXfInput` onto the cell XF struct field map.
 
     Shared by the direct ``<xf>`` writer and the named-style ``<xf>``
@@ -7631,7 +7628,7 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf]) -> Dict[str, object]:
     lives in one place.
     """
     if not isinstance(record, (CellXfInput, CellXf)):
-        raise TypeError(f"expected a CellXfInput, got {type(record).__name__}")
+        raise TypeError(_argument_message(path, "must be a CellXfInput"))
 
     return {
         "font_index": _uint(record.font_index, "font_index", role="position"),
@@ -7639,7 +7636,7 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf]) -> Dict[str, object]:
         "border_index": _uint(record.border_index, "border_index", role="position"),
         "num_fmt_id": _uint(record.num_fmt_id, "num_fmt_id"),
         "has_alignment": 1 if record.alignment is not None else 0,
-        "alignment": _pack_alignment_fields(record.alignment, "alignment"),
+        "alignment": _pack_alignment_fields(record.alignment, f"{path}.alignment"),
         "style_xf_index": _uint(record.style_xf_index, "style_xf_index", role="position"),
         "apply_number_format": _require_bool(record.apply_number_format, "apply_number_format"),
         "apply_font": _require_bool(record.apply_font, "apply_font"),
@@ -7649,7 +7646,7 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf]) -> Dict[str, object]:
         "apply_protection": _require_bool(record.apply_protection, "apply_protection"),
         "quote_prefix": _require_bool(record.quote_prefix, "quote_prefix"),
         "has_protection": 1 if record.protection is not None else 0,
-        "protection": _pack_protection_fields(record.protection, "protection"),
+        "protection": _pack_protection_fields(record.protection, f"{path}.protection"),
     }
 
 
@@ -7826,18 +7823,18 @@ _ANCHOR_FIELDS = (
 )
 
 
-def _anchor_input(anchor: Optional[DrawingAnchorInput]) -> DrawingAnchorInput:
+def _anchor_input(anchor: Optional[DrawingAnchorInput], path: str) -> DrawingAnchorInput:
     """``anchor`` itself, or the all-omitted anchor for ``None``; ``TypeError`` for any other type."""
     if anchor is None:
         return DrawingAnchorInput()
     if not isinstance(anchor, DrawingAnchorInput):
-        raise TypeError(f"anchor must be a DrawingAnchorInput or None, got {type(anchor).__name__}")
+        raise TypeError(_argument_message(path, "must be a DrawingAnchorInput or None"))
     return anchor
 
 
-def _anchor_fields(anchor: Optional[DrawingAnchorInput]) -> Dict[str, int]:
+def _anchor_fields(anchor: Optional[DrawingAnchorInput], path: str) -> Dict[str, int]:
     """The ``fm_drawing_anchor_t`` fields of an anchor to add; an omitted field is ``0`` (the default kind)."""
-    anchor = _anchor_input(anchor)
+    anchor = _anchor_input(anchor, path)
     fields: Dict[str, int] = {
         "kind": _sint(AnchorKind.DEFAULT if anchor.kind is None else anchor.kind, "kind"),
         "edit_as": _sint(AnchorEditAs.DEFAULT if anchor.edit_as is None else anchor.edit_as, "edit_as"),
@@ -7850,9 +7847,9 @@ def _anchor_fields(anchor: Optional[DrawingAnchorInput]) -> Dict[str, int]:
     return fields
 
 
-def _anchor_patch_fields(anchor: Optional[DrawingAnchorInput]) -> Dict[str, int]:
+def _anchor_patch_fields(anchor: Optional[DrawingAnchorInput], path: str = "anchor") -> Dict[str, int]:
     """The ``fm_drawing_anchor_patch_t`` fields of an anchor merge; an omitted field is left ``KEEP``."""
-    anchor = _anchor_input(anchor)
+    anchor = _anchor_input(anchor, path)
     fields: Dict[str, int] = {}
     if anchor.kind is not None:
         fields["kind"] = _sint(anchor.kind, "kind")
@@ -7872,11 +7869,11 @@ def _placement_fields(scope: _ArgScope, placement: Optional[DrawingPlacementInpu
     if placement is None:
         placement = DrawingPlacementInput()
     elif not isinstance(placement, DrawingPlacementInput):
-        raise TypeError(f"placement must be a DrawingPlacementInput or None, got {type(placement).__name__}")
+        raise TypeError(_argument_message(label, "must be a DrawingPlacementInput or None"))
     fields: Dict[str, Any] = {
         "name": scope.opt_cstr(placement.name, path=f"{label}.name"),
         "description": scope.opt_cstr(placement.description, path=f"{label}.description"),
-        "anchor": _anchor_fields(placement.anchor),
+        "anchor": _anchor_fields(placement.anchor, f"{label}.anchor"),
     }
     if placement.hidden is not None:
         fields["hidden"] = _tristate_default(_require_bool(placement.hidden, "hidden"))
@@ -7925,55 +7922,56 @@ def _line_end_fields(value: object, label: str) -> Dict[str, Any]:
     return fields
 
 
-def _chart_fill_fields(fill: Optional[ChartFill], scope: _ArgScope) -> Dict[str, Any]:
+def _chart_fill_fields(fill: Optional[ChartFill], scope: _ArgScope, path: str) -> Dict[str, Any]:
     """The ``fm_chart_fill_t`` fields of ``fill``; ``None`` is the all-zero record (the style's fill)."""
     if fill is None:
         return {}
     if not isinstance(fill, ChartFill):
-        raise TypeError(f"fill must be a ChartFill or None, got {type(fill).__name__}")
+        raise TypeError(_argument_message(path, "must be a ChartFill or None"))
     fields: Dict[str, Any] = {"none": _require_bool(fill.none, "none"), "other": _require_bool(fill.other, "other")}
     if fill.color is not None:
-        fields["color"] = _drawing_color_fields(fill.color, "fill.color", scope)
+        fields["color"] = _drawing_color_fields(fill.color, f"{path}.color", scope)
     if fill.transparency_pct is not None:
         fields["has_transparency_pct"] = 1
-        fields["transparency_pct"] = _finite(fill.transparency_pct, "fill.transparency_pct")
+        fields["transparency_pct"] = _finite(fill.transparency_pct, f"{path}.transparency_pct")
     return fields
 
 
-def _chart_line_fields(line: Optional[ChartLine], scope: _ArgScope) -> Dict[str, Any]:
+def _chart_line_fields(line: Optional[ChartLine], scope: _ArgScope, path: str) -> Dict[str, Any]:
     """The ``fm_chart_line_t`` fields of ``line``; ``None`` is the all-zero record (the style's outline)."""
     if line is None:
         return {}
     if not isinstance(line, ChartLine):
-        raise TypeError(f"line must be a ChartLine or None, got {type(line).__name__}")
+        raise TypeError(_argument_message(path, "must be a ChartLine or None"))
     fields: Dict[str, Any] = {"none": _require_bool(line.none, "none"), "other": _require_bool(line.other, "other")}
     if line.color is not None:
-        fields["color"] = _drawing_color_fields(line.color, "line.color", scope)
+        fields["color"] = _drawing_color_fields(line.color, f"{path}.color", scope)
     if line.transparency_pct is not None:
         fields["has_transparency_pct"] = 1
-        fields["transparency_pct"] = _finite(line.transparency_pct, "line.transparency_pct")
+        fields["transparency_pct"] = _finite(line.transparency_pct, f"{path}.transparency_pct")
     if line.width_pt is not None:
         fields["has_width_pt"] = 1
-        fields["width_pt"] = _finite(line.width_pt, "line.width_pt")
+        fields["width_pt"] = _finite(line.width_pt, f"{path}.width_pt")
     if line.dash is not None:
         fields["has_dash"] = 1
-        fields["dash"] = _sint(line.dash, "line.dash")
+        fields["dash"] = _sint(line.dash, f"{path}.dash")
     for key in ("head_end", "tail_end"):
         end = getattr(line, key)
         if end is not None:
             fields["has_" + key] = 1
-            fields[key] = _line_end_fields(end, "line." + key)
+            fields[key] = _line_end_fields(end, f"{path}.{key}")
     return fields
 
 
-def _shape_paint_patch(name: str, value: object, scope: _ArgScope, *, clear: bool) -> Dict[str, object]:
+def _shape_paint_patch(name: str, value: object, scope: _ArgScope, *, clear: bool, path: str = "") -> Dict[str, object]:
     """The nested ``fill`` / ``line`` patch of a shape patch.
 
     ``clear`` sets every member to ``CLEAR``, which removes the shape's own element. A :class:`ChartFill` /
     :class:`ChartLine` sets each member it states and clears the ones it leaves ``None``; one that reads
     ``other`` states nothing and keeps the stored paint. A mapping is a :class:`ChartFillPatch` /
-    :class:`ChartLinePatch`; ``None`` keeps everything.
+    :class:`ChartLinePatch`; ``None`` keeps everything. ``path`` is the path of the enclosing patch, empty at the top.
     """
+    where = f"{path}.{name}" if path else name
     spec = _FILL_PATCH_SPEC if name == "fill" else _LINE_PATCH_SPEC
     if clear:
         return {field_name + "_op": _PATCH_CLEAR for _, field_name, _ in spec}
@@ -7985,9 +7983,9 @@ def _shape_paint_patch(name: str, value: object, scope: _ArgScope, *, clear: boo
             return {}
         value = {key: getattr(value, key) for key, _, _ in spec}
     elif not isinstance(value, Mapping):
-        raise TypeError(f"{name} must be a {record_type.__name__}, a patch or None, got {type(value).__name__}")
+        raise TypeError(_argument_message(where, f"must be a {record_type.__name__}, a patch or None"))
     clearable = _FILL_PATCH_CLEARABLE if name == "fill" else _LINE_PATCH_CLEARABLE
-    return _encode_clearable_patch(spec, clearable, value, f"{name} patch", scope, _PAINT_PATCH_READ_ONLY)
+    return _encode_clearable_patch(spec, clearable, value, where, scope, _PAINT_PATCH_READ_ONLY)
 
 
 def _adjust_array(scope: _ArgScope, adjust_values: object, *, patch: bool) -> Dict[str, Any]:
@@ -8028,12 +8026,12 @@ _SHAPE_TEXT_NUMBER_KEYS = (
 def _pack_shape_spec(scope: _ArgScope, spec: ShapeInput) -> int:
     """Build an ``fm_shape_spec_t`` from a :class:`ShapeInput`; a ``None`` field is left at its zero default."""
     if not isinstance(spec, ShapeInput):
-        raise TypeError(f"input must be a ShapeInput, got {type(spec).__name__}")
+        raise TypeError(_argument_message("spec", "must be a ShapeInput"))
     ptr = scope.struct(S.SHAPE_SPEC)
     values: Dict[str, Any] = {
         "placement": _placement_fields(scope, spec, "spec"),
-        "fill": _chart_fill_fields(spec.fill, scope),
-        "line": _chart_line_fields(spec.line, scope),
+        "fill": _chart_fill_fields(spec.fill, scope, "spec.fill"),
+        "line": _chart_line_fields(spec.line, scope, "spec.line"),
     }
     if spec.rotation_deg is not None:
         values["rotation_deg"] = _finite(spec.rotation_deg, "rotation_deg")
@@ -8166,7 +8164,7 @@ def _pack_picture_patch(scope: _ArgScope, rotation_deg, flip_h, flip_v) -> int:
 def _pack_slicer_spec(scope: _ArgScope, spec: SlicerInput) -> int:
     """Build an ``fm_slicer_spec_t`` from a :class:`SlicerInput`; a ``None`` field is left at its zero default."""
     if not isinstance(spec, SlicerInput):
-        raise TypeError(f"input must be a SlicerInput, got {type(spec).__name__}")
+        raise TypeError(_argument_message("spec", "must be a SlicerInput"))
     ptr = scope.struct(S.SLICER_SPEC)
     values: Dict[str, Any] = {"placement": _placement_fields(scope, spec, "spec")}
     if spec.column_count is not None:
@@ -8353,12 +8351,12 @@ def _pack_sparkline_group(
         },
     )
     for key in _SPARKLINE_COLORS:
-        _pack_optional_color(ptr + S.SPARKLINE_GROUP.offsets[key][1], getattr(group, key), f"SparklineGroup.{key}")
+        _pack_optional_color(ptr + S.SPARKLINE_GROUP.offsets[key][1], getattr(group, key), f"spec.{key}")
     date_axis = _sparkline_range_text(
         workbook,
         group.date_axis_range,
         sheet,
-        "SparklineGroup.date_axis_range",
+        "spec.date_axis_range",
         getattr(group, "_stored_date_axis", None),
     )
     S.write_str_field(
@@ -8376,14 +8374,14 @@ def _pack_sparklines(
     """
     from ._inputs import _cell_address
 
-    _require_sequence(sparklines, "sparklines")
+    _require_sequence(sparklines, path)
     ptr = scope.struct_array(S.SPARKLINE, max(len(sparklines), 1))
     for i, item in enumerate(sparklines):
         base = ptr + i * S.SPARKLINE.size
         source = _sparkline_range_text(
-            workbook, item.source, sheet, "Sparkline.source", getattr(item, "_stored_source", None)
+            workbook, item.source, sheet, f"{path}[{i}].source", getattr(item, "_stored_source", None)
         )
-        location = _cell_address(workbook, item.location, "Sparkline.location")
+        location = _cell_address(workbook, item.location, f"{path}[{i}].location")
         location_text = workbook.format_reference(CellRect(location.row, location.col, location.row, location.col))
         # No source (``None``) is a sparkline whose source was deleted, stored as `#REF!` is.
         S.write_str_field(
@@ -8873,16 +8871,16 @@ def _patch_scalar(kind: str, value, key: str, scope: _ArgScope, path: str = ""):
     return scope.cstr(value, path=key)
 
 
-def _check_patch_keys(patch: Mapping, spec: Sequence, extra: Sequence[str], what: str, path: str = "") -> None:
+def _check_patch_keys(patch: Mapping, spec: Sequence, extra: Sequence[str], path: str = "") -> None:
     unknown = set(patch) - {key for key, _, _ in spec} - set(extra)
     if unknown and path:
         raise TypeError(_argument_message(path, f"has no field {sorted(unknown)[0]}"))
     if unknown:
-        raise TypeError(f"unknown {what} key(s): {sorted(unknown)}")
+        raise TypeError(_argument_message("", f"has unknown keys: {sorted(unknown)}"))
 
 
 def _encode_patch(
-    spec: Sequence, patch: Mapping, extra: Sequence[str], what: str, scope: _ArgScope, path: str = ""
+    spec: Sequence, patch: Mapping, extra: Sequence[str], scope: _ArgScope, path: str = ""
 ) -> Dict[str, object]:
     """Encode the ``(op, value)`` pair of every ``spec`` key present in ``patch``.
 
@@ -8890,7 +8888,7 @@ def _encode_patch(
     value the set op beside it. A non-empty ``path`` names the patch (an element of an array
     argument) in the messages of its refusals.
     """
-    _check_patch_keys(patch, spec, extra, what, path)
+    _check_patch_keys(patch, spec, extra, path)
     out: Dict[str, object] = {}
     for key, field_name, kind in spec:
         if key not in patch:
@@ -8921,14 +8919,16 @@ def _encode_table_column_patch(
         entry = {key: getattr(entry, key) for key, _, _ in _TABLE_COLUMN_PATCH_SPEC}
     elif not isinstance(entry, Mapping):
         raise TypeError(_argument_message("columns", "must be a sequence of TableColumnPatch"))
-    return _encode_patch(_TABLE_COLUMN_PATCH_SPEC, entry, ("name",), "column patch", scope, f"columns[{index}]")
+    return _encode_patch(_TABLE_COLUMN_PATCH_SPEC, entry, ("name",), scope, f"columns[{index}]")
 
 
-def _encode_paint_patches(out: Dict[str, object], patch: Mapping, scope: _ArgScope) -> None:
+def _encode_paint_patches(out: Dict[str, object], patch: Mapping, scope: _ArgScope, path: str = "") -> None:
     """Encode the nested ``fill`` / ``line`` of ``patch``: an absent key keeps the paint, ``None`` removes it,
     and a record or patch mapping applies as in :func:`_shape_paint_patch`."""
     for name in ("fill", "line"):
-        out[name] = _shape_paint_patch(name, patch.get(name), scope, clear=name in patch and patch[name] is None)
+        out[name] = _shape_paint_patch(
+            name, patch.get(name), scope, clear=name in patch and patch[name] is None, path=path
+        )
 
 
 def _encode_display_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]:
@@ -8936,7 +8936,7 @@ def _encode_display_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]
 
     The area keys cannot be removed, so ``None`` on one is a ``TypeError``.
     """
-    out = _encode_patch(_DISPLAY_PATCH_SPEC, patch, _DISPLAY_AREA_KEYS, "display patch", scope)
+    out = _encode_patch(_DISPLAY_PATCH_SPEC, patch, _DISPLAY_AREA_KEYS, scope)
     for area in _DISPLAY_AREA_KEYS:
         if area not in patch:
             continue
@@ -8947,30 +8947,32 @@ def _encode_display_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]
         if unknown:
             raise TypeError(_argument_message(area, f"has no field {sorted(unknown)[0]}"))
         nested: Dict[str, object] = {}
-        _encode_paint_patches(nested, value, scope)
+        _encode_paint_patches(nested, value, scope, area)
         out[area] = nested
     return out
 
 
-def _encode_marker_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]:
-    out = _encode_clearable_patch(_MARKER_PATCH_SPEC, ("size_pt",), patch, "marker patch", scope, ("fill", "line"))
-    _encode_paint_patches(out, patch, scope)
+def _encode_marker_patch(patch: Mapping, scope: _ArgScope, path: str = "marker") -> Dict[str, object]:
+    out = _encode_clearable_patch(_MARKER_PATCH_SPEC, ("size_pt",), patch, path, scope, ("fill", "line"))
+    _encode_paint_patches(out, patch, scope, path)
     return out
 
 
-def _encode_labels_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]:
-    return _encode_clearable_patch(_LABELS_PATCH_SPEC, _LABELS_PATCH_CLEARABLE, patch, "labels patch", scope)
+def _encode_labels_patch(patch: Mapping, scope: _ArgScope, path: str = "labels") -> Dict[str, object]:
+    return _encode_clearable_patch(_LABELS_PATCH_SPEC, _LABELS_PATCH_CLEARABLE, patch, path, scope)
 
 
-def _encode_optional_patch(out: Dict[str, object], key: str, patch: Mapping, encode, scope: _ArgScope) -> None:
-    """Encode a nested patch that ``None`` removes (``<key>_op`` beside the nested struct)."""
+def _encode_optional_patch(
+    out: Dict[str, object], key: str, patch: Mapping, encode, scope: _ArgScope, path: str = ""
+) -> None:
+    """Encode a nested patch that ``None`` removes (``<key>_op`` beside the nested struct); ``path`` prefixes ``key``."""
     if key not in patch:
         return
     if patch[key] is None:
         out[key + "_op"] = _PATCH_CLEAR
     else:
         out[key + "_op"] = _PATCH_SET
-        out[key] = encode(patch[key], scope)
+        out[key] = encode(patch[key], scope, f"{path}.{key}" if path else key)
 
 
 def _data_source_spec(value: object, key: str, scope: _ArgScope) -> Dict[str, object]:
@@ -8978,8 +8980,8 @@ def _data_source_spec(value: object, key: str, scope: _ArgScope) -> Dict[str, ob
     if isinstance(value, str):
         return {"kind": ChartSourceKind.REF, "formula": scope.cstr(value, path=key)}
     if not isinstance(value, ChartDataSource):
-        raise TypeError(f"{key} must be a str, a ChartDataSource or None, got {type(value).__name__}")
-    kind = _enum(ChartSourceKind, _sint(value.kind, "kind"))
+        raise TypeError(_argument_message(key, "must be a str, a ChartDataSource or None"))
+    kind = _enum(ChartSourceKind, _sint(value.kind, f"{key}.kind"))
     if kind == ChartSourceKind.REF:
         return {"kind": int(kind), "formula": scope.cstr(value.formula, path=f"{key}.formula")}
     if kind == ChartSourceKind.NONE:
@@ -8989,7 +8991,7 @@ def _data_source_spec(value: object, key: str, scope: _ArgScope) -> Dict[str, ob
     for i, point in enumerate(points):
         is_text = isinstance(point, str)
         if not is_text and (isinstance(point, bool) or not isinstance(point, numbers.Real)):
-            raise TypeError(f"{key} literal points must be numbers or strings, got {type(point).__name__}")
+            raise TypeError(_argument_message(f"{key}.literal[{i}]", "must be a number or a string"))
         S.CHART_LITERAL.pack(
             LIB,
             array + i * S.CHART_LITERAL.size,
@@ -8997,16 +8999,18 @@ def _data_source_spec(value: object, key: str, scope: _ArgScope) -> Dict[str, ob
                 "idx": _uint(i, "idx", role="position"),
                 "is_text": 1 if is_text else 0,
                 "number": 0.0 if is_text else float(point),
-                "text": scope.cstr(point, path=f"{key}[{i}]") if is_text else 0,
+                "text": scope.cstr(point, path=f"{key}.literal[{i}]") if is_text else 0,
             },
         )
     return {"kind": int(kind), "literal": array, "literal_count": len(points)}
 
 
-def _encode_series_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]:
+def _encode_series_patch(patch: Mapping, scope: _ArgScope, path: str = "") -> Dict[str, object]:
+    """Encode a series patch; ``path`` names the record it came from, empty for keyword arguments."""
+    prefix = f"{path}." if path else ""
     unknown = set(patch) - set(_SERIES_REF_KEYS) - {"fill", "line", "marker", "smooth", "labels"}
     if unknown:
-        raise TypeError(f"unknown series patch key(s): {sorted(unknown)}")
+        raise TypeError(_argument_message(path, f"has unknown keys: {sorted(unknown)}"))
     out: Dict[str, object] = {}
     for key in _SERIES_REF_KEYS:
         if key not in patch:
@@ -9015,13 +9019,13 @@ def _encode_series_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]:
             out[key + "_op"] = _PATCH_CLEAR
         else:
             out[key + "_op"] = _PATCH_SET
-            out[key] = _data_source_spec(patch[key], key, scope)
-    _encode_paint_patches(out, patch, scope)
-    _encode_optional_patch(out, "marker", patch, _encode_marker_patch, scope)
-    _encode_optional_patch(out, "labels", patch, _encode_labels_patch, scope)
+            out[key] = _data_source_spec(patch[key], prefix + key, scope)
+    _encode_paint_patches(out, patch, scope, path)
+    _encode_optional_patch(out, "marker", patch, _encode_marker_patch, scope, path)
+    _encode_optional_patch(out, "labels", patch, _encode_labels_patch, scope, path)
     if "smooth" in patch:
         out["smooth_op"] = _PATCH_CLEAR if patch["smooth"] is None else _PATCH_SET
-        out["smooth"] = 0 if patch["smooth"] is None else _require_bool(patch["smooth"], "smooth")
+        out["smooth"] = 0 if patch["smooth"] is None else _require_bool(patch["smooth"], prefix + "smooth")
     return out
 
 
@@ -9034,7 +9038,7 @@ def _encode_point_patch(patch: Optional[Mapping], scope: _ArgScope) -> Dict[str,
         patch = {"fill": None, "line": None, "marker": None}
     unknown = set(patch) - {"fill", "line", "marker"}
     if unknown:
-        raise TypeError(f"unknown point patch key(s): {sorted(unknown)}")
+        raise TypeError(_argument_message("", f"has unknown keys: {sorted(unknown)}"))
     out: Dict[str, object] = {}
     _encode_paint_patches(out, patch, scope)
     _encode_optional_patch(out, "marker", patch, _encode_marker_patch, scope)
@@ -9042,7 +9046,7 @@ def _encode_point_patch(patch: Optional[Mapping], scope: _ArgScope) -> Dict[str,
 
 
 def _encode_axis_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]:
-    out = _encode_patch(_AXIS_PATCH_SPEC, patch, ("crosses_at",), "axis patch", scope)
+    out = _encode_patch(_AXIS_PATCH_SPEC, patch, ("crosses_at",), scope)
     if "crosses_at" in patch:
         out["crosses_at_op"] = _PATCH_SET
         out["crosses_at"] = _require_number(patch["crosses_at"], "crosses_at", finite=False)
@@ -9058,7 +9062,7 @@ def _chart_range_text(workbook: Workbook, value: Union[SheetRect, str], sheet: i
     """The sheet-qualified A1 text of a chart range; an unqualified string resolves on sheet index ``sheet``."""
     text = _qualified_range_text(workbook, value, sheet, label)
     if text is None:
-        raise TypeError(f"{label} must be a SheetRect or an A1 string")
+        raise TypeError(_argument_message(label, "must be a SheetRect or an A1 string"))
     return text
 
 
@@ -9070,9 +9074,9 @@ def _chart_source_fields(
     A :class:`ChartSource` read back passes as is; its headers are explicit.
     """
     if not isinstance(source, (ChartSourceInput, ChartSource)):
-        raise TypeError(f"expected a ChartSourceInput, got {type(source).__name__}")
+        raise TypeError(_argument_message("source", "must be a ChartSourceInput"))
     return (
-        _chart_range_text(workbook, source.range, sheet, "ChartSourceInput.range"),
+        _chart_range_text(workbook, source.range, sheet, "source.range"),
         _sint(source.direction, "direction"),
         _sint(_header_mode(source.header_row), "header_row"),
         _sint(_header_mode(source.header_column), "header_column"),
@@ -9086,10 +9090,10 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
     ``fm_drawing_placement_spec_t``. ``bar_direction`` on a plot type other than ``BAR`` is a ``TypeError``.
     """
     if not isinstance(insert, ChartInput):
-        raise TypeError(f"expected a ChartInput, got {type(insert).__name__}")
+        raise TypeError(_argument_message("input", "must be a ChartInput"))
     plot_type = _enum(ChartPlotType, _sint(insert.type, "type"))
     if insert.bar_direction is not None and plot_type != ChartPlotType.BAR:
-        raise TypeError(f"bar_direction applies to a BAR chart only, not {getattr(plot_type, 'name', plot_type)}")
+        raise TypeError(_argument_message("input.bar_direction", "applies to a BAR chart only"))
     title = insert.title
     auto_title = isinstance(title, ChartTitle) and title.kind == ChartTitleKind.AUTO
     if title is None:
@@ -9106,9 +9110,7 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
                 ChartBarDirection.COLUMN if insert.bar_direction is None else insert.bar_direction, "bar_direction"
             ),
             "grouping": _sint(insert.grouping, "grouping"),
-            "source": scope.cstr(
-                _chart_range_text(workbook, insert.range, sheet, "ChartInput.range"), path="input.range"
-            ),
+            "source": scope.cstr(_chart_range_text(workbook, insert.range, sheet, "input.range"), path="input.range"),
             "direction": _sint(insert.direction, "direction"),
             "header_row": _sint(_header_mode(insert.header_row), "header_row"),
             "header_column": _sint(_header_mode(insert.header_column), "header_column"),
@@ -9201,7 +9203,7 @@ def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _Arg
     base = scope.struct_array(S.MENTION, len(mentions))
     for i, m in enumerate(mentions):
         if not isinstance(m, (MentionInput, Mention)):
-            raise TypeError(f"expected a MentionInput, got {type(m).__name__}")
+            raise TypeError(_argument_message(f"{path}[{i}]", "must be a MentionInput"))
         ptr = base + i * S.MENTION.size
         S.MENTION.pack(LIB, ptr, {"start_cp": _uint(m.start, "start"), "end_cp": _uint(m.end, "end")})
         S.write_str_field(
@@ -9237,9 +9239,9 @@ def _decode_mentions(base: int, count: int) -> List[Mention]:
     return out
 
 
-def _require_cell_rect(r: object) -> CellRect:
+def _require_cell_rect(r: object, path: str = "range") -> CellRect:
     if not isinstance(r, CellRect):
-        raise TypeError(f"expected a CellRect, got {type(r).__name__}")
+        raise TypeError(_argument_message(path, "must be a CellRect"))
     return r
 
 
@@ -9287,13 +9289,13 @@ def _parse_created(text: str) -> Optional[datetime.datetime]:
         return None
 
 
-def _format_created(value: Optional[Union[datetime.datetime, datetime.date]]) -> Optional[str]:
+def _format_created(value: Optional[Union[datetime.datetime, datetime.date]], path: str) -> Optional[str]:
     """The C stamp of a threaded comment's ``created`` input; ``None`` for ``None``."""
     if value is None:
         return None
     if isinstance(value, datetime.datetime) and value.tzinfo is not None:
         value = value.astimezone(datetime.timezone.utc).replace(tzinfo=None)
-    return civil_datetime(value, "created").strftime("%Y-%m-%dT%H:%M:%S") + ".00"
+    return civil_datetime(value, path).strftime("%Y-%m-%dT%H:%M:%S") + ".00"
 
 
 def _threaded_comment_from(d: Dict[str, Any]) -> ThreadedComment:
@@ -9725,7 +9727,7 @@ def _save_format(dest: object, format: Optional[WorkbookFormat]) -> WorkbookForm
     Bytes and streams default to XLSX; a path with any other extension needs ``format``.
     """
     if not (dest is None or isinstance(dest, (str, os.PathLike)) or callable(getattr(dest, "write", None))):
-        raise TypeError(f"Workbook.save: expected a path or a binary stream, got {type(dest).__name__}")
+        raise TypeError(_argument_message("dest", "must be a path or a binary stream"))
     implied = None
     if isinstance(dest, (str, os.PathLike)):
         implied = _SAVE_EXTENSIONS.get(os.path.splitext(os.fspath(dest))[1].lower())
@@ -9734,8 +9736,11 @@ def _save_format(dest: object, format: Optional[WorkbookFormat]) -> WorkbookForm
             return implied
         if isinstance(dest, (str, os.PathLike)):
             raise ValueError(
-                f"cannot infer the workbook format from {os.fspath(dest)!r}; "
-                "use a .xlsx or .xlsb extension or pass format=WorkbookFormat.XLSX or WorkbookFormat.XLSB"
+                _argument_message(
+                    "dest",
+                    "has no .xlsx or .xlsb extension; give one or pass format=WorkbookFormat.XLSX or "
+                    "format=WorkbookFormat.XLSB",
+                )
             )
         return WorkbookFormat.XLSX
     if isinstance(format, bool) or not isinstance(format, int):
@@ -9790,8 +9795,7 @@ def _pivot_cache_value_kind(value: object) -> str:
     if isinstance(value, ExcelError):
         return "error"
     raise TypeError(
-        "a pivot cache value must be a number, a str, a bool, None, an ExcelError, "
-        f"a date or a datetime, got {type(value).__name__}"
+        _argument_message("value", "must be a number, a str, a bool, None, an ExcelError, a date or a datetime")
     )
 
 
@@ -10020,10 +10024,10 @@ class Workbook(_NoCopy):
         elif callable(getattr(source, "read", None)):
             data = source.read()
             if not isinstance(data, (bytes, bytearray, memoryview)):
-                raise TypeError(f"Workbook.load: the stream returned {type(data).__name__}, expected bytes")
+                raise TypeError(_argument_message("source", "must be a binary stream whose read() returns bytes"))
             buf = bytes(data)
         else:
-            raise TypeError(f"Workbook.load: expected bytes, a path or a binary stream, got {type(source).__name__}")
+            raise TypeError(_argument_message("source", "must be bytes, a path or a binary stream"))
         wb = cls._new()
         with _ArgScope() as scope:
             # An empty input still passes a real pointer: the engine reports
@@ -10223,11 +10227,11 @@ class Workbook(_NoCopy):
                 )
             return self._sheet_handles()[index]
         if isinstance(key, bool):
-            raise TypeError("sheet key must be a str, an int or a Sheet, got bool")
+            raise TypeError(_argument_message("key", "must be a str, an int or a Sheet"))
         try:
             index = operator.index(key)
         except TypeError:
-            raise TypeError(f"sheet key must be a str, an int or a Sheet, got {type(key).__name__}") from None
+            raise TypeError(_argument_message("key", "must be a str, an int or a Sheet")) from None
         index = _uint(index, "sheet_index", bits=64, role="sheet")
         handles = self._sheet_handles()
         count = len(handles)
@@ -10352,7 +10356,7 @@ class Workbook(_NoCopy):
     def _evaluate_typed_formula(self, sheet: int, row: int, col: int, formula: str) -> Value:
         """Evaluate as :meth:`Sheet.evaluate_typed_formula`: a 1x1 result is its cell, any other an ``ARRAY``."""
         if not isinstance(formula, str):
-            raise TypeError(f"formula must be a str, got {type(formula).__name__}")
+            raise TypeError(_argument_message("formula", "must be a str"))
         return _folded(self._evaluate_formula_cells(sheet, row, col, formula))
 
     def _evaluate_formula_cells(self, sheet: int, row: int, col: int, formula: str) -> List[List[Value]]:
@@ -10724,8 +10728,8 @@ class Workbook(_NoCopy):
         The body of :meth:`Sheet.add_table`; see there for the contract.
         """
         if not isinstance(table, TableInput):
-            raise TypeError(f"expected a TableInput, got {type(table).__name__}")
-        rect = cell_rect(self, table.range, "TableInput.range")
+            raise TypeError(_argument_message("input", "must be a TableInput"))
+        rect = cell_rect(self, table.range, "input.range")
         if isinstance(table.name, str) and self._names_a_cell(table.name):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
@@ -11203,7 +11207,7 @@ class Workbook(_NoCopy):
         if time is None:
             _check(LIB.fm_workbook_set_pinned_now(h, 0))
             return
-        pinned = civil_datetime(time, "the pinned time")
+        pinned = civil_datetime(time, "time")
         with _ArgScope() as scope:
             ptr = scope.struct(S.CIVIL_TIME)
             S.CIVIL_TIME.pack(
@@ -11389,7 +11393,7 @@ class Workbook(_NoCopy):
             _check(LIB.fm_workbook_set_workbook_protection(self._require(), 0))
             return
         if not isinstance(protection, (WorkbookProtectionInput, WorkbookProtection)):
-            raise TypeError(f"expected a WorkbookProtectionInput, got {type(protection).__name__}")
+            raise TypeError(_argument_message("protection", "must be a WorkbookProtectionInput"))
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.WORKBOOK_PROTECTION)
@@ -11497,7 +11501,7 @@ class Workbook(_NoCopy):
             §5 rule 30), or an empty ``display_name``.
         """
         if not isinstance(person, (PersonInput, Person)):
-            raise TypeError(f"expected a PersonInput, got {type(person).__name__}")
+            raise TypeError(_argument_message("person", "must be a PersonInput"))
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct_array(S.PERSON, 1)
@@ -11983,11 +11987,11 @@ class Workbook(_NoCopy):
         A :class:`ThemeColors` read back is accepted; its ``source`` is ignored.
         """
         if not isinstance(colors, (ThemeColorsInput, ThemeColors)):
-            raise TypeError(f"expected a ThemeColorsInput, got {type(colors).__name__}")
+            raise TypeError(_argument_message("colors", "must be a ThemeColorsInput"))
         h = self._require()
         values = [_uint(c, "colors") for c in colors.colors]
         if len(values) != 12:
-            raise ValueError(f"colors must hold 12 entries, got {len(values)}")
+            raise ValueError(_argument_message("colors.colors", "must hold 12 entries"))
         with _ArgScope() as scope:
             ptr = scope.struct(S.THEME_COLORS)
             LIB.write_bytes(ptr + S.THEME_COLORS.offsets["argb"][1], struct.pack("<12I", *values))
@@ -12083,7 +12087,7 @@ class Workbook(_NoCopy):
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         if not isinstance(font, ThemeScriptFont):
-            raise TypeError(f"expected a ThemeScriptFont, got {type(font).__name__}")
+            raise TypeError(_argument_message("font", "must be a ThemeScriptFont"))
         h = self._require()
         with _ArgScope() as scope:
             script_ptr = scope.cstr(font.script, path="font.script")
@@ -12160,7 +12164,7 @@ class Workbook(_NoCopy):
             spec_ptr = scope.struct(S.COLOR_SPEC)
             argb_ptr = scope.out_ptr()
             res_ptr = scope.out_ptr()
-            _pack_color(spec_ptr, spec)
+            _pack_color(spec_ptr, spec, "spec")
             _check(LIB.fm_workbook_resolve_color(h, spec_ptr, _sint(context, "context"), argb_ptr, res_ptr))
             return ResolvedColor(LIB.read_u32(argb_ptr), ColorResolution(LIB.read_i32(res_ptr)))
 
@@ -12227,7 +12231,7 @@ class Workbook(_NoCopy):
             self._pivot_caches[cache_id] = handle
         return handle
 
-    def _pivot_cache_id(self, cache: PivotCacheRef) -> int:
+    def _pivot_cache_id(self, cache: PivotCacheRef, path: str = "cache_id") -> int:
         """The cache id a cache id or a :class:`PivotCache` of this workbook names."""
         from ._pivot_cache import PivotCache
 
@@ -12240,11 +12244,11 @@ class Workbook(_NoCopy):
                 )
             return cache.cache_id
         if isinstance(cache, bool):
-            raise TypeError("cache_id must be an int or a PivotCache, got bool")
+            raise TypeError(_argument_message(path, "must be an int or a PivotCache"))
         try:
             return operator.index(cache)
         except TypeError:
-            raise TypeError(f"cache_id must be an int or a PivotCache, got {type(cache).__name__}") from None
+            raise TypeError(_argument_message(path, "must be an int or a PivotCache")) from None
 
     def remove_pivot_cache(self, cache_id: PivotCacheRef) -> None:
         """Remove the pivot cache ``cache_id``.
@@ -12311,12 +12315,12 @@ class Workbook(_NoCopy):
         """
         if isinstance(range, ParsedReference):
             if sheet_name is not None:
-                raise TypeError("sheet_name cannot be given with a ParsedReference")
+                raise TypeError(_argument_message("sheet_name", "cannot be given with a ParsedReference"))
             sheet_name, rect = range.sheet_name, range.range
         else:
             from ._inputs import cell_rect
 
-            rect = cell_rect(self, range, "format_reference range")
+            rect = cell_rect(self, range, "range")
         h = self._require()
         with _ArgScope() as scope:
             out = scope.out_ptr()
@@ -12636,7 +12640,7 @@ class WorkbookOoxml(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.FILL_RECORD)
-            _pack_fill(ptr, record, scope)
+            _pack_fill(ptr, record, scope, "record")
             _check(LIB.fm_workbook_set_fill(h, _uint(fill_index, "fill_index", role="position"), ptr))
 
     def add_fill(self, record: Fill) -> int:
@@ -12649,7 +12653,7 @@ class WorkbookOoxml(_NoCopy):
         with _ArgScope() as scope:
             ptr = scope.struct(S.FILL_RECORD)
             out = scope.out_ptr()
-            _pack_fill(ptr, record, scope)
+            _pack_fill(ptr, record, scope, "record")
             _check(LIB.fm_workbook_add_fill(h, ptr, out))
             return LIB.read_u32(out)
 
@@ -12658,7 +12662,7 @@ class WorkbookOoxml(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.BORDER_RECORD)
-            _pack_border_record(ptr, record)
+            _pack_border_record(ptr, record, "record")
             _check(LIB.fm_workbook_set_border(h, _uint(border_index, "border_index", role="position"), ptr))
 
     def add_border(self, record: Border) -> int:
@@ -12667,7 +12671,7 @@ class WorkbookOoxml(_NoCopy):
         with _ArgScope() as scope:
             ptr = scope.struct(S.BORDER_RECORD)
             out = scope.out_ptr()
-            _pack_border_record(ptr, record)
+            _pack_border_record(ptr, record, "record")
             _check(LIB.fm_workbook_add_border(h, ptr, out))
             return LIB.read_u32(out)
 
@@ -12743,7 +12747,7 @@ class WorkbookOoxml(_NoCopy):
           SecurityError: when its fill has more than 1024 gradient stops.
         """
         if not isinstance(input, (DxfInput, Dxf)):
-            raise TypeError(f"expected a DxfInput, got {type(input).__name__}")
+            raise TypeError(_argument_message("input", "must be a DxfInput"))
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.DXF_RECORD)
@@ -12757,7 +12761,7 @@ class WorkbookOoxml(_NoCopy):
         conditional format naming ``dxf_index`` restyles at once. Accepts what :meth:`add_dxf` accepts, and
         raises ``SecurityError`` for a fill with more than 1024 gradient stops."""
         if not isinstance(input, (DxfInput, Dxf)):
-            raise TypeError(f"expected a DxfInput, got {type(input).__name__}")
+            raise TypeError(_argument_message("input", "must be a DxfInput"))
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.DXF_RECORD)
@@ -12787,18 +12791,18 @@ def _pack_dxf(ptr: int, record: Union[DxfInput, Dxf], scope: _ArgScope) -> None:
             "has_fill": 1 if record.fill is not None else 0,
             "has_border": 1 if record.border is not None else 0,
             "has_alignment": 1 if record.alignment is not None else 0,
-            "alignment": _pack_alignment_fields(record.alignment, "Dxf.alignment"),
+            "alignment": _pack_alignment_fields(record.alignment, "input.alignment"),
             "has_protection": 1 if record.protection is not None else 0,
-            "protection": _pack_protection_fields(record.protection, "Dxf.protection"),
+            "protection": _pack_protection_fields(record.protection, "input.protection"),
         },
     )
     offsets = S.DXF_RECORD.offsets
     if record.font is not None:
         _pack_font(ptr + offsets["font"][1], record.font, scope, "input.font")
     if record.fill is not None:
-        _pack_fill(ptr + offsets["fill"][1], record.fill, scope)
+        _pack_fill(ptr + offsets["fill"][1], record.fill, scope, "input.fill")
     if record.border is not None:
-        _pack_border_record(ptr + offsets["border"][1], record.border)
+        _pack_border_record(ptr + offsets["border"][1], record.border, "input.border")
     S.write_str_field(
         LIB,
         ptr,

@@ -612,7 +612,7 @@ class Chart(_Snapshotable):
         given = _present(dict(locals()), _PREVIEW_OVERRIDE_NAMES)
         h, sheet, object_id = self._at()
         with _ArgScope() as scope:
-            fields = _encode_patch(_PREVIEW_OVERRIDE_SPEC, given, ("range",), "preview override", scope)
+            fields = _encode_patch(_PREVIEW_OVERRIDE_SPEC, given, ("range",), scope)
             if "range" in given:
                 fields["source_op"] = _PATCH_SET
                 text = _chart_range_text(self._sheet._workbook, given["range"], sheet, "range")
@@ -985,7 +985,7 @@ class Chart(_Snapshotable):
         h, sheet, object_id = self._at()
         with _ArgScope() as scope:
             ptr = scope.struct_array(S.CHART_PLOT_PATCH, 1)
-            fields = _encode_patch(_PLOT_PATCH_SPEC, patch, (), "plot patch", scope)
+            fields = _encode_patch(_PLOT_PATCH_SPEC, patch, (), scope)
             S.CHART_PLOT_PATCH.pack(LIB, ptr, fields)
             _check(LIB.fm_sheet_update_chart_plot(h, sheet, object_id, _uint(plot, "plot", role="position"), ptr))
 
@@ -1028,7 +1028,7 @@ class Chart(_Snapshotable):
         with _ArgScope() as scope:
             out = scope.out_ptr()
             ptr = scope.struct_array(S.CHART_SERIES_PATCH, 1)
-            fields = _encode_series_patch(patch, scope)
+            fields = _encode_series_patch(patch, scope, "input")
             S.CHART_SERIES_PATCH.pack(LIB, ptr, fields)
             _check(LIB.fm_sheet_add_chart_series(h, sheet, object_id, _uint(plot, "plot", role="position"), ptr, out))
             return LIB.read_u32(out)

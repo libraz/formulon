@@ -243,7 +243,7 @@ class HostCall:
         if self._mode == HostFunctionMode.SYNC:
             raise self._wrong_mode("requires an ASYNC or STREAM host call")
         if listener is not None and not callable(listener):
-            raise TypeError(_argument_message("listener", f"must be callable or None, got {type(listener).__name__}"))
+            raise TypeError(_argument_message("listener", "must be callable or None"))
         with LIB._host_call_scope():
             if not self._cancel_closed:
                 self._cancel_listener = listener
@@ -469,7 +469,7 @@ def _invalid_argument(path: str, constraint: str, value: object) -> FormulonErro
 
 def _host_text(value: object, field_name: str) -> str:
     if not isinstance(value, str):
-        raise TypeError(_argument_message(field_name, f"must be a str, got {type(value).__name__}"))
+        raise TypeError(_argument_message(field_name, "must be a string"))
     return value
 
 
@@ -487,7 +487,7 @@ def _strict_bool_or_none(value: object, field_name: str) -> Optional[bool]:
 
 def _enum_input(value: object, field_name: str, enum: type[IntEnum]) -> IntEnum:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError(_argument_message(field_name, f"must be a {enum.__name__}, got {type(value).__name__}"))
+        raise TypeError(_argument_message(field_name, f"must be a {enum.__name__}"))
     try:
         return enum(value)
     except ValueError:
@@ -498,9 +498,7 @@ def _validate_registration(
     input: object,
 ) -> tuple[str, Optional[str], list[tuple[str, Optional[str], int, bool]], int, Optional[bool], HostFunctionMode]:
     if not isinstance(input, (HostFunctionInput, HostFunction)):
-        raise TypeError(
-            _argument_message("input", f"must be a HostFunctionInput or HostFunction, got {type(input).__name__}")
-        )
+        raise TypeError(_argument_message("input", "must be a HostFunctionInput or HostFunction"))
 
     name = _host_text(input.name, "input.name")
     description = _optional_text(input.description, "input.description")
@@ -513,9 +511,7 @@ def _validate_registration(
     for index, param in enumerate(input.params):
         path = f"input.params[{index}]"
         if not isinstance(param, (HostParamInput, HostParam)):
-            raise TypeError(
-                _argument_message(path, f"must be a HostParamInput or HostParam, got {type(param).__name__}")
-            )
+            raise TypeError(_argument_message(path, "must be a HostParamInput or HostParam"))
         param_name = _host_text(param.name, f"{path}.name")
         param_description = _optional_text(param.description, f"{path}.description")
         kind = _enum_input(param.kind, f"{path}.kind", HostParamKind)
@@ -809,7 +805,7 @@ class _HostRegistry:
     def add(self, handle: int, input: Union[HostFunctionInput, HostFunction], callback: HostFunctionCallback) -> str:
         """Register ``callback`` with the C ABI and return the registered spelling."""
         if not callable(callback):
-            raise TypeError(_argument_message("callback", f"must be callable, got {type(callback).__name__}"))
+            raise TypeError(_argument_message("callback", "must be callable"))
         name, description, params, repeating_count, recalc_always, mode = _validate_registration(input)
         record_id = next(_record_ids)
         if record_id > _U32_MAX:

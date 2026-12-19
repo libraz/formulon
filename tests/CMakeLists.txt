@@ -867,6 +867,14 @@ add_test(
   COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/check_changelog_identifiers_test.py
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+# The Python binding builds every argument message through _argument_message and names
+# every string argument it marshals; the unit tests include the check over the package.
+add_test(
+  NAME ApiPythonMessages
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/check_python_messages_test.py
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+set_tests_properties(ApiPythonMessages PROPERTIES LABELS "Api")
 # The upgrade guide names every C ABI break the last published release's
 # consumers can meet; the unit tests include the check over the repository.
 add_test(

@@ -799,11 +799,11 @@ test('E1: a positional guard names the facade method and counts its arguments', 
     );
     assert.throws(() => wb.addSheet(5), {
       name: 'TypeError',
-      message: 'Workbook.addSheet name must be a string',
+      message: 'Workbook.addSheet name must be a string or null',
     });
     assert.throws(() => wb.copySheet(0, { newName: 5 }), {
       name: 'TypeError',
-      message: 'Workbook.copySheet options.newName must be a string',
+      message: 'Workbook.copySheet options.newName must be a string or null',
     });
     assert.throws(() => ws.setValue(0, 0, []), /^TypeError: Sheet\.setValue value must be a cell value/);
     assert.throws(() => wb.sheet({}), /^TypeError: Workbook\.sheet key /);

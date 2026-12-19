@@ -91,11 +91,11 @@ def color_input(value: Any, label: str) -> Color:
     """A ``ColorInput`` as a :class:`Color`: ``"#RRGGBB"`` (opaque), ``"#AARRGGBB"`` or a :class:`Color`."""
     if isinstance(value, str):
         if not _COLOR_TEXT.fullmatch(value):
-            raise TypeError(f'formulon: {label} must be "#RRGGBB" or "#AARRGGBB", got {value!r}')
+            raise TypeError(_argument_message(label, 'must be "#RRGGBB" or "#AARRGGBB"'))
         digits = value[1:] if len(value) == 9 else "FF" + value[1:]
         return Color(kind=ColorKind.RGB, argb=int(digits, 16))
     if not isinstance(value, Color):
-        raise TypeError(f"formulon: {label} must be a colour string or a Color, got {type(value).__name__}")
+        raise TypeError(_argument_message(label, "must be a colour string or a Color"))
     return value
 
 
@@ -120,10 +120,10 @@ def cell_rect(workbook: Workbook, value: Any, label: str) -> CellRect:
     if isinstance(value, CellRect):
         return value
     if not isinstance(value, str):
-        raise TypeError(f"formulon: {label} must be a CellRect or an A1 string, got {type(value).__name__}")
+        raise TypeError(_argument_message(label, "must be a CellRect or an A1 string"))
     qualifier, rect = _parse(workbook, value)
     if qualifier is not None:
-        raise _invalid(f"{label}: {value!r} names a sheet; the record's sheet is implied")
+        raise _invalid(_argument_message(label, "names a sheet; the record's sheet is implied"))
     return rect
 
 
@@ -132,12 +132,12 @@ def sheet_rect(workbook: Workbook, value: Any, sheet: Optional[int], label: str)
     if isinstance(value, SheetRect):
         return value
     if not isinstance(value, str):
-        raise TypeError(f"formulon: {label} must be a SheetRect or an A1 string, got {type(value).__name__}")
+        raise TypeError(_argument_message(label, "must be a SheetRect or an A1 string"))
     qualifier, rect = _parse(workbook, value)
     if qualifier is not None:
         return SheetRect(sheet=workbook.sheet(qualifier).index, rect=rect)
     if sheet is None:
-        raise _invalid(f"{label}: {value!r} has no sheet name and the record has no sheet")
+        raise _invalid(_argument_message(label, "has no sheet name and the record has no sheet"))
     return SheetRect(sheet=sheet, rect=rect)
 
 
@@ -145,10 +145,10 @@ def _cell_address(workbook: Workbook, value: Any, label: str) -> CellAddress:
     if isinstance(value, CellAddress):
         return value
     if not isinstance(value, str):
-        raise TypeError(f"formulon: {label} must be a CellAddress or an A1 string, got {type(value).__name__}")
+        raise TypeError(_argument_message(label, "must be a CellAddress or an A1 string"))
     rect = cell_rect(workbook, value, label)
     if rect.first_row != rect.last_row or rect.first_col != rect.last_col:
-        raise _invalid(f"{label}: {value!r} is not a single cell")
+        raise _invalid(_argument_message(label, "is not a single cell"))
     return CellAddress(row=rect.first_row, col=rect.first_col)
 
 
@@ -159,7 +159,7 @@ def _normalize_field(workbook: Workbook, kind: str, value: Any, sheet: Optional[
         element = kind[:-2]
         items = [value] if isinstance(value, str) else value
         if isinstance(items, (bytes, dict)) or not hasattr(items, "__iter__"):
-            raise TypeError(f"formulon: {label} must be a list or one A1 string, got {type(value).__name__}")
+            raise TypeError(_argument_message(label, "must be a list or one A1 string"))
         return [_normalize_field(workbook, element, item, sheet, f"{label}[{i}]") for i, item in enumerate(items)]
     if kind == "CellRect":
         return cell_rect(workbook, value, label)
@@ -209,7 +209,7 @@ def _day_fraction(t: datetime.time) -> float:
     return (t.hour * 3600 + t.minute * 60 + t.second) / 86400 + t.microsecond / 86400000000
 
 
-def date_serial(value: Any, *, date1904: bool) -> Tuple[float, str]:
+def date_serial(value: Any, *, date1904: bool, path: str = "value") -> Tuple[float, str]:
     """``(serial, en-US format code)`` of a ``date``, naive ``datetime`` or naive ``time``.
 
     A ``time`` is the fraction of a day in ``[0, 1)``.
@@ -223,16 +223,16 @@ def date_serial(value: Any, *, date1904: bool) -> Tuple[float, str]:
 
     if isinstance(value, datetime.datetime):
         if value.tzinfo is not None:
-            raise ValueError("formulon: a datetime written to a cell must be naive; it is a wall-clock reading")
+            raise ValueError(_argument_message(path, "must be a naive datetime; it is a wall-clock reading"))
         day = convert_civil_to_serial(value.date(), date1904=date1904)
         return day + _day_fraction(value.time()), _DATETIME_FORMAT
     if isinstance(value, datetime.date):
         return convert_civil_to_serial(value, date1904=date1904), _DATE_FORMAT
     if isinstance(value, datetime.time):
         if value.tzinfo is not None:
-            raise ValueError("formulon: a time written to a cell must be naive; it is a wall-clock reading")
+            raise ValueError(_argument_message(path, "must be a naive time; it is a wall-clock reading"))
         return _day_fraction(value), _TIME_FORMAT
-    raise TypeError(f"formulon: expected a date, datetime or time, got {type(value).__name__}")
+    raise TypeError(_argument_message(path, "must be a date, datetime or time"))
 
 
 def civil_datetime(value: Any, label: str) -> datetime.datetime:
@@ -247,11 +247,11 @@ def civil_datetime(value: Any, label: str) -> datetime.datetime:
     """
     if isinstance(value, datetime.datetime):
         if value.tzinfo is not None:
-            raise ValueError(f"formulon: {label} must be a naive datetime; it is a wall-clock reading")
+            raise ValueError(_argument_message(label, "must be a naive datetime; it is a wall-clock reading"))
         return value
     if isinstance(value, datetime.date):
         return datetime.datetime(value.year, value.month, value.day)
-    raise TypeError(f"formulon: {label} must be a datetime.date or datetime.datetime, got {type(value).__name__}")
+    raise TypeError(_argument_message(label, "must be a datetime.date or datetime.datetime"))
 
 
 def serial_datetime(serial: Any, *, date1904: bool) -> datetime.datetime:
@@ -266,13 +266,13 @@ def serial_datetime(serial: Any, *, date1904: bool) -> datetime.datetime:
     from ._metadata import convert_serial_to_civil
 
     if isinstance(serial, bool) or not isinstance(serial, numbers.Real):
-        raise TypeError(f"formulon: a serial must be a number, got {type(serial).__name__}")
+        raise TypeError(_argument_message("serial", "must be a number"))
     x = float(serial)
     if not math.isfinite(x):
-        raise _invalid(f"{x!r} is not a date serial")
+        raise _invalid(_argument_message("serial", "is not a date serial"))
     whole = math.floor(x)
     day = convert_serial_to_civil(whole, date1904=date1904)
     try:
         return day + datetime.timedelta(microseconds=round((x - whole) * 86400000000))
     except OverflowError:
-        raise _invalid(f"{x!r} rounds past 9999-12-31") from None
+        raise _invalid(_argument_message("serial", "rounds past 9999-12-31")) from None

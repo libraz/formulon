@@ -11,7 +11,7 @@ from __future__ import annotations
 import operator
 from typing import Any, Callable, Optional, Union
 
-from ._c import FormulonError
+from ._c import FormulonError, _argument_message
 from ._status import StatusCode
 
 
@@ -68,11 +68,11 @@ def resolve_ref(ref: Union[int, str, Any], lookup: Callable[[str], Optional[int]
             return found
         raise FormulonError(StatusCode.NOT_FOUND, f"no {what} is named {ref!r}", "")
     if isinstance(ref, bool):
-        raise TypeError(f"formulon: {what} must be an int, a str or a handle, got bool")
+        raise TypeError(_argument_message(what, "must be an int, a str or a handle"))
     index = None if owner is None else _handle_index(ref, owner, what)
     if index is not None:
         return index
     try:
         return operator.index(ref)
     except TypeError:
-        raise TypeError(f"formulon: {what} must be an int, a str or a handle, got {type(ref).__name__}") from None
+        raise TypeError(_argument_message(what, "must be an int, a str or a handle")) from None

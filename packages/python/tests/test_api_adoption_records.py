@@ -363,8 +363,8 @@ class WorkbookEntryTests(unittest.TestCase):
                 wb.save(target)
             self.assertEqual(
                 str(caught.exception),
-                f"cannot infer the workbook format from {str(target)!r}; use a .xlsx or .xlsb extension "
-                "or pass format=WorkbookFormat.XLSX or WorkbookFormat.XLSB",
+                "Workbook.save dest has no .xlsx or .xlsb extension; give one or pass format=WorkbookFormat.XLSX "
+                "or format=WorkbookFormat.XLSB",
             )
             self.assertFalse(target.exists())
             wb.save(target, format=WorkbookFormat.XLSX)

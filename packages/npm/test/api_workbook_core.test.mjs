@@ -97,6 +97,7 @@ test('copySheet takes insertBefore and newName in one options object and returns
     assert.equal(end.index, 0);
     assert.equal(wb.copySheet(source).index, wb.sheetCount - 1);
     assert.equal(wb.copySheet(source, { insertBefore: null }).index, wb.sheetCount - 1);
+    assert.equal(wb.copySheet('Second', { newName: null }).name, 'Second (3)');
   });
 });
 

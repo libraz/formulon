@@ -22,7 +22,9 @@ Napi::Value Workbook::AddSheet(const Napi::CallbackInfo& info) {
   const bool has_name = !IsNullish(info[0]);
   if (has_name) {
     if (!info[0].IsString()) {
-      Napi::TypeError::New(env, "Workbook.addSheet name must be a string or null").ThrowAsJavaScriptException();
+      Napi::TypeError::New(env,
+                           formulon::binding::argument_message("Workbook.addSheet", "name", "must be a string or null"))
+          .ThrowAsJavaScriptException();
       return env.Undefined();
     }
     name = ArgString(info, 0);
@@ -55,7 +57,9 @@ Napi::Value Workbook::CopySheet(const Napi::CallbackInfo& info) {
   const bool has_name = !IsNullish(info[2]);
   if (has_name) {
     if (!info[2].IsString()) {
-      Napi::TypeError::New(env, "Workbook.copySheet newName must be a string").ThrowAsJavaScriptException();
+      Napi::TypeError::New(
+          env, formulon::binding::argument_message("Workbook.copySheet", "options.newName", "must be a string or null"))
+          .ThrowAsJavaScriptException();
       return env.Undefined();
     }
     name = ArgString(info, 2);

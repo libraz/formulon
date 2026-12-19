@@ -189,8 +189,8 @@ export interface AddSheetOptions {
 export interface CopySheetOptions {
   /** The sheet the copy goes before; omitted, `null` or the sheet count appends. */
   insertBefore?: SheetRef | null;
-  /** The copy's name; a name of the form `Src (2)` when omitted. */
-  newName?: string;
+  /** The copy's name; omitted or `null` names it `Src (2)`. */
+  newName?: string | null;
 }
 
 /** Bytes a method takes: a `Uint8Array`, an `ArrayBuffer` or any `ArrayBufferView` (a `DataView` included). Anything

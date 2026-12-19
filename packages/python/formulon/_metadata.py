@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import Dict, Mapping, Optional, TypedDict, Union
 
 from . import _structs as S
-from ._c import LIB, _require_bool, _sint
+from ._c import LIB, _argument_message, _require_bool, _sint
 from ._c import decode_cstr as _decode_cstr
 from ._workbook import FunctionAvailability, FunctionMetadata, LogLevel, _ArgScope, _check
 
@@ -112,18 +112,18 @@ def convert_civil_to_serial(date: Union[datetime.date, datetime.datetime], *, da
     _check_date1904(date1904)
     if isinstance(date, datetime.datetime):
         if date.tzinfo is not None:
-            raise ValueError("date must be naive; it is a wall-clock reading")
+            raise ValueError(_argument_message("date", "must be naive; it is a wall-clock reading"))
         rounded = date.replace(microsecond=0)
         if date.microsecond >= 500000:
             try:
                 rounded += datetime.timedelta(seconds=1)
             except OverflowError:
-                raise ValueError("date rounds past the largest datetime") from None
+                raise ValueError(_argument_message("date", "rounds past the largest datetime")) from None
         civil = rounded
     elif isinstance(date, datetime.date):
         civil = datetime.datetime(date.year, date.month, date.day)
     else:
-        raise TypeError(f"date must be a datetime.date or datetime.datetime, got {type(date).__name__}")
+        raise TypeError(_argument_message("date", "must be a datetime.date or datetime.datetime"))
     with _ArgScope() as scope:
         civil_ptr = scope.struct(S.CIVIL_TIME)
         S.CIVIL_TIME.pack(
@@ -169,12 +169,16 @@ def convert_serial_to_civil(serial: float, *, date1904: bool = False) -> datetim
     """
     _check_date1904(date1904)
     if isinstance(serial, bool) or not isinstance(serial, numbers.Real):
-        raise TypeError(f"serial must be a number, got {type(serial).__name__}")
+        raise TypeError(_argument_message("serial", "must be a number"))
     number = float(serial)
     if not math.isfinite(number):
-        raise ValueError(f"serial must be finite, got {serial!r}")
+        raise ValueError(_argument_message("serial", "must be finite"))
     if not date1904 and 60.0 <= number < 61.0:
-        raise ValueError("serial 60 is Excel's 1900-02-29 in the 1900 date system, which datetime cannot represent")
+        raise ValueError(
+            _argument_message(
+                "serial", "60 is Excel's 1900-02-29 in the 1900 date system, which datetime cannot represent"
+            )
+        )
     with _ArgScope() as scope:
         out_ptr = scope.struct(S.CIVIL_TIME)
         _check(LIB.fm_convert_serial_to_civil(number, 1 if date1904 else 0, out_ptr))

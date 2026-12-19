@@ -5571,6 +5571,13 @@ function requireString(value, label) {
   return value;
 }
 
+/** `value` as a string, or `null` when it is `undefined` or `null` (the absent value). */
+function requireOptionalString(value, label) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw new TypeError(`${label} must be a string or null`);
+  return value;
+}
+
 function requireBoolean(value, label) {
   if (typeof value !== 'boolean') throw new TypeError(`${label} must be a boolean`);
   return value;
@@ -9643,25 +9650,24 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     // An omitted or `null` name takes the profile's next default sheet name.
     addSheet(name, options) {
       const where = 'Workbook.addSheet';
-      if (name !== undefined && name !== null) requireString(name, argLabel(where, 0));
+      const given = requireOptionalString(name, argLabel(where, 0));
       const before = this.#insertPosition(options, 'addSheet', 1);
       return trackCountedEdit(
         this.#raw,
-        () => this.#raw.addSheet(name ?? null, before),
+        () => this.#raw.addSheet(given, before),
         (position) => this.#insert(position),
         () => before,
       );
     }
 
+    // An omitted or `null` new name names the copy as Excel does (`Src (2)`).
     copySheet(source, options) {
       const index = this.#resolve(source, 'copySheet', argumentPath('Workbook.copySheet', 0));
       const before = this.#insertPosition(options, 'copySheet', 1);
-      const newName = options?.newName;
-      if (newName !== undefined) requireString(newName, argLabel('Workbook.copySheet', 1, 'newName'));
+      const newName = requireOptionalString(options?.newName, argLabel('Workbook.copySheet', 1, 'newName'));
       return trackCountedEdit(
         this.#raw,
-        () =>
-          newName === undefined ? this.#raw.copySheet(index, before) : this.#raw.copySheet(index, before, newName),
+        () => this.#raw.copySheet(index, before, newName),
         (position) => this.#insert(position),
         () => before,
       );

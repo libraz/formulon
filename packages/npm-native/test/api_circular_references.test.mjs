@@ -634,7 +634,7 @@ test('edit calc tracks a copied sheet without a new name after an applied error'
     const patch = patchAfterRawSuccess(
       rawWorkbook,
       'copySheet',
-      ([source, position, name]) => source === 0 && position === 2 && name === undefined,
+      ([source, position, name]) => source === 0 && position === 2 && name === null,
       injected,
     );
     let error;

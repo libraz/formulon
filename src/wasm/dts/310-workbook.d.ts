@@ -161,9 +161,10 @@ export interface Workbook {
    *  (`StatusCode.GraphRecalcReentrant`). */
   removeSheet(sheet: SheetRef): void;
   /** Copies the worksheet `source` into the workbook before `options.insertBefore` (a `Sheet`, an index or a name;
-   *  omitted, `null` or `listSheets().length` appends) and returns the copy's handle. Without `options.newName` the
-   *  copy is named `Src (2)`; an explicit name follows the `addSheet` rules. References qualified with the source sheet
-   *  are re-pointed at the copy, tables are renamed, and the active sheet does not change. Fails with
+   *  omitted, `null` or `listSheets().length` appends) and returns the copy's handle. Without `options.newName`
+   *  (omitted or `null`) the copy is named `Src (2)`; an explicit name follows the `addSheet` rules. References
+   *  qualified with the source sheet are re-pointed at the copy, tables are renamed, and the active sheet does not
+   *  change. Fails with
    *  `StatusCode.SheetIndexOutOfRange`, `StatusCode.InvalidSheetName`, `StatusCode.AlreadyExists` (the name is taken),
    *  `StatusCode.SecurityResourceLimit` (the workbook is full), `StatusCode.PreconditionFailed` (very hidden source) or
    *  `StatusCode.NotImplemented` (slicers, shapes, pivot charts and other content the copy cannot model). These

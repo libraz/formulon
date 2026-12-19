@@ -1061,21 +1061,21 @@ def _value_of_input(value: Any, *, date1904: bool) -> Value:
 def _normalize_auto_filter(auto_filter: Union[AutoFilterInput, AutoFilter], workbook: Workbook) -> AutoFilter:
     """The :class:`AutoFilter` ``auto_filter`` describes, with the A1 text of its ranges resolved."""
     if not isinstance(auto_filter, (AutoFilterInput, AutoFilter)):
-        raise TypeError(_argument_message("auto_filter", "must be an AutoFilterInput"))
-    _require_sequence(auto_filter.columns, "auto_filter.columns")
+        raise TypeError(_argument_message("filter", "must be an AutoFilterInput"))
+    _require_sequence(auto_filter.columns, "filter.columns")
     sort = auto_filter.sort
     if sort is not None:
-        _require_sequence(sort.conditions, "auto_filter.sort.conditions")
+        _require_sequence(sort.conditions, "filter.sort.conditions")
         sort = dataclasses.replace(
             sort,
-            range=cell_rect(workbook, sort.range, "auto_filter.sort.range"),
+            range=cell_rect(workbook, sort.range, "filter.sort.range"),
             conditions=[
-                dataclasses.replace(c, range=cell_rect(workbook, c.range, f"auto_filter.sort.conditions[{i}].range"))
+                dataclasses.replace(c, range=cell_rect(workbook, c.range, f"filter.sort.conditions[{i}].range"))
                 for i, c in enumerate(sort.conditions)
             ],
         )
     return AutoFilter(
-        range=cell_rect(workbook, auto_filter.range, "auto_filter.range"),
+        range=cell_rect(workbook, auto_filter.range, "filter.range"),
         columns=list(auto_filter.columns),
         sort=sort,
     )
@@ -1314,7 +1314,7 @@ def _fill_patch_values(fill: Dict[str, Any], scope: _ArgScope) -> Dict[str, obje
 
             def pack_gradient(gradient: GradientFill) -> int:
                 ptr = scope.struct(S.FILL_RECORD)
-                _pack_fill(ptr, Fill(gradient=gradient), scope)
+                _pack_fill(ptr, Fill(gradient=gradient), scope, "fill")
                 return ptr
 
             _op_value(values, key, value, pack_gradient)
@@ -5045,7 +5045,7 @@ class Sheet(_NoCopy):
             for fld, text in (
                 ("id", comment.id),
                 ("person_id", comment.person_id),
-                ("created", _format_created(comment.created)),
+                ("created", _format_created(comment.created, "comment.created")),
                 ("text", comment.text),
             ):
                 # An empty id or created stamp reaches the engine, which refuses it.
@@ -5831,9 +5831,7 @@ class Sheet(_NoCopy):
             ptr = scope.struct_array(S.SPARKLINE_GROUP_PATCH, 1)
             for key in _SPARKLINE_COLORS:
                 if key in given:
-                    _pack_optional_color(
-                        ptr + S.SPARKLINE_GROUP_PATCH.offsets[key][1], given[key], f"SparklineGroup.{key}"
-                    )
+                    _pack_optional_color(ptr + S.SPARKLINE_GROUP_PATCH.offsets[key][1], given[key], key)
                     values[key + "_op"] = _PATCH_SET
             for key in ("manual_min", "manual_max"):
                 if key in given:
@@ -5851,9 +5849,7 @@ class Sheet(_NoCopy):
                     values[key + "_op"] = _PATCH_SET
                     values[key] = int(_require_bool(given[key], key))
             if "date_axis_range" in given:
-                text = _sparkline_range_text(
-                    self._workbook, given["date_axis_range"], sheet, "SparklineGroup.date_axis_range"
-                )
+                text = _sparkline_range_text(self._workbook, given["date_axis_range"], sheet, "date_axis_range")
                 if text is None:
                     values["date_axis_ref_op"] = _PATCH_CLEAR
                 else:
@@ -7460,11 +7456,11 @@ class Sheet(_NoCopy):
         icon_set = getattr(rule, "icon_set", None)
         bar_show = bar_gradient = icon_show = icon_percent = None
         if data_bar is not None:
-            bar_show = _require_optional_bool(data_bar.show_value, "data_bar.show_value")
-            bar_gradient = _require_optional_bool(data_bar.gradient, "data_bar.gradient")
+            bar_show = _require_optional_bool(data_bar.show_value, "rule.data_bar.show_value")
+            bar_gradient = _require_optional_bool(data_bar.gradient, "rule.data_bar.gradient")
         if icon_set is not None:
-            icon_show = _require_optional_bool(icon_set.show_value, "icon_set.show_value")
-            icon_percent = _require_optional_bool(icon_set.percent, "icon_set.percent")
+            icon_show = _require_optional_bool(icon_set.show_value, "rule.icon_set.show_value")
+            icon_percent = _require_optional_bool(icon_set.percent, "rule.icon_set.percent")
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.CF_RULE)
@@ -7529,36 +7525,36 @@ class Sheet(_NoCopy):
                 LIB, ptr, S.CF_RULE, "text", getattr(rule, "text", None), scope, path="rule.text", allow_empty=True
             )
             if color_scale is not None:
-                _require_sequence(color_scale.thresholds, "color_scale.thresholds")
-                _require_sequence(color_scale.colors, "color_scale.colors")
+                _require_sequence(color_scale.thresholds, "rule.color_scale.thresholds")
+                _require_sequence(color_scale.colors, "rule.color_scale.colors")
                 count = len(color_scale.thresholds)
                 if count != len(color_scale.colors):
-                    raise ValueError("color_scale thresholds and colors must have equal length")
+                    raise ValueError(_argument_message("rule.color_scale", "must hold as many thresholds as colors"))
                 thresholds = scope.alloc(count * S.CFVO.size)
                 colors = scope.alloc(count * S.COLOR_SPEC.size)
                 for i, value in enumerate(color_scale.thresholds):
-                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope, f"color_scale.thresholds[{i}]")
+                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope, f"rule.color_scale.thresholds[{i}]")
                 for i, color in enumerate(color_scale.colors):
-                    _pack_color(colors + i * S.COLOR_SPEC.size, color, f"color_scale.colors[{i}]")
+                    _pack_color(colors + i * S.COLOR_SPEC.size, color, f"rule.color_scale.colors[{i}]")
                 LIB.write_bytes(ptr + ro["color_scale_thresholds"][1], struct.pack("<I", thresholds))
                 LIB.write_bytes(ptr + ro["color_scale_colors"][1], struct.pack("<I", colors))
                 LIB.write_bytes(ptr + ro["color_scale_count"][1], struct.pack("<I", count))
             if data_bar is not None:
-                self._write_cfvo(ptr + ro["data_bar_min"][1], data_bar.min, scope, "data_bar.min")
-                self._write_cfvo(ptr + ro["data_bar_max"][1], data_bar.max, scope, "data_bar.max")
-                _pack_color(ptr + ro["data_bar_fill"][1], data_bar.fill, "data_bar.fill")
+                self._write_cfvo(ptr + ro["data_bar_min"][1], data_bar.min, scope, "rule.data_bar.min")
+                self._write_cfvo(ptr + ro["data_bar_max"][1], data_bar.max, scope, "rule.data_bar.max")
+                _pack_color(ptr + ro["data_bar_fill"][1], data_bar.fill, "rule.data_bar.fill")
                 LIB.write_bytes(ptr + ro["has_data_bar"][1], struct.pack("<i", 1))
                 for key, given_pct in (("min", data_bar.min_length_pct), ("max", data_bar.max_length_pct)):
                     if given_pct is not None:
                         LIB.write_bytes(ptr + ro[f"has_data_bar_{key}_length_pct"][1], struct.pack("<i", 1))
                         LIB.write_bytes(
                             ptr + ro[f"data_bar_{key}_length_pct"][1],
-                            struct.pack("<I", _uint(given_pct, f"data_bar.{key}_length_pct")),
+                            struct.pack("<I", _uint(given_pct, f"rule.data_bar.{key}_length_pct")),
                         )
                 if data_bar.axis_position is not None:
                     LIB.write_bytes(
                         ptr + ro["data_bar_axis_position"][1],
-                        struct.pack("<i", _sint(data_bar.axis_position, "data_bar.axis_position")),
+                        struct.pack("<i", _sint(data_bar.axis_position, "rule.data_bar.axis_position")),
                     )
                 for field, color in (
                     ("negative_fill", data_bar.negative_fill),
@@ -7567,36 +7563,36 @@ class Sheet(_NoCopy):
                     ("axis_color", data_bar.axis_color),
                 ):
                     if color is not None:
-                        _pack_color(ptr + ro[f"data_bar_{field}"][1], color, f"data_bar.{field}")
+                        _pack_color(ptr + ro[f"data_bar_{field}"][1], color, f"rule.data_bar.{field}")
                 LIB.write_bytes(
                     ptr + ro["data_bar_direction"][1],
                     struct.pack(
                         "<i",
                         _sint(
                             CfDataBarDirection.CONTEXT if data_bar.direction is None else data_bar.direction,
-                            "data_bar.direction",
+                            "rule.data_bar.direction",
                         ),
                     ),
                 )
             if icon_set is not None:
-                _require_sequence(icon_set.thresholds, "icon_set.thresholds")
+                _require_sequence(icon_set.thresholds, "rule.icon_set.thresholds")
                 count = len(icon_set.thresholds)
                 thresholds = scope.alloc(count * S.CFVO.size)
                 for i, value in enumerate(icon_set.thresholds):
-                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope, f"icon_set.thresholds[{i}]")
+                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope, f"rule.icon_set.thresholds[{i}]")
                 LIB.write_bytes(ptr + ro["icon_set_thresholds"][1], struct.pack("<I", thresholds))
                 LIB.write_bytes(ptr + ro["has_icon_set"][1], struct.pack("<i", 1))
-                LIB.write_bytes(ptr + ro["icon_set"][1], struct.pack("<i", _sint(icon_set.name, "icon_set.name")))
+                LIB.write_bytes(ptr + ro["icon_set"][1], struct.pack("<i", _sint(icon_set.name, "rule.icon_set.name")))
                 LIB.write_bytes(ptr + ro["icon_set_threshold_count"][1], struct.pack("<I", count))
                 LIB.write_bytes(
                     ptr + ro["icon_set_reverse"][1],
-                    struct.pack("<i", int(_require_bool(icon_set.reverse, "icon_set.reverse"))),
+                    struct.pack("<i", int(_require_bool(icon_set.reverse, "rule.icon_set.reverse"))),
                 )
                 if icon_set.floor is not None:
                     LIB.write_bytes(ptr + ro["has_icon_set_floor"][1], struct.pack("<i", 1))
-                    self._write_cfvo(ptr + ro["icon_set_floor"][1], icon_set.floor, scope, "icon_set.floor")
+                    self._write_cfvo(ptr + ro["icon_set_floor"][1], icon_set.floor, scope, "rule.icon_set.floor")
                 if icon_set.icons is not None:
-                    _require_sequence(icon_set.icons, "icon_set.icons")
+                    _require_sequence(icon_set.icons, "rule.icon_set.icons")
                 if icon_set.icons:
                     icons_ptr = scope.alloc(len(icon_set.icons) * S.CF_ICON.size)
                     for i, icon in enumerate(icon_set.icons):
@@ -7606,8 +7602,8 @@ class Sheet(_NoCopy):
                             {
                                 "icon_set": -1
                                 if icon.icon_set is None
-                                else _sint(icon.icon_set, f"icon_set.icons[{i}].icon_set"),
-                                "icon_index": _sint(icon.icon_index, f"icon_set.icons[{i}].icon_index"),
+                                else _sint(icon.icon_set, f"rule.icon_set.icons[{i}].icon_set"),
+                                "icon_index": _sint(icon.icon_index, f"rule.icon_set.icons[{i}].icon_index"),
                             },
                         )
                     LIB.write_bytes(ptr + ro["icon_set_icons"][1], struct.pack("<I", icons_ptr))
@@ -7789,7 +7785,7 @@ class Sheet(_NoCopy):
                     if key in fields:
                         _require_sequence(fields[key], f"color_scale.{key}")
                 if "thresholds" in fields and "colors" in fields and len(fields["thresholds"]) != len(fields["colors"]):
-                    raise ValueError("color_scale thresholds and colors must have equal length")
+                    raise ValueError(_argument_message("color_scale", "must hold as many thresholds as colors"))
                 if "thresholds" in fields:
                     count = len(fields["thresholds"])
                     thresholds = scope.alloc(count * S.CFVO.size)
@@ -8128,7 +8124,11 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             spec = _pack_pivot_spec(
-                scope, input.name, self._workbook._pivot_cache_id(input.cache_id), anchor_row, anchor_col
+                scope,
+                input.name,
+                self._workbook._pivot_cache_id(input.cache_id, "input.cache_id"),
+                anchor_row,
+                anchor_col,
             )
             out = scope.out_ptr()
             _check(LIB.fm_sheet_add_pivot(h, _uint(sheet, "sheet_index", role="sheet"), spec, out))
@@ -8917,7 +8917,7 @@ class SheetOoxml(_NoCopy):
         rect = self._sheet._rect(range)
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
-        cells = [self._sheet._cell_address(cell, "excluded cell") for cell in excluded]
+        cells = [self._sheet._cell_address(cell, f"excluded[{i}]") for i, cell in enumerate(excluded)]
         count = len(cells)
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
