@@ -144,7 +144,6 @@ struct ItemKeyEqual {
 
 template <typename T>
 using ItemMap = std::unordered_map<ItemKey, T, ItemKeyHash, ItemKeyEqual>;
-using ItemSet = std::unordered_set<ItemKey, ItemKeyHash, ItemKeyEqual>;
 
 // `v` with any text payload copied into `cache`.
 Value owned(PivotCache& cache, const Value& v) {
@@ -176,24 +175,24 @@ ItemKey shared_item_key(const PivotCacheField& field, std::size_t k) {
 // max(2, item index) up that no text item and no earlier caption spells.
 void caption_picture_items(PivotCache& cache, PivotCacheField& field, const std::vector<std::size_t>& pictures,
                            std::string_view word) {
-  ItemSet taken;
+  ItemMap<std::uint32_t> taken;
   for (std::size_t k = 0; k < field.shared_items.size(); ++k) {
     if (field.shared_items[k].is_text()) {
-      taken.insert(ItemKey{field.shared_items[k], false});
+      taken.emplace(ItemKey{field.shared_items[k], false}, 0U);
     }
   }
   for (const std::size_t k : pictures) {
     std::string caption(word);
-    if (taken.count(ItemKey{Value::text(caption), false}) != 0U) {
+    if (taken.find(ItemKey{Value::text(caption), false}) != taken.end()) {
       for (std::size_t n = std::max<std::size_t>(2U, k);; ++n) {
         caption = std::string(word) + std::to_string(n);
-        if (taken.count(ItemKey{Value::text(caption), false}) == 0U) {
+        if (taken.find(ItemKey{Value::text(caption), false}) == taken.end()) {
           break;
         }
       }
     }
     field.shared_items[k] = intern_text(cache.mutable_text_storage(), caption);
-    taken.insert(ItemKey{field.shared_items[k], false});
+    taken.emplace(ItemKey{field.shared_items[k], false}, 0U);
   }
 }
 
