@@ -197,7 +197,7 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   const parser::IdentityTransform identity;
   std::vector<const parser::RefTransform*> per_sheet(sheets_.size(), &identity);
   per_sheet[n] = &transform;
-  rewrite_sheet_metadata_formulas(sheets_, per_sheet, tables_, pivot_caches_, {}, {}, {}, identity);
+  rewrite_sheet_metadata_formulas(*this, sheets_, per_sheet, tables_, pivot_caches_, {}, {}, {}, identity);
 
   for (DefinedName& entry : name_copies) {
     defined_names_.append(std::move(entry));
@@ -218,7 +218,6 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   // through the reindex.
   const std::size_t source_now = insert_before <= source ? source + 1U : source;
   mirror_committed_spills(sheets_, source_now, insert_before);
-  bump_reference_epoch();
   return insert_before;
 }
 

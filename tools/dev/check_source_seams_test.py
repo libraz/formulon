@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Fixture tests for the `limit-origin` and `integer-parse` checks of check_source_seams."""
+"""Fixture tests for the `limit-origin`, `integer-parse` and `reference-epoch` checks of check_source_seams."""
 
 from __future__ import annotations
 
 import unittest
 
-from tools.dev.check_source_seams import integer_parse_violations, limit_origin_violations
+from tools.dev.check_source_seams import (
+    integer_parse_violations,
+    limit_origin_violations,
+    reference_epoch_violations,
+)
 
 
 def run(text: str, name: str = "src/x.cpp") -> list[str]:
@@ -161,6 +165,78 @@ class IntegerParseTest(unittest.TestCase):
         self.assertEqual(integer_parse_violations({"io/x.cpp": src}, allowed), [])
         self.assertEqual(len(integer_parse_violations({"io/x.cpp": "int a = 0;\n"}, allowed)), 1)
         self.assertEqual(len(integer_parse_violations({"io/y.cpp": src}, allowed)), 2)
+
+
+HEADER = """
+class Workbook {
+ public:
+  Workbook();
+  // void commented_out(int);
+  void rename_sheet(int index, std::string name);
+  void move_cells(int from);
+  void set_title(std::string title);
+  int sheet_count() const;
+  static Workbook load(int bytes);
+  void bump_reference_epoch() { ++epoch_; }
+
+ private:
+  void rename_helper(int index);
+  int epoch_ = static_cast<int>(0);
+};
+"""
+
+SOURCE = """
+namespace formulon {
+namespace {
+void rewrite_names(int index) { rewrite_sheet_metadata_formulas(index); }
+}  // namespace
+void Workbook::rename_sheet(int index, std::string name) {
+  if (index < 0) { return; }
+  rename_helper(index);
+}
+void Workbook::rename_helper(int index) { rewrite_names(index); }
+void Workbook::move_cells(int from) { bump_reference_epoch(); }
+void Workbook::set_title(std::string title) { title_ = title; }
+}  // namespace formulon
+"""
+
+MOVES = {"rename_sheet": "rewrites", "move_cells": "bumps"}
+KEEPS = {"properties": "set_title"}
+
+
+def epoch(moves: dict[str, str] = MOVES, keeps: dict[str, str] = KEEPS, source: str = SOURCE) -> list[str]:
+    return reference_epoch_violations(HEADER, {"workbook.cpp": source}, moves, keeps)
+
+
+class ReferenceEpochTest(unittest.TestCase):
+    def test_classified_members_pass(self) -> None:
+        self.assertEqual(epoch(), [])
+
+    def test_unlisted_member_fails(self) -> None:
+        self.assertEqual(epoch(keeps={}), ["set_title: unclassified public mutator"])
+
+    def test_moving_member_that_reaches_nothing_fails(self) -> None:
+        source = SOURCE.replace("bump_reference_epoch();", "")
+        self.assertEqual(
+            epoch(source=source),
+            ["move_cells: moves references but reaches neither the shared rewrite nor the epoch"],
+        )
+
+    def test_keeping_member_that_reaches_the_epoch_fails(self) -> None:
+        source = SOURCE.replace("title_ = title;", "bump_reference_epoch();")
+        self.assertEqual(
+            epoch(source=source), ["set_title: listed as keeping references but reaches the reference epoch"]
+        )
+
+    def test_stale_and_double_entries_fail(self) -> None:
+        moves = {**MOVES, "set_title": "x", "removed_member": "x"}
+        self.assertEqual(
+            epoch(moves=moves),
+            [
+                "set_title: listed as both moving and keeping references",
+                "removed_member: listed but not a public mutator",
+            ],
+        )
 
 
 if __name__ == "__main__":

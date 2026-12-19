@@ -1076,8 +1076,8 @@ struct PreEditSnapshot {
   // The text is rewritten against pre-edit coordinates, like the cells above
   // and unlike the sqref/anchor rectangles, which `Sheet::insert_rows` and
   // friends move afterwards.
-  rewrite_sheet_metadata_formulas(sheets, per_sheet_transforms, wb.mutable_tables(), wb.mutable_pivot_caches(), {}, {},
-                                  {}, name_rewrite);
+  rewrite_sheet_metadata_formulas(wb, sheets, per_sheet_transforms, wb.mutable_tables(), wb.mutable_pivot_caches(), {},
+                                  {}, {}, name_rewrite);
   for (pivot::PivotCache* cache : edited_sources) {
     cache->set_source_clean(false);
   }
@@ -1091,7 +1091,6 @@ struct PreEditSnapshot {
   shift_cycle_anchors(cycle_state.cells);
   shift_cycle_anchors(cycle_state.blocks);
   restore_cycle_state(sheets, mutator, std::move(cycle_state));
-  wb.bump_reference_epoch();
   return Expected<void, Error>::Ok();
 }
 

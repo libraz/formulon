@@ -1005,6 +1005,10 @@ TEST(PivotSaveItems, RefusedOrNoOpReferenceEditKeepsTheUnmodelledPivotGroup) {
       {"remove an absent name", true, [](Workbook& wb) { return wb.set_defined_name("Absent", "").has_value(); }},
       {"redefine a name as it is", true,
        [](Workbook& wb) { return AddRateName(wb) && wb.set_defined_name("Rate", "=Sheet1!$A$1").has_value(); }},
+      {"rename a table to its name", true,
+       [](Workbook& wb) { return AddSalesTable(wb) && wb.rename_table(0, "Sales", "Sales").has_value(); }},
+      {"rename a table column to its name", true,
+       [](Workbook& wb) { return AddSalesTable(wb) && wb.rename_table_column(0, 0, "Region").has_value(); }},
   };
   for (const Attempt& c : attempts) {
     SCOPED_TRACE(c.what);
@@ -1015,6 +1019,28 @@ TEST(PivotSaveItems, RefusedOrNoOpReferenceEditKeepsTheUnmodelledPivotGroup) {
     ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
     ExpectSourceGroupKept(source, Entries(saved.value().bytes));
   }
+}
+
+// Moving a modelled pivot to the anchor it already has moves nothing, so the unmodelled group beside it is kept.
+TEST(PivotSaveItems, PivotMoveOntoItsOwnAnchorKeepsTheUnmodelledPivotGroup) {
+  std::map<std::string, std::string> entries = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
+  ASSERT_TRUE(AddSecondPivotGroup(entries));
+  ASSERT_TRUE(ReplaceIn(entries, kTablePart, "<location ", "<location<"));
+  Workbook wb = ReadXlsxEntries(entries);
+  ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
+  const std::uint32_t row = wb.sheet(0).pivot_tables().front()->anchor_row();
+  const std::uint32_t col = wb.sheet(0).pivot_tables().front()->anchor_col();
+  ASSERT_TRUE(wb.move_pivot(0, 0, row, col).has_value());
+  EXPECT_EQ(wb.reference_epoch(), 0U);
+  auto saved = io::write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const std::map<std::string, std::string> written = Entries(saved.value().bytes);
+  bool kept = false;
+  for (const auto& [name, body] : written) {
+    kept = kept || Contains(body, "<location<");
+  }
+  EXPECT_TRUE(kept);
+  EXPECT_TRUE(Contains(written.at("xl/workbook.xml"), "cacheId=\"12\"")) << written.at("xl/workbook.xml");
 }
 
 }  // namespace

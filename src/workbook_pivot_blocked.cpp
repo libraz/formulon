@@ -415,7 +415,10 @@ Expected<void, Error> Workbook::move_pivot(std::size_t sheet_index, std::size_t 
   if (!table.blocked().has_value()) {
     pivot::drop_derived_location(table);
   }
-  bump_reference_epoch();
+  // A move to the anchor the report already has moves nothing.
+  if (dr != 0 || dc != 0) {
+    bump_reference_epoch();
+  }
   return Expected<void, Error>::Ok();
 }
 

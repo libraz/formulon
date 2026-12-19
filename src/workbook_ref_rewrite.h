@@ -25,6 +25,8 @@
 
 namespace formulon {
 
+class Workbook;
+
 /// Whether a rewritten cell formula needs its dependencies rebuilt.
 enum class FormulaRebind : std::uint8_t {
   kRebind,
@@ -75,10 +77,14 @@ std::vector<std::string_view> sheet_name_views(const std::vector<Sheet>& sheets)
 // a plain metadata string rather than a formula AST. For removal, a pivot
 // cache source is left exactly as written, as Excel keeps it.
 //
+// Every edit that rewrites stored references reaches this function, which
+// bumps `owner`'s reference epoch; `sheets`, `tables` and `pivot_caches` are
+// `owner`'s own.
+//
 // Callers pass one slot per sheet. A short `per_sheet` degrades the excess
 // sheet-attached metadata to the first slot rather than skipping the rewrite,
 // so no exit path leaves a formula holder describing pre-edit coordinates.
-void rewrite_sheet_metadata_formulas(std::vector<Sheet>& sheets,
+void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets,
                                      const std::vector<const parser::RefTransform*>& per_sheet,
                                      std::vector<TableMetadata>& tables,
                                      std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
@@ -102,7 +108,7 @@ void rewrite_sheet_metadata_formulas(std::vector<Sheet>& sheets,
 // formula-bearing metadata holder, so string literals, unresolved names, and
 // external references do not accidentally participate in a sheet mutation.
 // Returns whether any defined name changed.
-bool rewrite_workbook_references(std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
+bool rewrite_workbook_references(Workbook& owner, std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
                                  std::vector<TableMetadata>& tables,
                                  std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                  const parser::RefTransform& transform,
@@ -113,7 +119,7 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, DefinedNameTable& d
 /// `rewrite_workbook_references` with one transform per sheet: `per_sheet[i]` governs the cells and the
 /// metadata owned by `sheets[i]` and the names local to it, `unowned_transform` the workbook-scope names and
 /// the holders with no owning sheet. `per_sheet` has one slot per sheet.
-bool rewrite_workbook_formulas(std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
+bool rewrite_workbook_formulas(Workbook& owner, std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
                                std::vector<TableMetadata>& tables,
                                std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                const std::vector<const parser::RefTransform*>& per_sheet,

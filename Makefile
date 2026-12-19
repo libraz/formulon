@@ -242,7 +242,7 @@ checks:
 	step 'binding drift ledger rule tests' $(CHECK_PY) -m tools.dev.binding_drift.api_conventions_bindings_test; \
 	step 'binding drift consistency rule tests' $(CHECK_PY) -m tools.dev.binding_drift.api_conventions_consistency_test; \
 	step 'internal refs' $(CHECK_PY) tools/dev/check_internal_refs.py; \
-	for seam in array-alloc xml-passthrough layers limit-origin elementary-math number-parse integer-parse; do \
+	for seam in array-alloc xml-passthrough layers limit-origin elementary-math number-parse integer-parse reference-epoch; do \
 	  step "source seam $$seam" $(CHECK_PY) tools/dev/check_source_seams.py $$seam; \
 	done; \
 	step 'source seam unit tests' $(CHECK_PY) -m unittest tools.dev.check_source_seams_test; \

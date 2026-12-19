@@ -204,7 +204,7 @@ void set_book_views_active_tab(std::string& book_views_xml, std::uint32_t index)
   book_views_xml = io::raw_xml(document.document_element());
 }
 
-void rewrite_sheet_metadata_formulas(std::vector<Sheet>& sheets,
+void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets,
                                      const std::vector<const parser::RefTransform*>& per_sheet,
                                      std::vector<TableMetadata>& tables,
                                      std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
@@ -218,6 +218,8 @@ void rewrite_sheet_metadata_formulas(std::vector<Sheet>& sheets,
     // leave every holder pointing at pre-edit coordinates.
     return;
   }
+  // Every edit that rewrites stored references passes here; a verbatim part from the load may now name the wrong cells.
+  owner.bump_reference_epoch();
 
   // A short `per_sheet` degrades to its first slot.
   const auto transform_for = [&per_sheet](std::size_t i) -> const parser::RefTransform& {
@@ -310,7 +312,7 @@ void rewrite_sheet_metadata_formulas(std::vector<Sheet>& sheets,
   }
 }
 
-bool rewrite_workbook_references(std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
+bool rewrite_workbook_references(Workbook& owner, std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
                                  std::vector<TableMetadata>& tables,
                                  std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                  const parser::RefTransform& transform,
@@ -320,11 +322,11 @@ bool rewrite_workbook_references(std::vector<Sheet>& sheets, DefinedNameTable& d
   // A sheet mutation applies the same policy everywhere, so every slot of the
   // per-sheet table points at the single transform the caller supplied.
   const std::vector<const parser::RefTransform*> uniform(sheets.size(), &transform);
-  return rewrite_workbook_formulas(sheets, defined_names, tables, pivot_caches, uniform, transform, mutator, ledger,
-                                   direct_sheet_old, direct_sheet_new, removed_sheet_name, rebind);
+  return rewrite_workbook_formulas(owner, sheets, defined_names, tables, pivot_caches, uniform, transform, mutator,
+                                   ledger, direct_sheet_old, direct_sheet_new, removed_sheet_name, rebind);
 }
 
-bool rewrite_workbook_formulas(std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
+bool rewrite_workbook_formulas(Workbook& owner, std::vector<Sheet>& sheets, DefinedNameTable& defined_names,
                                std::vector<TableMetadata>& tables,
                                std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                const std::vector<const parser::RefTransform*>& per_sheet,
@@ -354,7 +356,7 @@ bool rewrite_workbook_formulas(std::vector<Sheet>& sheets, DefinedNameTable& def
   }
 
   const bool defined_names_changed = rewrite_defined_names(defined_names, per_sheet, unowned_transform);
-  rewrite_sheet_metadata_formulas(sheets, per_sheet, tables, pivot_caches, direct_sheet_old, direct_sheet_new,
+  rewrite_sheet_metadata_formulas(owner, sheets, per_sheet, tables, pivot_caches, direct_sheet_old, direct_sheet_new,
                                   removed_sheet_name, unowned_transform);
   return defined_names_changed;
 }

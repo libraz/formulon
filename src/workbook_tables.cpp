@@ -523,15 +523,17 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
   }
   RETURN_IF_ERROR(check_table_name_syntax(*this, name, display_name, index));
   RETURN_IF_ERROR(check_table_name_available(*this, name, display_name, index));
-  const bool respelled = name != tables_[index].name || display_name != tables_[index].display_name;
+  if (name == tables_[index].name && display_name == tables_[index].display_name) {
+    return Expected<void, Error>::Ok();
+  }
   const std::vector<std::string> new_table_names{name, display_name};
   const std::vector<eval::CellNodeId> newly_resolved =
       unresolved_table_reference_formula_cells(sheets_, *this, new_table_names);
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   const TableRenameTransform transform(tables_, index, display_name);
   RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
-  rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, kept_tree_bytes_, {},
-                              {}, {}, FormulaRebind::kRespell);
+  rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator,
+                              kept_tree_bytes_, {}, {}, {}, FormulaRebind::kRespell);
   for (std::unique_ptr<pivot::PivotCache>& cache : pivot_caches_) {
     if (cache == nullptr) {
       continue;
@@ -545,9 +547,6 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
   tables_[index].display_name = std::move(display_name);
   reindex_formulas_referencing_table(sheets_, mutator, *this, new_table_names, FormulaRebind::kRespell,
                                      &newly_resolved);
-  if (respelled) {
-    bump_reference_epoch();
-  }
   return Expected<void, Error>::Ok();
 }
 
@@ -627,8 +626,8 @@ Expected<std::string, Error> Workbook::rename_table_column(std::size_t table, st
   const bool renamed = final_name != old_name;
   if (renamed) {
     const TableColumnRenameTransform transform(tables_, table, column, final_name);
-    const bool defined_names_changed = rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_,
-                                                                   transform, mutator, kept_tree_bytes_, {}, {}, {});
+    const bool defined_names_changed = rewrite_workbook_references(
+        *this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, kept_tree_bytes_, {}, {}, {});
     RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
     tables_[table].columns[column].name = final_name;
     if (defined_names_changed) {
@@ -642,7 +641,6 @@ Expected<std::string, Error> Workbook::rename_table_column(std::size_t table, st
   }
   if (renamed) {
     reindex_formulas_referencing_table(sheets_, mutator, *this, {tables_[table].name, tables_[table].display_name});
-    bump_reference_epoch();
   }
   return final_name;
 }

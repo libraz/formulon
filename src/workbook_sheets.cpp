@@ -279,6 +279,9 @@ Expected<void, Error> Workbook::rename_sheet(std::uint32_t index, std::string ne
   }
 
   const std::string old_name = sheets_[index].name();
+  if (new_name == old_name) {
+    return Expected<void, Error>::Ok();
+  }
 
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   const sheet_names::NameList sheet_list = detail::sheet_name_list(sheets_);
@@ -286,8 +289,9 @@ Expected<void, Error> Workbook::rename_sheet(std::uint32_t index, std::string ne
   // Keep the sheet name in its pre-rename state until every formula and
   // metadata holder has been transformed. In particular, do not re-register
   // a changed formula against `new_name` before the workbook can resolve it.
-  const bool defined_names_changed = rewrite_workbook_references(
-      sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, kept_tree_bytes_, old_name, new_name, {});
+  const bool defined_names_changed =
+      rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator,
+                                  kept_tree_bytes_, old_name, new_name, {});
   RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
   if (defined_names_changed) {
     // Defined-name expansion can change a formula's value without changing
@@ -332,9 +336,6 @@ Expected<void, Error> Workbook::rename_sheet(std::uint32_t index, std::string ne
   }
   if (mutator.has_ever_registered_formula()) {
     reindex_formulas_referencing_sheet(sheets_, mutator, *this, sheets_[index].name());
-  }
-  if (sheets_[index].name() != old_name) {
-    bump_reference_epoch();
   }
   return Expected<void, Error>::Ok();
 }
@@ -407,9 +408,7 @@ Expected<void, Error> Workbook::remove_sheet(std::uint32_t index) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "Cannot remove the only sheet",
                       "sheet_count=" + std::to_string(sheets_.size()));
   }
-  RETURN_IF_ERROR(remove_sheet_locked(index));
-  bump_reference_epoch();
-  return Expected<void, Error>::Ok();
+  return remove_sheet_locked(index);
 }
 
 Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
@@ -487,8 +486,8 @@ Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
   }
   const sheet_names::NameList table_list = sheet_names::table_name_list(tables_);
   const TableLossTransform transform(removal, table_losses, &table_list);
-  rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, kept_tree_bytes_, {},
-                              {}, removed_name);
+  rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator,
+                              kept_tree_bytes_, {}, {}, removed_name);
   RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
 
   // The removed sheet's referenced names without a workbook-scoped namesake
@@ -551,14 +550,11 @@ Expected<void, Error> Workbook::move_sheet(std::uint32_t from_index, std::uint32
     const std::vector<std::string_view> pre_move_sheet_order = sheet_name_views(sheets_);
     const parser::SheetMoveTransform transform(pre_move_sheet_order, from_index, to_index);
     const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-    rewrite_workbook_references(sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, kept_tree_bytes_,
-                                {}, {}, {});
+    rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator,
+                                kept_tree_bytes_, {}, {}, {});
     RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
   }
   move_sheet_locked(from_index, to_index);
-  if (from_index != to_index) {
-    bump_reference_epoch();
-  }
   return Expected<void, Error>::Ok();
 }
 

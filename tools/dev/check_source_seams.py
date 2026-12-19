@@ -99,6 +99,18 @@ Checks:
                    `== "true"` comparison drops `1` or reads `TRUE`, so one
                    attribute would mean two things in two readers.
 
+  reference-epoch  Every public `Workbook` mutator is classified as moving
+                   references or not.
+
+                   A verbatim part kept from the load names cells by their
+                   load-time address and is dropped at save once the
+                   workbook's reference epoch moves. A member listed in
+                   `REFERENCE_EPOCH_MOVES` must reach the shared reference
+                   rewrite or bump the epoch itself, one listed in
+                   `REFERENCE_EPOCH_KEEPS` must reach neither, and an
+                   unlisted member fails. Reachability follows calls by name
+                   through the functions defined in `src/*.cpp`.
+
   all              Run every check above (default).
 
 Stdlib only; no build artifacts or network access required.
@@ -650,6 +662,218 @@ def check_boolean_parse() -> bool:
     )
 
 
+# Public `Workbook` members that move references. A verbatim part kept from the
+# load names cells by their load-time address, so each of these must reach the
+# reference epoch: through the shared rewrite, or by bumping it directly.
+REFERENCE_EPOCH_MOVES = {
+    "rename_sheet": "rewrites every reference to the sheet",
+    "remove_sheet": "rewrites references to the sheet to #REF!",
+    "move_sheet": "rewrites 3D references across the moved sheet",
+    "copy_sheet": "rewrites the copy's sheet-local names and references",
+    "insert_rows": "shifts references below the band",
+    "insert_cols": "shifts references right of the band",
+    "delete_rows": "shifts or invalidates references in and below the band",
+    "delete_cols": "shifts or invalidates references in and right of the band",
+    "insert_cells": "shifts references beside the inserted cells",
+    "delete_cells": "shifts or invalidates references beside the deleted cells",
+    "add_table": "shifts cells down when the new table needs a header row",
+    "insert_table_rows": "inserts a band inside the table",
+    "insert_table_columns": "inserts a band inside the table",
+    "set_table_header_row": "inserts or deletes the header band",
+    "set_table_totals_row": "inserts or deletes the totals band",
+    "rename_table": "rewrites structured references to the table",
+    "rename_table_column": "rewrites structured references to the column",
+    "set_defined_name": "respells or retargets every use of the name",
+    "set_defined_name_scoped": "respells or retargets every use of the name",
+    "resize_table": "changes the cells the table's references name; no text is rewritten",
+    "move_cells": "moves cells without rewriting references to them, as Excel does",
+    "add_pivot": "places a report over cells other parts may name; no text is rewritten",
+    "move_pivot": "moves a report's cells; no text is rewritten",
+    "remove_pivot": "clears a report's cells; no text is rewritten",
+    "show_pivot_details": "adds a detail sheet holding a table",
+}
+
+# Every other public non-const member, grouped by why it moves no reference.
+# A member in neither table fails the check, so a new one is classified when it
+# is added.
+REFERENCE_EPOCH_KEEPS = {
+    "load and save state, set by a reader or writer before any edit": (
+        "add_passthrough_part add_pivot_cache add_pivot_cache_field add_workbook_relationship "
+        "adopt_saved_blocked_pivots apply_legacy_implicit_intersections apply_loaded_dynamic_array_marks "
+        "apply_loaded_recalc_marks apply_open_active_sheet_rule assign_loaded_profile bind_external_books "
+        "erase_passthrough_parts infer_table_calculated_columns ingest_stored_formula ingest_stored_table_formula "
+        "normalize_table_totals_cells replace_passthrough_part request_pivot_refresh_on_load "
+        "respell_loaded_cell_formulas restore_blocked_pivot restore_blocked_spill restore_compatibility_stamp "
+        "restore_error_detail restore_range_style set_book_views_xml set_calc_features set_compatibility_version "
+        "set_default_content_types set_defined_names set_external_links set_file_sharing_xml set_file_version_xml "
+        "set_kind set_loaded_abs_path set_loaded_cell_formula set_passthrough_parts set_sheet_auto_filter_xml "
+        "set_styles set_tables set_unknown_package_rels set_unknown_workbook_rels set_unmodelled_pivot_caches "
+        "set_workbook_ext_lst_xml set_workbook_pr_xml set_workbook_protection_xml set_workbook_root_extra_attrs "
+        "set_xlsb_book_frt set_xlsb_pivot_cache_ids set_xlsb_user_book_views set_xti_order settle_blocked_pivots "
+        "settle_pivot_refresh_on_load"
+    ),
+    "raw access; the caller edits the model directly and owns its consistency": (
+        "intern_picture intern_text mutable_calc_options mutable_persons mutable_pivot_caches mutable_raw_children "
+        "mutable_styles mutable_tables mutable_text_storage picture_table pivots_of_cache range_style_bases "
+        "recalc_engine sheet"
+    ),
+    "calculation and host state": (
+        "add_host_function begin_counted_edit clear_host_functions clear_pinned_now clear_pivot_projection "
+        "counts_edits ensure_calculated finish_counted_edit inject_calc_failures_for_testing invalidate_pivot_results "
+        "mark_all_formulas_dirty mark_cell_dependents_dirty mark_row_visibility_dependents_dirty partial_recalc "
+        "post_host_failure post_host_result_array post_host_result_value project_pending_pivots project_pivot recalc "
+        "recalc_data_tables recalc_full recalc_full_parallel recalc_parallel refresh_pivot_cache "
+        "reindex_formulas_for_table_change remove_host_function set_calc_mode set_date1904 set_excel_profile "
+        "set_host_result_listener set_iterative_options set_iterative_progress set_pinned_now"
+    ),
+    "cell content and formatting at fixed addresses": (
+        "add_data_table add_merge add_validation clear_cell_picture clear_cell_xf_index clear_hyperlinks clear_merges "
+        "clear_table_calculated_column copy_cells drop_calculated_column_if_empty ingest_entered_formula "
+        "place_picture_value remap_range_style remove_data_table remove_hyperlinks_intersecting remove_merge_at "
+        "remove_merges_intersecting remove_validation set_array_formula set_cell_formula set_cell_picture "
+        "set_cell_text set_cell_value set_cell_xf_index set_hyperlink set_range_xf_index set_table_calculated_column "
+        "sync_table_totals_cell write_table_totals_cell"
+    ),
+    "properties no reference names; a new sheet is named by nothing yet": (
+        "add_person add_sheet add_sheet_entered add_sheet_validated add_threaded_comment apply_theme "
+        "edit_threaded_comment remove_person remove_sheet_auto_filter remove_table_auto_filter remove_table_style "
+        "remove_threaded_comment rename_pivot reset_theme set_active_sheet set_defined_name_comment "
+        "set_defined_name_hidden set_location set_sheet_auto_filter set_table_auto_filter set_theme_colors "
+        "set_theme_fonts set_theme_script_font set_thread_resolved"
+    ),
+}
+
+REFERENCE_EPOCH_ROOTS = frozenset({"bump_reference_epoch", "rewrite_sheet_metadata_formulas"})
+_ACCESS = re.compile(r"^(public|private|protected)\s*:\s*")
+_NOT_A_FUNCTION = re.compile(
+    r"^(using|friend|static_assert|typedef|enum|struct|class|template\s*<.*>\s*(struct|class))\b"
+)
+
+
+def public_mutators(header: str, class_name: str) -> list[str]:
+    """Returns the public non-const, non-static member functions declared in `class_name`."""
+    text = _blank_comments_and_strings(header)
+    found = re.search(rf"\bclass\s+{class_name}\s*(?:final\s*)?\{{", text)
+    if found is None:
+        return []
+    names: list[str] = []
+    access, stmt, depth, i = "private", "", 1, found.end()
+    while depth > 0 and i < len(text):
+        c = text[i]
+        i += 1
+        if depth == 1 and c in ";{}":
+            decl = " ".join(stmt.split())
+            while (spec := _ACCESS.match(decl)) is not None:
+                access, decl = spec.group(1), decl[spec.end() :]
+            if access == "public" and "(" in decl and not _NOT_A_FUNCTION.match(decl):
+                head, rest = decl[: decl.index("(")], decl[decl.index("(") :]
+                close, level = 0, 0
+                for close, ch in enumerate(rest):
+                    level += (ch == "(") - (ch == ")")
+                    if level == 0:
+                        break
+                tail = rest[close + 1 :]
+                name = head.split()[-1].lstrip("&*~") if head.split() else ""
+                if (
+                    name
+                    and "=" not in head
+                    and name != class_name
+                    and not name.startswith("operator")
+                    and not re.match(r"\s*const\b", tail)
+                    and not re.match(r"(static|constexpr\s+static)\b", decl)
+                ):
+                    names.append(name)
+            stmt = ""
+        elif depth == 1:
+            stmt += c
+        depth += (c == "{") - (c == "}")
+    return sorted(set(names))
+
+
+def function_bodies(source: str) -> dict[str, list[str]]:
+    """Returns the bodies of the functions defined at namespace scope, keyed by unqualified name."""
+    text = _blank_comments_and_strings(source)
+    bodies: dict[str, list[str]] = {}
+    signature = re.compile(
+        r"([A-Za-z_]\w*)\s*\((?:[^()]|\([^()]*\))*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:->[^{]*)?(?::[^{]*)?$"
+    )
+
+    def walk(start: int, end: int) -> None:
+        head_start, i = start, start
+        while i < end:
+            c = text[i]
+            if c in ";}":
+                head_start, i = i + 1, i + 1
+                continue
+            if c != "{":
+                i += 1
+                continue
+            close, depth = i + 1, 1
+            while depth and close < end:
+                depth += (text[close] == "{") - (text[close] == "}")
+                close += 1
+            head = " ".join(text[head_start:i].split())
+            if re.search(r"\bnamespace\b|\bextern\s*\"", head):
+                walk(i + 1, close - 1)
+            elif (sig := signature.search(head)) is not None and "=" not in head.split("(")[0]:
+                bodies.setdefault(sig.group(1), []).append(text[i:close])
+            head_start = i = close
+
+    walk(0, len(text))
+    return bodies
+
+
+def reference_epoch_violations(
+    header: str,
+    sources: dict[str, str],
+    moves: dict[str, str],
+    keeps: dict[str, str],
+) -> list[str]:
+    """Checks every public `Workbook` mutator against the two tables over `{relative path: text}`."""
+    calls: dict[str, set[str]] = {}
+    for text in sources.values():
+        for name, bodies in function_bodies(text).items():
+            calls.setdefault(name, set()).update(re.findall(r"\b([A-Za-z_]\w*)\s*\(", "".join(bodies)))
+    reaching = set(REFERENCE_EPOCH_ROOTS)
+    grew = True
+    while grew:
+        grew = False
+        for name, callees in calls.items():
+            if name not in reaching and callees & reaching:
+                reaching.add(name)
+                grew = True
+    kept = {name for names in keeps.values() for name in names.split()}
+    problems: list[str] = []
+    members = public_mutators(header, "Workbook")
+    for name in members:
+        if name in REFERENCE_EPOCH_ROOTS:
+            continue
+        if name in moves and name in kept:
+            problems.append(f"{name}: listed as both moving and keeping references")
+        elif name in moves and name not in reaching:
+            problems.append(f"{name}: moves references but reaches neither the shared rewrite nor the epoch")
+        elif name in kept and name in reaching:
+            problems.append(f"{name}: listed as keeping references but reaches the reference epoch")
+        elif name not in moves and name not in kept:
+            problems.append(f"{name}: unclassified public mutator")
+    problems += [f"{name}: listed but not a public mutator" for name in sorted((set(moves) | kept) - set(members))]
+    return problems
+
+
+def check_reference_epoch() -> bool:
+    sources = {
+        str(path.relative_to(SRC_ROOT)): path.read_text(encoding="utf-8") for path in sorted(SRC_ROOT.glob("*.cpp"))
+    }
+    header = (SRC_ROOT / "workbook.h").read_text(encoding="utf-8")
+    return _report(
+        "reference-epoch",
+        reference_epoch_violations(header, sources, REFERENCE_EPOCH_MOVES, REFERENCE_EPOCH_KEEPS),
+        "Classify the member in REFERENCE_EPOCH_MOVES or REFERENCE_EPOCH_KEEPS in\n"
+        f"{Path(__file__).relative_to(REPO_ROOT)}; a member that moves references reaches\n"
+        "`rewrite_sheet_metadata_formulas` or calls `bump_reference_epoch`.",
+    )
+
+
 CHECKS = {
     "array-alloc": check_array_alloc,
     "xml-passthrough": check_xml_passthrough,
@@ -659,6 +883,7 @@ CHECKS = {
     "number-parse": check_number_parse,
     "integer-parse": check_integer_parse,
     "boolean-parse": check_boolean_parse,
+    "reference-epoch": check_reference_epoch,
 }
 
 

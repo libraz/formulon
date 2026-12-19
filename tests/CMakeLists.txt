@@ -1045,6 +1045,11 @@ add_test(
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
 add_test(
+  NAME SeamIntegrityReferenceEpoch
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dev/check_source_seams.py reference-epoch
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+add_test(
   NAME SeamIntegrityLimitOriginTests
   COMMAND ${FORMULON_TEST_PYTHON} -m unittest tools.dev.check_source_seams_test
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
