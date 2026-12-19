@@ -575,13 +575,6 @@ Value ReplaceUtf16(const Value* args, std::uint32_t arity, Arena& arena) {
 namespace {
 
 // instance_num, match_mode and match_end of TEXTBEFORE / TEXTAFTER; an omitted if_not_found is #N/A.
-constexpr OmittedArgDefault kTextBeforeAfterOmitted[] = {
-    {2u, OmittedArgDefault::Kind::kNumber, 1.0},
-    {3u, OmittedArgDefault::Kind::kNumber, 0.0},
-    {4u, OmittedArgDefault::Kind::kNumber, 0.0},
-    {5u, OmittedArgDefault::Kind::kAbsent, 0.0},
-};
-
 }  // namespace
 
 void register_text_builtins(FunctionRegistry& registry) {
@@ -600,10 +593,6 @@ void register_text_builtins(FunctionRegistry& registry) {
       {"REPLACE", 4u, 4u, &text_detail::Replace_},
       {"FINDB", 2u, 3u, &text_detail::FindB_},
       {"SEARCHB", 2u, 3u, &text_detail::SearchB_},
-      builtins_detail::with_omitted_defaults({"TEXTBEFORE", 2u, 6u, &text_detail::TextBefore_, false},
-                                             kTextBeforeAfterOmitted),
-      builtins_detail::with_omitted_defaults({"TEXTAFTER", 2u, 6u, &text_detail::TextAfter_, false},
-                                             kTextBeforeAfterOmitted),
       // TEXTJOIN is lazy (see eval/textjoin_lazy.h) so its delimiter /
       // ignore_empty positions can be told apart from the flattened
       // text1, [text2], ... positions; no FunctionDef entry here.

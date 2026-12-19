@@ -511,7 +511,6 @@ set(FORMULON_CORE_SOURCES
   src/eval/builtins/text_numberstring.cpp
   src/eval/builtins/text_dbcs.cpp
   src/eval/builtins/text_detail.cpp
-  src/eval/builtins/text_modern.cpp
   src/eval/builtins/text_format.cpp
   src/eval/builtins/text_width.cpp
   src/eval/builtins/web.cpp
@@ -605,6 +604,7 @@ src/eval/aggregate_lazy.cpp
   src/eval/getpivotdata_lazy.cpp
   src/eval/pivot_formula.cpp
   src/eval/linest_lazy.cpp
+  src/eval/text_before_after_lazy.cpp
   src/eval/textjoin_lazy.cpp
   src/eval/textsplit_lazy.cpp
   src/eval/trimrange_lazy.cpp

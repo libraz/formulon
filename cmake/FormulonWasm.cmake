@@ -297,7 +297,7 @@ else()
     "^src/eval/builtins/service_stubs\\.cpp$"
     "^src/eval/builtins/text_bahttext\\.cpp$"
     "^src/eval/builtins/text_numberstring\\.cpp$"
-    "^src/eval/builtins/text_modern\\.cpp$"
+    "^src/eval/text_before_after_lazy\\.cpp$"
     "^src/eval/builtins/text\\.cpp$"
     "^src/eval/builtins/text_detail\\.cpp$"
     "^src/eval/builtins/datetime\\.cpp$"

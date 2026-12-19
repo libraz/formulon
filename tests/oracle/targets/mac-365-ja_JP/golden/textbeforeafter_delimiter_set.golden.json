@@ -1,0 +1,783 @@
+{
+  "suite": "textbeforeafter_delimiter_set",
+  "description": "TEXTBEFORE and TEXTAFTER with a delimiter array or range: matching against the set, errors and blanks among its elements, and the shape of the result.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T08:04:11Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "tbads_set_earliest",
+      "formula": "=TEXTAFTER(\"a-b_c\",{\"-\",\"_\"})",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "b_c"
+      }
+    },
+    {
+      "id": "tbads_set_order",
+      "formula": "=TEXTAFTER(\"a-b_c\",{\"_\",\"-\"})",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "b_c"
+      }
+    },
+    {
+      "id": "tbads_set_instance2",
+      "formula": "=TEXTAFTER(\"a-b_c\",{\"-\",\"_\"},2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "c"
+      }
+    },
+    {
+      "id": "tbads_set_before_last",
+      "formula": "=TEXTBEFORE(\"a-b_c\",{\"-\",\"_\"},-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b"
+      }
+    },
+    {
+      "id": "tbads_set_before_first",
+      "formula": "=TEXTBEFORE(\"a_b-c\",{\"-\",\"_\"})",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a"
+      }
+    },
+    {
+      "id": "tbads_set_overlap_long_first",
+      "formula": "=TEXTAFTER(\"abc\",{\"ab\",\"a\"})",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "c"
+      }
+    },
+    {
+      "id": "tbads_set_overlap_short_first",
+      "formula": "=TEXTAFTER(\"abc\",{\"a\",\"ab\"})",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "c"
+      }
+    },
+    {
+      "id": "tbads_set_overlap_before",
+      "formula": "=TEXTBEFORE(\"xabc\",{\"a\",\"ab\"})",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "x"
+      }
+    },
+    {
+      "id": "tbads_set_overlap_instance2",
+      "formula": "=TEXTAFTER(\"aab\",{\"a\",\"aa\"},2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "tbads_set_range_col",
+      "formula": "=TEXTAFTER(\"a-b_c\",H1:H2)",
+      "setup": {
+        "H1": {
+          "kind": "text",
+          "value": "-"
+        },
+        "H2": {
+          "kind": "text",
+          "value": "_"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "b_c"
+      }
+    },
+    {
+      "id": "tbads_set_range_row",
+      "formula": "=TEXTAFTER(\"a_b-c\",H1:I1)",
+      "setup": {
+        "H1": {
+          "kind": "text",
+          "value": "-"
+        },
+        "I1": {
+          "kind": "text",
+          "value": "_"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "b-c"
+      }
+    },
+    {
+      "id": "tbads_set_range_2d",
+      "formula": "=TEXTAFTER(\"a_b-c\",H1:I2)",
+      "setup": {
+        "H1": {
+          "kind": "text",
+          "value": "-"
+        },
+        "I1": {
+          "kind": "text",
+          "value": "x"
+        },
+        "H2": {
+          "kind": "text",
+          "value": "y"
+        },
+        "I2": {
+          "kind": "text",
+          "value": "_"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "b-c"
+      }
+    },
+    {
+      "id": "tbads_set_error_literal",
+      "formula": "=TEXTAFTER(\"a-b\",{\"-\",#N/A})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "tbads_set_error_literal_first",
+      "formula": "=TEXTAFTER(\"a-b\",{#N/A,\"-\"})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "tbads_set_two_errors",
+      "formula": "=TEXTAFTER(\"a-b\",H1:H2)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "H2": {
+          "kind": "error",
+          "code": "#NUM!"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "tbads_set_error_cell",
+      "formula": "=TEXTAFTER(\"a-b\",H1:H2)",
+      "setup": {
+        "H1": {
+          "kind": "text",
+          "value": "-"
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "tbads_set_blank_cell_member",
+      "formula": "=TEXTAFTER(\"a-b_c\",H1:H2)",
+      "setup": {
+        "H1": {
+          "kind": "text",
+          "value": "-"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "a-b_c"
+      }
+    },
+    {
+      "id": "tbads_set_blank_cell_member_before",
+      "formula": "=TEXTBEFORE(\"a-b_c\",H1:H2)",
+      "setup": {
+        "H1": {
+          "kind": "text",
+          "value": "-"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_blank_cell_after",
+      "formula": "=TEXTAFTER(\"a-b-c\",H1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b-c"
+      }
+    },
+    {
+      "id": "tbads_blank_cell_before",
+      "formula": "=TEXTBEFORE(\"a-b-c\",H1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_blank_cell_after_instance2",
+      "formula": "=TEXTAFTER(\"a-b-c\",H1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b-c"
+      }
+    },
+    {
+      "id": "tbads_blank_cell_after_neg",
+      "formula": "=TEXTAFTER(\"a-b-c\",H1,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_text_cell_after",
+      "formula": "=TEXTAFTER(\"a-b-c\",H1)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "=\"\""
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "a-b-c"
+      }
+    },
+    {
+      "id": "tbads_blank_cell_number_after",
+      "formula": "=TEXTAFTER(1,H1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_blank_cell_number_before",
+      "formula": "=TEXTBEFORE(1,H1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "1"
+      }
+    },
+    {
+      "id": "tbads_blank_cell_digit_text_after",
+      "formula": "=TEXTAFTER(\"1\",H1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_number_after",
+      "formula": "=TEXTAFTER(1,\"\")",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len1_x_after_i1",
+      "formula": "=TEXTAFTER(\"x\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len1_x_before_i1",
+      "formula": "=TEXTBEFORE(\"x\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "x"
+      }
+    },
+    {
+      "id": "tbads_empty_len1_x_after_in1",
+      "formula": "=TEXTAFTER(\"x\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len1_x_before_in1",
+      "formula": "=TEXTBEFORE(\"x\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "x"
+      }
+    },
+    {
+      "id": "tbads_empty_len1_x_after_i2",
+      "formula": "=TEXTAFTER(\"x\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len1_x_before_i2",
+      "formula": "=TEXTBEFORE(\"x\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "x"
+      }
+    },
+    {
+      "id": "tbads_empty_len2_ab_after_i1",
+      "formula": "=TEXTAFTER(\"ab\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "ab"
+      }
+    },
+    {
+      "id": "tbads_empty_len2_ab_before_i1",
+      "formula": "=TEXTBEFORE(\"ab\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len2_ab_after_in1",
+      "formula": "=TEXTAFTER(\"ab\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len2_ab_before_in1",
+      "formula": "=TEXTBEFORE(\"ab\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "ab"
+      }
+    },
+    {
+      "id": "tbads_empty_len2_ab_after_i2",
+      "formula": "=TEXTAFTER(\"ab\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "ab"
+      }
+    },
+    {
+      "id": "tbads_empty_len2_ab_before_i2",
+      "formula": "=TEXTBEFORE(\"ab\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len3_abc_after_i1",
+      "formula": "=TEXTAFTER(\"abc\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "abc"
+      }
+    },
+    {
+      "id": "tbads_empty_len3_abc_before_i1",
+      "formula": "=TEXTBEFORE(\"abc\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len3_abc_after_in1",
+      "formula": "=TEXTAFTER(\"abc\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len3_abc_before_in1",
+      "formula": "=TEXTBEFORE(\"abc\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "abc"
+      }
+    },
+    {
+      "id": "tbads_empty_len3_abc_after_i2",
+      "formula": "=TEXTAFTER(\"abc\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "abc"
+      }
+    },
+    {
+      "id": "tbads_empty_len3_abc_before_i2",
+      "formula": "=TEXTBEFORE(\"abc\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len3_amb_after_i1",
+      "formula": "=TEXTAFTER(\"a-b\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b"
+      }
+    },
+    {
+      "id": "tbads_empty_len3_amb_before_i1",
+      "formula": "=TEXTBEFORE(\"a-b\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len3_amb_after_in1",
+      "formula": "=TEXTAFTER(\"a-b\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len3_amb_before_in1",
+      "formula": "=TEXTBEFORE(\"a-b\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b"
+      }
+    },
+    {
+      "id": "tbads_empty_len3_amb_after_i2",
+      "formula": "=TEXTAFTER(\"a-b\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b"
+      }
+    },
+    {
+      "id": "tbads_empty_len3_amb_before_i2",
+      "formula": "=TEXTBEFORE(\"a-b\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len4_abcd_after_i1",
+      "formula": "=TEXTAFTER(\"abcd\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "abcd"
+      }
+    },
+    {
+      "id": "tbads_empty_len4_abcd_before_i1",
+      "formula": "=TEXTBEFORE(\"abcd\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len4_abcd_after_in1",
+      "formula": "=TEXTAFTER(\"abcd\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len4_abcd_before_in1",
+      "formula": "=TEXTBEFORE(\"abcd\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "abcd"
+      }
+    },
+    {
+      "id": "tbads_empty_len4_abcd_after_i2",
+      "formula": "=TEXTAFTER(\"abcd\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "abcd"
+      }
+    },
+    {
+      "id": "tbads_empty_len4_abcd_before_i2",
+      "formula": "=TEXTBEFORE(\"abcd\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len5_ambmc_after_i1",
+      "formula": "=TEXTAFTER(\"a-b-c\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b-c"
+      }
+    },
+    {
+      "id": "tbads_empty_len5_ambmc_before_i1",
+      "formula": "=TEXTBEFORE(\"a-b-c\",\"\",1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len5_ambmc_after_in1",
+      "formula": "=TEXTAFTER(\"a-b-c\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_empty_len5_ambmc_before_in1",
+      "formula": "=TEXTBEFORE(\"a-b-c\",\"\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b-c"
+      }
+    },
+    {
+      "id": "tbads_empty_len5_ambmc_after_i2",
+      "formula": "=TEXTAFTER(\"a-b-c\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b-c"
+      }
+    },
+    {
+      "id": "tbads_empty_len5_ambmc_before_i2",
+      "formula": "=TEXTBEFORE(\"a-b-c\",\"\",2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_set_empty_member",
+      "formula": "=TEXTAFTER(\"a-b_c\",{\"-\",\"\"})",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a-b_c"
+      }
+    },
+    {
+      "id": "tbads_set_numbers",
+      "formula": "=TEXTAFTER(\"a1b2c\",{2,1})",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "b2c"
+      }
+    },
+    {
+      "id": "tbads_set_case_insensitive",
+      "formula": "=TEXTAFTER(\"xAy\",{\"a\",\"q\"},,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "y"
+      }
+    },
+    {
+      "id": "tbads_set_text_lift",
+      "formula": "=INDEX(TEXTAFTER({\"a-b\";\"c_d\"},{\"-\",\"_\"}),2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "d"
+      }
+    },
+    {
+      "id": "tbads_set_text_lift_rows",
+      "formula": "=ROWS(TEXTAFTER({\"a-b\";\"c_d\"},{\"-\",\"_\"}))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "tbads_set_text_lift_cols",
+      "formula": "=COLUMNS(TEXTAFTER({\"a-b\";\"c_d\"},{\"-\",\"_\"}))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "tbads_set_result_cols",
+      "formula": "=COLUMNS(TEXTAFTER(\"a-b_c\",{\"-\",\"_\"}))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "tbads_set_spill_ref",
+      "formula": "=TEXTAFTER(\"a_b-c\",H1#)",
+      "setup": {
+        "H1": {
+          "kind": "formula",
+          "formula": "={\"-\";\"_\"}"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "b-c"
+      }
+    },
+    {
+      "id": "tbads_set_let",
+      "formula": "=LET(d,{\"-\",\"_\"},TEXTAFTER(\"a_b-c\",d))",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "b-c"
+      }
+    },
+    {
+      "id": "tbads_set_not_found",
+      "formula": "=TEXTAFTER(\"abc\",{\"-\",\"_\"})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "tbads_set_if_not_found",
+      "formula": "=TEXTAFTER(\"abc\",{\"-\",\"_\"},,,,\"nf\")",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "nf"
+      }
+    },
+    {
+      "id": "tbads_set_instance_beyond",
+      "formula": "=TEXTAFTER(\"a-b_c\",{\"-\",\"_\"},3)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "tbads_set_match_end",
+      "formula": "=TEXTAFTER(\"a-b\",{\"-\",\"_\"},2,,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    },
+    {
+      "id": "tbads_set_match_end_before",
+      "formula": "=TEXTBEFORE(\"a-b\",{\"-\",\"_\"},-2,,1)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": ""
+      }
+    }
+  ]
+}

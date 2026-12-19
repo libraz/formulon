@@ -46,6 +46,7 @@
 #include "eval/series_sum_lazy.h"
 #include "eval/shape_ops_lazy.h"
 #include "eval/special_forms_lazy.h"
+#include "eval/text_before_after_lazy.h"
 #include "eval/textjoin_lazy.h"
 #include "eval/textsplit_lazy.h"
 #include "eval/trimrange_lazy.h"
@@ -410,6 +411,8 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"TBILLPRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     {"TBILLYIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     {"TEXT", &eval_text_lazy, LazyResultShape::kBroadcast, 2U, 2U},
+    lifting({"TEXTAFTER", &eval_textafter_lazy, LazyResultShape::kScalar, 2U, 6U}, ParamSet::kAllButSecond),
+    lifting({"TEXTBEFORE", &eval_textbefore_lazy, LazyResultShape::kScalar, 2U, 6U}, ParamSet::kAllButSecond),
     lifting({"TEXTJOIN", &eval_textjoin_lazy, LazyResultShape::kScalar, 3U, kLazyVariadic}, ParamSet::kSecond),
     lifting(passing({"TEXTSPLIT", &eval_textsplit_lazy, LazyResultShape::kArray, 2U, 6U}, ParamSet::kSecondAndThird),
             ParamSet::kFirstFourthAndFifth),

@@ -193,6 +193,10 @@ TEST(LazyTableColumns, LiftedSlotsAreTheDeclaredOnes) {
   const std::vector<const char*> kTTestArrays = {"{1,2,3}", "{2,3,5}", "{1,2}", "{1,2}"};
   const std::vector<const char*> kZTestScalars = {"{1,2,3}", "2", "1"};
   const std::vector<const char*> kZTestArrays = {"{1,2,3}", "{1,2}", "{1,2}"};
+  // The delimiter is a set and does not lift: {"-","b"} finds "-" first.
+  const std::vector<const char*> kTextBeforeAfterScalars = {"\"a-b\"", "\"-\"", "1", "0", "0", "\"nf\""};
+  const std::vector<const char*> kTextBeforeAfterArrays = {
+      "{\"a-b\",\"c-d\"}", "{\"-\",\"b\"}", "{1,2}", "{0,1}", "{0,1}", "{\"nf\",\"x\"}"};
   const Row rows[] = {
       {"AVERAGEIF", kIfScalars, kIfArrays},
       {"AVERAGEIFS", kIfsScalars, kIfsArrays},
@@ -239,6 +243,8 @@ TEST(LazyTableColumns, LiftedSlotsAreTheDeclaredOnes) {
       {"RANK.EQ", kRankOrderScalars, kRankOrderArrays},
       {"SUBTOTAL", {"9", "{1,2}"}, {"{9,1}", "{1,2}"}},
       {"T.TEST", kTTestScalars, kTTestArrays},
+      {"TEXTAFTER", kTextBeforeAfterScalars, kTextBeforeAfterArrays},
+      {"TEXTBEFORE", kTextBeforeAfterScalars, kTextBeforeAfterArrays},
       {"TEXTJOIN", {"\",\"", "TRUE", "{\"a\",\"b\"}"}, {"{\",\",\";\"}", "{TRUE,FALSE}", "{\"a\",\"b\"}"}},
       {"TTEST", kTTestScalars, kTTestArrays},
       {"Z.TEST", kZTestScalars, kZTestArrays},
@@ -377,6 +383,8 @@ bool listed_in_set(ParamSet set, std::uint32_t index) {
       return index == 0U || index == 3U || index == 4U;
     case ParamSet::kFifthOn:
       return index >= 4U;
+    case ParamSet::kAllButSecond:
+      return index != 1U;
   }
   return false;
 }

@@ -78,6 +78,7 @@ enum class ParamSet : std::uint8_t {
   kFifthSixthEighthAndEleventh,  ///< 4, 5, 7, 10
   kFirstFourthAndFifth,          ///< 0, 3, 4
   kFifthOn,                      ///< 4, 5, ...
+  kAllButSecond,                 ///< 0, 2, 3, ...
 };
 
 /// Which positions from `ParamMask::tail_from` on belong to a set.
@@ -113,9 +114,10 @@ inline constexpr ParamMask kParamSets[] = {
     {0x4B0U, 24U, TailRule::kNone},  // kFifthSixthEighthAndEleventh
     {0x19U, 24U, TailRule::kNone},   // kFirstFourthAndFifth
     {0x0U, 4U, TailRule::kAll},      // kFifthOn
+    {0x1U, 2U, TailRule::kAll},      // kAllButSecond
 };
 
-static_assert(sizeof(kParamSets) / sizeof(kParamSets[0]) == static_cast<std::size_t>(ParamSet::kFifthOn) + 1U,
+static_assert(sizeof(kParamSets) / sizeof(kParamSets[0]) == static_cast<std::size_t>(ParamSet::kAllButSecond) + 1U,
               "one kParamSets row per ParamSet enumerator");
 
 /// True when position `index` (0-based) belongs to `set`.

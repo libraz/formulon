@@ -1,0 +1,186 @@
+suite: textbeforeafter_delimiter_set
+description: >
+  TEXTBEFORE and TEXTAFTER with a delimiter array or range: matching against the set, errors and
+  blanks among its elements, and the shape of the result.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: tbads_set_earliest
+    formula: "=TEXTAFTER(\"a-b_c\",{\"-\",\"_\"})"
+  - id: tbads_set_order
+    formula: "=TEXTAFTER(\"a-b_c\",{\"_\",\"-\"})"
+  - id: tbads_set_instance2
+    formula: "=TEXTAFTER(\"a-b_c\",{\"-\",\"_\"},2)"
+  - id: tbads_set_before_last
+    formula: "=TEXTBEFORE(\"a-b_c\",{\"-\",\"_\"},-1)"
+  - id: tbads_set_before_first
+    formula: "=TEXTBEFORE(\"a_b-c\",{\"-\",\"_\"})"
+  - id: tbads_set_overlap_long_first
+    formula: "=TEXTAFTER(\"abc\",{\"ab\",\"a\"})"
+  - id: tbads_set_overlap_short_first
+    formula: "=TEXTAFTER(\"abc\",{\"a\",\"ab\"})"
+  - id: tbads_set_overlap_before
+    formula: "=TEXTBEFORE(\"xabc\",{\"a\",\"ab\"})"
+  - id: tbads_set_overlap_instance2
+    formula: "=TEXTAFTER(\"aab\",{\"a\",\"aa\"},2)"
+  - id: tbads_set_range_col
+    setup:
+      H1: "-"
+      H2: "_"
+    formula: "=TEXTAFTER(\"a-b_c\",H1:H2)"
+  - id: tbads_set_range_row
+    setup:
+      H1: "-"
+      I1: "_"
+    formula: "=TEXTAFTER(\"a_b-c\",H1:I1)"
+  - id: tbads_set_range_2d
+    setup:
+      H1: "-"
+      I1: "x"
+      H2: "y"
+      I2: "_"
+    formula: "=TEXTAFTER(\"a_b-c\",H1:I2)"
+  - id: tbads_set_error_literal
+    formula: "=TEXTAFTER(\"a-b\",{\"-\",#N/A})"
+  - id: tbads_set_error_literal_first
+    formula: "=TEXTAFTER(\"a-b\",{#N/A,\"-\"})"
+  - id: tbads_set_two_errors
+    setup:
+      H1: { kind: "error", code: "#DIV/0!" }
+      H2: { kind: "error", code: "#NUM!" }
+    formula: "=TEXTAFTER(\"a-b\",H1:H2)"
+  - id: tbads_set_error_cell
+    setup:
+      H1: "-"
+      H2: { kind: "formula", formula: "=\"a\"+1" }
+    formula: "=TEXTAFTER(\"a-b\",H1:H2)"
+  - id: tbads_set_blank_cell_member
+    setup:
+      H1: "-"
+    formula: "=TEXTAFTER(\"a-b_c\",H1:H2)"
+  - id: tbads_set_blank_cell_member_before
+    setup:
+      H1: "-"
+    formula: "=TEXTBEFORE(\"a-b_c\",H1:H2)"
+  - id: tbads_blank_cell_after
+    formula: "=TEXTAFTER(\"a-b-c\",H1)"
+  - id: tbads_blank_cell_before
+    formula: "=TEXTBEFORE(\"a-b-c\",H1)"
+  - id: tbads_blank_cell_after_instance2
+    formula: "=TEXTAFTER(\"a-b-c\",H1,2)"
+  - id: tbads_blank_cell_after_neg
+    formula: "=TEXTAFTER(\"a-b-c\",H1,-1)"
+  - id: tbads_empty_text_cell_after
+    setup:
+      H1: { kind: "formula", formula: "=\"\"" }
+    formula: "=TEXTAFTER(\"a-b-c\",H1)"
+  - id: tbads_blank_cell_number_after
+    formula: "=TEXTAFTER(1,H1)"
+  - id: tbads_blank_cell_number_before
+    formula: "=TEXTBEFORE(1,H1)"
+  - id: tbads_blank_cell_digit_text_after
+    formula: "=TEXTAFTER(\"1\",H1)"
+  - id: tbads_empty_number_after
+    formula: "=TEXTAFTER(1,\"\")"
+  - id: tbads_empty_len1_x_after_i1
+    formula: "=TEXTAFTER(\"x\",\"\",1)"
+  - id: tbads_empty_len1_x_before_i1
+    formula: "=TEXTBEFORE(\"x\",\"\",1)"
+  - id: tbads_empty_len1_x_after_in1
+    formula: "=TEXTAFTER(\"x\",\"\",-1)"
+  - id: tbads_empty_len1_x_before_in1
+    formula: "=TEXTBEFORE(\"x\",\"\",-1)"
+  - id: tbads_empty_len1_x_after_i2
+    formula: "=TEXTAFTER(\"x\",\"\",2)"
+  - id: tbads_empty_len1_x_before_i2
+    formula: "=TEXTBEFORE(\"x\",\"\",2)"
+  - id: tbads_empty_len2_ab_after_i1
+    formula: "=TEXTAFTER(\"ab\",\"\",1)"
+  - id: tbads_empty_len2_ab_before_i1
+    formula: "=TEXTBEFORE(\"ab\",\"\",1)"
+  - id: tbads_empty_len2_ab_after_in1
+    formula: "=TEXTAFTER(\"ab\",\"\",-1)"
+  - id: tbads_empty_len2_ab_before_in1
+    formula: "=TEXTBEFORE(\"ab\",\"\",-1)"
+  - id: tbads_empty_len2_ab_after_i2
+    formula: "=TEXTAFTER(\"ab\",\"\",2)"
+  - id: tbads_empty_len2_ab_before_i2
+    formula: "=TEXTBEFORE(\"ab\",\"\",2)"
+  - id: tbads_empty_len3_abc_after_i1
+    formula: "=TEXTAFTER(\"abc\",\"\",1)"
+  - id: tbads_empty_len3_abc_before_i1
+    formula: "=TEXTBEFORE(\"abc\",\"\",1)"
+  - id: tbads_empty_len3_abc_after_in1
+    formula: "=TEXTAFTER(\"abc\",\"\",-1)"
+  - id: tbads_empty_len3_abc_before_in1
+    formula: "=TEXTBEFORE(\"abc\",\"\",-1)"
+  - id: tbads_empty_len3_abc_after_i2
+    formula: "=TEXTAFTER(\"abc\",\"\",2)"
+  - id: tbads_empty_len3_abc_before_i2
+    formula: "=TEXTBEFORE(\"abc\",\"\",2)"
+  - id: tbads_empty_len3_amb_after_i1
+    formula: "=TEXTAFTER(\"a-b\",\"\",1)"
+  - id: tbads_empty_len3_amb_before_i1
+    formula: "=TEXTBEFORE(\"a-b\",\"\",1)"
+  - id: tbads_empty_len3_amb_after_in1
+    formula: "=TEXTAFTER(\"a-b\",\"\",-1)"
+  - id: tbads_empty_len3_amb_before_in1
+    formula: "=TEXTBEFORE(\"a-b\",\"\",-1)"
+  - id: tbads_empty_len3_amb_after_i2
+    formula: "=TEXTAFTER(\"a-b\",\"\",2)"
+  - id: tbads_empty_len3_amb_before_i2
+    formula: "=TEXTBEFORE(\"a-b\",\"\",2)"
+  - id: tbads_empty_len4_abcd_after_i1
+    formula: "=TEXTAFTER(\"abcd\",\"\",1)"
+  - id: tbads_empty_len4_abcd_before_i1
+    formula: "=TEXTBEFORE(\"abcd\",\"\",1)"
+  - id: tbads_empty_len4_abcd_after_in1
+    formula: "=TEXTAFTER(\"abcd\",\"\",-1)"
+  - id: tbads_empty_len4_abcd_before_in1
+    formula: "=TEXTBEFORE(\"abcd\",\"\",-1)"
+  - id: tbads_empty_len4_abcd_after_i2
+    formula: "=TEXTAFTER(\"abcd\",\"\",2)"
+  - id: tbads_empty_len4_abcd_before_i2
+    formula: "=TEXTBEFORE(\"abcd\",\"\",2)"
+  - id: tbads_empty_len5_ambmc_after_i1
+    formula: "=TEXTAFTER(\"a-b-c\",\"\",1)"
+  - id: tbads_empty_len5_ambmc_before_i1
+    formula: "=TEXTBEFORE(\"a-b-c\",\"\",1)"
+  - id: tbads_empty_len5_ambmc_after_in1
+    formula: "=TEXTAFTER(\"a-b-c\",\"\",-1)"
+  - id: tbads_empty_len5_ambmc_before_in1
+    formula: "=TEXTBEFORE(\"a-b-c\",\"\",-1)"
+  - id: tbads_empty_len5_ambmc_after_i2
+    formula: "=TEXTAFTER(\"a-b-c\",\"\",2)"
+  - id: tbads_empty_len5_ambmc_before_i2
+    formula: "=TEXTBEFORE(\"a-b-c\",\"\",2)"
+  - id: tbads_set_empty_member
+    formula: "=TEXTAFTER(\"a-b_c\",{\"-\",\"\"})"
+  - id: tbads_set_numbers
+    formula: "=TEXTAFTER(\"a1b2c\",{2,1})"
+  - id: tbads_set_case_insensitive
+    formula: "=TEXTAFTER(\"xAy\",{\"a\",\"q\"},,1)"
+  - id: tbads_set_text_lift
+    formula: "=INDEX(TEXTAFTER({\"a-b\";\"c_d\"},{\"-\",\"_\"}),2)"
+  - id: tbads_set_text_lift_rows
+    formula: "=ROWS(TEXTAFTER({\"a-b\";\"c_d\"},{\"-\",\"_\"}))"
+  - id: tbads_set_text_lift_cols
+    formula: "=COLUMNS(TEXTAFTER({\"a-b\";\"c_d\"},{\"-\",\"_\"}))"
+  - id: tbads_set_result_cols
+    formula: "=COLUMNS(TEXTAFTER(\"a-b_c\",{\"-\",\"_\"}))"
+  - id: tbads_set_spill_ref
+    setup:
+      H1: { kind: "formula", formula: "={\"-\";\"_\"}" }
+    formula: "=TEXTAFTER(\"a_b-c\",H1#)"
+  - id: tbads_set_let
+    formula: "=LET(d,{\"-\",\"_\"},TEXTAFTER(\"a_b-c\",d))"
+  - id: tbads_set_not_found
+    formula: "=TEXTAFTER(\"abc\",{\"-\",\"_\"})"
+  - id: tbads_set_if_not_found
+    formula: "=TEXTAFTER(\"abc\",{\"-\",\"_\"},,,,\"nf\")"
+  - id: tbads_set_instance_beyond
+    formula: "=TEXTAFTER(\"a-b_c\",{\"-\",\"_\"},3)"
+  - id: tbads_set_match_end
+    formula: "=TEXTAFTER(\"a-b\",{\"-\",\"_\"},2,,1)"
+  - id: tbads_set_match_end_before
+    formula: "=TEXTBEFORE(\"a-b\",{\"-\",\"_\"},-2,,1)"

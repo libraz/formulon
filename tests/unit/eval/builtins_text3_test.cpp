@@ -48,8 +48,7 @@ Value EvalSource(std::string_view src) {
 
 TEST(BuiltinsText3Registry, AllNamesRegistered) {
   const FunctionRegistry& r = default_registry();
-  for (const char* name : {"REPLACE", "REPLACEB", "FINDB", "SEARCHB", "TEXTBEFORE", "TEXTAFTER", "FIXED", "DOLLAR",
-                           "USDOLLAR", "HYPERLINK"}) {
+  for (const char* name : {"REPLACE", "REPLACEB", "FINDB", "SEARCHB", "FIXED", "DOLLAR", "USDOLLAR", "HYPERLINK"}) {
     EXPECT_NE(r.lookup(name), nullptr) << "missing registration: " << name;
   }
 }
@@ -243,6 +242,65 @@ TEST(BuiltinsText3SearchB, EmptyNeedleReturnsStart) {
 // ---------------------------------------------------------------------------
 // TEXTBEFORE
 // ---------------------------------------------------------------------------
+
+// The delimiter is a set: the earliest hit of any element wins, the longest at
+// one position, and hits never overlap.
+TEST(BuiltinsText3TextBeforeAfter, DelimiterSet) {
+  struct Case {
+    const char* formula;
+    const char* text;
+  };
+  for (const Case& c :
+       {Case{"=TEXTAFTER(\"a-b_c\",{\"_\",\"-\"})", "b_c"}, Case{"=TEXTAFTER(\"a-b_c\",{\"-\",\"_\"},2)", "c"},
+        Case{"=TEXTBEFORE(\"a-b_c\",{\"-\",\"_\"},-1)", "a-b"}, Case{"=TEXTAFTER(\"abc\",{\"a\",\"ab\"})", "c"},
+        Case{"=TEXTAFTER(\"a1b2c\",{2,1})", "b2c"}, Case{"=TEXTAFTER(\"xAy\",{\"a\",\"q\"},,1)", "y"},
+        Case{"=TEXTAFTER(\"a-b_c\",{\"-\",\"\"})", "a-b_c"}, Case{"=TEXTBEFORE(\"a-b_c\",{\"-\",\"\"})", ""},
+        Case{"=TEXTAFTER(\"a-b\",{\"-\",\"_\"},2,,1)", ""}}) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_text()) << c.formula;
+    EXPECT_EQ(v.as_text(), c.text) << c.formula;
+  }
+}
+
+TEST(BuiltinsText3TextBeforeAfter, DelimiterSetErrors) {
+  struct Case {
+    const char* formula;
+    ErrorCode code;
+  };
+  for (const Case& c : {Case{"=TEXTAFTER(\"aab\",{\"a\",\"aa\"},2)", ErrorCode::NA},
+                        Case{"=TEXTAFTER(\"a-b\",{\"-\",#DIV/0!,#NUM!})", ErrorCode::Div0},
+                        Case{"=TEXTAFTER(\"a-b\",{#N/A,\"-\"})", ErrorCode::NA},
+                        Case{"=TEXTAFTER(\"a-b_c\",{\"-\",\"_\"},3)", ErrorCode::NA}}) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_error()) << c.formula;
+    EXPECT_EQ(v.as_error(), c.code) << c.formula;
+  }
+}
+
+// An empty delimiter matches at the end of a one-unit text and, for a positive
+// instance, at the start of a longer one.
+TEST(BuiltinsText3TextBeforeAfter, EmptyDelimiterByTextLength) {
+  struct Case {
+    const char* formula;
+    const char* text;
+  };
+  for (const Case& c : {Case{"=TEXTAFTER(\"x\",\"\",1)", ""}, Case{"=TEXTBEFORE(\"x\",\"\",2)", "x"},
+                        Case{"=TEXTAFTER(1,\"\")", ""}, Case{"=TEXTAFTER(\"ab\",\"\",2)", "ab"},
+                        Case{"=TEXTBEFORE(\"ab\",\"\",-1)", "ab"}, Case{"=TEXTAFTER(\"abc\",\"\",-1)", ""}}) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_text()) << c.formula;
+    EXPECT_EQ(v.as_text(), c.text) << c.formula;
+  }
+}
+
+TEST(BuiltinsText3TextBeforeAfter, TextLiftsAndDelimiterDoesNot) {
+  const Value v = EvalSource("=TEXTAFTER({\"a-b\";\"c_d\"},{\"-\",\"_\"})");
+  ASSERT_TRUE(v.is_array());
+  ASSERT_EQ(v.as_array_rows(), 2U);
+  ASSERT_EQ(v.as_array_cols(), 1U);
+  EXPECT_EQ(v.as_array_cells()[0].as_text(), "b");
+  EXPECT_EQ(v.as_array_cells()[1].as_text(), "d");
+}
 
 TEST(BuiltinsText3TextBefore, FirstDelimiter) {
   const Value v = EvalSource("=TEXTBEFORE(\"abc-def-ghi\", \"-\")");

@@ -2,12 +2,11 @@
 // Internal header -- do not include outside `src/eval/builtins/text*`.
 //
 // Shared helpers for the text builtin family. The argument readers are shared
-// by the core text family, the DBCS family, and the modern TEXTBEFORE/TEXTAFTER
-// family, so their definitions live in a dedicated TU (`text_detail.cpp`). `DbcsCharRec` and
-// `build_dbcs_char_map` are declared here because the register-side in
-// `text.cpp` takes the address of `Lenb` / `Leftb` / ... to populate the
-// `FunctionRegistry`; those implementations live in `text_dbcs.cpp` and
-// `text_modern.cpp`.
+// by the core text family and the DBCS family, so their definitions live in a
+// dedicated TU (`text_detail.cpp`). `DbcsCharRec` and `build_dbcs_char_map` are
+// declared here because the register-side in `text.cpp` takes the address of
+// `Lenb` / `Leftb` / ... to populate the `FunctionRegistry`; those
+// implementations live in `text_dbcs.cpp`.
 
 #ifndef FORMULON_EVAL_BUILTINS_TEXT_DETAIL_H_
 #define FORMULON_EVAL_BUILTINS_TEXT_DETAIL_H_
@@ -154,11 +153,6 @@ Value Midb(const Value* args, std::uint32_t arity, Arena& arena);
 Value ReplaceB_(const Value* args, std::uint32_t arity, Arena& arena);
 Value FindB_(const Value* args, std::uint32_t arity, Arena& arena);
 Value SearchB_(const Value* args, std::uint32_t arity, Arena& arena);
-
-// Modern text accessor family (TEXTBEFORE / TEXTAFTER). Defined in
-// `text_modern.cpp`. Same rationale as the DBCS block above.
-Value TextBefore_(const Value* args, std::uint32_t arity, Arena& arena);
-Value TextAfter_(const Value* args, std::uint32_t arity, Arena& arena);
 
 }  // namespace text_detail
 }  // namespace eval

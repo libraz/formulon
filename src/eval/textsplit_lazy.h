@@ -19,8 +19,7 @@
 //
 // Match mode is ASCII case folding (Excel's documented behaviour for the
 // modern text family — Unicode case folding is intentionally deferred
-// until the locale layer lands; matches the existing TEXTBEFORE /
-// TEXTAFTER policy in `eval/builtins/text_modern.cpp`).
+// until the locale layer lands).
 //
 // Empty-delimiter entries inside a delimiter array are filtered out
 // (matches Mac Excel: an `""` entry has no observable effect on the
