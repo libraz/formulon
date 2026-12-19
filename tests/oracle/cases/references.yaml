@@ -317,3 +317,12 @@ cases:
   - id: formulatext_range_control
     setup: { C1: =SEQUENCE(3) }
     formula: '=FORMULATEXT(C1:C3)'
+
+  # INDEX over a union one of whose operands fails, picking the area that does not.
+  - id: index_union_failing_operand
+    setup: { A1: 7, B1: '="a"+1' }
+    formula: '=INDEX((A1,INDIRECT(B1)),1,1,1)'
+
+  - id: index_union_failing_first_operand
+    setup: { A1: 7, B1: '="a"+1' }
+    formula: '=INDEX((INDIRECT(B1),A1),1,1,2)'

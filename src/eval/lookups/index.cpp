@@ -606,22 +606,23 @@ Expected<const parser::AstNode*, Value> select_index_area(const parser::AstNode&
       return Value::error(*invalid);
     }
   }
-  // A workbook name is read as the reference its body evaluates to.
-  const Value named =
-      source.kind() == parser::NodeKind::NameRef ? eval_node_ref(source, arena, registry, ctx) : Value::blank();
-  if (named.is_error()) {
-    return named;
+  // A workbook name is read as the reference its body evaluates to, and a union is evaluated once, so a failing
+  // operand fails it whichever area is picked.
+  const bool evaluated = source.kind() == parser::NodeKind::NameRef || source.kind() == parser::NodeKind::UnionOp;
+  const Value source_ref = evaluated ? eval_node_ref(source, arena, registry, ctx) : Value::blank();
+  if (source_ref.is_error()) {
+    return source_ref;
   }
   const Value* united = nullptr;
-  if (named.is_ref() && named.ref_form() == RefForm::kUnion) {
-    united = &named;
+  if (source_ref.is_ref() && source_ref.ref_form() == RefForm::kUnion) {
+    united = &source_ref;
   } else if (source.kind() == parser::NodeKind::Literal && source.as_literal().is_ref() &&
              source.as_literal().ref_form() == RefForm::kUnion) {
     united = &source.as_literal();
   }
   std::vector<const parser::AstNode*> areas;
   if (united != nullptr) {
-    // A name bound to a union supplies each of its areas as a one-area reference.
+    // A union, or a name bound to one, supplies each of its areas as a one-area reference.
     const RefView view = united->as_ref();
     for (std::uint32_t i = 0; i < view.area_count; ++i) {
       const parser::AstNode* area =

@@ -6,7 +6,7 @@
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-19T06:26:06Z"
+    "generated_at": "2026-12-19T07:23:32Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -965,6 +965,42 @@
           3,
           1
         ]
+      }
+    },
+    {
+      "id": "index_union_failing_operand",
+      "formula": "=INDEX((A1,INDIRECT(B1)),1,1,1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_union_failing_first_operand",
+      "formula": "=INDEX((INDIRECT(B1),A1),1,1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 7.0
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
       }
     }
   ]
