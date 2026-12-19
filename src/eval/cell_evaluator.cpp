@@ -405,9 +405,34 @@ CyclicComponentEvaluator::SolveOutcome CyclicComponentEvaluator::solve(const std
                                                                        IterativeProgressCb progress,
                                                                        void* progress_user_data) {
   ComponentReadRecorder recorder(workbook_, cells);
+  // The stop test reads a spill anchor as its whole region; the solver copies each value before its next callback.
+  ArrayValue region_view{0U, 0U, nullptr};
+  const auto as_held = [&](CellNodeId cell, Value scalar) {
+    if (cell.sheet_id >= workbook_.sheet_count()) {
+      return scalar;
+    }
+    const SpillRegion* region = workbook_.sheet(cell.sheet_id).spill_region_at_anchor(cell.row, cell.col);
+    if (region == nullptr) {
+      return scalar;
+    }
+    region_view = ArrayValue{region->rows, region->cols, region->cells.data()};
+    return Value::array(&region_view);
+  };
+  Value evaluated = Value::blank();
   const IterativeOutcome iteration = run_iterative_solve(
-      cells, options, [&](CellNodeId cell) { return recorder.evaluate(cell, *this); },
-      [&](CellNodeId cell, Value value) { commit(cell, value); }, progress, progress_user_data);
+      cells, options,
+      [&](CellNodeId cell) {
+        if (cell.sheet_id >= workbook_.sheet_count()) {
+          return Value::blank();
+        }
+        return as_held(cell, workbook_.sheet(cell.sheet_id).resolve_cell_value(cell.row, cell.col));
+      },
+      [&](CellNodeId cell) {
+        evaluated = recorder.evaluate(cell, *this);
+        return as_held(cell, evaluated);
+      },
+      // The anchor commits its own result; the evaluation already committed the region.
+      [&](CellNodeId cell, Value) { commit(cell, evaluated); }, progress, progress_user_data);
   const auto members = read_cycle_members(recorder.trace().local_reads);
   SolveOutcome outcome;
   outcome.iteration = iteration;

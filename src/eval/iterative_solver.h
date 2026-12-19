@@ -1,32 +1,21 @@
 //
 // Iterative-calculation solver for circular reference SCCs.
 //
-// With iterative calculation enabled, `run_iterative_solve()` evaluates the
-// cyclic component up to `IterativeOptions::max_iterations` times, looking
-// for convergence. If the cap is exhausted, it retains the final iteration
-// rather than attempting to infer a divergent sequence:
+// With iterative calculation enabled, `run_iterative_solve()` sweeps the
+// component up to `IterativeOptions::max_iterations` times and stops after the
+// first sweep whose largest change is below `IterativeOptions::max_change`
+// (strict). The first sweep's changes are measured against the values the
+// members held before the solve.
 //
-//   * **convergence** — the largest absolute change across the SCC drops
-//     below `IterativeOptions::max_change`. The solver stops and the cells
-//     keep their last computed values.
+// A change is the absolute difference of two numbers, element by element for
+// two arrays of one shape; a text change counts nothing, as does an unchanged
+// scalar of any kind. A kind or shape change, differing non-number scalars,
+// NaN, and Ref or Lambda results count +infinity.
 //
-// The convergence test is on the *absolute* delta of numeric values, per
-// Excel's specification (no relative tolerance, no per-cell weighting). Any
-// change in `ValueKind` (Number -> Text, Number -> Error, etc.) bumps the
-// delta to +infinity so a "value flip" never reads as converged.
-//
-// The solver is single-threaded and synchronous. It does not own the values
-// returned by either callback, but it does keep an owned convergence snapshot
-// between sweeps: scalar payloads are copied by value and Text payloads are
-// copied into a solver-owned, kMaxEvalArenaBytes-capped Arena. Array, Lambda,
-// and Ref payloads are deliberately never retained or dereferenced by the
-// convergence checker; they produce an infinite residual. If a Text snapshot
-// cannot be copied within that cap, it is incomparable and also produces an
-// infinite residual. Callers supply the SCC list, the per-cell evaluation
-// lambda, and the per-cell commit lambda. The caller is also responsible for
-// snapshotting and restoring any state that should not be visible to the
-// solver — once `run_iterative_solve` returns, the cell store has been mutated
-// to the converged values or the last finite-budget approximation.
+// The solver is single-threaded and synchronous. It keeps an owned copy of
+// what the test reads between sweeps and never retains a callback's Value.
+// Once `run_iterative_solve` returns, the cell store holds the last sweep's
+// values.
 
 #ifndef FORMULON_EVAL_ITERATIVE_SOLVER_H_
 #define FORMULON_EVAL_ITERATIVE_SOLVER_H_
@@ -125,17 +114,17 @@ inline IterativeProgressCb effective_iterative_progress(IterativeProgressCb host
 /// wrapper below forwards into this function so the heavy logic lives in
 /// the translation unit, not in every caller.
 ///
+/// `held(cell)` returns the value `cell` holds before the solve; the first
+/// sweep's changes are measured against it. It is read once per member.
+///
 /// `evaluate_one(cell)` MUST evaluate `cell`'s formula against the
 /// caller's current cell store and return the resulting `Value`. It is
 /// invoked once per member per iteration. `commit(cell, value)` MUST
 /// update the cell store so the *next* `evaluate_one` call observes the
 /// new value (typically `Sheet::set_cell_cached_value`). Both callbacks
 /// are invoked synchronously and serially; no thread safety is required.
-/// Values returned from `evaluate_one` may borrow a per-pass arena: the
-/// solver copies the scalar or Text bytes into its owned convergence snapshot
-/// before invoking `commit`, and never uses a borrowed Text/Array/Lambda/Ref
-/// payload after that snapshot point. Text allocation failure is treated as
-/// an incomparable snapshot, never as equal to an empty string.
+/// A value from `held` or `evaluate_one` need live only until the solver's
+/// next callback: the solver copies what the stop test reads first.
 ///
 /// `progress` is an optional callback invoked once per Gauss-Seidel
 /// sweep. Pass `nullptr` to opt out — behaviour is then identical to
@@ -149,17 +138,17 @@ inline IterativeProgressCb effective_iterative_progress(IterativeProgressCb host
 /// store retains whatever the last executed iteration produced; the three
 /// outcomes differ only in the flags `IterativeOutcome` reports.
 IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, const IterativeOptions& opts,
+                                          const std::function<Value(CellNodeId)>& held,
                                           const std::function<Value(CellNodeId)>& evaluate_one,
                                           const std::function<void(CellNodeId, Value)>& commit,
                                           IterativeProgressCb progress, void* progress_user_data);
 
-/// Fuses independent cyclic components into one, so the solver sweeps every
-/// circular cell of the workbook together and applies a single max-change
-/// test, as Excel's iterative calculation does. `components` is in dependency
-/// order (precedents first) and keeps that order; the fused component's cells
-/// are sorted by sheet, row and column. A cyclic component is fused only when
-/// no non-fused cell lies on a path from an already fused component to it;
-/// the rest stay separate.
+/// Fuses every cyclic component and every component downstream of one into a
+/// single component, so one solve sweeps them all under one max-change test,
+/// as Excel's iterative calculation does. `components` is in dependency order
+/// (precedents first) and keeps that order; inside the fused component the
+/// fused components keep that order and each one's cells go by sheet, row and
+/// column.
 void fuse_cyclic_components(ComponentList* components, const DepGraph& graph);
 
 /// Settles a statically cyclic component by what its formulas read. Evaluates
@@ -180,10 +169,11 @@ SettleOutcome settle_cycle_by_reads(
 /// `run_iterative_solve_impl` for the contract. The template wrapper
 /// exists purely so callers can pass any callable (lambdas, function
 /// pointers, etc.) without manually constructing `std::function`.
-template <typename Eval, typename Commit>
-IterativeOutcome run_iterative_solve(const std::vector<CellNodeId>& scc, const IterativeOptions& opts,
+template <typename Held, typename Eval, typename Commit>
+IterativeOutcome run_iterative_solve(const std::vector<CellNodeId>& scc, const IterativeOptions& opts, Held&& held,
                                      Eval&& evaluate_one, Commit&& commit) {
-  return run_iterative_solve_impl(scc, opts, std::function<Value(CellNodeId)>(std::forward<Eval>(evaluate_one)),
+  return run_iterative_solve_impl(scc, opts, std::function<Value(CellNodeId)>(std::forward<Held>(held)),
+                                  std::function<Value(CellNodeId)>(std::forward<Eval>(evaluate_one)),
                                   std::function<void(CellNodeId, Value)>(std::forward<Commit>(commit)),
                                   /*progress=*/nullptr, /*progress_user_data=*/nullptr);
 }
@@ -193,11 +183,12 @@ IterativeOutcome run_iterative_solve(const std::vector<CellNodeId>& scc, const I
 /// 1-based iteration index, the max delta observed during the sweep,
 /// and the configured iteration cap. Returning `false` from the
 /// callback aborts the solve and surfaces `IterativeOutcome::aborted`.
-template <typename Eval, typename Commit>
-IterativeOutcome run_iterative_solve(const std::vector<CellNodeId>& scc, const IterativeOptions& opts,
+template <typename Held, typename Eval, typename Commit>
+IterativeOutcome run_iterative_solve(const std::vector<CellNodeId>& scc, const IterativeOptions& opts, Held&& held,
                                      Eval&& evaluate_one, Commit&& commit, IterativeProgressCb progress,
                                      void* progress_user_data) {
-  return run_iterative_solve_impl(scc, opts, std::function<Value(CellNodeId)>(std::forward<Eval>(evaluate_one)),
+  return run_iterative_solve_impl(scc, opts, std::function<Value(CellNodeId)>(std::forward<Held>(held)),
+                                  std::function<Value(CellNodeId)>(std::forward<Eval>(evaluate_one)),
                                   std::function<void(CellNodeId, Value)>(std::forward<Commit>(commit)), progress,
                                   progress_user_data);
 }

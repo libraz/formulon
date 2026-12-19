@@ -737,16 +737,16 @@ entries:
     prefer: formulon
     first_noted: 2026-12-01
     last_verified_excel_version: "16.115.2"
-  - id: circular_reference_members_without_ca_mark
+  - id: open_recalc_formulatext_without_ca_mark
     applies_to: all
-    cause: accepted-divergence
+    cause: engine-gap
     mode: skip-oracle
     scope: unit-test
     evidence: [tests/unit/io/stale_roundtrip_test.cpp]
-    reason: "In a workbook saved with calcId 191029 whose iterating cycle members carry no ca mark, Excel does not advance the cycle at open or Calculate and advances it at CalculateFull when the cells reading the cycle keep their ca mark (19, 19, 21), and advances it at open and at each calculation when no cell carries a ca mark (21, 23, 25). Formulon advances an iterating cycle at every explicit recalc and not at a read of an unmarked cycle (19, 21, 23 in both cases). Excel writes ca on every cycle member and so does Formulon for every circular reference it has calculated; a file whose members lack the mark keeps that shape through a Formulon load and save until an explicit recalculation."
-    prefer: formulon
+    reason: "A workbook that stores a FORMULATEXT formula without its ca mark is recalculated whole when Excel opens it, even with calcId 191029, a fileVersion and calcFeatures, so a stale cell takes its new value and an iterating cycle advances at open and at each Calculate (on_noca_all_c191029.xlsx, count 1: 21, 23, 25, 27 through open, Calculate, Calculate, CalculateFull). With the mark on the FORMULATEXT cells the same book keeps its cached values (19, 19, 19, 21). Formulon keeps the cached values of both, since its keep-cache test does not look at ca marks. Measured 2026-12-19."
+    prefer: excel
     first_noted: 2026-12-01
-    last_verified_excel_version: "16.115.2"
+    last_verified_excel_version: "16.118"
   - id: circular_reference_data_table_passes
     applies_to: all
     cause: accepted-divergence

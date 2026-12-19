@@ -12,41 +12,31 @@
 #include <limits>
 #include <numeric>
 #include <queue>
-#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "eval/dep_graph.h"
-#include "utils/arena.h"
-#include "utils/resource_budget.h"
 #include "value.h"
 
 namespace formulon::eval {
 namespace {
 
-// A Value may borrow the evaluator's per-pass Arena. Keeping a borrowed Value
-// as the previous-iteration baseline is therefore unsafe: the next member of
-// an SCC can reset the arena and free that payload before the baseline is
-// compared. ConvergenceSnapshot owns the only payloads that participate in
-// convergence (scalar values and Text bytes) and intentionally treats all
-// pointer-shaped kinds as unstable without retaining or dereferencing them.
-// Text bytes are copied into a solver-owned, capped Arena; the view is valid
-// only while the snapshot's corresponding Arena remains the previous/current
-// sweep buffer.
+// A Value may borrow the evaluator's per-pass Arena, so the baseline keeps an
+// owned copy of what the stop test reads: the scalar, or each element of an
+// array. Text only needs its kind, since a text change counts nothing.
 struct ConvergenceSnapshot {
   ValueKind kind = ValueKind::Blank;
-  // Scalar kinds are copied by value. This member is never populated for
-  // Text, Array, Lambda, or Ref, so it cannot retain a borrowed pointer.
+  // Non-text scalar kinds are copied by value; never populated for Text, Ref or Lambda.
   Value scalar = Value::blank();
-  // Text is copied with an explicit byte length so embedded NUL bytes remain
-  // part of the convergence baseline. An allocation failure makes the
-  // snapshot incomparable rather than allowing a false convergence result.
-  std::string_view text;
+  std::uint32_t rows = 0U;
+  std::uint32_t cols = 0U;
+  // Array elements, row-major, under the same rule as `scalar`.
+  std::vector<ConvergenceSnapshot> elements;
   bool comparable = true;
 
-  static ConvergenceSnapshot capture(const Value& value, Arena& arena) noexcept {
+  static ConvergenceSnapshot capture(const Value& value) {
     ConvergenceSnapshot snapshot;
     snapshot.kind = value.kind();
     switch (snapshot.kind) {
@@ -57,23 +47,27 @@ struct ConvergenceSnapshot {
       case ValueKind::Picture:
         snapshot.scalar = value;
         break;
-      case ValueKind::Text: {
-        const std::string_view bytes = value.as_text();
-        if (bytes.empty()) {
+      case ValueKind::Text:
+        break;
+      case ValueKind::Array: {
+        const ArrayValue* array = value.as_array();
+        if (array == nullptr) {
+          snapshot.comparable = false;
           break;
         }
-        snapshot.text = arena.intern(bytes);
-        if (snapshot.text.size() != bytes.size()) {
-          snapshot.comparable = false;
+        snapshot.rows = array->rows;
+        snapshot.cols = array->cols;
+        const std::size_t count = static_cast<std::size_t>(array->rows) * array->cols;
+        snapshot.elements.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+          snapshot.elements.push_back(array->cells[i].kind() == ValueKind::Array
+                                          ? ConvergenceSnapshot{ValueKind::Array, Value::blank(), 0U, 0U, {}, false}
+                                          : capture(array->cells[i]));
         }
         break;
       }
-      case ValueKind::Array:
       case ValueKind::Ref:
       case ValueKind::Lambda:
-        // Never call an accessor for pointer-shaped payloads. Their shape,
-        // contents, and pointer identity are all arena-lifetime dependent;
-        // any such result must keep the residual at +infinity.
         snapshot.comparable = false;
         break;
     }
@@ -81,45 +75,46 @@ struct ConvergenceSnapshot {
   }
 };
 
-// Returns the absolute delta between `prev` and `curr` for the purpose of
-// the convergence test.
-//
-// Numeric -> Numeric is the only "small delta" case: we return
-// `|curr.as_number() - prev.as_number()|`, treating NaN as +infinity so a
-// formula that converged onto NaN never claims convergence (Excel surfaces
-// NaN as `#NUM!` in practice, but we play it safe at the solver layer).
-//
-// Any kind change, an incomparable snapshot, or any non-numeric pair returns
-// +infinity. Same-kind Text, Bool, Error, and Blank values compare their
-// copied payloads. Array, Lambda, and Ref snapshots always return +infinity:
-// no arena-backed payload is retained or dereferenced by the convergence
-// checker.
+// The stop test's change between two snapshots: the absolute difference of two
+// numbers, the largest element change of two arrays of one shape, and nothing
+// for two texts or two equal scalars. A kind or shape change, differing
+// non-number scalars, NaN, and Ref/Lambda results count +infinity.
 double abs_delta(const ConvergenceSnapshot& prev, const ConvergenceSnapshot& curr) noexcept {
+  constexpr double kInfinite = std::numeric_limits<double>::infinity();
   if (!prev.comparable || !curr.comparable || prev.kind != curr.kind) {
-    return std::numeric_limits<double>::infinity();
+    return kInfinite;
   }
   switch (curr.kind) {
     case ValueKind::Blank:
     case ValueKind::Bool:
     case ValueKind::Error:
     case ValueKind::Picture:
-      return (prev.scalar == curr.scalar) ? 0.0 : std::numeric_limits<double>::infinity();
+      return (prev.scalar == curr.scalar) ? 0.0 : kInfinite;
     case ValueKind::Number: {
       const double prev_num = prev.scalar.as_number();
       const double curr_num = curr.scalar.as_number();
       if (std::isnan(prev_num) || std::isnan(curr_num)) {
-        return std::numeric_limits<double>::infinity();
+        return kInfinite;
       }
       return std::fabs(curr_num - prev_num);
     }
     case ValueKind::Text:
-      return (prev.text == curr.text) ? 0.0 : std::numeric_limits<double>::infinity();
-    case ValueKind::Array:
+      return 0.0;
+    case ValueKind::Array: {
+      if (prev.rows != curr.rows || prev.cols != curr.cols) {
+        return kInfinite;
+      }
+      double largest = 0.0;
+      for (std::size_t i = 0; i < curr.elements.size(); ++i) {
+        largest = std::max(largest, abs_delta(prev.elements[i], curr.elements[i]));
+      }
+      return largest;
+    }
     case ValueKind::Ref:
     case ValueKind::Lambda:
-      return std::numeric_limits<double>::infinity();
+      return kInfinite;
   }
-  return std::numeric_limits<double>::infinity();
+  return kInfinite;
 }
 
 // Kahn's topological order over `successors`, breaking ties by the lowest
@@ -158,6 +153,7 @@ std::vector<std::size_t> order_by_position(const std::vector<std::vector<std::si
 }  // namespace
 
 IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, const IterativeOptions& opts,
+                                          const std::function<Value(CellNodeId)>& held,
                                           const std::function<Value(CellNodeId)>& evaluate_one,
                                           const std::function<void(CellNodeId, Value)>& commit,
                                           IterativeProgressCb progress, void* progress_user_data) {
@@ -176,28 +172,18 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
     return out;
   }
 
-  // Per-cell snapshots of the previous and current iterations. Seed the
-  // previous vector with comparable Blank values to preserve the legacy solver
-  // contract: a Blank result can converge on the first sweep, while Number
-  // and Text results still see the initial kind mismatch as +infinity. Text
-  // views point into the matching Arena only:
-  // `previous_snapshots` is never reset while it is the baseline, and the
-  // two vector/Arena pairs are swapped only after the current sweep finishes.
-  // Stable SCC order provides a direct ordinal lookup without per-cell hash
-  // nodes, while the two buffers bound retained Text storage to two sweeps.
-  std::vector<ConvergenceSnapshot> previous_snapshots(scc.size());
+  // Per-cell snapshots of the previous and current sweeps; the first baseline
+  // is what each member holds before the solve.
+  std::vector<ConvergenceSnapshot> previous_snapshots;
+  previous_snapshots.reserve(scc.size());
   std::vector<ConvergenceSnapshot> current_snapshots;
   current_snapshots.reserve(scc.size());
-  Arena previous_arena(kDefaultArenaChunkBytes, kMaxEvalArenaBytes);
-  Arena current_arena(kDefaultArenaChunkBytes, kMaxEvalArenaBytes);
+  for (const CellNodeId cell : scc) {
+    previous_snapshots.push_back(ConvergenceSnapshot::capture(held(cell)));
+  }
 
   for (std::uint32_t iter = 0U; iter < max_iters; ++iter) {
-    // At this point current_arena/current_snapshots belong to the sweep that
-    // is no longer the convergence baseline. Drop its views before resetting
-    // the Arena; previous_arena/previous_snapshots still hold the complete
-    // prior sweep.
     current_snapshots.clear();
-    current_arena.reset();
     double max_delta = 0.0;
 
     // Single Gauss-Seidel-style pass: evaluate each member in `scc` order
@@ -210,11 +196,9 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
     for (std::size_t i = 0; i < scc.size(); ++i) {
       const CellNodeId cell = scc[i];
       Value curr = evaluate_one(cell);
-      // Capture the result before committing it. `commit` may copy the value
-      // into workbook storage or otherwise advance/reset the evaluator
-      // Arena; the convergence check must only inspect the current sweep's
-      // owned snapshot.
-      ConvergenceSnapshot curr_snapshot = ConvergenceSnapshot::capture(curr, current_arena);
+      // Capture the result before committing it: `commit` may reset the
+      // evaluator Arena the value borrows.
+      ConvergenceSnapshot curr_snapshot = ConvergenceSnapshot::capture(curr);
       const double delta = abs_delta(previous_snapshots[i], curr_snapshot);
       if (delta > max_delta) {
         max_delta = delta;
@@ -250,11 +234,7 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
       return out;
     }
 
-    // The current vector's views now become the next iteration's baseline.
-    // The old baseline is moved to the current buffer and will be cleared only
-    // at the top of the next sweep, before its Arena is reset.
     std::swap(previous_snapshots, current_snapshots);
-    std::swap(previous_arena, current_arena);
   }
 
   // Excel has no residual-growth cutoff. Iteration-limit exhaustion leaves
@@ -265,71 +245,38 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
 
 void fuse_cyclic_components(ComponentList* components, const DepGraph& graph) {
   const ComponentList& comps = *components;
-  std::vector<std::size_t> cyclic;
-  for (std::size_t i = 0; i < comps.size(); ++i) {
-    if (is_cyclic_component(comps[i], graph)) {
-      cyclic.push_back(i);
-    }
-  }
-  if (cyclic.size() < 2U) {
-    return;
-  }
   std::unordered_map<CellNodeId, std::size_t, CellNodeIdHash> comp_of;
   for (std::size_t i = 0; i < comps.size(); ++i) {
     for (const CellNodeId c : comps[i]) {
       comp_of.emplace(c, i);
     }
   }
-  const auto precedents_of = [&](std::size_t comp) {
-    std::unordered_set<std::size_t> seen;
-    std::vector<std::size_t> stack{comp};
-    while (!stack.empty()) {
-      const std::size_t cur = stack.back();
-      stack.pop_back();
-      for (const CellNodeId c : comps[cur]) {
-        for (const CellNodeId dep : graph.dependencies_of_ref(c)) {
-          const auto it = comp_of.find(dep);
-          if (it != comp_of.end() && it->second != comp && seen.insert(it->second).second) {
-            stack.push_back(it->second);
-          }
+  // Every cyclic component and every component downstream of one.
+  std::vector<bool> in_fused(comps.size(), false);
+  std::vector<std::size_t> stack;
+  for (std::size_t i = 0; i < comps.size(); ++i) {
+    if (is_cyclic_component(comps[i], graph)) {
+      in_fused[i] = true;
+      stack.push_back(i);
+    }
+  }
+  while (!stack.empty()) {
+    const std::size_t cur = stack.back();
+    stack.pop_back();
+    for (const CellNodeId c : comps[cur]) {
+      for (const CellNodeId dependent : graph.dependents_of_ref(c)) {
+        const auto it = comp_of.find(dependent);
+        if (it != comp_of.end() && !in_fused[it->second]) {
+          in_fused[it->second] = true;
+          stack.push_back(it->second);
         }
       }
     }
-    return seen;
-  };
+  }
   std::unordered_set<std::size_t> fused;
-  std::unordered_set<std::size_t> downstream;
-  const auto absorb = [&](std::size_t comp) {
-    fused.insert(comp);
-    downstream.erase(comp);
-    std::vector<std::size_t> stack{comp};
-    while (!stack.empty()) {
-      const std::size_t cur = stack.back();
-      stack.pop_back();
-      for (const CellNodeId c : comps[cur]) {
-        for (const CellNodeId dependent : graph.dependents_of_ref(c)) {
-          const auto it = comp_of.find(dependent);
-          if (it != comp_of.end() && fused.count(it->second) == 0U && downstream.insert(it->second).second) {
-            stack.push_back(it->second);
-          }
-        }
-      }
-    }
-  };
-  for (const std::size_t k : cyclic) {
-    if (fused.empty()) {
-      absorb(k);
-      continue;
-    }
-    bool eligible = true;
-    for (const std::size_t p : precedents_of(k)) {
-      if (fused.count(p) == 0U && downstream.count(p) != 0U) {
-        eligible = false;
-        break;
-      }
-    }
-    if (eligible) {
-      absorb(k);
+  for (std::size_t i = 0; i < comps.size(); ++i) {
+    if (in_fused[i]) {
+      fused.insert(i);
     }
   }
   if (fused.size() < 2U) {
@@ -342,13 +289,16 @@ void fuse_cyclic_components(ComponentList* components, const DepGraph& graph) {
   std::vector<std::size_t> position;
   std::vector<CellNodeId> fused_cells;
   std::size_t fused_position = comps.size();
+  // `comps` is in dependency order and the fused set holds every dependent of its members, so taking its
+  // components in that order keeps precedents first; cells of one component go by address.
   for (std::size_t i = 0; i < comps.size(); ++i) {
     if (fused.count(i) != 0U) {
       fused_position = std::min(fused_position, i);
-      fused_cells.insert(fused_cells.end(), comps[i].begin(), comps[i].end());
+      std::vector<CellNodeId> cells(comps[i].begin(), comps[i].end());
+      sort_cell_ids(cells);
+      fused_cells.insert(fused_cells.end(), cells.begin(), cells.end());
     }
   }
-  sort_cell_ids(fused_cells);
   for (std::size_t i = 0; i < comps.size(); ++i) {
     if (fused.count(i) != 0U) {
       if (i == fused_position) {

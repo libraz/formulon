@@ -285,6 +285,7 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   (void)relocate_keys(closure_candidates_, relocation);
   (void)relocate_keys(unresolved_cycle_cells_, relocation);
   (void)relocate_keys(cycle_readers_, relocation);
+  (void)relocate_keys(kept_cycle_cells_, relocation);
   dirty_.rekey(relocation);
   name_readers_.rekey(relocation);
   table_readers_.rekey(relocation);

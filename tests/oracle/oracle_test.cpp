@@ -310,10 +310,10 @@ TEST_P(OracleTest, Matches) {
     const std::string stored_formula(stored.formula_text());
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, case_row, case_col, stored_formula)))
         << param.suite << "." << param.case_id;
-    // An iterative case is captured as the entry's calculation and then one Calculate.
-    for (int pass = 0; pass < (iterative ? 2 : 1); ++pass) {
-      ASSERT_TRUE(static_cast<bool>(wb.recalc(registry))) << param.suite << "." << param.case_id;
-    }
+    // An iterative case is captured as a manual entry and one Calculate, which reaches the value an automatic
+    // entry's own calculation does: one calculation without the explicit cycle pass.
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(registry, iterative ? CyclePass::kSkip : CyclePass::kRun)))
+        << param.suite << "." << param.case_id;
     std::vector<Value> spill_cells;
     std::uint32_t spill_rows = 0U;
     std::uint32_t spill_cols = 0U;

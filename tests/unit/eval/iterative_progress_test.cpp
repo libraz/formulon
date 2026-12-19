@@ -79,7 +79,8 @@ TEST(IterativeProgress, CallbackInvokedOncePerSweep) {
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
   ProgressCapture cap;
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn, &capture_progress, &cap);
+  IterativeOutcome out = run_iterative_solve(
+      scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn, &capture_progress, &cap);
   EXPECT_TRUE(out.converged);
   EXPECT_FALSE(out.aborted);
   ASSERT_EQ(cap.iterations.size(), out.iterations_run);
@@ -110,7 +111,8 @@ TEST(IterativeProgress, ResidualDecreasesOnConvergingCase) {
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
   ProgressCapture cap;
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn, &capture_progress, &cap);
+  IterativeOutcome out = run_iterative_solve(
+      scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn, &capture_progress, &cap);
   ASSERT_TRUE(out.converged);
   ASSERT_GE(cap.residuals.size(), 2U);
   // Skip index 0 (Blank -> Number kind change ⇒ +infinity).
@@ -139,7 +141,8 @@ TEST(IterativeProgress, AbortReturnsAbortedOutcome) {
 
   ProgressCapture cap;
   cap.abort_after = 3U;
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn, &capture_progress, &cap);
+  IterativeOutcome out = run_iterative_solve(
+      scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn, &capture_progress, &cap);
   EXPECT_FALSE(out.converged);
   EXPECT_TRUE(out.aborted);
   EXPECT_EQ(out.iterations_run, 3U);
@@ -168,8 +171,9 @@ TEST(IterativeProgress, NullCallbackPreservesLegacyContract) {
   };
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-  IterativeOutcome out =
-      run_iterative_solve(scc, opts, eval_fn, commit_fn, /*progress=*/nullptr, /*progress_user_data=*/nullptr);
+  IterativeOutcome out = run_iterative_solve(
+      scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn, /*progress=*/nullptr,
+      /*progress_user_data=*/nullptr);
   EXPECT_TRUE(out.converged);
   EXPECT_FALSE(out.aborted);
 }

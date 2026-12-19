@@ -946,6 +946,10 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
     return;
   }
   mutator.clear_dirty();
+  // An automatic book trusted at open leaves its cycles alone until something calculates them.
+  if (calc_mode_ != CalcMode::kManual) {
+    mutator.hold_kept_cycles();
+  }
   for (std::size_t sheet_idx = 0; sheet_idx < sheets_.size(); ++sheet_idx) {
     const Sheet& sheet = sheets_[sheet_idx];
     for (const auto& [row, cells] : sheet.rows()) {

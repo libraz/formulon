@@ -18,7 +18,6 @@
 
 #include "eval/dep_graph.h"
 #include "gtest/gtest.h"
-#include "utils/arena.h"
 #include "value.h"
 
 namespace formulon::eval {
@@ -71,7 +70,7 @@ TEST(IterativeSolver, SimpleFixedPointConverges) {
   };
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+  IterativeOutcome out = run_iterative_solve(scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn);
   EXPECT_TRUE(out.converged);
   EXPECT_GT(out.iterations_run, 0U);
   EXPECT_LT(out.iterations_run, 100U);
@@ -94,7 +93,7 @@ TEST(IterativeSolver, ImmediateConvergenceAfterSinglePass) {
   auto eval_fn = [&](CellNodeId /*c*/) { return Value::number(42.0); };
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+  IterativeOutcome out = run_iterative_solve(scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn);
   EXPECT_TRUE(out.converged);
   EXPECT_EQ(out.iterations_run, 2U);
   Value final = store.get(kCellA);
@@ -121,7 +120,7 @@ TEST(IterativeSolver, IterationLimitExhaustedWithoutConvergence) {
   };
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+  IterativeOutcome out = run_iterative_solve(scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn);
   EXPECT_FALSE(out.converged);
   EXPECT_EQ(out.iterations_run, 5U);
   // Cell still holds the last-iteration value (not #NUM!): the solver
@@ -151,7 +150,7 @@ TEST(IterativeSolver, DivergingSequenceRunsToIterationLimit) {
   };
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+  IterativeOutcome out = run_iterative_solve(scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn);
   EXPECT_FALSE(out.converged);
   EXPECT_EQ(out.iterations_run, 100U);
   Value final = store.get(kCellA);
@@ -181,7 +180,7 @@ TEST(IterativeSolver, ValueKindFlipNeverConverges) {
   };
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+  IterativeOutcome out = run_iterative_solve(scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn);
   EXPECT_FALSE(out.converged);
   EXPECT_EQ(out.iterations_run, opts.max_iterations);
   Value final = store.get(kCellA);
@@ -189,74 +188,58 @@ TEST(IterativeSolver, ValueKindFlipNeverConverges) {
   EXPECT_EQ(final.as_number(), 1.0);
 }
 
-TEST(IterativeSolver, TextSnapshotSurvivesArenaResetAndChunkFree) {
-  // A's first Text result lives in the arena's initial chunk. B then forces a
-  // new chunk, making the initial chunk an older chunk that the next reset
-  // frees. The solver must copy A's bytes before B is evaluated; retaining
-  // A's string_view as the previous baseline is an ASan-detectable use after
-  // free on the second sweep. A changes only after the embedded NUL byte, so
-  // truncating the owned copy at NUL would incorrectly converge one sweep
-  // early.
-  const std::string expected_a("A\0C", 3);
-  const std::string expected_b("C\0D", 3);
-  constexpr std::size_t kRuns = 32U;
-  constexpr std::uint32_t kExpectedIterations = 3U;
-
-  for (std::size_t run = 0U; run < kRuns; ++run) {
-    Arena arena(/*initial_chunk_bytes=*/32);
-    const std::string a_first_text("A\0B", 3);
-    const std::string a_second_text("A\0C", 3);
-    const std::string b_text("C\0D", 3);
-    std::size_t a_calls = 0U;
-    std::string committed_a;
-    std::string committed_b;
-    std::vector<CellNodeId> scc{kCellA, kCellB};
-    IterativeOptions opts;
-    opts.enabled = true;
-    opts.max_iterations = 4U;
-    opts.max_change = 0.001;
-
-    auto eval_fn = [&](CellNodeId cell) {
-      arena.reset();
-      if (cell == kCellA) {
-        ++a_calls;
-        const std::string& source = (a_calls == 1U) ? a_first_text : a_second_text;
-        const std::string_view bytes = arena.intern(std::string_view(source.data(), source.size()));
-        return Value::text(bytes);
-      }
-
-      // B starts with the initial chunk reset to empty. This fills that chunk
-      // exactly; the following Text allocation therefore gets a fresh head
-      // chunk, and the next reset releases A's old chunk.
-      if (arena.allocate(32U, alignof(char)) == nullptr) {
-        ADD_FAILURE() << "the forced second arena chunk allocation failed";
-        return Value::error(ErrorCode::Num);
-      }
-      const std::string_view bytes = arena.intern(std::string_view(b_text.data(), b_text.size()));
-      return Value::text(bytes);
-    };
-    auto commit_fn = [&](CellNodeId cell, Value value) {
-      ASSERT_TRUE(value.is_text());
-      const std::string_view bytes = value.as_text();
-      if (cell == kCellA) {
-        committed_a.assign(bytes.data(), bytes.size());
-      } else if (cell == kCellB) {
-        committed_b.assign(bytes.data(), bytes.size());
-      }
-    };
-
-    const IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
-    EXPECT_TRUE(out.converged) << "run " << run;
-    EXPECT_EQ(out.iterations_run, kExpectedIterations) << "run " << run;
-    EXPECT_EQ(a_calls, 3U) << "run " << run;
-    ASSERT_EQ(committed_a.size(), expected_a.size()) << "run " << run;
-    ASSERT_EQ(committed_b.size(), expected_b.size()) << "run " << run;
-    EXPECT_EQ(committed_a, expected_a) << "run " << run;
-    EXPECT_EQ(committed_b, expected_b) << "run " << run;
-  }
+// A text result changing every sweep counts nothing; only the kind change from blank on the first sweep counts.
+TEST(IterativeSolver, TextChangesCountNothing) {
+  IterativeOptions opts;
+  opts.enabled = true;
+  opts.max_iterations = 100U;
+  opts.max_change = 0.001;
+  const std::vector<CellNodeId> scc{kCellA};
+  std::vector<std::string> texts;
+  auto eval_fn = [&](CellNodeId /*cell*/) {
+    texts.push_back("sweep " + std::to_string(texts.size()));
+    return Value::text(texts.back());
+  };
+  const IterativeOutcome out = run_iterative_solve(
+      scc, opts, [](CellNodeId /*cell*/) { return Value::blank(); }, eval_fn, [](CellNodeId, Value) {});
+  EXPECT_TRUE(out.converged);
+  EXPECT_EQ(out.iterations_run, 2U);
 }
 
-TEST(IterativeSolver, ArrayAndLambdaSnapshotsAlwaysRemainUnconverged) {
+// Two arrays of one shape change by their largest element change; a shape change counts +infinity.
+TEST(IterativeSolver, ArraysOfOneShapeCompareElementByElement) {
+  IterativeOptions opts;
+  opts.enabled = true;
+  opts.max_iterations = 100U;
+  opts.max_change = 0.001;
+  const std::vector<CellNodeId> scc{kCellA};
+  double x = 1.0;
+  std::vector<Value> cells(2U, Value::blank());
+  ArrayValue array{2U, 1U, cells.data()};
+  ArrayValue held_array{2U, 1U, nullptr};
+  std::vector<Value> held_cells{Value::number(0.0), Value::number(0.0)};
+  held_array.cells = held_cells.data();
+  auto eval_fn = [&](CellNodeId /*cell*/) {
+    x = x / 2.0 + 1.0;
+    cells[0] = Value::number(x * 1000.0);
+    cells[1] = Value::number(x * 2000.0);
+    return Value::array(&array);
+  };
+  const IterativeOutcome out = run_iterative_solve(
+      scc, opts, [&](CellNodeId /*cell*/) { return Value::array(&held_array); }, eval_fn, [](CellNodeId, Value) {});
+  EXPECT_TRUE(out.converged);
+  // The 2000x element sets the count: its change drops below 0.001 once x moves by less than 2^-21.
+  EXPECT_EQ(out.iterations_run, 21U);
+
+  ArrayValue wide{1U, 2U, cells.data()};
+  const IterativeOutcome reshaped = run_iterative_solve(
+      scc, opts, [&](CellNodeId /*cell*/) { return Value::array(&held_array); },
+      [&](CellNodeId /*cell*/) { return Value::array(&wide); }, [](CellNodeId, Value) {});
+  EXPECT_TRUE(reshaped.converged);
+  EXPECT_EQ(reshaped.iterations_run, 2U);
+}
+
+TEST(IterativeSolver, UnreadableArrayAndLambdaResultsNeverConverge) {
   IterativeOptions opts;
   opts.enabled = true;
   opts.max_iterations = 2U;
@@ -264,13 +247,15 @@ TEST(IterativeSolver, ArrayAndLambdaSnapshotsAlwaysRemainUnconverged) {
   const std::vector<CellNodeId> scc{kCellA};
   auto commit_fn = [](CellNodeId /*cell*/, Value /*value*/) {};
 
-  const IterativeOutcome array_out =
-      run_iterative_solve(scc, opts, [](CellNodeId /*cell*/) { return Value::array(nullptr); }, commit_fn);
+  const IterativeOutcome array_out = run_iterative_solve(
+      scc, opts, [](CellNodeId /*cell*/) { return Value::blank(); },
+      [](CellNodeId /*cell*/) { return Value::array(nullptr); }, commit_fn);
   EXPECT_FALSE(array_out.converged);
   EXPECT_EQ(array_out.iterations_run, opts.max_iterations);
 
-  const IterativeOutcome lambda_out =
-      run_iterative_solve(scc, opts, [](CellNodeId /*cell*/) { return Value::lambda(nullptr); }, commit_fn);
+  const IterativeOutcome lambda_out = run_iterative_solve(
+      scc, opts, [](CellNodeId /*cell*/) { return Value::blank(); },
+      [](CellNodeId /*cell*/) { return Value::lambda(nullptr); }, commit_fn);
   EXPECT_FALSE(lambda_out.converged);
   EXPECT_EQ(lambda_out.iterations_run, opts.max_iterations);
 }
@@ -309,7 +294,7 @@ TEST(IterativeSolver, MultiCellSccConverges) {
   };
   auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+  IterativeOutcome out = run_iterative_solve(scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn);
   EXPECT_TRUE(out.converged);
   EXPECT_LE(out.iterations_run, 3U);
   Value a = store.get(kCellA);
@@ -337,11 +322,35 @@ TEST(IterativeSolver, EmptySccIsNoop) {
   };
   auto commit_fn = [&](CellNodeId /*c*/, Value /*v*/) { commit_called = true; };
 
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+  IterativeOutcome out = run_iterative_solve(scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn);
   EXPECT_TRUE(out.converged);
   EXPECT_EQ(out.iterations_run, 0U);
   EXPECT_FALSE(eval_called);
   EXPECT_FALSE(commit_called);
+}
+
+// The first sweep's change is measured against the held value, so a converged member stops after one pass.
+TEST(IterativeSolver, FirstChangeIsMeasuredFromTheHeldValue) {
+  IterativeOptions opts;
+  opts.enabled = true;
+  opts.max_iterations = 100U;
+  opts.max_change = 0.001;
+  const std::vector<CellNodeId> scc{kCellA};
+  MockStore store;
+  auto eval_fn = [&](CellNodeId c) { return Value::number(store.get(c).as_number() / 2.0 + 1.0); };
+  auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
+  auto held_fn = [&](CellNodeId c) { return store.get(c); };
+
+  store.set(kCellA, Value::number(1.0));
+  IterativeOutcome out = run_iterative_solve(scc, opts, held_fn, eval_fn, commit_fn);
+  EXPECT_TRUE(out.converged);
+  EXPECT_EQ(out.iterations_run, 10U);
+  EXPECT_EQ(store.get(kCellA).as_number(), 1.9990234375);
+
+  out = run_iterative_solve(scc, opts, held_fn, eval_fn, commit_fn);
+  EXPECT_TRUE(out.converged);
+  EXPECT_EQ(out.iterations_run, 1U);
+  EXPECT_EQ(store.get(kCellA).as_number(), 1.99951171875);
 }
 
 TEST(IterativeSolver, MaxIterationsZeroRunsNoPass) {
@@ -360,7 +369,8 @@ TEST(IterativeSolver, MaxIterationsZeroRunsNoPass) {
   };
   auto commit_fn = [&](CellNodeId /*c*/, Value /*v*/) { commit_called = true; };
 
-  IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+  IterativeOutcome out =
+      run_iterative_solve(scc, opts, [](CellNodeId /*cell*/) { return Value::blank(); }, eval_fn, commit_fn);
   EXPECT_FALSE(out.converged);
   EXPECT_FALSE(out.aborted);
   EXPECT_EQ(out.iterations_run, 0U);
@@ -379,8 +389,9 @@ TEST(IterativeSolver, BlankResultConvergesOnFirstSweep) {
   const std::vector<CellNodeId> scc{kCellA};
   auto commit_fn = [](CellNodeId /*cell*/, Value /*value*/) {};
 
-  const IterativeOutcome out =
-      run_iterative_solve(scc, opts, [](CellNodeId /*cell*/) { return Value::blank(); }, commit_fn);
+  const IterativeOutcome out = run_iterative_solve(
+      scc, opts, [](CellNodeId /*cell*/) { return Value::blank(); }, [](CellNodeId /*cell*/) { return Value::blank(); },
+      commit_fn);
   EXPECT_TRUE(out.converged);
   EXPECT_EQ(out.iterations_run, 1U);
 }
@@ -403,7 +414,8 @@ TEST(IterativeSolver, MaxIterationsAboveExcelsSetterRangeRunsVerbatim) {
     };
     auto commit_fn = [&](CellNodeId c, Value v) { store.set(c, v); };
 
-    const IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn);
+    const IterativeOutcome out =
+        run_iterative_solve(scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn);
     EXPECT_FALSE(out.converged);
     EXPECT_FALSE(out.aborted);
     EXPECT_EQ(out.iterations_run, count);
@@ -443,7 +455,8 @@ TEST(IterativeSolver, HugeMaxIterationsIsInterruptedByTheProgressCallback) {
 
   CountedProgress probe;
   probe.stop_at = 7U;
-  const IterativeOutcome out = run_iterative_solve(scc, opts, eval_fn, commit_fn, &StopAtProgress, &probe);
+  const IterativeOutcome out = run_iterative_solve(
+      scc, opts, [&](CellNodeId c) { return store.get(c); }, eval_fn, commit_fn, &StopAtProgress, &probe);
   EXPECT_TRUE(out.aborted);
   EXPECT_FALSE(out.converged);
   EXPECT_EQ(out.iterations_run, 7U);

@@ -1148,17 +1148,34 @@ TEST(EditCalc, NoCacheCycleLoadSettlesBeforeFirstCountedEdit) {
   EXPECT_EQ(wb.edit_calc_counters().passes, 2U);
 }
 
-TEST(CycleRecalcPass, StrippedCaMembersAdvanceOnFirstRecalc) {
-  for (const char* fixture : {"on_noca_c191029.xlsx", "on_noca_all_c191029.xlsx"}) {
-    SCOPED_TRACE(fixture);
-    Workbook wb = Load(ReadFixture(fixture, "cycle_load"));
-    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
-    EXPECT_EQ(Number(wb, 0, 0, 0), 19.0);
-    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-    EXPECT_EQ(Number(wb, 0, 0, 0), 21.0);
-    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
-    EXPECT_EQ(Number(wb, 0, 0, 0), 23.0);
-  }
+// Measured on Mac Excel 16.118: a kept book leaves its cycle and the stale K4 alone until a full recalculation,
+// whether or not the cycle members carry ca.
+TEST(CycleRecalcPass, KeptCycleWaitsForFullRecalc) {
+  Workbook wb = Load(ReadFixture("on_noca_c191029.xlsx", "cycle_load"));
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0, 0, 0), 19.0);
+  EXPECT_EQ(Number(wb, 0, 3, 10), 999.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0, 0, 0), 19.0);
+  EXPECT_EQ(Number(wb, 0, 3, 10), 999.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0, 0, 0), 21.0);
+  EXPECT_EQ(Number(wb, 0, 3, 10), 10.0);
+}
+
+// Measured on Mac Excel 16.118: FORMULATEXT cells stored without ca make Excel recalculate this book whole at open.
+// Disabled until the keep-cache test reads ca marks (divergence open_recalc_formulatext_without_ca_mark).
+TEST(CycleRecalcPass, DISABLED_UnmarkedFormulaTextBookRecalculatesAtOpen) {
+  Workbook wb = Load(ReadFixture("on_noca_all_c191029.xlsx", "cycle_load"));
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0, 0, 0), 21.0);
+  EXPECT_EQ(Number(wb, 0, 3, 10), 10.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0, 0, 0), 23.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0, 0, 0), 25.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  EXPECT_EQ(Number(wb, 0, 0, 0), 27.0);
 }
 
 namespace {

@@ -148,6 +148,8 @@ struct CycleCellState {
   CellNodeId cell;
   bool member;
   std::optional<ReaderKind> reader;
+  // A cycle cell whose cached value was kept at open and that has not been calculated since.
+  bool kept = false;
 };
 
 /// Single-threaded incremental recalc orchestrator. Owned 1:1 by a
@@ -248,12 +250,15 @@ class RecalcEngine {
     void discard_closure_candidates() const;
     /// Whether the registered graph has a cyclic component.
     bool has_graph_cycle() const;
-    /// Takes the cycle state and empties both sets.
+    /// Takes the cycle state and empties the cycle-state sets.
     std::vector<CycleCellState> take_cycle_state() const;
-    /// Replaces both cycle-state sets with the supplied state.
+    /// Replaces the cycle-state sets with the supplied state.
     void install_cycle_state(std::vector<CycleCellState> state) const;
     /// Installs cycle state from the file's marked formula cells without evaluating them.
     void install_loaded_cycle_state(const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) const;
+    /// Records every cell of a registered cycle as kept at open: an explicit calculation leaves it until
+    /// something calculates it.
+    void hold_kept_cycles() const;
     /// Returns the formula owners whose extracted Ref3D span includes
     /// `edited_sheet`. The caller receives a stable snapshot while the
     /// workbook mutation lock is held; callers may then remap owners after
@@ -1000,6 +1005,8 @@ class RecalcEngine {
   // Cells whose last component evaluation confirmed a cycle.
   std::unordered_set<CellNodeId, CellNodeIdHash> unresolved_cycle_cells_;
   std::unordered_map<CellNodeId, ReaderKind, CellNodeIdHash> cycle_readers_;
+  // Cycle cells kept at open and not calculated since; the explicit cycle pass skips them.
+  std::unordered_set<CellNodeId, CellNodeIdHash> kept_cycle_cells_;
   // @limit: internal
   static constexpr std::size_t kMaxClosureCandidates = 1024U;
   std::unordered_set<CellNodeId, CellNodeIdHash> closure_candidates_;

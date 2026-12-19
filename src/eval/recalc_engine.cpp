@@ -161,6 +161,17 @@ void RecalcEngine::LockedMutator::install_cycle_state(std::vector<CycleCellState
   engine_.install_cycle_state_locked(std::move(state));
 }
 
+void RecalcEngine::LockedMutator::hold_kept_cycles() const {
+  std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
+  engine_.graph_.collect_nodes(&nodes);
+  for (const auto& component : engine_.graph_.tarjan_scc_subset(std::vector<CellNodeId>(nodes.begin(), nodes.end()))) {
+    if (is_cyclic_component(component, engine_.graph_)) {
+      const std::vector<CellNodeId> cells = cells_of_component(component);
+      engine_.kept_cycle_cells_.insert(cells.begin(), cells.end());
+    }
+  }
+}
+
 void RecalcEngine::LockedMutator::install_loaded_cycle_state(
     const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) const {
   engine_.install_loaded_cycle_state_locked(marked);
@@ -1071,6 +1082,7 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
   // Only a removed node leaves the cycle sets; an edited cell keeps the last recalc's state until the next one.
   unresolved_cycle_cells_.erase(cell);
   cycle_readers_.erase(cell);
+  kept_cycle_cells_.erase(cell);
   graph_.end_revision_batch();
 }
 
@@ -1079,6 +1091,7 @@ void RecalcEngine::note_component_cycle_state_locked(ComponentCells component, c
   for (const CellNodeId c : component) {
     unresolved_cycle_cells_.erase(c);
     cycle_readers_.erase(c);
+    kept_cycle_cells_.erase(c);
   }
   unresolved_cycle_cells_.insert(members.begin(), members.end());
   for (const CellNodeId c : marked_readers) {
@@ -1138,7 +1151,9 @@ void RecalcEngine::begin_explicit_cycle_pass_locked() {
     ++explicit_cycle_tarjan_runs_;
   }
   for (const CellNodeId cell : iterative_members_) {
-    dirty_.mark(cell);
+    if (kept_cycle_cells_.count(cell) == 0U) {
+      dirty_.mark(cell);
+    }
   }
 }
 
@@ -1363,18 +1378,25 @@ void RecalcEngine::mark_observers_dirty_locked(CellNodeId cell, const Sheet* she
 
 std::vector<CycleCellState> RecalcEngine::take_cycle_state_locked() {
   std::vector<CycleCellState> state;
-  state.reserve(unresolved_cycle_cells_.size() + cycle_readers_.size());
+  state.reserve(unresolved_cycle_cells_.size() + cycle_readers_.size() + kept_cycle_cells_.size());
   for (const CellNodeId cell : unresolved_cycle_cells_) {
     const auto reader = cycle_readers_.find(cell);
-    state.push_back({cell, true, reader == cycle_readers_.end() ? std::nullopt : std::optional{reader->second}});
+    state.push_back({cell, true, reader == cycle_readers_.end() ? std::nullopt : std::optional{reader->second},
+                     kept_cycle_cells_.count(cell) != 0U});
   }
   for (const auto& [cell, kind] : cycle_readers_) {
     if (unresolved_cycle_cells_.count(cell) == 0U) {
-      state.push_back({cell, false, kind});
+      state.push_back({cell, false, kind, kept_cycle_cells_.count(cell) != 0U});
+    }
+  }
+  for (const CellNodeId cell : kept_cycle_cells_) {
+    if (unresolved_cycle_cells_.count(cell) == 0U && cycle_readers_.count(cell) == 0U) {
+      state.push_back({cell, false, std::nullopt, true});
     }
   }
   unresolved_cycle_cells_.clear();
   cycle_readers_.clear();
+  kept_cycle_cells_.clear();
   sort_by_index(state, [](const CycleCellState& lhs, const CycleCellState& rhs) {
     return CellNodeIdOrder{}(lhs.cell, rhs.cell);
   });
@@ -1384,12 +1406,16 @@ std::vector<CycleCellState> RecalcEngine::take_cycle_state_locked() {
 void RecalcEngine::install_cycle_state_locked(std::vector<CycleCellState> state) {
   unresolved_cycle_cells_.clear();
   cycle_readers_.clear();
+  kept_cycle_cells_.clear();
   for (const CycleCellState& entry : state) {
     if (entry.member) {
       unresolved_cycle_cells_.insert(entry.cell);
     }
     if (entry.reader.has_value()) {
       cycle_readers_.emplace(entry.cell, *entry.reader);
+    }
+    if (entry.kept) {
+      kept_cycle_cells_.insert(entry.cell);
     }
   }
 }
@@ -1448,6 +1474,7 @@ void RecalcEngine::reset_graph_locked() {
   dirty_.clear();
   unresolved_cycle_cells_.clear();
   cycle_readers_.clear();
+  kept_cycle_cells_.clear();
   closure_candidates_.clear();
   closure_overflow_ = false;
 }

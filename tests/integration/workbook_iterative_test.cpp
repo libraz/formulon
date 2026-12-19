@@ -387,18 +387,30 @@ TEST(WorkbookIterative, ChangingOptionsInvalidatesCachedCycleResults) {
   EXPECT_EQ(next_pass_stats.value().iterative_cells, 1U);
   EXPECT_EQ(next_pass_stats.value().cycle_cells, 0U);
 
-  // A numeric option change is also a recalculation boundary. One allowed
-  // sweep cannot meet the tolerance from the cached 2.0 seed, so the
-  // cycle remains unresolved while retaining its numeric approximation.
+  // A numeric option change is also a recalculation boundary. The one
+  // allowed sweep is measured from the held value, which is already within
+  // MaxChange, so the cycle converges.
   enabled.max_iterations = 1U;
   wb.set_iterative_options(enabled);
   auto budget_stats = wb.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(budget_stats));
-  EXPECT_EQ(budget_stats.value().cycle_cells, 1U);
-  EXPECT_EQ(budget_stats.value().iterative_cells, 0U);
+  EXPECT_EQ(budget_stats.value().cycle_cells, 0U);
+  EXPECT_EQ(budget_stats.value().iterative_cells, 1U);
+  const double budget_a1 = StoredValue(wb, 0U, 0U, 0U).as_number();
+  EXPECT_EQ(budget_a1, 2.0 - std::ldexp(1.0, -32));
+
+  // A tighter MaxChange puts the held value out of tolerance: the one sweep
+  // moves the cycle and leaves it unresolved.
+  enabled.max_change = 1e-12;
+  wb.set_iterative_options(enabled);
+  auto tightened_stats = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(tightened_stats));
+  EXPECT_EQ(tightened_stats.value().cycle_cells, 1U);
+  EXPECT_EQ(tightened_stats.value().iterative_cells, 0U);
   a1 = StoredValue(wb, 0U, 0U, 0U);
   ASSERT_TRUE(a1.is_number());
-  EXPECT_NEAR(a1.as_number(), 2.0, 1e-9);
+  EXPECT_EQ(a1.as_number(), 2.0 - std::ldexp(1.0, -33));
+  EXPECT_NE(a1.as_number(), budget_a1);
   const double last_enabled = a1.as_number();
 
   enabled.enabled = false;
