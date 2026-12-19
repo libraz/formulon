@@ -911,5 +911,32 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
   return walk.finish();
 }
 
+std::string unquote_split_span_first(std::string_view formula, const SheetOrder& order) {
+  TokenWalk walk(formula);
+  const std::vector<Token>& tokens = walk.tokens;
+  while (walk.advance()) {
+    const std::size_t i = walk.i;
+    const Token& token = tokens[i];
+    if (walk.brackets > 0 || token.kind != TokenKind::SheetName || !touches(tokens, i, i + 1) ||
+        tokens[i + 1].kind != TokenKind::Colon || !touches(tokens, i + 1, i + 2) ||
+        tokens[i + 2].kind != TokenKind::SheetName || !touches(tokens, i + 2, i + 3) ||
+        tokens[i + 3].kind != TokenKind::Bang || qualified_tail(tokens, i + 3) == QualifiedTail::kName) {
+      continue;
+    }
+    const std::string_view first = token.text;
+    const std::string_view last = tokens[i + 2].text;
+    if (first.find_first_of("[:") != std::string_view::npos || last.find_first_of("[:") != std::string_view::npos ||
+        local_sheet_needs_quoting_a1(first) || order.position(order.ctx, {}, {}, first) == kUnknownSheet ||
+        order.position(order.ctx, {}, {}, last) == kUnknownSheet) {
+      continue;
+    }
+    walk.splice(walk.begin_of(token), walk.end_of(token), first);
+  }
+  if (walk.copied == 0) {
+    return std::string(formula);
+  }
+  return walk.finish();
+}
+
 }  // namespace parser
 }  // namespace formulon

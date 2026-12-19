@@ -96,6 +96,11 @@ std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, E
 /// quotes. Everything else is kept as written.
 std::string order_loaded_sheet_spans(const Workbook& book, std::string_view formula);
 
+/// `order_loaded_sheet_spans` for a cell or table-column formula, where a span
+/// written as two separately quoted sheets also keeps only the quotes its
+/// first sheet needs (`'Data':'Mid'!` -> `Data:'Mid'!`).
+std::string order_loaded_cell_spans(const Workbook& book, std::string_view formula);
+
 /// `formula`, a defined-name body of scope `local_sheet_id` read from a file,
 /// with each reference to an entry of `names` the load renamed (`folds`)
 /// spelled with its new name; everything else is kept as written.

@@ -156,6 +156,13 @@ inline constexpr std::size_t kUnknownSheet = static_cast<std::size_t>(-1);
 /// verbatim, as is everything else.
 std::string order_sheet_spans(std::string_view formula, const SheetOrder& order);
 
+/// Returns `formula` with each span of this workbook written as two separately
+/// quoted sheets keeping only the quotes its first sheet needs
+/// (`'Data':'Mid'!A1` -> `Data:'Mid'!A1`); the last sheet keeps its spelling.
+/// A span with a sheet `order` does not know is copied verbatim, as is
+/// everything else.
+std::string unquote_split_span_first(std::string_view formula, const SheetOrder& order);
+
 }  // namespace parser
 }  // namespace formulon
 

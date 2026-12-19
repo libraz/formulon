@@ -923,6 +923,11 @@ void Workbook::respell_loaded_formulas(ExcelLocale locale, const std::vector<Loa
       order_spans(validation.formula2);
     }
   }
+  for (TableMetadata& table : tables_) {
+    for (TableColumn& column : table.columns) {
+      column.calculated_column_formula = eval::order_loaded_cell_spans(*this, column.calculated_column_formula);
+    }
+  }
   for (std::size_t index = 0; index < sheets_.size(); ++index) {
     Sheet& sheet = sheets_[index];
     for (const CellAddress address : sheet.all_formula_cells()) {

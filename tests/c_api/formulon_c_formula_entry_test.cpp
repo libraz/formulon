@@ -1214,4 +1214,64 @@ TEST(FormulonCApiFormulaEntry, LoadedSpansAreReadInTabOrderWithNeededQuotesOnly)
   EXPECT_NE(saved_book.find("SUM(&apos;Mid:My Sheet&apos;!$A$1)"), std::string::npos) << saved_book;
 }
 
+// On open Excel keeps only the quotes the first sheet of a span written as two
+// separately quoted sheets needs, and the last sheet as written.
+TEST(FormulonCApiFormulaEntry, LoadedSplitQuotedSpanKeepsOnlyTheFirstSheetsNeededQuotes) {
+  WorkbookGuard source;
+  MakeWorkbook(&source);
+  for (const char* name : {"Mid", "My Sheet"}) {
+    ASSERT_EQ(fm_workbook_add_sheet(source.handle, name, append_position(source.handle), ignored_index()), 0)
+        << fm_get_last_error_message();
+  }
+  formulon::Workbook& book = source.handle->workbook();
+  const char* const cells[][2] = {{"SUM('Data':'Mid'!A1)", "SUM(Data:&apos;Mid&apos;!A1)"},
+                                  {"SUM('Data':'My Sheet'!A1)", "SUM(Data:&apos;My Sheet&apos;!A1)"},
+                                  {"SUM('My Sheet':'Data'!A1)", "SUM(&apos;My Sheet&apos;:&apos;Data&apos;!A1)"},
+                                  {"SUM(Data:'My Sheet'!A1)", "SUM(Data:&apos;My Sheet&apos;!A1)"}};
+  for (std::uint32_t row = 0; row < 4U; ++row) {
+    ASSERT_TRUE(book.set_cell_formula(0, row, 1, std::string("=") + cells[row][0]));
+  }
+  const auto package = SaveXlsx(source.handle).first;
+
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  const std::string saved_xml = SaveXlsx(loaded.handle).second;
+  for (std::uint32_t row = 0; row < 4U; ++row) {
+    EXPECT_NE(saved_xml.find(std::string("<f>") + cells[row][1] + "</f>"), std::string::npos) << cells[row][0] << "\n"
+                                                                                              << saved_xml;
+  }
+}
+
+// On open Excel writes a table column's calculated formula with its spans in
+// tab order, as it writes the column's cells.
+TEST(FormulonCApiFormulaEntry, LoadedCalculatedColumnSpanIsReadInTabOrder) {
+  WorkbookGuard source;
+  MakeWorkbook(&source);
+  ASSERT_EQ(fm_workbook_add_sheet(source.handle, "Mid", append_position(source.handle), ignored_index()), 0);
+  ASSERT_EQ(fm_sheet_set_text(source.handle, 0, 0, 0, "x"), 0);
+  ASSERT_EQ(fm_sheet_set_text(source.handle, 0, 0, 1, "y"), 0);
+  fm_table_spec_t spec = FM_STRUCT_INIT(fm_table_spec_t);
+  spec.range = fm_cell_rect_t{0, 0, 2, 1};
+  spec.name = "Spans";
+  std::size_t table = 0;
+  ASSERT_EQ(fm_sheet_add_table(source.handle, 0, &spec, &table), 0) << fm_get_last_error_message();
+  formulon::Workbook& book = source.handle->workbook();
+  for (const std::uint32_t row : {1U, 2U}) {
+    ASSERT_TRUE(book.set_cell_formula(0, row, 1, "=SUM(Mid:Data!$A$1)"));
+  }
+  book.mutable_tables()[0].columns[1].calculated_column_formula = "SUM(Mid:Data!$A$1)";
+  const auto package = SaveXlsx(source.handle).first;
+  ASSERT_NE(ReadPart(package, "xl/tables/table1.xml").find("SUM(Mid:Data!$A$1)"), std::string::npos);
+
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(loaded.handle->workbook().tables()[0].columns[1].calculated_column_formula, "SUM(Data:Mid!$A$1)");
+  EXPECT_EQ(GetFormula(loaded.handle, 1, 1), "=SUM(Data:Mid!$A$1)");
+  const std::string table_xml = ReadPart(SaveXlsx(loaded.handle).first, "xl/tables/table1.xml");
+  EXPECT_NE(table_xml.find("<calculatedColumnFormula>SUM(Data:Mid!$A$1)</calculatedColumnFormula>"), std::string::npos)
+      << table_xml;
+}
+
 }  // namespace
