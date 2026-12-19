@@ -18,6 +18,8 @@
 
 #include "parser/tokenizer.h"
 
+#include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <iterator>
@@ -254,6 +256,10 @@ const std::vector<Token>& Tokenizer::tokens() {
   if (over_length) {
     source_ = source_.substr(0, capped_end);
   }
+  // Formulas average under half a token per byte. Every token but Eof consumes a byte, so the count never
+  // exceeds 2 * (bytes / 2 + 2): a denser formula grows the vector at most once, as the assert below checks.
+  const std::size_t reserved = (source_.size() - byte_pos_) / 2U + 2U;
+  tokens_.reserve(reserved);
 
   while (byte_pos_ < source_.size()) {
     const unsigned char c = static_cast<unsigned char>(source_[byte_pos_]);
@@ -445,6 +451,7 @@ const std::vector<Token>& Tokenizer::tokens() {
   eof.range.column = column_;
   eof.lexeme = std::string_view(source_.data() + byte_pos_, 0);
   tokens_.push_back(eof);
+  assert(tokens_.size() <= 2U * reserved);
   return tokens_;
 }
 
