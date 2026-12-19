@@ -5,9 +5,9 @@
 // A lone value as an array argument is a one-cell sample; Z.TEST's lazy-table
 // policy refuses lone text first. `collect_numeric_pairs` pairs two resolved
 // arrays for the paired paths (T.TEST type==1, CHISQ.TEST, PROB);
-// the independent-collection paths (T.TEST types 2 and 3, F.TEST, Z.TEST)
-// use `collect_single_array_numeric`, which does NOT shape-match and
-// silently drops non-numeric cells from whichever array it is handed.
+// `collect_numeric_samples` collects T.TEST types 2 and 3 and F.TEST's two
+// samples without pairing them, and Z.TEST reads its one array through
+// `collect_single_array_numeric`; both drop non-numeric cells.
 //
 // T.TEST, F.TEST and CHISQ.TEST evaluate through `eval/stats/hypothesis_tests.h`;
 // the standard-normal tail used by Z.TEST comes from `eval/stats/special_functions.h`.
@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -53,8 +54,7 @@ constexpr PairScan kProbScan = PairScan::kByArgument;
 
 // Resolves a single array argument and returns the numeric cells
 // (silently dropping Blank/Bool/Text). Error cells propagate via
-// `*out_err`. Used by the independent-collection paths (T.TEST types
-// 2/3, F.TEST, Z.TEST) where there is no pairing constraint. Returns
+// `*out_err`. Used by Z.TEST, whose one array has no pairing constraint. Returns
 // `true` on success; `false` if `*out_err` was written.
 bool collect_single_array_numeric(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
                                   const EvalContext& ctx, std::vector<double>* out, Value* out_err) {
@@ -79,13 +79,21 @@ bool collect_single_array_numeric(const parser::AstNode& arg_node, Arena& arena,
 }
 
 // Collects the two independent samples T.TEST (types 2 and 3) and F.TEST
-// both take. Error propagation runs left to right, array1 first.
+// both take: each argument resolved and, holding one element, read in turn,
+// then the first error of the first argument and then of the second, plain.
 //
-// Returns `false` with the propagating error in `*out_err`.
+// Returns `false` with the error in `*out_err`.
 bool two_samples(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                  std::vector<double>* first, std::vector<double>* second, Value* out_err) {
-  return collect_single_array_numeric(call.as_call_arg(0), arena, registry, ctx, first, out_err) &&
-         collect_single_array_numeric(call.as_call_arg(1), arena, registry, ctx, second, out_err);
+  auto samples = collect_numeric_samples(call.as_call_arg(0), call.as_call_arg(1), arena, registry, ctx);
+  if (std::holds_alternative<Value>(samples)) {
+    *out_err = std::get<Value>(samples);
+    return false;
+  }
+  NumericSamples& s = std::get<NumericSamples>(samples);
+  *first = std::move(s.first);
+  *second = std::move(s.second);
+  return true;
 }
 
 }  // namespace

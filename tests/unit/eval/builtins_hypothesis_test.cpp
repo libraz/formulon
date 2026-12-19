@@ -11,8 +11,12 @@
 // closed-form p-value is not trivial.
 
 #include <cmath>
+#include <cstdint>
+#include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
@@ -22,6 +26,7 @@
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -635,6 +640,68 @@ TEST(HypothesisTTest, BlankTailsOrTypeCellIsZero) {
     const Value v = EvalSourceIn(src, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_error()) << src;
     EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;
+  }
+}
+
+// Each sample argument is resolved in turn and, holding one element, read before the next: a union is #VALUE! at its
+// own turn and a lone error answers there. Then the first error of the first sample, row-major, and then of the
+// second answers, plain, with no count comparison; fewer than two numbers on a side is #DIV/0!. The same table holds
+// for F.TEST, FTEST and T.TEST types 2 and 3.
+TEST(HypothesisFTest, TwoSamplesResolveInTurnThenScanByArgument) {
+  Workbook wb = Workbook::create();
+  const std::pair<const char*, const char*> cells[] = {
+      {"A1", "=1"},    {"A2", "=NA()"}, {"A3", "=3"},    {"A4", "=4"},           {"B1", "=1"},        {"B2", "=1/0"},
+      {"B3", "=3"},    {"B4", "=4"},    {"C1", "=1"},    {"C2", "=NOSUCHFN(1)"}, {"C3", "=3"},        {"C4", "=4"},
+      {"D1", "=NA()"}, {"D2", "=1/0"},  {"D3", "=3"},    {"D4", "=4"},           {"E1", "=1/0"},      {"E2", "=NA()"},
+      {"E3", "=3"},    {"E4", "=4"},    {"F1", "=NA()"}, {"F2", "=1/0"},         {"F3", "=SQRT(-1)"}, {"G1", "=A1:A4"},
+      {"G6", "=1/0"},  {"H1", "=1"},    {"H2", "=2"},    {"H3", "=3"},           {"H4", "=5"},
+  };
+  for (const auto& [a1, formula] : cells) {
+    const std::string ref(a1);
+    const std::uint32_t col = static_cast<std::uint32_t>(ref[0] - 'A');
+    const std::uint32_t row = static_cast<std::uint32_t>(std::stoul(ref.substr(1))) - 1U;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, col, formula))) << a1;
+  }
+  const char* const samples[] = {"A1:A4", "B1:B4", "C1:C4",        "D1:D4", "E1:E4",        "G1#",
+                                 "F1",    "F2",    "F3",           "G6",    "{1,#N/A,3,4}", "{1,#DIV/0!,3}",
+                                 "H1:H4", "1",     "(H1:H2,A1:A2)"};
+  // Row: first sample; column: second. a #N/A, d #DIV/0!, n #NUM!, v #VALUE!, m #NAME?, # a number.
+  const char* const expected[] = {
+      "aaaaaaadndaaaav", "ddddddadndddddv", "mmmmmmadndmmmmv", "aaaaaaadndaaaav", "ddddddadndddddv",
+      "aaaaaaadndaaaav", "aaaaaaaaaaaaaaa", "ddddddddddddddd", "nnnnnnnnnnnnnnn", "ddddddddddddddd",
+      "aaaaaaadndaaaav", "ddddddadndddddv", "admadaadndad#dv", "admadaadndadddv", "vvvvvvvvvvvvvvv",
+  };
+  const char* const calls[][2] = {{"=F.TEST(", ")"}, {"=FTEST(", ")"}, {"=T.TEST(", ",2,2)"}, {"=T.TEST(", ",2,3)"}};
+  constexpr std::uint32_t kOutCol = 30U;
+  std::vector<std::string> formulas;
+  for (const auto& call : calls) {
+    for (const char* first : samples) {
+      for (const char* second : samples) {
+        formulas.push_back(std::string(call[0]) + first + "," + second + call[1]);
+      }
+    }
+  }
+  for (std::uint32_t i = 0; i < formulas.size(); ++i) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, i, kOutCol, formulas[i]))) << formulas[i];
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  const std::size_t n = std::size(samples);
+  for (std::uint32_t i = 0; i < formulas.size(); ++i) {
+    SCOPED_TRACE(formulas[i]);
+    const char want = expected[(i / n) % n][i % n];
+    const Value v = wb.sheet(0U).resolve_cell_value(i, kOutCol);
+    if (want == '#') {
+      EXPECT_TRUE(v.is_number());
+      continue;
+    }
+    const ErrorCode code = want == 'a'   ? ErrorCode::NA
+                           : want == 'd' ? ErrorCode::Div0
+                           : want == 'n' ? ErrorCode::Num
+                           : want == 'v' ? ErrorCode::Value
+                                         : ErrorCode::Name;
+    ASSERT_TRUE(v.is_error());
+    EXPECT_EQ(v.as_error(), code);
+    EXPECT_FALSE(wb.sheet(0U).error_detail_at(i, kOutCol).has_value());
   }
 }
 
