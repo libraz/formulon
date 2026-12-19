@@ -1,0 +1,652 @@
+suite: atp_reference_slots
+description: >
+  A reference of more than one cell alone in an Analysis-ToolPak function's
+  single-value argument gives a plain #VALUE!, one slot at a time. The
+  WORKDAY.INTL and NETWORKDAYS.INTL weekend argument lifts over the cells
+  instead, and FVSCHEDULE reads its schedule argument as a range. A1:A2 holds
+  two in-domain values for the slot under test.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: besseli_alone_r0
+    setup: { A1: 1, A2: 1.5 }
+    formula: '=BESSELI(A1:A2,0)'
+  - id: besseli_alone_r1
+    setup: { A1: 0, A2: 1 }
+    formula: '=BESSELI(1,A1:A2)'
+  - id: besselj_alone_r0
+    setup: { A1: 1, A2: 1.5 }
+    formula: '=BESSELJ(A1:A2,0)'
+  - id: besselj_alone_r1
+    setup: { A1: 0, A2: 1 }
+    formula: '=BESSELJ(1,A1:A2)'
+  - id: besselk_alone_r0
+    setup: { A1: 1, A2: 1.5 }
+    formula: '=BESSELK(A1:A2,0)'
+  - id: besselk_alone_r1
+    setup: { A1: 0, A2: 1 }
+    formula: '=BESSELK(1,A1:A2)'
+  - id: bessely_alone_r0
+    setup: { A1: 1, A2: 1.5 }
+    formula: '=BESSELY(A1:A2,0)'
+  - id: bessely_alone_r1
+    setup: { A1: 0, A2: 1 }
+    formula: '=BESSELY(1,A1:A2)'
+  - id: bin2hex_alone_r0
+    setup: { A1: 1, A2: 10 }
+    formula: '=BIN2HEX(A1:A2,4)'
+  - id: bin2hex_alone_r1
+    setup: { A1: 4, A2: 5 }
+    formula: '=BIN2HEX(1,A1:A2)'
+  - id: bin2oct_alone_r0
+    setup: { A1: 1, A2: 10 }
+    formula: '=BIN2OCT(A1:A2,4)'
+  - id: bin2oct_alone_r1
+    setup: { A1: 4, A2: 5 }
+    formula: '=BIN2OCT(1,A1:A2)'
+  - id: bin2dec_alone_r0
+    setup: { A1: 1, A2: 10 }
+    formula: '=BIN2DEC(A1:A2)'
+  - id: complex_alone_r0
+    setup: { A1: 2, A2: 3 }
+    formula: '=COMPLEX(A1:A2,1,"i")'
+  - id: complex_alone_r1
+    setup: { A1: 1, A2: 2 }
+    formula: '=COMPLEX(2,A1:A2,"i")'
+  - id: complex_alone_r2
+    setup: { A1: "i", A2: "j" }
+    formula: '=COMPLEX(2,1,A1:A2)'
+  - id: convert_alone_r0
+    setup: { A1: 2, A2: 3 }
+    formula: '=CONVERT(A1:A2,"m","cm")'
+  - id: convert_alone_r1
+    setup: { A1: "m", A2: "km" }
+    formula: '=CONVERT(2,A1:A2,"cm")'
+  - id: convert_alone_r2
+    setup: { A1: "cm", A2: "mm" }
+    formula: '=CONVERT(2,"m",A1:A2)'
+  - id: cumipmt_alone_r0
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=CUMIPMT(A1:A2,12,1000,1,6,0)'
+  - id: cumipmt_alone_r1
+    setup: { A1: 12, A2: 24 }
+    formula: '=CUMIPMT(0.05,A1:A2,1000,1,6,0)'
+  - id: cumipmt_alone_r2
+    setup: { A1: 1000, A2: 2000 }
+    formula: '=CUMIPMT(0.05,12,A1:A2,1,6,0)'
+  - id: cumipmt_alone_r3
+    setup: { A1: 1, A2: 2 }
+    formula: '=CUMIPMT(0.05,12,1000,A1:A2,6,0)'
+  - id: cumipmt_alone_r4
+    setup: { A1: 6, A2: 7 }
+    formula: '=CUMIPMT(0.05,12,1000,1,A1:A2,0)'
+  - id: cumipmt_alone_r5
+    setup: { A1: 0, A2: 1 }
+    formula: '=CUMIPMT(0.05,12,1000,1,6,A1:A2)'
+  - id: cumprinc_alone_r0
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=CUMPRINC(A1:A2,12,1000,1,6,0)'
+  - id: cumprinc_alone_r1
+    setup: { A1: 12, A2: 24 }
+    formula: '=CUMPRINC(0.05,A1:A2,1000,1,6,0)'
+  - id: cumprinc_alone_r2
+    setup: { A1: 1000, A2: 2000 }
+    formula: '=CUMPRINC(0.05,12,A1:A2,1,6,0)'
+  - id: cumprinc_alone_r3
+    setup: { A1: 1, A2: 2 }
+    formula: '=CUMPRINC(0.05,12,1000,A1:A2,6,0)'
+  - id: cumprinc_alone_r4
+    setup: { A1: 6, A2: 7 }
+    formula: '=CUMPRINC(0.05,12,1000,1,A1:A2,0)'
+  - id: cumprinc_alone_r5
+    setup: { A1: 0, A2: 1 }
+    formula: '=CUMPRINC(0.05,12,1000,1,6,A1:A2)'
+  - id: dec2bin_alone_r0
+    setup: { A1: 2, A2: 3 }
+    formula: '=DEC2BIN(A1:A2,4)'
+  - id: dec2bin_alone_r1
+    setup: { A1: 4, A2: 5 }
+    formula: '=DEC2BIN(2,A1:A2)'
+  - id: dec2hex_alone_r0
+    setup: { A1: 2, A2: 3 }
+    formula: '=DEC2HEX(A1:A2,4)'
+  - id: dec2hex_alone_r1
+    setup: { A1: 4, A2: 5 }
+    formula: '=DEC2HEX(2,A1:A2)'
+  - id: dec2oct_alone_r0
+    setup: { A1: 2, A2: 3 }
+    formula: '=DEC2OCT(A1:A2,4)'
+  - id: dec2oct_alone_r1
+    setup: { A1: 4, A2: 5 }
+    formula: '=DEC2OCT(2,A1:A2)'
+  - id: delta_alone_r0
+    setup: { A1: 2, A2: 3 }
+    formula: '=DELTA(A1:A2,2)'
+  - id: delta_alone_r1
+    setup: { A1: 2, A2: 4 }
+    formula: '=DELTA(2,A1:A2)'
+  - id: dollarde_alone_r0
+    setup: { A1: 1.1, A2: 1.2 }
+    formula: '=DOLLARDE(A1:A2,8)'
+  - id: dollarde_alone_r1
+    setup: { A1: 8, A2: 16 }
+    formula: '=DOLLARDE(1.1,A1:A2)'
+  - id: dollarfr_alone_r0
+    setup: { A1: 1.25, A2: 1.5 }
+    formula: '=DOLLARFR(A1:A2,8)'
+  - id: dollarfr_alone_r1
+    setup: { A1: 8, A2: 16 }
+    formula: '=DOLLARFR(1.25,A1:A2)'
+  - id: effect_alone_r0
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=EFFECT(A1:A2,2)'
+  - id: effect_alone_r1
+    setup: { A1: 2, A2: 3 }
+    formula: '=EFFECT(0.05,A1:A2)'
+  - id: erf_alone_r0
+    setup: { A1: 0.1, A2: 0.2 }
+    formula: '=ERF(A1:A2,1)'
+  - id: erf_alone_r1
+    setup: { A1: 1, A2: 1.5 }
+    formula: '=ERF(0.1,A1:A2)'
+  - id: gestep_alone_r0
+    setup: { A1: 2, A2: 3 }
+    formula: '=GESTEP(A1:A2,2)'
+  - id: gestep_alone_r1
+    setup: { A1: 2, A2: 4 }
+    formula: '=GESTEP(2,A1:A2)'
+  - id: hex2bin_alone_r0
+    setup: { A1: "1", A2: "2" }
+    formula: '=HEX2BIN(A1:A2,4)'
+  - id: hex2bin_alone_r1
+    setup: { A1: 4, A2: 5 }
+    formula: '=HEX2BIN("1",A1:A2)'
+  - id: hex2oct_alone_r0
+    setup: { A1: "1", A2: "2" }
+    formula: '=HEX2OCT(A1:A2,4)'
+  - id: hex2oct_alone_r1
+    setup: { A1: 4, A2: 5 }
+    formula: '=HEX2OCT("1",A1:A2)'
+  - id: imdiv_alone_r0
+    setup: { A1: "1+2i", A2: "3-i" }
+    formula: '=IMDIV(A1:A2,"1+i")'
+  - id: imdiv_alone_r1
+    setup: { A1: "1+i", A2: "2" }
+    formula: '=IMDIV("1+2i",A1:A2)'
+  - id: impower_alone_r0
+    setup: { A1: "1+2i", A2: "3-i" }
+    formula: '=IMPOWER(A1:A2,2)'
+  - id: impower_alone_r1
+    setup: { A1: 2, A2: 3 }
+    formula: '=IMPOWER("1+2i",A1:A2)'
+  - id: imsub_alone_r0
+    setup: { A1: "1+2i", A2: "3-i" }
+    formula: '=IMSUB(A1:A2,"1+i")'
+  - id: imsub_alone_r1
+    setup: { A1: "1+i", A2: "2" }
+    formula: '=IMSUB("1+2i",A1:A2)'
+  - id: mround_alone_r0
+    setup: { A1: 10, A2: 20 }
+    formula: '=MROUND(A1:A2,2)'
+  - id: mround_alone_r1
+    setup: { A1: 2, A2: 3 }
+    formula: '=MROUND(10,A1:A2)'
+  - id: nominal_alone_r0
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=NOMINAL(A1:A2,2)'
+  - id: nominal_alone_r1
+    setup: { A1: 2, A2: 3 }
+    formula: '=NOMINAL(0.05,A1:A2)'
+  - id: oct2bin_alone_r0
+    setup: { A1: 1, A2: 2 }
+    formula: '=OCT2BIN(A1:A2,4)'
+  - id: oct2bin_alone_r1
+    setup: { A1: 4, A2: 5 }
+    formula: '=OCT2BIN(1,A1:A2)'
+  - id: oct2hex_alone_r0
+    setup: { A1: 1, A2: 2 }
+    formula: '=OCT2HEX(A1:A2,4)'
+  - id: oct2hex_alone_r1
+    setup: { A1: 4, A2: 5 }
+    formula: '=OCT2HEX(1,A1:A2)'
+  - id: quotient_alone_r0
+    setup: { A1: 20, A2: 30 }
+    formula: '=QUOTIENT(A1:A2,2)'
+  - id: quotient_alone_r1
+    setup: { A1: 2, A2: 3 }
+    formula: '=QUOTIENT(20,A1:A2)'
+  - id: randbetween_alone_r0
+    setup: { A1: 5, A2: 5 }
+    formula: '=RANDBETWEEN(A1:A2,5)'
+  - id: randbetween_alone_r1
+    setup: { A1: 5, A2: 5 }
+    formula: '=RANDBETWEEN(5,A1:A2)'
+  - id: fvschedule_alone_r0
+    setup: { A1: 100, A2: 200 }
+    formula: '=FVSCHEDULE(A1:A2,0.1)'
+  - id: fvschedule_alone_r1
+    setup: { A1: 0.1, A2: 0.2 }
+    formula: '=FVSCHEDULE(100,A1:A2)'
+  - id: edate_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=EDATE(A1:A2,1)'
+  - id: edate_alone_r1
+    setup: { A1: 1, A2: 2 }
+    formula: '=EDATE(40000,A1:A2)'
+  - id: eomonth_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=EOMONTH(A1:A2,1)'
+  - id: eomonth_alone_r1
+    setup: { A1: 1, A2: 2 }
+    formula: '=EOMONTH(40000,A1:A2)'
+  - id: yearfrac_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=YEARFRAC(A1:A2,41000,0)'
+  - id: yearfrac_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=YEARFRAC(40000,A1:A2,0)'
+  - id: yearfrac_alone_r2
+    setup: { A1: 0, A2: 1 }
+    formula: '=YEARFRAC(40000,41000,A1:A2)'
+  - id: weeknum_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=WEEKNUM(A1:A2,1)'
+  - id: weeknum_alone_r1
+    setup: { A1: 1, A2: 2 }
+    formula: '=WEEKNUM(40000,A1:A2)'
+  - id: workday_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=WORKDAY(A1:A2,1)'
+  - id: workday_alone_r1
+    setup: { A1: 1, A2: 2 }
+    formula: '=WORKDAY(40000,A1:A2)'
+  - id: workday_intl_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=WORKDAY.INTL(A1:A2,1,1)'
+  - id: workday_intl_alone_r1
+    setup: { A1: 1, A2: 2 }
+    formula: '=WORKDAY.INTL(40000,A1:A2,1)'
+  - id: workday_intl_alone_r2
+    setup: { A1: 1, A2: 2 }
+    formula: '=WORKDAY.INTL(40000,1,A1:A2)'
+  - id: networkdays_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=NETWORKDAYS(A1:A2,41000)'
+  - id: networkdays_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=NETWORKDAYS(40000,A1:A2)'
+  - id: networkdays_intl_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=NETWORKDAYS.INTL(A1:A2,41000,1)'
+  - id: networkdays_intl_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=NETWORKDAYS.INTL(40000,A1:A2,1)'
+  - id: networkdays_intl_alone_r2
+    setup: { A1: 1, A2: 2 }
+    formula: '=NETWORKDAYS.INTL(40000,41000,A1:A2)'
+  - id: couppcd_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=COUPPCD(A1:A2,41000,1,0)'
+  - id: couppcd_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=COUPPCD(40000,A1:A2,1,0)'
+  - id: couppcd_alone_r2
+    setup: { A1: 1, A2: 2 }
+    formula: '=COUPPCD(40000,41000,A1:A2,0)'
+  - id: couppcd_alone_r3
+    setup: { A1: 0, A2: 1 }
+    formula: '=COUPPCD(40000,41000,1,A1:A2)'
+  - id: coupncd_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=COUPNCD(A1:A2,41000,1,0)'
+  - id: coupncd_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=COUPNCD(40000,A1:A2,1,0)'
+  - id: coupncd_alone_r2
+    setup: { A1: 1, A2: 2 }
+    formula: '=COUPNCD(40000,41000,A1:A2,0)'
+  - id: coupncd_alone_r3
+    setup: { A1: 0, A2: 1 }
+    formula: '=COUPNCD(40000,41000,1,A1:A2)'
+  - id: coupnum_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=COUPNUM(A1:A2,41000,1,0)'
+  - id: coupnum_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=COUPNUM(40000,A1:A2,1,0)'
+  - id: coupnum_alone_r2
+    setup: { A1: 1, A2: 2 }
+    formula: '=COUPNUM(40000,41000,A1:A2,0)'
+  - id: coupnum_alone_r3
+    setup: { A1: 0, A2: 1 }
+    formula: '=COUPNUM(40000,41000,1,A1:A2)'
+  - id: coupdaybs_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=COUPDAYBS(A1:A2,41000,1,0)'
+  - id: coupdaybs_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=COUPDAYBS(40000,A1:A2,1,0)'
+  - id: coupdaybs_alone_r2
+    setup: { A1: 1, A2: 2 }
+    formula: '=COUPDAYBS(40000,41000,A1:A2,0)'
+  - id: coupdaybs_alone_r3
+    setup: { A1: 0, A2: 1 }
+    formula: '=COUPDAYBS(40000,41000,1,A1:A2)'
+  - id: coupdaysnc_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=COUPDAYSNC(A1:A2,41000,1,0)'
+  - id: coupdaysnc_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=COUPDAYSNC(40000,A1:A2,1,0)'
+  - id: coupdaysnc_alone_r2
+    setup: { A1: 1, A2: 2 }
+    formula: '=COUPDAYSNC(40000,41000,A1:A2,0)'
+  - id: coupdaysnc_alone_r3
+    setup: { A1: 0, A2: 1 }
+    formula: '=COUPDAYSNC(40000,41000,1,A1:A2)'
+  - id: coupdays_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=COUPDAYS(A1:A2,41000,1,0)'
+  - id: coupdays_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=COUPDAYS(40000,A1:A2,1,0)'
+  - id: coupdays_alone_r2
+    setup: { A1: 1, A2: 2 }
+    formula: '=COUPDAYS(40000,41000,A1:A2,0)'
+  - id: coupdays_alone_r3
+    setup: { A1: 0, A2: 1 }
+    formula: '=COUPDAYS(40000,41000,1,A1:A2)'
+  - id: accrintm_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=ACCRINTM(A1:A2,41000,0.05,1000,0)'
+  - id: accrintm_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=ACCRINTM(40000,A1:A2,0.05,1000,0)'
+  - id: accrintm_alone_r2
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=ACCRINTM(40000,41000,A1:A2,1000,0)'
+  - id: accrintm_alone_r3
+    setup: { A1: 1000, A2: 2000 }
+    formula: '=ACCRINTM(40000,41000,0.05,A1:A2,0)'
+  - id: accrintm_alone_r4
+    setup: { A1: 0, A2: 1 }
+    formula: '=ACCRINTM(40000,41000,0.05,1000,A1:A2)'
+  - id: disc_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=DISC(A1:A2,41000,95,100,0)'
+  - id: disc_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=DISC(40000,A1:A2,95,100,0)'
+  - id: disc_alone_r2
+    setup: { A1: 95, A2: 96 }
+    formula: '=DISC(40000,41000,A1:A2,100,0)'
+  - id: disc_alone_r3
+    setup: { A1: 100, A2: 101 }
+    formula: '=DISC(40000,41000,95,A1:A2,0)'
+  - id: disc_alone_r4
+    setup: { A1: 0, A2: 1 }
+    formula: '=DISC(40000,41000,95,100,A1:A2)'
+  - id: intrate_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=INTRATE(A1:A2,41000,95,100,0)'
+  - id: intrate_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=INTRATE(40000,A1:A2,95,100,0)'
+  - id: intrate_alone_r2
+    setup: { A1: 95, A2: 96 }
+    formula: '=INTRATE(40000,41000,A1:A2,100,0)'
+  - id: intrate_alone_r3
+    setup: { A1: 100, A2: 101 }
+    formula: '=INTRATE(40000,41000,95,A1:A2,0)'
+  - id: intrate_alone_r4
+    setup: { A1: 0, A2: 1 }
+    formula: '=INTRATE(40000,41000,95,100,A1:A2)'
+  - id: received_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=RECEIVED(A1:A2,41000,95,0.05,0)'
+  - id: received_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=RECEIVED(40000,A1:A2,95,0.05,0)'
+  - id: received_alone_r2
+    setup: { A1: 95, A2: 96 }
+    formula: '=RECEIVED(40000,41000,A1:A2,0.05,0)'
+  - id: received_alone_r3
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=RECEIVED(40000,41000,95,A1:A2,0)'
+  - id: received_alone_r4
+    setup: { A1: 0, A2: 1 }
+    formula: '=RECEIVED(40000,41000,95,0.05,A1:A2)'
+  - id: tbillprice_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=TBILLPRICE(A1:A2,40100,0.05)'
+  - id: tbillprice_alone_r1
+    setup: { A1: 40100, A2: 40150 }
+    formula: '=TBILLPRICE(40000,A1:A2,0.05)'
+  - id: tbillprice_alone_r2
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=TBILLPRICE(40000,40100,A1:A2)'
+  - id: tbillyield_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=TBILLYIELD(A1:A2,40100,95)'
+  - id: tbillyield_alone_r1
+    setup: { A1: 40100, A2: 40150 }
+    formula: '=TBILLYIELD(40000,A1:A2,95)'
+  - id: tbillyield_alone_r2
+    setup: { A1: 95, A2: 96 }
+    formula: '=TBILLYIELD(40000,40100,A1:A2)'
+  - id: tbilleq_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=TBILLEQ(A1:A2,40100,0.05)'
+  - id: tbilleq_alone_r1
+    setup: { A1: 40100, A2: 40150 }
+    formula: '=TBILLEQ(40000,A1:A2,0.05)'
+  - id: tbilleq_alone_r2
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=TBILLEQ(40000,40100,A1:A2)'
+  - id: pricedisc_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=PRICEDISC(A1:A2,41000,0.05,100,0)'
+  - id: pricedisc_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=PRICEDISC(40000,A1:A2,0.05,100,0)'
+  - id: pricedisc_alone_r2
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=PRICEDISC(40000,41000,A1:A2,100,0)'
+  - id: pricedisc_alone_r3
+    setup: { A1: 100, A2: 101 }
+    formula: '=PRICEDISC(40000,41000,0.05,A1:A2,0)'
+  - id: pricedisc_alone_r4
+    setup: { A1: 0, A2: 1 }
+    formula: '=PRICEDISC(40000,41000,0.05,100,A1:A2)'
+  - id: yielddisc_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=YIELDDISC(A1:A2,41000,95,100,0)'
+  - id: yielddisc_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=YIELDDISC(40000,A1:A2,95,100,0)'
+  - id: yielddisc_alone_r2
+    setup: { A1: 95, A2: 96 }
+    formula: '=YIELDDISC(40000,41000,A1:A2,100,0)'
+  - id: yielddisc_alone_r3
+    setup: { A1: 100, A2: 101 }
+    formula: '=YIELDDISC(40000,41000,95,A1:A2,0)'
+  - id: yielddisc_alone_r4
+    setup: { A1: 0, A2: 1 }
+    formula: '=YIELDDISC(40000,41000,95,100,A1:A2)'
+  - id: pricemat_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=PRICEMAT(A1:A2,41000,39000,0.05,0.05,0)'
+  - id: pricemat_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=PRICEMAT(40000,A1:A2,39000,0.05,0.05,0)'
+  - id: pricemat_alone_r2
+    setup: { A1: 39000, A2: 39100 }
+    formula: '=PRICEMAT(40000,41000,A1:A2,0.05,0.05,0)'
+  - id: pricemat_alone_r3
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=PRICEMAT(40000,41000,39000,A1:A2,0.05,0)'
+  - id: pricemat_alone_r4
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=PRICEMAT(40000,41000,39000,0.05,A1:A2,0)'
+  - id: pricemat_alone_r5
+    setup: { A1: 0, A2: 1 }
+    formula: '=PRICEMAT(40000,41000,39000,0.05,0.05,A1:A2)'
+  - id: yieldmat_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=YIELDMAT(A1:A2,41000,39000,0.05,95,0)'
+  - id: yieldmat_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=YIELDMAT(40000,A1:A2,39000,0.05,95,0)'
+  - id: yieldmat_alone_r2
+    setup: { A1: 39000, A2: 39100 }
+    formula: '=YIELDMAT(40000,41000,A1:A2,0.05,95,0)'
+  - id: yieldmat_alone_r3
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=YIELDMAT(40000,41000,39000,A1:A2,95,0)'
+  - id: yieldmat_alone_r4
+    setup: { A1: 95, A2: 96 }
+    formula: '=YIELDMAT(40000,41000,39000,0.05,A1:A2,0)'
+  - id: yieldmat_alone_r5
+    setup: { A1: 0, A2: 1 }
+    formula: '=YIELDMAT(40000,41000,39000,0.05,95,A1:A2)'
+  - id: duration_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=DURATION(A1:A2,41000,0.05,0.05,1,0)'
+  - id: duration_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=DURATION(40000,A1:A2,0.05,0.05,1,0)'
+  - id: duration_alone_r2
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=DURATION(40000,41000,A1:A2,0.05,1,0)'
+  - id: duration_alone_r3
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=DURATION(40000,41000,0.05,A1:A2,1,0)'
+  - id: duration_alone_r4
+    setup: { A1: 1, A2: 2 }
+    formula: '=DURATION(40000,41000,0.05,0.05,A1:A2,0)'
+  - id: duration_alone_r5
+    setup: { A1: 0, A2: 1 }
+    formula: '=DURATION(40000,41000,0.05,0.05,1,A1:A2)'
+  - id: mduration_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=MDURATION(A1:A2,41000,0.05,0.05,1,0)'
+  - id: mduration_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=MDURATION(40000,A1:A2,0.05,0.05,1,0)'
+  - id: mduration_alone_r2
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=MDURATION(40000,41000,A1:A2,0.05,1,0)'
+  - id: mduration_alone_r3
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=MDURATION(40000,41000,0.05,A1:A2,1,0)'
+  - id: mduration_alone_r4
+    setup: { A1: 1, A2: 2 }
+    formula: '=MDURATION(40000,41000,0.05,0.05,A1:A2,0)'
+  - id: mduration_alone_r5
+    setup: { A1: 0, A2: 1 }
+    formula: '=MDURATION(40000,41000,0.05,0.05,1,A1:A2)'
+  - id: price_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=PRICE(A1:A2,41000,0.05,0.05,100,1,0)'
+  - id: price_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=PRICE(40000,A1:A2,0.05,0.05,100,1,0)'
+  - id: price_alone_r2
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=PRICE(40000,41000,A1:A2,0.05,100,1,0)'
+  - id: price_alone_r3
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=PRICE(40000,41000,0.05,A1:A2,100,1,0)'
+  - id: price_alone_r4
+    setup: { A1: 100, A2: 101 }
+    formula: '=PRICE(40000,41000,0.05,0.05,A1:A2,1,0)'
+  - id: price_alone_r5
+    setup: { A1: 1, A2: 2 }
+    formula: '=PRICE(40000,41000,0.05,0.05,100,A1:A2,0)'
+  - id: price_alone_r6
+    setup: { A1: 0, A2: 1 }
+    formula: '=PRICE(40000,41000,0.05,0.05,100,1,A1:A2)'
+  - id: yield_alone_r0
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=YIELD(A1:A2,41000,0.05,95,100,1,0)'
+  - id: yield_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=YIELD(40000,A1:A2,0.05,95,100,1,0)'
+  - id: yield_alone_r2
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=YIELD(40000,41000,A1:A2,95,100,1,0)'
+  - id: yield_alone_r3
+    setup: { A1: 95, A2: 96 }
+    formula: '=YIELD(40000,41000,0.05,A1:A2,100,1,0)'
+  - id: yield_alone_r4
+    setup: { A1: 100, A2: 101 }
+    formula: '=YIELD(40000,41000,0.05,95,A1:A2,1,0)'
+  - id: yield_alone_r5
+    setup: { A1: 1, A2: 2 }
+    formula: '=YIELD(40000,41000,0.05,95,100,A1:A2,0)'
+  - id: yield_alone_r6
+    setup: { A1: 0, A2: 1 }
+    formula: '=YIELD(40000,41000,0.05,95,100,1,A1:A2)'
+  - id: accrint_alone_r0
+    setup: { A1: 39000, A2: 39100 }
+    formula: '=ACCRINT(A1:A2,41000,40000,0.05,1000,1,0)'
+  - id: accrint_alone_r1
+    setup: { A1: 41000, A2: 41100 }
+    formula: '=ACCRINT(39000,A1:A2,40000,0.05,1000,1,0)'
+  - id: accrint_alone_r2
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=ACCRINT(39000,41000,A1:A2,0.05,1000,1,0)'
+  - id: accrint_alone_r3
+    setup: { A1: 0.05, A2: 0.06 }
+    formula: '=ACCRINT(39000,41000,40000,A1:A2,1000,1,0)'
+  - id: accrint_alone_r4
+    setup: { A1: 1000, A2: 2000 }
+    formula: '=ACCRINT(39000,41000,40000,0.05,A1:A2,1,0)'
+  - id: accrint_alone_r5
+    setup: { A1: 1, A2: 2 }
+    formula: '=ACCRINT(39000,41000,40000,0.05,1000,A1:A2,0)'
+  - id: accrint_alone_r6
+    setup: { A1: 0, A2: 1 }
+    formula: '=ACCRINT(39000,41000,40000,0.05,1000,1,A1:A2)'
+  - id: amordegrc_alone_r0
+    setup: { A1: 2400, A2: 2500 }
+    formula: '=AMORDEGRC(A1:A2,39000,40000,300,1,0.15,0)'
+  - id: amordegrc_alone_r1
+    setup: { A1: 39000, A2: 39100 }
+    formula: '=AMORDEGRC(2400,A1:A2,40000,300,1,0.15,0)'
+  - id: amordegrc_alone_r2
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=AMORDEGRC(2400,39000,A1:A2,300,1,0.15,0)'
+  - id: amordegrc_alone_r3
+    setup: { A1: 300, A2: 200 }
+    formula: '=AMORDEGRC(2400,39000,40000,A1:A2,1,0.15,0)'
+  - id: amordegrc_alone_r4
+    setup: { A1: 1, A2: 2 }
+    formula: '=AMORDEGRC(2400,39000,40000,300,A1:A2,0.15,0)'
+  - id: amordegrc_alone_r5
+    setup: { A1: 0.15, A2: 0.2 }
+    formula: '=AMORDEGRC(2400,39000,40000,300,1,A1:A2,0)'
+  - id: amordegrc_alone_r6
+    setup: { A1: 0, A2: 1 }
+    formula: '=AMORDEGRC(2400,39000,40000,300,1,0.15,A1:A2)'
+  - id: amorlinc_alone_r0
+    setup: { A1: 2400, A2: 2500 }
+    formula: '=AMORLINC(A1:A2,39000,40000,300,1,0.15,0)'
+  - id: amorlinc_alone_r1
+    setup: { A1: 39000, A2: 39100 }
+    formula: '=AMORLINC(2400,A1:A2,40000,300,1,0.15,0)'
+  - id: amorlinc_alone_r2
+    setup: { A1: 40000, A2: 40100 }
+    formula: '=AMORLINC(2400,39000,A1:A2,300,1,0.15,0)'
+  - id: amorlinc_alone_r3
+    setup: { A1: 300, A2: 200 }
+    formula: '=AMORLINC(2400,39000,40000,A1:A2,1,0.15,0)'
+  - id: amorlinc_alone_r4
+    setup: { A1: 1, A2: 2 }
+    formula: '=AMORLINC(2400,39000,40000,300,A1:A2,0.15,0)'
+  - id: amorlinc_alone_r5
+    setup: { A1: 0.15, A2: 0.2 }
+    formula: '=AMORLINC(2400,39000,40000,300,1,A1:A2,0)'
+  - id: amorlinc_alone_r6
+    setup: { A1: 0, A2: 1 }
+    formula: '=AMORLINC(2400,39000,40000,300,1,0.15,A1:A2)'
