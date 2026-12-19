@@ -295,8 +295,8 @@ class RecalcEngine {
     /// The formulas whose registration named any of `tables` (`name_record_key` spellings), in
     /// `CellNodeIdOrder`.
     std::vector<CellNodeId> dependents_of_tables(const std::vector<std::string>& tables) const;
-    /// After the physical move and the caller's registrations: rebuilds the formula-cell edges of every kept
-    /// rectangle the edit moved cells inside.
+    /// After the physical move and the caller's registrations: queues the owners of every kept rectangle the edit
+    /// moved cells inside for a cycle check.
     void finish_structural_edit(const Workbook& workbook) const;
     /// Drops every learned (dynamic-reference) edge.
     void drop_learned_dependencies() const;
@@ -1027,7 +1027,7 @@ class RecalcEngine {
   static constexpr std::size_t kMaxClosureCandidates = 1024U;
   std::unordered_set<CellNodeId, CellNodeIdHash> closure_candidates_;
   bool closure_overflow_ = false;
-  // Kept rectangles a structural edit moved cells inside, rebuilt by `finish_structural_edit`.
+  // Kept rectangles a structural edit moved cells inside, whose owners `finish_structural_edit` checks for cycles.
   std::vector<std::uint32_t> rekeyed_ranges_;
   mutable std::uint64_t closure_visits_ = 0U;
   std::uint64_t dirty_mark_count_ = 0U;

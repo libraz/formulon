@@ -212,7 +212,8 @@ TEST(RecalcScaleSlow, SelfWatchingWholeColumnStaysLinear) {
 // Twenty thousand watchers of one whole column over twenty thousand formulas
 // inside it. Interleaving the two columns makes every new formula land under
 // every watcher registered so far; the shared range node keeps that at one
-// edge per formula instead of one per (watcher, formula) pair.
+// stored edge per watcher instead of one per (watcher, formula) pair, and it
+// reads the formulas through the sheet's formula membership.
 TEST(RecalcScaleSlow, WatchersOverFormulaColumnStayLinear) {
   constexpr std::uint32_t kRows = 20000U;
   Workbook wb = Workbook::create();
@@ -226,7 +227,11 @@ TEST(RecalcScaleSlow, WatchersOverFormulaColumnStayLinear) {
   const auto elapsed = std::chrono::steady_clock::now() - started;
   ASSERT_TRUE(static_cast<bool>(stats));
   EXPECT_EQ(stats.value().cycle_cells, 0U);
-  EXPECT_EQ(wb.recalc_engine().dep_graph().source_edge_count(eval::DepGraph::DependencySource::kAuthored), 2U * kRows);
+  const eval::DepGraph& graph = wb.recalc_engine().dep_graph();
+  EXPECT_EQ(graph.source_edge_count(eval::DepGraph::DependencySource::kAuthored), kRows);
+  const std::vector<eval::CellNodeId> watched = graph.dependencies_of(eval::CellNodeId{0U, 0U, 1U});
+  ASSERT_EQ(watched.size(), 1U);
+  EXPECT_EQ(graph.dependencies_of(watched.front()).size(), kRows);
   EXPECT_LT(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count(), 10);
   const Cell* last = wb.sheet(0U).cell_at(kRows - 1U, 1U);
   ASSERT_NE(last, nullptr);

@@ -420,11 +420,20 @@ bool RecalcEngine::closure_search_locked(const std::vector<CellNodeId>& targets,
   sort_cell_ids(dependency_queue);
   std::size_t target_head = 0U;
   std::size_t dependency_head = 0U;
+  // Each direction holds its head's list until the head advances, so a range node's members are read once.
+  constexpr std::size_t kNotRead = static_cast<std::size_t>(-1);
+  DependentList dependents;
+  std::size_t dependents_head = kNotRead;
   std::size_t target_neighbor = 0U;
-  std::size_t dependency_neighbor = 0U;
+  DependencyList precedents;
+  DependencyList::iterator precedent_cursor;
+  std::size_t precedents_head = kNotRead;
   const auto next_target_neighbor = [&]() -> std::optional<CellNodeId> {
     while (target_head < target_queue.size()) {
-      const AdjacencySpan<CellNodeId> dependents = graph_.dependents(target_queue[target_head]);
+      if (dependents_head != target_head) {
+        dependents = graph_.dependents(target_queue[target_head]);
+        dependents_head = target_head;
+      }
       if (target_neighbor == dependents.size()) {
         ++target_head;
         target_neighbor = 0U;
@@ -439,13 +448,17 @@ bool RecalcEngine::closure_search_locked(const std::vector<CellNodeId>& targets,
   };
   const auto next_dependency_neighbor = [&]() -> std::optional<CellNodeId> {
     while (dependency_head < dependency_queue.size()) {
-      const AdjacencySpan<DepGraph::OutEdge> precedents = graph_.dependencies(dependency_queue[dependency_head]);
-      if (dependency_neighbor == precedents.size()) {
+      if (precedents_head != dependency_head) {
+        precedents = graph_.dependencies(dependency_queue[dependency_head]);
+        precedent_cursor = precedents.begin();
+        precedents_head = dependency_head;
+      }
+      if (precedent_cursor == precedents.end()) {
         ++dependency_head;
-        dependency_neighbor = 0U;
         continue;
       }
-      const CellNodeId precedent = precedents[dependency_neighbor++].node;
+      const CellNodeId precedent = (*precedent_cursor).node;
+      ++precedent_cursor;
       if (walkable(precedent) && dependency_seen.insert(precedent).second) {
         return precedent;
       }
@@ -993,44 +1006,19 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
     // The watcher reads the rectangle's virtual node, which every watcher of
     // the same rectangle shares.
     const RangeDepIndex::AddResult added = range_dependencies_.add(cell, range);
-    const CellNodeId node = range_node(added.range_id);
-    graph_.add_dependency(cell, node);
-    if (!added.is_new) {
-      continue;
-    }
-
-    const Sheet& sheet = workbook.sheet(range.sheet_id);
-    // The first rectangle interned on a sheet starts its formula membership.
-    if (!graph_.tracks_formula_members(range.sheet_id)) {
+    graph_.add_dependency(cell, range_node(added.range_id));
+    // The range node reads the formula cells inside its rectangle through the sheet's formula membership, which
+    // the first rectangle interned on a sheet starts. Literal writes reach the watchers through the range table.
+    // A watcher inside its own rectangle reads itself, which is a cycle as in the flattened path.
+    if (added.is_new && !graph_.tracks_formula_members(range.sheet_id)) {
       std::vector<CellNodeId> members;
-      for (const CellAddress source : sheet.all_formula_cells()) {
+      for (const CellAddress source : workbook.sheet(range.sheet_id).all_formula_cells()) {
         members.push_back(CellNodeId{range.sheet_id, source.row, source.col});
       }
       graph_.seed_formula_members(range.sheet_id, members);
     }
-
-    // Preserve evaluation order for formulas already inside the range. The
-    // compact range table handles literal writes (including cells created in
-    // the future); explicit graph edges are needed only for formula cells so
-    // Tarjan evaluates their fresh cached values before this aggregate.
-    //
-    // The sheet's formula-cell index answers that directly, so the cost is
-    // the formula cells inside the rectangle — never its area, and never the
-    // literal content a whole-column reference spans. A watcher inside its
-    // own rectangle reads itself, which is a cycle as in the flattened path.
-    for (const CellAddress source :
-         sheet.formula_cells_in(range.row_first, range.col_first, range.row_last, range.col_last)) {
-      graph_.add_dependency(node, CellNodeId{range.sheet_id, source.row, source.col});
-    }
   }
-
-  // A formula added after an aggregate must also become an explicit graph
-  // dependency of every existing rectangle that contains it. Otherwise the
-  // watcher would be dirtied, but Tarjan would have no ordering edge to
-  // ensure the new formula's cached value is refreshed first.
-  range_dependencies_.for_each_range_covering(
-      cell, [this, cell](std::uint32_t range_id) { graph_.add_dependency(range_node(range_id), cell); });
-  graph_.add_formula_member(cell, DepGraph::MemberFormula::kRegistered);
+  graph_.add_formula_member(cell);
   if (deps.is_volatile) {
     volatiles_.register_cell(cell, deps.has_dynamic_reference ? VolatileKind::kDynamicReference : VolatileKind::kValue);
   }
@@ -1331,10 +1319,8 @@ void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool register
   graph_.clear_dependencies_of(cell);
   drop_cell_registrations_locked(cell);
   if (text == FormulaText::kKept) {
-    graph_.add_formula_member(cell, DepGraph::MemberFormula::kUnparsed);
     // The cell still evaluates (to #NAME?), so a rectangle covering it is ordered after it.
-    range_dependencies_.for_each_range_covering(
-        cell, [this, cell](std::uint32_t range_id) { graph_.add_dependency(range_node(range_id), cell); });
+    graph_.add_formula_member(cell);
   } else {
     graph_.remove_formula_member(cell);
   }

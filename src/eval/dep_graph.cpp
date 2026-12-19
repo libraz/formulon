@@ -4,7 +4,6 @@
 #include "eval/dep_graph.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -69,44 +68,6 @@ constexpr std::uint8_t kAllSourceBits = all_source_bits();
 constexpr std::uint64_t member_key(std::uint32_t row, std::uint32_t col) noexcept {
   return (static_cast<std::uint64_t>(col) << 32U) | row;
 }
-
-// Invokes `fn(CellNodeId)` for every member of `cells` inside `range`: one ordered row interval per column.
-template <typename Fn>
-void for_each_member_in(const std::set<std::uint64_t>& cells, const CellRangeDependency& range, Fn&& fn) {
-  auto it = cells.lower_bound(member_key(range.row_first, range.col_first));
-  while (it != cells.end()) {
-    const auto col = static_cast<std::uint32_t>(*it >> 32U);
-    const auto row = static_cast<std::uint32_t>(*it & 0xFFFFFFFFULL);
-    if (col > range.col_last) {
-      break;
-    }
-    if (row < range.row_first) {
-      it = cells.lower_bound(member_key(range.row_first, col));
-      continue;
-    }
-    if (row > range.row_last) {
-      if (col == range.col_last) {
-        break;
-      }
-      it = cells.lower_bound(member_key(range.row_first, col + 1U));
-      continue;
-    }
-    fn(CellNodeId{range.sheet_id, row, col});
-    ++it;
-  }
-}
-
-#ifndef NDEBUG
-// Source of graph-state ids for the implicit-edge check; ids are never reused, so a per-thread record of
-// checked nodes keyed by one is valid for whichever graph holds it.
-std::atomic<std::uint64_t> g_check_states{0U};
-
-struct CheckedNodes {
-  std::uint64_t state = 0U;
-  std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
-};
-thread_local CheckedNodes t_checked_nodes;
-#endif
 
 // Numbers a graph walk's nodes 0..size()-1 in insertion order, so per-node walk state lives in flat vectors.
 // Open addressing over a table fixed at construction: one allocation, no per-node node or bucket.
@@ -173,9 +134,6 @@ class DenseNodeIndex {
 }  // namespace
 
 void DepGraph::note_revision_change() noexcept {
-#ifndef NDEBUG
-  note_check_state_change();
-#endif
   if (revision_batch_depth_ != 0U) {
     revision_batch_changed_ = true;
   } else {
@@ -184,7 +142,7 @@ void DepGraph::note_revision_change() noexcept {
 }
 
 void DepGraph::clear() noexcept {
-  const bool had_edges = !nodes_.empty();
+  const bool had_edges = !nodes_.empty() || !formula_members_.empty();
   nodes_.clear();
   self_edge_count_ = 0U;
   spill_footprint_edges_.clear();
@@ -193,11 +151,6 @@ void DepGraph::clear() noexcept {
   authored_edge_count_ = 0U;
   node_count_ = 0U;
   formula_members_.clear();
-#ifndef NDEBUG
-  unparsed_members_.clear();
-  unchecked_ranges_.clear();
-  note_check_state_change();
-#endif
   if (had_edges) {
     note_revision_change();
   }
@@ -716,6 +669,17 @@ std::vector<CellNodeId> DepGraph::cells_removed_by(const CellRelocation& relocat
       removed.insert(entry.first);
     }
   }
+  // A member read only through its covering rectangles has no record.
+  if (const std::set<std::uint64_t>* members = members_of_sheet(relocation.sheet_id)) {
+    for (const std::uint64_t key : *members) {
+      CellNodeId cell{relocation.sheet_id, static_cast<std::uint32_t>(key & 0xFFFFFFFFULL),
+                      static_cast<std::uint32_t>(key >> 32U)};
+      const CellNodeId at = cell;
+      if (!relocation.relocate(cell)) {
+        removed.insert(at);
+      }
+    }
+  }
   return std::vector<CellNodeId>(removed.begin(), removed.end());
 }
 
@@ -733,26 +697,33 @@ void DepGraph::clear_all_dynamic_dependencies() {
 }
 
 std::vector<CellNodeId> DepGraph::dependents_of(CellNodeId node) const {
-  const AdjacencySpan<CellNodeId> readers = dependents(node);
+  const DependentList readers = dependents(node);
   return std::vector<CellNodeId>(readers.begin(), readers.end());
 }
 
 std::vector<CellNodeId> DepGraph::dependencies_of(CellNodeId node) const {
-  const AdjacencySpan<OutEdge> out = dependencies(node);
   std::vector<CellNodeId> nodes;
-  nodes.reserve(out.size());
-  for (const OutEdge& edge : out) {
+  for (const OutEdge edge : dependencies(node)) {
     nodes.push_back(edge.node);
   }
   return nodes;
 }
 
-AdjacencySpan<DepGraph::OutEdge> DepGraph::dependencies(CellNodeId node) const noexcept {
-#ifndef NDEBUG
-  if (is_range_node(node)) {
-    check_implicit_dependencies(node);
+DependencyList DepGraph::dependencies(CellNodeId node) const noexcept {
+  if (range_index_ != nullptr && is_range_node(node)) {
+    assert(nodes_.count(node) == 0U || nodes_.find(node)->second.out.empty());
+    // A released id keeps a default rectangle, so it is read only while it has an owner.
+    if (!range_index_->is_live(node.row)) {
+      return {};
+    }
+    const CellRangeDependency& range = range_index_->range_of(node.row);
+    const std::set<std::uint64_t>* members = members_of_sheet(range.sheet_id);
+    if (members == nullptr) {
+      return {};
+    }
+    return DependencyList(
+        members, DependencyList::Box{range.sheet_id, range.row_first, range.col_first, range.row_last, range.col_last});
   }
-#endif
   const auto pos = nodes_.find(node);
   if (pos == nodes_.end()) {
     return {};
@@ -760,24 +731,97 @@ AdjacencySpan<DepGraph::OutEdge> DepGraph::dependencies(CellNodeId node) const n
   return {pos->second.out.data(), pos->second.out.size()};
 }
 
-AdjacencySpan<CellNodeId> DepGraph::dependents(CellNodeId node) const noexcept {
-#ifndef NDEBUG
-  if (!is_range_node(node)) {
-    check_implicit_dependents(node);
-  }
-#endif
+DependentList DepGraph::dependents(CellNodeId node) const {
   const auto pos = nodes_.find(node);
-  if (pos == nodes_.end()) {
-    return {};
+  const CellNodeId* first = pos == nodes_.end() ? nullptr : pos->second.in.data();
+  const std::size_t size = pos == nodes_.end() ? 0U : pos->second.in.size();
+  if (range_index_ == nullptr || !is_formula_member(node)) {
+    return {first, size};
   }
-  return {pos->second.in.data(), pos->second.in.size()};
+  std::vector<CellNodeId> readers;
+  range_index_->for_each_range_covering(node, [&](std::uint32_t range_id) {
+    if (readers.empty()) {
+      readers.reserve(size + 1U);
+      readers.assign(first, first + size);
+    }
+    readers.push_back(range_node(range_id));
+  });
+  if (readers.empty()) {
+    return {first, size};
+  }
+  return DependentList(std::move(readers));
+}
+
+DependencyList::iterator DependencyList::begin() const noexcept {
+  iterator it;
+  if (members_ == nullptr) {
+    it.stored_ = first_;
+    return it;
+  }
+  it.members_ = members_;
+  it.box_ = box_;
+  it.member_ = members_->lower_bound(member_key(box_.row_first, box_.col_first));
+  it.settle();
+  return it;
+}
+
+DependencyList::iterator DependencyList::end() const noexcept {
+  iterator it;
+  if (members_ == nullptr) {
+    it.stored_ = first_ + size_;
+    return it;
+  }
+  it.members_ = members_;
+  it.member_ = members_->end();
+  return it;
+}
+
+OutEdge DependencyList::iterator::operator*() const noexcept {
+  if (members_ == nullptr) {
+    return *stored_;
+  }
+  return OutEdge{CellNodeId{box_.sheet_id, static_cast<std::uint32_t>(*member_ & 0xFFFFFFFFULL),
+                            static_cast<std::uint32_t>(*member_ >> 32U)},
+                 source_bit(DepGraph::DependencySource::kAuthored)};
+}
+
+DependencyList::iterator& DependencyList::iterator::operator++() noexcept {
+  if (members_ == nullptr) {
+    ++stored_;
+    return *this;
+  }
+  ++member_;
+  settle();
+  return *this;
+}
+
+void DependencyList::iterator::settle() noexcept {
+  // One ordered row interval per column of the box.
+  while (member_ != members_->end()) {
+    const auto col = static_cast<std::uint32_t>(*member_ >> 32U);
+    const auto row = static_cast<std::uint32_t>(*member_ & 0xFFFFFFFFULL);
+    if (col > box_.col_last) {
+      member_ = members_->end();
+      return;
+    }
+    if (row < box_.row_first) {
+      member_ = members_->lower_bound(member_key(box_.row_first, col));
+      continue;
+    }
+    if (row > box_.row_last) {
+      if (col == box_.col_last) {
+        member_ = members_->end();
+        return;
+      }
+      member_ = members_->lower_bound(member_key(box_.row_first, col + 1U));
+      continue;
+    }
+    return;
+  }
 }
 
 void DepGraph::attach_range_index(const RangeDepIndex* index) noexcept {
   range_index_ = index;
-#ifndef NDEBUG
-  note_check_state_change();
-#endif
 }
 
 const std::set<std::uint64_t>* DepGraph::members_of_sheet(std::uint16_t sheet_id) const noexcept {
@@ -795,35 +839,21 @@ void DepGraph::seed_formula_members(std::uint16_t sheet_id, const std::vector<Ce
     assert(cell.sheet_id == sheet_id);
     members.cells.insert(member_key(cell.row, cell.col));
   }
-#ifndef NDEBUG
-  note_check_state_change();
-#endif
+  note_revision_change();
 }
 
-void DepGraph::add_formula_member(CellNodeId cell, MemberFormula formula) {
-  if (tracks_formula_members(cell.sheet_id)) {
-    formula_members_[cell.sheet_id].cells.insert(member_key(cell.row, cell.col));
+void DepGraph::add_formula_member(CellNodeId cell) {
+  if (tracks_formula_members(cell.sheet_id) &&
+      formula_members_[cell.sheet_id].cells.insert(member_key(cell.row, cell.col)).second) {
+    note_revision_change();
   }
-#ifndef NDEBUG
-  if (formula == MemberFormula::kUnparsed) {
-    unparsed_members_.insert(cell);
-  } else {
-    unparsed_members_.erase(cell);
-  }
-  note_check_state_change();
-#else
-  (void)formula;
-#endif
 }
 
 void DepGraph::remove_formula_member(CellNodeId cell) {
-  if (tracks_formula_members(cell.sheet_id)) {
-    formula_members_[cell.sheet_id].cells.erase(member_key(cell.row, cell.col));
+  if (tracks_formula_members(cell.sheet_id) &&
+      formula_members_[cell.sheet_id].cells.erase(member_key(cell.row, cell.col)) != 0U) {
+    note_revision_change();
   }
-#ifndef NDEBUG
-  unparsed_members_.erase(cell);
-  note_check_state_change();
-#endif
 }
 
 bool DepGraph::is_formula_member(CellNodeId cell) const noexcept {
@@ -835,10 +865,6 @@ bool DepGraph::is_formula_member(CellNodeId cell) const noexcept {
 }
 
 void DepGraph::relocate_formula_members(const CellRelocation& relocation) {
-#ifndef NDEBUG
-  (void)relocate_keys(unparsed_members_, relocation);
-  note_check_state_change();
-#endif
   if (!tracks_formula_members(relocation.sheet_id)) {
     return;
   }
@@ -856,6 +882,7 @@ void DepGraph::relocate_formula_members(const CellRelocation& relocation) {
       moved.push_back(member_key(cell.row, cell.col));
     }
     it = cells.erase(it);
+    note_revision_change();
   }
   for (const std::uint64_t key : moved) {
     const bool inserted = cells.insert(key).second;
@@ -863,105 +890,6 @@ void DepGraph::relocate_formula_members(const CellRelocation& relocation) {
     (void)inserted;
   }
 }
-
-void DepGraph::implicit_dependencies(CellNodeId node, std::vector<OutEdge>* out) const {
-  out->clear();
-  // A released id keeps a default rectangle, so it is read only while it has an owner.
-  if (range_index_ == nullptr || !is_range_node(node) || !range_index_->is_live(node.row)) {
-    return;
-  }
-  const CellRangeDependency& range = range_index_->range_of(node.row);
-  const std::set<std::uint64_t>* members = members_of_sheet(range.sheet_id);
-  if (members == nullptr) {
-    return;
-  }
-  for_each_member_in(*members, range, [out](CellNodeId cell) {
-    out->push_back(OutEdge{cell, source_bit(DependencySource::kAuthored)});
-  });
-}
-
-void DepGraph::implicit_dependents(CellNodeId node, std::vector<CellNodeId>* out) const {
-  out->clear();
-  if (range_index_ == nullptr || !is_formula_member(node)) {
-    return;
-  }
-  range_index_->for_each_range_covering(node, [out](std::uint32_t range_id) { out->push_back(range_node(range_id)); });
-}
-
-#ifndef NDEBUG
-void DepGraph::suspend_range_check(std::uint32_t range_id) {
-  unchecked_ranges_.insert(range_id);
-  note_check_state_change();
-}
-
-void DepGraph::resume_range_checks() {
-  unchecked_ranges_.clear();
-  note_check_state_change();
-}
-
-void DepGraph::note_check_state_change() noexcept {
-  check_state_ = g_check_states.fetch_add(1U, std::memory_order_relaxed) + 1U;
-}
-
-bool DepGraph::implicit_check_due(CellNodeId node) const {
-  if (t_checked_nodes.state != check_state_) {
-    t_checked_nodes.state = check_state_;
-    t_checked_nodes.nodes.clear();
-  }
-  return t_checked_nodes.nodes.insert(node).second;
-}
-
-void DepGraph::check_implicit_dependencies(CellNodeId node) const {
-  if (range_index_ == nullptr || unchecked_ranges_.count(node.row) != 0U || !implicit_check_due(node)) {
-    return;
-  }
-  std::vector<OutEdge> implicit;
-  implicit_dependencies(node, &implicit);
-  std::unordered_set<CellNodeId, CellNodeIdHash> stored;
-  if (const auto pos = nodes_.find(node); pos != nodes_.end()) {
-    for (const OutEdge& edge : pos->second.out) {
-      stored.insert(edge.node);
-    }
-  }
-  for (const OutEdge& edge : implicit) {
-    const bool was_stored = stored.erase(edge.node) != 0U;
-    assert((was_stored || unparsed_members_.count(edge.node) != 0U) &&
-           "a member without a stored range edge is a formula that failed to parse after the rectangle was interned");
-  }
-  const bool live = range_index_->is_live(node.row);
-  for (const CellNodeId target : stored) {
-    assert(live && !is_range_node(target) && range_index_->range_of(node.row).contains(target) &&
-           !is_formula_member(target) &&
-           "a stored range edge without an implicit one is to a cell inside the rectangle that lost its formula");
-  }
-}
-
-void DepGraph::check_implicit_dependents(CellNodeId cell) const {
-  if (range_index_ == nullptr || !is_formula_member(cell) || !implicit_check_due(cell)) {
-    return;
-  }
-  std::vector<CellNodeId> implicit;
-  implicit_dependents(cell, &implicit);
-  std::unordered_set<CellNodeId, CellNodeIdHash> stored;
-  if (const auto pos = nodes_.find(cell); pos != nodes_.end()) {
-    for (const CellNodeId reader : pos->second.in) {
-      if (is_range_node(reader) && unchecked_ranges_.count(reader.row) == 0U) {
-        stored.insert(reader);
-      }
-    }
-  }
-  const bool unparsed = unparsed_members_.count(cell) != 0U;
-  for (const CellNodeId range : implicit) {
-    if (unchecked_ranges_.count(range.row) != 0U) {
-      continue;
-    }
-    const bool was_stored = stored.erase(range) != 0U;
-    assert((was_stored || unparsed) &&
-           "a covering rectangle without a stored edge reaches a formula that failed to parse");
-  }
-  assert(stored.empty() && "a member's stored range in-edges come from rectangles covering it");
-}
-#endif
 
 void sort_cell_ids(std::vector<CellNodeId>& cells) {
   sort_by_index(cells, CellNodeIdOrder{});
@@ -984,9 +912,12 @@ bool is_cyclic_component(ComponentCells component, const DepGraph& graph) noexce
     return false;
   }
   const CellNodeId only = component.front();
-  const AdjacencySpan<OutEdge> dependencies = graph.dependencies(only);
-  return std::any_of(dependencies.begin(), dependencies.end(),
-                     [only](const OutEdge& edge) { return edge.node == only; });
+  for (const OutEdge edge : graph.dependencies(only)) {
+    if (edge.node == only) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool closes_through_dynamic_edge(ComponentCells component, const DepGraph& graph) {
@@ -1046,12 +977,17 @@ void DepGraph::collect_nodes(std::unordered_set<CellNodeId, CellNodeIdHash>* out
 
 bool DepGraph::has_cycle(std::uint64_t* visited) const {
   // Iterative three-colour DFS over the dependency edges; an edge into a node
-  // still on the path closes a cycle. Every node with an edge has a record,
-  // so rooting a walk at each record visits every node.
+  // still on the path closes a cycle. Every node that reads something has a
+  // record, so rooting a walk at each record visits every node on a cycle.
   enum : std::uint8_t { kOnPath = 1U, kDone = 2U };
-  DenseNodeIndex index(nodes_.size());
+  // A formula member read only through a covering rectangle has no record but is reached through its range node.
+  std::size_t reachable = nodes_.size();
+  for (const FormulaMembers& sheet : formula_members_) {
+    reachable += sheet.cells.size();
+  }
+  DenseNodeIndex index(reachable);
   std::vector<std::uint8_t> colour;
-  colour.reserve(nodes_.size());
+  colour.reserve(reachable);
   // Interns `node`; whether it was unseen before this call.
   const auto reach = [&](CellNodeId node, std::uint32_t* id) {
     *id = index.intern(node);
@@ -1062,9 +998,13 @@ bool DepGraph::has_cycle(std::uint64_t* visited) const {
     return false;
   };
   struct Frame {
-    AdjacencySpan<OutEdge> adjacency;
-    std::size_t next;
+    DependencyList::iterator next;
+    DependencyList::iterator end;
     std::uint32_t id;
+  };
+  const auto frame_of = [this](CellNodeId node, std::uint32_t id) {
+    const DependencyList adjacency = dependencies(node);
+    return Frame{adjacency.begin(), adjacency.end(), id};
   };
   std::vector<Frame> frames;
   bool cyclic = false;
@@ -1073,21 +1013,22 @@ bool DepGraph::has_cycle(std::uint64_t* visited) const {
     if (!reach(root.first, &root_id)) {
       continue;
     }
-    frames.push_back(Frame{AdjacencySpan<OutEdge>(root.second.out.data(), root.second.out.size()), 0U, root_id});
+    frames.push_back(frame_of(root.first, root_id));
     while (!frames.empty()) {
       Frame& top = frames.back();
-      if (top.next == top.adjacency.size()) {
+      if (top.next == top.end) {
         colour[top.id] = kDone;
         frames.pop_back();
         continue;
       }
-      const CellNodeId next = top.adjacency[top.next++].node;
+      const CellNodeId next = (*top.next).node;
+      ++top.next;
       std::uint32_t next_id = 0U;
       if (!reach(next, &next_id)) {
         cyclic = cyclic || colour[next_id] == kOnPath;
         continue;
       }
-      frames.push_back(Frame{dependencies(next), 0U, next_id});
+      frames.push_back(frame_of(next, next_id));
     }
   }
   *visited += static_cast<std::uint64_t>(colour.size());
@@ -1123,7 +1064,7 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
     std::uint32_t lowlink = 0U;
     std::uint32_t component = 0U;
     bool on_stack = false;
-    AdjacencySpan<OutEdge> adjacency;
+    DependencyList adjacency;
   };
   std::vector<Visit> visits(index.size());
 
@@ -1135,7 +1076,7 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
   // in its dependency list.
   struct Frame {
     std::uint32_t id;
-    std::size_t neighbor_idx;
+    DependencyList::iterator next;
   };
   std::vector<Frame> frames;
   frames.reserve(nodes.size());
@@ -1151,7 +1092,7 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
     visit = Visit{next_index, next_index, 0U, true, dependencies(index.node(id))};
     ++next_index;
     dfs_component_stack.push_back(id);
-    frames.push_back(Frame{id, 0U});
+    frames.push_back(Frame{id, visit.adjacency.begin()});
   };
 
   for (std::uint32_t root = 0U; root < index.size(); ++root) {
@@ -1163,8 +1104,9 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
     while (!frames.empty()) {
       Frame& top = frames.back();
       Visit& top_visit = visits[top.id];
-      if (top.neighbor_idx < top_visit.adjacency.size()) {
-        const std::uint32_t neighbor = index.find(top_visit.adjacency[top.neighbor_idx++].node);
+      if (top.next != top_visit.adjacency.end()) {
+        const std::uint32_t neighbor = index.find((*top.next).node);
+        ++top.next;
         if (neighbor == DenseNodeIndex::kAbsent) {
           continue;
         }
@@ -1205,7 +1147,7 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
           }
           // Every subset dependency of a closing member is already visited and, unless in this component, closed.
           for (const std::uint32_t member : closing) {
-            for (const OutEdge& edge : visits[member].adjacency) {
+            for (const OutEdge edge : visits[member].adjacency) {
               const std::uint32_t dep = index.find(edge.node);
               if (dep != DenseNodeIndex::kAbsent && visits[dep].component != component_index) {
                 component_edges.emplace_back(visits[dep].component, component_index);

@@ -258,9 +258,6 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
             break;
           case RangeFate::kKept:
             rekeyed_ranges_.push_back(range_id);
-#ifndef NDEBUG
-            graph_.suspend_range_check(range_id);
-#endif
             break;
         }
       });
@@ -317,31 +314,16 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   return registered_again;
 }
 
-void RecalcEngine::finish_structural_edit_locked(const Workbook& workbook) {
+void RecalcEngine::finish_structural_edit_locked(const Workbook& /*workbook*/) {
   graph_.begin_revision_batch();
   for (const std::uint32_t range_id : rekeyed_ranges_) {
-    // An id released by a re-registration may since have been reused; its new owner built its edges.
-    const std::vector<CellNodeId>& owners = range_dependencies_.owners_of(range_id);
-    if (owners.empty()) {
-      continue;
-    }
-    const CellRangeDependency range = range_dependencies_.range_of(range_id);
-    const CellNodeId node = range_node(range_id);
-    graph_.clear_dependencies_of(node);
-    for (const CellAddress cell :
-         workbook.sheet(range.sheet_id)
-             .formula_cells_in(range.row_first, range.col_first, range.row_last, range.col_last)) {
-      graph_.add_dependency(node, CellNodeId{range.sheet_id, cell.row, cell.col});
-    }
-    // A cell moved into the rectangle can close a cycle through it that no registration reports.
-    for (const CellNodeId owner : owners) {
+    // A cell moved into the rectangle can close a cycle through it that no registration reports. An id released
+    // by a re-registration may since have been reused, and then has no owners or its new owner's.
+    for (const CellNodeId owner : range_dependencies_.owners_of(range_id)) {
       note_closure_candidate_locked(owner);
     }
   }
   rekeyed_ranges_.clear();
-#ifndef NDEBUG
-  graph_.resume_range_checks();
-#endif
   graph_.end_revision_batch();
 }
 

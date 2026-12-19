@@ -10,6 +10,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "eval/dep_extractor.h"
+#include "eval/range_dep_index.h"
 #include "gtest/gtest.h"
 
 namespace formulon::eval {
@@ -96,8 +98,10 @@ TEST(DepGraph, SingleEdge) {
   EXPECT_EQ(g.dependents_of(b), std::vector<CellNodeId>{a});
   EXPECT_TRUE(g.dependents_of(a).empty());
   EXPECT_TRUE(g.dependencies_of(b).empty());
-  ASSERT_EQ(g.dependencies(a).size(), 1u);
-  EXPECT_EQ(g.dependencies(a)[0].node, b);
+  const DependencyList out = g.dependencies(a);
+  ASSERT_NE(out.begin(), out.end());
+  EXPECT_EQ((*out.begin()).node, b);
+  EXPECT_EQ(++out.begin(), out.end());
   EXPECT_TRUE(g.dependencies(b).empty());
 }
 
@@ -885,15 +889,81 @@ TEST(DepGraph, RekeyCellsLeavesOtherSheetsAndUnmovedRowsAlone) {
 TEST(DepGraph, NoImplicitEdgesWithoutRangeIndex) {
   DepGraph g;
   const CellNodeId member = Make(0, 4, 0);
+  const CellNodeId stored = Make(0, 9, 9);
   g.seed_formula_members(0, {member});
-  g.add_dependency(range_node(0), member);
+  g.add_dependency(range_node(0), stored);
   EXPECT_TRUE(g.is_formula_member(member));
-  std::vector<DepGraph::OutEdge> dependencies{{member, 1U}};
-  g.implicit_dependencies(range_node(0), &dependencies);
-  EXPECT_TRUE(dependencies.empty());
-  std::vector<CellNodeId> dependents{range_node(0)};
-  g.implicit_dependents(member, &dependents);
-  EXPECT_TRUE(dependents.empty());
+  EXPECT_EQ(g.dependencies_of(range_node(0)), std::vector<CellNodeId>{stored});
+  EXPECT_TRUE(g.dependents_of(member).empty());
+}
+
+TEST(DepGraph, RangeNodeReadsMembersInsideItsRectangle) {
+  RangeDepIndex index;
+  DepGraph g;
+  g.attach_range_index(&index);
+  const CellNodeId watcher = Make(0, 0, 5);
+  // Rows 2..6 of columns B:C.
+  const RangeDepIndex::AddResult added = index.add(watcher, CellRangeDependency{0U, 2U, 6U, 1U, 2U});
+  const CellNodeId node = range_node(added.range_id);
+  g.add_dependency(watcher, node);
+  const CellNodeId reader = Make(0, 20, 0);
+  const CellNodeId b3 = Make(0, 2, 1);
+  const CellNodeId b7 = Make(0, 6, 1);
+  const CellNodeId c4 = Make(0, 3, 2);
+  g.add_dependency(reader, b3);
+  g.seed_formula_members(0, {Make(0, 1, 1), b3, b7, Make(0, 7, 1), Make(0, 0, 2), c4, Make(0, 4, 3), watcher});
+
+  // Column-major address order, bounded by the rectangle on both axes.
+  EXPECT_EQ(g.dependencies_of(node), (std::vector<CellNodeId>{b3, b7, c4}));
+  for (const DepGraph::OutEdge edge : g.dependencies(node)) {
+    EXPECT_EQ(edge.sources, static_cast<std::uint8_t>(DepGraph::DependencySource::kAuthored));
+  }
+  // Stored readers first, then the covering rectangles.
+  EXPECT_EQ(g.dependents_of(b3), (std::vector<CellNodeId>{reader, node}));
+  EXPECT_EQ(g.dependents_of(c4), std::vector<CellNodeId>{node});
+  EXPECT_TRUE(g.dependents_of(Make(0, 7, 1)).empty());
+  // A literal inside the rectangle is not a member: the range table reaches its watchers instead.
+  EXPECT_TRUE(g.dependents_of(Make(0, 4, 1)).empty());
+
+  const std::uint64_t before_add = g.revision();
+  g.add_formula_member(Make(0, 4, 1));
+  EXPECT_GT(g.revision(), before_add);
+  EXPECT_EQ(g.dependencies_of(node), (std::vector<CellNodeId>{b3, Make(0, 4, 1), b7, c4}));
+  const std::uint64_t before_repeat = g.revision();
+  g.add_formula_member(Make(0, 4, 1));
+  EXPECT_EQ(g.revision(), before_repeat);
+  g.remove_formula_member(b7);
+  EXPECT_GT(g.revision(), before_repeat);
+  EXPECT_EQ(g.dependencies_of(node), (std::vector<CellNodeId>{b3, Make(0, 4, 1), c4}));
+
+  // A released id reads nothing, though a stale range node may still be queued.
+  (void)index.erase_owner(watcher);
+  EXPECT_TRUE(g.dependencies(node).empty());
+}
+
+TEST(DepGraph, CycleCheckWalksMembersWithoutRecords) {
+  constexpr std::uint32_t kMembers = 64U;
+  RangeDepIndex index;
+  DepGraph g;
+  g.attach_range_index(&index);
+  const CellNodeId watcher = Make(0, 0, 5);
+  const RangeDepIndex::AddResult added = index.add(watcher, CellRangeDependency{0U, 0U, kMembers - 1U, 1U, 1U});
+  g.add_dependency(watcher, range_node(added.range_id));
+  std::vector<CellNodeId> members;
+  for (std::uint32_t row = 0U; row < kMembers; ++row) {
+    members.push_back(Make(0, row, 1));
+  }
+  g.seed_formula_members(0, members);
+
+  // Only the watcher and the range node have records; the walk still reaches every member.
+  std::uint64_t visited = 0U;
+  EXPECT_FALSE(g.has_cycle(&visited));
+  EXPECT_EQ(visited, kMembers + 2U);
+
+  // A member that reads the watcher closes a cycle through the range node.
+  g.add_dependency(members.back(), watcher);
+  visited = 0U;
+  EXPECT_TRUE(g.has_cycle(&visited));
 }
 
 }  // namespace

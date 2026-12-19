@@ -731,8 +731,9 @@ TEST(RecalcEngine, FlattenedRangeCoveringItsOwnerIsASelfEdgeCycle) {
   EXPECT_FALSE(is_cyclic_component(std::vector<CellNodeId>{a2}, graph));
 }
 
-// N watchers of one rectangle over M formulas inside it cost N + M edges
-// through the rectangle's shared node, not N x M.
+// N watchers of one rectangle over M formulas inside it cost N stored edges
+// into the rectangle's shared node, not N x M; the node reads the M formulas
+// through the sheet's formula membership.
 TEST(RecalcEngine, SharedCompactRangeKeepsEdgesLinear) {
   constexpr std::uint32_t kRows = 50U;
   Workbook wb = Workbook::create();
@@ -742,10 +743,13 @@ TEST(RecalcEngine, SharedCompactRangeKeepsEdgesLinear) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, r, 1U, "=COUNTIF(A:A,1)")));
   }
   const DepGraph& graph = wb.recalc_engine().dep_graph();
-  // Each A cell reads D1, each B cell reads the shared node, and the node
-  // reads each A cell.
-  EXPECT_EQ(graph.source_edge_count(DepGraph::DependencySource::kAuthored), 3U * kRows);
+  // Each A cell reads D1 and each B cell reads the shared node, which reads
+  // each A cell.
+  EXPECT_EQ(graph.source_edge_count(DepGraph::DependencySource::kAuthored), 2U * kRows);
   EXPECT_EQ(graph.node_count(), 2U * kRows + 1U);
+  const std::vector<CellNodeId> watched = graph.dependencies_of(CellNodeId{0U, 0U, 1U});
+  ASSERT_EQ(watched.size(), 1U);
+  EXPECT_EQ(graph.dependencies_of(watched.front()).size(), kRows);
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   EXPECT_EQ(CellValue(wb, 0U, kRows - 1U, 1U).as_number(), static_cast<double>(kRows));

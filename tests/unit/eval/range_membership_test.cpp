@@ -1,15 +1,13 @@
 // Formula membership of compact rectangles and the edges it implies.
 //
-// A compact rectangle's implicit dependencies are the formula cells inside it, and a formula cell's implicit
-// dependents are the rectangles covering it. The graph still stores these edges; each case compares the stored
-// edges with the implicit ones after an edit and pins the one difference the stored edges are known to carry: a
-// formula overwritten by a literal keeps a stale one.
+// A compact rectangle's range node reads the formula cells inside it, and a formula cell is read by the range nodes
+// covering it; the graph derives both from its formula membership. Each case checks, after an edit, that membership
+// is exactly the cells holding formula text and that the two directions agree.
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <iterator>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -117,32 +115,18 @@ CellNodeId RangeOf(const DepGraph& graph, CellNodeId watcher) {
   return ranges.front();
 }
 
-std::vector<CellNodeId> ImplicitDependencies(const DepGraph& graph, CellNodeId node) {
-  std::vector<DepGraph::OutEdge> edges;
-  graph.implicit_dependencies(node, &edges);
+// The formula cells range node `node` reads.
+std::vector<CellNodeId> RangeDependencies(const DepGraph& graph, CellNodeId node) {
   std::vector<CellNodeId> out;
-  for (const DepGraph::OutEdge& edge : edges) {
+  for (const DepGraph::OutEdge& edge : graph.dependencies(node)) {
     EXPECT_EQ(edge.sources, static_cast<std::uint8_t>(DepGraph::DependencySource::kAuthored));
     out.push_back(edge.node);
   }
   return Sorted(std::move(out));
 }
 
-std::vector<CellNodeId> ImplicitDependents(const DepGraph& graph, CellNodeId cell) {
-  std::vector<CellNodeId> out;
-  graph.implicit_dependents(cell, &out);
-  return Sorted(std::move(out));
-}
-
-std::vector<CellNodeId> StoredDependencies(const DepGraph& graph, CellNodeId node) {
-  std::vector<CellNodeId> out;
-  for (const DepGraph::OutEdge& edge : graph.dependencies(node)) {
-    out.push_back(edge.node);
-  }
-  return Sorted(std::move(out));
-}
-
-std::vector<CellNodeId> StoredRangeDependents(const DepGraph& graph, CellNodeId cell) {
+// The range nodes reading `cell`.
+std::vector<CellNodeId> RangeDependents(const DepGraph& graph, CellNodeId cell) {
   std::vector<CellNodeId> out;
   for (const CellNodeId node : graph.dependents(cell)) {
     if (is_range_node(node)) {
@@ -152,62 +136,36 @@ std::vector<CellNodeId> StoredRangeDependents(const DepGraph& graph, CellNodeId 
   return Sorted(std::move(out));
 }
 
-// Cells on which the stored and the implicit edges disagree, per direction.
-struct ShadowDiff {
-  std::vector<CellNodeId> forward_missing;  // Members a rectangle has no stored edge to.
-  std::vector<CellNodeId> forward_stale;    // Stored rectangle edges to cells that are not members.
-  std::vector<CellNodeId> reverse_missing;  // Members lacking a stored covering rectangle.
-  std::vector<CellNodeId> reverse_stale;    // Cells with a stored covering rectangle that is not implicit.
-
-  bool empty() const {
-    return forward_missing.empty() && forward_stale.empty() && reverse_missing.empty() && reverse_stale.empty();
-  }
-};
-
-void Difference(const std::vector<CellNodeId>& from, const std::vector<CellNodeId>& minus,
-                std::vector<CellNodeId>* out) {
-  std::set_difference(from.begin(), from.end(), minus.begin(), minus.end(), std::back_inserter(*out),
-                      CellNodeIdOrder{});
-}
-
-ShadowDiff Shadow(const Workbook& wb) {
+// Membership on every sheet that keeps it is exactly the cells holding formula text, every range node reads only
+// formula cells, and a cell lists a range node among its readers exactly when that node reads it.
+void ExpectRangeEdgesMatchFormulas(const Workbook& wb, const char* when) {
   const DepGraph& graph = Graph(wb);
-  ShadowDiff diff;
-  for (const CellNodeId range : RangeNodes(graph)) {
-    const std::vector<CellNodeId> stored = StoredDependencies(graph, range);
-    const std::vector<CellNodeId> implicit = ImplicitDependencies(graph, range);
-    Difference(implicit, stored, &diff.forward_missing);
-    Difference(stored, implicit, &diff.forward_stale);
+  const std::vector<CellNodeId> formulas = Sorted(FormulaCells(wb));
+  for (const CellNodeId cell : formulas) {
+    if (graph.tracks_formula_members(cell.sheet_id)) {
+      EXPECT_TRUE(graph.is_formula_member(cell)) << when;
+    }
   }
   std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
   graph.collect_nodes(&nodes);
-  std::vector<CellNodeId> cells = FormulaCells(wb);
   for (const CellNodeId node : nodes) {
-    if (!is_range_node(node)) {
-      cells.push_back(node);
+    if (!is_range_node(node) && !std::binary_search(formulas.begin(), formulas.end(), node, CellNodeIdOrder{})) {
+      EXPECT_FALSE(graph.is_formula_member(node)) << when;
     }
   }
-  for (const CellNodeId cell : Sorted(std::move(cells))) {
-    const std::vector<CellNodeId> stored = StoredRangeDependents(graph, cell);
-    const std::vector<CellNodeId> implicit = ImplicitDependents(graph, cell);
-    if (!std::includes(stored.begin(), stored.end(), implicit.begin(), implicit.end(), CellNodeIdOrder{})) {
-      diff.reverse_missing.push_back(cell);
-    }
-    if (!std::includes(implicit.begin(), implicit.end(), stored.begin(), stored.end(), CellNodeIdOrder{})) {
-      diff.reverse_stale.push_back(cell);
+  for (const CellNodeId range : RangeNodes(graph)) {
+    for (const CellNodeId cell : RangeDependencies(graph, range)) {
+      EXPECT_TRUE(std::binary_search(formulas.begin(), formulas.end(), cell, CellNodeIdOrder{})) << when;
+      const std::vector<CellNodeId> readers = RangeDependents(graph, cell);
+      EXPECT_TRUE(std::binary_search(readers.begin(), readers.end(), range, CellNodeIdOrder{})) << when;
     }
   }
-  diff.forward_missing = Sorted(std::move(diff.forward_missing));
-  diff.forward_stale = Sorted(std::move(diff.forward_stale));
-  return diff;
-}
-
-void ExpectNoShadowDiff(const Workbook& wb, const char* when) {
-  const ShadowDiff diff = Shadow(wb);
-  EXPECT_TRUE(diff.forward_missing.empty()) << when;
-  EXPECT_TRUE(diff.forward_stale.empty()) << when;
-  EXPECT_TRUE(diff.reverse_missing.empty()) << when;
-  EXPECT_TRUE(diff.reverse_stale.empty()) << when;
+  for (const CellNodeId cell : formulas) {
+    for (const CellNodeId range : RangeDependents(graph, cell)) {
+      const std::vector<CellNodeId> members = RangeDependencies(graph, range);
+      EXPECT_TRUE(std::binary_search(members.begin(), members.end(), cell, CellNodeIdOrder{})) << when;
+    }
+  }
 }
 
 // The cells of every formula and rectangle in the order Tarjan would evaluate them.
@@ -250,16 +208,16 @@ TEST(RangeMembership, ParseFailureReachesWatcherInBothOrders) {
   }
 }
 
-TEST(RangeMembership, ParseFailureIsImplicitMember) {
+TEST(RangeMembership, ParseFailureIsRangeMember) {
   for (const bool watcher_first : {true, false}) {
     const Workbook wb = ParseFailureInside(watcher_first);
     const DepGraph& graph = Graph(wb);
     const CellNodeId failed = Key(0U, "A5");
     const CellNodeId range = RangeOf(graph, Key(0U, "B1"));
     EXPECT_TRUE(graph.is_formula_member(failed)) << watcher_first;
-    EXPECT_EQ(ImplicitDependencies(graph, range), std::vector<CellNodeId>{failed}) << watcher_first;
-    EXPECT_EQ(ImplicitDependents(graph, failed), std::vector<CellNodeId>{range}) << watcher_first;
-    EXPECT_TRUE(Shadow(wb).empty()) << watcher_first;
+    EXPECT_EQ(RangeDependencies(graph, range), std::vector<CellNodeId>{failed}) << watcher_first;
+    EXPECT_EQ(RangeDependents(graph, failed), std::vector<CellNodeId>{range}) << watcher_first;
+    ExpectRangeEdgesMatchFormulas(wb, watcher_first ? "watcher first" : "watcher last");
   }
 }
 
@@ -280,7 +238,7 @@ Workbook OverwrittenInside(bool watcher_first) {
   return wb;
 }
 
-TEST(RangeMembership, OverwrittenFormulaLeavesOnlyAStaleStoredEdge) {
+TEST(RangeMembership, OverwrittenFormulaLeavesNoRangeEdge) {
   const Workbook first = OverwrittenInside(true);
   const Workbook second = OverwrittenInside(false);
   EXPECT_EQ(Number(first, 0U, "C1"), 8.0);
@@ -291,13 +249,10 @@ TEST(RangeMembership, OverwrittenFormulaLeavesOnlyAStaleStoredEdge) {
 
   const CellNodeId overwritten = Key(0U, "A10");
   EXPECT_FALSE(Graph(first).is_formula_member(overwritten));
-  EXPECT_TRUE(ImplicitDependents(Graph(first), overwritten).empty());
-  const ShadowDiff diff = Shadow(first);
-  EXPECT_EQ(diff.forward_stale, std::vector<CellNodeId>{overwritten});
-  EXPECT_EQ(diff.reverse_stale, std::vector<CellNodeId>{overwritten});
-  EXPECT_TRUE(diff.forward_missing.empty());
-  EXPECT_TRUE(diff.reverse_missing.empty());
-  EXPECT_TRUE(Shadow(second).empty());
+  EXPECT_TRUE(RangeDependents(Graph(first), overwritten).empty());
+  EXPECT_TRUE(RangeDependencies(Graph(first), RangeOf(Graph(first), Key(0U, "C1"))).empty());
+  ExpectRangeEdgesMatchFormulas(first, "watcher first");
+  ExpectRangeEdgesMatchFormulas(second, "watcher last");
 }
 
 TEST(RangeMembership, ReleasedRectangleIdReusedInOneEdit) {
@@ -308,25 +263,25 @@ TEST(RangeMembership, ReleasedRectangleIdReusedInOneEdit) {
   Recalc(wb);
   const CellNodeId watcher = Key(0U, "C1");
   const CellNodeId first = RangeOf(Graph(wb), watcher);
-  EXPECT_EQ(ImplicitDependencies(Graph(wb), first), std::vector<CellNodeId>{Key(0U, "A5")});
+  EXPECT_EQ(RangeDependencies(Graph(wb), first), std::vector<CellNodeId>{Key(0U, "A5")});
 
   // The rewrite releases A1:A2000 and interns B1:B2000 into the freed slot.
   Put(wb, 0U, "C1", "=SUM(B1:B2000)");
   Recalc(wb);
   const CellNodeId second = RangeOf(Graph(wb), watcher);
   EXPECT_EQ(second, first);
-  EXPECT_EQ(ImplicitDependencies(Graph(wb), second), std::vector<CellNodeId>{Key(0U, "B5")});
-  EXPECT_TRUE(ImplicitDependents(Graph(wb), Key(0U, "A5")).empty());
-  ExpectNoShadowDiff(wb, "reused");
+  EXPECT_EQ(RangeDependencies(Graph(wb), second), std::vector<CellNodeId>{Key(0U, "B5")});
+  EXPECT_TRUE(RangeDependents(Graph(wb), Key(0U, "A5")).empty());
+  ExpectRangeEdgesMatchFormulas(wb, "reused");
   EXPECT_EQ(Number(wb, 0U, "C1"), 2.0);
 
   PutNumber(wb, 0U, "C1", 0.0);
   EXPECT_TRUE(RangeNodes(Graph(wb)).empty());
-  EXPECT_TRUE(ImplicitDependencies(Graph(wb), second).empty());
-  EXPECT_TRUE(ImplicitDependents(Graph(wb), Key(0U, "B5")).empty());
+  EXPECT_TRUE(RangeDependencies(Graph(wb), second).empty());
+  EXPECT_TRUE(RangeDependents(Graph(wb), Key(0U, "B5")).empty());
 }
 
-TEST(RangeMembership, LiteralReadByCellHasNoImplicitRangeDependents) {
+TEST(RangeMembership, LiteralReadByCellHasNoRangeDependents) {
   Workbook wb = Workbook::create();
   PutNumber(wb, 0U, "A5", 7.0);
   Put(wb, 0U, "C1", "=A5*2");
@@ -336,12 +291,13 @@ TEST(RangeMembership, LiteralReadByCellHasNoImplicitRangeDependents) {
   const DepGraph& graph = Graph(wb);
   const CellNodeId literal = Key(0U, "A5");
   EXPECT_FALSE(graph.is_formula_member(literal));
-  EXPECT_TRUE(ImplicitDependents(graph, literal).empty());
-  std::vector<CellNodeId> readers(graph.dependents(literal).begin(), graph.dependents(literal).end());
+  EXPECT_TRUE(RangeDependents(graph, literal).empty());
+  const DependentList listed = graph.dependents(literal);
+  std::vector<CellNodeId> readers(listed.begin(), listed.end());
   EXPECT_EQ(Sorted(std::move(readers)), (std::vector<CellNodeId>{Key(0U, "C1"), Key(0U, "A6")}));
   const CellNodeId range = RangeOf(graph, Key(0U, "C2"));
-  EXPECT_EQ(ImplicitDependents(graph, Key(0U, "A6")), std::vector<CellNodeId>{range});
-  ExpectNoShadowDiff(wb, "literal");
+  EXPECT_EQ(RangeDependents(graph, Key(0U, "A6")), std::vector<CellNodeId>{range});
+  ExpectRangeEdgesMatchFormulas(wb, "literal");
   EXPECT_EQ(Number(wb, 0U, "C2"), 15.0);
 }
 
@@ -352,16 +308,16 @@ TEST(RangeMembership, SheetAddMoveRemoveRebuildsMembership) {
   Put(wb, 0U, "A5", "=1");
   Put(wb, 0U, "A6", "=Sheet1!SUM(1)");
   Recalc(wb);
-  ExpectNoShadowDiff(wb, "setup");
+  ExpectRangeEdgesMatchFormulas(wb, "setup");
 
   ASSERT_TRUE(static_cast<bool>(wb.add_sheet_entered("Front", 0U)));
-  ExpectNoShadowDiff(wb, "added");
+  ExpectRangeEdgesMatchFormulas(wb, "added");
   EXPECT_TRUE(Graph(wb).is_formula_member(Key(1U, "A6")));
   ASSERT_TRUE(static_cast<bool>(wb.move_sheet(0U, 2U)));
-  ExpectNoShadowDiff(wb, "moved");
+  ExpectRangeEdgesMatchFormulas(wb, "moved");
   ASSERT_EQ(wb.sheet(2U).name(), "Front");
   ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(2U)));
-  ExpectNoShadowDiff(wb, "removed");
+  ExpectRangeEdgesMatchFormulas(wb, "removed");
   EXPECT_TRUE(Graph(wb).is_formula_member(Key(0U, "A5")));
   EXPECT_TRUE(Graph(wb).is_formula_member(Key(0U, "A6")));
   Recalc(wb);
@@ -378,10 +334,10 @@ TEST(RangeMembership, RowEditsThroughRectangleRelocateMembers) {
   Put(wb, 0U, "C1", "=SUM(A:A)");
   Put(wb, 0U, "C2", "=SUM(A1:A2000)");
   Recalc(wb);
-  ExpectNoShadowDiff(wb, "setup");
+  ExpectRangeEdgesMatchFormulas(wb, "setup");
 
   ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 2U, 2U)));
-  ExpectNoShadowDiff(wb, "inserted");
+  ExpectRangeEdgesMatchFormulas(wb, "inserted");
   const DepGraph& graph = Graph(wb);
   EXPECT_TRUE(graph.is_formula_member(Key(0U, "A7")));
   EXPECT_TRUE(graph.is_formula_member(Key(0U, "A12")));
@@ -392,7 +348,7 @@ TEST(RangeMembership, RowEditsThroughRectangleRelocateMembers) {
   EXPECT_EQ(Number(wb, 0U, "C2"), 7.0);
 
   ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0U, 6U, 1U)));
-  ExpectNoShadowDiff(wb, "deleted");
+  ExpectRangeEdgesMatchFormulas(wb, "deleted");
   EXPECT_FALSE(Graph(wb).is_formula_member(Key(0U, "A7")));
   EXPECT_TRUE(Graph(wb).is_formula_member(Key(0U, "A11")));
   Recalc(wb);
@@ -416,7 +372,7 @@ TEST(RangeMembership, ArrayBlockAndDataTableInsideRectangle) {
   ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 9U, 4U, 3U, 1U, "=A1:A3*2")));
   Put(wb, 0U, "G2", "=SUM(D1:E3000)");
   Recalc(wb);
-  ExpectNoShadowDiff(wb, "array and table");
+  ExpectRangeEdgesMatchFormulas(wb, "array and table");
   const DepGraph& graph = Graph(wb);
   EXPECT_TRUE(graph.is_formula_member(Key(0U, "D1")));
   EXPECT_TRUE(graph.is_formula_member(Key(0U, "E10")));
