@@ -1531,6 +1531,47 @@ TEST(XlsbWriter, ComputedNamesAtEveryReferenceClassParameterTakeCm) {
   }
 }
 
+// A name whose formula calls a reference-returning built-in is taken element by element at a reference-class
+// parameter and not at an X or S one, whichever the built-in. Each row is as Excel 365 saved it.
+TEST(XlsbWriter, ReferenceCallNamesTakeCmOnlyAtReferenceClassParameters) {
+  const char* const bodies[] = {"CHOOSE(1,Sheet1!$A$1:$A$2)", "XLOOKUP(1,Sheet1!$A$1:$A$2,Sheet1!$A$1:$A$2)",
+                                "INDIRECT(\"Sheet1!A1:A2\")", "SWITCH(1,1,Sheet1!$A$1:$A$2)",
+                                "IFS(TRUE,Sheet1!$A$1:$A$2)", "TAKE(Sheet1!$A$1:$A$2,1)",
+                                "DROP(Sheet1!$A$1:$A$2,1)",   "TRIMRANGE(Sheet1!$A$1:$A$2)"};
+  const std::pair<const char*, bool> positions[] = {
+      {"T(nm)", true}, {"COUNTIF(nm,1)", true}, {"ISEVEN(nm)", true}, {"ROWS(nm)", false}, {"SUM(nm)", false}};
+  for (const char* body : bodies) {
+    SCOPED_TRACE(body);
+    Workbook wb = Workbook::create_empty();
+    wb.add_sheet("Sheet1");
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 0, Value::number(1.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 0, Value::number(2.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("nm", body, -1)));
+    std::uint32_t row = 9;
+    for (const auto& [formula, cm] : positions) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 4U, std::string("=") + formula))) << formula;
+      row += 4U;
+    }
+    (void)wb.recalc(eval::default_registry());
+    auto xlsx_or = write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+    ZipReader xlsx;
+    ASSERT_TRUE(static_cast<bool>(xlsx.open(SpanOf(xlsx_or.value()))));
+    auto sheet_xml_or = xlsx.read_entry("xl/worksheets/sheet1.xml");
+    ASSERT_TRUE(static_cast<bool>(sheet_xml_or));
+    const std::string sheet_xml(sheet_xml_or.value().begin(), sheet_xml_or.value().end());
+    row = 9;
+    for (const auto& [formula, cm] : positions) {
+      SCOPED_TRACE(formula);
+      const std::size_t at = sheet_xml.find("<c r=\"E" + std::to_string(row + 1U) + "\"");
+      ASSERT_NE(at, std::string::npos);
+      const std::string start = sheet_xml.substr(at, sheet_xml.find('>', at) - at);
+      EXPECT_EQ(start.find(" cm=\"") != std::string::npos, cm) << start;
+      row += 4U;
+    }
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io
