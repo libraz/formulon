@@ -505,4 +505,31 @@ TEST(FormulonCApiStructuredRef, NewTableTakesHeaderFormulaValues) {
   EXPECT_EQ(CellText(wb, 0, 0), "xy");
 }
 
+// Excel writes each header formula's displayed text into the cell as text and keeps the cell's number format: a
+// boolean, an error and a formatted date all become text.
+TEST(FormulonCApiStructuredRef, NewTableTakesHeaderFormulaDisplayedTextAsText) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=TRUE"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=NA()"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=DATE(2026,12,20)"), 0);
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = "yyyy/mm/dd";
+  const fm_cell_rect_t date_cell{0, 2, 0, 2};
+  ASSERT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &date_cell, &patch), 0) << fm_get_last_error_message();
+  const std::uint32_t date_xf = wb.handle->workbook().sheet(0).cell_at(0, 2)->xf_index;
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 2, 2}), "Table1", nullptr, 0, nullptr, 1, 0, &index),
+            0)
+      << fm_get_last_error_message();
+  const char* const expected[] = {"TRUE", "#N/A", "2026/12/20"};
+  for (std::uint32_t col = 0; col < 3U; ++col) {
+    EXPECT_EQ(ColumnName(wb, col), expected[col]);
+    EXPECT_EQ(Stored(wb, 0, 0, col), "");
+    EXPECT_EQ(CellText(wb, 0, col), expected[col]);
+  }
+  EXPECT_EQ(wb.handle->workbook().sheet(0).cell_at(0, 2)->xf_index, date_xf);
+}
+
 }  // namespace

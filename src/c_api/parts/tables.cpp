@@ -276,20 +276,17 @@ bool has_header_formula(const formulon::Workbook& book, std::size_t sheet_index,
   return false;
 }
 
-/// Replaces each header formula of a new table over `rect` with its value, as Excel does.
+/// Replaces each header formula of a new table over `rect` with its displayed text as a text cell, keeping the cell's
+/// number format, as Excel does.
 fm_status_t freeze_header_formulas(formulon::Workbook& book, std::size_t sheet_index, const fm_cell_rect_t& rect) {
   for (std::uint32_t col = rect.first_col; col <= rect.last_col; ++col) {
     const formulon::Cell* cell = book.sheet(sheet_index).cell_at(rect.first_row, col);
     if (cell == nullptr || cell->formula_text.empty()) {
       continue;
     }
-    const formulon::Value value = book.sheet(sheet_index).resolve_cell_value(rect.first_row, col);
-    if (value.is_text()) {
-      const std::string text(value.as_text());
-      if (auto rc = finish_status(book.set_cell_text(sheet_index, rect.first_row, col, text)); rc != 0) {
-        return rc;
-      }
-    } else if (auto rc = finish_status(book.set_cell_value(sheet_index, rect.first_row, col, value)); rc != 0) {
+    const std::string text =
+        formulon::text_format::format_cell_for_display(book, book.sheet(sheet_index), rect.first_row, col).text;
+    if (auto rc = finish_status(book.set_cell_text(sheet_index, rect.first_row, col, text)); rc != 0) {
       return rc;
     }
   }
