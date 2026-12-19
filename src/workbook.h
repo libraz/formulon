@@ -2284,6 +2284,19 @@ class Workbook {
   /// see `io/xlsb/pivot_cache_ids.h`.
   const std::vector<std::uint8_t>& xlsb_pivot_cache_ids() const noexcept { return xlsb_pivot_cache_ids_; }
   void set_xlsb_pivot_cache_ids(std::vector<std::uint8_t> records) { xlsb_pivot_cache_ids_ = std::move(records); }
+  /// A `<pivotCache>` entry of an `.xlsx` source whose cache the reader left
+  /// unmodelled: its cache id and the source workbook relationship id of its
+  /// definition, which stays a passthrough part.
+  struct UnmodelledPivotCache {
+    std::uint32_t cache_id = 0;
+    std::string rel_id;
+  };
+  /// The unmodelled `<pivotCaches>` entries, in source order; the writer lists
+  /// each after the modelled caches while its relationship is written.
+  const std::vector<UnmodelledPivotCache>& unmodelled_pivot_caches() const noexcept { return unmodelled_pivot_caches_; }
+  void set_unmodelled_pivot_caches(std::vector<UnmodelledPivotCache> caches) {
+    unmodelled_pivot_caches_ = std::move(caches);
+  }
   /// The framed BrtUserBookView records (custom workbook views) of an `.xlsb`
   /// source's `xl/workbook.bin`, in source order; see
   /// `io/xlsb/user_book_views.h`.
@@ -2888,6 +2901,7 @@ class Workbook {
   WorksheetRawExtensions raw_children_;
   std::vector<std::uint8_t> xlsb_book_frt_;
   std::vector<std::uint8_t> xlsb_pivot_cache_ids_;
+  std::vector<UnmodelledPivotCache> unmodelled_pivot_caches_;
   std::vector<std::uint8_t> xlsb_user_book_views_;
   // Extra `<workbook>` root namespace declarations (xmlns:mc / xmlns:xr* /
   // x15 + mc:Ignorable) captured for verbatim re-emission so namespaced

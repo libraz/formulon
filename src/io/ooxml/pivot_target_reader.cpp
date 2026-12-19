@@ -34,6 +34,18 @@ Expected<std::string, Error> load_pivot_cache_records_target(const ZipReader& zi
   return targets.empty() ? std::string{} : std::move(targets.back());
 }
 
+Expected<std::string, Error> load_pivot_table_cache_definition_target(const ZipReader& zip,
+                                                                      std::string_view table_path) {
+  const std::string rels_path = rels_path_for_part(table_path);
+  if (!zip.has_entry(rels_path)) {
+    return std::string{};
+  }
+  pugi::xml_document doc;
+  RETURN_IF_ERROR(load_relationship_document(zip, rels_path, "pivotTable rels", "ooxml_reader", &doc));
+  ASSIGN_OR_RETURN(auto targets, collect_relationship_targets(doc, dir_of(table_path), kRelPivotCacheDefinition));
+  return targets.empty() ? std::string{} : std::move(targets.front());
+}
+
 }  // namespace ooxml
 }  // namespace io
 }  // namespace formulon

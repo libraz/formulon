@@ -365,5 +365,220 @@ TEST(PivotSaveItems, ExternalSourceCacheLoadsSavesAsReadAndRefusesRefresh) {
   EXPECT_FALSE(saved.table.empty());
 }
 
+constexpr const char* kTablePart = "xl/pivotTables/pivotTable1.xml";
+constexpr const char* kTableRels = "xl/pivotTables/_rels/pivotTable1.xml.rels";
+constexpr const char* kDefinitionPart = "xl/pivotCache/pivotCacheDefinition1.xml";
+constexpr const char* kDefinitionRels = "xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels";
+constexpr const char* kRecordsPart = "xl/pivotCache/pivotCacheRecords1.xml";
+constexpr std::string_view kRelPivotTableType =
+    "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable\"";
+constexpr std::string_view kRelPivotCacheType =
+    "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition\"";
+
+/// Replaces the first `from` in `entries[part]` with `to`; false when `from` is absent.
+bool ReplaceIn(std::map<std::string, std::string>& entries, const std::string& part, std::string_view from,
+               std::string_view to) {
+  std::string& body = entries[part];
+  const std::size_t at = body.find(from);
+  if (at == std::string::npos) {
+    return false;
+  }
+  body.replace(at, from.size(), to);
+  return true;
+}
+
+/// The value of attribute `name` on the element that holds `anchor` in `xml`, or empty.
+std::string AttrAfter(const std::string& xml, std::string_view anchor, std::string_view name) {
+  const std::size_t element = xml.find(anchor);
+  if (element == std::string::npos) {
+    return {};
+  }
+  const std::size_t close = xml.find('>', element);
+  const std::string key = " " + std::string(name) + "=\"";
+  const std::size_t begin = xml.rfind('<', element);
+  const std::size_t at = xml.find(key, begin);
+  if (at == std::string::npos || at > close) {
+    return {};
+  }
+  const std::size_t value = at + key.size();
+  return xml.substr(value, xml.find('"', value) - value);
+}
+
+/// The fixture's pivot group copied as a second group: parts numbered 2, cache id 13, anchored at D3:E7.
+bool AddSecondPivotGroup(std::map<std::string, std::string>& entries) {
+  std::string table = entries[kTablePart];
+  for (const auto& [from, to] : {std::pair<std::string_view, std::string_view>{" cacheId=\"12\"", " cacheId=\"13\""},
+                                 {"<location ref=\"A3:B7\"", "<location ref=\"D3:E7\""}}) {
+    const std::size_t at = table.find(from);
+    if (at == std::string::npos) {
+      return false;
+    }
+    table.replace(at, from.size(), to);
+  }
+  // The copy is renamed so the sheet holds two distinct pivot names.
+  const std::size_t root = table.find("<pivotTableDefinition");
+  const std::size_t name = table.find(" name=\"", root);
+  if (root == std::string::npos || name == std::string::npos) {
+    return false;
+  }
+  const std::size_t value = name + 7U;
+  table.replace(value, table.find('"', value) - value, "PivotCopy");
+  entries["xl/pivotTables/pivotTable2.xml"] = table;
+  entries["xl/pivotTables/_rels/pivotTable2.xml.rels"] = entries[kTableRels];
+  entries["xl/pivotCache/pivotCacheDefinition2.xml"] = entries[kDefinitionPart];
+  entries["xl/pivotCache/_rels/pivotCacheDefinition2.xml.rels"] = entries[kDefinitionRels];
+  entries["xl/pivotCache/pivotCacheRecords2.xml"] = entries[kRecordsPart];
+  return ReplaceIn(entries, "xl/pivotTables/_rels/pivotTable2.xml.rels", "pivotCacheDefinition1.xml",
+                   "pivotCacheDefinition2.xml") &&
+         ReplaceIn(entries, "xl/pivotCache/_rels/pivotCacheDefinition2.xml.rels", "pivotCacheRecords1.xml",
+                   "pivotCacheRecords2.xml") &&
+         ReplaceIn(entries, "[Content_Types].xml", "</Types>",
+                   "<Override PartName=\"/xl/pivotTables/pivotTable2.xml\" "
+                   "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml\"/>"
+                   "<Override PartName=\"/xl/pivotCache/pivotCacheDefinition2.xml\" "
+                   "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml."
+                   "pivotCacheDefinition+xml\"/>"
+                   "<Override PartName=\"/xl/pivotCache/pivotCacheRecords2.xml\" "
+                   "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml."
+                   "pivotCacheRecords+xml\"/></Types>") &&
+         ReplaceIn(entries, "xl/_rels/workbook.xml.rels", "</Relationships>",
+                   "<Relationship Id=\"rId7\" " + std::string(kRelPivotCacheType) +
+                       " Target=\"pivotCache/pivotCacheDefinition2.xml\"/></Relationships>") &&
+         ReplaceIn(entries, "xl/workbook.xml", "</pivotCaches>",
+                   "<pivotCache cacheId=\"13\" r:id=\"rId7\"/></pivotCaches>") &&
+         ReplaceIn(entries, "xl/worksheets/_rels/sheet1.xml.rels", "</Relationships>",
+                   "<Relationship Id=\"rId2\" " + std::string(kRelPivotTableType) +
+                       " Target=\"../pivotTables/pivotTable2.xml\"/></Relationships>");
+}
+
+/// One way to spoil the content of a part of the fixture's pivot group.
+struct PivotCorruption {
+  const char* what;
+  const char* part;
+  const char* from;
+  const char* to;
+};
+
+constexpr PivotCorruption kPivotCorruptions[] = {
+    {"malformed table XML", kTablePart, "<location ", "<location<"},
+    {"table without a location", kTablePart,
+     "<location ref=\"A3:B7\" firstHeaderRow=\"1\" firstDataRow=\"1\" firstDataCol=\"1\"/>", ""},
+    {"table item index not a number", kTablePart, "<item x=\"0\"/>", "<item x=\"abc\"/>"},
+    {"malformed cache definition", kDefinitionPart, "<cacheFields ", "<cacheFields<"},
+    {"cache definition number not a number", kDefinitionPart, "<s v=\"South\"/>", "<n v=\"abc\"/>"},
+    {"malformed cache records", kRecordsPart, "<n v=\"100\"/>", "<n v=\"100\">"},
+    {"cache records boolean not a boolean", kRecordsPart, "<n v=\"100\"/>", "<b v=\"maybe\"/>"},
+};
+
+/// Checks that `written` carries the source group's parts unchanged and still relates and lists them.
+void ExpectSourceGroupKept(const std::map<std::string, std::string>& source,
+                           const std::map<std::string, std::string>& written) {
+  for (const char* part : {kTablePart, kTableRels, kDefinitionPart, kDefinitionRels, kRecordsPart}) {
+    const auto it = written.find(part);
+    ASSERT_NE(it, written.end()) << part;
+    EXPECT_EQ(it->second, source.at(part)) << part;
+  }
+  const std::string& sheet_rels = written.at("xl/worksheets/_rels/sheet1.xml.rels");
+  EXPECT_EQ(AttrAfter(sheet_rels, "Target=\"../pivotTables/pivotTable1.xml\"", "Type"),
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable")
+      << sheet_rels;
+  const std::string rid = AttrAfter(written.at("xl/workbook.xml"), "<pivotCache cacheId=\"12\"", "r:id");
+  ASSERT_FALSE(rid.empty()) << written.at("xl/workbook.xml");
+  const std::string& book_rels = written.at("xl/_rels/workbook.xml.rels");
+  EXPECT_EQ(AttrAfter(book_rels, "Id=\"" + rid + "\"", "Target"), "pivotCache/pivotCacheDefinition1.xml") << book_rels;
+  EXPECT_TRUE(Contains(book_rels, kRelPivotCacheType)) << book_rels;
+  EXPECT_TRUE(Contains(written.at("[Content_Types].xml"), "PartName=\"/xl/pivotTables/pivotTable1.xml\""));
+}
+
+// A pivot group whose part content cannot be read is left unmodelled and kept as read, and the book loads.
+TEST(PivotSaveItems, UnreadablePivotGroupLoadsUnmodelledAndSavesAsRead) {
+  const std::map<std::string, std::string> fixture = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
+  const std::vector<std::uint8_t> clean = Pack(fixture);
+  auto baseline = io::read_ooxml(io::ByteSpan{clean.data(), clean.size()});
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  for (const PivotCorruption& c : kPivotCorruptions) {
+    SCOPED_TRACE(c.what);
+    std::map<std::string, std::string> entries = fixture;
+    ASSERT_TRUE(ReplaceIn(entries, c.part, c.from, c.to));
+    const std::vector<std::uint8_t> package = Pack(entries);
+    auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+    EXPECT_EQ(read_or.value().diagnostics.skipped_feature_count,
+              baseline.value().diagnostics.skipped_feature_count + 2U);
+    Workbook wb = std::move(read_or.value().workbook);
+    EXPECT_EQ(FirstPivot(wb), nullptr);
+    EXPECT_TRUE(wb.pivot_caches().empty());
+    ASSERT_EQ(wb.sheet_count(), 2U);
+    const Cell* header = wb.sheet(1).cell_at(0, 0);
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->cached_value.as_text(), "Region");
+    EXPECT_NE(wb.sheet(0).cell_at(2, 0), nullptr);
+
+    auto bytes_or = io::write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+    const std::map<std::string, std::string> written = Entries(bytes_or.value());
+    ExpectSourceGroupKept(entries, written);
+
+    // The saved book loads again, the group still unmodelled.
+    auto again = io::read_ooxml(io::ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    EXPECT_TRUE(again.value().workbook.pivot_caches().empty());
+  }
+}
+
+// An unreadable group costs only itself: a second group stays modelled and is written clear of the kept parts.
+TEST(PivotSaveItems, UnreadablePivotGroupLeavesAnotherGroupModelled) {
+  std::map<std::string, std::string> entries = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
+  ASSERT_TRUE(AddSecondPivotGroup(entries));
+  ASSERT_TRUE(ReplaceIn(entries, kTablePart, "<location ", "<location<"));
+  const std::vector<std::uint8_t> package = Pack(entries);
+  auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  Workbook wb = std::move(read_or.value().workbook);
+  ASSERT_EQ(wb.pivot_caches().size(), 1U);
+  EXPECT_EQ(wb.pivot_caches().front()->cache_id(), 13U);
+  ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
+  EXPECT_EQ(wb.sheet(0).pivot_tables().front()->pivot_cache_id(), 13U);
+
+  auto bytes_or = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  const std::map<std::string, std::string> written = Entries(bytes_or.value());
+  ExpectSourceGroupKept(entries, written);
+  EXPECT_FALSE(AttrAfter(written.at("xl/workbook.xml"), "<pivotCache cacheId=\"13\"", "r:id").empty());
+  std::size_t tables = 0;
+  std::size_t definitions = 0;
+  for (const auto& [name, body] : written) {
+    tables += name.rfind("xl/pivotTables/pivotTable", 0) == 0 ? 1U : 0U;
+    definitions += name.rfind("xl/pivotCache/pivotCacheDefinition", 0) == 0 ? 1U : 0U;
+  }
+  EXPECT_EQ(tables, 2U);
+  EXPECT_EQ(definitions, 2U);
+
+  auto again = io::read_ooxml(io::ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ASSERT_EQ(again.value().workbook.pivot_caches().size(), 1U);
+  EXPECT_EQ(again.value().workbook.pivot_caches().front()->cache_id(), 13U);
+  EXPECT_EQ(again.value().workbook.sheet(0).pivot_tables().size(), 1U);
+}
+
+// An .xlsb save leaves an unmodelled .xlsx pivot group out, counted as deferred, rather than writing XML parts.
+TEST(PivotSaveItems, UnreadablePivotGroupIsLeftOutOfAnXlsbSave) {
+  std::map<std::string, std::string> entries = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
+  ASSERT_TRUE(ReplaceIn(entries, kDefinitionPart, "<cacheFields ", "<cacheFields<"));
+  const std::vector<std::uint8_t> package = Pack(entries);
+  auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  auto saved = io::xlsb::write_xlsb_with_result(read_or.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_GE(saved.value().diagnostics.deferred_feature_count, 2U);
+  EXPECT_EQ(saved.value().diagnostics.dropped_relationship_count, 0U);
+  for (const auto& [name, body] : Entries(saved.value().bytes)) {
+    EXPECT_NE(name.rfind("xl/pivot", 0), 0U) << name;
+    EXPECT_FALSE(Contains(body, "pivotTable+xml")) << name;
+  }
+  auto reread = io::xlsb::read_xlsb(io::ByteSpan{saved.value().bytes.data(), saved.value().bytes.size()});
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+}
+
 }  // namespace
 }  // namespace formulon

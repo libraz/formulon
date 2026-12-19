@@ -29,6 +29,8 @@ class Workbook;
 
 namespace formulon::io {
 
+struct ReadDiagnostics;
+
 /// Parses one `xl/pivotTables/pivotTable*.xml` part.
 ///
 /// Behaviour:
@@ -113,6 +115,11 @@ void parse_pivot_filters(const pugi::xml_node& parent, pivot::PivotTable* out);
 /// Gives the pivots of sheet `sheet_index` from position `first_new` on their creation keys: the first of them
 /// gets the highest key, later ones lower, all unique workbook-wide and above every key already assigned.
 void assign_read_creation_orders(Workbook& wb, std::size_t sheet_index, std::size_t first_new);
+
+/// Logs `pivot.skipped` for a pivot table or cache part a package read of `format` (`xlsx` / `xlsb`) leaves
+/// unmodelled, and counts it as a skipped feature in `diagnostics` when non-null.
+void log_pivot_part_skipped(std::string_view format, std::string_view part, std::string_view reason,
+                            ReadDiagnostics* diagnostics);
 
 }  // namespace formulon::io
 

@@ -112,9 +112,18 @@ Expected<SheetAuxRels, Error> collect_sheet_aux_rels(const pugi::xml_document& d
   return out;
 }
 
-Expected<std::vector<std::string>, Error> collect_sheet_pivot_table_targets(const pugi::xml_document& document,
-                                                                            std::string_view sheet_dir) {
-  return collect_relationship_targets(document, sheet_dir, kRelPivotTable);
+Expected<std::vector<UnknownRelationship>, Error> collect_sheet_pivot_table_rels(const pugi::xml_document& document,
+                                                                                 std::string_view sheet_dir) {
+  std::vector<UnknownRelationship> out;
+  RETURN_IF_ERROR(visit_relationship_nodes(document, [&](const pugi::xml_node& rel) -> Expected<void, Error> {
+    if (std::string_view(rel.attribute("Type").value()) == kRelPivotTable &&
+        !std::string_view(rel.attribute("Target").value()).empty()) {
+      ASSIGN_OR_RETURN(auto entry, make_unknown_relationship(rel, sheet_dir));
+      out.push_back(std::move(entry));
+    }
+    return Expected<void, Error>::Ok();
+  }));
+  return out;
 }
 
 }  // namespace ooxml

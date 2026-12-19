@@ -227,6 +227,22 @@ inline constexpr std::string_view kCtPerson = "application/vnd.ms-excel.person+x
 // Chart part content type.
 inline constexpr std::string_view kCtChart = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
 
+// `.xlsx` pivot part content types; an `.xlsb` package carries the binary forms instead.
+inline constexpr std::string_view kCtPivotCacheDefinition =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml";
+inline constexpr std::string_view kCtPivotCacheRecords =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml";
+inline constexpr std::string_view kCtRichPivotRecords =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.richPivotRecords+xml";
+inline constexpr std::string_view kCtPivotTable =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml";
+
+/// True for the content type of an `.xlsx` pivot table, cache definition or cache records part.
+inline bool is_xml_pivot_content_type(std::string_view content_type) noexcept {
+  return content_type == kCtPivotTable || content_type == kCtPivotCacheDefinition ||
+         content_type == kCtPivotCacheRecords || content_type == kCtRichPivotRecords;
+}
+
 }  // namespace io
 }  // namespace formulon
 

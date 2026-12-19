@@ -376,6 +376,22 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     ReportDeferred(&diagnostics.deferred_feature_count, "pivot_tables", pivot_outcome.lost_tables[i], i);
   }
   ReportDeferred(&diagnostics.deferred_feature_count, "pivot_caches", pivot_outcome.lost_caches, 0U);
+  // An .xlsx source's pivot parts the reader left unmodelled have no binary form and are left out.
+  for (std::size_t i = 0; i < sheet_count; ++i) {
+    std::size_t xml_tables = 0U;
+    for (const UnknownRelationship& rel : workbook.sheet(i).unknown_relationships()) {
+      const PassthroughPart* part = rel.type == kRelPivotTable && !rel.target_external
+                                        ? ooxml::find_passthrough_part(workbook, rel.target)
+                                        : nullptr;
+      xml_tables += part != nullptr && is_xml_pivot_content_type(part->content_type) ? 1U : 0U;
+    }
+    ReportDeferred(&diagnostics.deferred_feature_count, "pivot_tables", xml_tables, i);
+  }
+  ReportDeferred(&diagnostics.deferred_feature_count, "pivot_caches",
+                 static_cast<std::size_t>(std::count_if(
+                     workbook.passthrough_parts().begin(), workbook.passthrough_parts().end(),
+                     [](const PassthroughPart& part) { return part.content_type == kCtPivotCacheDefinition; })),
+                 0U);
   XlsbTableAllocator table_allocator(std::move(taken_paths));
   // The named cell styles styles.bin writes and the names table parts may keep.
   // A retained styles.bin that passes through is the only style table in the file, so every part written beside it

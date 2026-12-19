@@ -87,9 +87,13 @@ TEST(SheetRelsReuse, OneExtractionFeedsEveryCollectorAndPreservesOrderAndTargets
   ASSERT_TRUE(static_cast<bool>(tables_or)) << tables_or.error().message;
   EXPECT_EQ(tables_or.value(), (std::vector<std::string>{"xl/tables/tableB.xml", "xl/tables/tableA.xml"}));
 
-  auto pivots_or = collect_sheet_pivot_table_targets(document, kSheetDir);
+  auto pivots_or = collect_sheet_pivot_table_rels(document, kSheetDir);
   ASSERT_TRUE(static_cast<bool>(pivots_or)) << pivots_or.error().message;
-  EXPECT_EQ(pivots_or.value(), (std::vector<std::string>{"xl/pivotTables/pivotB.xml", "xl/pivotTables/pivotA.xml"}));
+  ASSERT_EQ(pivots_or.value().size(), 2U);
+  EXPECT_EQ(pivots_or.value()[0].id, "pivotB");
+  EXPECT_EQ(pivots_or.value()[0].target, "xl/pivotTables/pivotB.xml");
+  EXPECT_EQ(pivots_or.value()[1].id, "pivotA");
+  EXPECT_EQ(pivots_or.value()[1].target, "xl/pivotTables/pivotA.xml");
 
   // No body r:id is supplied: comment VML selection uses the documented
   // first-candidate fallback, retaining later VML relationships as unknown.

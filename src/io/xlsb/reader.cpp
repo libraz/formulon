@@ -101,6 +101,8 @@ using reader_detail::CollectExternalBookTables;
 using reader_detail::LoadExternalLinkParts;
 using reader_detail::NumberExternalBooksByFirstUse;
 
+constexpr std::string_view kXlsbFormat = "xlsb";
+
 // ---------------------------------------------------------------------------
 // Binary part decoders.
 // ---------------------------------------------------------------------------
@@ -242,7 +244,7 @@ RichValueConsumption ConsumeRichValueParts(const ZipReader& zip, RichValueSet* s
 /// writer relates whichever parts it writes.
 void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelationship>& book_rels,
                     std::unordered_set<std::string>& consumed_parts, RetainedPartOrigins& origins,
-                    const std::vector<DeferredSpillAnchor>& deferred_spill_anchors) {
+                    const std::vector<DeferredSpillAnchor>& deferred_spill_anchors, ReadDiagnostics* diagnostics) {
   struct TableRead {
     std::size_t sheet = 0;
     std::string rel_id;
@@ -271,10 +273,8 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
       // The writer relates a modelled group's parts from where Excel keeps them.
       if (table_rels[rel.target] != 1U || !DirectBinPart(rel.target, "xl/pivotTables/") ||
           !DirectBinPart(definition, "xl/pivotCache/")) {
-        StructuredLog("xlsb.pivot.skipped")
-            .field("part", rel.target)
-            .field("reason", std::string_view("table part related twice or outside the pivot folders"))
-            .warn();
+        log_pivot_part_skipped(kXlsbFormat, rel.target, "table part related twice or outside the pivot folders",
+                               diagnostics);
         refused.insert(definition);
         continue;
       }
@@ -284,10 +284,9 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
                 : Expected<pivot::PivotTable, Error>(make_error(FormulonErrorCode::kIoRelationshipBroken,
                                                                 "pivot table part missing", "context=xlsb_reader"));
       if (!table || definition.empty()) {
-        StructuredLog("xlsb.pivot.skipped")
-            .field("part", rel.target)
-            .field("reason", table ? std::string("no cache definition") : table.error().message)
-            .warn();
+        log_pivot_part_skipped(
+            kXlsbFormat, rel.target,
+            table ? std::string_view("no cache definition") : std::string_view(table.error().message), diagnostics);
         refused.insert(definition);
         continue;
       }
@@ -297,8 +296,12 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
   std::unordered_map<std::string, std::uint32_t> modelled;
   for (const BookPivotCache& entry : BookPivotCaches(wb.xlsb_pivot_cache_ids(), book_rels)) {
     const std::string& definition = entry.definition_path;
-    if (refused.count(definition) != 0U || modelled.count(definition) != 0U ||
-        wb.find_pivot_cache(entry.id) != nullptr) {
+    if (modelled.count(definition) != 0U || wb.find_pivot_cache(entry.id) != nullptr) {
+      continue;
+    }
+    if (!definition.empty() && refused.count(definition) != 0U) {
+      log_pivot_part_skipped(kXlsbFormat, definition, "a pivot table drawing from the cache could not be read",
+                             diagnostics);
       continue;
     }
     if (!DirectBinPart(definition, "xl/pivotCache/")) {
@@ -329,16 +332,13 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
     if (holds_records && header &&
         (header.value().rich ? header.value().rich->records_rel_id : header.value().records_rel_id) !=
             kPivotCacheRecordsRelId) {
-      StructuredLog("xlsb.pivot.skipped")
-          .field("part", definition)
-          .field("reason", std::string_view("records relationship id differs from rId1"))
-          .warn();
+      log_pivot_part_skipped(kXlsbFormat, definition, "records relationship id differs from rId1", diagnostics);
       continue;
     }
     auto cache = pivot_cache_from_xlsb(ByteSpan{definition_bytes->data(), definition_bytes->size()},
                                        ByteSpan{records_bytes->data(), records_bytes->size()}, wb.date1904());
     if (!cache) {
-      StructuredLog("xlsb.pivot.skipped").field("part", definition).field("reason", cache.error().message).warn();
+      log_pivot_part_skipped(kXlsbFormat, definition, cache.error().message, diagnostics);
       continue;
     }
     cache.value().set_cache_id(entry.id);
@@ -368,10 +368,7 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
       }
       const auto cache = modelled.find(read.definition_path);
       if (cache == modelled.end()) {
-        StructuredLog("xlsb.pivot.skipped")
-            .field("part", read.path)
-            .field("reason", std::string_view("cache not modelled"))
-            .warn();
+        log_pivot_part_skipped(kXlsbFormat, read.path, "cache not modelled", diagnostics);
         continue;
       }
       read.table.set_pivot_cache_id(cache->second);
@@ -1004,7 +1001,7 @@ Expected<std::vector<std::string>, Error> LoadSheetDependentParts(
   // Pivot caches and tables, reached through the sheet relationships the
   // loop above stored. Runs after every sheet is decoded because a table
   // is attached to its sheet and its cache is workbook-level.
-  LoadPivotParts(zip, wb, book_rels, consumed_parts, retained_part_origins, deferred_spill_anchors);
+  LoadPivotParts(zip, wb, book_rels, consumed_parts, retained_part_origins, deferred_spill_anchors, &table_diagnostics);
 
   return dropped_tables;
 }

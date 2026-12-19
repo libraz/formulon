@@ -266,13 +266,6 @@ constexpr std::string_view kCtSharedStrings =
 constexpr std::string_view kCtSheetMetadata =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml";
 constexpr std::string_view kCtTable = "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml";
-constexpr std::string_view kCtPivotCacheDefinition =
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml";
-constexpr std::string_view kCtPivotCacheRecords =
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml";
-constexpr std::string_view kCtRichPivotRecords =
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.richPivotRecords+xml";
-constexpr std::string_view kCtPivotTable = "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml";
 constexpr std::string_view kCtComments = "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml";
 constexpr std::string_view kCtExternalLink =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml";
@@ -818,13 +811,36 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
     emit_line(plan.custom_views.book_xml);
   }
   flush_raw_before("pivotCaches");
+  // A cache the reader left unmodelled is listed under the id its retained relationship is written with; one whose
+  // relationship is not written, or whose id a modelled cache now holds, is not.
+  std::vector<std::pair<std::uint32_t, std::string>> unmodelled_caches;
+  if (!wb.unmodelled_pivot_caches().empty()) {
+    std::vector<std::pair<std::string, std::string>> id_map;
+    BuildWorkbookRels(wb.sheet_count(), plan, wb, nullptr, &id_map);
+    for (const Workbook::UnmodelledPivotCache& cache : wb.unmodelled_pivot_caches()) {
+      const auto written = std::find_if(id_map.begin(), id_map.end(),
+                                        [&cache](const auto& entry) { return entry.first == cache.rel_id; });
+      const bool id_taken =
+          std::any_of(plan.pivot_caches.begin(), plan.pivot_caches.end(),
+                      [&cache](const EmissionPlan::PivotCachePlan& c) { return c.cache_id == cache.cache_id; });
+      if (written != id_map.end() && !id_taken) {
+        unmodelled_caches.emplace_back(cache.cache_id, written->second);
+      }
+    }
+  }
   // <pivotCaches> follows <calcPr> in the ECMA-376 schema element order.
-  if (!plan.pivot_caches.empty()) {
+  if (!plan.pivot_caches.empty() || !unmodelled_caches.empty()) {
     out.append("  <pivotCaches>\n");
     for (const EmissionPlan::PivotCachePlan& c : plan.pivot_caches) {
       out.append("    <pivotCache");
       append_xml_attr_uint(out, "cacheId", c.cache_id);
       const std::string rid = rel_id_text(c.workbook_rid);
+      append_xml_attr(out, "r:id", rid);
+      out.append("/>\n");
+    }
+    for (const auto& [cache_id, rid] : unmodelled_caches) {
+      out.append("    <pivotCache");
+      append_xml_attr_uint(out, "cacheId", cache_id);
       append_xml_attr(out, "r:id", rid);
       out.append("/>\n");
     }

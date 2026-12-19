@@ -17,6 +17,7 @@
 
 #include "io/cell_parser.h"
 #include "io/ooxml_defs.h"
+#include "io/package_diagnostics.h"
 #include "io/pivot_attr_names.h"
 #include "io/pivot_sort_scope.h"
 #include "io/xml_utils.h"
@@ -28,6 +29,7 @@
 #include "utils/expected.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
+#include "utils/structured_log.h"
 #include "utils/xsd_bool.h"
 #include "workbook.h"
 
@@ -946,6 +948,14 @@ void assign_read_creation_orders(Workbook& wb, std::size_t sheet_index, std::siz
     if (tables[i] != nullptr) {
       tables[i]->set_creation_order(highest + pending--);
     }
+  }
+}
+
+void log_pivot_part_skipped(std::string_view format, std::string_view part, std::string_view reason,
+                            ReadDiagnostics* diagnostics) {
+  StructuredLog("pivot.skipped").field("format", format).field("part", part).field("reason", reason).warn();
+  if (diagnostics != nullptr) {
+    ++diagnostics->skipped_feature_count;
   }
 }
 

@@ -4,7 +4,7 @@
 //
 //   * `collect_sheet_table_targets`   — `kRelTable` entries (table
 //                                        definition parts)
-//   * `collect_sheet_pivot_table_targets` — `kRelPivotTable` entries
+//   * `collect_sheet_pivot_table_rels` — `kRelPivotTable` entries
 //                                        (pivot-table parts anchored
 //                                        on this sheet)
 //   * `collect_sheet_aux_rels`         — hyperlink / comments / VML /
@@ -80,10 +80,11 @@ struct SheetAuxRels {
 Expected<std::vector<std::string>, Error> collect_sheet_table_targets(const pugi::xml_document& document,
                                                                       std::string_view sheet_dir);
 
-/// Collects `kRelPivotTable` targets from a parsed relationship document
-/// in document order, resolving each against `sheet_dir`.
-Expected<std::vector<std::string>, Error> collect_sheet_pivot_table_targets(const pugi::xml_document& document,
-                                                                            std::string_view sheet_dir);
+/// Collects `kRelPivotTable` relationships from a parsed relationship
+/// document in document order, each internal target resolved against
+/// `sheet_dir`, so a table left unmodelled keeps its relationship.
+Expected<std::vector<UnknownRelationship>, Error> collect_sheet_pivot_table_rels(const pugi::xml_document& document,
+                                                                                 std::string_view sheet_dir);
 
 /// Collects the auxiliary relationships from a parsed document. Unrelated
 /// types are ignored and VML selection uses the worksheet body's legacy id.

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -594,15 +595,34 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       }
     }
   }
+  // A pivot part the reader left unmodelled passes through at its own path; generated parts number around it.
+  std::unordered_set<std::string> passthrough_paths;
+  for (const PassthroughPart& part : wb.passthrough_parts()) {
+    if (strings::starts_with(part.path, "xl/pivot")) {
+      passthrough_paths.insert(part.path);
+    }
+  }
+  const auto passthrough_holds = [&passthrough_paths](std::initializer_list<std::string> paths) {
+    return std::any_of(paths.begin(), paths.end(),
+                       [&passthrough_paths](const std::string& path) { return passthrough_paths.count(path) != 0U; });
+  };
+  std::uint32_t next_cache_number = 1;
   for (std::size_t source = 0; source < wb.pivot_caches().size(); ++source) {
     const pivot::PivotCache* cache = wb.pivot_caches()[source].get();
     if (cache == nullptr || used_cache_ids.count(cache->cache_id()) == 0U) {
       continue;
     }
+    while (
+        passthrough_holds({NumberedPartPath("xl/pivotCache/pivotCacheDefinition", next_cache_number, ".xml"),
+                           NumberedPartPath("xl/pivotCache/_rels/pivotCacheDefinition", next_cache_number, ".xml.rels"),
+                           NumberedPartPath("xl/pivotCache/pivotCacheRecords", next_cache_number, ".xml"),
+                           NumberedPartPath("xl/pivotCache/richPivotRecords", next_cache_number, ".xml")})) {
+      ++next_cache_number;
+    }
     const std::size_t i = plan.pivot_caches.size();
     EmissionPlan::PivotCachePlan entry;
     entry.cache = cache;
-    entry.numeric_id = static_cast<std::uint32_t>(i + 1);
+    entry.numeric_id = next_cache_number++;
     entry.cache_id = cache->cache_id();
     entry.definition_path = NumberedPartPath("xl/pivotCache/pivotCacheDefinition", entry.numeric_id, ".xml");
     // saveData=0 or invalid records write neither the records part nor the rels file naming it.
@@ -636,6 +656,11 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       return a->creation_order() > b->creation_order();
     });
     for (const pivot::PivotTable* tbl : sheet_pivots) {
+      while (
+          passthrough_holds({NumberedPartPath("xl/pivotTables/pivotTable", next_pivot_table_id, ".xml"),
+                             NumberedPartPath("xl/pivotTables/_rels/pivotTable", next_pivot_table_id, ".xml.rels")})) {
+        ++next_pivot_table_id;
+      }
       EmissionPlan::PivotTablePlan entry;
       entry.table = tbl;
       entry.numeric_id = next_pivot_table_id++;

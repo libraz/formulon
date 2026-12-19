@@ -277,6 +277,15 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
       converted_chartsheet_parts.insert(ooxml::rels_path_for_part(wb.sheet(i).opaque_ooxml_part_path()));
     }
   }
+  // An .xlsx source's pivot parts the reader left unmodelled, with their relationship parts, have no binary form; the
+  // writer counts them deferred.
+  std::unordered_set<std::string> xml_pivot_parts;
+  for (const PassthroughPart& part : wb.passthrough_parts()) {
+    if (is_xml_pivot_content_type(part.content_type)) {
+      xml_pivot_parts.insert(part.path);
+      xml_pivot_parts.insert(ooxml::rels_path_for_part(part.path));
+    }
+  }
   plan.repaired_drawing_parts.reserve(wb.passthrough_parts().size());
   for (const PassthroughPart& part : wb.passthrough_parts()) {
     if (!ooxml::is_safe_part_name(part.path)) {
@@ -285,7 +294,7 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
     }
     // A modelled pivot group's retained parts are written, or not, by the pivot plan; a group regenerated under
     // the path of its own retained original replaces it rather than colliding with it.
-    if (is_retained_pivot_part(wb, part)) {
+    if (is_retained_pivot_part(wb, part) || xml_pivot_parts.count(part.path) != 0U) {
       continue;
     }
     // A retained original of modelled state (the styles part) is superseded, not lost, when the model is written.
