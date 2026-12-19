@@ -635,6 +635,40 @@ TEST(ErrorDetail, ALambdaHelperAddsNoStampToItsBodysError) {
   }
 }
 
+// An Analysis-ToolPak function answers its own plain #VALUE! for a reference of more than one cell in a
+// single-value argument, and for an error it reads in a range argument; a one-cell received error stays received.
+TEST(ErrorDetail, AnalysisToolPakAnswerIsPlain) {
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kP = 15U;
+  Workbook wb = Book();
+  // P3 holds a rich #VALUE!, P4 is 1; X1# spills that error above a 1.
+  Set(wb, 2U, kP, "=GROUPBY(H1:H3,I1:I3,1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 3U, kP, Value::number(1.0))));
+  Set(wb, 0U, kX, "=IF(SEQUENCE(2)=1,P3,1)");
+  const char* const plain[] = {
+      "=QUOTIENT(X1#,1)",    "=QUOTIENT(1,X1#)",  "=IMABS(X1#)",
+      "=BESSELJ(1,X1#)",     "=ERF.PRECISE(X1#)", "=CONVERT(X1#,\"m\",\"cm\")",
+      "=GCD(P3:P4)",         "=GCD(1,1,P3:P4)",   "=GCD(1,P3:P4)",
+      "=GCD(X1#)",           "=LCM(P3:P4)",       "=LCM(1,X1#)",
+      "=MULTINOMIAL(P3:P4)", "=MULTINOMIAL(X1#)", "=FVSCHEDULE(1,P3:P4)",
+      "=FVSCHEDULE(X1#,1)",  "=FACTDOUBLE(X1#)",  "=SQRTPI(X1#)",
+  };
+  std::uint32_t row = 0;
+  for (const char* formula : plain) {
+    Set(wb, row++, kK, formula);
+  }
+  Set(wb, row, kK, "=QUOTIENT(P3,1)");
+  Set(wb, row + 1U, kK, "=GCD(P3)");
+  Recalc(wb);
+  row = 0;
+  for (const char* formula : plain) {
+    SCOPED_TRACE(formula);
+    ExpectPlain(wb, row++, kK, ErrorCode::Value);
+  }
+  ExpectDetail(wb, row, kK, ErrorCode::Value, Shape::kPropagated);
+  EXPECT_TRUE(wb.sheet(0U).error_detail_at(row + 1U, kK).has_value());
+}
+
 // ---------------------------------------------------------------------------
 // The measured (function, argument position) iftab table.
 // ---------------------------------------------------------------------------

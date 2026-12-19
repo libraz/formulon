@@ -261,7 +261,7 @@ const parser::AstNode* value_literal(Arena& arena, const Value& v) {
 // cell is no value to lift over: null, with `*refused` the plain `#VALUE!` the slot answers (`QUOTIENT(A1:A2,1)`).
 const parser::AstNode* atp_value_slot(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
                                       const EvalContext& ctx, Value* refused) {
-  if (!evaluates_to_reference(arg) ||
+  if ((!evaluates_to_reference(arg) && arg.kind() != parser::NodeKind::SpillRef) ||
       (arg.kind() == parser::NodeKind::Ref && !arg.as_ref().is_full_col && !arg.as_ref().is_full_row)) {
     return &arg;
   }
