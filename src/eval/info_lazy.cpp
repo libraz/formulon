@@ -162,7 +162,10 @@ Value eval_first_cell_coercion(const parser::AstNode& call, Arena& arena, const 
   if (!v.is_array()) {
     return coerce(v);
   }
-  return map_array_with(*v.as_array(), coerce, arena);
+  // A GROUPBY / PIVOTBY group cell reads as the group's top-left value.
+  return map_array_with(
+      *v.as_array(), [coerce](const Value& cell) { return coerce(nested_stand_in(NestedElement::kTopLeft, cell)); },
+      arena);
 }
 
 // Locates `sheet` inside `workbook` by pointer identity and returns

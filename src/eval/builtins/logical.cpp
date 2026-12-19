@@ -93,7 +93,8 @@ void register_logical_builtins(FunctionRegistry& registry) {
       {"TRUE", 0u, 0u, &True_},
       {"FALSE", 0u, 0u, &False_},
       {"NOT", 1u, 1u, &Not},
-      builtins_detail::grid_whole_na({"XOR", 1u, kVariadic, &Xor_, true, true, false, true}),
+      builtins_detail::nested(builtins_detail::grid_whole_na({"XOR", 1u, kVariadic, &Xor_, true, true, false, true}),
+                              NestedElement::kNA),
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));
 }

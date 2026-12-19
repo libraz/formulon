@@ -1201,10 +1201,20 @@ TEST(BuiltinsDynamicArray, ReducerReadsGroupCellByItsRule) {
     EXPECT_EQ(one("PRODUCT(" + column + ")"), std::vector<std::string>{na});
     EXPECT_EQ(one("AND(" + column + ")"), std::vector<std::string>{na});
     EXPECT_EQ(one("SUMPRODUCT(" + column + ")"), num(0));
+    for (const char* fn : {"STDEV", "VAR", "MODE", "SUMSQ", "AVERAGEA", "MAXA", "MINA"}) {
+      EXPECT_EQ(one(std::string(fn) + "(" + grid + ")"), std::vector<std::string>{na}) << fn;
+    }
+    for (const char* call : {"LARGE(", "SMALL("}) {
+      EXPECT_EQ(one(call + grid + ",1)"), std::vector<std::string>{na}) << call;
+    }
+    EXPECT_EQ(one("PERCENTILE(" + grid + ",0.5)"), std::vector<std::string>{na});
+    EXPECT_EQ(one("OR(" + column + ")"), std::vector<std::string>{na});
+    EXPECT_EQ(one("XOR(" + column + ")"), std::vector<std::string>{na});
   }
 }
 
-// ISNUMBER, ISERROR, ISERR and ERROR.TYPE read a group cell as the group's top-left value, at each lifted position too.
+// ISNUMBER, ISTEXT, ISEVEN, ISODD, ISERROR, ISERR, ERROR.TYPE, N and T read a group cell as the group's top-left
+// value, at each lifted position too.
 TEST(BuiltinsDynamicArray, ErrorFamilyReadsGroupCellTopLeft) {
   const std::string na = "error " + std::to_string(static_cast<int>(ErrorCode::NA));
   const std::vector<std::string> one{std::to_string(1.0)};
@@ -1218,7 +1228,14 @@ TEST(BuiltinsDynamicArray, ErrorFamilyReadsGroupCellTopLeft) {
     EXPECT_EQ(ResultCells("=--ISERR(" + cell + ")"), zero);
     EXPECT_EQ(ResultCells("=ERROR.TYPE(" + cell + ")"), std::vector<std::string>{na});
     EXPECT_EQ(ResultCells("=SUMPRODUCT(--ISERROR(" + grid + "))"), zero);
+    EXPECT_EQ(ResultCells("=--ISTEXT(" + cell + ")"), zero);
+    EXPECT_EQ(ResultCells("=--ISEVEN(" + cell + ")"), zero);
+    EXPECT_EQ(ResultCells("=--ISODD(" + cell + ")"), one);
+    EXPECT_EQ(ResultCells("=N(" + cell + ")"), one);
+    EXPECT_EQ(ResultCells("=LEN(T(" + cell + "))"), zero);
   }
+  const std::string text_cell = "TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{\"x\",\"y\"}),0,0),1,-1)";
+  EXPECT_EQ(ResultCells("=--ISTEXT(" + text_cell + ")"), one);
 }
 
 // A negative dimension is #VALUE! ahead of a zero one; a zero dimension is #CALC! ahead of RANDARRAY's bounds.

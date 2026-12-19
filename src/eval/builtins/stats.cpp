@@ -234,16 +234,23 @@ static Value MinA(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 void register_stats_builtins(FunctionRegistry& registry) {
   static constexpr builtins_detail::BuiltinRegistration range_stats[] = {
       builtins_detail::nested({"MEDIAN", 1u, kVariadic, &stats_detail::Median, true, true, true}, NestedElement::kNA),
-      {"MODE", 1u, kVariadic, &stats_detail::Mode, true, true, true, false, false,
-       FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value},
+      builtins_detail::nested({"MODE", 1u, kVariadic, &stats_detail::Mode, true, true, true, false, false,
+                               FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value},
+                              NestedElement::kNA),
       {"MODE.SNGL", 1u, kVariadic, &stats_detail::Mode, true, true, true, false, false,
        FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value},
       builtins_detail::array_result({"MODE.MULT", 1u, kVariadic, &stats_detail::ModeMult, true, true, true, false,
                                      false, FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value}),
-      builtins_detail::scalar_last_arg({"LARGE", 2u, 2u, &stats_detail::Large, true, true, true}),
-      builtins_detail::scalar_last_arg({"SMALL", 2u, 2u, &stats_detail::Small, true, true, true}),
+      builtins_detail::nested(
+          builtins_detail::scalar_last_arg({"LARGE", 2u, 2u, &stats_detail::Large, true, true, true}),
+          NestedElement::kNA),
+      builtins_detail::nested(
+          builtins_detail::scalar_last_arg({"SMALL", 2u, 2u, &stats_detail::Small, true, true, true}),
+          NestedElement::kNA),
       builtins_detail::scalar_last_arg({"PERCENTILE.INC", 2u, 2u, &stats_detail::PercentileInc, true, true, true}),
-      builtins_detail::scalar_last_arg({"PERCENTILE", 2u, 2u, &stats_detail::PercentileInc, true, true, true}),
+      builtins_detail::nested(
+          builtins_detail::scalar_last_arg({"PERCENTILE", 2u, 2u, &stats_detail::PercentileInc, true, true, true}),
+          NestedElement::kNA),
       builtins_detail::scalar_last_arg({"PERCENTILE.EXC", 2u, 2u, &stats_detail::PercentileExc, true, true, true}),
       builtins_detail::scalar_last_arg({"QUARTILE.INC", 2u, 2u, &stats_detail::QuartileInc, true, true, true}),
       builtins_detail::scalar_last_arg({"QUARTILE", 2u, 2u, &stats_detail::QuartileInc, true, true, true}),
@@ -253,17 +260,22 @@ void register_stats_builtins(FunctionRegistry& registry) {
       // still coerces via `collect_direct_stats` -- Microsoft's
       // documented VAR.S/VAR.P/STDEV.S/STDEV.P rule for direct arguments.
       {"STDEV.S", 1u, kVariadic, &stats_detail::StdevS, true, true, true},
-      builtins_detail::grid_top_left({"STDEV", 1u, kVariadic, &stats_detail::StdevS, true, true, true}),
+      builtins_detail::nested(
+          builtins_detail::grid_top_left({"STDEV", 1u, kVariadic, &stats_detail::StdevS, true, true, true}),
+          NestedElement::kNA),
       {"STDEV.P", 1u, kVariadic, &stats_detail::StdevP, true, true, true},
       {"VAR.S", 1u, kVariadic, &stats_detail::VarS, true, true, true},
-      {"VAR", 1u, kVariadic, &stats_detail::VarS, true, true, true},
+      builtins_detail::nested({"VAR", 1u, kVariadic, &stats_detail::VarS, true, true, true}, NestedElement::kNA),
       {"VAR.P", 1u, kVariadic, &stats_detail::VarP, true, true, true},
       {"VARP", 1u, kVariadic, &stats_detail::VarP, true, true, true},
       {"STDEVP", 1u, kVariadic, &stats_detail::StdevP, true, true, true},
-      builtins_detail::grid_top_left(
-          {"AVERAGEA", 1u, kVariadic, &stats_detail::AverageA, true, true, false, false, true}),
-      {"MAXA", 1u, kVariadic, &stats_detail::MaxA, true, true, false, false, true},
-      {"MINA", 1u, kVariadic, &stats_detail::MinA, true, true, false, false, true},
+      builtins_detail::nested(builtins_detail::grid_top_left(
+                                  {"AVERAGEA", 1u, kVariadic, &stats_detail::AverageA, true, true, false, false, true}),
+                              NestedElement::kNA),
+      builtins_detail::nested({"MAXA", 1u, kVariadic, &stats_detail::MaxA, true, true, false, false, true},
+                              NestedElement::kNA),
+      builtins_detail::nested({"MINA", 1u, kVariadic, &stats_detail::MinA, true, true, false, false, true},
+                              NestedElement::kNA),
       {"VARA", 1u, kVariadic, &stats_detail::VarS, true, true, false, false, true},
       {"VARPA", 1u, kVariadic, &stats_detail::VarP, true, true, false, false, true},
       {"STDEVA", 1u, kVariadic, &stats_detail::StdevS, true, true, false, false, true},

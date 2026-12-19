@@ -482,7 +482,7 @@ void register_aggregate_builtins(FunctionRegistry& registry) {
       builtins_detail::nested(builtins_detail::grid_top_left(builtins_detail::with_fold(
                                   {"PRODUCT", 1u, kVariadic, &Product, true, true, true}, &kProductFold)),
                               NestedElement::kNA),
-      {"SUMSQ", 1u, kVariadic, &SumSq, true, true, true},
+      builtins_detail::nested({"SUMSQ", 1u, kVariadic, &SumSq, true, true, true}, NestedElement::kNA),
       builtins_detail::nested(builtins_detail::with_fold({"COUNTA", 1u, kVariadic, &CountA, false, true}, &kCountAFold),
                               NestedElement::kWalk),
   };

@@ -198,8 +198,7 @@ Value eval_and_or_lazy(const parser::AstNode& call, Arena& arena, const Function
   bool any_value = false;
   Value failure = Value::blank();
   for (std::uint32_t i = 0; i < arity; ++i) {
-    LazyAggArg resolved = resolve_lazy_agg_arg(
-        call.as_call_arg(i), is_and ? NestedElement::kNA : NestedElement::kAsValueError, arena, registry, ctx);
+    LazyAggArg resolved = resolve_lazy_agg_arg(call.as_call_arg(i), NestedElement::kNA, arena, registry, ctx);
     if (resolved.shape == LazyArgShape::Range) {
       if (resolved.range_failed) {
         return Value::error(resolved.range_error);
