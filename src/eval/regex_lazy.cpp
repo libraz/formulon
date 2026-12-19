@@ -253,15 +253,14 @@ Value extract_mode1(const KernelResult& kr, std::string_view subject, Arena& are
 }
 
 // mode 2: row array (1 x G) of capture groups from the FIRST match.
-// #N/A on no match; #VALUE! when matches exist but the pattern has no
-// capture groups (Excel observed: the user expected at least one
-// `(...)` so an empty group list is a definitional mistake).
+// #VALUE! when the pattern has no capture group, matched or not; else
+// #N/A on no match.
 Value extract_mode2(const KernelResult& kr, std::string_view subject, Arena& arena) {
-  if (kr.matches.empty()) {
-    return Value::error(ErrorCode::NA);
-  }
   if (kr.capture_count == 0U) {
     return Value::error(ErrorCode::Value);
+  }
+  if (kr.matches.empty()) {
+    return Value::error(ErrorCode::NA);
   }
   return build_derived_array_value(1U, kr.capture_count, arena, [&](Value* cells) {
     const MatchSpan& m = kr.matches.front();

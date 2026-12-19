@@ -2,11 +2,11 @@
   "suite": "text_regex",
   "description": "REGEXTEST / REGEXEXTRACT / REGEXREPLACE — PCRE2-backed regex closure against Mac Excel 365 (ja-JP).",
   "environment": {
-    "excel_version": "16.113.4",
+    "excel_version": "16.118",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-10-17T07:31:44Z"
+    "generated_at": "2026-12-19T05:51:29Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -115,6 +115,15 @@
       "expect": {
         "kind": "error",
         "code": "#N/A"
+      }
+    },
+    {
+      "id": "regexextract_mode2_no_group_no_match",
+      "formula": "=REGEXEXTRACT(\"2\", \"1\", 2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
       }
     },
     {

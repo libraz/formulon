@@ -51,6 +51,10 @@ cases:
     description: "No match -> #N/A"
     formula: '=REGEXEXTRACT("abc", "xyz_nomatch")'
 
+  - id: regexextract_mode2_no_group_no_match
+    description: "Mode 2 without a capture group is #VALUE! even when nothing matches"
+    formula: '=REGEXEXTRACT("2", "1", 2)'
+
   # =========================================================================
   # REGEXREPLACE(text, pattern, replacement, [occurrence=0], [case_sensitivity=0])
   # =========================================================================
