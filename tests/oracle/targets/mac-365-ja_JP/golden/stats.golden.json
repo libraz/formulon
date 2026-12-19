@@ -3896,6 +3896,276 @@
         "kind": "number",
         "value": 5.0
       }
+    },
+    {
+      "id": "geomean_blank",
+      "formula": "=GEOMEAN(A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "geomean_blank_and_two",
+      "formula": "=GEOMEAN(A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "geomean_two_and_blank",
+      "formula": "=GEOMEAN(2,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "geomean_two_blank_three",
+      "formula": "=GEOMEAN(2,A99,3)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.449489742783178
+      }
+    },
+    {
+      "id": "geomean_blank_range_and_two",
+      "formula": "=GEOMEAN(A98:A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "geomean_blank_in_parens_and_two",
+      "formula": "=GEOMEAN((A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "geomean_blank_via_if_and_two",
+      "formula": "=GEOMEAN(IF(TRUE,A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "geomean_two_blanks",
+      "formula": "=GEOMEAN(A98,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "avedev_blank",
+      "formula": "=AVEDEV(A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "avedev_blank_and_two",
+      "formula": "=AVEDEV(A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "avedev_two_and_blank",
+      "formula": "=AVEDEV(2,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "avedev_two_blank_three",
+      "formula": "=AVEDEV(2,A99,3)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "avedev_blank_range_and_two",
+      "formula": "=AVEDEV(A98:A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "avedev_blank_in_parens_and_two",
+      "formula": "=AVEDEV((A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "avedev_blank_via_if_and_two",
+      "formula": "=AVEDEV(IF(TRUE,A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "avedev_two_blanks",
+      "formula": "=AVEDEV(A98,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "harmean_blank_and_two",
+      "formula": "=HARMEAN(A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "harmean_two_and_blank",
+      "formula": "=HARMEAN(2,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "harmean_two_blank_three",
+      "formula": "=HARMEAN(2,A99,3)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.4000000000000004
+      }
+    },
+    {
+      "id": "harmean_blank_range_and_two",
+      "formula": "=HARMEAN(A98:A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "harmean_blank_in_parens_and_two",
+      "formula": "=HARMEAN((A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "harmean_blank_via_if_and_two",
+      "formula": "=HARMEAN(IF(TRUE,A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "harmean_two_blanks",
+      "formula": "=HARMEAN(A98,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "devsq_blank_and_two",
+      "formula": "=DEVSQ(A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "devsq_two_and_blank",
+      "formula": "=DEVSQ(2,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "devsq_two_blank_three",
+      "formula": "=DEVSQ(2,A99,3)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "devsq_blank_range_and_two",
+      "formula": "=DEVSQ(A98:A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "devsq_blank_in_parens_and_two",
+      "formula": "=DEVSQ((A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "devsq_blank_via_if_and_two",
+      "formula": "=DEVSQ(IF(TRUE,A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "devsq_two_blanks",
+      "formula": "=DEVSQ(A98,A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
     }
   ]
 }

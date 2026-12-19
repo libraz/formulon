@@ -1329,3 +1329,93 @@ cases:
   - id: harmean_one_number
     description: "a single number"
     formula: '=HARMEAN(5)'
+
+  - id: geomean_blank
+    formula: '=GEOMEAN(A99)'
+
+  - id: geomean_blank_and_two
+    formula: '=GEOMEAN(A99,2)'
+
+  - id: geomean_two_and_blank
+    formula: '=GEOMEAN(2,A99)'
+
+  - id: geomean_two_blank_three
+    formula: '=GEOMEAN(2,A99,3)'
+
+  - id: geomean_blank_range_and_two
+    formula: '=GEOMEAN(A98:A99,2)'
+
+  - id: geomean_blank_in_parens_and_two
+    formula: '=GEOMEAN((A99),2)'
+
+  - id: geomean_blank_via_if_and_two
+    formula: '=GEOMEAN(IF(TRUE,A99),2)'
+
+  - id: geomean_two_blanks
+    formula: '=GEOMEAN(A98,A99)'
+
+  - id: avedev_blank
+    formula: '=AVEDEV(A99)'
+
+  - id: avedev_blank_and_two
+    formula: '=AVEDEV(A99,2)'
+
+  - id: avedev_two_and_blank
+    formula: '=AVEDEV(2,A99)'
+
+  - id: avedev_two_blank_three
+    formula: '=AVEDEV(2,A99,3)'
+
+  - id: avedev_blank_range_and_two
+    formula: '=AVEDEV(A98:A99,2)'
+
+  - id: avedev_blank_in_parens_and_two
+    formula: '=AVEDEV((A99),2)'
+
+  - id: avedev_blank_via_if_and_two
+    formula: '=AVEDEV(IF(TRUE,A99),2)'
+
+  - id: avedev_two_blanks
+    formula: '=AVEDEV(A98,A99)'
+
+  - id: harmean_blank_and_two
+    formula: '=HARMEAN(A99,2)'
+
+  - id: harmean_two_and_blank
+    formula: '=HARMEAN(2,A99)'
+
+  - id: harmean_two_blank_three
+    formula: '=HARMEAN(2,A99,3)'
+
+  - id: harmean_blank_range_and_two
+    formula: '=HARMEAN(A98:A99,2)'
+
+  - id: harmean_blank_in_parens_and_two
+    formula: '=HARMEAN((A99),2)'
+
+  - id: harmean_blank_via_if_and_two
+    formula: '=HARMEAN(IF(TRUE,A99),2)'
+
+  - id: harmean_two_blanks
+    formula: '=HARMEAN(A98,A99)'
+
+  - id: devsq_blank_and_two
+    formula: '=DEVSQ(A99,2)'
+
+  - id: devsq_two_and_blank
+    formula: '=DEVSQ(2,A99)'
+
+  - id: devsq_two_blank_three
+    formula: '=DEVSQ(2,A99,3)'
+
+  - id: devsq_blank_range_and_two
+    formula: '=DEVSQ(A98:A99,2)'
+
+  - id: devsq_blank_in_parens_and_two
+    formula: '=DEVSQ((A99),2)'
+
+  - id: devsq_blank_via_if_and_two
+    formula: '=DEVSQ(IF(TRUE,A99),2)'
+
+  - id: devsq_two_blanks
+    formula: '=DEVSQ(A98,A99)'
