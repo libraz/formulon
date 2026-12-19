@@ -352,6 +352,253 @@
         "kind": "number",
         "value": 3.0
       }
+    },
+    {
+      "id": "indirect_column_array_text",
+      "formula": "=INDIRECT({\"A1\";\"A2\"})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "A1"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "A2"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "indirect_one_element_array_text",
+      "formula": "=INDIRECT({\"A1\"})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "A1"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "A2"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "indirect_row_array_text",
+      "formula": "=INDIRECT({\"A1\",\"A2\"})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "A1"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "A2"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "indirect_range_of_reference_texts",
+      "formula": "=INDIRECT(B1:B2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "A1"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "A2"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "indirect_a1_style_array",
+      "formula": "=INDIRECT(\"A1\",{TRUE;FALSE})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "A1"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "A2"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#REF!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "indirect_array_text_with_a_bad_reference",
+      "formula": "=INDIRECT({\"A1\";\"ZZZ\"})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "A1"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "A2"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#REF!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "rows_of_indirect_array_text",
+      "formula": "=ROWS(INDIRECT({\"A1\";\"A2\"}))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "A1"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "A2"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
     }
   ]
 }

@@ -163,3 +163,31 @@ cases:
   - id: sum_offset_spill_base_resized
     setup: { C1: =SEQUENCE(3) }
     formula: '=SUM(OFFSET(C1#,0,0,2,1))'
+
+  - id: indirect_column_array_text
+    setup: { A1: 3, A2: 2, B1: A1, B2: A2 }
+    formula: '=INDIRECT({"A1";"A2"})'
+
+  - id: indirect_one_element_array_text
+    setup: { A1: 3, A2: 2, B1: A1, B2: A2 }
+    formula: '=INDIRECT({"A1"})'
+
+  - id: indirect_row_array_text
+    setup: { A1: 3, A2: 2, B1: A1, B2: A2 }
+    formula: '=INDIRECT({"A1","A2"})'
+
+  - id: indirect_range_of_reference_texts
+    setup: { A1: 3, A2: 2, B1: A1, B2: A2 }
+    formula: '=INDIRECT(B1:B2)'
+
+  - id: indirect_a1_style_array
+    setup: { A1: 3, A2: 2, B1: A1, B2: A2 }
+    formula: '=INDIRECT("A1",{TRUE;FALSE})'
+
+  - id: indirect_array_text_with_a_bad_reference
+    setup: { A1: 3, A2: 2, B1: A1, B2: A2 }
+    formula: '=INDIRECT({"A1";"ZZZ"})'
+
+  - id: rows_of_indirect_array_text
+    setup: { A1: 3, A2: 2, B1: A1, B2: A2 }
+    formula: '=ROWS(INDIRECT({"A1";"A2"}))'
