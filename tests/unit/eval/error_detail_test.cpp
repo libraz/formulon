@@ -1671,6 +1671,65 @@ TEST(ErrorDetail, AFailingReferenceKeepsItsDetailThroughItsConsumer) {
   }
 }
 
+// An intersection or union with a failing operand answers a plain error, as a failing range endpoint does; a spill
+// reference over a failing INDIRECT keeps INDIRECT's stamp through SUM and ROWS; a LET-bound base passes its received
+// error on.
+TEST(ErrorDetail, ReferenceOperatorsAndBoundBasesOverAFailingReference) {
+  struct Row {
+    const char* formula;
+    ErrorCode code;
+    bool rich;
+    std::uint32_t iftab;
+  };
+  constexpr ErrorCode V = ErrorCode::Value;
+  constexpr ErrorCode N = ErrorCode::Name;
+  const Row rows[] = {
+      {"=SHEET(Z1#)", ErrorCode::Ref, false, 0U},
+      {"=A1:C3 INDIRECT(M4)", V, false, 0U},
+      {"=A1:C3 INDIRECT(M5)", V, false, 0U},
+      {"=A1:C3 INDIRECT(M6)", N, false, 0U},
+      {"=ROWS(A1:C3 INDIRECT(M4))", V, false, 0U},
+      {"=AREAS((A1,INDIRECT(M4)))", V, false, 0U},
+      {"=AREAS((A1,INDIRECT(M5)))", V, false, 0U},
+      {"=AREAS((A1,INDIRECT(M6)))", N, false, 0U},
+      {"=SUM((A1,INDIRECT(M4)))", V, false, 0U},
+      {"=INDEX((A1,INDIRECT(M4)),1,1,1)", V, false, 0U},
+      {"=SUM(A1:INDIRECT(M4))", V, false, 0U},
+      {"=SUM(INDIRECT(M4)#)", V, true, 148U},
+      {"=ROWS(INDIRECT(M4)#)", V, true, 148U},
+      {"=SUM(INDIRECT(M5)#)", V, false, 0U},
+      {"=OFFSET(LET(x,M4,x),0,0)", V, true, 0U},
+      {"=SORT(LET(x,M4,x))", V, true, 615U},
+      {"=LET(x,M4,x)", V, true, 0U},
+      {"=OFFSET(LET(x,M5,x),0,0)", V, false, 0U},
+  };
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 12U, Value::number(2.0))));
+  Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 4U, 12U, "=\"a\"+1");
+  Set(wb, 5U, 12U, "=_xlfn.R1C1(1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 25U, Value::number(5.0))));
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 39U, 30U + 2U * static_cast<std::uint32_t>(i), rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t col = 30U + 2U * static_cast<std::uint32_t>(i);
+    if (!rows[i].rich) {
+      ExpectPlain(wb, 39U, col, rows[i].code);
+      continue;
+    }
+    EXPECT_EQ(ErrorAt(wb, 39U, col), rows[i].code);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(39U, col);
+    EXPECT_TRUE(detail.has_value());
+    if (detail.has_value()) {
+      EXPECT_EQ(detail->shape, Shape::kPropagated);
+      EXPECT_EQ(detail->iftab, rows[i].iftab);
+    }
+  }
+}
+
 // A paired statistic reads a one-cell error as a value and stamps its own id on it; Z.TEST's and ZTEST's array
 // argument passes it unstamped.
 TEST(SpillElementDetail, PairedStatisticsStampAOneCellError) {

@@ -97,6 +97,10 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
     for (std::uint32_t i = 0; i < arity; ++i) {
       const std::int64_t c = count_areas(n.as_union_child(i), arena, registry, ctx, propagated);
       if (c < 0) {
+        // A failing union operand answers its code only, as the union operator does.
+        if (c == kAreasPropagate) {
+          *propagated = Value::error(propagated->as_error());
+        }
         return c;  // propagate the most specific sentinel.
       }
       total += c;

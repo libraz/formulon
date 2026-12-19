@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "eval/declared_rect.h"
@@ -55,13 +56,16 @@ std::uint16_t home_sheet_index(const EvalContext& ctx) noexcept {
   return RefArea::kHomeSheet;
 }
 
-// The first error operand, left to right; Excel returns it before checking
-// either operand's kind (`5:NA()` is #N/A).
-const Value* first_error(const Value& lhs, const Value& rhs) noexcept {
+// The first error operand, left to right, as a plain error of its code; Excel returns it before checking either
+// operand's kind (`5:NA()` is #N/A) and saves no detail for it (`ROW(A1:INDIRECT(x))`, `(A1,INDIRECT(x))`).
+std::optional<Value> first_error(const Value& lhs, const Value& rhs) noexcept {
   if (lhs.is_error()) {
-    return &lhs;
+    return Value::error(lhs.as_error());
   }
-  return rhs.is_error() ? &rhs : nullptr;
+  if (rhs.is_error()) {
+    return Value::error(rhs.as_error());
+  }
+  return std::nullopt;
 }
 
 // Checks that `v` is a `Ref` of a form the operator takes. On failure `*out`
@@ -142,9 +146,8 @@ Value finish(Arena& arena, RefForm form, std::uint16_t book, const RefArea* area
 }  // namespace
 
 Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
-  // A failing endpoint answers its code only: `ROW(A1:INDIRECT(x))` over a detailed error is a plain one.
-  if (const Value* err = first_error(lhs, rhs)) {
-    return Value::error(err->as_error());
+  if (const std::optional<Value> err = first_error(lhs, rhs)) {
+    return *err;
   }
   RefView a{};
   RefView b{};
@@ -170,7 +173,7 @@ Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalCont
 }
 
 Value ref_intersect(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
-  if (const Value* err = first_error(lhs, rhs)) {
+  if (const std::optional<Value> err = first_error(lhs, rhs)) {
     return *err;
   }
   (void)ctx;
@@ -219,7 +222,7 @@ Value ref_intersect(const Value& lhs, const Value& rhs, Arena& arena, const Eval
 }
 
 Value ref_union(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx) {
-  if (const Value* err = first_error(lhs, rhs)) {
+  if (const std::optional<Value> err = first_error(lhs, rhs)) {
     return *err;
   }
   (void)ctx;
