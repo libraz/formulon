@@ -278,17 +278,38 @@ const parser::AstNode* atp_value_slot(const parser::AstNode& arg, Arena& arena, 
   return read;
 }
 
-// Whether `v` is one rectangle of two or more cells on one sheet, no whole row or column.
+// On leaving an argument's evaluation by any path, notes the handles it minted as coming out of it; one not
+// yet entered (a cell the argument's reference result was read from) enters there.
+struct ArgumentHandleNote {
+  std::uint32_t mark;
+  const parser::AstNode* arg;
+  ~ArgumentHandleNote() {
+    if (error_handle_mark() > mark) {
+      enter_error_handles(mark, arg, /*overwrite=*/false);
+      note_argument_handles(mark, arg);
+    }
+  }
+};
+
+// Whether `v` is one rectangle of two or more cells on one sheet.
 bool is_cell_block(const Value& v) {
   if (!v.is_ref() || is_one_element(v)) {
     return false;
   }
   const RefView view = v.as_ref();
-  if (view.area_count != 1U || view.form != RefForm::kArea) {
-    return false;
-  }
-  const RefArea& area = view.areas[0];
-  return !area.whole_row && !area.whole_col && area.sheet_first == area.sheet_last;
+  return view.area_count == 1U && view.form == RefForm::kArea && view.areas[0].sheet_first == view.areas[0].sheet_last;
+}
+
+// The bottom-right cell of `block`, a one-area reference; a whole column's is its blank last row.
+Value last_cell(const Value& block, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
+  const RefView view = block.as_ref();
+  RefArea last = view.areas[0];
+  last.row_first = last.row_last;
+  last.col_first = last.col_last;
+  last.whole_row = 0U;
+  last.whole_col = 0U;
+  return deref_top_left(make_ref(arena, RefForm::kArea, view.book, &last, 1U), arena, registry, ctx,
+                        ReadCount::kCounted);
 }
 
 // Whether `node` is a reference form that pairs: a cell, a two-endpoint range or a spill reference written on the
@@ -311,28 +332,23 @@ bool callee_lifts_array_at(const LazyEntry* lazy, const FunctionDef* builtin, st
   return lazy != nullptr ? lifts_array_at(*lazy, index) : lifts_array_at(*builtin, index);
 }
 
+// Whether `arg` may be the array side of a pairing: given and giving no reference, an array literal or computed
+// (`{1;2}+0`, `SEQUENCE(4)`).
+bool may_give_array_side(const parser::AstNode& arg) {
+  return !is_omitted_arg(arg) && arg.kind() != parser::NodeKind::SpillRef && !evaluates_to_reference(arg);
+}
+
 // `call` with its reference of several cells, in a `paired_params` position, replaced by the elements it pairs with
-// the call's array literal in a position the callee lifts, or null when the call holds no such pair; a literal in any
-// other position (a holiday list, SERIESSUM's coefficients) takes no part. When one parameter holds a written
-// reference of two or more cells and another an array literal of two or more elements, the result takes the array's
-// shape: its first element is #VALUE!, its second is computed with the reference's first cell and every later one with
-// its last cell (row-major).
+// the call's array side, an argument giving an array in a position the callee lifts; null when nothing changed. An
+// array elsewhere (a holiday list, SERIESSUM's coefficients) takes no part. When one parameter holds a written
+// reference of two or more cells and one array side has two or more elements, the result takes the array's shape:
+// its first element is #VALUE!, its second is computed with the reference's first cell and every later one with its
+// last cell (row-major). A computed argument the probe evaluates enters the returned call as its value, so it is
+// evaluated once whether or not the call pairs.
 const parser::AstNode* paired_reference_call(const parser::AstNode& call, const LazyEntry* lazy,
                                              const FunctionDef* builtin, ParamSet params, Arena& arena,
                                              const FunctionRegistry& registry, const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
-  std::uint32_t array_at = arity;
-  for (std::uint32_t i = 0; i < arity; ++i) {
-    if (call.as_call_arg(i).kind() == parser::NodeKind::ArrayLiteral && callee_lifts_array_at(lazy, builtin, i)) {
-      if (array_at != arity) {
-        return nullptr;
-      }
-      array_at = i;
-    }
-  }
-  if (array_at == arity) {
-    return nullptr;
-  }
   std::uint32_t ref_at = arity;
   Value ref = Value::blank();
   for (std::uint32_t i = 0; i < arity; ++i) {
@@ -351,35 +367,53 @@ const parser::AstNode* paired_reference_call(const parser::AstNode& call, const 
     ref_at = i;
     ref = v;
   }
-  const Value array = eval_node(call.as_call_arg(array_at), arena, registry, ctx);
-  if (ref_at == arity || !array.is_array()) {
+  if (ref_at == arity) {
     return nullptr;
   }
-  const std::uint32_t rows = array.as_array()->rows;
-  const std::uint32_t cols = array.as_array()->cols;
-  const std::size_t count = static_cast<std::size_t>(rows) * cols;
+  std::vector<const parser::AstNode*> args(arity);
+  bool substituted = false;
+  std::uint32_t arrays = 0U;
+  Value array = Value::blank();
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    const parser::AstNode& arg = call.as_call_arg(i);
+    args[i] = &arg;
+    if (i == ref_at || !callee_lifts_array_at(lazy, builtin, i) || !may_give_array_side(arg)) {
+      continue;
+    }
+    const bool computed = arg.kind() != parser::NodeKind::Literal && arg.kind() != parser::NodeKind::ArrayLiteral;
+    Value v = Value::blank();
+    {
+      const ArgumentHandleNote handle_note{error_handle_mark(), &arg};
+      v = eval_node(arg, arena, registry, ctx);
+    }
+    if (computed) {
+      const parser::AstNode* literal = value_literal(arena, v);
+      if (literal == nullptr) {
+        return nullptr;
+      }
+      args[i] = literal;
+      substituted = true;
+    }
+    if (v.is_array()) {
+      ++arrays;
+      array = v;
+    }
+  }
+  const std::size_t count =
+      arrays == 1U ? static_cast<std::size_t>(array.as_array()->rows) * array.as_array()->cols : 0U;
   if (count < 2U) {
-    return nullptr;
+    return substituted ? parser::make_call(arena, call.as_call_name(), args.data(), arity) : nullptr;
   }
-  const Value block = densify(deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted), arena);
-  if (!block.is_array()) {
-    return nullptr;
-  }
-  const ArrayValue& read = *block.as_array();
-  const std::size_t read_count = static_cast<std::size_t>(read.rows) * read.cols;
   Value* cells = nullptr;
-  ArrayValue* paired = allocate_derived_array_value(rows, cols, arena, cells);
+  ArrayValue* paired = allocate_derived_array_value(array.as_array()->rows, array.as_array()->cols, arena, cells);
   if (paired == nullptr) {
     return nullptr;
   }
   cells[0] = Value::error(ErrorCode::Value);
-  cells[1] = read.cells[0];
+  cells[1] = deref_top_left(ref, arena, registry, ctx, ReadCount::kCounted);
+  const Value last = count > 2U ? last_cell(ref, arena, registry, ctx) : Value::blank();
   for (std::size_t k = 2; k < count; ++k) {
-    cells[k] = read.cells[read_count - 1U];
-  }
-  std::vector<const parser::AstNode*> args(arity);
-  for (std::uint32_t i = 0; i < arity; ++i) {
-    args[i] = &call.as_call_arg(i);
+    cells[k] = last;
   }
   if ((args[ref_at] = value_literal(arena, Value::array(paired))) == nullptr) {
     return nullptr;
@@ -963,19 +997,6 @@ bool inside_lambda(const parser::AstNode& root, const parser::AstNode* target) {
 bool entered_in_lambda_body(const parser::AstNode& arg, const parser::AstNode* entry, bool written_in) {
   return !written_in || inside_lambda(arg, entry);
 }
-
-// On leaving an argument's evaluation by any path, notes the handles it minted as coming out of it; one not
-// yet entered (a cell the argument's reference result was read from) enters there.
-struct ArgumentHandleNote {
-  std::uint32_t mark;
-  const parser::AstNode* arg;
-  ~ArgumentHandleNote() {
-    if (error_handle_mark() > mark) {
-      enter_error_handles(mark, arg, /*overwrite=*/false);
-      note_argument_handles(mark, arg);
-    }
-  }
-};
 
 // Stamps a received `#VALUE!` with the built-in `node` calls, at the argument it entered through.
 void stamp_received_call(const parser::AstNode& node, const FunctionRegistry& registry, const EvalContext& ctx) {

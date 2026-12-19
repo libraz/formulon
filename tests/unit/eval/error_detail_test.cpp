@@ -730,6 +730,37 @@ TEST(ErrorDetail, WeeknumReportsItsFirstErrorArgument) {
   ExpectDetail(wb, 3U, kK, ErrorCode::Value, Shape::kPropagated);
 }
 
+// A computed array side carries into a paired call as its value: each element after the first keeps the detail
+// the same array gives a call that does not pair.
+TEST(ErrorDetail, PairedComputedArraySideKeepsItsElementDetail) {
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kL = 11U;
+  constexpr std::uint32_t kM = 12U;
+  constexpr std::uint32_t kP = 15U;
+  Workbook wb = Book();
+  // P3 holds a rich #VALUE!.
+  Set(wb, 2U, kP, "=GROUPBY(H1:H3,I1:I3,1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kM, Value::number(40000.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, kM, Value::number(40200.0))));
+  Set(wb, 0U, kK, "=EDATE(M1:M2,{1;2;3;4}+P3)");
+  Set(wb, 0U, kL, "=EDATE(M1,{1;2;3;4}+P3)");
+  Recalc(wb);
+  EXPECT_EQ(ErrorAt(wb, 0U, kK), ErrorCode::Value);
+  for (std::uint32_t row = 1U; row < 4U; ++row) {
+    SCOPED_TRACE(row);
+    EXPECT_EQ(ErrorAt(wb, row, kK), ErrorAt(wb, row, kL));
+    const std::optional<CellErrorDetail> paired = wb.sheet(0U).error_detail_at(row, kK);
+    const std::optional<CellErrorDetail> alone = wb.sheet(0U).error_detail_at(row, kL);
+    ASSERT_EQ(paired.has_value(), alone.has_value());
+    if (paired.has_value()) {
+      EXPECT_EQ(paired->code, alone->code);
+      EXPECT_EQ(paired->shape, alone->shape);
+      EXPECT_EQ(paired->sub_type, alone->sub_type);
+      EXPECT_EQ(paired->iftab, alone->iftab);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The measured (function, argument position) iftab table.
 // ---------------------------------------------------------------------------

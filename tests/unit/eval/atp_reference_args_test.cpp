@@ -8,11 +8,14 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
+#include "eval/host_functions.h"
 #include "eval/tree_walker.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "gtest/gtest.h"
@@ -184,21 +187,95 @@ TEST(AtpReferenceArgs, PairedReferenceReadsFirstThenLastCell) {
   ExpectPaired(EvalIn("=WORKDAY(A1:B1,{1;2;3})", wb), 3U, 1U, {40002.0, 40105.0});
 }
 
-// A paired array of one element, two references or a computed array keep the plain #VALUE! of the slot.
-TEST(AtpReferenceArgs, PairingNeedsOneReferenceAndOneArrayLiteral) {
+// A paired array of one element, or two references, keep the plain #VALUE! of the slot.
+TEST(AtpReferenceArgs, PairingNeedsOneReferenceAndOneArray) {
   const Workbook wb = DateBook();
   const Value one = EvalIn("=EDATE(A1:A2,{7})", wb);
   ASSERT_TRUE(one.is_error() || (one.is_array() && one.as_array_cells()[0].is_error()));
   ExpectPlainValueError("=EDATE(A1:A2,A1:B1)", wb);
-  // A chained range, another sheet's range and a whole column keep the slot's error in every element.
-  for (const char* src : {"=EDATE(A1:A2:A2,{1;2;3})", "=EDATE(Sheet1!A1:A2,{1;2;3})", "=EDATE(A:A,{1;2;3})"}) {
+  // A chained range and another sheet's range keep the slot's error in every element.
+  for (const char* src : {"=EDATE(A1:A2:A2,{1;2;3})", "=EDATE(Sheet1!A1:A2,{1;2;3})"}) {
     const Value v = EvalIn(src, wb);
     ASSERT_TRUE(v.is_array()) << src;
     EXPECT_TRUE(v.as_array_cells()[1].is_error()) << src;
   }
-  const Value derived = EvalIn("=EDATE(A1:A2,{1;2}+0)", wb);
-  ASSERT_TRUE(derived.is_array());
-  EXPECT_TRUE(derived.as_array_cells()[1].is_error());
+}
+
+// A computed array pairs like a literal, and a whole column or row pairs with its first cell, then its blank last one.
+TEST(AtpReferenceArgs, ComputedArrayAndWholeAxisPair) {
+  const Workbook wb = DateBook();
+  ExpectPaired(EvalIn("=EDATE(A1:A2,{1;2;3;4}+0)", wb), 4U, 1U, {40062.0, 40290.0, 40320.0});
+  ExpectPaired(EvalIn("=EDATE(A1:A2,SEQUENCE(4))", wb), 4U, 1U, {40062.0, 40290.0, 40320.0});
+  ExpectPaired(EvalIn("=QUOTIENT(SEQUENCE(3,1,80,80),C1:C2)", wb), 3U, 1U, {22.0, 80.0});
+  ExpectPaired(EvalIn("=EDATE(A:A,{1;2;3;4})", wb), 4U, 1U, {40062.0, 91.0, 121.0});
+  ExpectPaired(EvalIn("=EDATE(1:1,{1;2;3;4})", wb), 4U, 1U, {40062.0, 91.0, 121.0});
+  ExpectPaired(EvalIn("=QUOTIENT(C:C,{2;4;8})", wb), 3U, 1U, {1.0, 0.0});
+  // A computed array where the callee does not lift (a holiday list) takes no part.
+  ExpectPaired(EvalIn("=WORKDAY(A1:B1,{1;2;3},{7}+0)", wb), 3U, 1U, {40002.0, 40105.0});
+}
+
+// A call giving a reference is no array side, even where it gives a range: the call keeps the slot's #VALUE!.
+TEST(AtpReferenceArgs, AReferenceGivingCallIsNoArraySide) {
+  const Workbook wb = DateBook();
+  for (const char* src :
+       {"=EDATE(A1:A2,INDEX(C1:C2,0))", "=EDATE(A1:A2,OFFSET(C1,0,0,2,1))", "=EDATE(A1:A2,IF(TRUE,C1:C2))"}) {
+    const Value v = EvalIn(src, wb);
+    if (!v.is_array()) {
+      ExpectPlainValueError(src, wb);
+      continue;
+    }
+    for (std::size_t i = 0; i < 2U; ++i) {
+      ASSERT_TRUE(v.as_array_cells()[i].is_error()) << src << " " << i;
+      EXPECT_EQ(v.as_array_cells()[i].as_error(), ErrorCode::Value) << src << " " << i;
+    }
+  }
+}
+
+// MONTHS() returns {1;2;3;4} and counts its calls.
+HostCallOutcome CountedMonths(HostCall& call, void* data) {
+  ++*static_cast<int*>(data);
+  const Value cells[4] = {Value::number(1.0), Value::number(2.0), Value::number(3.0), Value::number(4.0)};
+  return call.set_result_array(4U, 1U, cells) ? HostCallOutcome::kOk : HostCallOutcome::kFailed;
+}
+
+// A computed argument is evaluated once, whether the call pairs or not.
+TEST(AtpReferenceArgs, AComputedArgumentIsEvaluatedOnce) {
+  struct Row {
+    const char* formula;
+    int calls;
+  };
+  const Row rows[] = {
+      {"=EDATE(A1:A2,MONTHS())", 1},           {"=EDATE(A1,MONTHS())", 1},
+      {"=EDATE(A1:A2,MONTHS()+0)", 1},         {"=WORKDAY.INTL(A1:B1,MONTHS(),MONTHS())", 2},
+      {"=QUOTIENT(A1:A2,7)+SUM(MONTHS())", 1},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.formula);
+    int calls = 0;
+    Workbook wb = DateBook();
+    HostFunctionSpec spec;
+    spec.name = "MONTHS";
+    spec.callback = &CountedMonths;
+    spec.user_data = &calls;
+    ASSERT_TRUE(wb.add_host_function(std::move(spec)).has_value());
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, row.formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+    EXPECT_EQ(calls, row.calls);
+  }
+  int calls = 0;
+  Workbook wb = DateBook();
+  HostFunctionSpec spec;
+  spec.name = "MONTHS";
+  spec.callback = &CountedMonths;
+  spec.user_data = &calls;
+  ASSERT_TRUE(wb.add_host_function(std::move(spec)).has_value());
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=EDATE(A1:A2,MONTHS())")));
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  const Sheet& sheet = wb.sheet(0U);
+  EXPECT_TRUE(sheet.resolve_cell_value(0U, 4U).is_error());
+  EXPECT_EQ(sheet.resolve_cell_value(1U, 4U).as_number(), 40062.0);
+  EXPECT_EQ(sheet.resolve_cell_value(2U, 4U).as_number(), 40290.0);
+  EXPECT_EQ(sheet.resolve_cell_value(3U, 4U).as_number(), 40320.0);
 }
 
 // A function outside the pairing list, and a parameter outside a function's paired set, read as before.
@@ -227,13 +304,15 @@ TEST(AtpReferenceArgs, OnlyALiftedArrayLiteralPairs) {
 
 // The pairing list, as captured: every function whose element 2 and later read a cell of the reference.
 TEST(AtpReferenceArgs, PairedReferenceFunctionsAreListed) {
-  const std::set<std::string> captured = {
-      "ACCRINTM",  "AMORDEGRC",   "AMORLINC",         "BESSELI", "BESSELJ",      "BESSELK",   "BESSELY",  "COUPDAYBS",
-      "COUPDAYS",  "COUPDAYSNC",  "COUPNCD",          "COUPPCD", "CUMIPMT",      "CUMPRINC",  "DELTA",    "DISC",
-      "DOLLARDE",  "DOLLARFR",    "DURATION",         "EDATE",   "EFFECT",       "EOMONTH",   "GESTEP",   "INTRATE",
-      "MDURATION", "NETWORKDAYS", "NETWORKDAYS.INTL", "NOMINAL", "PRICE",        "PRICEDISC", "PRICEMAT", "QUOTIENT",
-      "RECEIVED",  "SERIESSUM",   "WEEKNUM",          "WORKDAY", "WORKDAY.INTL", "YEARFRAC",  "YIELD",    "YIELDDISC",
-      "YIELDMAT"};
+  const std::set<std::string> captured = {"ACCRINTM",     "AMORDEGRC",        "AMORLINC",  "BESSELI",   "BESSELJ",
+                                          "BESSELK",      "BESSELY",          "COUPDAYBS", "COUPDAYS",  "COUPDAYSNC",
+                                          "COUPNCD",      "COUPPCD",          "CUMIPMT",   "CUMPRINC",  "DELTA",
+                                          "DISC",         "DOLLARDE",         "DOLLARFR",  "DURATION",  "EDATE",
+                                          "EFFECT",       "EOMONTH",          "GESTEP",    "INTRATE",   "MDURATION",
+                                          "NETWORKDAYS",  "NETWORKDAYS.INTL", "NOMINAL",   "ODDFPRICE", "ODDFYIELD",
+                                          "ODDLPRICE",    "ODDLYIELD",        "PRICE",     "PRICEDISC", "PRICEMAT",
+                                          "QUOTIENT",     "RECEIVED",         "SERIESSUM", "WEEKNUM",   "WORKDAY",
+                                          "WORKDAY.INTL", "YEARFRAC",         "YIELD",     "YIELDDISC", "YIELDMAT"};
   // The workday family pairs its start date and day count only; the holiday list reads a range.
   const std::set<std::string> first_two = {"NETWORKDAYS", "NETWORKDAYS.INTL", "WORKDAY", "WORKDAY.INTL"};
   std::set<std::string> eager;
