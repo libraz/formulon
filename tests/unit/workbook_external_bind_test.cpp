@@ -1237,6 +1237,19 @@ TEST(WorkbookRelativeLinkDisplay, ADrivePathShowsWithForwardSlashes) {
   EXPECT_EQ(wb.spell_book_qualifiers("='C:\\Data\\[Missing.xlsx]Sheet1'!A1"), "='C:/Data/[Missing.xlsx]Sheet1'!A1");
 }
 
+// A `file:` URL with a host reads as a POSIX path on a Mac profile, and that form entered again binds the same link.
+TEST(WorkbookRelativeLinkDisplay, AFileUrlHostReadsAsAPosixPath) {
+  Workbook wb = RelativeLinkBook("file://srv/share/Missing.xlsx");
+  const std::string stored = wb.ingest_stored_formula("=[1]Sheet1!A1", Workbook::FormulaSource::kEntered);
+  const std::string shown = "='/srv/share/[Missing.xlsx]Sheet1'!A1";
+  EXPECT_EQ(wb.spell_book_qualifiers(stored), shown);
+  EXPECT_EQ(wb.spell_book_qualifiers(Enter(wb, 0, 0, shown)), shown);
+  ASSERT_EQ(wb.external_links().size(), 1U);
+  const auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(StoredFormulasAndLinks(saved.value()), (std::vector<std::string>{"f: [1]Sheet1!A1", "link 1: Sheet1"}));
+}
+
 TEST(WorkbookRelativeLinkDisplay, AnAbsoluteTargetIsUnchanged) {
   Workbook wb = RelativeLinkBook("/Volumes/Elsewhere/Missing.xlsx");
   wb.set_loaded_abs_path("/Volumes/Data/Books/");

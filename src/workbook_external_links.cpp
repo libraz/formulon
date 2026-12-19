@@ -60,9 +60,10 @@ constexpr std::string_view kFileUrlPrefix = "file:///";
 
 // Directory the link displays: from the alternate absolute URL when Excel recorded one, otherwise from the target
 // itself; a `/`-rooted target is a path on `main_root`, the drive or share of the book (see `MainRoot`).
-std::string LinkDisplayPath(const ExternalLinkRecord& rec, std::string_view main_root) {
-  return parser::display_path_for_link_target(rec.absolute_target.empty() ? rec.target : rec.absolute_target,
-                                              main_root);
+std::string LinkDisplayPath(const ExternalLinkRecord& rec, std::string_view main_root,
+                            parser::LinkPathDisplay display = parser::LinkPathDisplay::kWindows) {
+  return parser::display_path_for_link_target(rec.absolute_target.empty() ? rec.target : rec.absolute_target, main_root,
+                                              display);
 }
 
 std::string LinkBookName(const ExternalLinkRecord& rec) {
@@ -222,6 +223,13 @@ std::size_t FindLinkPosition(const std::vector<ExternalLinkRecord>& links, std::
     }
     for (std::size_t i = 0; i < links.size(); ++i) {
       if (!dirs[i].empty() && SamePath(dirs[i] + names[i], key)) {
+        return i;
+      }
+    }
+    // The folder a Mac formula bar shows names the same link.
+    for (std::size_t i = 0; i < links.size(); ++i) {
+      const std::string mac = LinkDisplayPath(links[i], main_root, parser::LinkPathDisplay::kMac);
+      if (!mac.empty() && mac != dirs[i] && SamePath(mac + names[i], key)) {
         return i;
       }
     }
@@ -1070,14 +1078,20 @@ bool DisplayBookQualifier(const void* ctx, std::string_view path, std::string_vi
     }
     return out->path != path;
   }
+  const std::string main_root = MainRoot(wb);
   if (!path.empty()) {
+    for (const ExternalLinkRecord& rec : wb.external_links()) {
+      if (IsBookLink(rec) && LinkBookName(rec) == book && LinkDisplayPath(rec, main_root) == path) {
+        out->path = LinkDisplayPath(rec, main_root, parser::LinkPathDisplay::kMac);
+        return out->path != path;
+      }
+    }
     return false;
   }
   const std::string folder = DisplayFolder(wb);
   if (folder.empty()) {
     return false;
   }
-  const std::string main_root = MainRoot(wb);
   for (const ExternalLinkRecord& rec : wb.external_links()) {
     if (rec.target_path_missing || !IsBookLink(rec) || LinkBookName(rec) != book ||
         !LinkDisplayPath(rec, main_root).empty()) {

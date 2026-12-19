@@ -159,9 +159,14 @@ TEST(ExternalBookSpellingDisplayPath, PosixPaths) {
   EXPECT_EQ(display_path_for_link_target("/Users/x/Book.xlsx"), "/Users/x/");
 }
 
-// Mac Excel shows the slashes after `file://` as one.
-TEST(ExternalBookSpellingDisplayPath, FileUrlSlashRunIsOne) {
-  EXPECT_EQ(display_path_for_link_target("file://///srv/share/Book.xlsx"), "/srv/share/");
+// Mac Excel reads every `file:` URL as a POSIX path: a host is the first segment and a slash run is one slash.
+TEST(ExternalBookSpellingDisplayPath, MacReadsAFileUrlAsAPosixPath) {
+  constexpr LinkPathDisplay kMac = LinkPathDisplay::kMac;
+  for (const char* target : {"file://srv/share/Book.xlsx", "file:///srv/share/Book.xlsx",
+                             "file:////srv/share/Book.xlsx", "file://///srv/share/Book.xlsx"}) {
+    EXPECT_EQ(display_path_for_link_target(target, {}, kMac), "/srv/share/") << target;
+  }
+  EXPECT_EQ(display_path_for_link_target("file://srv/a%20b/Book.xlsx", {}, kMac), "/srv/a b/");
 }
 
 TEST(ExternalBookSpellingDisplayPath, UncShare) {

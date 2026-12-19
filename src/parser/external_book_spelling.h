@@ -84,8 +84,11 @@ std::string percent_encode_target(std::string_view s);
 /// UNC target uses backslashes. `main_root` is the drive (`C:`) or share
 /// (`\\server\share`) of the book the link is read from, empty for any other
 /// book; a `/`-rooted target then names a path on that root and is
-/// percent-decoded.
-std::string display_path_for_link_target(std::string_view target, std::string_view main_root = {});
+/// percent-decoded. On the Mac display every `file:` URL reads as a POSIX
+/// path, a host becoming the first segment (`file://srv/share/` -> `/srv/share/`).
+enum class LinkPathDisplay : std::uint8_t { kWindows, kMac };
+std::string display_path_for_link_target(std::string_view target, std::string_view main_root = {},
+                                         LinkPathDisplay display = LinkPathDisplay::kWindows);
 
 }  // namespace parser
 }  // namespace formulon

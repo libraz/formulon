@@ -548,9 +548,14 @@ std::string bind_self_book_names(std::string_view text, std::string_view file_na
   return out;
 }
 
-std::string display_path_for_link_target(std::string_view target, std::string_view main_root) {
+std::string display_path_for_link_target(std::string_view target, std::string_view main_root, LinkPathDisplay display) {
   if (strings::starts_with(target, "file://")) {
     const std::string_view rest = target.substr(7);
+    if (display == LinkPathDisplay::kMac && !rest.empty() && rest.front() != '/') {
+      // Mac Excel reads the host as the first segment of a POSIX path.
+      const std::string posix = "/" + percent_decode(rest);
+      return std::string(DirectoryPrefix(posix));
+    }
     if (!rest.empty() && rest.front() == '/') {
       // file:///<path>: a drive path, a `\\server\share` path or a POSIX absolute path.
       const std::string path = percent_decode(rest.substr(1));
