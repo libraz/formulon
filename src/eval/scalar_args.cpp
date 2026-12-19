@@ -191,7 +191,7 @@ Value lifted_position_value(const Value& result) {
 
 void lift_positions(const Value* args, std::uint32_t arity, const AreaEnds* ends, std::uint32_t rows,
                     std::uint32_t cols, Arena& arena, LiftedCellFn cell, const void* state, Value* out,
-                    const std::uint8_t* errors_pass) {
+                    const std::uint8_t* errors_pass, const std::optional<Value>* pads) {
   std::vector<Value> cell_args(arity, Value::blank());
   std::size_t k = 0;
   for (std::uint32_t r = 0; r < rows; ++r) {
@@ -204,6 +204,10 @@ void lift_positions(const Value* args, std::uint32_t arity, const AreaEnds* ends
           cell_args[i] = k == 0U ? Value::error(ErrorCode::Value) : (k == 1U ? ends[i].first : ends[i].last);
         } else if (lift_dims(args[i], &ar, &ac)) {
           missing = !lift_element(args[i], ar, ac, r, c, arena, &cell_args[i]);
+          if (missing && pads != nullptr && pads[i].has_value()) {
+            cell_args[i] = *pads[i];
+            missing = false;
+          }
         } else {
           cell_args[i] = args[i];
         }
@@ -224,7 +228,7 @@ void lift_positions(const Value* args, std::uint32_t arity, const AreaEnds* ends
 }
 
 Value lift_over_array_args(const Value* args, std::uint32_t arity, Arena& arena, LiftedCellFn cell, const void* state,
-                           const AreaEnds* ends) {
+                           const AreaEnds* ends, const std::optional<Value>* pads) {
   std::uint32_t rows = 1U;
   std::uint32_t cols = 1U;
   if (!lift_extent(args, arity, ends, &rows, &cols)) {
@@ -232,7 +236,7 @@ Value lift_over_array_args(const Value* args, std::uint32_t arity, Arena& arena,
     return masked ? Value::error(ErrorCode::Value) : cell(args, arity, state);
   }
   return build_derived_array_value(rows, cols, arena, [&](Value* cells) {
-    lift_positions(args, arity, ends, rows, cols, arena, cell, state, cells);
+    lift_positions(args, arity, ends, rows, cols, arena, cell, state, cells, nullptr, pads);
   });
 }
 

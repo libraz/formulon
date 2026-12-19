@@ -1,0 +1,68 @@
+suite: atp_weekend_slot
+description: >
+  The WORKDAY.INTL / NETWORKDAYS.INTL weekend argument given a reference,
+  array, strings or spill of several values beside arrays in the other
+  arguments, and as the array side of a paired reference.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: wd_start4_ref3
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL({40000;40100;40200;40300},1,A1:A3)'
+  - id: wd_start4_lit2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL({40000;40100;40200;40300},1,{1;2})'
+  - id: wd_scalar_ref2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL(40000,1,A1:A2)'
+  - id: wd_scalar_strings
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL(40000,1,B1:B2)'
+  - id: wd_start4_strings
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL({40000;40100;40200;40300},1,B1:B2)'
+  - id: wd_mid4_ref2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL(40000,{1;2;3;4},A1:A2)'
+  - id: wd_startref_weekend4
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL(L1:L2,1,{1;2;3;4})'
+  - id: wd_weekend_error_cell
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL(40000,1,C1:C2)'
+  - id: wd_row4_col2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL({40000,40100,40200,40300},1,A1:A2)'
+  - id: wd_start4_spill2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=WORKDAY.INTL({40000;40100;40200;40300},1,G1#)'
+  - id: nd_start4_ref3
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,A1:A3)'
+  - id: nd_start4_lit2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,{1;2})'
+  - id: nd_scalar_ref2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL(40000,41000,A1:A2)'
+  - id: nd_scalar_strings
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL(40000,41000,B1:B2)'
+  - id: nd_start4_strings
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,B1:B2)'
+  - id: nd_mid4_ref2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL(40000,{41000;41100;41200;41300},A1:A2)'
+  - id: nd_startref_weekend4
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL(L1:L2,41000,{1;2;3;4})'
+  - id: nd_weekend_error_cell
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL(40000,41000,C1:C2)'
+  - id: nd_row4_col2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL({40000,40100,40200,40300},41000,A1:A2)'
+  - id: nd_start4_spill2
+    setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
+    formula: '=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,G1#)'

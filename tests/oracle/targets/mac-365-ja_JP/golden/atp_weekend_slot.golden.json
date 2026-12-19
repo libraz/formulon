@@ -1,0 +1,2139 @@
+{
+  "suite": "atp_weekend_slot",
+  "description": "The WORKDAY.INTL / NETWORKDAYS.INTL weekend argument given a reference, array, strings or spill of several values beside arrays in the other arguments, and as the array side of a paired reference.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T13:32:41Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "wd_start4_ref3",
+      "formula": "=WORKDAY.INTL({40000;40100;40200;40300},1,A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40101.0,
+          40201.0,
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "wd_start4_lit2",
+      "formula": "=WORKDAY.INTL({40000;40100;40200;40300},1,{1;2})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40101.0,
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          },
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "wd_scalar_ref2",
+      "formula": "=WORKDAY.INTL(40000,1,A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40001.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "wd_scalar_strings",
+      "formula": "=WORKDAY.INTL(40000,1,B1:B2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40001.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "wd_start4_strings",
+      "formula": "=WORKDAY.INTL({40000;40100;40200;40300},1,B1:B2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40101.0,
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          },
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "wd_mid4_ref2",
+      "formula": "=WORKDAY.INTL(40000,{1;2;3;4},A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40002.0,
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          },
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "wd_startref_weekend4",
+      "formula": "=WORKDAY.INTL(L1:L2,1,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          40001.0,
+          40101.0,
+          40101.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "wd_weekend_error_cell",
+      "formula": "=WORKDAY.INTL(40000,1,C1:C2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "wd_row4_col2",
+      "formula": "=WORKDAY.INTL({40000,40100,40200,40300},1,A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40101.0,
+          40203.0,
+          40301.0,
+          40001.0,
+          40101.0,
+          40201.0,
+          40302.0
+        ],
+        "shape": [
+          2,
+          4
+        ]
+      }
+    },
+    {
+      "id": "wd_start4_spill2",
+      "formula": "=WORKDAY.INTL({40000;40100;40200;40300},1,G1#)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40101.0,
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          },
+          {
+            "kind": "error",
+            "code": "#NUM!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "nd_start4_ref3",
+      "formula": "=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          644.0,
+          573.0,
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "nd_start4_lit2",
+      "formula": "=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,{1;2})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          644.0,
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "nd_scalar_ref2",
+      "formula": "=NETWORKDAYS.INTL(40000,41000,A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          715.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "nd_scalar_strings",
+      "formula": "=NETWORKDAYS.INTL(40000,41000,B1:B2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          715.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "nd_start4_strings",
+      "formula": "=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,B1:B2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          644.0,
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "nd_mid4_ref2",
+      "formula": "=NETWORKDAYS.INTL(40000,{41000;41100;41200;41300},A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          786.0,
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "nd_startref_weekend4",
+      "formula": "=NETWORKDAYS.INTL(L1:L2,41000,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          715.0,
+          645.0,
+          644.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "nd_weekend_error_cell",
+      "formula": "=NETWORKDAYS.INTL(40000,41000,C1:C2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "nd_row4_col2",
+      "formula": "=NETWORKDAYS.INTL({40000,40100,40200,40300},41000,A1:A2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          643.0,
+          571.0,
+          500.0,
+          715.0,
+          644.0,
+          572.0,
+          500.0
+        ],
+        "shape": [
+          2,
+          4
+        ]
+      }
+    },
+    {
+      "id": "nd_start4_spill2",
+      "formula": "=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,G1#)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "B1": {
+          "kind": "text",
+          "value": "0000011"
+        },
+        "B2": {
+          "kind": "text",
+          "value": "1000001"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,1,0.5)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "M1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "M2": {
+          "kind": "number",
+          "value": 1.5
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 40001.0
+        },
+        "P2": {
+          "kind": "number",
+          "value": 40102.0
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 41000.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 41100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          644.0,
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    }
+  ]
+}

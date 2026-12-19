@@ -12,8 +12,10 @@
 // slot that cannot resolve a shape returns an error; it never computes a
 // number from the empty set.
 
+#include <cstddef>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "cell.h"
 #include "eval/cell_evaluator.h"
@@ -340,6 +342,38 @@ TEST(LazyRangeArgShapes, WorkdayHolidaysAcceptSpilledRange) {
   const Value networkdays_literal = EvalSource("=NETWORKDAYS(DATE(2024,1,1), DATE(2024,1,12), {45292;45293;45294})");
   ASSERT_TRUE(networkdays_literal.is_number());
   EXPECT_EQ(networkdays.as_number(), networkdays_literal.as_number());
+}
+
+// A weekend array shorter than the lift is an invalid weekend past its end: #NUM! for WORKDAY.INTL, #VALUE! for
+// NETWORKDAYS.INTL. A start date or day count shorter than the lift leaves #N/A there, a weekend that outlasts the
+// start included.
+void ExpectColumn(const Value& v, const std::vector<Value>& want) {
+  ASSERT_TRUE(v.is_array());
+  ASSERT_EQ(static_cast<std::size_t>(v.as_array_rows()) * v.as_array_cols(), want.size());
+  for (std::size_t i = 0; i < want.size(); ++i) {
+    const Value& got = v.as_array_cells()[i];
+    if (want[i].is_error()) {
+      ASSERT_TRUE(got.is_error()) << i;
+      EXPECT_EQ(got.as_error(), want[i].as_error()) << i;
+    } else {
+      ASSERT_TRUE(got.is_number()) << i;
+      EXPECT_EQ(got.as_number(), want[i].as_number()) << i;
+    }
+  }
+}
+
+TEST(LazyRangeArgShapes, WeekendPastItsEndIsAnInvalidWeekend) {
+  const Value num = Value::error(ErrorCode::Num);
+  const Value value = Value::error(ErrorCode::Value);
+  const Value na = Value::error(ErrorCode::NA);
+  ExpectColumn(EvalSource("=WORKDAY.INTL({40000;40100;40200;40300},1,{1;2})"),
+               {Value::number(40001.0), Value::number(40101.0), num, num});
+  ExpectColumn(EvalSource("=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,{1;2})"),
+               {Value::number(715.0), Value::number(644.0), value, value});
+  ExpectColumn(EvalSource("=WORKDAY.INTL({40000;40100},{1;1;1},1)"),
+               {Value::number(40001.0), Value::number(40101.0), na});
+  ExpectColumn(EvalSource("=WORKDAY.INTL({40000;40100},1,{1;1;1})"),
+               {Value::number(40001.0), Value::number(40101.0), na});
 }
 
 }  // namespace

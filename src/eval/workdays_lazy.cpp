@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -263,10 +264,15 @@ struct WorkdayCall {
   const Value* holiday_error;  // the holiday argument's error, or blank
 };
 
-// An error weekend, alone or as an element, reads as an invalid selector: #NUM! for WORKDAY.INTL, #VALUE! for
-// NETWORKDAYS.INTL. Each error becomes a weekend value `parse_weekend_arg` rejects with that code.
+// A weekend value `parse_weekend_arg` rejects as an invalid selector: #NUM! for WORKDAY.INTL, #VALUE! for
+// NETWORKDAYS.INTL.
+Value invalid_weekend(bool add_days) {
+  return add_days ? Value::number(0.0) : Value::text("");
+}
+
+// An error weekend, alone or as an element, reads as an invalid selector (`invalid_weekend`).
 Value invalid_weekend_for_errors(const Value& weekend, bool add_days, Arena& arena) {
-  const Value invalid = add_days ? Value::number(0.0) : Value::text("");
+  const Value invalid = invalid_weekend(add_days);
   if (weekend.is_error()) {
     return invalid;
   }
@@ -350,8 +356,10 @@ Value eval_workdays_driver(const parser::AstNode& call, Arena& arena, const Func
     collect_holidays_from_arg(call.as_call_arg(holiday_slot), arena, registry, ctx, &holidays, &holiday_error);
   }
   const WorkdayCall c{add_days, ctx.date1904(), &holidays, &holiday_error};
-  return lift_over_array_args(args, lifted, arena,
-                              [&c](const Value* a, std::uint32_t n) { return workday_cell(c, a, n); });
+  // A weekend element past the weekend's extent is an invalid weekend; any other missing element stays #N/A.
+  const std::optional<Value> pads[3] = {std::nullopt, std::nullopt, invalid_weekend(add_days)};
+  return lift_over_array_args(
+      args, lifted, arena, [&c](const Value* a, std::uint32_t n) { return workday_cell(c, a, n); }, pads);
 }
 
 }  // namespace
