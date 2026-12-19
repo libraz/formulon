@@ -1291,7 +1291,7 @@ def _font_patch_values(font: Dict[str, Any], scope: _ArgScope) -> Dict[str, obje
     values: Dict[str, object] = {}
     for key, value in font.items():
         if key == "name":
-            _op_value(values, key, value, scope.cstr)
+            _op_value(values, key, value, lambda text: scope.cstr(text, path=f"font.{key}"))
         elif key == "size_pt":
             _op_value(values, key, value, float)
         elif key in ("family", "charset"):
@@ -1356,7 +1356,7 @@ def _cell_format_patch_values(patch: Dict[str, Any], scope: _ArgScope) -> Dict[s
     values: Dict[str, object] = {}
     if "number_format" in patch:
         values["number_format_op"] = _PATCH_SET
-        values["number_format"] = scope.cstr(patch["number_format"])
+        values["number_format"] = scope.cstr(patch["number_format"], path="number_format")
     if "font" in patch:
         values["font"] = _font_patch_values(patch["font"], scope)
     if "fill" in patch:
@@ -1651,7 +1651,7 @@ class Sheet(_NoCopy):
             self._name = self._workbook._sheet_name(index)
 
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
+            name_ptr = scope.cstr(name, path="name")
             _track_counted_edit(
                 LIB.fm_workbook_rename_sheet(h, _uint(index, "sheet_index", role="sheet"), name_ptr), track
             )
@@ -1943,7 +1943,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            text_ptr = scope.cstr(value)
+            text_ptr = scope.cstr(value, path="value")
             status = LIB.fm_sheet_set_text(
                 h,
                 _uint(sheet, "sheet_index", role="sheet"),
@@ -2016,7 +2016,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            formula_ptr = scope.cstr(formula)
+            formula_ptr = scope.cstr(formula, path="formula")
             status = LIB.fm_sheet_set_formula(
                 h,
                 _uint(sheet, "sheet_index", role="sheet"),
@@ -2095,7 +2095,8 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             value_ptr = scope.alloc(fm_value_t_size)
-            _write_value_input(Value(kind=ValueKind.PICTURE, picture_id=picture_id), value_ptr, scope)
+            picture = Value(kind=ValueKind.PICTURE, picture_id=picture_id)
+            _write_value_input(picture, value_ptr, scope, path="picture_id")
             _check(
                 LIB.fm_sheet_set_value(
                     h,
@@ -2145,7 +2146,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            text_ptr = scope.opt_cstr(phonetic)
+            text_ptr = scope.opt_cstr(phonetic, path="phonetic")
             status = LIB.fm_sheet_set_cell_phonetic(
                 h,
                 _uint(sheet, "sheet_index", role="sheet"),
@@ -2782,7 +2783,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            formula_ptr = scope.cstr(formula)
+            formula_ptr = scope.cstr(formula, path="formula")
             value_ptr = scope.alloc(fm_value_t_size)
             _check(
                 LIB.fm_sheet_evaluate_cf_formula(
@@ -3330,10 +3331,12 @@ class Sheet(_NoCopy):
     def _pack_hyperlink(self, scope: _ArgScope, link: Union[HyperlinkInput, Hyperlink], rect: CellRect) -> int:
         ptr = scope.struct(S.HYPERLINK)
         S.HYPERLINK.pack(LIB, ptr, {"rect": _cell_rect_fields(rect)})
-        S.write_str_field(LIB, ptr, S.HYPERLINK, "target", link.target, scope, allow_empty=True)
-        S.write_str_field(LIB, ptr, S.HYPERLINK, "location", link.location, scope, allow_empty=True)
-        S.write_str_field(LIB, ptr, S.HYPERLINK, "display", link.display, scope)
-        S.write_str_field(LIB, ptr, S.HYPERLINK, "tooltip", link.tooltip, scope)
+        S.write_str_field(LIB, ptr, S.HYPERLINK, "target", link.target, scope, path="link.target", allow_empty=True)
+        S.write_str_field(
+            LIB, ptr, S.HYPERLINK, "location", link.location, scope, path="link.location", allow_empty=True
+        )
+        S.write_str_field(LIB, ptr, S.HYPERLINK, "display", link.display, scope, path="link.display")
+        S.write_str_field(LIB, ptr, S.HYPERLINK, "tooltip", link.tooltip, scope, path="link.tooltip")
         return ptr
 
     @staticmethod
@@ -3480,6 +3483,7 @@ class Sheet(_NoCopy):
             ),
             S.HYPERLINK,
             _hyperlink_from,
+            path="row",
         )
 
     # -- Comments ----------------------------------------------------------
@@ -3545,8 +3549,10 @@ class Sheet(_NoCopy):
             if comment is not None:
                 ptr = scope.struct(S.COMMENT)
                 S.COMMENT.pack(LIB, ptr, {})
-                S.write_str_field(LIB, ptr, S.COMMENT, "author", comment.author, scope)
-                S.write_str_field(LIB, ptr, S.COMMENT, "text", comment.text, scope, allow_empty=True)
+                S.write_str_field(LIB, ptr, S.COMMENT, "author", comment.author, scope, path="comment.author")
+                S.write_str_field(
+                    LIB, ptr, S.COMMENT, "text", comment.text, scope, path="comment.text", allow_empty=True
+                )
             _check(
                 LIB.fm_sheet_set_comment(
                     h,
@@ -3642,7 +3648,16 @@ class Sheet(_NoCopy):
                 raw = builtins.bytes(picture.bytes)
                 ptr = scope.struct(S.CELL_PICTURE)
                 S.CELL_PICTURE.pack(LIB, ptr, {"bytes": scope.buffer(raw), "len": _uint(len(raw), "len")})
-                S.write_str_field(LIB, ptr, S.CELL_PICTURE, "alt_text", picture.alt_text, scope, allow_empty=True)
+                S.write_str_field(
+                    LIB,
+                    ptr,
+                    S.CELL_PICTURE,
+                    "alt_text",
+                    picture.alt_text,
+                    scope,
+                    path="picture.alt_text",
+                    allow_empty=True,
+                )
             _check(
                 LIB.fm_sheet_set_cell_picture(
                     h,
@@ -3787,7 +3802,9 @@ class Sheet(_NoCopy):
             present = scope.out_ptr()
             ptr = scope.struct(S.PROTECTED_RANGE)
             _check(
-                LIB.fm_sheet_get_protected_range(h, _uint(sheet, "sheet", role="sheet"), scope.cstr(name), present, ptr)
+                LIB.fm_sheet_get_protected_range(
+                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(name, path="protected_range"), present, ptr
+                )
             )
             if not LIB.read_u32(present):
                 return None
@@ -3832,7 +3849,16 @@ class Sheet(_NoCopy):
                 },
             )
             for fld in self._PROTECTED_RANGE_TEXT:
-                S.write_str_field(LIB, ptr, S.PROTECTED_RANGE, fld, getattr(protected, fld), scope, allow_empty=True)
+                S.write_str_field(
+                    LIB,
+                    ptr,
+                    S.PROTECTED_RANGE,
+                    fld,
+                    getattr(protected, fld),
+                    scope,
+                    path=f"input.{fld}",
+                    allow_empty=True,
+                )
             name_out = scope.out_ptr()
             _check(fn(h, *leading, ptr, name_out))
             return LIB.read_cstr(LIB.read_u32(name_out))
@@ -3931,10 +3957,12 @@ class Sheet(_NoCopy):
                     values[key + "_op"] = _PATCH_CLEAR
                 else:
                     values[key + "_op"] = _PATCH_SET
-                    values[key] = scope.cstr(given[key])
+                    values[key] = scope.cstr(given[key], path=key)
             S.PROTECTED_RANGE_PATCH.pack(LIB, ptr, values)
             _check(
-                LIB.fm_sheet_update_protected_range(h, _uint(sheet, "sheet", role="sheet"), scope.cstr(range_name), ptr)
+                LIB.fm_sheet_update_protected_range(
+                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(range_name, path="protected_range"), ptr
+                )
             )
 
     def remove_protected_range(self, protected_range: ProtectedRangeRef) -> None:
@@ -3948,7 +3976,11 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            _check(LIB.fm_sheet_remove_protected_range(h, _uint(sheet, "sheet", role="sheet"), scope.cstr(range_name)))
+            _check(
+                LIB.fm_sheet_remove_protected_range(
+                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(range_name, path="protected_range")
+                )
+            )
 
     # -- Data validations --------------------------------------------------
     def list_validations(self) -> List[DataValidation]:
@@ -4053,6 +4085,7 @@ class Sheet(_NoCopy):
                     fld,
                     getattr(validation, fld),
                     scope,
+                    path=f"validation.{fld}",
                     allow_empty=fld in ("formula1", "formula2"),
                 )
             out = scope.out_ptr()
@@ -4081,7 +4114,7 @@ class Sheet(_NoCopy):
             ptr = scope.struct(S.DATA_VALIDATION)
             _check(
                 LIB.fm_sheet_get_validation(
-                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(validation_id), present, ptr
+                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(validation_id, path="validation"), present, ptr
                 )
             )
             if not LIB.read_u32(present):
@@ -4099,7 +4132,11 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            _check(LIB.fm_sheet_remove_validation(h, _uint(sheet, "sheet", role="sheet"), scope.cstr(validation_id)))
+            _check(
+                LIB.fm_sheet_remove_validation(
+                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(validation_id, path="validation")
+                )
+            )
 
     def update_validation(
         self,
@@ -4184,10 +4221,12 @@ class Sheet(_NoCopy):
                     values[key + "_op"] = _PATCH_CLEAR
                 else:
                     values[key + "_op"] = _PATCH_SET
-                    values[key] = scope.cstr(given[key])
+                    values[key] = scope.cstr(given[key], path=key)
             S.DATA_VALIDATION_PATCH.pack(LIB, ptr, values)
             _check(
-                LIB.fm_sheet_update_validation(h, _uint(sheet, "sheet", role="sheet"), scope.cstr(validation_id), ptr)
+                LIB.fm_sheet_update_validation(
+                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(validation_id, path="validation"), ptr
+                )
             )
 
     def clear_validations(self) -> None:
@@ -4297,7 +4336,14 @@ class Sheet(_NoCopy):
                 )
                 for fld in S.SHEET_PROTECTION_TEXT_FIELDS:
                     S.write_str_field(
-                        LIB, ptr, S.CHARTSHEET_PROTECTION, fld, getattr(protection, fld), scope, allow_empty=True
+                        LIB,
+                        ptr,
+                        S.CHARTSHEET_PROTECTION,
+                        fld,
+                        getattr(protection, fld),
+                        scope,
+                        path=f"protection.{fld}",
+                        allow_empty=True,
                     )
             _check(LIB.fm_sheet_set_chartsheet_protection(h, _uint(sheet, "sheet_index", role="sheet"), ptr))
 
@@ -4331,7 +4377,14 @@ class Sheet(_NoCopy):
                 S.SHEET_PROTECTION.pack(LIB, ptr, values)
                 for fld in S.SHEET_PROTECTION_TEXT_FIELDS:
                     S.write_str_field(
-                        LIB, ptr, S.SHEET_PROTECTION, fld, getattr(protection, fld), scope, allow_empty=True
+                        LIB,
+                        ptr,
+                        S.SHEET_PROTECTION,
+                        fld,
+                        getattr(protection, fld),
+                        scope,
+                        path=f"protection.{fld}",
+                        allow_empty=True,
                     )
             _check(LIB.fm_sheet_set_sheet_protection(h, _uint(sheet, "sheet_index", role="sheet"), ptr))
 
@@ -4399,7 +4452,7 @@ class Sheet(_NoCopy):
                 elif name in S.SHEET_PROTECTION_ALLOW_FLAGS:
                     values[name] = int(_require_bool(value, name))
                 else:
-                    values[name] = scope.cstr(value)
+                    values[name] = scope.cstr(value, path=name)
             S.SHEET_PROTECTION_PATCH.pack(LIB, ptr, values)
             _check(LIB.fm_sheet_update_sheet_protection(h, _uint(sheet, "sheet_index", role="sheet"), ptr))
 
@@ -4865,7 +4918,7 @@ class Sheet(_NoCopy):
         with _ArgScope() as scope:
             value_ptr = scope.alloc(fm_value_t_size)
             ptr = scope.struct(S.VALIDATION_OUTCOME)
-            _write_value_input(value, value_ptr, scope)
+            _write_value_input(value, value_ptr, scope, path="value")
             _check(
                 LIB.fm_sheet_validate_value(
                     h,
@@ -4996,9 +5049,27 @@ class Sheet(_NoCopy):
                 ("text", comment.text),
             ):
                 # An empty id or created stamp reaches the engine, which refuses it.
-                S.write_str_field(LIB, ptr, S.THREADED_COMMENT, fld, text, scope, allow_empty=fld in ("id", "created"))
+                S.write_str_field(
+                    LIB,
+                    ptr,
+                    S.THREADED_COMMENT,
+                    fld,
+                    text,
+                    scope,
+                    path=f"comment.{fld}",
+                    allow_empty=fld in ("id", "created"),
+                )
             # An empty parent id reaches the engine, which refuses it.
-            S.write_str_field(LIB, ptr, S.THREADED_COMMENT, "parent_id", comment.parent_id, scope, allow_empty=True)
+            S.write_str_field(
+                LIB,
+                ptr,
+                S.THREADED_COMMENT,
+                "parent_id",
+                comment.parent_id,
+                scope,
+                path="comment.parent_id",
+                allow_empty=True,
+            )
             _write_mentions(ptr, S.THREADED_COMMENT, comment.mentions, scope)
             out = scope.out_ptr()
             _check(
@@ -5036,13 +5107,13 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            id_ptr = scope.cstr(id)
+            id_ptr = scope.cstr(id, path="id")
             if text is not UNCHANGED:
                 values["text_op"] = _PATCH_SET
-                values["text"] = scope.cstr(text)
+                values["text"] = scope.cstr(text, path="text")
             if mentions is not UNCHANGED:
                 values["mentions_op"] = _PATCH_SET
-                values["mentions"] = _pack_mentions(mentions, scope)
+                values["mentions"] = _pack_mentions(mentions, scope, "mentions")
                 values["mentions_count"] = _uint(len(mentions), "mentions_count")
             ptr = scope.struct(S.THREADED_COMMENT_PATCH)
             S.THREADED_COMMENT_PATCH.pack(LIB, ptr, values)
@@ -5060,6 +5131,7 @@ class Sheet(_NoCopy):
             (_uint(sheet, "sheet_index", role="sheet"), id),
             S.THREADED_COMMENT,
             _threaded_comment_from,
+            path="id",
         )
 
     def remove_threaded_comment(self, id: str) -> None:
@@ -5067,7 +5139,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            id_ptr = scope.cstr(id)
+            id_ptr = scope.cstr(id, path="id")
             _check(LIB.fm_sheet_remove_threaded_comment(h, _uint(sheet, "sheet_index", role="sheet"), id_ptr))
 
     # -- Drawing objects ---------------------------------------------------
@@ -5237,7 +5309,7 @@ class Sheet(_NoCopy):
             out = scope.out_ptr()
             buf = scope.buffer(raw)
             ptr = scope.struct(S.DRAWING_PLACEMENT_SPEC)
-            S.DRAWING_PLACEMENT_SPEC.pack(LIB, ptr, _placement_fields(scope, input))
+            S.DRAWING_PLACEMENT_SPEC.pack(LIB, ptr, _placement_fields(scope, input, "input"))
             _check(
                 LIB.fm_sheet_add_picture(
                     h, _uint(sheet, "sheet_index", role="sheet"), buf, _uint(len(raw), "len"), ptr, out
@@ -5274,7 +5346,7 @@ class Sheet(_NoCopy):
                     h,
                     _uint(table_sheet, "table_sheet_index", role="sheet"),
                     _uint(table_index, "table_index", role="position"),
-                    scope.cstr(name),
+                    scope.cstr(name, path="column"),
                     present,
                     out,
                 )
@@ -5591,7 +5663,11 @@ class Sheet(_NoCopy):
             ptr = scope.struct(S.SPARKLINE_GROUP)
             _check(
                 LIB.fm_sheet_get_sparkline_group(
-                    h, _uint(sheet, "sheet_index", role="sheet"), scope.cstr(sparkline_group), present, ptr
+                    h,
+                    _uint(sheet, "sheet_index", role="sheet"),
+                    scope.cstr(sparkline_group, path="sparkline_group"),
+                    present,
+                    ptr,
                 )
             )
             if not LIB.read_u32(present):
@@ -5645,7 +5721,7 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = _pack_sparkline_group(scope, spec, self._workbook, sheet)
-            items = _pack_sparklines(scope, spec.sparklines, self._workbook, sheet)
+            items = _pack_sparklines(scope, spec.sparklines, self._workbook, sheet, "spec.sparklines")
             out = scope.out_ptr()
             _check(
                 LIB.fm_sheet_add_sparkline_group(
@@ -5782,17 +5858,17 @@ class Sheet(_NoCopy):
                     values["date_axis_ref_op"] = _PATCH_CLEAR
                 else:
                     values["date_axis_ref_op"] = _PATCH_SET
-                    values["date_axis_ref"] = scope.cstr(text)
+                    values["date_axis_ref"] = scope.cstr(text, path="date_axis_range")
             if "sparklines" in given:
                 values["items_op"] = _PATCH_SET
-                values["items"] = _pack_sparklines(scope, given["sparklines"], self._workbook, sheet)
+                values["items"] = _pack_sparklines(scope, given["sparklines"], self._workbook, sheet, "sparklines")
                 values["items_count"] = _uint(len(given["sparklines"]), "count")
             raw = bytearray(LIB.read_bytes(ptr, S.SPARKLINE_GROUP_PATCH.size))
             S.SPARKLINE_GROUP_PATCH.pack_into(raw, 0, values)
             LIB.write_bytes(ptr, bytes(raw))
             _check(
                 LIB.fm_sheet_update_sparkline_group(
-                    h, _uint(sheet, "sheet_index", role="sheet"), scope.cstr(group_id), ptr
+                    h, _uint(sheet, "sheet_index", role="sheet"), scope.cstr(group_id, path="sparkline_group"), ptr
                 )
             )
 
@@ -5808,7 +5884,9 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             _check(
-                LIB.fm_sheet_remove_sparkline_group(h, _uint(sheet, "sheet_index", role="sheet"), scope.cstr(group_id))
+                LIB.fm_sheet_remove_sparkline_group(
+                    h, _uint(sheet, "sheet_index", role="sheet"), scope.cstr(group_id, path="sparkline_group")
+                )
             )
 
     def add_chart(self, input: ChartInput) -> Chart:
@@ -6274,7 +6352,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            xml_ptr = scope.opt_cstr(xml)
+            xml_ptr = scope.opt_cstr(xml, path="xml")
             _check(getattr(LIB, export)(h, _uint(sheet, "sheet_index", role="sheet"), xml_ptr))
 
     def get_print_area(self) -> Optional[List[CellRect]]:
@@ -6749,7 +6827,7 @@ class Sheet(_NoCopy):
                 if not isinstance(text, str):
                     raise TypeError(_argument_message(name, "must be a string or None"))
                 values[f"{name}_op"] = _PATCH_SET
-                values[name] = scope.cstr(text)
+                values[name] = scope.cstr(text, path=name)
             ptr = scope.struct(S.HEADER_FOOTER_PATCH)
             S.HEADER_FOOTER_PATCH.pack(LIB, ptr, values)
             _check(LIB.fm_sheet_update_header_footer(h, _uint(sheet, "sheet_index", role="sheet"), ptr))
@@ -7232,10 +7310,10 @@ class Sheet(_NoCopy):
         )
 
     @staticmethod
-    def _write_cfvo(ptr: int, value: CfValueObject, scope: _ArgScope) -> None:
+    def _write_cfvo(ptr: int, value: CfValueObject, scope: _ArgScope, path: str) -> None:
         S.CFVO.pack(LIB, ptr, {"type": _sint(value.type, "type"), "gte": _tristate_default(value.gte)})
         if value.value is not None:
-            S.write_str_field(LIB, ptr, S.CFVO, "value", value.value, scope, allow_empty=True)
+            S.write_str_field(LIB, ptr, S.CFVO, "value", value.value, scope, path=f"{path}.value", allow_empty=True)
 
     def _cf_rule_at(self, cf_rule_index: int) -> ConditionalFormat:
         """Read the ``cf_rule_index``-th CF rule on the sheet (flattened order)."""
@@ -7268,7 +7346,7 @@ class Sheet(_NoCopy):
             ptr = scope.struct(S.CF_RULE)
             _check(
                 LIB.fm_sheet_get_cf_rule(
-                    h, _uint(sheet, "sheet_index", role="sheet"), scope.cstr(cf_rule_id), present, ptr
+                    h, _uint(sheet, "sheet_index", role="sheet"), scope.cstr(cf_rule_id, path="cf_rule"), present, ptr
                 )
             )
             if not LIB.read_u32(present):
@@ -7426,10 +7504,30 @@ class Sheet(_NoCopy):
             ro = S.CF_RULE.offsets
             LIB.write_bytes(ptr + ro["ranges"][1], struct.pack("<I", ranges_ptr))
             LIB.write_bytes(ptr + ro["range_count"][1], struct.pack("<I", len(ranges)))
-            S.write_str_field(LIB, ptr, S.CF_RULE, "id", rule.id, scope, allow_empty=True)
-            S.write_str_field(LIB, ptr, S.CF_RULE, "formula1", getattr(rule, "formula1", None), scope, allow_empty=True)
-            S.write_str_field(LIB, ptr, S.CF_RULE, "formula2", getattr(rule, "formula2", None), scope, allow_empty=True)
-            S.write_str_field(LIB, ptr, S.CF_RULE, "text", getattr(rule, "text", None), scope, allow_empty=True)
+            S.write_str_field(LIB, ptr, S.CF_RULE, "id", rule.id, scope, path="rule.id", allow_empty=True)
+            S.write_str_field(
+                LIB,
+                ptr,
+                S.CF_RULE,
+                "formula1",
+                getattr(rule, "formula1", None),
+                scope,
+                path="rule.formula1",
+                allow_empty=True,
+            )
+            S.write_str_field(
+                LIB,
+                ptr,
+                S.CF_RULE,
+                "formula2",
+                getattr(rule, "formula2", None),
+                scope,
+                path="rule.formula2",
+                allow_empty=True,
+            )
+            S.write_str_field(
+                LIB, ptr, S.CF_RULE, "text", getattr(rule, "text", None), scope, path="rule.text", allow_empty=True
+            )
             if color_scale is not None:
                 _require_sequence(color_scale.thresholds, "color_scale.thresholds")
                 _require_sequence(color_scale.colors, "color_scale.colors")
@@ -7439,15 +7537,15 @@ class Sheet(_NoCopy):
                 thresholds = scope.alloc(count * S.CFVO.size)
                 colors = scope.alloc(count * S.COLOR_SPEC.size)
                 for i, value in enumerate(color_scale.thresholds):
-                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
+                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope, f"color_scale.thresholds[{i}]")
                 for i, color in enumerate(color_scale.colors):
                     _pack_color(colors + i * S.COLOR_SPEC.size, color, f"color_scale.colors[{i}]")
                 LIB.write_bytes(ptr + ro["color_scale_thresholds"][1], struct.pack("<I", thresholds))
                 LIB.write_bytes(ptr + ro["color_scale_colors"][1], struct.pack("<I", colors))
                 LIB.write_bytes(ptr + ro["color_scale_count"][1], struct.pack("<I", count))
             if data_bar is not None:
-                self._write_cfvo(ptr + ro["data_bar_min"][1], data_bar.min, scope)
-                self._write_cfvo(ptr + ro["data_bar_max"][1], data_bar.max, scope)
+                self._write_cfvo(ptr + ro["data_bar_min"][1], data_bar.min, scope, "data_bar.min")
+                self._write_cfvo(ptr + ro["data_bar_max"][1], data_bar.max, scope, "data_bar.max")
                 _pack_color(ptr + ro["data_bar_fill"][1], data_bar.fill, "data_bar.fill")
                 LIB.write_bytes(ptr + ro["has_data_bar"][1], struct.pack("<i", 1))
                 for key, given_pct in (("min", data_bar.min_length_pct), ("max", data_bar.max_length_pct)):
@@ -7485,7 +7583,7 @@ class Sheet(_NoCopy):
                 count = len(icon_set.thresholds)
                 thresholds = scope.alloc(count * S.CFVO.size)
                 for i, value in enumerate(icon_set.thresholds):
-                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
+                    self._write_cfvo(thresholds + i * S.CFVO.size, value, scope, f"icon_set.thresholds[{i}]")
                 LIB.write_bytes(ptr + ro["icon_set_thresholds"][1], struct.pack("<I", thresholds))
                 LIB.write_bytes(ptr + ro["has_icon_set"][1], struct.pack("<i", 1))
                 LIB.write_bytes(ptr + ro["icon_set"][1], struct.pack("<i", _sint(icon_set.name, "icon_set.name")))
@@ -7496,7 +7594,7 @@ class Sheet(_NoCopy):
                 )
                 if icon_set.floor is not None:
                     LIB.write_bytes(ptr + ro["has_icon_set_floor"][1], struct.pack("<i", 1))
-                    self._write_cfvo(ptr + ro["icon_set_floor"][1], icon_set.floor, scope)
+                    self._write_cfvo(ptr + ro["icon_set_floor"][1], icon_set.floor, scope, "icon_set.floor")
                 if icon_set.icons is not None:
                     _require_sequence(icon_set.icons, "icon_set.icons")
                 if icon_set.icons:
@@ -7676,7 +7774,7 @@ class Sheet(_NoCopy):
                     values[key + "_op"] = _PATCH_CLEAR
                 else:
                     values[key + "_op"] = _PATCH_SET
-                    values[key] = scope.cstr(given[key])
+                    values[key] = scope.cstr(given[key], path=key)
             for key in ("op", "rank", "time_period"):
                 if key in given:
                     values[key + "_op"] = _PATCH_SET
@@ -7696,7 +7794,7 @@ class Sheet(_NoCopy):
                     count = len(fields["thresholds"])
                     thresholds = scope.alloc(count * S.CFVO.size)
                     for i, value in enumerate(fields["thresholds"]):
-                        self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
+                        self._write_cfvo(thresholds + i * S.CFVO.size, value, scope, f"color_scale.thresholds[{i}]")
                     scale.update(thresholds_op=_PATCH_SET, thresholds=thresholds, thresholds_count=count)
                 if "colors" in fields:
                     count = len(fields["colors"])
@@ -7712,7 +7810,7 @@ class Sheet(_NoCopy):
                 bar: Dict[str, object] = {}
                 for key in ("min", "max"):
                     if key in fields:
-                        self._write_cfvo(bar_base + bo[key][1], fields[key], scope)
+                        self._write_cfvo(bar_base + bo[key][1], fields[key], scope, f"data_bar.{key}")
                         bar[f"{key}_op"] = _PATCH_SET
                 if "fill" in fields:
                     _pack_color(bar_base + bo["fill"][1], fields["fill"], "data_bar.fill")
@@ -7751,7 +7849,7 @@ class Sheet(_NoCopy):
                     count = len(fields["thresholds"])
                     thresholds = scope.alloc(count * S.CFVO.size)
                     for i, value in enumerate(fields["thresholds"]):
-                        self._write_cfvo(thresholds + i * S.CFVO.size, value, scope)
+                        self._write_cfvo(thresholds + i * S.CFVO.size, value, scope, f"icon_set.thresholds[{i}]")
                     icon.update(thresholds_op=_PATCH_SET, thresholds=thresholds, thresholds_count=count)
                 if "reverse" in fields:
                     icon.update(
@@ -7769,7 +7867,10 @@ class Sheet(_NoCopy):
                     else:
                         icon["floor_op"] = _PATCH_SET
                         self._write_cfvo(
-                            ptr + po["icon_set"][1] + S.CF_ICON_SET_PATCH.offsets["floor"][1], fields["floor"], scope
+                            ptr + po["icon_set"][1] + S.CF_ICON_SET_PATCH.offsets["floor"][1],
+                            fields["floor"],
+                            scope,
+                            "icon_set.floor",
                         )
                 if "icons" in fields:
                     if fields["icons"] is not None:
@@ -7796,7 +7897,7 @@ class Sheet(_NoCopy):
             LIB.write_bytes(ptr, bytes(raw))
             sheet_arg = _uint(sheet, "sheet_index", role="sheet")
             if isinstance(ref, str):
-                _check(LIB.fm_sheet_update_cf_rule(h, sheet_arg, scope.cstr(ref), ptr))
+                _check(LIB.fm_sheet_update_cf_rule(h, sheet_arg, scope.cstr(ref, path="cf_rule"), ptr))
             else:
                 _check(LIB.fm_sheet_update_cf_rule_at(h, sheet_arg, _uint(ref, "cf_rule_index", role="position"), ptr))
 
@@ -7813,7 +7914,7 @@ class Sheet(_NoCopy):
         sheet_arg = _uint(sheet, "sheet_index", role="sheet")
         if isinstance(ref, str):
             with _ArgScope() as scope:
-                _check(LIB.fm_sheet_remove_cf_rule(h, sheet_arg, scope.cstr(ref)))
+                _check(LIB.fm_sheet_remove_cf_rule(h, sheet_arg, scope.cstr(ref, path="cf_rule")))
         else:
             _check(LIB.fm_sheet_remove_cf_rule_at(h, sheet_arg, _uint(ref, "cf_rule_index", role="position")))
 
@@ -7944,7 +8045,7 @@ class Sheet(_NoCopy):
             present = scope.out_ptr()
             _check(
                 LIB.fm_sheet_get_pivot_index(
-                    h, _uint(sheet, "sheet_index", role="sheet"), scope.cstr(name), present, out
+                    h, _uint(sheet, "sheet_index", role="sheet"), scope.cstr(name, path="pivot"), present, out
                 )
             )
             return LIB.read_u32(out) if LIB.read_i32(present) else None
@@ -8070,7 +8171,7 @@ class Sheet(_NoCopy):
 
     def _find_table(self, name: str) -> Optional[int]:
         """Sheet-local index of the table ``name`` resolves to, or ``None`` when it is not on this sheet."""
-        found = self._workbook._find_table(name)
+        found = self._workbook._find_table(name, path="table")
         return found[1] if found is not None and found[0] == self._index() else None
 
     def list_tables(self) -> List[Table]:
@@ -8313,7 +8414,7 @@ class Sheet(_NoCopy):
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
             _pack_cell_rect_at(rp, rect)
-            formula_ptr = scope.cstr(array_formula.formula)
+            formula_ptr = scope.cstr(array_formula.formula, path="array_formula.formula")
             status = LIB.fm_sheet_set_array_formula(h, _uint(sheet, "sheet", role="sheet"), rp, formula_ptr)
             _check(status)
 
@@ -8425,7 +8526,7 @@ class SheetOoxml(_NoCopy):
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         with _ArgScope() as scope:
-            xml_ptr = scope.opt_cstr(xml)
+            xml_ptr = scope.opt_cstr(xml, path="xml")
             _check(LIB.fm_sheet_set_auto_filter_xml(h, _uint(sheet, "sheet_index", role="sheet"), xml_ptr))
 
     def get_page_setup_xml(self) -> Optional[str]:

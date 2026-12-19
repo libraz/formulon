@@ -330,7 +330,7 @@ class Table(_NoCopy):
                     h,
                     _uint(sheet, "sheet_index", role="sheet"),
                     _uint(index, "table_index", role="position"),
-                    scope.cstr(name),
+                    scope.cstr(name, path="name"),
                 )
             )
 
@@ -399,7 +399,7 @@ class Table(_NoCopy):
                 values["style_name_op"] = _PATCH_CLEAR
             elif style_name is not UNCHANGED:
                 values["style_name_op"] = _PATCH_SET
-                values["style_name"] = scope.cstr(style_name)
+                values["style_name"] = scope.cstr(style_name, path="style_name")
             for key in _STYLE_TOGGLES:
                 if toggles[key] is not UNCHANGED:
                     values[key + "_op"] = _PATCH_SET
@@ -433,7 +433,7 @@ class Table(_NoCopy):
         """
         h, sheet, index = self._locate()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
+            name_ptr = scope.cstr(name, path="name")
             out = scope.out_ptr()
             _check(
                 LIB.fm_sheet_rename_table_column(

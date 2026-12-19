@@ -213,6 +213,7 @@ def _raw_kind(sheet: Sheet, object_id: int) -> Optional[int]:
         (_uint(sheet._index(), "sheet_index", role="sheet"), _uint(object_id, "object_id")),
         S.DRAWING_OBJECT,
         lambda d: d["kind"],
+        path="object_id",
     )
 
 
@@ -223,6 +224,7 @@ def _has_slicer(sheet: Sheet, object_id: int) -> bool:
         (_uint(sheet._index(), "sheet_index", role="sheet"), _uint(object_id, "object_id")),
         S.SLICER,
         lambda d: True,
+        path="object_id",
     )
     return bool(found)
 
@@ -368,7 +370,11 @@ class Drawing(_NoCopy):
 
         _, sheet, object_id = self._at()
         found = self._sheet._workbook._lookup(
-            LIB.fm_sheet_get_drawing_object, (sheet, object_id), S.DRAWING_OBJECT, _drawing_object_from
+            LIB.fm_sheet_get_drawing_object,
+            (sheet, object_id),
+            S.DRAWING_OBJECT,
+            _drawing_object_from,
+            path="object_id",
         )
         if found is None:
             raise _removed()
@@ -609,7 +615,8 @@ class Chart(_Snapshotable):
             fields = _encode_patch(_PREVIEW_OVERRIDE_SPEC, given, ("range",), "preview override", scope)
             if "range" in given:
                 fields["source_op"] = _PATCH_SET
-                fields["source"] = scope.cstr(_chart_range_text(self._sheet._workbook, given["range"], sheet, "range"))
+                text = _chart_range_text(self._sheet._workbook, given["range"], sheet, "range")
+                fields["source"] = scope.cstr(text, path="range")
             ptr = scope.struct(S.CHART_PREVIEW_OVERRIDES)
             S.CHART_PREVIEW_OVERRIDES.pack(LIB, ptr, fields)
             present = scope.out_ptr()
@@ -684,7 +691,10 @@ class Chart(_Snapshotable):
         h, sheet, object_id = self._at()
         with _ArgScope() as scope:
             ptr = scope.struct_array(S.CHART_TITLE, 1)
-            fields = {"kind": _sint(_CHART_TITLE_NONE, "kind")} if title is None else _title_fields(title, scope)
+            if title is None:
+                fields = {"kind": _sint(_CHART_TITLE_NONE, "kind")}
+            else:
+                fields = _title_fields(title, scope, "title")
             S.CHART_TITLE.pack(LIB, ptr, fields)
             _check(LIB.fm_sheet_set_chart_title(h, sheet, object_id, ptr))
 
@@ -1052,7 +1062,7 @@ class Chart(_Snapshotable):
                     h,
                     sheet,
                     object_id,
-                    scope.cstr(text),
+                    scope.cstr(text, path="source.range"),
                     _sint(direction, "direction"),
                     _sint(header_row, "header_row"),
                     _sint(header_column, "header_column"),
@@ -1078,7 +1088,9 @@ class Shape(_Snapshotable):
         from ._workbook import _shape_from
 
         _, sheet, object_id = self._at()
-        found = self._sheet._workbook._lookup(LIB.fm_sheet_get_shape, (sheet, object_id), S.SHAPE, _shape_from)
+        found = self._sheet._workbook._lookup(
+            LIB.fm_sheet_get_shape, (sheet, object_id), S.SHAPE, _shape_from, path="object_id"
+        )
         if found is None:
             raise _removed()
         return cast("ShapeProperties", found)
@@ -1097,6 +1109,7 @@ class Shape(_Snapshotable):
                 (sheet, object_id),
                 S.SHAPE_EFFECTIVE_STYLE,
                 _shape_effective_style_from,
+                path="object_id",
             ),
         )
 
@@ -1192,7 +1205,9 @@ class Slicer(_ZOrdered):
         from ._workbook import _slicer_from
 
         _, sheet, object_id = self._at()
-        found = self._sheet._workbook._lookup(LIB.fm_sheet_get_slicer, (sheet, object_id), S.SLICER, _slicer_from)
+        found = self._sheet._workbook._lookup(
+            LIB.fm_sheet_get_slicer, (sheet, object_id), S.SLICER, _slicer_from, path="object_id"
+        )
         if found is None:
             raise _removed()
         return cast("SlicerProperties", found)

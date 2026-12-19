@@ -253,7 +253,7 @@ class Pivot(_NoCopy):
         """
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
+            name_ptr = scope.cstr(name, path="name")
             _check(
                 LIB.fm_sheet_rename_pivot(
                     h,
@@ -621,7 +621,7 @@ class Pivot(_NoCopy):
                     if value is None:
                         values[name + "_op"] = _PATCH_CLEAR
                         continue
-                    values[name] = scope.cstr(value)
+                    values[name] = scope.cstr(value, path=name)
                 elif name in _PIVOT_OPTION_FLAGS:
                     values[name] = int(_require_bool(value, name))
                 else:
@@ -1249,7 +1249,7 @@ class Pivot(_NoCopy):
                 _uint(field_index, "field_index", role="position"),
             )
             if item is not None:
-                _check(LIB.fm_sheet_add_pivot_field_item(*lead, scope.cstr(item), visible_flag, out))
+                _check(LIB.fm_sheet_add_pivot_field_item(*lead, scope.opt_cstr(item, path="item"), visible_flag, out))
             else:
                 _check(
                     LIB.fm_sheet_add_pivot_field_item_by_cache_index(
@@ -1476,7 +1476,9 @@ class Pivot(_NoCopy):
                 else _uint(spec.show_as_base_item, "show_as_base_item", role="position"),
             },
         )
-        S.write_str_field(LIB, ptr, S.PIVOT_DATA_FIELD_SPEC, "name", spec.name, scope, allow_empty=True)
+        S.write_str_field(
+            LIB, ptr, S.PIVOT_DATA_FIELD_SPEC, "name", spec.name, scope, path="spec.name", allow_empty=True
+        )
         S.write_str_field(
             LIB,
             ptr,
@@ -1484,6 +1486,7 @@ class Pivot(_NoCopy):
             "number_format",
             spec.number_format,
             scope,
+            path="spec.number_format",
             allow_empty=True,
         )
         return ptr
@@ -1672,7 +1675,16 @@ class Pivot(_NoCopy):
                 },
             )
             for name in ("value_text", "value_high_text"):
-                S.write_str_field(LIB, ptr, S.PIVOT_FILTER_SPEC, name, operands.get(name), scope, allow_empty=True)
+                S.write_str_field(
+                    LIB,
+                    ptr,
+                    S.PIVOT_FILTER_SPEC,
+                    name,
+                    operands.get(name),
+                    scope,
+                    path=f"spec.{name[: -len('_text')]}",
+                    allow_empty=True,
+                )
             out = scope.out_ptr()
             _check(
                 LIB.fm_sheet_add_pivot_filter(

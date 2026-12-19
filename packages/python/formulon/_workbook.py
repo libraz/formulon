@@ -6470,7 +6470,7 @@ def _decode_font(ptr: int) -> Font:
     )
 
 
-def _pack_font(ptr: int, record: Font, scope: _ArgScope) -> None:
+def _pack_font(ptr: int, record: Font, scope: _ArgScope, path: str) -> None:
     fields: Dict[str, object] = {
         "size_pt": 0.0 if record.size_pt is None else _require_number(record.size_pt, "size_pt", finite=False),
         "has_size_pt": 0 if record.size_pt is None else 1,
@@ -6488,7 +6488,7 @@ def _pack_font(ptr: int, record: Font, scope: _ArgScope) -> None:
         fields[f"has_{name}"] = 0 if value is None else 1
     S.FONT_RECORD.pack(LIB, ptr, fields)
     _pack_optional_color(ptr + S.FONT_RECORD.offsets["color"][1], record.color, "Font.color")
-    S.write_str_field(LIB, ptr, S.FONT_RECORD, "name", record.name, scope)
+    S.write_str_field(LIB, ptr, S.FONT_RECORD, "name", record.name, scope, path=f"{path}.name")
 
 
 def _decode_fill(ptr: int) -> Fill:
@@ -7470,7 +7470,7 @@ def _pack_pivot_spec(scope: _ArgScope, name: str, cache_id: int, anchor_row: int
         LIB,
         ptr,
         {
-            "name": scope.cstr(name),
+            "name": scope.cstr(name, path="input.name"),
             "cache_id": _uint(cache_id, "cache_id"),
             "anchor_row": _uint(anchor_row, "anchor_row", role="coordinate"),
             "anchor_col": _uint(anchor_col, "anchor_col", role="coordinate"),
@@ -7535,7 +7535,7 @@ def _pivot_worksheet_source_from(workbook: Workbook, d: Dict[str, Any]) -> Pivot
     """Build a :class:`PivotWorksheetSource` from a decoded ``fm_pivot_worksheet_source_t``."""
     ref, sheet = LIB.read_cstr(d["ref"]), LIB.read_cstr(d["sheet"])
     source_range = None
-    index = workbook._find_sheet(sheet) if sheet else None
+    index = workbook._find_sheet(sheet, path="sheet") if sheet else None
     if ref and index is not None:
         try:
             source_range = SheetRect(sheet=index, rect=workbook.parse_reference(ref).range)
@@ -7571,8 +7571,8 @@ def _pack_pivot_worksheet_source(
     elif value is not None:
         raise TypeError(f"range must be a SheetRect, an A1 string or None, got {type(value).__name__}")
     # A name the workbook resolves is written in its stored spelling; one it does not stays verbatim.
-    given_index = None if given_name is None else workbook._find_sheet(given_name)
-    sheet_index = None if sheet_name is None else workbook._find_sheet(sheet_name)
+    given_index = None if given_name is None else workbook._find_sheet(given_name, path="source.sheet")
+    sheet_index = None if sheet_name is None else workbook._find_sheet(sheet_name, path="source.range")
     if given_index is not None:
         given_name = workbook._sheet_name(given_index)
     if sheet_index is not None:
@@ -7592,9 +7592,9 @@ def _pack_pivot_worksheet_source(
         LIB,
         ptr,
         {
-            "ref": scope.opt_cstr(ref),
-            "sheet": scope.opt_cstr(sheet_name),
-            "name": scope.opt_cstr(source.name),
+            "ref": scope.opt_cstr(ref, path="source.range"),
+            "sheet": scope.opt_cstr(sheet_name, path="source.sheet"),
+            "name": scope.opt_cstr(source.name, path="source.name"),
         },
     )
     return ptr
@@ -7746,25 +7746,29 @@ class _ArgScope:
             LIB.write_bytes(ptr, data)
         return ptr
 
-    def cstr(self, value: str) -> int:
-        """Copy ``value`` as a NUL-terminated UTF-8 string, ``""`` included.
+    def cstr(self, value: str, *, path: str) -> int:
+        """Copy ``value`` as a NUL-terminated UTF-8 string, ``""`` included; ``path`` names it in the refusal.
 
         A lone surrogate is written in its 3-byte form, not replaced, so the
         engine refuses the call with a UTF-8 encoding error. A surrogate pair
         written as two code points is two lone surrogates and is refused too.
         """
+        return self._cstr(value, path, "must be a string")
+
+    def _cstr(self, value: str, path: str, constraint: str) -> int:
+        """:meth:`cstr` with the refusal's ``constraint`` stated by the caller."""
         if not isinstance(value, str):
-            raise TypeError(f"expected str, got {type(value).__name__}")
+            raise TypeError(_argument_message(path, constraint))
         encoded = value.encode("utf-8", "surrogatepass")
         return self.buffer(encoded + b"\x00")
 
-    def opt_cstr(self, value: Optional[str]) -> int:
+    def opt_cstr(self, value: Optional[str], *, path: str) -> int:
         """The null pointer for ``None``; otherwise :meth:`cstr`."""
-        return 0 if value is None else self.cstr(value)
+        return 0 if value is None else self._cstr(value, path, "must be a string or None")
 
-    def nonempty_cstr(self, value: Optional[str]) -> int:
+    def nonempty_cstr(self, value: Optional[str], *, path: str) -> int:
         """The null pointer for ``None`` and ``""``; otherwise :meth:`cstr`."""
-        return 0 if value is None or value == "" else self.cstr(value)
+        return 0 if value is None or value == "" else self._cstr(value, path, "must be a string or None")
 
 
 def _read_image_info(ptr: int) -> ImageInfo:
@@ -7863,15 +7867,15 @@ def _anchor_patch_fields(anchor: Optional[DrawingAnchorInput]) -> Dict[str, int]
     return fields
 
 
-def _placement_fields(scope: _ArgScope, placement: Optional[DrawingPlacementInput]) -> Dict[str, Any]:
-    """The ``fm_drawing_placement_spec_t`` fields of ``placement``; ``None`` is the all-default placement."""
+def _placement_fields(scope: _ArgScope, placement: Optional[DrawingPlacementInput], label: str) -> Dict[str, Any]:
+    """The ``fm_drawing_placement_spec_t`` fields of ``placement`` (named ``label``); ``None`` is the default one."""
     if placement is None:
         placement = DrawingPlacementInput()
     elif not isinstance(placement, DrawingPlacementInput):
         raise TypeError(f"placement must be a DrawingPlacementInput or None, got {type(placement).__name__}")
     fields: Dict[str, Any] = {
-        "name": scope.opt_cstr(placement.name),
-        "description": scope.opt_cstr(placement.description),
+        "name": scope.opt_cstr(placement.name, path=f"{label}.name"),
+        "description": scope.opt_cstr(placement.description, path=f"{label}.description"),
         "anchor": _anchor_fields(placement.anchor),
     }
     if placement.hidden is not None:
@@ -7898,7 +7902,7 @@ def _drawing_color_fields(value: object, label: str, scope: _ArgScope) -> Dict[s
                 raise TypeError(_argument_message(where, "must be a ColorTransform"))
             if not isinstance(entry.name, str):
                 raise TypeError(_argument_message(where + ".name", "must be a str"))
-            slot: Dict[str, Any] = {"name": scope.cstr(entry.name)}
+            slot: Dict[str, Any] = {"name": scope.cstr(entry.name, path=where + ".name")}
             if entry.value is not None:
                 slot["has_value"] = 1
                 slot["value"] = _sint(entry.value, where + ".value")
@@ -8001,7 +8005,7 @@ def _adjust_array(scope: _ArgScope, adjust_values: object, *, patch: bool) -> Di
         if not isinstance(name, str):
             raise TypeError(_argument_message("adjust_values", "has a key that is not a str"))
         where = f"adjust_values.{name}"
-        slot: Dict[str, Any] = {"name": scope.cstr(name)}
+        slot: Dict[str, Any] = {"name": scope.cstr(name, path=where)}
         if patch:
             slot["value_op"] = _PATCH_CLEAR if value is None else _PATCH_SET
         if value is not None or not patch:
@@ -8027,7 +8031,7 @@ def _pack_shape_spec(scope: _ArgScope, spec: ShapeInput) -> int:
         raise TypeError(f"input must be a ShapeInput, got {type(spec).__name__}")
     ptr = scope.struct(S.SHAPE_SPEC)
     values: Dict[str, Any] = {
-        "placement": _placement_fields(scope, spec),
+        "placement": _placement_fields(scope, spec, "spec"),
         "fill": _chart_fill_fields(spec.fill, scope),
         "line": _chart_line_fields(spec.line, scope),
     }
@@ -8035,8 +8039,8 @@ def _pack_shape_spec(scope: _ArgScope, spec: ShapeInput) -> int:
         values["rotation_deg"] = _finite(spec.rotation_deg, "rotation_deg")
     if spec.text_box is not None:
         values["text_box"] = _require_bool(spec.text_box, "text_box")
-    values["preset_geometry"] = scope.opt_cstr(spec.preset_geometry)
-    values["text"] = scope.opt_cstr(spec.text)
+    values["preset_geometry"] = scope.opt_cstr(spec.preset_geometry, path="spec.preset_geometry")
+    values["text"] = scope.opt_cstr(spec.text, path="spec.text")
     for name in ("flip_h", "flip_v"):
         flag = getattr(spec, name)
         if flag is not None:
@@ -8104,10 +8108,10 @@ def _pack_shape_patch(
         values["text_box"] = _require_bool(text_box, "text_box")
     if preset_geometry is not None:
         values["preset_geometry_op"] = _PATCH_SET
-        values["preset_geometry"] = scope.cstr(preset_geometry)
+        values["preset_geometry"] = scope.cstr(preset_geometry, path="preset_geometry")
     if text is not None:
         values["text_op"] = _PATCH_SET
-        values["text"] = scope.cstr(text)
+        values["text"] = scope.cstr(text, path="text")
     for name, flag in (("flip_h", flip_h), ("flip_v", flip_v)):
         if flag is not None:
             values[name + "_op"] = _PATCH_SET
@@ -8164,7 +8168,7 @@ def _pack_slicer_spec(scope: _ArgScope, spec: SlicerInput) -> int:
     if not isinstance(spec, SlicerInput):
         raise TypeError(f"input must be a SlicerInput, got {type(spec).__name__}")
     ptr = scope.struct(S.SLICER_SPEC)
-    values: Dict[str, Any] = {"placement": _placement_fields(scope, spec)}
+    values: Dict[str, Any] = {"placement": _placement_fields(scope, spec, "spec")}
     if spec.column_count is not None:
         values["column_count"] = _uint(spec.column_count, "column_count")
     if spec.sort_order is not None:
@@ -8173,8 +8177,8 @@ def _pack_slicer_spec(scope: _ArgScope, spec: SlicerInput) -> int:
         values["cross_filter"] = _sint(spec.cross_filter, "cross_filter")
     if spec.row_height_pt is not None:
         values["row_height_pt"] = _finite(spec.row_height_pt, "row_height_pt")
-    values["caption"] = scope.opt_cstr(spec.caption)
-    values["style_name"] = scope.opt_cstr(spec.style_name)
+    values["caption"] = scope.opt_cstr(spec.caption, path="spec.caption")
+    values["style_name"] = scope.opt_cstr(spec.style_name, path="spec.style_name")
     S.SLICER_SPEC.pack(LIB, ptr, values)
     return ptr
 
@@ -8202,7 +8206,7 @@ def _pack_slicer_patch(
         values["cross_filter"] = _sint(cross_filter, "cross_filter")
     for key, text_value in (("caption", caption), ("style_name", style_name)):
         if text_value is not None:
-            values[key] = scope.cstr(text_value)
+            values[key] = scope.cstr(text_value, path=key)
     for key in list(values):
         values[key + "_op"] = _PATCH_SET
     for key in clear:
@@ -8219,10 +8223,10 @@ def _pack_drawing_patch(scope: _ArgScope, name, description, hidden, anchor, cle
     ptr = scope.struct(S.DRAWING_PATCH)
     values: Dict[str, Any] = {}
     if name is not None:
-        values["name"] = scope.cstr(name)
+        values["name"] = scope.cstr(name, path="name")
         values["name_op"] = _PATCH_SET
     if description is not None:
-        values["description"] = scope.cstr(description)
+        values["description"] = scope.cstr(description, path="description")
         values["description_op"] = _PATCH_SET
     if hidden is not None:
         values["hidden"] = _require_bool(hidden, "hidden")
@@ -8273,7 +8277,7 @@ def _sparkline_range_text(
             ref = workbook.parse_reference(value.lstrip("="))
         except FormulonError:
             return value
-        if ref.sheet_name is not None and workbook._find_sheet(ref.sheet_name) is None:
+        if ref.sheet_name is not None and workbook._find_sheet(ref.sheet_name, path=label) is None:
             return value
     return _qualified_range_text(workbook, value, sheet, label, stored)
 
@@ -8286,7 +8290,7 @@ def _parse_qualified_range(workbook: Workbook, text: str, sheet: int) -> Optiona
         return None
     if ref.sheet_name is None:
         return SheetRect(sheet=sheet, rect=ref.range)
-    index = workbook._find_sheet(ref.sheet_name)
+    index = workbook._find_sheet(ref.sheet_name, path="text")
     return None if index is None else SheetRect(sheet=index, rect=ref.range)
 
 
@@ -8357,12 +8361,14 @@ def _pack_sparkline_group(
         "SparklineGroup.date_axis_range",
         getattr(group, "_stored_date_axis", None),
     )
-    S.write_str_field(LIB, ptr, S.SPARKLINE_GROUP, "date_axis_ref", date_axis, scope, allow_empty=True)
+    S.write_str_field(
+        LIB, ptr, S.SPARKLINE_GROUP, "date_axis_ref", date_axis, scope, path="spec.date_axis_range", allow_empty=True
+    )
     return ptr
 
 
 def _pack_sparklines(
-    scope: _ArgScope, sparklines: Sequence[Union[SparklineInput, Sparkline]], workbook: Workbook, sheet: int
+    scope: _ArgScope, sparklines: Sequence[Union[SparklineInput, Sparkline]], workbook: Workbook, sheet: int, path: str
 ) -> int:
     """Build a sparkline struct array; an empty list still gets a valid block (the core rejects a zero count).
 
@@ -8380,8 +8386,12 @@ def _pack_sparklines(
         location = _cell_address(workbook, item.location, "Sparkline.location")
         location_text = workbook.format_reference(CellRect(location.row, location.col, location.row, location.col))
         # No source (``None``) is a sparkline whose source was deleted, stored as `#REF!` is.
-        S.write_str_field(LIB, base, S.SPARKLINE, "formula", source, scope, allow_empty=True)
-        S.write_str_field(LIB, base, S.SPARKLINE, "location", location_text, scope, allow_empty=True)
+        S.write_str_field(
+            LIB, base, S.SPARKLINE, "formula", source, scope, path=f"{path}[{i}].source", allow_empty=True
+        )
+        S.write_str_field(
+            LIB, base, S.SPARKLINE, "location", location_text, scope, path=f"{path}[{i}].location", allow_empty=True
+        )
     return ptr
 
 
@@ -8828,17 +8838,17 @@ def _read_chart_data(data: int) -> ChartData:
     )
 
 
-def _title_fields(title: Union[str, ChartTitle], scope: _ArgScope) -> Dict[str, object]:
-    """Encode a title given as its text or as a :class:`ChartTitle`."""
+def _title_fields(title: Union[str, ChartTitle], scope: _ArgScope, path: str) -> Dict[str, object]:
+    """Encode a title given as its text or as a :class:`ChartTitle`; ``path`` names it in a refusal."""
     if isinstance(title, ChartTitle):
         if title.kind == ChartTitleKind.TEXT and title.text is None:
             raise FormulonError(StatusCode.INVALID_ARGUMENT, "a TEXT title needs text", "field=text")
         return {
             "kind": _sint(title.kind, "kind"),
-            "text": scope.opt_cstr(title.text),
-            "formula": scope.opt_cstr(title.formula),
+            "text": scope.opt_cstr(title.text, path=f"{path}.text"),
+            "formula": scope.opt_cstr(title.formula, path=f"{path}.formula"),
         }
-    return {"kind": 1, "text": scope.cstr(title)}
+    return {"kind": 1, "text": scope.cstr(title, path=path)}
 
 
 def _patch_scalar(kind: str, value, key: str, scope: _ArgScope, path: str = ""):
@@ -8859,8 +8869,8 @@ def _patch_scalar(kind: str, value, key: str, scope: _ArgScope, path: str = ""):
     if kind == "f64":
         return _require_number(value, key, finite=False)
     if kind == "title":
-        return _title_fields(value, scope)
-    return scope.cstr(value)
+        return _title_fields(value, scope, key)
+    return scope.cstr(value, path=key)
 
 
 def _check_patch_keys(patch: Mapping, spec: Sequence, extra: Sequence[str], what: str, path: str = "") -> None:
@@ -8966,12 +8976,12 @@ def _encode_optional_patch(out: Dict[str, object], key: str, patch: Mapping, enc
 def _data_source_spec(value: object, key: str, scope: _ArgScope) -> Dict[str, object]:
     """Encode a series input as an ``fm_chart_data_source_spec_t``: reference text, or a :class:`ChartDataSource`."""
     if isinstance(value, str):
-        return {"kind": ChartSourceKind.REF, "formula": scope.cstr(value)}
+        return {"kind": ChartSourceKind.REF, "formula": scope.cstr(value, path=key)}
     if not isinstance(value, ChartDataSource):
         raise TypeError(f"{key} must be a str, a ChartDataSource or None, got {type(value).__name__}")
     kind = _enum(ChartSourceKind, _sint(value.kind, "kind"))
     if kind == ChartSourceKind.REF:
-        return {"kind": int(kind), "formula": scope.cstr(value.formula)}
+        return {"kind": int(kind), "formula": scope.cstr(value.formula, path=f"{key}.formula")}
     if kind == ChartSourceKind.NONE:
         return {"kind": int(kind)}
     points = list(value.literal)
@@ -8987,7 +8997,7 @@ def _data_source_spec(value: object, key: str, scope: _ArgScope) -> Dict[str, ob
                 "idx": _uint(i, "idx", role="position"),
                 "is_text": 1 if is_text else 0,
                 "number": 0.0 if is_text else float(point),
-                "text": scope.cstr(point) if is_text else 0,
+                "text": scope.cstr(point, path=f"{key}[{i}]") if is_text else 0,
             },
         )
     return {"kind": int(kind), "literal": array, "literal_count": len(points)}
@@ -9085,7 +9095,7 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
     if title is None:
         title_fields = {"kind": _sint(_CHART_TITLE_NONE, "kind")}
     else:
-        title_fields = _title_fields(title, scope)
+        title_fields = _title_fields(title, scope, "input.title")
     ptr = scope.struct(S.CHART_SPEC)
     S.CHART_SPEC.pack(
         LIB,
@@ -9096,7 +9106,9 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
                 ChartBarDirection.COLUMN if insert.bar_direction is None else insert.bar_direction, "bar_direction"
             ),
             "grouping": _sint(insert.grouping, "grouping"),
-            "source": scope.cstr(_chart_range_text(workbook, insert.range, sheet, "ChartInput.range")),
+            "source": scope.cstr(
+                _chart_range_text(workbook, insert.range, sheet, "ChartInput.range"), path="input.range"
+            ),
             "direction": _sint(insert.direction, "direction"),
             "header_row": _sint(_header_mode(insert.header_row), "header_row"),
             "header_column": _sint(_header_mode(insert.header_column), "header_column"),
@@ -9104,7 +9116,7 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
             "title": {} if auto_title else title_fields,
             "has_legend": 1,
             "legend": _sint(_nullable_enum(insert.legend, "legend"), "legend"),
-            "placement": _placement_fields(scope, insert),
+            "placement": _placement_fields(scope, insert, "input"),
         },
     )
     return ptr
@@ -9157,8 +9169,8 @@ def _decode_cell_rect_array(ptr: int, count: int) -> List[CellRect]:
     return [_decode_cell_rect_at(ptr + i * size) for i in range(count)]
 
 
-def _write_value_input(value: Value, value_ptr: int, scope: _ArgScope) -> None:
-    """Write ``value`` as a value struct at ``value_ptr``.
+def _write_value_input(value: Value, value_ptr: int, scope: _ArgScope, *, path: str) -> None:
+    """Write ``value`` (named ``path`` in a refusal) as a value struct at ``value_ptr``.
 
     ``value`` is a :class:`Value`, so its payload matches its
     kind. A text payload's buffer is allocated through ``scope``.
@@ -9171,13 +9183,13 @@ def _write_value_input(value: Value, value_ptr: int, scope: _ArgScope) -> None:
     elif value.kind == ValueKind.ERROR:
         payload = struct.pack("<i", value.error_code) + b"\x00" * 4
     elif value.kind == ValueKind.TEXT:
-        payload = struct.pack("<I", scope.cstr(value.text)) + b"\x00" * 4
+        payload = struct.pack("<I", scope.cstr(value.text, path=f"{path}.text")) + b"\x00" * 4
     elif value.kind == ValueKind.PICTURE:
         payload = struct.pack("<I", _uint(cast(int, value.picture_id), "picture_id", role="quantity")) + b"\x00" * 4
     LIB.write_bytes(value_ptr, struct.pack("<i", value.kind) + b"\x00" * 4 + payload)
 
 
-def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _ArgScope) -> int:
+def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _ArgScope, path: str) -> int:
     """Pack ``mentions`` into a contiguous mention struct array (0 when empty), spans in code points.
 
     A ``None`` ``mention_id`` is left ``NULL`` and takes an engine-generated id; an empty ``person_id`` or
@@ -9192,8 +9204,12 @@ def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _Arg
             raise TypeError(f"expected a MentionInput, got {type(m).__name__}")
         ptr = base + i * S.MENTION.size
         S.MENTION.pack(LIB, ptr, {"start_cp": _uint(m.start, "start"), "end_cp": _uint(m.end, "end")})
-        S.write_str_field(LIB, ptr, S.MENTION, "person_id", m.person_id, scope, allow_empty=True)
-        S.write_str_field(LIB, ptr, S.MENTION, "mention_id", m.mention_id, scope, allow_empty=True)
+        S.write_str_field(
+            LIB, ptr, S.MENTION, "person_id", m.person_id, scope, path=f"{path}[{i}].person_id", allow_empty=True
+        )
+        S.write_str_field(
+            LIB, ptr, S.MENTION, "mention_id", m.mention_id, scope, path=f"{path}[{i}].mention_id", allow_empty=True
+        )
     return base
 
 
@@ -9201,7 +9217,7 @@ def _write_mentions(
     struct_ptr: int, layout: S.Struct, mentions: Sequence[Union[MentionInput, Mention]], scope: _ArgScope
 ) -> None:
     """Store the mention array and its count into ``mentions`` / ``mentions_count``."""
-    packed = _pack_mentions(mentions, scope)
+    packed = _pack_mentions(mentions, scope, "comment.mentions")
     LIB.write_bytes(struct_ptr + layout.offsets["mentions"][1], struct.pack("<I", packed))
     LIB.write_bytes(struct_ptr + layout.offsets["mentions_count"][1], struct.pack("<I", len(mentions)))
 
@@ -9492,7 +9508,7 @@ _FILTER_COLUMN_STRINGS = (
 )
 
 
-def _pack_filter_column(ptr: int, col: AutoFilterColumn, scope: _ArgScope) -> None:
+def _pack_filter_column(ptr: int, col: AutoFilterColumn, scope: _ArgScope, path: str) -> None:
     fields: Dict[str, object] = {
         "column_offset": _uint(col.column_offset, "column_offset"),
         "has_dxf_index": 0 if col.dxf_index is None else 1,
@@ -9521,11 +9537,13 @@ def _pack_filter_column(ptr: int, col: AutoFilterColumn, scope: _ArgScope) -> No
     fields["condition_count"] = _uint(len(col.conditions), "condition_count")
     S.FILTER_COLUMN.pack(LIB, ptr, fields)
     for name, c_name in _FILTER_COLUMN_STRINGS:
-        S.write_str_field(LIB, ptr, S.FILTER_COLUMN, c_name, getattr(col, name), scope, allow_empty=True)
+        S.write_str_field(
+            LIB, ptr, S.FILTER_COLUMN, c_name, getattr(col, name), scope, path=f"{path}.{name}", allow_empty=True
+        )
     if col.values:
         arr = scope.alloc(4 * len(col.values))
         for i, text in enumerate(col.values):
-            text_ptr = scope.cstr(text)
+            text_ptr = scope.cstr(text, path=f"{path}.values[{i}]")
             LIB.write_bytes(arr + 4 * i, struct.pack("<I", text_ptr))
         LIB.write_bytes(ptr + S.FILTER_COLUMN.offsets["values"][1], struct.pack("<I", arr))
     if col.conditions:
@@ -9536,7 +9554,7 @@ def _pack_filter_column(ptr: int, col: AutoFilterColumn, scope: _ArgScope) -> No
                 base + i * S.FILTER_CONDITION.size,
                 {
                     "op": _sint(condition.operator, "operator"),
-                    "value": scope.cstr(condition.value),
+                    "value": scope.cstr(condition.value, path=f"{path}.conditions[{i}].value"),
                 },
             )
         LIB.write_bytes(ptr + S.FILTER_COLUMN.offsets["conditions"][1], struct.pack("<I", base))
@@ -9559,7 +9577,7 @@ def _pack_filter_column(ptr: int, col: AutoFilterColumn, scope: _ArgScope) -> No
         LIB.write_bytes(ptr + S.FILTER_COLUMN.offsets["date_groups"][1], struct.pack("<I", base))
 
 
-def _pack_sort_condition(ptr: int, cond: AutoFilterSortCondition, scope: _ArgScope) -> None:
+def _pack_sort_condition(ptr: int, cond: AutoFilterSortCondition, scope: _ArgScope, path: str) -> None:
     S.SORT_CONDITION.pack(
         LIB,
         ptr,
@@ -9574,7 +9592,7 @@ def _pack_sort_condition(ptr: int, cond: AutoFilterSortCondition, scope: _ArgSco
         },
     )
     _pack_cell_rect_at(ptr + S.SORT_CONDITION.offsets["ref"][1], cond.range)
-    S.write_str_field(LIB, ptr, S.SORT_CONDITION, "custom_list", cond.custom_list, scope)
+    S.write_str_field(LIB, ptr, S.SORT_CONDITION, "custom_list", cond.custom_list, scope, path=f"{path}.custom_list")
 
 
 def _pack_auto_filter(ptr: int, af: AutoFilter, scope: _ArgScope) -> None:
@@ -9592,7 +9610,7 @@ def _pack_auto_filter(ptr: int, af: AutoFilter, scope: _ArgScope) -> None:
     if af.columns:
         base = scope.struct_array(S.FILTER_COLUMN, len(af.columns))
         for i, col in enumerate(af.columns):
-            _pack_filter_column(base + i * S.FILTER_COLUMN.size, col, scope)
+            _pack_filter_column(base + i * S.FILTER_COLUMN.size, col, scope, f"filter.columns[{i}]")
         LIB.write_bytes(ptr + off["columns"][1], struct.pack("<I", base))
     sort = af.sort
     if sort is None:
@@ -9611,7 +9629,7 @@ def _pack_auto_filter(ptr: int, af: AutoFilter, scope: _ArgScope) -> None:
     if sort.conditions:
         base = scope.struct_array(S.SORT_CONDITION, len(sort.conditions))
         for i, cond in enumerate(sort.conditions):
-            _pack_sort_condition(base + i * S.SORT_CONDITION.size, cond, scope)
+            _pack_sort_condition(base + i * S.SORT_CONDITION.size, cond, scope, f"filter.sort.conditions[{i}]")
         LIB.write_bytes(ptr + off["conditions"][1], struct.pack("<I", base))
 
 
@@ -9693,7 +9711,7 @@ def _pack_phonetic_run_array(runs: Sequence[PhoneticRun], scope: _ArgScope) -> i
     for i, run in enumerate(runs):
         slot = ptr + i * size
         S.PHONETIC_RUN.pack(LIB, slot, {"start_cp": _uint(run.start, "start"), "end_cp": _uint(run.end, "end")})
-        S.write_str_field(LIB, slot, S.PHONETIC_RUN, "text", run.text, scope, allow_empty=True)
+        S.write_str_field(LIB, slot, S.PHONETIC_RUN, "text", run.text, scope, path=f"runs[{i}].text", allow_empty=True)
     return ptr
 
 
@@ -9907,7 +9925,7 @@ class Workbook(_NoCopy):
         """
         wb = cls._new()
         with _ArgScope() as scope:
-            pid_ptr = scope.cstr(profile_id)
+            pid_ptr = scope.cstr(profile_id, path="profile_id")
             out_ptr = scope.out_ptr()
             status = LIB.fm_workbook_create_for_profile(pid_ptr, out_ptr)
             _check(status)
@@ -10012,7 +10030,7 @@ class Workbook(_NoCopy):
             # it as empty rather than as a missing buffer.
             data_ptr = scope.buffer(buf) if buf else scope.alloc(1)
             spec = scope.struct(S.LOAD_OPTIONS_SPEC)
-            S.LOAD_OPTIONS_SPEC.pack(LIB, spec, {"profile_id": scope.opt_cstr(profile_id)})
+            S.LOAD_OPTIONS_SPEC.pack(LIB, spec, {"profile_id": scope.opt_cstr(profile_id, path="profile_id")})
             out_ptr = scope.out_ptr()
             status = LIB.fm_workbook_load(data_ptr, _uint(len(buf), "len"), spec, out_ptr)
             _check(status)
@@ -10126,15 +10144,15 @@ class Workbook(_NoCopy):
         h = self._require()
         return _read_cstr_out(LIB.fm_workbook_get_sheet_name, h, _uint(index, "sheet_index", role="sheet"))
 
-    def _find_sheet(self, name: str) -> Optional[int]:
+    def _find_sheet(self, name: str, *, path: str) -> Optional[int]:
         """Index of the sheet ``name`` resolves to (exact, case-only, then unique wide fold), or ``None``."""
         if not isinstance(name, str):
-            raise TypeError(f"name must be a str, got {type(name).__name__}")
+            raise TypeError(_argument_message(path, "must be a string"))
         h = self._require()
         with _ArgScope() as scope:
             out = scope.out_ptr()
             present = scope.out_ptr()
-            _check(LIB.fm_workbook_get_sheet_index(h, scope.cstr(name), present, out))
+            _check(LIB.fm_workbook_get_sheet_index(h, scope.cstr(name, path=path), present, out))
             if not LIB.read_i32(present):
                 return None
             return LIB.read_u32(out)
@@ -10196,7 +10214,7 @@ class Workbook(_NoCopy):
             key._index()
             return key
         if isinstance(key, str):
-            index = self._find_sheet(key)
+            index = self._find_sheet(key, path="key")
             if index is None:
                 raise FormulonError(
                     StatusCode.NOT_FOUND,
@@ -10247,7 +10265,7 @@ class Workbook(_NoCopy):
         if isinstance(key, Sheet):
             return key._workbook is self and key._position is not None and not self.closed
         if isinstance(key, str):
-            return self._find_sheet(key) is not None
+            return self._find_sheet(key, path="key") is not None
         if isinstance(key, bool) or not isinstance(key, numbers.Integral):
             return False
         return 0 <= int(key) < len(self._sheet_handles())
@@ -10326,7 +10344,7 @@ class Workbook(_NoCopy):
         handles = self._sheet_handles()
         before = self._insert_before_position(insert_before, len(handles))
         with _ArgScope() as scope:
-            name_ptr = 0 if name is None else scope.cstr(name)
+            name_ptr = scope.opt_cstr(name, path="name")
             out = scope.out_ptr()
             status = LIB.fm_workbook_add_sheet(h, name_ptr, _uint(before, "insert_before", role="sheet"), out)
             return _track_counted_edit(status, lambda: self._insert_sheet_handle(handles, LIB.read_u32(out)))
@@ -10341,7 +10359,7 @@ class Workbook(_NoCopy):
         """Evaluate ``formula`` into an owned value array and read every cell, row by row."""
         h = self._require()
         with _ArgScope() as scope:
-            formula_ptr = scope.cstr(formula)
+            formula_ptr = scope.cstr(formula, path="formula")
             out = scope.out_ptr()
             _check(
                 LIB.fm_sheet_evaluate_formula_array(
@@ -10659,17 +10677,17 @@ class Workbook(_NoCopy):
           NotFoundError: when no table has the name ``name``.
         """
         if not isinstance(name, str):
-            raise TypeError(f"table name must be a str, got {type(name).__name__}")
-        found = self._find_table(name)
+            raise TypeError(_argument_message("name", "must be a string"))
+        found = self._find_table(name, path="name")
         if found is None:
             raise FormulonError(StatusCode.NOT_FOUND, f'no table is named "{name}"', f'name="{name}"')
         return self._table_handle(*found)
 
-    def _find_table(self, name: str) -> Optional[Tuple[int, int]]:
+    def _find_table(self, name: str, *, path: str) -> Optional[Tuple[int, int]]:
         """The ``(sheet index, table index)`` of the table ``name`` resolves to (name or display name), or ``None``."""
         h = self._require()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
+            name_ptr = scope.cstr(name, path=path)
             sheet_ptr = scope.out_ptr()
             index_ptr = scope.out_ptr()
             present = scope.out_ptr()
@@ -10718,7 +10736,7 @@ class Workbook(_NoCopy):
         sheet = _uint(sheet_index, "sheet_index", role="sheet")
         with _ArgScope() as scope:
             names = [str(column) for column in table.columns or ()]
-            name_ptrs = [scope.cstr(column) for column in names]
+            name_ptrs = [scope.cstr(column, path=f"input.columns[{i}]") for i, column in enumerate(names)]
             array_ptr = scope.alloc(4 * len(name_ptrs)) if name_ptrs else 0
             if array_ptr:
                 LIB.write_bytes(array_ptr, b"".join(struct.pack("<I", p) for p in name_ptrs))
@@ -10728,10 +10746,10 @@ class Workbook(_NoCopy):
                 spec,
                 {
                     "range": _cell_rect_fields(rect),
-                    "name": scope.opt_cstr(table.name),
+                    "name": scope.opt_cstr(table.name, path="input.name"),
                     "column_names": array_ptr,
                     "column_count": _uint(len(name_ptrs), "column_count"),
-                    "style_name": scope.opt_cstr(table.style_name),
+                    "style_name": scope.opt_cstr(table.style_name, path="input.style_name"),
                     "styled": _tristate_default(bool(table.styled)),
                     "header_row": _tristate_default(bool(table.header_row)),
                     "totals_row": _tristate_default(bool(table.totals_row)),
@@ -10781,7 +10799,7 @@ class Workbook(_NoCopy):
         handles = self._sheet_handles()
         before = self._insert_before_position(insert_before, len(handles))
         with _ArgScope() as scope:
-            name_ptr = 0 if new_name is None else scope.cstr(new_name)
+            name_ptr = scope.opt_cstr(new_name, path="new_name")
             out = scope.out_ptr()
             status = LIB.fm_workbook_copy_sheet(
                 h,
@@ -10910,10 +10928,10 @@ class Workbook(_NoCopy):
             LIB,
             ptr,
             {
-                "name": scope.cstr(defined_name.name),
-                "formula": scope.cstr(defined_name.formula),
+                "name": scope.cstr(defined_name.name, path="defined_name.name"),
+                "formula": scope.cstr(defined_name.formula, path="defined_name.formula"),
                 "local_sheet_id": _sint(local_sheet_id, "local_sheet_id"),
-                "comment": scope.nonempty_cstr(defined_name.comment),
+                "comment": scope.nonempty_cstr(defined_name.comment, path="defined_name.comment"),
                 "hidden": _require_bool(defined_name.hidden, "hidden"),
             },
         )
@@ -10949,7 +10967,7 @@ class Workbook(_NoCopy):
         sheet = None if scope is None else self.sheet(scope).index
         h = self._require()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
+            name_ptr = scope.cstr(name, path="name")
             present = scope.out_ptr()
             out = scope.struct(S.DEFINED_NAME)
             _check(
@@ -10977,7 +10995,7 @@ class Workbook(_NoCopy):
         sheet = None if scope is None else self.sheet(scope).index
         h = self._require()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
+            name_ptr = scope.cstr(name, path="name")
             _check(LIB.fm_workbook_remove_defined_name(h, name_ptr, _sint(_local_sheet_id(sheet), "local_sheet_id")))
 
     # -- Calc policy / behaviour profile -----------------------------------
@@ -11229,7 +11247,7 @@ class Workbook(_NoCopy):
         """
         h = self._require()
         with _ArgScope() as scope:
-            pid_ptr = scope.cstr(profile_id)
+            pid_ptr = scope.cstr(profile_id, path="profile_id")
             _check(LIB.fm_workbook_set_profile_id(h, pid_ptr))
 
     def get_location(self) -> Optional[WorkbookLocation]:
@@ -11305,8 +11323,26 @@ class Workbook(_NoCopy):
             raise TypeError(_argument_message("location.directory", "must be a string or None"))
         with _ArgScope() as scope:
             ptr = scope.struct(S.WORKBOOK_LOCATION)
-            S.write_str_field(LIB, ptr, S.WORKBOOK_LOCATION, "directory", location.directory, scope, allow_empty=True)
-            S.write_str_field(LIB, ptr, S.WORKBOOK_LOCATION, "file_name", location.file_name, scope, allow_empty=True)
+            S.write_str_field(
+                LIB,
+                ptr,
+                S.WORKBOOK_LOCATION,
+                "directory",
+                location.directory,
+                scope,
+                path="location.directory",
+                allow_empty=True,
+            )
+            S.write_str_field(
+                LIB,
+                ptr,
+                S.WORKBOOK_LOCATION,
+                "file_name",
+                location.file_name,
+                scope,
+                path="location.file_name",
+                allow_empty=True,
+            )
             _check(LIB.fm_workbook_set_location(h, ptr))
 
     # -- Protection records ------------------------------------------------
@@ -11370,7 +11406,14 @@ class Workbook(_NoCopy):
             )
             for fld in self._WORKBOOK_PROTECTION_TEXT:
                 S.write_str_field(
-                    LIB, ptr, S.WORKBOOK_PROTECTION, fld, getattr(protection, fld), scope, allow_empty=True
+                    LIB,
+                    ptr,
+                    S.WORKBOOK_PROTECTION,
+                    fld,
+                    getattr(protection, fld),
+                    scope,
+                    path=f"protection.{fld}",
+                    allow_empty=True,
                 )
             _check(LIB.fm_workbook_set_workbook_protection(h, ptr))
 
@@ -11406,14 +11449,14 @@ class Workbook(_NoCopy):
             flags = LIB.read_bytes(buf, total)
             return LIB.read_u32(first_ptr), [b != 0 for b in flags]
 
-    def _lookup(self, fn, leading: tuple, layout, decode):
+    def _lookup(self, fn, leading: tuple, layout, decode, *, path: str):
         """Run the by-key getter ``fn(h, *leading, out_present, out)``; ``None`` when the key is absent.
 
         A ``str`` in ``leading`` is passed as a C string.
         """
         h = self._require()
         with _ArgScope() as scope:
-            args = [scope.cstr(a) if isinstance(a, str) else a for a in leading]
+            args = [scope.cstr(a, path=path) if isinstance(a, str) else a for a in leading]
             present = scope.out_ptr()
             ptr = scope.struct(layout)
             _check(fn(h, *args, present, ptr))
@@ -11461,14 +11504,16 @@ class Workbook(_NoCopy):
             for fld in ("id", "display_name", "user_id", "provider_id"):
                 # A userId of "" is the absent value; an empty id or providerId reaches the engine, which refuses it.
                 empty_ok = fld in ("id", "provider_id")
-                S.write_str_field(LIB, ptr, S.PERSON, fld, getattr(person, fld), scope, allow_empty=empty_ok)
+                S.write_str_field(
+                    LIB, ptr, S.PERSON, fld, getattr(person, fld), scope, path=f"person.{fld}", allow_empty=empty_ok
+                )
             out = scope.out_ptr()
             _check(LIB.fm_workbook_add_person(h, ptr, out))
             return LIB.read_cstr(LIB.read_u32(out))
 
     def get_person(self, id: str) -> Optional[Person]:  # noqa: A002 -- named after the declaration
         """Return the person ``id``, or ``None`` when the list has none."""
-        return self._lookup(LIB.fm_workbook_get_person, (id,), S.PERSON, _person_from)
+        return self._lookup(LIB.fm_workbook_get_person, (id,), S.PERSON, _person_from, path="id")
 
     def remove_person(self, id: str) -> None:  # noqa: A002 -- named after the declaration
         """Remove the person ``id``.
@@ -11479,7 +11524,7 @@ class Workbook(_NoCopy):
         """
         h = self._require()
         with _ArgScope() as scope:
-            id_ptr = scope.cstr(id)
+            id_ptr = scope.cstr(id, path="id")
             _check(LIB.fm_workbook_remove_person(h, id_ptr))
 
     def add_host_function(
@@ -11566,7 +11611,7 @@ class Workbook(_NoCopy):
         registry = self._host_registry
         try:
             with _ArgScope() as scope:
-                _check(LIB.fm_workbook_remove_host_function(h, scope.cstr(name)))
+                _check(LIB.fm_workbook_remove_host_function(h, scope.cstr(name, path="name")))
         finally:
             if registry is not None:
                 registry.release_pending()
@@ -11592,7 +11637,9 @@ class Workbook(_NoCopy):
         """Return metadata for ``name``, matched as defined names are, or ``None`` when absent."""
         self._require()
         name = _host_text(name, "name")
-        return self._lookup(LIB.fm_workbook_get_host_function, (name,), S.HOST_FUNCTION_INFO, _host_function_from)
+        return self._lookup(
+            LIB.fm_workbook_get_host_function, (name,), S.HOST_FUNCTION_INFO, _host_function_from, path="name"
+        )
 
     def list_host_functions(self) -> List[HostFunction]:
         """Return the workbook's host functions in registration order."""
@@ -11626,8 +11673,8 @@ class Workbook(_NoCopy):
             value_ptr = scope.alloc(fm_value_t_size)
             text_ptr = scope.out_ptr()
             status_ptr = scope.out_ptr()
-            _write_value_input(value, value_ptr, scope)
-            fmt_ptr = scope.cstr(number_format)
+            _write_value_input(value, value_ptr, scope, path="value")
+            fmt_ptr = scope.cstr(number_format, path="number_format")
             _check(LIB.fm_workbook_format_value(h, value_ptr, fmt_ptr, text_ptr, status_ptr))
             return DisplayText(LIB.read_cstr(LIB.read_u32(text_ptr)), DisplayStatus(LIB.read_i32(status_ptr)))
 
@@ -11700,7 +11747,7 @@ class Workbook(_NoCopy):
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.FONT_RECORD)
-            _pack_font(ptr, record, scope)
+            _pack_font(ptr, record, scope, "record")
             _check(LIB.fm_workbook_set_default_font(h, ptr))
 
     def get_default_font(self) -> Font:
@@ -11726,7 +11773,7 @@ class Workbook(_NoCopy):
         Names resolve by name identity; a built-in style also answers to its name in the workbook
         profile's locale, and among exact or case-only matches the first style wins.
         """
-        return self._lookup(LIB.fm_workbook_get_cell_style, (name,), S.CELL_STYLE_RECORD, _cell_style_from)
+        return self._lookup(LIB.fm_workbook_get_cell_style, (name,), S.CELL_STYLE_RECORD, _cell_style_from, path="name")
 
     def set_cell_style(self, record: CellStyle) -> None:
         """Add or replace the named cell style ``record.name``.
@@ -11758,7 +11805,9 @@ class Workbook(_NoCopy):
                     "custom_builtin": _require_bool(record.custom_builtin, "custom_builtin"),
                 },
             )
-            S.write_str_field(LIB, ptr, S.CELL_STYLE_RECORD, "name", record.name, scope, allow_empty=True)
+            S.write_str_field(
+                LIB, ptr, S.CELL_STYLE_RECORD, "name", record.name, scope, path="record.name", allow_empty=True
+            )
             _check(LIB.fm_workbook_set_cell_style(h, ptr))
 
     def remove_cell_style(self, name: str) -> None:
@@ -11771,7 +11820,7 @@ class Workbook(_NoCopy):
         """
         h = self._require()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
+            name_ptr = scope.cstr(name, path="name")
             _check(LIB.fm_workbook_remove_cell_style(h, name_ptr))
 
     def _add_xf_record(self, record: Union[CellXfInput, CellXf], fn) -> int:
@@ -11798,7 +11847,7 @@ class Workbook(_NoCopy):
 
     def get_table_style(self, name: str) -> Optional[TableStyle]:
         """Return the custom table style ``name`` (Unicode simple case folding), or ``None``."""
-        return self._lookup(LIB.fm_workbook_get_table_style, (name,), S.TABLE_STYLE, _table_style_from)
+        return self._lookup(LIB.fm_workbook_get_table_style, (name,), S.TABLE_STYLE, _table_style_from, path="name")
 
     def set_table_style(self, style: TableStyle) -> None:
         """Add a custom table style, or replace the one with the same name.
@@ -11832,7 +11881,7 @@ class Workbook(_NoCopy):
                             ),
                         },
                     )
-            name_ptr = scope.cstr(style.name)
+            name_ptr = scope.cstr(style.name, path="style.name")
             S.TABLE_STYLE.pack(
                 LIB,
                 ptr,
@@ -11856,7 +11905,7 @@ class Workbook(_NoCopy):
         """
         h = self._require()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
+            name_ptr = scope.cstr(name, path="name")
             _check(LIB.fm_workbook_remove_table_style(h, name_ptr))
 
     def get_table_style_defaults(self) -> TableStyleDefaults:
@@ -11889,7 +11938,7 @@ class Workbook(_NoCopy):
                     fields[key + "_op"] = _PATCH_CLEAR
                 else:
                     fields[key + "_op"] = _PATCH_SET
-                    fields[key] = scope.cstr(value)
+                    fields[key] = scope.cstr(value, path=key)
             ptr = scope.struct(S.TABLE_STYLE_DEFAULTS_PATCH)
             S.TABLE_STYLE_DEFAULTS_PATCH.pack(LIB, ptr, fields)
             _check(LIB.fm_workbook_update_table_style_defaults(h, ptr))
@@ -11957,7 +12006,16 @@ class Workbook(_NoCopy):
         with _ArgScope() as scope:
             ptr = scope.struct(S.THEME_FONTS)
             for fname in ("major_latin", "major_east_asian", "minor_latin", "minor_east_asian"):
-                S.write_str_field(LIB, ptr, S.THEME_FONTS, fname, getattr(fonts, fname), scope, allow_empty=True)
+                S.write_str_field(
+                    LIB,
+                    ptr,
+                    S.THEME_FONTS,
+                    fname,
+                    getattr(fonts, fname),
+                    scope,
+                    path=f"fonts.{fname}",
+                    allow_empty=True,
+                )
             _check(LIB.fm_workbook_set_theme_fonts(h, ptr))
 
     def get_theme_script_font(self, *, scheme: FontScheme, script: str) -> Optional[ThemeScriptFont]:
@@ -11969,7 +12027,7 @@ class Workbook(_NoCopy):
         """
         h = self._require()
         with _ArgScope() as scope:
-            script_ptr = scope.cstr(script)
+            script_ptr = scope.cstr(script, path="script")
             present = scope.out_ptr()
             face_ptr = scope.out_ptr()
             _check(LIB.fm_workbook_get_theme_script_font(h, _sint(scheme, "scheme"), script_ptr, present, face_ptr))
@@ -12028,8 +12086,8 @@ class Workbook(_NoCopy):
             raise TypeError(f"expected a ThemeScriptFont, got {type(font).__name__}")
         h = self._require()
         with _ArgScope() as scope:
-            script_ptr = scope.cstr(font.script)
-            face_ptr = scope.cstr(font.typeface)
+            script_ptr = scope.cstr(font.script, path="font.script")
+            face_ptr = scope.cstr(font.typeface, path="font.typeface")
             _check(LIB.fm_workbook_set_theme_script_font(h, _sint(font.scheme, "scheme"), script_ptr, face_ptr))
 
     def reset_theme(self) -> None:
@@ -12226,7 +12284,7 @@ class Workbook(_NoCopy):
             ptr = scope.struct(S.REFERENCE)
             spec = scope.struct(S.REFERENCE_NOTATION_SPEC)
             S.REFERENCE_NOTATION_SPEC.pack(LIB, spec, fields)
-            _check(LIB.fm_workbook_parse_reference(h, scope.cstr(text), spec, ptr))
+            _check(LIB.fm_workbook_parse_reference(h, scope.cstr(text, path="text"), spec, ptr))
             d = S.REFERENCE.unpack(LIB, ptr)
             return ParsedReference(
                 sheet_name=_opt_cstr(d["sheet_name"]),
@@ -12267,7 +12325,7 @@ class Workbook(_NoCopy):
             _check(
                 LIB.fm_workbook_format_reference(
                     h,
-                    scope.cstr(sheet_name) if sheet_name is not None else 0,
+                    scope.opt_cstr(sheet_name, path="sheet_name"),
                     rp,
                     int(_require_bool(absolute, "absolute")),
                     out,
@@ -12437,7 +12495,7 @@ class WorkbookOoxml(_NoCopy):
         """Whether an unmodelled part sits at ``path`` (no leading ``/``), as :meth:`list_passthroughs` lists it."""
         h = self._workbook._require()
         with _ArgScope() as scope:
-            path_ptr = scope.cstr(path)
+            path_ptr = scope.cstr(path, path="path")
             present = scope.out_ptr()
             _check(LIB.fm_workbook_has_passthrough(h, path_ptr, present))
             return LIB.read_u32(present) != 0
@@ -12552,7 +12610,7 @@ class WorkbookOoxml(_NoCopy):
         with _ArgScope() as scope:
             ptr = scope.struct(S.FONT_RECORD)
             out = scope.out_ptr()
-            _pack_font(ptr, record, scope)
+            _pack_font(ptr, record, scope, "record")
             _check(LIB.fm_workbook_add_font(h, ptr, out))
             return LIB.read_u32(out)
 
@@ -12566,7 +12624,7 @@ class WorkbookOoxml(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.FONT_RECORD)
-            _pack_font(ptr, record, scope)
+            _pack_font(ptr, record, scope, "record")
             _check(LIB.fm_workbook_set_font(h, _uint(font_index, "font_index", role="position"), ptr))
 
     def set_fill(self, fill_index: int, record: Fill) -> None:
@@ -12621,7 +12679,7 @@ class WorkbookOoxml(_NoCopy):
         """
         h = self._workbook._require()
         with _ArgScope() as scope:
-            code_ptr = scope.cstr(number_format)
+            code_ptr = scope.cstr(number_format, path="number_format")
             out = scope.out_ptr()
             _check(LIB.fm_workbook_add_number_format(h, code_ptr, out))
             return LIB.read_u32(out)
@@ -12736,12 +12794,21 @@ def _pack_dxf(ptr: int, record: Union[DxfInput, Dxf], scope: _ArgScope) -> None:
     )
     offsets = S.DXF_RECORD.offsets
     if record.font is not None:
-        _pack_font(ptr + offsets["font"][1], record.font, scope)
+        _pack_font(ptr + offsets["font"][1], record.font, scope, "input.font")
     if record.fill is not None:
         _pack_fill(ptr + offsets["fill"][1], record.fill, scope)
     if record.border is not None:
         _pack_border_record(ptr + offsets["border"][1], record.border)
-    S.write_str_field(LIB, ptr, S.DXF_RECORD, "number_format", record.number_format, scope, allow_empty=True)
+    S.write_str_field(
+        LIB,
+        ptr,
+        S.DXF_RECORD,
+        "number_format",
+        record.number_format,
+        scope,
+        path="input.number_format",
+        allow_empty=True,
+    )
 
 
 _install_workbook_locks(WorkbookOoxml)
@@ -12791,8 +12858,8 @@ def get_function_metadata(name: str, profile_id: ProfileId) -> Optional[Function
       InvalidArgumentError: when ``profile_id`` is not a documented profile.
     """
     with _ArgScope() as scope:
-        name_ptr = scope.cstr(name)
-        pid_ptr = scope.cstr(profile_id)
+        name_ptr = scope.cstr(name, path="name")
+        pid_ptr = scope.cstr(profile_id, path="profile_id")
         present = scope.out_ptr()
         ptr = scope.struct(S.FUNCTION_METADATA)
         _check(LIB.fm_get_function_metadata(name_ptr, pid_ptr, present, ptr))
@@ -12813,11 +12880,11 @@ def get_function_metadata(name: str, profile_id: ProfileId) -> Optional[Function
         )
 
 
-def _map_profile_text(fn_name: str, text: str, profile_id: str) -> str:
+def _map_profile_text(fn_name: str, text: str, profile_id: str, *, text_path: str) -> str:
     """Call a ``(text, profile_id) -> text`` catalog entry point."""
     with _ArgScope() as scope:
-        text_ptr = scope.cstr(text)
-        pid_ptr = scope.cstr(profile_id)
+        text_ptr = scope.cstr(text, path=text_path)
+        pid_ptr = scope.cstr(profile_id, path="profile_id")
         return _read_cstr_out(getattr(LIB, fn_name), text_ptr, pid_ptr)
 
 
@@ -12843,8 +12910,8 @@ def _map_formula_text(
     """Call ``fm_localize_formula`` / ``fm_canonicalize_formula`` with the notation keyword arguments."""
     fields = _notation_fields(r1c1=r1c1, base_row=base_row, base_col=base_col)
     with _ArgScope() as scope:
-        text_ptr = scope.cstr(formula)
-        pid_ptr = scope.cstr(profile_id)
+        text_ptr = scope.cstr(formula, path="formula")
+        pid_ptr = scope.cstr(profile_id, path="profile_id")
         spec = scope.struct(S.REFERENCE_NOTATION_SPEC)
         S.REFERENCE_NOTATION_SPEC.pack(LIB, spec, fields)
         return _read_cstr_out(getattr(LIB, fn_name), text_ptr, pid_ptr, spec)
@@ -12858,7 +12925,7 @@ def list_function_names(profile_id: ProfileId) -> List[str]:
       InvalidArgumentError: when ``profile_id`` is not a documented profile.
     """
     with _ArgScope() as scope:
-        pid_ptr = scope.cstr(profile_id)
+        pid_ptr = scope.cstr(profile_id, path="profile_id")
         return [
             _read_cstr_out(LIB.fm_get_function_name_at, pid_ptr, _uint(index, "idx", role="position"))
             for index in range(_read_count(LIB.fm_get_function_count, pid_ptr))
@@ -12875,7 +12942,7 @@ def localize_function_name(canonical_name: str, profile_id: ProfileId) -> str:
       NotFoundError: when ``canonical_name`` is not a function the profile's host offers.
       InvalidArgumentError: when ``profile_id`` is not a documented profile.
     """
-    return _map_profile_text("fm_localize_function_name", canonical_name, profile_id)
+    return _map_profile_text("fm_localize_function_name", canonical_name, profile_id, text_path="canonical_name")
 
 
 @_lock_workbook_method
@@ -12888,7 +12955,7 @@ def canonicalize_function_name(localized_name: str, profile_id: ProfileId) -> st
       NotFoundError: when ``localized_name`` matches no function under the profile.
       InvalidArgumentError: when ``profile_id`` is not a documented profile.
     """
-    return _map_profile_text("fm_canonicalize_function_name", localized_name, profile_id)
+    return _map_profile_text("fm_canonicalize_function_name", localized_name, profile_id, text_path="localized_name")
 
 
 @_lock_workbook_method
@@ -12903,7 +12970,7 @@ def localize_defined_name(name: str, profile_id: ProfileId) -> str:
     Raises:
       InvalidArgumentError: when ``name`` is empty or ``profile_id`` is not a documented profile.
     """
-    return _map_profile_text("fm_localize_defined_name", name, profile_id)
+    return _map_profile_text("fm_localize_defined_name", name, profile_id, text_path="name")
 
 
 @_lock_workbook_method
@@ -12916,7 +12983,7 @@ def canonicalize_defined_name(localized_name: str, profile_id: ProfileId) -> str
     Raises:
       InvalidArgumentError: when ``localized_name`` is empty or ``profile_id`` is not a documented profile.
     """
-    return _map_profile_text("fm_canonicalize_defined_name", localized_name, profile_id)
+    return _map_profile_text("fm_canonicalize_defined_name", localized_name, profile_id, text_path="localized_name")
 
 
 @_lock_workbook_method
@@ -13018,7 +13085,7 @@ def get_locale_facts(profile_id: ProfileId) -> LocaleFacts:
       FormulonError: when ``profile_id`` is not a documented profile.
     """
     with _ArgScope() as scope:
-        pid_ptr = scope.cstr(profile_id)
+        pid_ptr = scope.cstr(profile_id, path="profile_id")
         ptr = scope.struct(S.LOCALE_FACTS)
         _check(LIB.fm_get_locale_facts(pid_ptr, ptr))
         d = S.LOCALE_FACTS.unpack(LIB, ptr)
@@ -13053,9 +13120,9 @@ def compare_text(a: str, b: str, strength: CollationStrength, profile_id: Profil
       FormulonError: on an unknown ``profile_id`` or an out-of-range ``strength``.
     """
     with _ArgScope() as scope:
-        a_ptr = scope.cstr(a)
-        b_ptr = scope.cstr(b)
-        pid_ptr = scope.cstr(profile_id)
+        a_ptr = scope.cstr(a, path="a")
+        b_ptr = scope.cstr(b, path="b")
+        pid_ptr = scope.cstr(profile_id, path="profile_id")
         out = scope.out_ptr()
         _check(LIB.fm_compare_text(a_ptr, b_ptr, _sint(strength, "strength"), pid_ptr, out))
         return struct.unpack("<i", LIB.read_bytes(out, 4))[0]
@@ -13101,11 +13168,11 @@ def get_collation_classes(
     values = [value_input(v, f"values[{i}]") for i, v in enumerate(values)]
     n = len(values)
     with _ArgScope() as scope:
-        pid_ptr = scope.cstr(profile_id)
+        pid_ptr = scope.cstr(profile_id, path="profile_id")
         count_out = scope.alloc(4)
         base = scope.value_array(n)
         for i, v in enumerate(values):
-            _write_value_input(v, base + i * fm_value_t_size, scope)
+            _write_value_input(v, base + i * fm_value_t_size, scope, path=f"values[{i}]")
         ids = 0
         if n:
             ids = scope.alloc(4 * n)

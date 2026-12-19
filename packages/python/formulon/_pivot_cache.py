@@ -240,7 +240,8 @@ class PivotCache(_NoCopy):
             with _ArgScope() as scope:
                 out = scope.out_ptr()
                 present = scope.out_ptr()
-                _check(LIB.fm_workbook_get_pivot_cache_field_index(h, cache_id, scope.cstr(field), present, out))
+                name_ptr = scope.cstr(field, path="field")
+                _check(LIB.fm_workbook_get_pivot_cache_field_index(h, cache_id, name_ptr, present, out))
                 if LIB.read_i32(present):
                     return LIB.read_u32(out)
             raise FormulonError(StatusCode.NOT_FOUND, f"the cache has no field named {field!r}", "")
@@ -295,7 +296,7 @@ class PivotCache(_NoCopy):
         """
         h, cache_id = self._call()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
+            name_ptr = scope.cstr(name, path="name")
             out = scope.out_ptr()
             _check(LIB.fm_workbook_add_pivot_cache_field(h, cache_id, name_ptr, out))
             return LIB.read_u32(out)
@@ -327,8 +328,8 @@ class PivotCache(_NoCopy):
         """
         h, cache_id = self._call()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
-            formula_ptr = scope.cstr(formula)
+            name_ptr = scope.cstr(name, path="name")
+            formula_ptr = scope.cstr(formula, path="formula")
             out = scope.out_ptr()
             _check(LIB.fm_workbook_add_pivot_cache_calculated_field(h, cache_id, name_ptr, formula_ptr, out))
             return LIB.read_u32(out)
@@ -344,7 +345,7 @@ class PivotCache(_NoCopy):
         """
         h, cache_id = self._call()
         with _ArgScope() as scope:
-            formula_ptr = scope.cstr(formula)
+            formula_ptr = scope.cstr(formula, path="formula")
             _check(
                 LIB.fm_workbook_set_pivot_cache_calculated_field_formula(
                     h, cache_id, _uint(self._field_ref(field), "field_index", role="position"), formula_ptr
@@ -406,8 +407,8 @@ class PivotCache(_NoCopy):
         """
         h, cache_id = self._call()
         with _ArgScope() as scope:
-            name_ptr = scope.cstr(name)
-            formula_ptr = scope.cstr(formula)
+            name_ptr = scope.cstr(name, path="name")
+            formula_ptr = scope.cstr(formula, path="formula")
             out = scope.out_ptr()
             _check(
                 LIB.fm_workbook_add_pivot_cache_calculated_item(
@@ -432,7 +433,7 @@ class PivotCache(_NoCopy):
         """
         h, cache_id = self._call()
         with _ArgScope() as scope:
-            formula_ptr = scope.cstr(formula)
+            formula_ptr = scope.cstr(formula, path="formula")
             _check(
                 LIB.fm_workbook_set_pivot_cache_calculated_item_formula(
                     h, cache_id, _uint(calculated_item_index, "calculated_item_index", role="position"), formula_ptr
@@ -561,7 +562,7 @@ class PivotCache(_NoCopy):
             else:
                 _check(
                     LIB.fm_workbook_add_pivot_cache_field_shared_item_text(
-                        h, cache_id, field_index, scope.cstr(value), out
+                        h, cache_id, field_index, scope.cstr(value, path="value"), out
                     )
                 )
             return LIB.read_u32(out)
@@ -669,7 +670,7 @@ class PivotCache(_NoCopy):
             )
         else:
             with _ArgScope() as scope:
-                text = scope.cstr(value)
+                text = scope.cstr(value, path="value")
                 _check(LIB.fm_workbook_set_pivot_cache_record_text(h, cache_id, record, field_index, text))
 
 

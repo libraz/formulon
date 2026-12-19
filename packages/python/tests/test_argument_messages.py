@@ -176,6 +176,58 @@ class ReferenceNotationTests(_MessageCase):
                 _raised(InvalidArgumentError, lambda: convert("=1", "nope", r1c1=True))
 
 
+class StringArgumentTests(_MessageCase):
+    """A string parameter given ``None`` or another non-string names the call and the parameter."""
+
+    def test_a_profile_id_that_is_not_a_string(self) -> None:
+        calls: dict[str, Callable[[Any], Any]] = {
+            "formulon.get_function_metadata": lambda pid: formulon.get_function_metadata("SUM", pid),
+            "formulon.list_function_names": formulon.list_function_names,
+            "formulon.localize_function_name": lambda pid: formulon.localize_function_name("SUM", pid),
+            "formulon.canonicalize_function_name": lambda pid: formulon.canonicalize_function_name("SUM", pid),
+            "formulon.localize_defined_name": lambda pid: formulon.localize_defined_name("Print_Area", pid),
+            "formulon.canonicalize_defined_name": lambda pid: formulon.canonicalize_defined_name("x", pid),
+            "formulon.localize_formula": lambda pid: formulon.localize_formula("=1", pid),
+            "formulon.canonicalize_formula": lambda pid: formulon.canonicalize_formula("=1", pid),
+            "formulon.get_locale_facts": formulon.get_locale_facts,
+            "Workbook.create_for_profile": Workbook.create_for_profile,
+        }
+        for call, invoke in calls.items():
+            for given in (None, 7):
+                with self.subTest(call=call, given=given):
+                    message = _raised(TypeError, lambda: invoke(given))
+                    self.assertEqual(message, f"{call} profile_id must be a string")
+                    self.assert_public_words(message)
+        with Workbook.create_default() as wb:
+            message = _raised(TypeError, lambda: wb.set_profile_id(None))  # type: ignore[arg-type]
+            self.assertEqual(message, "Workbook.set_profile_id profile_id must be a string")
+
+    def test_the_text_argument_of_a_profile_call_names_its_own_parameter(self) -> None:
+        message = _raised(TypeError, lambda: formulon.localize_function_name(None, "mac-365-de_DE"))  # type: ignore[arg-type]
+        self.assertEqual(message, "formulon.localize_function_name canonical_name must be a string")
+        message = _raised(TypeError, lambda: formulon.canonicalize_function_name(None, "mac-365-de_DE"))  # type: ignore[arg-type]
+        self.assertEqual(message, "formulon.canonicalize_function_name localized_name must be a string")
+
+    def test_a_cell_string_argument_that_is_not_a_string(self) -> None:
+        with Workbook.create_default() as wb:
+            sheet = wb.sheet(0)
+            message = _raised(TypeError, lambda: sheet.set_formula(0, 0, None))  # type: ignore[arg-type]
+            self.assertEqual(message, "Sheet.set_formula formula must be a string")
+
+    def test_an_optional_string_argument_accepts_none_in_its_message(self) -> None:
+        with Workbook.create_default() as wb:
+            message = _raised(TypeError, lambda: wb.add_sheet(7))  # type: ignore[arg-type]
+            self.assertEqual(message, "Workbook.add_sheet name must be a string or None")
+
+    def test_string_record_fields_still_pass_through(self) -> None:
+        with Workbook.create_default() as wb:
+            sheet = wb.sheet(0)
+            sheet.update_cell_format("A1", font={"name": "Arial"})
+            self.assertEqual(sheet.get_cell_format("A1").font.name, "Arial")
+            wb.set_location(formulon.WorkbookLocationInput(file_name="book.xlsx", directory="/tmp"))
+            self.assertEqual(wb.get_location().file_name, "book.xlsx")
+
+
 class ArgumentMessageTests(_MessageCase):
     def test_message_shape(self) -> None:
         with Workbook.create_default() as wb:

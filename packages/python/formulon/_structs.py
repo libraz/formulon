@@ -1819,9 +1819,10 @@ def write_str_field(
     value: Optional[str],
     scope,
     *,
+    path: str,
     allow_empty: bool = False,
 ) -> None:
-    """Encode ``value`` into WASM memory and store its pointer in a field.
+    """Encode ``value`` into WASM memory and store its pointer in a field; ``path`` names it in a refusal.
 
     ``scope`` is the caller's ``_ArgScope``: it owns the buffer and does the
     string-to-pointer mapping. ``None`` leaves the field as the NULL pointer
@@ -1834,7 +1835,7 @@ def write_str_field(
     ``get_cell_phonetic_run()``'s output could not always round-trip back
     through ``set_cell_phonetic_runs()``.
     """
-    ptr = scope.opt_cstr(value) if allow_empty else scope.nonempty_cstr(value)
+    ptr = scope.opt_cstr(value, path=path) if allow_empty else scope.nonempty_cstr(value, path=path)
     if ptr == 0:
         return
     kind, off = layout.offsets[field]

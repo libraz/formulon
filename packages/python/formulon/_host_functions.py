@@ -316,7 +316,7 @@ class HostCall:
         try:
             with LIB._host_call_scope(), _ArgScope() as scope:
                 try:
-                    message = scope.opt_cstr(text)
+                    message = scope.opt_cstr(text, path="message")
                     record = self._pending()
                     if record is not None:
                         status = LIB.fm_workbook_post_host_failure(record.handle, self._token, message)
@@ -712,7 +712,7 @@ def _write_callback_result(
         with _ArgScope() as scope:
             value = _callback_scalar_value(result, date1904=date1904)
             out = scope.alloc(fm_value_t_size)
-            _write_value_input(value, out, scope)
+            _write_value_input(value, out, scope, path="result")
             return scalar(out)
 
     rows = len(result)
@@ -732,7 +732,7 @@ def _write_callback_result(
         for row in result:
             for item in row:
                 value = _callback_scalar_value(item, date1904=date1904)
-                _write_value_input(value, values_ptr + index * fm_value_t_size, scope)
+                _write_value_input(value, values_ptr + index * fm_value_t_size, scope, path="result")
                 index += 1
         return array(rows, columns, values_ptr)
 
@@ -766,7 +766,7 @@ def _exception_message(exc: BaseException, *, fallback: str) -> str:
 def _fail_call(call: int, exc: BaseException) -> int:
     try:
         with _ArgScope() as scope:
-            message = scope.cstr(_exception_message(exc, fallback=type(exc).__name__))
+            message = scope.cstr(_exception_message(exc, fallback=type(exc).__name__), path="message")
             LIB.fm_host_call_set_error_message(call, message)
     except BaseException:
         pass
@@ -826,8 +826,8 @@ class _HostRegistry:
                         LIB,
                         param_ptr + index * S.HOST_PARAM.size,
                         {
-                            "name": scope.cstr(param_name),
-                            "description": scope.opt_cstr(param_description),
+                            "name": scope.cstr(param_name, path=f"input.params[{index}].name"),
+                            "description": scope.opt_cstr(param_description, path=f"input.params[{index}].description"),
                             "kind": _sint(kind, "kind"),
                             "optional": 1 if optional else 0,
                         },
@@ -837,8 +837,8 @@ class _HostRegistry:
                     LIB,
                     spec,
                     {
-                        "name": scope.cstr(name),
-                        "description": scope.opt_cstr(description),
+                        "name": scope.cstr(name, path="input.name"),
+                        "description": scope.opt_cstr(description, path="input.description"),
                         "params": param_ptr,
                         "params_count": _uint(len(params), "params_count"),
                         "repeating_count": _uint(repeating_count, "repeating_count"),
