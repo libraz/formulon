@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "color_resolve.h"
+#include "defined_name.h"
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_xml.h"
 #include "gtest/gtest.h"
@@ -911,7 +912,6 @@ TEST(ChartXml, FixtureAxesLegendAndStyleAreRead) {
   auto model = read_chart_model(wb, doc);
   ASSERT_TRUE(static_cast<bool>(model));
   const ChartModel& m = model.value();
-  EXPECT_FALSE(m.date1904);
   EXPECT_EQ(m.style, 2);
   EXPECT_EQ(m.disp_na_as_blank, Tri::kTrue);
   ASSERT_TRUE(m.plots[0].labels.has_value());
@@ -1010,7 +1010,6 @@ TEST(ChartXml, AbsentElementsStayAbsent) {
   EXPECT_EQ(m.disp_blanks_as, ChartBlanksAs::kAbsent);
   EXPECT_FALSE(m.legend.present);
   EXPECT_FALSE(m.style.has_value());
-  EXPECT_FALSE(m.date1904);
   ASSERT_EQ(m.plots.size(), 1U);
   const ChartPlot& p = m.plots[0];
   EXPECT_EQ(p.bar_dir, ChartBarDirection::kAbsent);
@@ -1155,7 +1154,6 @@ TEST(ChartXml, ChartLevelFlagsTitleLegendAndStyle) {
            "<c:plotVisOnly val=\"0\"/><c:dispBlanksAs val=\"span\"/>",
            space),
       wb);
-  EXPECT_TRUE(m.date1904);
   EXPECT_EQ(m.style, 4);
   EXPECT_EQ(m.title.kind, ChartTitleKind::kText);
   EXPECT_EQ(m.title.text, "Sales 2024\nsecond");
@@ -1176,11 +1174,8 @@ TEST(ChartXml, ChartLevelFlagsTitleLegendAndStyle) {
   EXPECT_EQ(plain.legend.position, ChartLegendPosition::kRight);
   EXPECT_FALSE(plain.style.has_value());
 
-  // A style written only as c:style, and the workbook's date system when the chart omits c:date1904.
-  Workbook wb1904 = Workbook::create();
-  wb1904.set_date1904(true);
-  const ChartModel inherited = Read(Wrap("<c:plotArea/>", "<c:style val=\"7\"/>"), wb1904);
-  EXPECT_TRUE(inherited.date1904);
+  // A style written only as c:style.
+  const ChartModel inherited = Read(Wrap("<c:plotArea/>", "<c:style val=\"7\"/>"), wb);
   EXPECT_EQ(inherited.style, 7);
   EXPECT_TRUE(inherited.plots.empty());
 }
@@ -1351,6 +1346,51 @@ TEST(ChartXml, FilteredScatterSeriesAndCategoryFilterByColumn) {
   EXPECT_EQ(m.plots[0].series[1].y.formula, "Sheet1!$C$1:$C$4");
   EXPECT_EQ(m.plots[0].series[0].x.formula, "(Sheet1!$A$1:$A$2,Sheet1!$A$4)");
   EXPECT_EQ(m.category_filter, (std::vector<std::uint32_t>{2U}));
+}
+
+// The category filter compares the full and visible references as resolved, so a defined name counts by its
+// cells; a filtered series states its visible part in c15:formulaRef; only c15:filtered*Series groups hold series.
+TEST(ChartXml, CategoryFilterReadsResolvedReferences) {
+  Workbook wb = Workbook::create();
+  wb.set_defined_names({DefinedName{"Cats", "Sheet1!$A$1:$A$4", -1, false, ""}});
+  const auto cat = [](const std::string& full, const std::string& visible_ref) {
+    return "<c:cat><c:strRef>" + visible_ref +
+           "<c:extLst><c:ext uri=\"{02D57815-91ED-43cb-92C2-25804820EDAC}\"><c15:fullRef><c15:sqref>" + full +
+           "</c15:sqref></c15:fullRef></c:ext></c:extLst></c:strRef></c:cat>";
+  };
+  const std::string visible = "(Sheet1!$A$1,Sheet1!$A$3:$A$4)";
+  const std::string val = "<c:val><c:numRef><c:f>Sheet1!$B$1:$B$4</c:f></c:numRef></c:val>";
+  const auto bar = [](const std::string& body) {
+    return Wrap("<c:plotArea><c:barChart><c:barDir val=\"col\"/>" + body + "</c:barChart></c:plotArea>");
+  };
+  const auto ext_group = [](const std::string& group, const std::string& ser) {
+    return "<c:extLst><c:ext uri=\"{02D57815-91ED-43cb-92C2-25804820EDAC}\"><c15:" + group + "><c15:ser>" + ser +
+           "</c15:ser></c15:" + group + "></c:ext></c:extLst>";
+  };
+  const std::string named = "<c:ser><c:idx val=\"0\"/><c:order val=\"0\"/>" +
+                            cat("[0]!Cats", "<c:f>" + visible + "</c:f>") + val + "</c:ser>";
+  EXPECT_EQ(Read(bar(named), wb).category_filter, (std::vector<std::uint32_t>{1U}));
+
+  const std::string formula_ref =
+      "<c:extLst><c:ext uri=\"{02D57815-91ED-43cb-92C2-25804820EDAC}\"><c15:formulaRef>"
+      "<c15:sqref>" +
+      visible + "</c15:sqref></c15:formulaRef></c:ext></c:extLst>";
+  const std::string all_filtered =
+      ext_group("filteredBarSeries",
+                "<c:idx val=\"0\"/><c:order val=\"0\"/><c:cat><c:strRef>" + formula_ref + "</c:strRef></c:cat>" + val);
+  // The visible part sits in formulaRef; the full range comes from a second ext beside it.
+  std::string with_full = all_filtered;
+  const std::string tail = "</c15:formulaRef></c:ext>";
+  with_full.replace(with_full.find(tail), tail.size(),
+                    tail +
+                        "<c:ext uri=\"{02D57815-91ED-43cb-92C2-25804820EDAC}\"><c15:fullRef><c15:sqref>"
+                        "Sheet1!$A$1:$A$4</c15:sqref></c15:fullRef></c:ext>");
+  EXPECT_EQ(Read(bar(with_full), wb).category_filter, (std::vector<std::uint32_t>{1U}));
+
+  const std::string other_group =
+      ext_group("datalabelsRange",
+                "<c:idx val=\"0\"/><c:order val=\"0\"/>" + cat("Sheet1!$A$1:$A$4", "<c:f>" + visible + "</c:f>") + val);
+  EXPECT_TRUE(Read(bar(other_group), wb).category_filter.empty());
 }
 
 TEST(ChartXml, ThemeColoursResolveThroughTheWorkbookTheme) {

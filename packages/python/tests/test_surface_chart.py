@@ -361,6 +361,8 @@ class ChartEditTests(unittest.TestCase):
         wb, oid = _chart()
         with wb:
             self.assertIs(wb.sheet(0).chart(oid).get_properties().na_as_blank, True)
+            # The record has no date system of its own: a chart shows the workbook's.
+            self.assertFalse(hasattr(wb.sheet(0).chart(oid).get_properties(), "date1904"))
             wb.sheet(0).chart(oid).update_display(na_as_blank=False)
             self.assertIsNone(wb.sheet(0).chart(oid).get_properties().na_as_blank)
             wb.sheet(0).chart(oid).update_display(na_as_blank=True)

@@ -256,8 +256,9 @@ test('typed chart edits are visible through getChart', async () => {
     wb.sheet(0).chart(id).setLegend(null);
     assert.equal(chartOf(wb, id).legend, null);
 
-    // A new chart carries `dispNaAsBlank`.
+    // A new chart carries `dispNaAsBlank`; the record has no date system of its own.
     assert.equal(chartOf(wb, id).naAsBlank, true);
+    assert.equal('date1904' in chartOf(wb, id), false);
     wb.sheet(0).chart(id).updateDisplay({ blanksAs: mod.BlanksAs.Zero, plotVisibleOnly: false });
     let info = chartOf(wb, id);
     assert.equal(info.blanksAs, mod.BlanksAs.Zero);

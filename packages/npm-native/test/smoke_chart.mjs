@@ -605,6 +605,8 @@ test('chart calls throw on failures and reject malformed arguments', async () =>
     );
     wb.sheet(0).chart(id).setTitle({ kind: mod.ChartTitleKind.Ref, text: null, formula: 'Sheet1!B1' });
     assert.equal(wb.sheet(0).chart(id).getProperties().title.formula, '=Sheet1!$B$1');
+    // The record has no date system of its own: a chart shows the workbook's.
+    assert.equal('date1904' in wb.sheet(0).chart(id).getProperties(), false);
     assert.throws(() => wb.sheet(0).chart(id).updateSeries(5, 0, {}), isFormulonError);
     assert.throws(() => wb.sheet(0).chart(id).updateSeries(0, 99, {}), isFormulonError);
     assert.throws(

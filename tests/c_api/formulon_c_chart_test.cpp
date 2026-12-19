@@ -41,7 +41,7 @@ static_assert(sizeof(fm_chart_marker_t) == 248U, "fm_chart_marker_t ABI layout c
 static_assert(sizeof(fm_chart_area_paint_t) == 232U, "fm_chart_area_paint_t ABI layout changed");
 static_assert(sizeof(fm_chart_area_paint_patch_t) == 248U, "fm_chart_area_paint_patch_t ABI layout changed");
 static_assert(sizeof(fm_chart_labels_t) == (kWasm32 ? 88U : 104U), "fm_chart_labels_t ABI layout changed");
-static_assert(sizeof(fm_chart_info_t) == (kWasm32 ? 568U : 584U), "fm_chart_info_t ABI layout changed");
+static_assert(sizeof(fm_chart_info_t) == (kWasm32 ? 560U : 584U), "fm_chart_info_t ABI layout changed");
 static_assert(sizeof(fm_chart_plot_info_t) == 68U, "fm_chart_plot_info_t ABI layout changed");
 static_assert(sizeof(fm_chart_data_source_t) == (kWasm32 ? 12U : 24U), "fm_chart_data_source_t ABI layout changed");
 static_assert(sizeof(fm_chart_series_info_t) == (kWasm32 ? 680U : 768U), "fm_chart_series_info_t ABI layout changed");
@@ -74,7 +74,7 @@ static_assert(sizeof(fm_chart_axis_patch_t) == (kWasm32 ? 184U : 208U), "fm_char
 static_assert(sizeof(fm_chart_legend_patch_t) == (kWasm32 ? 32U : 40U), "fm_chart_legend_patch_t ABI layout changed");
 static_assert(sizeof(fm_chart_legend_t) == (kWasm32 ? 20U : 32U), "fm_chart_legend_t ABI layout changed");
 static_assert(sizeof(fm_chart_display_patch_t) == 536U, "fm_chart_display_patch_t ABI layout changed");
-static_assert(offsetof(fm_chart_info_t, na_as_blank) == (kWasm32 ? 96U : 116U), "fm_chart_info_t na_as_blank offset");
+static_assert(offsetof(fm_chart_info_t, na_as_blank) == (kWasm32 ? 92U : 116U), "fm_chart_info_t na_as_blank offset");
 
 constexpr fm_status_t Code(formulon::FormulonErrorCode c) {
   return static_cast<fm_status_t>(c);

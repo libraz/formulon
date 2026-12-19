@@ -386,8 +386,6 @@ export interface ChartProperties {
   readonly plotVisibleOnly: boolean | null;
   /** `true` when `#N/A` points draw as blank cells; `null` when the chart carries no setting. */
   readonly naAsBlank: boolean | null;
-  /** `true` when the chart uses the 1904 date system. */
-  readonly date1904: boolean;
   /** The chart style number (1..48); `null` when the chart states none. */
   readonly style: number | null;
   /** The paint of the chart area. */

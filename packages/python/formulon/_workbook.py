@@ -4029,8 +4029,6 @@ class ChartProperties:
     blanks_as: Optional[BlanksAs]
     #: ``True`` when only visible cells are plotted; ``None`` when the chart states none.
     plot_visible_only: Optional[bool]
-    #: ``True`` when the chart uses the 1904 date system.
-    date1904: bool
     #: The chart style number (1..48); ``None`` when the chart states none.
     style: Optional[int]
     #: The plot groups of the chart.
@@ -8721,7 +8719,6 @@ def _read_chart(chart: int, workbook: Workbook, sheet: int) -> ChartProperties:
         blanks_as=_enum_or_none(BlanksAs, d["blanks_as"]),
         plot_visible_only=_tri(d["plot_visible_only"]),
         na_as_blank=_tri(d["na_as_blank"]),
-        date1904=bool(d["date1904"]),
         style=d["style"] if d["has_style"] else None,
         plots=plots,
         axes=[_read_chart_axis(chart, i) for i in range(d["axis_count"])],

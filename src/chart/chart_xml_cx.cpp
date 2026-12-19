@@ -123,7 +123,6 @@ ChartAxis read_cx_axis(const xml_node& node) {
 
 void read_chartex(const Workbook& wb, const xml_node& root, ChartModel& model) {
   model.is_chartex = true;
-  model.date1904 = false;
   const ColorEnv env{wb, child_local(root, "clrMapOvr")};
   read_shape(env, child_local(root, "spPr"), model.chart_area);
 

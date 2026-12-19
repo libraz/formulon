@@ -306,7 +306,6 @@ Napi::Object ChartToJs(Napi::Env env, const fm_chart_t* chart, fm_status_t& rc) 
   o.Set("blanksAs", JsIndexOrNull(env, info.blanks_as));
   o.Set("plotVisibleOnly", TriToJs(env, info.plot_visible_only));
   o.Set("naAsBlank", TriToJs(env, info.na_as_blank));
-  o.Set("date1904", JsBool(env, info.date1904));
   o.Set("style", JsNumberOrNull(env, info.has_style, info.style));
   o.Set("chartArea", AreaPaintToJs(env, info.chart_area));
   o.Set("plotArea", AreaPaintToJs(env, info.plot_area));

@@ -353,7 +353,6 @@ extern "C" fm_status_t fm_chart_get_info(const fm_chart_t* chart, fm_chart_info_
   out->legend_hidden_count = static_cast<std::uint32_t>(m.legend.hidden_series_idx.size());
   out->blanks_as = to_c(m.disp_blanks_as);
   out->plot_visible_only = tri(m.plot_vis_only);
-  out->date1904 = m.date1904 ? 1 : 0;
   out->has_style = m.style ? 1 : 0;
   out->style = m.style.value_or(0);
   out->plot_count = static_cast<std::uint32_t>(m.plots.size());

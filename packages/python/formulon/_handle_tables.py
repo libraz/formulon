@@ -148,7 +148,6 @@ READ_ONLY_KEYS = {
     "Chart.update_display": (
         "auto_title_deleted",
         "axes",
-        "date1904",
         "filter",
         "is_extended",
         "is_pivot_chart",

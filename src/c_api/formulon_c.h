@@ -17872,8 +17872,6 @@ typedef struct {
   int32_t blanks_as;
   /** Whether only visible cells are plotted, a tri-state value (default when the chart states none). */
   int32_t plot_visible_only; /* fm_tristate_t */
-  /** `1` when the chart uses the 1904 date system. */
-  int32_t date1904;
   /** 1 when `style` is set; 0 means the chart states no style. */
   int32_t has_style;
   /** The chart style number (1..48); meaningful when `has_style` is set. */

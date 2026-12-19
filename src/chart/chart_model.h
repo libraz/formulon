@@ -437,10 +437,9 @@ struct ChartModel {
   ChartBlanksAs disp_blanks_as = ChartBlanksAs::kAbsent;
   Tri plot_vis_only = Tri::kAbsent;
   Tri disp_na_as_blank = Tri::kAbsent;  ///< `c16r3:dataDisplayOptions16/c16r3:dispNaAsBlank`.
-  bool date1904 = false;
-  std::optional<std::int32_t> style;  ///< `ST_Style` 1..48: `c:style`, else a `c14:style` 100 + n read as n.
-  ChartAreaPaint chart_area;          ///< `chartSpace/spPr`.
-  ChartAreaPaint plot_area;           ///< `chart/plotArea/spPr`.
+  std::optional<std::int32_t> style;    ///< `ST_Style` 1..48: `c:style`, else a `c14:style` 100 + n read as n.
+  ChartAreaPaint chart_area;            ///< `chartSpace/spPr`.
+  ChartAreaPaint plot_area;             ///< `chart/plotArea/spPr`.
 
   std::vector<ChartPlot> plots;
   std::vector<std::uint32_t> category_filter;  ///< Hidden category indices; empty when absent.

@@ -8,15 +8,17 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
+#include "chart/chart_source.h"
 #include "chart/chart_xml_internal.h"
 #include "color_resolve.h"
 #include "drawing/drawing_color.h"
 #include "drawing/drawing_xml.h"
+#include "eval/function_registry.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "utils/a1_ref.h"
 #include "utils/double_parse.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
@@ -548,74 +550,41 @@ ChartPlot read_plot(const ColorEnv& env, const xml_node& node, ChartPlotType typ
   return plot;
 }
 
-/// Cells of an A1 reference list (`Sheet1!$A$2:$A$5` or a parenthesised
-/// union), row-major. False for forms other than single-row / column areas.
-bool expand_cells(std::string_view text, std::vector<std::pair<std::uint32_t, std::uint32_t>>& out) {
-  if (text.size() >= 2 && text.front() == '(' && text.back() == ')') {
-    text = text.substr(1, text.size() - 2);
+/// Cells of a stored chart reference in point order, each as (sheet, row, col); false when it does not
+/// resolve or holds a two-dimensional area.
+bool reference_cells(const Workbook& wb, std::string_view text,
+                     std::vector<std::tuple<std::size_t, std::uint32_t, std::uint32_t>>& out) {
+  auto source = resolve_stored_chart_ref(wb, kChartNoHostSheet, text, eval::default_registry());
+  if (!source) {
+    return false;
   }
-  std::vector<std::string> parts(1);
-  bool quoted = false;
-  for (const char ch : text) {
-    if (ch == '\'') {
-      quoted = !quoted;
-    }
-    if (ch == ',' && !quoted) {
-      parts.emplace_back();
-    } else {
-      parts.back() += ch;
-    }
-  }
-  for (std::string& part : parts) {
-    bool in_quote = false;
-    std::size_t bang = std::string::npos;
-    for (std::size_t i = 0; i < part.size(); ++i) {
-      if (part[i] == '\'') {
-        in_quote = !in_quote;
-      } else if (part[i] == '!' && !in_quote) {
-        bang = i;
-      }
-    }
-    std::string area = bang == std::string::npos ? part : part.substr(bang + 1);
-    area.erase(std::remove(area.begin(), area.end(), '$'), area.end());
-    const std::size_t colon = area.find(':');
-    std::uint32_t r1 = 0;
-    std::uint32_t c1 = 0;
-    std::uint32_t r2 = 0;
-    std::uint32_t c2 = 0;
-    if (!a1::parse_a1_ref(std::string_view(area).substr(0, colon), &r1, &c1)) {
+  for (const SheetRect& r : source.value().areas) {
+    if (r.top != r.bottom && r.left != r.right) {
       return false;
     }
-    if (colon == std::string::npos) {
-      r2 = r1;
-      c2 = c1;
-    } else if (!a1::parse_a1_ref(std::string_view(area).substr(colon + 1), &r2, &c2)) {
-      return false;
-    }
-    if (r2 < r1 || c2 < c1 || (r2 > r1 && c2 > c1)) {
-      return false;
-    }
-    for (std::uint32_t r = r1; r <= r2; ++r) {
-      for (std::uint32_t c = c1; c <= c2; ++c) {
-        out.emplace_back(r, c);
+    for (std::uint32_t row = r.top; row <= r.bottom; ++row) {
+      for (std::uint32_t col = r.left; col <= r.right; ++col) {
+        out.emplace_back(r.sheet, row, col);
       }
     }
   }
   return true;
 }
 
-/// Positions of the full range (`c15:fullRef`) that the visible union in
-/// `c:f` leaves out.
-std::vector<std::uint32_t> hidden_positions(const xml_node& ref) {
+/// Positions of the full range (`c15:fullRef`) that the visible reference (`c:f`, or `c15:formulaRef` on a
+/// filtered series) leaves out.
+std::vector<std::uint32_t> hidden_positions(const Workbook& wb, const xml_node& ref) {
   std::vector<std::uint32_t> hidden;
   const std::string_view full_text = child_local(ext_child(ref, "fullRef"), "sqref").child_value();
-  const std::string_view visible_text = child_local(ref, "f").child_value();
-  std::vector<std::pair<std::uint32_t, std::uint32_t>> full;
-  std::vector<std::pair<std::uint32_t, std::uint32_t>> visible;
-  if (full_text.empty() || !expand_cells(full_text, full) || !expand_cells(visible_text, visible)) {
+  const xml_node f = child_local(ref, "f");
+  const std::string_view visible_text =
+      f ? f.child_value() : child_local(ext_child(ref, "formulaRef"), "sqref").child_value();
+  std::vector<std::tuple<std::size_t, std::uint32_t, std::uint32_t>> full;
+  std::vector<std::tuple<std::size_t, std::uint32_t, std::uint32_t>> visible;
+  if (full_text.empty() || !reference_cells(wb, full_text, full) || !reference_cells(wb, visible_text, visible)) {
     return hidden;
   }
-  const std::set<std::pair<std::uint32_t, std::uint32_t>> shown(visible.begin(), visible.end());
+  const std::set<std::tuple<std::size_t, std::uint32_t, std::uint32_t>> shown(visible.begin(), visible.end());
   for (std::size_t i = 0; i < full.size(); ++i) {
     if (shown.count(full[i]) == 0) {
       hidden.push_back(static_cast<std::uint32_t>(i));
@@ -624,7 +593,7 @@ std::vector<std::uint32_t> hidden_positions(const xml_node& ref) {
   return hidden;
 }
 
-std::vector<std::uint32_t> read_category_filter(const xml_node& plot_area) {
+std::vector<std::uint32_t> read_category_filter(const Workbook& wb, const xml_node& plot_area) {
   for (xml_node plot = plot_area.first_child(); plot; plot = plot.next_sibling()) {
     if (plot.type() != pugi::node_element || !plot_type_of(local_name(plot))) {
       continue;
@@ -632,8 +601,10 @@ std::vector<std::uint32_t> read_category_filter(const xml_node& plot_area) {
     std::vector<xml_node> sers = children_local(plot, "ser");
     for (const xml_node& ext : children_local(child_local(plot, "extLst"), "ext")) {
       for (xml_node group = ext.first_child(); group; group = group.next_sibling()) {
-        for (const xml_node& ser : children_local(group, "ser")) {
-          sers.push_back(ser);
+        if (is_filtered_series_group(group)) {
+          for (const xml_node& ser : children_local(group, "ser")) {
+            sers.push_back(ser);
+          }
         }
       }
     }
@@ -643,7 +614,7 @@ std::vector<std::uint32_t> read_category_filter(const xml_node& plot_area) {
           continue;
         }
         const xml_node holder = child_local(ser, tag);
-        std::vector<std::uint32_t> hidden = hidden_positions(child_local(holder, ""));
+        std::vector<std::uint32_t> hidden = hidden_positions(wb, child_local(holder, ""));
         if (!hidden.empty()) {
           return hidden;
         }
@@ -675,8 +646,6 @@ std::optional<std::int32_t> read_style(const xml_node& root) {
 
 void read_drawingml_chart(const Workbook& wb, const xml_node& root, ChartModel& model) {
   model.is_pivot_chart = static_cast<bool>(child_local(root, "pivotSource"));
-  const xml_node date1904 = child_local(root, "date1904");
-  model.date1904 = read_ct_boolean(date1904).value_or(wb.date1904());
   model.style = read_style(root);
   const ColorEnv env{wb, child_local(root, "clrMapOvr")};
 
@@ -714,7 +683,7 @@ void read_drawingml_chart(const Workbook& wb, const xml_node& root, ChartModel& 
       model.axes.push_back(read_axis(node, ChartAxisKind::kSeries));
     }
   }
-  model.category_filter = read_category_filter(plot_area);
+  model.category_filter = read_category_filter(wb, plot_area);
 
   // A single visible series with titles not deleted shows the series name as an automatic title.
   if (model.title.kind == ChartTitleKind::kNone && model.auto_title_deleted == Tri::kFalse) {

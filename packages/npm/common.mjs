@@ -2053,7 +2053,6 @@ const PATCH_KEYS = Object.freeze({
       'axes',
       'blanksAs',
       'chartArea',
-      'date1904',
       'filter',
       'isExtended',
       'isPivotChart',
@@ -3496,7 +3495,6 @@ const READ_ONLY_KEYS = Object.freeze({
   'Chart.updateDisplay': [
     'autoTitleDeleted',
     'axes',
-    'date1904',
     'filter',
     'isExtended',
     'isPivotChart',

@@ -141,7 +141,7 @@ class StructLayoutTests(unittest.TestCase):
         "CHART_LINE": 152,
         "CHART_MARKER": 248,
         "CHART_LABELS": 88,
-        "CHART_INFO": 568,
+        "CHART_INFO": 560,
         "CHART_PLOT": 68,
         "CHART_DATA_SOURCE": 12,
         "CHART_SERIES": 680,

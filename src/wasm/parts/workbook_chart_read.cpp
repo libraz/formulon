@@ -224,7 +224,6 @@ constexpr RdField kInfoRd[] = {
     RD("blanksAs", fm_chart_info_t, blanks_as, kEnumOrNull),
     RD("plotVisibleOnly", fm_chart_info_t, plot_visible_only, kTri),
     RD("naAsBlank", fm_chart_info_t, na_as_blank, kTri),
-    RD("date1904", fm_chart_info_t, date1904, kBool),
     RD_OPT("style", fm_chart_info_t, has_style, style, kOptI32),
     RD_AREA("chartArea", fm_chart_info_t, chart_area),
     RD_AREA("plotArea", fm_chart_info_t, plot_area),

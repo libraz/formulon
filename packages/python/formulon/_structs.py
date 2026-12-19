@@ -2401,7 +2401,6 @@ CHART_INFO = Struct(
         ("legend_hidden_count", U32),
         ("blanks_as", I32),
         ("plot_visible_only", I32),
-        ("date1904", I32),
         ("has_style", I32),
         ("style", I32),
         ("plot_count", U32),

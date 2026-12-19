@@ -3211,6 +3211,13 @@ entries:
     py: ChartProperties
     surfaces: [c, wasm, native, py]
     was: { c: fm_chart_info_t, js: ChartInfo, py: ChartInfo }
+  field.chart_info_date1904:
+    kind: field
+    record: record.chart_info
+    surfaces: [c, wasm, native, py]
+    was: { c: date1904, js: date1904, py: date1904 }
+    drop: { c: date1904, js: date1904, py: date1904, closes: R0.coverage, note: { c: "use fm_workbook_get_date1904: a chart shows dates in the workbook's date system", js: "use Workbook.getDate1904(): a chart shows dates in the workbook's date system", py: "use Workbook.get_date1904(): a chart shows dates in the workbook's date system" } }
+    closes: R0.coverage
   record.chart_plot:
     kind: record
     role: result
@@ -3434,7 +3441,7 @@ entries:
     py: ChartDisplayPatch
     surfaces: [c, wasm, native, py]
     clearable: [blanks_as, plot_visible_only, na_as_blank, style]
-    read_only_keys: [object_id, on_chartsheet, is_extended, is_pivot_chart, auto_title_deleted, date1904, title, legend, plots, axes, source, filter]
+    read_only_keys: [object_id, on_chartsheet, is_extended, is_pivot_chart, auto_title_deleted, title, legend, plots, axes, source, filter]
   record.data_table:
     kind: record
     role: result
