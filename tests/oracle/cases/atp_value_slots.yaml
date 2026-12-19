@@ -1,0 +1,67 @@
+suite: atp_value_slots
+description: >
+  A reference of more than one cell, alone or beside an array literal, in
+  the single-value arguments of SERIESSUM, XNPV and XIRR.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: seriessum_x_ref
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(A1:A2,1,1,{1,2,3})'
+  - id: seriessum_x_ref0
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM((A1:A2+0),1,1,{1,2,3})'
+  - id: seriessum_x_spill
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(G1#,1,1,{1,2,3})'
+  - id: seriessum_x_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM({0.5;2;3;4},1,1,{1,2,3})'
+  - id: seriessum_n_ref
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(2,B1:B2,1,{1,2,3})'
+  - id: seriessum_n_ref0
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(2,(B1:B2+0),1,{1,2,3})'
+  - id: seriessum_n_spill
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(2,H1#,1,{1,2,3})'
+  - id: seriessum_n_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(2,{1;2;3;4},1,{1,2,3})'
+  - id: seriessum_m_ref
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(2,1,C1:C2,{1,2,3})'
+  - id: seriessum_m_ref0
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(2,1,(C1:C2+0),{1,2,3})'
+  - id: seriessum_m_spill
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(2,1,H1#,{1,2,3})'
+  - id: seriessum_m_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=SERIESSUM(2,1,{1;2;3;4},{1,2,3})'
+  - id: xnpv_rate_ref
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=XNPV(E1:E2,{-100,50,60},{43831,44000,44197})'
+  - id: xirr_guess_ref
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=XIRR({-100,50,60},{43831,44000,44197},E1:E2)'
+  - id: xnpv_rate_ref0
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=XNPV((E1:E2+0),{-100,50,60},{43831,44000,44197})'
+  - id: xirr_guess_ref0
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=XIRR({-100,50,60},{43831,44000,44197},(E1:E2+0))'
+  - id: xnpv_rate_spill
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=XNPV(I1#,{-100,50,60},{43831,44000,44197})'
+  - id: xirr_guess_spill
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=XIRR({-100,50,60},{43831,44000,44197},I1#)'
+  - id: xnpv_rate_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=XNPV({0.05;0.1;0.15},{-100,50,60},{43831,44000,44197})'
+  - id: xirr_guess_arr
+    setup: { A1: 0.5, A2: 2, B1: 1, B2: 2, C1: 1, C2: 2, E1: 0.05, E2: 0.1, G1: '=SEQUENCE(2,1,0.5,1.5)', H1: '=SEQUENCE(2)', I1: '=SEQUENCE(2,1,0.05,0.05)' }
+    formula: '=XIRR({-100,50,60},{43831,44000,44197},{0.05;0.1;0.15})'

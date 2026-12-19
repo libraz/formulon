@@ -685,6 +685,12 @@ TEST(ErrorDetail, LazyAnalysisToolPakRangeArgumentIsPlainValue) {
       "=EDATE(X1#,1)",
       "=PRICE(40000,41000,0.05,H1:H2,100,1)",
       "=DISC(40000,41000,95,100,H:H)",
+      "=SERIESSUM(H1:H2,1,1,{1,2,3})",
+      "=SERIESSUM(2,H1:H2,1,{1,2,3})",
+      "=SERIESSUM(2,1,X1#,{1,2,3})",
+      "=XNPV(H1:H2,{-100,110},{40000,40365})",
+      "=XNPV(X1#,{-100,110},{40000,40365})",
+      "=XIRR({-100,110},{40000,40365},H1:H2)",
   };
   std::uint32_t row = 0;
   for (const char* formula : plain) {
@@ -700,6 +706,28 @@ TEST(ErrorDetail, LazyAnalysisToolPakRangeArgumentIsPlainValue) {
   }
   EXPECT_EQ(wb.sheet(0U).resolve_cell_value(row, kK).as_number(), 32.0);
   EXPECT_EQ(wb.sheet(0U).resolve_cell_value(row + 1U, kK).as_number(), 40131.0);
+}
+
+// WEEKNUM reads both arguments before it answers, and the first error argument is still the result with its own
+// detail, a rich one included.
+TEST(ErrorDetail, WeeknumReportsItsFirstErrorArgument) {
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kP = 15U;
+  Workbook wb = Book();
+  // P3 holds a rich #VALUE!; P5 a plain #DIV/0!.
+  Set(wb, 2U, kP, "=GROUPBY(H1:H3,I1:I3,1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 4U, kP, Value::error(ErrorCode::Div0))));
+  Set(wb, 0U, kK, "=WEEKNUM(P3,P5)");
+  Set(wb, 1U, kK, "=WEEKNUM(P5,P3)");
+  Set(wb, 2U, kK, "=WEEKNUM(P3,TRUE)");
+  Set(wb, 3U, kK, "=P3");
+  Set(wb, 4U, kK, "=P5");
+  Recalc(wb);
+  ExpectDetail(wb, 0U, kK, ErrorCode::Value, Shape::kPropagated);
+  EXPECT_EQ(ErrorAt(wb, 1U, kK), ErrorCode::Div0);
+  EXPECT_EQ(wb.sheet(0U).error_detail_at(1U, kK).has_value(), wb.sheet(0U).error_detail_at(4U, kK).has_value());
+  ExpectDetail(wb, 2U, kK, ErrorCode::Value, Shape::kPropagated);
+  ExpectDetail(wb, 3U, kK, ErrorCode::Value, Shape::kPropagated);
 }
 
 // ---------------------------------------------------------------------------

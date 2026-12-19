@@ -1,0 +1,1175 @@
+{
+  "suite": "atp_value_slots",
+  "description": "A reference of more than one cell, alone or beside an array literal, in the single-value arguments of SERIESSUM, XNPV and XIRR.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T13:26:10Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "seriessum_x_ref",
+      "formula": "=SERIESSUM(A1:A2,1,1,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "seriessum_x_ref0",
+      "formula": "=SERIESSUM((A1:A2+0),1,1,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.375,
+          34.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seriessum_x_spill",
+      "formula": "=SERIESSUM(G1#,1,1,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "seriessum_x_arr",
+      "formula": "=SERIESSUM({0.5;2;3;4},1,1,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.375,
+          34.0,
+          102.0,
+          228.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seriessum_n_ref",
+      "formula": "=SERIESSUM(2,B1:B2,1,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "seriessum_n_ref0",
+      "formula": "=SERIESSUM(2,(B1:B2+0),1,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          34.0,
+          68.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seriessum_n_spill",
+      "formula": "=SERIESSUM(2,H1#,1,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "seriessum_n_arr",
+      "formula": "=SERIESSUM(2,{1;2;3;4},1,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          34.0,
+          68.0,
+          136.0,
+          272.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seriessum_m_ref",
+      "formula": "=SERIESSUM(2,1,C1:C2,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "seriessum_m_ref0",
+      "formula": "=SERIESSUM(2,1,(C1:C2+0),{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          34.0,
+          114.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seriessum_m_spill",
+      "formula": "=SERIESSUM(2,1,H1#,{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "seriessum_m_arr",
+      "formula": "=SERIESSUM(2,1,{1;2;3;4},{1,2,3})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          34.0,
+          114.0,
+          418.0,
+          1602.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "xnpv_rate_ref",
+      "formula": "=XNPV(E1:E2,{-100,50,60},{43831,44000,44197})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xirr_guess_ref",
+      "formula": "=XIRR({-100,50,60},{43831,44000,44197},E1:E2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xnpv_rate_ref0",
+      "formula": "=XNPV((E1:E2+0),{-100,50,60},{43831,44000,44197})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          6.018356304604197,
+          2.3726952482971413
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "xirr_guess_ref0",
+      "formula": "=XIRR({-100,50,60},{43831,44000,44197},(E1:E2+0))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          0.13496595025062566,
+          0.13496595025062566
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "xnpv_rate_spill",
+      "formula": "=XNPV(I1#,{-100,50,60},{43831,44000,44197})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xirr_guess_spill",
+      "formula": "=XIRR({-100,50,60},{43831,44000,44197},I1#)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xnpv_rate_arr",
+      "formula": "=XNPV({0.05;0.1;0.15},{-100,50,60},{43831,44000,44197})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          6.018356304604197,
+          2.3726952482971413,
+          -0.979177784378372
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "xirr_guess_arr",
+      "formula": "=XIRR({-100,50,60},{43831,44000,44197},{0.05;0.1;0.15})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.5
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 0.05
+        },
+        "E2": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.5,1.5)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,0.05,0.05)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          0.13496595025062566,
+          0.13496595025062566,
+          0.134965954720974
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  ]
+}

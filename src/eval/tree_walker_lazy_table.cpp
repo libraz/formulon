@@ -97,9 +97,9 @@ constexpr LazyEntry value_lifting(LazyEntry entry, ParamSet params) {
   return entry;
 }
 
-// `entry` whose value arguments all follow the Analysis-ToolPak rule (`LazyEntry::atp_params`).
-constexpr LazyEntry analysis_toolpak(LazyEntry entry) {
-  entry.atp_params = ParamSet::kAll;
+// `entry` whose value arguments in `params` follow the Analysis-ToolPak rule (`LazyEntry::atp_params`).
+constexpr LazyEntry analysis_toolpak(LazyEntry entry, ParamSet params = ParamSet::kAll) {
+  entry.atp_params = params;
   return entry;
 }
 
@@ -396,7 +396,9 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"RSQ", &eval_rsq_lazy, LazyResultShape::kScalar, 2U, 2U},
     reads_grid({"SCAN", &eval_scan_lazy, LazyResultShape::kArray, 3U, 3U}, ParamSet::kSecond, GridArg::kLambdaElement),
     {"SECOND", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
-    value_lifting({"SERIESSUM", &eval_series_sum_lazy, LazyResultShape::kScalar, 4U, 4U}, ParamSet::kFirstThree),
+    analysis_toolpak(
+        value_lifting({"SERIESSUM", &eval_series_sum_lazy, LazyResultShape::kScalar, 4U, 4U}, ParamSet::kFirstThree),
+        ParamSet::kFirstThree),
     // SHEET / SHEETS consult the bound Workbook + current Sheet on the
     // EvalContext; AST introspection of an optional reference argument
     // tells them which sheet to answer for.
@@ -482,16 +484,18 @@ constexpr LazyEntry kLazyDispatch[] = {
     lifting(passing({"WRAPROWS", &eval_wraprows_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kFirst),
             ParamSet::kSecond),
     // XIRR / XNPV read a lone number as a one-flow series (`XNPV(0.1,5,45000)` is 5).
-    value_lifting(lone_value({"XIRR", &eval_xirr_lazy, LazyResultShape::kScalar, 2U, 3U}, ParamSet::kFirstAndSecond,
-                             ScalarArg::kRejectTextValue),
-                  ParamSet::kThird),
+    analysis_toolpak(value_lifting(lone_value({"XIRR", &eval_xirr_lazy, LazyResultShape::kScalar, 2U, 3U},
+                                              ParamSet::kFirstAndSecond, ScalarArg::kRejectTextValue),
+                                   ParamSet::kThird),
+                     ParamSet::kThird),
     lifting(
         {"XLOOKUP", &eval_xlookup_lazy, LazyResultShape::kArray, 3U, 6U, RefResult::kXlookupResult, ParamSet::kNone},
         ParamSet::kFifthOn),
     lifting({"XMATCH", &eval_xmatch_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kThirdOn),
-    value_lifting(lone_value({"XNPV", &eval_xnpv_lazy, LazyResultShape::kScalar, 3U, 3U}, ParamSet::kAllButFirst,
-                             ScalarArg::kRejectTextValue),
-                  ParamSet::kFirst),
+    analysis_toolpak(value_lifting(lone_value({"XNPV", &eval_xnpv_lazy, LazyResultShape::kScalar, 3U, 3U},
+                                              ParamSet::kAllButFirst, ScalarArg::kRejectTextValue),
+                                   ParamSet::kFirst),
+                     ParamSet::kFirst),
     {"YEAR", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
     paired(analysis_toolpak({"YEARFRAC", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 3U}), ParamSet::kAll),
     paired(analysis_toolpak({"YIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U}), ParamSet::kAll),
