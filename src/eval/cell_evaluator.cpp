@@ -5,6 +5,7 @@
 #include "eval/cell_evaluator.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -407,6 +408,12 @@ CyclicComponentEvaluator::SolveOutcome CyclicComponentEvaluator::solve(const std
   ComponentReadRecorder recorder(workbook_, cells);
   // The stop test reads a spill anchor as its whole region; the solver copies each value before its next callback.
   ArrayValue region_view{0U, 0U, nullptr};
+  // Assertion builds empty the view at each callback so a value kept past it reads as a changed one.
+  const auto retire_view = [&]() {
+#ifndef NDEBUG
+    region_view = ArrayValue{0U, 0U, nullptr};
+#endif
+  };
   const auto as_held = [&](CellNodeId cell, Value scalar) {
     if (cell.sheet_id >= workbook_.sheet_count()) {
       return scalar;
@@ -419,20 +426,29 @@ CyclicComponentEvaluator::SolveOutcome CyclicComponentEvaluator::solve(const std
     return Value::array(&region_view);
   };
   Value evaluated = Value::blank();
+  std::optional<CellNodeId> evaluated_cell;
   const IterativeOutcome iteration = run_iterative_solve(
       cells, options,
       [&](CellNodeId cell) {
+        retire_view();
         if (cell.sheet_id >= workbook_.sheet_count()) {
           return Value::blank();
         }
         return as_held(cell, workbook_.sheet(cell.sheet_id).resolve_cell_value(cell.row, cell.col));
       },
       [&](CellNodeId cell) {
+        retire_view();
         evaluated = recorder.evaluate(cell, *this);
+        evaluated_cell = cell;
         return as_held(cell, evaluated);
       },
       // The anchor commits its own result; the evaluation already committed the region.
-      [&](CellNodeId cell, Value) { commit(cell, evaluated); }, progress, progress_user_data);
+      [&](CellNodeId cell, Value) {
+        assert(evaluated_cell.has_value() && *evaluated_cell == cell && "commit follows the evaluation of its cell");
+        retire_view();
+        commit(cell, evaluated);
+      },
+      progress, progress_user_data);
   const auto members = read_cycle_members(recorder.trace().local_reads);
   SolveOutcome outcome;
   outcome.iteration = iteration;
