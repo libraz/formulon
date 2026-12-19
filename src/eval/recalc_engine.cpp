@@ -303,7 +303,7 @@ bool RecalcEngine::write_closes_cycle(const Workbook& workbook, std::uint32_t sh
   }
   sort_unique_cell_ids(targets);
   if (std::none_of(targets.begin(), targets.end(),
-                   [this](CellNodeId target) { return !graph_.dependents_of_ref(target).empty(); })) {
+                   [this](CellNodeId target) { return !graph_.dependents(target).empty(); })) {
     return false;
   }
   return closure_search_locked(targets, dependencies);
@@ -422,7 +422,7 @@ bool RecalcEngine::closure_search_locked(const std::vector<CellNodeId>& targets,
   std::size_t dependency_neighbor = 0U;
   const auto next_target_neighbor = [&]() -> std::optional<CellNodeId> {
     while (target_head < target_queue.size()) {
-      const std::vector<CellNodeId>& dependents = graph_.dependents_of_ref(target_queue[target_head]);
+      const AdjacencySpan<CellNodeId> dependents = graph_.dependents(target_queue[target_head]);
       if (target_neighbor == dependents.size()) {
         ++target_head;
         target_neighbor = 0U;
@@ -437,13 +437,13 @@ bool RecalcEngine::closure_search_locked(const std::vector<CellNodeId>& targets,
   };
   const auto next_dependency_neighbor = [&]() -> std::optional<CellNodeId> {
     while (dependency_head < dependency_queue.size()) {
-      const std::vector<CellNodeId>& precedents = graph_.dependencies_of_ref(dependency_queue[dependency_head]);
+      const AdjacencySpan<DepGraph::OutEdge> precedents = graph_.dependencies(dependency_queue[dependency_head]);
       if (dependency_neighbor == precedents.size()) {
         ++dependency_head;
         dependency_neighbor = 0U;
         continue;
       }
-      const CellNodeId precedent = precedents[dependency_neighbor++];
+      const CellNodeId precedent = precedents[dependency_neighbor++].node;
       if (walkable(precedent) && dependency_seen.insert(precedent).second) {
         return precedent;
       }
@@ -560,15 +560,16 @@ bool RecalcEngine::ReferencedCellIndex::empty() const noexcept {
 }
 
 void RecalcEngine::forget_referenced_cells_locked(CellNodeId cell) {
-  for (const CellNodeId dep : graph_.dependencies_of_ref(cell)) {
-    if (!is_range_node(dep) && graph_.has_dependency_source(cell, dep, DepGraph::DependencySource::kAuthored)) {
-      referenced_cells_.remove(dep);
+  constexpr auto kAuthored = static_cast<std::uint8_t>(DepGraph::DependencySource::kAuthored);
+  for (const DepGraph::OutEdge& edge : graph_.dependencies(cell)) {
+    if (!is_range_node(edge.node) && (edge.sources & kAuthored) != 0U) {
+      referenced_cells_.remove(edge.node);
     }
   }
 }
 
 void RecalcEngine::forget_reader_counts_locked(CellNodeId cell) {
-  for (const CellNodeId dependent : graph_.dependents_of_ref(cell)) {
+  for (const CellNodeId dependent : graph_.dependents(cell)) {
     if (!is_range_node(dependent) &&
         graph_.has_dependency_source(dependent, cell, DepGraph::DependencySource::kAuthored)) {
       referenced_cells_.remove(cell);
@@ -628,7 +629,7 @@ ComponentList RecalcEngine::condense_dirty_locked(DynamicReadPass& dynamic, cons
       if (!is_range_node(cell) && sorted_cells_contain(nodes, cell)) {
         observed->insert(cell);
       }
-      for (const CellNodeId dependent : graph_.dependents_of_ref(cell)) {
+      for (const CellNodeId dependent : graph_.dependents(cell)) {
         enqueue(dependent);
       }
     }
@@ -677,7 +678,7 @@ void RecalcEngine::hold_cycle_closure_locked(ComponentList* sccs, std::vector<Ce
   }
   std::vector<CellNodeId> held;
   for (std::size_t i = 0; i < queue.size(); ++i) {
-    for (const CellNodeId dependent : graph_.dependents_of_ref(queue[i])) {
+    for (const CellNodeId dependent : graph_.dependents(queue[i])) {
       if (seen.insert(dependent).second) {
         queue.push_back(dependent);
         if (!is_range_node(dependent) && sorted_cells_contain(nodes, dependent)) {
@@ -731,7 +732,7 @@ void RecalcEngine::seed_dirty_locked(std::uint32_t* volatile_cells) {
   std::size_t bfs_head = 0;
   while (bfs_head < bfs_queue.size()) {
     const CellNodeId current = bfs_queue[bfs_head++];
-    for (CellNodeId dependent : graph_.dependents_of_ref(current)) {
+    for (CellNodeId dependent : graph_.dependents(current)) {
       if (dirty_.mark(dependent)) {
         bfs_queue.push_back(dependent);
       }
@@ -978,8 +979,8 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   for (const CellRangeDependency& range : deps.observed) {
     observers_.add(cell, range);
   }
+  graph_.add_authored_dependencies(cell, deps.cell_deps);
   for (CellNodeId dep : deps.cell_deps) {
-    graph_.add_dependency(cell, dep);
     referenced_cells_.add(dep);
   }
   for (const ThreeDSheetSpanDependency span : deps.three_d_spans) {
@@ -1070,7 +1071,7 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
   // would otherwise erase the only path that can wake compact range
   // watchers (including a watcher that was linked through a previous spill
   // footprint), leaving them with a stale cached aggregate.
-  for (CellNodeId dependent : graph_.dependents_of_ref(cell)) {
+  for (CellNodeId dependent : graph_.dependents(cell)) {
     dirty_.mark(dependent);
   }
   mark_range_dependents_dirty_locked(cell);
@@ -1171,7 +1172,8 @@ bool RecalcEngine::awaits_recalc(CellNodeId cell) const {
   std::unordered_set<CellNodeId, CellNodeIdHash> seen{cell};
   std::vector<CellNodeId> queue{cell};
   for (std::size_t head = 0; head < queue.size(); ++head) {
-    for (const CellNodeId precedent : graph_.dependencies_of_ref(queue[head])) {
+    for (const DepGraph::OutEdge& edge : graph_.dependencies(queue[head])) {
+      const CellNodeId precedent = edge.node;
       if (!seen.insert(precedent).second) {
         continue;
       }
@@ -1212,7 +1214,7 @@ std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::dependent_closure_l
     volatiles_.for_each(visit);
   }
   for (std::size_t head = 0; head < queue.size(); ++head) {
-    for (const CellNodeId dependent : graph_.dependents_of_ref(queue[head])) {
+    for (const CellNodeId dependent : graph_.dependents(queue[head])) {
       visit(dependent);
     }
   }
@@ -1424,7 +1426,8 @@ void RecalcEngine::install_loaded_cycle_state_locked(const std::unordered_set<Ce
   // Compact ranges connect formulas through virtual nodes without adding unmarked cells.
   auto nodes = marked;
   for (const CellNodeId cell : marked) {
-    for (const CellNodeId precedent : graph_.dependencies_of_ref(cell)) {
+    for (const DepGraph::OutEdge& edge : graph_.dependencies(cell)) {
+      const CellNodeId precedent = edge.node;
       if (is_range_node(precedent)) {
         nodes.insert(precedent);
       }
@@ -1445,7 +1448,7 @@ void RecalcEngine::install_loaded_cycle_state_locked(const std::unordered_set<Ce
   }
   const ReaderKind reader_kind = iterative_.runs_passes() ? ReaderKind::kMarked : ReaderKind::kBlocked;
   for (std::size_t i = 0; i < downstream.size(); ++i) {
-    for (const CellNodeId dependent : graph_.dependents_of_ref(downstream[i])) {
+    for (const CellNodeId dependent : graph_.dependents(downstream[i])) {
       if (seen.insert(dependent).second) {
         downstream.push_back(dependent);
         if (marked.count(dependent) != 0U) {

@@ -264,7 +264,7 @@ void fuse_cyclic_components(ComponentList* components, const DepGraph& graph) {
     const std::size_t cur = stack.back();
     stack.pop_back();
     for (const CellNodeId c : comps[cur]) {
-      for (const CellNodeId dependent : graph.dependents_of_ref(c)) {
+      for (const CellNodeId dependent : graph.dependents(c)) {
         const auto it = comp_of.find(dependent);
         if (it != comp_of.end() && !in_fused[it->second]) {
           in_fused[it->second] = true;
@@ -320,7 +320,8 @@ void fuse_cyclic_components(ComponentList* components, const DepGraph& graph) {
   std::vector<std::size_t> pending(merged.size(), 0U);
   for (std::size_t i = 0; i < merged.size(); ++i) {
     for (const CellNodeId c : merged[i]) {
-      for (const CellNodeId dep : graph.dependencies_of_ref(c)) {
+      for (const DepGraph::OutEdge& edge : graph.dependencies(c)) {
+        const CellNodeId dep = edge.node;
         const auto it = new_comp_of.find(dep);
         if (it != new_comp_of.end() && it->second != i) {
           successors[it->second].push_back(i);

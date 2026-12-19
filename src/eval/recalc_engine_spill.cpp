@@ -267,7 +267,7 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
 void RecalcEngine::mark_spill_release_wave_locked(const std::vector<CellNodeId>& anchors) {
   for (const CellNodeId anchor : anchors) {
     mark_dirty_locked(anchor);
-    for (const CellNodeId dependent : graph_.dependents_of_ref(anchor)) {
+    for (const CellNodeId dependent : graph_.dependents(anchor)) {
       mark_dirty_locked(dependent);
     }
     mark_range_dependents_dirty_locked(anchor);

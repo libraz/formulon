@@ -18,6 +18,8 @@
 namespace formulon::eval {
 namespace {
 
+using OutEdge = DepGraph::OutEdge;
+
 // Erases the first occurrence of `target` from `vec`; no-op when absent.
 void erase_first(std::vector<CellNodeId>& vec, CellNodeId target) {
   auto pos = std::find(vec.begin(), vec.end(), target);
@@ -37,6 +39,9 @@ void erase_adjacent(Map& map, const Key& key, const Value& value) {
     }
   }
 }
+
+// Up to this many existing out-edges, a bulk authored add finds repeats by scanning them.
+constexpr std::size_t kScannedOutEdges = 16U;
 
 constexpr std::uint8_t source_bit(DepGraph::DependencySource source) noexcept {
   return static_cast<std::uint8_t>(source);
@@ -129,10 +134,8 @@ void DepGraph::note_revision_change() noexcept {
 }
 
 void DepGraph::clear() noexcept {
-  const bool had_edges = !edge_sources_.empty();
-  forward_.clear();
-  reverse_.clear();
-  edge_sources_.clear();
+  const bool had_edges = !nodes_.empty();
+  nodes_.clear();
   self_edge_count_ = 0U;
   spill_footprint_edges_.clear();
   dynamic_by_dependent_.clear();
@@ -159,8 +162,68 @@ void DepGraph::add_dependency(CellNodeId dependent, CellNodeId dependency) {
   add_dependency_source(dependent, dependency, DependencySource::kAuthored);
 }
 
+void DepGraph::add_authored_dependencies(CellNodeId dependent, const std::vector<CellNodeId>& dependencies) {
+  if (dependencies.empty()) {
+    return;
+  }
+  constexpr DependencySource kSource = DependencySource::kAuthored;
+  constexpr std::uint8_t kBit = source_bit(kSource);
+  NodeEdges& own = edges_for(dependent);
+  const std::size_t existing = own.out.size();
+  own.out.reserve(existing + dependencies.size());
+  const auto merge = [&](OutEdge& edge) {
+    if ((edge.sources & kBit) == 0U) {
+      note_source_added(Edge{dependent, edge.node}, kSource);
+      edge.sources = static_cast<std::uint8_t>(edge.sources | kBit);
+    }
+  };
+  if (existing <= kScannedOutEdges) {
+    for (const CellNodeId dependency : dependencies) {
+      const auto prefix_end = own.out.begin() + static_cast<std::ptrdiff_t>(existing);
+      const auto pos = std::find_if(own.out.begin(), prefix_end,
+                                    [dependency](const OutEdge& edge) { return edge.node == dependency; });
+      if (pos != prefix_end) {
+        merge(*pos);
+      } else {
+        link(own, dependent, dependency, kSource);
+      }
+    }
+    return;
+  }
+  // Pairs already present only gain the bit, so they are merged first; the rest append in order.
+  std::unordered_set<CellNodeId, CellNodeIdHash> pending(dependencies.begin(), dependencies.end());
+  for (std::size_t i = 0; i < existing; ++i) {
+    if (pending.erase(own.out[i].node) != 0U) {
+      merge(own.out[i]);
+    }
+  }
+  for (const CellNodeId dependency : dependencies) {
+    if (pending.count(dependency) != 0U) {
+      link(own, dependent, dependency, kSource);
+    }
+  }
+}
+
 bool DepGraph::is_known(CellNodeId node) const {
-  return forward_.count(node) != 0U || reverse_.count(node) != 0U;
+  return nodes_.count(node) != 0U;
+}
+
+DepGraph::NodeEdges& DepGraph::edges_for(CellNodeId node) {
+  const auto [pos, inserted] = nodes_.try_emplace(node);
+  if (inserted && !is_range_node(node)) {
+    ++node_count_;
+  }
+  return pos->second;
+}
+
+void DepGraph::erase_if_isolated(NodeMap::iterator pos) {
+  if (!pos->second.out.empty() || !pos->second.in.empty()) {
+    return;
+  }
+  if (!is_range_node(pos->first)) {
+    --node_count_;
+  }
+  nodes_.erase(pos);
 }
 
 void DepGraph::note_source_added(const Edge& edge, DependencySource source) {
@@ -186,66 +249,61 @@ void DepGraph::note_source_removed(const Edge& edge, DependencySource source) {
   }
 }
 
-void DepGraph::add_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source) {
-  const Edge edge{dependent, dependency};
-  const std::uint8_t bit = source_bit(source);
-  auto existing = edge_sources_.find(edge);
-  if (existing != edge_sources_.end()) {
-    if ((existing->second & bit) == 0U) {
-      note_source_added(edge, source);
-    }
-    existing->second = static_cast<std::uint8_t>(existing->second | bit);
-    return;
-  }
-
-  const bool dependent_was_known = is_known(dependent);
-  const bool dependency_was_known = is_known(dependency);
-  edge_sources_.emplace(edge, bit);
+void DepGraph::link(NodeEdges& own, CellNodeId dependent, CellNodeId dependency, DependencySource source) {
+  own.out.push_back(OutEdge{dependency, source_bit(source)});
+  edges_for(dependency).in.push_back(dependent);
   if (dependent == dependency) {
     ++self_edge_count_;
   }
-  note_source_added(edge, source);
-  forward_[dependent].push_back(dependency);
-  reverse_[dependency].push_back(dependent);
-  if (!dependent_was_known && !is_range_node(dependent)) {
-    ++node_count_;
-  }
-  if (!dependency_was_known && dependent != dependency && !is_range_node(dependency)) {
-    ++node_count_;
-  }
+  note_source_added(Edge{dependent, dependency}, source);
   note_revision_change();
 }
 
-bool DepGraph::remove_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source) {
-  const Edge edge{dependent, dependency};
+void DepGraph::add_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source) {
   const std::uint8_t bit = source_bit(source);
-  auto existing = edge_sources_.find(edge);
-  if (existing == edge_sources_.end() || (existing->second & bit) == 0U) {
+  const auto pos = nodes_.find(dependent);
+  if (pos != nodes_.end()) {
+    if (const std::size_t at = out_position(pos->second, dependent, dependency); at != kNoEdge) {
+      OutEdge* existing = &pos->second.out[at];
+      if ((existing->sources & bit) == 0U) {
+        note_source_added(Edge{dependent, dependency}, source);
+        existing->sources = static_cast<std::uint8_t>(existing->sources | bit);
+      }
+      return;
+    }
+  }
+  link(pos != nodes_.end() ? pos->second : edges_for(dependent), dependent, dependency, source);
+}
+
+bool DepGraph::remove_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source) {
+  const std::uint8_t bit = source_bit(source);
+  const auto pos = nodes_.find(dependent);
+  if (pos == nodes_.end()) {
     return false;
   }
-  note_source_removed(edge, source);
-  existing->second = static_cast<std::uint8_t>(existing->second & static_cast<std::uint8_t>(~bit));
-  if (existing->second != 0U) {
+  std::vector<OutEdge>& out = pos->second.out;
+  const std::size_t at = out_position(pos->second, dependent, dependency);
+  if (at == kNoEdge || (out[at].sources & bit) == 0U) {
     return false;
   }
-  edge_sources_.erase(existing);
+  OutEdge* existing = &out[at];
+  note_source_removed(Edge{dependent, dependency}, source);
+  existing->sources = static_cast<std::uint8_t>(existing->sources & static_cast<std::uint8_t>(~bit));
+  if (existing->sources != 0U) {
+    return false;
+  }
   if (dependent == dependency) {
     --self_edge_count_;
   }
-
-  const bool dependent_was_known = is_known(dependent);
-  const bool dependency_was_known = is_known(dependency);
-  erase_adjacent(forward_, dependent, dependency);
-  erase_adjacent(reverse_, dependency, dependent);
-
-  const bool dependent_is_known = is_known(dependent);
-  const bool dependency_is_known = is_known(dependency);
-  if (dependent_was_known && !dependent_is_known && !is_range_node(dependent)) {
-    --node_count_;
+  out.erase(out.begin() + (existing - out.data()));
+  // The dependency's record is already gone while `remove_node` detaches its readers.
+  if (const auto target = nodes_.find(dependency); target != nodes_.end()) {
+    erase_first(target->second.in, dependent);
+    if (target != pos) {
+      erase_if_isolated(target);
+    }
   }
-  if (dependency != dependent && dependency_was_known && !dependency_is_known && !is_range_node(dependency)) {
-    --node_count_;
-  }
+  erase_if_isolated(pos);
   note_revision_change();
   return true;
 }
@@ -265,18 +323,27 @@ DepGraph::DependencyDelta DepGraph::replace_dependencies(DependencySource source
   }
 
   std::vector<Edge> stale;
+  stale.reserve(current_count);
   if (source == DependencySource::kSpillFootprint) {
-    stale.reserve(spill_footprint_edges_.size());
     for (const Edge& edge : spill_footprint_edges_) {
       if (wanted.count(edge) == 0U) {
         stale.push_back(edge);
       }
     }
+  } else if (source == DependencySource::kDynamicReference) {
+    for (const auto& [dependent, dependencies] : dynamic_by_dependent_) {
+      for (const CellNodeId dependency : dependencies) {
+        if (wanted.count(Edge{dependent, dependency}) == 0U) {
+          stale.emplace_back(dependent, dependency);
+        }
+      }
+    }
   } else {
-    stale.reserve(edge_sources_.size());
-    for (const auto& [edge, mask] : edge_sources_) {
-      if ((mask & bit) != 0U && wanted.count(edge) == 0U) {
-        stale.push_back(edge);
+    for (const auto& [dependent, record] : nodes_) {
+      for (const OutEdge& edge : record.out) {
+        if ((edge.sources & bit) != 0U && wanted.count(Edge{dependent, edge.node}) == 0U) {
+          stale.emplace_back(dependent, edge.node);
+        }
       }
     }
   }
@@ -302,8 +369,7 @@ DepGraph::DependencyDelta DepGraph::replace_dependencies(DependencySource source
 
 bool DepGraph::has_dependency_source(CellNodeId dependent, CellNodeId dependency,
                                      DependencySource source) const noexcept {
-  const auto pos = edge_sources_.find(Edge{dependent, dependency});
-  return pos != edge_sources_.end() && (pos->second & source_bit(source)) != 0U;
+  return (sources_of(dependent, dependency) & source_bit(source)) != 0U;
 }
 
 std::size_t DepGraph::source_edge_count(DependencySource source) const noexcept {
@@ -317,6 +383,7 @@ std::size_t DepGraph::source_edge_count(DependencySource source) const noexcept 
 }
 
 void DepGraph::replace_dynamic_dependencies(CellNodeId dependent, const std::vector<CellNodeId>& desired) {
+  constexpr std::uint8_t kDynamicBit = source_bit(DependencySource::kDynamicReference);
   const auto current_it = dynamic_by_dependent_.find(dependent);
   std::vector<CellNodeId> current;
   if (current_it != dynamic_by_dependent_.end()) {
@@ -330,36 +397,38 @@ void DepGraph::replace_dynamic_dependencies(CellNodeId dependent, const std::vec
     }
   }
   for (const CellNodeId dependency : desired) {
-    if (!has_dependency_source(dependent, dependency, DependencySource::kDynamicReference)) {
-      add_dependency_source(dependent, dependency, DependencySource::kDynamicReference);
-    }
+    add_dependency_source(dependent, dependency, DependencySource::kDynamicReference);
   }
   end_revision_batch();
   // Order is not part of the edge set: dynamic-only edges move to the tail in `desired` order without a revision bump.
-  const auto forward = forward_.find(dependent);
-  if (forward == forward_.end()) {
+  const auto pos = nodes_.find(dependent);
+  if (pos == nodes_.end()) {
     return;
   }
-  std::vector<CellNodeId>& order = forward->second;
-  const auto tail = std::stable_partition(order.begin(), order.end(), [this, dependent](CellNodeId dependency) {
-    return !is_dynamic_only_edge(dependent, dependency);
-  });
+  std::vector<OutEdge>& order = pos->second.out;
+  const auto tail = std::stable_partition(order.begin(), order.end(),
+                                          [](const OutEdge& edge) { return edge.sources != kDynamicBit; });
+  // Every dynamic-only edge is in `desired`, so the tail is refilled exactly.
+  wanted.clear();
+  for (auto it = tail; it != order.end(); ++it) {
+    wanted.insert(it->node);
+  }
   auto next = tail;
   for (const CellNodeId dependency : desired) {
-    if (is_dynamic_only_edge(dependent, dependency) && wanted.erase(dependency) != 0U) {
-      *next++ = dependency;
+    if (wanted.erase(dependency) != 0U) {
+      *next++ = OutEdge{dependency, kDynamicBit};
     }
   }
 }
 
 std::vector<CellNodeId> DepGraph::dependencies_of_source(CellNodeId dependent, DependencySource source) const {
-  std::vector<CellNodeId> dependencies;
-  for (const CellNodeId dependency : dependencies_of_ref(dependent)) {
-    if (has_dependency_source(dependent, dependency, source)) {
-      dependencies.push_back(dependency);
+  std::vector<CellNodeId> owned;
+  for (const OutEdge& edge : dependencies(dependent)) {
+    if ((edge.sources & source_bit(source)) != 0U) {
+      owned.push_back(edge.node);
     }
   }
-  return dependencies;
+  return owned;
 }
 
 void DepGraph::clear_dynamic_dependencies_of(CellNodeId dependent) {
@@ -367,126 +436,131 @@ void DepGraph::clear_dynamic_dependencies_of(CellNodeId dependent) {
   if (pos == dynamic_by_dependent_.end()) {
     return;
   }
-  const bool dependent_was_known = is_known(dependent);
-  std::vector<CellNodeId> dependencies = std::move(pos->second);
   dynamic_by_dependent_.erase(pos);
-  clear_outgoing_sources(dependent, dependencies, source_bit(DependencySource::kDynamicReference), dependent_was_known);
+  clear_outgoing_sources(dependent, source_bit(DependencySource::kDynamicReference));
 }
 
 bool DepGraph::is_dynamic_only_edge(CellNodeId dependent, CellNodeId dependency) const noexcept {
-  const auto pos = edge_sources_.find(Edge{dependent, dependency});
-  return pos != edge_sources_.end() && pos->second == source_bit(DependencySource::kDynamicReference);
+  return sources_of(dependent, dependency) == source_bit(DependencySource::kDynamicReference);
 }
 
-void DepGraph::remove_all_sources(CellNodeId dependent, CellNodeId dependency, std::uint8_t mask) {
+std::size_t DepGraph::out_position(const NodeEdges& own, CellNodeId dependent, CellNodeId dependency) const noexcept {
+  if (own.out.size() > kScannedOutEdges) {
+    const auto target = nodes_.find(dependency);
+    if (target == nodes_.end()) {
+      return kNoEdge;
+    }
+    const std::vector<CellNodeId>& in = target->second.in;
+    if (in.size() < own.out.size() && std::find(in.begin(), in.end(), dependent) == in.end()) {
+      return kNoEdge;
+    }
+  }
+  for (std::size_t i = 0; i < own.out.size(); ++i) {
+    if (own.out[i].node == dependency) {
+      return i;
+    }
+  }
+  return kNoEdge;
+}
+
+std::uint8_t DepGraph::sources_of(CellNodeId dependent, CellNodeId dependency) const noexcept {
+  const auto pos = nodes_.find(dependent);
+  if (pos == nodes_.end()) {
+    return 0U;
+  }
+  const std::size_t at = out_position(pos->second, dependent, dependency);
+  return at == kNoEdge ? std::uint8_t{0U} : pos->second.out[at].sources;
+}
+
+void DepGraph::detach_reader(CellNodeId reader, CellNodeId node) {
+  const auto pos = nodes_.find(reader);
+  assert(pos != nodes_.end() && "an in-list entry names a recorded reader");
+  std::vector<OutEdge>& out = pos->second.out;
+  const auto edge = std::find_if(out.begin(), out.end(), [node](const OutEdge& e) { return e.node == node; });
+  assert(edge != out.end() && "an in-list entry mirrors an out-edge");
   for (const DependencySource source : kAllSources) {
-    if ((mask & source_bit(source)) != 0U) {
-      remove_dependency_source(dependent, dependency, source);
+    if ((edge->sources & source_bit(source)) != 0U) {
+      note_source_removed(Edge{reader, node}, source);
     }
   }
+  out.erase(edge);
+  erase_if_isolated(pos);
+  note_revision_change();
 }
 
-void DepGraph::remove_edge_sources(CellNodeId dependent, CellNodeId dependency) {
-  const auto pos = edge_sources_.find(Edge{dependent, dependency});
-  if (pos != edge_sources_.end()) {
-    remove_all_sources(dependent, dependency, pos->second);
+void DepGraph::clear_outgoing_sources(CellNodeId dependent, std::uint8_t source_mask) {
+  const auto pos = nodes_.find(dependent);
+  if (pos == nodes_.end()) {
+    return;
   }
-}
-
-void DepGraph::clear_outgoing_sources(CellNodeId dependent, const std::vector<CellNodeId>& dependencies,
-                                      std::uint8_t source_mask, bool dependent_was_known) {
   bool edge_set_changed = false;
-  for (CellNodeId dependency : dependencies) {
-    const auto edge = edge_sources_.find(Edge{dependent, dependency});
-    if (edge == edge_sources_.end()) {
-      continue;
-    }
-    const std::uint8_t removed_mask = static_cast<std::uint8_t>(edge->second & source_mask);
+  std::vector<OutEdge>& out = pos->second.out;
+  for (OutEdge& edge : out) {
+    const std::uint8_t removed_mask = static_cast<std::uint8_t>(edge.sources & source_mask);
     if (removed_mask == 0U) {
       continue;
     }
     for (const DependencySource source : kAllSources) {
       if ((removed_mask & source_bit(source)) != 0U) {
-        note_source_removed(Edge{dependent, dependency}, source);
+        note_source_removed(Edge{dependent, edge.node}, source);
       }
     }
-
-    edge->second = static_cast<std::uint8_t>(edge->second & static_cast<std::uint8_t>(~removed_mask));
-    if (edge->second != 0U) {
+    edge.sources = static_cast<std::uint8_t>(edge.sources & static_cast<std::uint8_t>(~removed_mask));
+    if (edge.sources != 0U) {
       continue;
     }
     edge_set_changed = true;
-    edge_sources_.erase(edge);
-    if (dependent == dependency) {
+    if (edge.node == dependent) {
       --self_edge_count_;
+      erase_first(pos->second.in, dependent);
+      continue;
     }
-
-    // Targets are distinct, so each reverse bucket is edited once; the source list is compacted below.
-    erase_adjacent(reverse_, dependency, dependent);
-
-    if (dependency != dependent && !is_range_node(dependency) && !is_known(dependency)) {
-      --node_count_;
-    }
+    // Targets are distinct, so each in-list is edited once; the out-list is compacted below.
+    const auto target = nodes_.find(edge.node);
+    assert(target != nodes_.end());
+    erase_first(target->second.in, dependent);
+    erase_if_isolated(target);
   }
-
-  const auto forward = forward_.find(dependent);
-  if (forward != forward_.end()) {
-    std::vector<CellNodeId>& adjacency = forward->second;
-    const auto retained_end = std::remove_if(adjacency.begin(), adjacency.end(), [&](CellNodeId dependency) {
-      return edge_sources_.find(Edge{dependent, dependency}) == edge_sources_.end();
-    });
-    adjacency.erase(retained_end, adjacency.end());
-    if (adjacency.empty()) {
-      forward_.erase(forward);
-    }
-  }
-
-  if (dependent_was_known && !is_range_node(dependent) && !is_known(dependent)) {
-    --node_count_;
-  }
+  out.erase(std::remove_if(out.begin(), out.end(), [](const OutEdge& edge) { return edge.sources == 0U; }), out.end());
+  erase_if_isolated(pos);
   if (edge_set_changed) {
     note_revision_change();
   }
 }
 
 void DepGraph::clear_dependencies_of(CellNodeId dependent) {
-  auto fwd = forward_.find(dependent);
-  if (fwd == forward_.end()) {
+  const auto pos = nodes_.find(dependent);
+  if (pos == nodes_.end() || pos->second.out.empty()) {
     return;
   }
-  const bool dependent_was_known = is_known(dependent);
-  std::vector<CellNodeId> dependencies = std::move(fwd->second);
-  forward_.erase(fwd);
   dynamic_by_dependent_.erase(dependent);
-  clear_outgoing_sources(dependent, dependencies, kAllSourceBits, dependent_was_known);
+  clear_outgoing_sources(dependent, kAllSourceBits);
 }
 
 void DepGraph::remove_node(CellNodeId node) {
-  // Detach both buckets whole so no per-edge removal shifts a high-degree list.
   begin_revision_batch();
   clear_dependencies_of(node);
-  auto rev = reverse_.find(node);
-  if (rev == reverse_.end()) {
+  const auto pos = nodes_.find(node);
+  if (pos == nodes_.end()) {
     end_revision_batch();
     return;
   }
-  const bool node_was_known = is_known(node);
-  std::vector<CellNodeId> dependents = std::move(rev->second);
-  reverse_.erase(rev);
-  for (CellNodeId dependent : dependents) {
-    remove_edge_sources(dependent, node);
-  }
-  if (node_was_known && !is_range_node(node)) {
-    --node_count_;
+  // Detach the in-list whole so no per-edge removal shifts a high-degree list.
+  std::vector<CellNodeId> readers = std::move(pos->second.in);
+  pos->second.in.clear();
+  erase_if_isolated(pos);
+  for (const CellNodeId reader : readers) {
+    detach_reader(reader, node);
   }
   end_revision_batch();
 }
 
 void DepGraph::rekey_cells(const CellRelocation& relocation) {
   std::unordered_map<CellNodeId, CellNodeId, CellNodeIdHash> moved;
-  const auto note = [&](CellNodeId node) {
+  for (const auto& entry : nodes_) {
+    const CellNodeId node = entry.first;
     if (node.sheet_id != relocation.sheet_id) {
-      return;
+      continue;
     }
     CellNodeId to = node;
     const bool kept = relocation.relocate(to);
@@ -495,30 +569,24 @@ void DepGraph::rekey_cells(const CellRelocation& relocation) {
     if (to != node) {
       moved.emplace(node, to);
     }
-  };
-  for (const auto& entry : forward_) {
-    note(entry.first);
-  }
-  for (const auto& entry : reverse_) {
-    note(entry.first);
   }
   if (moved.empty()) {
     return;
   }
   begin_revision_batch();
+  const auto is_moved = [&](CellNodeId node) { return moved.count(node) != 0U; };
+  const auto map = [&](CellNodeId node) {
+    const auto it = moved.find(node);
+    return it == moved.end() ? node : it->second;
+  };
 
+  // A learned edge with a moved endpoint is dropped; its reader relearns it when it next runs.
   std::vector<Edge> learned;
-  for (const auto& entry : moved) {
-    if (const auto own = dynamic_by_dependent_.find(entry.first); own != dynamic_by_dependent_.end()) {
-      for (const CellNodeId dependency : own->second) {
-        learned.emplace_back(entry.first, dependency);
-      }
-    }
-    if (const auto readers = reverse_.find(entry.first); readers != reverse_.end()) {
-      for (const CellNodeId reader : readers->second) {
-        if (has_dependency_source(reader, entry.first, DependencySource::kDynamicReference)) {
-          learned.emplace_back(reader, entry.first);
-        }
+  for (const auto& [reader, dependencies] : dynamic_by_dependent_) {
+    const bool reader_moved = is_moved(reader);
+    for (const CellNodeId dependency : dependencies) {
+      if (reader_moved || is_moved(dependency)) {
+        learned.emplace_back(reader, dependency);
       }
     }
   }
@@ -526,99 +594,70 @@ void DepGraph::rekey_cells(const CellRelocation& relocation) {
     (void)remove_dependency_source(edge.first, edge.second, DependencySource::kDynamicReference);
   }
 
-  const auto map = [&](CellNodeId node) {
-    const auto it = moved.find(node);
-    return it == moved.end() ? node : it->second;
-  };
-
-  // Detach the provenance of every edge with a moved endpoint; it is re-inserted under the new keys below.
-  std::vector<std::pair<Edge, std::uint8_t>> sources;
-  const auto take = [&](const Edge& edge) {
-    const auto it = edge_sources_.find(edge);
-    assert(it != edge_sources_.end());
-    assert((it->second & source_bit(DependencySource::kDynamicReference)) == 0U);
-    if ((it->second & source_bit(DependencySource::kSpillFootprint)) != 0U) {
-      spill_footprint_edges_.erase(edge);
-    }
-    sources.emplace_back(edge, it->second);
-    edge_sources_.erase(it);
-  };
-  std::unordered_set<CellNodeId, CellNodeIdHash> forward_keys;
-  std::unordered_set<CellNodeId, CellNodeIdHash> reverse_keys;
-  for (const auto& entry : moved) {
-    if (const auto deps = forward_.find(entry.first); deps != forward_.end()) {
-      forward_keys.insert(entry.first);
-      for (const CellNodeId dependency : deps->second) {
-        take(Edge{entry.first, dependency});
-        reverse_keys.insert(dependency);
-      }
-    }
-    if (const auto readers = reverse_.find(entry.first); readers != reverse_.end()) {
-      reverse_keys.insert(entry.first);
-      for (const CellNodeId reader : readers->second) {
-        forward_keys.insert(reader);
-        // An edge between two moved nodes was taken from its reader's side.
-        if (moved.count(reader) == 0U) {
-          take(Edge{reader, entry.first});
-        }
-      }
+  // Source bits travel with the out-edges; only the spill-footprint pair index is keyed by endpoint.
+  std::vector<Edge> spill_moved;
+  for (const Edge& edge : spill_footprint_edges_) {
+    if (is_moved(edge.first) || is_moved(edge.second)) {
+      spill_moved.push_back(edge);
     }
   }
-  for (const auto& [edge, mask] : sources) {
-    const Edge to{map(edge.first), map(edge.second)};
-    const bool inserted = edge_sources_.emplace(to, mask).second;
+  for (const Edge& edge : spill_moved) {
+    spill_footprint_edges_.erase(edge);
+  }
+  for (const Edge& edge : spill_moved) {
+    const bool inserted = spill_footprint_edges_.insert(Edge{map(edge.first), map(edge.second)}).second;
     assert(inserted);
     (void)inserted;
-    if ((mask & source_bit(DependencySource::kSpillFootprint)) != 0U) {
-      spill_footprint_edges_.insert(to);
-    }
   }
 
-  // Rewrite neighbour lists in place, which keeps their order, then move the buckets themselves.
-  for (const CellNodeId key : forward_keys) {
-    for (CellNodeId& dependency : forward_.find(key)->second) {
-      dependency = map(dependency);
+  // Rewrite neighbour lists in place, which keeps their order, then move the records themselves.
+  std::unordered_set<CellNodeId, CellNodeIdHash> touched;
+  for (const auto& entry : moved) {
+    const auto pos = nodes_.find(entry.first);
+    if (pos == nodes_.end()) {
+      continue;
+    }
+    touched.insert(entry.first);
+    for (const OutEdge& edge : pos->second.out) {
+      touched.insert(edge.node);
+    }
+    for (const CellNodeId reader : pos->second.in) {
+      touched.insert(reader);
     }
   }
-  for (const CellNodeId key : reverse_keys) {
-    for (CellNodeId& reader : reverse_.find(key)->second) {
+  for (const CellNodeId key : touched) {
+    NodeEdges& record = nodes_.find(key)->second;
+    for (OutEdge& edge : record.out) {
+      edge.node = map(edge.node);
+    }
+    for (CellNodeId& reader : record.in) {
       reader = map(reader);
     }
   }
-  const auto move_buckets = [&](AdjacencyMap& adjacency) {
-    std::vector<AdjacencyMap::node_type> detached;
-    for (const auto& entry : moved) {
-      AdjacencyMap::node_type bucket = adjacency.extract(entry.first);
-      if (!bucket.empty()) {
-        bucket.key() = entry.second;
-        detached.push_back(std::move(bucket));
-      }
+  std::vector<NodeMap::node_type> detached;
+  for (const auto& entry : moved) {
+    NodeMap::node_type record = nodes_.extract(entry.first);
+    if (!record.empty()) {
+      record.key() = entry.second;
+      detached.push_back(std::move(record));
     }
-    for (AdjacencyMap::node_type& bucket : detached) {
-      const bool inserted = adjacency.insert(std::move(bucket)).inserted;
-      assert(inserted);
-      (void)inserted;
-    }
-  };
-  move_buckets(forward_);
-  move_buckets(reverse_);
+  }
+  for (NodeMap::node_type& record : detached) {
+    const bool inserted = nodes_.insert(std::move(record)).inserted;
+    assert(inserted);
+    (void)inserted;
+  }
   note_revision_change();
   end_revision_batch();
 }
 
 std::vector<CellNodeId> DepGraph::cells_removed_by(const CellRelocation& relocation) const {
   std::unordered_set<CellNodeId, CellNodeIdHash> removed;
-  const auto note = [&](CellNodeId node) {
-    CellNodeId to = node;
+  for (const auto& entry : nodes_) {
+    CellNodeId to = entry.first;
     if (!relocation.relocate(to)) {
-      removed.insert(node);
+      removed.insert(entry.first);
     }
-  };
-  for (const auto& entry : forward_) {
-    note(entry.first);
-  }
-  for (const auto& entry : reverse_) {
-    note(entry.first);
   }
   return std::vector<CellNodeId>(removed.begin(), removed.end());
 }
@@ -637,30 +676,34 @@ void DepGraph::clear_all_dynamic_dependencies() {
 }
 
 std::vector<CellNodeId> DepGraph::dependents_of(CellNodeId node) const {
-  return dependents_of_ref(node);
+  const AdjacencySpan<CellNodeId> readers = dependents(node);
+  return std::vector<CellNodeId>(readers.begin(), readers.end());
 }
 
 std::vector<CellNodeId> DepGraph::dependencies_of(CellNodeId node) const {
-  return dependencies_of_ref(node);
+  const AdjacencySpan<OutEdge> out = dependencies(node);
+  std::vector<CellNodeId> nodes;
+  nodes.reserve(out.size());
+  for (const OutEdge& edge : out) {
+    nodes.push_back(edge.node);
+  }
+  return nodes;
 }
 
-namespace {
-
-template <typename Map>
-const std::vector<CellNodeId>& adjacency_or_empty(const Map& adjacency, CellNodeId node) noexcept {
-  static const std::vector<CellNodeId> kEmpty;
-  const auto pos = adjacency.find(node);
-  return pos == adjacency.end() ? kEmpty : pos->second;
+AdjacencySpan<DepGraph::OutEdge> DepGraph::dependencies(CellNodeId node) const noexcept {
+  const auto pos = nodes_.find(node);
+  if (pos == nodes_.end()) {
+    return {};
+  }
+  return {pos->second.out.data(), pos->second.out.size()};
 }
 
-}  // namespace
-
-const std::vector<CellNodeId>& DepGraph::dependencies_of_ref(CellNodeId node) const noexcept {
-  return adjacency_or_empty(forward_, node);
-}
-
-const std::vector<CellNodeId>& DepGraph::dependents_of_ref(CellNodeId node) const noexcept {
-  return adjacency_or_empty(reverse_, node);
+AdjacencySpan<CellNodeId> DepGraph::dependents(CellNodeId node) const noexcept {
+  const auto pos = nodes_.find(node);
+  if (pos == nodes_.end()) {
+    return {};
+  }
+  return {pos->second.in.data(), pos->second.in.size()};
 }
 
 void sort_cell_ids(std::vector<CellNodeId>& cells) {
@@ -684,16 +727,17 @@ bool is_cyclic_component(ComponentCells component, const DepGraph& graph) noexce
     return false;
   }
   const CellNodeId only = component.front();
-  const std::vector<CellNodeId>& dependencies = graph.dependencies_of_ref(only);
-  return std::find(dependencies.begin(), dependencies.end(), only) != dependencies.end();
+  const AdjacencySpan<OutEdge> dependencies = graph.dependencies(only);
+  return std::any_of(dependencies.begin(), dependencies.end(),
+                     [only](const OutEdge& edge) { return edge.node == only; });
 }
 
 bool closes_through_dynamic_edge(ComponentCells component, const DepGraph& graph) {
   // Dynamic-only edges are rare, so membership is only searched for them.
   for (const CellNodeId member : component) {
-    for (const CellNodeId dependency : graph.dependencies_of_ref(member)) {
-      if (graph.is_dynamic_only_edge(member, dependency) &&
-          std::find(component.begin(), component.end(), dependency) != component.end()) {
+    for (const OutEdge& edge : graph.dependencies(member)) {
+      if (edge.sources == source_bit(DepGraph::DependencySource::kDynamicReference) &&
+          std::find(component.begin(), component.end(), edge.node) != component.end()) {
         return true;
       }
     }
@@ -723,7 +767,7 @@ bool DepGraph::rect_cell_depends_on(CellNodeId node, std::uint32_t row_first, st
   std::vector<CellNodeId> queue{node};
   seen.insert(node);
   for (std::size_t head = 0; head < queue.size(); ++head) {
-    for (const CellNodeId dependent : dependents_of_ref(queue[head])) {
+    for (const CellNodeId dependent : dependents(queue[head])) {
       if (!seen.insert(dependent).second) {
         continue;
       }
@@ -738,22 +782,19 @@ bool DepGraph::rect_cell_depends_on(CellNodeId node, std::uint32_t row_first, st
 }
 
 void DepGraph::collect_nodes(std::unordered_set<CellNodeId, CellNodeIdHash>* out) const {
-  for (const auto& edge : forward_) {
-    out->insert(edge.first);
-  }
-  for (const auto& edge : reverse_) {
-    out->insert(edge.first);
+  for (const auto& entry : nodes_) {
+    out->insert(entry.first);
   }
 }
 
 bool DepGraph::has_cycle(std::uint64_t* visited) const {
   // Iterative three-colour DFS over the dependency edges; an edge into a node
-  // still on the path closes a cycle. Every node with an edge is reached from
-  // a `forward_` key, since empty adjacency buckets are erased.
+  // still on the path closes a cycle. Every node with an edge has a record,
+  // so rooting a walk at each record visits every node.
   enum : std::uint8_t { kOnPath = 1U, kDone = 2U };
-  DenseNodeIndex index(forward_.size() + reverse_.size());
+  DenseNodeIndex index(nodes_.size());
   std::vector<std::uint8_t> colour;
-  colour.reserve(forward_.size() + reverse_.size());
+  colour.reserve(nodes_.size());
   // Interns `node`; whether it was unseen before this call.
   const auto reach = [&](CellNodeId node, std::uint32_t* id) {
     *id = index.intern(node);
@@ -764,32 +805,32 @@ bool DepGraph::has_cycle(std::uint64_t* visited) const {
     return false;
   };
   struct Frame {
-    const std::vector<CellNodeId>* adjacency;
+    AdjacencySpan<OutEdge> adjacency;
     std::size_t next;
     std::uint32_t id;
   };
   std::vector<Frame> frames;
   bool cyclic = false;
-  for (const auto& root : forward_) {
+  for (const auto& root : nodes_) {
     std::uint32_t root_id = 0U;
     if (!reach(root.first, &root_id)) {
       continue;
     }
-    frames.push_back(Frame{&root.second, 0U, root_id});
+    frames.push_back(Frame{AdjacencySpan<OutEdge>(root.second.out.data(), root.second.out.size()), 0U, root_id});
     while (!frames.empty()) {
       Frame& top = frames.back();
-      if (top.next == top.adjacency->size()) {
+      if (top.next == top.adjacency.size()) {
         colour[top.id] = kDone;
         frames.pop_back();
         continue;
       }
-      const CellNodeId next = (*top.adjacency)[top.next++];
+      const CellNodeId next = top.adjacency[top.next++].node;
       std::uint32_t next_id = 0U;
       if (!reach(next, &next_id)) {
         cyclic = cyclic || colour[next_id] == kOnPath;
         continue;
       }
-      frames.push_back(Frame{&dependencies_of_ref(next), 0U, next_id});
+      frames.push_back(Frame{dependencies(next), 0U, next_id});
     }
   }
   *visited += static_cast<std::uint64_t>(colour.size());
@@ -825,7 +866,7 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
     std::uint32_t lowlink = 0U;
     std::uint32_t component = 0U;
     bool on_stack = false;
-    const std::vector<CellNodeId>* adjacency = nullptr;
+    AdjacencySpan<OutEdge> adjacency;
   };
   std::vector<Visit> visits(index.size());
 
@@ -850,7 +891,7 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
   std::uint32_t next_index = 0U;
   const auto discover = [&](std::uint32_t id) {
     Visit& visit = visits[id];
-    visit = Visit{next_index, next_index, 0U, true, &dependencies_of_ref(index.node(id))};
+    visit = Visit{next_index, next_index, 0U, true, dependencies(index.node(id))};
     ++next_index;
     dfs_component_stack.push_back(id);
     frames.push_back(Frame{id, 0U});
@@ -865,8 +906,8 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
     while (!frames.empty()) {
       Frame& top = frames.back();
       Visit& top_visit = visits[top.id];
-      if (top.neighbor_idx < top_visit.adjacency->size()) {
-        const std::uint32_t neighbor = index.find((*top_visit.adjacency)[top.neighbor_idx++]);
+      if (top.neighbor_idx < top_visit.adjacency.size()) {
+        const std::uint32_t neighbor = index.find(top_visit.adjacency[top.neighbor_idx++].node);
         if (neighbor == DenseNodeIndex::kAbsent) {
           continue;
         }
@@ -907,8 +948,8 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
           }
           // Every subset dependency of a closing member is already visited and, unless in this component, closed.
           for (const std::uint32_t member : closing) {
-            for (const CellNodeId dependency : *visits[member].adjacency) {
-              const std::uint32_t dep = index.find(dependency);
+            for (const OutEdge& edge : visits[member].adjacency) {
+              const std::uint32_t dep = index.find(edge.node);
               if (dep != DenseNodeIndex::kAbsent && visits[dep].component != component_index) {
                 component_edges.emplace_back(visits[dep].component, component_index);
               }

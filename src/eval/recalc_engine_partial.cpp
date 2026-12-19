@@ -124,7 +124,8 @@ partial_recalc_next_wave:
   std::size_t bfs_head = 0;
   while (bfs_head < bfs_queue.size()) {
     const CellNodeId current = bfs_queue[bfs_head++];
-    for (CellNodeId predecessor : graph_.dependencies_of_ref(current)) {
+    for (const DepGraph::OutEdge& edge : graph_.dependencies(current)) {
+      const CellNodeId predecessor = edge.node;
       if (closure.insert(predecessor).second) {
         bfs_queue.push_back(predecessor);
       }
@@ -200,7 +201,8 @@ partial_recalc_next_wave:
         });
     while (bfs_head < bfs_queue.size()) {
       const CellNodeId current = bfs_queue[bfs_head++];
-      for (CellNodeId predecessor : graph_.dependencies_of_ref(current)) {
+      for (const DepGraph::OutEdge& edge : graph_.dependencies(current)) {
+        const CellNodeId predecessor = edge.node;
         if (closure.insert(predecessor).second) {
           bfs_queue.push_back(predecessor);
           expanded_potential_producers = true;
@@ -242,7 +244,7 @@ partial_recalc_next_wave:
   std::size_t prop_head = 0;
   while (prop_head < propagation_queue.size()) {
     const CellNodeId current = propagation_queue[prop_head++];
-    for (CellNodeId dependent : graph_.dependents_of_ref(current)) {
+    for (CellNodeId dependent : graph_.dependents(current)) {
       if (closure.count(dependent) == 0U) {
         continue;
       }
@@ -300,7 +302,7 @@ partial_recalc_next_wave:
     }
   };
   for (CellNodeId c : to_unmark) {
-    for (CellNodeId dependent : graph_.dependents_of_ref(c)) {
+    for (CellNodeId dependent : graph_.dependents(c)) {
       mark_outside_closure(dependent);
     }
     range_dependencies_.for_each_owner_covering(c, mark_outside_closure);

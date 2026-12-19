@@ -105,7 +105,8 @@ CondensedGraph build_condensed_graph(const SccIndex& idx, const DepGraph& graph)
   for (std::size_t i = 0; i < n; ++i) {
     seen_preds.clear();
     for (CellNodeId member : idx.components[i]) {
-      for (CellNodeId dep : graph.dependencies_of_ref(member)) {
+      for (const DepGraph::OutEdge& edge : graph.dependencies(member)) {
+        const CellNodeId dep = edge.node;
         auto it = idx.cell_to_scc.find(dep);
         if (it == idx.cell_to_scc.end()) {
           continue;  // Dependency outside the dirty set: irrelevant for layering.

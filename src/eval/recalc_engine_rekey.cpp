@@ -89,15 +89,18 @@ std::string RecalcEngine::structural_digest_for_testing() const {
   std::unordered_set<CellNodeId, CellNodeIdHash> nodes;
   graph_.collect_nodes(&nodes);
   for (const CellNodeId node : nodes) {
-    for (const CellNodeId dependency : graph_.dependencies_of_ref(node)) {
-      std::string line = "edge " + node_text(node) + " -> " + node_text(dependency);
-      if (graph_.has_dependency_source(node, dependency, DepGraph::DependencySource::kAuthored)) {
+    for (const DepGraph::OutEdge& edge : graph_.dependencies(node)) {
+      const auto has = [&edge](DepGraph::DependencySource source) {
+        return (edge.sources & static_cast<std::uint8_t>(source)) != 0U;
+      };
+      std::string line = "edge " + node_text(node) + " -> " + node_text(edge.node);
+      if (has(DepGraph::DependencySource::kAuthored)) {
         line += " authored";
       }
-      if (graph_.has_dependency_source(node, dependency, DepGraph::DependencySource::kSpillFootprint)) {
+      if (has(DepGraph::DependencySource::kSpillFootprint)) {
         line += " footprint";
       }
-      if (graph_.has_dependency_source(node, dependency, DepGraph::DependencySource::kDynamicReference)) {
+      if (has(DepGraph::DependencySource::kDynamicReference)) {
         line += " learned";
       }
       lines.push_back(std::move(line));
@@ -231,7 +234,7 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   }
   // A removed cell wakes its readers and range watchers, as an unregistration does.
   for (const CellNodeId cell : graph_.cells_removed_by(relocation)) {
-    for (const CellNodeId dependent : graph_.dependents_of_ref(cell)) {
+    for (const CellNodeId dependent : graph_.dependents(cell)) {
       dirty_.mark(dependent);
     }
     mark_range_dependents_dirty_locked(cell);

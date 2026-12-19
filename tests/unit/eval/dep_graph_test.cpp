@@ -96,8 +96,9 @@ TEST(DepGraph, SingleEdge) {
   EXPECT_EQ(g.dependents_of(b), std::vector<CellNodeId>{a});
   EXPECT_TRUE(g.dependents_of(a).empty());
   EXPECT_TRUE(g.dependencies_of(b).empty());
-  EXPECT_EQ(g.dependencies_of_ref(a), std::vector<CellNodeId>{b});
-  EXPECT_TRUE(g.dependencies_of_ref(b).empty());
+  ASSERT_EQ(g.dependencies(a).size(), 1u);
+  EXPECT_EQ(g.dependencies(a)[0].node, b);
+  EXPECT_TRUE(g.dependencies(b).empty());
 }
 
 TEST(DepGraph, ClassifiesCyclicComponents) {
@@ -126,6 +127,42 @@ TEST(DepGraph, IdempotentAddDependency) {
   // Both adjacency lists must contain exactly one entry.
   EXPECT_EQ(g.dependencies_of(a).size(), 1u);
   EXPECT_EQ(g.dependents_of(b).size(), 1u);
+}
+
+// A dependent wider than its dependencies' in lists (a range node's fan-out):
+// repeats, lookups and removals of single pairs stay exact.
+TEST(DepGraph, WideDependentFindsPairsThroughEitherSide) {
+  constexpr std::uint32_t kWidth = 40U;
+  DepGraph g;
+  const CellNodeId wide = Make(0, 0, 0);
+  const CellNodeId other = Make(0, 0, 1);
+  std::vector<CellNodeId> cells;
+  for (std::uint32_t row = 1U; row <= kWidth; ++row) {
+    cells.push_back(Make(0, row, 2));
+    g.add_dependency(wide, cells.back());
+  }
+  g.add_dependency(other, cells[5]);
+  g.add_dependency(wide, cells[5]);
+  g.add_dependency(wide, cells[kWidth - 1U]);
+
+  EXPECT_EQ(g.dependencies_of(wide), cells);
+  EXPECT_EQ(g.source_edge_count(DepGraph::DependencySource::kAuthored), kWidth + 1U);
+  EXPECT_TRUE(g.has_dependency_source(wide, cells[5], DepGraph::DependencySource::kAuthored));
+  EXPECT_FALSE(g.has_dependency_source(wide, cells[5], DepGraph::DependencySource::kDynamicReference));
+  EXPECT_FALSE(g.has_dependency_source(wide, other, DepGraph::DependencySource::kAuthored));
+  EXPECT_FALSE(g.has_dependency_source(wide, Make(0, 99, 2), DepGraph::DependencySource::kAuthored));
+
+  g.replace_dynamic_dependencies(wide, {cells[7]});
+  EXPECT_TRUE(g.has_dependency_source(wide, cells[7], DepGraph::DependencySource::kAuthored));
+  EXPECT_TRUE(g.has_dependency_source(wide, cells[7], DepGraph::DependencySource::kDynamicReference));
+
+  g.remove_node(cells[5]);
+  g.remove_node(cells[7]);
+  EXPECT_EQ(g.dependencies_of(wide).size(), kWidth - 2U);
+  EXPECT_TRUE(g.dependencies_of(other).empty());
+  EXPECT_FALSE(g.has_dynamic_dependencies(wide));
+  EXPECT_EQ(g.source_edge_count(DepGraph::DependencySource::kAuthored), kWidth - 2U);
+  EXPECT_EQ(g.source_edge_count(DepGraph::DependencySource::kDynamicReference), 0U);
 }
 
 TEST(DepGraph, SourceProvenancePreservesStaticOverlap) {

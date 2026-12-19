@@ -15,9 +15,9 @@
 //     evaluator can run SCCs from inputs to outputs and detect cycles.
 //
 // The graph is intentionally minimal: nodes are just `CellNodeId`
-// (sheet+row+col triples) and edges are stored as a forward + reverse
-// adjacency list. A compact rectangle watched by one or more formulas is a
-// virtual range node (`range_node`) between its watchers and the formula
+// (sheet+row+col triples), and each node has one record holding its
+// out-edges (with their source bits) and its in-edges. A compact
+// rectangle watched by one or more formulas is a virtual range node (`range_node`) between its watchers and the formula
 // cells inside it, so N watchers over M formulas cost N + M edges.
 //
 // The implementation uses an iterative Tarjan to stay safe on the WASM
@@ -160,6 +160,25 @@ struct CellNodeIdHash {
   }
 };
 
+/// Read-only view of a contiguous adjacency list. It stays valid until the
+/// graph that produced it is mutated.
+template <typename T>
+class AdjacencySpan {
+ public:
+  AdjacencySpan() noexcept = default;
+  AdjacencySpan(const T* first, std::size_t size) noexcept : first_(first), size_(size) {}
+
+  const T* begin() const noexcept { return first_; }
+  const T* end() const noexcept { return first_ + size_; }
+  std::size_t size() const noexcept { return size_; }
+  bool empty() const noexcept { return size_ == 0U; }
+  const T& operator[](std::size_t i) const noexcept { return first_[i]; }
+
+ private:
+  const T* first_ = nullptr;
+  std::size_t size_ = 0U;
+};
+
 /// Read-only view of one strongly connected component's members, in address
 /// order. Views into a `ComponentList` stay valid until the list changes.
 class ComponentCells {
@@ -235,10 +254,10 @@ class ComponentList {
 
 /// Sparse directed graph of cell-to-cell dependencies.
 ///
-/// "Forward" edges go from a cell to the cells it reads (its
-/// dependencies); "reverse" edges go from a cell to the cells that read it
-/// (its dependents). Both adjacency lists are kept in sync by
-/// `add_dependency` / `clear_dependencies_of` / `remove_node`.
+/// Each node's record holds its out-edges, to the cells it reads (its
+/// dependencies), and its in-edges, from the cells that read it (its
+/// dependents). Both lists keep insertion order; a pair's source bits live
+/// on the dependent's out-edge only.
 ///
 /// This class is **not** thread-safe; the recalc engine drives mutation
 /// from a single thread (locking will be layered on top by the scheduler
@@ -257,6 +276,13 @@ class DepGraph {
   };
 
   using Edge = std::pair<CellNodeId, CellNodeId>;
+
+  /// One out-edge: the dependency and the mask of `DependencySource` bits
+  /// that own the pair. The mask is never zero.
+  struct OutEdge {
+    CellNodeId node;
+    std::uint8_t sources;
+  };
 
   /// Source-level changes made by `replace_dependencies`. These contain
   /// pairs whose source bit changed, even when another source keeps the
@@ -280,6 +306,10 @@ class DepGraph {
   /// reverse edge). Idempotent: registering the same pair twice leaves the
   /// adjacency lists unchanged.
   void add_dependency(CellNodeId dependent, CellNodeId dependency);
+
+  /// `add_dependency(dependent, d)` for each `d` of `dependencies` in order,
+  /// with one lookup of `dependent`. `dependencies` holds no repeats.
+  void add_authored_dependencies(CellNodeId dependent, const std::vector<CellNodeId>& dependencies);
 
   /// Replaces all edges owned by `source` with `desired`. The operation is
   /// idempotent and preserves a union adjacency when an edge has multiple
@@ -327,8 +357,8 @@ class DepGraph {
 
   /// Drops every outgoing edge of `dependent`.
   ///
-  /// Both the forward entry for `dependent` and the matching reverse
-  /// entries on each former dependency are erased, so calling
+  /// Both the out-edges of `dependent` and the matching in-edges on each
+  /// former dependency are erased, so calling
   /// `dependents_of(d)` afterwards no longer reports `dependent` for any
   /// `d` that `dependent` previously read. The reverse edges *into*
   /// `dependent` (i.e. who reads `dependent`) are left intact — call
@@ -349,27 +379,23 @@ class DepGraph {
   /// Removes `node` from the graph entirely.
   ///
   /// Drops all of `node`'s outgoing and incoming edges and erases its
-  /// adjacency list buckets. Safe to call on a node that has never been
+  /// record. Safe to call on a node that has never been
   /// touched (no-op).
   void remove_node(CellNodeId node);
 
-  /// Returns the cells that read `node` (i.e. `node`'s reverse-graph
-  /// neighbors). Order is unspecified but stable for a given graph state.
+  /// Returns the cells that read `node`, in insertion order.
   std::vector<CellNodeId> dependents_of(CellNodeId node) const;
 
-  /// Returns the cells that `node` reads (i.e. `node`'s forward-graph
-  /// neighbors). Order is unspecified but stable for a given graph state.
+  /// Returns the cells that `node` reads, in insertion order.
   std::vector<CellNodeId> dependencies_of(CellNodeId node) const;
 
-  /// Borrowed version of `dependencies_of`, for recalc internals that only
-  /// need to traverse an adjacency list. The returned reference stays valid
-  /// until this graph is mutated.
-  const std::vector<CellNodeId>& dependencies_of_ref(CellNodeId node) const noexcept;
+  /// Borrowed out-edges of `node`, with their source bits; empty when the
+  /// node has none. Valid until this graph is mutated.
+  AdjacencySpan<OutEdge> dependencies(CellNodeId node) const noexcept;
 
-  /// Borrowed version of `dependents_of`, for recalc internals that only
-  /// need to traverse an adjacency list (e.g. the dirtiness-propagation
-  /// BFS). The returned reference stays valid until this graph is mutated.
-  const std::vector<CellNodeId>& dependents_of_ref(CellNodeId node) const noexcept;
+  /// Borrowed in-edges of `node` (the cells that read it); empty when the
+  /// node has none. Valid until this graph is mutated.
+  AdjacencySpan<CellNodeId> dependents(CellNodeId node) const noexcept;
 
   /// Whether a cell other than `node`, on `node`'s sheet and inside rows
   /// `row_first..row_last` x columns `col_first..col_last`, reads `node`
@@ -413,7 +439,7 @@ class DepGraph {
   void advance_revision() noexcept { note_revision_change(); }
 
   /// Whether the graph has no recorded edges.
-  bool empty() const noexcept { return forward_.empty() && reverse_.empty(); }
+  bool empty() const noexcept { return nodes_.empty(); }
 
   /// Whether any node depends on itself directly. O(1).
   bool has_self_edges() const noexcept { return self_edge_count_ != 0U; }
@@ -421,8 +447,21 @@ class DepGraph {
  private:
   using AdjacencyMap = std::unordered_map<CellNodeId, std::vector<CellNodeId>, CellNodeIdHash>;
 
+  /// A node's adjacency in both directions, each in insertion order.
+  struct NodeEdges {
+    std::vector<OutEdge> out;
+    std::vector<CellNodeId> in;
+  };
+  using NodeMap = std::unordered_map<CellNodeId, NodeEdges, CellNodeIdHash>;
+
   /// Whether `node` has any recorded edge, in either direction.
   bool is_known(CellNodeId node) const;
+  /// The record of `node`, created (and counted) when absent.
+  NodeEdges& edges_for(CellNodeId node);
+  /// Erases the record at `pos` (and uncounts it) once both its lists are empty.
+  void erase_if_isolated(NodeMap::iterator pos);
+  /// Appends the new pair `dependent -> dependency` owned by `source`; `own` is the dependent's record.
+  void link(NodeEdges& own, CellNodeId dependent, CellNodeId dependency, DependencySource source);
   /// Updates the per-source counters and indexes for a provenance bit newly set on `edge`.
   void note_source_added(const Edge& edge, DependencySource source);
   /// Updates the per-source counters and indexes for a provenance bit cleared from `edge`.
@@ -438,18 +477,22 @@ class DepGraph {
 
   void add_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);
   bool remove_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);
-  /// Removes selected source bits from a detached snapshot of the
-  /// dependent's outgoing edges, then compacts the union adjacency once.
-  void clear_outgoing_sources(CellNodeId dependent, const std::vector<CellNodeId>& dependencies,
-                              std::uint8_t source_mask, bool dependent_was_known);
+  /// Removes the source bits in `source_mask` from every outgoing edge of
+  /// `dependent`, then compacts its out-edges once.
+  void clear_outgoing_sources(CellNodeId dependent, std::uint8_t source_mask);
   void note_revision_change() noexcept;
-  /// Removes every provenance bit in `mask` from the pair.
-  void remove_all_sources(CellNodeId dependent, CellNodeId dependency, std::uint8_t mask);
-  /// Removes every provenance bit of the `dependent -> dependency` edge, if present.
-  void remove_edge_sources(CellNodeId dependent, CellNodeId dependency);
+  /// Index of `dependent -> dependency` in `own.out` (the dependent's record), or `kNoEdge`. A long out list
+  /// is first ruled out through the dependency's shorter in list, so a range node's fan-out is not scanned
+  /// for a new pair.
+  std::size_t out_position(const NodeEdges& own, CellNodeId dependent, CellNodeId dependency) const noexcept;
+  /// Source mask of `dependent -> dependency`; zero when there is no such edge.
+  std::uint8_t sources_of(CellNodeId dependent, CellNodeId dependency) const noexcept;
+  /// Drops `reader -> node` with every source bit while `remove_node` holds `node`'s detached in list.
+  void detach_reader(CellNodeId reader, CellNodeId node);
+  static constexpr std::size_t kNoEdge = static_cast<std::size_t>(-1);
 
-  /// Hash for an ordered pair of `CellNodeId`s. Used to dedupe directed
-  /// edges in O(1) on `add_dependency`. Combines the two component
+  /// Hash for an ordered pair of `CellNodeId`s, keying the spill-footprint
+  /// pair index. Combines the two component
   /// hashes with a boost-style mix so swapping the endpoints produces a
   /// different hash (the relation is asymmetric: `a -> b` is a
   /// different edge from `b -> a`). The golden-ratio constant is sized
@@ -468,14 +511,10 @@ class DepGraph {
     }
   };
 
-  // Forward edges: `forward_[a]` is the list of cells `a` reads.
-  AdjacencyMap forward_;
-  // Reverse edges: `reverse_[b]` is the list of cells that read `b`.
-  AdjacencyMap reverse_;
-  // Parallel edge index for O(1) source lookup. Each entry is `(dependent,
-  // dependency)` and a bit mask of `DependencySource` values. An adjacency
-  // pair is removed only when its mask reaches zero.
-  std::unordered_map<Edge, std::uint8_t, EdgeHash> edge_sources_;
+  // One record per node with at least one edge; a record is erased once
+  // both its lists are empty. A pair is removed only when its out-edge's
+  // source mask reaches zero.
+  NodeMap nodes_;
   // Spill-footprint pairs have their own index so a replacement scans only
   // derived ownership, never authored/static edges. The set contains every
   // pair whose source mask carries kSpillFootprint, including pairs that
@@ -489,12 +528,10 @@ class DepGraph {
   // O(1) for both source kinds; unlike spill ownership it does not need a
   // replacement iteration index.
   std::size_t authored_edge_count_ = 0U;
-  // Edges in `edge_sources_` whose two ends are the same node.
+  // Edges whose two ends are the same node.
   std::size_t self_edge_count_ = 0U;
-  // Distinct-node counter kept in sync by `add_dependency` /
-  // `clear_dependencies_of` / `remove_node`. Backs the `noexcept` /
-  // O(1) `node_count()` accessor; without it, that accessor would
-  // need to allocate and walk both adjacency maps every call.
+  // Records in `nodes_` that are not range nodes, kept in sync by
+  // `edges_for` / `erase_if_isolated` so `node_count()` stays O(1).
   std::size_t node_count_ = 0;
   std::uint64_t revision_ = 0;
   std::size_t revision_batch_depth_ = 0;

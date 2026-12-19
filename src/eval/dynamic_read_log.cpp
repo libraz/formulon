@@ -134,7 +134,7 @@ void DynamicReadLog::walk_fed_by_readers(const std::vector<CellNodeId>& nodes) {
         }
       }
     }
-    for (const CellNodeId dependent : graph_.dependents_of_ref(c)) {
+    for (const CellNodeId dependent : graph_.dependents(c)) {
       if (sorted_cells_contain(nodes, dependent) && seen.insert(dependent).second) {
         queue.push_back(dependent);
       }
