@@ -17,6 +17,7 @@
 #include <memory>
 #include <string_view>
 
+#include "eval/param_set.h"
 #include "excel_profile.h"
 #include "utils/arena.h"
 #include "utils/cancellation_snap.h"
@@ -234,9 +235,14 @@ struct FunctionDef {
   /// null. A slot without an entry is passed as blank. See `OmittedArgDefault`.
   const OmittedArgDefault* omitted_defaults = nullptr;
   std::uint32_t omitted_default_count = 0;
+  /// Parameters that pass the error elements of an array read through them (a computed array, a spill or a
+  /// reference of two or more cells) into the result unstamped, and read a one-cell reference or scalar as a
+  /// value. The eager twin of `LazyEntry::pass_params`.
+  ParamSet pass_params = ParamSet::kNone;
 };
 
-static_assert(sizeof(FunctionDef) == (sizeof(void*) == 8 ? 72 : 48), "FunctionDef must not grow");
+// The tail after `pass_params` has 3 spare bytes on 64-bit and 3 on wasm32.
+static_assert(sizeof(FunctionDef) == (sizeof(void*) == 8 ? 72 : 52), "FunctionDef must not grow");
 
 /// A range-aware function that reads every value as given - no range filter
 /// and no single-value slot (GCD, LCM, MULTINOMIAL, IMSUM, IMPRODUCT, CONCAT):

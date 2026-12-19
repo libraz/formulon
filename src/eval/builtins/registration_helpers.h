@@ -54,11 +54,18 @@ struct BuiltinRegistration {
   std::uint32_t omitted_default_count = 0;
   bool first_arg_scalar = false;
   GridArg grid_arg = GridArg::kElementError;
+  ParamSet pass_params = ParamSet::kNone;
 };
 
 /// Gives a range-aware reducer its one-value-at-a-time form; see `FoldOps`.
 constexpr BuiltinRegistration with_fold(BuiltinRegistration def, const FoldOps* fold) noexcept {
   def.fold = fold;
+  return def;
+}
+
+/// `def` passing the error elements of an array argument in each of `params` unstamped (`FunctionDef::pass_params`).
+constexpr BuiltinRegistration passing(BuiltinRegistration def, ParamSet params) noexcept {
+  def.pass_params = params;
   return def;
 }
 
@@ -198,6 +205,7 @@ inline void register_builtin_functions(FunctionRegistry& registry, const Builtin
     fn.omitted_defaults = def.omitted_defaults;
     fn.omitted_default_count = def.omitted_default_count;
     fn.first_arg_scalar = def.first_arg_scalar;
+    fn.pass_params = def.pass_params;
     registry.register_function(fn);
   }
 }

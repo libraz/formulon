@@ -1362,6 +1362,41 @@ TEST(SpillElementDetail, DispatcherLiftOverARangeStampsItsElements) {
   }
 }
 
+// HYPERLINK's friendly name passes an error element of an array read through it unstamped and stamps a received
+// #VALUE! read from a one-cell reference; its location stamps both. M4 holds a received #VALUE!, M5 holds 1, and
+// Y1 spills M4:M5.
+TEST(SpillElementDetail, HyperlinkFriendlyNamePassesArrayErrorElements) {
+  struct Row {
+    const char* formula;
+    std::uint32_t iftab;  // 0: returned unstamped
+  };
+  const Row rows[] = {
+      {"=HYPERLINK(1,M4:M5)", 0U}, {"=HYPERLINK(1,Y1#)", 0U}, {"=HYPERLINK(1,M4)", 359U},
+      {"=HYPERLINK(M4:M5)", 359U}, {"=HYPERLINK(Y1#)", 359U}, {"=HYPERLINK(M4)", 359U},
+  };
+  Workbook wb = Book();
+  Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 4U, 12U, Value::number(1.0))));
+  Set(wb, 0U, 24U, "=IF(SEQUENCE(2)=1,M4,1)");
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U, 30U + 2U * static_cast<std::uint32_t>(i), rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t col = 30U + 2U * static_cast<std::uint32_t>(i);
+    EXPECT_EQ(ErrorAt(wb, 10U, col), ErrorCode::Value);
+    // A spilled anchor's detail lives in its spill region.
+    std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(10U, col);
+    if (!detail.has_value()) {
+      detail = wb.sheet(0U).spill_element_detail_at(10U, col);
+    }
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, rows[i].iftab);
+  }
+}
+
 // A call building a reference, lifted over a spill, stamps its own id on each received #VALUE! element and passes a
 // received #NAME? with its detail: M3:M6 holds 2, a received #VALUE!, a plain #VALUE! and a received #NAME?.
 TEST(SpillElementDetail, ReferenceBuildingLiftStampsItsElements) {

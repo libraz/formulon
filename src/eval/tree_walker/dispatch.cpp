@@ -927,6 +927,11 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
         if (target->lazy != nullptr && passes_error_elements(*target->lazy, i) && !read_as_value) {
           return Decision{};
         }
+        // An eager callee's passing parameter does the same with an element of an array or of a range it read.
+        if (target->builtin != nullptr && param_in_set(target->builtin->pass_params, i) &&
+            (error_handle_bulk_arg(handle) == &arg || error_handle_many_arg(handle) == &arg)) {
+          return Decision{};
+        }
         // An error the call read among two or more elements of this argument passes unstamped, unless the call
         // (or the dispatcher lifting it) maps that argument element by element.
         if (error_handle_many_arg(handle) == &arg &&
