@@ -82,7 +82,8 @@ std::string pivot_cache_rel_key(std::size_t k) {
 /// from the model.
 Expected<void, Error> CheckRetainedPartFreshness(const Workbook& workbook, const PassthroughPart& part) {
   if (part.retained_origin == PassthroughPart::RetainedOrigin::kNone ||
-      part.retained_origin == PassthroughPart::RetainedOrigin::kDerivedFromModel) {
+      part.retained_origin == PassthroughPart::RetainedOrigin::kDerivedFromModel ||
+      part.retained_origin == PassthroughPart::RetainedOrigin::kUnmodelledPivot) {
     return Expected<void, Error>::Ok();
   }
   const std::optional<std::uint64_t> current = current_retained_part_fingerprint(workbook, part);
@@ -286,6 +287,10 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
       xml_pivot_parts.insert(ooxml::rels_path_for_part(part.path));
     }
   }
+  // A verbatim pivot group a reference edit made stale is left out whole; its relationships and its PIVOTCACHEIDS
+  // entry go with it.
+  const std::unordered_set<std::string> stale_pivot_parts =
+      StaleUnmodelledPivotParts(wb, "xlsb", xml_pivot_parts, diagnostics);
   plan.repaired_drawing_parts.reserve(wb.passthrough_parts().size());
   for (const PassthroughPart& part : wb.passthrough_parts()) {
     if (!ooxml::is_safe_part_name(part.path)) {
@@ -294,7 +299,8 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
     }
     // A modelled pivot group's retained parts are written, or not, by the pivot plan; a group regenerated under
     // the path of its own retained original replaces it rather than colliding with it.
-    if (is_retained_pivot_part(wb, part) || xml_pivot_parts.count(part.path) != 0U) {
+    if (is_retained_pivot_part(wb, part) || xml_pivot_parts.count(part.path) != 0U ||
+        stale_pivot_parts.count(part.path) != 0U) {
       continue;
     }
     // A retained original of modelled state (the styles part) is superseded, not lost, when the model is written.

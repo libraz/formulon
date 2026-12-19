@@ -18,11 +18,13 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "io/package_diagnostics.h"
 
 namespace formulon {
+class Workbook;
 struct PassthroughPart;
 namespace io {
 
@@ -115,6 +117,16 @@ void RecordDroppedPart(std::string_view event, std::string_view path, std::strin
 
 /// Counts `path` in `diagnostics` (when non-null) as a dropped part.
 void CountDroppedPart(std::string_view path, WriteDiagnostics* diagnostics);
+
+/// The paths of every part of a pivot group the reader left unmodelled, once a
+/// reference edit (`Workbook::reference_epoch()` non-zero) has made the group's
+/// stored references stale; empty otherwise. Each such group whose cache
+/// definition is not in `left_out` (parts the `format` save leaves out anyway)
+/// is logged as `pivot.skipped` against that definition and counted once in
+/// `diagnostics->deferred_feature_count` (when non-null).
+std::unordered_set<std::string> StaleUnmodelledPivotParts(const Workbook& wb, std::string_view format,
+                                                          const std::unordered_set<std::string>& left_out,
+                                                          WriteDiagnostics* diagnostics);
 
 /// Sets `dropped_relationship_count` to the left-out relationships whose
 /// target was counted as a dropped part. Called once, after every part and

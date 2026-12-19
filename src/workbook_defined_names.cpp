@@ -352,6 +352,7 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
     // Formulas spelling the stored name are found through it; the new spelling resolves to the same entry.
     std::string stored = defined_names_.entries()[index].name;
     const bool respelled = !formula.empty() && name != stored;
+    const bool changed = formula.empty() || respelled || formula != defined_names_.entries()[index].formula;
     defined_names_.edit([&](std::vector<DefinedName>& entries) {
       const auto it = entries.begin() + static_cast<std::ptrdiff_t>(index);
       if (formula.empty()) {
@@ -380,6 +381,9 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
                                 local_sheet_id);
     }
     reindex_formulas_referencing_name(sheets_, mutator, *this, stored);
+    if (changed) {
+      bump_reference_epoch();
+    }
     return Expected<void, Error>::Ok();
   }
   // No existing entry; appending only makes sense if a formula is
@@ -403,6 +407,7 @@ Expected<void, Error> Workbook::set_defined_name_scoped(std::string name, std::s
   // expands to it) could have produced that stale #NAME?, so scope the
   // re-register/dirty pass to that subset rather than every formula.
   reindex_formulas_referencing_name(sheets_, mutator, *this, defined);
+  bump_reference_epoch();
   return Expected<void, Error>::Ok();
 }
 

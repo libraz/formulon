@@ -389,6 +389,34 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
     }
     assign_read_creation_orders(wb, i, first_new_pivot);
   }
+  // A cache left unmodelled stays verbatim with its records and every table drawing from it, tagged as one group.
+  std::unordered_set<std::string> unmodelled = refused;
+  for (const BookPivotCache& entry : BookPivotCaches(wb.xlsb_pivot_cache_ids(), book_rels)) {
+    if (modelled.count(entry.definition_path) == 0U) {
+      unmodelled.insert(entry.definition_path);
+    }
+  }
+  unmodelled.erase(std::string());
+  const auto tag_group_part = [&origins](const std::string& path) {
+    if (path.empty()) {
+      return;
+    }
+    const RetainedPartOriginTag tag{PassthroughPart::RetainedOrigin::kUnmodelledPivot, 0, 0, 0};
+    origins.set(path, tag);
+    origins.set(ooxml::rels_path_for_part(path), tag);
+  };
+  for (const std::string& definition : unmodelled) {
+    tag_group_part(definition);
+    tag_group_part(RelatedPart(zip, definition, kRelPivotCacheRecords));
+  }
+  for (std::size_t i = 0; i < wb.sheet_count() && !unmodelled.empty(); ++i) {
+    for (const UnknownRelationship& rel : wb.sheet(i).unknown_relationships()) {
+      if (rel.type == kRelPivotTable && !rel.target_external && !rel.target.empty() &&
+          unmodelled.count(RelatedPart(zip, rel.target, kRelPivotCacheDefinition)) != 0U) {
+        tag_group_part(rel.target);
+      }
+    }
+  }
   // Backfills each field's source-column name and each item's label from
   // the bound cache; without it GETPIVOTDATA cannot match a field by name.
   pivot::resolve_all_pivot_names(wb);

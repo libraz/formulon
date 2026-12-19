@@ -398,6 +398,7 @@ Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange
   append_a1_rectangle(tables_[index].ref, rect);
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, index);
+  bump_reference_epoch();
   return Expected<void, Error>::Ok();
 }
 
@@ -522,6 +523,7 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
   }
   RETURN_IF_ERROR(check_table_name_syntax(*this, name, display_name, index));
   RETURN_IF_ERROR(check_table_name_available(*this, name, display_name, index));
+  const bool respelled = name != tables_[index].name || display_name != tables_[index].display_name;
   const std::vector<std::string> new_table_names{name, display_name};
   const std::vector<eval::CellNodeId> newly_resolved =
       unresolved_table_reference_formula_cells(sheets_, *this, new_table_names);
@@ -543,6 +545,9 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
   tables_[index].display_name = std::move(display_name);
   reindex_formulas_referencing_table(sheets_, mutator, *this, new_table_names, FormulaRebind::kRespell,
                                      &newly_resolved);
+  if (respelled) {
+    bump_reference_epoch();
+  }
   return Expected<void, Error>::Ok();
 }
 
@@ -637,6 +642,7 @@ Expected<std::string, Error> Workbook::rename_table_column(std::size_t table, st
   }
   if (renamed) {
     reindex_formulas_referencing_table(sheets_, mutator, *this, {tables_[table].name, tables_[table].display_name});
+    bump_reference_epoch();
   }
   return final_name;
 }

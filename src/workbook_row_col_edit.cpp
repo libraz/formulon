@@ -1091,6 +1091,7 @@ struct PreEditSnapshot {
   shift_cycle_anchors(cycle_state.cells);
   shift_cycle_anchors(cycle_state.blocks);
   restore_cycle_state(sheets, mutator, std::move(cycle_state));
+  wb.bump_reference_epoch();
   return Expected<void, Error>::Ok();
 }
 

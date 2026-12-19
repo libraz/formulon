@@ -486,11 +486,13 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
 /// and queues caches named only from an extension as plain unknown relationships.
 /// A cache whose content cannot be read, or that an unread pivot table draws
 /// from, is left unmodelled: its parts pass through, its relationship stays a
-/// plain one and its entry is kept on `wb` for the writer to list again.
+/// plain one and its entry is kept on `wb` for the writer to list again. The
+/// paths of its definition and records parts are added to `group_parts`.
 static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_node& wb_root,
                                              ooxml::WorkbookRels& wb_rels, const std::string& workbook_path,
                                              Workbook& wb, std::unordered_set<std::string>& consumed_parts,
                                              const std::vector<PendingPivotTable>& pending_pivots,
+                                             std::unordered_set<std::string>& group_parts,
                                              ReadDiagnostics& diagnostics) {
   std::unordered_set<std::string> refused;
   for (const PendingPivotTable& pending : pending_pivots) {
@@ -558,6 +560,10 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
     if (!cache.has_value()) {
       log_pivot_part_skipped(kXlsxFormat, definition_path, skipped, &diagnostics);
       unmodelled.push_back(Workbook::UnmodelledPivotCache{cache_id, rid});
+      group_parts.insert(definition_path);
+      if (!records_path.empty()) {
+        group_parts.insert(records_path);
+      }
       continue;
     }
     modelled_cache_rids.insert(rid);
@@ -602,9 +608,11 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
 
 /// Attaches each queued pivot table whose cache is not left unmodelled to its
 /// sheet, consuming its part and rels. Any other table stays passthrough, its
-/// sheet relationship kept as a plain one.
+/// sheet relationship kept as a plain one; one drawing from an unmodelled
+/// cache in `group_parts` joins that group there.
 static void AttachPivotTables(ZipReader& zip, Workbook& wb, std::vector<PendingPivotTable>& pending_pivots,
-                              std::unordered_set<std::string>& consumed_parts, ReadDiagnostics& diagnostics) {
+                              std::unordered_set<std::string>& consumed_parts,
+                              std::unordered_set<std::string>& group_parts, ReadDiagnostics& diagnostics) {
   std::unordered_set<std::uint32_t> unmodelled_ids;
   for (const Workbook::UnmodelledPivotCache& cache : wb.unmodelled_pivot_caches()) {
     unmodelled_ids.insert(cache.cache_id);
@@ -619,6 +627,9 @@ static void AttachPivotTables(ZipReader& zip, Workbook& wb, std::vector<PendingP
       if (pending.table.has_value() && unmodelled_ids.count(pending.table->pivot_cache_id()) != 0U) {
         log_pivot_part_skipped(kXlsxFormat, pending.rel.target, "cache not modelled", &diagnostics);
         pending.table.reset();
+        group_parts.insert(pending.rel.target);
+      } else if (!pending.table.has_value() && group_parts.count(pending.definition_path) != 0U) {
+        group_parts.insert(pending.rel.target);
       }
       if (!pending.table.has_value()) {
         kept_rels.push_back(std::move(pending.rel));
@@ -636,6 +647,23 @@ static void AttachPivotTables(ZipReader& zip, Workbook& wb, std::vector<PendingP
         rels.push_back(std::move(rel));
       }
       wb.sheet(i).set_unknown_relationships(std::move(rels));
+    }
+  }
+}
+
+/// Tags each part of an unmodelled pivot group, the relationships part of each included.
+static void MarkUnmodelledPivotParts(const std::unordered_set<std::string>& group_parts,
+                                     std::vector<PassthroughPart>& parts) {
+  if (group_parts.empty()) {
+    return;
+  }
+  std::unordered_set<std::string> tagged = group_parts;
+  for (const std::string& path : group_parts) {
+    tagged.insert(ooxml::rels_path_for_part(path));
+  }
+  for (PassthroughPart& part : parts) {
+    if (tagged.count(part.path) != 0U) {
+      part.retained_origin = PassthroughPart::RetainedOrigin::kUnmodelledPivot;
     }
   }
 }
@@ -1187,9 +1215,10 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   // both parts here so the workbook owns a fully populated
   // `pivot::PivotCache` ready for evaluation; the pivot tables the sheet
   // loop above read are then attached, referencing these caches by id.
-  RETURN_IF_ERROR(
-      ReadPivotCaches(zip, wb_root, wb_rels, workbook_path, wb, consumed_parts, pending_pivots, diagnostics));
-  AttachPivotTables(zip, wb, pending_pivots, consumed_parts, diagnostics);
+  std::unordered_set<std::string> unmodelled_pivot_parts;
+  RETURN_IF_ERROR(ReadPivotCaches(zip, wb_root, wb_rels, workbook_path, wb, consumed_parts, pending_pivots,
+                                  unmodelled_pivot_parts, diagnostics));
+  AttachPivotTables(zip, wb, pending_pivots, consumed_parts, unmodelled_pivot_parts, diagnostics);
 
   // Both pivot tables (per sheet) and their caches (workbook-level) are
   // now in memory. Resolve each table's field / item names against its
@@ -1220,6 +1249,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   // Stable order so callers / tests can compare deterministically.
   sort_passthrough_parts(unknown_parts);
   mark_model_derived_parts(wb, unknown_parts);
+  MarkUnmodelledPivotParts(unmodelled_pivot_parts, unknown_parts);
 
   // The workbook is the sole owner of the passthrough payload; the read
   // result does not mirror it. Handing it over by move keeps a package

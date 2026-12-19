@@ -843,6 +843,9 @@ Expected<void, Error> Workbook::move_cells(std::size_t sheet_index, const MergeR
   }
   // A spill over the source refuses the move, so every taken block stays where it is.
   restore_cycle_state(sheets_, mutator, std::move(cycle_state));
+  if (dst_row != src.first_row || dst_col != src.first_col) {
+    bump_reference_epoch();
+  }
   return Expected<void, Error>::Ok();
 }
 

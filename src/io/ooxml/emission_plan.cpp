@@ -722,6 +722,9 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       }
     }
   }
+  // A verbatim pivot group a reference edit made stale is left out whole; its relationships go with it.
+  const std::unordered_set<std::string> stale_pivot_parts =
+      StaleUnmodelledPivotParts(wb, "xlsx", binary_parts, diagnostics);
   plan.repaired_drawing_parts.reserve(wb.passthrough_parts().size());
   for (const PassthroughPart& part : wb.passthrough_parts()) {
     if (is_excel_rebuilt_part(part.path)) {
@@ -768,6 +771,9 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
             .warn();
         CountDroppedPart(part.path, diagnostics);
       }
+      continue;
+    }
+    if (stale_pivot_parts.count(part.path) != 0U) {
       continue;
     }
     std::size_t refused = 0;

@@ -333,6 +333,9 @@ Expected<void, Error> Workbook::rename_sheet(std::uint32_t index, std::string ne
   if (mutator.has_ever_registered_formula()) {
     reindex_formulas_referencing_sheet(sheets_, mutator, *this, sheets_[index].name());
   }
+  if (sheets_[index].name() != old_name) {
+    bump_reference_epoch();
+  }
   return Expected<void, Error>::Ok();
 }
 
@@ -404,7 +407,9 @@ Expected<void, Error> Workbook::remove_sheet(std::uint32_t index) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "Cannot remove the only sheet",
                       "sheet_count=" + std::to_string(sheets_.size()));
   }
-  return remove_sheet_locked(index);
+  RETURN_IF_ERROR(remove_sheet_locked(index));
+  bump_reference_epoch();
+  return Expected<void, Error>::Ok();
 }
 
 Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
@@ -551,6 +556,9 @@ Expected<void, Error> Workbook::move_sheet(std::uint32_t from_index, std::uint32
     RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
   }
   move_sheet_locked(from_index, to_index);
+  if (from_index != to_index) {
+    bump_reference_epoch();
+  }
   return Expected<void, Error>::Ok();
 }
 

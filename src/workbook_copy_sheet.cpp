@@ -218,6 +218,7 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   // through the reindex.
   const std::size_t source_now = insert_before <= source ? source + 1U : source;
   mirror_committed_spills(sheets_, source_now, insert_before);
+  bump_reference_epoch();
   return insert_before;
 }
 

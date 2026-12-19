@@ -10,12 +10,14 @@
 #include <unordered_set>
 
 #include "io/ooxml_defs.h"
+#include "io/pivot_table_reader.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
 #include "unknown_relationship.h"
 #include "utils/strings.h"
 #include "utils/structured_log.h"
+#include "workbook.h"
 
 namespace formulon {
 namespace io {
@@ -178,6 +180,33 @@ void CountDroppedPart(std::string_view path, WriteDiagnostics* diagnostics) {
     ++diagnostics->dropped_part_count;
     diagnostics->dropped_part_paths.emplace_back(path);
   }
+}
+
+std::unordered_set<std::string> StaleUnmodelledPivotParts(const Workbook& wb, std::string_view format,
+                                                          const std::unordered_set<std::string>& left_out,
+                                                          WriteDiagnostics* diagnostics) {
+  std::unordered_set<std::string> stale;
+  if (wb.reference_epoch() == 0U) {
+    return stale;
+  }
+  for (const PassthroughPart& part : wb.passthrough_parts()) {
+    if (part.retained_origin == PassthroughPart::RetainedOrigin::kUnmodelledPivot) {
+      stale.insert(part.path);
+    }
+  }
+  // A group is counted by its cache definition, the part the workbook relates.
+  std::unordered_set<std::string> counted;
+  for (const UnknownRelationship& rel : wb.unknown_workbook_rels()) {
+    if (rel.target_external || rel.type != kRelPivotCacheDefinition || stale.count(rel.target) == 0U ||
+        left_out.count(rel.target) != 0U || !counted.insert(rel.target).second) {
+      continue;
+    }
+    log_pivot_part_skipped(format, rel.target, "dropped at save after a reference edit", nullptr);
+    if (diagnostics != nullptr) {
+      ++diagnostics->deferred_feature_count;
+    }
+  }
+  return stale;
 }
 
 void SettleDroppedRelationships(WriteDiagnostics& diagnostics) {

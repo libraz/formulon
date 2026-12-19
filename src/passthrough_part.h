@@ -71,6 +71,12 @@ struct PassthroughPart {
     /// records, or an external-book link and its relationships. The writer
     /// regenerates it or leaves it out; neither loses anything.
     kDerivedFromModel,
+    /// A part of a pivot group the reader could not model (cache definition,
+    /// records, the tables drawing from the cache, and their relationships).
+    /// Published as a passthrough and written verbatim until a reference edit
+    /// (`Workbook::reference_epoch()`) makes its stored references stale; the
+    /// writers then leave the whole group out.
+    kUnmodelledPivot,
   };
   RetainedOrigin retained_origin = RetainedOrigin::kNone;
   /// Sheet index of the owning pivot table. Valid only for `kPivotTable`.
@@ -83,7 +89,7 @@ struct PassthroughPart {
   std::uint32_t origin_cache_id = 0;
   /// FNV-1a 64-bit fingerprint of the model state named by `retained_origin`
   /// as it stood right after load. `nullopt` when `retained_origin` is
-  /// `kNone`.
+  /// `kNone` or `kUnmodelledPivot`.
   std::optional<std::uint64_t> model_fingerprint;
   /// For a retained styles part only: `current_dxf_reference_fingerprint` right
   /// after load. A save whose dxf references differ renumbers the part's dxf
@@ -93,7 +99,9 @@ struct PassthroughPart {
   /// Whether the part is published as a passthrough: one the reader kept
   /// without modelling it. A retained original of modelled state is the
   /// writer's own copy and is not.
-  bool is_unmodelled() const { return retained_origin == RetainedOrigin::kNone; }
+  bool is_unmodelled() const {
+    return retained_origin == RetainedOrigin::kNone || retained_origin == RetainedOrigin::kUnmodelledPivot;
+  }
 };
 
 /// Orders captured parts by package path, giving both readers a stable

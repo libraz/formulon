@@ -7,27 +7,39 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "defined_name.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/pivot_cache_ids.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/retained_part_fingerprint.h"
 #include "io/xlsb/writer.h"
+#include "merge_range.h"
 #include "miniz.h"
 #include "passthrough_part.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
+#include "support/xlsb_package_validator.h"
+#include "support/xlsx_package_validator.h"
+#include "table.h"
 #include "utils/error.h"
+#include "utils/structured_log.h"
+#include "value.h"
 #include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -578,6 +590,431 @@ TEST(PivotSaveItems, UnreadablePivotGroupIsLeftOutOfAnXlsbSave) {
   }
   auto reread = io::xlsb::read_xlsb(io::ByteSpan{saved.value().bytes.data(), saved.value().bytes.size()});
   ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+}
+
+constexpr const char* kGroupParts[] = {kTablePart, kTableRels, kDefinitionPart, kDefinitionRels, kRecordsPart};
+constexpr std::string_view kXlsbPivotFixture = "xlsb_pivot_twins/A1_ja_d10_tabular_two_rows.xlsb";
+constexpr const char* kXlsbTablePart = "xl/pivotTables/pivotTable1.bin";
+constexpr const char* kXlsbGroupParts[] = {
+    kXlsbTablePart, "xl/pivotTables/_rels/pivotTable1.bin.rels", "xl/pivotCache/pivotCacheDefinition1.bin",
+    "xl/pivotCache/_rels/pivotCacheDefinition1.bin.rels", "xl/pivotCache/pivotCacheRecords1.bin"};
+
+/// The .xlsx fixture with its one pivot group made unreadable, so the group loads unmodelled.
+std::map<std::string, std::string> UnmodelledGroupSource() {
+  std::map<std::string, std::string> entries = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
+  EXPECT_TRUE(ReplaceIn(entries, kTablePart, "<location ", "<location<"));
+  return entries;
+}
+
+/// The .xlsb fixture with its one pivot table part made unreadable, so the group loads unmodelled.
+std::map<std::string, std::string> UnmodelledXlsbGroupSource() {
+  std::map<std::string, std::string> entries = Entries(ReadFileBytes(ExcelFixture(kXlsbPivotFixture)));
+  EXPECT_EQ(entries.count(kXlsbTablePart), 1U);
+  entries[kXlsbTablePart] = std::string(2, '\0');
+  return entries;
+}
+
+Workbook ReadXlsxEntries(const std::map<std::string, std::string>& entries) {
+  const std::vector<std::uint8_t> package = Pack(entries);
+  auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  return read_or ? std::move(read_or.value().workbook) : Workbook::create_empty();
+}
+
+Workbook ReadXlsbEntries(const std::map<std::string, std::string>& entries) {
+  const std::vector<std::uint8_t> package = Pack(entries);
+  auto read_or = io::xlsb::read_xlsb(io::ByteSpan{package.data(), package.size()});
+  EXPECT_TRUE(static_cast<bool>(read_or)) << (read_or ? "" : read_or.error().message);
+  return read_or ? std::move(read_or.value().workbook) : Workbook::create_empty();
+}
+
+const PassthroughPart* FindPassthrough(const Workbook& wb, std::string_view path) {
+  for (const PassthroughPart& part : wb.passthrough_parts()) {
+    if (part.path == path) {
+      return &part;
+    }
+  }
+  return nullptr;
+}
+
+io::ByteSpan SpanOf(const std::vector<std::uint8_t>& bytes) {
+  return io::ByteSpan{bytes.data(), bytes.size()};
+}
+
+/// Collects structured-log records while alive and restores the shipped configuration afterwards.
+class LogCapture {
+ public:
+  LogCapture() {
+    set_structured_log_sink(&Append, &records_);
+    set_structured_log_min_level(StructuredLogLevel::kDebug);
+  }
+  ~LogCapture() {
+    set_structured_log_sink(nullptr);
+    set_structured_log_min_level(StructuredLogLevel::kOff);
+  }
+  LogCapture(const LogCapture&) = delete;
+  LogCapture& operator=(const LogCapture&) = delete;
+  const std::string& records() const { return records_; }
+
+ private:
+  static void Append(std::string_view record, void* user_data) { static_cast<std::string*>(user_data)->append(record); }
+  std::string records_;
+};
+
+/// Checks that a package holds no pivot part, no relationship to one and no cache list entry.
+void ExpectNoPivotGroup(const std::map<std::string, std::string>& written, std::string_view book_part) {
+  for (const auto& [name, body] : written) {
+    EXPECT_NE(name.rfind("xl/pivot", 0), 0U) << name;
+    EXPECT_FALSE(Contains(body, "relationships/pivotTable\"")) << name;
+    EXPECT_FALSE(Contains(body, "relationships/pivotCacheDefinition\"")) << name;
+  }
+  EXPECT_FALSE(Contains(written.at("[Content_Types].xml"), "/xl/pivot"));
+  if (book_part == "xl/workbook.xml") {
+    EXPECT_FALSE(Contains(written.at("xl/workbook.xml"), "<pivotCache ")) << written.at("xl/workbook.xml");
+  } else {
+    const std::string& book = written.at(std::string(book_part));
+    EXPECT_TRUE(io::xlsb::read_book_pivot_cache_ids(
+                    io::ByteSpan{reinterpret_cast<const std::uint8_t*>(book.data()), book.size()})
+                    .empty());
+  }
+}
+
+/// One edit run on a loaded book: `setup` (no reference moves) then `edit`, each true on success.
+struct ReferenceEdit {
+  const char* what;
+  std::function<bool(Workbook&)> setup;
+  std::function<bool(Workbook&)> edit;
+};
+
+bool NoSetup(Workbook&) {
+  return true;
+}
+
+// Sheet 1 ("Sheet1") holds the pivot's source A1:B5 with headers Region / Amt.
+bool AddSalesTable(Workbook& wb) {
+  TableMetadata table;
+  table.sheet_index = 1;
+  table.name = "Sales";
+  table.display_name = "Sales";
+  table.ref = "A1:B5";
+  for (const char* column : {"Region", "Amt"}) {
+    TableColumn entry;
+    entry.name = column;
+    table.columns.push_back(std::move(entry));
+  }
+  return wb.add_table(std::move(table)).has_value();
+}
+
+bool AddRateName(Workbook& wb) {
+  wb.set_defined_names({DefinedName{"Rate", "Sheet1!$A$1", -1, false, ""}});
+  return true;
+}
+
+std::vector<ReferenceEdit> XlsxReferenceEdits() {
+  return {
+      {"rename_sheet", NoSetup, [](Workbook& wb) { return wb.rename_sheet(1, "Data").has_value(); }},
+      {"remove_sheet", [](Workbook& wb) { return wb.add_sheet("Extra") == 2U; },
+       [](Workbook& wb) { return wb.remove_sheet(2).has_value(); }},
+      {"move_sheet", NoSetup, [](Workbook& wb) { return wb.move_sheet(1, 0).has_value(); }},
+      {"copy_sheet", NoSetup, [](Workbook& wb) { return wb.copy_sheet(1, 2, std::string("Copy")).has_value(); }},
+      {"insert_rows", NoSetup, [](Workbook& wb) { return wb.insert_rows(1, 0, 1).has_value(); }},
+      {"delete_rows", NoSetup, [](Workbook& wb) { return wb.delete_rows(1, 9, 1).has_value(); }},
+      {"insert_cols", NoSetup, [](Workbook& wb) { return wb.insert_cols(1, 3, 1).has_value(); }},
+      {"delete_cols", NoSetup, [](Workbook& wb) { return wb.delete_cols(1, 5, 1).has_value(); }},
+      {"insert_cells", NoSetup,
+       [](Workbook& wb) { return wb.insert_cells(1, MergeRange{10, 0, 10, 0}, CellShift::kDown).has_value(); }},
+      {"delete_cells", NoSetup,
+       [](Workbook& wb) { return wb.delete_cells(1, MergeRange{10, 0, 10, 0}, CellShift::kUp).has_value(); }},
+      {"move_cells",
+       [](Workbook& wb) {
+         // The fixture's retained <phoneticPr> refuses a range move; it plays no part in the pivot group.
+         wb.sheet(1).mutable_raw_extensions() = WorksheetRawExtensions{};
+         return wb.set_cell_value(1, 40, 10, Value::number(7)).has_value();
+       },
+       [](Workbook& wb) {
+         auto moved = wb.move_cells(1, MergeRange{40, 10, 40, 10}, 42, 10);
+         EXPECT_TRUE(static_cast<bool>(moved)) << (moved ? std::string() : moved.error().message);
+         return moved.has_value();
+       }},
+      {"resize_table", AddSalesTable,
+       [](Workbook& wb) { return wb.resize_table(0, MergeRange{0, 0, 5, 1}).has_value(); }},
+      {"rename_table", AddSalesTable,
+       [](Workbook& wb) { return wb.rename_table(0, "Revenue", "Revenue").has_value(); }},
+      {"rename_table_column", AddSalesTable,
+       [](Workbook& wb) { return wb.rename_table_column(0, 1, "Amount").has_value(); }},
+      {"insert_table_rows", AddSalesTable, [](Workbook& wb) { return wb.insert_table_rows(1, 0, 1, 1).has_value(); }},
+      {"insert_table_columns", AddSalesTable,
+       [](Workbook& wb) { return wb.insert_table_columns(1, 0, 2, 2).has_value(); }},
+      {"define a name", AddRateName,
+       [](Workbook& wb) { return wb.set_defined_name("Fresh", "=Sheet1!$B$2").has_value(); }},
+      {"redefine a name", AddRateName,
+       [](Workbook& wb) { return wb.set_defined_name("Rate", "=Sheet1!$B$2").has_value(); }},
+      {"respell a name", AddRateName,
+       [](Workbook& wb) { return wb.set_defined_name("RATE", "=Sheet1!$A$1").has_value(); }},
+      {"delete a name", AddRateName, [](Workbook& wb) { return wb.set_defined_name("Rate", "").has_value(); }},
+      {"define a sheet-scoped name", NoSetup,
+       [](Workbook& wb) { return wb.set_defined_name_scoped("Local", "=Sheet1!$A$1", 1).has_value(); }},
+  };
+}
+
+// Every part of an unmodelled group, and the relationships part of each, is tagged as such on load.
+TEST(PivotSaveItems, UnmodelledPivotGroupPartsAreTaggedOnLoad) {
+  const Workbook xlsx = ReadXlsxEntries(UnmodelledGroupSource());
+  EXPECT_EQ(xlsx.reference_epoch(), 0U);
+  for (const char* path : kGroupParts) {
+    const PassthroughPart* part = FindPassthrough(xlsx, path);
+    ASSERT_NE(part, nullptr) << path;
+    EXPECT_EQ(part->retained_origin, PassthroughPart::RetainedOrigin::kUnmodelledPivot) << path;
+    EXPECT_TRUE(part->is_unmodelled()) << path;
+  }
+  const Workbook xlsb = ReadXlsbEntries(UnmodelledXlsbGroupSource());
+  EXPECT_TRUE(xlsb.pivot_caches().empty());
+  EXPECT_EQ(xlsb.reference_epoch(), 0U);
+  for (const char* path : kXlsbGroupParts) {
+    const PassthroughPart* part = FindPassthrough(xlsb, path);
+    ASSERT_NE(part, nullptr) << path;
+    EXPECT_EQ(part->retained_origin, PassthroughPart::RetainedOrigin::kUnmodelledPivot) << path;
+    EXPECT_TRUE(part->is_unmodelled()) << path;
+  }
+}
+
+// After an edit that moves or respells references, a save leaves the verbatim group out whole, counted as deferred,
+// and the saved book is well formed and loads.
+TEST(PivotSaveItems, StaleUnmodelledPivotGroupIsLeftOutAfterEachReferenceEdit) {
+  const std::map<std::string, std::string> source = UnmodelledGroupSource();
+  for (const ReferenceEdit& c : XlsxReferenceEdits()) {
+    SCOPED_TRACE(c.what);
+    Workbook wb = ReadXlsxEntries(source);
+    ASSERT_TRUE(c.setup(wb));
+    ASSERT_EQ(wb.reference_epoch(), 0U);
+    auto xlsx_baseline = io::write_ooxml_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsx_baseline)) << xlsx_baseline.error().message;
+    ExpectSourceGroupKept(source, Entries(xlsx_baseline.value().bytes));
+    auto xlsb_baseline = io::xlsb::write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb_baseline)) << xlsb_baseline.error().message;
+
+    ASSERT_TRUE(c.edit(wb));
+    EXPECT_NE(wb.reference_epoch(), 0U);
+
+    LogCapture log;
+    auto xlsx = io::write_ooxml_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    EXPECT_TRUE(Contains(log.records(), "pivot.skipped")) << log.records();
+    EXPECT_TRUE(Contains(log.records(), "dropped at save after a reference edit")) << log.records();
+    EXPECT_EQ(xlsx.value().diagnostics.deferred_feature_count,
+              xlsx_baseline.value().diagnostics.deferred_feature_count + 1U);
+    ExpectNoPivotGroup(Entries(xlsx.value().bytes), "xl/workbook.xml");
+    const std::vector<std::string> xlsx_findings = test::ValidateXlsxPackage(SpanOf(xlsx.value().bytes));
+    EXPECT_TRUE(xlsx_findings.empty()) << xlsx_findings.front();
+    auto reread = io::read_ooxml(SpanOf(xlsx.value().bytes));
+    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+    EXPECT_TRUE(reread.value().workbook.unmodelled_pivot_caches().empty());
+
+    // An .xlsb save already leaves the .xlsx group out; the edit does not count it twice.
+    auto xlsb = io::xlsb::write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    EXPECT_EQ(xlsb.value().diagnostics.deferred_feature_count,
+              xlsb_baseline.value().diagnostics.deferred_feature_count);
+    ExpectNoPivotGroup(Entries(xlsb.value().bytes), "xl/workbook.bin");
+    const std::vector<std::string> xlsb_findings = test::ValidateXlsbPackage(SpanOf(xlsb.value().bytes));
+    EXPECT_TRUE(xlsb_findings.empty()) << xlsb_findings.front();
+    auto reread_xlsb = io::xlsb::read_xlsb(SpanOf(xlsb.value().bytes));
+    ASSERT_TRUE(static_cast<bool>(reread_xlsb)) << reread_xlsb.error().message;
+  }
+}
+
+// Placing, moving or removing a modelled pivot also makes the unmodelled group stale; the modelled group is kept.
+TEST(PivotSaveItems, StaleUnmodelledPivotGroupIsLeftOutAfterAPivotEdit) {
+  std::map<std::string, std::string> entries = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
+  ASSERT_TRUE(AddSecondPivotGroup(entries));
+  ASSERT_TRUE(ReplaceIn(entries, kTablePart, "<location ", "<location<"));
+  const std::vector<ReferenceEdit> edits = {
+      {"add_pivot", NoSetup,
+       [](Workbook& wb) {
+         std::unique_ptr<pivot::PivotTable> table = wb.sheet(0).pivot_tables().front()->clone();
+         table->set_name("PivotAdded");
+         table->set_anchor(20, 0, table->span_rows(), table->span_cols());
+         return wb.add_pivot(0, std::move(table)).has_value();
+       }},
+      {"move_pivot", NoSetup, [](Workbook& wb) { return wb.move_pivot(0, 0, 20, 3).has_value(); }},
+      {"remove_pivot", NoSetup, [](Workbook& wb) { return wb.remove_pivot(0, 0).has_value(); }},
+  };
+  for (const ReferenceEdit& c : edits) {
+    SCOPED_TRACE(c.what);
+    Workbook wb = ReadXlsxEntries(entries);
+    ASSERT_EQ(wb.pivot_caches().size(), 1U);
+    ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
+    // The same edit on the book without the unmodelled group: whatever the modelled pivot's edit counts is the same.
+    Workbook twin = ReadXlsxEntries(Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx"))));
+    ASSERT_EQ(twin.sheet(0).pivot_tables().size(), 1U);
+    ASSERT_TRUE(c.edit(twin));
+    auto baseline = io::write_ooxml_with_result(twin);
+    ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+
+    ASSERT_TRUE(c.edit(wb));
+    EXPECT_NE(wb.reference_epoch(), 0U);
+    auto saved = io::write_ooxml_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    EXPECT_EQ(saved.value().diagnostics.deferred_feature_count,
+              baseline.value().diagnostics.deferred_feature_count + 1U);
+    const std::map<std::string, std::string> written = Entries(saved.value().bytes);
+    std::size_t tables = 0;
+    std::size_t definitions = 0;
+    for (const auto& [name, body] : written) {
+      EXPECT_FALSE(Contains(body, "<location<")) << name;
+      tables += name.rfind("xl/pivotTables/pivotTable", 0) == 0 ? 1U : 0U;
+      definitions += name.rfind("xl/pivotCache/pivotCacheDefinition", 0) == 0 ? 1U : 0U;
+    }
+    // The modelled group is written as the twin writes it; a cache no table draws from any more is not written.
+    std::size_t twin_tables = 0;
+    std::size_t twin_definitions = 0;
+    for (const auto& [name, body] : Entries(baseline.value().bytes)) {
+      twin_tables += name.rfind("xl/pivotTables/pivotTable", 0) == 0 ? 1U : 0U;
+      twin_definitions += name.rfind("xl/pivotCache/pivotCacheDefinition", 0) == 0 ? 1U : 0U;
+    }
+    EXPECT_EQ(tables, twin_tables);
+    EXPECT_EQ(definitions, twin_definitions);
+    EXPECT_FALSE(Contains(written.at("xl/workbook.xml"), "cacheId=\"12\"")) << written.at("xl/workbook.xml");
+    const std::vector<std::string> findings = test::ValidateXlsxPackage(SpanOf(saved.value().bytes));
+    EXPECT_TRUE(findings.empty()) << findings.front();
+    auto reread = io::read_ooxml(SpanOf(saved.value().bytes));
+    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+    EXPECT_EQ(reread.value().workbook.sheet(0).pivot_tables().size(), wb.sheet(0).pivot_tables().size());
+    EXPECT_TRUE(reread.value().workbook.unmodelled_pivot_caches().empty());
+  }
+}
+
+// An .xlsb book's unmodelled group is left out of an .xlsb save after a reference edit, with its PIVOTCACHEIDS entry.
+TEST(PivotSaveItems, StaleUnmodelledXlsbPivotGroupIsLeftOutAfterAReferenceEdit) {
+  const std::map<std::string, std::string> source = UnmodelledXlsbGroupSource();
+  const std::vector<ReferenceEdit> edits = {
+      {"rename_sheet", NoSetup, [](Workbook& wb) { return wb.rename_sheet(1, "Renamed").has_value(); }},
+      {"move_sheet", NoSetup, [](Workbook& wb) { return wb.move_sheet(0, 1).has_value(); }},
+      {"remove_sheet", [](Workbook& wb) { return wb.add_sheet("Extra") == 2U; },
+       [](Workbook& wb) { return wb.remove_sheet(2).has_value(); }},
+      {"insert_rows", NoSetup, [](Workbook& wb) { return wb.insert_rows(1, 40, 1).has_value(); }},
+      {"delete_cols", NoSetup, [](Workbook& wb) { return wb.delete_cols(1, 20, 1).has_value(); }},
+      {"define a name", NoSetup, [](Workbook& wb) { return wb.set_defined_name("Rate", "=1").has_value(); }},
+  };
+  for (const ReferenceEdit& c : edits) {
+    SCOPED_TRACE(c.what);
+    Workbook wb = ReadXlsbEntries(source);
+    ASSERT_TRUE(wb.pivot_caches().empty());
+    ASSERT_TRUE(c.setup(wb));
+    auto xlsb_baseline = io::xlsb::write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb_baseline)) << xlsb_baseline.error().message;
+    auto xlsx_baseline = io::write_ooxml_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsx_baseline)) << xlsx_baseline.error().message;
+
+    ASSERT_TRUE(c.edit(wb));
+    EXPECT_NE(wb.reference_epoch(), 0U);
+    auto xlsb = io::xlsb::write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    EXPECT_EQ(xlsb.value().diagnostics.deferred_feature_count,
+              xlsb_baseline.value().diagnostics.deferred_feature_count + 1U);
+    ExpectNoPivotGroup(Entries(xlsb.value().bytes), "xl/workbook.bin");
+    const std::vector<std::string> findings = test::ValidateXlsbPackage(SpanOf(xlsb.value().bytes));
+    EXPECT_TRUE(findings.empty()) << findings.front();
+    auto reread = io::xlsb::read_xlsb(SpanOf(xlsb.value().bytes));
+    ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+
+    // An .xlsx save already leaves the binary group out; the edit does not count it twice.
+    auto xlsx = io::write_ooxml_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    EXPECT_EQ(xlsx.value().diagnostics.deferred_feature_count,
+              xlsx_baseline.value().diagnostics.deferred_feature_count);
+    ExpectNoPivotGroup(Entries(xlsx.value().bytes), "xl/workbook.xml");
+  }
+}
+
+// Cell, style and formula edits, recalculation, copy_cells and a save-load round trip move no reference: the group
+// stays tagged and is written as read.
+TEST(PivotSaveItems, UnmodelledPivotGroupIsKeptVerbatimAcrossNonReferenceEdits) {
+  const std::map<std::string, std::string> source = UnmodelledGroupSource();
+  Workbook wb = ReadXlsxEntries(source);
+  ASSERT_TRUE(wb.set_cell_value(1, 1, 1, Value::number(999)).has_value());
+  ASSERT_TRUE(wb.set_cell_xf_index(1, 1, 1, 0).has_value());
+  ASSERT_TRUE(wb.set_cell_formula(0, 20, 0, "=SUM(Sheet1!B2:B5)").has_value());
+  ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());
+  // The fixture's retained <phoneticPr> refuses a range move or copy; it plays no part in the pivot group.
+  wb.sheet(1).mutable_raw_extensions() = WorksheetRawExtensions{};
+  ASSERT_TRUE(wb.set_cell_value(1, 40, 10, Value::number(7)).has_value());
+  auto copied = wb.copy_cells(1, MergeRange{40, 10, 40, 10}, 42, 10);
+  ASSERT_TRUE(static_cast<bool>(copied)) << copied.error().message;
+  EXPECT_EQ(wb.reference_epoch(), 0U);
+
+  auto saved = io::write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ExpectSourceGroupKept(source, Entries(saved.value().bytes));
+
+  auto reread = io::read_ooxml(SpanOf(saved.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  const Workbook& again = reread.value().workbook;
+  EXPECT_EQ(again.reference_epoch(), 0U);
+  for (const char* path : kGroupParts) {
+    const PassthroughPart* part = FindPassthrough(again, path);
+    ASSERT_NE(part, nullptr) << path;
+    EXPECT_EQ(part->retained_origin, PassthroughPart::RetainedOrigin::kUnmodelledPivot) << path;
+  }
+  auto resaved = io::write_ooxml_with_result(again);
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  ExpectSourceGroupKept(source, Entries(resaved.value().bytes));
+}
+
+// The same for an .xlsb book: its group parts and PIVOTCACHEIDS entry are written as read.
+TEST(PivotSaveItems, UnmodelledXlsbPivotGroupIsKeptVerbatimAcrossNonReferenceEdits) {
+  const std::map<std::string, std::string> source = UnmodelledXlsbGroupSource();
+  Workbook wb = ReadXlsbEntries(source);
+  ASSERT_TRUE(wb.set_cell_value(1, 30, 10, Value::number(999)).has_value());
+  ASSERT_TRUE(wb.set_cell_xf_index(1, 30, 10, 0).has_value());
+  ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());
+  EXPECT_EQ(wb.reference_epoch(), 0U);
+  auto saved = io::xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const std::map<std::string, std::string> written = Entries(saved.value().bytes);
+  for (const char* path : kXlsbGroupParts) {
+    const auto it = written.find(path);
+    ASSERT_NE(it, written.end()) << path;
+    EXPECT_EQ(it->second, source.at(path)) << path;
+  }
+  const std::string& book = written.at("xl/workbook.bin");
+  EXPECT_FALSE(
+      io::xlsb::read_book_pivot_cache_ids(io::ByteSpan{reinterpret_cast<const std::uint8_t*>(book.data()), book.size()})
+          .empty());
+  EXPECT_TRUE(Contains(written.at("xl/_rels/workbook.bin.rels"), "relationships/pivotCacheDefinition\""));
+}
+
+// A refused edit, and one that changes nothing, leaves the group current.
+TEST(PivotSaveItems, RefusedOrNoOpReferenceEditKeepsTheUnmodelledPivotGroup) {
+  const std::map<std::string, std::string> source = UnmodelledGroupSource();
+  struct Attempt {
+    const char* what;
+    bool succeeds;
+    std::function<bool(Workbook&)> edit;
+  };
+  const std::vector<Attempt> attempts = {
+      {"rename to a taken name", false, [](Workbook& wb) { return wb.rename_sheet(0, "Sheet1").has_value(); }},
+      {"remove a missing sheet", false, [](Workbook& wb) { return wb.remove_sheet(5).has_value(); }},
+      {"delete cells shifting down", false,
+       [](Workbook& wb) { return wb.delete_cells(1, MergeRange{10, 0, 10, 0}, CellShift::kDown).has_value(); }},
+      {"define an invalid name", false, [](Workbook& wb) { return wb.set_defined_name("1bad", "=1").has_value(); }},
+      {"rename a missing table", false, [](Workbook& wb) { return wb.rename_table(5, "X", "X").has_value(); }},
+      {"remove a missing pivot", false, [](Workbook& wb) { return wb.remove_pivot(0, 0).has_value(); }},
+      {"move a sheet onto itself", true, [](Workbook& wb) { return wb.move_sheet(0, 0).has_value(); }},
+      {"rename a sheet to its name", true, [](Workbook& wb) { return wb.rename_sheet(1, "Sheet1").has_value(); }},
+      {"remove an absent name", true, [](Workbook& wb) { return wb.set_defined_name("Absent", "").has_value(); }},
+      {"redefine a name as it is", true,
+       [](Workbook& wb) { return AddRateName(wb) && wb.set_defined_name("Rate", "=Sheet1!$A$1").has_value(); }},
+  };
+  for (const Attempt& c : attempts) {
+    SCOPED_TRACE(c.what);
+    Workbook wb = ReadXlsxEntries(source);
+    EXPECT_EQ(c.edit(wb), c.succeeds);
+    EXPECT_EQ(wb.reference_epoch(), 0U);
+    auto saved = io::write_ooxml_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ExpectSourceGroupKept(source, Entries(saved.value().bytes));
+  }
 }
 
 }  // namespace

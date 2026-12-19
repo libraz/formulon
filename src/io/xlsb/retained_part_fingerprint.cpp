@@ -43,6 +43,7 @@ std::optional<std::uint64_t> current_retained_part_fingerprint(const Workbook& w
   switch (part.retained_origin) {
     case PassthroughPart::RetainedOrigin::kNone:
     case PassthroughPart::RetainedOrigin::kDerivedFromModel:
+    case PassthroughPart::RetainedOrigin::kUnmodelledPivot:
       return std::nullopt;
 
     case PassthroughPart::RetainedOrigin::kPivotTable: {

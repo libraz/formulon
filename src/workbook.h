@@ -2297,6 +2297,13 @@ class Workbook {
   void set_unmodelled_pivot_caches(std::vector<UnmodelledPivotCache> caches) {
     unmodelled_pivot_caches_ = std::move(caches);
   }
+  /// Count of edits that moved or respelled references (rows or cells
+  /// inserted or deleted, a range moved, a sheet, table or name renamed or
+  /// removed, a pivot placed or removed). 0 on construction and after a load;
+  /// non-zero means a verbatim pivot group from the load may name the wrong
+  /// cells, and the writers leave it out.
+  std::uint64_t reference_epoch() const noexcept { return reference_epoch_; }
+  void bump_reference_epoch() noexcept { ++reference_epoch_; }
   /// The framed BrtUserBookView records (custom workbook views) of an `.xlsb`
   /// source's `xl/workbook.bin`, in source order; see
   /// `io/xlsb/user_book_views.h`.
@@ -2902,6 +2909,7 @@ class Workbook {
   std::vector<std::uint8_t> xlsb_book_frt_;
   std::vector<std::uint8_t> xlsb_pivot_cache_ids_;
   std::vector<UnmodelledPivotCache> unmodelled_pivot_caches_;
+  std::uint64_t reference_epoch_ = 0;
   std::vector<std::uint8_t> xlsb_user_book_views_;
   // Extra `<workbook>` root namespace declarations (xmlns:mc / xmlns:xr* /
   // x15 + mc:Ignorable) captured for verbatim re-emission so namespaced

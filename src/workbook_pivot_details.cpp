@@ -499,6 +499,7 @@ Expected<std::size_t, Error> Workbook::add_pivot(std::size_t sheet, std::unique_
   }
   table->set_creation_order(order + 1U);
   target.add_pivot_table(std::move(table));
+  bump_reference_epoch();
   return target.pivot_tables().size() - 1U;
 }
 
@@ -541,6 +542,7 @@ Expected<void, Error> Workbook::remove_pivot(std::size_t sheet, std::size_t pivo
     }
   }
   pivots.erase(pivots.begin() + static_cast<std::ptrdiff_t>(pivot));
+  bump_reference_epoch();
   return Expected<void, Error>::Ok();
 }
 
