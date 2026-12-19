@@ -300,7 +300,8 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
   // (`A:C`, `1:3`, `A1:A1048576`) is not expanded here: it falls through to
   // `eval_node_shaped`, which reads it at its declared size without
   // materialising the unused part.
-  if (!def.accepts_ranges && arg_node.kind() == parser::NodeKind::RangeOp) {
+  // An Analysis-ToolPak function does not lift over a reference: its slot read refuses one of many cells.
+  if (!def.accepts_ranges && !def.analysis_toolpak_args && arg_node.kind() == parser::NodeKind::RangeOp) {
     const parser::AstNode& lhs_ast = arg_node.as_range_operand(0);
     const parser::AstNode& rhs_ast = arg_node.as_range_operand(1);
     const bool whole =

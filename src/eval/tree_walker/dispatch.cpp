@@ -256,6 +256,27 @@ const parser::AstNode* value_literal(Arena& arena, const Value& v) {
       arena, v.is_blank() && !v.blank_projects_to_zero() ? Value::blank(BlankGridProjection::kValueArrayZero) : v);
 }
 
+// The node an Analysis-ToolPak function reads its single-value argument `arg` through, `arg` evaluated at most
+// once: `arg` itself unless it may give a reference, else a literal of what it gave. A reference of more than one
+// cell is no value to lift over: null, with `*refused` the plain `#VALUE!` the slot answers (`QUOTIENT(A1:A2,1)`).
+const parser::AstNode* atp_value_slot(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
+                                      const EvalContext& ctx, Value* refused) {
+  if (!evaluates_to_reference(arg) ||
+      (arg.kind() == parser::NodeKind::Ref && !arg.as_ref().is_full_col && !arg.as_ref().is_full_row)) {
+    return &arg;
+  }
+  const Value v = eval_node_ref(arg, arena, registry, ctx);
+  if (v.is_ref() && v.ref_form() != RefForm::kGrid && !is_one_element(v)) {
+    *refused = Value::error(ErrorCode::Value);
+    return nullptr;
+  }
+  const parser::AstNode* read = value_literal(arena, v);
+  if (read == nullptr) {
+    *refused = Value::error(ErrorCode::Num);
+  }
+  return read;
+}
+
 // One synthesized call of a lift: the prepared arguments, a lifted position
 // taking its element.
 struct LiftCall {
@@ -1084,7 +1105,20 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       continue;
     }
     if ((def->last_arg_scalar && i > 0U && i + 1U == evaluated_arity) || (def->first_arg_scalar && i == 0U)) {
-      const Value v = densify(eval_node_shaped(raw_arg, arena, registry, ctx), arena);
+      const parser::AstNode* read_node = &raw_arg;
+      Value refused = Value::blank();
+      if (def->analysis_toolpak_args &&
+          (read_node = atp_value_slot(raw_arg, arena, registry, ctx, &refused)) == nullptr) {
+        if (!absorb_arg_error(*def, refused, &values)) {
+          return refused;
+        }
+        continue;
+      }
+      Value v = densify(eval_node_shaped(*read_node, arena, registry, ctx), arena);
+      if (read_node != &raw_arg && v.is_error()) {
+        anchor_received_error(&raw_arg);
+        v = reenter_error(v, &raw_arg);
+      }
       if (v.is_array()) {
         anchor_bulk_read(raw_arg, arg_mark);
       }
@@ -1130,8 +1164,21 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
                          arg_node.kind() == parser::NodeKind::Call && evaluates_to_reference(arg_node);
     // A scalar function keeps a whole column / row at its declared size for
     // the element-wise broadcast below; a range-aware one takes it expanded.
+    const parser::AstNode* read_node = &arg_node;
+    if (def->analysis_toolpak_args && !def->accepts_ranges && !classed) {
+      Value refused = Value::blank();
+      read_node = atp_value_slot(arg_node, arena, registry, ctx, &refused);
+      if (read_node == nullptr) {
+        if (passes_errors) {
+          pass_error(refused);
+        } else if (!absorb_arg_error(*def, refused, &values)) {
+          return refused;
+        }
+        continue;
+      }
+    }
     const Shaped shaped_arg = classed ? read_classed_arg(*def, arg_node, arena, registry, ctx)
-                                      : eval_node_shaped(arg_node, arena, registry, ctx);
+                                      : eval_node_shaped(*read_node, arena, registry, ctx);
     if (shaped_arg.tail_array != nullptr && !def->accepts_ranges) {
       tails.resize(values.size() + 1U, nullptr);
       tails[values.size()] = shaped_arg.tail_array;
@@ -1165,8 +1212,8 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       continue;
     }
     Value v = densify(shaped_arg, arena);
-    if (&arg_node != &raw_arg && v.is_error()) {
-      // The error came through the name: it enters this call at the name, not at its binding.
+    if (read_node != &raw_arg && v.is_error()) {
+      // The error came through a name or a reference read once: it enters this call at the argument as written.
       anchor_received_error(&raw_arg);
       v = reenter_error(v, &raw_arg);
     } else if (v.is_array()) {

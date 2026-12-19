@@ -567,9 +567,9 @@ void register_engineering_special_builtins(FunctionRegistry& registry) {
   // ERF.PRECISE / ERFC / ERFC.PRECISE surfaces #VALUE! before the impl runs.
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
       builtins_detail::analysis_toolpak_no_omitted_default({"ERF", 1u, 2u, &Erf}),
-      {"ERF.PRECISE", 1u, 1u, &ErfPrecise},
+      builtins_detail::analysis_toolpak({"ERF.PRECISE", 1u, 1u, &ErfPrecise}),
       builtins_detail::analysis_toolpak({"ERFC", 1u, 1u, &Erfc}),
-      {"ERFC.PRECISE", 1u, 1u, &ErfcPrecise},
+      builtins_detail::analysis_toolpak({"ERFC.PRECISE", 1u, 1u, &ErfcPrecise}),
       // BESSEL family. All are strict 2-arg (x, n).
       builtins_detail::analysis_toolpak({"BESSELJ", 2u, 2u, &BesselJ}),
       builtins_detail::analysis_toolpak({"BESSELY", 2u, 2u, &BesselY}),

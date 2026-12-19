@@ -478,6 +478,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/builtins_lookup_index_test.cpp
   unit/eval/builtins_lookup_choose_test.cpp
   unit/eval/builtins_implicit_intersection_test.cpp
+  unit/eval/atp_reference_args_test.cpp
   unit/eval/builtins_references_test.cpp
   unit/eval/builtins_references_indirect_test.cpp
   unit/eval/builtins_references_offset_test.cpp
