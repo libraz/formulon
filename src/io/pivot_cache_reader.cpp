@@ -268,19 +268,10 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
     cache.set_refresh_on_load(read_xsd_bool(root, "refreshOnLoad", false));
   }
 
-  // External cache sources require live data-connection plumbing we do
-  // not implement; fail explicitly so the workbook reader can surface
-  // a useful message rather than silently producing an empty cache.
   if (pugi::xml_node src = root.child("cacheSource"); src) {
-    const std::string_view type = src.attribute("type").as_string();
-    if (type == "external") {
-      return make_error(FormulonErrorCode::kIoContentTypeInvalid,
-                        "pivotCacheDefinition*.xml: external cache source not supported",
-                        "context=pivot_cache_reader cacheSource.type=external");
-    }
-    // type defaults to "worksheet"; any other value (e.g. "consolidation",
-    // "scenario") is evaluated as worksheet-equivalent here but written
-    // back as read, with the children that describe it.
+    // type defaults to "worksheet"; any other value ("external",
+    // "consolidation", "scenario") is kept and written back as read, with the
+    // children that describe it, and refresh refuses it.
     capture_unknown_attrs(src, {}, cache.mutable_cache_source_attrs());
     capture_unknown_children(src, {"worksheetSource"}, cache.mutable_cache_source_children_xml());
     // Capture the `<worksheetSource>` child so Excel's Refresh can locate

@@ -176,16 +176,25 @@ TEST(PivotCacheReader, DefinitionMalformedXmlIsParseError) {
   EXPECT_EQ(cache_or.error().code, FormulonErrorCode::kIoXmlParse);
 }
 
-TEST(PivotCacheReader, DefinitionExternalCacheSourceIsContentTypeInvalid) {
+TEST(PivotCacheReader, DefinitionExternalCacheSourceIsKeptAsRead) {
   std::string xml(kXmlDecl);
   xml.append("<pivotCacheDefinition").append(kPivotNs).append(">");
-  xml.append("  <cacheSource type=\"external\"/>");
-  xml.append("  <cacheFields count=\"0\"/>");
+  xml.append("<cacheSource type=\"external\" connectionId=\"1\"/>");
+  xml.append("<cacheFields count=\"1\"><cacheField name=\"Region\"><sharedItems/></cacheField></cacheFields>");
   xml.append("</pivotCacheDefinition>");
 
   auto cache_or = read_pivot_cache_definition(Bytes(xml));
-  ASSERT_FALSE(static_cast<bool>(cache_or));
-  EXPECT_EQ(cache_or.error().code, FormulonErrorCode::kIoContentTypeInvalid);
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  const pivot::PivotCache& cache = cache_or.value();
+  EXPECT_FALSE(cache.worksheet_source().present);
+  ASSERT_EQ(cache.cache_source_attrs().size(), 2U);
+  EXPECT_EQ(cache.cache_source_attrs()[0], (std::pair<std::string, std::string>{"type", "external"}));
+  EXPECT_EQ(cache.cache_source_attrs()[1], (std::pair<std::string, std::string>{"connectionId", "1"}));
+  ASSERT_EQ(cache.fields().size(), 1U);
+  EXPECT_EQ(cache.fields()[0].name, "Region");
+
+  const std::string written = write_pivot_cache_definition(cache);
+  EXPECT_NE(written.find("<cacheSource type=\"external\" connectionId=\"1\"/>"), std::string::npos) << written;
 }
 
 TEST(PivotCacheReader, DefinitionUnparseableNumberIsCorruption) {

@@ -86,10 +86,8 @@ Expected<WorksheetSourceRange, Error> resolve_worksheet_source(const Workbook& w
   if (!source.present) {
     return unresolved("The pivot cache has no worksheet source");
   }
-  for (const auto& attr : cache.cache_source_attrs()) {
-    if (attr.first == "type" && attr.second != "worksheet") {
-      return unresolved("The pivot cache source is not a worksheet");
-    }
+  if (!cache.source_is_worksheet()) {
+    return unresolved("The pivot cache source is not a worksheet");
   }
   for (const std::string* text : {&source.ref, &source.sheet, &source.name}) {
     if (text->find('[') != std::string::npos) {

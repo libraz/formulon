@@ -408,6 +408,16 @@ class PivotCache {
   const std::vector<std::pair<std::string, std::string>>& cache_source_attrs() const { return cache_source_attrs_; }
   std::vector<std::pair<std::string, std::string>>& mutable_cache_source_attrs() { return cache_source_attrs_; }
 
+  /// Whether `<cacheSource>` declares a worksheet source: no `type`, or `type="worksheet"`.
+  bool source_is_worksheet() const {
+    for (const auto& attr : cache_source_attrs_) {
+      if (attr.first == "type") {
+        return attr.second == "worksheet";
+      }
+    }
+    return true;
+  }
+
   /// `<cacheSource>` children other than `<worksheetSource>`
   /// (`consolidation`, `extLst`), retained verbatim.
   const std::string& cache_source_children_xml() const { return cache_source_children_xml_; }

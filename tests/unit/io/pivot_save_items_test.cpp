@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "eval/function_registry.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
@@ -26,6 +27,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
+#include "utils/error.h"
 #include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -314,6 +316,53 @@ TEST(PivotSaveItems, OlderCacheSavesExcel16118sAutorefreshExtension) {
     ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
     EXPECT_EQ(CacheExtensions(Entries(bytes_or.value())), expected);
   }
+}
+
+/// `entries` packed back into an archive.
+std::vector<std::uint8_t> Pack(const std::map<std::string, std::string>& entries) {
+  mz_zip_archive writer{};
+  EXPECT_NE(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_FALSE);
+  for (const auto& [name, body] : entries) {
+    EXPECT_NE(mz_zip_writer_add_mem(&writer, name.c_str(), body.data(), body.size(),
+                                    static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
+              MZ_FALSE);
+  }
+  void* archive = nullptr;
+  std::size_t size = 0;
+  EXPECT_NE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &size), MZ_FALSE);
+  mz_zip_writer_end(&writer);
+  std::vector<std::uint8_t> out(static_cast<const std::uint8_t*>(archive),
+                                static_cast<const std::uint8_t*>(archive) + size);
+  mz_free(archive);
+  return out;
+}
+
+// A cache drawing on an external data connection loads with the pivot that uses it, saves its source as read, and
+// refuses refresh rather than the whole book.
+TEST(PivotSaveItems, ExternalSourceCacheLoadsSavesAsReadAndRefusesRefresh) {
+  constexpr std::string_view kWorksheetSource =
+      "<cacheSource type=\"worksheet\"><worksheetSource ref=\"A1:B5\" sheet=\"Sheet1\"/></cacheSource>";
+  constexpr std::string_view kExternalSource = "<cacheSource type=\"external\" connectionId=\"1\"/>";
+  std::map<std::string, std::string> entries = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
+  std::string& definition = entries["xl/pivotCache/pivotCacheDefinition1.xml"];
+  const std::size_t at = definition.find(kWorksheetSource);
+  ASSERT_NE(at, std::string::npos) << definition;
+  definition.replace(at, kWorksheetSource.size(), kExternalSource);
+  const std::vector<std::uint8_t> package = Pack(entries);
+
+  auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  Workbook wb = std::move(read_or.value().workbook);
+  ASSERT_NE(FirstPivot(wb), nullptr);
+  ASSERT_EQ(wb.pivot_caches().size(), 1U);
+
+  const auto refreshed = wb.refresh_pivot_cache(wb.pivot_caches().front()->cache_id(), eval::default_registry());
+  ASSERT_FALSE(refreshed.has_value());
+  EXPECT_EQ(refreshed.error().code, FormulonErrorCode::kPreconditionFailed);
+
+  const SavedPivot saved = SaveXlsx(wb);
+  EXPECT_TRUE(Contains(saved.cache, kExternalSource)) << saved.cache;
+  EXPECT_FALSE(saved.table.empty());
 }
 
 }  // namespace

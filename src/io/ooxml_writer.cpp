@@ -88,10 +88,8 @@ namespace {
 /// True when `cache` reads a worksheet range or name of `wb` itself, so Excel
 /// can rebuild it on open.
 bool CacheSourceInWorkbook(const Workbook& wb, const pivot::PivotCache& cache) {
-  for (const auto& attr : cache.cache_source_attrs()) {
-    if (attr.first == "type" && attr.second != "worksheet") {
-      return false;
-    }
+  if (!cache.source_is_worksheet()) {
+    return false;
   }
   const pivot::WorksheetSource& source = cache.worksheet_source();
   if (!source.present) {
@@ -520,13 +518,14 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
     // is just the basename because both parts live in the same package
     // directory (`xl/pivotCache/`).
     for (const EmissionPlan::PivotCachePlan& c : plan.pivot_caches) {
-      // A cache with no declared source cannot be saved: Excel offers to
-      // repair any package whose `<cacheSource type="worksheet"/>` lacks a
-      // `<worksheetSource>`. A declared range is enough even when the sheet
-      // holds no data, because the records carry the values. The package would
-      // otherwise be well-formed and schema-valid, so failing here is the only
-      // way the host learns of it.
-      if (!c.cache->worksheet_source().present) {
+      // A worksheet-type cache with no declared range cannot be saved: Excel
+      // offers to repair any package whose `<cacheSource type="worksheet"/>`
+      // lacks a `<worksheetSource>`; other source types are written as read.
+      // A declared range is enough even when the sheet holds no data, because
+      // the records carry the values. The package would otherwise be
+      // well-formed and schema-valid, so failing here is the only way the host
+      // learns of it.
+      if (c.cache->source_is_worksheet() && !c.cache->worksheet_source().present) {
         std::string context("context=ooxml_writer cache_id=");
         context.append(std::to_string(c.cache_id));
         return make_error(FormulonErrorCode::kIoWriteFailed,
