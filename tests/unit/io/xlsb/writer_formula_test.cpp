@@ -1404,6 +1404,98 @@ TEST(XlsbWriter, ComputedNamesAtReferenceParametersTakeCmAsExcel) {
   }
 }
 
+// The same holds at the reference-class parameter of every built-in that has one: the parameter class, not the
+// function, decides. Each row is as Excel 365 saved it.
+TEST(XlsbWriter, ComputedNamesAtEveryReferenceClassParameterTakeCm) {
+  struct Case {
+    const char* formula;
+    bool cm;
+  };
+  const Case cases[] = {
+      {"=ROW(nmSeq)", true},
+      {"=ROW(nmLam)", true},
+      {"=ROW(nmRef)", true},
+      {"=COUNTBLANK(nmSeq)", true},
+      {"=COUNTBLANK(nmLam)", true},
+      {"=COUNTIF(nmSeq,1)", true},
+      {"=COUNTIF(nmLam,1)", true},
+      {"=COUNTIF(nmRef,1)", false},
+      {"=SUMIF(nmSeq,1)", true},
+      {"=SUMIF(nmLam,1)", true},
+      {"=AVERAGEIF(nmSeq,1)", true},
+      {"=AVERAGEIF(nmLam,1)", true},
+      {"=COUNTIFS(nmSeq,1)", true},
+      {"=COUNTIFS(nmLam,1)", true},
+      {"=SUMIFS(A1:A2,nmSeq,1)", true},
+      {"=SUMIFS(A1:A2,nmLam,1)", true},
+      {"=MAXIFS(A1:A2,nmSeq,1)", true},
+      {"=MAXIFS(A1:A2,nmLam,1)", true},
+      {"=ISFORMULA(nmSeq)", true},
+      {"=ISFORMULA(nmLam)", true},
+      {"=FORMULATEXT(nmSeq)", true},
+      {"=FORMULATEXT(nmLam)", true},
+      {"=PHONETIC(nmSeq)", true},
+      {"=PHONETIC(nmLam)", true},
+      {"=SUBTOTAL(9,nmSeq)", true},
+      {"=SUBTOTAL(9,nmLam)", true},
+      {"=RANK(1,nmSeq)", true},
+      {"=RANK(1,nmLam)", true},
+      {"=MATCH(1,A1:A2,nmSeq)", true},
+      {"=MATCH(1,A1:A2,nmLam)", true},
+      {"=ISEVEN(nmSeq)", true},
+      {"=ISEVEN(nmLam)", true},
+      {"=ISEVEN(nmRef)", false},
+      {"=ISODD(nmSeq)", true},
+      {"=ISODD(nmLam)", true},
+      {"=EDATE(nmSeq,1)", true},
+      {"=EDATE(nmLam,1)", true},
+      {"=EOMONTH(nmSeq,1)", true},
+      {"=EOMONTH(nmLam,1)", true},
+      {"=DSUM(nmSeq,1,A1:A2)", true},
+      {"=DSUM(nmLam,1,A1:A2)", true},
+      {"=FVSCHEDULE(nmSeq,1)", true},
+      {"=FVSCHEDULE(nmLam,1)", true},
+      {"=NETWORKDAYS(nmSeq,1)", true},
+      {"=NETWORKDAYS(nmLam,1)", true},
+      {"=BESSELJ(nmSeq,1)", true},
+      {"=BESSELJ(nmLam,1)", true},
+      {"=IMABS(nmSeq)", true},
+      {"=IMABS(nmLam)", true},
+      {"=DEC2BIN(nmSeq)", true},
+      {"=DEC2BIN(nmLam)", true},
+  };
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 0, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 0, Value::number(2.0))));
+  for (const auto& [name, body] :
+       {std::pair{"nmLam", "LAMBDA(x,x)"}, std::pair{"nmSeq", "SEQUENCE(2)"}, std::pair{"nmRef", "Sheet1!$A$1:$A$2"}}) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped(name, body, -1))) << name;
+  }
+  std::uint32_t row = 9;
+  for (const Case& c : cases) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 4U, c.formula))) << c.formula;
+    row += 4U;
+  }
+  (void)wb.recalc(eval::default_registry());
+  auto xlsx_or = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ZipReader xlsx;
+  ASSERT_TRUE(static_cast<bool>(xlsx.open(SpanOf(xlsx_or.value()))));
+  auto sheet_xml_or = xlsx.read_entry("xl/worksheets/sheet1.xml");
+  ASSERT_TRUE(static_cast<bool>(sheet_xml_or));
+  const std::string sheet_xml(sheet_xml_or.value().begin(), sheet_xml_or.value().end());
+  row = 9;
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.formula);
+    const std::size_t at = sheet_xml.find("<c r=\"E" + std::to_string(row + 1U) + "\"");
+    ASSERT_NE(at, std::string::npos);
+    const std::string start = sheet_xml.substr(at, sheet_xml.find('>', at) - at);
+    EXPECT_EQ(start.find(" cm=\"") != std::string::npos, c.cm) << start;
+    row += 4U;
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io
