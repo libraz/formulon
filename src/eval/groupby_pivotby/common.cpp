@@ -398,6 +398,23 @@ bool read_int_in_set(const parser::AstNode& node, Arena& arena, const FunctionRe
 
 }  // namespace
 
+bool read_setting_errors(const parser::AstNode& call, std::uint32_t arity, const std::uint32_t* slots,
+                         std::size_t count, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                         Value* out_err) {
+  for (std::size_t i = 0; i < count && slots[i] < arity; ++i) {
+    const parser::AstNode& arg = call.as_call_arg(slots[i]);
+    if (is_omitted_arg(arg)) {
+      continue;
+    }
+    Value v = eval_node(arg, arena, registry, ctx);
+    if (v.is_error()) {
+      *out_err = std::move(v);
+      return false;
+    }
+  }
+  return true;
+}
+
 bool read_optional_int_in_set(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity,
                               int default_value, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                               const int* allowed, std::size_t count, int* out, Value* out_err) {

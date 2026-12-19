@@ -72,6 +72,12 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   a.row_fields = fields[0];
   a.col_fields = fields[1];
 
+  // -- args 4..8, 10: an error in a setting answers ahead of the aggregator check
+  static constexpr std::uint32_t kSettings[] = {4U, 5U, 6U, 7U, 8U, 10U};
+  if (!read_setting_errors(call, arity, kSettings, std::size(kSettings), arena, registry, ctx, &err)) {
+    return false;
+  }
+
   // -- arg 3: aggregator ----------------------------------------------------
   if (!resolve_aggregator(call.as_call_arg(3), arena, registry, ctx, &a.agg_arg, &err)) {
     return false;

@@ -61,6 +61,12 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
     return err;
   }
 
+  // -- args 3, 4, 5, 7: an error in a setting answers ahead of the aggregator check
+  static constexpr std::uint32_t kSettings[] = {3U, 4U, 5U, 7U};
+  if (!read_setting_errors(call, arity, kSettings, std::size(kSettings), arena, registry, ctx, &err)) {
+    return err;
+  }
+
   // -- arg 2: aggregator ----------------------------------------------------
   Aggregator agg_arg;
   if (!resolve_aggregator(call.as_call_arg(2), arena, registry, ctx, &agg_arg, &err)) {

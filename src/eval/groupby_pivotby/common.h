@@ -204,6 +204,12 @@ FilterArg read_filter_arg(const parser::AstNode& call, std::uint32_t filter_arg_
 bool check_field_rows(const ArrayValue* const* fields, std::uint32_t field_count, const ArrayValue& values,
                       const FilterArg& filter, Value* out_err);
 
+/// The first error among the settings arguments at `slots` (ascending, beyond `arity` ignored): an error there
+/// answers ahead of the function check and every setting's own validation.
+bool read_setting_errors(const parser::AstNode& call, std::uint32_t arity, const std::uint32_t* slots,
+                         std::size_t count, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                         Value* out_err);
+
 /// Optional integer-in-set with a default; the optional position is at
 /// `arg_index` and the caller's `arity` is used to short-circuit missing args.
 bool read_optional_int_in_set(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity,

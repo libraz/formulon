@@ -857,6 +857,13 @@ TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
       {"=XLOOKUP(1,1,1,1,1,Y3#)", "1", 629U},
       {"=GETPIVOTDATA(1,1,Y3#)", "#REF!", 358U},
       {"=GETPIVOTDATA(1,1,1,1,Y3#,1)", "#REF!", 358U},
+      {"=GROUPBY(1,1,1,Y3#)", "#VALUE!", 666U},
+      {"=GROUPBY(1,1,1,1,Y3#)", "#VALUE!", 666U},
+      {"=GROUPBY(1,1,1,1,1,1,1,Y3#)", "#VALUE!", 666U},
+      {"=PIVOTBY(1,1,1,1,Y3#)", "#VALUE!", 667U},
+      {"=PIVOTBY(1,1,1,1,1,Y3#)", "#VALUE!", 667U},
+      {"=PIVOTBY(1,1,1,1,1,1,1,Y3#)", "#VALUE!", 667U},
+      {"=PIVOTBY(1,1,1,1,1,1,1,1,1,1,Y3#)", "#VALUE!", 667U},
   };
   for (const Row& row : rows) {
     SCOPED_TRACE(row.probe);
@@ -883,25 +890,42 @@ TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
   }
 }
 
-// GROUPBY's field-headers, total-depth and relationship slots and PIVOTBY's field-headers, total-depth and
-// relative-to slots lift the call over the spill: a 4x1 result whose first element is the call on 2.
-TEST(SpillErrorElementArgs, GroupbyAndPivotbySettingsLiftOverTheSpill) {
-  const char* const probes[] = {
-      "=GROUPBY(1,1,1,Y3#)",
-      "=GROUPBY(1,1,1,1,Y3#)",
-      "=GROUPBY(1,1,1,1,1,1,1,Y3#)",
-      "=PIVOTBY(1,1,1,1,Y3#)",
-      "=PIVOTBY(1,1,1,1,1,Y3#)",
-      "=PIVOTBY(1,1,1,1,1,1,1,Y3#)",
-      "=PIVOTBY(1,1,1,1,1,1,1,1,1,1,Y3#)",
+// An error in a one-cell argument of GROUPBY or PIVOTBY: in the function and settings slots it answers ahead of the
+// call's own validation and takes the call's id; in a field slot the call's validation answers. C5 holds
+// GROUPBY's rich #VALUE!. Captures: the iftab sweep, Mac Excel ja-JP.
+TEST(SpillErrorElementArgs, GroupbyAndPivotbyOneCellErrorArguments) {
+  struct Row {
+    const char* probe;
+    std::uint32_t iftab;     // the call's id on the received error, else 0
+    std::uint32_t sub_type;  // the call's own #VALUE! sub-type, else 0
   };
-  for (const char* probe : probes) {
-    SCOPED_TRACE(probe);
-    const std::vector<Value> cells = SpillOfErrorElements(probe);
-    for (const Value& cell : cells) {
-      ASSERT_TRUE(cell.is_error());
+  const Row rows[] = {
+      {"=GROUPBY(C5,1,1)", 0U, 37U},        {"=GROUPBY(1,1,C5)", 666U, 0U},       {"=GROUPBY(1,1,1,C5)", 666U, 0U},
+      {"=GROUPBY(1,1,1,1,C5)", 666U, 0U},   {"=GROUPBY(1,1,1,1,1,C5)", 666U, 0U}, {"=PIVOTBY(C5,1,1,1)", 0U, 37U},
+      {"=PIVOTBY(1,C5,1,1)", 0U, 37U},      {"=PIVOTBY(1,1,1,C5)", 667U, 0U},     {"=PIVOTBY(1,1,1,1,C5)", 667U, 0U},
+      {"=PIVOTBY(1,1,1,1,1,C5)", 667U, 0U},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.probe);
+    Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+    Sheet& sheet = wb.sheet(0);
+    for (std::uint32_t r = 0; r < 3U; ++r) {
+      sheet.set_cell_value(r, 51U, Value::number(r + 1.0));
+      sheet.set_cell_value(r, 52U, Value::number(10.0 * (r + 1.0)));
     }
-    EXPECT_EQ(cells[0].as_error(), ErrorCode::Value);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 4U, 2U, "=GROUPBY(AZ1:AZ3,BA1:BA3,1)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, row.probe)));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+    EXPECT_EQ(Spell(sheet.resolve_cell_value(0U, 0U)), "#VALUE!");
+    const std::optional<CellErrorDetail> detail = sheet.error_detail_at(0U, 0U);
+    ASSERT_TRUE(detail.has_value());
+    if (row.iftab != 0U) {
+      EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kPropagated);
+      EXPECT_EQ(detail->iftab, row.iftab);
+    } else {
+      EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kSubType);
+      EXPECT_EQ(detail->sub_type, row.sub_type);
+    }
   }
 }
 
