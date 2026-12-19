@@ -55,3 +55,21 @@ cases:
   - id: lka_vlookup_control
     setup: { A1: 0, A2: 90, A3: 180, B1: 1, B2: 2, B3: 3 }
     formula: '=VLOOKUP({100;5},A1:B3,2)'
+  - id: lka_vlookup_range_lookup_array
+    setup: { A1: 1, A2: 2, A3: 3, B1: 10, B2: 20, B3: 30 }
+    formula: '=VLOOKUP(2.5,A1:B3,2,{1;0})'
+  - id: lka_hlookup_range_lookup_array
+    setup: { A1: 1, B1: 2, C1: 3, A2: 10, B2: 20, C2: 30 }
+    formula: '=HLOOKUP(2.5,A1:C2,2,{1,0})'
+  - id: lka_vlookup_lookup_row_by_range_lookup_column
+    setup: { A1: 1, A2: 2, A3: 3, B1: 10, B2: 20, B3: 30 }
+    formula: '=VLOOKUP({1.5,2.5},A1:B3,2,{1;0})'
+  - id: lka_vlookup_lookup_column_by_range_lookup_column
+    setup: { A1: 1, A2: 2, A3: 3, B1: 10, B2: 20, B3: 30 }
+    formula: '=VLOOKUP({1.5;2.5},A1:B3,2,{1;0})'
+  - id: lka_vlookup_lookup_grid_by_range_lookup_column
+    setup: { A1: 1, A2: 2, A3: 3, B1: 10, B2: 20, B3: 30 }
+    formula: '=VLOOKUP({1.5,2.5;2,3},A1:B3,2,{1;0})'
+  - id: lka_hlookup_lookup_row_by_range_lookup_column
+    setup: { A1: 1, B1: 2, C1: 3, A2: 10, B2: 20, C2: 30 }
+    formula: '=HLOOKUP({1.5,2.5},A1:C2,2,{1;0})'

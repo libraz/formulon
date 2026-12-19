@@ -1509,6 +1509,93 @@ TEST(SpillElementDetail, RegexNoMatchAnchorSavesItsSubtype) {
   ExpectDetail(wb, 10U, 32U, ErrorCode::NA, Shape::kSubType, 7U);
 }
 
+// A lookup into a real table lifts over an array range_lookup, element by element: M3:M6 holds 2, a received
+// #VALUE!, a plain #VALUE! and a received #NAME?, and Excel shows the match, the #VALUE! with the lookup's own id,
+// the plain #VALUE! and the #NAME? passed with its detail.
+TEST(SpillElementDetail, TableLookupLiftsOverRangeLookup) {
+  struct Row {
+    const char* formula;
+    double first;
+    std::uint32_t iftab;
+  };
+  const Row rows[] = {
+      {"=VLOOKUP(2,H1:I3,2,Y3#)", 20.0, 102U},
+      {"=HLOOKUP(2,H1:I3,1,Y3#)", 1.0, 101U},
+  };
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 12U, Value::number(2.0))));
+  Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 4U, 12U, "=\"a\"+1");
+  Set(wb, 5U, 12U, "=_xlfn.R1C1(1)");
+  Set(wb, 2U, 24U, "=M3:M6");
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U, 30U + 2U * static_cast<std::uint32_t>(i), rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t col = 30U + 2U * static_cast<std::uint32_t>(i);
+    const Value first = wb.sheet(0U).resolve_cell_value(10U, col);
+    ASSERT_TRUE(first.is_number());
+    EXPECT_EQ(first.as_number(), rows[i].first);
+    EXPECT_EQ(ErrorAt(wb, 11U, col), ErrorCode::Value);
+    const std::optional<CellErrorDetail> stamped = wb.sheet(0U).spill_element_detail_at(11U, col);
+    ASSERT_TRUE(stamped.has_value());
+    EXPECT_EQ(stamped->shape, Shape::kPropagated);
+    EXPECT_EQ(stamped->iftab, rows[i].iftab);
+    EXPECT_EQ(ErrorAt(wb, 12U, col), ErrorCode::Value);
+    EXPECT_FALSE(wb.sheet(0U).spill_element_detail_at(12U, col).has_value());
+    EXPECT_EQ(ErrorAt(wb, 13U, col), ErrorCode::Name);
+    const std::optional<CellErrorDetail> name = wb.sheet(0U).spill_element_detail_at(13U, col);
+    ASSERT_TRUE(name.has_value());
+    EXPECT_EQ(name->shape, Shape::kPropagated);
+    EXPECT_EQ(name->iftab, 0U);
+  }
+}
+
+// Shapes Excel shows that need no lift: a lookup into a lone-value table answers one plain #N/A whatever its index
+// (HLOOKUP(1,1,Y3#)); an INDEX area pick over an array is a value array, so ISREF is one FALSE and TYPE 64; OFFSET
+// over an array of offsets is all plain #VALUE!; a spill reference to a blocked anchor reads as a propagated #SPILL!,
+// as the anchor itself does.
+TEST(SpillElementDetail, NonLiftingShapesOverASpill) {
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 12U, Value::number(2.0))));
+  Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 4U, 12U, "=\"a\"+1");
+  Set(wb, 5U, 12U, "=_xlfn.R1C1(1)");
+  Set(wb, 2U, 24U, "=M3:M6");
+  Set(wb, 0U, 16U, "=VSTACK(1,2)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 16U, Value::number(5.0))));
+  Set(wb, 9U, 7U, "=HLOOKUP(1,1,Y3#)");
+  Set(wb, 9U, 9U, "=VLOOKUP(1,1,Y3#)");
+  Set(wb, 9U, 5U, "=ISREF(INDEX((H1,I1),1,1,{1,2}))");
+  Set(wb, 10U, 5U, "=TYPE(INDEX((H1,I1),1,1,{1,2}))");
+  Set(wb, 11U, 5U, "=INDEX((H1,I1),1,1,{1,2})");
+  Set(wb, 9U, 17U, "=OFFSET(M4,{0;1;2},0)");
+  Set(wb, 9U, 21U, "=VSTACK(Q1#)");
+  Set(wb, 10U, 21U, "=Q1");
+  Recalc(wb);
+  const Sheet& sheet = wb.sheet(0U);
+  for (const std::uint32_t col : {7U, 9U}) {
+    ExpectPlain(wb, 9U, col, ErrorCode::NA);
+    EXPECT_TRUE(sheet.resolve_cell_value(10U, col).is_blank());
+  }
+  const Value isref = sheet.resolve_cell_value(9U, 5U);
+  ASSERT_TRUE(isref.is_boolean());
+  EXPECT_FALSE(isref.as_boolean());
+  EXPECT_TRUE(sheet.resolve_cell_value(9U, 6U).is_blank());
+  EXPECT_EQ(sheet.resolve_cell_value(10U, 5U).as_number(), 64.0);
+  EXPECT_EQ(sheet.resolve_cell_value(11U, 5U).as_number(), 1.0);
+  EXPECT_EQ(sheet.resolve_cell_value(11U, 6U).as_number(), 10.0);
+  ExpectPlain(wb, 9U, 17U, ErrorCode::Value);
+  for (std::uint32_t row = 10U; row <= 11U; ++row) {
+    EXPECT_EQ(ErrorAt(wb, row, 17U), ErrorCode::Value);
+    EXPECT_FALSE(sheet.spill_element_detail_at(row, 17U).has_value());
+  }
+  ExpectDetail(wb, 9U, 21U, ErrorCode::Spill, Shape::kPropagated);
+  ExpectDetail(wb, 10U, 21U, ErrorCode::Spill, Shape::kPropagated);
+}
+
 // A paired statistic reads a one-cell error as a value and stamps its own id on it; Z.TEST's and ZTEST's array
 // argument passes it unstamped.
 TEST(SpillElementDetail, PairedStatisticsStampAOneCellError) {

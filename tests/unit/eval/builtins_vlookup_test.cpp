@@ -7,11 +7,14 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
+#include "eval/host_functions.h"
 #include "eval/tree_walker.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
@@ -771,6 +774,47 @@ TEST(BuiltinsHLookupCollation, WildcardsKeepFoldedPath) {
     ScopedEvalProfile scope(p);
     const Value v = EvalWithProfile(R"(=HLOOKUP("a~*",{"zz","A*";1,2},2,FALSE))", p);
     EXPECT_TRUE(ExpectHit(v, 2)) << R"(=HLOOKUP("a~*",{"zz","A*";1,2},2,FALSE))";
+  }
+}
+
+// A table argument read for an array lookup value broadcast with an array range_lookup is read once for every lane:
+// the table comes from a host function that counts its calls.
+HostCallOutcome CountedTable(HostCall& call, void* data) {
+  ++*static_cast<int*>(data);
+  const Value cells[6] = {Value::number(1.0),  Value::number(10.0), Value::number(2.0),
+                          Value::number(20.0), Value::number(3.0),  Value::number(30.0)};
+  return call.set_result_array(3U, 2U, cells) ? HostCallOutcome::kOk : HostCallOutcome::kFailed;
+}
+
+TEST(VlookupRangeLookupArray, ReadsTheTableOnceForEveryLane) {
+  struct Row {
+    const char* formula;
+    std::uint32_t rows;
+    std::uint32_t cols;
+  };
+  const Row rows[] = {
+      {"=VLOOKUP({1.5,2.5},TBL(),2,{1;0})", 2U, 2U},
+      {"=HLOOKUP({1.5,2.5},TRANSPOSE(TBL()),2,{1;0})", 2U, 2U},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.formula);
+    int calls = 0;
+    Workbook wb = Workbook::create();
+    HostFunctionSpec spec;
+    spec.name = "TBL";
+    spec.callback = &CountedTable;
+    spec.user_data = &calls;
+    ASSERT_TRUE(wb.add_host_function(std::move(spec)).has_value());
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, row.formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+    EXPECT_EQ(calls, 1);
+    const Sheet& sheet = wb.sheet(0U);
+    EXPECT_EQ(sheet.resolve_cell_value(0U, 0U).as_number(), 10.0);
+    EXPECT_EQ(sheet.resolve_cell_value(0U, 1U).as_number(), 20.0);
+    for (std::uint32_t col = 0; col < row.cols; ++col) {
+      const Value na = sheet.resolve_cell_value(1U, col);
+      EXPECT_TRUE(na.is_error() && na.as_error() == ErrorCode::NA) << na.debug_to_string();
+    }
   }
 }
 
