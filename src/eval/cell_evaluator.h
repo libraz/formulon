@@ -106,6 +106,11 @@ struct CellResult {
   std::vector<std::uint64_t> host_touches;
 };
 
+/// `value`, the result of the formula at (row, col) on `sheet`, with the error detail it is saved with, classified from
+/// the origin slot of its evaluation; call inside the `ErrorOriginScope` that evaluation opened. A `#SPILL!` refused at
+/// this anchor carries its footprint instead; a committed spill's elements took theirs at the commit.
+CellResult classify_cell_result(const Sheet& sheet, std::uint32_t row, std::uint32_t col, Value value);
+
 /// Writes `result` to `(row, col)`: the cached value and, with it, the
 /// error detail. Every recalc commit of an evaluated formula goes through here.
 void commit_cell_result(Sheet& sheet, std::uint32_t row, std::uint32_t col, const CellResult& result);

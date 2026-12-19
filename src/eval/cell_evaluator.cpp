@@ -66,30 +66,6 @@ Value fit_array_block(const Value& result, std::uint32_t rows, std::uint32_t col
   return Value::array(out);
 }
 
-// The detail `value` is saved with, from the origin slot of its evaluation.
-// A `#SPILL!` refused at this anchor carries its footprint instead; a
-// committed spill's elements took theirs at the commit.
-CellResult classify_cell_result(const Sheet& sheet, std::uint32_t row, std::uint32_t col, Value value) {
-  CellResult result;
-  result.value = value;
-  if (!value.is_error()) {
-    return result;
-  }
-  const ErrorCode code = value.as_error();
-  if (code == ErrorCode::Spill) {
-    if (!sheet.blocked_spill_footprint_at(row, col).has_value()) {
-      result.detail = CellErrorDetail{ErrorCode::Spill, CellErrorDetail::Shape::kPropagated, 0U, 0U};
-    }
-  } else if (code == ErrorCode::Calc || code == ErrorCode::Value || code == ErrorCode::Name || code == ErrorCode::NA) {
-    result.detail = carried_error_detail(value);
-    if (!result.detail.has_value() && code == ErrorCode::Calc && error_origin() != ErrorOrigin::kUnknown) {
-      result.detail = CellErrorDetail{ErrorCode::Calc, CellErrorDetail::Shape::kPropagated, 0U, 0U};
-    }
-  }
-  result.clear = !result.detail.has_value();
-  return result;
-}
-
 class ComponentReadRecorder {
  public:
   ComponentReadRecorder(const Workbook& workbook, const std::vector<CellNodeId>& cells)
@@ -217,6 +193,27 @@ Value stamp_picture_origins(Value v, Arena& arena) {
   }
   return map_array_with(
       array, [](const Value& cell) { return cell.with_picture_origin(kFormulaResultPictureOrigin); }, arena);
+}
+
+CellResult classify_cell_result(const Sheet& sheet, std::uint32_t row, std::uint32_t col, Value value) {
+  CellResult result;
+  result.value = value;
+  if (!value.is_error()) {
+    return result;
+  }
+  const ErrorCode code = value.as_error();
+  if (code == ErrorCode::Spill) {
+    if (!sheet.blocked_spill_footprint_at(row, col).has_value()) {
+      result.detail = CellErrorDetail{ErrorCode::Spill, CellErrorDetail::Shape::kPropagated, 0U, 0U};
+    }
+  } else if (code == ErrorCode::Calc || code == ErrorCode::Value || code == ErrorCode::Name || code == ErrorCode::NA) {
+    result.detail = carried_error_detail(value);
+    if (!result.detail.has_value() && code == ErrorCode::Calc && error_origin() != ErrorOrigin::kUnknown) {
+      result.detail = CellErrorDetail{ErrorCode::Calc, CellErrorDetail::Shape::kPropagated, 0U, 0U};
+    }
+  }
+  result.clear = !result.detail.has_value();
+  return result;
 }
 
 void commit_cell_result(Sheet& sheet, std::uint32_t row, std::uint32_t col, const CellResult& result) {
