@@ -136,6 +136,20 @@ cases:
   formula: =VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),0)
 - id: valuetotext_calc_inline_1
   formula: =VALUETOTEXT(FILTER({1;2},{FALSE;FALSE}),1)
+- id: valuetotext_calc_literal_1
+  formula: =VALUETOTEXT(#CALC!,1)
+- id: valuetotext_spill_literal_1
+  formula: =VALUETOTEXT(#SPILL!,1)
+- id: valuetotext_calc_iferror_1
+  formula: =VALUETOTEXT(IFERROR(1/0,#CALC!),1)
+- id: valuetotext_calc_array_constant_1
+  formula: =VALUETOTEXT(INDEX({1,#CALC!},1,2),1)
+- id: valuetotext_calc_constant_cell_1
+  setup:
+    H1:
+      kind: error
+      code: '#CALC!'
+  formula: =VALUETOTEXT(H1,1)
 - id: valuetotext_calc_lambda_cell_1
   setup:
     H1:
@@ -144,3 +158,7 @@ cases:
   formula: =VALUETOTEXT(H1,1)
 - id: valuetotext_calc_empty_sequence_1
   formula: =VALUETOTEXT(SEQUENCE(0),1)
+- id: arraytotext_calc_array_constant_1
+  formula: =ARRAYTOTEXT({1,#CALC!},1)
+- id: arraytotext_spill_array_constant_1
+  formula: =ARRAYTOTEXT({1,#SPILL!},1)

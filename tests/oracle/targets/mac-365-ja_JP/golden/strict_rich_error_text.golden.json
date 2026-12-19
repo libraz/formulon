@@ -914,6 +914,41 @@
       }
     },
     {
+      "id": "valuetotext_calc_literal_1",
+      "formula": "=VALUETOTEXT(#CALC!,1)",
+      "setup": {},
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'valuetotext_calc_literal_1' result: formula='=VALUETOTEXT(#CALC!,1)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "valuetotext_spill_literal_1",
+      "formula": "=VALUETOTEXT(#SPILL!,1)",
+      "setup": {},
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'valuetotext_spill_literal_1' result: formula='=VALUETOTEXT(#SPILL!,1)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "valuetotext_calc_iferror_1",
+      "formula": "=VALUETOTEXT(IFERROR(1/0,#CALC!),1)",
+      "setup": {},
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'valuetotext_calc_iferror_1' result: formula='=VALUETOTEXT(IFERROR(1/0,#CALC!),1)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "valuetotext_calc_array_constant_1",
+      "formula": "=VALUETOTEXT(INDEX({1,#CALC!},1,2),1)",
+      "setup": {},
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'valuetotext_calc_array_constant_1' result: formula='=VALUETOTEXT(INDEX({1,#CALC!},1,2),1)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "valuetotext_calc_constant_cell_1",
+      "formula": "=VALUETOTEXT(H1,1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#CALC!"
+        }
+      },
+      "skipped": "driver skip: ValueError: '#CALC!' cannot be entered as a constant error"
+    },
+    {
       "id": "valuetotext_calc_lambda_cell_1",
       "formula": "=VALUETOTEXT(H1,1)",
       "setup": {
@@ -935,6 +970,18 @@
         "kind": "text",
         "value": "\"#CALC!\""
       }
+    },
+    {
+      "id": "arraytotext_calc_array_constant_1",
+      "formula": "=ARRAYTOTEXT({1,#CALC!},1)",
+      "setup": {},
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'arraytotext_calc_array_constant_1' result: formula='=ARRAYTOTEXT({1,#CALC!},1)'; formula2/formula readback was empty"
+    },
+    {
+      "id": "arraytotext_spill_array_constant_1",
+      "formula": "=ARRAYTOTEXT({1,#SPILL!},1)",
+      "setup": {},
+      "skipped": "driver skip: _FormulaRetentionError: Excel silently rejected formula for case 'arraytotext_spill_array_constant_1' result: formula='=ARRAYTOTEXT({1,#SPILL!},1)'; formula2/formula readback was empty"
     }
   ]
 }

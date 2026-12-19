@@ -1144,6 +1144,69 @@ entries:
     first_noted: 2026-11-19
     last_verified_excel_version: "16.115"
 
+  - id: valuetotext_calc_literal_1
+    applies_to: [mac-365-ja_JP]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "Excel refuses the formula at entry: the error literals #CALC! and #SPILL! are not accepted anywhere in a formula, including inside IFERROR and array constants, so the cell stays empty and no value exists to compare. Formulon refuses the same entry. Measured on Mac Excel 365 ja-JP."
+    prefer: formulon
+    first_noted: 2026-12-19
+    last_verified_excel_version: "16.118"
+
+  - id: valuetotext_spill_literal_1
+    applies_to: [mac-365-ja_JP]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "Excel refuses the formula at entry: the error literals #CALC! and #SPILL! are not accepted anywhere in a formula, including inside IFERROR and array constants, so the cell stays empty and no value exists to compare. Formulon refuses the same entry. Measured on Mac Excel 365 ja-JP."
+    prefer: formulon
+    first_noted: 2026-12-19
+    last_verified_excel_version: "16.118"
+
+  - id: valuetotext_calc_iferror_1
+    applies_to: [mac-365-ja_JP]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "Excel refuses the formula at entry: the error literals #CALC! and #SPILL! are not accepted anywhere in a formula, including inside IFERROR and array constants, so the cell stays empty and no value exists to compare. Formulon refuses the same entry. Measured on Mac Excel 365 ja-JP."
+    prefer: formulon
+    first_noted: 2026-12-19
+    last_verified_excel_version: "16.118"
+
+  - id: valuetotext_calc_array_constant_1
+    applies_to: [mac-365-ja_JP]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "Excel refuses the formula at entry: the error literals #CALC! and #SPILL! are not accepted anywhere in a formula, including inside IFERROR and array constants, so the cell stays empty and no value exists to compare. Formulon refuses the same entry. Measured on Mac Excel 365 ja-JP."
+    prefer: formulon
+    first_noted: 2026-12-19
+    last_verified_excel_version: "16.118"
+
+  - id: arraytotext_calc_array_constant_1
+    applies_to: [mac-365-ja_JP]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "Excel refuses the formula at entry: the error literals #CALC! and #SPILL! are not accepted anywhere in a formula, including inside IFERROR and array constants, so the cell stays empty and no value exists to compare. Formulon refuses the same entry. Measured on Mac Excel 365 ja-JP."
+    prefer: formulon
+    first_noted: 2026-12-19
+    last_verified_excel_version: "16.118"
+
+  - id: arraytotext_spill_array_constant_1
+    applies_to: [mac-365-ja_JP]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "Excel refuses the formula at entry: the error literals #CALC! and #SPILL! are not accepted anywhere in a formula, including inside IFERROR and array constants, so the cell stays empty and no value exists to compare. Formulon refuses the same entry. Measured on Mac Excel 365 ja-JP."
+    prefer: formulon
+    first_noted: 2026-12-19
+    last_verified_excel_version: "16.118"
+
+  - id: valuetotext_calc_constant_cell_1
+    applies_to: [mac-365-ja_JP]
+    mode: skip-oracle
+    cause: excel-no-value
+    reason: "The state does not exist in Excel: a constant #CALC! cannot be entered (the literal is refused at entry), and a workbook storing a constant #CALC! cell without a rich value is refused at open, so no Excel cell holds the value this case reads. Measured on Mac Excel 365 ja-JP."
+    prefer: formulon
+    first_noted: 2026-12-19
+    last_verified_excel_version: "16.118"
+
 # -- How to add ------------------------------------------------------------
 # 1. Run `make oracle-gen` on a Mac. If a case fails the verifier, inspect
 #    the diff: is the spread within expected floating point drift? Is it a
