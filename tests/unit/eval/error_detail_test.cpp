@@ -1422,15 +1422,22 @@ TEST(SpillElementDetail, DispatcherLiftOverARangeStampsItsElements) {
 }
 
 // FORECAST.ETS and FORECAST.ETS.CONFINT map their target date element by element and stamp their own id on a
-// received #VALUE! read there from a multi-cell reference. M4 holds a received #VALUE!, M5 holds 1.
+// received #VALUE! read there, from a multi-cell reference, a reference call or a computed array (which keeps the
+// operator's stamp). M4 holds a received #VALUE!, M5 holds 1.
 TEST(SpillElementDetail, ForecastEtsTargetDateStampsItsElements) {
+  constexpr std::uint32_t kAdd = static_cast<std::uint32_t>(parser::BinOp::Add) + 1U;
   struct Row {
     const char* formula;
     std::uint32_t iftab;
+    std::uint32_t binop;
   };
   const Row rows[] = {
-      {"=FORECAST.ETS(M4:M5,{1;2;3;4},{1;2;3;4})", 598U},
-      {"=FORECAST.ETS.CONFINT(M4:M5,{1;2;3;4},{1;2;3;4})", 599U},
+      {"=FORECAST.ETS(M4:M5,{1;2;3;4},{1;2;3;4})", 598U, 0U},
+      {"=FORECAST.ETS.CONFINT(M4:M5,{1;2;3;4},{1;2;3;4})", 599U, 0U},
+      {"=FORECAST.ETS(INDEX(M4:M5,0),{1;2;3;4},{1;2;3;4})", 598U, 0U},
+      {"=FORECAST.ETS.CONFINT(INDEX(M4:M5,0),{1;2;3;4},{1;2;3;4})", 599U, 0U},
+      {"=FORECAST.ETS(M4:M5+0,{1;2;3;4},{1;2;3;4})", 598U, kAdd},
+      {"=FORECAST.ETS.CONFINT(M4:M5+0,{1;2;3;4},{1;2;3;4})", 599U, kAdd},
   };
   Workbook wb = Book();
   Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
@@ -1451,6 +1458,7 @@ TEST(SpillElementDetail, ForecastEtsTargetDateStampsItsElements) {
     ASSERT_TRUE(detail.has_value());
     EXPECT_EQ(detail->shape, Shape::kPropagated);
     EXPECT_EQ(detail->iftab, rows[i].iftab);
+    EXPECT_EQ(detail->binop, rows[i].binop);
   }
 }
 

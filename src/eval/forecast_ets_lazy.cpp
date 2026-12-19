@@ -29,10 +29,10 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
-#include "eval/array_context.h"
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/stats/stats_helpers.h"
 #include "eval/coerce.h"
+#include "eval/error_origin.h"
 #include "eval/ets_series.h"
 #include "eval/eval_context.h"
 #include "eval/holt_winters.h"
@@ -402,19 +402,21 @@ Value at_each_target(const Value& target, bool head_ok, const Value& head_err, c
   return map_array_with(*target.as_array(), one, arena);
 }
 
-// The target date. A reference of two or more cells, short of a whole column or row, is read cell by cell, so each
-// cell's error enters the call at this argument; anything else is read as it evaluates.
+// The target date. An error element of an array target that entered at no argument -- a cell of a range, an
+// element of a computed array -- enters at this one, so the call stamps it as an element it read here.
 Value read_target(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
-  const parser::NodeKind kind = node.kind();
-  const bool whole_axis = kind == parser::NodeKind::Ref && (node.as_ref().is_full_col || node.as_ref().is_full_row);
-  if (!whole_axis &&
-      (kind == parser::NodeKind::Ref || kind == parser::NodeKind::RangeOp || kind == parser::NodeKind::SpillRef)) {
-    const Value cells = eval_node_as_array(node, arena, registry, ctx);
-    if (!cells.is_array() || cells.as_array()->rows * cells.as_array()->cols != 1U) {
-      return cells;
-    }
+  const Value target = eval_node(node, arena, registry, ctx);
+  if (!target.is_array()) {
+    return target;
   }
-  return eval_node(node, arena, registry, ctx);
+  return map_array_with(
+      *target.as_array(),
+      [&node](const Value& v) {
+        return v.is_error() && v.error_handle() != 0U && error_handle_entry(v.error_handle()) == nullptr
+                   ? reenter_error(v, &node)
+                   : v;
+      },
+      arena);
 }
 
 }  // namespace
