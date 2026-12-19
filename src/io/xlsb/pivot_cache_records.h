@@ -63,6 +63,11 @@ enum class CellKind : std::uint8_t {
   /// inline text spelling, and a row with a date, error or blank cell takes the dynamic form.
   kTextMixed,
   kTextMixedBlank,  ///< As kTextMixed, with blank source cells too (its cells may also be kMissing).
+  /// Field layout only: a field without shared items holding dates beside numbers; a row compacts to the date
+  /// spelling, and a row with a number cell takes the dynamic form.
+  kDateMixed,
+  /// Field layout only: a field without shared items whose source cells are all blank; its cells are kMissing.
+  kBlankOnly,
 };
 
 /// A date cell: calendar day and wall-clock time to the second.
@@ -106,7 +111,7 @@ Expected<cache_records::PivotCacheRecordsDoc, Error> decode_pivot_cache_records(
 /// Encodes `doc`; every row must hold exactly one cell of the matching kind
 /// per entry of `kinds` (kNumber, kText or kError for kNumberMixed and kNumberMixedFraction, plus
 /// kMissing for their Blank twins; kText, kDate or kError for kTextMixed, plus kMissing for kTextMixedBlank;
-/// kText or kError for kText). Inverse of
+/// kDate or kNumber for kDateMixed; kMissing for kBlankOnly; kText or kError for kText). Inverse of
 /// `decode_pivot_cache_records` byte for byte.
 Expected<std::vector<std::uint8_t>, Error> encode_pivot_cache_records(
     const cache_records::PivotCacheRecordsDoc& doc, const std::vector<cache_records::CellKind>& kinds);
@@ -116,8 +121,9 @@ Expected<std::vector<std::uint8_t>, Error> encode_pivot_cache_records(
 /// whose BrtBeginPCDFAtbl declares shared items indexes them; otherwise its
 /// flags must name exactly one of date, text or number, with or without
 /// blanks (the *OrBlank layouts), or be one of the measured mixed number shapes (kNumberMixed, kNumberMixedBlank,
-/// kNumberMixedFraction, kNumberMixedFractionBlank) or the measured mixed text-and-date shapes (kTextMixed,
-/// kTextMixedBlank). Other mixed-type inline cells are refused.
+/// kNumberMixedFraction, kNumberMixedFractionBlank), the measured mixed text-and-date shapes (kTextMixed,
+/// kTextMixedBlank), dates beside numbers (kDateMixed), or blanks alone (kBlankOnly). Other mixed-type inline cells
+/// are refused.
 Expected<std::vector<cache_records::CellKind>, Error> cell_kinds_of_cache_definition(ByteSpan definition_part);
 
 /// Serial of a date cell under the workbook's date system, computed as the

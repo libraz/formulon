@@ -945,6 +945,8 @@ Expected<void, Error> ReadRecords(const cache_records::PivotCacheRecordsDoc& doc
         case CellKind::kTextMixed:
         case CellKind::kTextMixedBlank:
         case CellKind::kDateOrBlank:
+        case CellKind::kDateMixed:
+        case CellKind::kBlankOnly:
           return Corrupt("record cell carries a field-only kind");
         case CellKind::kText:
           record.cells[pos] = Value::text(StoreText(cache, cell.text));
@@ -1663,6 +1665,14 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
         return true;
       }
       return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kText, date1904, out);
+    case CellKind::kDateMixed:
+      return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kNumber, date1904, out);
+    case CellKind::kBlankOnly:
+      if (is_index || !v.is_blank()) {
+        return false;
+      }
+      out->kind = CellKind::kMissing;
+      return true;
     case CellKind::kMissing:
       return false;
     case CellKind::kSharedIndex: {

@@ -131,7 +131,7 @@ TEST(XlsbPivotCacheRecords, EveryCorpusRecordsPartRoundTripsByteForByte) {
     }
   }
   // Every records part of the corpus; most twins have one cache, the day-grouping books several.
-  EXPECT_EQ(parts_seen, 105U);
+  EXPECT_EQ(parts_seen, 108U);
 }
 
 TEST(XlsbPivotCacheRecords, InlineDateTwinsDecodeAsIndexIndexDateNumberNumber) {
@@ -466,6 +466,51 @@ TEST(XlsbPivotCacheRecords, TextAndDateBlankFieldTakesAMissingCell) {
   auto bytes = encode_pivot_cache_records(doc.value(), {kTMB});
   ASSERT_TRUE(bytes) << bytes.error().message;
   EXPECT_EQ(bytes.value(), part);
+}
+
+// A field without shared items holding dates beside numbers: Excel writes each row item by item, a date as a date
+// item and a number as a number item.
+TEST(XlsbPivotCacheRecords, DateAndNumberFieldRowsAreDynamic) {
+  const Decoded d = DecodeFirst("type_date_number_bytes");
+  ASSERT_EQ(d.kinds.size(), 18U);
+  EXPECT_EQ(d.kinds[0], kS);
+  for (std::size_t i = 1; i < d.kinds.size(); ++i) {
+    EXPECT_EQ(d.kinds[i], CellKind::kDateMixed) << i;
+  }
+  ASSERT_EQ(d.doc.rows.size(), 2U);
+  ExpectDate(d.doc.rows[0][1], 2026, 1, 1);
+  EXPECT_EQ(d.doc.rows[0][17].kind, kN);
+  EXPECT_EQ(d.doc.rows[0][17].number, -5.0);
+  EXPECT_EQ(d.doc.rows[1][10].kind, kN);
+  EXPECT_EQ(d.doc.rows[1][10].number, 0.1);
+  ExpectDate(d.doc.rows[1][17], 2026, 1, 1);
+
+  // A row of dates alone compacts to the fixed form.
+  PivotCacheRecordsDoc dates;
+  dates.rows.push_back(d.doc.rows[0]);
+  dates.rows[0].pop_back();
+  std::vector<CellKind> kinds = d.kinds;
+  kinds.pop_back();
+  auto bytes = encode_pivot_cache_records(dates, kinds);
+  ASSERT_TRUE(bytes) << bytes.error().message;
+  auto back = decode_pivot_cache_records(SpanOf(bytes.value()), kinds);
+  ASSERT_TRUE(back) << back.error().message;
+  EXPECT_EQ(split_records(bytes.value())[1].type, pivot_records::kPCRRecord);
+}
+
+// A field without shared items whose source cells are all blank: every row is dynamic, with a missing item for it.
+TEST(XlsbPivotCacheRecords, BlankOnlyFieldTakesAMissingCell) {
+  const Decoded d = DecodeFirst("x2_source_header_only");
+  ASSERT_EQ(d.kinds.size(), 4U);
+  EXPECT_EQ(d.kinds[0], kX);
+  EXPECT_EQ(d.kinds[2], CellKind::kBlankOnly);
+  EXPECT_EQ(d.kinds[3], CellKind::kBlankOnly);
+  ASSERT_EQ(d.doc.rows.size(), 1U);
+  EXPECT_EQ(d.doc.rows[0][2].kind, CellKind::kMissing);
+  EXPECT_EQ(d.doc.rows[0][3].kind, CellKind::kMissing);
+  const std::vector<std::uint8_t> number =
+      DynamicRowPart({{pivot_records::kPCDINumber, std::vector<std::uint8_t>(8U)}});
+  EXPECT_FALSE(decode_pivot_cache_records(SpanOf(number), {CellKind::kBlankOnly}));
 }
 
 // Excel's saves of a source row left blank (xlsb_parity/pivot/blank): a field with shared items indexes its missing
