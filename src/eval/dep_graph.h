@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <set>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
@@ -38,6 +39,8 @@
 #include <vector>
 
 namespace formulon::eval {
+
+class RangeDepIndex;
 
 /// Workbook-wide cell coordinate used as a vertex in the dependency graph.
 ///
@@ -259,6 +262,12 @@ class ComponentList {
 /// dependents). Both lists keep insertion order; a pair's source bits live
 /// on the dependent's out-edge only.
 ///
+/// Formula membership: on every sheet where a compact rectangle was interned,
+/// the graph keeps the cells holding formula text (a formula that failed to
+/// parse included). A range node's members inside its rectangle and a member's
+/// covering range nodes are its implicit edges; assertion builds check them
+/// against the stored range edges on every read.
+///
 /// This class is **not** thread-safe; the recalc engine drives mutation
 /// from a single thread (locking will be layered on top by the scheduler
 /// in a later phase).
@@ -274,6 +283,10 @@ class DepGraph {
     kSpillFootprint = 2U,
     kDynamicReference = 4U,
   };
+
+  /// How a formula member's text was taken: registered from a parse, or kept
+  /// after it failed to parse.
+  enum class MemberFormula : std::uint8_t { kRegistered, kUnparsed };
 
   using Edge = std::pair<CellNodeId, CellNodeId>;
 
@@ -444,6 +457,44 @@ class DepGraph {
   /// Whether any node depends on itself directly. O(1).
   bool has_self_edges() const noexcept { return self_edge_count_ != 0U; }
 
+  /// Attaches the index whose interned rectangles the range nodes stand for. Without one the graph reports no
+  /// implicit edges.
+  void attach_range_index(const RangeDepIndex* index) noexcept;
+
+  /// Whether formula membership is kept for `sheet_id`.
+  bool tracks_formula_members(std::uint16_t sheet_id) const noexcept {
+    return sheet_id < formula_members_.size() && formula_members_[sheet_id].tracked;
+  }
+
+  /// Starts keeping membership for `sheet_id`, whose formula cells are `cells`.
+  void seed_formula_members(std::uint16_t sheet_id, const std::vector<CellNodeId>& cells);
+
+  /// Records that `cell` holds formula text; a no-op on a sheet without membership.
+  void add_formula_member(CellNodeId cell, MemberFormula formula);
+
+  /// Records that `cell` no longer holds formula text.
+  void remove_formula_member(CellNodeId cell);
+
+  /// Whether `cell` is a formula member of its sheet.
+  bool is_formula_member(CellNodeId cell) const noexcept;
+
+  /// Replaces `out` with the members inside range node `node`'s rectangle, each as an authored edge. Empty for a
+  /// cell, a released range id, or without an attached index.
+  void implicit_dependencies(CellNodeId node, std::vector<OutEdge>* out) const;
+
+  /// Replaces `out` with the range nodes whose rectangles cover `node` when it is a formula member; empty
+  /// otherwise.
+  void implicit_dependents(CellNodeId node, std::vector<CellNodeId>* out) const;
+
+#ifndef NDEBUG
+  /// Leaves `range_id` out of the implicit-edge check until `resume_range_checks`: between a structural edit's
+  /// re-key and the rebuild after the physical move, its stored edges name cells by their moved keys only.
+  void suspend_range_check(std::uint32_t range_id);
+
+  /// Ends every `suspend_range_check`.
+  void resume_range_checks();
+#endif
+
  private:
   using AdjacencyMap = std::unordered_map<CellNodeId, std::vector<CellNodeId>, CellNodeIdHash>;
 
@@ -491,6 +542,29 @@ class DepGraph {
   void detach_reader(CellNodeId reader, CellNodeId node);
   static constexpr std::size_t kNoEdge = static_cast<std::size_t>(-1);
 
+  /// One sheet's formula cells, keyed `(col << 32) | row`, kept once `tracked`.
+  struct FormulaMembers {
+    bool tracked = false;
+    std::set<std::uint64_t> cells;
+  };
+  /// The members of `sheet_id`, or null when that sheet keeps none.
+  const std::set<std::uint64_t>* members_of_sheet(std::uint16_t sheet_id) const noexcept;
+  /// Moves the members of the relocated sheet in place, dropping the cells it removes.
+  void relocate_formula_members(const CellRelocation& relocation);
+
+#ifndef NDEBUG
+  /// Asserts that range node `node`'s stored out-edges differ from its implicit ones only by a member that
+  /// failed to parse (no stored edge) or by a stale edge to a cell that no longer holds formula text.
+  void check_implicit_dependencies(CellNodeId node) const;
+  /// Asserts that member `cell`'s stored range in-edges differ from its covering range nodes only when it
+  /// failed to parse.
+  void check_implicit_dependents(CellNodeId cell) const;
+  /// Whether `node` is due a check in the graph's current state: once per node and state on each thread.
+  bool implicit_check_due(CellNodeId node) const;
+  /// Starts a new graph state for the check.
+  void note_check_state_change() noexcept;
+#endif
+
   /// Hash for an ordered pair of `CellNodeId`s, keying the spill-footprint
   /// pair index. Combines the two component
   /// hashes with a boost-style mix so swapping the endpoints produces a
@@ -536,6 +610,16 @@ class DepGraph {
   std::uint64_t revision_ = 0;
   std::size_t revision_batch_depth_ = 0;
   bool revision_batch_changed_ = false;
+  // Indexed by sheet id; a sheet keeps membership from the first compact rectangle interned on it.
+  std::vector<FormulaMembers> formula_members_;
+  const RangeDepIndex* range_index_ = nullptr;
+#ifndef NDEBUG
+  // Members whose formula text failed to parse.
+  std::unordered_set<CellNodeId, CellNodeIdHash> unparsed_members_;
+  std::unordered_set<std::uint32_t> unchecked_ranges_;
+  // Process-unique id of the current graph state, zero until the first change; see `implicit_check_due`.
+  std::uint64_t check_state_ = 0U;
+#endif
 };
 
 /// Sorts `cells` into `CellNodeIdOrder` through the shared index sort.

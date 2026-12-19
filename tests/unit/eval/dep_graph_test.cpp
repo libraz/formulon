@@ -882,5 +882,19 @@ TEST(DepGraph, RekeyCellsLeavesOtherSheetsAndUnmovedRowsAlone) {
   EXPECT_EQ(g.dependencies_of(far), std::vector<CellNodeId>{stay});
 }
 
+TEST(DepGraph, NoImplicitEdgesWithoutRangeIndex) {
+  DepGraph g;
+  const CellNodeId member = Make(0, 4, 0);
+  g.seed_formula_members(0, {member});
+  g.add_dependency(range_node(0), member);
+  EXPECT_TRUE(g.is_formula_member(member));
+  std::vector<DepGraph::OutEdge> dependencies{{member, 1U}};
+  g.implicit_dependencies(range_node(0), &dependencies);
+  EXPECT_TRUE(dependencies.empty());
+  std::vector<CellNodeId> dependents{range_node(0)};
+  g.implicit_dependents(member, &dependents);
+  EXPECT_TRUE(dependents.empty());
+}
+
 }  // namespace
 }  // namespace formulon::eval

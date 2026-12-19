@@ -365,6 +365,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/eval_state_test.cpp
   unit/eval/dep_graph_test.cpp
   unit/eval/range_dep_index_test.cpp
+  unit/eval/range_membership_test.cpp
   unit/eval/dep_extractor_test.cpp
   unit/eval/operator_chain_eval_test.cpp
   unit/eval/range_chain_eval_test.cpp

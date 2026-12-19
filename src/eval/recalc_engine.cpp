@@ -74,7 +74,9 @@ void remove_range_nodes(DepGraph& graph, const std::vector<std::uint32_t>& relea
 // RecalcEngine
 // ----------------------------------------------------------------------------
 
-RecalcEngine::RecalcEngine() : arena_(std::make_unique<Arena>(kDefaultArenaChunkBytes, kMaxEvalArenaBytes)) {}
+RecalcEngine::RecalcEngine() : arena_(std::make_unique<Arena>(kDefaultArenaChunkBytes, kMaxEvalArenaBytes)) {
+  graph_.attach_range_index(&range_dependencies_);
+}
 RecalcEngine::~RecalcEngine() = default;
 
 RecalcEngine::UncountedDirtyMarks::UncountedDirtyMarks(const RecalcEngine& engine) noexcept
@@ -107,8 +109,8 @@ void RecalcEngine::LockedMutator::unregister_formula(CellNodeId cell) const {
 }
 
 void RecalcEngine::LockedMutator::clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed,
-                                                          const Sheet& sheet) const {
-  engine_.clear_cell_dependencies_locked(cell, registered_formula_removed, sheet);
+                                                          FormulaText text, const Sheet& sheet) const {
+  engine_.clear_cell_dependencies_locked(cell, registered_formula_removed, text, sheet);
 }
 
 void RecalcEngine::LockedMutator::mark_observers_dirty(CellNodeId cell, const Sheet& sheet) const {
@@ -997,6 +999,16 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
       continue;
     }
 
+    const Sheet& sheet = workbook.sheet(range.sheet_id);
+    // The first rectangle interned on a sheet starts its formula membership.
+    if (!graph_.tracks_formula_members(range.sheet_id)) {
+      std::vector<CellNodeId> members;
+      for (const CellAddress source : sheet.all_formula_cells()) {
+        members.push_back(CellNodeId{range.sheet_id, source.row, source.col});
+      }
+      graph_.seed_formula_members(range.sheet_id, members);
+    }
+
     // Preserve evaluation order for formulas already inside the range. The
     // compact range table handles literal writes (including cells created in
     // the future); explicit graph edges are needed only for formula cells so
@@ -1006,7 +1018,6 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
     // the formula cells inside the rectangle — never its area, and never the
     // literal content a whole-column reference spans. A watcher inside its
     // own rectangle reads itself, which is a cycle as in the flattened path.
-    const Sheet& sheet = workbook.sheet(range.sheet_id);
     for (const CellAddress source :
          sheet.formula_cells_in(range.row_first, range.col_first, range.row_last, range.col_last)) {
       graph_.add_dependency(node, CellNodeId{range.sheet_id, source.row, source.col});
@@ -1019,6 +1030,7 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   // ensure the new formula's cached value is refreshed first.
   range_dependencies_.for_each_range_covering(
       cell, [this, cell](std::uint32_t range_id) { graph_.add_dependency(range_node(range_id), cell); });
+  graph_.add_formula_member(cell, DepGraph::MemberFormula::kRegistered);
   if (deps.is_volatile) {
     volatiles_.register_cell(cell, deps.has_dynamic_reference ? VolatileKind::kDynamicReference : VolatileKind::kValue);
   }
@@ -1079,6 +1091,8 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
   forget_referenced_cells_locked(cell);
   forget_reader_counts_locked(cell);
   graph_.remove_node(cell);
+  // Only after the dirty walk above, as membership is what links the cell to its covering rectangles.
+  graph_.remove_formula_member(cell);
   drop_cell_registrations_locked(cell);
   // Only a removed node leaves the cycle sets; an edited cell keeps the last recalc's state until the next one.
   unresolved_cycle_cells_.erase(cell);
@@ -1296,13 +1310,14 @@ void RecalcEngine::capture_lent_prior_locked(const Workbook& workbook, CellNodeI
   }
 }
 
-void RecalcEngine::clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, const Sheet& sheet) {
+void RecalcEngine::clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, FormulaText text,
+                                           const Sheet& sheet) {
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
-  clear_cell_dependencies_locked(cell, registered_formula_removed, sheet);
+  clear_cell_dependencies_locked(cell, registered_formula_removed, text, sheet);
 }
 
-void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed,
+void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed, FormulaText text,
                                                   const Sheet& sheet) {
   graph_.begin_revision_batch();
   if (host_tokens_ != nullptr) {
@@ -1315,6 +1330,11 @@ void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool register
   forget_referenced_cells_locked(cell);
   graph_.clear_dependencies_of(cell);
   drop_cell_registrations_locked(cell);
+  if (text == FormulaText::kKept) {
+    graph_.add_formula_member(cell, DepGraph::MemberFormula::kUnparsed);
+  } else {
+    graph_.remove_formula_member(cell);
+  }
   graph_.end_revision_batch();
 }
 

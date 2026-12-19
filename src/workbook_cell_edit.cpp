@@ -141,7 +141,7 @@ void prepare_cell_overwrite(const eval::RecalcEngine::LockedMutator& mutator, st
   mutator.mark_dirty(node);
   detail::mark_dependents_dirty(mutator, node);
   mark_blocked_spill_anchors_released_by_cell(mutator, sheet_index, sheets, row, col);
-  mutator.clear_cell_dependencies(node, removed_formula, sheets[sheet_index]);
+  mutator.clear_cell_dependencies(node, removed_formula, eval::FormulaText::kRemoved, sheets[sheet_index]);
   mark_spill_anchor_dirty_if_covered(mutator, sheet_index, sheets, row, col);
 }
 
@@ -459,7 +459,8 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
       // for a recovered prefix that is not the whole formula; the cell stays,
       // so its readers keep their edges to it. It surfaces `#NAME?` at the
       // next recalc (via the strict gate in cell_evaluator).
-      mutator.clear_cell_dependencies(node, /*registered_formula_removed=*/true, sheets_[sheet_index]);
+      mutator.clear_cell_dependencies(node, /*registered_formula_removed=*/true, eval::FormulaText::kKept,
+                                      sheets_[sheet_index]);
     }
 
     // Mark the cell dirty and propagate to direct dependents.

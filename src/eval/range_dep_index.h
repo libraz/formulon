@@ -91,6 +91,11 @@ class RangeDepIndex {
   /// The rectangle interned as `range_id`.
   const CellRangeDependency& range_of(std::uint32_t range_id) const noexcept { return ranges_[range_id].range; }
 
+  /// Whether `range_id` names an interned rectangle that still has an owner.
+  bool is_live(std::uint32_t range_id) const noexcept {
+    return range_id < ranges_.size() && !ranges_[range_id].owners.empty();
+  }
+
   /// Empties the index.
   void clear() noexcept;
 

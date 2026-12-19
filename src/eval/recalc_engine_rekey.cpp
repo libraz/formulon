@@ -258,6 +258,9 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
             break;
           case RangeFate::kKept:
             rekeyed_ranges_.push_back(range_id);
+#ifndef NDEBUG
+            graph_.suspend_range_check(range_id);
+#endif
             break;
         }
       });
@@ -336,6 +339,9 @@ void RecalcEngine::finish_structural_edit_locked(const Workbook& workbook) {
     }
   }
   rekeyed_ranges_.clear();
+#ifndef NDEBUG
+  graph_.resume_range_checks();
+#endif
   graph_.end_revision_batch();
 }
 

@@ -105,6 +105,7 @@ TEST(RecalcScaleSlow, DraggedLookupOverLargeTableKeepsGraphFootprintFlat) {
 struct WatcherLoad {
   std::uint64_t allocations = 0U;
   std::size_t authored_edges = 0U;
+  std::size_t graph_nodes = 0U;
   bool last_is_full_column = false;
 };
 
@@ -140,6 +141,7 @@ WatcherLoad LoadWholeColumnWatchers(std::uint32_t rows) {
   }
   Workbook& wb = loaded.value().workbook;
   result.authored_edges = wb.recalc_engine().dep_graph().source_edge_count(eval::DepGraph::DependencySource::kAuthored);
+  result.graph_nodes = wb.recalc_engine().dep_graph().node_count();
   EXPECT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   const Cell* last = wb.sheet(0U).cell_at(rows - 1U, 1U);
   result.last_is_full_column =
@@ -157,14 +159,19 @@ TEST(RecalcScaleSlow, LoadingWholeColumnWatchersStaysLinear) {
   const WatcherLoad full = LoadWholeColumnWatchers(2U * kRows);
   EXPECT_EQ(half.authored_edges, kRows);
   EXPECT_EQ(full.authored_edges, 2U * kRows);
+  // The graph's cells are the formulas, never the literals the watched column spans.
+  EXPECT_EQ(half.graph_nodes, kRows);
+  EXPECT_EQ(full.graph_nodes, 2U * kRows);
   EXPECT_TRUE(half.last_is_full_column);
   EXPECT_TRUE(full.last_is_full_column);
 #if FORMULON_SCALE_COUNTS_ALLOCATIONS
   EXPECT_LE(100U * full.allocations, 205U * half.allocations);
-#if defined(__GLIBCXX__)
-  // Measured on libstdc++: about 53.2 blocks per row with one edge per row, so
-  // one more allocation per edge or per row crosses this.
-  constexpr std::uint64_t kAllocationsPerRow = 54U;
+#if defined(__GLIBCXX__) && defined(NDEBUG)
+  // Coarse tripwire, measured on libstdc++ in a release build: 2,167,085 blocks
+  // at 40,000 rows, about 54.2 per row with one graph edge and one
+  // formula-membership entry per formula. Assertion builds allocate for their checks.
+  // It catches one more allocation per row, but cannot say which structure made it.
+  constexpr std::uint64_t kAllocationsPerRow = 55U;
   EXPECT_LT(full.allocations, kAllocationsPerRow * 2U * kRows);
 #endif
 #else

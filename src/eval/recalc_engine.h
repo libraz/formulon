@@ -143,6 +143,10 @@ struct RecalcStats {
 /// Whether a cell that reads a cycle keeps its prior value or records the read only.
 enum class ReaderKind : std::uint8_t { kBlocked, kMarked };
 
+/// Whether a cell whose dependencies are cleared keeps formula text (a formula that failed to parse) or loses it
+/// (a literal overwrite or a clear).
+enum class FormulaText : std::uint8_t { kKept, kRemoved };
+
 /// The cycle state associated with one formula address.
 struct CycleCellState {
   CellNodeId cell;
@@ -225,8 +229,10 @@ class RecalcEngine {
     void register_formula(CellNodeId cell, const parser::AstNode& ast, const Workbook& workbook) const;
     void unregister_formula(CellNodeId cell) const;
     /// Drops the outgoing edges of `cell`; `registered_formula_removed` advances the graph revision.
-    /// `sheet` is the cell's sheet before the write that replaces the formula.
-    void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, const Sheet& sheet) const;
+    /// `text` says whether the cell keeps formula text. `sheet` is the cell's sheet before the write that replaces
+    /// the formula.
+    void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, FormulaText text,
+                                 const Sheet& sheet) const;
     void mark_dirty(CellNodeId cell) const;
     /// Marks dirty every ISFORMULA / FORMULATEXT reader observing `cell` (on `sheet`), whose formula text changed.
     void mark_observers_dirty(CellNodeId cell, const Sheet& sheet) const;
@@ -338,8 +344,9 @@ class RecalcEngine {
   /// cell is overwritten with a literal: dependents must continue to
   /// re-evaluate against the new literal value.
   /// `registered_formula_removed` is true when `cell` held a registered formula; it advances the graph revision.
+  /// `text` says whether the cell keeps formula text, which decides its formula membership.
   /// `sheet` is the cell's sheet before the write that replaces the formula.
-  void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, const Sheet& sheet);
+  void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, FormulaText text, const Sheet& sheet);
 
   /// Marks `cell` as dirty for the next `recalc()` pass. Idempotent.
   void mark_dirty(CellNodeId cell);
@@ -667,7 +674,8 @@ class RecalcEngine {
   void finish_structural_edit_locked(const Workbook& workbook);
   /// Records `cell` for the next closure search, or gives up on candidates past the cap.
   void note_closure_candidate_locked(CellNodeId cell);
-  void clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed, const Sheet& sheet);
+  void clear_cell_dependencies_locked(CellNodeId cell, bool registered_formula_removed, FormulaText text,
+                                      const Sheet& sheet);
   void mark_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(CellNodeId cell);
   void mark_range_dependents_dirty_locked(const CellRangeDependency& range);
