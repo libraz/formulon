@@ -167,6 +167,48 @@ TEST(XlsbRetainedPartStaleness, AMutatedPivotTheBridgesRefuseIsLeftOutAndCounted
   EXPECT_TRUE(back.pivot_caches().empty());
 }
 
+// A root attribute the xlsx writer leaves out still stales the table: the bridge refuses a `dataPosition`.
+TEST(XlsbRetainedPartStaleness, AMutatedTableAttributeTheXmlLeavesOutIsLeftOutAndCounted) {
+  const Workbook unchanged = LoadFixture();
+  auto baseline = io::xlsb::write_xlsb_with_result(unchanged);
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+
+  Workbook wb = LoadFixture();
+  ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
+  wb.sheet(0).mutable_pivot_tables()[0]->mutable_passthrough_attrs().emplace_back("dataPosition", "0");
+
+  auto result = io::xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().diagnostics.deferred_feature_count,
+            baseline.value().diagnostics.deferred_feature_count + 1U);
+  EXPECT_TRUE(PartsUnder(result.value().bytes, "xl/pivotTables/").empty());
+  EXPECT_TRUE(PartsUnder(result.value().bytes, "xl/pivotCache/").empty());
+}
+
+// The same for the cache: with the refresh flag set, the xlsx writer leaves a stated `refreshOnLoad` out.
+TEST(XlsbRetainedPartStaleness, AMutatedCacheAttributeTheXmlLeavesOutIsLeftOutAndCounted) {
+  Workbook flagged = LoadFixture();
+  ASSERT_EQ(flagged.pivot_caches().size(), 1U);
+  flagged.mutable_pivot_caches()[0]->set_refresh_on_load(true);
+  auto saved = io::xlsb::write_xlsb_with_result(flagged);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const Workbook unchanged = Reload(saved.value().bytes);
+  auto baseline = io::xlsb::write_xlsb_with_result(unchanged);
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+
+  Workbook wb = Reload(saved.value().bytes);
+  ASSERT_EQ(wb.pivot_caches().size(), 1U);
+  ASSERT_TRUE(wb.pivot_caches()[0]->refresh_on_load());
+  wb.mutable_pivot_caches()[0]->mutable_passthrough_attrs().emplace_back("refreshOnLoad", "0");
+
+  auto result = io::xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().diagnostics.deferred_feature_count,
+            baseline.value().diagnostics.deferred_feature_count + 1U);
+  EXPECT_TRUE(PartsUnder(result.value().bytes, "xl/pivotTables/").empty());
+  EXPECT_TRUE(PartsUnder(result.value().bytes, "xl/pivotCache/").empty());
+}
+
 // A stale styles.bin is regenerated from the model rather than failing the
 // save, and the pivot parts still ride along as passthrough.
 TEST(XlsbRetainedPartStaleness, MutatingAStyleRegeneratesStylesBin) {

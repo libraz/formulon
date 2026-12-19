@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "auto_filter.h"
@@ -25,6 +26,18 @@
 namespace formulon {
 namespace io {
 namespace xlsb {
+namespace {
+
+/// The part's XML with every captured root attribute after it: the bridges read each one, and the XML writer
+/// leaves some out, so one it drops still stales the part.
+std::uint64_t PartState(std::string xml, const std::vector<std::pair<std::string, std::string>>& root_attrs) {
+  for (const auto& [name, value] : root_attrs) {
+    xml += '\0' + name + '=' + value;
+  }
+  return fnv1a64(xml);
+}
+
+}  // namespace
 
 std::optional<std::uint64_t> current_retained_part_fingerprint(const Workbook& wb, const PassthroughPart& part) {
   switch (part.retained_origin) {
@@ -40,7 +53,8 @@ std::optional<std::uint64_t> current_retained_part_fingerprint(const Workbook& w
       if (part.origin_pivot_index >= tables.size() || tables[part.origin_pivot_index] == nullptr) {
         return std::nullopt;
       }
-      return fnv1a64(write_pivot_table_definition(*tables[part.origin_pivot_index]));
+      const pivot::PivotTable& table = *tables[part.origin_pivot_index];
+      return PartState(write_pivot_table_definition(table), table.passthrough_attrs());
     }
 
     case PassthroughPart::RetainedOrigin::kPivotCacheDefinition: {
@@ -48,7 +62,7 @@ std::optional<std::uint64_t> current_retained_part_fingerprint(const Workbook& w
       if (cache == nullptr) {
         return std::nullopt;
       }
-      return fnv1a64(write_pivot_cache_definition(*cache));
+      return PartState(write_pivot_cache_definition(*cache), cache->passthrough_attrs());
     }
 
     case PassthroughPart::RetainedOrigin::kPivotCacheRecords: {
