@@ -90,6 +90,12 @@ EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, s
 std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, ExcelLocale locale,
                                       const std::vector<LoadedNameFold>& folds, std::string_view formula);
 
+/// `formula`, a defined-name body, conditional-format or validation formula
+/// read from a file into `book`, with each 3-D span of this workbook written
+/// as entry writes it: in tab order, quoted as a unit only when a sheet needs
+/// quotes. Everything else is kept as written.
+std::string order_loaded_sheet_spans(const Workbook& book, std::string_view formula);
+
 /// `formula`, a defined-name body of scope `local_sheet_id` read from a file,
 /// with each reference to an entry of `names` the load renamed (`folds`)
 /// spelled with its new name; everything else is kept as written.

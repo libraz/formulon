@@ -1507,9 +1507,10 @@ class Workbook {
   /// Respells every cell formula with the name and reference spelling entry
   /// stores, as Excel does on open under `locale`; the .xlsx reader calls it
   /// once sheets, defined names and tables are in. A token naming an entry
-  /// `folds` renamed takes its new name.
-  /// Cached values and recalc marks stay.
-  void respell_loaded_cell_formulas(ExcelLocale locale, const std::vector<LoadedNameFold>& folds);
+  /// `folds` renamed takes its new name. Defined names, conditional formats
+  /// and validations keep their text except a 3-D span's order and quoting;
+  /// table formulas keep theirs. Cached values and recalc marks stay.
+  void respell_loaded_formulas(ExcelLocale locale, const std::vector<LoadedNameFold>& folds);
 
   /// Smallest N >= 1 such that `<word><N>` is not the name or display name
   /// of any table nor a defined name (`sheet_names::write_collides`), as

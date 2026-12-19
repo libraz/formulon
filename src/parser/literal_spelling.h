@@ -142,21 +142,18 @@ struct SheetOrder {
   /// `kUnknownSheet` when the book or the sheet is not known.
   std::size_t (*position)(const void* ctx, std::string_view path, std::string_view book, std::string_view sheet);
   const void* ctx;
-  /// Also join a quoted first sheet and a bare last one (`'My Sheet':Mid!`)
-  /// into one span. Entry only: no load of that form has been observed.
-  bool joins_quoted_first = false;
 };
 
 inline constexpr std::size_t kUnknownSheet = static_cast<std::size_t>(-1);
 
-/// Returns entered `formula` (a leading `=` optional) with every 3-D span
-/// whose first sheet comes after its last in tab order written first-to-last
+/// Returns `formula` (a leading `=` optional) with every 3-D span whose first
+/// sheet comes after its last in tab order written first-to-last
 /// (`Sheet3:Sheet1!A1` -> `Sheet1:Sheet3!A1`), local or external, quoted or
-/// bare. With `order.joins_quoted_first`, a quoted first sheet and a bare
-/// last one of this workbook become one span in tab order, quoted as a unit
-/// only when either sheet needs quotes (`'My Sheet':Mid!` -> `'Mid:My Sheet'!`,
-/// `'Data':Mid!` -> `Data:Mid!`). A span with an end `order` does not know is
-/// copied verbatim, as is everything else.
+/// bare. A span of this workbook written quoted as a unit, or as a quoted
+/// first sheet and a bare last one, is quoted as a unit only when either
+/// sheet needs quotes (`'Mid:Data'!` -> `Data:Mid!`, `'My Sheet':Mid!` ->
+/// `'Mid:My Sheet'!`). A span with an end `order` does not know is copied
+/// verbatim, as is everything else.
 std::string order_sheet_spans(std::string_view formula, const SheetOrder& order);
 
 }  // namespace parser

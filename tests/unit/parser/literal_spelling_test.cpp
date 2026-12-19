@@ -701,11 +701,11 @@ std::size_t SpacedSheetPosition(const void*, std::string_view, std::string_view 
 }
 
 std::string JoinSpans(std::string_view text) {
-  return order_sheet_spans(text, SheetOrder{&SpacedSheetPosition, nullptr, /*joins_quoted_first=*/true});
+  return order_sheet_spans(text, SheetOrder{&SpacedSheetPosition, nullptr});
 }
 
-// Mac Excel stores a quoted first sheet and a bare last one as one span in tab
-// order, quoted as a unit only when a sheet needs quotes.
+// Mac Excel stores and opens a quoted first sheet and a bare last one as one
+// span in tab order, quoted as a unit only when a sheet needs quotes.
 TEST(OrderSheetSpans, AQuotedFirstSheetJoinsTheSpan) {
   EXPECT_EQ(JoinSpans("=SUM('My Sheet':Mid!A1:A2)"), "=SUM('Mid:My Sheet'!A1:A2)");
   EXPECT_EQ(JoinSpans("='My Sheet':Data!A1"), "='Data:My Sheet'!A1");
@@ -717,8 +717,16 @@ TEST(OrderSheetSpans, AQuotedFirstSheetElsewhereIsKept) {
                            "=SUM('My Sheet':Mid!nm)", "='Nope':Mid!A1"}) {
     EXPECT_EQ(JoinSpans(text), text);
   }
-  // Without the join, as on load, the form keeps its text.
-  EXPECT_EQ(order_sheet_spans("='My Sheet':Mid!A1", SheetOrder{&SpacedSheetPosition, nullptr}), "='My Sheet':Mid!A1");
+}
+
+// Mac Excel drops the quotes of a span quoted as a unit when neither sheet needs them.
+TEST(OrderSheetSpans, ASpanQuotedAsAUnitKeepsOnlyNeededQuotes) {
+  EXPECT_EQ(JoinSpans("=SUM('Data:Mid'!A1)"), "=SUM(Data:Mid!A1)");
+  EXPECT_EQ(JoinSpans("=SUM('Mid:Data'!A1)"), "=SUM(Data:Mid!A1)");
+  EXPECT_EQ(JoinSpans("=SUM('My Sheet:Mid'!A1)"), "=SUM('Mid:My Sheet'!A1)");
+  for (const char* text : {"=SUM('Data:My Sheet'!A1)", "=SUM('Nope:Mid'!A1)", "=SUM('Data:Mid'!nm)", "='Data'!A1"}) {
+    EXPECT_EQ(JoinSpans(text), text);
+  }
 }
 
 // Mac Excel links `'Sheet1:Sheet2'!nm` and `'a:b:c'!nm` to a file named by the span, and stores

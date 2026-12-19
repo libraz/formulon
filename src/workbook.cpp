@@ -900,7 +900,29 @@ void Workbook::mark_all_formulas_dirty() {
   mark_all_formulas_dirty_locked(sheets_, engine_->locked_mutator());
 }
 
-void Workbook::respell_loaded_cell_formulas(ExcelLocale locale, const std::vector<LoadedNameFold>& folds) {
+void Workbook::respell_loaded_formulas(ExcelLocale locale, const std::vector<LoadedNameFold>& folds) {
+  const auto order_spans = [this](std::string& text) { text = eval::order_loaded_sheet_spans(*this, text); };
+  for (std::size_t i = 0; i < defined_names_.entries().size(); ++i) {
+    std::string ordered = eval::order_loaded_sheet_spans(*this, defined_names_.entries()[i].formula);
+    if (ordered != defined_names_.entries()[i].formula) {
+      defined_names_.formula(i) = std::move(ordered);
+    }
+  }
+  for (Sheet& sheet : sheets_) {
+    for (cf::ConditionalFormat& format : sheet.mutable_conditional_formats()) {
+      for (cf::CFRule& rule : format.rules) {
+        for (std::optional<std::string>* text : {&rule.formula1, &rule.formula2}) {
+          if (text->has_value()) {
+            order_spans(**text);
+          }
+        }
+      }
+    }
+    for (DataValidation& validation : sheet.mutable_validations()) {
+      order_spans(validation.formula1);
+      order_spans(validation.formula2);
+    }
+  }
   for (std::size_t index = 0; index < sheets_.size(); ++index) {
     Sheet& sheet = sheets_[index];
     for (const CellAddress address : sheet.all_formula_cells()) {

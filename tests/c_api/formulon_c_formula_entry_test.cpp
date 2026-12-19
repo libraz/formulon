@@ -10,6 +10,7 @@
 
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
+#include "cf/cf_types.h"
 #include "defined_name.h"
 #include "formulon_c_count_of.h"
 #include "formulon_c_out_index.h"
@@ -17,7 +18,9 @@
 #include "formulon_c_setters.h"
 #include "gtest/gtest.h"
 #include "io/zip_reader.h"
+#include "merge_range.h"
 #include "parser/parse_status.h"
+#include "sheet_metadata.h"
 #include "utils/error.h"
 #include "workbook.h"
 
@@ -1069,8 +1072,26 @@ TEST(FormulonCApiFormulaEntry, QuotedFirstReversedSpanIsStoredQuotedAsOne) {
   EXPECT_EQ(GetFormula(wb.handle, 2, 1), "=Data:Mid!A1");
 }
 
+// A span quoted as a unit keeps its quotes only when a sheet needs them.
+TEST(FormulonCApiFormulaEntry, SpanQuotedAsAUnitKeepsOnlyNeededQuotes) {
+  WorkbookGuard wb;
+  MakeWorkbook(&wb);
+  for (const char* name : {"Mid", "My Sheet"}) {
+    ASSERT_EQ(fm_workbook_add_sheet(wb.handle, name, append_position(wb.handle), ignored_index()), 0)
+        << fm_get_last_error_message();
+  }
+  const char* const rows[][2] = {{"=SUM('Data:Mid'!A1)", "=SUM(Data:Mid!A1)"},
+                                 {"=SUM('Mid:Data'!A1)", "=SUM(Data:Mid!A1)"},
+                                 {"=SUM('Data:My Sheet'!A1)", "=SUM('Data:My Sheet'!A1)"},
+                                 {"=SUM('S2:Data'!A1)", "=SUM('Data:S2'!A1)"}};
+  for (std::uint32_t row = 0; row < 4U; ++row) {
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, row, 1, rows[row][0]), 0) << fm_get_last_error_message();
+    EXPECT_EQ(GetFormula(wb.handle, row, 1), rows[row][1]);
+  }
+}
+
 // Excel puts a cell formula's reversed 3-D span in tab order on open and saves
-// that order. A defined name keeps its stored text.
+// that order, in a defined name's body too.
 TEST(FormulonCApiFormulaEntry, LoadedReversedSpanInACellIsReadInTabOrder) {
   WorkbookGuard source;
   MakeWorkbook(&source);
@@ -1096,15 +1117,14 @@ TEST(FormulonCApiFormulaEntry, LoadedReversedSpanInACellIsReadInTabOrder) {
   EXPECT_EQ(value.u.number, 80.0);
   fm_defined_name_t name = FM_STRUCT_INIT(fm_defined_name_t);
   ASSERT_EQ(fm_workbook_get_defined_name_at(loaded.handle, 0, &name), 0);
-  EXPECT_STREQ(name.formula, "=SUM(Mid:Data!$A$1)");
+  EXPECT_STREQ(name.formula, "=SUM(Data:Mid!$A$1)");
 
   const std::string saved_xml = SaveXlsx(loaded.handle).second;
   EXPECT_NE(saved_xml.find("<f>SUM(Data:Mid!A1:A2)</f>"), std::string::npos) << saved_xml;
   EXPECT_EQ(saved_xml.find("Mid:Data"), std::string::npos) << saved_xml;
 
-  // The .xlsb writer stores the span's sheets as the text gives them, so the
-  // ordered span round-trips. Mac Excel refuses to open an .xlsb whose sheet
-  // pair is stored last-to-first; the reader keeps that order.
+  // The ordered span round-trips through .xlsb, whose writer stores every sheet
+  // pair first-to-last.
   std::uint8_t* bytes = nullptr;
   std::size_t len = 0;
   ASSERT_EQ(fm_workbook_save(loaded.handle, FM_WORKBOOK_FORMAT_XLSB, &bytes, &len), 0) << fm_get_last_error_message();
@@ -1113,6 +1133,85 @@ TEST(FormulonCApiFormulaEntry, LoadedReversedSpanInACellIsReadInTabOrder) {
   WorkbookGuard reread;
   ASSERT_EQ(fm_workbook_load(xlsb.data(), xlsb.size(), nullptr, &reread.handle), 0) << fm_get_last_error_message();
   EXPECT_EQ(GetFormula(reread.handle, 0, 1), "=SUM(Data:Mid!A1:A2)");
+}
+
+// The `path` part of .xlsx `package`.
+std::string ReadPart(const std::vector<std::uint8_t>& package, const char* path) {
+  formulon::io::ZipReader zip;
+  EXPECT_TRUE(static_cast<bool>(zip.open(formulon::io::ByteSpan{package.data(), package.size()})));
+  auto part = zip.read_entry(path);
+  EXPECT_TRUE(static_cast<bool>(part)) << path;
+  return part ? std::string(part.value().begin(), part.value().end()) : std::string();
+}
+
+// On open Excel writes every 3-D span of a cell formula, a defined name, a
+// conditional format and a validation in tab order, quoted as a unit only when
+// a sheet needs quotes, and saves that text; nothing else of a name, format or
+// validation is respelled.
+TEST(FormulonCApiFormulaEntry, LoadedSpansAreReadInTabOrderWithNeededQuotesOnly) {
+  WorkbookGuard source;
+  MakeWorkbook(&source);
+  for (const char* name : {"Mid", "My Sheet"}) {
+    ASSERT_EQ(fm_workbook_add_sheet(source.handle, name, append_position(source.handle), ignored_index()), 0)
+        << fm_get_last_error_message();
+  }
+  formulon::Workbook& book = source.handle->workbook();
+  const char* const cells[][2] = {{"'Data':Mid!A1", "=Data:Mid!A1"},
+                                  {"SUM('My Sheet':Mid!A1:A2)", "=SUM('Mid:My Sheet'!A1:A2)"},
+                                  {"SUM('Mid:Data'!A1)", "=SUM(Data:Mid!A1)"},
+                                  {"SUM('Data:Mid'!A1)", "=SUM(Data:Mid!A1)"}};
+  for (std::uint32_t row = 0; row < 4U; ++row) {
+    ASSERT_TRUE(book.set_cell_formula(0, row, 1, std::string("=") + cells[row][0]));
+  }
+  const char* const names[][3] = {{"SpanA", "SUM(Mid:Data!$A$1)", "=SUM(Data:Mid!$A$1)"},
+                                  {"SpanB", "SUM('Mid:Data'!$A$1)", "=SUM(Data:Mid!$A$1)"},
+                                  {"SpanC", "SUM('My Sheet':Mid!$A$1)", "=SUM('Mid:My Sheet'!$A$1)"}};
+  for (const auto& name : names) {
+    ASSERT_TRUE(book.set_defined_name(name[0], name[1]));
+  }
+  formulon::cf::ConditionalFormat format;
+  format.sqref.push_back(formulon::cf::CFCellRange{{0, 2}, {0, 2}});
+  formulon::cf::CFRule rule;
+  rule.formula1 = "SUM(Mid:Data!$A$1)>0";
+  format.rules.push_back(rule);
+  book.sheet(0).mutable_conditional_formats().push_back(format);
+  formulon::DataValidation validation;
+  validation.ranges.push_back(formulon::MergeRange{0, 3, 0, 3});
+  validation.type = 7;
+  validation.formula1 = "SUM(Mid:Data!$A$1)>0";
+  book.sheet(0).mutable_validations().push_back(validation);
+  const auto [package, source_xml] = SaveXlsx(source.handle);
+  ASSERT_NE(source_xml.find("<f>SUM(&apos;Mid:Data&apos;!A1)</f>"), std::string::npos) << source_xml;
+
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  for (std::uint32_t row = 0; row < 4U; ++row) {
+    EXPECT_EQ(GetFormula(loaded.handle, row, 1), cells[row][1]);
+  }
+  for (std::size_t i = 0; i < 3U; ++i) {
+    fm_defined_name_t name = FM_STRUCT_INIT(fm_defined_name_t);
+    ASSERT_EQ(fm_workbook_get_defined_name_at(loaded.handle, i, &name), 0);
+    EXPECT_STREQ(name.name, names[i][0]);
+    EXPECT_STREQ(name.formula, names[i][2]);
+  }
+  fm_cf_rule_t loaded_rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  ASSERT_EQ(fm_sheet_get_cf_rule_at(loaded.handle, 0, 0, &loaded_rule), 0) << fm_get_last_error_message();
+  EXPECT_STREQ(loaded_rule.formula1, "=SUM(Data:Mid!$A$1)>0");
+  fm_data_validation_t loaded_validation = FM_STRUCT_INIT(fm_data_validation_t);
+  ASSERT_EQ(fm_sheet_get_validation_at(loaded.handle, 0, 0, &loaded_validation), 0) << fm_get_last_error_message();
+  EXPECT_STREQ(loaded_validation.formula1, "=SUM(Data:Mid!$A$1)>0");
+
+  // The saved file holds no span last-to-first and no needless quotes.
+  const auto [saved, saved_xml] = SaveXlsx(loaded.handle);
+  const std::string saved_book = ReadPart(saved, "xl/workbook.xml");
+  for (const std::string* xml : {&saved_xml, &saved_book}) {
+    for (const char* text : {"Mid:Data", "My Sheet:Mid", "&apos;My Sheet&apos;", "&apos;Data", "Mid&apos;"}) {
+      EXPECT_EQ(xml->find(text), std::string::npos) << text << "\n" << *xml;
+    }
+  }
+  EXPECT_NE(saved_xml.find("<f>SUM(&apos;Mid:My Sheet&apos;!A1:A2)</f>"), std::string::npos) << saved_xml;
+  EXPECT_NE(saved_book.find("SUM(&apos;Mid:My Sheet&apos;!$A$1)"), std::string::npos) << saved_book;
 }
 
 }  // namespace
