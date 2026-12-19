@@ -37,6 +37,7 @@
 #include "eval/element_lift_scope.h"
 #include "eval/error_origin.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/scalar_args.h"
 #include "eval/scalar_ops.h"
 #include "parser/ast.h"
@@ -342,9 +343,10 @@ BroadcastArg tail_broadcast_arg(const TailArray& t) {
 // broadcast rules. A scalar supplies every position; an array whose
 // non-1 extent is smaller than the output cannot supply the position and
 // yields `#N/A`, matching Excel's ragged-broadcast fill.
-Value broadcast_element(const BroadcastArg& arg, std::uint32_t r, std::uint32_t c) {
+// A group cell there reads by `how`.
+Value broadcast_element(const BroadcastArg& arg, std::uint32_t r, std::uint32_t c, NestedElement how) {
   const Value* cell = broadcast_cell(arg.view, r, c);
-  return cell != nullptr ? lifted_cell_value(*cell) : Value::error(ErrorCode::NA);
+  return cell != nullptr ? lifted_cell_value(nested_stand_in(how, *cell)) : Value::error(ErrorCode::NA);
 }
 
 // `def` applied to the arguments at output position (r, c), errors included;
@@ -352,7 +354,7 @@ Value broadcast_element(const BroadcastArg& arg, std::uint32_t r, std::uint32_t 
 Value eval_broadcast_cell(const FunctionDef& def, const std::vector<BroadcastArg>& views, std::vector<Value>& cell_args,
                           std::uint32_t r, std::uint32_t c, Arena& arena) {
   for (std::size_t a = 0; a < views.size(); ++a) {
-    cell_args[a] = broadcast_element(views[a], r, c);
+    cell_args[a] = broadcast_element(views[a], r, c, def.nested_element);
     if (cell_args[a].is_error() && !def.propagate_errors) {
       forget_error_origin();
     }

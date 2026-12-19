@@ -100,6 +100,15 @@
       }
     },
     {
+      "id": "c08_iserror_take_cell",
+      "formula": "=ISERROR(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
       "id": "c09_type_index",
       "formula": "=TYPE(INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2))",
       "setup": {},
@@ -198,6 +207,15 @@
       "expect": {
         "kind": "number",
         "value": 4.0
+      }
+    },
+    {
+      "id": "c17_sumproduct_iserror",
+      "formula": "=SUMPRODUCT(--ISERROR(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0)))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
       }
     },
     {
@@ -1118,6 +1136,33 @@
       }
     },
     {
+      "id": "s13_iserr_take",
+      "formula": "=ISERR(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "s13_errtype_take",
+      "formula": "=ERROR.TYPE(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s13_isnumber_take",
+      "formula": "=ISNUMBER(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
       "id": "s13_average",
       "formula": "=AVERAGE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))",
       "setup": {},
@@ -1360,6 +1405,24 @@
       }
     },
     {
+      "id": "s31_iserr_take",
+      "formula": "=ISERR(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "s31_errtype_take",
+      "formula": "=ERROR.TYPE(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
       "id": "s31_iferror_col",
       "formula": "=IFERROR(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1),\"x\")",
       "setup": {},
@@ -1373,6 +1436,15 @@
           2,
           1
         ]
+      }
+    },
+    {
+      "id": "s31_isnumber_take",
+      "formula": "=ISNUMBER(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": true
       }
     },
     {

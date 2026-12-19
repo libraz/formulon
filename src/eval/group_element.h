@@ -14,19 +14,22 @@
 
 namespace formulon::eval {
 
-/// How a reducer reads a group cell among the values of an array argument.
+/// How a function reads a group cell among the values of an array argument.
 enum class NestedElement : std::uint8_t {
   kAsValueError,  ///< The cell's #VALUE!.
   kWalk,          ///< The group's array, its cells read in the cell's place.
   kNA,            ///< #N/A.
   kOpaque,        ///< A blank, which a reducer skips or counts as zero.
+  kTopLeft,       ///< The group's top-left cell, also at each position of a lift.
 };
 
-/// The value a reducer reading by `how` takes in place of `cell`: #N/A or a
-/// blank for a group cell under kNA / kOpaque, `cell` otherwise. A kWalk
-/// reducer reads the group's array (`Value::error_group_value`) instead.
+/// The value a function reading by `how` takes in place of `cell`: #N/A, a
+/// blank or the group's top-left cell for a group cell under kNA / kOpaque /
+/// kTopLeft, `cell` otherwise. A kWalk reducer reads the group's array
+/// (`Value::error_group_value`) instead.
 inline Value nested_stand_in(NestedElement how, const Value& cell) {
-  if (cell.error_group_value() == nullptr) {
+  const ArrayValue* group = cell.error_group_value();
+  if (group == nullptr) {
     return cell;
   }
   switch (how) {
@@ -34,6 +37,8 @@ inline Value nested_stand_in(NestedElement how, const Value& cell) {
       return Value::error(ErrorCode::NA);
     case NestedElement::kOpaque:
       return Value::blank();
+    case NestedElement::kTopLeft:
+      return group->cells[0].without_group_value();
     case NestedElement::kAsValueError:
     case NestedElement::kWalk:
       break;

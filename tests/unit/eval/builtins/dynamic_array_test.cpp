@@ -1204,6 +1204,23 @@ TEST(BuiltinsDynamicArray, ReducerReadsGroupCellByItsRule) {
   }
 }
 
+// ISNUMBER, ISERROR, ISERR and ERROR.TYPE read a group cell as the group's top-left value, at each lifted position too.
+TEST(BuiltinsDynamicArray, ErrorFamilyReadsGroupCellTopLeft) {
+  const std::string na = "error " + std::to_string(static_cast<int>(ErrorCode::NA));
+  const std::vector<std::string> one{std::to_string(1.0)};
+  const std::vector<std::string> zero{std::to_string(0.0)};
+  for (const char* shape : {"SEQUENCE(1,3)", "SEQUENCE(3)"}) {
+    const std::string grid = std::string("GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,") + shape + "),0,0)";
+    const std::string cell = "TAKE(" + grid + ",1,-1)";
+    SCOPED_TRACE(shape);
+    EXPECT_EQ(ResultCells("=--ISNUMBER(" + cell + ")"), one);
+    EXPECT_EQ(ResultCells("=--ISERROR(" + cell + ")"), zero);
+    EXPECT_EQ(ResultCells("=--ISERR(" + cell + ")"), zero);
+    EXPECT_EQ(ResultCells("=ERROR.TYPE(" + cell + ")"), std::vector<std::string>{na});
+    EXPECT_EQ(ResultCells("=SUMPRODUCT(--ISERROR(" + grid + "))"), zero);
+  }
+}
+
 // A negative dimension is #VALUE! ahead of a zero one; a zero dimension is #CALC! ahead of RANDARRAY's bounds.
 TEST(BuiltinsDynamicArray, NegativeDimensionOutranksZeroAndZeroOutranksBounds) {
   const std::string value_error = "error " + std::to_string(static_cast<int>(ErrorCode::Value));
