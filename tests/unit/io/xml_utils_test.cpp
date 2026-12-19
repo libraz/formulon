@@ -828,9 +828,10 @@ TEST(XmlUtilsColor, HexColorRgbReadsAsExcelDoes) {
     const char* text;
     std::optional<std::uint32_t> rgb;
   } rows[] = {
-      {"F", 0x0F0000U},    {"FF", 0xFF0000U},     {"FFF", 0x0FFF00U},       {"F00", 0x0F0000U},
-      {"FFFF", 0xFFFF00U}, {"FFFFF", 0x0FFFFFU},  {"12345", 0x012345U},     {"ff0000", 0xFF0000U},
-      {"", 0x000000U},     {"FF0000", 0xFF0000U}, {"GG0000", std::nullopt}, {"FF00001", std::nullopt},
+      {"F", 0x0F0000U},       {"FF", 0xFF0000U},      {"FFF", 0x0FFF00U},       {"F00", 0x0F0000U},
+      {"FFFF", 0xFFFF00U},    {"FFFFF", 0x0FFFFFU},   {"12345", 0x012345U},     {"ff0000", 0xFF0000U},
+      {"", 0x000000U},        {"FF0000", 0xFF0000U},  {"GG0000", std::nullopt}, {"FF00001", std::nullopt},
+      {" FF0000", 0xFF0000U}, {"FF0000 ", 0xFF0000U}, {"F0000", 0x0F0000U},     {"FF0000FF", std::nullopt},
   };
   for (const auto& row : rows) {
     SCOPED_TRACE(row.text);

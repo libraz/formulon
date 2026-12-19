@@ -469,11 +469,12 @@ Expected<void, Error> load_xml_part_inplace(pugi::xml_document& doc, std::vector
 std::uint32_t parse_argb_hex(std::string_view hex, std::uint32_t fallback) noexcept;
 
 /// Parses a DrawingML `ST_HexColorRGB` (`a:srgbClr val`, `a:sysClr lastClr`)
-/// as Excel 16.118 reads it, into an opaque `0xFFRRGGBB`: an odd-length value
-/// gains one leading `0`, the bytes then fill red, green, blue from the left
-/// with the missing ones `00`, and either case is read; empty is black. More
-/// than six digits or a non-hex digit is nullopt (Excel refuses the file).
-std::optional<std::uint32_t> parse_hex_color_rgb(std::string_view hex) noexcept;
+/// as Excel 16.118 reads it, into an opaque `0xFFRRGGBB`: leading and trailing
+/// U+0020 are dropped, an odd-length value gains one leading `0`, the bytes
+/// then fill red, green, blue from the left with the missing ones `00`, and
+/// either case is read; empty is black. More than six digits or a non-hex
+/// digit is nullopt (Excel refuses the file).
+std::optional<std::uint32_t> parse_hex_color_rgb(std::string_view text) noexcept;
 
 /// Appends every `<t>` text descendant of `node` (whether a direct child or
 /// inside a nested `<r>` rich-text run) to `out`, in document order.
