@@ -4,9 +4,14 @@ check_source_seams."""
 
 from __future__ import annotations
 
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools.dev.check_source_seams import (
+    REPO_ROOT,
     integer_parse_violations,
     limit_origin_violations,
     reference_epoch_violations,
@@ -266,6 +271,16 @@ class ReferenceEpochTest(unittest.TestCase):
                 "removed_member: listed but not a public mutator",
             ],
         )
+
+    def test_runs_from_a_symlinked_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            link = Path(tmp) / "repo"
+            link.symlink_to(REPO_ROOT, target_is_directory=True)
+            script = link / "tools" / "dev" / "check_source_seams.py"
+            result = subprocess.run(
+                [sys.executable, str(script), "reference-epoch"], capture_output=True, text=True, check=False
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

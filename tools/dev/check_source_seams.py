@@ -940,7 +940,7 @@ def check_reference_epoch() -> bool:
         "reference-epoch",
         reference_epoch_violations(header, sources, REFERENCE_EPOCH_MOVES, REFERENCE_EPOCH_KEEPS),
         "Classify the member in REFERENCE_EPOCH_MOVES or REFERENCE_EPOCH_KEEPS in\n"
-        f"{Path(__file__).relative_to(REPO_ROOT)}; a member that moves references reaches\n"
+        f"{Path(__file__).resolve().relative_to(REPO_ROOT)}; a member that moves references reaches\n"
         "`rewrite_sheet_metadata_formulas` or calls `bump_reference_epoch`.",
     )
 
