@@ -571,6 +571,11 @@ class Workbook {
   /// `set_cell_formula` of a formula `prepare_formula` already prepared.
   Expected<void, Error> set_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
                                          PreparedFormula formula);
+  /// `set_cell_formula` for a workbook reader, leaving the cell's dynamic-array mark to the file: only a reader
+  /// that then runs `apply_loaded_dynamic_array_marks` on the sheet and ends with `apply_loaded_recalc_marks`
+  /// may call it.
+  Expected<void, Error> set_loaded_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                                                std::string formula, FormulaSource source);
 
   /// `formula` in the spelling a cell stores (`source` as `set_cell_formula`), parsed once: `reuse`'s parse
   /// (`eval::enter_cell_formula`) is taken over when its text has the same body, else the text is parsed.
@@ -1037,6 +1042,11 @@ class Workbook {
   /// `ca="1"`, fAlwaysCalc) and those loaded without a cached value stay
   /// dirty; the rest keep their cached values as computed.
   void apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked);
+
+  /// Sets the dynamic-array mark of every formula cell on `sheet_index` from the file: set for the cells whose
+  /// key (`io::dynamic_array_cell_key`) is in `marked`, cleared elsewhere. A reader calls it once per sheet it
+  /// wrote through `set_loaded_cell_formula`.
+  void apply_loaded_dynamic_array_marks(std::size_t sheet_index, const std::unordered_set<std::uint64_t>& marked);
 
   /// Whether loading left every formula dirty for recalculation on open.
   /// False for a workbook no reader built. On load this is the negation of
@@ -2654,8 +2664,12 @@ class Workbook {
   std::string prepare_cell_formula(std::string formula, FormulaSource source) const;
   void put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string formula,
                                FormulaSource source, std::uint32_t block_rows, std::uint32_t block_cols);
+  void note_sheet_awaiting_dynamic_array_marks(std::size_t sheet_index);
+  // Who sets a written formula cell's dynamic-array mark: entry inference, or the reader's sheet-end pass.
+  enum class DynamicArrayMark : std::uint8_t { kInferFromEntry, kSetByReader };
   void put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, PreparedFormula formula,
-                               std::uint32_t block_rows, std::uint32_t block_cols);
+                               std::uint32_t block_rows, std::uint32_t block_cols,
+                               DynamicArrayMark mark = DynamicArrayMark::kInferFromEntry);
   // `write_table_totals_cell` for a caller already holding the engine mutex.
   Expected<void, Error> write_table_totals_cell_locked(std::size_t index, std::size_t column);
   // `insert_cells` (`is_delete` false) or `delete_cells` for a caller already
@@ -2780,6 +2794,9 @@ class Workbook {
   std::shared_ptr<std::atomic<std::size_t>> kept_tree_bytes_ = std::make_shared<std::atomic<std::size_t>>(0);
 
   std::vector<Sheet> sheets_;
+  // Sheets written through `set_loaded_cell_formula` whose file marks `apply_loaded_dynamic_array_marks` has
+  // not applied yet; empty outside a load.
+  std::vector<bool> sheets_awaiting_dynamic_array_marks_;
   // Embedded recalc engine. PIMPL-via-unique_ptr so callers can include
   // `workbook.h` without dragging the `eval/recalc_engine.h` header (and
   // its own transitive deps on the dep graph / arena / parser).

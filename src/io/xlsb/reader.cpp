@@ -959,7 +959,7 @@ Expected<void, Error> DecodeSheets(
     dropped_record_count += state_or.dropped_records;
     skipped_feature_count += state_or.skipped_features;
     recalc_marked[i] = std::move(state_or.recalc_marked);
-    mark_sheet_dynamic_arrays(wb.sheet(i), dynamic_array_ifmd, state_or.cell_metadata);
+    mark_sheet_dynamic_arrays(wb, i, dynamic_array_ifmd, state_or.cell_metadata);
     consumed_parts.insert(sheet_path);
 
     RETURN_IF_ERROR(LoadSheetRels(zip, sheet_path, wb.sheet(i), consumed_parts));

@@ -1,6 +1,7 @@
 #ifndef FORMULON_IO_PACKAGE_READER_COMMON_H_
 #define FORMULON_IO_PACKAGE_READER_COMMON_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -15,10 +16,10 @@
 namespace formulon {
 namespace io {
 
-/// Marks as dynamic the formulas of `sheet` whose `(row, col, entry)` in `cell_metadata` names
-/// `dynamic_array_entry`; 0 marks none.
+/// Marks as dynamic the formulas of sheet `sheet_index` whose `(row, col, entry)` in `cell_metadata` names
+/// `dynamic_array_entry`, and clears the mark on the others; 0 marks none.
 void mark_sheet_dynamic_arrays(
-    Sheet& sheet, std::uint32_t dynamic_array_entry,
+    Workbook& wb, std::size_t sheet_index, std::uint32_t dynamic_array_entry,
     const std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>>& cell_metadata);
 
 /// The error a failed `Workbook::add_sheet_validated` surfaces: an invalid or colliding name becomes

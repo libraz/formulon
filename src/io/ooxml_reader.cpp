@@ -709,7 +709,7 @@ static void MarkLoadedDynamicArrays(ZipReader& zip, Workbook& wb, const std::vec
     }
   }
   for (std::size_t i = 0; i < sheet_contexts.size(); ++i) {
-    mark_sheet_dynamic_arrays(wb.sheet(i), xldapr, sheet_contexts[i].cell_metadata);
+    mark_sheet_dynamic_arrays(wb, i, xldapr, sheet_contexts[i].cell_metadata);
   }
 }
 

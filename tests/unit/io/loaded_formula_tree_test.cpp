@@ -19,6 +19,7 @@
 #include "utils/formula_text.h"
 #include "value.h"
 #include "workbook.h"
+#include "workbook_format.h"
 #include "workbook_formula_index.h"
 
 namespace formulon {
@@ -117,6 +118,41 @@ TEST(LoadedFormulaTree, RewriteCellFormulaTextKeepsTheParseOfTheNewText) {
   sheet.read_formula_cell(0U, 2U, read);
   EXPECT_NE(read.tree_root(), nullptr);
   EXPECT_GT(ExpectKeptTreesMatchText(wb), 0U);
+}
+
+// A loaded formula's dynamic-array mark is the file's, whatever entry would infer from the formula; a formula
+// written after the load is marked by entry again.
+TEST(LoadedFormulaTree, DynamicArrayMarkComesFromTheFile) {
+  for (const WorkbookFormat format : {WorkbookFormat::Ooxml, WorkbookFormat::Xlsb}) {
+    Workbook source = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(3)")));
+    ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0U, 0U, 2U, "=SEQUENCE(2)")));
+    source.sheet(0).set_cell_dynamic_array(0U, 2U, false);
+    ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0U, 0U, 4U, "=1+1")));
+    auto bytes = source.save_as(format);
+    ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+    Workbook wb = Workbook::create();
+    if (format == WorkbookFormat::Xlsb) {
+      auto loaded = io::xlsb::read_xlsb(test::span_of(bytes.value()));
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      wb = std::move(loaded.value().workbook);
+    } else {
+      auto loaded = io::read_ooxml(test::span_of(bytes.value()));
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      wb = std::move(loaded.value().workbook);
+    }
+    const auto dynamic = [&](std::uint32_t col) {
+      const Cell* cell = wb.sheet(0).cell_at(0U, col);
+      return cell != nullptr && !cell->formula_text.empty() && cell->dynamic_array;
+    };
+    EXPECT_TRUE(dynamic(0U));
+    EXPECT_FALSE(dynamic(2U));
+    EXPECT_FALSE(dynamic(4U));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 5U, 0U, "=SEQUENCE(4)")));
+    const Cell* entered = wb.sheet(0).cell_at(5U, 0U);
+    ASSERT_NE(entered, nullptr);
+    EXPECT_TRUE(entered->dynamic_array);
+  }
 }
 
 }  // namespace

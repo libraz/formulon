@@ -20,7 +20,7 @@ namespace formulon {
 namespace io {
 
 void mark_sheet_dynamic_arrays(
-    Sheet& sheet, std::uint32_t dynamic_array_entry,
+    Workbook& wb, std::size_t sheet_index, std::uint32_t dynamic_array_entry,
     const std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>>& cell_metadata) {
   std::unordered_set<std::uint64_t> marked;
   for (const auto& [row, col, entry] : cell_metadata) {
@@ -28,7 +28,7 @@ void mark_sheet_dynamic_arrays(
       marked.insert(dynamic_array_cell_key(row, col));
     }
   }
-  apply_loaded_dynamic_array_marks(sheet, marked);
+  wb.apply_loaded_dynamic_array_marks(sheet_index, marked);
 }
 
 void mark_model_derived_parts(const Workbook& wb, std::vector<PassthroughPart>& parts) {

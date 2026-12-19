@@ -924,6 +924,10 @@ bool Workbook::keeps_cached_values_on_open() const noexcept {
 }
 
 void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddress>>& marked) {
+  // Every sheet written through `set_loaded_cell_formula` has had the file's dynamic-array marks applied.
+  assert(std::none_of(sheets_awaiting_dynamic_array_marks_.begin(), sheets_awaiting_dynamic_array_marks_.end(),
+                      [](bool awaiting) { return awaiting; }));
+  sheets_awaiting_dynamic_array_marks_.clear();
   opens_with_recalc_ = !keeps_cached_values_on_open();
   const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());

@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -318,6 +319,30 @@ Expected<void, Error> Workbook::set_cell_formula(std::size_t sheet_index, std::u
   return Expected<void, Error>::Ok();
 }
 
+Expected<void, Error> Workbook::set_loaded_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                                                        std::string formula, FormulaSource source) {
+  RETURN_IF_ERROR(check_cell_writable(sheets_, sheet_index, row, col));
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  put_cell_formula_locked(sheet_index, row, col, prepare_formula(std::move(formula), source), 0U, 0U,
+                          DynamicArrayMark::kSetByReader);
+  return Expected<void, Error>::Ok();
+}
+
+void Workbook::note_sheet_awaiting_dynamic_array_marks(std::size_t sheet_index) {
+  if (sheet_index >= sheets_awaiting_dynamic_array_marks_.size()) {
+    sheets_awaiting_dynamic_array_marks_.resize(sheet_index + 1U);
+  }
+  sheets_awaiting_dynamic_array_marks_[sheet_index] = true;
+}
+
+void Workbook::apply_loaded_dynamic_array_marks(std::size_t sheet_index,
+                                                const std::unordered_set<std::uint64_t>& marked) {
+  io::apply_loaded_dynamic_array_marks(sheets_[sheet_index], marked);
+  if (sheet_index < sheets_awaiting_dynamic_array_marks_.size()) {
+    sheets_awaiting_dynamic_array_marks_[sheet_index] = false;
+  }
+}
+
 void Workbook::put_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string formula,
                                 FormulaSource source, std::uint32_t block_rows, std::uint32_t block_cols) {
   // The compound mutation runs under a single hold of the engine mutex so a
@@ -387,7 +412,8 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
 }
 
 void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
-                                       PreparedFormula formula, std::uint32_t block_rows, std::uint32_t block_cols) {
+                                       PreparedFormula formula, std::uint32_t block_rows, std::uint32_t block_cols,
+                                       DynamicArrayMark mark) {
   const eval::CellNodeId node = make_node(sheet_index, row, col);
   const parser::AstNode* root = formula.root;
   const std::string_view src = strip_formula_prefix(formula.text);
@@ -406,10 +432,14 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
     // arena moves with its nodes in place, so `root` stays valid below.
     sheets_[sheet_index].set_cell_formula(row, col, std::move(formula.text),
                                           keep_formula_tree(formula, kept_tree_bytes_));
-    // Marked as Excel 365 marks a typed formula; a reader replaces this with
-    // the file's own mark.
-    sheets_[sheet_index].set_cell_dynamic_array(
-        row, col, block_rows == 0U && root != nullptr && io::entered_as_dynamic_array(*this, sheet_index, *root));
+    // Marked as Excel 365 marks a typed formula; a reader sets the file's own mark at the end of the sheet.
+    const bool reader_marks = mark == DynamicArrayMark::kSetByReader;
+    sheets_[sheet_index].set_cell_dynamic_array(row, col,
+                                                !reader_marks && block_rows == 0U && root != nullptr &&
+                                                    io::entered_as_dynamic_array(*this, sheet_index, *root));
+    if (reader_marks) {
+      note_sheet_awaiting_dynamic_array_marks(sheet_index);
+    }
     sheets_[sheet_index].set_cell_array_block(row, col, block_rows, block_cols);
 
     if (root != nullptr) {

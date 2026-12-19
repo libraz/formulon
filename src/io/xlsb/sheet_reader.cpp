@@ -676,9 +676,10 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
         // Register the real formula via the workbook-level entry so the
         // dep graph tracks it (matching the OOXML reader). The cached
         // value is preserved separately below.
-        RETURN_IF_ERROR(wb.set_cell_formula(sheet_index, state.current_row, col.col,
-                                            wb.ingest_stored_formula(formula_text, Workbook::FormulaSource::kRendered),
-                                            Workbook::FormulaSource::kRendered));
+        RETURN_IF_ERROR(
+            wb.set_loaded_cell_formula(sheet_index, state.current_row, col.col,
+                                       wb.ingest_stored_formula(formula_text, Workbook::FormulaSource::kRendered),
+                                       Workbook::FormulaSource::kRendered));
       }
       // Always preserve the cached value (for undecodable formulas this
       // is the only correct datum the cell carries; for decoded ones it
@@ -760,9 +761,9 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       const Cell* shell = wb.sheet(sheet_index).cell_at(rw_first, col_first);
       Value cached = shell != nullptr ? shell->cached_value : Value::blank();
       const std::string cached_text = cached.is_text() ? std::string(cached.as_text()) : std::string();
-      RETURN_IF_ERROR(wb.set_cell_formula(sheet_index, rw_first, col_first,
-                                          wb.ingest_stored_formula(formula_text, Workbook::FormulaSource::kRendered),
-                                          Workbook::FormulaSource::kRendered));
+      RETURN_IF_ERROR(wb.set_loaded_cell_formula(
+          sheet_index, rw_first, col_first, wb.ingest_stored_formula(formula_text, Workbook::FormulaSource::kRendered),
+          Workbook::FormulaSource::kRendered));
       if (cached.is_text()) {
         cached = Value::text(cached_text);  // the cell's own copy went with the shell
       }
