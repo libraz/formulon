@@ -553,19 +553,6 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
   }
 }
 
-/// True when `node` calls one of Excel's volatile functions anywhere.
-bool ContainsVolatileCall(const parser::AstNode& node) {
-  if (node.kind() == parser::NodeKind::Call && parser::is_volatile_function_name(node.as_call_name())) {
-    return true;
-  }
-  for (const parser::AstNode& child : parser::child_range(node)) {
-    if (ContainsVolatileCall(child)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /// Walker behind `function_value_refs`; `bound` holds the LET / LAMBDA names in scope.
 void CollectFunctionValues(const parser::AstNode& node, const NameShapes& names, std::vector<std::string_view>& bound,
                            std::vector<const parser::AstNode*>& out) {
@@ -617,10 +604,6 @@ bool name_sets_calc_exp(const parser::AstNode& root, const NameShapes& names) {
   parser::ParenCounts parens;
   parser::collect_parenthesized_nodes(root, parens);
   return ValueSetsCalcExp(root, parens) || RefersToCalcExpName(root, names);
-}
-
-bool formula_calls_volatile(const parser::AstNode& root) {
-  return ContainsVolatileCall(root);
 }
 
 FormulaRecalcFlags formula_recalc_flags(const parser::AstNode& root, const NameShapes& names, HostFunctionRecalc host) {

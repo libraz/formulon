@@ -767,6 +767,14 @@ bool is_spill_anchor(const AstNode& node) noexcept;
 /// on every pass, and a file marks it so (XLSB `PtgAttrSemi`).
 bool is_volatile_function_name(std::string_view name) noexcept;
 
+/// True when a call anywhere in `root` names a volatile function
+/// (`is_volatile_function_name`), whether evaluation reaches it or not: an
+/// unread LET binding, a dead IF branch and an uncalled LAMBDA count, and a
+/// call inside a defined name's body does not. The formula-level mark a file
+/// stores (XLSB `PtgAttrSemi`), and what makes Excel recalculate at open a
+/// cell stored without `ca`.
+bool calls_volatile_function(const AstNode& root) noexcept;
+
 /// True for a volatile function that resolves the cells it reads at
 /// evaluation time (`OFFSET`, `INDIRECT`), so no static dependency describes
 /// the read. Every name accepted here is also volatile.

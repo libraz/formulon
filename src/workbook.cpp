@@ -928,7 +928,6 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
   assert(std::none_of(sheets_awaiting_dynamic_array_marks_.begin(), sheets_awaiting_dynamic_array_marks_.end(),
                       [](bool awaiting) { return awaiting; }));
   sheets_awaiting_dynamic_array_marks_.clear();
-  opens_with_recalc_ = !keeps_cached_values_on_open();
   const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
@@ -943,6 +942,16 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
       }
     }
   }
+  // A cell formula calling a volatile function without the mark recalculates an automatic book whole.
+  bool unmarked_volatile_call = false;
+  for (std::size_t sheet_idx = 0; sheet_idx < loaded_volatile_calls_.size(); ++sheet_idx) {
+    for (const CellAddress& at : loaded_volatile_calls_[sheet_idx]) {
+      unmarked_volatile_call =
+          unmarked_volatile_call || marked_formulas.count(make_node(sheet_idx, at.row, at.col)) == 0U;
+    }
+  }
+  loaded_volatile_calls_.clear();
+  opens_with_recalc_ = !keeps_cached_values_on_open() || (calc_mode_ != CalcMode::kManual && unmarked_volatile_call);
   mutator.install_loaded_cycle_state(marked_formulas);
   mutator.discard_closure_candidates();
   if (opens_with_recalc_) {

@@ -464,7 +464,7 @@ Expected<EncodedFormula, Error> encode_ptgs(const parser::AstNode& node, const s
   // with `PtgAttrSemi`, without which Excel does not recalculate it
   // (in cells and name bodies; the u16 is unused). A whitespace
   // attr opening the formula carries the flag instead.
-  const bool volatile_formula = formula_calls_volatile(node);
+  const bool volatile_formula = parser::calls_volatile_function(node);
   if (volatile_formula) {
     enc.emit_attr_semi();
   }

@@ -386,10 +386,6 @@ std::vector<const parser::AstNode*> function_value_refs(const parser::AstNode& r
 /// or it refers anywhere to a defined name `names` says carries it.
 bool name_sets_calc_exp(const parser::AstNode& root, const NameShapes& names);
 
-/// True when a formula calls one of Excel's volatile functions
-/// (`parser::is_volatile_function_name`); XLSB opens it with `PtgAttrSemi`.
-bool formula_calls_volatile(const parser::AstNode& root);
-
 /// True when Excel 365 recalculates the formula `root` every time, and so
 /// stores it with `ca="1"` in .xlsx: it calls a volatile function,
 /// one that is neither built in nor defined, or a reference (`A1(1)`), or

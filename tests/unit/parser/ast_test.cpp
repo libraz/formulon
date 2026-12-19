@@ -735,6 +735,30 @@ TEST(AstReferencesOtherSheet, CollapsedReferenceSites) {
   EXPECT_FALSE(OtherSheet("#REF!>0", "Sheet2"));
 }
 
+bool CallsVolatile(std::string_view formula) {
+  static Arena arena;
+  Parser p(formula, arena);
+  const AstNode* root = p.parse();
+  EXPECT_NE(root, nullptr) << formula;
+  EXPECT_TRUE(p.errors().empty()) << formula;
+  return root != nullptr && calls_volatile_function(*root);
+}
+
+// Measured on Mac Excel 16.118: a volatile call evaluation never reaches still marks the formula.
+TEST(AstCallsVolatileFunction, EveryCallInTheTreeCounts) {
+  for (const char* formula : {"NOW()", "sum(1,offset(A1,1,1))", "LET(x,NOW(),1)", "LET(x,RAND(),y,x,1)",
+                              "IF(FALSE,NOW(),1)", "LAMBDA(x,NOW())(1)", "LET(f,LAMBDA(x,NOW()),1)",
+                              "LET(f,LAMBDA(x,NOW()),f(1))", "A1:INDEX(B1:B3,RANDBETWEEN(1,3))"}) {
+    EXPECT_TRUE(CallsVolatile(formula)) << formula;
+  }
+}
+
+TEST(AstCallsVolatileFunction, NamesAndFunctionValuesDoNotCount) {
+  for (const char* formula : {"SUM(1,2)", "Clock+1", "MAP(A1:A2,INDIRECT)", "NOSUCHFN(1)", "\"NOW()\""}) {
+    EXPECT_FALSE(CallsVolatile(formula)) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

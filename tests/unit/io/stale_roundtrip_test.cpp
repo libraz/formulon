@@ -524,6 +524,52 @@ TEST(StaleRoundtrip, AutomaticBookRecalculatesOnFullCalcOnLoadOrAnotherCalcId) {
   }
 }
 
+// A cell formula calling a volatile function stored without ca makes Excel recalculate the book whole at open;
+// with ca the cache is kept. Measured on Mac Excel 16.118 for every volatile function, each in its stored spelling.
+TEST(StaleRoundtrip, UnmarkedVolatileCallRecalculatesAutomaticBookOnOpen) {
+  for (const char* call :
+       {"CELL(\"row\")", "_xlfn.FORMULATEXT(B1)", "INDIRECT(\"A1\")", "INFO(\"recalc\")", "NOW()", "OFFSET(A1,0,0)",
+        "RAND()", "RANDBETWEEN(1,2)", "_xlfn.RANDARRAY()", "_xlfn.SHEET()", "_xlfn.SHEETS()", "TODAY()"}) {
+    SCOPED_TRACE(call);
+    const std::string unmarked =
+        std::string(kCachedRow)
+            .insert(std::string(kCachedRow).size() - 6U, "<c r=\"E1\"><f>" + std::string(call) + "</f><v>1</v></c>");
+    const std::string marked = std::string(kCachedRow)
+                                   .insert(std::string(kCachedRow).size() - 6U,
+                                           "<c r=\"E1\"><f ca=\"1\">" + std::string(call) + "</f><v>1</v></c>");
+    for (const bool sax : {false, true}) {
+      SCOPED_TRACE(sax ? "sax" : "dom");
+      Workbook recalculated = Load(Package("calcId=\"191029\"", unmarked), sax);
+      EXPECT_TRUE(recalculated.opens_with_recalc());
+      ASSERT_TRUE(static_cast<bool>(recalculated.recalc(eval::default_registry())));
+      EXPECT_EQ(Number(recalculated, 0, 0, 1), 20.0);
+      Workbook kept = Load(Package("calcId=\"191029\"", marked), sax);
+      EXPECT_FALSE(kept.opens_with_recalc());
+      ASSERT_TRUE(static_cast<bool>(kept.recalc(eval::default_registry())));
+      EXPECT_EQ(Number(kept, 0, 0, 1), 7.0);
+    }
+    Workbook manual = Load(Package("calcId=\"191029\" calcMode=\"manual\"", unmarked));
+    EXPECT_FALSE(manual.opens_with_recalc());
+  }
+}
+
+// An unknown function or a reference call stored without ca keeps the cache, and a save marks the volatile
+// call, so the saved book reopens with its cache in both containers.
+TEST(StaleRoundtrip, OnlyAnUnmarkedVolatileCallRecalculatesOnOpen) {
+  for (const char* cell : {"<c r=\"E1\" t=\"e\"><f>NOSUCHFN(1)</f><v>#NAME?</v></c>",
+                           "<c r=\"E1\" t=\"e\"><f>A1:A1(1)</f><v>#VALUE!</v></c>"}) {
+    SCOPED_TRACE(cell);
+    const std::string row = std::string(kCachedRow).insert(std::string(kCachedRow).size() - 6U, cell);
+    EXPECT_FALSE(Load(Package("calcId=\"191029\"", row)).opens_with_recalc());
+  }
+  const std::string unmarked =
+      std::string(kCachedRow).insert(std::string(kCachedRow).size() - 6U, "<c r=\"E1\"><f>NOW()</f><v>1</v></c>");
+  Workbook manual = Load(Package("calcId=\"191029\" calcMode=\"manual\"", unmarked));
+  manual.set_calc_mode(CalcMode::kAuto);
+  EXPECT_FALSE(Load(Save(manual)).opens_with_recalc());
+  EXPECT_FALSE(LoadXlsb(SaveXlsb(manual)).opens_with_recalc());
+}
+
 // Without the `<fileVersion>` and calc features an Excel save writes, the current calcId alone does not keep the
 // cache, in either container.
 TEST(StaleRoundtrip, AutomaticBookWithoutExcelSaveItemsRecalculates) {
@@ -1164,8 +1210,7 @@ TEST(CycleRecalcPass, KeptCycleWaitsForFullRecalc) {
 }
 
 // Measured on Mac Excel 16.118: FORMULATEXT cells stored without ca make Excel recalculate this book whole at open.
-// Disabled until the keep-cache test reads ca marks (divergence open_recalc_formulatext_without_ca_mark).
-TEST(CycleRecalcPass, DISABLED_UnmarkedFormulaTextBookRecalculatesAtOpen) {
+TEST(CycleRecalcPass, UnmarkedFormulaTextBookRecalculatesAtOpen) {
   Workbook wb = Load(ReadFixture("on_noca_all_c191029.xlsx", "cycle_load"));
   ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
   EXPECT_EQ(Number(wb, 0, 0, 0), 21.0);

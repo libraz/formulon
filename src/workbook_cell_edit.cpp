@@ -447,6 +447,12 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
         bind_external_books_unlocked(*root);
       }
       mutator.register_formula(node, *root, *this);
+      if (reader_marks && parser::calls_volatile_function(*root)) {
+        if (sheet_index >= loaded_volatile_calls_.size()) {
+          loaded_volatile_calls_.resize(sheet_index + 1U);
+        }
+        loaded_volatile_calls_[sheet_index].push_back(CellAddress{row, col});
+      }
     } else {
       // Hard parse failure, or a valid prefix trailed by unparseable
       // tokens. Drop the cell's outgoing edges rather than register dependencies

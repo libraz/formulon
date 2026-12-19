@@ -1050,7 +1050,10 @@ class Workbook {
 
   /// Whether loading left every formula dirty for recalculation on open.
   /// False for a workbook no reader built. On load this is the negation of
-  /// `keeps_cached_values_on_open`.
+  /// `keeps_cached_values_on_open`, and also true for an automatic book with a
+  /// cell formula calling a volatile function (`parser::calls_volatile_function`)
+  /// stored without the recalculate-on-open mark, as Mac Excel 16.118
+  /// recalculates such a book whole.
   bool opens_with_recalc() const noexcept { return opens_with_recalc_; }
 
   /// Whether a reader of this workbook's file keeps its cached values on open:
@@ -2797,6 +2800,9 @@ class Workbook {
   // Sheets written through `set_loaded_cell_formula` whose file marks `apply_loaded_dynamic_array_marks` has
   // not applied yet; empty outside a load.
   std::vector<bool> sheets_awaiting_dynamic_array_marks_;
+  // Per sheet index, the cells `set_loaded_cell_formula` wrote whose formula calls a volatile function;
+  // `apply_loaded_recalc_marks` reads and clears it, so it is empty outside a load.
+  std::vector<std::vector<CellAddress>> loaded_volatile_calls_;
   // Embedded recalc engine. PIMPL-via-unique_ptr so callers can include
   // `workbook.h` without dragging the `eval/recalc_engine.h` header (and
   // its own transitive deps on the dep graph / arena / parser).

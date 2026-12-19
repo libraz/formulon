@@ -183,6 +183,18 @@ bool is_volatile_function_name(std::string_view name) noexcept {
   return false;
 }
 
+bool calls_volatile_function(const AstNode& root) noexcept {
+  if (root.kind() == NodeKind::Call && is_volatile_function_name(root.as_call_name())) {
+    return true;
+  }
+  for (const AstNode& child : child_range(root)) {
+    if (calls_volatile_function(child)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool is_dynamic_reference_function_name(std::string_view name) noexcept {
   // `INDIRECT` builds its reference from text and `OFFSET` derives one from a
   // base plus runtime displacements; every other volatile function reads the

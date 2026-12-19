@@ -737,16 +737,6 @@ entries:
     prefer: formulon
     first_noted: 2026-12-01
     last_verified_excel_version: "16.115.2"
-  - id: open_recalc_formulatext_without_ca_mark
-    applies_to: all
-    cause: engine-gap
-    mode: skip-oracle
-    scope: unit-test
-    evidence: [tests/unit/io/stale_roundtrip_test.cpp]
-    reason: "A workbook that stores a FORMULATEXT formula without its ca mark is recalculated whole when Excel opens it, even with calcId 191029, a fileVersion and calcFeatures, so a stale cell takes its new value and an iterating cycle advances at open and at each Calculate (on_noca_all_c191029.xlsx, count 1: 21, 23, 25, 27 through open, Calculate, Calculate, CalculateFull). With the mark on the FORMULATEXT cells the same book keeps its cached values (19, 19, 19, 21). Formulon keeps the cached values of both, since its keep-cache test does not look at ca marks. Measured 2026-12-19."
-    prefer: excel
-    first_noted: 2026-12-01
-    last_verified_excel_version: "16.118"
   - id: circular_reference_data_table_passes
     applies_to: all
     cause: accepted-divergence
