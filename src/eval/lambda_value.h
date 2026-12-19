@@ -79,6 +79,9 @@ struct LambdaValue {
   std::string_view builtin;
   /// Read from a defined name: the body runs in its own element-lift context.
   bool named = false;
+  /// Built by expanding a bare function name; its parameters are never bound
+  /// as lift elements.
+  bool eta_expanded = false;
 };
 
 // Trivially-copyable invariant: `Value` carries a `const LambdaValue*` and

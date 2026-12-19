@@ -17,6 +17,7 @@
 #include "eval/array_alloc.h"
 #include "eval/coerce.h"
 #include "eval/collation.h"
+#include "eval/element_lift_scope.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
@@ -354,6 +355,10 @@ Value replace_array_errors(const parser::AstNode& call, const Value& primary, bo
                            const FunctionRegistry& registry, const EvalContext& ctx) {
   Value primary_slot = Value::blank();
   const ArrayView pv = as_array_view(primary, &primary_slot);
+  // An array primary is read element by element.
+  if (static_cast<std::uint64_t>(pv.rows) * pv.cols > 1U) {
+    note_element_lift();
+  }
   bool any_caught = false;
   for (std::uint32_t r = 0; r < pv.rows && !any_caught; ++r) {
     for (std::uint32_t c = 0; c < pv.cols && !any_caught; ++c) {

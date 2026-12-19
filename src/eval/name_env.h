@@ -67,6 +67,9 @@ class NameEnv {
     /// LAMBDA parameter slot. ISOMITTED reports TRUE for these and FALSE
     /// for everything else (regular LET / LAMBDA bindings, unbound names).
     bool is_omitted = false;
+    /// Set for a parameter a lambda helper (MAP, REDUCE, SCAN, BYROW, BYCOL,
+    /// MAKEARRAY) binds for its callback; a one-value read of it lifts.
+    bool is_lift_element = false;
     const Binding* prev = nullptr;
 
     /// The bound `Ref` of a binding of a reference, else null. Its cells are read through `read_shaped`.
@@ -133,6 +136,11 @@ class NameEnv {
     return push_binding(name, value, /*omitted=*/false, arena);
   }
 
+  /// `extend` for a parameter a lambda helper binds for its callback.
+  NameEnv extend_lift_element(std::string_view name, Value value, Arena& arena) const noexcept {
+    return push_binding(name, value, /*omitted=*/false, arena, /*lift_element=*/true);
+  }
+
   /// Pushes a frame marking `name` as an omitted optional LAMBDA parameter.
   /// The bound value is `Blank` (a safe default if any consumer accidentally
   /// reads through the omitted name); ISOMITTED detects the omitted flag via
@@ -152,7 +160,8 @@ class NameEnv {
   }
 
  private:
-  NameEnv push_binding(std::string_view name, Value value, bool omitted, Arena& arena) const noexcept {
+  NameEnv push_binding(std::string_view name, Value value, bool omitted, Arena& arena,
+                       bool lift_element = false) const noexcept {
     auto* frame = arena.create<Binding>();
     if (frame == nullptr) {
       return *this;
@@ -170,6 +179,7 @@ class NameEnv {
       }
     }
     frame->is_omitted = omitted;
+    frame->is_lift_element = lift_element;
     frame->prev = head_;
     NameEnv next;
     next.head_ = frame;

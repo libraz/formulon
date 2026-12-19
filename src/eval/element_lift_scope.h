@@ -2,8 +2,9 @@
 // The per-thread mark of whether a GROUPBY / PIVOTBY function computed its
 // group's value element by element. An operator over an array operand, a
 // function lifted over an array in a one-value parameter, and ROW / COLUMN
-// over a deep reference note a lift while a group's function runs; the
-// group's value, when it is an array, is then marked computed.
+// over a deep reference note a lift while a group's function runs, as does a
+// one-value read of a form that lifts (`lift_form.h`); the group's value, when
+// it is an array, is then marked computed.
 // The mark spans nested calls, so it is thread state the producers write
 // rather than something each function would have to hand back.
 //
@@ -23,9 +24,14 @@ inline thread_local int g_element_lift_depth = 0;
 
 }  // namespace detail
 
+/// True inside a group's function call, the only place a lift is recorded.
+inline bool element_lift_active() noexcept {
+  return detail::g_element_lift_depth > 0;
+}
+
 /// Notes an element-wise lift; recorded only inside a group's function call.
 inline void note_element_lift() noexcept {
-  if (detail::g_element_lift_depth > 0) {
+  if (element_lift_active()) {
     detail::g_element_lifted = true;
   }
 }

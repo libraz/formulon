@@ -247,6 +247,8 @@ cases:
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SORT(SEQUENCE(3)*1)),0,0),1,2)
 - id: unique_neg
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,UNIQUE(-SEQUENCE(3))),0,0),1,2)
+- id: vstack_lift
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(2),SEQUENCE(1)+2)),0,0),1,2)
 - id: take_take
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,TAKE(TAKE(SEQUENCE(3)+1,3),3)),0,0),1,2)
 - id: map_plus0_arg
@@ -261,8 +263,14 @@ cases:
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,CHOOSE({1;2;3},10,20,30)),0,0),1,2)
 - id: switch
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SWITCH(SEQUENCE(3),1,"a",2,"b","c")),0,0),1,2)
+- id: iferror
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,IFERROR(SEQUENCE(3),0)),0,0),1,2)
 - id: if_cmp
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,IF(SEQUENCE(3)>0,SEQUENCE(3))),0,0),1,2)
+- id: map_body_lift
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,x+0))),0,0),1,2)
+- id: makearray_body
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAKEARRAY(3,1,LAMBDA(r,c,r*1))),0,0),1,2)
 - id: param_v
   formula: =INDEX(GROUPBY({"A";"A";"B"},{1;2;3},LAMBDA(v,v),0,0),1,2)
 - id: param_v0
@@ -281,6 +289,8 @@ cases:
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,CHOOSE(1+0,SEQUENCE(3))),0,0),1,2)
 - id: b06_sort_scalar_order
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SORT(SEQUENCE(3),1,0-1)),0,0),1,2)
+- id: b07_ifna
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,IFNA(SEQUENCE(3),0)),0,0),1,2)
 - id: b08_tocol
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,TOCOL(SEQUENCE(1,3))),0,0),1,2)
 - id: b09_drop_lifted
@@ -289,6 +299,8 @@ cases:
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,INDEX(SEQUENCE(3)+1,0,1)),0,0),1,2)
 - id: b11_vstack_restore_keeps
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(3)+0,1+0)),0,0),1,2)
+- id: b12_map_body_function
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,ABS(x)))),0,0),1,2)
 - id: f01_bycol
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,BYCOL(SEQUENCE(1,3),LAMBDA(c,c))),0,0),1,2)
 - id: f02_choosecols
@@ -319,12 +331,20 @@ cases:
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,DATE(2020,1,SEQUENCE(3))),0,0),1,2)
 - id: h01_map_sum
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,SUM(x)))),0,0),1,2)
+- id: h02_map_match
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,MATCH(x,{1;2;3},0)))),0,0),1,2)
 - id: h03_map_take
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,TAKE(x,1)))),0,0),1,2)
 - id: h04_scalar_binding_lifted_body
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LET(a,1+1,a*SEQUENCE(3))),0,0),1,2)
+- id: h05_reduce_scalar_init_binding
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,REDUCE(0,{1},LAMBDA(a,x,LET(t,a+0,SEQUENCE(3))))),0,0),1,2)
 - id: h06_reset_through_sum
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(SUM(SEQUENCE(3)+0))),0,0),1,2)
+- id: h08_xmatch_lifted
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,XMATCH(SEQUENCE(3),{1;2;3})),0,0),1,2)
+- id: h09_hlookup_array_row
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,HLOOKUP(2,{1,2;10,20;30,40},{1;2;3})),0,0),1,2)
 - id: h10_drop
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,DROP(SEQUENCE(4),1)),0,0),1,2)
 - id: h11_filter
@@ -365,6 +385,12 @@ cases:
     A3: 1
 - id: r06_if_condition_reduced
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(IF(SUM(SEQUENCE(2)+0)>0,2,1))),0,0),1,2)
+  setup:
+    A1: 3
+    A2: 2
+    A3: 1
+- id: p01_lookup_array_value
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LOOKUP(SEQUENCE(3),{1;2;3},{10;20;30})),0,0),1,2)
   setup:
     A1: 3
     A2: 2
@@ -423,6 +449,12 @@ cases:
     A1: 3
     A2: 2
     A3: 1
+- id: p12_scan_scalar_initial
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SCAN(0,SEQUENCE(3),LAMBDA(a,x,LET(t,a+0,5)))),0,0),1,2)
+  setup:
+    A1: 3
+    A2: 2
+    A3: 1
 - id: p13_bycol_callback
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,BYCOL(SEQUENCE(1,3),LAMBDA(c,c+0))),0,0),1,2)
   setup:
@@ -453,6 +485,8 @@ cases:
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LET(n,INDEX(SEQUENCE(3)+1,1),SEQUENCE(n))),0,0),1,2)
 - id: k09_let_sum
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LET(n,SUM(SEQUENCE(2)+0),SEQUENCE(n))),0,0),1,2)
+- id: k10_sequence_rows
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(ROWS(SEQUENCE(3)+0))),0,0),1,2)
 - id: k11_sequence_index_plus
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(INDEX(SEQUENCE(3)+0,2)+0)),0,0),1,2)
 - id: k12_sequence_median
@@ -463,8 +497,16 @@ cases:
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LET(a,1+1,b,SEQUENCE(3)+0,SEQUENCE(3))),0,0),1,2)
 - id: g03_map_median
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,MEDIAN(x,x)))),0,0),1,2)
+- id: g04_map_xlookup
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,XLOOKUP(x,{1;2;3},{1;2;3})))),0,0),1,2)
+- id: g05_map_index
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,INDEX({1;2;3},x)))),0,0),1,2)
 - id: g06_map_let_plain
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,LET(a,x,a)))),0,0),1,2)
+- id: g07_map_let_op_binding
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,LET(a,x+0,a)))),0,0),1,2)
+- id: g08_vlookup_array_col
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,VLOOKUP(2,{1,10;2,20},{1,2})),0,0),1,2)
 - id: g09_percentile_lifted
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,PERCENTILE.INC({1;2;3},{0;0.5;1})),0,0),1,2)
 - id: edate_chained_range
@@ -618,6 +660,14 @@ cases:
   setup:
     A1: 1
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,VSTACK(IF($A$1,{1;2;3},5)+0,9)),0,0),1,2)
+- id: sep_if_cell_false
+  setup:
+    A1: 0
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,VSTACK(IF($A$1,{1;2;3},5)+0,9)),0,0),1,2)
+- id: sep_choose_cell_scalar
+  setup:
+    A1: 2
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,VSTACK(CHOOSE($A$1,{1;2;3},5)+0,9)),0,0),1,2)
 - id: sep_name_lifting_value
   names:
     N: =SEQUENCE(3)+0
@@ -952,6 +1002,18 @@ cases:
     A2: 2
     A3: 1
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SORT(VSTACK(SEQUENCE(2)&"",INDEX({"c";"d"},1)))),0,0),1,2)
+- id: b_agg_block_index_arg
+  setup:
+    A1: 3
+    A2: 2
+    A3: 1
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(INDEX(GROUPBY({"x";"y"},{1;2},SUM,0,0),ROWS(SEQUENCE(2)+0),2))),0,0),1,2)
+- id: b_no_agg_index_arg
+  setup:
+    A1: 3
+    A2: 2
+    A3: 1
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(INDEX({0,1;0,2},ROWS(SEQUENCE(2)+0),2))),0,0),1,2)
 - id: b_sticky_callback_under_index
   setup:
     A1: 3

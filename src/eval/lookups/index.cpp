@@ -23,6 +23,7 @@
 #include "eval/function_registry.h"
 #include "eval/group_element.h"
 #include "eval/lazy_impls.h"
+#include "eval/lift_form.h"
 #include "eval/lookups/classic.h"
 #include "eval/lookups/common.h"
 #include "eval/lookups/selector.h"
@@ -847,6 +848,10 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
   Value col_val = Value::number(0.0);
   if (col_explicit) {
     col_val = eval_node(call.as_call_arg(2), arena, registry, ctx);
+  }
+  note_element_argument(call.as_call_arg(1), ctx);
+  if (col_explicit) {
+    note_element_argument(call.as_call_arg(2), ctx);
   }
   lifts->index_args = take_element_lift() || lifts->index_args;
   if (row_val.is_array() || col_val.is_array()) {

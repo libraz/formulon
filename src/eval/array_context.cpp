@@ -9,10 +9,10 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
-#include "eval/element_lift_scope.h"
 #include "eval/eval_context.h"
 #include "eval/group_element.h"
 #include "eval/lazy_impls.h"
+#include "eval/lift_form.h"
 #include "eval/range_args.h"
 #include "eval/range_resolvers.h"
 #include "eval/scalar_args.h"
@@ -64,8 +64,13 @@ using detail::make_array_value;
 // value, as the walker's operators do.
 enum class ArrayReader : std::uint8_t { kParameter, kOperand };
 
+// `*wrapped` (when non-null) is set when the result is a scalar read as a 1x1 array.
 Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                    ArrayReader reader);
+                    ArrayReader reader, bool* wrapped = nullptr);
+
+// `eval_binop_array_ctx`, setting `*wrapped` (when non-null) when every operand was a scalar.
+Value binop_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                     const EvalContext& ctx, bool* wrapped);
 }  // namespace
 
 Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
@@ -76,18 +81,20 @@ Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const Functi
 namespace {
 
 Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                    ArrayReader reader) {
+                    ArrayReader reader, bool* wrapped) {
   const parser::AstNode& target = node;
   const parser::NodeKind k = target.kind();
 
   // BinaryOp -> recurse into the cellwise broadcaster.
   if (k == parser::NodeKind::BinaryOp) {
-    return eval_binop_array_ctx(target, arena, registry, ctx);
+    return binop_as_array(target, arena, registry, ctx, wrapped);
   }
 
   // UnaryOp -> evaluate operand as array, then apply cellwise.
   if (k == parser::NodeKind::UnaryOp) {
-    const Value inner = eval_as_array(target.as_unary_operand(), arena, registry, ctx, ArrayReader::kOperand);
+    bool inner_wrapped = false;
+    const Value inner =
+        eval_as_array(target.as_unary_operand(), arena, registry, ctx, ArrayReader::kOperand, &inner_wrapped);
     if (inner.is_error()) {
       return inner;
     }
@@ -97,8 +104,9 @@ Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionReg
       return Value::error(ErrorCode::Value);
     }
     const ArrayValue* in_arr = inner.as_array();
-    if (in_arr->rows * in_arr->cols > 1U) {
-      note_element_lift();
+    note_operator_lift(!inner_wrapped, target.as_unary_operand(), nullptr, ctx);
+    if (wrapped != nullptr) {
+      *wrapped = inner_wrapped;
     }
     const parser::UnaryOp op = target.as_unary_op();
     return map_array_with(*in_arr, [op](const Value& cell) { return apply_unary(op, lifted_cell_value(cell)); }, arena);
@@ -132,18 +140,22 @@ Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionReg
   if (out == nullptr) {
     return Value::error(ErrorCode::Num);
   }
+  if (wrapped != nullptr) {
+    *wrapped = true;
+  }
   return Value::array(out);
 }
 
-}  // namespace
-
-Value eval_binop_array_ctx(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                           const EvalContext& ctx) {
+Value binop_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                     const EvalContext& ctx, bool* wrapped) {
   // Folded left to right; the left-most error wins between scalars, and a
   // scalar error against an array is broadcast error per position.
-  Value lhs = eval_as_array(node.as_binary_operand(0), arena, registry, ctx, ArrayReader::kOperand);
+  bool lhs_wrapped = false;
+  Value lhs = eval_as_array(node.as_binary_operand(0), arena, registry, ctx, ArrayReader::kOperand, &lhs_wrapped);
   for (std::uint32_t i = 1; i < node.as_binary_arity(); ++i) {
-    const Value rhs = eval_as_array(node.as_binary_operand(i), arena, registry, ctx, ArrayReader::kOperand);
+    bool rhs_wrapped = false;
+    const Value rhs =
+        eval_as_array(node.as_binary_operand(i), arena, registry, ctx, ArrayReader::kOperand, &rhs_wrapped);
     if (lhs.is_error() && !rhs.is_array()) {
       return lhs;
     }
@@ -155,14 +167,23 @@ Value eval_binop_array_ctx(const parser::AstNode& node, Arena& arena, const Func
     // top-level BinaryOp dispatch (`tree_walker/broadcast.cpp`), which handles
     // size-1 broadcast, the outer product, RxC/Rx1/1xC combinations, and #N/A
     // padding for mismatched non-1 axes.
-    // Here a scalar operand reads as a 1x1 array, so only a larger one lifts.
-    if ((lhs.is_array() && lhs.as_array_rows() * lhs.as_array_cols() > 1U) ||
-        (rhs.is_array() && rhs.as_array_rows() * rhs.as_array_cols() > 1U)) {
-      note_element_lift();
-    }
+    // A scalar operand read as a 1x1 array is no array operand.
+    note_operator_lift((lhs.is_array() && !lhs_wrapped) || (rhs.is_array() && !rhs_wrapped), node.as_binary_operand(i),
+                       i == 1U ? &node.as_binary_operand(0) : nullptr, ctx);
     lhs = broadcast_binop(node.as_binary_op(i - 1U), lhs, rhs, arena);
+    lhs_wrapped = lhs_wrapped && rhs_wrapped;
+  }
+  if (wrapped != nullptr) {
+    *wrapped = lhs_wrapped;
   }
   return lhs;
+}
+
+}  // namespace
+
+Value eval_binop_array_ctx(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                           const EvalContext& ctx) {
+  return binop_as_array(node, arena, registry, ctx, nullptr);
 }
 
 }  // namespace eval

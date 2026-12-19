@@ -301,7 +301,8 @@ Value byrow_or_bycol(const parser::AstNode& call, bool by_row, Arena& arena, con
     }
     const parser::AstNode* ast_args[1] = {slice_ast};
     bool res_is_ref = false;
-    const Value res = invoke_lambda_values_with_ast(lv, 1U, &slice, ast_args, arena, registry, ctx, &res_is_ref);
+    const Value res = invoke_lambda_values_with_ast(lv, 1U, &slice, ast_args, arena, registry, ctx, &res_is_ref,
+                                                    LambdaParams::kHelperElements);
     // Each row / column is reduced independently, so an error lands in that
     // slice's output cell only. Short-circuiting the whole call would hide
     // the other slices' results, which Excel still spills. A 1x1 Array is
@@ -444,7 +445,8 @@ Value eval_map_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
                      &arg_asts[k]);
       }
     }
-    const Value res = invoke_lambda_values_with_ast(lv, array_count, args, arg_asts, arena, registry, ctx);
+    const Value res = invoke_lambda_values_with_ast(lv, array_count, args, arg_asts, arena, registry, ctx,
+                                                    /*result_is_ref=*/nullptr, LambdaParams::kHelperElements);
     if (!store_scalar_result(res, &out_cells[idx])) {
       note_calc_sub_type(1U);
       return Value::error(ErrorCode::Calc);
@@ -466,7 +468,8 @@ Value fold_step(const FoldInputs& fi, std::size_t i, const Value& acc, Arena& ar
   // Only the seed can be a reference (a `Ref` accumulator); every later accumulator is a result.
   const parser::AstNode* arg_asts[2] = {nullptr, nullptr};
   bind_element(fi.origin, fi.in, i, arena, &args[1], &arg_asts[1]);
-  return invoke_lambda_values_with_ast(fi.lv, 2U, args, arg_asts, arena, registry, ctx);
+  return invoke_lambda_values_with_ast(fi.lv, 2U, args, arg_asts, arena, registry, ctx, /*result_is_ref=*/nullptr,
+                                       LambdaParams::kHelperElements);
 }
 
 }  // namespace
@@ -574,7 +577,8 @@ Value fill_makearray(const LambdaValue* lv, std::uint32_t rows, std::uint32_t co
       args[1] = Value::number(static_cast<double>(c) + 1.0);
       // MAKEARRAY feeds scalar (row_index, col_index) numbers; no AST
       // hint is needed because no consumer would ever see them as a range.
-      const Value res = invoke_lambda_values(lv, 2U, args, arena, registry, ctx);
+      const Value res = invoke_lambda_values_with_ast(lv, 2U, args, /*ast_args=*/nullptr, arena, registry, ctx,
+                                                      /*result_is_ref=*/nullptr, LambdaParams::kHelperElements);
       if (!store_scalar_result(res, &out_cells[static_cast<std::size_t>(r) * static_cast<std::size_t>(cols) + c])) {
         note_calc_sub_type(1U);
         return Value::error(ErrorCode::Calc);

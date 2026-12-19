@@ -266,7 +266,7 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return Value::error(ErrorCode::Value);
   }
 
-  const Value lookup = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  const Value lookup = eval_lookup_value(call, arena, registry, ctx);
   if (lookup.is_error()) {
     return lookup;
   }
@@ -502,7 +502,7 @@ Value eval_match_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
 
   // lookup_value (scalar). Errors propagate; Blank is treated as 0 for the
   // numeric comparison path below, matching Excel.
-  const Value lookup = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  const Value lookup = eval_lookup_value(call, arena, registry, ctx);
   if (lookup.is_error()) {
     return lookup;
   }
@@ -648,7 +648,7 @@ Value eval_lookup_lazy(const parser::AstNode& call, Arena& arena, const Function
     return Value::error(ErrorCode::Value);
   }
 
-  const Value lookup = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  const Value lookup = eval_lookup_value(call, arena, registry, ctx);
   if (lookup.is_error()) {
     return lookup;
   }

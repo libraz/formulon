@@ -28,6 +28,7 @@
 #include "eval/function_registry.h"
 #include "eval/lambda_helpers_lazy.h"
 #include "eval/lazy_impls.h"
+#include "eval/lift_form.h"
 #include "eval/name_env_resolve.h"
 #include "eval/omitted_arg.h"
 #include "eval/range_args.h"
@@ -381,6 +382,10 @@ bool resolve_shape(const parser::AstNode& arg_node, Arena& arena, const Function
     switch (operation_shape(arg_node, arena, registry, ctx, &rows, &cols, out_err)) {
       case OperationShape::kSized:
         if (static_cast<std::uint64_t>(rows) * cols > 1U) {
+          // An operator sized over an array operand lifts, though only its shape is read.
+          if (k != parser::NodeKind::Call) {
+            note_operator_lift(/*array_operand=*/true, arg_node, nullptr, ctx);
+          }
           *out_rows = rows;
           *out_cols = cols;
           return true;

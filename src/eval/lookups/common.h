@@ -18,6 +18,7 @@
 #include "eval/array_alloc.h"
 #include "eval/collation.h"
 #include "eval/declared_rect.h"
+#include "eval/element_lift_scope.h"
 #include "eval/picture_compare.h"
 #include "excel_profile.h"
 #include "parser/reference.h"
@@ -43,6 +44,11 @@ class FunctionRegistry;
 // that downstream COUNTA sees the occupied cells, while scalar INDEX / CHOOSE
 // paths continue to return the original reference blank unchanged.
 Value promote_array_result_cell(const Value& value);
+
+/// The lookup_value argument of a lookup call: its value, noting the lift a
+/// lambda helper's callback parameter makes there.
+Value eval_lookup_value(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                        const EvalContext& ctx);
 
 /// `node` is a cell or range token, read as a reference without evaluating anything.
 bool is_reference_token(const parser::AstNode& node);
@@ -112,6 +118,7 @@ bool prepared_text_query_matches(const Value& cell, const PreparedTextQuery& que
 // error stays local to its lane, so this stands in for the eager broadcaster.
 template <typename PerLane>
 Value map_query_lanes(const Value& lookup, Arena& arena, const PerLane& per_lane) {
+  note_element_lift();
   const std::uint32_t query_rows = lookup.as_array_rows();
   const std::uint32_t query_cols = lookup.as_array_cols();
   const Value* query_cells = lookup.as_array_cells();

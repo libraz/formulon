@@ -65,6 +65,7 @@ const LambdaValue* eta_expand(std::string_view name, std::uint32_t arity, Arena&
   lv->optional_count = 0U;
   lv->body = body;
   lv->captured_env = nullptr;
+  lv->eta_expanded = true;
   return lv;
 }
 
@@ -130,7 +131,8 @@ void evaluate_call_args(const parser::AstNode* const* call_args, std::uint32_t a
 // only: telling a syntactically omitted slot (`f(1, , 3)`) from a supplied
 // one.
 std::optional<ErrorCode> bind_lambda_params(const LambdaValue* lv, std::uint32_t arity, const Value* args,
-                                            const parser::AstNode* const* syntax_args, Arena& arena, NameEnv* out) {
+                                            const parser::AstNode* const* syntax_args, bool lift_elements, Arena& arena,
+                                            NameEnv* out) {
   if (!lambda_accepts_arity(lv, arity)) {
     return ErrorCode::Value;
   }
@@ -155,7 +157,9 @@ std::optional<ErrorCode> bind_lambda_params(const LambdaValue* lv, std::uint32_t
       env = env.extend_omitted(lv->params[i], arena);
       continue;
     }
-    env = env.extend(lv->params[i], read_whole_element(args[i]), arena);
+    const Value bound = read_whole_element(args[i]);
+    env =
+        lift_elements ? env.extend_lift_element(lv->params[i], bound, arena) : env.extend(lv->params[i], bound, arena);
   }
   for (std::uint32_t i = arity; i < lv->param_count; ++i) {
     env = env.extend_omitted(lv->params[i], arena);
@@ -192,7 +196,7 @@ EvalContext lambda_body_context(const LambdaValue* lv, const NameEnv& env, const
 Value invoke_lambda_values_impl(const LambdaValue* lv, std::uint32_t arity, const Value* args,
                                 const parser::AstNode* const* ast_args, const parser::AstNode* const* syntax_args,
                                 Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                                bool* result_is_ref) {
+                                bool* result_is_ref, LambdaParams params) {
   // An argument that comes with a reference AST binds as that reference.
   std::vector<Value> bound;
   if (ast_args != nullptr) {
@@ -205,7 +209,9 @@ Value invoke_lambda_values_impl(const LambdaValue* lv, std::uint32_t arity, cons
     args = bound.data();
   }
   NameEnv env;
-  if (const std::optional<ErrorCode> err = bind_lambda_params(lv, arity, args, syntax_args, arena, &env)) {
+  const bool lift_elements = params == LambdaParams::kHelperElements && !lv->eta_expanded;
+  if (const std::optional<ErrorCode> err =
+          bind_lambda_params(lv, arity, args, syntax_args, lift_elements, arena, &env)) {
     return Value::error(*err);
   }
   const EvalContext body_ctx = lambda_body_context(lv, env, ctx);
@@ -225,13 +231,14 @@ Value invoke_lambda_values(const LambdaValue* lv, std::uint32_t arity, const Val
 
 Value invoke_lambda_values_with_ast(const LambdaValue* lv, std::uint32_t arity, const Value* args,
                                     const parser::AstNode* const* ast_args, Arena& arena,
-                                    const FunctionRegistry& registry, const EvalContext& ctx, bool* result_is_ref) {
+                                    const FunctionRegistry& registry, const EvalContext& ctx, bool* result_is_ref,
+                                    LambdaParams params) {
   const LambdaCall call(lv, arity, arity != 0U && args == nullptr, arena, ctx);
   if (call.error()) {
     return Value::error(*call.error());
   }
   return invoke_lambda_values_impl(call.lambda(), arity, args, ast_args, /*syntax_args=*/nullptr, arena, registry, ctx,
-                                   result_is_ref);
+                                   result_is_ref, params);
 }
 
 const parser::AstNode* array_literal_ast(const ArrayValue* arr, Arena& arena) {
@@ -267,7 +274,8 @@ std::optional<ErrorCode> bind_call_site(const LambdaValue* lv, std::uint32_t ari
   }
   std::vector<Value> args;
   evaluate_call_args(call_args, arity, arena, registry, ctx, &args);
-  return bind_lambda_params(lv, arity, args.empty() ? nullptr : args.data(), call_args, arena, env);
+  return bind_lambda_params(lv, arity, args.empty() ? nullptr : args.data(), call_args, /*lift_elements=*/false, arena,
+                            env);
 }
 
 // A lambda is callable by a helper when it accepts `call_arity` arguments

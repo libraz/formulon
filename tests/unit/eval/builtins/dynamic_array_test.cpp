@@ -1152,6 +1152,36 @@ TEST(BuiltinsDynamicArray, GroupElementReadsWholeOrTopLeftByReader) {
   EXPECT_EQ(cells("MAP(" + elements + ",LAMBDA(e,e))"), (Cells{calc_error}));
 }
 
+// A group's function computes its array element by element when a one-value read lifts: an operator or a one-value
+// argument over a lambda helper's callback parameter, an operator ROWS sizes, IFERROR and the lookups over an array,
+// and an operator over a one-cell array.
+TEST(BuiltinsDynamicArray, GroupElementComputedByLiftingRead) {
+  using Cells = std::vector<std::string>;
+  const auto picked = [](const char* fn) {
+    return ResultCells(std::string("=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,") + fn + "),0,0),1,2)");
+  };
+  const auto num = [](double d) { return std::to_string(d); };
+  const Cells whole{num(1), num(2), num(3)};
+  const Cells top_left{num(1)};
+
+  EXPECT_EQ(picked("MAP(SEQUENCE(3),LAMBDA(x,x+0))"), whole);
+  EXPECT_EQ(picked("MAP(SEQUENCE(3),LAMBDA(x,LET(a,x+0,a)))"), whole);
+  EXPECT_EQ(picked("MAKEARRAY(3,1,LAMBDA(r,c,r*1))"), whole);
+  EXPECT_EQ(picked("MAP(SEQUENCE(3),LAMBDA(x,ABS(x)))"), whole);
+  EXPECT_EQ(picked("MAP(SEQUENCE(3),LAMBDA(x,MATCH(x,{1;2;3},0)))"), whole);
+  EXPECT_EQ(picked("MAP(SEQUENCE(3),LAMBDA(x,INDEX({1;2;3},x)))"), whole);
+  EXPECT_EQ(picked("SEQUENCE(ROWS(SEQUENCE(3)+0))"), whole);
+  EXPECT_EQ(picked("IFERROR(SEQUENCE(3),0)"), whole);
+  EXPECT_EQ(picked("XMATCH(SEQUENCE(3),{1;2;3})"), whole);
+  EXPECT_EQ(picked("VSTACK(SEQUENCE(2),SEQUENCE(1)+2)"), whole);
+
+  EXPECT_EQ(picked("MAP(SEQUENCE(3),LAMBDA(x,x))"), top_left);
+  EXPECT_EQ(picked("MAP(SEQUENCE(3),LAMBDA(x,SUM(x)))"), top_left);
+  EXPECT_EQ(picked("MAP(SEQUENCE(3),LAMBDA(x,TAKE(x,1)))"), top_left);
+  EXPECT_EQ(picked("MAP(SEQUENCE(3),LAMBDA(x,LET(a,x,a)))"), top_left);
+  EXPECT_EQ(picked("VSTACK(SEQUENCE(3),1+0)"), top_left);
+}
+
 // A negative dimension is #VALUE! ahead of a zero one; a zero dimension is #CALC! ahead of RANDARRAY's bounds.
 TEST(BuiltinsDynamicArray, NegativeDimensionOutranksZeroAndZeroOutranksBounds) {
   const std::string value_error = "error " + std::to_string(static_cast<int>(ErrorCode::Value));

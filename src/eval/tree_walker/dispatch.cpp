@@ -50,6 +50,7 @@
 #include "eval/host_functions.h"
 #include "eval/lambda_value.h"
 #include "eval/lazy_impls.h"
+#include "eval/lift_form.h"
 #include "eval/name_env.h"
 #include "eval/name_env_resolve.h"
 #include "eval/omitted_arg.h"
@@ -1549,6 +1550,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   // spills the result. Range-aware aggregators already flattened their
   // array arguments into `values`, so they never take this path.
   if (!def->accepts_ranges) {
+    note_element_arguments(node, ctx);
     if (reported_origin.has_value()) {
       forget_error_origin();
     }

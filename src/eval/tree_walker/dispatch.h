@@ -162,6 +162,11 @@ Value apply_callee(const Value& callee, std::uint32_t arity, const parser::AstNo
 Value invoke_lambda_values(const LambdaValue* lv, std::uint32_t arity, const Value* args, Arena& arena,
                            const FunctionRegistry& registry, const EvalContext& ctx);
 
+/// How a lambda's parameters are bound: as plain values, or as the elements a
+/// lambda helper hands its callback, which a one-value read lifts over
+/// (`lift_form.h`).
+enum class LambdaParams : std::uint8_t { kValues, kHelperElements };
+
 /// Resolves the callable argument of a lambda helper (MAP, BYROW, BYCOL,
 /// REDUCE, SCAN, MAKEARRAY, GROUPBY, PIVOTBY) to a lambda that accepts
 /// `call_arity` arguments. Accepts an inline or name-bound `LAMBDA`, and a
@@ -188,7 +193,7 @@ const LambdaValue* resolve_callable_value(const Value& v, std::uint32_t call_ari
 Value invoke_lambda_values_with_ast(const LambdaValue* lv, std::uint32_t arity, const Value* args,
                                     const parser::AstNode* const* ast_args, Arena& arena,
                                     const FunctionRegistry& registry, const EvalContext& ctx,
-                                    bool* result_is_ref = nullptr);
+                                    bool* result_is_ref = nullptr, LambdaParams params = LambdaParams::kValues);
 
 /// Builds a synthetic `ArrayLiteral` AST whose cells are `Literal` nodes
 /// carrying `arr`'s values, so a slice passed through

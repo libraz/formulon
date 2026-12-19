@@ -11,6 +11,8 @@
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
 #include "eval/jp_fold.h"
+#include "eval/lazy_impls.h"
+#include "eval/lift_form.h"
 #include "eval/name_env_resolve.h"
 #include "eval/structured_ref_project.h"
 #include "eval/wildcard.h"
@@ -32,6 +34,13 @@ namespace eval {
 
 Value promote_array_result_cell(const Value& value) {
   return value.promote_reference_blank_to_value_array();
+}
+
+Value eval_lookup_value(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                        const EvalContext& ctx) {
+  const Value lookup = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  note_element_argument(call.as_call_arg(0), ctx);
+  return lookup;
 }
 
 bool is_reference_token(const parser::AstNode& node) {

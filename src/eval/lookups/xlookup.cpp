@@ -385,7 +385,7 @@ Expected<XlookupPlan, Value> plan_xlookup(const parser::AstNode& call, Arena& ar
 
   // 1) lookup_value — errors propagate; a blank stays blank and finds blank
   //    cells (`BlankLookup::kBlank`).
-  plan.lookup = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  plan.lookup = eval_lookup_value(call, arena, registry, ctx);
   if (plan.lookup.is_error()) {
     return plan.lookup;
   }
@@ -672,7 +672,7 @@ Value eval_xmatch_lazy(const parser::AstNode& call, Arena& arena, const Function
     return Value::error(ErrorCode::Value);
   }
 
-  const Value lookup = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  const Value lookup = eval_lookup_value(call, arena, registry, ctx);
   if (lookup.is_error()) {
     return lookup;
   }
