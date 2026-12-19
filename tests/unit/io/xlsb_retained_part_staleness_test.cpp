@@ -152,8 +152,9 @@ TEST(XlsbRetainedPartStaleness, AMutatedPivotTheBridgesRefuseIsLeftOutAndCounted
 
   Workbook wb = LoadFixture();
   ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
-  // No Excel-saved table carries alternative text, so the table bridge refuses it.
-  wb.sheet(0).mutable_pivot_tables()[0]->set_alt_text("Changed");
+  // No Excel-saved field extension carries `ignore`, so the table bridge refuses it.
+  ASSERT_FALSE(wb.sheet(0).pivot_tables()[0]->fields().empty());
+  wb.sheet(0).mutable_pivot_tables()[0]->mutable_fields()[0].x14_attrs.emplace_back("ignore", "1");
 
   auto result = io::xlsb::write_xlsb_with_result(wb);
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;

@@ -299,7 +299,7 @@ inline XlsxFindings CheckProtectedRangeTitle(io::ByteSpan bytes) {
   return out;
 }
 
-/// `baseColWidth` and every `<col width>` are at most 255, `defaultColWidth` at most 255.99609375.
+/// `baseColWidth` is at most 255, `defaultColWidth` and every `<col width>` at most 255.99609375.
 inline XlsxFindings CheckColumnWidthMax255(io::ByteSpan bytes) {
   XlsxFindings out;
   Package pkg;
@@ -322,7 +322,8 @@ inline XlsxFindings CheckColumnWidthMax255(io::ByteSpan bytes) {
       }
     }
     for (const pugi::xml_node col : ws.child("cols").children("col")) {
-      if (col.attribute("width").as_double() > 255.0) {
+      // Excel saves a column at the 255-character maximum with its padding added (255.83203125 at a 6-pixel digit).
+      if (col.attribute("width").as_double() > 255.99609375) {
         out.push_back("column_width_max_255: " + name + " col width " + col.attribute("width").as_string());
       }
     }
