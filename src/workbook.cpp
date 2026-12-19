@@ -994,16 +994,21 @@ std::vector<Workbook::SavedRecalcMarks> Workbook::saved_recalc_marks() const {
       }
     }
   }
-  std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> marks = engine_->volatile_closure();
-  if (calc_mode_ != CalcMode::kAuto || keeps_cached_values_on_open()) {
-    const std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> stale = engine_->stale_cells();
-    marks.insert(stale.begin(), stale.end());
-  }
-  for (const eval::CellNodeId& node : marks) {
+  for (const eval::CellNodeId& node : engine_->volatile_closure()) {
     if (is_formula(node)) {
       const CellAddress at{node.row, node.col};
       if (out[node.sheet_id].cycle.count(at) == 0U) {
-        out[node.sheet_id].other.insert(at);
+        out[node.sheet_id].volatile_chain.insert(at);
+      }
+    }
+  }
+  if (calc_mode_ != CalcMode::kAuto || keeps_cached_values_on_open()) {
+    for (const eval::CellNodeId& node : engine_->stale_cells()) {
+      if (is_formula(node)) {
+        const CellAddress at{node.row, node.col};
+        if (out[node.sheet_id].cycle.count(at) == 0U && out[node.sheet_id].volatile_chain.count(at) == 0U) {
+          out[node.sheet_id].stale.insert(at);
+        }
       }
     }
   }

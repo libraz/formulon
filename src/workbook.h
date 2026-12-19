@@ -1065,12 +1065,14 @@ class Workbook {
   /// (`opens_with_recalc`) is its negation.
   bool keeps_cached_values_on_open() const noexcept;
 
-  /// One sheet's `saved_recalc_marks`, by the reason a cell is marked; the two sets are disjoint.
+  /// One sheet's `saved_recalc_marks`, by the reason a cell is marked; the three sets are disjoint.
   struct SavedRecalcMarks {
     /// Circular-reference members and the cells reading their values.
     std::unordered_set<CellAddress, CellAddressHash> cycle;
-    /// Volatile chains and stale formulas.
-    std::unordered_set<CellAddress, CellAddressHash> other;
+    /// Volatile formulas and the formulas reading one.
+    std::unordered_set<CellAddress, CellAddressHash> volatile_chain;
+    /// Stale formulas outside the two sets above.
+    std::unordered_set<CellAddress, CellAddressHash> stale;
   };
 
   /// The formula cells a save stores as recalculated on open (`ca="1"`,

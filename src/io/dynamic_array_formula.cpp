@@ -104,7 +104,10 @@ RecalcMark recalc_mark_at(const Workbook::SavedRecalcMarks* marks, std::uint32_t
   if (marks->cycle.count(at) != 0U) {
     return RecalcMark::kCycle;
   }
-  return marks->other.count(at) != 0U ? RecalcMark::kOther : RecalcMark::kNone;
+  if (marks->volatile_chain.count(at) != 0U) {
+    return RecalcMark::kVolatile;
+  }
+  return marks->stale.count(at) != 0U ? RecalcMark::kStale : RecalcMark::kNone;
 }
 
 bool has_dynamic_array_formula(const Workbook& wb) {
@@ -328,9 +331,11 @@ CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row,
   const xlsb::FormulaRecalcFlags formula =
       root != nullptr ? xlsb::formula_recalc_flags(*root, names, host) : xlsb::FormulaRecalcFlags{};
   const bool cycle = mark == RecalcMark::kCycle;
-  const bool always = formula.always_calculates || (cycle && is_dynamic_array_formula(cell)) ||
+  const bool reads_volatile = mark == RecalcMark::kVolatile && !formula.calls_registered_host;
+  const bool stale = mark == RecalcMark::kStale && !formula.calls_registered_host;
+  const bool always = formula.always_calculates || ((cycle || reads_volatile) && is_dynamic_array_formula(cell)) ||
                       is_blocked_spill_anchor(sheet, row, col, cell);
-  return {always, always || cycle || (mark == RecalcMark::kOther && !formula.calls_registered_host)};
+  return {always, always || cycle || reads_volatile || stale};
 }
 
 CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,

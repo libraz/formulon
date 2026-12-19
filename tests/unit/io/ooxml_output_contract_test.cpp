@@ -332,6 +332,54 @@ TEST(OoxmlDynamicArrayMetadata, AlwaysCalculatedFormulasCarryCaAsExcelDoes) {
 
 // CELL is an array-result function, so any CELL formula is stored as a
 // dynamic array; ROWS and a top-level `@` are scalar and stay plain.
+// A formula reading a volatile cell carries ca; its dynamic-array form adds aca, a single-cell form does not.
+TEST(OoxmlDynamicArrayMetadata, DynamicArrayVolatileReaderCarriesAca) {
+  struct Case {
+    const char* formula;
+    bool aca;
+  };
+  const Case cases[] = {
+      {"=B1:B4", true},
+      {"=INDEX(B1:B4,2):INDEX(B1:B4,4)", true},
+      {"=CHOOSE({1,2},B1,B4)", true},
+      {"=CHOOSE(1,B1:B4)", true},
+      {"=IF(TRUE,B1:B4)", true},
+      {"=DROP(B1:B4,2)", true},
+      {"=FILTER(B1:B4,{1;0;1;1})", true},
+      {"=NmRng", true},
+      {"=SUM(B1:B4)", false},
+      {"=B4", false},
+  };
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, r, 1, Value::number(static_cast<double>(r + 1U)))));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 3, 1, "=NOW()")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("NmRng", "=Sheet1!$B$1:$B$4")));
+  constexpr std::uint32_t kFirstRow = 9;
+  constexpr std::uint32_t kRowStep = 6;
+  std::uint32_t row = kFirstRow;
+  for (const Case& c : cases) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 3U, c.formula))) << c.formula;
+    row += kRowStep;
+  }
+  (void)wb.recalc(eval::default_registry());
+  const std::string sheet_xml = SavedPart(wb, "xl/worksheets/sheet1.xml");
+  row = kFirstRow;
+  for (const Case& c : cases) {
+    const std::string ref = "D" + std::to_string(row + 1U);
+    row += kRowStep;
+    const std::size_t at = sheet_xml.find("<c r=\"" + ref + "\"");
+    ASSERT_NE(at, std::string::npos) << c.formula << ": " << sheet_xml;
+    const std::size_t f = sheet_xml.find("<f", at);
+    ASSERT_NE(f, std::string::npos) << c.formula;
+    const std::string f_open = sheet_xml.substr(f, sheet_xml.find('>', f) - f);
+    EXPECT_NE(f_open.find(" ca=\"1\""), std::string::npos) << c.formula << ": " << f_open;
+    EXPECT_EQ(f_open.find("aca=\"1\"") != std::string::npos, c.aca) << c.formula << ": " << f_open;
+  }
+}
+
 TEST(OoxmlDynamicArrayMetadata, CellOverIntersectedTableRangeIsStoredAsDynamicArray) {
   struct Case {
     const char* formula;

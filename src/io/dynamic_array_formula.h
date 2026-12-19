@@ -80,8 +80,10 @@ xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb);
 /// Why a save marks a formula cell as recalculated on open (`Workbook::saved_recalc_marks`).
 enum class RecalcMark : std::uint8_t {
   kNone,
-  /// A volatile chain or a stale formula.
-  kOther,
+  /// A volatile formula or a formula reading one.
+  kVolatile,
+  /// A stale formula.
+  kStale,
   /// A circular-reference member or a cell reading one's value.
   kCycle,
 };
@@ -101,8 +103,8 @@ struct CellRecalcFlags {
 };
 
 /// Determines the array and cell formula flags. A registered host call drops
-/// a `kOther` mark; a `kCycle` mark always holds and makes a dynamic-array
-/// formula always calculate.
+/// a `kVolatile` or `kStale` mark; a `kCycle` mark always holds. A
+/// dynamic-array formula marked `kCycle` or `kVolatile` always calculates.
 CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                                           const xlsb::NameShapes& names, xlsb::HostFunctionRecalc host,
                                           RecalcMark mark);
