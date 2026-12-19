@@ -1332,6 +1332,9 @@ void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool register
   drop_cell_registrations_locked(cell);
   if (text == FormulaText::kKept) {
     graph_.add_formula_member(cell, DepGraph::MemberFormula::kUnparsed);
+    // The cell still evaluates (to #NAME?), so a rectangle covering it is ordered after it.
+    range_dependencies_.for_each_range_covering(
+        cell, [this, cell](std::uint32_t range_id) { graph_.add_dependency(range_node(range_id), cell); });
   } else {
     graph_.remove_formula_member(cell);
   }

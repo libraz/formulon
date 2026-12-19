@@ -2,9 +2,8 @@
 //
 // A compact rectangle's implicit dependencies are the formula cells inside it, and a formula cell's implicit
 // dependents are the rectangles covering it. The graph still stores these edges; each case compares the stored
-// edges with the implicit ones after an edit and pins the differences the stored edges are known to carry: a
-// formula that failed to parse after its rectangle was interned has no stored edge, and a formula overwritten by a
-// literal keeps a stale one.
+// edges with the implicit ones after an edit and pins the one difference the stored edges are known to carry: a
+// formula overwritten by a literal keeps a stale one.
 
 #include <algorithm>
 #include <cstddef>
@@ -242,8 +241,7 @@ Workbook ParseFailureInside(bool watcher_first) {
   return wb;
 }
 
-// Enabled with the implicit rule.
-TEST(RangeMembership, DISABLED_ParseFailureReachesWatcherInBothOrders) {
+TEST(RangeMembership, ParseFailureReachesWatcherInBothOrders) {
   for (const bool watcher_first : {true, false}) {
     const Workbook wb = ParseFailureInside(watcher_first);
     const Value watcher = Cached(wb, 0U, "B1");
@@ -261,15 +259,7 @@ TEST(RangeMembership, ParseFailureIsImplicitMember) {
     EXPECT_TRUE(graph.is_formula_member(failed)) << watcher_first;
     EXPECT_EQ(ImplicitDependencies(graph, range), std::vector<CellNodeId>{failed}) << watcher_first;
     EXPECT_EQ(ImplicitDependents(graph, failed), std::vector<CellNodeId>{range}) << watcher_first;
-    const ShadowDiff diff = Shadow(wb);
-    if (watcher_first) {
-      EXPECT_EQ(diff.forward_missing, std::vector<CellNodeId>{failed});
-      EXPECT_EQ(diff.reverse_missing, std::vector<CellNodeId>{failed});
-      EXPECT_TRUE(diff.forward_stale.empty());
-      EXPECT_TRUE(diff.reverse_stale.empty());
-    } else {
-      EXPECT_TRUE(diff.empty());
-    }
+    EXPECT_TRUE(Shadow(wb).empty()) << watcher_first;
   }
 }
 
@@ -362,7 +352,7 @@ TEST(RangeMembership, SheetAddMoveRemoveRebuildsMembership) {
   Put(wb, 0U, "A5", "=1");
   Put(wb, 0U, "A6", "=Sheet1!SUM(1)");
   Recalc(wb);
-  EXPECT_EQ(Shadow(wb).forward_missing, std::vector<CellNodeId>{Key(0U, "A6")});
+  ExpectNoShadowDiff(wb, "setup");
 
   ASSERT_TRUE(static_cast<bool>(wb.add_sheet_entered("Front", 0U)));
   ExpectNoShadowDiff(wb, "added");
