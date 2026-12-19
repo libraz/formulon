@@ -54,46 +54,53 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
 
   Value err = Value::blank();
 
-  // -- args 0..1: row_fields, values ----------------------------------------
+  // -- arg 0: row_fields; a read failure answers only when the scan finds no error
   const ArrayValue* row_fields = nullptr;
-  const ArrayValue* values = nullptr;
-  if (!read_fields_and_values(call, 1U, arena, registry, ctx, &row_fields, &values, &err)) {
+  Value field_err = Value::blank();
+  const bool fields_read = read_fields(call, 1U, arena, registry, ctx, &row_fields, &field_err);
+
+  // -- args 1..7: values, function, settings and filter, read once; the first error answers
+  static constexpr ArgRead kReads[] = {ArgRead::kArray, ArgRead::kFunction, ArgRead::kScalar, ArgRead::kScalar,
+                                       ArgRead::kArray, ArgRead::kArray,    ArgRead::kScalar};
+  CallArgs args;
+  if (!scan_call_args(call, 1U, kReads, std::size(kReads), arena, registry, ctx, &args, &err)) {
     return err;
   }
-
-  // -- args 3, 4, 5, 7: an error in a setting answers ahead of the aggregator check
-  static constexpr std::uint32_t kSettings[] = {3U, 4U, 5U, 7U};
-  if (!read_setting_errors(call, arity, kSettings, std::size(kSettings), arena, registry, ctx, &err)) {
+  if (!fields_read) {
+    return field_err;
+  }
+  const ArrayValue* values = nullptr;
+  if (!values_array(args, 1U, &values, &err)) {
     return err;
   }
 
   // -- arg 2: aggregator ----------------------------------------------------
   Aggregator agg_arg;
-  if (!resolve_aggregator(call.as_call_arg(2), arena, registry, ctx, &agg_arg, &err)) {
+  if (!resolve_aggregator(args.value[2], arena, registry, &agg_arg, &err)) {
     return err;
   }
   // -- arg 6: filter_array, read here for the row agreement ----------------
-  const FilterArg filter = read_filter_arg(call, 6, arity, arena, registry, ctx);
+  const FilterArg filter = filter_arg(args, 6U);
   if (!check_field_rows(&row_fields, 1U, *values, filter, &err)) {
     return err;
   }
 
   // -- arg 3: field_headers ∈ {0,1,2,3}; omitted detects a header row ------
   int field_headers = kFieldHeadersAuto;
-  if (!read_field_headers(call, 3, arity, kFieldHeadersAuto, arena, registry, ctx, &field_headers, &err)) {
+  if (!read_field_headers(args, 3U, kFieldHeadersAuto, &field_headers, &err)) {
     return err;
   }
   field_headers = resolve_auto_field_headers(field_headers, *values);
 
   // -- arg 4: total_depth, an integer up to the key-column count; default 1 -
   int total_depth = 1;
-  if (!read_total_depth(call, 4, arity, 1, arena, registry, ctx, &total_depth, &err)) {
+  if (!read_total_depth(args, 4U, 1, &total_depth, &err)) {
     return err;
   }
 
   // -- arg 5: sort_order ----------------------------------------------------
   std::vector<int> sort_spec;
-  if (!read_optional_sort_spec(call, 5, arity, arena, registry, ctx, &sort_spec, &err)) {
+  if (!read_optional_sort_spec(args, 5U, &sort_spec, &err)) {
     return err;
   }
 
@@ -112,8 +119,8 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   // A flat table has no levels to subtotal, and the depth cannot exceed the key columns.
   static constexpr int kFieldRelationships[] = {kHierarchy, kFlatTable};
   int field_relationship = kHierarchy;
-  if (!read_optional_int_in_set(call, 7, arity, 0, arena, registry, ctx, kFieldRelationships,
-                                std::size(kFieldRelationships), &field_relationship, &err)) {
+  if (!read_optional_int_in_set(args, 7U, 0, kFieldRelationships, std::size(kFieldRelationships), &field_relationship,
+                                &err)) {
     return err;
   }
   const bool flat_table = field_relationship == kFlatTable;

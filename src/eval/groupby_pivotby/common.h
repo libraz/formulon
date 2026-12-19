@@ -154,13 +154,36 @@ struct Aggregator {
   std::vector<const parser::AstNode*> all_ast_by_column;
 };
 
-/// Resolves the aggregator argument (3rd for GROUPBY, 4th for PIVOTBY)
-/// through the shared lambda-helper resolver (`resolve_callable`): an inline
-/// or name-bound `LAMBDA`, or a bare built-in name. It takes two arguments
-/// when the `LAMBDA` or built-in requires exactly two; otherwise one. Returns
-/// false and writes the scalar error to `*out_err` on failure.
-bool resolve_aggregator(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
-                        const EvalContext& ctx, Aggregator* out, Value* out_err);
+/// How `scan_call_args` reads one argument.
+enum class ArgRead : std::uint8_t {
+  kScalar,    ///< `eval_node`; an omitted argument is left unread
+  kArray,     ///< `eval_node_as_array`; a one-cell error array is that error
+  kFunction,  ///< `eval_node`, read even when omitted
+};
+
+/// The arguments of one GROUPBY or PIVOTBY call after its key fields, each
+/// evaluated once by `scan_call_args` and handed to its reader.
+struct CallArgs {
+  static constexpr std::uint32_t kMaxArgs = 11U;  // @limit: excel (PIVOTBY takes eleven arguments)
+  const parser::AstNode* node[kMaxArgs] = {};     ///< Null when absent or omitted (and not a kFunction slot).
+  std::vector<Value> value = std::vector<Value>(kMaxArgs, Value::blank());
+};
+
+/// Reads arguments `first..` up to the call's arity, `reads[i]` saying how
+/// argument `first + i` is read. The first error in argument order answers,
+/// ahead of the key fields and of every argument's own validation; it is
+/// written to `*out_err` as read and the scan returns false.
+bool scan_call_args(const parser::AstNode& call, std::uint32_t first, const ArgRead* reads, std::size_t count,
+                    Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, CallArgs* out,
+                    Value* out_err);
+
+/// Resolves the function argument read as `fn` through the shared
+/// lambda-helper resolver (`resolve_callable`): an inline or name-bound
+/// `LAMBDA`, or a bare built-in name. It takes two arguments when the
+/// `LAMBDA` or built-in requires exactly two; otherwise one. Returns false
+/// and writes the scalar error to `*out_err` on failure.
+bool resolve_aggregator(const Value& fn, Arena& arena, const FunctionRegistry& registry, Aggregator* out,
+                        Value* out_err);
 
 /// Returns `agg` with `all_by_column` bound for a two-parameter aggregator:
 /// one slice per value column over `all_rows`, the rows of the result column
@@ -177,12 +200,13 @@ const ArrayValue* read_array_arg(const parser::AstNode& node, Arena& arena, cons
                                  const EvalContext& ctx, Value* out_err);
 
 /// Reads the key-field arrays at arguments `0..field_count-1` into
-/// `out_fields` and the values array after them into `*out_values`. A values
-/// argument that is one error cell is that error, ahead of every other check.
-/// Returns false with the result in `*out_err`.
-bool read_fields_and_values(const parser::AstNode& call, std::uint32_t field_count, Arena& arena,
-                            const FunctionRegistry& registry, const EvalContext& ctx, const ArrayValue** out_fields,
-                            const ArrayValue** out_values, Value* out_err);
+/// `out_fields`. Returns false with the read failure in `*out_err`, which the
+/// caller reports only when `scan_call_args` finds no error.
+bool read_fields(const parser::AstNode& call, std::uint32_t field_count, Arena& arena, const FunctionRegistry& registry,
+                 const EvalContext& ctx, const ArrayValue** out_fields, Value* out_err);
+
+/// The values array scanned at `index`; a non-array is #VALUE!.
+bool values_array(const CallArgs& args, std::uint32_t index, const ArrayValue** out, Value* out_err);
 
 /// The filter_array argument, read once ahead of the row agreement it takes part in.
 struct FilterArg {
@@ -193,47 +217,34 @@ struct FilterArg {
   bool is_array() const { return mask != nullptr && static_cast<std::uint64_t>(mask->rows) * mask->cols > 1U; }
 };
 
-/// Reads the filter argument at `filter_arg_index` when the call supplies it.
-FilterArg read_filter_arg(const parser::AstNode& call, std::uint32_t filter_arg_index, std::uint32_t arity,
-                          Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx);
+/// The filter argument scanned at `index`, when the call supplies it.
+FilterArg filter_arg(const CallArgs& args, std::uint32_t index);
 
-/// Checked after the function argument, as Mac Excel orders them: a key field
-/// whose row count differs from the values' is `#VALUE!` sub-type 32, or a
-/// plain `#VALUE!` when the filter is an array; an empty rectangle is `#CALC!`.
-/// Returns false with the result in `*out_err`.
+/// Checked after the function argument: a key field whose row count differs
+/// from the values' is `#VALUE!` sub-type 32 when there is no filter or a
+/// lone filter that keeps every row, a plain `#VALUE!` otherwise; an empty
+/// rectangle is `#CALC!`. Returns false with the result in `*out_err`.
 bool check_field_rows(const ArrayValue* const* fields, std::uint32_t field_count, const ArrayValue& values,
                       const FilterArg& filter, Value* out_err);
 
-/// The first error among the settings arguments at `slots` (ascending, beyond `arity` ignored): an error there
-/// answers ahead of the function check and every setting's own validation.
-bool read_setting_errors(const parser::AstNode& call, std::uint32_t arity, const std::uint32_t* slots,
-                         std::size_t count, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                         Value* out_err);
-
-/// Optional integer-in-set with a default; the optional position is at
-/// `arg_index` and the caller's `arity` is used to short-circuit missing args.
-bool read_optional_int_in_set(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity,
-                              int default_value, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                              const int* allowed, std::size_t count, int* out, Value* out_err);
+/// Optional integer-in-set at `index`, `default_value` when omitted.
+bool read_optional_int_in_set(const CallArgs& args, std::uint32_t index, int default_value, const int* allowed,
+                              std::size_t count, int* out, Value* out_err);
 
 /// Optional `field_headers` slot, a member of {0,1,2,3}.
-bool read_field_headers(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity, int default_value,
-                        Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, int* out,
-                        Value* out_err);
+bool read_field_headers(const CallArgs& args, std::uint32_t index, int default_value, int* out, Value* out_err);
 
 /// Optional `total_depth` slot: an integer (a fractional value is #VALUE!).
 /// `total_depth_fits` bounds it by the axis's key count.
-bool read_total_depth(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity, int default_value,
-                      Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, int* out, Value* out_err);
+bool read_total_depth(const CallArgs& args, std::uint32_t index, int default_value, int* out, Value* out_err);
 
 /// Reads an optional sort-order slot (GROUPBY `sort_order`, PIVOTBY
 /// `row_sort_order` / `col_sort_order`): one signed 1-based column index, or
-/// a vector of them. Absent or syntactically omitted leaves `*out` empty (the
-/// default key-ascending sort); a supplied 0, a blank or a non-finite entry
-/// is #VALUE!. `plan_group_sort` checks the indices against the columns.
-bool read_optional_sort_spec(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity, Arena& arena,
-                             const FunctionRegistry& registry, const EvalContext& ctx, std::vector<int>* out,
-                             Value* out_err);
+/// a vector of them. Omitted leaves `*out` empty (the default key-ascending
+/// sort); a supplied 0, a blank or a non-finite entry is #VALUE!, an error
+/// entry #VALUE! sub-type 40. `plan_group_sort` checks the indices against
+/// the columns.
+bool read_optional_sort_spec(const CallArgs& args, std::uint32_t index, std::vector<int>* out, Value* out_err);
 
 /// How one axis orders its groups. A sort spec numbers `key_cols` key
 /// columns first, then `val_cols` value columns.

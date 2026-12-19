@@ -62,35 +62,44 @@ struct PivotGroups {
 };
 
 /// Reads and validates arguments 0..10; on failure `err` holds the result.
-bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena& arena,
-                        const FunctionRegistry& registry, const EvalContext& ctx, PivotArgs& a, Value& err) {
-  // -- args 0..2: row_fields, col_fields, values ----------------------------
+bool parse_pivotby_args(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                        const EvalContext& ctx, PivotArgs& a, Value& err) {
+  // -- args 0..1: row_fields, col_fields; a read failure answers only when the scan finds no error
   const ArrayValue* fields[2] = {nullptr, nullptr};
-  if (!read_fields_and_values(call, 2U, arena, registry, ctx, fields, &a.values, &err)) {
+  Value field_err = Value::blank();
+  const bool fields_read = read_fields(call, 2U, arena, registry, ctx, fields, &field_err);
+
+  // -- args 2..10: values, function, settings and filter, read once; the first error answers
+  static constexpr ArgRead kReads[] = {ArgRead::kArray,  ArgRead::kFunction, ArgRead::kScalar,
+                                       ArgRead::kScalar, ArgRead::kArray,    ArgRead::kScalar,
+                                       ArgRead::kArray,  ArgRead::kArray,    ArgRead::kScalar};
+  CallArgs args;
+  if (!scan_call_args(call, 2U, kReads, std::size(kReads), arena, registry, ctx, &args, &err)) {
+    return false;
+  }
+  if (!fields_read) {
+    err = field_err;
+    return false;
+  }
+  if (!values_array(args, 2U, &a.values, &err)) {
     return false;
   }
   a.row_fields = fields[0];
   a.col_fields = fields[1];
 
-  // -- args 4..8, 10: an error in a setting answers ahead of the aggregator check
-  static constexpr std::uint32_t kSettings[] = {4U, 5U, 6U, 7U, 8U, 10U};
-  if (!read_setting_errors(call, arity, kSettings, std::size(kSettings), arena, registry, ctx, &err)) {
-    return false;
-  }
-
   // -- arg 3: aggregator ----------------------------------------------------
-  if (!resolve_aggregator(call.as_call_arg(3), arena, registry, ctx, &a.agg_arg, &err)) {
+  if (!resolve_aggregator(args.value[3], arena, registry, &a.agg_arg, &err)) {
     return false;
   }
   // -- arg 9: filter_array, read here for the row agreement ----------------
-  const FilterArg filter = read_filter_arg(call, 9, arity, arena, registry, ctx);
+  const FilterArg filter = filter_arg(args, 9U);
   if (!check_field_rows(fields, 2U, *a.values, filter, &err)) {
     return false;
   }
 
   // -- arg 4: field_headers ∈ {0,1,2,3}; omitted detects a header row ------
   a.field_headers = kFieldHeadersAuto;
-  if (!read_field_headers(call, 4, arity, kFieldHeadersAuto, arena, registry, ctx, &a.field_headers, &err)) {
+  if (!read_field_headers(args, 4U, kFieldHeadersAuto, &a.field_headers, &err)) {
     return false;
   }
   a.field_headers = resolve_auto_field_headers(a.field_headers, *a.values);
@@ -100,7 +109,7 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   // the result. |depth| >= 2 adds subtotal rows for each row-key prefix of
   // length 1..|depth|-1; the depth cannot exceed the row-key count.
   a.row_total_depth = 1;
-  if (!read_total_depth(call, 5, arity, 1, arena, registry, ctx, &a.row_total_depth, &err)) {
+  if (!read_total_depth(args, 5U, 1, &a.row_total_depth, &err)) {
     return false;
   }
   if (!total_depth_fits(a.row_total_depth, a.row_fields->cols)) {
@@ -111,7 +120,7 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   // -- arg 6: row_sort_order; omitted sorts the keys ascending -------------
   // Numbers the row_fields columns, then the value columns (ordering by the
   // row totals); negative descends.
-  if (!read_optional_sort_spec(call, 6, arity, arena, registry, ctx, &a.row_sort_order, &err)) {
+  if (!read_optional_sort_spec(args, 6U, &a.row_sort_order, &err)) {
     return false;
   }
 
@@ -120,7 +129,7 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   // the result. |depth| >= 2 adds subtotal blocks for each column-key prefix
   // of length 1..|depth|-1; the depth cannot exceed the column-key count.
   a.col_total_depth = 1;
-  if (!read_total_depth(call, 7, arity, 1, arena, registry, ctx, &a.col_total_depth, &err)) {
+  if (!read_total_depth(args, 7U, 1, &a.col_total_depth, &err)) {
     return false;
   }
   if (!total_depth_fits(a.col_total_depth, a.col_fields->cols)) {
@@ -133,7 +142,7 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   // signed-column-index domain, so the same rule is applied to both rather
   // than leaving one half of a symmetric argument pair accepting a value the
   // other rejects.
-  if (!read_optional_sort_spec(call, 8, arity, arena, registry, ctx, &a.col_sort_order, &err)) {
+  if (!read_optional_sort_spec(args, 8U, &a.col_sort_order, &err)) {
     return false;
   }
 
@@ -148,8 +157,8 @@ bool parse_pivotby_args(const parser::AstNode& call, std::uint32_t arity, Arena&
   // -- arg 10: relative_to ∈ {0..4}, default 0 (column totals) -------------
   static constexpr int kRelativeToValues[] = {kColumnTotal, kRowTotal, kGrandTotal, kParentColumn, kParentRow};
   a.relative_to = kColumnTotal;
-  if (!read_optional_int_in_set(call, 10, arity, kColumnTotal, arena, registry, ctx, kRelativeToValues,
-                                std::size(kRelativeToValues), &a.relative_to, &err)) {
+  if (!read_optional_int_in_set(args, 10U, kColumnTotal, kRelativeToValues, std::size(kRelativeToValues),
+                                &a.relative_to, &err)) {
     return false;
   }
   return true;
@@ -798,7 +807,7 @@ Value eval_pivotby_lazy(const parser::AstNode& call, Arena& arena, const Functio
 
   Value err = Value::blank();
   PivotArgs args;
-  if (!parse_pivotby_args(call, arity, arena, registry, ctx, args, err)) {
+  if (!parse_pivotby_args(call, arena, registry, ctx, args, err)) {
     return err;
   }
 

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "cell.h"
+#include "eval/builtins.h"
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
@@ -890,42 +891,233 @@ TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
   }
 }
 
-// An error in a one-cell argument of GROUPBY or PIVOTBY: in the function and settings slots it answers ahead of the
-// call's own validation and takes the call's id; in a field slot the call's validation answers. C5 holds
-// GROUPBY's rich #VALUE!. Captures: the iftab sweep, Mac Excel ja-JP.
+// Sets up the GROUPBY / PIVOTBY error sheet: C5 holds GROUPBY's rich #VALUE!, P2 a plain #N/A, J1:J3 = 1,2,4,
+// K1:K2 = 2,3, Y3 spills {2; rich #VALUE!; plain #VALUE!; #NAME?} and BM1 spills three plain #VALUE!.
+void SetUpGroupbyErrorSheet(Workbook* wb) {
+  Sheet& sheet = wb->sheet(0);
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    sheet.set_cell_value(r, 51U, Value::number(r + 1.0));
+    sheet.set_cell_value(r, 52U, Value::number(10.0 * (r + 1.0)));
+    sheet.set_cell_value(r, 7U, Value::number(r + 1.0));
+    sheet.set_cell_value(r, 8U, Value::number(10.0 * (r + 1.0)));
+  }
+  sheet.set_cell_value(0U, 9U, Value::number(1.0));
+  sheet.set_cell_value(1U, 9U, Value::number(2.0));
+  sheet.set_cell_value(2U, 9U, Value::number(4.0));
+  sheet.set_cell_value(0U, 10U, Value::number(2.0));
+  sheet.set_cell_value(1U, 10U, Value::number(3.0));
+  sheet.set_cell_value(2U, 12U, Value::number(2.0));
+  const struct {
+    std::uint32_t row, col;
+    const char* formula;
+  } setup[] = {
+      {4U, 2U, "=GROUPBY(AZ1:AZ3,BA1:BA3,1)"},
+      {1U, 15U, "=NA()"},
+      {3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)"},
+      {4U, 12U, "=\"a\"+1"},
+      {5U, 12U, "=NOSUCHFN()"},
+      {2U, 24U, "=M3:M6"},
+      {0U, 62U, "=\"a\"+1"},
+      {1U, 62U, "=\"a\"+1"},
+      {2U, 62U, "=\"a\"+1"},
+      {0U, 64U, "=BK1:BK3"},
+  };
+  for (const auto& cell : setup) {
+    ASSERT_TRUE(static_cast<bool>(wb->set_cell_formula(0U, cell.row, cell.col, cell.formula)));
+  }
+}
+
+// One-cell errors in GROUPBY and PIVOTBY: the values, function, settings and filter arguments are read in argument
+// order and the first error answers, ahead of the key fields and of every argument's own validation; a received rich
+// error takes the call's id. A key-field error never answers here: the function check (sub-type 37) or a later error
+// does. Measured on Mac Excel 16.118 ja-JP.
 TEST(SpillErrorElementArgs, GroupbyAndPivotbyOneCellErrorArguments) {
   struct Row {
     const char* probe;
-    std::uint32_t iftab;     // the call's id on the received error, else 0
-    std::uint32_t sub_type;  // the call's own #VALUE! sub-type, else 0
+    const char* shown;
+    std::uint32_t iftab;     // the call's id on the received error
+    std::uint32_t sub_type;  // the call's own #VALUE! sub-type
+    bool plain;              // saved with no detail
   };
+  constexpr bool kPlain = true;
   const Row rows[] = {
-      {"=GROUPBY(C5,1,1)", 0U, 37U},        {"=GROUPBY(1,1,C5)", 666U, 0U},       {"=GROUPBY(1,1,1,C5)", 666U, 0U},
-      {"=GROUPBY(1,1,1,1,C5)", 666U, 0U},   {"=GROUPBY(1,1,1,1,1,C5)", 666U, 0U}, {"=PIVOTBY(C5,1,1,1)", 0U, 37U},
-      {"=PIVOTBY(1,C5,1,1)", 0U, 37U},      {"=PIVOTBY(1,1,1,C5)", 667U, 0U},     {"=PIVOTBY(1,1,1,1,C5)", 667U, 0U},
-      {"=PIVOTBY(1,1,1,1,1,C5)", 667U, 0U},
+      {"=GROUPBY(C5,1,1)", "#VALUE!", 0U, 37U, false},
+      {"=GROUPBY(1,1,C5)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,1,C5)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,1,1,C5)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,1,1,1,C5)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,1,1,1,1,C5)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,SUM,C5)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(J1:J3,J1:J3,SUM,,,C5)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,P2,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(1,1,C5,P2)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,P2,1,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(1,1,P2,1,1,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(1,1,P2,1,1,1,1,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(1,1,C5,1,1,1,1,P2)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,1,P2,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(1,1,1,C5,P2)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,1,1,1,1,C5,P2)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,1,1,1,1,P2,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(1,1,C5,1,1,1,P2)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,1,P2,1,1,1,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(1,P2,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(1,C5,P2)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(1,P2,1,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(C5,1,1,P2)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(P2,1,1,C5)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(C5,1,P2)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(P2,1,C5)", "#VALUE!", 666U, 0U, false},
+      {"=GROUPBY(C5,P2,1)", "#N/A", 0U, 0U, kPlain},
+      {"=GROUPBY(P2,C5,1)", "#VALUE!", 666U, 0U, false},
+      {"=PIVOTBY(C5,1,1,1)", "#VALUE!", 0U, 37U, false},
+      {"=PIVOTBY(1,C5,1,1)", "#VALUE!", 0U, 37U, false},
+      {"=PIVOTBY(1,1,1,C5)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(1,1,1,1,C5)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(1,1,1,1,1,C5)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(1,1,1,1,1,1,C5)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(1,1,1,1,1,1,1,1,C5)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(1,1,1,1,1,1,1,1,1,C5)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,C5)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,,,C5)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(1,1,1,P2,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=PIVOTBY(1,1,1,C5,P2)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(1,1,1,P2,1,1,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=PIVOTBY(1,1,1,P2,1,1,1,1,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=PIVOTBY(1,1,1,C5,1,1,1,1,P2)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(1,1,1,1,1,1,1,1,1,C5,P2)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(1,1,1,1,1,1,1,1,1,P2,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=PIVOTBY(1,1,P2,C5)", "#N/A", 0U, 0U, kPlain},
+      {"=PIVOTBY(1,1,C5,P2)", "#VALUE!", 667U, 0U, false},
+      {"=PIVOTBY(C5,1,1,P2)", "#N/A", 0U, 0U, kPlain},
+      {"=PIVOTBY(1,C5,1,P2)", "#N/A", 0U, 0U, kPlain},
+      {"=PIVOTBY(1,P2,1,C5)", "#VALUE!", 667U, 0U, false},
   };
   for (const Row& row : rows) {
     SCOPED_TRACE(row.probe);
     Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+    SetUpGroupbyErrorSheet(&wb);
     Sheet& sheet = wb.sheet(0);
-    for (std::uint32_t r = 0; r < 3U; ++r) {
-      sheet.set_cell_value(r, 51U, Value::number(r + 1.0));
-      sheet.set_cell_value(r, 52U, Value::number(10.0 * (r + 1.0)));
-    }
-    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 4U, 2U, "=GROUPBY(AZ1:AZ3,BA1:BA3,1)")));
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, row.probe)));
     ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
-    EXPECT_EQ(Spell(sheet.resolve_cell_value(0U, 0U)), "#VALUE!");
+    EXPECT_EQ(Spell(sheet.resolve_cell_value(0U, 0U)), row.shown);
     const std::optional<CellErrorDetail> detail = sheet.error_detail_at(0U, 0U);
-    ASSERT_TRUE(detail.has_value());
-    if (row.iftab != 0U) {
+    if (row.plain) {
+      EXPECT_FALSE(detail.has_value());
+    } else if (row.iftab != 0U) {
+      ASSERT_TRUE(detail.has_value());
       EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kPropagated);
       EXPECT_EQ(detail->iftab, row.iftab);
-    } else {
+    } else if (row.sub_type != 0U) {
+      ASSERT_TRUE(detail.has_value());
       EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kSubType);
       EXPECT_EQ(detail->sub_type, row.sub_type);
     }
+  }
+}
+
+// A sort argument does not lift over a spill: an array holding errors is a sort order whose error entry answers
+// #VALUE! sub-type 40 once the function is valid, and the function check's sub-type 37 before that. The kind of the
+// held error (rich, plain or #NAME?) does not matter. Measured on Mac Excel 16.118 ja-JP.
+TEST(SpillErrorElementArgs, GroupbyAndPivotbySortArgumentsReadAnErrorArrayWhole) {
+  struct Row {
+    const char* probe;
+    std::uint32_t sub_type;
+  };
+  const Row rows[] = {
+      // function argument 1: not a function
+      {"=GROUPBY(1,1,1,1,1,Y3#)", 37U},
+      {"=PIVOTBY(1,1,1,1,1,1,Y3#)", 37U},
+      {"=PIVOTBY(1,1,1,1,1,1,1,1,Y3#)", 37U},
+      // function argument SUM
+      {"=GROUPBY(J1:J3,J1:J3,SUM,,,Y3#)", 40U},
+      {"=GROUPBY(J1:J3,J1:J3,SUM,,,BM1#)", 40U},
+      {"=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,Y3#)", 40U},
+      {"=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,,,Y3#)", 40U},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.probe);
+    Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+    SetUpGroupbyErrorSheet(&wb);
+    Sheet& sheet = wb.sheet(0);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, row.probe)));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+    EXPECT_EQ(Spell(sheet.resolve_cell_value(0U, 0U)), "#VALUE!");
+    EXPECT_TRUE(sheet.resolve_cell_value(1U, 0U).is_blank());
+    const std::optional<CellErrorDetail> detail = sheet.error_detail_at(0U, 0U);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kSubType);
+    EXPECT_EQ(detail->sub_type, row.sub_type);
+  }
+}
+
+// A lone GROUPBY filter beside key fields and values of different row counts: TRUE leaves the row-count sub-type
+// 32, FALSE a plain #VALUE!, and an error filter is that error. Measured on Mac Excel 16.118 ja-JP.
+TEST(SpillErrorElementArgs, GroupbyLoneFilterBesideMismatchedRows) {
+  struct Row {
+    const char* probe;
+    const char* shown;
+    std::uint32_t sub_type;  // 0: saved with no detail
+  };
+  const Row rows[] = {
+      {"=GROUPBY(J1:J3,K1:K2,SUM,,,,TRUE)", "#VALUE!", 32U}, {"=GROUPBY(J1:J3,K1:K2,SUM,,,,FALSE)", "#VALUE!", 0U},
+      {"=GROUPBY(J1:J3,K1:K2,SUM,,,,P2)", "#N/A", 0U},       {"=GROUPBY(J1:J3,J1:J3,SUM,,,,P2)", "#N/A", 0U},
+      {"=GROUPBY(J1:J3,J1:J3,SUM,,,,NA())", "#N/A", 0U},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.probe);
+    Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+    SetUpGroupbyErrorSheet(&wb);
+    Sheet& sheet = wb.sheet(0);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, row.probe)));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+    EXPECT_EQ(Spell(sheet.resolve_cell_value(0U, 0U)), row.shown);
+    const std::optional<CellErrorDetail> detail = sheet.error_detail_at(0U, 0U);
+    if (row.sub_type == 0U) {
+      EXPECT_FALSE(detail.has_value());
+    } else {
+      ASSERT_TRUE(detail.has_value());
+      EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kSubType);
+      EXPECT_EQ(detail->sub_type, row.sub_type);
+    }
+  }
+}
+
+std::uint32_t* g_counted_calls = nullptr;
+
+// TEST_COUNTED(x): x, counting each evaluation.
+Value CountedImpl(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
+  if (g_counted_calls != nullptr) {
+    ++*g_counted_calls;
+  }
+  return args[0];
+}
+
+// The ordered error scan hands each GROUPBY / PIVOTBY argument it reads on to that argument's own read, so a sort
+// order or a filter is evaluated once per call.
+TEST(LazyLiftArgs, GroupbyAndPivotbySettingAndFilterAreEvaluatedOncePerCall) {
+  FunctionRegistry registry;
+  register_builtins(registry);
+  ASSERT_TRUE(registry.register_function(FunctionDef{"TEST_COUNTED", 1U, 1U, &CountedImpl}));
+  const char* const probes[] = {
+      "=GROUPBY(J1:J3,J1:J3,SUM,,,TEST_COUNTED(1))",
+      "=GROUPBY(J1:J3,J1:J3,SUM,,,,TEST_COUNTED(TRUE))",
+      "=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,TEST_COUNTED(1))",
+      "=PIVOTBY(J1:J3,J1:J3,J1:J3,SUM,,,,,,TEST_COUNTED(TRUE))",
+  };
+  for (const char* probe : probes) {
+    SCOPED_TRACE(probe);
+    Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+    for (std::uint32_t r = 0; r < 3U; ++r) {
+      wb.sheet(0).set_cell_value(r, 9U, Value::number(r + 1.0));
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, probe)));
+    std::uint32_t calls = 0U;
+    g_counted_calls = &calls;
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(registry)));
+    g_counted_calls = nullptr;
+    EXPECT_FALSE(wb.sheet(0).resolve_cell_value(0U, 0U).is_error());
+    EXPECT_EQ(calls, 1U);
   }
 }
 

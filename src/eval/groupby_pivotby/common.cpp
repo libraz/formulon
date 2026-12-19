@@ -277,14 +277,41 @@ std::string_view total_label(const EvalContext& ctx, bool with_subtotals) {
   return with_subtotals ? locale_facts(ctx.excel_profile()).hierarchy_grand_total : grand_total_label(ctx);
 }
 
-bool resolve_aggregator(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
-                        const EvalContext& ctx, Aggregator* out, Value* out_err) {
+bool scan_call_args(const parser::AstNode& call, std::uint32_t first, const ArgRead* reads, std::size_t count,
+                    Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, CallArgs* out,
+                    Value* out_err) {
+  const std::uint32_t arity = call.as_call_arity();
+  for (std::size_t i = 0; i < count && first + i < arity; ++i) {
+    const std::uint32_t index = first + static_cast<std::uint32_t>(i);
+    const parser::AstNode& arg = call.as_call_arg(index);
+    if (reads[i] != ArgRead::kFunction && is_omitted_arg(arg)) {
+      continue;
+    }
+    out->node[index] = &arg;
+    Value& v = out->value[index];
+    v = reads[i] == ArgRead::kArray ? eval_node_as_array(arg, arena, registry, ctx)
+                                    : eval_node(arg, arena, registry, ctx);
+    if (v.is_error()) {
+      *out_err = v;
+      return false;
+    }
+    if (reads[i] == ArgRead::kArray && v.is_array()) {
+      if (const Value* lone = lone_error_cell(*v.as_array())) {
+        *out_err = *lone;
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+bool resolve_aggregator(const Value& fn, Arena& arena, const FunctionRegistry& registry, Aggregator* out,
+                        Value* out_err) {
   // The arity depends on the callable, so read it before resolving at that
   // arity; `resolve_callable_value` reports every error the peek skips.
-  const Value peek = eval_node(arg, arena, registry, ctx);
-  const std::uint32_t arity = peek.is_lambda() ? aggregator_arity(*peek.as_lambda(), registry) : 1U;
-  out->fn = resolve_callable_value(peek, arity, arena, out_err);
-  if (out->fn == nullptr && !peek.is_lambda() && !peek.is_error()) {
+  const std::uint32_t arity = fn.is_lambda() ? aggregator_arity(*fn.as_lambda(), registry) : 1U;
+  out->fn = resolve_callable_value(fn, arity, arena, out_err);
+  if (out->fn == nullptr && !fn.is_lambda() && !fn.is_error()) {
     // A function argument that is not a lambda.
     note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, 37U, 0U});
   }
@@ -318,35 +345,55 @@ const ArrayValue* read_array_arg(const parser::AstNode& node, Arena& arena, cons
   return resolve_array_value(node, arena, registry, ctx, &out, out_err) ? out : nullptr;
 }
 
-bool read_fields_and_values(const parser::AstNode& call, std::uint32_t field_count, Arena& arena,
-                            const FunctionRegistry& registry, const EvalContext& ctx, const ArrayValue** out_fields,
-                            const ArrayValue** out_values, Value* out_err) {
+bool read_fields(const parser::AstNode& call, std::uint32_t field_count, Arena& arena, const FunctionRegistry& registry,
+                 const EvalContext& ctx, const ArrayValue** out_fields, Value* out_err) {
   for (std::uint32_t i = 0; i < field_count; ++i) {
     out_fields[i] = read_array_arg(call.as_call_arg(i), arena, registry, ctx, out_err);
     if (out_fields[i] == nullptr) {
       return false;
     }
   }
-  const ArrayValue* values = read_array_arg(call.as_call_arg(field_count), arena, registry, ctx, out_err);
-  if (values == nullptr) {
-    return false;
-  }
-  if (const Value* lone = lone_error_cell(*values)) {
-    *out_err = *lone;
-    return false;
-  }
-  *out_values = values;
   return true;
 }
 
-FilterArg read_filter_arg(const parser::AstNode& call, std::uint32_t filter_arg_index, std::uint32_t arity,
-                          Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
-  FilterArg filter;
-  if (arity <= filter_arg_index || is_omitted_arg(call.as_call_arg(filter_arg_index))) {
-    return filter;
+namespace {
+
+// The array an argument was read as; a non-array is #VALUE!.
+const ArrayValue* array_of(const Value& v, Value* out_err) {
+  if (v.is_error()) {
+    *out_err = v;
+    return nullptr;
   }
-  filter.node = &call.as_call_arg(filter_arg_index);
-  filter.mask = read_array_arg(*filter.node, arena, registry, ctx, &filter.error);
+  if (!v.is_array()) {
+    *out_err = Value::error(ErrorCode::Value);
+    return nullptr;
+  }
+  return v.as_array();
+}
+
+// A lone filter value that keeps every row.
+bool lone_filter_keeps_all(const FilterArg& filter) {
+  if (filter.mask == nullptr || filter.is_array() || filter.mask->rows == 0U || filter.mask->cols == 0U) {
+    return false;
+  }
+  bool keep = false;
+  Value ignored = Value::blank();
+  return !filter.mask->cells[0].is_error() && bool_from_value(filter.mask->cells[0], keep, ignored) && keep;
+}
+
+}  // namespace
+
+bool values_array(const CallArgs& args, std::uint32_t index, const ArrayValue** out, Value* out_err) {
+  *out = array_of(args.value[index], out_err);
+  return *out != nullptr;
+}
+
+FilterArg filter_arg(const CallArgs& args, std::uint32_t index) {
+  FilterArg filter;
+  filter.node = args.node[index];
+  if (filter.node != nullptr) {
+    filter.mask = array_of(args.value[index], &filter.error);
+  }
   return filter;
 }
 
@@ -355,7 +402,7 @@ bool check_field_rows(const ArrayValue* const* fields, std::uint32_t field_count
   bool empty = values.rows == 0U || values.cols == 0U;
   for (std::uint32_t i = 0; i < field_count; ++i) {
     if (fields[i]->rows != values.rows) {
-      if (!filter.is_array()) {
+      if (filter.node == nullptr || lone_filter_keeps_all(filter)) {
         note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, 32U, 0U});
       }
       *out_err = Value::error(ErrorCode::Value);
@@ -375,10 +422,9 @@ namespace {
 
 // Reads a scalar integer argument truncated toward zero, then validates it is
 // a member of `allowed`; on failure writes the scalar error to `*out_err`.
-bool read_int_in_set(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                     const EvalContext& ctx, const int* allowed, std::size_t count, int* out, Value* out_err) {
+bool read_int_in_set(const Value& v, const int* allowed, std::size_t count, int* out, Value* out_err) {
   double n = 0.0;
-  if (!dynamic_array::eval_number_arg(node, arena, registry, ctx, n, *out_err)) {
+  if (!number_from_value(v, n, *out_err)) {
     return false;
   }
   if (std::isnan(n) || std::isinf(n)) {
@@ -398,50 +444,28 @@ bool read_int_in_set(const parser::AstNode& node, Arena& arena, const FunctionRe
 
 }  // namespace
 
-bool read_setting_errors(const parser::AstNode& call, std::uint32_t arity, const std::uint32_t* slots,
-                         std::size_t count, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                         Value* out_err) {
-  for (std::size_t i = 0; i < count && slots[i] < arity; ++i) {
-    const parser::AstNode& arg = call.as_call_arg(slots[i]);
-    if (is_omitted_arg(arg)) {
-      continue;
-    }
-    Value v = eval_node(arg, arena, registry, ctx);
-    if (v.is_error()) {
-      *out_err = std::move(v);
-      return false;
-    }
-  }
-  return true;
-}
-
-bool read_optional_int_in_set(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity,
-                              int default_value, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                              const int* allowed, std::size_t count, int* out, Value* out_err) {
+bool read_optional_int_in_set(const CallArgs& args, std::uint32_t index, int default_value, const int* allowed,
+                              std::size_t count, int* out, Value* out_err) {
   *out = default_value;
-  if (arity <= arg_index || is_omitted_arg(call.as_call_arg(arg_index))) {
+  if (args.node[index] == nullptr) {
     return true;
   }
-  return read_int_in_set(call.as_call_arg(arg_index), arena, registry, ctx, allowed, count, out, out_err);
+  return read_int_in_set(args.value[index], allowed, count, out, out_err);
 }
 
-bool read_field_headers(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity, int default_value,
-                        Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, int* out,
-                        Value* out_err) {
+bool read_field_headers(const CallArgs& args, std::uint32_t index, int default_value, int* out, Value* out_err) {
   static constexpr int kFieldHeaders[] = {0, 1, 2, 3};
-  return read_optional_int_in_set(call, arg_index, arity, default_value, arena, registry, ctx, kFieldHeaders,
+  return read_optional_int_in_set(args, index, default_value, kFieldHeaders,
                                   sizeof(kFieldHeaders) / sizeof(kFieldHeaders[0]), out, out_err);
 }
 
-bool read_total_depth(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity, int default_value,
-                      Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, int* out,
-                      Value* out_err) {
+bool read_total_depth(const CallArgs& args, std::uint32_t index, int default_value, int* out, Value* out_err) {
   *out = default_value;
-  if (arity <= arg_index || is_omitted_arg(call.as_call_arg(arg_index))) {
+  if (args.node[index] == nullptr) {
     return true;
   }
   double n = 0.0;
-  if (!dynamic_array::eval_number_arg(call.as_call_arg(arg_index), arena, registry, ctx, n, *out_err)) {
+  if (!number_from_value(args.value[index], n, *out_err)) {
     return false;
   }
   if (!std::isfinite(n) || n != std::trunc(n)) {
@@ -452,15 +476,13 @@ bool read_total_depth(const parser::AstNode& call, std::uint32_t arg_index, std:
   return true;
 }
 
-bool read_optional_sort_spec(const parser::AstNode& call, std::uint32_t arg_index, std::uint32_t arity, Arena& arena,
-                             const FunctionRegistry& registry, const EvalContext& ctx, std::vector<int>* out,
-                             Value* out_err) {
+bool read_optional_sort_spec(const CallArgs& args, std::uint32_t index, std::vector<int>* out, Value* out_err) {
   out->clear();
-  if (arity <= arg_index || is_omitted_arg(call.as_call_arg(arg_index))) {
+  if (args.node[index] == nullptr) {
     return true;
   }
-  const ArrayValue* spec = nullptr;
-  if (!resolve_array_value(call.as_call_arg(arg_index), arena, registry, ctx, &spec, out_err)) {
+  const ArrayValue* spec = array_of(args.value[index], out_err);
+  if (spec == nullptr) {
     return false;
   }
   const std::size_t n = static_cast<std::size_t>(spec->rows) * spec->cols;
@@ -468,7 +490,8 @@ bool read_optional_sort_spec(const parser::AstNode& call, std::uint32_t arg_inde
   for (std::size_t i = 0; i < n; ++i) {
     const Value& cell = spec->cells[i];
     if (cell.is_error()) {
-      *out_err = cell;
+      note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, 40U, 0U});
+      *out_err = Value::error(ErrorCode::Value);
       return false;
     }
     auto number = coerce_to_number(cell);
@@ -476,12 +499,12 @@ bool read_optional_sort_spec(const parser::AstNode& call, std::uint32_t arg_inde
       *out_err = Value::error(number.error());
       return false;
     }
-    const int index = std::isfinite(number.value()) ? truncate_saturated_int(number.value()) : 0;
-    if (index == 0) {
+    const int index_value = std::isfinite(number.value()) ? truncate_saturated_int(number.value()) : 0;
+    if (index_value == 0) {
       *out_err = Value::error(ErrorCode::Value);
       return false;
     }
-    out->push_back(index);
+    out->push_back(index_value);
   }
   return true;
 }
@@ -689,7 +712,7 @@ Expected<HeaderLayout, ErrorCode> resolve_header_layout(int field_headers, std::
   return Expected<HeaderLayout, ErrorCode>::Ok(layout);
 }
 
-// Applies a filter read by `read_filter_arg` to `data_row_count` rows.
+// Applies a filter read by `filter_arg` to `data_row_count` rows.
 bool apply_filter_mask(const FilterArg& filter, const EvalContext& ctx, std::uint32_t data_row_count,
                        std::vector<bool>* include_row, Value* out_err) {
   if (filter.mask == nullptr) {
