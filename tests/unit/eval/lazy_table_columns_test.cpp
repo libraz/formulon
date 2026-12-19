@@ -312,7 +312,8 @@ TEST(LazyTableColumns, OneElementValueReadPositionsAreTheListedOnes) {
 // there, though it reads the argument in bulk; the set is listed position by position.
 TEST(LazyTableColumns, ElementMappedArrayPositionsAreTheListedOnes) {
   const std::set<std::pair<std::string, std::uint32_t>> expected = {
-      {"HLOOKUP", 3U}, {"INDEX", 3U}, {"REGEXEXTRACT", 0U}, {"REGEXREPLACE", 0U}, {"REGEXTEST", 0U}, {"VLOOKUP", 3U},
+      {"FORECAST.ETS", 0U}, {"FORECAST.ETS.CONFINT", 0U}, {"HLOOKUP", 3U},   {"INDEX", 3U},
+      {"REGEXEXTRACT", 0U}, {"REGEXREPLACE", 0U},         {"REGEXTEST", 0U}, {"VLOOKUP", 3U},
   };
   std::set<std::pair<std::string, std::uint32_t>> actual;
   for (const char* const* p = lazy_form_names(); *p != nullptr; ++p) {

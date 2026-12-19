@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
+#include "eval/array_context.h"
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/stats/stats_helpers.h"
 #include "eval/coerce.h"
@@ -401,6 +402,21 @@ Value at_each_target(const Value& target, bool head_ok, const Value& head_err, c
   return map_array_with(*target.as_array(), one, arena);
 }
 
+// The target date. A reference of two or more cells, short of a whole column or row, is read cell by cell, so each
+// cell's error enters the call at this argument; anything else is read as it evaluates.
+Value read_target(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
+  const parser::NodeKind kind = node.kind();
+  const bool whole_axis = kind == parser::NodeKind::Ref && (node.as_ref().is_full_col || node.as_ref().is_full_row);
+  if (!whole_axis &&
+      (kind == parser::NodeKind::Ref || kind == parser::NodeKind::RangeOp || kind == parser::NodeKind::SpillRef)) {
+    const Value cells = eval_node_as_array(node, arena, registry, ctx);
+    if (!cells.is_array() || cells.as_array()->rows * cells.as_array()->cols != 1U) {
+      return cells;
+    }
+  }
+  return eval_node(node, arena, registry, ctx);
+}
+
 }  // namespace
 
 Value eval_forecast_ets_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -412,7 +428,7 @@ Value eval_forecast_ets_lazy(const parser::AstNode& call, Arena& arena, const Fu
 
   // arg 0: target_date, a scalar or an array lifted per element.
   Value err = Value::blank();
-  const Value target = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  const Value target = read_target(call.as_call_arg(0), arena, registry, ctx);
   double target_date = 0.0;
   if (!target.is_array() && !finite_number(target, &target_date, &err, ErrorCode::Num)) {
     return err;
@@ -433,7 +449,7 @@ Value eval_forecast_ets_confint_lazy(const parser::AstNode& call, Arena& arena, 
   }
 
   Value err = Value::blank();
-  const Value target = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  const Value target = read_target(call.as_call_arg(0), arena, registry, ctx);
   double target_date = 0.0;
   if (!target.is_array() && !finite_number(target, &target_date, &err, ErrorCode::Num)) {
     return err;

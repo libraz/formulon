@@ -254,10 +254,15 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"FORECAST", &eval_forecast_linear_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     // The FORECAST.ETS family rides the lazy seam because both the
     // values and timeline arguments may be Range refs that must reach
-    // the impl with their (rows, cols) shape preserved for pairing.
-    lifting({"FORECAST.ETS", &eval_forecast_ets_lazy, LazyResultShape::kBroadcast, 3U, 6U}, ParamSet::kFourthOn),
-    lifting({"FORECAST.ETS.CONFINT", &eval_forecast_ets_confint_lazy, LazyResultShape::kBroadcast, 3U, 7U},
-            ParamSet::kFourthOn),
+    // the impl with their (rows, cols) shape preserved for pairing. The
+    // impl maps the target date element by element.
+    value_lifting(
+        lifting({"FORECAST.ETS", &eval_forecast_ets_lazy, LazyResultShape::kBroadcast, 3U, 6U}, ParamSet::kFourthOn),
+        ParamSet::kFirst),
+    value_lifting(
+        lifting({"FORECAST.ETS.CONFINT", &eval_forecast_ets_confint_lazy, LazyResultShape::kBroadcast, 3U, 7U},
+                ParamSet::kFourthOn),
+        ParamSet::kFirst),
     lifting({"FORECAST.ETS.SEASONALITY", &eval_forecast_ets_seasonality_lazy, LazyResultShape::kScalar, 2U, 4U},
             ParamSet::kThirdOn),
     lifting({"FORECAST.ETS.STAT", &eval_forecast_ets_stat_lazy, LazyResultShape::kScalar, 3U, 6U}, ParamSet::kThirdOn),
