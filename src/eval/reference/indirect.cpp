@@ -19,9 +19,9 @@ namespace eval {
 Value eval_indirect_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx) {
   refs_internal::IndirectReference indirect{};
-  ErrorCode err = ErrorCode::Value;
-  if (!refs_internal::resolve_indirect_reference(call, arena, registry, ctx, &indirect, &err)) {
-    return Value::error(err);
+  Value error = Value::error(ErrorCode::Value);
+  if (!refs_internal::resolve_indirect_reference(call, arena, registry, ctx, &indirect, &error)) {
+    return error;
   }
   // The reference itself; reading it as values is the dereference's job, which records the read.
   // Whole-column (`A:A`) and whole-row (`1:1`) text names a whole-axis rectangle.

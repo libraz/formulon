@@ -909,6 +909,20 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
     }
     return last.stamps ? stamp_error_function(cell, last.iftab) : cell;
   };
+  if (value.is_ref() && value.ref_form() == RefForm::kGrid) {
+    // A grid's error elements keep their values, and so their handles, beside it.
+    const RefView view = value.as_ref();
+    const Value* values = view.element_values;
+    const std::size_t count = static_cast<std::size_t>(view.rows) * view.cols;
+    if (values == nullptr) {
+      return value;
+    }
+    note_error_stamp_scan(count);
+    if (std::none_of(values, values + count, [](const Value& v) { return carries_stampable_error(v); })) {
+      return value;
+    }
+    return map_grid_element_values(value, stamp, arena);
+  }
   return value.is_array() ? stamp_array_errors(value, stamp, arena) : stamp(value);
 }
 

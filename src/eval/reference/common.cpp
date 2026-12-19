@@ -62,10 +62,10 @@ void axis_span(std::uint32_t a, std::uint32_t b, std::uint32_t* first, std::uint
 }  // namespace
 
 bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                                const EvalContext& ctx, IndirectReference* out, ErrorCode* out_err) {
+                                const EvalContext& ctx, IndirectReference* out, Value* out_error) {
   const std::uint32_t arity = call.as_call_arity();
   if (arity < 1U || arity > 2U) {
-    *out_err = ErrorCode::Value;
+    *out_error = Value::error(ErrorCode::Value);
     return false;
   }
 
@@ -73,12 +73,12 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
   // left-most-wins rule.
   const Value ref_val = eval_node(call.as_call_arg(0), arena, registry, ctx);
   if (ref_val.is_error()) {
-    *out_err = ref_val.as_error();
+    *out_error = ref_val;
     return false;
   }
   auto text_exp = coerce_to_text(ref_val);
   if (!text_exp) {
-    *out_err = text_exp.error();
+    *out_error = Value::error(text_exp.error());
     return false;
   }
 
@@ -86,19 +86,19 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
   if (arity == 2U) {
     const Value a1_val = eval_node(call.as_call_arg(1), arena, registry, ctx);
     if (a1_val.is_error()) {
-      *out_err = a1_val.as_error();
+      *out_error = a1_val;
       return false;
     }
     auto b = coerce_to_bool(a1_val);
     if (!b) {
-      *out_err = b.error();
+      *out_error = Value::error(b.error());
       return false;
     }
     a1_style = b.value();
   }
   const std::string& src = text_exp.value();
   if (src.empty()) {
-    *out_err = ErrorCode::Ref;
+    *out_error = Value::error(ErrorCode::Ref);
     return false;
   }
   // The flag picks the grammar outright: A1 text under `a1 = FALSE` is as
@@ -113,7 +113,7 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
   }
   const A1Parse parsed = a1_style ? parse_a1_ref(src) : parse_r1c1_ref(src, base);
   if (!parsed.valid) {
-    *out_err = ErrorCode::Ref;
+    *out_error = Value::error(ErrorCode::Ref);
     return false;
   }
 
@@ -234,13 +234,15 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
 bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, OffsetBase* out_base, std::uint32_t* out_top_row,
                          std::uint32_t* out_left_col, std::uint32_t* out_height, std::uint32_t* out_width,
-                         ErrorCode* out_err) {
+                         Value* out_error) {
   const std::uint32_t arity = call.as_call_arity();
   if (arity < 3U || arity > 5U) {
-    *out_err = ErrorCode::Value;
+    *out_error = Value::error(ErrorCode::Value);
     return false;
   }
-  if (!resolve_offset_base(call.as_call_arg(0), arena, registry, ctx, out_base, out_err)) {
+  ErrorCode base_err = ErrorCode::Value;
+  if (!resolve_offset_base(call.as_call_arg(0), arena, registry, ctx, out_base, &base_err)) {
+    *out_error = Value::error(base_err);
     return false;
   }
 
@@ -249,12 +251,12 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
   auto eval_int = [&](std::uint32_t idx, int* out_val) -> bool {
     const Value v = eval_node(call.as_call_arg(idx), arena, registry, ctx);
     if (v.is_error()) {
-      *out_err = v.as_error();
+      *out_error = v;
       return false;
     }
     auto parsed = coerce_to_truncated_int(v);
     if (!parsed) {
-      *out_err = parsed.error();
+      *out_error = Value::error(parsed.error());
       return false;
     }
     *out_val = parsed.value();
@@ -271,12 +273,12 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
   auto eval_dim = [&](std::uint32_t idx, int* out_val) -> bool {
     const Value v = eval_node(call.as_call_arg(idx), arena, registry, ctx);
     if (v.is_error()) {
-      *out_err = v.as_error();
+      *out_error = v;
       return false;
     }
     auto coerced = coerce_to_number(v);
     if (!coerced) {
-      *out_err = coerced.error();
+      *out_error = Value::error(coerced.error());
       return false;
     }
     const double d = coerced.value();
@@ -313,7 +315,7 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
   // of the top-left). We normalise the absolute magnitude here and
   // adjust the anchor position below.
   if (height_i == 0 || width_i == 0) {
-    *out_err = ErrorCode::Ref;
+    *out_error = Value::error(ErrorCode::Ref);
     return false;
   }
   const bool neg_height = height_i < 0;
@@ -326,7 +328,7 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
   std::uint32_t anchor_col = 0;
   if (!apply_offset(out_base->row, rows_off, Sheet::kMaxRows, &anchor_row) ||
       !apply_offset(out_base->col, cols_off, Sheet::kMaxCols, &anchor_col)) {
-    *out_err = ErrorCode::Ref;
+    *out_error = Value::error(ErrorCode::Ref);
     return false;
   }
 
@@ -345,7 +347,7 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
   const long long right_col = left_col + static_cast<long long>(abs_width) - 1;
   if (top_row < 0 || bottom_row >= static_cast<long long>(Sheet::kMaxRows) || left_col < 0 ||
       right_col >= static_cast<long long>(Sheet::kMaxCols)) {
-    *out_err = ErrorCode::Ref;
+    *out_error = Value::error(ErrorCode::Ref);
     return false;
   }
 
@@ -360,7 +362,7 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
     target_rhs.col = static_cast<std::uint32_t>(right_col);
     const Expected<DeclaredRect, ErrorCode> target = ctx.declared_range_rect(target_lhs, target_rhs);
     if (!target) {
-      *out_err = target.error();
+      *out_error = Value::error(target.error());
       return false;
     }
   }

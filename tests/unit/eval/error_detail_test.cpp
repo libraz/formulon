@@ -1261,6 +1261,44 @@ TEST(SpillElementDetail, ErrorReadAmongSeveralElementsPassesUnstamped) {
   }
 }
 
+// A call building a reference, lifted over a spill, stamps its own id on each received #VALUE! element and passes a
+// received #NAME? with its detail: M3:M6 holds 2, a received #VALUE!, a plain #VALUE! and a received #NAME?.
+TEST(SpillElementDetail, ReferenceBuildingLiftStampsItsElements) {
+  struct Row {
+    const char* formula;
+    std::uint32_t iftab;
+  };
+  const Row rows[] = {
+      {"=INDIRECT(Y3#)", 148U},      {"=INDIRECT(1,Y3#)", 148U},        {"=OFFSET(AZ1,Y3#,AZ1)", 78U},
+      {"=OFFSET(AZ1,AZ1,Y3#)", 78U}, {"=OFFSET(AZ1,AZ1,AZ1,Y3#)", 78U}, {"=OFFSET(AZ1,AZ1,AZ1,AZ1,Y3#)", 78U},
+  };
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 12U, Value::number(2.0))));
+  Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 4U, 12U, "=\"a\"+1");
+  Set(wb, 5U, 12U, "=_xlfn.R1C1(1)");
+  Set(wb, 2U, 24U, "=M3:M6");
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U, 30U + 2U * static_cast<std::uint32_t>(i), rows[i].formula);
+  }
+  Recalc(wb);
+  // The propagated detail's iftab at (row, col); -1 when there is no propagated detail.
+  const auto propagated_iftab = [&wb](std::uint32_t row, std::uint32_t col) -> std::int64_t {
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).spill_element_detail_at(row, col);
+    return detail.has_value() && detail->shape == Shape::kPropagated ? std::int64_t{detail->iftab} : -1;
+  };
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t col = 30U + 2U * static_cast<std::uint32_t>(i);
+    EXPECT_EQ(ErrorAt(wb, 11U, col), ErrorCode::Value);
+    EXPECT_EQ(propagated_iftab(11U, col), std::int64_t{rows[i].iftab});
+    EXPECT_EQ(ErrorAt(wb, 12U, col), ErrorCode::Value);
+    EXPECT_FALSE(wb.sheet(0U).spill_element_detail_at(12U, col).has_value());
+    EXPECT_EQ(ErrorAt(wb, 13U, col), ErrorCode::Name);
+    EXPECT_EQ(propagated_iftab(13U, col), 0);
+  }
+}
+
 // A paired statistic reads a one-cell error as a value and stamps its own id on it; Z.TEST's and ZTEST's array
 // argument passes it unstamped.
 TEST(SpillElementDetail, PairedStatisticsStampAOneCellError) {

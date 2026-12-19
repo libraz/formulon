@@ -35,9 +35,9 @@ struct OffsetRect {
 };
 
 bool resolve_offset_rect(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, OffsetRect* out, ErrorCode* out_err) {
+                         const EvalContext& ctx, OffsetRect* out, Value* out_error) {
   return refs_internal::compute_offset_rect(call, arena, registry, ctx, &out->base, &out->top_row, &out->left_col,
-                                            &out->height, &out->width, out_err);
+                                            &out->height, &out->width, out_error);
 }
 
 // The rectangle `rect` names; a span of a whole grid axis is a whole-axis rectangle.
@@ -51,9 +51,9 @@ DeclaredRect declared_offset_rect(const OffsetRect& rect) {
 Value eval_offset_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
   OffsetRect rect{};
-  ErrorCode err = ErrorCode::Value;
-  if (!resolve_offset_rect(call, arena, registry, ctx, &rect, &err)) {
-    return Value::error(err);
+  Value error = Value::error(ErrorCode::Value);
+  if (!resolve_offset_rect(call, arena, registry, ctx, &rect, &error)) {
+    return error;
   }
   // The reference itself; reading it as values is the dereference's job, which records the read.
   return make_rect_ref(rect.base.sheet, declared_offset_rect(rect), RefOrigin::kDerived, arena, ctx).with_ref_dynamic();
