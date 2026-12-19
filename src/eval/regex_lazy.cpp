@@ -116,6 +116,7 @@ bool read_case_insensitive(const parser::AstNode& node, Arena& arena, const Func
     return false;
   }
   if (cs != 0 && cs != 1) {
+    note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, 0U, 0U});
     out_err = Value::error(ErrorCode::Value);
     return false;
   }
@@ -252,11 +253,15 @@ Value extract_mode1(const KernelResult& kr, std::string_view subject, Arena& are
   });
 }
 
+// The #VALUE! subType of a capture-group extraction whose pattern has no group.
+constexpr std::uint32_t kSubNoCaptureGroup = 133U;
+
 // mode 2: row array (1 x G) of capture groups from the FIRST match.
 // #VALUE! when the pattern has no capture group, matched or not; else
 // #N/A on no match.
 Value extract_mode2(const KernelResult& kr, std::string_view subject, Arena& arena) {
   if (kr.capture_count == 0U) {
+    note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, kSubNoCaptureGroup, 0U});
     return Value::error(ErrorCode::Value);
   }
   if (kr.matches.empty()) {
@@ -496,6 +501,7 @@ Value eval_regexextract_lazy(const parser::AstNode& call, Arena& arena, const Fu
       return err;
     }
     if (mode < 0 || mode > 2) {
+      note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, 0U, 0U});
       return Value::error(ErrorCode::Value);
     }
   }

@@ -1381,6 +1381,65 @@ TEST(SpillElementDetail, RegexTextArgumentStampsItsElements) {
   }
 }
 
+// The first element of a lifted REGEX call whose own argument check fails saves its #VALUE! with that check's
+// subType: an out-of-range case flag 0, a capture-group extraction from a pattern with no group 133. Capture:
+// lazy_positions.xlsx.
+TEST(SpillElementDetail, RegexArgumentChecksSaveTheirSubtype) {
+  struct Row {
+    const char* formula;
+    std::uint32_t sub_type;
+  };
+  const Row rows[] = {
+      {"=REGEXEXTRACT(1,1,Y3#)", 133U},
+      {"=REGEXEXTRACT(1,1,1,Y3#)", 0U},
+      {"=REGEXREPLACE(1,1,1,1,Y3#)", 0U},
+      {"=REGEXTEST(1,1,Y3#)", 0U},
+  };
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 12U, Value::number(2.0))));
+  Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 4U, 12U, "=\"a\"+1");
+  Set(wb, 5U, 12U, "=_xlfn.R1C1(1)");
+  Set(wb, 2U, 24U, "=M3:M6");
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U, 30U + 2U * static_cast<std::uint32_t>(i), rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t col = 30U + 2U * static_cast<std::uint32_t>(i);
+    ExpectDetail(wb, 10U, col, ErrorCode::Value, Shape::kSubType, rows[i].sub_type);
+    EXPECT_FALSE(wb.sheet(0U).spill_element_detail_at(12U, col).has_value());
+  }
+}
+
+// A REGEX call's own argument check saves its #VALUE! with the check's subType: 0 for an out-of-range case flag
+// or return mode, 133 for a capture-group extraction from a pattern with no group, checked before the match.
+// Capture: nextlock_na.xlsx.
+TEST(ErrorDetail, RegexArgumentChecksSaveTheirSubtype) {
+  struct Row {
+    const char* formula;
+    std::uint32_t sub_type;
+  };
+  const Row rows[] = {
+      {"=REGEXTEST(\"1\",\"1\",2)", 0U},
+      {"=REGEXEXTRACT(\"1\",\"1\",2)", 133U},
+      {"=REGEXEXTRACT(\"2\",\"1\",2)", 133U},
+      {"=REGEXEXTRACT(\"1\",\"1\",0,2)", 0U},
+      {"=REGEXREPLACE(\"1\",\"1\",\"1\",0,2)", 0U},
+      {"=REGEXEXTRACT(\"1\",\"1\",3)", 0U},
+  };
+  Workbook wb = Book();
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U + static_cast<std::uint32_t>(i), 3U, rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    ExpectDetail(wb, 10U + static_cast<std::uint32_t>(i), 3U, ErrorCode::Value, Shape::kSubType, rows[i].sub_type);
+  }
+}
+
 // A paired statistic reads a one-cell error as a value and stamps its own id on it; Z.TEST's and ZTEST's array
 // argument passes it unstamped.
 TEST(SpillElementDetail, PairedStatisticsStampAOneCellError) {
