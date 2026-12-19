@@ -2,11 +2,11 @@
   "suite": "references",
   "description": "ADDRESS / INDIRECT / OFFSET reference-manipulation builtins. ADDRESS is a pure scalar text builder; INDIRECT resolves runtime-constructed A1 text to a single cell; OFFSET synthesises a reference (scalar or range) that aggregator-family callers consume through the shared `resolve_range_arg` seam. Range-producing INDIRECT and R1C1 INDIRECT are deferred until `Value::Array` lands; those cases are deliberately absent here.",
   "environment": {
-    "excel_version": "16.114.4",
+    "excel_version": "16.118",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-11-07T19:32:00Z"
+    "generated_at": "2026-12-19T06:26:06Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -786,6 +786,185 @@
       "expect": {
         "kind": "error",
         "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "cell_address_spill_ref",
+      "formula": "=CELL(\"address\",C1#)",
+      "setup": {
+        "C1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "$C$1"
+      }
+    },
+    {
+      "id": "cell_row_spill_ref",
+      "formula": "=CELL(\"row\",C1#)",
+      "setup": {
+        "C1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "cell_address_spill_ref_grid",
+      "formula": "=CELL(\"address\",C3#)",
+      "setup": {
+        "C3": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,2)"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "$C$3"
+      }
+    },
+    {
+      "id": "isformula_spill_ref",
+      "formula": "=ISFORMULA(C1#)",
+      "setup": {
+        "C1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          true,
+          false,
+          false
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "formulatext_spill_ref",
+      "formula": "=FORMULATEXT(C1#)",
+      "setup": {
+        "C1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          "=SEQUENCE(3)",
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sheet_spill_ref",
+      "formula": "=SHEET(C1#)=SHEET()",
+      "setup": {
+        "C1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "phonetic_range_endpoint_value_error",
+      "formula": "=PHONETIC(A1:INDIRECT(B1))",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=\"a\"+1"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "phonetic_range_endpoint_ref_error",
+      "formula": "=PHONETIC(A1:INDIRECT(\"zz\"))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "isformula_range_control",
+      "formula": "=ISFORMULA(C1:C3)",
+      "setup": {
+        "C1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          true,
+          false,
+          false
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "formulatext_range_control",
+      "formula": "=FORMULATEXT(C1:C3)",
+      "setup": {
+        "C1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          "=SEQUENCE(3)",
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          3,
+          1
+        ]
       }
     }
   ]

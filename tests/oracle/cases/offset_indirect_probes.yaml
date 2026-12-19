@@ -146,3 +146,20 @@ cases:
 
   - id: npv_over_row_range_digits_control
     formula: '=NPV(-0.9,--MID("123",ROW(A1:A3),1)/10)'
+
+  # H) A spill reference as OFFSET's base: the base is the spilled area, shifted and resized as a reference.
+  - id: sum_offset_spill_base_shifted
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=SUM(OFFSET(C1#,1,0))'
+
+  - id: rows_offset_spill_base
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=ROWS(OFFSET(C1#,1,0))'
+
+  - id: index_offset_spill_base_past_the_spill
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=INDEX(OFFSET(C1#,1,0),3)'
+
+  - id: sum_offset_spill_base_resized
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=SUM(OFFSET(C1#,0,0,2,1))'

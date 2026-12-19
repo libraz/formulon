@@ -545,9 +545,9 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
       sheet_qualifier = lhs.as_ref().sheet;
       have_ref_shape = true;
     }
-  } else if (arg.kind() == parser::NodeKind::Call && is_reference_call_name(arg.as_call_name())) {
-    // A call that returns a reference names that reference's sheet (`SHEET(INDEX(F1:F2,0,1))`); one that fails
-    // answers its error, and one that returns a value is read below.
+  } else if (is_reference_producer(arg)) {
+    // A spill reference or a call that returns a reference names that reference's sheet (`SHEET(INDEX(F1:F2,0,1))`,
+    // `SHEET(A1#)`); one that fails answers its error, and one that returns a value is read below.
     RefArea area{};
     ErrorCode err = ErrorCode::Value;
     have_ref_shape = eval_reference_area(arg, arena, registry, ctx, &sheet_qualifier, &area, &err);

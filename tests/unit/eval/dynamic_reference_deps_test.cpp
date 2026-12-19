@@ -172,6 +172,22 @@ TEST(DynamicReferenceRecalc, ValueUseOfBoundReferenceRecalcs) {
   }
 }
 
+// OFFSET over a spill base takes its extent from the spill, so it follows a re-spill of the producer.
+TEST(DynamicReferenceRecalc, SpillBaseFollowsARespill) {
+  Workbook wb = Workbook::create();
+  Number(wb, {0U, kA}, 4.0);
+  Formula(wb, {0U, kC}, "=SEQUENCE(A1)");
+  Formula(wb, {0U, kE}, "=ROWS(OFFSET(C1#,1,0))");
+  Formula(wb, {1U, kE}, "=SUM(OFFSET(C1#,1,0))");
+  Recalc(wb);
+  ExpectNumberAt(wb, {0U, kE}, 4.0, "ROWS before");
+  ExpectNumberAt(wb, {1U, kE}, 9.0, "SUM before");
+  Number(wb, {0U, kA}, 6.0);
+  Recalc(wb);
+  ExpectNumberAt(wb, {0U, kE}, 6.0, "ROWS after");
+  ExpectNumberAt(wb, {1U, kE}, 20.0, "SUM after");
+}
+
 // CELL reads its reference's value only for "contents" and "type", and a
 // reference-returning call in a position-only slot only positions the
 // arguments it can return; its other arguments are value reads. On

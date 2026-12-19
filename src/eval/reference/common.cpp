@@ -211,8 +211,9 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
   }
   // A `:` over a name or a reference-returning call (`A1:[0]!nm`) is the area it evaluates to.
   if (k == parser::NodeKind::RangeOp || is_reference_producer(arg)) {
-    // A table reference, a name bound to a reference, a LET, lambda call or `@` returning one, or a
-    // reference-returning call: its one area is the base. Only its position is used, so it is no read of its cells.
+    // A spill reference, a table reference, a name bound to a reference, a LET, lambda call or `@` returning one,
+    // or a reference-returning call: its one area is the base. Only its position is used, so it is no read of its
+    // cells.
     RefArea area{};
     if (!eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &out->sheet, &area, out_err)) {
       return false;

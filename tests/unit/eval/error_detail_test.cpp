@@ -1596,6 +1596,27 @@ TEST(SpillElementDetail, NonLiftingShapesOverASpill) {
   ExpectDetail(wb, 10U, 21U, ErrorCode::Spill, Shape::kPropagated);
 }
 
+// OFFSET takes a spill reference as its base and reads the shifted cells: over M3:M6 (2, a received #VALUE!, a plain
+// #VALUE!, a received #NAME?), OFFSET(Y3#,1,0) shows the received #VALUE!, the plain #VALUE! and the #NAME?, each as
+// read.
+TEST(SpillElementDetail, OffsetOverASpillReadsTheShiftedCells) {
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 12U, Value::number(2.0))));
+  Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 4U, 12U, "=\"a\"+1");
+  Set(wb, 5U, 12U, "=_xlfn.R1C1(1)");
+  Set(wb, 2U, 24U, "=M3:M6");
+  Set(wb, 9U, 19U, "=OFFSET(Y3#,1,0)");
+  Recalc(wb);
+  ExpectDetail(wb, 9U, 19U, ErrorCode::Value, Shape::kPropagated);
+  EXPECT_EQ(ErrorAt(wb, 10U, 19U), ErrorCode::Value);
+  EXPECT_FALSE(wb.sheet(0U).spill_element_detail_at(10U, 19U).has_value());
+  EXPECT_EQ(ErrorAt(wb, 11U, 19U), ErrorCode::Name);
+  const std::optional<CellErrorDetail> name = wb.sheet(0U).spill_element_detail_at(11U, 19U);
+  ASSERT_TRUE(name.has_value());
+  EXPECT_EQ(name->shape, Shape::kPropagated);
+}
+
 // A paired statistic reads a one-cell error as a value and stamps its own id on it; Z.TEST's and ZTEST's array
 // argument passes it unstamped.
 TEST(SpillElementDetail, PairedStatisticsStampAOneCellError) {

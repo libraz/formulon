@@ -79,7 +79,8 @@ bool is_reference_call_name(std::string_view name) noexcept {
 }
 
 bool is_reference_producer(const parser::AstNode& node) {
-  return (node.kind() == parser::NodeKind::Call && is_reference_call_name(node.as_call_name())) ||
+  return node.kind() == parser::NodeKind::SpillRef ||
+         (node.kind() == parser::NodeKind::Call && is_reference_call_name(node.as_call_name())) ||
          is_evaluated_reference(node);
 }
 

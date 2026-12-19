@@ -275,3 +275,45 @@ cases:
   - id: address_blank_ref_abs
     description: 'A blank reference as abs_num is zero'
     formula: '=ADDRESS(1,1,A99)'
+
+  # A spill reference read as the reference it names, by the functions that take a reference.
+  - id: cell_address_spill_ref
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=CELL("address",C1#)'
+
+  - id: cell_row_spill_ref
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=CELL("row",C1#)'
+
+  - id: cell_address_spill_ref_grid
+    setup: { C3: '=SEQUENCE(2,2)' }
+    formula: '=CELL("address",C3#)'
+
+  - id: isformula_spill_ref
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=ISFORMULA(C1#)'
+
+  - id: formulatext_spill_ref
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=FORMULATEXT(C1#)'
+
+  - id: sheet_spill_ref
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=SHEET(C1#)=SHEET()'
+
+  # PHONETIC over a range whose second endpoint fails.
+  - id: phonetic_range_endpoint_value_error
+    setup: { B1: '="a"+1' }
+    formula: '=PHONETIC(A1:INDIRECT(B1))'
+
+  - id: phonetic_range_endpoint_ref_error
+    formula: '=PHONETIC(A1:INDIRECT("zz"))'
+
+  # The same calls over the multi-cell range the spill covers.
+  - id: isformula_range_control
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=ISFORMULA(C1:C3)'
+
+  - id: formulatext_range_control
+    setup: { C1: =SEQUENCE(3) }
+    formula: '=FORMULATEXT(C1:C3)'

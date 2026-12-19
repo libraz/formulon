@@ -44,8 +44,9 @@ class FunctionRegistry;
 /// SWITCH, INDEX, XLOOKUP, TAKE, DROP, TRIMRANGE and the `_TRO_*` trims).
 bool is_reference_call_name(std::string_view name) noexcept;
 
-/// True when `node` stands for a reference only once evaluated: a call
-/// `is_reference_call_name` accepts, or a node `is_evaluated_reference` accepts.
+/// True when `node` stands for a reference only once evaluated: a spill
+/// reference, a call `is_reference_call_name` accepts, or a node
+/// `is_evaluated_reference` accepts.
 bool is_reference_producer(const parser::AstNode& node);
 
 /// True when argument `arg_index` of a reference-returning call `call_name`
