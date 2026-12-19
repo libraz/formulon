@@ -927,7 +927,7 @@ std::uint32_t parse_argb_hex(std::string_view hex, std::uint32_t fallback) noexc
 
 std::optional<std::uint32_t> parse_hex_color_rgb(std::string_view text) noexcept {
   constexpr std::size_t kRgbDigits = 6U;
-  const std::string_view hex = strings::trim_spaces(text);
+  const std::string_view hex = trim_xml_space(text);
   if (hex.size() > kRgbDigits) {
     return std::nullopt;
   }

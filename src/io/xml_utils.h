@@ -63,6 +63,17 @@ inline constexpr bool is_xml_space(char c) noexcept {
   return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
+/// `text` without the XML whitespace at either end.
+inline std::string_view trim_xml_space(std::string_view text) noexcept {
+  while (!text.empty() && is_xml_space(text.front())) {
+    text.remove_prefix(1);
+  }
+  while (!text.empty() && is_xml_space(text.back())) {
+    text.remove_suffix(1);
+  }
+  return text;
+}
+
 /// Namespace prefix of the qualified name `name` (before the first `:`,
 /// colon excluded); empty when `name` is unprefixed.
 inline std::string_view qname_prefix(std::string_view name) {
@@ -469,8 +480,8 @@ Expected<void, Error> load_xml_part_inplace(pugi::xml_document& doc, std::vector
 std::uint32_t parse_argb_hex(std::string_view hex, std::uint32_t fallback) noexcept;
 
 /// Parses a DrawingML `ST_HexColorRGB` (`a:srgbClr val`, `a:sysClr lastClr`)
-/// as Excel 16.118 reads it, into an opaque `0xFFRRGGBB`: leading and trailing
-/// U+0020 are dropped, an odd-length value gains one leading `0`, the bytes
+/// as Excel 16.118 reads it, into an opaque `0xFFRRGGBB`: XML whitespace at
+/// either end is dropped, an odd-length value gains one leading `0`, the bytes
 /// then fill red, green, blue from the left with the missing ones `00`, and
 /// either case is read; empty is black. More than six digits or a non-hex
 /// digit is nullopt (Excel refuses the file).
