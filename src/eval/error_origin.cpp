@@ -22,6 +22,8 @@ struct HandleEntry {
   const parser::AstNode* entry = nullptr;
   // The argument that last read this error in bulk, as an array element.
   const parser::AstNode* bulk_arg = nullptr;
+  // The argument that last read this error among two or more elements.
+  const parser::AstNode* many_arg = nullptr;
   // The outermost evaluated argument this error came out of so far.
   const parser::AstNode* through_arg = nullptr;
   // Whether an operator or function stamped this error after it entered.
@@ -189,6 +191,16 @@ void note_bulk_read_handles(std::uint32_t mark, const parser::AstNode* arg) noex
 
 const parser::AstNode* error_handle_bulk_arg(std::uint32_t handle) noexcept {
   return handle == 0U || handle > g_handle_table.size() ? nullptr : g_handle_table[handle - 1U].bulk_arg;
+}
+
+void note_many_read_handles(std::uint32_t mark, const parser::AstNode* arg) noexcept {
+  for (std::size_t i = mark; i < g_handle_table.size(); ++i) {
+    g_handle_table[i].many_arg = arg;
+  }
+}
+
+const parser::AstNode* error_handle_many_arg(std::uint32_t handle) noexcept {
+  return handle == 0U || handle > g_handle_table.size() ? nullptr : g_handle_table[handle - 1U].many_arg;
 }
 
 void note_argument_handles(std::uint32_t mark, const parser::AstNode* arg) noexcept {

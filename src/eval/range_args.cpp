@@ -536,6 +536,9 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
   // A cell error read here enters the formula at the argument, as one read through `eval_node` does.
   if (error_handle_mark() > mark) {
     enter_error_handles(mark, &arg_node, /*overwrite=*/false);
+    if (resolved && result.cells.size() > 1U) {
+      note_many_read_handles(mark, &arg_node);
+    }
   }
   if (!resolved) {
     return err;

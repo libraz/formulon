@@ -118,6 +118,13 @@ void note_bulk_read_handles(std::uint32_t mark, const parser::AstNode* arg) noex
 /// The argument that last read `handle` in bulk; null when none did.
 const parser::AstNode* error_handle_bulk_arg(std::uint32_t handle) noexcept;
 
+/// Records `arg` as the argument that read each handle minted since `mark`
+/// among two or more elements; a later such read replaces it.
+void note_many_read_handles(std::uint32_t mark, const parser::AstNode* arg) noexcept;
+
+/// The argument that last read `handle` among two or more elements; null when none did.
+const parser::AstNode* error_handle_many_arg(std::uint32_t handle) noexcept;
+
 /// Records `arg` as the argument each handle minted since `mark` came out of;
 /// an enclosing argument evaluated later replaces it.
 void note_argument_handles(std::uint32_t mark, const parser::AstNode* arg) noexcept;

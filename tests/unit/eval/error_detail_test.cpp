@@ -1234,6 +1234,33 @@ TEST(SpillElementDetail, GroupbyAndPivotbyValuesStampAOneCellError) {
   }
 }
 
+// A call stamps its own id on an error read as a one-cell argument and passes one it read among two or more
+// elements of an argument unstamped.
+TEST(SpillElementDetail, ErrorReadAmongSeveralElementsPassesUnstamped) {
+  struct Row {
+    const char* formula;
+    std::uint32_t iftab;  // 0: returned unstamped
+  };
+  const Row rows[] = {
+      {"=SUMPRODUCT(P3)", 228U}, {"=SUMPRODUCT(1,P3)", 228U}, {"=SUMPRODUCT(X1#)", 0U}, {"=MDETERM(P3)", 163U},
+      {"=MDETERM(X1#)", 0U},     {"=MINVERSE(X1#)", 0U},      {"=MMULT(X1#,1)", 0U},    {"=MMULT(1,X1#)", 0U},
+  };
+  Workbook wb = ElementBook();
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U + static_cast<std::uint32_t>(i), 0U, rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t row = 10U + static_cast<std::uint32_t>(i);
+    EXPECT_EQ(ErrorAt(wb, row, 0U), ErrorCode::Value);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(row, 0U);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, rows[i].iftab);
+  }
+}
+
 // A paired statistic reads a one-cell error as a value and stamps its own id on it; Z.TEST's and ZTEST's array
 // argument passes it unstamped.
 TEST(SpillElementDetail, PairedStatisticsStampAOneCellError) {

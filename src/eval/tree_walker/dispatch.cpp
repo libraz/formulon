@@ -868,6 +868,10 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
         if (target->lazy != nullptr && passes_error_elements(*target->lazy, i) && !read_as_value) {
           return Decision{};
         }
+        // An error the call read among two or more elements of this argument passes unstamped.
+        if (error_handle_many_arg(handle) == &arg) {
+          return Decision{};
+        }
         // A lazy callee passes a computed value through as it would a referenced one, an array element read
         // in bulk arrives as a cell of a range does, and so does an error a LAMBDA body returns as it read it.
         const bool by_reference = target->lazy != nullptr || evaluates_to_reference(arg) ||
@@ -883,6 +887,7 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
     const parser::AstNode* entry;
     const parser::AstNode* through_arg;
     const parser::AstNode* bulk_arg;
+    const parser::AstNode* many_arg;
     bool stamped;
   };
   std::optional<Key> last_key;
@@ -893,9 +898,10 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
     if (entry == nullptr) {
       return cell;
     }
-    const Key key{entry, error_handle_through_arg(handle), error_handle_bulk_arg(handle), error_handle_stamped(handle)};
+    const Key key{entry, error_handle_through_arg(handle), error_handle_bulk_arg(handle), error_handle_many_arg(handle),
+                  error_handle_stamped(handle)};
     if (!last_key.has_value() || last_key->entry != key.entry || last_key->through_arg != key.through_arg ||
-        last_key->bulk_arg != key.bulk_arg || last_key->stamped != key.stamped) {
+        last_key->bulk_arg != key.bulk_arg || last_key->many_arg != key.many_arg || last_key->stamped != key.stamped) {
       last = decide(handle, entry);
       last_key = key;
     }
