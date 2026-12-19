@@ -7,6 +7,7 @@
 #ifndef FORMULON_EVAL_REFERENCE_REF_VALUE_H_
 #define FORMULON_EVAL_REFERENCE_REF_VALUE_H_
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -77,10 +78,11 @@ bool grid_element_value(const RefView& view, std::size_t index, Value* out);
 /// area, the error or value otherwise.
 Value grid_element(const RefView& view, std::size_t index, Arena& arena);
 
-/// The grid `grid`, whose elements keep values, with `fn` applied to each value
-/// an element keeps.
+/// The grid `grid`, whose elements keep values, with `fn` applied to every
+/// element's value slot, including the placeholder a reference element keeps.
 template <typename Fn>
 Value map_grid_element_values(const Value& grid, const Fn& fn, Arena& arena) {
+  assert(grid.is_ref() && grid.ref_form() == RefForm::kGrid && grid.as_ref().element_values != nullptr);
   const RefView view = grid.as_ref();
   std::vector<Value> values(view.element_values, view.element_values + static_cast<std::size_t>(view.rows) * view.cols);
   for (Value& value : values) {
