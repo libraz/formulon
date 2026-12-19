@@ -335,13 +335,17 @@ test('the string form of a call takes one argument fewer per A1 cell or span', (
   });
 });
 
-test('a sheet-qualified address names the call that would read it', () => {
+test('a sheet-qualified address is refused with the call and the way to reach that sheet', () => {
   withSheet((ws) => {
-    rejectsWith(() => ws.getValue('Sheet1!A1'), StatusCode.InvalidArgument, /wb\.sheet\("Sheet1"\)\.getValue\("A1"\)/);
+    rejectsWith(
+      () => ws.getValue('Sheet1!A1'),
+      StatusCode.InvalidArgument,
+      /^Sheet\.getValue a1 must not name a sheet; call the method on that sheet instead$/,
+    );
     rejectsWith(
       () => ws.setNumber('Sheet1!B2', 1),
       StatusCode.InvalidArgument,
-      /wb\.sheet\("Sheet1"\)\.setNumber\("B2"\)/,
+      /^Sheet\.setNumber a1 must not name a sheet; call the method on that sheet instead$/,
     );
   });
 });
@@ -437,7 +441,7 @@ test('setDefinedName scopes a name to the sheet its scope names', () => {
     rejectsWith(
       () => wb.setDefinedName({ name: 'Lost', formula: '=1', scope: 'Missing' }),
       StatusCode.NotFound,
-      /Missing/,
+      /^Workbook\.setDefinedName definedName\.scope names no sheet$/,
     );
     assert.throws(() => wb.setDefinedName({ name: 'Far', formula: '=1', scope: 1.5 }), {
       name: 'RangeError',

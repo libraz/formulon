@@ -178,7 +178,7 @@ test('a sheet-qualified address is refused with the call that reads it', () => {
   withSheet((ws) => {
     const error = thrown(() => ws.getValue('Sheet1!A1'));
     assert.equal(error.code, StatusCode.InvalidArgument);
-    assert.match(error.message, /wb\.sheet\("Sheet1"\)\.getValue\("A1"\)/);
+    assert.equal(error.message, 'Sheet.getValue a1 must not name a sheet; call the method on that sheet instead');
   });
 });
 
