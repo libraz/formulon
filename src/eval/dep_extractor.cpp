@@ -54,8 +54,8 @@ struct Footprint {
   DeclaredRect rect;
 };
 
-// Walker state: collects results into `out` and tracks already-emitted cells
-// in `seen` so the dedup runs in one O(N) pass. `name_stack` holds the
+// Walker state: collects results into `out`; past a few cells `seen` tracks
+// the emitted ones so the dedup stays one O(N) pass. `name_stack` holds the
 // definitions currently being expanded so a self-referential or mutually
 // recursive defined name (`Loop = Loop + 1`) is broken silently rather than
 // driving the walker into unbounded recursion. A defined-name body's tree is
@@ -233,14 +233,32 @@ bool resolve_sheet_id(const parser::Reference& ref, const WalkState& state, std:
 
 void add_range_dep(WalkState& state, CellRangeDependency range);
 
-// Adds a single cell to the dependency set, deduplicating against `seen`.
+// Below this many cells a formula's dependencies dedupe by scanning them; most formulas name a few cells.
+constexpr std::size_t kScannedCellDeps = 16U;
+
+// Adds a single cell to the dependency set once, in first-seen order. `seen` stays empty while the set is
+// scanned and holds every emitted cell once it takes over.
 void add_cell_dep(WalkState& state, CellNodeId cell) {
   if (state.observing) {
     add_range_dep(state, CellRangeDependency{cell.sheet_id, cell.row, cell.row, cell.col, cell.col});
     return;
   }
+  std::vector<CellNodeId>& deps = state.out->cell_deps;
+  if (state.seen.empty()) {
+    if (std::find(deps.begin(), deps.end(), cell) != deps.end()) {
+      return;
+    }
+    if (deps.size() < kScannedCellDeps) {
+      if (deps.empty()) {
+        deps.reserve(4U);  // one allocation for the common one-to-four-cell formula
+      }
+      deps.push_back(cell);
+      return;
+    }
+    state.seen.insert(deps.begin(), deps.end());
+  }
   if (state.seen.insert(cell).second) {
-    state.out->cell_deps.push_back(cell);
+    deps.push_back(cell);
   }
 }
 

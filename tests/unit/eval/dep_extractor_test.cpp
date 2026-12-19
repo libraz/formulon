@@ -2,6 +2,7 @@
 
 #include "eval/dep_extractor.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -445,6 +446,40 @@ TEST(DepExtractor, RangeAcrossSheetQualifierOnLeft) {
       CellNodeId{1U, 1U, 1U},
   };
   EXPECT_EQ(Sorted(deps.cell_deps), Sorted(expected));
+}
+
+TEST(DepExtractor, CellDependenciesKeepFirstSeenOrderAcrossManyCells) {
+  // Edge order follows this list, so it stays first-seen with repeats dropped, below and past the point where
+  // the dedupe switches from scanning to a set.
+  Workbook wb = Workbook::create();
+  std::vector<CellNodeId> expected;
+  std::string formula = "SUM(";
+  const auto add = [&](std::uint32_t row, std::uint32_t col) {
+    if (formula.size() > 4U) {
+      formula += ",";
+    }
+    formula += std::string(1, static_cast<char>('A' + col)) + std::to_string(row + 1U);
+    const CellNodeId cell{0U, row, col};
+    if (std::find(expected.begin(), expected.end(), cell) == expected.end()) {
+      expected.push_back(cell);
+    }
+  };
+  for (std::uint32_t i = 0; i < 40U; ++i) {
+    add((i * 7U) % 23U, 25U - (i % 26U));  // scattered, not sorted
+    if (i % 5U == 2U) {
+      add(0U, 25U);  // the first cell again
+    }
+    if (i % 9U == 4U) {
+      add((i * 7U) % 23U, 25U - (i % 26U));  // the cell just added again
+    }
+  }
+  formula += ")";
+  ASSERT_GT(expected.size(), 20U);
+  Arena arena;
+  const parser::AstNode* root = ParseFormula(formula, arena);
+  ASSERT_NE(root, nullptr);
+  const ExtractedDeps deps = extract_deps(*root, CellNodeId{0U, 0U, 0U}, wb);
+  EXPECT_EQ(deps.cell_deps, expected);
 }
 
 }  // namespace
