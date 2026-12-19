@@ -26,6 +26,7 @@
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/lambda_helpers_lazy.h"
 #include "eval/lazy_impls.h"
 #include "eval/lift_form.h"
@@ -617,6 +618,7 @@ Value eval_column_lazy(const parser::AstNode& call, Arena& arena, const Function
 //   * Non-numeric cells (Bool, Text, Blank) contribute zero. This is
 //     the long-standing Excel SUMPRODUCT rule: non-numerics are *not*
 //     coerced, they simply drop out of the product as 0.
+//   * A GROUPBY / PIVOTBY group cell reads as a blank, so it contributes zero.
 Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                            const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
@@ -704,8 +706,9 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
   // so the returned code matches Excel's leftmost-wins rule even if a
   // later numeric overflow would otherwise upstage it. A whole-row
   // argument interleaves each row's head with that row's repeated tail.
-  for (const ArgArray& a : all_args) {
-    for (const Value& v : a.cells) {
+  for (ArgArray& a : all_args) {
+    for (Value& v : a.cells) {
+      v = nested_stand_in(NestedElement::kOpaque, v);
       if (v.is_error()) {
         return v;
       }

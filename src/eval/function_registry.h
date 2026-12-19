@@ -17,6 +17,7 @@
 #include <memory>
 #include <string_view>
 
+#include "eval/group_element.h"
 #include "eval/param_set.h"
 #include "excel_profile.h"
 #include "utils/arena.h"
@@ -240,9 +241,11 @@ struct FunctionDef {
   /// Single-value parameters where a reference of several cells meets an array literal in another such parameter.
   /// The same field as `LazyEntry::paired_params`.
   ParamSet paired_params = ParamSet::kNone;
+  /// How a GROUPBY / PIVOTBY group cell among an array argument's values is read.
+  NestedElement nested_element = NestedElement::kAsValueError;
 };
 
-// The tail after `paired_params` has 2 spare bytes on 64-bit and 2 on wasm32.
+// The tail after `nested_element` has 1 spare byte on 64-bit and 1 on wasm32.
 static_assert(sizeof(FunctionDef) == (sizeof(void*) == 8 ? 72 : 52), "FunctionDef must not grow");
 
 /// Whether a call of `def` lifts over an array in argument `index` (0-based): every argument of a broadcasting

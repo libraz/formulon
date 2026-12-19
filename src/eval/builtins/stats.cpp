@@ -233,7 +233,7 @@ static Value MinA(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 
 void register_stats_builtins(FunctionRegistry& registry) {
   static constexpr builtins_detail::BuiltinRegistration range_stats[] = {
-      {"MEDIAN", 1u, kVariadic, &stats_detail::Median, true, true, true},
+      builtins_detail::nested({"MEDIAN", 1u, kVariadic, &stats_detail::Median, true, true, true}, NestedElement::kNA),
       {"MODE", 1u, kVariadic, &stats_detail::Mode, true, true, true, false, false,
        FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value},
       {"MODE.SNGL", 1u, kVariadic, &stats_detail::Mode, true, true, true, false, false,

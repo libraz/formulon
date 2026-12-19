@@ -13,6 +13,10 @@ cases:
   formula: =TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1)
 - id: c04_take_cell
   formula: =TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,-1)
+- id: c05_sum
+  formula: =SUM(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))
+- id: c06_count
+  formula: =COUNT(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))
 - id: c07_iserror_index
   formula: =ISERROR(INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2))
 - id: c09_type_index
@@ -191,10 +195,26 @@ cases:
   formula: =IFERROR(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,-1),"x")
 - id: s13_ifna_take
   formula: =IFNA(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,-1),"x")
+- id: s13_average
+  formula: =AVERAGE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))
+- id: s13_max
+  formula: =MAX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))
+- id: s13_min
+  formula: =MIN(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))
+- id: s13_counta
+  formula: =COUNTA(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))
+- id: s13_product
+  formula: =PRODUCT(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))
+- id: s13_sumproduct_col
+  formula: =SUMPRODUCT(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))
 - id: s13_concat
   formula: =CONCAT(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))
 - id: s13_textjoin
   formula: =TEXTJOIN(",",,TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))
+- id: s13_median
+  formula: =MEDIAN(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))
+- id: s13_and
+  formula: =AND(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))
 - id: s13_tocol
   formula: =ROWS(TOCOL(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1)))
 - id: s13_vstack
@@ -219,10 +239,30 @@ cases:
   formula: =IFNA(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,-1),"x")
 - id: s31_iferror_col
   formula: =IFERROR(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1),"x")
+- id: s31_average
+  formula: =AVERAGE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))
+- id: s31_max
+  formula: =MAX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))
+- id: s31_min
+  formula: =MIN(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))
+- id: s31_counta
+  formula: =COUNTA(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))
+- id: s31_product
+  formula: =PRODUCT(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))
+- id: s31_sumproduct_col
+  formula: =SUMPRODUCT(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))
 - id: s31_concat
   formula: =CONCAT(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))
 - id: s31_textjoin
   formula: =TEXTJOIN(",",,TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))
+- id: s31_median
+  formula: =MEDIAN(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))
+- id: s31_and
+  formula: =AND(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))
+- id: s31_sum
+  formula: =SUM(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))
+- id: s31_count
+  formula: =COUNT(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))
 - id: s31_tocol
   formula: =ROWS(TOCOL(TAKE(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1)))
 - id: s31_vstack

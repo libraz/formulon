@@ -56,11 +56,18 @@ struct BuiltinRegistration {
   GridArg grid_arg = GridArg::kElementError;
   ParamSet pass_params = ParamSet::kNone;
   ParamSet paired_params = ParamSet::kNone;
+  NestedElement nested_element = NestedElement::kAsValueError;
 };
 
 /// Gives a range-aware reducer its one-value-at-a-time form; see `FoldOps`.
 constexpr BuiltinRegistration with_fold(BuiltinRegistration def, const FoldOps* fold) noexcept {
   def.fold = fold;
+  return def;
+}
+
+/// `def` reading a group cell among an array argument's values by `how`; see `FunctionDef::nested_element`.
+constexpr BuiltinRegistration nested(BuiltinRegistration def, NestedElement how) noexcept {
+  def.nested_element = how;
   return def;
 }
 
@@ -214,6 +221,7 @@ inline void register_builtin_functions(FunctionRegistry& registry, const Builtin
     fn.first_arg_scalar = def.first_arg_scalar;
     fn.pass_params = def.pass_params;
     fn.paired_params = def.paired_params;
+    fn.nested_element = def.nested_element;
     registry.register_function(fn);
   }
 }

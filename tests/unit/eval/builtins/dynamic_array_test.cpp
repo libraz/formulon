@@ -1182,6 +1182,28 @@ TEST(BuiltinsDynamicArray, GroupElementComputedByLiftingRead) {
   EXPECT_EQ(picked("VSTACK(SEQUENCE(3),1+0)"), top_left);
 }
 
+// A reducer reads a group cell holding an array by its own rule: SUM, COUNT and COUNTA walk the array; AVERAGE,
+// MAX, MIN, MEDIAN, PRODUCT and AND are #N/A; SUMPRODUCT counts the cell as zero.
+TEST(BuiltinsDynamicArray, ReducerReadsGroupCellByItsRule) {
+  const std::string na = "error " + std::to_string(static_cast<int>(ErrorCode::NA));
+  for (const char* shape : {"SEQUENCE(1,3)", "SEQUENCE(3)"}) {
+    const std::string grid = std::string("GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,") + shape + "),0,0)";
+    const std::string column = "TAKE(" + grid + ",,-1)";
+    const auto one = [](const std::string& f) { return ResultCells("=" + f); };
+    const auto num = [](double d) { return std::vector<std::string>{std::to_string(d)}; };
+    SCOPED_TRACE(shape);
+    EXPECT_EQ(one("SUM(" + grid + ")"), num(12));
+    EXPECT_EQ(one("COUNT(" + grid + ")"), num(6));
+    EXPECT_EQ(one("COUNTA(" + grid + ")"), num(8));
+    for (const char* fn : {"AVERAGE", "MAX", "MIN", "MEDIAN"}) {
+      EXPECT_EQ(one(std::string(fn) + "(" + grid + ")"), std::vector<std::string>{na}) << fn;
+    }
+    EXPECT_EQ(one("PRODUCT(" + column + ")"), std::vector<std::string>{na});
+    EXPECT_EQ(one("AND(" + column + ")"), std::vector<std::string>{na});
+    EXPECT_EQ(one("SUMPRODUCT(" + column + ")"), num(0));
+  }
+}
+
 // A negative dimension is #VALUE! ahead of a zero one; a zero dimension is #CALC! ahead of RANDARRAY's bounds.
 TEST(BuiltinsDynamicArray, NegativeDimensionOutranksZeroAndZeroOutranksBounds) {
   const std::string value_error = "error " + std::to_string(static_cast<int>(ErrorCode::Value));

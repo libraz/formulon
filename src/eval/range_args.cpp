@@ -20,6 +20,7 @@
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/lazy_impls.h"
 #include "eval/name_env_resolve.h"
 #include "eval/range_resolvers.h"
@@ -435,6 +436,15 @@ bool append_array_sourced_value(const FunctionDef& def, const Value& value, std:
                                 Value* out_err) {
   if (value.is_picture()) {
     return append_array_sourced_value(def, Value::error(ErrorCode::Value), values, out_err);
+  }
+  if (const ArrayValue* group = value.error_group_value(); group != nullptr) {
+    if (def.nested_element == NestedElement::kWalk) {
+      return append_array_sourced_values(def, group->cells, static_cast<std::size_t>(group->rows) * group->cols, values,
+                                         out_err);
+    }
+    if (def.nested_element != NestedElement::kAsValueError) {
+      return append_array_sourced_value(def, nested_stand_in(def.nested_element, value), values, out_err);
+    }
   }
   // An array element is written in the call, not held in a cell.
   if (value.is_error() && defers_range_cell_errors(def)) {

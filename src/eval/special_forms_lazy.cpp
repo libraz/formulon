@@ -22,6 +22,7 @@
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/external_ref.h"
+#include "eval/group_element.h"
 #include "eval/lazy_impls.h"
 #include "eval/locale_text.h"
 #include "eval/logical_coerce.h"
@@ -82,7 +83,8 @@ struct LazyAggArg {
   ErrorCode range_error = ErrorCode::Value;
 };
 
-// Resolves a COUNT / AND / OR argument to its provenance bucket.
+// Resolves a COUNT / AND / OR argument to its provenance bucket. A group cell
+// among the range bucket's cells is read by `nested`.
 //
 // Every shape but one is delegated to `resolve_range_arg`, the engine's
 // single range-argument resolver: it looks through LET `NameRef` bindings,
@@ -97,8 +99,8 @@ struct LazyAggArg {
 // The exception is a reference union `(A1:A2, B1:B2)`, which denotes several
 // rectangles and therefore has no `RangeResult` the resolver can return; its
 // areas are concatenated below.
-LazyAggArg resolve_lazy_agg_arg(const parser::AstNode& raw_arg, Arena& arena, const FunctionRegistry& registry,
-                                const EvalContext& ctx) {
+LazyAggArg resolve_lazy_agg_arg(const parser::AstNode& raw_arg, NestedElement nested, Arena& arena,
+                                const FunctionRegistry& registry, const EvalContext& ctx) {
   LazyAggArg out;
   if (raw_arg.kind() == parser::NodeKind::UnionOp) {
     // Areas concatenate in order WITHOUT de-duplication, so an overlapping
@@ -150,7 +152,16 @@ LazyAggArg resolve_lazy_agg_arg(const parser::AstNode& raw_arg, Arena& arena, co
     return out;
   }
   out.shape = LazyArgShape::Range;
-  out.cells = std::move(result.cells);
+  out.cells.reserve(result.cells.size());
+  for (const Value& cell : result.cells) {
+    const ArrayValue* group = nested == NestedElement::kWalk ? cell.error_group_value() : nullptr;
+    if (group != nullptr) {
+      out.cells.insert(out.cells.end(), group->cells,
+                       group->cells + static_cast<std::size_t>(group->rows) * group->cols);
+    } else {
+      out.cells.push_back(nested_stand_in(nested, cell));
+    }
+  }
   return out;
 }
 
@@ -187,7 +198,8 @@ Value eval_and_or_lazy(const parser::AstNode& call, Arena& arena, const Function
   bool any_value = false;
   Value failure = Value::blank();
   for (std::uint32_t i = 0; i < arity; ++i) {
-    LazyAggArg resolved = resolve_lazy_agg_arg(call.as_call_arg(i), arena, registry, ctx);
+    LazyAggArg resolved = resolve_lazy_agg_arg(
+        call.as_call_arg(i), is_and ? NestedElement::kNA : NestedElement::kAsValueError, arena, registry, ctx);
     if (resolved.shape == LazyArgShape::Range) {
       if (resolved.range_failed) {
         return Value::error(resolved.range_error);
@@ -474,7 +486,7 @@ Value eval_count_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
       total += 1.0;
       continue;
     }
-    LazyAggArg resolved = resolve_lazy_agg_arg(call.as_call_arg(i), arena, registry, ctx);
+    LazyAggArg resolved = resolve_lazy_agg_arg(call.as_call_arg(i), NestedElement::kWalk, arena, registry, ctx);
     if (resolved.shape == LazyArgShape::Range) {
       // Range / array / spill provenance: only Number cells count. Bool /
       // Text / Blank / Error are skipped, and a resolution failure (#REF!)

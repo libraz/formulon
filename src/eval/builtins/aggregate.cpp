@@ -461,24 +461,30 @@ void register_aggregate_builtins(FunctionRegistry& registry) {
   // dropped silently, while direct scalar arguments continue through normal
   // coercion.
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
-      builtins_detail::grid_top_left(
-          builtins_detail::with_fold({"SUM", 1u, kVariadic, &Sum, true, true, true}, &kSumFold)),
+      builtins_detail::nested(builtins_detail::grid_top_left(builtins_detail::with_fold(
+                                  {"SUM", 1u, kVariadic, &Sum, true, true, true}, &kSumFold)),
+                              NestedElement::kWalk),
       // CONCAT accepts ranges: cells are coerced to text in row-major order.
       {"CONCAT", 1u, kVariadic, &Concat, true, true},
       // CONCATENATE keeps legacy implicit-intersection semantics, so it is
       // intentionally not range-aware.
       {"CONCATENATE", 1u, kVariadic, &Concatenate},
       {"LEN", 1u, 1u, &Len},
-      builtins_detail::grid_top_left(
-          builtins_detail::with_fold({"MIN", 1u, kVariadic, &Min, true, true, true}, &kMinFold)),
-      builtins_detail::grid_top_left(
-          builtins_detail::with_fold({"MAX", 1u, kVariadic, &Max, true, true, true}, &kMaxFold)),
-      builtins_detail::grid_top_left(
-          builtins_detail::with_fold({"AVERAGE", 1u, kVariadic, &Average, true, true, true}, &kAverageFold)),
-      builtins_detail::grid_top_left(
-          builtins_detail::with_fold({"PRODUCT", 1u, kVariadic, &Product, true, true, true}, &kProductFold)),
+      builtins_detail::nested(builtins_detail::grid_top_left(builtins_detail::with_fold(
+                                  {"MIN", 1u, kVariadic, &Min, true, true, true}, &kMinFold)),
+                              NestedElement::kNA),
+      builtins_detail::nested(builtins_detail::grid_top_left(builtins_detail::with_fold(
+                                  {"MAX", 1u, kVariadic, &Max, true, true, true}, &kMaxFold)),
+                              NestedElement::kNA),
+      builtins_detail::nested(builtins_detail::grid_top_left(builtins_detail::with_fold(
+                                  {"AVERAGE", 1u, kVariadic, &Average, true, true, true}, &kAverageFold)),
+                              NestedElement::kNA),
+      builtins_detail::nested(builtins_detail::grid_top_left(builtins_detail::with_fold(
+                                  {"PRODUCT", 1u, kVariadic, &Product, true, true, true}, &kProductFold)),
+                              NestedElement::kNA),
       {"SUMSQ", 1u, kVariadic, &SumSq, true, true, true},
-      builtins_detail::with_fold({"COUNTA", 1u, kVariadic, &CountA, false, true}, &kCountAFold),
+      builtins_detail::nested(builtins_detail::with_fold({"COUNTA", 1u, kVariadic, &CountA, false, true}, &kCountAFold),
+                              NestedElement::kWalk),
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));
 

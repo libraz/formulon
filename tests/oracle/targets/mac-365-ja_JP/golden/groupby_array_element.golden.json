@@ -73,6 +73,24 @@
       }
     },
     {
+      "id": "c05_sum",
+      "formula": "=SUM(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 12.0
+      }
+    },
+    {
+      "id": "c06_count",
+      "formula": "=COUNT(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 6.0
+      }
+    },
+    {
       "id": "c07_iserror_index",
       "formula": "=ISERROR(INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2))",
       "setup": {},
@@ -1100,6 +1118,60 @@
       }
     },
     {
+      "id": "s13_average",
+      "formula": "=AVERAGE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s13_max",
+      "formula": "=MAX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s13_min",
+      "formula": "=MIN(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s13_counta",
+      "formula": "=COUNTA(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 8.0
+      }
+    },
+    {
+      "id": "s13_product",
+      "formula": "=PRODUCT(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s13_sumproduct_col",
+      "formula": "=SUMPRODUCT(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
       "id": "s13_concat",
       "formula": "=CONCAT(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))",
       "setup": {},
@@ -1115,6 +1187,24 @@
       "expect": {
         "kind": "error",
         "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "s13_median",
+      "formula": "=MEDIAN(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s13_and",
+      "formula": "=AND(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
       }
     },
     {
@@ -1286,6 +1376,60 @@
       }
     },
     {
+      "id": "s31_average",
+      "formula": "=AVERAGE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s31_max",
+      "formula": "=MAX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s31_min",
+      "formula": "=MIN(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s31_counta",
+      "formula": "=COUNTA(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 8.0
+      }
+    },
+    {
+      "id": "s31_product",
+      "formula": "=PRODUCT(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s31_sumproduct_col",
+      "formula": "=SUMPRODUCT(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
       "id": "s31_concat",
       "formula": "=CONCAT(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))",
       "setup": {},
@@ -1301,6 +1445,42 @@
       "expect": {
         "kind": "error",
         "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "s31_median",
+      "formula": "=MEDIAN(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s31_and",
+      "formula": "=AND(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "s31_sum",
+      "formula": "=SUM(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 12.0
+      }
+    },
+    {
+      "id": "s31_count",
+      "formula": "=COUNT(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 6.0
       }
     },
     {
