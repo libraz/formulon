@@ -226,6 +226,7 @@ TEST(LazyTableColumns, LiftedSlotsAreTheDeclaredOnes) {
       {"XIRR", {"{-10,6}", "{1,400}", "0.1"}, {"{-10,6}", "{1,400}", "{0.1,0.2}"}},
       {"XNPV", {"0.1", "{-10,6}", "{1,400}"}, {"{0.1,0.2}", "{-10,6}", "{1,400}"}},
       {"ARRAYTOTEXT", {"{1,2}", "0"}, {"{1,2}", "{0,1}"}},
+      {"GETPIVOTDATA", {"1", "1", "1", "1"}, {"{1,2}", "{1,2}", "{1,2}", "{1,2}"}},
       {"FORECAST.ETS.SEASONALITY", {kSeries, kSeries, "1", "1"}, {kSeries, kSeries, "{0,1}", "{1,2}"}},
       {"FORECAST.ETS.STAT",
        {kSeries, kSeries, "1", "1", "1", "1"},

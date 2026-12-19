@@ -855,6 +855,8 @@ TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
       {"=XMATCH(1,1,1,Y3#)", "1", 628U},
       {"=XLOOKUP(1,1,1,1,Y3#)", "1", 629U},
       {"=XLOOKUP(1,1,1,1,1,Y3#)", "1", 629U},
+      {"=GETPIVOTDATA(1,1,Y3#)", "#REF!", 358U},
+      {"=GETPIVOTDATA(1,1,1,1,Y3#,1)", "#REF!", 358U},
   };
   for (const Row& row : rows) {
     SCOPED_TRACE(row.probe);
@@ -878,6 +880,28 @@ TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
     EXPECT_TRUE(sheet.resolve_cell_value(4U, 0U).is_blank());
     const std::optional<CellErrorDetail> stamped = sheet.spill_element_detail_at(1U, 0U);
     EXPECT_EQ(stamped.has_value() ? stamped->iftab : 0U, row.iftab);
+  }
+}
+
+// GROUPBY's field-headers, total-depth and relationship slots and PIVOTBY's field-headers, total-depth and
+// relative-to slots lift the call over the spill: a 4x1 result whose first element is the call on 2.
+TEST(SpillErrorElementArgs, GroupbyAndPivotbySettingsLiftOverTheSpill) {
+  const char* const probes[] = {
+      "=GROUPBY(1,1,1,Y3#)",
+      "=GROUPBY(1,1,1,1,Y3#)",
+      "=GROUPBY(1,1,1,1,1,1,1,Y3#)",
+      "=PIVOTBY(1,1,1,1,Y3#)",
+      "=PIVOTBY(1,1,1,1,1,Y3#)",
+      "=PIVOTBY(1,1,1,1,1,1,1,Y3#)",
+      "=PIVOTBY(1,1,1,1,1,1,1,1,1,1,Y3#)",
+  };
+  for (const char* probe : probes) {
+    SCOPED_TRACE(probe);
+    const std::vector<Value> cells = SpillOfErrorElements(probe);
+    for (const Value& cell : cells) {
+      ASSERT_TRUE(cell.is_error());
+    }
+    EXPECT_EQ(cells[0].as_error(), ErrorCode::Value);
   }
 }
 

@@ -113,6 +113,36 @@ const parser::Reference* anchor_ref_of(const parser::AstNode& node) noexcept {
   return &cur->as_ref();
 }
 
+// The cell a pivot anchor names: its sheet (empty for the formula's own) and position.
+struct AnchorCell {
+  std::string_view sheet;
+  std::uint32_t row = 0;
+  std::uint32_t col = 0;
+};
+
+// The anchor of `node`: a written reference, or the reference value a lifted call receives in its place.
+std::optional<AnchorCell> anchor_cell_of(const parser::AstNode& node, const EvalContext& ctx) {
+  if (const parser::Reference* ref = anchor_ref_of(node)) {
+    return AnchorCell{ref->sheet, ref->row, ref->col};
+  }
+  if (node.kind() != parser::NodeKind::Literal || !node.as_literal().is_ref()) {
+    return std::nullopt;
+  }
+  const RefView view = node.as_literal().as_ref();
+  if (view.book != 0U || view.form == RefForm::kGrid || view.area_count == 0U) {
+    return std::nullopt;
+  }
+  const RefArea& area = view.areas[0];
+  AnchorCell cell{std::string_view{}, area.row_first, area.col_first};
+  if (area.sheet_first != RefArea::kHomeSheet) {
+    if (ctx.workbook() == nullptr || area.sheet_first >= ctx.workbook()->sheet_count()) {
+      return std::nullopt;
+    }
+    cell.sheet = ctx.workbook()->sheet(area.sheet_first).name();
+  }
+  return cell;
+}
+
 // Locates `name` in `data_fields`, by display name first and then by the
 // name of the source field the entry aggregates. Returns the 0-based
 // index, or `kNoIndex` when no data field matches.
@@ -289,8 +319,8 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
   // hidden inside (e.g. a malformed cross-sheet ref the parser turned
   // into a placeholder, or an arithmetic expression) must surface
   // before the structural check rejects the shape.
-  const parser::Reference* anchor = anchor_ref_of(anchor_node);
-  if (anchor == nullptr) {
+  const std::optional<AnchorCell> anchor = anchor_cell_of(anchor_node, ctx);
+  if (!anchor.has_value()) {
     // Eager-evaluate so an embedded error (e.g. =GETPIVOTDATA("F", 1/0))
     // propagates instead of being masked by the structural #REF!.
     const Value v = eval_node(anchor_node, arena, registry, ctx);
@@ -307,7 +337,7 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
       return field;
     }
   }
-  if (anchor == nullptr || ((arity - 2U) % 2U) != 0U) {
+  if (!anchor.has_value() || ((arity - 2U) % 2U) != 0U) {
     return Value::error(kPivotRefError);
   }
 

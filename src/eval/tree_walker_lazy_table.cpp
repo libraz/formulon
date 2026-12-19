@@ -252,8 +252,8 @@ constexpr LazyEntry kLazyDispatch[] = {
     // freshest `PivotResult` off the bound Workbook on EvalContext;
     // the eager dispatcher would flatten the anchor to a Value before
     // the impl could see the reference.
-    {"GETPIVOTDATA", &eval_getpivotdata_lazy, LazyResultShape::kScalar, 2U, kLazyVariadic},
-    {"GROUPBY", &eval_groupby_lazy, LazyResultShape::kArray, 3U, 8U},
+    lifting({"GETPIVOTDATA", &eval_getpivotdata_lazy, LazyResultShape::kScalar, 2U, kLazyVariadic}, ParamSet::kThirdOn),
+    lifting({"GROUPBY", &eval_groupby_lazy, LazyResultShape::kArray, 3U, 8U}, ParamSet::kFourthFifthAndEighth),
     {"GROWTH", &eval_growth_lazy, LazyResultShape::kArray, 1U, 4U},
     {"HLOOKUP", &eval_hlookup_lazy, LazyResultShape::kArray, 3U, 4U},
     {"HOUR", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
@@ -330,7 +330,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     // Ref AST; the eager dispatcher would flatten the argument to a
     // Value before the impl could consult `Cell::phonetic_text`.
     per_ref({"PHONETIC", &eval_phonetic_lazy, LazyResultShape::kScalar, 1U, 1U, RefResult::kNone, ParamSet::kFirst}),
-    {"PIVOTBY", &eval_pivotby_lazy, LazyResultShape::kArray, 4U, 11U},
+    lifting({"PIVOTBY", &eval_pivotby_lazy, LazyResultShape::kArray, 4U, 11U}, ParamSet::kFifthSixthEighthAndEleventh),
     {"PRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
     {"PRICEDISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
     {"PRICEMAT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U},

@@ -254,6 +254,50 @@ TEST(XlsbPivotFixture, TheMeasureResolvesByDisplayNameAndBySourceColumn) {
   EXPECT_EQ(by_display.as_number(), kExcelGrandTotal);
 }
 
+// An array in a field or item slot lifts the call: each element is the call with that one name or item.
+TEST(XlsbPivotFixture, FieldAndItemArraysLiftTheCall) {
+  struct Probe {
+    const char* lifted;
+    const char* first;
+    const char* second;
+    double excel_first;
+  };
+  const Probe probes[] = {
+      {"=GETPIVOTDATA(\"Amt\",$E$1,\"Region\",{\"North\",\"Nowhere\"})",
+       "=GETPIVOTDATA(\"Amt\",$E$1,\"Region\",\"North\")", "=GETPIVOTDATA(\"Amt\",$E$1,\"Region\",\"Nowhere\")",
+       kExcelSingleField},
+      {"=GETPIVOTDATA(\"Amt\",$E$1,{\"Region\",\"Qtr\"},\"North\")", "=GETPIVOTDATA(\"Amt\",$E$1,\"Region\",\"North\")",
+       "=GETPIVOTDATA(\"Amt\",$E$1,\"Qtr\",\"North\")", kExcelSingleField},
+      {"=GETPIVOTDATA(\"Amt\",$E$1,\"Region\",\"North\",\"Qtr\",{\"Q1\",\"Q9\"})",
+       "=GETPIVOTDATA(\"Amt\",$E$1,\"Region\",\"North\",\"Qtr\",\"Q1\")",
+       "=GETPIVOTDATA(\"Amt\",$E$1,\"Region\",\"North\",\"Qtr\",\"Q9\")", kExcelTwoFields},
+  };
+  constexpr std::uint32_t kRow = 19U;
+  for (const Probe& probe : probes) {
+    SCOPED_TRACE(probe.lifted);
+    Workbook wb = LoadFixture();
+    ASSERT_EQ(wb.sheet_count(), 1U);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, kRow, kProbeCol, probe.lifted)));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, kRow + 2U, kProbeCol, probe.first)));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, kRow + 2U, kProbeCol + 1U, probe.second)));
+    auto recalc_or = wb.recalc_full(eval::default_registry());
+    ASSERT_TRUE(static_cast<bool>(recalc_or)) << (recalc_or ? "" : recalc_or.error().message);
+    const Sheet& sheet = wb.sheet(0);
+    for (std::uint32_t i = 0; i < 2U; ++i) {
+      const Value lifted = sheet.resolve_cell_value(kRow, kProbeCol + i);
+      const Value single = sheet.resolve_cell_value(kRow + 2U, kProbeCol + i);
+      ASSERT_EQ(lifted.is_number(), single.is_number()) << "element " << i;
+      if (single.is_number()) {
+        EXPECT_EQ(lifted.as_number(), single.as_number()) << "element " << i;
+      } else {
+        ASSERT_TRUE(lifted.is_error() && single.is_error()) << "element " << i;
+        EXPECT_EQ(lifted.as_error(), single.as_error()) << "element " << i;
+      }
+    }
+    EXPECT_EQ(sheet.resolve_cell_value(kRow, kProbeCol).as_number(), probe.excel_first);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // (d) The fixture's table part, read through the bridge after one decoded field
 //     was changed: what the reader refuses rather than clamps or guesses.
