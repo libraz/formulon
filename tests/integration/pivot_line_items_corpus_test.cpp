@@ -106,6 +106,7 @@ const std::set<std::string>& PinnedRefused() {
 const std::set<std::string>& PinnedDivergent() {
   static const std::set<std::string> kDivergent = {
       // Saved without its data: no records to lay the items out from.
+      "pivot_cache_index/savedata_off.xlsx#s0p0",
       "pivot_options/op_savedata_off.xlsx#s0p0",
       "xlsb_parity/pivot/save_data/authored_save_data_off.xlsx#s0p0",
       "xlsb_parity/pivot/save_data/option_save_data_off.xlsx#s1p0",

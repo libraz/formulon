@@ -767,3 +767,29 @@ TEST(FormulonCPivotDefinition, RefusedCacheIndexRefusesAnEdit) {
   EXPECT_EQ(fm_sheet_add_pivot_data_field(control.handle, 0, 0, &spec, &added), 0) << fm_get_last_error_message();
   EXPECT_EQ(DataFieldCount(control.handle), 3U);
 }
+
+// A cache saved without its records and not refreshed since keeps its report as drawn, so Excel refuses moving a
+// field until a refresh; the same book with its records takes the move.
+TEST(FormulonCPivotDefinition, CacheSavedWithoutRecordsRefusesAnEdit) {
+  constexpr auto kPreconditionFailed = static_cast<fm_status_t>(formulon::FormulonErrorCode::kPreconditionFailed);
+  constexpr std::size_t kPivotSheet = 0;
+  constexpr std::size_t kRegion = 0;
+  WorkbookGuard wb;
+  LoadIndexFixture("savedata_off.xlsx", &wb);
+  EXPECT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, kPivotSheet, 0, kRegion, FM_PIVOT_AXIS_COLUMN),
+            kPreconditionFailed);
+  fm_pivot_field_info_t field = FM_STRUCT_INIT(fm_pivot_field_info_t);
+  ASSERT_EQ(fm_sheet_get_pivot_field_at(wb.handle, kPivotSheet, 0, kRegion, &field), 0) << fm_get_last_error_message();
+  EXPECT_EQ(field.axis, FM_PIVOT_AXIS_ROW);
+
+  WorkbookGuard control;
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_pivot_twins/B01_base.xlsx", std::ios::binary);
+  ASSERT_TRUE(in.good());
+  const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &control.handle), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_set_pivot_field_axis(control.handle, kPivotSheet, 0, kRegion, FM_PIVOT_AXIS_COLUMN), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_get_pivot_field_at(control.handle, kPivotSheet, 0, kRegion, &field), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(field.axis, FM_PIVOT_AXIS_COLUMN);
+}

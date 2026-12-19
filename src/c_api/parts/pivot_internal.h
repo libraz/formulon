@@ -131,7 +131,7 @@ formulon::Expected<void, formulon::Error> reproject_edited_pivot(formulon::Workb
 // (`reproject_edited_pivot`) and returns 0: a report that cannot be placed is
 // withheld with `#SPILL!` at its anchor, and any other projection failure
 // keeps the edit and leaves the report pending; the layout API reports that
-// error. On a cache Excel keeps as drawn (`pivot::cache_refuses_relayout`)
+// error. On a report Excel keeps as drawn (`pivot::report_kept_as_drawn`)
 // it restores the definition and fails with `kPreconditionFailed`, as Excel
 // refuses the re-layout.
 class PivotEdit {
