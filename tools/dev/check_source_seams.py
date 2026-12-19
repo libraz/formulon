@@ -92,6 +92,17 @@ Checks:
                    Excel part does. A listed site carries its reason in
                    `INTEGER_PARSE_ALLOWED`.
 
+  sort-owner       Sorting goes through `utils/index_sort.h`.
+
+                   libc++ materialises a full introsort (partition, the
+                   sort3/4/5 networks, the insertion-sort tail) per
+                   comparator and element type, several KB of WASM each;
+                   `utils/index_sort.cpp` holds the one sort body every
+                   caller shares. `std::sort` / `std::stable_sort` /
+                   `std::nth_element` / `std::partial_sort` elsewhere fail;
+                   a site that must keep its own carries its reason in
+                   `SORT_ALLOWED`.
+
   boolean-parse    Boolean text is read only through `utils/xsd_bool.h`.
 
                    Excel reads exactly `1` / `true` / `0` / `false`; pugixml's
@@ -476,24 +487,31 @@ _INTEGER_PARSE_RE = re.compile(
 )
 
 
-def integer_parse_violations(
-    sources: dict[str, str], allowed: dict[tuple[str, str], str] = INTEGER_PARSE_ALLOWED
+def _allowlisted_violations(
+    pattern: re.Pattern[str], sources: dict[str, str], allowed: dict[tuple[str, str], str], table: str
 ) -> list[str]:
-    """Checks `{path relative to src/: text}`; an `allowed` entry matching no line is stale."""
+    """Lines of `{path relative to src/: text}` matching `pattern` outside comments and strings, less the sites
+    `allowed` lists by (path, fragment on the line); an `allowed` entry matching no line is stale."""
     hits: list[str] = []
     used: set[tuple[str, str]] = set()
     for rel, text in sources.items():
         raw = text.splitlines()
         for lineno, line in enumerate(_blank_comments_and_strings(text).splitlines(), start=1):
-            if not _INTEGER_PARSE_RE.search(line):
+            if not pattern.search(line):
                 continue
             keys = [key for key in allowed if key[0] == rel and key[1] in raw[lineno - 1]]
             if keys:
                 used.update(keys)
                 continue
             hits.append(f"src/{rel}:{lineno}: {line.strip()}")
-    hits += [f"src/{p}: stale INTEGER_PARSE_ALLOWED entry {frag!r}" for (p, frag) in allowed if (p, frag) not in used]
+    hits += [f"src/{p}: stale {table} entry {frag!r}" for (p, frag) in allowed if (p, frag) not in used]
     return hits
+
+
+def integer_parse_violations(
+    sources: dict[str, str], allowed: dict[tuple[str, str], str] = INTEGER_PARSE_ALLOWED
+) -> list[str]:
+    return _allowlisted_violations(_INTEGER_PARSE_RE, sources, allowed, "INTEGER_PARSE_ALLOWED")
 
 
 def check_integer_parse() -> bool:
@@ -510,6 +528,44 @@ def check_integer_parse() -> bool:
         "`attr_i32` / `attr_i64`, `parse_dml_u32`, `parse_chart_*`); pugixml's as_int family and\n"
         "strtol / atoi do not read integers as Excel does. A site that must keep its own parse\n"
         "goes in INTEGER_PARSE_ALLOWED with its reason.",
+    )
+
+
+_DOUBLE_SORT = "Ascending doubles with the default comparator: every such site shares one instantiation."
+_DOUBLE_SELECT = "Selection over doubles with the default comparator: every such site shares one instantiation."
+
+# (path, code fragment on the line): why that site keeps its own sort.
+SORT_ALLOWED: dict[tuple[str, str], str] = {
+    ("numeric_aggregate_kernels.cpp", "std::sort(xs.begin(), xs.end());"): _DOUBLE_SORT,
+    ("numeric_aggregate_kernels.cpp", "std::nth_element(xs.begin()"): _DOUBLE_SELECT,
+    ("cf/auto_filter_eval.cpp", "std::nth_element(numbers.begin()"): _DOUBLE_SELECT,
+    ("eval/aggregate_lazy.cpp", "std::sort(xs.begin(), xs.end());"): _DOUBLE_SORT,
+    ("eval/workdays_lazy.cpp", "std::sort(out_holidays->begin(), out_holidays->end());"): _DOUBLE_SORT,
+    ("eval/rank_lazy.cpp", "std::sort(sorted.begin(), sorted.end());"): _DOUBLE_SORT,
+    ("eval/builtins/stats/stats_order.cpp", "std::sort(xs.value().begin(), xs.value().end());"): _DOUBLE_SORT,
+    ("eval/builtins/stats/stats_order.cpp", "std::sort(sorted.begin(), sorted.end());"): _DOUBLE_SORT,
+}
+
+_SORT_RE = re.compile(r"(?<![\w.])std::(?:ranges::)?(?:sort|stable_sort|nth_element|partial_sort(?:_copy)?)\s*\(")
+
+
+def sort_owner_violations(sources: dict[str, str], allowed: dict[tuple[str, str], str] = SORT_ALLOWED) -> list[str]:
+    return _allowlisted_violations(_SORT_RE, sources, allowed, "SORT_ALLOWED")
+
+
+def check_sort_owner() -> bool:
+    seam = SRC_ROOT / "utils" / "index_sort.cpp"
+    sources = {
+        path.relative_to(SRC_ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(SRC_ROOT.rglob("*"))
+        if path.suffix in SOURCE_SUFFIXES and path != seam
+    }
+    return _report(
+        "sort-owner",
+        sort_owner_violations(sources),
+        "Sort with `sort_by_index` / `sorted_index_order` / `sort_index_order` from utils/index_sort.h;\n"
+        "each private std::sort adds its own introsort to the binary. A site that must keep its own\n"
+        "goes in SORT_ALLOWED with its reason.",
     )
 
 
@@ -898,6 +954,7 @@ CHECKS = {
     "number-parse": check_number_parse,
     "integer-parse": check_integer_parse,
     "boolean-parse": check_boolean_parse,
+    "sort-owner": check_sort_owner,
     "reference-epoch": check_reference_epoch,
 }
 

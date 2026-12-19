@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fixture tests for the `limit-origin`, `integer-parse` and `reference-epoch` checks of check_source_seams."""
+"""Fixture tests for the `limit-origin`, `integer-parse`, `sort-owner` and `reference-epoch` checks of
+check_source_seams."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from tools.dev.check_source_seams import (
     integer_parse_violations,
     limit_origin_violations,
     reference_epoch_violations,
+    sort_owner_violations,
 )
 
 
@@ -165,6 +167,33 @@ class IntegerParseTest(unittest.TestCase):
         self.assertEqual(integer_parse_violations({"io/x.cpp": src}, allowed), [])
         self.assertEqual(len(integer_parse_violations({"io/x.cpp": "int a = 0;\n"}, allowed)), 1)
         self.assertEqual(len(integer_parse_violations({"io/y.cpp": src}, allowed)), 2)
+
+
+class SortOwnerTest(unittest.TestCase):
+    def test_private_sorts_flagged(self) -> None:
+        src = (
+            "std::sort(v.begin(), v.end(), less);\n"
+            "std::stable_sort(v.begin(), v.end());\n"
+            "std::nth_element(v.begin(), mid, v.end());\n"
+            "std::ranges::sort(v);\n"
+            "std::partial_sort(v.begin(), mid, v.end());\n"
+        )
+        self.assertEqual(len(sort_owner_violations({"x.cpp": src}, {})), 5)
+
+    def test_shared_sort_comments_and_strings_pass(self) -> None:
+        src = (
+            "sort_by_index(keys, key_less);\n"
+            "// std::sort would add an introsort\n"
+            'const char* m = "std::sort(";\n'
+            "std::is_sorted(v.begin(), v.end());\n"
+        )
+        self.assertEqual(sort_owner_violations({"x.cpp": src}, {}), [])
+
+    def test_allowed_site_passes_and_stale_entry_fails(self) -> None:
+        src = "std::sort(xs.begin(), xs.end());\n"
+        allowed = {("x.cpp", "std::sort(xs.begin()"): "why"}
+        self.assertEqual(sort_owner_violations({"x.cpp": src}, allowed), [])
+        self.assertEqual(len(sort_owner_violations({"x.cpp": "int a = 0;\n"}, allowed)), 1)
 
 
 HEADER = """
