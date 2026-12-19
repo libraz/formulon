@@ -180,6 +180,10 @@ bool lift_extent(const Value* args, std::uint32_t arity, const AreaEnds* ends, s
   return lifts;
 }
 
+Value lifted_position_value(const Value& result) {
+  return result.is_array() ? result.as_array()->cells[0] : result;
+}
+
 void lift_positions(const Value* args, std::uint32_t arity, const AreaEnds* ends, std::uint32_t rows,
                     std::uint32_t cols, Arena& arena, LiftedCellFn cell, const void* state, Value* out,
                     const std::uint8_t* errors_pass) {
@@ -209,11 +213,7 @@ void lift_positions(const Value* args, std::uint32_t arity, const AreaEnds* ends
           error = &cell_args[i];
         }
       }
-      out[k] = error != nullptr ? *error : cell(cell_args.data(), arity, state);
-      // A position whose call answers an array holds that array's top-left element.
-      if (out[k].is_array()) {
-        out[k] = out[k].as_array()->cells[0];
-      }
+      out[k] = error != nullptr ? *error : lifted_position_value(cell(cell_args.data(), arity, state));
     }
   }
 }

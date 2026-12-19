@@ -15,8 +15,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "cell.h"
 #include "eval/eval_context.h"
@@ -932,6 +934,61 @@ TEST(BuiltinsMunit, TextArgPropagatesValue) {
   const Value v = CallMUnit(arena, Value::text("hello"));
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
+}
+
+// The cells of `src`'s result, row-major: a number as itself, an error as its code, any other kind as "kind".
+std::vector<std::string> ResultCells(std::string_view src) {
+  Arena parse_arena;
+  Arena eval_arena;
+  parser::Parser p(src, parse_arena);
+  parser::AstNode* root = p.parse();
+  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
+  if (root == nullptr) {
+    return {};
+  }
+  Workbook wb = test::mac_workbook();
+  EvalState state;
+  const EvalContext ctx = test::workbook_context(wb, wb.sheet(0), state);
+  const Value v = evaluate(*root, eval_arena, default_registry(), ctx);
+  const auto describe = [](const Value& cell) -> std::string {
+    if (cell.is_number()) {
+      return std::to_string(cell.as_number());
+    }
+    if (cell.is_error()) {
+      return "error " + std::to_string(static_cast<int>(cell.as_error()));
+    }
+    return cell.is_array() ? "array" : "other";
+  };
+  if (!v.is_array()) {
+    return {describe(v)};
+  }
+  std::vector<std::string> out;
+  const std::size_t n = static_cast<std::size_t>(v.as_array_rows()) * v.as_array_cols();
+  for (std::size_t i = 0; i < n; ++i) {
+    out.push_back(describe(v.as_array()->cells[i]));
+  }
+  return out;
+}
+
+// SEQUENCE, MUNIT and RANDARRAY lifted over an array argument: each position holds the top-left element of the
+// array its call answers.
+TEST(BuiltinsDynamicArray, LiftedGeneratorTakesEachCallsTopLeftElement) {
+  const std::string one = std::to_string(1.0);
+  const std::string seven = std::to_string(7.0);
+  const std::string nine = std::to_string(9.0);
+  EXPECT_EQ(ResultCells("=SEQUENCE({1;2})"), (std::vector<std::string>{one, one}));
+  EXPECT_EQ(ResultCells("=SEQUENCE({3;4},1,7)"), (std::vector<std::string>{seven, seven}));
+  EXPECT_EQ(ResultCells("=SEQUENCE(2,{1,3})"), (std::vector<std::string>{one, one}));
+  EXPECT_EQ(ResultCells("=MUNIT({2;3})"), (std::vector<std::string>{one, one}));
+  EXPECT_EQ(ResultCells("=RANDARRAY({2;3},1,9,9)"), (std::vector<std::string>{nine, nine}));
+  EXPECT_EQ(ResultCells("=SUM(SEQUENCE({1;2}))"), (std::vector<std::string>{std::to_string(2.0)}));
+}
+
+// An aggregator that answers an array still gives its group's #VALUE!: the top-left rule is the scalar lift's only.
+TEST(BuiltinsDynamicArray, AggregatorArrayResultKeepsItsGroupError) {
+  const std::string value_error = "error " + std::to_string(static_cast<int>(ErrorCode::Value));
+  EXPECT_EQ(ResultCells("=GROUPBY({1;2},{1;2},LAMBDA(v,SEQUENCE(2)),0,0)"),
+            (std::vector<std::string>{std::to_string(1.0), value_error, std::to_string(2.0), value_error}));
 }
 
 }  // namespace

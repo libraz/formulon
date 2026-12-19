@@ -1,0 +1,41 @@
+suite: generator_lift_elements
+description: SEQUENCE, MUNIT and RANDARRAY lifted over a multi-cell argument (each position takes its call's top-left element).
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: gle_sequence_range_second
+    setup: { A1: 1, A2: 2 }
+    formula: "=INDEX(SEQUENCE(A1:A2),2)"
+  - id: gle_sequence_range_sum
+    setup: { A1: 1, A2: 2 }
+    formula: "=SUM(SEQUENCE(A1:A2))"
+  - id: gle_sequence_range_rows
+    setup: { A1: 1, A2: 2 }
+    formula: "=ROWS(SEQUENCE(A1:A2))"
+  - id: gle_sequence_range_start
+    setup: { A1: 3, A2: 4 }
+    formula: "=INDEX(SEQUENCE(A1:A2,1,7),2)"
+  - id: gle_sequence_inline_second
+    formula: "=INDEX(SEQUENCE({1;2}),2)"
+  - id: gle_sequence_inline_row_second
+    formula: "=INDEX(SEQUENCE(2,{1,3}),1,2)"
+  - id: gle_sequence_step_range_second
+    setup: { A1: 5, A2: 6 }
+    formula: "=INDEX(SEQUENCE(1,1,1,A1:A2),2)"
+  - id: gle_munit_range_second
+    setup: { A1: 1, A2: 3 }
+    formula: "=INDEX(MUNIT(A1:A2),2)"
+  - id: gle_munit_inline_sum
+    formula: "=SUM(MUNIT({2;3}))"
+  - id: gle_randarray_range_second
+    setup: { A1: 4, A2: 6 }
+    formula: "=INDEX(RANDARRAY(1,1,A1:A2,A1:A2),2)"
+  - id: gle_randarray_rows_range_second
+    setup: { A1: 2, A2: 3 }
+    formula: "=INDEX(RANDARRAY(A1:A2,1,9,9),2)"
+  - id: gle_sequence_range_error_member
+    setup: { A1: "=1/0", A2: 2 }
+    formula: "=ISERROR(INDEX(SEQUENCE(A1:A2),1))"
+  - id: gle_sequence_range_error_member_second
+    setup: { A1: "=1/0", A2: 2 }
+    formula: "=INDEX(SEQUENCE(A1:A2),2)"

@@ -347,7 +347,7 @@ Value broadcast_element(const BroadcastArg& arg, std::uint32_t r, std::uint32_t 
 }
 
 // `def` applied to the arguments at output position (r, c), errors included;
-// see `call_scalar_impl`.
+// see `call_scalar_impl` and `lifted_position_value`.
 Value eval_broadcast_cell(const FunctionDef& def, const std::vector<BroadcastArg>& views, std::vector<Value>& cell_args,
                           std::uint32_t r, std::uint32_t c, Arena& arena) {
   for (std::size_t a = 0; a < views.size(); ++a) {
@@ -356,7 +356,8 @@ Value eval_broadcast_cell(const FunctionDef& def, const std::vector<BroadcastArg
       forget_error_origin();
     }
   }
-  return call_scalar_impl(def, cell_args.data(), static_cast<std::uint32_t>(cell_args.size()), arena);
+  return lifted_position_value(
+      call_scalar_impl(def, cell_args.data(), static_cast<std::uint32_t>(cell_args.size()), arena));
 }
 
 }  // namespace

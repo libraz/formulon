@@ -94,6 +94,10 @@ struct AreaEnds {
 bool lift_extent(const Value* args, std::uint32_t arity, const AreaEnds* ends, std::uint32_t* rows,
                  std::uint32_t* cols);
 
+/// What one position of a lifted call holds: the call's result, or the top-left
+/// element when the call answers an array.
+Value lifted_position_value(const Value& result);
+
 /// Runs `cell` at each position of a `rows` x `cols` lift over `args`, writing
 /// row-major into `out`. An array or grid argument gives its element there (a
 /// size-1 axis stretches; a grid element is a one-area `Ref`, an error element
