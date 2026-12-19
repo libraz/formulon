@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include "cell.h"
 #include "eval/array_context.h"
@@ -336,6 +337,40 @@ TEST(EvalSpillDispatch, CrossSheetRecursiveDoesNotCommitOnOtherSheet) {
   // cross-sheet array references.
   EXPECT_EQ(sheet1.spill_region_at_anchor(0U, 1U), nullptr);
   EXPECT_TRUE(b1_value.is_array() || b1_value.is_error());
+}
+
+// In array context a spill reference reads as a reference does: a one-cell region is a 1x1 array, its error kept as
+// the element, while an anchor that names no spill answers its scalar error.
+TEST(EvalSpillDispatch, OneCellSpillReferenceReadsAsAOneByOneArray) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  ASSERT_TRUE(sheet.commit_spill(0U, 0U, 1U, 1U, std::vector<Value>{Value::error(ErrorCode::Div0)}));
+  ASSERT_TRUE(sheet.commit_spill(0U, 1U, 1U, 1U, std::vector<Value>{Value::number(7.0)}));
+  EvalState state;
+  const EvalContext ctx(wb, sheet, state);
+
+  struct Row {
+    std::string_view formula;
+    Value element;
+  };
+  const Row rows[] = {
+      {"=A1#", Value::error(ErrorCode::Div0)},
+      {"=B1#", Value::number(7.0)},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.formula);
+    EvalHarness h;
+    const Value v = MakeArrayFromLiteral(&h, row.formula, ctx);
+    ASSERT_TRUE(v.is_array());
+    EXPECT_EQ(v.as_array_rows(), 1U);
+    EXPECT_EQ(v.as_array_cols(), 1U);
+    EXPECT_EQ(v.as_array_cells()[0], row.element);
+  }
+
+  EvalHarness no_spill;
+  const Value missing = MakeArrayFromLiteral(&no_spill, "=C1#", ctx);
+  ASSERT_TRUE(missing.is_error());
+  EXPECT_EQ(missing.as_error(), ErrorCode::Ref);
 }
 
 }  // namespace

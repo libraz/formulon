@@ -83,13 +83,13 @@ Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const Functi
     return map_array_with(*in_arr, [op](const Value& cell) { return apply_unary(op, cell); }, arena);
   }
 
-  // Range-shaped AST: Ref / RangeOp / one of the reference-producing Calls.
+  // Range-shaped AST: Ref / SpillRef / RangeOp / one of the reference-producing Calls.
   // `resolve_range_arg` already knows how to expand each of these into a
   // flat row-major vector + shape, so reuse it to keep the expansion path
   // identical to the conditional-aggregator and lookup families. An
   // ArrayLiteral keeps its per-cell errors instead of short-circuiting.
-  if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || is_range_producing_call(target) ||
-      k == parser::NodeKind::ArrayLiteral) {
+  if (k == parser::NodeKind::Ref || k == parser::NodeKind::SpillRef || k == parser::NodeKind::RangeOp ||
+      is_range_producing_call(target) || k == parser::NodeKind::ArrayLiteral) {
     ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(target, arena, registry, ctx), Value::error);
     auto& rr = resolved;
     return array_value_or_num_error(make_array_value(arena, rr.rows, rr.cols, rr.cells));
