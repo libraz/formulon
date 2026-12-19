@@ -145,7 +145,7 @@ TEST(XlsbPivotLineItemRecords, EveryBlockRoundTripsAndMatchesTheTwin) {
       }
     }
   }
-  EXPECT_EQ(checked, 240U);
+  EXPECT_EQ(checked, 242U);
 }
 
 TEST(XlsbPivotLineItemRecords, DataFieldIndexAndKindsOnRows) {

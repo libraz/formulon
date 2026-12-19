@@ -338,7 +338,7 @@ std::string Join(const std::vector<std::string>& lines) {
 }
 
 TEST(PivotTableBridge, CorpusIsPresent) {
-  EXPECT_EQ(TwinPairs().size(), 103U);
+  EXPECT_EQ(TwinPairs().size(), 104U);
 }
 
 // (a) Each Excel-saved table part reads into the model its xlsx twin reads into.
@@ -382,7 +382,7 @@ TEST(PivotTableBridge, ReadMatchesTheXlsxTwin) {
       }
     }
   }
-  EXPECT_EQ(parts, 120U);
+  EXPECT_EQ(parts, 121U);
   EXPECT_TRUE(failures.empty()) << matched << " of " << parts << " parts match\n" << Join(failures);
 }
 
@@ -420,7 +420,7 @@ TEST(PivotTableBridge, WriteOfTheXlsxTwinMatchesExcelsPart) {
       }
     }
   }
-  EXPECT_EQ(tables, 120U);
+  EXPECT_EQ(tables, 121U);
   EXPECT_TRUE(failures.empty()) << matched << " of " << tables << " tables match\n" << Join(failures);
 }
 
@@ -699,6 +699,27 @@ TEST(PivotTableBridge, ReadsADataColumnOnePastATableWithoutValues) {
   ASSERT_TRUE(read.has_value()) << read.error().message;
   EXPECT_EQ(read.value().span_cols(), 1U);
   EXPECT_EQ(read.value().location_first_data_col(), std::optional<std::uint32_t>(1U));
+}
+
+// The table's alternative text sits in SXView14 as two nullable strings, absent ones null.
+TEST(PivotTableBridge, AlternativeTextReadsAndWritesInSXView14) {
+  const std::vector<std::uint8_t> part = TablePart("op_alttext");
+  auto read = pivot_table_from_xlsb(SpanOf(part));
+  ASSERT_TRUE(read.has_value()) << read.error().message;
+  EXPECT_EQ(read.value().alt_text(), "Alt title");
+  EXPECT_EQ(read.value().alt_text_summary(), "Alt summary text");
+  auto ours = pivot_table_to_xlsb(read.value(), ExcelHost::kMac365, 0);
+  ASSERT_TRUE(ours.has_value()) << ours.error().message;
+  EXPECT_TRUE(RecordDiffs(ours.value(), part).empty()) << Join(RecordDiffs(ours.value(), part));
+
+  pivot::PivotTable& summary_only = read.value();
+  summary_only.set_alt_text("");
+  auto written = pivot_table_to_xlsb(summary_only, ExcelHost::kMac365, 0);
+  ASSERT_TRUE(written.has_value()) << written.error().message;
+  auto again = pivot_table_from_xlsb(SpanOf(written.value()));
+  ASSERT_TRUE(again.has_value()) << again.error().message;
+  EXPECT_EQ(again.value().alt_text(), "");
+  EXPECT_EQ(again.value().alt_text_summary(), "Alt summary text");
 }
 
 TEST(PivotTableBridge, ReadRefusesAFilterPastTheFieldsOrDataFields) {

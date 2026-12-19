@@ -188,10 +188,6 @@ std::vector<std::string> PivotLines(const Workbook& wb) {
   return lines;
 }
 
-void SetAltText(Workbook& wb, std::size_t sheet, std::size_t pivot) {
-  wb.sheet(sheet).mutable_pivot_tables()[pivot]->set_alt_text("Changed");
-}
-
 /// B01_base.xlsx with its one table copied onto the second sheet: two tables, two sheets, one cache.
 Workbook TwoTablesOnOneCache() {
   Workbook wb = LoadXlsx("xlsb_pivot_twins/B01_base.xlsx");
@@ -572,8 +568,8 @@ TEST(XlsbPivotWiring, ARefusedTableLeavesItsWholeGroupOut) {
   Workbook wb = TwoTablesOnOneCache();
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
     if (!wb.sheet(s).pivot_tables().empty()) {
-      // No Excel-saved table carries alternative text, so the table bridge refuses it.
-      SetAltText(wb, s, 0);
+      // No Excel-saved table carries a dataPosition, so the table bridge refuses it.
+      wb.sheet(s).mutable_pivot_tables()[0]->mutable_passthrough_attrs().emplace_back("dataPosition", "0");
       break;
     }
   }

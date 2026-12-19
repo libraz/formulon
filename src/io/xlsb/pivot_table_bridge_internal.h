@@ -108,9 +108,9 @@ constexpr std::uint32_t kAreaFilterAlways = 0x000001U;
 /// extLst `<ext>` elements the xlsx twin carries for them. Excel writes SXView14
 /// only for `hideValuesRow="1"`, and omits both it and its `<ext>` for `0`.
 constexpr std::array<std::uint8_t, 4> kView14Frt = {0x02, 0x0E, 0x00, 0x00};
-constexpr std::array<std::uint8_t, 21> kView14Payload = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                                         0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-                                                         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+/// SXView14 payload: these zero bytes, `altText` and `altTextSummary` (XLNullableWideString each, null when absent),
+/// then a null string.
+constexpr std::size_t kView14HeadBytes = 9;
 constexpr std::array<std::uint8_t, 4> kView16Frt = {0x03, 0x11, 0x00, 0x00};
 constexpr std::array<std::uint8_t, 3> kView16Payload = {0x01, 0x01, 0x00};
 constexpr std::string_view kView14Uri = "{962EF5D1-5CA2-4c93-8EF4-DBF5C05439D2}";

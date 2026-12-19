@@ -75,13 +75,45 @@ Expected<void, Error> CheckView(const PivotTableDoc& doc) {
   if (v.data_position != kNoDataPosition || (v.data_axis != kDataOnRows && v.data_axis != kDataOnCols)) {
     return Unmeasured("data axis or position");
   }
-  if ((doc.view14 &&
-       (!SameBytes(doc.view14->frt_payload, kView14Frt) || !SameBytes(doc.view14->payload, kView14Payload))) ||
+  if ((doc.view14 && !SameBytes(doc.view14->frt_payload, kView14Frt)) ||
       !SameBytes(doc.view16.frt_payload, kView16Frt) || !SameBytes(doc.view16.payload, kView16Payload) ||
       (doc.version_info && (!SameBytes(doc.version_info->frt_payload, pivot_records::kVersionInfoFrtVersion) ||
                             !UpdateFeature(*doc.version_info)))) {
     return Unmeasured("table future records");
   }
+  return Expected<void, Error>::Ok();
+}
+
+/// One XLNullableWideString of SXView14: empty when null; a present empty string has no `altText` spelling.
+Expected<std::string, Error> ReadView14Text(ByteSpan& p) {
+  if (p.size >= 4U && load_u32(p.data) == 0xFFFFFFFFU) {
+    p.data += 4;
+    p.size -= 4;
+    return std::string();
+  }
+  ASSIGN_OR_RETURN(std::string text, read_xlwidestring(p));
+  if (text.empty()) {
+    return Unmeasured("empty alternative text");
+  }
+  return text;
+}
+
+/// The table's alternative text from the SXView14 payload.
+Expected<void, Error> ReadView14(const std::vector<std::uint8_t>& payload, pivot::PivotTable& table) {
+  ByteSpan p{payload.data(), payload.size()};
+  if (p.size < kView14HeadBytes ||
+      !std::all_of(p.data, p.data + kView14HeadBytes, [](std::uint8_t b) { return b == 0U; })) {
+    return Unmeasured("table future records");
+  }
+  p.data += kView14HeadBytes;
+  p.size -= kView14HeadBytes;
+  ASSIGN_OR_RETURN(std::string alt_text, ReadView14Text(p));
+  ASSIGN_OR_RETURN(std::string alt_text_summary, ReadView14Text(p));
+  if (p.size != 4U || load_u32(p.data) != 0xFFFFFFFFU) {
+    return Unmeasured("table future records");
+  }
+  table.set_alt_text(std::move(alt_text));
+  table.set_alt_text_summary(std::move(alt_text_summary));
   return Expected<void, Error>::Ok();
 }
 
@@ -677,6 +709,9 @@ Expected<pivot::PivotTable, Error> pivot_table_from_xlsb(ByteSpan part) {
     }
   }
   table.set_hide_values_row(doc.view14.has_value());
+  if (doc.view14) {
+    RETURN_IF_ERROR(ReadView14(doc.view14->payload, table));
+  }
   table.mutable_raw_passthrough_xml() = TableExtLst(
       doc.view14.has_value(), doc.version_info ? UpdateFeature(*doc.version_info) : std::optional<std::string>());
   lift_pivot_sort_scopes(table);

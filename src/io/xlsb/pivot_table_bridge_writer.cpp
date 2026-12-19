@@ -156,8 +156,7 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
 bool HasExcelDefaults(const pivot::PivotTable& t) {
   return t.enable_drill() && t.show_missing() && t.show_drill() && !t.print_drill() && t.show_data_tips() &&
          !t.field_print_titles() && t.item_print_titles() && t.show_data_drop_down() && t.preserve_formatting() &&
-         t.page_wrap() <= 0xFFU && t.custom_list_sort() && t.indent() <= kSxViewIndentMask && t.alt_text().empty() &&
-         t.alt_text_summary().empty();
+         t.page_wrap() <= 0xFFU && t.custom_list_sort() && t.indent() <= kSxViewIndentMask;
 }
 
 /// The field's `compact` / `outline`: its own override, else the table's form.
@@ -879,6 +878,10 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
       !WriteFormats(table, doc)) {
     return false;
   }
+  // Alternative text rides on SXView14, measured only beside the hidden Values row.
+  if (!view14 && (!table.alt_text().empty() || !table.alt_text_summary().empty())) {
+    return false;
+  }
   FormOverride form;
   if (!WriteRootAttrs(table, doc, form)) {
     return false;
@@ -960,7 +963,14 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
     doc.style.name = style.name;
   }
   if (view14) {
-    doc.view14 = SxFrtBlock{{kView14Frt.begin(), kView14Frt.end()}, {kView14Payload.begin(), kView14Payload.end()}};
+    std::vector<std::uint8_t> payload(kView14HeadBytes, 0U);
+    const auto text = [](const std::string& s) {
+      return s.empty() ? std::nullopt : std::optional<std::string_view>(s);
+    };
+    emit_xlnullablewidestring(payload, text(table.alt_text()));
+    emit_xlnullablewidestring(payload, text(table.alt_text_summary()));
+    emit_xlnullablewidestring(payload, std::nullopt);
+    doc.view14 = SxFrtBlock{{kView14Frt.begin(), kView14Frt.end()}, std::move(payload)};
   }
   doc.view16.frt_payload.assign(kView16Frt.begin(), kView16Frt.end());
   doc.view16.payload.assign(kView16Payload.begin(), kView16Payload.end());
