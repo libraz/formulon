@@ -28,6 +28,8 @@ bool is_builtin_num_fmt_id(std::uint16_t id) noexcept;
 /// record the file carries for the id: the en-US code with literals escaped and
 /// the locale's currency symbol quoted, East Asian date ids and th-TH's
 /// Thai-digit ids in the locale's own spelling. Empty for an id without a code.
+/// Measured on Mac; a `win-*` profile, `win-365-ja_JP` included, is an estimate
+/// from the Mac measurement.
 std::string cached_builtin_num_fmt(std::uint16_t id, ExcelProfile profile);
 
 /// Lowest built-in id (above General) whose cache code under `profile` is

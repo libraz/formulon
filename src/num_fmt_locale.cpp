@@ -319,7 +319,8 @@ constexpr std::uint8_t kLatinThaiIds[] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10
 // Chart cache spelling of built-in ids, measured on Mac Excel 365 16.118 in all fourteen UI locales: every
 // locale caches the en-US code with literals escaped, its currency ids quoting the locale's own symbol for `$`.
 // Only the East Asian date ids (and 23-26) and th-TH's Thai-digit ids are per locale; any other id listed in
-// neither list caches its ECMA-376 code.
+// neither list caches its ECMA-376 code. win-* behaviour is an estimate from the Mac measurement (no Windows
+// capture).
 constexpr Override kCacheShared[] = {{12, 168}, {13, 169}, {14, 12},  {15, 170}, {16, 171}, {17, 172},
                                      {18, 173}, {19, 174}, {22, 175}, {37, 176}, {38, 177}, {39, 178},
                                      {40, 179}, {41, 33},  {43, 35},  {47, 26}};
