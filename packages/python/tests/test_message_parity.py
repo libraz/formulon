@@ -67,13 +67,85 @@ CASES: Dict[str, Callable[[Workbook, Any], Any]] = {
     "table insertColumns last below first": lambda wb, ws: ws.add_table(
         TableInput(range="A1:B3", name="T", columns=["a", "b"])
     ).insert_columns(2, 1),
+    "removed drawing object": lambda wb, ws: _remove_shape(ws).get_properties(),
+    "drawing id naming no object": lambda wb, ws: ws.drawing(999),
+    "drawing id of another kind": lambda wb, ws: ws.chart(_add_shape(ws).object_id),
+    "workbook table name naming none": lambda wb, ws: wb.table("Nope"),
+    "table name naming none on a sheet": lambda wb, ws: ws.table("Nope"),
+    "pivot name naming none": lambda wb, ws: ws.pivot("Nope"),
+    "pivot cache id naming none": lambda wb, ws: wb.pivot_cache(99),
+    "cache field naming none": lambda wb, ws: _cache_with_field(wb).list_field_shared_items("Nope"),
+    "table column naming none": lambda wb, ws: ws.add_slicer(
+        ws.add_table(TableInput(range="A1:B3", name="T", columns=["a", "b"])),
+        "Nope",
+        formulon.SlicerInput(anchor=formulon.DrawingAnchorInput(from_row=4, from_col=3, to_row=14, to_col=5)),
+    ),
+    "cf rule id naming none": lambda wb, ws: ws.update_cf_rule("nope", stop_if_true=True),
+    "table handle of another sheet": lambda wb, ws: ws.table(
+        wb.add_sheet("Other").add_table(TableInput(range="A1:B3", name="T", columns=["a", "b"]))
+    ),
+    "cell address naming a sheet": lambda wb, ws: ws.get_value("Sheet1!A1"),
+    "cell address naming a range": lambda wb, ws: ws.get_value("A1:B2"),
+    "range naming a sheet": lambda wb, ws: ws.get_values("Sheet1!A1:B2"),
+    "setValues reaching past the last row": lambda wb, ws: ws.set_values(1048575, 0, [[1], [2]]),
+    "geometry mode that is no member": lambda wb, ws: ws.get_column_width_pt(0, 99),
+    "getDate of a text cell": lambda wb, ws: (ws.set_text(0, 0, "x"), ws.get_date(0, 0)),
+    "sheet of another workbook": lambda wb, ws: _sheet_of_another_workbook(wb),
+    "pivot source sheet differing from the range": lambda wb, ws: (
+        wb.add_sheet("Other"),
+        wb.add_pivot_cache().set_worksheet_source(
+            formulon.PivotWorksheetSourceInput(range="Sheet1!A1:B3", sheet="Other")
+        ),
+    ),
+    "table range naming a sheet": lambda wb, ws: ws.add_table(
+        TableInput(range="Sheet1!A1:B3", name="T", columns=["a", "b"])
+    ),
+    "threaded comment cell naming a sheet": lambda wb, ws: ws.add_threaded_comment(
+        formulon.ThreadedCommentInput(person_id="p", text="t", cell="Sheet1!A1")
+    ),
+    "threaded comment cell naming a range": lambda wb, ws: ws.add_threaded_comment(
+        formulon.ThreadedCommentInput(person_id="p", text="t", cell="A1:B2")
+    ),
 }
+
+
+def _add_shape(ws: Any) -> Any:
+    return ws.add_shape(
+        formulon.ShapeInput(
+            preset_geometry="rect",
+            anchor=formulon.DrawingAnchorInput(
+                kind=formulon.AnchorKind.ONE_CELL, from_row=2, width_emu=914400, height_emu=457200
+            ),
+        )
+    )
+
+
+def _remove_shape(ws: Any) -> Any:
+    shape = _add_shape(ws)
+    ws.remove_drawing(shape.object_id)
+    return shape
+
+
+def _cache_with_field(wb: Workbook) -> Any:
+    cache = wb.add_pivot_cache()
+    cache.add_field("Region")
+    return cache
+
+
+def _sheet_of_another_workbook(wb: Workbook) -> Any:
+    with Workbook.create_default() as other:
+        return wb.sheet(other.sheet(0))
 
 
 def _snake(text: str) -> str:
     # The JS namespace object `Formulon` is the Python module `formulon`.
     text = re.sub(r"^Formulon\.", "formulon.", text)
-    return re.sub(r"(?<=[a-z0-9])([A-Z])", lambda m: "_" + m.group(1).lower(), text)
+    # Only a lower-case identifier is a camelCase member; a class or enum name keeps its spelling.
+    return re.sub(
+        r"\b[a-z][A-Za-z0-9]*",
+        lambda word: re.sub(r"(?<=[a-z0-9])([A-Z])", lambda m: "_" + m.group(1).lower(), word.group(0)),
+        text,
+    )
 
 
 def _code_name(error: BaseException) -> str:

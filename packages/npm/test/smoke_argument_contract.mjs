@@ -233,7 +233,7 @@ test('every method called from the iterative progress callback throws and change
     for (const name of Object.keys(attempts)) {
       assert.equal(thrown[name]?.name, 'FormulonError', `${name} must throw FormulonError`);
       assert.equal(thrown[name].code, 4005, name);
-      assert.match(thrown[name].message, /kGraphRecalcReentrant, 4005/, name);
+      assert.match(thrown[name].message, /cannot (?:call a Workbook method from|dispose Workbook during)/, name);
     }
     assert.equal(wb.listSheets().length, 2);
     assert.equal(wb.sheet(1).getTypedValue(5, 5).number, 42);

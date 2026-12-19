@@ -134,7 +134,15 @@ def _call_label() -> str:
 
 def _argument_message(path: str, constraint: str) -> str:
     """``<Class>.<method> <path> <constraint>`` for the public call on the stack; the call is omitted when none."""
+    assert path
     return " ".join(part for part in (_call_label(), path, constraint) if part)
+
+
+def _call_message(constraint: str) -> str:
+    """``<Class>.<method> <constraint>`` for a refusal about the call itself rather than one of its arguments."""
+    label = _call_label()
+    assert label
+    return f"{label} {constraint}"
 
 
 def _without_unstated(given: Dict[str, object], read: Callable[[], object]) -> Dict[str, object]:
@@ -1500,7 +1508,7 @@ class _WasmInstance:
         if self._has_host_callback():
             raise FormulonError(
                 StatusCode.GRAPH_RECALC_REENTRANT,
-                "workbook methods cannot be called from a host callback",
+                "cannot call a Workbook method from a host function callback",
             )
 
     def _remember_host_interrupt(self, exc: BaseException) -> None:

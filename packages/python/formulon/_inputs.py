@@ -123,7 +123,7 @@ def cell_rect(workbook: Workbook, value: Any, label: str) -> CellRect:
         raise TypeError(_argument_message(label, "must be a CellRect or an A1 string"))
     qualifier, rect = _parse(workbook, value)
     if qualifier is not None:
-        raise _invalid(_argument_message(label, "names a sheet; the record's sheet is implied"))
+        raise _invalid(_argument_message(label, "must not name a sheet"))
     return rect
 
 
@@ -137,7 +137,7 @@ def sheet_rect(workbook: Workbook, value: Any, sheet: Optional[int], label: str)
     if qualifier is not None:
         return SheetRect(sheet=workbook.sheet(qualifier).index, rect=rect)
     if sheet is None:
-        raise _invalid(_argument_message(label, "has no sheet name and the record has no sheet"))
+        raise _invalid(_argument_message(label, "must name a sheet"))
     return SheetRect(sheet=sheet, rect=rect)
 
 
@@ -148,7 +148,7 @@ def _cell_address(workbook: Workbook, value: Any, label: str) -> CellAddress:
         raise TypeError(_argument_message(label, "must be a CellAddress or an A1 string"))
     rect = cell_rect(workbook, value, label)
     if rect.first_row != rect.last_row or rect.first_col != rect.last_col:
-        raise _invalid(_argument_message(label, "is not a single cell"))
+        raise _invalid(_argument_message(label, "must name one cell"))
     return CellAddress(row=rect.first_row, col=rect.first_col)
 
 

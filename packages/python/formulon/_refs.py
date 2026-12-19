@@ -37,7 +37,9 @@ def _handle_index(ref: Any, owner: Any, what: str) -> Optional[int]:
             return None
         parent, noun, place = ref.workbook, "Table", "workbook"
     if parent is not owner:
-        raise FormulonError(StatusCode.INVALID_ARGUMENT, f"{what} is a {noun} of another {place}", "")
+        raise FormulonError(
+            StatusCode.INVALID_ARGUMENT, _argument_message(what, f"must be a {noun} of this {place}"), ""
+        )
     return ref.index
 
 
@@ -66,7 +68,7 @@ def resolve_ref(ref: Union[int, str, Any], lookup: Callable[[str], Optional[int]
         found = lookup(ref)
         if found is not None:
             return found
-        raise FormulonError(StatusCode.NOT_FOUND, f"no {what} is named {ref!r}", "")
+        raise FormulonError(StatusCode.NOT_FOUND, _argument_message(what, f"names no {what}"), "")
     if isinstance(ref, bool):
         raise TypeError(_argument_message(what, "must be an int, a str or a handle"))
     index = None if owner is None else _handle_index(ref, owner, what)

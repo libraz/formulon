@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Sequence, Tuple, Type, Union, cast
 
 from . import _structs as S
-from ._c import LIB, FormulonError, _argument_message, _NoCopy, _require_bool, _sint, _uint
+from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _sint, _uint
 from ._status import StatusCode
 from ._workbook import (
     _CHART_TITLE_NONE,
@@ -203,7 +203,7 @@ _CLEARABLE_SERIES_NAMES = ("name", "categories", "x", "fill", "line", "marker", 
 
 def _removed() -> FormulonError:
     """The error a handle raises when the engine no longer has its object."""
-    return FormulonError(StatusCode.NOT_FOUND, "the drawing was removed", "")
+    return FormulonError(StatusCode.NOT_FOUND, _call_message("the drawing object has no such part"), "")
 
 
 def _raw_kind(sheet: Sheet, object_id: int) -> Optional[int]:
@@ -245,7 +245,7 @@ def _drawing_for(sheet: Sheet, object_id: int) -> Drawing:
     """
     raw = _raw_kind(sheet, object_id)
     if raw is None:
-        raise FormulonError(StatusCode.NOT_FOUND, f"the sheet's drawing has no object {object_id}", "")
+        raise FormulonError(StatusCode.NOT_FOUND, _call_message("the sheet's drawing has no such object"), "")
     handles: Dict[int, Drawing] = sheet._drawings
     handle = handles.get(object_id)
     if handle is None:
@@ -485,7 +485,7 @@ class Picture(_Snapshotable):
             info = scope.struct(S.IMAGE_INFO)
             _check(LIB.fm_sheet_get_picture(h, sheet, object_id, present, bytes_ptr, len_ptr, info))
             if not LIB.read_u32(present):
-                raise FormulonError(StatusCode.NOT_FOUND, "the picture's media part is missing", "")
+                raise FormulonError(StatusCode.NOT_FOUND, _call_message("the drawing object has no such part"), "")
             d = S.IMAGE_INFO.unpack(LIB, info)
             image_format = _enum(ImageFormat, d["format"])
             media = LIB.read_bytes(LIB.read_u32(bytes_ptr), LIB.read_u32(len_ptr))
@@ -493,7 +493,7 @@ class Picture(_Snapshotable):
             transform = scope.struct(S.PICTURE_INFO)
             _check(LIB.fm_sheet_get_picture_info(h, sheet, object_id, transform_present, transform))
             if not LIB.read_u32(transform_present):
-                raise FormulonError(StatusCode.NOT_FOUND, "the picture's media part is missing", "")
+                raise FormulonError(StatusCode.NOT_FOUND, _call_message("the drawing object has no such part"), "")
             t = S.PICTURE_INFO.unpack(LIB, transform)
             return PictureProperties(
                 format=image_format,
@@ -826,7 +826,9 @@ class Chart(_Snapshotable):
                 if error.code != StatusCode.NOT_FOUND:
                     raise
                 raise FormulonError(
-                    StatusCode.NOT_FOUND, _argument_message("axis", f"has no axis with id {axis_id}"), ""
+                    StatusCode.NOT_FOUND,
+                    _argument_message("axis", "names no axis; address an axis by its kind"),
+                    "",
                 ) from None
 
     def update_display(

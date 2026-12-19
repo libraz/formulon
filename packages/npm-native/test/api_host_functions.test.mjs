@@ -1213,10 +1213,7 @@ test('async failure diagnostics carry the bare rejection message and the convers
     assert.deepEqual(ws.getValue('D6'), new ExcelError(ErrorCode.Value));
     const failure = (name) => logEntry(logs, (r) => r.event === 'eval.host_function.failed' && r.function === name);
     assert.equal((await failure('REJECTS'))?.message, 'lookup failed');
-    assert.equal(
-      (await failure('RAGGED'))?.message,
-      'Workbook.addHostFunction callback result must be a rectangular array',
-    );
+    assert.equal((await failure('RAGGED'))?.message, 'host function callback result must be a rectangular array');
   });
 });
 
@@ -1360,7 +1357,7 @@ test('a STREAM callback that returns a value gives #VALUE! with a TypeError diag
     assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Value));
     assert.equal(wb.hasPendingHostCalls(), false);
     const failure = await logEntry(logs, (r) => r.event === 'eval.host_function.failed');
-    assert.equal(failure?.message, 'Workbook.addHostFunction callback result must be undefined in STREAM mode');
+    assert.equal(failure?.message, 'host function callback result must be undefined in STREAM mode');
   });
 });
 

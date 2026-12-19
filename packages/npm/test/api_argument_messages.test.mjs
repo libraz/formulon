@@ -343,7 +343,7 @@ test('updateAxis with an unknown id is NotFound and names the kind form', async 
     failsWith(
       () => chart.updateAxis(99999, { visible: false }),
       f.StatusCode.NotFound,
-      'Chart.updateAxis axis has no axis with id 99999. Pass { kind: ChartAxisKind.Value } to address an axis by kind.',
+      'Chart.updateAxis axis names no axis; address an axis by its kind',
     );
   });
 });

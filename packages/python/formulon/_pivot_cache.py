@@ -244,7 +244,7 @@ class PivotCache(_NoCopy):
                 _check(LIB.fm_workbook_get_pivot_cache_field_index(h, cache_id, name_ptr, present, out))
                 if LIB.read_i32(present):
                     return LIB.read_u32(out)
-            raise FormulonError(StatusCode.NOT_FOUND, f"the cache has no field named {field!r}", "")
+            raise FormulonError(StatusCode.NOT_FOUND, _argument_message("field", "names no field"), "")
         if isinstance(field, bool):
             raise TypeError(_argument_message("field", "must be an integer or a string"))
         return _uint(field, "field", role="position")

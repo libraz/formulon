@@ -883,7 +883,7 @@ class HostFunctionTests(unittest.TestCase):
                     record.exc_info
                     and record.exc_info[0] is TypeError
                     and str(record.exc_info[1])
-                    == "Workbook.add_host_function callback result must not be a coroutine in ASYNC mode; "
+                    == "host function callback result must not be a coroutine in ASYNC mode; "
                     "wrap it with asyncio.ensure_future"
                     for record in captured.records
                 )

@@ -300,15 +300,11 @@ class Table(_NoCopy):
             target, rect = range.sheet, range.rect
         else:
             ref = self._workbook.parse_reference(range)
-            if ref is None:
-                raise FormulonError(StatusCode.INVALID_ARGUMENT, f"{range!r} is not an A1 range", "")
             rect = ref.range
             target = sheet if ref.sheet_name is None else self._workbook.sheet(ref.sheet_name).index
         if target != sheet:
             raise FormulonError(
-                StatusCode.INVALID_ARGUMENT,
-                "the range is on a different sheet than the table",
-                "",
+                StatusCode.INVALID_ARGUMENT, _argument_message("range", "must be on the table's sheet"), ""
             )
         return rect
 

@@ -1237,7 +1237,7 @@ class Pivot(_NoCopy):
         """
         visible_flag = int(_require_bool(visible, "visible"))
         if (item is None) == (cache_index is None):
-            raise TypeError(_argument_message("", "takes exactly one of item and cache_index"))
+            raise TypeError(_argument_message("item and cache_index", "must have exactly one given"))
         field_index = self._field_index(field_index)
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:

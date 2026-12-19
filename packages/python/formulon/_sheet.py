@@ -41,6 +41,7 @@ from ._c import (
     ValueKind,
     _argument_message,
     _call_label,
+    _call_message,
     _NoCopy,
     _past_count,
     _require_bool,
@@ -970,7 +971,7 @@ def _geometry_mode(mode: Any) -> int:
         return int(GeometryMode(mode))
     except ValueError:
         raise FormulonError(
-            StatusCode.INVALID_ARGUMENT, _argument_message("mode", f"{mode!r} is not a GeometryMode"), f"mode={mode!r}"
+            StatusCode.INVALID_ARGUMENT, _argument_message("mode", "is not a GeometryMode"), f"mode={mode!r}"
         ) from None
 
 
@@ -1167,9 +1168,7 @@ _INT32_MAX = 0x7FFFFFFF
 
 
 def _out_of_range(label: str, value: Any) -> FormulonError:
-    return FormulonError(
-        StatusCode.INVALID_ARGUMENT, _argument_message(label, f"{value} is out of range"), f"value={value}"
-    )
+    return FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(label, "is out of range"), f"value={value}")
 
 
 def _format_count(value: Any, label: str) -> int:
@@ -1476,7 +1475,7 @@ def _cf_payload_fields(name: str, payload: Any) -> Dict[str, Any]:
         raise TypeError(_argument_message(name, f"must be a {patch_name} mapping or a read {record_type.__name__}"))
     for key, value in payload.items():
         if key not in keys:
-            raise TypeError(_argument_message(name, f"has an unknown key {key!r}"))
+            raise TypeError(_argument_message(name, f"has no field {key}"))
         if value is None and key not in clearable:
             raise TypeError(_argument_message(f"{name}.{key}", "must not be None"))
     return dict(payload)
@@ -1713,12 +1712,8 @@ class Sheet(_NoCopy):
         if not isinstance(rect, str):
             raise TypeError(_argument_message(label, "must be a CellRect or an A1 string"))
         ref = self._workbook.parse_reference(rect)
-        if ref is None or ref.sheet_name is not None:
-            raise FormulonError(
-                StatusCode.INVALID_ARGUMENT,
-                _argument_message(label, f"{rect!r} is not an unqualified A1 range"),
-                "",
-            )
+        if ref.sheet_name is not None:
+            raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(label, "must not name a sheet"), "")
         return ref.range
 
     def _span(self, text: str, axis: str) -> Tuple[int, int]:
@@ -1728,17 +1723,15 @@ class Sheet(_NoCopy):
         ``"3:5"``; the whole sheet (``"A:XFD"``, ``"1:1048576"``) is both.
         """
         ref = self._workbook.parse_reference(text if ":" in text else f"{text}:{text}")
-        rect = None if ref is None or ref.sheet_name is not None else ref.range
-        if rect is not None and axis == "col" and rect.first_row == 0 and rect.last_row == _LAST_ROW:
+        if ref.sheet_name is not None:
+            raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message("span", "must not name a sheet"), "")
+        rect = ref.range
+        if axis == "col" and rect.first_row == 0 and rect.last_row == _LAST_ROW:
             return rect.first_col, rect.last_col
-        if rect is not None and axis == "row" and rect.first_col == 0 and rect.last_col == _LAST_COL:
+        if axis == "row" and rect.first_col == 0 and rect.last_col == _LAST_COL:
             return rect.first_row, rect.last_row
-        noun = "whole-column" if axis == "col" else "whole-row"
-        raise FormulonError(
-            StatusCode.INVALID_ARGUMENT,
-            _argument_message("span", f"{text!r} is not a {noun} A1 span without a sheet name"),
-            "",
-        )
+        noun = "column" if axis == "col" else "row"
+        raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message("span", f"must name whole {noun}s"), "")
 
     def _span_args(self, name: str, args: Tuple[Any, ...], kwargs: Dict[str, Any], names: Sequence[str]) -> List[Any]:
         """The arguments of method ``name`` in number-pair order, each span string resolved.
@@ -1761,22 +1754,23 @@ class Sheet(_NoCopy):
                 args = (*args[:at], *pair, *args[at + 1 :])
         return _bind(args, kwargs, names)
 
-    def _cell(self, a1: str) -> Tuple[int, int]:
+    def _cell(self, a1: str, path: str = "a1", *, field: bool = False) -> Tuple[int, int]:
+        """The ``(row, col)`` of the unqualified A1 cell ``a1``; ``field`` words the refusal for a record field."""
         ref = self._workbook.parse_reference(a1)
-        if ref is not None and ref.sheet_name is None:
-            rect = ref.range
-            if rect.first_row == rect.last_row and rect.first_col == rect.last_col:
-                return rect.first_row, rect.first_col
-        raise FormulonError(
-            StatusCode.INVALID_ARGUMENT,
-            _argument_message("cell", f"{a1!r} is not a single-cell A1 reference"),
-            "",
-        )
+        if ref.sheet_name is not None:
+            hint = "" if field else "; call the method on that sheet instead"
+            raise FormulonError(
+                StatusCode.INVALID_ARGUMENT, _argument_message(path, "must not name a sheet" + hint), ""
+            )
+        rect = ref.range
+        if rect.first_row == rect.last_row and rect.first_col == rect.last_col:
+            return rect.first_row, rect.first_col
+        raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(path, "must name one cell"), "")
 
     def _key(self, key: Union[str, Tuple[int, int]]) -> Tuple[int, int]:
         """``(row, col)`` from a ``sheet[...]`` key: one A1 cell or a ``(row, col)`` pair."""
         if isinstance(key, str):
-            return self._cell(key)
+            return self._cell(key, "key")
         if isinstance(key, tuple) and len(key) == 2 and all(isinstance(k, numbers.Integral) for k in key):
             return key[0], key[1]
         raise TypeError(_argument_message("key", "must be an A1 string or a (row, col) pair"))
@@ -2621,7 +2615,7 @@ class Sheet(_NoCopy):
         if value.kind is not ValueKind.NUMBER:
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
-                f"the cell holds {value.kind.name.lower()}, not a date serial",
+                _call_message("reads a cell that holds no number"),
                 f"row={row} col={col}",
             )
         return serial_datetime(value.number, date1904=self._workbook.get_date1904())
@@ -2734,7 +2728,7 @@ class Sheet(_NoCopy):
         if row + len(grid) - 1 > _LAST_ROW or col + width - 1 > _LAST_COL:
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
-                _argument_message("values", f"{len(grid)}x{width} at ({row}, {col}) is outside the grid"),
+                _argument_message("values", "reaches past the last row or column"),
                 "",
             )
         self._require_worksheet()
@@ -4958,7 +4952,7 @@ class Sheet(_NoCopy):
     def _cell_address(self, cell: Union[CellAddress, Tuple[int, int], str], label: str) -> Tuple[int, int]:
         """The ``(row, col)`` a :class:`CellAddress`, a ``(row, col)`` pair or an unqualified A1 cell names."""
         if isinstance(cell, str):
-            return self._cell(cell)
+            return self._cell(cell, label, field=True)
         if isinstance(cell, CellAddress):
             return cell.row, cell.col
         if isinstance(cell, tuple) and len(cell) == 2:
@@ -5028,7 +5022,7 @@ class Sheet(_NoCopy):
           InvalidArgumentError: when ``id``, ``created`` or ``parent_id`` is an empty string, or a mention's
             ``person_id`` or ``mention_id`` is (api-conventions §5 rule 30).
         """
-        row, col = (0, 0) if comment.cell is None else self._cell_address(comment.cell, "cell")
+        row, col = (0, 0) if comment.cell is None else self._cell_address(comment.cell, "comment.cell")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -5160,7 +5154,7 @@ class Sheet(_NoCopy):
         if isinstance(ref, Drawing):
             if ref.sheet is not self:
                 raise FormulonError(
-                    StatusCode.INVALID_ARGUMENT, _argument_message(where, "is a Drawing of another sheet"), ""
+                    StatusCode.INVALID_ARGUMENT, _argument_message(where, "must be a Drawing of this sheet"), ""
                 )
             return ref.object_id
         if isinstance(ref, bool) or not isinstance(ref, numbers.Integral):
@@ -5173,7 +5167,7 @@ class Sheet(_NoCopy):
         if not isinstance(drawing, cls):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
-                _argument_message(where, f"{drawing.object_id} is not a {cls.__name__}"),
+                _argument_message(where, f"is not a {cls.__name__}"),
                 "",
             )
         return drawing
@@ -5384,7 +5378,9 @@ class Sheet(_NoCopy):
         if isinstance(column, str):
             at = self._find_table_column(table_sheet, table_index, column)
             if at is None:
-                raise FormulonError(StatusCode.NOT_FOUND, f'the table has no column "{column}"', f"column={column}")
+                raise FormulonError(
+                    StatusCode.NOT_FOUND, _argument_message("column", "names no column"), f"column={column}"
+                )
             column = at
         elif isinstance(column, bool) or not isinstance(column, int):
             raise TypeError(_argument_message("column", "must be an integer or a string"))
@@ -7649,7 +7645,9 @@ class Sheet(_NoCopy):
                     ref = position
                     break
             else:
-                raise FormulonError(StatusCode.NOT_FOUND, "no conditional-format rule has that id", f"id={ref}")
+                raise FormulonError(
+                    StatusCode.NOT_FOUND, _argument_message("cf_rule", "names no conditional-format rule"), f"id={ref}"
+                )
         _check(
             LIB.fm_sheet_set_cf_rule_priority_at(
                 h, _uint(sheet, "sheet_index", role="sheet"), _uint(ref, "cf_rule_index", role="position"), value
@@ -7726,7 +7724,11 @@ class Sheet(_NoCopy):
         if given:
             current = self.get_cf_rule(cf_rule)
             if current is None:
-                raise FormulonError(StatusCode.NOT_FOUND, "no conditional-format rule has that id", f"id={cf_rule}")
+                raise FormulonError(
+                    StatusCode.NOT_FOUND,
+                    _argument_message("cf_rule", "names no conditional-format rule"),
+                    f"id={cf_rule}",
+                )
             given = {
                 key: value
                 for key, value in given.items()
@@ -8084,7 +8086,7 @@ class Sheet(_NoCopy):
         if pivot_index >= self._pivot_count():
             raise FormulonError(
                 StatusCode.INDEX_OUT_OF_RANGE,
-                _argument_message("pivot", f"{pivot_index} {_past_count(self._pivot_count(), 'item')}"),
+                _argument_message(f"pivot {pivot_index}", _past_count(self._pivot_count(), "item")),
                 "",
             )
         return self._pivot_at(pivot_index)
@@ -8164,7 +8166,7 @@ class Sheet(_NoCopy):
         if isinstance(table, Table):
             if table.sheet is not self:
                 raise FormulonError(
-                    StatusCode.INVALID_ARGUMENT, _argument_message("table", "is a Table of another sheet"), ""
+                    StatusCode.INVALID_ARGUMENT, _argument_message("table", "must be a Table of this sheet"), ""
                 )
             return table.index
         return resolve_ref(table, self._find_table, "table")

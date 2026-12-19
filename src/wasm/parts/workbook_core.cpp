@@ -70,8 +70,8 @@ EM_JS_DEPS(fm_wasm_js_callback, "$Emval");
 // clang-format off
 EM_JS(void, fm_wasm_throw_dispose_during_callback, (int32_t host_callback), {
   var message = host_callback
-    ? 'cannot call a Workbook method from a host function callback (kGraphRecalcReentrant, 4005)'
-    : 'cannot dispose Workbook during an active method call (kGraphRecalcReentrant, 4005)';
+    ? 'cannot call a Workbook method from a host function callback'
+    : 'cannot dispose Workbook during an active method call';
   if (typeof Module.FormulonError !== 'function') throw new TypeError(message);
   throw new Module.FormulonError(4005, message, '');
 });

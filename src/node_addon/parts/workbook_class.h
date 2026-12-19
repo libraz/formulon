@@ -697,10 +697,10 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   /// Shared callback reentry diagnostic. The WASM iterative-progress guard
   /// uses the same text.
   static constexpr const char* kProgressCallbackReentryMessage =
-      "cannot call a Workbook method from its iterative progress callback (kGraphRecalcReentrant, 4005)";
+      "cannot call a Workbook method from its iterative progress callback";
   /// Host function callback reentry diagnostic.
   static constexpr const char* kHostFunctionReentryMessage =
-      "cannot call a Workbook method from a host function callback (kGraphRecalcReentrant, 4005)";
+      "cannot call a Workbook method from a host function callback";
 
   using InstanceMethod = Napi::Value (Workbook::*)(const Napi::CallbackInfo&);
   static bool IsHostFunctionCallback() { return in_host_function_callback_; }

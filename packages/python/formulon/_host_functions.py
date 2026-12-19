@@ -14,7 +14,7 @@ from enum import Enum, IntEnum
 from typing import Callable, Dict, List, Literal, Optional, Protocol, Sequence, Union
 
 from . import _structs as S
-from ._c import LIB, FormulonError, ValueKind, _sint, _uint, fm_value_t_size
+from ._c import LIB, FormulonError, ValueKind, _call_message, _sint, _uint, fm_value_t_size
 from ._sheet import CellValueInput, _value_of_input
 from ._status import StatusCode
 from ._workbook import (
@@ -255,8 +255,7 @@ class HostCall:
             raise self._wrong_mode("requires a STREAM host call")
 
     def _wrong_mode(self, constraint: str) -> FormulonError:
-        # The constraint is about the call, not a parameter, so the message names no path.
-        return FormulonError(StatusCode.PRECONDITION_FAILED, _argument_message("", constraint))
+        return FormulonError(StatusCode.PRECONDITION_FAILED, _call_message(constraint))
 
     def _start(self, call: int, record: _HostRegistration) -> None:
         with _ArgScope() as scope:
@@ -455,7 +454,7 @@ _HOST_IMPORT_CALL = 0
 _HOST_IMPORT_RELEASE = 1
 _HOST_IMPORT_CANCEL = 2
 # Opens a refused callback or settled-future result, as the JS bridge labels it.
-_CALLBACK_RESULT_LABEL = "Workbook.add_host_function callback result"
+_CALLBACK_RESULT_LABEL = "host function callback result"
 
 # Workbook methods and import dispatch already hold LIB.call_lock. The
 # dispatch table must not keep a callback that captures its Workbook alive.
@@ -464,7 +463,7 @@ _registries_by_id: weakref.WeakValueDictionary[int, _HostRegistry] = weakref.Wea
 
 
 def _invalid_argument(path: str, constraint: str, value: object) -> FormulonError:
-    return FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(path, constraint), f"{path}={value!r}")
+    return FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(path, constraint), f"{path}={value}")
 
 
 def _host_text(value: object, field_name: str) -> str:

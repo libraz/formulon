@@ -26,7 +26,7 @@ test('a nested recalc from the iterative progress callback throws on serial and 
       assert.equal(calls, 1);
       assert.equal(nested?.name, 'FormulonError', `the nested recalc must throw: ${String(nested)}`);
       assert.equal(nested.code, 4005);
-      assert.match(nested.message, /kGraphRecalcReentrant, 4005/);
+      assert.match(nested.message, /cannot (?:call a Workbook method from|dispose Workbook during)/);
 
       return nested.message;
     } finally {

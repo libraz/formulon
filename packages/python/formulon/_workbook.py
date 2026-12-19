@@ -29,7 +29,6 @@ import builtins
 import dataclasses
 import datetime
 import enum
-import json
 import math
 import numbers
 import operator
@@ -3921,12 +3920,18 @@ def _resolve_chart_axis(axis: ChartAxisRef, properties: ChartProperties) -> int:
     key = axis if isinstance(axis, ChartAxisKey) else ChartAxisKey(axis)
     plot = _uint(key.plot, "plot", role="position")
     if plot >= len(properties.plots):
-        raise FormulonError(StatusCode.INDEX_OUT_OF_RANGE, f"plot {plot} is past the last plot group", f"plot={plot}")
+        raise FormulonError(
+            StatusCode.INDEX_OUT_OF_RANGE,
+            _argument_message(f"axis.plot {plot}", _past_count(len(properties.plots), "item")),
+            f"plot={plot}",
+        )
     kinds = {a.id: a.kind for a in properties.axes}
     for axis_id in properties.plots[plot].axis_ids:
         if kinds.get(axis_id) == key.kind:
             return axis_id
-    raise FormulonError(StatusCode.NOT_FOUND, f"plot {plot} has no {key.kind!r} axis", f"plot={plot}")
+    raise FormulonError(
+        StatusCode.NOT_FOUND, _argument_message("axis", "names a plot with no axis of that kind"), f"plot={plot}"
+    )
 
 
 @dataclass(frozen=True)
@@ -7272,7 +7277,7 @@ def _nullable_enum(value: Optional[int], name: str) -> int:
     if ordinal < 0:
         raise FormulonError(
             StatusCode.INVALID_ARGUMENT,
-            f"{name} {ordinal} is not a member; pass None for none",
+            _argument_message(name, "must not be negative; pass None for none"),
             f"{name}={ordinal}",
         )
     return ordinal
@@ -7286,7 +7291,7 @@ def _local_sheet_id(value: Optional[int]) -> int:
     if index > 0x7FFFFFFF:
         raise FormulonError(
             StatusCode.SHEET_INDEX_OUT_OF_RANGE,
-            f"scope {index} is out of range",
+            _argument_message(f"scope {index}", "is out of range"),
             f"scope={index}",
         )
     return index
@@ -7586,7 +7591,7 @@ def _pack_pivot_worksheet_source(
     ):
         raise FormulonError(
             StatusCode.INVALID_ARGUMENT,
-            "the range names a different sheet than sheet",
+            _argument_message("source.sheet", "must match the sheet of range"),
             f"sheet={given_name}",
         )
     ptr = scope.struct(S.PIVOT_WORKSHEET_SOURCE)
@@ -8845,7 +8850,11 @@ def _title_fields(title: Union[str, ChartTitle], scope: _ArgScope, path: str) ->
     """Encode a title given as its text or as a :class:`ChartTitle`; ``path`` names it in a refusal."""
     if isinstance(title, ChartTitle):
         if title.kind == ChartTitleKind.TEXT and title.text is None:
-            raise FormulonError(StatusCode.INVALID_ARGUMENT, "a TEXT title needs text", "field=text")
+            raise FormulonError(
+                StatusCode.INVALID_ARGUMENT,
+                _argument_message(f"{path}.text", "is required when kind is TEXT"),
+                "field=text",
+            )
         return {
             "kind": _sint(title.kind, "kind"),
             "text": scope.opt_cstr(title.text, path=f"{path}.text"),
@@ -8878,10 +8887,10 @@ def _patch_scalar(kind: str, value, key: str, scope: _ArgScope, path: str = ""):
 
 def _check_patch_keys(patch: Mapping, spec: Sequence, extra: Sequence[str], path: str = "") -> None:
     unknown = set(patch) - {key for key, _, _ in spec} - set(extra)
-    if unknown and path:
-        raise TypeError(_argument_message(path, f"has no field {sorted(unknown)[0]}"))
     if unknown:
-        raise TypeError(_argument_message("", f"has unknown keys: {sorted(unknown)}"))
+        assert path
+        field = sorted(unknown)[0]
+        raise TypeError(_argument_message(path, f"has no field {field}"))
 
 
 def _encode_patch(
@@ -8950,7 +8959,8 @@ def _encode_display_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]
             raise TypeError(_argument_message(area, "must be a ChartAreaPaintPatch"))
         unknown = set(value) - {"fill", "line"}
         if unknown:
-            raise TypeError(_argument_message(area, f"has no field {sorted(unknown)[0]}"))
+            field = sorted(unknown)[0]
+            raise TypeError(_argument_message(area, f"has no field {field}"))
         nested: Dict[str, object] = {}
         _encode_paint_patches(nested, value, scope, area)
         out[area] = nested
@@ -9015,7 +9025,9 @@ def _encode_series_patch(patch: Mapping, scope: _ArgScope, path: str = "") -> Di
     prefix = f"{path}." if path else ""
     unknown = set(patch) - set(_SERIES_REF_KEYS) - {"fill", "line", "marker", "smooth", "labels"}
     if unknown:
-        raise TypeError(_argument_message(path, f"has unknown keys: {sorted(unknown)}"))
+        assert path
+        field = sorted(unknown)[0]
+        raise TypeError(_argument_message(path, f"has no field {field}"))
     out: Dict[str, object] = {}
     for key in _SERIES_REF_KEYS:
         if key not in patch:
@@ -9041,9 +9053,6 @@ def _encode_point_patch(patch: Optional[Mapping], scope: _ArgScope) -> Dict[str,
     """
     if patch is None:
         patch = {"fill": None, "line": None, "marker": None}
-    unknown = set(patch) - {"fill", "line", "marker"}
-    if unknown:
-        raise TypeError(_argument_message("", f"has unknown keys: {sorted(unknown)}"))
     out: Dict[str, object] = {}
     _encode_paint_patches(out, patch, scope)
     _encode_optional_patch(out, "marker", patch, _encode_marker_patch, scope)
@@ -9755,13 +9764,13 @@ def _save_format(dest: object, format: Optional[WorkbookFormat]) -> WorkbookForm
     except ValueError:
         raise FormulonError(
             StatusCode.INVALID_ARGUMENT,
-            _argument_message("format", "is not a WorkbookFormat member"),
+            _argument_message("format", "is not a WorkbookFormat"),
             f"format={format}",
         ) from None
     if implied is not None and fmt != implied:
         raise FormulonError(
             StatusCode.INVALID_ARGUMENT,
-            f"format {fmt.name} contradicts the extension of {os.fspath(dest)!r}",
+            _argument_message("format", "contradicts the extension of dest"),
             "",
         )
     return fmt
@@ -10219,7 +10228,9 @@ class Workbook(_NoCopy):
         self._require()
         if isinstance(key, Sheet):
             if key._workbook is not self:
-                raise FormulonError(StatusCode.INVALID_ARGUMENT, "the sheet belongs to another workbook", "")
+                raise FormulonError(
+                    StatusCode.INVALID_ARGUMENT, _argument_message("key", "must be a Sheet of this workbook"), ""
+                )
             key._index()
             return key
         if isinstance(key, str):
@@ -10227,7 +10238,7 @@ class Workbook(_NoCopy):
             if index is None:
                 raise FormulonError(
                     StatusCode.NOT_FOUND,
-                    _argument_message("key", f"{json.dumps(key, ensure_ascii=False)} names no sheet"),
+                    _argument_message("key", "names no sheet"),
                     "",
                 )
             return self._sheet_handles()[index]
@@ -10243,7 +10254,7 @@ class Workbook(_NoCopy):
         if index >= count:
             raise FormulonError(
                 StatusCode.SHEET_INDEX_OUT_OF_RANGE,
-                _argument_message("key", f"{index} {_past_count(count, 'sheet')}"),
+                _argument_message(f"key {index}", _past_count(count, "sheet")),
                 f"sheet_index={index} sheet_count={count}",
             )
         return handles[index]
@@ -10689,7 +10700,7 @@ class Workbook(_NoCopy):
             raise TypeError(_argument_message("name", "must be a string"))
         found = self._find_table(name, path="name")
         if found is None:
-            raise FormulonError(StatusCode.NOT_FOUND, f'no table is named "{name}"', f'name="{name}"')
+            raise FormulonError(StatusCode.NOT_FOUND, _argument_message("name", "names no table"), f'name="{name}"')
         return self._table_handle(*found)
 
     def _find_table(self, name: str, *, path: str) -> Optional[Tuple[int, int]]:
@@ -10738,7 +10749,7 @@ class Workbook(_NoCopy):
         if isinstance(table.name, str) and self._names_a_cell(table.name):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
-                f'invalid table name: "{table.name}" is a cell address',
+                _argument_message("input.name", "must not be a cell address"),
                 f'name="{table.name}"',
             )
         h = self._require()
@@ -12201,7 +12212,7 @@ class Workbook(_NoCopy):
                 return self._pivot_cache_handle(wanted)
         raise FormulonError(
             StatusCode.NOT_FOUND,
-            f"the workbook has no pivot cache {wanted}",
+            _argument_message("cache_id", "names no pivot cache"),
             f"cache_id={wanted}",
         )
 
@@ -12221,7 +12232,11 @@ class Workbook(_NoCopy):
         if requested_id is None:
             requested_id = 0
         elif _uint(requested_id, "requested_id") == 0:
-            raise FormulonError(StatusCode.INVALID_ARGUMENT, "a pivot cache id is never 0", "requested_id=0")
+            raise FormulonError(
+                StatusCode.INVALID_ARGUMENT,
+                _argument_message("requested_id", "must not be 0; omit it to assign an id"),
+                "requested_id=0",
+            )
         return self._pivot_cache_handle(
             _read_count(LIB.fm_workbook_add_pivot_cache, h, _uint(requested_id, "requested_id"))
         )
@@ -12244,7 +12259,7 @@ class Workbook(_NoCopy):
             if cache.workbook is not self:
                 raise FormulonError(
                     StatusCode.INVALID_ARGUMENT,
-                    "the pivot cache belongs to another workbook",
+                    _argument_message(path, "must be a PivotCache of this workbook"),
                     "",
                 )
             return cache.cache_id

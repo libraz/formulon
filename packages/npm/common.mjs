@@ -5195,10 +5195,9 @@ function chartAxisId(raw, sheet, id, axis, label) {
   if (typeof axis === 'number') {
     const known = raw.getChartProperties(sheet, id);
     if (known !== null && !known.axes.some((a) => a.id === axis)) {
-      const kind = enumName(ChartAxisKind, axis) ?? 'Value';
       throw new FormulonError(
         StatusCode.NotFound,
-        `${label} has no axis with id ${axis}. Pass { kind: ChartAxisKind.${kind} } to address an axis by kind.`,
+        `${label} names no axis; address an axis by its kind`,
         `axis_id=${axis}`,
       );
     }
@@ -5228,7 +5227,7 @@ function chartAxisId(raw, sheet, id, axis, label) {
   if (found === undefined) {
     throw new FormulonError(
       StatusCode.NotFound,
-      `plot ${plot} has no axis of kind ${kind}`,
+      `${label} names a plot with no axis of that kind`,
       `plot=${plot};kind=${kind}`,
     );
   }
@@ -5374,7 +5373,7 @@ function refuseHostCallbackReentry() {
   if (HOST_FUNCTION_CALLBACK_STATE.depth !== 0) {
     throw new FormulonError(
       StatusCode.GraphRecalcReentrant,
-      'cannot call a Workbook method from a host function callback (kGraphRecalcReentrant, 4005)',
+      'cannot call a Workbook method from a host function callback',
       '',
     );
   }
@@ -5679,11 +5678,9 @@ function invalidAddress(a1, label) {
 function cellAddress(raw, a1, label) {
   const ref = raw.parseReference(a1);
   if (ref.sheetName !== null && label.startsWith('Sheet.')) {
-    const local = a1.slice(a1.lastIndexOf('!') + 1);
-    const method = label.slice('Sheet.'.length, label.indexOf(' '));
     throw new FormulonError(
       StatusCode.InvalidArgument,
-      `${label} must not name a sheet; use wb.sheet(${JSON.stringify(ref.sheetName)}).${method}(${JSON.stringify(local)})`,
+      `${label} must not name a sheet; call the method on that sheet instead`,
       `address=${a1}`,
     );
   }
@@ -5853,11 +5850,7 @@ function normalizeAddress(raw, kind, value, sheet, label) {
     if (sheetName !== null) {
       const index = raw.getSheetIndex(sheetName);
       if (index === null || index === undefined) {
-        throw new FormulonError(
-          StatusCode.NotFound,
-          `${label} ${JSON.stringify(value)}: no sheet is named ${JSON.stringify(sheetName)}`,
-          `sheet_name=${sheetName}`,
-        );
+        throw new FormulonError(StatusCode.NotFound, `${label} names no sheet`, `sheet_name=${sheetName}`);
       }
       return { sheet: index, rect };
     }
@@ -6053,11 +6046,7 @@ function cacheFieldIndex(raw, cacheId, ref, label) {
   if (typeof ref !== 'string') throw new TypeError(`${label} must be a field index or a field source name`);
   const index = raw.getPivotCacheFieldIndex(cacheId, ref);
   if (index !== null) return index;
-  throw new FormulonError(
-    StatusCode.NotFound,
-    `no field has the source name ${JSON.stringify(ref)}`,
-    `field_name=${ref}`,
-  );
+  throw new FormulonError(StatusCode.NotFound, `${label} names no field`, `field_name=${ref}`);
 }
 
 /** `patch` with its `ranges` (A1 text or rectangles) as `CellRect`s. */
@@ -6117,11 +6106,7 @@ function resolveRef(raw, sheet, where, [at, kind], args, handleIndex) {
     out[at] = found;
     return out;
   }
-  throw new FormulonError(
-    StatusCode.NotFound,
-    `no element has the ${spec.noun} ${JSON.stringify(value)}`,
-    `${spec.context}=${value}`,
-  );
+  throw new FormulonError(StatusCode.NotFound, `${label} names no ${kind}`, `${spec.context}=${value}`);
 }
 
 /**
@@ -6253,7 +6238,7 @@ function geometryMode(mode, where, position) {
   const label = argLabel(where, position);
   requireNumber(mode, label);
   if (!GEOMETRY_MODES.has(mode)) {
-    throw new FormulonError(StatusCode.InvalidArgument, `${label} ${mode} is not a GeometryMode`, `mode=${mode}`);
+    throw new FormulonError(StatusCode.InvalidArgument, `${label} is not a GeometryMode`, `mode=${mode}`);
   }
   return mode;
 }
@@ -6709,7 +6694,7 @@ function postHostDelivery(registration, state, value, final, failed = false) {
   queueHostResultNotification(owner);
 }
 
-const HOST_FUNCTION_RESULT_LABEL = 'Workbook.addHostFunction callback result';
+const HOST_FUNCTION_RESULT_LABEL = 'host function callback result';
 
 function settleHostPromise(registrationRef, token, settled, fulfilled) {
   const registration = registrationRef.deref();
@@ -7826,7 +7811,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const [raw, sheet, id] = this.#locate();
       const record = raw.getDrawingObject(sheet, id);
       if (record === null) {
-        throw new FormulonError(StatusCode.NotFound, `the sheet's drawing has no object ${id}`, `object_id=${id}`);
+        throw new FormulonError(StatusCode.NotFound, "the sheet's drawing has no such object", `object_id=${id}`);
       }
       return record.name;
     }
@@ -8008,7 +7993,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     if (typeof ref === 'string') {
       const index = rawOf(workbook).getSheetIndex(ref);
       if (index === null || index === undefined) {
-        throw new FormulonError(StatusCode.NotFound, `no sheet is named ${JSON.stringify(ref)}`, `sheet_name=${ref}`);
+        throw new FormulonError(StatusCode.NotFound, `${label} names no sheet`, `sheet_name=${ref}`);
       }
       return index;
     }
@@ -8326,7 +8311,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (row < 0 || col < 0 || row + grid.length > GRID_ROWS || col + width > GRID_COLS) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
-          `${label} ${grid.length}x${width} at (${row}, ${col}) is outside the grid`,
+          `${label} reaches past the last row or column`,
           `row=${row} col=${col} rows=${grid.length} cols=${width}`,
         );
       }
@@ -8493,7 +8478,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (rule !== null && rule !== undefined) return rule;
       throw new FormulonError(
         StatusCode.NotFound,
-        `${where} found no rule with the ${REF_KINDS.cfRule.noun} ${JSON.stringify(ref)}`,
+        `${argLabel(where, 0)} names no conditional-format rule`,
         `${REF_KINDS.cfRule.context}=${ref}`,
       );
     }
@@ -8656,11 +8641,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     #drawingRecord(raw, sheet, objectId) {
       const record = raw.getDrawingObject(sheet, objectId);
       if (record === null) {
-        throw new FormulonError(
-          StatusCode.NotFound,
-          `the sheet's drawing has no object ${objectId}`,
-          `object_id=${objectId}`,
-        );
+        throw new FormulonError(StatusCode.NotFound, "the sheet's drawing has no such object", `object_id=${objectId}`);
       }
       return record;
     }
@@ -8677,7 +8658,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (!(drawing instanceof cls)) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
-          `${argLabel(`Sheet.${method}`, 0)} ${drawing.objectId} is not a ${cls.name}`,
+          `${argLabel(`Sheet.${method}`, 0)} is not a ${cls.name}`,
           `object_id=${drawing.objectId}`,
         );
       }
@@ -8784,11 +8765,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (typeof table === 'string') {
         const found = raw.getTableIndex(table);
         if (found === null) {
-          throw new FormulonError(
-            StatusCode.NotFound,
-            `no table has the table name ${JSON.stringify(table)}`,
-            `table_name=${table}`,
-          );
+          throw new FormulonError(StatusCode.NotFound, `${argLabel(where, 0)} names no table`, `table_name=${table}`);
         }
         ({ sheet: tableSheet, index: tableIndex } = found);
       } else if (table instanceof Table) {
@@ -8808,7 +8785,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         if (at === null) {
           throw new FormulonError(
             StatusCode.NotFound,
-            `the table has no column named ${JSON.stringify(column)}`,
+            `${argLabel(where, 1)} names no column`,
             `column_name=${column}`,
           );
         }
@@ -9443,7 +9420,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (activeCalls.get(this) > 0) {
         throw new FormulonError(
           StatusCode.GraphRecalcReentrant,
-          'cannot dispose Workbook during an active method call (kGraphRecalcReentrant, 4005)',
+          'cannot dispose Workbook during an active method call',
           '',
         );
       }
@@ -9535,11 +9512,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         this.#alive();
         const index = this.#raw.getSheetIndex(ref);
         if (index === null) {
-          throw new FormulonError(
-            StatusCode.NotFound,
-            `${where} ${JSON.stringify(ref)} names no sheet`,
-            `sheet_name=${ref}`,
-          );
+          throw new FormulonError(StatusCode.NotFound, `${where} names no sheet`, `sheet_name=${ref}`);
         }
         return index;
       }
@@ -9694,7 +9667,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (found === null) {
         throw new FormulonError(
           StatusCode.NotFound,
-          `no table has the table name ${JSON.stringify(name)}`,
+          `${argLabel('Workbook.table', 0)} names no table`,
           `table_name=${name}`,
         );
       }
@@ -9732,7 +9705,11 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const id = this.#cacheId(cacheId, argLabel('Workbook.pivotCache', 0));
       this.#alive();
       if (!this.#raw.listPivotCaches().includes(id)) {
-        throw new FormulonError(StatusCode.NotFound, `the workbook has no pivot cache ${id}`, `cache_id=${id}`);
+        throw new FormulonError(
+          StatusCode.NotFound,
+          `${argLabel('Workbook.pivotCache', 0)} names no pivot cache`,
+          `cache_id=${id}`,
+        );
       }
       return this.#cacheHandle(id);
     }

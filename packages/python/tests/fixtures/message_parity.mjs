@@ -1,5 +1,7 @@
 // The JS half of test_message_parity.py: each case fails one call and prints [status name, message] per case.
 // Usage: node message_parity.mjs <file URL of the staged npm entry>
+const SHAPE = { presetGeometry: 'rect', anchor: { fromRow: 2, widthEmu: 914400, heightEmu: 457200 } };
+const TABLE = { range: 'A1:B3', name: 'T', columns: ['a', 'b'] };
 const CASES = {
   'sheet past the count': (wb) => wb.sheet(5),
   'sheet name matching none': (wb) => wb.sheet('Nope'),
@@ -26,6 +28,52 @@ const CASES = {
     ws.addTable({ range: 'A1:B3', name: 'T', columns: ['a', 'b'] }).insertRows(3),
   'table insertColumns last below first': (wb, ws) =>
     ws.addTable({ range: 'A1:B3', name: 'T', columns: ['a', 'b'] }).insertColumns(2, 1),
+  'removed drawing object': (wb, ws) => {
+    const shape = ws.addShape(SHAPE);
+    ws.removeDrawing(shape.objectId);
+    shape.getProperties();
+  },
+  'drawing id naming no object': (wb, ws) => ws.drawing(999),
+  'drawing id of another kind': (wb, ws) => ws.chart(ws.addShape(SHAPE).objectId),
+  'workbook table name naming none': (wb) => wb.table('Nope'),
+  'table name naming none on a sheet': (wb, ws) => ws.table('Nope'),
+  'pivot name naming none': (wb, ws) => ws.pivot('Nope'),
+  'pivot cache id naming none': (wb) => wb.pivotCache(99),
+  'cache field naming none': (wb) => {
+    const cache = wb.addPivotCache();
+    cache.addField('Region');
+    cache.listFieldSharedItems('Nope');
+  },
+  'table column naming none': (wb, ws) =>
+    ws.addSlicer(ws.addTable(TABLE), 'Nope', { anchor: { fromRow: 4, fromCol: 3, toRow: 14, toCol: 5 } }),
+  'cf rule id naming none': (wb, ws) => ws.updateCfRule('nope', { stopIfTrue: true }),
+  'table handle of another sheet': (wb, ws) => ws.table(wb.addSheet('Other').addTable(TABLE)),
+  'cell address naming a sheet': (wb, ws) => ws.getValue('Sheet1!A1'),
+  'cell address naming a range': (wb, ws) => ws.getValue('A1:B2'),
+  'range naming a sheet': (wb, ws) => ws.getValues('Sheet1!A1:B2'),
+  'setValues reaching past the last row': (wb, ws) => ws.setValues(1048575, 0, [[1], [2]]),
+  'geometry mode that is no member': (wb, ws) => ws.getColumnWidthPt(0, 99),
+  'getDate of a text cell': (wb, ws) => {
+    ws.setText(0, 0, 'x');
+    ws.getDate(0, 0);
+  },
+  'sheet of another workbook': (wb) => {
+    const other = f.Workbook.createDefault();
+    try {
+      wb.sheet(other.sheet(0));
+    } finally {
+      other.dispose();
+    }
+  },
+  'pivot source sheet differing from the range': (wb) => {
+    wb.addSheet('Other');
+    wb.addPivotCache().setWorksheetSource({ range: 'Sheet1!A1:B3', sheet: 'Other' });
+  },
+  'table range naming a sheet': (wb, ws) => ws.addTable({ range: 'Sheet1!A1:B3', name: 'T', columns: ['a', 'b'] }),
+  'threaded comment cell naming a sheet': (wb, ws) =>
+    ws.addThreadedComment({ personId: 'p', text: 't', cell: 'Sheet1!A1' }),
+  'threaded comment cell naming a range': (wb, ws) =>
+    ws.addThreadedComment({ personId: 'p', text: 't', cell: 'A1:B2' }),
 };
 
 const { createFormulon } = await import(process.argv[2]);
