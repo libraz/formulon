@@ -64,43 +64,44 @@ enum class IndexSnap : std::uint8_t { kNearInteger, kNone };
 struct DecodedIndex {
   IndexAxisState state = IndexAxisState::kValid;
   std::uint32_t index = 0U;
-  ErrorCode error = ErrorCode::Value;
+  // The error the selector answers; an error selector as it was read.
+  Value error = Value::error(ErrorCode::Value);
 };
 
 inline DecodedIndex decode_index_cell(const Value& value, IndexSnap snap) {
   if (value.is_error()) {
-    return DecodedIndex{IndexAxisState::kError, 0U, value.as_error()};
+    return DecodedIndex{IndexAxisState::kError, 0U, value};
   }
   auto number = coerce_to_number(value);
   if (!number) {
-    return DecodedIndex{IndexAxisState::kError, 0U, number.error()};
+    return DecodedIndex{IndexAxisState::kError, 0U, Value::error(number.error())};
   }
   const double original = number.value();
   // The lower bound applies after the snap and the truncation toward zero,
   // so anything in (-1, 1) selects the whole spanned dimension.
   const double raw = truncate_index(snap == IndexSnap::kNearInteger ? snap_near_integer(original) : original);
   if (raw < 0.0) {
-    return DecodedIndex{IndexAxisState::kError, 0U, ErrorCode::Value};
+    return DecodedIndex{IndexAxisState::kError, 0U, Value::error(ErrorCode::Value)};
   }
   // Avoid an implementation-defined narrowing conversion for a gigantic
   // finite selector. All admitted source dimensions are far below this
   // bound, so the eventual result is the ordinary INDEX #REF! domain error.
   if (raw > static_cast<double>(std::numeric_limits<std::uint32_t>::max())) {
-    return DecodedIndex{IndexAxisState::kError, 0U, ErrorCode::Ref};
+    return DecodedIndex{IndexAxisState::kError, 0U, Value::error(ErrorCode::Ref)};
   }
-  return DecodedIndex{IndexAxisState::kValid, static_cast<std::uint32_t>(raw), ErrorCode::Value};
+  return DecodedIndex{IndexAxisState::kValid, static_cast<std::uint32_t>(raw)};
 }
 
 // Decodes scalar `row_num` / `col_num` selectors; `col` stays 0 when
 // `col_num` was not given. Returns false with the first selector error.
 inline bool decode_row_col(const Value& row_val, const Value& col_val, bool col_explicit, DecodedIndex* row,
-                           DecodedIndex* col, ErrorCode* out_err) {
+                           DecodedIndex* col, Value* out_err) {
   *row = decode_index_cell(row_val, IndexSnap::kNearInteger);
   if (row->state == IndexAxisState::kError) {
     *out_err = row->error;
     return false;
   }
-  *col = DecodedIndex{IndexAxisState::kValid, 0U, ErrorCode::Value};
+  *col = DecodedIndex{};
   if (col_explicit) {
     *col = decode_index_cell(col_val, IndexSnap::kNearInteger);
     if (col->state == IndexAxisState::kError) {
@@ -128,7 +129,7 @@ inline const DecodedIndex& decoded_selector_at(const SelectorView& selector, con
   const Value* cell = broadcast_cell(selector, row, col);
   *missing = cell == nullptr;
   if (cell == nullptr) {
-    static const DecodedIndex kMissing{IndexAxisState::kError, 0U, ErrorCode::NA};
+    static const DecodedIndex kMissing{IndexAxisState::kError, 0U, Value::error(ErrorCode::NA)};
     return kMissing;
   }
   return decoded[static_cast<std::size_t>(cell - selector.cells)];

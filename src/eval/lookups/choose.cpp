@@ -80,7 +80,7 @@ Value eval_choose_array_index_lazy(const parser::AstNode& call, const Value& ind
         }
         const DecodedIndex decoded = decode_index_cell(*index_cell, IndexSnap::kNone);
         if (decoded.state == IndexAxisState::kError) {
-          output_cells[output_index] = Value::error(decoded.error);
+          output_cells[output_index] = decoded.error;
           continue;
         }
         if (decoded.index < 1U || decoded.index > branch_count) {

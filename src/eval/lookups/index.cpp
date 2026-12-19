@@ -502,7 +502,7 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
         if (row_missing || row.state == IndexAxisState::kError) {
           continue;
         }
-        DecodedIndex col{IndexAxisState::kValid, 0U, ErrorCode::Value};
+        DecodedIndex col{};
         bool col_missing = false;
         if (col_explicit) {
           col = decoded_selector_at(col_selector, col_decoded, r, c, &col_missing);
@@ -533,11 +533,11 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
           continue;
         }
         if (row.state == IndexAxisState::kError) {
-          output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(row.error);
+          output_cells[static_cast<std::size_t>(r) * out_cols + c] = row.error;
           continue;
         }
 
-        DecodedIndex col{IndexAxisState::kValid, 0U, ErrorCode::Value};
+        DecodedIndex col{};
         bool col_missing = false;
         if (col_explicit) {
           col = decoded_selector_at(col_selector, col_decoded, r, c, &col_missing);
@@ -546,7 +546,7 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
             continue;
           }
           if (col.state == IndexAxisState::kError) {
-            output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(col.error);
+            output_cells[static_cast<std::size_t>(r) * out_cols + c] = col.error;
             continue;
           }
         }
@@ -592,24 +592,25 @@ void collect_union_areas(const parser::AstNode& node, const EvalContext& ctx,
 // The area INDEX reads from: the `area_num`-th area of its first argument
 // (default 1), where a parenthesised union supplies several areas and any
 // other argument is its only area. An area past the end is `#REF!`; a 3-D
-// span is `#VALUE!` whatever the area.
-Expected<const parser::AstNode*, ErrorCode> select_index_area(const parser::AstNode& call, const Value* area_num,
-                                                              Arena& arena, const FunctionRegistry& registry,
-                                                              const EvalContext& ctx) {
+// span is `#VALUE!` whatever the area. An error `area_num` or name answers as
+// it was read.
+Expected<const parser::AstNode*, Value> select_index_area(const parser::AstNode& call, const Value* area_num,
+                                                          Arena& arena, const FunctionRegistry& registry,
+                                                          const EvalContext& ctx) {
   const parser::AstNode& source = resolve_name_ast(call.as_call_arg(0), ctx.name_env());
   if (is_three_d_reference(source)) {
-    return three_d_reference_error(source);
+    return Value::error(three_d_reference_error(source));
   }
   if (source.kind() == parser::NodeKind::UnionOp) {
     if (const std::optional<ErrorCode> invalid = union_reference_error(source, ctx)) {
-      return *invalid;
+      return Value::error(*invalid);
     }
   }
   // A workbook name is read as the reference its body evaluates to.
   const Value named =
       source.kind() == parser::NodeKind::NameRef ? eval_node_ref(source, arena, registry, ctx) : Value::blank();
   if (named.is_error()) {
-    return named.as_error();
+    return named;
   }
   const Value* united = nullptr;
   if (named.is_ref() && named.ref_form() == RefForm::kUnion) {
@@ -626,7 +627,7 @@ Expected<const parser::AstNode*, ErrorCode> select_index_area(const parser::AstN
       const parser::AstNode* area =
           parser::make_literal(arena, make_ref(arena, RefForm::kArea, view.book, &view.areas[i], 1U));
       if (area == nullptr) {
-        return ErrorCode::Num;
+        return Value::error(ErrorCode::Num);
       }
       areas.push_back(area);
     }
@@ -640,12 +641,12 @@ Expected<const parser::AstNode*, ErrorCode> select_index_area(const parser::AstN
       return area.error;
     }
     if (area.index == 0U) {
-      return ErrorCode::Value;
+      return Value::error(ErrorCode::Value);
     }
     area_idx = area.index;
   }
   if (area_idx > areas.size()) {
-    return ErrorCode::Ref;
+    return Value::error(ErrorCode::Ref);
   }
   // A lone first argument keeps its own node so a LET binding reaches the
   // lookup seams through their usual name look-through.
@@ -803,8 +804,11 @@ bool load_for_array_selector(const Value& source_ref, bool picks_reference, Aren
 Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& arena, const FunctionRegistry& registry,
                     const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
-  ASSIGN_OR_RETURN_WITH(const auto area, select_index_area(call, area_num, arena, registry, ctx), Value::error);
-  const parser::AstNode& source_node = *area;
+  const auto area = select_index_area(call, area_num, arena, registry, ctx);
+  if (!area) {
+    return area.error();
+  }
+  const parser::AstNode& source_node = *area.value();
   // A source that evaluates to a `Ref` is picked as a reference; its cells are read only for array indices.
   const Value source_ref =
       evaluates_to_reference(source_node) ? eval_node_ref(source_node, arena, registry, ctx) : Value::blank();
@@ -842,9 +846,9 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
   }
   DecodedIndex row;
   DecodedIndex col;
-  ErrorCode decode_error = ErrorCode::Value;
+  Value decode_error = Value::error(ErrorCode::Value);
   if (!decode_row_col(row_val, col_val, col_explicit, &row, &col, &decode_error)) {
-    return Value::error(decode_error);
+    return decode_error;
   }
   ASSIGN_OR_RETURN_WITH(const auto pick, index_pick(rows, cols, row.index, col.index, col_explicit, by_reference),
                         Value::error);

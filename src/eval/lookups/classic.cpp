@@ -234,8 +234,11 @@ Value lone_table_lookup(const parser::AstNode& call, Arena& arena, const Functio
       }
     }
   }
-  // The error a range_lookup value fails with, else #N/A.
+  // The error a range_lookup value fails with, else #N/A; an error flag as it was read.
   const auto flag_result = [](const Value& flag) -> Value {
+    if (flag.is_error()) {
+      return flag;
+    }
     auto as_bool = coerce_to_bool(flag);
     return Value::error(as_bool ? ErrorCode::NA : as_bool.error());
   };
