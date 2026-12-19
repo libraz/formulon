@@ -4362,6 +4362,168 @@
         "kind": "error",
         "code": "#DIV/0!"
       }
+    },
+    {
+      "id": "multinomial_blank_one_cell_range",
+      "formula": "=MULTINOMIAL(A99:A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_one_cell_range_and_two",
+      "formula": "=MULTINOMIAL(A99:A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_blank_if_ref",
+      "formula": "=MULTINOMIAL(IF(TRUE,A99))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_if_ref_and_two",
+      "formula": "=MULTINOMIAL(IF(TRUE,A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "multinomial_blank_index_ref",
+      "formula": "=MULTINOMIAL(INDEX(A99:A99,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_blank_index_ref_and_two",
+      "formula": "=MULTINOMIAL(INDEX(A99:A99,1),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "gcd_blank_one_cell_range",
+      "formula": "=GCD(A99:A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_blank_one_cell_range_and_two",
+      "formula": "=GCD(A99:A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "gcd_blank_if_ref",
+      "formula": "=GCD(IF(TRUE,A99))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_blank_if_ref_and_two",
+      "formula": "=GCD(IF(TRUE,A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "gcd_blank_index_ref",
+      "formula": "=GCD(INDEX(A99:A99,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_blank_index_ref_and_two",
+      "formula": "=GCD(INDEX(A99:A99,1),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "lcm_blank_one_cell_range",
+      "formula": "=LCM(A99:A99)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_blank_one_cell_range_and_two",
+      "formula": "=LCM(A99:A99,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "lcm_blank_if_ref",
+      "formula": "=LCM(IF(TRUE,A99))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_blank_if_ref_and_two",
+      "formula": "=LCM(IF(TRUE,A99),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "lcm_blank_index_ref",
+      "formula": "=LCM(INDEX(A99:A99,1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_blank_index_ref_and_two",
+      "formula": "=LCM(INDEX(A99:A99,1),2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
     }
   ]
 }
