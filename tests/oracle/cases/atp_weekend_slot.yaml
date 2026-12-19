@@ -66,3 +66,33 @@ cases:
   - id: nd_start4_spill2
     setup: { A1: 1, A2: 2, A3: 3, B1: '0000011', B2: '1000001', C1: 1, C2: '=NA()', G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', J1: '=SEQUENCE(2,1,1,0.5)', K1: '=SEQUENCE(2,1,10,7)', L1: 40000, L2: 40100, M1: 1, M2: 1.5, N1: 10, N2: 17, P1: 40001, P2: 40102, Q1: 41000, Q2: 41100 }
     formula: '=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,G1#)'
+  - id: workday_intl_r2_y0_e3
+    setup: { A1: 1, A2: 2 }
+    formula: '=INDEX(WORKDAY.INTL({40000;40100;40200;40300},1,A1:A2),3)'
+  - id: workday_intl_r2_y0_e4
+    setup: { A1: 1, A2: 2 }
+    formula: '=INDEX(WORKDAY.INTL({40000;40100;40200;40300},1,A1:A2),4)'
+  - id: workday_intl_r2_y0_arr_e3
+    setup: { A1: 1, A2: 2 }
+    formula: '=INDEX(WORKDAY.INTL({40000;40100;40200;40300},1,(A1:A2+0)),3)'
+  - id: workday_intl_r2_y0_arr_e4
+    setup: { A1: 1, A2: 2 }
+    formula: '=INDEX(WORKDAY.INTL({40000;40100;40200;40300},1,(A1:A2+0)),4)'
+  - id: networkdays_intl_r2_y0_e3
+    setup: { A1: 1, A2: 2 }
+    formula: '=INDEX(NETWORKDAYS.INTL({40000;40100;40200;40300},41000,A1:A2),3)'
+  - id: networkdays_intl_r2_y0_e4
+    setup: { A1: 1, A2: 2 }
+    formula: '=INDEX(NETWORKDAYS.INTL({40000;40100;40200;40300},41000,A1:A2),4)'
+  - id: networkdays_intl_r2_y0_arr_e3
+    setup: { A1: 1, A2: 2 }
+    formula: '=INDEX(NETWORKDAYS.INTL({40000;40100;40200;40300},41000,(A1:A2+0)),3)'
+  - id: networkdays_intl_r2_y0_arr_e4
+    setup: { A1: 1, A2: 2 }
+    formula: '=INDEX(NETWORKDAYS.INTL({40000;40100;40200;40300},41000,(A1:A2+0)),4)'
+  - id: workday_intl_weekend_longer
+    setup: { A1: 40000, A2: 40100, A3: 40200, B1: 45000, B2: 45050, B3: 45100 }
+    formula: '=WORKDAY.INTL({40000;40100},1,{1;2;3;4})'
+  - id: networkdays_intl_weekend_longer
+    setup: { A1: 40000, A2: 40100, A3: 40200, B1: 45000, B2: 45050, B3: 45100 }
+    formula: '=NETWORKDAYS.INTL({40000;40100},41000,{1;2;3;4})'

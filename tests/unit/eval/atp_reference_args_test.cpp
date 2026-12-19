@@ -187,18 +187,54 @@ TEST(AtpReferenceArgs, PairedReferenceReadsFirstThenLastCell) {
   ExpectPaired(EvalIn("=WORKDAY(A1:B1,{1;2;3})", wb), 3U, 1U, {40002.0, 40105.0});
 }
 
-// A paired array of one element, or two references, keep the plain #VALUE! of the slot.
-TEST(AtpReferenceArgs, PairingNeedsOneReferenceAndOneArray) {
+// A paired array of one element, or references with no array, keep the plain #VALUE! of the slot. Two references
+// with no position left for an array (EDATE, QUOTIENT) never pair, so a function needs no exception for its number
+// of paired parameters.
+TEST(AtpReferenceArgs, PairingNeedsAnArrayOfTwoOrMore) {
   const Workbook wb = DateBook();
   const Value one = EvalIn("=EDATE(A1:A2,{7})", wb);
   ASSERT_TRUE(one.is_error() || (one.is_array() && one.as_array_cells()[0].is_error()));
   ExpectPlainValueError("=EDATE(A1:A2,A1:B1)", wb);
-  // A chained range and another sheet's range keep the slot's error in every element.
-  for (const char* src : {"=EDATE(A1:A2:A2,{1;2;3})", "=EDATE(Sheet1!A1:A2,{1;2;3})"}) {
-    const Value v = EvalIn(src, wb);
-    ASSERT_TRUE(v.is_array()) << src;
-    EXPECT_TRUE(v.as_array_cells()[1].is_error()) << src;
+  ExpectPlainValueError("=QUOTIENT(A1:A2,C1:C2)", wb);
+}
+
+// A chained range pairs as its bounding box and a sheet-qualified range as written.
+TEST(AtpReferenceArgs, ChainedAndSheetQualifiedRangesPair) {
+  const Workbook wb = DateBook();
+  ExpectPaired(EvalIn("=EDATE(A1:A2:A2,{1;2;3})", wb), 3U, 1U, {40062.0, 40290.0});
+  ExpectPaired(EvalIn("=EDATE(A1:B1:A2,{1;2;3;4})", wb), 4U, 1U, {40062.0, 40392.0, 40423.0});
+  ExpectPaired(EvalIn("=EDATE(Sheet1!A1:A2,{1;2;3})", wb), 3U, 1U, {40062.0, 40290.0});
+}
+
+// `v` is a column whose element `i` is #VALUE! where `want[i]` is null, else the value `want[i]` evaluates to.
+void ExpectColumnOf(const Value& v, const Workbook& wb, const std::vector<const char*>& want) {
+  ASSERT_TRUE(v.is_array());
+  ASSERT_EQ(v.as_array_rows(), want.size());
+  ASSERT_EQ(v.as_array_cols(), 1U);
+  for (std::size_t i = 0; i < want.size(); ++i) {
+    const Value got = v.as_array_cells()[i];
+    if (want[i] == nullptr) {
+      ASSERT_TRUE(got.is_error()) << i;
+      EXPECT_EQ(got.as_error(), ErrorCode::Value) << i;
+      continue;
+    }
+    const Value expected = EvalIn(want[i], wb);
+    ASSERT_TRUE(got.is_number() && expected.is_number()) << i;
+    EXPECT_EQ(got.as_number(), expected.as_number()) << i;
   }
+}
+
+// With two or more references, elements 1 and 2 are #VALUE! and every later one reads each reference's last cell;
+// a one-cell reference is a value and does not count.
+TEST(AtpReferenceArgs, SeveralReferencesReadTheirLastCells) {
+  const Workbook wb = DateBook();
+  ExpectColumnOf(EvalIn("=YEARFRAC(A1:A2,B1:B2,{0;1;2;3})", wb), wb,
+                 {nullptr, nullptr, "=YEARFRAC(40200,40300,2)", "=YEARFRAC(40200,40300,3)"});
+  ExpectColumnOf(EvalIn("=YEARFRAC(A1:A2,B1:B2,{0;1})", wb), wb, {nullptr, nullptr});
+  ExpectColumnOf(EvalIn("=YEARFRAC(A1:A2,B1,{0;1;2})", wb), wb,
+                 {nullptr, "=YEARFRAC(40000,40100,1)", "=YEARFRAC(40200,40100,2)"});
+  ExpectColumnOf(EvalIn("=YEARFRAC(A1:B1,Sheet1!A2:B2,{0;1;2})", wb), wb,
+                 {nullptr, nullptr, "=YEARFRAC(40100,40300,2)"});
 }
 
 // A computed array pairs like a literal, and a whole column or row pairs with its first cell, then its blank last one.
@@ -214,20 +250,13 @@ TEST(AtpReferenceArgs, ComputedArrayAndWholeAxisPair) {
   ExpectPaired(EvalIn("=WORKDAY(A1:B1,{1;2;3},{7}+0)", wb), 3U, 1U, {40002.0, 40105.0});
 }
 
-// A call giving a reference is no array side, even where it gives a range: the call keeps the slot's #VALUE!.
+// A call giving a reference is no array side, even where it gives a range: the call keeps the slot's plain #VALUE!.
+// Unmeasured in Excel; today's result.
 TEST(AtpReferenceArgs, AReferenceGivingCallIsNoArraySide) {
   const Workbook wb = DateBook();
   for (const char* src :
        {"=EDATE(A1:A2,INDEX(C1:C2,0))", "=EDATE(A1:A2,OFFSET(C1,0,0,2,1))", "=EDATE(A1:A2,IF(TRUE,C1:C2))"}) {
-    const Value v = EvalIn(src, wb);
-    if (!v.is_array()) {
-      ExpectPlainValueError(src, wb);
-      continue;
-    }
-    for (std::size_t i = 0; i < 2U; ++i) {
-      ASSERT_TRUE(v.as_array_cells()[i].is_error()) << src << " " << i;
-      EXPECT_EQ(v.as_array_cells()[i].as_error(), ErrorCode::Value) << src << " " << i;
-    }
+    ExpectPlainValueError(src, wb);
   }
 }
 

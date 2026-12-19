@@ -1,0 +1,1117 @@
+{
+  "suite": "atp_multi_reference",
+  "description": "Several references of more than one cell across the single-value arguments of PRICE and YIELD beside an array literal: cell lengths, reference counts, slot order and array lengths.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T13:47:24Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "price_ref3_lit4",
+      "formula": "=PRICE(A1:A3,45000,0.05,{0.02;0.03;0.04;0.05},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          122.31703078388314,
+          110.42728046083714,
+          99.99387355552851
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_ref3_lit5",
+      "formula": "=PRICE(A1:A3,45000,0.05,{0.02;0.03;0.04;0.05;0.06},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          122.31703078388314,
+          110.42728046083714,
+          99.99387355552851,
+          90.7690154815839
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_ref2_ref2_lit4",
+      "formula": "=PRICE(A1:A2,B1:B2,0.05,{0.02;0.03;0.04;0.05},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          110.5205064385431,
+          99.99259840370053
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_ref3_ref3_lit5",
+      "formula": "=PRICE(A1:A3,B1:B3,0.05,{0.02;0.03;0.04;0.05;0.06},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          110.58471167295214,
+          99.99539078907078,
+          90.65201449491526
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_ref3x3_lit5",
+      "formula": "=PRICE(A1:A3,B1:B3,C1:C3,{0.02;0.03;0.04;0.05;0.06},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          110.58471167295214,
+          99.99539078907078,
+          90.65201449491526
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_ref2_ref3_lit5",
+      "formula": "=PRICE(A1:A2,B1:B3,0.05,{0.02;0.03;0.04;0.05;0.06},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          110.60150417862752,
+          99.99657054989223,
+          90.64140878889732
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_ref3_ref2_lit5",
+      "formula": "=PRICE(A1:A3,B1:B2,0.05,{0.02;0.03;0.04;0.05;0.06},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          110.50437389693859,
+          99.99234742490233,
+          90.70754157382589
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_ref3_gap_ref3_lit5",
+      "formula": "=PRICE(A1:A3,45000,C1:C3,{0.02;0.03;0.04;0.05;0.06},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          110.42728046083714,
+          99.99387355552851,
+          90.7690154815839
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_lit5_ref3_ref3",
+      "formula": "=PRICE({40000;40005;40010;40015;40020},B1:B3,C1:C3,0.04,100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          110.60150417862752,
+          110.59309113530992,
+          110.58471167295214
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "yield_ref3_lit4",
+      "formula": "=YIELD(A1:A3,45000,0.05,{95;97;99;101},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          0.05310304012802829,
+          0.05102032752118803,
+          0.04897998379348103
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "yield_ref3_lit5",
+      "formula": "=YIELD(A1:A3,45000,0.05,{95;97;99;101;103},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          0.05310304012802829,
+          0.05102032752118803,
+          0.04897998379348103,
+          0.0469896901637727
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "yield_ref2_ref2_lit4",
+      "formula": "=YIELD(A1:A2,B1:B2,0.05,{95;97;99;101},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          0.05101051924044574,
+          0.04898723015190358
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "yield_ref3_ref3_lit5",
+      "formula": "=YIELD(A1:A3,B1:B3,0.05,{95;97;99;101;103},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          0.051007939619895706,
+          0.048995457574738756,
+          0.047032482418897
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "yield_ref3x3_lit5",
+      "formula": "=YIELD(A1:A3,B1:B3,C1:C3,{95;97;99;101;103},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          0.051007939619895706,
+          0.048995457574738756,
+          0.047032482418897
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "yield_ref2_ref3_lit5",
+      "formula": "=YIELD(A1:A2,B1:B3,0.05,{95;97;99;101;103},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          0.0510077686486618,
+          0.04899799940976644,
+          0.047037687117487514
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "yield_ref3_ref2_lit5",
+      "formula": "=YIELD(A1:A3,B1:B2,0.05,{95;97;99;101;103},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          0.05101167653507789,
+          0.048985557340880066,
+          0.04700920423763936
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "yield_ref3_gap_ref3_lit5",
+      "formula": "=YIELD(A1:A3,45000,C1:C3,{95;97;99;101;103},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          0.05102032752118803,
+          0.04897998379348103,
+          0.0469896901637727
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "yield_lit5_ref3_ref3",
+      "formula": "=YIELD({40000;40005;40010;40015;40020},B1:B3,C1:C3,99,100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40010.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40020.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 0.03
+        },
+        "C2": {
+          "kind": "number",
+          "value": 0.04
+        },
+        "C3": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          0.0510077686486618,
+          0.05100782931146195,
+          0.051007939619895706
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    }
+  ]
+}

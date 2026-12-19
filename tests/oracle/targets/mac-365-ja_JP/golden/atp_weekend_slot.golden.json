@@ -2134,6 +2134,248 @@
           1
         ]
       }
+    },
+    {
+      "id": "workday_intl_r2_y0_e3",
+      "formula": "=INDEX(WORKDAY.INTL({40000;40100;40200;40300},1,A1:A2),3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "workday_intl_r2_y0_e4",
+      "formula": "=INDEX(WORKDAY.INTL({40000;40100;40200;40300},1,A1:A2),4)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "workday_intl_r2_y0_arr_e3",
+      "formula": "=INDEX(WORKDAY.INTL({40000;40100;40200;40300},1,(A1:A2+0)),3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "workday_intl_r2_y0_arr_e4",
+      "formula": "=INDEX(WORKDAY.INTL({40000;40100;40200;40300},1,(A1:A2+0)),4)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "networkdays_intl_r2_y0_e3",
+      "formula": "=INDEX(NETWORKDAYS.INTL({40000;40100;40200;40300},41000,A1:A2),3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "networkdays_intl_r2_y0_e4",
+      "formula": "=INDEX(NETWORKDAYS.INTL({40000;40100;40200;40300},41000,A1:A2),4)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "networkdays_intl_r2_y0_arr_e3",
+      "formula": "=INDEX(NETWORKDAYS.INTL({40000;40100;40200;40300},41000,(A1:A2+0)),3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "networkdays_intl_r2_y0_arr_e4",
+      "formula": "=INDEX(NETWORKDAYS.INTL({40000;40100;40200;40300},41000,(A1:A2+0)),4)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "workday_intl_weekend_longer",
+      "formula": "=WORKDAY.INTL({40000;40100},1,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40101.0,
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "networkdays_intl_weekend_longer",
+      "formula": "=NETWORKDAYS.INTL({40000;40100},41000,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          644.0,
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
     }
   ]
 }

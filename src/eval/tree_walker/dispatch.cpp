@@ -312,19 +312,21 @@ Value last_cell(const Value& block, Arena& arena, const FunctionRegistry& regist
                         ReadCount::kCounted);
 }
 
-// Whether `node` is a reference form that pairs: a cell, a two-endpoint range or a spill reference written on the
-// formula's own sheet (`A1`, `A1:B2`, `A1#`).
+// Whether `node` is a reference form that pairs: a cell, a range of written endpoints (chained ones included, as
+// their bounding box) or a spill reference, on this sheet or a named one (`A1:B2`, `Sheet1!A1:A3`, `A1:A2:B3`, `A1#`).
 bool is_pairing_reference_form(const parser::AstNode& node) {
-  const auto unqualified = [](const parser::AstNode& n) {
-    return n.kind() == parser::NodeKind::Ref && n.as_ref().sheet.empty();
-  };
   if (node.kind() == parser::NodeKind::SpillRef) {
-    return node.as_spill_ref_anchor_expr() == nullptr && node.as_spill_ref().sheet.empty();
+    return node.as_spill_ref_anchor_expr() == nullptr;
   }
   if (node.kind() != parser::NodeKind::RangeOp) {
-    return unqualified(node);
+    return node.kind() == parser::NodeKind::Ref;
   }
-  return node.as_range_arity() == 2U && unqualified(node.as_range_operand(0)) && unqualified(node.as_range_operand(1));
+  for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
+    if (node.as_range_operand(i).kind() != parser::NodeKind::Ref) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // Whether the callee, `lazy` or else `builtin`, lifts over an array in argument `index`.
@@ -338,19 +340,19 @@ bool may_give_array_side(const parser::AstNode& arg) {
   return !is_omitted_arg(arg) && arg.kind() != parser::NodeKind::SpillRef && !evaluates_to_reference(arg);
 }
 
-// `call` with its reference of several cells, in a `paired_params` position, replaced by the elements it pairs with
+// `call` with each reference of several cells in a `paired_params` position replaced by the elements it pairs with
 // the call's array side, an argument giving an array in a position the callee lifts; null when nothing changed. An
-// array elsewhere (a holiday list, SERIESSUM's coefficients) takes no part. When one parameter holds a written
-// reference of two or more cells and one array side has two or more elements, the result takes the array's shape:
-// its first element is #VALUE!, its second is computed with the reference's first cell and every later one with its
-// last cell (row-major). A computed argument the probe evaluates enters the returned call as its value, so it is
-// evaluated once whether or not the call pairs.
+// array elsewhere (a holiday list, SERIESSUM's coefficients) takes no part, and a one-cell reference is a value. When
+// one array side has two or more elements, the result takes its shape (row-major): with one reference, element 1 is
+// #VALUE!, element 2 reads the reference's first cell and every later one its last cell; with two or more, elements
+// 1 and 2 are #VALUE! and every later one reads each reference's last cell. A computed argument the probe evaluates
+// enters the returned call as its value, so it is evaluated once whether or not the call pairs.
 const parser::AstNode* paired_reference_call(const parser::AstNode& call, const LazyEntry* lazy,
                                              const FunctionDef* builtin, ParamSet params, Arena& arena,
                                              const FunctionRegistry& registry, const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
-  std::uint32_t ref_at = arity;
-  Value ref = Value::blank();
+  std::vector<Value> refs(arity, Value::blank());
+  std::size_t ref_count = 0U;
   for (std::uint32_t i = 0; i < arity; ++i) {
     const parser::AstNode& arg = call.as_call_arg(i);
     // A list parameter (WORKDAY's holidays) reads its reference as given.
@@ -361,13 +363,13 @@ const parser::AstNode* paired_reference_call(const parser::AstNode& call, const 
     if (!v.is_ref() || is_one_element(v)) {
       continue;
     }
-    if (ref_at != arity || !is_cell_block(v)) {
+    if (!is_cell_block(v)) {
       return nullptr;
     }
-    ref_at = i;
-    ref = v;
+    refs[i] = v;
+    ++ref_count;
   }
-  if (ref_at == arity) {
+  if (ref_count == 0U) {
     return nullptr;
   }
   std::vector<const parser::AstNode*> args(arity);
@@ -377,7 +379,7 @@ const parser::AstNode* paired_reference_call(const parser::AstNode& call, const 
   for (std::uint32_t i = 0; i < arity; ++i) {
     const parser::AstNode& arg = call.as_call_arg(i);
     args[i] = &arg;
-    if (i == ref_at || !callee_lifts_array_at(lazy, builtin, i) || !may_give_array_side(arg)) {
+    if (refs[i].is_ref() || !callee_lifts_array_at(lazy, builtin, i) || !may_give_array_side(arg)) {
       continue;
     }
     const bool computed = arg.kind() != parser::NodeKind::Literal && arg.kind() != parser::NodeKind::ArrayLiteral;
@@ -404,19 +406,25 @@ const parser::AstNode* paired_reference_call(const parser::AstNode& call, const 
   if (count < 2U) {
     return substituted ? parser::make_call(arena, call.as_call_name(), args.data(), arity) : nullptr;
   }
-  Value* cells = nullptr;
-  ArrayValue* paired = allocate_derived_array_value(array.as_array()->rows, array.as_array()->cols, arena, cells);
-  if (paired == nullptr) {
-    return nullptr;
-  }
-  cells[0] = Value::error(ErrorCode::Value);
-  cells[1] = deref_top_left(ref, arena, registry, ctx, ReadCount::kCounted);
-  const Value last = count > 2U ? last_cell(ref, arena, registry, ctx) : Value::blank();
-  for (std::size_t k = 2; k < count; ++k) {
-    cells[k] = last;
-  }
-  if ((args[ref_at] = value_literal(arena, Value::array(paired))) == nullptr) {
-    return nullptr;
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    if (!refs[i].is_ref()) {
+      continue;
+    }
+    Value* cells = nullptr;
+    ArrayValue* paired = allocate_derived_array_value(array.as_array()->rows, array.as_array()->cols, arena, cells);
+    if (paired == nullptr) {
+      return nullptr;
+    }
+    cells[0] = Value::error(ErrorCode::Value);
+    cells[1] = ref_count == 1U ? deref_top_left(refs[i], arena, registry, ctx, ReadCount::kCounted)
+                               : Value::error(ErrorCode::Value);
+    const Value last = count > 2U ? last_cell(refs[i], arena, registry, ctx) : Value::blank();
+    for (std::size_t k = 2; k < count; ++k) {
+      cells[k] = last;
+    }
+    if ((args[i] = value_literal(arena, Value::array(paired))) == nullptr) {
+      return nullptr;
+    }
   }
   return parser::make_call(arena, call.as_call_name(), args.data(), arity);
 }

@@ -1,0 +1,26 @@
+suite: atp_reference_forms
+description: >
+  Analysis-ToolPak single-value arguments paired with an array literal where
+  the reference is written as a chained range, a sheet-qualified range, or
+  two references (ranges or a spill) at once.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: edate_chained_range
+    setup: { A1: 40000, A2: 40100, A3: 40200, B1: 45000, B2: 45050, B3: 45100 }
+    formula: '=EDATE(A1:A2:A3,{1;2;3;4})'
+  - id: edate_chained_box
+    setup: { A1: 40000, A2: 40100, A3: 40200, B1: 45000, B2: 45050, B3: 45100 }
+    formula: '=EDATE(A1:A2:B3,{1;2;3;4})'
+  - id: edate_sheet_prefixed
+    setup: { A1: 40000, A2: 40100, A3: 40200, B1: 45000, B2: 45050, B3: 45100 }
+    formula: '=EDATE(Sheet1!A1:A3,{1;2;3;4})'
+  - id: price_sheet_prefixed_two_refs
+    setup: { A1: 40000, A2: 40100, A3: 40200, B1: 45000, B2: 45050, B3: 45100 }
+    formula: '=PRICE(Sheet1!A1:A3,B1:B3,0.05,{0.02;0.03;0.04;0.05},100,2)'
+  - id: price_two_refs_lit
+    setup: { A1: 1, A2: 2, A5: 40000, L1: 40000, L2: 40100, L3: 40200, N1: 10, N2: 17, G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', K1: '=SEQUENCE(2,1,10,7)', S1: 39763, S2: 39770, T1: 39485, T2: 39492, I1: '=SEQUENCE(2,1,39763,7)', J1: '=SEQUENCE(2,1,39485,7)', U1: 4, U2: 5, V1: '=SEQUENCE(2,1,4)', W1: 45000, W2: 45100, P1: 0.1, P2: 0.2, Q1: 100, Q2: 200, R1: '=SEQUENCE(2,1,100,100)', X1: '=SEQUENCE(2,1,45000,100)' }
+    formula: '=PRICE(L1:L2,W1:W2,{0.04;0.05;0.06;0.07},0.06,100,2)'
+  - id: price_ref_spill_lit
+    setup: { A1: 1, A2: 2, A5: 40000, L1: 40000, L2: 40100, L3: 40200, N1: 10, N2: 17, G1: '=SEQUENCE(2)', H1: '=SEQUENCE(2,1,40000,100)', K1: '=SEQUENCE(2,1,10,7)', S1: 39763, S2: 39770, T1: 39485, T2: 39492, I1: '=SEQUENCE(2,1,39763,7)', J1: '=SEQUENCE(2,1,39485,7)', U1: 4, U2: 5, V1: '=SEQUENCE(2,1,4)', W1: 45000, W2: 45100, P1: 0.1, P2: 0.2, Q1: 100, Q2: 200, R1: '=SEQUENCE(2,1,100,100)', X1: '=SEQUENCE(2,1,45000,100)' }
+    formula: '=PRICE(L1:L2,X1#,{0.04;0.05;0.06;0.07},0.06,100,2)'

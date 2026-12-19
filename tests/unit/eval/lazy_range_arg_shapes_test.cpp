@@ -370,6 +370,8 @@ TEST(LazyRangeArgShapes, WeekendPastItsEndIsAnInvalidWeekend) {
                {Value::number(40001.0), Value::number(40101.0), num, num});
   ExpectColumn(EvalSource("=NETWORKDAYS.INTL({40000;40100;40200;40300},41000,{1;2})"),
                {Value::number(715.0), Value::number(644.0), value, value});
+  // A start date or day count shorter than the result stays #N/A; a weekend longer than the start leaves the
+  // missing starts #N/A (atp_weekend_slot: workday_intl_weekend_longer, networkdays_intl_weekend_longer).
   ExpectColumn(EvalSource("=WORKDAY.INTL({40000;40100},{1;1;1},1)"),
                {Value::number(40001.0), Value::number(40101.0), na});
   ExpectColumn(EvalSource("=WORKDAY.INTL({40000;40100},1,{1;1;1})"),

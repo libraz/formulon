@@ -1,0 +1,478 @@
+{
+  "suite": "atp_reference_forms",
+  "description": "Analysis-ToolPak single-value arguments paired with an array literal where the reference is written as a chained range, a sheet-qualified range, or two references (ranges or a spill) at once.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T13:55:14Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "edate_chained_range",
+      "formula": "=EDATE(A1:A2:A3,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          40062.0,
+          40290.0,
+          40320.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "edate_chained_box",
+      "formula": "=EDATE(A1:A2:B3,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          40062.0,
+          45192.0,
+          45222.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "edate_sheet_prefixed",
+      "formula": "=EDATE(Sheet1!A1:A3,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          40062.0,
+          40290.0,
+          40320.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_sheet_prefixed_two_refs",
+      "formula": "=PRICE(Sheet1!A1:A3,B1:B3,0.05,{0.02;0.03;0.04;0.05},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          110.30330756718203,
+          99.9958400230426
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_two_refs_lit",
+      "formula": "=PRICE(L1:L2,W1:W2,{0.04;0.05;0.06;0.07},0.06,100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A5": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "S1": {
+          "kind": "number",
+          "value": 39763.0
+        },
+        "S2": {
+          "kind": "number",
+          "value": 39770.0
+        },
+        "T1": {
+          "kind": "number",
+          "value": 39485.0
+        },
+        "T2": {
+          "kind": "number",
+          "value": 39492.0
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,39763,7)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,39485,7)"
+        },
+        "U1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "U2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "V1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,4)"
+        },
+        "W1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "W2": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "P2": {
+          "kind": "number",
+          "value": 0.2
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 200.0
+        },
+        "R1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,100,100)"
+        },
+        "X1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,45000,100)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          99.98950707399189,
+          109.23581140359438
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_ref_spill_lit",
+      "formula": "=PRICE(L1:L2,X1#,{0.04;0.05;0.06;0.07},0.06,100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A5": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "L2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "L3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "N1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "N2": {
+          "kind": "number",
+          "value": 17.0
+        },
+        "G1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2)"
+        },
+        "H1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,40000,100)"
+        },
+        "K1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,10,7)"
+        },
+        "S1": {
+          "kind": "number",
+          "value": 39763.0
+        },
+        "S2": {
+          "kind": "number",
+          "value": 39770.0
+        },
+        "T1": {
+          "kind": "number",
+          "value": 39485.0
+        },
+        "T2": {
+          "kind": "number",
+          "value": 39492.0
+        },
+        "I1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,39763,7)"
+        },
+        "J1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,39485,7)"
+        },
+        "U1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "U2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "V1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,4)"
+        },
+        "W1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "W2": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "P1": {
+          "kind": "number",
+          "value": 0.1
+        },
+        "P2": {
+          "kind": "number",
+          "value": 0.2
+        },
+        "Q1": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "Q2": {
+          "kind": "number",
+          "value": 200.0
+        },
+        "R1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,100,100)"
+        },
+        "X1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(2,1,45000,100)"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          99.98950707399189,
+          109.23581140359438
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    }
+  ]
+}

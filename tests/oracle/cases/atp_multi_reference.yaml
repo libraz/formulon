@@ -1,0 +1,62 @@
+suite: atp_multi_reference
+description: >
+  Several references of more than one cell across the single-value
+  arguments of PRICE and YIELD beside an array literal: cell lengths,
+  reference counts, slot order and array lengths.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: price_ref3_lit4
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=PRICE(A1:A3,45000,0.05,{0.02;0.03;0.04;0.05},100,2)'
+  - id: price_ref3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=PRICE(A1:A3,45000,0.05,{0.02;0.03;0.04;0.05;0.06},100,2)'
+  - id: price_ref2_ref2_lit4
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=PRICE(A1:A2,B1:B2,0.05,{0.02;0.03;0.04;0.05},100,2)'
+  - id: price_ref3_ref3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=PRICE(A1:A3,B1:B3,0.05,{0.02;0.03;0.04;0.05;0.06},100,2)'
+  - id: price_ref3x3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=PRICE(A1:A3,B1:B3,C1:C3,{0.02;0.03;0.04;0.05;0.06},100,2)'
+  - id: price_ref2_ref3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=PRICE(A1:A2,B1:B3,0.05,{0.02;0.03;0.04;0.05;0.06},100,2)'
+  - id: price_ref3_ref2_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=PRICE(A1:A3,B1:B2,0.05,{0.02;0.03;0.04;0.05;0.06},100,2)'
+  - id: price_ref3_gap_ref3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=PRICE(A1:A3,45000,C1:C3,{0.02;0.03;0.04;0.05;0.06},100,2)'
+  - id: price_lit5_ref3_ref3
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=PRICE({40000;40005;40010;40015;40020},B1:B3,C1:C3,0.04,100,2)'
+  - id: yield_ref3_lit4
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=YIELD(A1:A3,45000,0.05,{95;97;99;101},100,2)'
+  - id: yield_ref3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=YIELD(A1:A3,45000,0.05,{95;97;99;101;103},100,2)'
+  - id: yield_ref2_ref2_lit4
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=YIELD(A1:A2,B1:B2,0.05,{95;97;99;101},100,2)'
+  - id: yield_ref3_ref3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=YIELD(A1:A3,B1:B3,0.05,{95;97;99;101;103},100,2)'
+  - id: yield_ref3x3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=YIELD(A1:A3,B1:B3,C1:C3,{95;97;99;101;103},100,2)'
+  - id: yield_ref2_ref3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=YIELD(A1:A2,B1:B3,0.05,{95;97;99;101;103},100,2)'
+  - id: yield_ref3_ref2_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=YIELD(A1:A3,B1:B2,0.05,{95;97;99;101;103},100,2)'
+  - id: yield_ref3_gap_ref3_lit5
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=YIELD(A1:A3,45000,C1:C3,{95;97;99;101;103},100,2)'
+  - id: yield_lit5_ref3_ref3
+    setup: { A1: 40000, A2: 40010, A3: 40020, B1: 45000, B2: 45050, B3: 45100, C1: 0.03, C2: 0.04, C3: 0.05 }
+    formula: '=YIELD({40000;40005;40010;40015;40020},B1:B3,C1:C3,99,100,2)'
