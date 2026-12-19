@@ -114,9 +114,8 @@ std::string RangeOperandQuotedUnit(const AstNode& range, std::uint32_t i,
 void QuoteBareUnit(std::string_view unit, std::string& text);
 
 // True when operand `i` of a `:` chain is written in A1 with its qualifier quoted: another book's sheet-qualified
-// reference (`A1:'[1]Nope'!B2`), a local sheet-qualified one after another book's reference
-// (`[1]Nope!A1:'Data'!B2`), and in `storage` any local sheet-qualified one (`Sheet1!A1:'Data'!B2`), which the
-// formula bar shows bare.
+// reference (`A1:'[1]Nope'!B2`), a local qualified name after another book's reference, and in `storage` any local
+// sheet-qualified one (`Sheet1!A1:'Data'!B2`, `[1]Nope!A1:'Data'!B2`), which the formula bar shows by the local rule.
 bool QuotesQualifiedRightOperand(const AstNode& range, std::uint32_t i, bool storage) noexcept;
 
 // Quotes the bare qualifier `text` opens with, up to its `!`; text that opens quoted is left alone.

@@ -148,7 +148,9 @@ bool QuotesQualifiedRightOperand(const AstNode& range, std::uint32_t i, bool sto
   if (operand.kind() == NodeKind::NameRef && range.as_range_operand(i - 1U).kind() != NodeKind::ExternalRef) {
     return false;
   }
-  return storage || range.as_range_operand(i - 1U).kind() == NodeKind::ExternalRef;
+  // A local qualified reference is shown by the local rule whatever stands on its left and stored quoted; a qualified
+  // name reaching here stands after another book's reference and is quoted in both.
+  return storage || operand.kind() == NodeKind::NameRef;
 }
 
 void QuoteLeadingQualifier(std::string& text) {

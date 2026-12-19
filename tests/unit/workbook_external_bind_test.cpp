@@ -749,6 +749,24 @@ TEST(WorkbookUnknownQualifierLoad, LinkOrderPutsDefinedNamesBeforeCells) {
   ExpectSavedAsExcel("LB2");
 }
 
+// A local sheet on the right of `:` is shown by the local quoting rule whatever stands on its left, an external
+// qualifier with or without its brackets; it is stored quoted. RL2's link has two sheets, so its brackets stay.
+TEST(WorkbookUnknownQualifierLoad, ALocalRightOperandShowsByTheLocalRule) {
+  struct Row {
+    const char* stem;
+    const char* a1;
+    const char* a2;
+  };
+  for (const Row& row : {Row{"RL1", "=SUM(Nope!B2:'My Data'!A1)", "=SUM(Nope!$B$2:Data!A1)"},
+                         Row{"RL2", "=SUM([Nope]Other!B2:Data!A1)", "=SUM([Nope]Nope!B2:Data!A1)"}}) {
+    SCOPED_TRACE(row.stem);
+    const Workbook wb = LoadAuthored(row.stem);
+    EXPECT_EQ(wb.spell_book_qualifiers(wb.sheet(0).cell_at(0, 0)->formula_text), row.a1);
+    EXPECT_EQ(wb.spell_book_qualifiers(wb.sheet(0).cell_at(1, 0)->formula_text), row.a2);
+    ExpectSavedAsExcel(row.stem);
+  }
+}
+
 // Model spelling after load is the entry spelling of the bound text.
 TEST(WorkbookUnknownQualifierLoad, ALoadedBookReadsBackInTheFormulaBarSpelling) {
   const Workbook wb = LoadAuthored("LB3");

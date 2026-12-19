@@ -539,6 +539,7 @@ TEST(ExternalRefParse, StorageSpellingNamesTheLinkIndex) {
   struct Row {
     const char* entered;
     const char* stored;
+    const char* unindexed = nullptr;  // the storage text without an indexer, when it is not the shown text
   };
   constexpr Row kRows[] = {
       {"=[Book.xlsx]Sheet!A1", "[1]Sheet!A1"},
@@ -550,7 +551,7 @@ TEST(ExternalRefParse, StorageSpellingNamesTheLinkIndex) {
       {"=SUM('[Book.xlsx]R:Apr'!A1)", "SUM('[1]R:Apr'!A1)"},
       {"=SUM('[Book.xlsx]2024:Apr'!A1)", "SUM('[1]2024:Apr'!A1)"},
       {"=SUM(A1:[Book.xlsx]Sheet!B2)", "SUM(A1:'[1]Sheet'!B2)"},
-      {"=SUM([Book.xlsx]Sheet!A1:Data!B2)", "SUM([1]Sheet!A1:'Data'!B2)"},
+      {"=SUM([Book.xlsx]Sheet!A1:Data!B2)", "SUM([1]Sheet!A1:'Data'!B2)", "SUM([Book.xlsx]Sheet!A1:'Data'!B2)"},
       {"=SUM(Data:Data2!A1:[Book.xlsx]Sheet!B2)", "SUM(Data:Data2!A1:'[1]Sheet'!B2)"},
       {"='/Users/x/[Book.xlsx]Sheet'!A1", "[1]Sheet!A1"},
       {"='/Users/x/Book.xlsx'!Name", "[1]!Name"},
@@ -565,12 +566,14 @@ TEST(ExternalRefParse, StorageSpellingNamesTheLinkIndex) {
     ASSERT_TRUE(p.errors().empty()) << row.entered;
     EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, kNoBuiltinCalls, nullptr, &indexer), row.stored) << row.entered;
     // Without an indexer the book keeps its spelling.
-    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, kNoBuiltinCalls), format_formula(*root)) << row.entered;
+    EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, kNoBuiltinCalls),
+              row.unindexed != nullptr ? std::string(row.unindexed) : format_formula(*root))
+        << row.entered;
   }
 }
 
-// Another book's reference is a `:` operand as a local one is. A qualified operand right of `:` is written quoted, as
-// Excel stores `Data:'[1]Nope'!A1` and `[1]Nope!A1:'Data'!B2`. The text round-trips.
+// Another book's reference is a `:` operand as a local one is. Another book's qualified operand right of `:` is shown
+// quoted, as Excel shows `Data:'[1]Nope'!A1`; a local one is shown by the local rule. The text round-trips.
 TEST(ExternalRefParse, AnExternalReferenceIsARangeOperand) {
   const struct {
     const char* src;
@@ -582,7 +585,7 @@ TEST(ExternalRefParse, AnExternalReferenceIsARangeOperand) {
                {"=A1:'[B.xlsx]S'!B2", 2, NodeKind::Ref, NodeKind::ExternalRef},
                {"=[B.xlsx]S!A1:'[B.xlsx]S'!B2", 2, NodeKind::ExternalRef, NodeKind::ExternalRef},
                {"=Data:'[Nope]Nope'!A1", 2, NodeKind::NameRef, NodeKind::ExternalRef},
-               {"=[B.xlsx]S!A1:'Data'!B2", 2, NodeKind::ExternalRef, NodeKind::Ref},
+               {"=[B.xlsx]S!A1:Data!B2", 2, NodeKind::ExternalRef, NodeKind::Ref},
                {"=[Src2]!Name:A1", 2, NodeKind::ExternalRef, NodeKind::Ref},
                // `[B.xlsx]S!A1:Z9` is one external area, so the chain has two operands.
                {"=Data:'[B.xlsx]S'!A1:Z9", 2, NodeKind::NameRef, NodeKind::ExternalRef}};
