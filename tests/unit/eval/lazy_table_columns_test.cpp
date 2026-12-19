@@ -1,6 +1,7 @@
 //
 // Tests for the per-function columns of the lazy dispatch table.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <set>
@@ -294,6 +295,33 @@ TEST(LazyTableColumns, OneElementValueReadPositionsAreTheListedOnes) {
       if (reads_one_element_as_value(*entry, i)) {
         actual.emplace(*p, i);
         EXPECT_TRUE(passes_error_elements(*entry, i)) << *p << " " << i;
+      }
+    }
+  }
+  EXPECT_EQ(actual, expected);
+}
+
+// An array-shaped call whose impl maps an argument element by element stamps each received error element it reads
+// there, though it reads the argument in bulk; the set is listed position by position.
+TEST(LazyTableColumns, ElementMappedArrayPositionsAreTheListedOnes) {
+  const std::set<std::pair<std::string, std::uint32_t>> expected = {
+      {"INDEX", 3U},
+      {"REGEXEXTRACT", 0U},
+      {"REGEXREPLACE", 0U},
+      {"REGEXTEST", 0U},
+  };
+  std::set<std::pair<std::string, std::uint32_t>> actual;
+  for (const char* const* p = lazy_form_names(); *p != nullptr; ++p) {
+    const LazyEntry* entry = find_lazy_entry(*p);
+    if (entry->shape == LazyResultShape::kScalar || entry->shape == LazyResultShape::kReduce) {
+      continue;
+    }
+    std::uint32_t min_arity = 0U;
+    std::uint32_t max_arity = 0U;
+    ASSERT_TRUE(find_lazy_arity(*p, &min_arity, &max_arity)) << *p;
+    for (std::uint32_t i = 0; i < std::min(max_arity, kMaxProbedIndex); ++i) {
+      if (param_in_set(entry->value_lifts, i)) {
+        actual.emplace(*p, i);
       }
     }
   }

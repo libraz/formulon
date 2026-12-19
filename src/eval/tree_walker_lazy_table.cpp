@@ -350,9 +350,15 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"RECEIVED", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
     reads_grid({"REDUCE", &eval_reduce_lazy, LazyResultShape::kArray, 3U, 3U}, ParamSet::kSecond,
                GridArg::kLambdaElement),
-    lifting({"REGEXEXTRACT", &eval_regexextract_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kAllButFirst),
-    lifting({"REGEXREPLACE", &eval_regexreplace_lazy, LazyResultShape::kBroadcast, 3U, 5U}, ParamSet::kAllButFirst),
-    lifting({"REGEXTEST", &eval_regextest_lazy, LazyResultShape::kBroadcast, 2U, 3U}, ParamSet::kAllButFirst),
+    value_lifting(
+        lifting({"REGEXEXTRACT", &eval_regexextract_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kAllButFirst),
+        ParamSet::kFirst),
+    value_lifting(
+        lifting({"REGEXREPLACE", &eval_regexreplace_lazy, LazyResultShape::kBroadcast, 3U, 5U}, ParamSet::kAllButFirst),
+        ParamSet::kFirst),
+    value_lifting(
+        lifting({"REGEXTEST", &eval_regextest_lazy, LazyResultShape::kBroadcast, 2U, 3U}, ParamSet::kAllButFirst),
+        ParamSet::kFirst),
     per_ref({"ROW", &eval_row_lazy, LazyResultShape::kBroadcast, 0U, 1U, RefResult::kNone, ParamSet::kFirst}),
     {"ROWS", &eval_rows_lazy, LazyResultShape::kReduce, 1U, 1U},
     {"RSQ", &eval_rsq_lazy, LazyResultShape::kScalar, 2U, 2U},

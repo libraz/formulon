@@ -880,8 +880,10 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
         if (target->lazy != nullptr && passes_error_elements(*target->lazy, i) && !read_as_value) {
           return Decision{};
         }
-        // An error the call read among two or more elements of this argument passes unstamped.
-        if (error_handle_many_arg(handle) == &arg) {
+        // An error the call read among two or more elements of this argument passes unstamped, unless the call
+        // maps that argument element by element.
+        if (error_handle_many_arg(handle) == &arg &&
+            (target->lazy == nullptr || !param_in_set(target->lazy->value_lifts, i))) {
           return Decision{};
         }
         // A lazy callee passes a computed value through as it would a referenced one, an array element read
