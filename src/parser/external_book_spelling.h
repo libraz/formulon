@@ -42,18 +42,27 @@ std::string spell_external_books(std::string_view stored, const ExternalBookReso
 /// alone; an empty `file_name` returns `text` unchanged.
 std::string spell_self_book_names(std::string_view text, std::string_view file_name);
 
-/// Decides whether the external book `book`, qualifying the sheet `sheet`
-/// (empty for a book-scope name), displays without its brackets.
-struct UnbracketedBook {
-  bool (*unbracketed)(const void* ctx, std::string_view book, std::string_view sheet);
+/// How the formula bar shows one displayed external qualifier: without its
+/// brackets (`Sheet!`, `Book!Name`), or with `path` before `[Book]`.
+struct BookQualifierDisplay {
+  bool unbracketed = false;
+  std::string path;
+};
+
+/// Decides the display of the qualifier `path[book]sheet` (`sheet` empty for a
+/// book-scope name, `S1:S2` for a span); returns false to keep it as written.
+struct BookQualifierRule {
+  bool (*display)(const void* ctx, std::string_view path, std::string_view book, std::string_view sheet,
+                  BookQualifierDisplay* out);
   const void* ctx;
 };
 
-/// Rewrites every displayed `[Book]Sheet!`, `'[Book]Sheet'!` and book-scope
-/// `[Book]!Name` qualifier in `text` for which `rule` holds to `Sheet!` or
-/// `Book!Name`, quoted by the local-sheet rule. Everything else, string
-/// literals and structured references included, is kept byte for byte.
-std::string unbracket_external_books(std::string_view text, const UnbracketedBook& rule);
+/// Rewrites every displayed `[Book]Sheet!`, `[Book]S1:S2!`, `'path[Book]...'!`
+/// and book-scope `[Book]!Name` qualifier in `text` as `rule` decides: an
+/// unbracketed one quoted by the local-sheet rule, one with a new path by the
+/// external-qualifier rules. Everything else, string literals and structured
+/// references included, is kept byte for byte.
+std::string display_external_books(std::string_view text, const BookQualifierRule& rule);
 
 /// The inverse for entered text: `<file_name>!Name` and `'<file_name>'!Name`
 /// (the book equal to `file_name` ignoring case, followed by a name rather

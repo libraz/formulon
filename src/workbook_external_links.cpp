@@ -1001,22 +1001,103 @@ Expected<void, Error> Workbook::set_location(std::optional<WorkbookLocation> new
   return Expected<void, Error>::Ok();
 }
 
-std::string Workbook::spell_book_qualifiers(std::string_view text) const {
-  const auto unbracketed = [](const void* ctx, std::string_view book, std::string_view sheet) {
-    const auto& wb = *static_cast<const Workbook*>(ctx);
-    if (!sheet.empty() && !sheet_names::equal(sheet, book)) {
-      return false;
+namespace {
+
+// The folder the formula bar resolves a relative link target against: the loaded `absPath`, else the folder the book
+// was opened from; empty when neither is known. Unlike `RuleFolder`, `absPath` wins when the two differ.
+std::string DisplayFolder(const Workbook& wb) {
+  if (const std::string_view loaded = StripTrailingSeparators(wb.loaded_abs_path()); !loaded.empty()) {
+    return std::string(loaded);
+  }
+  if (wb.location() && wb.location()->directory) {
+    return std::string(StripTrailingSeparators(*wb.location()->directory));
+  }
+  return {};
+}
+
+// The directory of `relative` (a link target) resolved onto the POSIX `folder`, `.` and `..` applied, with its
+// trailing `/`; empty for another kind of folder or a path climbing above the root.
+std::string ResolvedDirectory(std::string_view folder, std::string_view relative) {
+  std::optional<LocalPath> path = local_path::parse_plain_path(folder);
+  if (!path || path->kind != RootKind::kPosix) {
+    return {};
+  }
+  std::vector<std::string> steps;
+  local_path::split_segments(relative, /*backslash=*/true, steps);
+  if (steps.empty()) {
+    return {};
+  }
+  steps.pop_back();
+  for (std::string& step : steps) {
+    if (step == "..") {
+      if (path->segments.empty()) {
+        return {};
+      }
+      path->segments.pop_back();
+    } else if (step != ".") {
+      path->segments.push_back(std::move(step));
     }
+  }
+  std::string out = "/";
+  for (const std::string& segment : path->segments) {
+    out += segment;
+    out.push_back('/');
+  }
+  return out;
+}
+
+// The formula bar's display of one external qualifier (see `Workbook::spell_book_qualifiers`).
+bool DisplayBookQualifier(const void* ctx, std::string_view path, std::string_view book, std::string_view sheet,
+                          parser::BookQualifierDisplay* out) {
+  const auto& wb = *static_cast<const Workbook*>(ctx);
+  if (path.empty() && (sheet.empty() || sheet_names::equal(sheet, book))) {
     for (const ExternalLinkRecord& rec : wb.external_links()) {
       if (rec.target_path_missing && IsBookLink(rec) && rec.book.sheet_names.size() == 1U &&
           sheet_names::equal(rec.book.sheet_names[0], book) && LinkBookName(rec) == book) {
+        out->unbracketed = true;
         return true;
       }
     }
+  }
+  // Mac Excel shows a sheet qualifier's folder resolved; a book-scope name is left as it is.
+  if (wb.excel_profile().host != ExcelHost::kMac365 || sheet.empty()) {
     return false;
-  };
-  return parser::unbracket_external_books(parser::spell_self_book_names(text, file_name()),
-                                          parser::UnbracketedBook{unbracketed, this});
+  }
+  if (local_path::is_drive_path(path)) {
+    out->path = std::string(path);
+    for (char& c : out->path) {
+      c = c == '\\' ? '/' : c;
+    }
+    return out->path != path;
+  }
+  if (!path.empty()) {
+    return false;
+  }
+  const std::string folder = DisplayFolder(wb);
+  if (folder.empty()) {
+    return false;
+  }
+  const std::string main_root = MainRoot(wb);
+  for (const ExternalLinkRecord& rec : wb.external_links()) {
+    if (rec.target_path_missing || !IsBookLink(rec) || LinkBookName(rec) != book ||
+        !LinkDisplayPath(rec, main_root).empty()) {
+      continue;
+    }
+    const std::string target = parser::percent_decode(rec.target);
+    if (target.empty() || target.find(':') != std::string::npos || local_path::parse_plain_path(target)) {
+      continue;
+    }
+    out->path = ResolvedDirectory(folder, target);
+    return !out->path.empty();
+  }
+  return false;
+}
+
+}  // namespace
+
+std::string Workbook::spell_book_qualifiers(std::string_view text) const {
+  return parser::display_external_books(parser::spell_self_book_names(text, file_name()),
+                                        parser::BookQualifierRule{DisplayBookQualifier, this});
 }
 
 bool Workbook::spells_book_qualifiers(std::string_view text) const noexcept {

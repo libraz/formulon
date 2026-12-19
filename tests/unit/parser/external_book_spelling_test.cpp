@@ -226,35 +226,57 @@ TEST(SelfBook, SpellingLeavesLiteralsAndEmptyNameAlone) {
   EXPECT_EQ(spell_self_book_names("[0]!LN", ""), "[0]!LN");
 }
 
-// Drops the brackets of book "Nope" when the sheet is empty or also "Nope".
-bool NopeUnbracketed(const void*, std::string_view book, std::string_view sheet) {
-  return book == "Nope" && (sheet.empty() || sheet == "Nope");
+// Drops the brackets of book "Nope" when the sheet is empty or also "Nope", and shows book "Far.xlsx" under the
+// folder `/Volumes/Data/`.
+bool SampleDisplay(const void*, std::string_view path, std::string_view book, std::string_view sheet,
+                   BookQualifierDisplay* out) {
+  if (path.empty() && book == "Nope" && (sheet.empty() || sheet == "Nope")) {
+    out->unbracketed = true;
+    return true;
+  }
+  if (path.empty() && book == "Far.xlsx" && !sheet.empty()) {
+    out->path = "/Volumes/Data/";
+    return true;
+  }
+  return false;
 }
 
-constexpr UnbracketedBook kNopeRule{NopeUnbracketed, nullptr};
+constexpr BookQualifierRule kSampleRule{SampleDisplay, nullptr};
 
-TEST(UnbracketBook, DropsBracketsOfASheetReference) {
-  EXPECT_EQ(unbracket_external_books("[Nope]Nope!A1", kNopeRule), "Nope!A1");
-  EXPECT_EQ(unbracket_external_books("'[Nope]Nope'!A1+1", kNopeRule), "Nope!A1+1");
-  EXPECT_EQ(unbracket_external_books("SUM(Data:[Nope]Nope!A1)", kNopeRule), "SUM(Data:Nope!A1)");
-  EXPECT_EQ(unbracket_external_books("SUM(Data:'[Nope]Nope'!A1)", kNopeRule), "SUM(Data:Nope!A1)");
+std::string Shown(std::string_view text) {
+  return display_external_books(text, kSampleRule);
 }
 
-TEST(UnbracketBook, DropsBracketsOfABookLevelName) {
-  EXPECT_EQ(unbracket_external_books("[Nope]!LocalName", kNopeRule), "Nope!LocalName");
-  EXPECT_EQ(unbracket_external_books("'[Nope]'!LocalName", kNopeRule), "Nope!LocalName");
+TEST(DisplayBook, DropsBracketsOfASheetReference) {
+  EXPECT_EQ(Shown("[Nope]Nope!A1"), "Nope!A1");
+  EXPECT_EQ(Shown("'[Nope]Nope'!A1+1"), "Nope!A1+1");
+  EXPECT_EQ(Shown("SUM(Data:[Nope]Nope!A1)"), "SUM(Data:Nope!A1)");
+  EXPECT_EQ(Shown("SUM(Data:'[Nope]Nope'!A1)"), "SUM(Data:Nope!A1)");
 }
 
-TEST(UnbracketBook, KeepsBracketsTheRuleRefuses) {
-  EXPECT_EQ(unbracket_external_books("[Nope]Other!A1", kNopeRule), "[Nope]Other!A1");
-  EXPECT_EQ(unbracket_external_books("[Bk]Bk!A1", kNopeRule), "[Bk]Bk!A1");
-  EXPECT_EQ(unbracket_external_books("'[Nope]Nope:Two'!A1", kNopeRule), "'[Nope]Nope:Two'!A1");
+TEST(DisplayBook, DropsBracketsOfABookLevelName) {
+  EXPECT_EQ(Shown("[Nope]!LocalName"), "Nope!LocalName");
+  EXPECT_EQ(Shown("'[Nope]'!LocalName"), "Nope!LocalName");
 }
 
-TEST(UnbracketBook, LeavesLiteralsAndStructuredReferencesAlone) {
-  EXPECT_EQ(unbracket_external_books("\"[Nope]Nope!A1\"&[Nope]Nope!A1", kNopeRule), "\"[Nope]Nope!A1\"&Nope!A1");
-  EXPECT_EQ(unbracket_external_books("SUM(T[Nope])+[@Nope]", kNopeRule), "SUM(T[Nope])+[@Nope]");
-  EXPECT_EQ(unbracket_external_books("A1+1", kNopeRule), "A1+1");
+TEST(DisplayBook, ShowsAPathQuotedAsAnExternalQualifier) {
+  EXPECT_EQ(Shown("[Far.xlsx]Sheet1!A1"), "'/Volumes/Data/[Far.xlsx]Sheet1'!A1");
+  EXPECT_EQ(Shown("'[Far.xlsx]My Sheet'!A1"), "'/Volumes/Data/[Far.xlsx]My Sheet'!A1");
+  EXPECT_EQ(Shown("[Far.xlsx]S1:S2!A1"), "'/Volumes/Data/[Far.xlsx]S1:S2'!A1");
+  EXPECT_EQ(Shown("[Far.xlsx]!Name"), "[Far.xlsx]!Name");
+}
+
+TEST(DisplayBook, KeepsQualifiersTheRuleRefuses) {
+  EXPECT_EQ(Shown("[Nope]Other!A1"), "[Nope]Other!A1");
+  EXPECT_EQ(Shown("[Bk]Bk!A1"), "[Bk]Bk!A1");
+  EXPECT_EQ(Shown("'[Nope]Nope:Two'!A1"), "'[Nope]Nope:Two'!A1");
+  EXPECT_EQ(Shown("'/Volumes/Data/[Far.xlsx]Sheet1'!A1"), "'/Volumes/Data/[Far.xlsx]Sheet1'!A1");
+}
+
+TEST(DisplayBook, LeavesLiteralsAndStructuredReferencesAlone) {
+  EXPECT_EQ(Shown("\"[Nope]Nope!A1\"&[Nope]Nope!A1"), "\"[Nope]Nope!A1\"&Nope!A1");
+  EXPECT_EQ(Shown("SUM(T[Nope])+[@Nope]"), "SUM(T[Nope])+[@Nope]");
+  EXPECT_EQ(Shown("A1+1"), "A1+1");
 }
 
 TEST(SelfBook, BindsBookPrefixedNames) {

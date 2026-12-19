@@ -42,14 +42,13 @@ struct Qualifier {
   std::string_view sheet_end;  // empty unless 3-D
 };
 
-// Appends the formula-bar spelling of a qualifier, including its `!`.
-void AppendSpelled(std::string* out, const Qualifier& q, const ExternalBookResolver& resolver) {
-  ExternalBookDisplay link;
-  const bool resolved = resolver.resolve(resolver.ctx, q.index, &link);
-  if (!resolved) {
-    link.path.clear();
-    link.book = std::to_string(q.index);
-  }
+// Appends the formula-bar spelling of the qualifier `path[book]sheet` (`sheet_end` set for a span), including its
+// `!`. `resolved` is false for an index with no link.
+void AppendDisplayed(std::string* out, const ExternalBookDisplay& link, bool resolved, std::string_view sheet,
+                     std::string_view sheet_end) {
+  Qualifier q;
+  q.sheet = sheet;
+  q.sheet_end = sheet_end;
   const bool book_scope = q.sheet.empty();
   // A resolved book with no directory and no workbook extension keeps its brackets as a book-scope name: `[Src2]!`.
   const bool bracketed = !book_scope || (resolved && link.path.empty() && !detail::HasWorkbookExtension(link.book));
@@ -94,6 +93,17 @@ void AppendSpelled(std::string* out, const Qualifier& q, const ExternalBookResol
     out->push_back('\'');
   }
   out->push_back('!');
+}
+
+// Appends the formula-bar spelling of a stored qualifier, including its `!`.
+void AppendSpelled(std::string* out, const Qualifier& q, const ExternalBookResolver& resolver) {
+  ExternalBookDisplay link;
+  const bool resolved = resolver.resolve(resolver.ctx, q.index, &link);
+  if (!resolved) {
+    link.path.clear();
+    link.book = std::to_string(q.index);
+  }
+  AppendDisplayed(out, link, resolved, q.sheet, q.sheet_end);
 }
 
 // The sheet a book-level `[N]!#REF!` names: the link's file name without its extension, cut to a sheet name's
@@ -372,14 +382,33 @@ void AppendUnbracketed(std::string_view name, std::string& out) {
   out.push_back('!');
 }
 
+// Appends `path[book]sheet` as `rule` shows it and returns true, or returns false to keep it as written.
+bool AppendDisplayedBook(std::string_view path, std::string_view book, std::string_view sheet,
+                         const BookQualifierRule& rule, std::string& out) {
+  BookQualifierDisplay shown;
+  if (book.empty() || !rule.display(rule.ctx, path, book, sheet, &shown)) {
+    return false;
+  }
+  if (shown.unbracketed) {
+    AppendUnbracketed(sheet.empty() ? book : sheet, out);
+    return true;
+  }
+  const std::size_t colon = sheet.find(':');
+  const std::string_view first = colon == std::string_view::npos ? sheet : sheet.substr(0, colon);
+  const std::string_view last = colon == std::string_view::npos ? std::string_view() : sheet.substr(colon + 1U);
+  AppendDisplayed(&out, ExternalBookDisplay{std::move(shown.path), std::string(book)}, true, first, last);
+  return true;
+}
+
 }  // namespace
 
-std::string unbracket_external_books(std::string_view text, const UnbracketedBook& rule) {
+std::string display_external_books(std::string_view text, const BookQualifierRule& rule) {
   if (text.find('[') == std::string_view::npos) {
     return std::string(text);
   }
   std::string out;
   out.reserve(text.size());
+  std::string content;
   std::size_t i = 0;
   while (i < text.size()) {
     const char c = text[i];
@@ -388,27 +417,17 @@ std::string unbracket_external_books(std::string_view text, const UnbracketedBoo
       continue;
     }
     if (c == '\'') {
-      std::string content;
-      std::size_t j = i + 1U;
-      for (; j < text.size(); ++j) {
-        if (text[j] == '\'') {
-          if (j + 1U < text.size() && text[j + 1U] == '\'') {
-            content.push_back('\'');
-            ++j;
-            continue;
-          }
-          break;
-        }
-        content.push_back(text[j]);
-      }
-      const std::size_t close = content.find(']');
-      if (j + 1U < text.size() && text[j + 1U] == '!' && !content.empty() && content[0] == '[' &&
-          close != std::string::npos) {
-        const std::string_view book = std::string_view(content).substr(1U, close - 1U);
-        const std::string_view sheet = std::string_view(content).substr(close + 1U);
-        if (sheet.find(':') == std::string_view::npos && rule.unbracketed(rule.ctx, book, sheet)) {
-          AppendUnbracketed(sheet.empty() ? book : sheet, out);
-          i = j + 2U;
+      const std::size_t close = quoted_run_close(text, i, '\'');
+      if (close != std::string_view::npos && close + 1U < text.size() && text[close + 1U] == '!') {
+        content.clear();
+        append_unquoted(text.substr(i + 1U, close - i - 1U), '\'', content);
+        const std::string_view body(content);
+        const std::size_t open = body.find('[');
+        const std::size_t shut = open == std::string_view::npos ? open : body.find(']', open);
+        if (shut != std::string_view::npos && body.find('[', open + 1U) > shut &&
+            AppendDisplayedBook(body.substr(0, open), body.substr(open + 1U, shut - open - 1U), body.substr(shut + 1U),
+                                rule, out)) {
+          i = close + 2U;
           continue;
         }
       }
@@ -418,15 +437,15 @@ std::string unbracket_external_books(std::string_view text, const UnbracketedBoo
     if (c == '[' && (i == 0 || !ContinuesOperand(text[i - 1]))) {
       const std::size_t close = text.find(']', i + 1U);
       if (close != std::string_view::npos && text.find('[', i + 1U) > close) {
-        const std::size_t j = ident_run_end(text, close + 1U);
-        if (j < text.size() && text[j] == '!') {
-          const std::string_view book = text.substr(i + 1U, close - i - 1U);
-          const std::string_view sheet = text.substr(close + 1U, j - close - 1U);
-          if (rule.unbracketed(rule.ctx, book, sheet)) {
-            AppendUnbracketed(sheet.empty() ? book : sheet, out);
-            i = j + 1U;
-            continue;
-          }
+        std::size_t j = ident_run_end(text, close + 1U);
+        if (j > close + 1U && j < text.size() && text[j] == ':') {
+          j = ident_run_end(text, j + 1U);
+        }
+        if (j < text.size() && text[j] == '!' &&
+            AppendDisplayedBook({}, text.substr(i + 1U, close - i - 1U), text.substr(close + 1U, j - close - 1U), rule,
+                                out)) {
+          i = j + 1U;
+          continue;
         }
       }
     }

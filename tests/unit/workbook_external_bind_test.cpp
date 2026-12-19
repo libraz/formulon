@@ -1187,5 +1187,95 @@ TEST(WorkbookPathMissingDisplay, RenamingTheLocalSheetLeavesTheLinkReference) {
   EXPECT_NE(sheet.find("<f>[1]Nope!A1</f>"), std::string::npos) << sheet;
 }
 
+// ---------------------------------------------------------------------------
+// Readback of a link with a relative target
+// ---------------------------------------------------------------------------
+
+// A book holding a link to `target` (book Missing.xlsx, sheet Sheet1) under `profile`.
+Workbook RelativeLinkBook(const std::string& target, ExcelProfile profile = mac_365_en_us_profile()) {
+  Workbook wb = OneSheet();
+  wb.set_excel_profile(profile);
+  ExternalLinkRecord rec = LoadedLink(1U, target, "");
+  rec.book.sheet_names = {"Sheet1"};
+  wb.set_external_links({rec});
+  return wb;
+}
+
+constexpr const char* kStoredRelative = "=[Missing.xlsx]Sheet1!A1";
+constexpr const char* kShownInBooks = "='/Volumes/Data/Books/[Missing.xlsx]Sheet1'!A1";
+
+// Mac Excel shows a relative target under the file's absPath, even when the file was opened from another folder.
+TEST(WorkbookRelativeLinkDisplay, TheAbsPathFolderWins) {
+  Workbook wb = RelativeLinkBook("Missing.xlsx");
+  wb.set_loaded_abs_path("/Volumes/Data/Books/");
+  ASSERT_TRUE(static_cast<bool>(wb.set_location(WorkbookLocation{std::string("/Volumes/Other"), "Host.xlsx"})));
+  EXPECT_EQ(wb.spell_book_qualifiers(kStoredRelative), kShownInBooks);
+}
+
+// With no absPath, the folder the book was opened from.
+TEST(WorkbookRelativeLinkDisplay, WithoutAbsPathTheOpenedFolder) {
+  Workbook wb = RelativeLinkBook("Missing.xlsx");
+  ASSERT_TRUE(static_cast<bool>(wb.set_location(WorkbookLocation{std::string("/Volumes/Data/Books"), "Host.xlsx"})));
+  EXPECT_EQ(wb.spell_book_qualifiers(kStoredRelative), kShownInBooks);
+  SetFormula(wb, 0, 0, kStoredRelative);
+  SetFormula(wb, 0, 1, "=FORMULATEXT(A1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 1U)->cached_value.as_text(), kShownInBooks);
+}
+
+TEST(WorkbookRelativeLinkDisplay, DotSegmentsAreResolved) {
+  Workbook up = RelativeLinkBook("../Missing.xlsx");
+  up.set_loaded_abs_path("/Volumes/Data/Books/sub/");
+  EXPECT_EQ(up.spell_book_qualifiers(kStoredRelative), kShownInBooks);
+  Workbook down = RelativeLinkBook("sub/Missing.xlsx");
+  down.set_loaded_abs_path("/Volumes/Data/");
+  EXPECT_EQ(down.spell_book_qualifiers(kStoredRelative), "='/Volumes/Data/sub/[Missing.xlsx]Sheet1'!A1");
+}
+
+TEST(WorkbookRelativeLinkDisplay, ADrivePathShowsWithForwardSlashes) {
+  Workbook wb = RelativeLinkBook("file:///C:\\Data\\Missing.xlsx");
+  EXPECT_EQ(wb.spell_book_qualifiers("='C:\\Data\\[Missing.xlsx]Sheet1'!A1"), "='C:/Data/[Missing.xlsx]Sheet1'!A1");
+}
+
+TEST(WorkbookRelativeLinkDisplay, AnAbsoluteTargetIsUnchanged) {
+  Workbook wb = RelativeLinkBook("/Volumes/Elsewhere/Missing.xlsx");
+  wb.set_loaded_abs_path("/Volumes/Data/Books/");
+  EXPECT_EQ(wb.spell_book_qualifiers("='/Volumes/Elsewhere/[Missing.xlsx]Sheet1'!A1"),
+            "='/Volumes/Elsewhere/[Missing.xlsx]Sheet1'!A1");
+}
+
+// Not measurable: a book built in memory has no folder to show.
+TEST(WorkbookRelativeLinkDisplay, NoFolderKeepsTheBookAlone) {
+  const Workbook wb = RelativeLinkBook("Missing.xlsx");
+  EXPECT_EQ(wb.spell_book_qualifiers(kStoredRelative), kStoredRelative);
+}
+
+// Only the Mac display is measured; a Windows profile keeps the stored spelling.
+TEST(WorkbookRelativeLinkDisplay, AWindowsProfileKeepsTheStoredSpelling) {
+  Workbook wb = RelativeLinkBook("Missing.xlsx", win_365_en_us_profile());
+  wb.set_loaded_abs_path("/Volumes/Data/Books/");
+  EXPECT_EQ(wb.spell_book_qualifiers(kStoredRelative), kStoredRelative);
+  EXPECT_EQ(wb.spell_book_qualifiers("='C:\\Data\\[Missing.xlsx]Sheet1'!A1"), "='C:\\Data\\[Missing.xlsx]Sheet1'!A1");
+}
+
+// The shown form entered again binds the existing link and saves as its `[1]`, in a cell and in a name body.
+TEST(WorkbookRelativeLinkDisplay, TheShownFormReentersOntoTheSameLink) {
+  Workbook wb = RelativeLinkBook("Missing.xlsx");
+  wb.set_loaded_abs_path("/Volumes/Data/Books/");
+  const std::string stored = Enter(wb, 0, 0, kStoredRelative);
+  EXPECT_EQ(wb.spell_book_qualifiers(stored), kShownInBooks);
+  EXPECT_EQ(wb.spell_book_qualifiers(Enter(wb, 1, 0, kShownInBooks)), kShownInBooks);
+  eval::EnteredSpellings calls;
+  std::string body;
+  parser::ParseFailure failure;
+  ASSERT_EQ(eval::enter_name_body(wb, calls, kShownInBooks, &body, &failure), eval::EntryResult::kStored);
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Far", body)));
+  ASSERT_EQ(wb.external_links().size(), 1U);
+  const auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(StoredFormulasAndLinks(saved.value()),
+            (std::vector<std::string>{"f: [1]Sheet1!A1", "f: [1]Sheet1!A1", "name: [1]Sheet1!A1", "link 1: Sheet1"}));
+}
+
 }  // namespace
 }  // namespace formulon
