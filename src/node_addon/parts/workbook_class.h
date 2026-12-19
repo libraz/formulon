@@ -190,6 +190,9 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   // Workbook-level calc policy / behaviour profile.
   Napi::Value CalcMode(const Napi::CallbackInfo& info);
   Napi::Value SetCalcMode(const Napi::CallbackInfo& info);
+  // Opens and closes an edit batch around the cell writes of `Sheet.setValues`.
+  Napi::Value BeginEditBatch(const Napi::CallbackInfo& info);
+  Napi::Value EndEditBatch(const Napi::CallbackInfo& info);
   Napi::Value CompatibilityVersion(const Napi::CallbackInfo& info);
   Napi::Value SetCompatibilityVersion(const Napi::CallbackInfo& info);
   Napi::Value FullPrecision(const Napi::CallbackInfo& info);

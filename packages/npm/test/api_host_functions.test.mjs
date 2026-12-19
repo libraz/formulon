@@ -571,7 +571,9 @@ test('valueless stream end stays busy, and sync modes refuse stream calls', asyn
       const ws = wb.sheet(0);
       wb.setCalcMode(CalcMode.Manual);
       const refusals = [];
+      let calls = 0;
       wb.addHostFunction({ name: 'HOSTTEST', mode }, (call) => {
+        calls++;
         for (const attempt of [() => call.emit(1), () => call.end()]) {
           try {
             attempt();
@@ -583,7 +585,8 @@ test('valueless stream end stays busy, and sync modes refuse stream calls', asyn
       });
       ws.setFormula('D5', '=HOSTTEST()');
       wb.recalc();
-      assert.equal(refusals.length, 2);
+      assert.ok(calls > 0);
+      assert.equal(refusals.length, 2 * calls);
       for (const error of refusals) assert.equal(error.code, StatusCode.PreconditionFailed);
       if (mode === HostFunctionMode.Async) await turn();
       wb.recalc();
@@ -908,10 +911,11 @@ test('parallel recalculation completes with the same host calls and values as se
           return value * 2;
         },
       );
-      for (let row = 1; row <= 16; row++) {
-        ws.setValue(`A${row}`, row);
-        ws.setFormula(`B${row}`, `=HOSTTEST(A${row})`);
-      }
+      // Manual entry calls each formula once; the recalc after the inputs change calls each again.
+      for (let row = 1; row <= 16; row++) ws.setFormula(`B${row}`, `=HOSTTEST(A${row})`);
+      assert.equal(count, 16);
+      for (let row = 1; row <= 16; row++) ws.setValue(`A${row}`, row);
+      count = 0;
       recalculate(wb);
       assert.equal(count, 16);
       return ws.getValues('B1:B16');

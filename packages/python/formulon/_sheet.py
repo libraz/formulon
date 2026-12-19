@@ -75,7 +75,6 @@ from ._workbook import (
     Border,
     BorderPatch,
     BorderStyle,
-    CalcMode,
     CellAddress,
     CellFormat,
     CellNode,
@@ -1524,8 +1523,8 @@ class Sheet(_NoCopy):
     Counted edits can calculate before returning in automatic mode when the
     workbook has circular-reference state. ``StatusCode.GRAPH_RECALC_REENTRANT``
     means the edit did not take effect. If calculation fails after the edit
-    takes effect, the error's context includes ``edit=applied``. See
-    :meth:`set_values` for how a batch restores the calculation mode.
+    takes effect, the error's context includes ``edit=applied``.
+    :meth:`set_values` writes its cells as one edit.
 
     ``sheet["A1"]`` and ``sheet[row, col]`` read the cell's native value and
     ``sheet["A1:B2"]`` the grid :meth:`get_values` reads; ``sheet["A1"] = v``
@@ -2683,12 +2682,13 @@ class Sheet(_NoCopy):
         ``col=``). :meth:`get_typed_values` reads a block back so that it
         stores unchanged, except that a subnormal number is stored as 0.
 
-        A nonempty batch requires a worksheet. In an automatic mode, the
-        batch writes in manual mode and restores the original mode, which can
-        calculate the workbook if it has circular-reference state. A failed
-        write still attempts restoration and its error takes precedence over
-        a restoration error. A failed initial switch writes nothing and
-        attempts no restoration. The batch adds no cell position to mode errors.
+        A nonempty grid requires a worksheet, and its cells are written as
+        one edit. In an automatic mode nothing calculates until the last cell
+        is written; then a workbook with circular-reference state calculates
+        once. In manual mode every cell is written first, then each formula is
+        evaluated once, in write order. A failed write still ends the edit, and its
+        error takes precedence over a calculation error at the end. The
+        calculation at the end adds no cell position to its error.
 
         Raises:
           TypeError: for a non-grid argument or an element :meth:`set_value`
@@ -2697,7 +2697,7 @@ class Sheet(_NoCopy):
           InvalidArgumentError: for rows of unequal length, a NaN or infinite
             number, or a grid reaching past the last row or column.
           FormulaSyntaxError: for a formula that does not parse.
-          FormulonError: for a calculation failure while restoring the mode,
+          FormulonError: for a calculation failure at the end of the edit,
             or with ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
 
         Example::
@@ -2733,30 +2733,22 @@ class Sheet(_NoCopy):
                 "",
             )
         self._require_worksheet()
-        workbook = self._workbook
-        mode = workbook.get_calc_mode()
-
-        def write() -> None:
+        h = self._workbook._require()
+        _check(LIB.fm_workbook_begin_edit_batch(h))
+        try:
             for r, line in enumerate(grid):
                 for c, (setter, payload) in enumerate(line):
                     try:
                         getattr(self, setter)(row + r, col + c, *payload)
                     except FormulonError as exc:
                         raise _with_cell_context(exc, row + r, col + c) from None
-
-        if mode is CalcMode.MANUAL:
-            write()
-            return
-        workbook.set_calc_mode(CalcMode.MANUAL)
-        try:
-            write()
         except BaseException:
             try:
-                workbook.set_calc_mode(mode)
+                _check(LIB.fm_workbook_end_edit_batch(h))
             except Exception:  # noqa: BLE001 - preserve the failed write's error
                 pass
             raise
-        workbook.set_calc_mode(mode)
+        _check(LIB.fm_workbook_end_edit_batch(h))
 
     # -- Ad-hoc array evaluation ------------------------------------------
     @overload

@@ -1753,7 +1753,8 @@ class CalcMode(IntEnum):
 
     - ``AUTO`` (the default): a value read and a save first calculate the
       dirty cells.
-    - ``MANUAL``: nothing is calculated until :meth:`Workbook.recalc`.
+    - ``MANUAL``: an entered formula is evaluated once, from the values its
+      precedents hold; nothing else is calculated until :meth:`Workbook.recalc`.
     - ``AUTO_NO_TABLE``: as ``AUTO``, but the What-If data tables wait for
       :meth:`Workbook.recalc_data_tables`.
 
@@ -9852,7 +9853,7 @@ class Workbook(_NoCopy):
       Under the default ``CalcMode.AUTO`` a value read and a save first
       calculate whatever changed, so a read never returns a stale value.
       Under ``CalcMode.MANUAL`` a read returns the value as of the last
-      :meth:`recalc`; :meth:`has_dirty_cells` reports whether a change has
+      :meth:`recalc`, or of its entry for a formula entered since; :meth:`has_dirty_cells` reports whether a change has
       happened since. A loaded workbook that Excel would recalculate on open
       (it sets ``fullCalcOnLoad``, or does not carry the current calculation
       engine's ``calcId``, and is not manual) holds every formula dirty; any

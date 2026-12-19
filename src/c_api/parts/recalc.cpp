@@ -39,6 +39,7 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::patch_op_ok_without_clear;
+using formulon::c_api::parts::ScopedLastErrorState;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -400,6 +401,26 @@ extern "C" fm_status_t fm_workbook_set_calc_mode(fm_workbook_t* wb, std::int32_t
   }
   const fm_status_t applied = apply_set_calc_mode(wb, resolved);
   return finish_counted_edit(wb, applied, {1U, false});
+}
+
+extern "C" fm_status_t fm_workbook_begin_edit_batch(fm_workbook_t* wb) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  auto result = [&] {
+    const ScopedLastErrorState saved;
+    return wb->workbook_before_refresh_on_load().begin_edit_batch(formulon::eval::default_registry());
+  }();
+  return result ? 0 : set_last_error(result.error());
+}
+
+extern "C" fm_status_t fm_workbook_end_edit_batch(fm_workbook_t* wb) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  return formulon::c_api::parts::end_edit_batch(wb);
 }
 
 namespace {

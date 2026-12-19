@@ -401,6 +401,14 @@ class RecalcEngine {
   Expected<RecalcStats, Error> partial_recalc(Workbook& workbook, const FunctionRegistry& registry,
                                               const SheetCellRange& viewport);
 
+  /// Evaluates the formula at `cell` once from the values its precedents
+  /// hold, pending ones included, as manual calculation does at entry. A
+  /// cell that reads itself reads its own prior value. Nothing settles: the
+  /// cell and its dependents stay dirty for the next recalc, and spill
+  /// anchors the commit released are marked dirty too. The caller refuses
+  /// re-entry from a recalc or a host function callback first.
+  Expected<void, Error> evaluate_entered_cell(Workbook& workbook, const FunctionRegistry& registry, CellNodeId cell);
+
   // ------------------------------------------------------------------------
   // Test / debug accessors. Const-only so external code cannot mutate the
   // engine's internal state without going through the public API.

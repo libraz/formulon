@@ -210,6 +210,9 @@ class JsWorkbook {
   emscripten::val getIterative() const;
   double calcMode() const;
   void setCalcMode(uint32_t mode);
+  /// Opens and closes an edit batch around the cell writes of `Sheet.setValues`.
+  void beginEditBatch();
+  void endEditBatch();
   double compatibilityVersion() const;
   void setCompatibilityVersion(uint32_t version);
   bool fullPrecision() const;

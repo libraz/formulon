@@ -11,7 +11,8 @@
 # `patch_reason` when no getter returns a record.
 # `reads_values: true` marks a C function that computes pending cells before it reads (Auto
 # calculation). `calculates: true` marks a C edit that can calculate after applying a change
-# in a workbook with circular-reference state when the calculation mode it leaves is automatic.
+# in a workbook with circular-reference state when the calculation mode it leaves is automatic;
+# `batchable: true` marks such an edit that an edit batch admits.
 # `resolved: true` marks a read whose XF-family indices are resolved output, and
 # `color: resolved` a record, field or op whose colours are rendered results. `namespace: ooxml`
 # publishes a `Workbook` / `Sheet` op under `.ooxml` instead of on the class. A `params` slot may be
@@ -5219,6 +5220,7 @@ entries:
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
     calculates: true
+    batchable: true
     was: { c: fm_workbook_set_number, js: setNumber, py: set_number }
   bool.set:
     kind: op
@@ -5232,6 +5234,7 @@ entries:
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
     calculates: true
+    batchable: true
     was: { c: fm_workbook_set_bool, js: setBool, py: set_bool }
   error.set:
     kind: op
@@ -5244,6 +5247,7 @@ entries:
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
     calculates: true
+    batchable: true
     was: { c: fm_workbook_set_error, js: setError, py: set_error }
   text.set:
     kind: op
@@ -5256,6 +5260,7 @@ entries:
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
     calculates: true
+    batchable: true
     was: { c: fm_workbook_set_text, js: setText, py: set_text }
   cell_phonetic.set:
     kind: op
@@ -5316,6 +5321,7 @@ entries:
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
     calculates: true
+    batchable: true
     was: { c: fm_workbook_set_blank, js: setBlank, py: set_blank }
   formula.set:
     kind: op
@@ -5328,6 +5334,7 @@ entries:
     cell_args: [[0, 1]]
     surfaces: [c, wasm, native, py]
     calculates: true
+    batchable: true
     was: { c: fm_workbook_set_formula, js: setFormula, py: set_formula }
     facade: handwritten
   value.get:
@@ -6478,6 +6485,24 @@ entries:
     py: get_iterative
     surfaces: [c, wasm, native, py]
     was: { c: fm_workbook_get_iterative, js: getIterative, py: get_iterative }
+  edit_batch.begin:
+    kind: op
+    scope: workbook
+    noun: edit_batch
+    c: fm_workbook_begin_edit_batch
+    js: beginEditBatch
+    surfaces: [c, wasm, native]
+    internal: true
+    exception: "The bindings open an edit batch inside setValues / set_values only, so no binding publishes the pair."
+  edit_batch.end:
+    kind: op
+    scope: workbook
+    noun: edit_batch
+    c: fm_workbook_end_edit_batch
+    js: endEditBatch
+    surfaces: [c, wasm, native]
+    internal: true
+    exception: "The bindings open an edit batch inside setValues / set_values only, so no binding publishes the pair."
   calc_mode.get:
     kind: op
     scope: workbook
@@ -19700,6 +19725,7 @@ entries:
     c: fm_sheet_set_value
     surfaces: [c]
     calculates: true
+    batchable: true
     exception: "C writes the tagged value it reads; the bindings write values through setValue"
   validation.update:
     kind: op

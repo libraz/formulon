@@ -75,6 +75,16 @@ fm_status_t finish_status(const formulon::Expected<void, formulon::Error>& r);
 fm_status_t begin_counted_edit(fm_workbook_t* wb, formulon::EditSettle settle);
 // Preserves edit failures and identifies calculation failures after an applied edit.
 fm_status_t finish_counted_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes);
+// `begin_counted_edit` for a cell write, which an edit batch admits without settling.
+fm_status_t begin_cell_edit(fm_workbook_t* wb, formulon::EditSettle settle);
+// `finish_counted_edit` for a cell write; inside an edit batch its passes wait for the batch's end.
+fm_status_t finish_cell_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes);
+// Ends `wb`'s edit batch; a calculation failure at the end carries `edit=applied` like a counted edit's.
+fm_status_t end_edit_batch(fm_workbook_t* wb);
+// `finish_counted_edit` of one pass for a formula entered with its anchor at (`row`, `col`); in manual calculation
+// the anchor is evaluated once.
+fm_status_t finish_formula_entry(fm_workbook_t* wb, fm_status_t applied, std::size_t sheet, std::uint32_t row,
+                                 std::uint32_t col);
 // Chooses the pending-work policy for a validated formula write.
 formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
                                          std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,

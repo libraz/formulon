@@ -90,7 +90,7 @@ C_VERBS = frozenset(
     {
         "get", "set", "post", "is", "has", "clear",
         "add", "update", "remove", "insert", "delete",
-        "create", "destroy",
+        "create", "destroy", "begin", "end",
         "copy", "move", "rename", "reset", "load", "save", "recalc", "evaluate",
         "parse", "format", "convert", "resolve", "find",
         "snapshot", "restore", "remap", "apply", "refresh", "validate", "match", "next",

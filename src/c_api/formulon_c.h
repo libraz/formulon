@@ -76,6 +76,17 @@
  * in every calculation mode, and nothing is applied. A counted edit can invoke
  * progress and host function callbacks on its calling thread.
  *
+ * Edit batches: between `fm_workbook_begin_edit_batch` and
+ * `fm_workbook_end_edit_batch` the entries whose documentation says
+ * `Batchable edit` count as one edit: they settle nothing and calculate
+ * nothing, and the end computes what that one edit is due. A formula entered
+ * in manual calculation is evaluated at the end, after every write, once and
+ * in write order. Inside a batch every
+ * other counted edit, and every entry that would calculate (a value read in an
+ * automatic mode, a recalc, a save that calculates), returns
+ * `FM_STATUS_PRECONDITION_FAILED` (9) after its argument checks and changes
+ * nothing. Destroying the workbook discards an open batch without calculating.
+ *
  * Absence: a read keyed by a name, id or cell takes `int32_t* out_present`
  * before its result and succeeds with `*out_present == 0` when nothing
  * matches; an optional string reads `NULL`, with `out_present` beside it
@@ -1480,6 +1491,7 @@ FM_API fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_index, 
  * name.
  *
  * Counted edit: see "Counted edits" under Status rules.
+ * Batchable edit: see "Edit batches" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -1496,6 +1508,7 @@ FM_API fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index, ui
  * name.
  *
  * Counted edit: see "Counted edits" under Status rules.
+ * Batchable edit: see "Edit batches" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`.
@@ -1513,6 +1526,7 @@ FM_API fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, uint
  * name.
  *
  * Counted edit: see "Counted edits" under Status rules.
+ * Batchable edit: see "Edit batches" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -1530,6 +1544,7 @@ FM_API fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index, uin
  * name.
  *
  * Counted edit: see "Counted edits" under Status rules.
+ * Batchable edit: see "Edit batches" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
@@ -1552,6 +1567,7 @@ FM_API fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, uint
  * subnormal number is stored as 0, as Excel does.
  *
  * Counted edit: see "Counted edits" under Status rules.
+ * Batchable edit: see "Edit batches" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure, or what the
  *         dispatched setter returns;
@@ -1765,6 +1781,7 @@ FM_API fm_status_t fm_sheet_set_cell_phonetic_properties(fm_workbook_t* wb, size
  * empty name), and the cell holds that name.
  *
  * Counted edit: see "Counted edits" under Status rules.
+ * Batchable edit: see "Edit batches" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`.
@@ -1803,7 +1820,12 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
  * is, or starts with, a reference in the profile locale's R1C1 letters is
  * `FM_STATUS_PARSER_INVALID_REFERENCE`.
  *
+ * In `FM_CALC_MODE_MANUAL` the entered cell is evaluated once from the
+ * values its precedents hold (inside an edit batch, at its end); its
+ * dependents stay pending.
+ *
  * Counted edit: see "Counted edits" under Status rules.
+ * Batchable edit: see "Edit batches" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
@@ -1829,7 +1851,8 @@ FM_API fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_index, u
  * Read contract: the value follows the workbook's calc mode. Under
  * `FM_CALC_MODE_AUTO` the read first computes the dirty cells (those a change
  * left uncomputed); under `FM_CALC_MODE_MANUAL` it returns the values as of
- * the last recalc, and only `fm_workbook_recalc` brings them up to date.
+ * the last recalc, or of its entry for a formula entered since, and only
+ * `fm_workbook_recalc` brings them up to date.
  * The other value getters cite this contract.
  *
  * For `FM_VALUE_KIND_TEXT`, `out->u.text` is a read-scratch-backed view into the
@@ -5446,7 +5469,9 @@ FM_API fm_status_t fm_workbook_get_iterative(const fm_workbook_t* wb, fm_iterati
  * `calcMode` attribute on the `<calcPr>` element.
  *   * `FM_CALC_MODE_AUTO` (the default): dirty cells are calculated before
  *     a value is read and before the workbook is saved.
- *   * `FM_CALC_MODE_MANUAL`: nothing is calculated until `fm_workbook_recalc`.
+ *   * `FM_CALC_MODE_MANUAL`: an entered formula is evaluated once, from the
+ *     values its precedents hold; nothing else is calculated until
+ *     `fm_workbook_recalc`.
  *   * `FM_CALC_MODE_AUTO_NO_TABLE`: as Auto, but data tables are skipped.
  *
  * Volatile functions (`NOW()`, `RAND()`) are re-evaluated when an edit or a
@@ -5481,9 +5506,8 @@ FM_API fm_status_t fm_workbook_get_calc_mode(const fm_workbook_t* wb, int32_t* o
  * Counted edit: see "Counted edits" under Status rules.
  *
  * In a workbook with circular-reference state, an accepted call selecting an
- * automatic mode calculates; setting manual mode does not calculate. To batch
- * edits, save the result of `fm_workbook_get_calc_mode`, set manual mode,
- * apply the edits, then restore the saved mode.
+ * automatic mode calculates; setting manual mode does not calculate. To make
+ * several cell writes one edit, use `fm_workbook_begin_edit_batch`.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -5492,6 +5516,42 @@ FM_API fm_status_t fm_workbook_get_calc_mode(const fm_workbook_t* wb, int32_t* o
  *         the calculation's status when the calculation fails (see "Counted edits" under Status rules).
  */
 FM_API fm_status_t fm_workbook_set_calc_mode(fm_workbook_t* wb, int32_t mode);
+
+/**
+ * @brief Opens an edit batch: the batchable edits until
+ *        `fm_workbook_end_edit_batch` count as one edit.
+ *
+ * Settles pending cells as a counted edit does (see "Counted edits" under
+ * Status rules), then opens the batch (see "Edit batches" there). Batches do
+ * not nest.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when a batch is already open;
+ *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
+ *         the settling calculation's status when it fails.
+ *         On failure no batch is opened.
+ */
+FM_API fm_status_t fm_workbook_begin_edit_batch(fm_workbook_t* wb);
+
+/**
+ * @brief Closes the edit batch `fm_workbook_begin_edit_batch` opened and
+ *        computes what its one edit is due.
+ *
+ * In an automatic mode, a workbook with circular-reference state calculates
+ * once, as after a counted edit; otherwise the cells the batch changed stay
+ * pending until a read or a recalc calculates them. In manual calculation the
+ * formulas the batch entered are evaluated once each, in write order.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when no batch is open;
+ *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback,
+ *         leaving the batch open;
+ *         the calculation's status when the calculation fails, with the batch closed, its cells written and
+ *         context `edit=applied` (see "Counted edits" under Status rules).
+ */
+FM_API fm_status_t fm_workbook_end_edit_batch(fm_workbook_t* wb);
 
 /**
  * @brief Excel's Compatibility Version of a workbook.
@@ -11117,6 +11177,9 @@ FM_API fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, size_t sh
  * whole block, which is how a block is cleared; a write to any other cell
  * of a block is refused. Structured references are bound at the
  * top-left cell as `fm_sheet_set_formula` binds them.
+ *
+ * In `FM_CALC_MODE_MANUAL` the formula is evaluated once at entry from the
+ * values its precedents hold; its dependents stay pending.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

@@ -93,10 +93,11 @@ test('cell geometry rejects fractional nested range coordinates before the query
 test('partial recalc rejects fractional nested viewport coordinates before recalc', () => {
   const wb = addon.Workbook.createDefault();
   try {
-    // Under Manual a read does not compute pending cells, so a blank read proves nothing was recalculated.
+    // Under Manual a read does not compute pending cells, so B1 keeping its entry value proves nothing was recalculated.
     wb.setCalcMode(1);
     wb.setNumber(0, 0, 0, 1);
     wb.setFormula(0, 0, 1, '=A1+1');
+    wb.setNumber(0, 0, 0, 5);
     assert.throws(() => wb.recalcViewport(0, { ...RANGE, firstRow: 1.5 }), RangeError);
     const viewport = { firstRow: 0, lastRow: 0, firstCol: 0, lastCol: 0 };
     Object.defineProperty(viewport, 'lastCol', {
@@ -107,7 +108,8 @@ test('partial recalc rejects fractional nested viewport coordinates before recal
     });
     assert.throws(() => wb.recalcViewport(0, viewport), /viewport getter/);
     const value = wb.getValue(0, 0, 1);
-    assert.deepEqual(value, { kind: 0 });
+    assert.equal(value.kind, 1);
+    assert.equal(value.number, 2);
   } finally {
     wb.dispose();
   }

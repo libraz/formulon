@@ -323,8 +323,6 @@ async function runAsyncCase(row) {
   try {
     wb.setCalcMode(row.fixture.calc_mode === 'auto' ? CalcMode.Auto : CalcMode.Manual);
     for (const [cell, value] of Object.entries(row.fixture.sheet)) ws.setValue(cell, expected(value));
-    for (const [cell, formula] of Object.entries(row.fixture.formulas)) ws.setFormula(cell, formula);
-
     wb.addHostFunction(
       {
         name: 'HOSTTEST',
@@ -358,6 +356,7 @@ async function runAsyncCase(row) {
         return undefined;
       },
     );
+    for (const [cell, formula] of Object.entries(row.fixture.formulas)) ws.setFormula(cell, formula);
 
     for (const [verb, payload] of row.steps.map((step) => Object.entries(step)[0])) {
       switch (verb) {
@@ -1102,10 +1101,11 @@ test('parallel recalculation completes with the same host calls and values as se
           return value * 2;
         },
       );
-      for (let row = 1; row <= 16; row++) {
-        ws.setValue(`A${row}`, row);
-        ws.setFormula(`B${row}`, `=HOSTTEST(A${row})`);
-      }
+      // Manual entry calls each formula once; the recalc after the inputs change calls each again.
+      for (let row = 1; row <= 16; row++) ws.setFormula(`B${row}`, `=HOSTTEST(A${row})`);
+      assert.equal(count, 16);
+      for (let row = 1; row <= 16; row++) ws.setValue(`A${row}`, row);
+      count = 0;
       recalculate(wb);
       assert.equal(count, 16);
       return ws.getValues('B1:B16');

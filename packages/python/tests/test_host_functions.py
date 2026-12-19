@@ -610,9 +610,6 @@ class HostFunctionTests(unittest.TestCase):
                 wb.set_calc_mode(CalcMode.AUTO if fixture["calc_mode"] == "auto" else CalcMode.MANUAL)
                 for cell, value in fixture.get("sheet", {}).items():
                     ws.set_value(cell, _expected_native(value))
-                for cell, formula in fixture["formulas"].items():
-                    ws.set_formula(cell, formula)
-
                 mode = HostFunctionMode(row["spec"]["mode"])
                 invocations = []
                 futures = []
@@ -654,6 +651,8 @@ class HostFunctionTests(unittest.TestCase):
                     ),
                     callback,
                 )
+                for cell, formula in fixture["formulas"].items():
+                    ws.set_formula(cell, formula)
 
                 for step in row["steps"]:
                     verb, payload = next(iter(step.items()))
@@ -800,8 +799,8 @@ class HostFunctionTests(unittest.TestCase):
             future = concurrent.futures.Future()
             future.set_result(23)
             wb.add_host_function(HostFunctionInput(name="HOSTTEST", mode=HostFunctionMode.ASYNC), lambda _call: future)
+            # Manual entry makes the call; its posted result lands at the next recalc.
             ws.set_formula("D5", "=HOSTTEST()")
-            wb.recalc()
             self.assertIs(wb.has_pending_host_calls(), False)
             self.assertEqual(ws.get_value("D5"), ExcelError(ErrorCode.BUSY))
             wb.recalc()
@@ -1465,10 +1464,9 @@ class HostFunctionTests(unittest.TestCase):
                 HostFunctionInput(name="HOSTTEST", mode=HostFunctionMode.ASYNC),
                 lambda _call: InlineInterruptFuture(),
             )
-            ws.set_formula("D5", "=HOSTTEST()")
-            # An inline settlement re-raises after the export that ran the callback.
+            # Manual entry runs the callback; an inline settlement re-raises after the export that ran it.
             with self.assertRaises(KeyboardInterrupt):
-                wb.recalc()
+                ws.set_formula("D5", "=HOSTTEST()")
             self.assertIs(wb.has_pending_host_calls(), False)
             wb.recalc()
             self.assertEqual(ws.get_value("D5"), ExcelError(ErrorCode.VALUE))

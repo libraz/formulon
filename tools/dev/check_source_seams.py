@@ -732,8 +732,9 @@ REFERENCE_EPOCH_KEEPS = {
         "recalc_engine sheet"
     ),
     "calculation and host state": (
-        "add_host_function begin_counted_edit clear_host_functions clear_pinned_now clear_pivot_projection "
-        "counts_edits ensure_calculated finish_counted_edit inject_calc_failures_for_testing invalidate_pivot_results "
+        "add_host_function begin_cell_edit begin_counted_edit begin_edit_batch clear_host_functions clear_pinned_now "
+        "clear_pivot_projection counts_edits end_edit_batch ensure_calculated finish_cell_edit finish_counted_edit "
+        "finish_formula_entry inject_calc_failures_for_testing invalidate_pivot_results "
         "mark_all_formulas_dirty mark_cell_dependents_dirty mark_row_visibility_dependents_dirty partial_recalc "
         "post_host_failure post_host_result_array post_host_result_value project_pending_pivots project_pivot recalc "
         "recalc_data_tables recalc_full recalc_full_parallel recalc_parallel refresh_pivot_cache "

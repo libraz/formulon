@@ -63,6 +63,8 @@ TEST(FormulonCApiPartialRecalc, RecomputesOnlyClosure) {
   ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 5.0), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=A1+1"), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=A1*3"), 0);
+  // Entry evaluated B1 and C1 from A1 = 5; this value leaves both pending.
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 6.0), 0);
 
   // Viewport: B1 only (sheet 0, row 0, col 1).
   fm_cell_rect_t vp{};
@@ -78,10 +80,11 @@ TEST(FormulonCApiPartialRecalc, RecomputesOnlyClosure) {
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 1, &v), 0);
   EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_EQ(v.u.number, 6.0);
-  // C1 was not in the closure: still blank.
+  EXPECT_EQ(v.u.number, 7.0);
+  // C1 was not in the closure: it keeps its entry value.
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 2, &v), 0);
-  EXPECT_EQ(v.kind, FM_VALUE_KIND_BLANK);
+  EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(v.u.number, 15.0);
 }
 
 TEST(FormulonCApiPartialRecalc, NullArgumentsRejected) {
@@ -103,6 +106,8 @@ TEST(FormulonCApiPartialRecalc, SheetIndexPastTheLastSheetRejected) {
   ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
   ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 5.0), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=A1+1"), 0);
+  // Entry evaluated B1 to 6; this value leaves it pending.
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 7.0), 0);
 
   const size_t sheet_count = count_of(fm_workbook_get_sheet_count, wb.handle);
   ASSERT_GT(sheet_count, 0U);
@@ -119,7 +124,8 @@ TEST(FormulonCApiPartialRecalc, SheetIndexPastTheLastSheetRejected) {
   // B1 stayed dirty rather than being reported as recomputed.
   fm_value_t v{};
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 1, &v), 0);
-  EXPECT_EQ(v.kind, FM_VALUE_KIND_BLANK);
+  ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(v.u.number, 6.0);
 
   // The last valid sheet index still works.
   uint32_t recomputed = 0;

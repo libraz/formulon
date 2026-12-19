@@ -47,9 +47,9 @@
  *  Under `CalcMode.Auto` (the default) a value read or a save first computes the cells a change left dirty,
  *  so a read after a write sees the new value without a `recalc()`. Such a read may invoke the
  *  iterative-progress callback and may report a calculation error. Under `CalcMode.Manual` a read returns the
- *  values as of the last recalc. A workbook loads with every formula dirty only when Excel would recalculate it on
- *  open; any other opens with its stored values, apart from the formulas the file marks for recalculation and those
- *  without a cached value. Call `setCalcMode(CalcMode.Manual)` right after `load` to read the cached values a file
+ *  values as of the last recalc, or of its entry for a formula entered since. A workbook loads with every
+ *  formula dirty only when Excel would recalculate it on open; any other opens with its stored values, apart
+ *  from the formulas the file marks for recalculation and those without a cached value. Call `setCalcMode(CalcMode.Manual)` right after `load` to read the cached values a file
  *  that loads dirty carries. `hasDirtyCells()` tells whether any cell is dirty, and `recalcFull()` recomputes every
  *  formula.
  *

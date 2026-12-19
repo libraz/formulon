@@ -365,12 +365,11 @@ extern "C" fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index
   if (auto rc = validate_set_number(row, col, value); rc != 0) {
     return rc;
   }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
+  if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
   const fm_status_t applied = apply_set_number(wb, sheet_index, row, col, value);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -382,12 +381,11 @@ extern "C" fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, 
   if (auto rc = validate_set_bool(row, col); rc != 0) {
     return rc;
   }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
+  if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
   const fm_status_t applied = apply_set_bool(wb, sheet_index, row, col, value);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -399,12 +397,11 @@ extern "C" fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index,
   if (auto rc = validate_set_error(row, col, error); rc != 0) {
     return rc;
   }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
+  if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
   const fm_status_t applied = apply_set_error(wb, sheet_index, row, col, error);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -422,12 +419,11 @@ extern "C" fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, 
   if (auto rc = validate_set_text(row, col, utf8); rc != 0) {
     return rc;
   }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
+  if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
   const fm_status_t applied = apply_set_text(wb, sheet_index, row, col, utf8);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
@@ -438,12 +434,11 @@ extern "C" fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index,
   if (auto rc = validate_set_blank(row, col); rc != 0) {
     return rc;
   }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
+  if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
   const fm_status_t applied = apply_set_blank(wb, sheet_index, row, col);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -495,12 +490,11 @@ extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index,
   }
   const formulon::EditPasses passes =
       value->kind == FM_VALUE_KIND_PICTURE ? formulon::EditPasses{1U, true} : formulon::EditPasses{1U, false};
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
+  if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
   const fm_status_t applied = apply_set_value(wb, sheet_index, row, col, value);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, passes);
+  return formulon::c_api::parts::finish_cell_edit(wb, applied, passes);
 }
 
 extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -528,11 +522,11 @@ extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_inde
       std::move(bound), formulon::Workbook::FormulaSource::kEntered, &parsed);
   const formulon::EditSettle settle =
       formulon::c_api::parts::formula_edit_settle(wb, sheet_index, row, col, row, col, prepared);
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
+  if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, settle); gate != 0) {
     return gate;
   }
   const fm_status_t applied = apply_set_formula(wb, sheet_index, row, col, std::move(prepared));
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index, row, col);
 }
 
 // ---------------------------------------------------------------------------
@@ -872,7 +866,7 @@ extern "C" fm_status_t fm_sheet_set_array_formula(fm_workbook_t* wb, std::size_t
     return gate;
   }
   const fm_status_t applied = apply_set_array_formula(wb, sheet_index, *range, rows, cols, std::move(bound));
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index, row, col);
 }
 
 // ---------------------------------------------------------------------------

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -122,6 +123,37 @@ class CountedEditBatchTests(unittest.TestCase):
 
         return patch.object(LIB, export, fail_after_apply)
 
+    @contextlib.contextmanager
+    def _record_edit_batch(
+        self, begin_status: StatusCode | None = None, end_status: StatusCode | None = None
+    ) -> Iterator[list[str]]:
+        """Records the edit-batch calls; a given status replaces the call's own after the call runs."""
+        calls: list[str] = []
+
+        def recorder(name: str, export: str, injected: StatusCode | None) -> Callable[..., int]:
+            original = getattr(LIB, export)
+
+            def record(*args: object) -> int:
+                calls.append(name)
+                if injected is not None and name == "begin":
+                    LIB._last_diagnostic.value = (int(injected), "injected failure", "")
+                    return int(injected)
+                status = int(original(*args))
+                if injected is not None and status == 0:
+                    LIB._last_diagnostic.value = (int(injected), "injected failure", "")
+                    return int(injected)
+                return status
+
+            return record
+
+        with (
+            patch.object(
+                LIB, "fm_workbook_begin_edit_batch", recorder("begin", "fm_workbook_begin_edit_batch", begin_status)
+            ),
+            patch.object(LIB, "fm_workbook_end_edit_batch", recorder("end", "fm_workbook_end_edit_batch", end_status)),
+        ):
+            yield calls
+
     def test_edit_calc_writes_a_3x3_grid_with_one_iterative_pass(self) -> None:
         before = self._setup_iterative_cycle()
         grid = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
@@ -146,34 +178,18 @@ class CountedEditBatchTests(unittest.TestCase):
                 self.ws.set_blank("A1")
                 self.wb.set_calc_mode(CalcMode.AUTO)
 
-    def test_edit_calc_leaves_an_empty_grid_without_switching_or_calculating(self) -> None:
+    def test_edit_calc_leaves_an_empty_grid_without_an_edit_or_calculation(self) -> None:
         before = self._setup_iterative_cycle()
-        original = Workbook.set_calc_mode
-        modes: list[CalcMode] = []
-
-        def record(target: Workbook, mode: CalcMode) -> None:
-            if target is self.wb:
-                modes.append(mode)
-            original(target, mode)
-
-        with patch.object(Workbook, "set_calc_mode", record):
+        with self._record_edit_batch() as calls:
             self.ws.set_values("D1", [])
             self.ws.set_values("D1", [[]])
-        self.assertEqual(modes, [])
+        self.assertEqual(calls, [])
         self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
         self.assertEqual(self.ws.get_typed_value("A1").number, before)
 
-    def test_edit_calc_rejects_invalid_grid_and_coordinates_before_switching_or_writing(self) -> None:
+    def test_edit_calc_rejects_invalid_grid_and_coordinates_before_the_edit(self) -> None:
         before = self._setup_iterative_cycle()
-        original = Workbook.set_calc_mode
-        modes: list[CalcMode] = []
-
-        def record(target: Workbook, mode: CalcMode) -> None:
-            if target is self.wb:
-                modes.append(mode)
-            original(target, mode)
-
-        with patch.object(Workbook, "set_calc_mode", record):
+        with self._record_edit_batch() as calls:
             self._expect_error(
                 lambda: self.ws.set_values("D1", [[1], [2, 3]]),
                 StatusCode.INVALID_ARGUMENT,
@@ -181,32 +197,23 @@ class CountedEditBatchTests(unittest.TestCase):
             )
             self._expect_error(lambda: self.ws.set_values(-1, 0, [[1]]), StatusCode.INVALID_ARGUMENT)
             self._expect_error(lambda: self.ws.set_values(0, -1, [[1]]), StatusCode.INVALID_ARGUMENT)
-        self.assertEqual(modes, [])
+        self.assertEqual(calls, [])
         self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
         self.assertIsNone(self.ws.get_value("D1"))
         self.assertIsNone(self.ws.get_formula("D1"))
         self.assertEqual(self.ws.get_typed_value("A1").number, before)
 
-    def test_edit_calc_rejects_a_chartsheet_before_switching_calculation_mode(self) -> None:
-        original = Workbook.set_calc_mode
+    def test_edit_calc_rejects_a_chartsheet_before_the_edit(self) -> None:
         with Workbook.load(_CHARTSHEET_FIXTURE.read_bytes()) as wb:
             mode = wb.get_calc_mode()
             chartsheet = wb.sheet(1)
-            modes: list[CalcMode] = []
-
-            def record(target: Workbook, next_mode: CalcMode) -> None:
-                if target is wb:
-                    modes.append(next_mode)
-                original(target, next_mode)
-
-            with patch.object(Workbook, "set_calc_mode", record):
-                with self.assertRaises(FormulonError) as caught:
-                    chartsheet.set_values("A1", [[1]])
+            with self._record_edit_batch() as calls, self.assertRaises(FormulonError) as caught:
+                chartsheet.set_values("A1", [[1]])
             self.assertEqual(caught.exception.code, StatusCode.INVALID_ARGUMENT)
-            self.assertEqual(modes, [])
+            self.assertEqual(calls, [])
             self.assertIs(wb.get_calc_mode(), mode)
 
-    def test_edit_calc_restores_mode_after_a_partial_array_child_refusal_with_cell_coordinates(self) -> None:
+    def test_edit_calc_ends_the_edit_after_a_partial_array_child_refusal_with_cell_coordinates(self) -> None:
         self._setup_iterative_cycle()
         self.ws.set_array_formula(ArrayFormula(range="E2:E3", formula="=SEQUENCE(2)"))
         before = self.ws.get_typed_value("A1").number
@@ -220,7 +227,7 @@ class CountedEditBatchTests(unittest.TestCase):
         self.assertEqual(self.ws.get_typed_value("E3").number, 2.0)
         self.assertEqual(self.ws.get_typed_value("A1").number, before + 1)
 
-    def test_edit_calc_restores_mode_and_runs_a_pass_after_first_cell_array_child_refusal(self) -> None:
+    def test_edit_calc_ends_the_edit_and_runs_a_pass_after_first_cell_array_child_refusal(self) -> None:
         self._setup_iterative_cycle()
         self.ws.set_array_formula(ArrayFormula(range="E2:E3", formula="=SEQUENCE(2)"))
         before = self.ws.get_typed_value("A1").number
@@ -234,74 +241,65 @@ class CountedEditBatchTests(unittest.TestCase):
         self.assertEqual(self.ws.get_typed_value("A1").number, before + 1)
 
     def test_edit_calc_writes_three_iteration_off_formulas_together_as_zeroes(self) -> None:
+        # Excel measured: a Range write of the row is one edit, 0, 0, 0 with the circular reference reported.
         self.ws.set_values("D5", [["=E5+1", "=F5+1", "=D5+1"]])
         self.assertEqual(
             [self.ws.get_typed_value(cell).number for cell in ("D5", "E5", "F5")],
             [0.0, 0.0, 0.0],
         )
+        self.assertGreater(len(self.ws.list_circular_references()), 0)
+
+    def test_manual_set_values_cycle_row_reads_1_1_2(self) -> None:
+        # Excel measured: under manual calculation a Range write lands every cell, then evaluates the formulas
+        # in write order, 1, 1, 2.
+        self.wb.set_calc_mode(CalcMode.MANUAL)
+        self.ws.set_values("D5", [["=E5+1", "=F5+1", "=D5+1"]])
+        self.assertEqual([self.ws.get_typed_value(cell).number for cell in ("D5", "E5", "F5")], [1.0, 1.0, 2.0])
+
+    def test_manual_set_values_chain_row_reads_1_6_5_then_7_6_5_after_recalc(self) -> None:
+        # Excel measured: 1, 6, 5 after the write with RAND() held, 7, 6, 5 after Calculate.
+        self.wb.set_calc_mode(CalcMode.MANUAL)
+        self.ws.set_formula("H1", "=RAND()")
+        volatile = self.ws.get_typed_value("H1").number
+        self.ws.set_values("A1", [["=B1+1", "=C1+1", 5]])
+        self.assertEqual([self.ws.get_typed_value(cell).number for cell in ("A1", "B1", "C1")], [1.0, 6.0, 5.0])
+        self.assertEqual(self.ws.get_typed_value("H1").number, volatile)
+        self.wb.recalc()
+        self.assertEqual([self.ws.get_typed_value(cell).number for cell in ("A1", "B1", "C1")], [7.0, 6.0, 5.0])
 
     def test_edit_calc_leaves_an_acyclic_workbook_dirty(self) -> None:
         self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
         self.ws.set_values("A1", [["=1+1"]])
         self.assertTrue(self.wb.has_dirty_cells())
 
-    def test_edit_calc_reports_restore_failure_after_a_successful_write_and_restore(self) -> None:
-        original = Workbook.set_calc_mode
-        modes: list[CalcMode] = []
-
-        def fail_after_restore(target: Workbook, mode: CalcMode) -> None:
-            if target is self.wb:
-                modes.append(mode)
-            original(target, mode)
-            if target is self.wb and mode is CalcMode.AUTO:
-                raise FormulonError(StatusCode.GRAPH_SCHEDULE_FAILED, "injected", "")
-
-        with patch.object(Workbook, "set_calc_mode", fail_after_restore):
+    def test_edit_calc_reports_a_failure_at_the_end_of_a_successful_write(self) -> None:
+        with self._record_edit_batch(end_status=StatusCode.GRAPH_SCHEDULE_FAILED) as calls:
             self._expect_error(lambda: self.ws.set_values("A1", [[8]]), StatusCode.GRAPH_SCHEDULE_FAILED)
-        self.assertEqual(modes, [CalcMode.MANUAL, CalcMode.AUTO])
+        self.assertEqual(calls, ["begin", "end"])
         self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
         self.assertEqual(self.ws.get_typed_value("A1").number, 8.0)
 
-    def test_edit_calc_keeps_cell_refusal_when_restoring_calculation_mode_also_fails(self) -> None:
+    def test_edit_calc_keeps_cell_refusal_when_ending_the_edit_also_fails(self) -> None:
         self._setup_iterative_cycle()
         self.ws.set_array_formula(ArrayFormula(range="E2:E3", formula="=SEQUENCE(2)"))
-        original = Workbook.set_calc_mode
-        modes: list[CalcMode] = []
-
-        def fail_after_restore(target: Workbook, mode: CalcMode) -> None:
-            if target is self.wb:
-                modes.append(mode)
-            original(target, mode)
-            if target is self.wb and mode is CalcMode.AUTO and len(modes) == 2:
-                raise FormulonError(StatusCode.GRAPH_SCHEDULE_FAILED, "injected restore failure", "")
-
-        with patch.object(Workbook, "set_calc_mode", fail_after_restore):
+        with self._record_edit_batch(end_status=StatusCode.GRAPH_SCHEDULE_FAILED) as calls:
             self._expect_error(
                 lambda: self.ws.set_values("D3", [[33, 44]]),
                 StatusCode.PRECONDITION_FAILED,
                 ("row=2", "col=4"),
             )
-        self.assertEqual(modes, [CalcMode.MANUAL, CalcMode.AUTO])
+        self.assertEqual(calls, ["begin", "end"])
         self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
         self.assertEqual(self.ws.get_typed_value("D3").number, 33.0)
+        self.ws.set_values("D4", [[1]])
 
-    def test_edit_calc_does_not_restore_after_a_reentry_refusal(self) -> None:
-        original = Workbook.set_calc_mode
-        modes: list[CalcMode] = []
-
-        def refuse_manual(target: Workbook, mode: CalcMode) -> None:
-            if target is self.wb:
-                modes.append(mode)
-                if mode is CalcMode.MANUAL:
-                    raise FormulonError(StatusCode.GRAPH_RECALC_REENTRANT, "injected reentry", "")
-            original(target, mode)
-
-        with patch.object(Workbook, "set_calc_mode", refuse_manual):
+    def test_edit_calc_writes_and_ends_nothing_after_a_refused_start(self) -> None:
+        with self._record_edit_batch(begin_status=StatusCode.GRAPH_RECALC_REENTRANT) as calls:
             self._expect_error(
                 lambda: self.ws.set_values("A1", [[1]]),
                 StatusCode.GRAPH_RECALC_REENTRANT,
             )
-        self.assertEqual(modes, [CalcMode.MANUAL])
+        self.assertEqual(calls, ["begin"])
         self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
         self.assertIsNone(self.ws.get_value("A1"))
         self.assertIsNone(self.ws.get_formula("A1"))

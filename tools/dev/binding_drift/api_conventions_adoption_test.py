@@ -345,6 +345,52 @@ class AdoptionLedgerRuleTest(BindingRuleTestBase):
         ctx = self._calculates_context("/** Sets a value. */\n", self._CALCULATES_BODY)
         self.assertEqual(self._calculates(ctx), ["doc"])
 
+    def _batchable_context(self, header_doc: str, body: str, declared: bool = True) -> api_conventions.Context:
+        header = (
+            header_doc
+            + "FM_API fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index, const fm_value_t* v);\n"
+        )
+        op = {"kind": "op", "c": "fm_sheet_set_value", "calculates": True}
+        if declared:
+            op["batchable"] = True
+        ctx = self.fixture.context(header, {"entries": {"value.set": op}})
+        return self._parts(ctx, body)
+
+    _BATCHABLE_BODY = (
+        'extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index, const fm_value_t* v) {\n'
+        "  auto edit = parts::begin_cell_edit(wb);\n  apply(wb, v);\n"
+        "  return parts::finish_cell_edit(wb, edit);\n}\n"
+    )
+    _BATCHABLE_DOC = (
+        '/** Sets a value. Counted edit: see "Counted edits" under Status rules.\n'
+        ' * Batchable edit: see "Edit batches" under Status rules. */\n'
+    )
+
+    def _batchable(self, ctx: api_conventions.Context) -> list:
+        rules = {rule_id: _rule(rule_id) for rule_id in ("R34.calculates", "R34.batchable")}
+        return [(v.rule, v.discriminator) for v in api_conventions.collect(ctx, rules)]
+
+    def test_r34_batchable_positive(self) -> None:
+        ctx = self._batchable_context(self._BATCHABLE_DOC, self._BATCHABLE_BODY)
+        self.assertEqual(self._batchable(ctx), [])
+
+    def test_r34_batchable_definition(self) -> None:
+        ctx = self._batchable_context(self._BATCHABLE_DOC, "")
+        self.assertIn(("R34.batchable", "definition"), self._batchable(ctx))
+
+    def test_r34_batchable_gate(self) -> None:
+        body = self._BATCHABLE_BODY.replace("begin_cell_edit", "begin_counted_edit")
+        ctx = self._batchable_context(self._BATCHABLE_DOC, body)
+        self.assertEqual(self._batchable(ctx), [("R34.batchable", "gate")])
+
+    def test_r34_batchable_undeclared(self) -> None:
+        ctx = self._batchable_context(self._BATCHABLE_DOC, self._BATCHABLE_BODY, declared=False)
+        self.assertEqual(self._batchable(ctx), [("R34.batchable", "undeclared")])
+
+    def test_r34_batchable_doc(self) -> None:
+        ctx = self._batchable_context(self._CALCULATES_DOC, self._BATCHABLE_BODY)
+        self.assertEqual(self._batchable(ctx), [("R34.batchable", "doc")])
+
     def test_r35_a_trailing_default_may_be_omitted(self) -> None:
         ledger = {
             "entries": {

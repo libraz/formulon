@@ -580,9 +580,21 @@ void Workbook::inject_calc_failures_for_testing(std::uint32_t count) {
   engine_->inject_calc_failures_for_testing(count);
 }
 
+std::optional<Error> Workbook::edit_batch_error(const char* what) const {
+  if (!edit_batch_open_) {
+    return std::nullopt;
+  }
+  return make_error(FormulonErrorCode::kPreconditionFailed,
+                    std::string("Workbook::") + what + " is not available inside an edit batch",
+                    "an edit batch admits cell writes only until it ends");
+}
+
 Expected<void, Error> Workbook::begin_counted_edit(const eval::FunctionRegistry& registry, EditSettle settle) {
   if (auto reentry = recalc_reentry_error("begin_counted_edit")) {
     return *reentry;
+  }
+  if (auto batch = edit_batch_error("begin_counted_edit")) {
+    return *batch;
   }
   calc_aborted_ = false;
   if (settle != EditSettle::kNever && calc_mode_ != CalcMode::kManual && has_dirty_cells() &&
@@ -618,9 +630,86 @@ Expected<void, Error> Workbook::finish_counted_edit(const eval::FunctionRegistry
   return {};
 }
 
+Expected<void, Error> Workbook::begin_cell_edit(const eval::FunctionRegistry& registry, EditSettle settle) {
+  if (!edit_batch_open_) {
+    return begin_counted_edit(registry, settle);
+  }
+  if (auto reentry = recalc_reentry_error("begin_cell_edit")) {
+    return *reentry;
+  }
+  return {};
+}
+
+Expected<void, Error> Workbook::finish_cell_edit(const eval::FunctionRegistry& registry, EditPasses passes,
+                                                 bool applied) {
+  if (edit_batch_open_) {
+    return {};
+  }
+  return finish_counted_edit(registry, passes, applied);
+}
+
+Expected<void, Error> Workbook::begin_edit_batch(const eval::FunctionRegistry& registry) {
+  if (auto reentry = recalc_reentry_error("begin_edit_batch")) {
+    return *reentry;
+  }
+  if (edit_batch_open_) {
+    return make_error(FormulonErrorCode::kPreconditionFailed, "Workbook::begin_edit_batch called inside an edit batch",
+                      "edit batches do not nest");
+  }
+  RETURN_IF_ERROR(begin_counted_edit(registry, EditSettle::kWhenCounting));
+  edit_batch_open_ = true;
+  edit_batch_entries_.clear();
+  return {};
+}
+
+Expected<void, Error> Workbook::end_edit_batch(const eval::FunctionRegistry& registry) {
+  if (auto reentry = recalc_reentry_error("end_edit_batch")) {
+    return *reentry;
+  }
+  if (!edit_batch_open_) {
+    return make_error(FormulonErrorCode::kPreconditionFailed, "Workbook::end_edit_batch called without an edit batch",
+                      "begin_edit_batch opens one");
+  }
+  edit_batch_open_ = false;
+  const std::vector<EnteredCell> entries = std::move(edit_batch_entries_);
+  edit_batch_entries_.clear();
+  if (calc_mode_ == CalcMode::kManual) {
+    // Every write lands first, then each entered formula reads what the batch left, as a range write does.
+    for (const EnteredCell& entry : entries) {
+      RETURN_IF_ERROR(evaluate_formula_entry(registry, entry.sheet, entry.row, entry.col));
+    }
+  }
+  return finish_counted_edit(registry, EditPasses{1U, false}, true);
+}
+
+Expected<void, Error> Workbook::finish_formula_entry(const eval::FunctionRegistry& registry, bool applied,
+                                                     std::size_t sheet_index, std::uint32_t row, std::uint32_t col) {
+  if (calc_mode_ != CalcMode::kManual || !applied) {
+    return finish_cell_edit(registry, EditPasses{1U, false}, applied);
+  }
+  if (auto reentry = recalc_reentry_error("finish_formula_entry")) {
+    return *reentry;
+  }
+  if (edit_batch_open_) {
+    edit_batch_entries_.push_back(EnteredCell{sheet_index, row, col});
+    return {};
+  }
+  return evaluate_formula_entry(registry, sheet_index, row, col);
+}
+
+Expected<void, Error> Workbook::evaluate_formula_entry(const eval::FunctionRegistry& registry, std::size_t sheet_index,
+                                                       std::uint32_t row, std::uint32_t col) {
+  const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
+  const HostRecalcExit exit{*this};
+  return engine_->evaluate_entered_cell(*this, registry, make_node(sheet_index, row, col));
+}
+
 Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry, const CalcRequest& request) {
   if (auto reentry = recalc_reentry_error(request.entry)) {
     return *reentry;
+  }
+  if (auto batch = edit_batch_error(request.entry)) {
+    return *batch;
   }
   if (engine_->consume_calc_failure_for_testing()) {
     return make_error(FormulonErrorCode::kGraphScheduleFailed, "Calculation failed before evaluation");
@@ -663,6 +752,9 @@ Expected<void, Error> Workbook::calculate_explicit(const eval::FunctionRegistry&
   }
   if (request.stats != nullptr) {
     *request.stats = {};
+  }
+  if (auto batch = edit_batch_error(request.entry)) {
+    return *batch;
   }
   calc_aborted_ = false;
   if (request.cycle_pass == CyclePass::kRun && calc_mode_ != CalcMode::kManual && counts_edits() && has_dirty_cells()) {
@@ -730,6 +822,9 @@ Expected<void, Error> Workbook::ensure_calculated(const eval::FunctionRegistry& 
   settle_pivot_refresh_on_load(registry);
   if (calc_mode_ == CalcMode::kManual) {
     return {};
+  }
+  if (auto batch = edit_batch_error("ensure_calculated")) {
+    return *batch;
   }
   if (!has_dirty_cells()) {
     return {};
@@ -879,6 +974,9 @@ Expected<eval::RecalcStats, Error> Workbook::partial_recalc(const eval::Function
                                                             const eval::SheetCellRange& viewport) {
   if (auto reentry = recalc_reentry_error("partial_recalc")) {
     return *reentry;
+  }
+  if (auto batch = edit_batch_error("partial_recalc")) {
+    return *batch;
   }
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};

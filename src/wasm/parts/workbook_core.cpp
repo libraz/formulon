@@ -691,6 +691,14 @@ void JsWorkbook::setCalcMode(uint32_t mode) {
                                : kBindingInvalidHandle);
 }
 
+void JsWorkbook::beginEditBatch() {
+  succeeded(handle_ != nullptr ? fm_workbook_begin_edit_batch(handle_) : kBindingInvalidHandle);
+}
+
+void JsWorkbook::endEditBatch() {
+  succeeded(handle_ != nullptr ? fm_workbook_end_edit_batch(handle_) : kBindingInvalidHandle);
+}
+
 double JsWorkbook::compatibilityVersion() const {
   std::int32_t version = FM_COMPATIBILITY_VERSION_2;
   if (!succeeded(handle_ != nullptr ? fm_workbook_get_compatibility_version(handle_, &version)

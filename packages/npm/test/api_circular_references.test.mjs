@@ -207,6 +207,30 @@ function patchAfterRawSuccess(rawWorkbook, method, matches, error) {
   return { calls: () => calls, restore };
 }
 
+// Records the raw edit-batch calls; `fail` names the call that throws after it runs.
+function recordEditBatch(rawWorkbook, f, fail) {
+  const calls = [];
+  const restores = ['beginEditBatch', 'endEditBatch'].map((method) =>
+    shadowRawMethod(
+      rawWorkbook,
+      method,
+      (original) =>
+        function (...args) {
+          calls.push(method);
+          const result = Reflect.apply(original, this, args);
+          if (method === fail) throw new f.FormulonError(f.StatusCode.GraphScheduleFailed, 'injected', '');
+          return result;
+        },
+    ),
+  );
+  return {
+    calls,
+    restore: () => {
+      for (const restore of restores) restore();
+    },
+  };
+}
+
 function assertSheetOrder(wb, names, sheets) {
   assert.deepEqual(
     wb.listSheets().map((sheet) => sheet.name),
@@ -257,38 +281,36 @@ test('edit calc preserves each calculation mode and calculates only in automatic
   }
 });
 
-test('edit calc leaves an empty grid without switching or calculating', async () => {
-  await withWorkbook((wb, f) => {
+test('edit calc leaves an empty grid without an edit or a calculation', async () => {
+  await withRawFacade((wb, f, rawWorkbook) => {
     const ws = wb.sheet(0);
     const before = setupIterativeCycle(wb, ws, f);
-    const original = wb.setCalcMode.bind(wb);
-    const modes = [];
-    wb.setCalcMode = (mode) => {
-      modes.push(mode);
-      return original(mode);
-    };
-    ws.setValues('D1', []);
-    ws.setValues('D1', [[]]);
-    assert.deepEqual(modes, []);
+    const batch = recordEditBatch(rawWorkbook, f);
+    try {
+      ws.setValues('D1', []);
+      ws.setValues('D1', [[]]);
+    } finally {
+      batch.restore();
+    }
+    assert.deepEqual(batch.calls, []);
     assert.equal(wb.getCalcMode(), f.CalcMode.Auto);
     assert.equal(ws.getTypedValue('A1').number, before);
   });
 });
 
-test('edit calc rejects an invalid grid before switching or writing', async () => {
-  await withWorkbook((wb, f) => {
+test('edit calc rejects an invalid grid before the edit', async () => {
+  await withRawFacade((wb, f, rawWorkbook) => {
     const ws = wb.sheet(0);
     const before = setupIterativeCycle(wb, ws, f);
-    const original = wb.setCalcMode.bind(wb);
-    const modes = [];
-    wb.setCalcMode = (mode) => {
-      modes.push(mode);
-      return original(mode);
-    };
-    expectFormulonError(() => ws.setValues('D1', [[1], [2, 3]]), f.StatusCode.InvalidArgument, ['row=1']);
-    expectFormulonError(() => ws.setValues(-1, 0, [[1]]), f.StatusCode.InvalidArgument);
-    expectFormulonError(() => ws.setValues(0, -1, [[1]]), f.StatusCode.InvalidArgument);
-    assert.deepEqual(modes, []);
+    const batch = recordEditBatch(rawWorkbook, f);
+    try {
+      expectFormulonError(() => ws.setValues('D1', [[1], [2, 3]]), f.StatusCode.InvalidArgument, ['row=1']);
+      expectFormulonError(() => ws.setValues(-1, 0, [[1]]), f.StatusCode.InvalidArgument);
+      expectFormulonError(() => ws.setValues(0, -1, [[1]]), f.StatusCode.InvalidArgument);
+    } finally {
+      batch.restore();
+    }
+    assert.deepEqual(batch.calls, []);
     assert.equal(wb.getCalcMode(), f.CalcMode.Auto);
     assert.equal(ws.getValue('D1'), null);
     assert.equal(ws.getFormula('D1'), null);
@@ -296,27 +318,22 @@ test('edit calc rejects an invalid grid before switching or writing', async () =
   });
 });
 
-test('edit calc rejects a chartsheet before switching calculation mode', async () => {
+test('edit calc rejects a chartsheet without writing', async () => {
   const f = await getModule();
   const wb = f.Workbook.load(new Uint8Array(readFileSync(chartsheetFixture)));
   try {
     const mode = wb.getCalcMode();
     const chartsheet = wb.sheet(1);
-    const original = wb.setCalcMode.bind(wb);
-    const modes = [];
-    wb.setCalcMode = (next) => {
-      modes.push(next);
-      return original(next);
-    };
     expectFormulonError(() => chartsheet.setValues('A1', [[1]]), f.StatusCode.InvalidArgument);
-    assert.deepEqual(modes, []);
     assert.equal(wb.getCalcMode(), mode);
+    // The refusal leaves no edit open: a worksheet write still calculates.
+    wb.sheet(0).setValues('A1', [[1]]);
   } finally {
     wb.dispose();
   }
 });
 
-test('edit calc restores mode after a partial array-child refusal and keeps cell coordinates', async () => {
+test('edit calc ends the edit after a partial array-child refusal and keeps cell coordinates', async () => {
   await withWorkbook((wb, f) => {
     const ws = wb.sheet(0);
     setupIterativeCycle(wb, ws, f);
@@ -334,7 +351,7 @@ test('edit calc restores mode after a partial array-child refusal and keeps cell
   });
 });
 
-test('edit calc restores mode and runs a pass after a first-cell array-child refusal', async () => {
+test('edit calc ends the edit and runs a pass after a first-cell array-child refusal', async () => {
   await withWorkbook((wb, f) => {
     const ws = wb.sheet(0);
     setupIterativeCycle(wb, ws, f);
@@ -350,10 +367,47 @@ test('edit calc restores mode and runs a pass after a first-cell array-child ref
 test('edit calc writes three iteration-off formulas together as zeroes', async () => {
   await withWorkbook((wb, f) => {
     const ws = wb.sheet(0);
+    // Excel measured: a Range write of the row is one edit, 0, 0, 0 with the circular reference reported.
     ws.setValues('D5', [['=E5+1', '=F5+1', '=D5+1']]);
     assert.deepEqual(
       ['D5', 'E5', 'F5'].map((cell) => ws.getTypedValue(cell).number),
       [0, 0, 0],
+    );
+    assert.ok(ws.listCircularReferences().length > 0);
+  });
+});
+
+test('manual setValues cycle row reads 1, 1, 2', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    // Excel measured: under manual calculation a Range write lands every cell, then evaluates the formulas
+    // in write order, 1, 1, 2.
+    wb.setCalcMode(f.CalcMode.Manual);
+    ws.setValues('D5', [['=E5+1', '=F5+1', '=D5+1']]);
+    assert.deepEqual(
+      ['D5', 'E5', 'F5'].map((cell) => ws.getTypedValue(cell).number),
+      [1, 1, 2],
+    );
+  });
+});
+
+test('manual setValues chain row reads 1, 6, 5 with the volatile cell held, then 7, 6, 5 after recalc', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    // Excel measured: 1, 6, 5 after the write with RAND() held, 7, 6, 5 after Calculate.
+    wb.setCalcMode(f.CalcMode.Manual);
+    ws.setFormula('H1', '=RAND()');
+    const volatile = ws.getTypedValue('H1').number;
+    ws.setValues('A1', [['=B1+1', '=C1+1', 5]]);
+    assert.deepEqual(
+      ['A1', 'B1', 'C1'].map((cell) => ws.getTypedValue(cell).number),
+      [1, 6, 5],
+    );
+    assert.equal(ws.getTypedValue('H1').number, volatile);
+    wb.recalc();
+    assert.deepEqual(
+      ['A1', 'B1', 'C1'].map((cell) => ws.getTypedValue(cell).number),
+      [7, 6, 5],
     );
   });
 });
@@ -367,47 +421,40 @@ test('edit calc leaves an acyclic workbook dirty', async () => {
   });
 });
 
-test('edit calc reports a restore failure after a successful write and restore', async () => {
-  await withWorkbook((wb, f) => {
+test('edit calc reports a failure at the end of a successful write', async () => {
+  await withRawFacade((wb, f, rawWorkbook) => {
     const ws = wb.sheet(0);
-    const original = wb.setCalcMode.bind(wb);
-    const modes = [];
-    wb.setCalcMode = (mode) => {
-      modes.push(mode);
-      original(mode);
-      if (mode === f.CalcMode.Auto) {
-        throw new f.FormulonError(f.StatusCode.GraphScheduleFailed, 'injected', '');
-      }
-    };
-    expectFormulonError(() => ws.setValues('A1', [[8]]), f.StatusCode.GraphScheduleFailed);
-    assert.deepEqual(modes, [f.CalcMode.Manual, f.CalcMode.Auto]);
+    const batch = recordEditBatch(rawWorkbook, f, 'endEditBatch');
+    try {
+      expectFormulonError(() => ws.setValues('A1', [[8]]), f.StatusCode.GraphScheduleFailed);
+    } finally {
+      batch.restore();
+    }
+    assert.deepEqual(batch.calls, ['beginEditBatch', 'endEditBatch']);
     assert.equal(wb.getCalcMode(), f.CalcMode.Auto);
     assert.equal(ws.getTypedValue('A1').number, 8);
   });
 });
 
-test('edit calc keeps the cell refusal when restoring calculation mode also fails', async () => {
-  await withWorkbook((wb, f) => {
+test('edit calc keeps the cell refusal when ending the edit also fails', async () => {
+  await withRawFacade((wb, f, rawWorkbook) => {
     const ws = wb.sheet(0);
     setupIterativeCycle(wb, ws, f);
     ws.setArrayFormula({ range: 'E2:E3', formula: '=SEQUENCE(2)' });
-    const original = wb.setCalcMode.bind(wb);
-    const modes = [];
-    wb.setCalcMode = (mode) => {
-      modes.push(mode);
-      original(mode);
-      if (mode === f.CalcMode.Auto && modes.length === 2) {
-        throw new f.FormulonError(f.StatusCode.GraphScheduleFailed, 'injected restore failure', '');
-      }
-    };
-    expectFormulonError(() => ws.setValues('D3', [[33, 44]]), f.StatusCode.PreconditionFailed, ['row=2', 'col=4']);
-    assert.deepEqual(modes, [f.CalcMode.Manual, f.CalcMode.Auto]);
+    const batch = recordEditBatch(rawWorkbook, f, 'endEditBatch');
+    try {
+      expectFormulonError(() => ws.setValues('D3', [[33, 44]]), f.StatusCode.PreconditionFailed, ['row=2', 'col=4']);
+    } finally {
+      batch.restore();
+    }
+    assert.deepEqual(batch.calls, ['beginEditBatch', 'endEditBatch']);
     assert.equal(wb.getCalcMode(), f.CalcMode.Auto);
     assert.equal(ws.getTypedValue('D3').number, 33);
+    ws.setValues('D4', [[1]]);
   });
 });
 
-test('edit calc does not restore after a progress-callback reentry refusal', async () => {
+test('edit calc writes nothing after a progress-callback reentry refusal', async () => {
   const f = await getModule();
   const owner = f.Workbook.createDefault();
   const target = f.Workbook.createDefault();
@@ -419,12 +466,6 @@ test('edit calc does not restore after a progress-callback reentry refusal', asy
     ownerSheet.setFormula('A1', '=A1+1');
     owner.setCalcMode(f.CalcMode.Auto);
 
-    const modes = [];
-    const original = target.setCalcMode.bind(target);
-    target.setCalcMode = (mode) => {
-      modes.push(mode);
-      return original(mode);
-    };
     let caught;
     owner.setIterativeProgress(() => {
       if (caught !== undefined) return;
@@ -442,10 +483,12 @@ test('edit calc does not restore after a progress-callback reentry refusal', asy
 
     assert.equal(caught?.name, 'FormulonError');
     assert.equal(caught?.code, f.StatusCode.GraphRecalcReentrant);
-    assert.deepEqual(modes, [f.CalcMode.Manual]);
     assert.equal(target.getCalcMode(), f.CalcMode.Auto);
     assert.equal(targetSheet.getValue('A1'), null);
     assert.equal(targetSheet.getFormula('A1'), null);
+    // The refused start leaves no edit open.
+    targetSheet.setValues('A1', [[1]]);
+    assert.equal(targetSheet.getTypedValue('A1').number, 1);
   } finally {
     if (!owner.disposed) owner.dispose();
     if (!target.disposed) target.dispose();

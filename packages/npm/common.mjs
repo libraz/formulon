@@ -8363,10 +8363,11 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           `row=${row} col=${col} rows=${grid.length} cols=${width}`,
         );
       }
-      const workbook = this.#workbook;
-      requireWorksheet(rawOf(workbook), this.#current());
-      const mode = workbook.getCalcMode();
-      const write = () => {
+      const raw = rawOf(this.#workbook);
+      requireWorksheet(raw, this.#current());
+      // The cells are one edit: an automatic mode calculates once, after the last cell.
+      raw.beginEditBatch();
+      try {
         for (const [i, line] of grid.entries()) {
           for (let j = 0; j < width; j++) {
             try {
@@ -8376,23 +8377,15 @@ function makeFacade(Raw, registry, runtime, logSettings) {
             }
           }
         }
-      };
-      if (mode === CalcMode.Manual) {
-        write();
-        return;
-      }
-      workbook.setCalcMode(CalcMode.Manual);
-      try {
-        write();
       } catch (error) {
         try {
-          workbook.setCalcMode(mode);
+          raw.endEditBatch();
         } catch {
-          // Keep the failed write's error when restoring the mode also fails.
+          // Keep the failed write's error when ending the edit also fails.
         }
         throw error;
       }
-      workbook.setCalcMode(mode);
+      raw.endEditBatch();
     }
 
     getCellFormat(row, col) {

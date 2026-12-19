@@ -482,6 +482,8 @@ EMSCRIPTEN_BINDINGS(formulon) {
       .function("setBlank", &JsWorkbook::setBlank)
       .function("setBool", &JsWorkbook::setBool)
       .function("setCalcMode", &JsWorkbook::setCalcMode)
+      .function("beginEditBatch", &JsWorkbook::beginEditBatch)
+      .function("endEditBatch", &JsWorkbook::endEditBatch)
       .function("setCompatibilityVersion", &JsWorkbook::setCompatibilityVersion)
       .function("getFullPrecision", &JsWorkbook::fullPrecision)
       .function("setFullPrecision", &JsWorkbook::setFullPrecision)

@@ -28,7 +28,7 @@
  *  **Counted edits** can calculate before returning in automatic mode when the workbook has
  *  circular-reference state. `StatusCode.GraphRecalcReentrant` means the edit did not take effect.
  *  If calculation fails after the edit takes effect, the error's context includes `edit=applied`.
- *  See `setValues` for how a batch restores the calculation mode.
+ *  `setValues` writes its cells as one edit.
  *
  *  The cell, row and column XF indices and the raw worksheet XML are reached through `ooxml`.
  *
@@ -195,10 +195,11 @@ export interface Sheet {
    *  cell (`row=` / `col=`). An empty `values` or empty rows write nothing. `getTypedValues` reads a block back
    *  so that it stores unchanged, except that a subnormal number is stored as 0.
    *
-   *  A nonempty batch requires a worksheet. In an automatic mode, the batch writes in manual mode and
-   *  restores the original mode, which can calculate the workbook if it has circular-reference state.
-   *  A failed write still attempts restoration and its error takes precedence over a restoration error.
-   *  A failed initial switch writes nothing and attempts no restoration. The batch adds no cell position to mode errors.
+   *  A nonempty `values` requires a worksheet, and its cells are written as one edit. In an automatic mode nothing
+   *  calculates until the last cell is written; then a workbook with circular-reference state calculates once. In
+   *  manual mode every cell is written first, then each formula is evaluated once, in write order. A failed write
+   *  still ends the edit, and its error takes precedence over a calculation error at the end. The calculation at the
+   *  end adds no cell position to its error.
    *  A calculation callback cannot call this method (`StatusCode.GraphRecalcReentrant`).
    *
    *  @example

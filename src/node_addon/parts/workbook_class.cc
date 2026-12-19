@@ -907,6 +907,8 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::SetBlank, 0x7ULL>("setBlank"),
           GuardedInstanceMethod<&Workbook::SetBool, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x8ULL>("setBool"),
           GuardedInstanceMethod<&Workbook::SetCalcMode, 0x0ULL, 0x1ULL>("setCalcMode"),
+          GuardedInstanceMethod<&Workbook::BeginEditBatch>("beginEditBatch"),
+          GuardedInstanceMethod<&Workbook::EndEditBatch>("endEditBatch"),
           GuardedInstanceMethod<&Workbook::SetCompatibilityVersion, 0x0ULL, 0x1ULL>("setCompatibilityVersion"),
           GuardedInstanceMethod<&Workbook::SetFullPrecision, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("setFullPrecision"),
           GuardedInstanceMethod<&Workbook::SetCalcOnSave, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("setCalcOnSave"),

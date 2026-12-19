@@ -875,10 +875,32 @@ class Workbook {
   EditClosure formula_write_closure(std::size_t sheet, std::uint32_t first_row, std::uint32_t first_col,
                                     std::uint32_t last_row, std::uint32_t last_col,
                                     const PreparedFormula& formula) const;
-  /// Settles pending cells when required and records the dirty-mark count before applying the edit.
+  /// Settles pending cells when required and records the dirty-mark count before applying the edit. Inside an edit
+  /// batch it fails with `kPreconditionFailed`.
   Expected<void, Error> begin_counted_edit(const eval::FunctionRegistry& registry, EditSettle settle);
   /// Computes the passes due after applying an edit, or settles pending cells after a partial edit failure.
   Expected<void, Error> finish_counted_edit(const eval::FunctionRegistry& registry, EditPasses passes, bool applied);
+  /// `begin_counted_edit` for a cell write, which an edit batch admits without settling.
+  Expected<void, Error> begin_cell_edit(const eval::FunctionRegistry& registry, EditSettle settle);
+  /// `finish_counted_edit` for a cell write; inside an edit batch its passes wait for `end_edit_batch`.
+  Expected<void, Error> finish_cell_edit(const eval::FunctionRegistry& registry, EditPasses passes, bool applied);
+  /// `finish_cell_edit` of one pass for a formula entered with its anchor at (`row`, `col`). In manual
+  /// calculation the applied anchor is evaluated once from the values its precedents hold, and inside an edit batch
+  /// at the batch's end, after every write; it and its dependents stay pending.
+  Expected<void, Error> finish_formula_entry(const eval::FunctionRegistry& registry, bool applied,
+                                             std::size_t sheet_index, std::uint32_t row, std::uint32_t col);
+  /// Opens an edit batch: the cell writes until `end_edit_batch` count as one edit. It settles pending cells as a
+  /// counted edit does; inside the batch every other counted edit, and every call that would calculate, fails with
+  /// `kPreconditionFailed`. A second open fails the same way, and inside a recalc or a host function callback it fails
+  /// with `kGraphRecalcReentrant`.
+  Expected<void, Error> begin_edit_batch(const eval::FunctionRegistry& registry);
+  /// Closes the edit batch and computes the one pass the edit is due, or in manual calculation evaluates the formulas
+  /// the batch entered once each in write order; the result is that calculation's. Without an
+  /// open batch it fails with `kPreconditionFailed`, and inside a recalc or a host function callback with
+  /// `kGraphRecalcReentrant`, leaving the batch open.
+  Expected<void, Error> end_edit_batch(const eval::FunctionRegistry& registry);
+  /// Whether an edit batch is open.
+  bool in_edit_batch() const noexcept { return edit_batch_open_; }
   /// Resolves candidate circular references and reports whether edits require calculation.
   bool counts_edits();
   /// Returns cumulative edit calculation and closure search counts.
@@ -2768,6 +2790,19 @@ class Workbook {
   std::uint64_t edit_settles_ = 0;
   std::uint64_t edit_passes_ = 0;
   std::uint64_t dirty_marks_before_edit_ = 0;
+  bool edit_batch_open_ = false;
+  struct EnteredCell {
+    std::size_t sheet;
+    std::uint32_t row;
+    std::uint32_t col;
+  };
+  // Formulas a manual-mode edit batch entered, in write order; `end_edit_batch` evaluates them.
+  std::vector<EnteredCell> edit_batch_entries_;
+  // Evaluates the formula entered at (`row`, `col`) once, as manual-mode entry does.
+  Expected<void, Error> evaluate_formula_entry(const eval::FunctionRegistry& registry, std::size_t sheet_index,
+                                               std::uint32_t row, std::uint32_t col);
+  // `what` refused because an edit batch is open, or nothing.
+  std::optional<Error> edit_batch_error(const char* what) const;
   Expected<eval::RecalcStats, Error> recalc_impl(const eval::FunctionRegistry& registry, CyclePass pass);
   Expected<void, Error> recalc_parallel_impl(const eval::FunctionRegistry& registry, const eval::SchedulerConfig& cfg,
                                              eval::SchedulerStats* stats, CyclePass pass);

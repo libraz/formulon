@@ -1,5 +1,6 @@
 // C ABI reads recalculate a dirty workbook in Automatic mode and leave it
-// pending in Manual mode; saves follow `calcOnSave` in Manual mode.
+// pending in Manual mode, where formula entry evaluates the entered cell once;
+// saves follow `calcOnSave` in Manual mode.
 
 #include <cmath>
 #include <cstddef>
@@ -192,8 +193,6 @@ TEST(FormulonCApiAutoCalc, ReadAfterWriteSeesTheNewValue) {
 TEST(FormulonCApiAutoCalc, ManualReadsKeepTheCacheUntilRecalc) {
   WorkbookGuard wb;
   MakePending(&wb, FM_CALC_MODE_MANUAL);
-  EXPECT_EQ(ValueAt(wb.handle, 1, 0).kind, FM_VALUE_KIND_BLANK);
-  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   fm_value_t v = ValueAt(wb.handle, 1, 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
   EXPECT_EQ(v.u.number, 20.0);
@@ -203,6 +202,89 @@ TEST(FormulonCApiAutoCalc, ManualReadsKeepTheCacheUntilRecalc) {
   EXPECT_EQ(v.u.number, 20.0);
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   EXPECT_EQ(ValueAt(wb.handle, 1, 0).u.number, 30.0);
+}
+
+double NumberAt(const fm_workbook_t* wb, uint32_t row, uint32_t col) {
+  const fm_value_t v = ValueAt(wb, row, col);
+  EXPECT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
+  return v.u.number;
+}
+
+TEST(FormulonCApiAutoCalc, ManualEntryEvaluatesTheEnteredCellOnly) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 2.0), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=A1*10"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=B1+1"), 0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 1), 20.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 2), 21.0);
+
+  // A value entry recalculates nothing; a formula entered now reads the held B1.
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 3.0), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 3, "=B1+1"), 0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 1), 20.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 2), 21.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 3), 21.0);
+
+  // Re-entering the same text evaluates the cell again; its dependents keep their values.
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=A1*10"), 0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 1), 30.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 2), 21.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 3), 21.0);
+  EXPECT_TRUE(HasDirty(wb.handle));
+
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 1), 30.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 2), 31.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 3), 31.0);
+}
+
+TEST(FormulonCApiAutoCalc, ManualEntryHoldsAVolatileUntilRecalc) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=RAND()"), 0);
+  const double entered = NumberAt(wb.handle, 0, 0);
+  EXPECT_GE(entered, 0.0);
+  EXPECT_LT(entered, 1.0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 1, 5.0), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=B1+1"), 0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 0), entered);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 2), 6.0);
+}
+
+TEST(FormulonCApiAutoCalc, ManualEntrySpillsAtEntry) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=SEQUENCE(3)"), 0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 0), 1.0);
+  EXPECT_EQ(NumberAt(wb.handle, 1, 0), 2.0);
+  EXPECT_EQ(NumberAt(wb.handle, 2, 0), 3.0);
+}
+
+TEST(FormulonCApiAutoCalc, ManualEntryEvaluatesACycleMemberOnce) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=B1*1000"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=A1"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=A1/2+1"), 0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 2), 0.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 1), 0.0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 0), 1.0);
+}
+
+TEST(FormulonCApiAutoCalc, ManualArrayFormulaEntryFillsItsBlock) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 4.0), 0);
+  const fm_cell_rect_t block{0, 1, 1, 1};
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &block, "=A1*{1;2}"), 0);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 1), 4.0);
+  EXPECT_EQ(NumberAt(wb.handle, 1, 1), 8.0);
 }
 
 TEST(FormulonCApiAutoCalc, SaveFollowsCalcOnSaveInManualMode) {
@@ -221,24 +303,22 @@ TEST(FormulonCApiAutoCalc, SaveFollowsCalcOnSaveInManualMode) {
     SCOPED_TRACE("mode=" + std::to_string(c.mode) + " calc_on_save=" + std::to_string(c.calc_on_save));
     WorkbookGuard wb;
     MakePending(&wb, c.mode);
+    // Manual entry evaluated A2 to 20; this value leaves it pending at 30.
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 3.0), 0);
     ASSERT_EQ(fm_workbook_set_calc_on_save(wb.handle, c.calc_on_save), 0);
     uint8_t* bytes = nullptr;
     size_t len = 0;
     ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &bytes, &len), 0);
     EXPECT_EQ(HasDirty(wb.handle), !c.computed);
 
-    // The file carries the value the save computed, or the blank cache.
+    // The file carries the value the save computed, or the held one.
     WorkbookGuard loaded;
     ASSERT_EQ(fm_workbook_load(bytes, len, nullptr, &loaded.handle), 0);
     fm_buffer_destroy(bytes);
     ASSERT_EQ(fm_workbook_set_calc_mode(loaded.handle, FM_CALC_MODE_MANUAL), 0);
     const fm_value_t v = ValueAt(loaded.handle, 1, 0);
-    if (c.computed) {
-      ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
-      EXPECT_EQ(v.u.number, 20.0);
-    } else {
-      EXPECT_FALSE(v.kind == FM_VALUE_KIND_NUMBER && v.u.number == 20.0);
-    }
+    ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
+    EXPECT_EQ(v.u.number, c.computed ? 30.0 : 20.0);
   }
 }
 

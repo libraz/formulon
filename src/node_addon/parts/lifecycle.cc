@@ -73,6 +73,16 @@ Napi::Value Workbook::SetCalcMode(const Napi::CallbackInfo& info) {
   return ValueOrThrow(env, rc, env.Undefined());
 }
 
+Napi::Value Workbook::BeginEditBatch(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  return ValueOrThrow(env, fm_workbook_begin_edit_batch(handle_), env.Undefined());
+}
+
+Napi::Value Workbook::EndEditBatch(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  return ValueOrThrow(env, fm_workbook_end_edit_batch(handle_), env.Undefined());
+}
+
 Napi::Value Workbook::CompatibilityVersion(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   std::int32_t version = FM_COMPATIBILITY_VERSION_2;

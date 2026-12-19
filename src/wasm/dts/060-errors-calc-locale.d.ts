@@ -58,7 +58,8 @@ export const ErrorDisplayName: Readonly<Record<ErrorCode, string>>;
  * Workbook-level calc mode (`<calcPr calcMode>`).
  *
  * - `Auto` (the default) — dirty cells are computed before a value is read and before a save.
- * - `Manual` — nothing is computed until `recalc()`.
+ * - `Manual` — an entered formula is evaluated once, from the values its precedents hold; nothing else is computed
+ *   until `recalc()`.
  * - `AutoNoTable` — as `Auto`, but the data tables are skipped; `recalcDataTables()` computes them.
  *
  * A volatile function (`NOW()`, `RAND()`) is re-evaluated when a change or `recalc()` recomputes it, not on

@@ -239,24 +239,42 @@ fm_status_t ensure_calculated(const fm_workbook_t* wb) {
       const_cast<fm_workbook_t*>(wb)->workbook().ensure_calculated(formulon::eval::default_registry()));
 }
 
+namespace {
+
+// The status of an edit's opening step: refused inside an edit batch or inside a recalc or host function callback.
+fm_status_t edit_gate_status(const formulon::Expected<void, formulon::Error>& result) {
+  if (result) {
+    return 0;
+  }
+  if (result.error().code == FormulonErrorCode::kPreconditionFailed) {
+    return precondition_failed("the edit is not available inside an edit batch");
+  }
+  return set_binding_error(FormulonErrorCode::kGraphRecalcReentrant,
+                           "the workbook cannot be edited inside a recalc or a host function callback");
+}
+
+}  // namespace
+
 fm_status_t begin_counted_edit(fm_workbook_t* wb, formulon::EditSettle settle) {
   const auto result = [&] {
     const ScopedLastErrorState saved;
     return wb->workbook_before_refresh_on_load().begin_counted_edit(formulon::eval::default_registry(), settle);
   }();
-  if (!result) {
-    return set_binding_error(FormulonErrorCode::kGraphRecalcReentrant,
-                             "the workbook cannot be edited inside a recalc or a host function callback");
-  }
-  return 0;
+  return edit_gate_status(result);
 }
 
-fm_status_t finish_counted_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes) {
-  auto result = [&] {
+fm_status_t begin_cell_edit(fm_workbook_t* wb, formulon::EditSettle settle) {
+  const auto result = [&] {
     const ScopedLastErrorState saved;
-    return wb->workbook_before_refresh_on_load().finish_counted_edit(formulon::eval::default_registry(), passes,
-                                                                     applied == 0);
+    return wb->workbook_before_refresh_on_load().begin_cell_edit(formulon::eval::default_registry(), settle);
   }();
+  return edit_gate_status(result);
+}
+
+namespace {
+
+// An edit failure wins; a calculation failure after an applied edit is reported as such.
+fm_status_t applied_edit_status(fm_status_t applied, formulon::Expected<void, formulon::Error> result) {
   if (applied != 0 || result) {
     return applied;
   }
@@ -268,6 +286,50 @@ fm_status_t finish_counted_edit(fm_workbook_t* wb, fm_status_t applied, formulon
   return set_last_error(error);
 }
 
+}  // namespace
+
+fm_status_t finish_counted_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes) {
+  auto result = [&] {
+    const ScopedLastErrorState saved;
+    return wb->workbook_before_refresh_on_load().finish_counted_edit(formulon::eval::default_registry(), passes,
+                                                                     applied == 0);
+  }();
+  return applied_edit_status(applied, std::move(result));
+}
+
+fm_status_t finish_cell_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes) {
+  auto result = [&] {
+    const ScopedLastErrorState saved;
+    return wb->workbook_before_refresh_on_load().finish_cell_edit(formulon::eval::default_registry(), passes,
+                                                                  applied == 0);
+  }();
+  return applied_edit_status(applied, std::move(result));
+}
+
+fm_status_t end_edit_batch(fm_workbook_t* wb) {
+  auto& book = wb->workbook_before_refresh_on_load();
+  const bool was_open = book.in_edit_batch();
+  auto result = [&] {
+    const ScopedLastErrorState saved;
+    return book.end_edit_batch(formulon::eval::default_registry());
+  }();
+  // A refusal leaves the batch as it was; a failure that closed it is the calculation of the batch's writes.
+  if (!result && (!was_open || book.in_edit_batch())) {
+    return set_last_error(result.error());
+  }
+  return applied_edit_status(0, std::move(result));
+}
+
+fm_status_t finish_formula_entry(fm_workbook_t* wb, fm_status_t applied, std::size_t sheet, std::uint32_t row,
+                                 std::uint32_t col) {
+  auto result = [&] {
+    const ScopedLastErrorState saved;
+    return wb->workbook_before_refresh_on_load().finish_formula_entry(formulon::eval::default_registry(), applied == 0,
+                                                                      sheet, row, col);
+  }();
+  return applied_edit_status(applied, std::move(result));
+}
+
 namespace {
 
 // `formula_edit_settle` with the formula left to `formula_write_closure`.
@@ -276,9 +338,9 @@ formulon::EditSettle settle_formula_edit(fm_workbook_t* wb, std::size_t sheet, s
                                          std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
                                          const Formula& formula) {
   auto& book = wb->workbook_before_refresh_on_load();
-  // Inside a recalc the edit is refused, so nothing may resolve closure state here.
-  if (formulon::eval::detail::in_engine_reentry_scope() || book.calc_mode() == formulon::CalcMode::kManual ||
-      !book.has_dirty_cells() || book.counts_edits()) {
+  // Inside a recalc the edit is refused, and an edit batch settles nothing, so nothing may resolve closure state here.
+  if (formulon::eval::detail::in_engine_reentry_scope() || book.in_edit_batch() ||
+      book.calc_mode() == formulon::CalcMode::kManual || !book.has_dirty_cells() || book.counts_edits()) {
     return formulon::EditSettle::kWhenCounting;
   }
   return book.formula_write_closure(sheet, first_row, first_col, last_row, last_col, formula) ==

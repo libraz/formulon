@@ -70,11 +70,14 @@ test('a read under Manual leaves pending cells until recalc', () => {
   withSheet((ws, wb) => {
     wb.setCalcMode(CalcMode.Manual);
     ws.setValue('A1', 2);
+    // Entry evaluates the entered formula once; a later value entry recalculates nothing.
     ws.setFormula('A2', '=A1*10');
-    assert.equal(ws.getValue('A2'), null);
+    assert.equal(ws.getValue('A2'), 20);
+    ws.setValue('A1', 3);
+    assert.equal(ws.getValue('A2'), 20);
     assert.equal(wb.hasDirtyCells(), true);
     wb.recalc();
-    assert.equal(ws.getValue('A2'), 20);
+    assert.equal(ws.getValue('A2'), 30);
   });
 });
 
