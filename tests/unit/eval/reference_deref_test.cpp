@@ -1368,7 +1368,6 @@ TEST_F(LiftTest, GridAndLiftArrayBroadcastTogether) {
                        ParamSet::kNone,
                        ParamSet::kFirst,
                        GridArg::kPerRef,
-                       GridArg::kElementError,
                        ParamSet::kNone,
                        ScalarArg::kAccept,
                        ParamSet::kSecond};
@@ -1515,7 +1514,6 @@ TEST_F(GridShapeTest, AnEvaluatedBlankCellIsNotAnOmittedArgument) {
                         RefResult::kNone,
                         ParamSet::kNone,
                         ParamSet::kNone,
-                        GridArg::kElementError,
                         GridArg::kElementError,
                         ParamSet::kNone,
                         ScalarArg::kAccept,

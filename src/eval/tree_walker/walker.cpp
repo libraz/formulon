@@ -667,7 +667,7 @@ bool keeps_reference_grid(const parser::AstNode& node) {
     return false;
   }
   for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
-    const GridArg cls = param_in_set(entry->grid_params, i) ? entry->grid_sel : entry->grid_rest;
+    const GridArg cls = param_in_set(entry->grid_params, i) ? entry->grid_sel : GridArg::kElementError;
     if ((cls == GridArg::kReshape || cls == GridArg::kKeepRef) && evaluates_to_reference(node.as_call_arg(i))) {
       return true;
     }

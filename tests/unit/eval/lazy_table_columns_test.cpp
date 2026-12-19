@@ -116,7 +116,6 @@ TEST(LazyTableColumns, ShortCircuitFormsDeclareNoClass) {
     EXPECT_EQ(entry->ref_params, ParamSet::kNone) << name;
     EXPECT_EQ(entry->grid_params, ParamSet::kNone) << name;
     EXPECT_EQ(entry->grid_sel, GridArg::kElementError) << name;
-    EXPECT_EQ(entry->grid_rest, GridArg::kElementError) << name;
     EXPECT_EQ(entry->scalar_params, ParamSet::kNone) << name;
     EXPECT_EQ(entry->scalar_error, ScalarArg::kAccept) << name;
     EXPECT_EQ(entry->lift_params, ParamSet::kNone) << name;
@@ -185,6 +184,13 @@ TEST(LazyTableColumns, LiftedSlotsAreTheDeclaredOnes) {
   const std::vector<const char*> kIfScalars = {"{1,2}", "1", "{1,2}"};
   const std::vector<const char*> kIfArrays = {"{1,2}", "{1,2}", "{1,2}"};
   const char* const kHolidays = "{45293,45294}";
+  const char* const kSeries = "{1,2,3,4,5,6}";
+  const std::vector<const char*> kRankOrderScalars = {"2", "{1,2,3}", "0"};
+  const std::vector<const char*> kRankOrderArrays = {"{1,2}", "{1,2,3}", "{0,1}"};
+  const std::vector<const char*> kTTestScalars = {"{1,2,3}", "{2,3,5}", "2", "1"};
+  const std::vector<const char*> kTTestArrays = {"{1,2,3}", "{2,3,5}", "{1,2}", "{1,2}"};
+  const std::vector<const char*> kZTestScalars = {"{1,2,3}", "2", "1"};
+  const std::vector<const char*> kZTestArrays = {"{1,2,3}", "{1,2}", "{1,2}"};
   const Row rows[] = {
       {"AVERAGEIF", kIfScalars, kIfArrays},
       {"AVERAGEIFS", kIfsScalars, kIfsArrays},
@@ -219,6 +225,21 @@ TEST(LazyTableColumns, LiftedSlotsAreTheDeclaredOnes) {
       {"WORKDAY.INTL", {"45292", "1", "1", kHolidays}, {"{45292,45293}", "{1,2}", "{1,2}", kHolidays}},
       {"XIRR", {"{-10,6}", "{1,400}", "0.1"}, {"{-10,6}", "{1,400}", "{0.1,0.2}"}},
       {"XNPV", {"0.1", "{-10,6}", "{1,400}"}, {"{0.1,0.2}", "{-10,6}", "{1,400}"}},
+      {"ARRAYTOTEXT", {"{1,2}", "0"}, {"{1,2}", "{0,1}"}},
+      {"FORECAST.ETS.SEASONALITY", {kSeries, kSeries, "1", "1"}, {kSeries, kSeries, "{0,1}", "{1,2}"}},
+      {"FORECAST.ETS.STAT",
+       {kSeries, kSeries, "1", "1", "1", "1"},
+       {kSeries, kSeries, "{1,2}", "{1,2}", "{0,1}", "{1,2}"}},
+      {"PROB", {"{1,2}", "{0.5,0.5}", "1", "2"}, {"{1,2}", "{0.5,0.5}", "{1,2}", "{1,2}"}},
+      {"RANK", kRankOrderScalars, kRankOrderArrays},
+      {"RANK.AVG", kRankOrderScalars, kRankOrderArrays},
+      {"RANK.EQ", kRankOrderScalars, kRankOrderArrays},
+      {"SUBTOTAL", {"9", "{1,2}"}, {"{9,1}", "{1,2}"}},
+      {"T.TEST", kTTestScalars, kTTestArrays},
+      {"TEXTJOIN", {"\",\"", "TRUE", "{\"a\",\"b\"}"}, {"{\",\",\";\"}", "{TRUE,FALSE}", "{\"a\",\"b\"}"}},
+      {"TTEST", kTTestScalars, kTTestArrays},
+      {"Z.TEST", kZTestScalars, kZTestArrays},
+      {"ZTEST", kZTestScalars, kZTestArrays},
   };
   // Rows whose lifted slots depend on the call's function number are checked by their own tests.
   const std::set<std::string> by_form = {"AGGREGATE"};
@@ -263,6 +284,64 @@ TEST(LazyTableColumns, VariadicArityIsReportedAsVariadic) {
   ASSERT_TRUE(find_lazy_arity("SUBTOTAL", &min_arity, &max_arity));
   EXPECT_EQ(min_arity, 2U);
   EXPECT_EQ(max_arity, kVariadic);
+}
+
+// The positions each set named before the mask table, written out as a switch.
+bool listed_in_set(ParamSet set, std::uint32_t index) {
+  switch (set) {
+    case ParamSet::kNone:
+      return false;
+    case ParamSet::kFirst:
+      return index == 0U;
+    case ParamSet::kSecond:
+      return index == 1U;
+    case ParamSet::kFirstAndSecond:
+      return index <= 1U;
+    case ParamSet::kThird:
+      return index == 2U;
+    case ParamSet::kFirstAndThird:
+      return index == 0U || index == 2U;
+    case ParamSet::kSecondAndThird:
+      return index == 1U || index == 2U;
+    case ParamSet::kFirstThree:
+      return index <= 2U;
+    case ParamSet::kAllButFirst:
+      return index >= 1U;
+    case ParamSet::kEven:
+      return index % 2U == 0U;
+    case ParamSet::kEvenFromThird:
+      return index >= 2U && index % 2U == 0U;
+    case ParamSet::kOdd:
+      return index % 2U == 1U;
+    case ParamSet::kFirstAndOdd:
+      return index == 0U || index % 2U == 1U;
+    case ParamSet::kFourthOn:
+    case ParamSet::kFourthOnByForm:
+      return index >= 3U;
+    case ParamSet::kAll:
+      return true;
+    case ParamSet::kThirdOn:
+      return index >= 2U;
+    case ParamSet::kFourthFifthAndEighth:
+      return index == 3U || index == 4U || index == 7U;
+    case ParamSet::kFifthSixthEighthAndEleventh:
+      return index == 4U || index == 5U || index == 7U || index == 10U;
+    case ParamSet::kFirstFourthAndFifth:
+      return index == 0U || index == 3U || index == 4U;
+    case ParamSet::kFifthOn:
+      return index >= 4U;
+  }
+  return false;
+}
+
+TEST(LazyTableColumns, ParamSetMasksMatchTheirPositions) {
+  constexpr std::size_t kSets = sizeof(kParamSets) / sizeof(kParamSets[0]);
+  for (std::size_t s = 0; s < kSets; ++s) {
+    const auto set = static_cast<ParamSet>(s);
+    for (std::uint32_t i = 0; i < 255U; ++i) {
+      EXPECT_EQ(param_in_set(set, i), listed_in_set(set, i)) << "set " << s << " position " << i;
+    }
+  }
 }
 
 }  // namespace

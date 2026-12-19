@@ -8,6 +8,8 @@
 // sheet's spill table directly and then evaluate the formula.
 
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -15,7 +17,9 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
@@ -667,6 +671,232 @@ TEST(SpillRefEval, CollapsedAnchorAnswersRef) {
   const Value v = EvalUnder("=SUM(#REF!#)", &parse_arena, &eval_arena, ctx);
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Ref);
+}
+
+// A spill whose first element is a number and whose others are errors, as `=M3:M6` over
+// {2; ="a"+1; ="a"+1; =R1C1(1)} gives: {2; #VALUE!; #VALUE!; #NAME?}. `probe` in A1 reads it as `Y3#`.
+std::vector<Value> SpillOfErrorElements(std::string_view probe, std::string* first_text = nullptr) {
+  Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(2, 12, Value::number(2.0));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 3U, 12U, "=\"a\"+1")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 4U, 12U, "=\"a\"+1")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 5U, 12U, "=NOSUCHNAME(1)")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 24U, "=M3:M6")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, std::string(probe))));
+  EXPECT_TRUE(static_cast<bool>(wb.recalc_full(default_registry())));
+  std::vector<Value> out;
+  for (std::uint32_t row = 0; row < 4U; ++row) {
+    const Value v = sheet.resolve_cell_value(row, 0U);
+    if (row == 0U && first_text != nullptr) {
+      *first_text = v.is_text() ? std::string(v.as_text()) : std::string("<not text>");
+    }
+    out.push_back(v.is_text() ? Value::blank() : v);
+  }
+  return out;
+}
+
+std::string TextAt(std::string_view probe) {
+  std::string text;
+  (void)SpillOfErrorElements(probe, &text);
+  return text;
+}
+
+void ExpectErrorTail(std::string_view probe) {
+  const std::vector<Value> cells = SpillOfErrorElements(probe);
+  ASSERT_TRUE(cells[1].is_error());
+  EXPECT_EQ(cells[1].as_error(), ErrorCode::Value);
+  ASSERT_TRUE(cells[2].is_error());
+  EXPECT_EQ(cells[2].as_error(), ErrorCode::Value);
+  ASSERT_TRUE(cells[3].is_error());
+  EXPECT_EQ(cells[3].as_error(), ErrorCode::Name);
+}
+
+// A scalar text parameter given the spill lifts over it: the number element is formatted, the errors pass.
+TEST(SpillErrorElementArgs, TextValueLiftsOverTheSpill) {
+  EXPECT_EQ(TextAt("=TEXT(Y3#,1)"), "1");
+  ExpectErrorTail("=TEXT(Y3#,1)");
+}
+
+TEST(SpillErrorElementArgs, TextFormatLiftsOverTheSpill) {
+  EXPECT_EQ(TextAt("=TEXT(1,Y3#)"), "2");
+  ExpectErrorTail("=TEXT(1,Y3#)");
+}
+
+TEST(SpillErrorElementArgs, RegexReplaceTextLiftsOverTheSpill) {
+  EXPECT_EQ(TextAt("=REGEXREPLACE(Y3#,1,1)"), "2");
+  ExpectErrorTail("=REGEXREPLACE(Y3#,1,1)");
+}
+
+TEST(SpillErrorElementArgs, DatestringLiftsOverTheSpill) {
+  EXPECT_EQ(TextAt("=DATESTRING(Y3#)"), "\u660e\u6cbb33\u5e7401\u670802\u65e5");
+  ExpectErrorTail("=DATESTRING(Y3#)");
+}
+
+// ARRAYTOTEXT reads the whole spill as one array, errors spelled in place.
+TEST(SpillErrorElementArgs, ArrayToTextSpellsErrorElements) {
+  EXPECT_EQ(TextAt("=ARRAYTOTEXT(Y3#)"), "2, #VALUE!, #VALUE!, #NAME?");
+}
+
+// A spelling of a cell value for comparing against a capture: text quoted, errors and booleans as Excel shows them.
+std::string Spell(const Value& v) {
+  if (v.is_text()) {
+    return "\"" + std::string(v.as_text()) + "\"";
+  }
+  if (v.is_boolean()) {
+    return v.as_boolean() ? "TRUE" : "FALSE";
+  }
+  if (v.is_error()) {
+    switch (v.as_error()) {
+      case ErrorCode::Div0:
+        return "#DIV/0!";
+      case ErrorCode::Value:
+        return "#VALUE!";
+      case ErrorCode::Ref:
+        return "#REF!";
+      case ErrorCode::Name:
+        return "#NAME?";
+      case ErrorCode::Num:
+        return "#NUM!";
+      case ErrorCode::NA:
+        return "#N/A";
+      case ErrorCode::Calc:
+        return "#CALC!";
+      default:
+        return "#other";
+    }
+  }
+  if (v.is_number()) {
+    std::string text = std::to_string(v.as_number());
+    text.erase(text.find_last_not_of('0') + 1U);
+    if (!text.empty() && text.back() == '.') {
+      text.pop_back();
+    }
+    return text;
+  }
+  return "<blank>";
+}
+
+// A value parameter given the spill lifts the call over it: a 4x1 result whose first element is the call on 2, whose
+// received rich #VALUE! (GROUPBY's) takes the call's id and whose plain #VALUE! and #NAME? pass through. Captures:
+// lazy_positions.xlsx, where a #CALC! anchor is saved with #VALUE! as its cell value.
+TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
+  struct Row {
+    const char* probe;
+    const char* first;
+    std::uint32_t iftab;
+  };
+  const Row rows[] = {
+      {"=AGGREGATE(Y3#,1,1)", "#VALUE!", 485U},
+      {"=AGGREGATE(1,Y3#,1)", "#VALUE!", 485U},
+      {"=SUBTOTAL(Y3#,AZ1)", "0", 344U},
+      {"=RANK(Y3#,AZ1)", "#N/A", 216U},
+      {"=RANK.AVG(Y3#,AZ1)", "#N/A", 508U},
+      {"=RANK.EQ(Y3#,AZ1)", "#N/A", 509U},
+      {"=RANK(AZ1,AZ1,Y3#)", "#N/A", 216U},
+      {"=RANK.AVG(AZ1,AZ1,Y3#)", "#N/A", 508U},
+      {"=RANK.EQ(AZ1,AZ1,Y3#)", "#N/A", 509U},
+      {"=Z.TEST(1,Y3#)", "#DIV/0!", 542U},
+      {"=ZTEST(1,Y3#)", "#DIV/0!", 324U},
+      {"=Z.TEST(1,1,Y3#)", "#DIV/0!", 542U},
+      {"=ZTEST(1,1,Y3#)", "#DIV/0!", 324U},
+      {"=MAKEARRAY(Y3#,1,1)", "#VALUE!", 641U},
+      {"=MAKEARRAY(1,Y3#,1)", "#VALUE!", 641U},
+      {"=ARRAYTOTEXT(1,Y3#)", "#VALUE!", 648U},
+      {"=REGEXEXTRACT(1,Y3#)", "#N/A", 678U},
+      {"=REGEXEXTRACT(1,1,Y3#)", "#VALUE!", 678U},
+      {"=REGEXEXTRACT(1,1,1,Y3#)", "#VALUE!", 678U},
+      {"=REGEXREPLACE(1,Y3#,1)", "\"1\"", 677U},
+      {"=REGEXREPLACE(1,1,Y3#)", "\"2\"", 677U},
+      {"=REGEXREPLACE(1,1,1,Y3#)", "\"1\"", 677U},
+      {"=REGEXREPLACE(1,1,1,1,Y3#)", "#VALUE!", 677U},
+      {"=REGEXTEST(1,Y3#)", "FALSE", 676U},
+      {"=REGEXTEST(1,1,Y3#)", "#VALUE!", 676U},
+      {"=TEXTJOIN(1,Y3#,1)", "\"1\"", 605U},
+      {"=TEXTSPLIT(Y3#,1)", "\"2\"", 625U},
+      {"=TEXTSPLIT(1,1,1,Y3#)", "#CALC!", 625U},
+      {"=TEXTSPLIT(1,1,1,1,Y3#)", "#VALUE!", 625U},
+      {"=TRIMRANGE(1,Y3#)", "1", 679U},
+      {"=TRIMRANGE(1,1,Y3#)", "1", 679U},
+      {"=EXPAND(1,Y3#)", "1", 659U},
+      {"=EXPAND(1,1,Y3#)", "1", 659U},
+      {"=UNIQUE(1,Y3#)", "1", 616U},
+      {"=UNIQUE(1,1,Y3#)", "1", 616U},
+      {"=TOCOL(1,Y3#)", "1", 650U},
+      {"=TOCOL(1,1,Y3#)", "1", 650U},
+      {"=TOROW(1,Y3#)", "1", 651U},
+      {"=TOROW(1,1,Y3#)", "1", 651U},
+      {"=WRAPCOLS(1,Y3#)", "1", 652U},
+      {"=WRAPROWS(1,Y3#)", "1", 634U},
+      {"=SORT(1,1,1,Y3#)", "1", 615U},
+      {"=SORTBY(1,1,Y3#)", "#VALUE!", 630U},
+      {"=SORTBY(1,1,1,1,Y3#)", "#VALUE!", 630U},
+      {"=CELL(Y3#)", "#VALUE!", 125U},
+      {"=FORECAST.ETS(1,1,1,Y3#)", "#DIV/0!", 598U},
+      {"=FORECAST.ETS(1,1,1,1,Y3#)", "#NUM!", 598U},
+      {"=FORECAST.ETS(1,1,1,1,1,Y3#)", "#DIV/0!", 598U},
+      {"=FORECAST.ETS.CONFINT(1,1,1,Y3#)", "#NUM!", 599U},
+      {"=FORECAST.ETS.CONFINT(1,1,1,1,Y3#)", "#NUM!", 599U},
+      {"=FORECAST.ETS.CONFINT(1,1,1,1,1,Y3#)", "#NUM!", 599U},
+      {"=FORECAST.ETS.CONFINT(1,1,1,1,1,1,Y3#)", "#NUM!", 599U},
+      {"=FORECAST.ETS.SEASONALITY(1,1,Y3#)", "#NUM!", 600U},
+      {"=FORECAST.ETS.SEASONALITY(1,1,1,Y3#)", "#DIV/0!", 600U},
+      {"=FORECAST.ETS.STAT(1,1,Y3#)", "#DIV/0!", 602U},
+      {"=FORECAST.ETS.STAT(1,1,1,Y3#)", "#DIV/0!", 602U},
+      {"=FORECAST.ETS.STAT(1,1,1,1,Y3#)", "#NUM!", 602U},
+      {"=FORECAST.ETS.STAT(1,1,1,1,1,Y3#)", "#DIV/0!", 602U},
+      {"=PROB(1,1,Y3#)", "0", 317U},
+      {"=PROB(1,1,1,Y3#)", "1", 317U},
+      {"=T.TEST(1,1,Y3#,1)", "#DIV/0!", 541U},
+      {"=T.TEST(1,1,1,Y3#)", "#DIV/0!", 541U},
+      {"=TTEST(1,1,Y3#,1)", "#DIV/0!", 316U},
+      {"=TTEST(1,1,1,Y3#)", "#DIV/0!", 316U},
+      {"=XMATCH(1,1,Y3#)", "1", 628U},
+      {"=XMATCH(1,1,1,Y3#)", "1", 628U},
+      {"=XLOOKUP(1,1,1,1,Y3#)", "1", 629U},
+      {"=XLOOKUP(1,1,1,1,1,Y3#)", "1", 629U},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.probe);
+    Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+    Sheet& sheet = wb.sheet(0);
+    for (std::uint32_t r = 0; r < 3U; ++r) {
+      sheet.set_cell_value(r, 7U, Value::number(r + 1.0));
+      sheet.set_cell_value(r, 8U, Value::number(10.0 * (r + 1.0)));
+    }
+    sheet.set_cell_value(2, 12, Value::number(2.0));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 4U, 12U, "=\"a\"+1")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 5U, 12U, "=NOSUCHNAME(1)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 24U, "=M3:M6")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, row.probe)));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+    EXPECT_EQ(Spell(sheet.resolve_cell_value(0U, 0U)), row.first);
+    EXPECT_EQ(Spell(sheet.resolve_cell_value(1U, 0U)), "#VALUE!");
+    EXPECT_EQ(Spell(sheet.resolve_cell_value(2U, 0U)), "#VALUE!");
+    EXPECT_EQ(Spell(sheet.resolve_cell_value(3U, 0U)), "#NAME?");
+    EXPECT_TRUE(sheet.resolve_cell_value(4U, 0U).is_blank());
+    const std::optional<CellErrorDetail> stamped = sheet.spill_element_detail_at(1U, 0U);
+    EXPECT_EQ(stamped.has_value() ? stamped->iftab : 0U, row.iftab);
+  }
+}
+
+// A call dispatch lifts over one argument reads every other argument once, not once per element: the
+// volatile range beside the lifted criteria is one draw, so exactly one of the criteria matches it.
+TEST(LazyLiftArgs, OtherArgumentsAreEvaluatedOncePerCall) {
+  Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  Sheet& sheet = wb.sheet(0);
+  for (std::uint32_t col = 0; col < 64U; ++col) {
+    sheet.set_cell_value(0U, col, Value::number(static_cast<double>(col)));
+  }
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_cell_formula(0U, 2U, 0U, "=SUM(COUNTIF(OFFSET(A1,0,INT(RAND()*64)),SEQUENCE(64)-1))")));
+  for (int draw = 0; draw < 20; ++draw) {
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(default_registry())));
+    const Value total = sheet.resolve_cell_value(2U, 0U);
+    ASSERT_TRUE(total.is_number()) << "draw " << draw;
+    EXPECT_EQ(total.as_number(), 1.0) << "draw " << draw;
+  }
 }
 
 }  // namespace

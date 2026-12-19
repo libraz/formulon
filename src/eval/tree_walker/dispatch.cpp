@@ -215,7 +215,7 @@ bool is_constant_node(const parser::AstNode& node) {
 
 // The class position `index` reads a grid with, `grid_params` resolved for the call.
 GridArg grid_class(const LazyEntry& entry, ParamSet grid_params, std::uint32_t index) {
-  return param_in_set(grid_params, index) ? entry.grid_sel : entry.grid_rest;
+  return param_in_set(grid_params, index) ? entry.grid_sel : GridArg::kElementError;
 }
 
 // `entry.grid_params` for one call: a form-dependent set selected when the
@@ -231,7 +231,7 @@ ParamSet resolve_grid_params(const LazyEntry& entry, const Value& first) {
 // Whether any argument of `entry` is evaluated before its impl runs.
 bool prepares_args(const LazyEntry& entry) {
   return entry.scalar_params != ParamSet::kNone || entry.grid_params != ParamSet::kNone ||
-         entry.grid_rest != GridArg::kElementError || entry.lift_params != ParamSet::kNone;
+         entry.lift_params != ParamSet::kNone;
 }
 
 // A value substituted for an argument; an evaluated blank is a blank cell, not

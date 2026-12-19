@@ -20,6 +20,7 @@
 #ifndef FORMULON_EVAL_TREE_WALKER_LAZY_TABLE_H_
 #define FORMULON_EVAL_TREE_WALKER_LAZY_TABLE_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -54,7 +55,7 @@ enum class RefResult : std::uint8_t {
   kXlookupResult,  ///< The return array element of XLOOKUP.
 };
 
-/// A set of parameter positions (0-based) of a lazy form.
+/// A set of parameter positions (0-based) of a lazy form: an index into `kParamSets`.
 enum class ParamSet : std::uint8_t {
   kNone,
   kFirst,           ///< 0
@@ -72,42 +73,66 @@ enum class ParamSet : std::uint8_t {
   kFourthOn,        ///< 3, 4, ...
   kFourthOnByForm,  ///< 3, 4, ... when the first argument is a function number 1-13, else none (resolved per call)
   kAll,             ///< every position
+  kThirdOn,         ///< 2, 3, ...
+  kFourthFifthAndEighth,         ///< 3, 4, 7
+  kFifthSixthEighthAndEleventh,  ///< 4, 5, 7, 10
+  kFirstFourthAndFifth,          ///< 0, 3, 4
+  kFifthOn,                      ///< 4, 5, ...
 };
+
+/// Which positions from `ParamMask::tail_from` on belong to a set.
+enum class TailRule : std::uint8_t { kNone, kAll, kEven, kOdd };
+
+/// The positions of one `ParamSet`: `prefix` bit i is position i below `tail_from`; `tail` covers the rest.
+struct ParamMask {
+  std::uint32_t prefix;
+  std::uint8_t tail_from;
+  TailRule tail;
+};
+
+/// One row per `ParamSet` enumerator, in enumerator order.
+inline constexpr ParamMask kParamSets[] = {
+    {0x0U, 24U, TailRule::kNone},    // kNone
+    {0x1U, 24U, TailRule::kNone},    // kFirst
+    {0x2U, 24U, TailRule::kNone},    // kSecond
+    {0x3U, 24U, TailRule::kNone},    // kFirstAndSecond
+    {0x4U, 24U, TailRule::kNone},    // kThird
+    {0x5U, 24U, TailRule::kNone},    // kFirstAndThird
+    {0x6U, 24U, TailRule::kNone},    // kSecondAndThird
+    {0x7U, 24U, TailRule::kNone},    // kFirstThree
+    {0x0U, 1U, TailRule::kAll},      // kAllButFirst
+    {0x0U, 0U, TailRule::kEven},     // kEven
+    {0x0U, 2U, TailRule::kEven},     // kEvenFromThird
+    {0x0U, 0U, TailRule::kOdd},      // kOdd
+    {0x1U, 1U, TailRule::kOdd},      // kFirstAndOdd
+    {0x0U, 3U, TailRule::kAll},      // kFourthOn
+    {0x0U, 3U, TailRule::kAll},      // kFourthOnByForm
+    {0x0U, 0U, TailRule::kAll},      // kAll
+    {0x0U, 2U, TailRule::kAll},      // kThirdOn
+    {0x98U, 24U, TailRule::kNone},   // kFourthFifthAndEighth
+    {0x4B0U, 24U, TailRule::kNone},  // kFifthSixthEighthAndEleventh
+    {0x19U, 24U, TailRule::kNone},   // kFirstFourthAndFifth
+    {0x0U, 4U, TailRule::kAll},      // kFifthOn
+};
+
+static_assert(sizeof(kParamSets) / sizeof(kParamSets[0]) == static_cast<std::size_t>(ParamSet::kFifthOn) + 1U,
+              "one kParamSets row per ParamSet enumerator");
 
 /// True when position `index` (0-based) belongs to `set`.
 constexpr bool param_in_set(ParamSet set, std::uint32_t index) noexcept {
-  switch (set) {
-    case ParamSet::kNone:
+  const ParamMask& mask = kParamSets[static_cast<std::uint8_t>(set)];
+  if (index < mask.tail_from) {
+    return index < 32U && ((mask.prefix >> index) & 1U) != 0U;
+  }
+  switch (mask.tail) {
+    case TailRule::kNone:
       return false;
-    case ParamSet::kFirst:
-      return index == 0U;
-    case ParamSet::kSecond:
-      return index == 1U;
-    case ParamSet::kFirstAndSecond:
-      return index <= 1U;
-    case ParamSet::kThird:
-      return index == 2U;
-    case ParamSet::kFirstAndThird:
-      return index == 0U || index == 2U;
-    case ParamSet::kSecondAndThird:
-      return index == 1U || index == 2U;
-    case ParamSet::kFirstThree:
-      return index <= 2U;
-    case ParamSet::kAllButFirst:
-      return index >= 1U;
-    case ParamSet::kEven:
-      return index % 2U == 0U;
-    case ParamSet::kEvenFromThird:
-      return index >= 2U && index % 2U == 0U;
-    case ParamSet::kOdd:
-      return index % 2U == 1U;
-    case ParamSet::kFirstAndOdd:
-      return index == 0U || index % 2U == 1U;
-    case ParamSet::kFourthOn:
-    case ParamSet::kFourthOnByForm:
-      return index >= 3U;
-    case ParamSet::kAll:
+    case TailRule::kAll:
       return true;
+    case TailRule::kEven:
+      return index % 2U == 0U;
+    case TailRule::kOdd:
+      return index % 2U == 1U;
   }
   return false;
 }
@@ -144,15 +169,16 @@ struct LazyEntry {
   std::uint8_t max_arity;
   RefResult ref_result = RefResult::kNone;
   ParamSet ref_params = ParamSet::kNone;   // parameters that take only a reference
-  ParamSet grid_params = ParamSet::kNone;  // parameters read through `grid_sel`
+  ParamSet grid_params = ParamSet::kNone;  // parameters read through `grid_sel`; the rest are kElementError
   GridArg grid_sel = GridArg::kElementError;
-  GridArg grid_rest = GridArg::kElementError;
   ParamSet scalar_params = ParamSet::kNone;  // parameters under the lone-value policy
   ScalarArg scalar_error = ScalarArg::kAccept;
   ParamSet lift_params = ParamSet::kNone;  // value parameters evaluated once to join the lift
   // Value parameters over whose array argument the impl itself lifts the call. Declarative only:
   // dispatch never reads it; spill_potential does, and a table drift test holds the impls to it.
   ParamSet value_lifts = ParamSet::kNone;
+  // Value parameters whose array argument's error elements pass into the call's result unstamped.
+  ParamSet pass_params = ParamSet::kNone;
 };
 
 static_assert(sizeof(LazyEntry) == (sizeof(void*) == 8 ? 32 : 20), "LazyEntry must not grow");
@@ -162,8 +188,8 @@ static_assert(sizeof(LazyEntry) == (sizeof(void*) == 8 ? 32 : 20), "LazyEntry mu
 const LazyEntry* find_lazy_entry(std::string_view name) noexcept;
 
 /// Whether an error element argument `index` (0-based) carries into `entry`'s array result passes through
-/// unstamped. Grid-keeping and reshaping parameters pass their elements, and so do IF's condition and the
-/// WRAPROWS / WRAPCOLS vector; every other parameter whose received error the call stamps stamps it per element.
+/// unstamped. Grid-keeping and reshaping parameters pass their elements, and so does every `pass_params`
+/// position; every other parameter whose received error the call stamps stamps it per element.
 bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept;
 
 /// Looks up `name` (canonical UPPERCASE, case-insensitive) in the lazy

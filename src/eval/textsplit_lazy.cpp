@@ -192,8 +192,7 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
     return Value::error(ErrorCode::Value);
   }
 
-  // text (scalar). Errors propagate; arrays surface the first cell's
-  // value (matches scalar-coercion idiom).
+  // text: a scalar, as dispatch lifts the call over an array. Errors propagate.
   const Value text_v = eval_node(call.as_call_arg(0), arena, registry, ctx);
   if (text_v.is_error()) {
     return text_v;

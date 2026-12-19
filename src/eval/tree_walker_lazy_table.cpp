@@ -84,6 +84,12 @@ constexpr LazyEntry lifting(LazyEntry entry, ParamSet params) {
   return entry;
 }
 
+// `entry` passing the error elements of an array argument in each of `params` into its result unstamped.
+constexpr LazyEntry passing(LazyEntry entry, ParamSet params) {
+  entry.pass_params = params;
+  return entry;
+}
+
 // `entry` whose impl lifts the call over an array argument in each of `params`.
 constexpr LazyEntry value_lifting(LazyEntry entry, ParamSet params) {
   entry.value_lifts = params;
@@ -103,8 +109,9 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"ACCRINT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 8U},
     {"ACCRINTM", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
     // The reference form reads a grid from ref2 on one element at a time; the array form reads its grids itself.
-    reads_grid({"AGGREGATE", &eval_aggregate_lazy, LazyResultShape::kReduce, 3U, kLazyVariadic},
-               ParamSet::kFourthOnByForm, GridArg::kPerRef),
+    lifting(reads_grid({"AGGREGATE", &eval_aggregate_lazy, LazyResultShape::kReduce, 3U, kLazyVariadic},
+                       ParamSet::kFourthOnByForm, GridArg::kPerRef),
+            ParamSet::kFirstAndSecond),
     {"AMORDEGRC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
     {"AMORLINC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
     // ANCHORARRAY is the OOXML internal encoding of the postfix `#`
@@ -114,7 +121,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"ANCHORARRAY", &eval_anchorarray_lazy, LazyResultShape::kArray, 1U, 1U},
     reads_grid({"AND", &eval_and_lazy, LazyResultShape::kReduce, 1U, kLazyVariadic}, ParamSet::kAll, GridArg::kWholeNA),
     per_ref({"AREAS", &eval_areas_lazy, LazyResultShape::kReduce, 1U, 1U, RefResult::kNone, ParamSet::kFirst}),
-    {"ARRAYTOTEXT", &eval_arraytotext_lazy, LazyResultShape::kScalar, 1U, 2U},
+    lifting({"ARRAYTOTEXT", &eval_arraytotext_lazy, LazyResultShape::kScalar, 1U, 2U}, ParamSet::kSecond),
     value_lifting(per_ref({"AVERAGEIF", &eval_averageif_lazy, LazyResultShape::kReduce, 2U, 3U, RefResult::kNone,
                            ParamSet::kFirstAndThird}),
                   ParamSet::kSecond),
@@ -123,7 +130,8 @@ constexpr LazyEntry kLazyDispatch[] = {
                   ParamSet::kEvenFromThird),
     reads_grid({"BYCOL", &eval_bycol_lazy, LazyResultShape::kArray, 1U, 2U}, ParamSet::kFirst, GridArg::kLambdaElement),
     reads_grid({"BYROW", &eval_byrow_lazy, LazyResultShape::kArray, 1U, 2U}, ParamSet::kFirst, GridArg::kLambdaElement),
-    per_ref({"CELL", &eval_cell_lazy, LazyResultShape::kArray, 1U, 2U, RefResult::kNone, ParamSet::kSecond}),
+    lifting(per_ref({"CELL", &eval_cell_lazy, LazyResultShape::kArray, 1U, 2U, RefResult::kNone, ParamSet::kSecond}),
+            ParamSet::kFirst),
     // CHITEST is the pre-2010 legacy spelling of CHISQ.TEST; same impl.
     {"CHISQ.TEST", &eval_chisq_test_lazy, LazyResultShape::kReduce, 2U, 2U},
     {"CHITEST", &eval_chisq_test_lazy, LazyResultShape::kReduce, 2U, 2U},
@@ -211,7 +219,9 @@ constexpr LazyEntry kLazyDispatch[] = {
                GridArg::kPerValue),
     reads_grid({"EOMONTH", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 2U}, ParamSet::kFirst,
                GridArg::kPerValue),
-    reads_grid({"EXPAND", &eval_expand_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kFirst, GridArg::kReshape),
+    lifting(
+        reads_grid({"EXPAND", &eval_expand_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kFirst, GridArg::kReshape),
+        ParamSet::kSecondAndThird),
     // T.TEST / F.TEST / Z.TEST read a lone value as a one-element sample (`F.TEST(1,A1:A3)` is #DIV/0!).
     {"F.TEST", &eval_f_test_lazy, LazyResultShape::kReduce, 2U, 2U},
     reads_grid({"FILTER", &eval_filter_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kFirst, GridArg::kReshape),
@@ -221,10 +231,12 @@ constexpr LazyEntry kLazyDispatch[] = {
     // The FORECAST.ETS family rides the lazy seam because both the
     // values and timeline arguments may be Range refs that must reach
     // the impl with their (rows, cols) shape preserved for pairing.
-    {"FORECAST.ETS", &eval_forecast_ets_lazy, LazyResultShape::kBroadcast, 3U, 6U},
-    {"FORECAST.ETS.CONFINT", &eval_forecast_ets_confint_lazy, LazyResultShape::kBroadcast, 3U, 7U},
-    {"FORECAST.ETS.SEASONALITY", &eval_forecast_ets_seasonality_lazy, LazyResultShape::kScalar, 2U, 4U},
-    {"FORECAST.ETS.STAT", &eval_forecast_ets_stat_lazy, LazyResultShape::kScalar, 3U, 6U},
+    lifting({"FORECAST.ETS", &eval_forecast_ets_lazy, LazyResultShape::kBroadcast, 3U, 6U}, ParamSet::kFourthOn),
+    lifting({"FORECAST.ETS.CONFINT", &eval_forecast_ets_confint_lazy, LazyResultShape::kBroadcast, 3U, 7U},
+            ParamSet::kFourthOn),
+    lifting({"FORECAST.ETS.SEASONALITY", &eval_forecast_ets_seasonality_lazy, LazyResultShape::kScalar, 2U, 4U},
+            ParamSet::kThirdOn),
+    lifting({"FORECAST.ETS.STAT", &eval_forecast_ets_stat_lazy, LazyResultShape::kScalar, 3U, 6U}, ParamSet::kThirdOn),
     {"FORECAST.LINEAR", &eval_forecast_linear_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     // FORMULATEXT returns the source text of the referenced cell's formula,
     // so it must inspect the un-evaluated Ref AST and the bound Sheet's
@@ -247,7 +259,8 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"HOUR", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
     reads_grid({"HSTACK", &eval_hstack_lazy, LazyResultShape::kArray, 1U, kLazyVariadic}, ParamSet::kAll,
                GridArg::kReshape),
-    {"IF", &eval_if_lazy, LazyResultShape::kBroadcast, 2U, 3U, RefResult::kIfBranch, ParamSet::kNone},
+    passing({"IF", &eval_if_lazy, LazyResultShape::kBroadcast, 2U, 3U, RefResult::kIfBranch, ParamSet::kNone},
+            ParamSet::kFirst),
     {"IFERROR", &eval_iferror_lazy, LazyResultShape::kBroadcast, 2U, 2U},
     {"IFNA", &eval_ifna_lazy, LazyResultShape::kBroadcast, 2U, 2U},
     {"IFS", &eval_ifs_lazy, LazyResultShape::kBroadcast, 2U, kLazyVariadic, RefResult::kIfsValue, ParamSet::kNone},
@@ -271,7 +284,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"LINEST", &eval_linest_lazy, LazyResultShape::kArray, 1U, 4U},
     {"LOGEST", &eval_logest_lazy, LazyResultShape::kArray, 1U, 4U},
     {"LOOKUP", &eval_lookup_lazy, LazyResultShape::kScalar, 2U, 3U},
-    {"MAKEARRAY", &eval_makearray_lazy, LazyResultShape::kArray, 3U, 3U},
+    lifting({"MAKEARRAY", &eval_makearray_lazy, LazyResultShape::kArray, 3U, 3U}, ParamSet::kFirstAndSecond),
     reads_grid({"MAP", &eval_map_lazy, LazyResultShape::kArray, 2U, kLazyVariadic}, ParamSet::kAll,
                GridArg::kLambdaElement),
     lone_value({"MATCH", &eval_match_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kSecond,
@@ -321,22 +334,25 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"PRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
     {"PRICEDISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
     {"PRICEMAT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U},
-    {"PROB", &eval_prob_lazy, LazyResultShape::kScalar, 3U, 4U},
-    per_ref(
-        lone_value({"RANK", &eval_rank_eq_lazy, LazyResultShape::kScalar, 2U, 3U, RefResult::kNone, ParamSet::kSecond},
-                   ParamSet::kSecond, ScalarArg::kRejectValue)),
-    per_ref(lone_value(
-        {"RANK.AVG", &eval_rank_avg_lazy, LazyResultShape::kScalar, 2U, 3U, RefResult::kNone, ParamSet::kSecond},
-        ParamSet::kSecond, ScalarArg::kRejectValue)),
-    per_ref(lone_value(
-        {"RANK.EQ", &eval_rank_eq_lazy, LazyResultShape::kScalar, 2U, 3U, RefResult::kNone, ParamSet::kSecond},
-        ParamSet::kSecond, ScalarArg::kRejectValue)),
+    lifting({"PROB", &eval_prob_lazy, LazyResultShape::kScalar, 3U, 4U}, ParamSet::kThirdOn),
+    lifting(per_ref(lone_value(
+                {"RANK", &eval_rank_eq_lazy, LazyResultShape::kScalar, 2U, 3U, RefResult::kNone, ParamSet::kSecond},
+                ParamSet::kSecond, ScalarArg::kRejectValue)),
+            ParamSet::kFirstAndThird),
+    lifting(per_ref(lone_value({"RANK.AVG", &eval_rank_avg_lazy, LazyResultShape::kScalar, 2U, 3U, RefResult::kNone,
+                                ParamSet::kSecond},
+                               ParamSet::kSecond, ScalarArg::kRejectValue)),
+            ParamSet::kFirstAndThird),
+    lifting(per_ref(lone_value(
+                {"RANK.EQ", &eval_rank_eq_lazy, LazyResultShape::kScalar, 2U, 3U, RefResult::kNone, ParamSet::kSecond},
+                ParamSet::kSecond, ScalarArg::kRejectValue)),
+            ParamSet::kFirstAndThird),
     {"RECEIVED", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
     reads_grid({"REDUCE", &eval_reduce_lazy, LazyResultShape::kArray, 3U, 3U}, ParamSet::kSecond,
                GridArg::kLambdaElement),
-    {"REGEXEXTRACT", &eval_regexextract_lazy, LazyResultShape::kArray, 2U, 4U},
-    {"REGEXREPLACE", &eval_regexreplace_lazy, LazyResultShape::kBroadcast, 3U, 5U},
-    {"REGEXTEST", &eval_regextest_lazy, LazyResultShape::kBroadcast, 2U, 3U},
+    lifting({"REGEXEXTRACT", &eval_regexextract_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kAllButFirst),
+    lifting({"REGEXREPLACE", &eval_regexreplace_lazy, LazyResultShape::kBroadcast, 3U, 5U}, ParamSet::kAllButFirst),
+    lifting({"REGEXTEST", &eval_regextest_lazy, LazyResultShape::kBroadcast, 2U, 3U}, ParamSet::kAllButFirst),
     per_ref({"ROW", &eval_row_lazy, LazyResultShape::kBroadcast, 0U, 1U, RefResult::kNone, ParamSet::kFirst}),
     {"ROWS", &eval_rows_lazy, LazyResultShape::kReduce, 1U, 1U},
     {"RSQ", &eval_rsq_lazy, LazyResultShape::kScalar, 2U, 2U},
@@ -356,14 +372,17 @@ constexpr LazyEntry kLazyDispatch[] = {
     // `formula_col` — the same logic the `@` operator uses.
     {"SINGLE", &eval_single_lazy, LazyResultShape::kScalar, 1U, 1U, RefResult::kProjected, ParamSet::kNone},
     {"SLOPE", &eval_slope_lazy, LazyResultShape::kScalar, 2U, 2U},
-    reads_grid({"SORT", &eval_sort_lazy, LazyResultShape::kArray, 1U, 4U}, ParamSet::kFirst, GridArg::kKeepRef),
-    reads_grid({"SORTBY", &eval_sortby_lazy, LazyResultShape::kArray, 2U, kLazyVariadic}, ParamSet::kFirst,
-               GridArg::kReshape),
+    lifting(reads_grid({"SORT", &eval_sort_lazy, LazyResultShape::kArray, 1U, 4U}, ParamSet::kFirst, GridArg::kKeepRef),
+            ParamSet::kFourthOn),
+    lifting(reads_grid({"SORTBY", &eval_sortby_lazy, LazyResultShape::kArray, 2U, kLazyVariadic}, ParamSet::kFirst,
+                       GridArg::kReshape),
+            ParamSet::kEvenFromThird),
     {"STEYX", &eval_steyx_lazy, LazyResultShape::kScalar, 2U, 2U},
     // SUBTOTAL is lazy so codes 101..111 can read row visibility off the
     // sheet. See `eval_subtotal_lazy`.
-    per_ref({"SUBTOTAL", &eval_subtotal_lazy, LazyResultShape::kReduce, 2U, kLazyVariadic, RefResult::kNone,
-             ParamSet::kAllButFirst}),
+    lifting(per_ref({"SUBTOTAL", &eval_subtotal_lazy, LazyResultShape::kReduce, 2U, kLazyVariadic, RefResult::kNone,
+                     ParamSet::kAllButFirst}),
+            ParamSet::kFirst),
     value_lifting(per_ref({"SUMIF", &eval_sumif_lazy, LazyResultShape::kReduce, 2U, 3U, RefResult::kNone,
                            ParamSet::kFirstAndThird}),
                   ParamSet::kSecond),
@@ -378,26 +397,33 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"SWITCH", &eval_switch_lazy, LazyResultShape::kBroadcast, 3U, kLazyVariadic, RefResult::kSwitchResult,
      ParamSet::kNone},
     reads_grid({"T", &eval_t_lazy, LazyResultShape::kBroadcast, 1U, 1U}, ParamSet::kFirst, GridArg::kPerRef),
-    {"T.TEST", &eval_t_test_lazy, LazyResultShape::kReduce, 4U, 4U},
+    lifting({"T.TEST", &eval_t_test_lazy, LazyResultShape::kReduce, 4U, 4U}, ParamSet::kThirdOn),
     reads_grid({"TAKE", &eval_take_lazy, LazyResultShape::kArray, 2U, 3U, RefResult::kArg0, ParamSet::kNone},
                ParamSet::kFirst, GridArg::kReshape),
     {"TBILLEQ", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     {"TBILLPRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     {"TBILLYIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     {"TEXT", &eval_text_lazy, LazyResultShape::kBroadcast, 2U, 2U},
-    {"TEXTJOIN", &eval_textjoin_lazy, LazyResultShape::kScalar, 3U, kLazyVariadic},
-    {"TEXTSPLIT", &eval_textsplit_lazy, LazyResultShape::kArray, 2U, 6U},
-    reads_grid({"TOCOL", &eval_tocol_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kReshape),
+    lifting({"TEXTJOIN", &eval_textjoin_lazy, LazyResultShape::kScalar, 3U, kLazyVariadic}, ParamSet::kSecond),
+    lifting({"TEXTSPLIT", &eval_textsplit_lazy, LazyResultShape::kArray, 2U, 6U}, ParamSet::kFirstFourthAndFifth),
+    lifting(
+        reads_grid({"TOCOL", &eval_tocol_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kReshape),
+        ParamSet::kSecondAndThird),
     {"TODAY", &eval_datetime_lazy, LazyResultShape::kScalar, 0U, 0U},
-    reads_grid({"TOROW", &eval_torow_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kReshape),
+    lifting(
+        reads_grid({"TOROW", &eval_torow_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kReshape),
+        ParamSet::kSecondAndThird),
     reads_grid({"TRANSPOSE", &eval_transpose_lazy, LazyResultShape::kArray, 1U, 1U}, ParamSet::kFirst,
                GridArg::kReshape),
     {"TREND", &eval_trend_lazy, LazyResultShape::kArray, 1U, 4U},
-    {"TRIMRANGE", &eval_trimrange_lazy, LazyResultShape::kArray, 1U, 3U, RefResult::kTrimmed, ParamSet::kNone},
+    lifting({"TRIMRANGE", &eval_trimrange_lazy, LazyResultShape::kArray, 1U, 3U, RefResult::kTrimmed, ParamSet::kNone},
+            ParamSet::kSecondAndThird),
     // TTEST is the pre-2010 legacy spelling of T.TEST; same impl.
-    {"TTEST", &eval_t_test_lazy, LazyResultShape::kReduce, 4U, 4U},
+    lifting({"TTEST", &eval_t_test_lazy, LazyResultShape::kReduce, 4U, 4U}, ParamSet::kThirdOn),
     {"TYPE", &eval_type_lazy, LazyResultShape::kScalar, 1U, 1U},
-    reads_grid({"UNIQUE", &eval_unique_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kKeepRef),
+    lifting(
+        reads_grid({"UNIQUE", &eval_unique_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kKeepRef),
+        ParamSet::kSecondAndThird),
     {"VALUE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
     {"VLOOKUP", &eval_vlookup_lazy, LazyResultShape::kArray, 3U, 4U},
     reads_grid({"VSTACK", &eval_vstack_lazy, LazyResultShape::kArray, 1U, kLazyVariadic}, ParamSet::kAll,
@@ -406,14 +432,18 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"WEEKNUM", &eval_weeknum_lazy, LazyResultShape::kBroadcast, 1U, 2U},
     value_lifting({"WORKDAY", &eval_workday_lazy, LazyResultShape::kScalar, 2U, 3U}, ParamSet::kFirstAndSecond),
     value_lifting({"WORKDAY.INTL", &eval_workday_intl_lazy, LazyResultShape::kScalar, 2U, 4U}, ParamSet::kFirstThree),
-    {"WRAPCOLS", &eval_wrapcols_lazy, LazyResultShape::kArray, 2U, 3U},
-    {"WRAPROWS", &eval_wraprows_lazy, LazyResultShape::kArray, 2U, 3U},
+    lifting(passing({"WRAPCOLS", &eval_wrapcols_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kFirst),
+            ParamSet::kSecond),
+    lifting(passing({"WRAPROWS", &eval_wraprows_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kFirst),
+            ParamSet::kSecond),
     // XIRR / XNPV read a lone number as a one-flow series (`XNPV(0.1,5,45000)` is 5).
     value_lifting(lone_value({"XIRR", &eval_xirr_lazy, LazyResultShape::kScalar, 2U, 3U}, ParamSet::kFirstAndSecond,
                              ScalarArg::kRejectTextValue),
                   ParamSet::kThird),
-    {"XLOOKUP", &eval_xlookup_lazy, LazyResultShape::kArray, 3U, 6U, RefResult::kXlookupResult, ParamSet::kNone},
-    {"XMATCH", &eval_xmatch_lazy, LazyResultShape::kArray, 2U, 4U},
+    lifting(
+        {"XLOOKUP", &eval_xlookup_lazy, LazyResultShape::kArray, 3U, 6U, RefResult::kXlookupResult, ParamSet::kNone},
+        ParamSet::kFifthOn),
+    lifting({"XMATCH", &eval_xmatch_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kThirdOn),
     value_lifting(lone_value({"XNPV", &eval_xnpv_lazy, LazyResultShape::kScalar, 3U, 3U}, ParamSet::kAllButFirst,
                              ScalarArg::kRejectTextValue),
                   ParamSet::kFirst),
@@ -422,11 +452,13 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"YIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
     {"YIELDDISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
     {"YIELDMAT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U},
-    lone_value({"Z.TEST", &eval_z_test_lazy, LazyResultShape::kReduce, 2U, 3U}, ParamSet::kFirst,
-               ScalarArg::kRejectTextValue),
+    lifting(lone_value({"Z.TEST", &eval_z_test_lazy, LazyResultShape::kReduce, 2U, 3U}, ParamSet::kFirst,
+                       ScalarArg::kRejectTextValue),
+            ParamSet::kSecondAndThird),
     // ZTEST is the pre-2010 legacy spelling of Z.TEST; same impl.
-    lone_value({"ZTEST", &eval_z_test_lazy, LazyResultShape::kReduce, 2U, 3U}, ParamSet::kFirst,
-               ScalarArg::kRejectTextValue),
+    lifting(lone_value({"ZTEST", &eval_z_test_lazy, LazyResultShape::kReduce, 2U, 3U}, ParamSet::kFirst,
+                       ScalarArg::kRejectTextValue),
+            ParamSet::kSecondAndThird),
 };
 
 constexpr std::size_t kLazyDispatchCount = sizeof(kLazyDispatch) / sizeof(kLazyDispatch[0]);
@@ -464,12 +496,8 @@ const LazyEntry* find_lazy_entry(std::string_view name) noexcept {
 }
 
 bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept {
-  const GridArg cls = param_in_set(entry.grid_params, index) ? entry.grid_sel : entry.grid_rest;
-  if (cls == GridArg::kKeepRef || cls == GridArg::kReshape) {
-    return true;
-  }
-  const std::string_view name = entry.name;
-  return index == 0U && (name == "IF" || name == "WRAPROWS" || name == "WRAPCOLS");
+  const GridArg cls = param_in_set(entry.grid_params, index) ? entry.grid_sel : GridArg::kElementError;
+  return cls == GridArg::kKeepRef || cls == GridArg::kReshape || param_in_set(entry.pass_params, index);
 }
 
 LazyImpl find_lazy_impl(std::string_view name) noexcept {
