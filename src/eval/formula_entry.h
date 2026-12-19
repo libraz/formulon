@@ -85,8 +85,8 @@ EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, s
 /// under `locale`, with the name and reference spelling entry stores; an
 /// unknown function keeps its spelling. A name the load renamed (`folds`)
 /// takes its new name, the sheet's own entry first, and a local spelling of a
-/// built-in that reaches no entry takes the built-in's English name. Nothing
-/// is validated.
+/// built-in that reaches no entry takes the built-in's English name, and a
+/// reversed 3-D span is written in tab order. Nothing is validated.
 std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, ExcelLocale locale,
                                       const std::vector<LoadedNameFold>& folds, std::string_view formula);
 

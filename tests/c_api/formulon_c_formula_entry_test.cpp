@@ -1052,4 +1052,50 @@ TEST(FormulonCApiFormulaEntry, LoadedCellFormulaTakesTheEnteredSpelling) {
   EXPECT_EQ(saved_xml.find("sum(a1)"), std::string::npos) << saved_xml;
 }
 
+// Excel puts a cell formula's reversed 3-D span in tab order on open and saves
+// that order. A defined name keeps its stored text.
+TEST(FormulonCApiFormulaEntry, LoadedReversedSpanInACellIsReadInTabOrder) {
+  WorkbookGuard source;
+  MakeWorkbook(&source);
+  ASSERT_EQ(fm_workbook_add_sheet(source.handle, "Mid", append_position(source.handle), ignored_index()), 0);
+  for (const std::size_t sheet : {1U, 3U}) {
+    for (const std::uint32_t row : {0U, 1U}) {
+      ASSERT_EQ(fm_sheet_set_number(source.handle, sheet, row, 0, 20.0), 0);
+    }
+  }
+  ASSERT_TRUE(source.handle->workbook().set_cell_formula(0, 0, 1, "=SUM(Mid:Data!A1:A2)"));
+  ASSERT_TRUE(source.handle->workbook().set_defined_name("Span", "SUM(Mid:Data!$A$1)"));
+  const auto [package, source_xml] = SaveXlsx(source.handle);
+  ASSERT_NE(source_xml.find("<f>SUM(Mid:Data!A1:A2)</f>"), std::string::npos) << source_xml;
+
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(loaded.handle, 0, 1), "=SUM(Data:Mid!A1:A2)");
+  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  fm_value_t value{};
+  ASSERT_EQ(fm_sheet_get_value(loaded.handle, 0, 0, 1, &value), 0);
+  ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(value.u.number, 80.0);
+  fm_defined_name_t name = FM_STRUCT_INIT(fm_defined_name_t);
+  ASSERT_EQ(fm_workbook_get_defined_name_at(loaded.handle, 0, &name), 0);
+  EXPECT_STREQ(name.formula, "=SUM(Mid:Data!$A$1)");
+
+  const std::string saved_xml = SaveXlsx(loaded.handle).second;
+  EXPECT_NE(saved_xml.find("<f>SUM(Data:Mid!A1:A2)</f>"), std::string::npos) << saved_xml;
+  EXPECT_EQ(saved_xml.find("Mid:Data"), std::string::npos) << saved_xml;
+
+  // The .xlsb writer stores the span's sheets as the text gives them, so the
+  // ordered span round-trips. How Excel opens an .xlsb whose sheet pair is
+  // stored last-to-first is unmeasured; the reader keeps that order.
+  std::uint8_t* bytes = nullptr;
+  std::size_t len = 0;
+  ASSERT_EQ(fm_workbook_save(loaded.handle, FM_WORKBOOK_FORMAT_XLSB, &bytes, &len), 0) << fm_get_last_error_message();
+  const std::vector<std::uint8_t> xlsb(bytes, bytes + len);
+  fm_buffer_destroy(bytes);
+  WorkbookGuard reread;
+  ASSERT_EQ(fm_workbook_load(xlsb.data(), xlsb.size(), nullptr, &reread.handle), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(reread.handle, 0, 1), "=SUM(Data:Mid!A1:A2)");
+}
+
 }  // namespace
