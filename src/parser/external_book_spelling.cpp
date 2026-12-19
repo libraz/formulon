@@ -404,7 +404,7 @@ bool AppendDisplayedBook(std::string_view path, std::string_view book, std::stri
 }  // namespace
 
 std::string display_external_books(std::string_view text, const BookQualifierRule& rule) {
-  if (text.find('[') == std::string_view::npos) {
+  if (text.find('!') == std::string_view::npos) {
     return std::string(text);
   }
   std::string out;
@@ -431,6 +431,12 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
           i = close + 2U;
           continue;
         }
+        // A quoted book-scope `'Book'!Name` without brackets.
+        if (open == std::string_view::npos && body.find_first_of("/\\:") == std::string_view::npos &&
+            NameStartsAt(text, close + 2U) && AppendDisplayedBook({}, body, {}, rule, out)) {
+          i = close + 2U;
+          continue;
+        }
       }
       i = CopyQuotedRun(text, i, c, out);
       continue;
@@ -448,6 +454,15 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
           i = j + 1U;
           continue;
         }
+      }
+    }
+    // A bare book-scope `Book!Name`.
+    if (formula_prefix_is_ident_byte(c) && (i == 0 || !ContinuesOperand(text[i - 1]))) {
+      const std::size_t j = ident_run_end(text, i);
+      if (j < text.size() && text[j] == '!' && NameStartsAt(text, j + 1U) &&
+          AppendDisplayedBook({}, text.substr(i, j - i), {}, rule, out)) {
+        i = j + 1U;
+        continue;
       }
     }
     out.push_back(c);

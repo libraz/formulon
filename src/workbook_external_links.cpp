@@ -1059,8 +1059,8 @@ bool DisplayBookQualifier(const void* ctx, std::string_view path, std::string_vi
       }
     }
   }
-  // Mac Excel shows a sheet qualifier's folder resolved; a book-scope name is left as it is.
-  if (wb.excel_profile().host != ExcelHost::kMac365 || sheet.empty()) {
+  // Mac Excel shows the folder of a sheet qualifier and of a book-scope name; a local sheet's name stays local.
+  if (wb.excel_profile().host != ExcelHost::kMac365 || (sheet.empty() && wb.sheet_by_name(book) != nullptr)) {
     return false;
   }
   if (local_path::is_drive_path(path)) {
@@ -1102,7 +1102,7 @@ std::string Workbook::spell_book_qualifiers(std::string_view text) const {
 
 bool Workbook::spells_book_qualifiers(std::string_view text) const noexcept {
   return (!file_name().empty() && text.find("[0]!") != std::string_view::npos) ||
-         (!external_links().empty() && text.find('[') != std::string_view::npos);
+         (!external_links().empty() && text.find('!') != std::string_view::npos);
 }
 
 std::string Workbook::bind_self_book_names(std::string_view text) const {

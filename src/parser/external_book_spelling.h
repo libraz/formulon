@@ -58,7 +58,8 @@ struct BookQualifierRule {
 };
 
 /// Rewrites every displayed `[Book]Sheet!`, `[Book]S1:S2!`, `'path[Book]...'!`
-/// and book-scope `[Book]!Name` qualifier in `text` as `rule` decides: an
+/// and book-scope `[Book]!Name`, `Book!Name` or `'Book'!Name` qualifier in
+/// `text` as `rule` decides: an
 /// unbracketed one quoted by the local-sheet rule, one with a new path by the
 /// external-qualifier rules. Everything else, string literals and structured
 /// references included, is kept byte for byte.

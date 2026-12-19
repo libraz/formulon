@@ -700,8 +700,9 @@ class Workbook {
   /// spelled with `file_name()` (`parser::spell_self_book_names`), and a link
   /// with a missing path whose book has one sheet named like the book shown
   /// without its brackets, even where a local sheet takes that name
-  /// (`Nope!A1`, `Nope!Name`). On a Mac profile a sheet qualifier of a link
-  /// with a relative target also shows the target's folder, resolved against
+  /// (`Nope!A1`, `Nope!Name`). On a Mac profile a sheet qualifier or a
+  /// book-scope name of a link with a relative target also shows the target's
+  /// folder (`'/Volumes/Data/Missing.xlsx'!Rate`), resolved against
   /// the loaded `absPath` or else the folder the book was opened from, and a
   /// drive path shows with `/` (`parser::display_external_books`).
   std::string spell_book_qualifiers(std::string_view text) const;

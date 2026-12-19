@@ -1258,6 +1258,36 @@ TEST(WorkbookRelativeLinkDisplay, AWindowsProfileKeepsTheStoredSpelling) {
   EXPECT_EQ(wb.spell_book_qualifiers("='C:\\Data\\[Missing.xlsx]Sheet1'!A1"), "='C:\\Data\\[Missing.xlsx]Sheet1'!A1");
 }
 
+// A book-scope name into the link shows the folder too, without brackets.
+TEST(WorkbookRelativeLinkDisplay, ABookScopeNameShowsTheFolder) {
+  Workbook wb = RelativeLinkBook("Missing.xlsx");
+  wb.set_loaded_abs_path("/Volumes/Data/Books/");
+  const std::string stored = wb.ingest_stored_formula("=@[1]!Rate", Workbook::FormulaSource::kEntered);
+  EXPECT_EQ(stored, "=@Missing.xlsx!Rate");
+  EXPECT_EQ(wb.spell_book_qualifiers(stored), "=@'/Volumes/Data/Books/Missing.xlsx'!Rate");
+  EXPECT_EQ(wb.spell_book_qualifiers("=SUM(Missing.xlsx!Rate,'Missing.xlsx'!Rate)"),
+            "=SUM('/Volumes/Data/Books/Missing.xlsx'!Rate,'/Volumes/Data/Books/Missing.xlsx'!Rate)");
+  // A cell reference, another book's name, a string and a longer identifier are not the link's name.
+  for (const char* kept : {"=Missing.xlsx!A1", "=Other.xlsx!Rate", "=\"Missing.xlsx!Rate\"", "=XMissing.xlsx!Rate"}) {
+    EXPECT_EQ(wb.spell_book_qualifiers(kept), kept);
+  }
+}
+
+TEST(WorkbookRelativeLinkDisplay, ABookScopeNameKeepsTheStoredSpellingOffTheRule) {
+  Workbook win = RelativeLinkBook("Missing.xlsx", win_365_en_us_profile());
+  win.set_loaded_abs_path("/Volumes/Data/Books/");
+  EXPECT_EQ(win.spell_book_qualifiers("=Missing.xlsx!Rate"), "=Missing.xlsx!Rate");
+  // A local sheet of that name makes the bare form a local sheet's name.
+  Workbook local = RelativeLinkBook("Missing.xlsx");
+  local.set_loaded_abs_path("/Volumes/Data/Books/");
+  local.add_sheet("Missing.xlsx");
+  EXPECT_EQ(local.spell_book_qualifiers("=Missing.xlsx!Rate"), "=Missing.xlsx!Rate");
+  Workbook absolute = RelativeLinkBook("/Volumes/Elsewhere/Missing.xlsx");
+  absolute.set_loaded_abs_path("/Volumes/Data/Books/");
+  EXPECT_EQ(absolute.spell_book_qualifiers("='/Volumes/Elsewhere/Missing.xlsx'!Rate"),
+            "='/Volumes/Elsewhere/Missing.xlsx'!Rate");
+}
+
 // The shown form entered again binds the existing link and saves as its `[1]`, in a cell and in a name body.
 TEST(WorkbookRelativeLinkDisplay, TheShownFormReentersOntoTheSameLink) {
   Workbook wb = RelativeLinkBook("Missing.xlsx");
@@ -1275,6 +1305,17 @@ TEST(WorkbookRelativeLinkDisplay, TheShownFormReentersOntoTheSameLink) {
   ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
   EXPECT_EQ(StoredFormulasAndLinks(saved.value()),
             (std::vector<std::string>{"f: [1]Sheet1!A1", "f: [1]Sheet1!A1", "name: [1]Sheet1!A1", "link 1: Sheet1"}));
+}
+
+TEST(WorkbookRelativeLinkDisplay, TheShownBookScopeNameReentersOntoTheSameLink) {
+  Workbook wb = RelativeLinkBook("Missing.xlsx");
+  wb.set_loaded_abs_path("/Volumes/Data/Books/");
+  const std::string shown = "='/Volumes/Data/Books/Missing.xlsx'!Rate";
+  EXPECT_EQ(wb.spell_book_qualifiers(Enter(wb, 0, 0, shown)), shown);
+  ASSERT_EQ(wb.external_links().size(), 1U);
+  const auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(StoredFormulasAndLinks(saved.value()), (std::vector<std::string>{"f: [1]!Rate", "link 1: Sheet1"}));
 }
 
 }  // namespace
