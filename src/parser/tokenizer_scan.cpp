@@ -504,7 +504,7 @@ bool Tokenizer::try_scan_external_qualifier() {
     return false;
   }
   ++pos;
-  const std::size_t sheet_len = detail::BareQualifierRunLength(source_, pos);
+  const std::size_t sheet_len = detail::ExternalSheetRunLength(source_, pos);
   pos += sheet_len;
   if (sheet_len == 0) {
     // `[book]!`: a book-scope name of a book with no workbook extension; a
@@ -515,7 +515,7 @@ bool Tokenizer::try_scan_external_qualifier() {
       return false;
     }
   } else if (pos < source_.size() && source_[pos] == ':') {
-    const std::size_t end_len = detail::BareQualifierRunLength(source_, pos + 1);
+    const std::size_t end_len = detail::ExternalSheetRunLength(source_, pos + 1);
     if (end_len == 0) {
       return false;
     }

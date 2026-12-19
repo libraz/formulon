@@ -108,6 +108,10 @@ bool local_sheet_needs_quoting_a1(std::string_view name) noexcept;
 /// `R` and the column letter is not `C`.
 bool local_sheet_needs_quoting_display(std::string_view name, const LocaleFacts& facts) noexcept;
 
+/// `local_sheet_needs_quoting_a1` for another book's sheet shown without its
+/// brackets: `?` stays bare (`Sheet?!A1`), as in the bracketed form.
+bool unbracketed_external_needs_quoting(std::string_view name) noexcept;
+
 /// The R1C1 counterpart of `local_sheet_needs_quoting_a1`: the same rule
 /// minus the A1 cell shape, which is no reference in R1C1 notation (`S2`,
 /// `A1` and `XFE1` print bare).
@@ -131,8 +135,9 @@ bool external_book_needs_quoting(std::string_view book) noexcept;
 bool self_book_name_needs_quoting(std::string_view book) noexcept;
 
 /// True iff the sheet part of a cross-workbook qualifier opens with a digit or `.`
-/// or contains a byte outside the bare run. Unlike a local sheet, a cell-,
-/// R1C1- or bool-shaped name stays bare (`[Book.xlsx]S2!A1`).
+/// or contains a byte outside the bare run, which here admits `?`
+/// (`[1]Sheet?!A1`). Unlike a local sheet, a cell-, R1C1- or bool-shaped name
+/// stays bare (`[Book.xlsx]S2!A1`).
 bool external_sheet_needs_quoting(std::string_view sheet) noexcept;
 
 /// `external_sheet_needs_quoting` as shown under the active locale, the rule

@@ -153,6 +153,19 @@ inline std::size_t BareQualifierRunLength(std::string_view text, std::size_t pos
   return i - pos;
 }
 
+// Byte length of another book's sheet run at `pos`: the bare qualifier run
+// with `?` admitted, which Excel writes unquoted there (`[1]Sheet?!A1`).
+inline std::size_t ExternalSheetRunLength(std::string_view text, std::size_t pos) noexcept {
+  std::size_t i = pos;
+  while (true) {
+    i += BareQualifierRunLength(text, i);
+    if (i >= text.size() || text[i] != '?') {
+      return i - pos;
+    }
+    ++i;
+  }
+}
+
 // True when `name` ends with a workbook file extension (ASCII
 // case-insensitive): what marks `Book.xlsx!Name` as a book-scope name of
 // another workbook rather than a name local to a sheet.

@@ -1349,6 +1349,31 @@ TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetDropsTheFirstSheetsNeedl
   EXPECT_NE(saved_xml.find("<f>SUM(Data:&apos;[1]Nowhere&apos;!A1)</f>"), std::string::npos) << saved_xml;
 }
 
+// A loaded qualifier naming no sheet becomes another book's sheet: `?` leaves
+// it bare, as Excel writes `[1]Sheet?!A1`, while `*` keeps it quoted.
+TEST(FormulonCApiFormulaEntry, LoadedMissingSheetWithQuestionMarkWritesBare) {
+  struct Row {
+    const char* stored;
+    const char* shown;
+    const char* saved;
+  };
+  for (const Row& row : {Row{"&apos;Sheet?&apos;!A1", "=Sheet?!A1", "<f>[1]Sheet?!A1</f>"},
+                         Row{"&apos;a*b&apos;!A1", "='a*b'!A1", "<f>&apos;[1]a*b&apos;!A1</f>"}}) {
+    SCOPED_TRACE(row.stored);
+    const std::vector<std::uint8_t> package = TwoSheetPackageWithB1("Data", row.stored);
+    WorkbookGuard loaded;
+    ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+        << fm_get_last_error_message();
+    EXPECT_EQ(GetFormula(loaded.handle, 0, 1), row.shown);
+    const auto [saved, saved_xml] = SaveXlsx(loaded.handle);
+    EXPECT_NE(saved_xml.find(row.saved), std::string::npos) << saved_xml;
+    WorkbookGuard reread;
+    ASSERT_EQ(fm_workbook_load(saved.data(), saved.size(), nullptr, &reread.handle), 0) << fm_get_last_error_message();
+    EXPECT_EQ(GetFormula(reread.handle, 0, 1), row.shown);
+    EXPECT_NE(SaveXlsx(reread.handle).second.find(row.saved), std::string::npos);
+  }
+}
+
 // A loaded span whose first sheet needs its quotes keeps them in the stored
 // text when the last end names no sheet, as it does beside a local last end.
 TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetKeepsTheFirstSheetsNeededQuotes) {

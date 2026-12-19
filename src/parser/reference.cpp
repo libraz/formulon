@@ -104,12 +104,17 @@ bool IsBareRunIn(std::string_view name, bool dbcs) noexcept {
   }
 }
 
-// The rules both notations share: an empty name, a byte outside the bare
-// qualifier run, a leading digit or `.` (read as a number), TRUE / FALSE (read as a
-// bool), an R1C1 shape and `R<n>K<n>`.
-bool LocalSheetNeedsQuotingInEitherNotation(std::string_view name) noexcept {
-  return name.empty() || !IsBareRun(name) || OpensLikeNumber(name) || strings::case_insensitive_eq(name, "TRUE") ||
+// A leading digit or `.` (read as a number), TRUE / FALSE (read as a bool), an
+// R1C1 shape and `R<n>K<n>`.
+bool ReadsAsNumberBoolOrR1C1(std::string_view name) noexcept {
+  return OpensLikeNumber(name) || strings::case_insensitive_eq(name, "TRUE") ||
          strings::case_insensitive_eq(name, "FALSE") || IsR1C1Shaped(name) || IsRowKColShaped(name);
+}
+
+// The rules both notations share: an empty name, a byte outside the bare
+// qualifier run, and `ReadsAsNumberBoolOrR1C1`.
+bool LocalSheetNeedsQuotingInEitherNotation(std::string_view name) noexcept {
+  return name.empty() || !IsBareRun(name) || ReadsAsNumberBoolOrR1C1(name);
 }
 
 }  // namespace
@@ -159,6 +164,11 @@ bool local_sheet_needs_quoting_display(std::string_view name, const LocaleFacts&
   return (IsR1C1Shaped(name) && !rc_free) || IsR1C1ShapedWith(name, facts.r1c1_row, facts.r1c1_col);
 }
 
+bool unbracketed_external_needs_quoting(std::string_view name) noexcept {
+  return name.empty() || detail::ExternalSheetRunLength(name, 0) != name.size() || ReadsAsNumberBoolOrR1C1(name) ||
+         is_a1_cell_shaped(name);
+}
+
 bool local_sheet_needs_quoting_r1c1(std::string_view name) noexcept {
   return LocalSheetNeedsQuotingInEitherNotation(name);
 }
@@ -176,7 +186,7 @@ bool self_book_name_needs_quoting(std::string_view book) noexcept {
 }
 
 bool external_sheet_needs_quoting(std::string_view sheet) noexcept {
-  return !sheet.empty() && (OpensLikeNumber(sheet) || !IsBareRun(sheet));
+  return !sheet.empty() && (OpensLikeNumber(sheet) || detail::ExternalSheetRunLength(sheet, 0) != sheet.size());
 }
 
 bool external_sheet_needs_quoting_display(std::string_view sheet, const LocaleFacts& facts) noexcept {

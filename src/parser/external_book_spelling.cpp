@@ -398,7 +398,9 @@ bool AppendDisplayedBook(std::string_view path, std::string_view book, std::stri
     return false;
   }
   if (shown.unbracketed) {
-    AppendUnbracketed(sheet.empty() ? book : sheet, out);
+    const std::string_view name = sheet.empty() ? book : sheet;
+    append_sheet_name_quoted_if(name, unbracketed_external_needs_quoting(name), out);
+    out.push_back('!');
     return true;
   }
   const std::size_t colon = sheet.find(':');
