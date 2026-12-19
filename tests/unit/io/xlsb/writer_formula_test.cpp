@@ -1169,6 +1169,126 @@ TEST(XlsbWriter, AFormulaQualifiedByNoSheetOfTheWorkbookSavesItsCachedValueOnly)
   EXPECT_EQ(via_xlsb.cell_at(2U, 0U)->formula_text, "=Data!A1");
 }
 
+// The rgce of the formula anchored at (`row`, `col`): its `BrtArrFmla` body when it has one, else the cell's own.
+std::vector<std::uint8_t> AnchoredRgce(const std::vector<std::uint8_t>& sheet_bytes, std::uint32_t row,
+                                       std::uint32_t col) {
+  std::vector<std::uint8_t> cell_rgce;
+  std::uint32_t current_row = 0;
+  ByteSpan cursor = SpanOf(sheet_bytes);
+  while (cursor.size > 0U) {
+    auto record_or = read_record(cursor);
+    if (!record_or) {
+      return {};
+    }
+    const std::uint16_t type = record_or.value().type;
+    ByteSpan p = record_or.value().payload;
+    auto first_or = read_u32(p);
+    if (!first_or) {
+      continue;
+    }
+    if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtRowHdr)) {
+      current_row = first_or.value();
+      continue;
+    }
+    std::size_t skip = 0;
+    if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtArrFmla)) {
+      (void)read_u32(p);  // rwLast
+      auto col_first_or = read_u32(p);
+      if (first_or.value() != row || !col_first_or || col_first_or.value() != col || p.size < 5U) {
+        continue;
+      }
+      skip = 5U;  // colLast + flags
+    } else if (type >= static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaString) &&
+               type <= static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaError) && current_row == row &&
+               first_or.value() == col && cell_rgce.empty()) {
+      skip = 4U;  // iStyleRef + fPhShow
+      if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaString)) {
+        skip += 4U + 2U * (p.data[4] | (p.data[5] << 8) | (p.data[6] << 16) | (p.data[7] << 24));
+      } else {
+        skip += type == static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaNum) ? 8U : 1U;
+      }
+      skip += 2U;  // grbitFlags
+    } else {
+      continue;
+    }
+    p.data += skip;
+    p.size -= skip;
+    auto cce_or = read_u32(p);
+    if (!cce_or || cce_or.value() > p.size) {
+      return {};
+    }
+    std::vector<std::uint8_t> rgce(p.data, p.data + cce_or.value());
+    if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtArrFmla)) {
+      return rgce;
+    }
+    cell_rgce = std::move(rgce);
+  }
+  return cell_rgce;
+}
+
+// The class byte of the first hidden-name call (`PtgFuncVar` iftab 255) in `rgce`, or 0.
+std::uint8_t FirstHiddenCallClass(const std::vector<std::uint8_t>& rgce) {
+  for (std::size_t i = 0; i + 3U < rgce.size(); ++i) {
+    if ((rgce[i] & 0x1FU) == 0x02U && (rgce[i] & 0x60U) != 0U && rgce[i + 2U] == 0xFFU && rgce[i + 3U] == 0x00U) {
+      return rgce[i];
+    }
+  }
+  return 0U;
+}
+
+// DROP, TAKE and SINGLE are stored as hidden-name calls whose token takes reference class where the parameter takes
+// a reference, whatever their argument, and value class at the root; a SINGLE there keeps its operand reference
+// class. Each row is the class Excel 365 saved.
+TEST(XlsbWriter, DropTakeAndSingleTakeTheirSlotsReferenceClass) {
+  struct Case {
+    std::uint32_t col;
+    const char* formula;
+    std::uint8_t call_class;
+    std::uint8_t operand_class;  // the token after the callee name, 0 when not pinned
+  };
+  const Case cases[] = {
+      {3U, "=SUM(DROP(A1:A3,1))", 0x22U, 0U},
+      {5U, "=ROWS(TAKE(A1:A3,1))", 0x22U, 0U},
+      {7U, "=AREAS(TAKE(A1:A3,1))", 0x22U, 0U},
+      {9U, "=CELL(\"row\",DROP(A1:A3,1))", 0x22U, 0U},
+      {11U, "=OFFSET(TAKE(A1:A3,1),0,0)", 0x22U, 0U},
+      {13U, "=DROP(A1:A3,1):A5", 0x22U, 0U},
+      {15U, "=A1:TAKE(A1:A3,-1)", 0x22U, 0U},
+      {17U, "=DROP(A1:A3,1)", 0x42U, 0U},
+      {19U, "=TAKE(A1:A3,1)", 0x42U, 0U},
+      {21U, "=SUM(SINGLE(A1:A2))", 0x22U, 0x25U},
+      {23U, "=ROWS(SINGLE(A1:A2))", 0x22U, 0x25U},
+      {25U, "=ISREF(DROP(A1:A3,1))", 0x22U, 0U},
+      {27U, "=SUM(TAKE({1;2;3},1))", 0x22U, 0U},
+      {31U, "=SUM(SEQUENCE(2))", 0x62U, 0U},
+  };
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  for (std::uint32_t r = 0; r < 5U; ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, r, 0, Value::number(r + 1.0))));
+  }
+  for (const Case& c : cases) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 9U, c.col, c.formula))) << c.formula;
+  }
+  (void)wb.recalc(eval::default_registry());
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(bytes_or.value()))));
+  auto sheet_or = zip.read_entry("xl/worksheets/sheet1.bin");
+  ASSERT_TRUE(static_cast<bool>(sheet_or));
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.formula);
+    const std::vector<std::uint8_t> rgce = AnchoredRgce(sheet_or.value(), 9U, c.col);
+    ASSERT_GT(rgce.size(), 5U);
+    EXPECT_EQ(FirstHiddenCallClass(rgce), c.call_class);
+    if (c.operand_class != 0U) {
+      ASSERT_EQ(rgce[0], 0x23U);  // PtgName: the hidden callee
+      EXPECT_EQ(rgce[5], c.operand_class);
+    }
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "eval/builtin_names.h"
 #include "io/future_functions.h"
 #include "io/xlsb/ptg.h"
 #include "io/xlsb/ptg_encoder.h"
@@ -21,22 +22,6 @@ namespace formulon {
 namespace io {
 namespace xlsb {
 namespace detail {
-namespace {
-
-/// Built-ins whose result can be a reference, for the class of their
-/// call token. This is the call class Excel stores, pinned apart from the
-/// entry rule (`eval::builtin_returns_reference`).
-bool ReturnsReference(std::string_view name) {
-  for (const std::string_view fn : {"INDEX", "INDIRECT", "CHOOSE", "IF", "OFFSET", "IFS", "SWITCH", "XLOOKUP",
-                                    "TRIMRANGE", "_TRO_ALL", "_TRO_LEADING", "_TRO_TRAILING"}) {
-    if (strings::case_insensitive_eq(name, fn)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-}  // namespace
 
 Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
   // A call that can return a reference keeps reference class where its
@@ -53,7 +38,7 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
   const std::string_view raw_name = node.as_call_name();
   const std::string_view record_name = callee_record_name(raw_name);
   const std::string_view name = canonical_function_name(record_name);
-  const bool reference_result = reference_slot && ReturnsReference(name);
+  const bool reference_result = reference_slot && eval::builtin_returns_reference(name);
   // A call spelled as a built-in of the host binds the built-in, not a LET / LAMBDA name.
   if (in_let_scope(node.as_call_name()) && !call_binds_builtin(host_, name)) {
     return emit_name_call(node, name_call_class, node.as_call_name());
@@ -227,12 +212,12 @@ Expected<void, Error> Encoder::emit_spill_ref(const parser::AstNode& node, std::
 
 Expected<void, Error> Encoder::emit_implicit_intersection(const parser::AstNode& node, bool reference_slot) {
   const bool array_mode = name_body_ || evaluation_ == PtgEvaluation::kLegacyArray;
-  const std::uint8_t result_class = !array_mode         ? kPtgValueClass
-                                    : reference_slot    ? kPtgReferenceClass
-                                    : in_array_operand_ ? kPtgArrayClass
-                                                        : kPtgValueClass;
+  // At a parameter that takes a reference, `@x` and its operand stay reference class (`SUM(@A1:A2)`).
+  const std::uint8_t result_class = reference_slot                    ? kPtgReferenceClass
+                                    : array_mode && in_array_operand_ ? kPtgArrayClass
+                                                                      : kPtgValueClass;
   RETURN_IF_ERROR(emit_hidden_callee("SINGLE"));
-  next_slot_ = Slot{array_mode ? 'R' : parser::xlsb_parameter_class("SINGLE", 0), false};
+  next_slot_ = Slot{array_mode || reference_slot ? 'R' : parser::xlsb_parameter_class("SINGLE", 0), false};
   RETURN_IF_ERROR(emit(node.as_implicit_intersection_operand()));
   emit_u8(out_, ClassedPtg(kPtgFuncVar, result_class));  // PtgFuncVar result
   emit_u8(out_, 2);                                      // cparams: name-ref + the operand

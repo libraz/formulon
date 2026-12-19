@@ -274,6 +274,10 @@ LAYER_BASELINE: dict[tuple[str, str], str] = {
     ("io/future_functions.cpp", "eval/builtin_names.h"): (
         "A call is stored as a built-in exactly when evaluation binds it to one."
     ),
+    ("io/xlsb/ptg_encoder_calls.cpp", "eval/builtin_names.h"): (
+        "A call token takes reference class exactly where evaluation lets the built-in return a reference,"
+        " as future_functions.cpp reads the same table for stored built-ins."
+    ),
     (
         "io/xlsb/pivot_part_plan.cpp",
         "eval/eval_profile_scope.h",
