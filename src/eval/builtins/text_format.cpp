@@ -441,6 +441,16 @@ bool append_value_text(const Value& v, bool strict, std::string& out, ErrorCode*
     append_quoted_text(v.as_text(), out);
     return true;
   }
+  // An uncalled LAMBDA reads as the text "λ" (U+03BB) here only; other text consumers give #VALUE!.
+  if (v.kind() == ValueKind::Lambda) {
+    constexpr std::string_view kLambdaText = "\xCE\xBB";
+    if (strict) {
+      append_quoted_text(kLambdaText, out);
+    } else {
+      out.append(kLambdaText);
+    }
+    return true;
+  }
   auto text = coerce_to_text(v);
   if (!text) {
     *error = text.error();
@@ -545,6 +555,8 @@ Expected<bool, ErrorCode> read_text_format_arg(const Value* args, std::uint32_t 
 //     * Booleans, numbers, blanks → same as concise.
 //     * Errors  → quoted for a #SPILL!, a #CALC! or an error read with a rich
 //                 detail (a received rich #VALUE!), else as concise.
+//   either:
+//     * Lambda  → "λ", quoted when strict.
 //
 // An error in `format` is the result; an error in `value` is not. A call with an
 // evaluation context takes the lazy form (eval/value_text_lazy.cpp), which also

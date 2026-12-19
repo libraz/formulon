@@ -938,6 +938,28 @@ TEST(TextValueToText, ReceivedFormatErrorCarriesTheFunctionId) {
   EXPECT_EQ(detail->iftab, 647U);
 }
 
+// An uncalled LAMBDA reads as "λ" in VALUETOTEXT and ARRAYTOTEXT, quoted when strict; other text consumers refuse it.
+TEST(TextValueToText, UncalledLambdaReadsAsLambdaSign) {
+  const std::pair<const char*, std::string_view> texts[] = {
+      {"=VALUETOTEXT(LAMBDA(x,x))", "\xCE\xBB"},
+      {"=VALUETOTEXT(LET(f,LAMBDA(x,x),f),1)", "\"\xCE\xBB\""},
+      {"=ARRAYTOTEXT(LAMBDA(x,x),1)", "{\"\xCE\xBB\"}"},
+      {"=ARRAYTOTEXT(IF({TRUE,FALSE},LAMBDA(x,x),1),1)", "{\"\xCE\xBB\",1}"},
+  };
+  for (const auto& [src, want] : texts) {
+    SCOPED_TRACE(src);
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_text());
+    EXPECT_EQ(v.as_text(), want);
+  }
+  for (const char* src : {"=CONCAT(LAMBDA(x,x))", "=LAMBDA(x,x)&\"\"", "=UPPER(LAMBDA(x,x))"}) {
+    SCOPED_TRACE(src);
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error());
+    EXPECT_EQ(v.as_error(), ErrorCode::Value);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // ARRAYTOTEXT
 // ---------------------------------------------------------------------------

@@ -1,0 +1,51 @@
+suite: lambda_text
+description: VALUETOTEXT, ARRAYTOTEXT and text functions over an uncalled LAMBDA value.
+tolerance:
+  abs: 0
+  rel: 0
+locale: ja-JP
+cases:
+- id: vt_lambda_strict
+  formula: "=VALUETOTEXT(LAMBDA(x,x),1)"
+- id: vt_lambda_default
+  formula: "=VALUETOTEXT(LAMBDA(x,x))"
+- id: vt_lambda_concise
+  formula: "=VALUETOTEXT(LAMBDA(x,x),0)"
+- id: vt_lambda_len
+  formula: "=LEN(VALUETOTEXT(LAMBDA(x,x)))"
+- id: vt_lambda_unicode
+  formula: "=UNICODE(VALUETOTEXT(LAMBDA(x,x)))"
+- id: vt_lambda_istext
+  formula: "=ISTEXT(VALUETOTEXT(LAMBDA(x,x)))"
+- id: vt_lambda_two_params
+  formula: "=VALUETOTEXT(LAMBDA(x,y,x+y),1)"
+- id: vt_lambda_no_params
+  formula: "=VALUETOTEXT(LAMBDA(1),1)"
+- id: vt_lambda_let
+  formula: "=VALUETOTEXT(LET(f,LAMBDA(x,x),f),1)"
+- id: vt_lambda_if
+  formula: "=VALUETOTEXT(IF(TRUE,LAMBDA(x,x)),1)"
+- id: vt_lambda_choose
+  formula: "=VALUETOTEXT(CHOOSE(1,LAMBDA(x,x)),1)"
+- id: vt_lambda_bad_format
+  formula: "=VALUETOTEXT(LAMBDA(x,x),2)"
+- id: vt_lambda_applied
+  formula: "=VALUETOTEXT(LAMBDA(x,x)(5),1)"
+- id: att_lambda_strict
+  formula: "=ARRAYTOTEXT(LAMBDA(x,x),1)"
+- id: att_lambda_default
+  formula: "=ARRAYTOTEXT(LAMBDA(x,x))"
+- id: att_lambda_in_array
+  formula: "=ARRAYTOTEXT(IF({TRUE,FALSE},LAMBDA(x,x),1),1)"
+- id: concat_lambda
+  formula: "=CONCAT(LAMBDA(x,x))"
+- id: amp_lambda
+  formula: "=LAMBDA(x,x)&\"\""
+- id: textjoin_lambda
+  formula: "=TEXTJOIN(\",\",,LAMBDA(x,x))"
+- id: upper_lambda
+  formula: "=UPPER(LAMBDA(x,x))"
+- id: type_lambda
+  formula: "=TYPE(LAMBDA(x,x))"
+- id: vt_lambda_errtype
+  formula: "=ERROR.TYPE(VALUETOTEXT(LAMBDA(x,x)))"
