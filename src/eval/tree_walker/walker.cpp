@@ -622,6 +622,8 @@ bool reads_cell_value(const parser::AstNode& node) {
     case parser::NodeKind::ExternalRef:
     case parser::NodeKind::SpillRef:
       return true;
+    case parser::NodeKind::Literal:
+      return node.as_literal().is_ref();
     default:
       return false;
   }
@@ -668,7 +670,7 @@ bool keeps_reference_grid(const parser::AstNode& node) {
   }
   for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
     const GridArg cls = param_in_set(entry->grid_params, i) ? entry->grid_sel : GridArg::kElementError;
-    if ((cls == GridArg::kReshape || cls == GridArg::kKeepRef) && evaluates_to_reference(node.as_call_arg(i))) {
+    if ((reshapes(cls) || cls == GridArg::kKeepRef) && evaluates_to_reference(node.as_call_arg(i))) {
       return true;
     }
   }
@@ -915,7 +917,9 @@ Value eval_node_ref(const parser::AstNode& node, Arena& arena, const FunctionReg
     }
     case parser::NodeKind::ImplicitIntersection:
       if (evaluates_to_reference(node)) {
-        return intersected_reference(node.as_implicit_intersection_operand(), arena, registry, ctx);
+        // An array the operand computed instead of a reference gives its first element.
+        const Value v = intersected_reference(node.as_implicit_intersection_operand(), arena, registry, ctx);
+        return v.is_array() && v.as_array_rows() * v.as_array_cols() > 0U ? v.as_array()->cells[0] : v;
       }
       break;
     case parser::NodeKind::UnaryOp:

@@ -231,7 +231,22 @@ ParamSet resolve_grid_params(const LazyEntry& entry, const Value& first) {
 // Whether any argument of `entry` is evaluated before its impl runs.
 bool prepares_args(const LazyEntry& entry) {
   return entry.scalar_params != ParamSet::kNone || entry.grid_params != ParamSet::kNone ||
-         entry.lift_params != ParamSet::kNone;
+         entry.lift_params != ParamSet::kNone || entry.pass_params != ParamSet::kNone;
+}
+
+// Whether `v` is one element: a one-cell reference or a value that is no array. A grid of references is a computed
+// array, one element or more.
+bool is_one_element(const Value& v) {
+  if (!v.is_ref()) {
+    return !v.is_array();
+  }
+  const RefView view = v.as_ref();
+  if (view.area_count != 1U || view.form != RefForm::kArea) {
+    return false;
+  }
+  const RefArea& area = view.areas[0];
+  return !area.whole_row && !area.whole_col && area.row_first == area.row_last && area.col_first == area.col_last &&
+         area.sheet_first == area.sheet_last;
 }
 
 // A value substituted for an argument; an evaluated blank is a blank cell, not
@@ -265,7 +280,9 @@ Value run_lifted_call(const Value* elements, std::uint32_t arity, const void* st
   if (call == nullptr) {
     return Value::error(ErrorCode::Num);
   }
-  return run_lazy_call(*call, lift.entry, lift.arena, lift.registry, lift.ctx);
+  // A lifted run's reads stay here: the lift's result is collected, not read from an argument.
+  LazyCallReads reads;
+  return run_lazy_call(*call, lift.entry, lift.arena, lift.registry, lift.ctx, &reads);
 }
 
 // A value that stands as one element of a grid: its first cell for an array.
@@ -395,15 +412,17 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
 // policy answers, or, under a deferred policy, by a 1x1 array with the error
 // left in `*deferred` for after the impl; a grid in a classed position is read by its class, and one
 // in a `kPerRef` position, like an array in a lift position, lifts the call;
-// one in a `kReshape` position is given as an array of element indices, its
+// one in a reshaping position is given as an array of element indices, its
 // elements appended to `*reshape`. A constant, an omitted slot and a written
 // reference stay in place. Returns the call to run, or null with `*result`
 // holding the lifted call's value (or the error of an arena that cannot hold
-// the new call).
+// the new call). Bit i of `*one_element` is set when position i reads a one-element argument as a value; each such
+// argument is evaluated once, here or by the impl, never by both.
 [[gnu::noinline]] const parser::AstNode* prepare_lazy_args(const parser::AstNode& call, const LazyEntry& entry,
                                                            Arena& arena, const FunctionRegistry& registry,
                                                            const EvalContext& ctx, ReshapeSource* reshape,
-                                                           std::optional<ErrorCode>* deferred, Value* result) {
+                                                           std::optional<ErrorCode>* deferred, Value* result,
+                                                           std::uint8_t* one_element) {
   const std::uint32_t arity = call.as_call_arity();
   std::vector<const parser::AstNode*> args(arity);
   for (std::uint32_t i = 0; i < arity; ++i) {
@@ -447,14 +466,48 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
     }
     const GridArg cls = grid_class(entry, grid_params, i);
     const bool scalar = param_in_set(entry.scalar_params, i);
+    const bool reads_value = reads_one_element_as_value(entry, i);
+    const auto mark = [&](const Value& v) {
+      if (reads_value && is_one_element(v)) {
+        *one_element = static_cast<std::uint8_t>(*one_element | (1U << i));
+      }
+    };
     // Outside the lone-value policy only something that may be a reference can be a grid; anything else stays
     // in place, so a derived whole column keeps its declared size (`A:A&""`).
-    if ((!scalar && (cls == GridArg::kElementError || !evaluates_to_reference(arg))) || is_written_reference(arg) ||
-        arg.kind() == parser::NodeKind::ArrayLiteral || arg.kind() == parser::NodeKind::ErrorLiteral) {
+    const bool kept_in_place = (!scalar && (cls == GridArg::kElementError || !evaluates_to_reference(arg))) ||
+                               is_written_reference(arg) || arg.kind() == parser::NodeKind::ArrayLiteral ||
+                               arg.kind() == parser::NodeKind::ErrorLiteral;
+    if (reads_value && kept_in_place && arg.kind() != parser::NodeKind::ArrayLiteral) {
+      if (arg.kind() == parser::NodeKind::ErrorLiteral) {
+        mark(Value::error(arg.as_error_literal()));
+      } else if (arg.kind() == parser::NodeKind::Literal) {
+        mark(arg.as_literal());
+      } else if (is_written_reference(arg)) {
+        mark(eval_node_ref(arg, arena, registry, ctx));
+      } else if (evaluates_to_reference(arg)) {
+        // A computed argument is decided by its value, which then stands in for it.
+        const Value v = eval_node_ref(arg, arena, registry, ctx);
+        mark(v);
+        if (!replace(i, v)) {
+          break;
+        }
+      } else {
+        // A whole column or row it derives is many elements and keeps its declared size: the impl reads it again.
+        const Shaped shaped = eval_node_shaped(arg, arena, registry, ctx);
+        if (shaped.tail_array == nullptr) {
+          mark(shaped.value);
+          if (!replace(i, shaped.value)) {
+            break;
+          }
+        }
+      }
+    }
+    if (kept_in_place) {
       continue;
     }
     const bool constant = arg.kind() == parser::NodeKind::Literal;
     const Value v = constant ? arg.as_literal() : eval_node_ref(arg, arena, registry, ctx);
+    mark(v);
     if (v.is_ref() && v.ref_form() == RefForm::kGrid && cls != GridArg::kElementError) {
       if (cls == GridArg::kPerRef) {
         lifting[i] = v;
@@ -464,9 +517,8 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
       }
       const bool kept = cls == GridArg::kKeepRef || cls == GridArg::kLambdaElement;
       const Value read =
-          cls == GridArg::kReshape
-              ? index_grid_elements(v, reshape, arena)
-              : (kept ? v : materialise_grid(v, cls, nullptr, arena, registry, ctx, ReadCount::kCounted));
+          reshapes(cls) ? index_grid_elements(v, reshape, arena)
+                        : (kept ? v : materialise_grid(v, cls, nullptr, arena, registry, ctx, ReadCount::kCounted));
       if (!replace(i, read)) {
         break;
       }
@@ -506,6 +558,8 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
     return nullptr;
   }
   if (lifts) {
+    // The call's result is collected from its lifted calls, not read from an argument.
+    *one_element = 0U;
     // Every other argument is read once, not once per element.
     for (std::uint32_t i = 0; i < arity; ++i) {
       const parser::AstNode& arg = *args[i];
@@ -780,8 +834,9 @@ void stamp_received_call(const parser::AstNode& node, const FunctionRegistry& re
 }
 
 // `value` with each received `#VALUE!` in it stamped by the built-in `node` calls, at the argument it entered through.
+// `reads` holds what a lazy callee's impl was given.
 Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& registry, const EvalContext& ctx,
-                        const Value& value, Arena& arena) {
+                        const Value& value, Arena& arena, const LazyCallReads& reads) {
   std::optional<ResolvedCall> target;
   std::string_view canonical;
   // What the call does to a received error: nothing, or the stamp its argument position gives.
@@ -798,15 +853,19 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
     }
     for (std::uint32_t i = 0; !canonical.empty() && i < node.as_call_arity(); ++i) {
       const parser::AstNode& arg = node.as_call_arg(i);
-      // An error a LAMBDA bound outside the formula's text returns entered in no argument but came out of one.
-      const bool written_in = subtree_contains(arg, entry);
+      // An error a LAMBDA bound outside the formula's text returns entered in no argument but came out of one;
+      // one read from an argument evaluated in place of the written one entered there.
+      const bool written_in = subtree_contains(arg, entry) || (reads.prepared != nullptr && reads.prepared != &node &&
+                                                               &reads.prepared->as_call_arg(i) == entry);
       if (written_in || error_handle_through_arg(handle) == &arg) {
         // An error leaving a LAMBDA the callee invokes is that lambda's result, not an argument it received.
         if (written_in && arg.kind() == parser::NodeKind::Lambda) {
           return Decision{};
         }
-        // An element the parameter passes into the call's array was not returned by it.
-        if (value.is_array() && target->lazy != nullptr && passes_error_elements(*target->lazy, i)) {
+        // An element the parameter passes into the call's array was not returned by it; one element read as a
+        // value was.
+        const bool read_as_value = i < 8U && ((reads.one_element >> i) & 1U) != 0U;
+        if (target->lazy != nullptr && passes_error_elements(*target->lazy, i) && !read_as_value) {
           return Decision{};
         }
         // A lazy callee passes a computed value through as it would a referenced one, an array element read
@@ -846,9 +905,10 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
 }
 
 // The body of `dispatch_call`. A scalar function applied over a whole column /
-// row returns through `*tail_out` (the returned value is then unused).
+// row returns through `*tail_out` (the returned value is then unused). A lazy call records `*reads` as
+// `run_lazy_call` does.
 Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, const TailArray** tail_out) {
+                         const EvalContext& ctx, const TailArray** tail_out, LazyCallReads* reads) {
   const std::string_view name = strip_future_prefix(node.as_call_name());
   const std::uint32_t arity = node.as_call_arity();
   const ResolvedCall target = resolve_call(node.as_call_name(), name, registry, ctx);
@@ -886,7 +946,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   }
 
   if (const LazyEntry* entry = target.lazy; entry != nullptr) {
-    return run_lazy_call(node, *entry, arena, registry, ctx);
+    return run_lazy_call(node, *entry, arena, registry, ctx, reads);
   }
 
   const FunctionDef* def = target.builtin;
@@ -1281,13 +1341,13 @@ CallTarget resolve_call_target(const parser::AstNode& node, const FunctionRegist
 }
 
 Value run_lazy_call(const parser::AstNode& node, const LazyEntry& entry, Arena& arena, const FunctionRegistry& registry,
-                    const EvalContext& ctx) {
+                    const EvalContext& ctx, LazyCallReads* reads) {
   const parser::AstNode* call = &node;
   ReshapeSource reshape;
   std::optional<ErrorCode> deferred;
   if (prepares_args(entry)) {
     Value prepared = Value::blank();
-    call = prepare_lazy_args(node, entry, arena, registry, ctx, &reshape, &deferred, &prepared);
+    call = prepare_lazy_args(node, entry, arena, registry, ctx, &reshape, &deferred, &prepared, &reads->one_element);
     if (call == nullptr) {
       return deferred.has_value() ? with_deferred_error(prepared, *deferred, arena) : prepared;
     }
@@ -1296,6 +1356,7 @@ Value run_lazy_call(const parser::AstNode& node, const LazyEntry& entry, Arena& 
   // references among them are walked to one shared length and agree on
   // shape however far each is populated. Eager callees flatten ranges and
   // have no shape to agree on.
+  reads->prepared = call;
   WholeAxisScope scope;
   scope.call = call;
   const Value result = entry.impl(*call, arena, registry, ctx.with_whole_axis_scope(&scope));
@@ -1311,13 +1372,14 @@ Shaped dispatch_call(const parser::AstNode& node, Arena& arena, const FunctionRe
     return dispatch_call(node, arena, registry, ctx.with_whole_axis_scope(nullptr));
   }
   Shaped out;
-  out.value = dispatch_call_impl(node, arena, registry, ctx, &out.tail_array);
+  LazyCallReads reads;
+  out.value = dispatch_call_impl(node, arena, registry, ctx, &out.tail_array, &reads);
   if ((out.value.is_error() || out.value.is_array() || out.tail_array != nullptr) &&
       error_origin() == ErrorOrigin::kReceived) {
     stamp_received_call(node, registry, ctx);
   }
   if (error_handles_minted() && out.tail_array == nullptr) {
-    out.value = stamp_call_errors(node, registry, ctx, out.value, arena);
+    out.value = stamp_call_errors(node, registry, ctx, out.value, arena, reads);
   }
   return out;
 }

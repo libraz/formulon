@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "eval/function_registry.h"
@@ -274,6 +275,26 @@ TEST(LazyTableColumns, LiftedSlotsAreTheDeclaredOnes) {
       const parser::AstNode* root = parser::parse_strict(std::string_view(formula).substr(1), arena);
       ASSERT_NE(root, nullptr) << formula;
       EXPECT_EQ(spill_potential(*root, default_registry()) == SpillPotential::kMaySpill, lifts) << formula;
+    }
+  }
+  EXPECT_EQ(actual, expected);
+}
+
+// A one-element argument read as a value has its received error stamped by the call; the set is listed position by
+// position, never widened by analogy with a sibling.
+TEST(LazyTableColumns, OneElementValueReadPositionsAreTheListedOnes) {
+  const std::set<std::pair<std::string, std::uint32_t>> expected = {
+      {"EXPAND", 0U},    {"IF", 0U},        {"SORT", 0U},   {"SORTBY", 0U},   {"TEXTSPLIT", 1U},
+      {"TEXTSPLIT", 2U}, {"TRANSPOSE", 0U}, {"UNIQUE", 0U}, {"WRAPCOLS", 0U}, {"WRAPROWS", 0U},
+  };
+  std::set<std::pair<std::string, std::uint32_t>> actual;
+  for (const char* const* p = lazy_form_names(); *p != nullptr; ++p) {
+    const LazyEntry* entry = find_lazy_entry(*p);
+    for (std::uint32_t i = 0; i < kMaxProbedIndex; ++i) {
+      if (reads_one_element_as_value(*entry, i)) {
+        actual.emplace(*p, i);
+        EXPECT_TRUE(passes_error_elements(*entry, i)) << *p << " " << i;
+      }
     }
   }
   EXPECT_EQ(actual, expected);

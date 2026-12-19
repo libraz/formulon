@@ -483,6 +483,7 @@ Value materialise_grid(const Value& ref, GridArg cls, const FunctionDef* def, Ar
     case GridArg::kPerRef:
     case GridArg::kKeepRef:
     case GridArg::kReshape:
+    case GridArg::kReshapeValue:
     case GridArg::kLambdaElement:
       return ref;
     case GridArg::kWholeValue:

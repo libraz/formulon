@@ -24,6 +24,7 @@
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/pivot_formula.h"
+#include "eval/recalc_engine.h"
 #include "eval/received_error_iftab.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "excel_profile.h"
@@ -651,6 +652,13 @@ TEST(ReceivedErrorIftab, APositionIsMeasuredOnItsOwn) {
   EXPECT_EQ(eval::received_error_iftab("IF", 2U, true), 0U);
   EXPECT_EQ(eval::received_error_iftab("NPV", 1U, true), 11U);
   EXPECT_EQ(eval::received_error_iftab("NPV", 2U, true), 0U);
+  // Z.TEST and ZTEST carry iftab at x and sigma, not at the array.
+  EXPECT_EQ(eval::received_error_iftab("Z.TEST", 1U, true), 0U);
+  EXPECT_EQ(eval::received_error_iftab("Z.TEST", 2U, true), 542U);
+  EXPECT_EQ(eval::received_error_iftab("Z.TEST", 3U, true), 542U);
+  EXPECT_EQ(eval::received_error_iftab("ZTEST", 1U, true), 0U);
+  EXPECT_EQ(eval::received_error_iftab("ZTEST", 2U, true), 324U);
+  EXPECT_EQ(eval::received_error_iftab("ZTEST", 3U, true), 324U);
   // Past the sweep, a variadic position folds into its last measured group.
   EXPECT_EQ(eval::received_error_iftab("NPV", 12U, true), 0U);
   EXPECT_EQ(eval::received_error_iftab("SUM", 1U, true), 0U);
@@ -1134,6 +1142,222 @@ TEST(SpillElementDetail, CommitDropsDetailsStoredOnItsCells) {
   ExpectDetail(wb, 1U, kK, ErrorCode::Value, Shape::kPropagated);
 }
 
+// An argument of one element -- a cell, a one-element spill, a reference call naming one cell, a name bound to a
+// cell -- is read through a grid parameter as a value, and its error is stamped; the elements of a longer argument
+// pass unstamped, even into a one-element result. An error an inner call already stamped keeps that stamp through
+// an outer parameter that passes it.
+TEST(SpillElementDetail, OneElementArgumentThroughAGridParameterIsStamped) {
+  struct Row {
+    const char* formula;
+    std::uint32_t iftab;  // 0: returned unstamped
+  };
+  const Row rows[] = {
+      {"=SORT(P3)", 615U},
+      {"=TRANSPOSE(P3)", 83U},
+      {"=UNIQUE(P3)", 616U},
+      {"=EXPAND(P3,1)", 659U},
+      {"=SORTBY(P3,1)", 630U},
+      {"=WRAPROWS(P3,1)", 634U},
+      {"=WRAPCOLS(P3,1)", 652U},
+      {"=IF(P3,1)", 1U},
+      {"=TEXTSPLIT(1,P3)", 625U},
+      {"=TEXTSPLIT(1,1,P3)", 625U},
+      {"=SORT(Z1#)", 615U},
+      {"=TRANSPOSE(Z1#)", 83U},
+      {"=TRANSPOSE(INDEX(P3:P4,1))", 83U},
+      {"=TRANSPOSE(OFFSET(P3,0,0))", 83U},
+      {"=UNIQUE(P3:P4)", 0U},
+      {"=TEXTSPLIT(1,P3:P4)", 0U},
+      {"=TEXTSPLIT(1,X1#)", 0U},
+      {"=TEXTSPLIT(1,1,X1#)", 0U},
+      {"=LET(x,P3,SORT(x))", 615U},
+      {"=LET(x,P3,TRANSPOSE(x))", 83U},
+      {"=LET(x,P3:P4,UNIQUE(x))", 0U},
+      {"=UNIQUE(VSTACK(TRANSPOSE(P3),P4))", 83U},
+      {"=SORT(VSTACK(SORT(P3),1))", 615U},
+      {"=TRANSPOSE(VSTACK(UNIQUE(P3),1))", 616U},
+      {"=TEXTSPLIT(1,VSTACK(SORT(P3),\"x\"))", 615U},
+      // These parameters pass even a cell, as do FILTER's if_empty and IF's value.
+      {"=VSTACK(P3)", 0U},
+      {"=HSTACK(P3)", 0U},
+      {"=TOCOL(P3)", 0U},
+      {"=TOROW(P3)", 0U},
+      {"=TAKE(P3,1)", 0U},
+      {"=DROP(P3,0)", 0U},
+      {"=FILTER(P3,TRUE)", 0U},
+      {"=FILTER(1,FALSE,P3)", 0U},
+      {"=IF(TRUE,P3)", 0U},
+  };
+  Workbook wb = ElementBook();
+  // Z1 spills one element, P3's error.
+  Set(wb, 0U, kX + 2U, "=VSTACK(P3)");
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U + static_cast<std::uint32_t>(i), 0U, rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t row = 10U + static_cast<std::uint32_t>(i);
+    EXPECT_EQ(ErrorAt(wb, row, 0U), ErrorCode::Value);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(row, 0U);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, rows[i].iftab);
+  }
+}
+
+// GROUPBY's and PIVOTBY's values read a one-cell reference as a value and stamp the error it holds.
+TEST(SpillElementDetail, GroupbyAndPivotbyValuesStampAOneCellError) {
+  struct Row {
+    const char* formula;
+    std::uint32_t iftab;
+  };
+  const Row rows[] = {
+      {"=GROUPBY(1,C5,1)", 666U},
+      {"=PIVOTBY(1,1,C5,1)", 667U},
+  };
+  Workbook wb = Book();
+  // C5 holds #VALUE!: 1 is not a function.
+  Set(wb, 4U, 2U, "=GROUPBY(H1:H3,I1:I3,1)");
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U + static_cast<std::uint32_t>(i), 0U, rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t row = 10U + static_cast<std::uint32_t>(i);
+    EXPECT_EQ(ErrorAt(wb, row, 0U), ErrorCode::Value);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(row, 0U);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, rows[i].iftab);
+  }
+}
+
+// A grid parameter stamps a one-element argument that is a reference or a scalar, and passes the element of a
+// one-element array unstamped: INDEX picks a scalar from a one-row array and keeps a one-row slice of a taller one,
+// `@` reads a scalar, TAKE keeps a reference, and CHOOSEROWS, VSTACK and HSTACK build arrays even over a reference.
+TEST(SpillElementDetail, OneElementArrayThroughAGridParameterPassesUnstamped) {
+  struct Form {
+    const char* argument;
+    bool stamped;
+  };
+  const Form forms[] = {
+      {"VSTACK(P3)", false},
+      {"IF(TRUE,P3)", true},
+      {"IF({1;1},P3)", false},
+      {"LET(x,P3,x)", true},
+      {"INDEX(Z1#,1)", true},
+      {"INDEX(VSTACK(P3,P4),1)", false},
+      {"INDEX(VSTACK(P3),1)", true},
+      {"INDEX(SORT(P3:P4),1)", false},
+      {"INDEX(UNIQUE(P3:P4),1)", true},
+      {"INDEX(TRANSPOSE(P3:P4),1)", true},
+      {"INDEX(IF({1;1},P3),1)", false},
+      {"TAKE(P3:P4,1)", true},
+      {"TAKE(VSTACK(P3,P4),1)", false},
+      {"TAKE(X1#,-1)", true},
+      {"CHOOSEROWS(P3,1)", false},
+      {"CHOOSEROWS(P3:P4,1)", false},
+      {"@VSTACK(P3,P4)", true},
+      {"@SORT(P3:P4)", true},
+      {"@IF({1;1},P3)", true},
+      {"VSTACK(Z1#)", false},
+      {"HSTACK(P3)", false},
+  };
+  struct Outer {
+    const char* pattern;
+    std::uint32_t iftab;
+  };
+  const Outer outers[] = {
+      {"=SORT(%s)", 615U},        {"=TRANSPOSE(%s)", 83U},   {"=UNIQUE(%s)", 616U},
+      {"=TEXTSPLIT(1,%s)", 625U}, {"=EXPAND(%s,2,2)", 659U},
+  };
+  Workbook wb = ElementBook();
+  // Z1 spills one element, P3's error.
+  Set(wb, 0U, kX + 2U, "=VSTACK(P3)");
+  std::vector<std::string> formulas;
+  std::vector<std::uint32_t> expected;
+  for (const Outer& outer : outers) {
+    for (const Form& form : forms) {
+      std::string formula = outer.pattern;
+      formula.replace(formula.find("%s"), 2U, form.argument);
+      formulas.push_back(formula);
+      expected.push_back(form.stamped ? outer.iftab : 0U);
+    }
+  }
+  // Each result takes three rows and three columns, clear of its neighbours' spills.
+  const std::size_t per_outer = std::size(forms);
+  const auto cell = [](std::size_t i) {
+    return std::pair<std::uint32_t, std::uint32_t>(10U + 3U * static_cast<std::uint32_t>(i % per_outer),
+                                                   30U + 3U * static_cast<std::uint32_t>(i / per_outer));
+  };
+  for (std::size_t i = 0; i < formulas.size(); ++i) {
+    Set(wb, cell(i).first, cell(i).second, formulas[i].c_str());
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < formulas.size(); ++i) {
+    SCOPED_TRACE(formulas[i]);
+    const auto [row, col] = cell(i);
+    EXPECT_EQ(ErrorAt(wb, row, col), ErrorCode::Value);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(row, col);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, expected[i]);
+  }
+}
+
+// A condition read as a value is evaluated once: the error IF stamps is the one-cell argument it read, never an
+// element of the array a second evaluation would have drawn.
+TEST(SpillElementDetail, ValueReadArgumentIsEvaluatedOncePerCall) {
+  Workbook wb = ElementBook();
+  Set(wb, 10U, 0U, "=IF(IF(RAND()<0.5,P3,{TRUE;TRUE}),1)");
+  for (int draw = 0; draw < 40; ++draw) {
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    const Value v = wb.sheet(0U).resolve_cell_value(10U, 0U);
+    if (!v.is_error()) {
+      EXPECT_EQ(v.as_number(), 1.0) << "draw " << draw;
+      continue;
+    }
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(10U, 0U);
+    ASSERT_TRUE(detail.has_value()) << "draw " << draw;
+    EXPECT_EQ(detail->iftab, 1U) << "draw " << draw;
+  }
+}
+
+// A whole column or row derived for a value-read parameter is many elements: the call reads it as it reads the
+// written argument, never as one element.
+TEST(SpillElementDetail, WholeAxisValueReadArgumentIsNotOneElement) {
+  struct Row {
+    const char* formula;
+    Value result;
+  };
+  const Row rows[] = {
+      {"=ROWS(SORT(A:A&\"\"))", Value::error(ErrorCode::Num)},
+      {"=ROWS(UNIQUE(A:A&\"\",,FALSE))", Value::error(ErrorCode::Num)},
+      {"=COLUMNS(TRANSPOSE(A:A&\"\"))", Value::error(ErrorCode::Num)},
+      {"=ROWS(WRAPROWS(A:A&\"\",2))", Value::error(ErrorCode::Num)},
+      {"=ROWS(IF(A:A=\"\",1,2))", Value::number(1048576.0)},
+      {"=COLUMNS(SORT(1:1&\"\",,,TRUE))", Value::number(9.0)},
+  };
+  Workbook wb = Book();
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 2U + static_cast<std::uint32_t>(i), 3U, rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const Value v = wb.sheet(0U).resolve_cell_value(2U + static_cast<std::uint32_t>(i), 3U);
+    if (rows[i].result.is_error()) {
+      ASSERT_TRUE(v.is_error());
+      EXPECT_EQ(v.as_error(), rows[i].result.as_error());
+    } else {
+      ASSERT_TRUE(v.is_number());
+      EXPECT_EQ(v.as_number(), rows[i].result.as_number());
+    }
+  }
+}
+
 // Over a received error element, a parameter that passes elements into the call's array leaves the element as it
 // arrived, while a lifted parameter stamps the call's own id on it. The pass list is exactly the stamping positions
 // Excel was measured to pass through; every other stamping position was measured to stamp per element.
@@ -1165,8 +1389,9 @@ TEST(SpillElementDetail, PassThroughPositionsLeaveElementsUnstamped) {
     EXPECT_EQ(element->iftab, rows[i].iftab);
   }
   // The rule and the table annotations cannot drift: a stamping position passes elements iff it was measured to.
-  const std::vector<std::string> measured{"EXPAND",    "IF",     "SORT",     "SORTBY",
-                                          "TRANSPOSE", "UNIQUE", "WRAPCOLS", "WRAPROWS"};
+  const std::vector<std::pair<std::string, std::uint32_t>> measured{
+      {"EXPAND", 0U},    {"IF", 0U},        {"SORT", 0U},   {"SORTBY", 0U},   {"TEXTSPLIT", 1U},
+      {"TEXTSPLIT", 2U}, {"TRANSPOSE", 0U}, {"UNIQUE", 0U}, {"WRAPCOLS", 0U}, {"WRAPROWS", 0U}};
   for (const char* const* name = eval::lazy_table_names(); *name != nullptr; ++name) {
     const eval::LazyEntry* entry = eval::find_lazy_entry(*name);
     const std::uint32_t arity = entry->max_arity == eval::kLazyVariadic ? 8U : entry->max_arity;
@@ -1174,7 +1399,8 @@ TEST(SpillElementDetail, PassThroughPositionsLeaveElementsUnstamped) {
       if (eval::received_error_iftab(*name, index + 1U, true).value_or(0U) == 0U) {
         continue;
       }
-      const bool listed = index == 0U && std::find(measured.begin(), measured.end(), *name) != measured.end();
+      const bool listed =
+          std::find(measured.begin(), measured.end(), std::make_pair(std::string(*name), index)) != measured.end();
       EXPECT_EQ(eval::passes_error_elements(*entry, index), listed) << *name << " " << index;
     }
   }

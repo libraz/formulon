@@ -177,7 +177,8 @@ struct LazyEntry {
   // Value parameters over whose array argument the impl itself lifts the call. Declarative only:
   // dispatch never reads it; spill_potential does, and a table drift test holds the impls to it.
   ParamSet value_lifts = ParamSet::kNone;
-  // Value parameters whose array argument's error elements pass into the call's result unstamped.
+  // Value parameters that pass the error elements of a computed array or of two or more elements into the call's
+  // result unstamped, and read a one-element reference or scalar as a value.
   ParamSet pass_params = ParamSet::kNone;
 };
 
@@ -191,6 +192,11 @@ const LazyEntry* find_lazy_entry(std::string_view name) noexcept;
 /// unstamped. Grid-keeping and reshaping parameters pass their elements, and so does every `pass_params`
 /// position; every other parameter whose received error the call stamps stamps it per element.
 bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept;
+
+/// Whether argument `index` (0-based) of `entry` is read as a value when it is one element (a one-cell reference or
+/// a scalar), an error it holds then being received by the call: a `pass_params`, `kKeepRef` or `kReshapeValue`
+/// position. A computed array, one element or more, passes its error elements unstamped.
+bool reads_one_element_as_value(const LazyEntry& entry, std::uint32_t index) noexcept;
 
 /// Looks up `name` (canonical UPPERCASE, case-insensitive) in the lazy
 /// dispatch table. Returns the bound `LazyImpl` pointer on hit, or

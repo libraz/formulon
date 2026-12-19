@@ -1327,7 +1327,8 @@ class LiftTest : public DerefTest {
     const parser::AstNode* call =
         parser::make_call(arena_, entry.name, nodes.data(), static_cast<std::uint32_t>(nodes.size()));
     g_lifted_calls = 0;
-    return run_lazy_call(*call, entry, arena_, default_registry(), Ctx());
+    LazyCallReads reads;
+    return run_lazy_call(*call, entry, arena_, default_registry(), Ctx(), &reads);
   }
 
   Value Array(std::uint32_t rows, std::uint32_t cols, std::vector<Value> cells) {
@@ -1488,14 +1489,16 @@ TEST_F(GridShapeTest, LambdaHelpersBindElementsAsReferencesAndRowsAsSlices) {
   ASSERT_NE(lambda, nullptr);
   const parser::AstNode* map_args[2] = {parser::make_literal(arena_, Diagonal()), lambda};
   const parser::AstNode* map = parser::make_call(arena_, "MAP", map_args, 2U);
-  ExpectSame(run_lazy_call(*map, *find_lazy_entry("MAP"), arena_, default_registry(), Ctx()),
+  LazyCallReads reads;
+  ExpectSame(run_lazy_call(*map, *find_lazy_entry("MAP"), arena_, default_registry(), Ctx(), &reads),
              Array(3, 1, {Value::number(1), Value::number(2), Value::number(3)}), "MAP");
   // REDUCE folds over the same bindings.
   const parser::AstNode* fold = Parsed("=LAMBDA(a,e,a+COLUMN(e))");
   const parser::AstNode* reduce_args[3] = {parser::make_literal(arena_, Value::number(0)),
                                            parser::make_literal(arena_, Diagonal()), fold};
   const parser::AstNode* reduce = parser::make_call(arena_, "REDUCE", reduce_args, 3U);
-  EXPECT_EQ(run_lazy_call(*reduce, *find_lazy_entry("REDUCE"), arena_, default_registry(), Ctx()), Value::number(6));
+  EXPECT_EQ(run_lazy_call(*reduce, *find_lazy_entry("REDUCE"), arena_, default_registry(), Ctx(), &reads),
+            Value::number(6));
   // A slice keeps the elements as a grid.
   const Value two_by_two = Grid({Area(0, 0, 0, 0), Area(1, 1, 1, 1), Area(2, 2, 2, 2), Area(3, 3, 3, 3)}, 2, 2);
   EXPECT_EQ(Elements(grid_slice(two_by_two, 1, 0, 1, 2, arena_)), (std::vector<std::string>{"2,2", "3,3"}));
@@ -1519,11 +1522,14 @@ TEST_F(GridShapeTest, AnEvaluatedBlankCellIsNotAnOmittedArgument) {
                         ScalarArg::kAccept,
                         ParamSet::kSecond};
   // E5 is empty: as a lone value and as the elements of a lifted range.
-  EXPECT_EQ(run_lazy_call(*Parsed("=PROBE(1,E5)"), probe, arena_, default_registry(), Ctx()), Value::boolean(false));
-  ExpectSame(run_lazy_call(*Parsed("=PROBE(1,E5:E6)"), probe, arena_, default_registry(), Ctx()),
+  LazyCallReads reads;
+  EXPECT_EQ(run_lazy_call(*Parsed("=PROBE(1,E5)"), probe, arena_, default_registry(), Ctx(), &reads),
+            Value::boolean(false));
+  ExpectSame(run_lazy_call(*Parsed("=PROBE(1,E5:E6)"), probe, arena_, default_registry(), Ctx(), &reads),
              Array(2, 1, {Value::boolean(false), Value::boolean(false)}), "lifted");
   // A syntactically omitted slot stays omitted.
-  EXPECT_EQ(run_lazy_call(*Parsed("=PROBE(1,)"), probe, arena_, default_registry(), Ctx()), Value::boolean(true));
+  EXPECT_EQ(run_lazy_call(*Parsed("=PROBE(1,)"), probe, arena_, default_registry(), Ctx(), &reads),
+            Value::boolean(true));
 }
 
 // ---------------------------------------------------------------------------

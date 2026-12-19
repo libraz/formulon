@@ -219,9 +219,9 @@ constexpr LazyEntry kLazyDispatch[] = {
                GridArg::kPerValue),
     reads_grid({"EOMONTH", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 2U}, ParamSet::kFirst,
                GridArg::kPerValue),
-    lifting(
-        reads_grid({"EXPAND", &eval_expand_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kFirst, GridArg::kReshape),
-        ParamSet::kSecondAndThird),
+    lifting(reads_grid({"EXPAND", &eval_expand_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kFirst,
+                       GridArg::kReshapeValue),
+            ParamSet::kSecondAndThird),
     // T.TEST / F.TEST / Z.TEST read a lone value as a one-element sample (`F.TEST(1,A1:A3)` is #DIV/0!).
     {"F.TEST", &eval_f_test_lazy, LazyResultShape::kReduce, 2U, 2U},
     reads_grid({"FILTER", &eval_filter_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kFirst, GridArg::kReshape),
@@ -375,7 +375,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     lifting(reads_grid({"SORT", &eval_sort_lazy, LazyResultShape::kArray, 1U, 4U}, ParamSet::kFirst, GridArg::kKeepRef),
             ParamSet::kFourthOn),
     lifting(reads_grid({"SORTBY", &eval_sortby_lazy, LazyResultShape::kArray, 2U, kLazyVariadic}, ParamSet::kFirst,
-                       GridArg::kReshape),
+                       GridArg::kReshapeValue),
             ParamSet::kEvenFromThird),
     {"STEYX", &eval_steyx_lazy, LazyResultShape::kScalar, 2U, 2U},
     // SUBTOTAL is lazy so codes 101..111 can read row visibility off the
@@ -405,7 +405,8 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"TBILLYIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     {"TEXT", &eval_text_lazy, LazyResultShape::kBroadcast, 2U, 2U},
     lifting({"TEXTJOIN", &eval_textjoin_lazy, LazyResultShape::kScalar, 3U, kLazyVariadic}, ParamSet::kSecond),
-    lifting({"TEXTSPLIT", &eval_textsplit_lazy, LazyResultShape::kArray, 2U, 6U}, ParamSet::kFirstFourthAndFifth),
+    lifting(passing({"TEXTSPLIT", &eval_textsplit_lazy, LazyResultShape::kArray, 2U, 6U}, ParamSet::kSecondAndThird),
+            ParamSet::kFirstFourthAndFifth),
     lifting(
         reads_grid({"TOCOL", &eval_tocol_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kReshape),
         ParamSet::kSecondAndThird),
@@ -414,7 +415,7 @@ constexpr LazyEntry kLazyDispatch[] = {
         reads_grid({"TOROW", &eval_torow_lazy, LazyResultShape::kArray, 1U, 3U}, ParamSet::kFirst, GridArg::kReshape),
         ParamSet::kSecondAndThird),
     reads_grid({"TRANSPOSE", &eval_transpose_lazy, LazyResultShape::kArray, 1U, 1U}, ParamSet::kFirst,
-               GridArg::kReshape),
+               GridArg::kReshapeValue),
     {"TREND", &eval_trend_lazy, LazyResultShape::kArray, 1U, 4U},
     lifting({"TRIMRANGE", &eval_trimrange_lazy, LazyResultShape::kArray, 1U, 3U, RefResult::kTrimmed, ParamSet::kNone},
             ParamSet::kSecondAndThird),
@@ -474,6 +475,27 @@ constexpr bool lazy_dispatch_is_strictly_sorted() {
 
 static_assert(lazy_dispatch_is_strictly_sorted(), "kLazyDispatch must stay in canonical-name order");
 
+// Whether every position of `set` is among the first eight.
+constexpr bool within_first_eight(ParamSet set) {
+  const ParamMask& mask = kParamSets[static_cast<std::uint8_t>(set)];
+  return mask.tail == TailRule::kNone && (mask.prefix >> 8U) == 0U;
+}
+
+// Whether every position that reads a one-element argument as a value is among the first eight, the per-call mask's
+// width.
+constexpr bool value_read_positions_fit_a_byte() {
+  for (std::size_t i = 0; i < kLazyDispatchCount; ++i) {
+    const LazyEntry& entry = kLazyDispatch[i];
+    const bool grid_reads_value = entry.grid_sel == GridArg::kKeepRef || entry.grid_sel == GridArg::kReshapeValue;
+    if ((grid_reads_value && !within_first_eight(entry.grid_params)) || !within_first_eight(entry.pass_params)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static_assert(value_read_positions_fit_a_byte(), "a value-read position must be among the first eight");
+
 }  // namespace
 
 // Binary search over the canonical-name-ordered table; nullptr when absent.
@@ -497,7 +519,12 @@ const LazyEntry* find_lazy_entry(std::string_view name) noexcept {
 
 bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept {
   const GridArg cls = param_in_set(entry.grid_params, index) ? entry.grid_sel : GridArg::kElementError;
-  return cls == GridArg::kKeepRef || cls == GridArg::kReshape || param_in_set(entry.pass_params, index);
+  return cls == GridArg::kKeepRef || reshapes(cls) || param_in_set(entry.pass_params, index);
+}
+
+bool reads_one_element_as_value(const LazyEntry& entry, std::uint32_t index) noexcept {
+  const GridArg cls = param_in_set(entry.grid_params, index) ? entry.grid_sel : GridArg::kElementError;
+  return cls == GridArg::kKeepRef || cls == GridArg::kReshapeValue || param_in_set(entry.pass_params, index);
 }
 
 LazyImpl find_lazy_impl(std::string_view name) noexcept {

@@ -530,8 +530,14 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
                                                    const FunctionRegistry& registry, const EvalContext& ctx) {
   RangeResult result;
   ErrorCode err = ErrorCode::Value;
-  if (!resolve_range_arg_into(arg_node, arena, registry, ctx, &result.cells, &err, result.rows, result.cols,
-                              &result.from_scalar)) {
+  const std::uint32_t mark = error_handle_mark();
+  const bool resolved = resolve_range_arg_into(arg_node, arena, registry, ctx, &result.cells, &err, result.rows,
+                                               result.cols, &result.from_scalar);
+  // A cell error read here enters the formula at the argument, as one read through `eval_node` does.
+  if (error_handle_mark() > mark) {
+    enter_error_handles(mark, &arg_node, /*overwrite=*/false);
+  }
+  if (!resolved) {
     return err;
   }
   return result;

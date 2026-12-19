@@ -153,12 +153,8 @@ std::vector<std::string> VmCells(const std::vector<std::uint8_t>& package) {
   return out;
 }
 
-/// Excel's vm index to the saved file's, for a comparison that leaves cells out and so renumbers.
-using VmPairs = std::map<std::string, std::string>;
-
-/// `vm_pairs` null: vm compared as written; otherwise each pair recorded and required to be consistent.
 void ExpectSameCell(const std::vector<std::uint8_t>& expected, const std::vector<std::uint8_t>& actual,
-                    std::string_view ref, VmPairs* vm_pairs = nullptr) {
+                    std::string_view ref) {
   SCOPED_TRACE(std::string(ref));
   const CellRef r = ParseRef(ref);
   const CellShape want = ShapeAt(SheetXml(expected, r.sheet), r.a1);
@@ -167,11 +163,7 @@ void ExpectSameCell(const std::vector<std::uint8_t>& expected, const std::vector
   ASSERT_TRUE(got.found);
   EXPECT_EQ(got.t, want.t);
   EXPECT_EQ(got.cm, want.cm);
-  if (vm_pairs == nullptr || want.vm.empty() || got.vm.empty()) {
-    EXPECT_EQ(got.vm, want.vm);
-  } else {
-    EXPECT_EQ(vm_pairs->emplace(want.vm, got.vm).first->second, got.vm);
-  }
+  EXPECT_EQ(got.vm, want.vm);
   EXPECT_EQ(got.v, want.v);
 }
 
@@ -287,14 +279,9 @@ struct WriterCase {
   bool rebuild = true;              // false: the sample itself, loaded and recalculated
   bool compare_parts = true;        // false: a left-out cell carries a rich value in Excel's file
   bool compare_types = true;        // false: Excel's file has no types part
-  // Engine gaps: left out of `cells`, so vm is compared through a one-to-one renumbering and the rich value
-  // it names rather than by index, and the rich parts are not compared whole.
-  std::vector<const char*> unmatched;
 };
 
 using RvKeys = std::map<std::string, std::uint32_t>;
-
-RvKeys ExcelRichValue(const std::vector<std::uint8_t>& package, std::uint32_t vm);
 
 WriterCase Golden(const char* sample, std::vector<const char*> cells, std::vector<const char*> skip = {}) {
   WriterCase c;
@@ -313,18 +300,10 @@ void ExpectWriterGolden(const WriterCase& c) {
   ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
   const std::vector<std::uint8_t> saved = Save(wb);
   ASSERT_FALSE(saved.empty());
-  VmPairs vm_pairs;
   for (const char* cell : c.cells) {
-    ExpectSameCell(excel, saved, cell, c.unmatched.empty() ? nullptr : &vm_pairs);
+    ExpectSameCell(excel, saved, cell);
   }
-  std::map<std::string, std::string> back;
-  for (const auto& [want, got] : vm_pairs) {
-    EXPECT_EQ(back.emplace(got, want).first->second, want) << "vm " << got;
-    EXPECT_EQ(ExcelRichValue(saved, static_cast<std::uint32_t>(std::stoul(got))),
-              ExcelRichValue(excel, static_cast<std::uint32_t>(std::stoul(want))))
-        << "vm " << want;
-  }
-  if (c.compare_parts && c.unmatched.empty()) {
+  if (c.compare_parts) {
     for (const char* part : kRichParts) {
       ExpectSamePart(excel, saved, part);
     }
@@ -618,11 +597,9 @@ TEST(RichValueErrorWriter, PassThrough) {
        "Sheet1!AB202", "Sheet1!AB203", "Sheet1!AB204", "Sheet1!K207",  "Sheet1!L207",  "Sheet1!AB207", "Sheet1!AB208",
        "Sheet1!AB209", "Sheet1!AB210", "Sheet1!K213",  "Sheet1!L213",  "Sheet1!AB213", "Sheet1!AB214", "Sheet1!AB215",
        "Sheet1!AB216", "Sheet1!K219",  "Sheet1!L219",  "Sheet1!AB219", "Sheet1!AB220", "Sheet1!AB221", "Sheet1!AB222",
-       "Sheet1!K225",  "Sheet1!L225",  "Sheet1!AB225"});
+       "Sheet1!K225",  "Sheet1!L225",  "Sheet1!AB225", "Sheet1!AE3",   "Sheet1!AE4",   "Sheet1!AE5",   "Sheet1!AE6",
+       "Sheet1!AE7",   "Sheet1!AE8"});
   c.rebuild = false;
-  // A scalar call reading a one-cell error through a grid parameter stamps its own iftab in Excel; the engine
-  // enters no handle for a one-cell read through a lazy grid parameter, so the error arrives unstamped.
-  c.unmatched = {"Sheet1!AE3", "Sheet1!AE4", "Sheet1!AE5", "Sheet1!AE6", "Sheet1!AE7", "Sheet1!AE8"};
   ExpectWriterGolden(c);
 }
 

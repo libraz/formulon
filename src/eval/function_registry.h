@@ -36,12 +36,18 @@ enum class GridArg : std::uint8_t {
   kPerValue,       ///< Elements read as values: a one-cell element gives its value, a larger one #VALUE!.
   kTopLeft,        ///< Elements read as their top-left cells, through the range-sourced filters.
   kOpaque,         ///< Elements are opaque blanks; error elements keep their error.
-  kKeepRef,        ///< The grid is passed on unchanged.
+  kKeepRef,        ///< The grid is passed on unchanged; a one-element argument is read as a value.
   kReshape,        ///< The function rearranges elements; the result keeps them as references.
+  kReshapeValue,   ///< As `kReshape`, but a one-element argument is read as a value.
   kLambdaElement,  ///< Each element binds to the lambda parameter as a reference.
   kWholeValue,     ///< The whole call is #VALUE!.
   kWholeNA,        ///< The whole call is #N/A.
 };
+
+/// Whether `cls` rearranges a grid's elements into its result (`kReshape`, `kReshapeValue`).
+constexpr bool reshapes(GridArg cls) noexcept {
+  return cls == GridArg::kReshape || cls == GridArg::kReshapeValue;
+}
 
 /// Running state of a reducer taken one value at a time (`FoldOps`).
 struct FoldState {

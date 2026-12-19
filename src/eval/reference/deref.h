@@ -77,7 +77,7 @@ Value deref_top_left(const Value& ref, Arena& arena, const FunctionRegistry& reg
 ///   * `kWholeValue` / `kWholeNA`: `#VALUE!` / `#N/A`.
 ///
 /// In every `Array` an error element keeps its error. The classes the
-/// dispatcher handles itself (`kPerRef`, `kKeepRef`, `kReshape`,
+/// dispatcher handles itself (`kPerRef`, `kKeepRef`, `kReshape`, `kReshapeValue`,
 /// `kLambdaElement`), and a `ref` that is not a grid, are returned unchanged.
 Value materialise_grid(const Value& ref, GridArg cls, const FunctionDef* def, Arena& arena,
                        const FunctionRegistry& registry, const EvalContext& ctx, ReadCount count);
