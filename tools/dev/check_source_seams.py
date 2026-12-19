@@ -709,7 +709,7 @@ REFERENCE_EPOCH_KEEPS = {
         "apply_loaded_recalc_marks apply_open_active_sheet_rule assign_loaded_profile bind_external_books "
         "erase_passthrough_parts infer_table_calculated_columns ingest_stored_formula ingest_stored_table_formula "
         "normalize_table_totals_cells replace_passthrough_part request_pivot_refresh_on_load "
-        "respell_loaded_cell_formulas restore_blocked_pivot restore_blocked_spill restore_compatibility_stamp "
+        "respell_loaded_formulas restore_blocked_pivot restore_blocked_spill restore_compatibility_stamp "
         "restore_error_detail restore_range_style set_book_views_xml set_calc_features set_compatibility_version "
         "set_default_content_types set_defined_names set_external_links set_file_sharing_xml set_file_version_xml "
         "set_kind set_loaded_abs_path set_loaded_cell_formula set_passthrough_parts set_sheet_auto_filter_xml "
