@@ -278,6 +278,12 @@ LAYER_BASELINE: dict[tuple[str, str], str] = {
         "io/xlsb/pivot_part_plan.cpp",
         "eval/eval_profile_scope.h",
     ): "Pivot write plans collate shared items like evaluation.",
+    ("io/xlsb/ptg_operand_class.cpp", "eval/function_registry.h"): (
+        "A formula is marked dynamic-array exactly where evaluation takes an argument element by element."
+    ),
+    ("io/xlsb/ptg_operand_class.cpp", "eval/tree_walker_lazy_table.h"): (
+        "A formula is marked dynamic-array exactly where evaluation takes an argument element by element."
+    ),
     ("sheet_name.cpp", "eval/collation.h"): "Name identity is the measured Mac '=' text collation equality.",
     ("cell_style_save_plan.cpp", "eval/collation.h"): "Saved cell styles merge and sort under the profile collation.",
 }

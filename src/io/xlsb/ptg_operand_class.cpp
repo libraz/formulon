@@ -9,6 +9,8 @@
 #include <string_view>
 #include <utility>
 
+#include "eval/function_registry.h"
+#include "eval/tree_walker_lazy_table.h"
 #include "io/future_functions.h"
 #include "io/xlsb/ptg_list.h"
 #include "io/xlsb/ptg_targets.h"
@@ -33,7 +35,28 @@ bool PassesArgumentThrough(std::string_view name) {
   return false;
 }
 
+/// Whether the engine evaluates argument `index` of the built-in `name` element by element.
+bool EvaluatesElementwise(std::string_view name, std::uint32_t index) {
+  if (const eval::LazyEntry* lazy = eval::find_lazy_entry(name)) {
+    return eval::lifts_array_at(*lazy, index);
+  }
+  const eval::FunctionDef* def = eval::default_registry().lookup(name);
+  return def == nullptr || eval::lifts_array_at(*def, index);
+}
+
 }  // namespace
+
+bool Shapes::lifts_argument(std::string_view name, std::uint32_t index, char letter, const parser::AstNode& arg,
+                            Shape shape) {
+  if (letter == 'I' && shape != Shape::kScalar &&
+      (shape == Shape::kArray || arg.kind() == parser::NodeKind::SpillRef) && !EvaluatesElementwise(name, index)) {
+    return false;
+  }
+  auto is = [&](std::string_view fn) { return strings::case_insensitive_eq(name, fn); };
+  return lifts(letter, shape) ||
+         (shape != Shape::kScalar && (((is("VLOOKUP") || is("HLOOKUP")) && index == 2U) ||
+                                      ((is("FORMULATEXT") || is("ISFORMULA")) && letter == 'R')));
+}
 
 std::uint8_t SlotClass(Slot slot, bool area, PtgEvaluation evaluation) {
   if (slot.operand && (evaluation == PtgEvaluation::kLegacy || evaluation == PtgEvaluation::kLegacyArray)) {
@@ -261,7 +284,7 @@ Shape Shapes::call_shape(const parser::AstNode& node) {
   for (std::uint32_t i = 0; i < arity; ++i) {
     const char letter = parameter_class(name, i);
     const Shape arg = of(node.as_call_arg(i));
-    if (lifting_ && lifts_argument(name, i, letter, arg)) {
+    if (lifting_ && lifts_argument(name, i, letter, node.as_call_arg(i), arg)) {
       return Shape::kArray;
     }
     // Without lifting, a multi-valued `I` argument still reaches the result

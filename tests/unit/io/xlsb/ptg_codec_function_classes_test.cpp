@@ -124,6 +124,33 @@ TEST(XlsbPtgCodec, ArrayEvaluationFollowsTheParameterClasses) {
     EXPECT_FALSE(formula_is_dynamic_array(*root, NameShapes())) << formula;
   }
 }
+
+// A spill reference or an array at a parameter the function takes whole (TEXTBEFORE's delimiter, TYPE) leaves the
+// formula unmarked; an area there, or the same argument where the function lifts, marks it.
+TEST(XlsbPtgCodec, WholeArrayParametersTakeASpillUnmarked) {
+  auto marks = [](const char* formula) {
+    Arena arena;
+    parser::Parser p(formula, arena);
+    const parser::AstNode* root = p.parse();
+    EXPECT_NE(root, nullptr) << formula;
+    return root != nullptr && formula_is_dynamic_array(*root, NameShapes());
+  };
+  for (const char* formula :
+       {"TEXTBEFORE(\"a,b\",A1:A2)", "TEXTBEFORE(\"a,b\",A1:A2&\"\")", "TEXTBEFORE(B1#,\",\")", "TYPE(A1:A2)",
+        "CHOOSE(B1#,\"x\",\"y\")", "IF(B1#,\"x\",\"y\")", "IFERROR(B1#,0)", "IFNA(B1#,0)", "HYPERLINK(B1#)",
+        "HYPERLINK(\"x\",B1#)", "TEXTBEFORE(\"a,b\",\",\",B1#)", "TEXTSPLIT(\"a,b\",B1#)", "XLOOKUP(B1#,A1:A2,A1:A2)",
+        "TEXTBEFORE(\"a,b\",INDEX(A1:A2,0))", "TEXTBEFORE(\"a,b\",LET(x,B1#,x))", "TEXTAFTER(\"a,b\",A1:A2)",
+        "CHOOSE(A1:A2,\"x\",\"y\")", "IFERROR(A1:A2,0)"}) {
+    EXPECT_TRUE(marks(formula)) << formula;
+  }
+  for (const char* formula :
+       {"TEXTBEFORE(\"a,b\",B1#)", "TEXTBEFORE(\"a,b\",SEQUENCE(2))", "TEXTBEFORE(\"a,b\",{\",\",\";\"})",
+        "TEXTAFTER(\"a,b\",B1#)", "TEXTAFTER(\"a,b\",SEQUENCE(2))", "TYPE(B1#)", "TYPE(SEQUENCE(2))", "TYPE({1,2})",
+        "TEXTBEFORE(\"a,b\",B1#,1)", "TEXTJOIN(B1#,TRUE,\"a\",\"b\")"}) {
+    EXPECT_FALSE(marks(formula)) << formula;
+  }
+}
+
 TEST(XlsbPtgCodec, LegacyFormulaIntersectsOperatorOperands) {
   const std::vector<std::uint8_t> area = {0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0xC0};
   auto encode = [](const char* formula, PtgEvaluation evaluation) {

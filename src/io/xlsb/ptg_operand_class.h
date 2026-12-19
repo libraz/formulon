@@ -71,15 +71,13 @@ class Shapes {
     return shape != Shape::kScalar && (letter == 'V' || letter == 'I' || (letter == 'R' && shape == Shape::kArray));
   }
 
-  /// `lifts` for argument `index` of the built-in `name`: VLOOKUP's and
-  /// HLOOKUP's index, and FORMULATEXT's and ISFORMULA's reference, also take
-  /// a multi-valued argument element by element.
-  static bool lifts_argument(std::string_view name, std::uint32_t index, char letter, Shape shape) {
-    auto is = [&](std::string_view fn) { return strings::case_insensitive_eq(name, fn); };
-    return lifts(letter, shape) ||
-           (shape != Shape::kScalar && (((is("VLOOKUP") || is("HLOOKUP")) && index == 2U) ||
-                                        ((is("FORMULATEXT") || is("ISFORMULA")) && letter == 'R')));
-  }
+  /// `lifts` for argument `arg` (of shape `shape`) at `index` of the built-in
+  /// `name`: VLOOKUP's and HLOOKUP's index, and FORMULATEXT's and ISFORMULA's
+  /// reference, also take a multi-valued argument element by element. At an
+  /// `I` parameter the function takes whole (TEXTBEFORE's delimiter, TYPE),
+  /// only an area does: a spill reference or an array is the value taken.
+  static bool lifts_argument(std::string_view name, std::uint32_t index, char letter, const parser::AstNode& arg,
+                             Shape shape);
 
   void bind(std::string_view name, Shape shape) { scope_.emplace_back(name, shape); }
   void unbind(std::size_t count) { scope_.resize(scope_.size() - count); }
