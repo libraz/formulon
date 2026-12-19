@@ -268,7 +268,9 @@ Expected<SxView, Error> DecodeView(ByteSpan payload) {
   const bool grand = (view.flags6 & kSxViewHasGrandCaption) != 0U;
   const bool error = (view.flags8 & kSxViewNoErrorCaption) == 0U;
   const bool missing = (view.flags8 & kSxViewNoMissingCaption) == 0U;
-  if (static_cast<int>(grand) + static_cast<int>(error) + static_cast<int>(missing) > 1) {
+  const bool tag = (view.flags7 & kSxViewHasTag) != 0U;
+  view.flags7 = static_cast<std::uint8_t>(view.flags7 & ~kSxViewHasTag);
+  if (static_cast<int>(grand) + static_cast<int>(error) + static_cast<int>(missing) + static_cast<int>(tag) > 1) {
     return Corrupt("xlsb pivot table view carries several captions whose order is uncharacterised");
   }
   if (grand) {
@@ -277,6 +279,8 @@ Expected<SxView, Error> DecodeView(ByteSpan payload) {
     ASSIGN_OR_RETURN(view.error_caption, read_xlwidestring(rest));
   } else if (missing) {
     ASSIGN_OR_RETURN(view.missing_caption, read_xlwidestring(rest));
+  } else if (tag) {
+    ASSIGN_OR_RETURN(view.tag, read_xlwidestring(rest));
   }
   if (rest.size != 0U) {
     return Corrupt("xlsb pivot table view carries uncharacterised trailing data");
@@ -488,9 +492,11 @@ void EmitView(std::vector<std::uint8_t>& dst, const SxView& view) {
   if (view.missing_caption) {
     flags8 = static_cast<std::uint8_t>(flags8 & ~kSxViewNoMissingCaption);
   }
+  const std::uint8_t flags7 =
+      static_cast<std::uint8_t>((view.flags7 & ~kSxViewHasTag) | (view.tag ? kSxViewHasTag : 0U));
   std::vector<std::uint8_t> p;
   for (const std::uint8_t b : {view.created_version, view.flags1, view.flags2, view.flags3, view.flags4, view.flags5,
-                               flags6, view.flags7, flags8, view.flags9, view.flags10, view.flags11, view.data_axis,
+                               flags6, flags7, flags8, view.flags9, view.flags10, view.flags11, view.data_axis,
                                view.flags13, view.updated_version, view.min_refreshable_version}) {
     emit_u8(p, b);
   }
@@ -501,7 +507,7 @@ void EmitView(std::vector<std::uint8_t>& dst, const SxView& view) {
   emit_xlwidestring(p, view.name);
   emit_xlwidestring(p, view.data_caption);
   for (const std::optional<std::string>* caption :
-       {&view.grand_total_caption, &view.error_caption, &view.missing_caption}) {
+       {&view.grand_total_caption, &view.error_caption, &view.missing_caption, &view.tag}) {
     if (*caption) {
       emit_xlwidestring(p, **caption);
     }
@@ -720,7 +726,7 @@ Expected<PivotTableDoc, Error> decode_pivot_table(ByteSpan part) {
 Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDoc& doc) {
   const SxView& view = doc.view;
   if (static_cast<int>(view.grand_total_caption.has_value()) + static_cast<int>(view.error_caption.has_value()) +
-          static_cast<int>(view.missing_caption.has_value()) >
+          static_cast<int>(view.missing_caption.has_value()) + static_cast<int>(view.tag.has_value()) >
       1) {
     return refuse_write("XLSB pivot table view sets several captions whose order is uncharacterised");
   }

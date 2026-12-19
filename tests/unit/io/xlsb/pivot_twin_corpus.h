@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,6 +39,14 @@ inline std::vector<std::string> CorpusPaths() {
   paths.push_back(root + "win/pivot_week_1900/pivot_week_1900.xlsb");
   std::sort(paths.begin(), paths.end());
   return paths;
+}
+
+/// The `.xlsb` Excel writes from the `.xlsx` twin of `xlsb_path`. It is `xlsb_path` itself unless the twin loses
+/// state only `.xlsb` carries; Excel's own save of the twin then sits under saved_from_xlsx/ with the same name.
+inline std::string ExcelSaveOfTwin(const std::string& xlsb_path) {
+  const std::filesystem::path path(xlsb_path);
+  const std::filesystem::path saved = path.parent_path() / "saved_from_xlsx" / path.filename();
+  return std::filesystem::exists(saved) ? saved.string() : xlsb_path;
 }
 
 /// Each pivot table part of `package` to the worksheet part (`sheetN`) whose rels name it.

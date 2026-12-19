@@ -35,17 +35,25 @@ using RawRecords = std::vector<ids::RawRecord>;
 constexpr const char* kContext = "context=xlsb_pivot_table_bridge";
 constexpr const char* kNotWritableKind = "pivot_table";
 
-/// BrtBeginSXView bytes no Excel-saved part varies: 1, 2, 4 and 7 whole, the
-/// bits of 5, 6, 8 and 9 the codec leaves unnamed, and bytes 10, 11, 13.
+/// BrtBeginSXView bytes no Excel-saved part varies: 7 whole, the bits of 1, 2,
+/// 4, 5, 6, 8 and 9 the bridge or codec leaves unnamed, and bytes 10, 11, 13.
 constexpr std::uint8_t kViewFlags1 = 0x41;
 constexpr std::uint8_t kViewFlags2 = 0x40;
 constexpr std::uint8_t kViewFlags4 = 0xF0;
+/// Byte 1: `showItems` and `showMultipleLabel`, both set at Excel's default.
+constexpr std::uint8_t kViewShowItems = 0x01;
+constexpr std::uint8_t kViewShowMultipleLabel = 0x40;
+/// Byte 2: `showMemberPropertyTips`, set at Excel's default.
+constexpr std::uint8_t kViewShowMemberPropertyTips = 0x40;
+/// Byte 4: set for `showDropZones="0"`.
+constexpr std::uint8_t kViewNoDropZoneStencil = 0x01;
 /// Byte 4: `asteriskTotals`, which Excel sets on a table whose cache stops saving its data.
 constexpr std::uint8_t kViewAsteriskTotals = 0x02;
 /// Byte 4: `showEmptyRow` and `showEmptyCol`.
 constexpr std::uint8_t kViewShowEmptyRow = 0x04;
 constexpr std::uint8_t kViewShowEmptyCol = 0x08;
-constexpr std::uint8_t kViewFlags4Named = kViewAsteriskTotals | kViewShowEmptyRow | kViewShowEmptyCol;
+constexpr std::uint8_t kViewFlags4Named =
+    kViewAsteriskTotals | kViewShowEmptyRow | kViewShowEmptyCol | kViewNoDropZoneStencil;
 /// Byte 5: `pageOverThenDown` and `subtotalHiddenItems`; byte 13 is `pageWrap`.
 constexpr std::uint8_t kViewPageOverThenDown = 0x08;
 constexpr std::uint8_t kViewSubtotalHiddenItems = 0x10;

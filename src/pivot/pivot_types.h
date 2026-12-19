@@ -348,6 +348,9 @@ struct SortSpec {
   /// The writer spells `sortType` out for a field on an axis or one whose
   /// order was stated, so a sorted field taken off the report keeps its order.
   bool stated = false;
+  /// The ascending bit an `.xlsb` file stores on a manually ordered field that takes new items into its
+  /// filter. Nothing reads it and `.xlsx` has no place for it, so it is kept only from `.xlsb` to `.xlsb`.
+  bool manual_ascending_bit = false;
 };
 
 /// Sentinel `field x=` value on `<rowFields>`/`<colFields>` naming the

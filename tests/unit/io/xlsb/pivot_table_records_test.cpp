@@ -98,7 +98,7 @@ TEST(XlsbPivotTableRecords, EveryCorpusPartRoundTripsByteForByte) {
       ++checked;
     }
   }
-  EXPECT_EQ(checked, 122U);
+  EXPECT_EQ(checked, 123U);
 }
 
 TEST(XlsbPivotTableRecords, ViewHeaderBytes) {
@@ -131,6 +131,30 @@ TEST(XlsbPivotTableRecords, ViewHeaderBytes) {
   EXPECT_EQ(error.view.error_caption, std::optional<std::string>("ERR"));
   EXPECT_NE(error.view.flags5 & kSxViewShowError, 0);
   EXPECT_EQ(Decode("B13_missing_caption").view.missing_caption, std::optional<std::string>("n/a"));
+}
+
+TEST(XlsbPivotTableRecords, TagFollowsTheDataCaption) {
+  const std::vector<std::uint8_t> part = TablePart("chart_pivot");
+  auto doc = decode_pivot_table(SpanOf(part));
+  ASSERT_TRUE(doc.has_value()) << doc.error().message;
+  EXPECT_EQ(doc.value().view.tag, std::optional<std::string>("xlwings:defaults:pending-values"));
+  EXPECT_EQ(doc.value().view.flags7 & kSxViewHasTag, 0);
+  EXPECT_EQ(doc.value().view.reserved24, 1U);  // chartFormat
+  auto bytes = encode_pivot_table(doc.value());
+  ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+  EXPECT_EQ(bytes.value(), part);
+
+  PivotTableDoc untagged = doc.value();
+  untagged.view.tag.reset();
+  auto plain = encode_pivot_table(untagged);
+  ASSERT_TRUE(plain.has_value()) << plain.error().message;
+  auto again = decode_pivot_table(SpanOf(plain.value()));
+  ASSERT_TRUE(again.has_value()) << again.error().message;
+  EXPECT_FALSE(again.value().view.tag.has_value());
+
+  PivotTableDoc both = doc.value();
+  both.view.missing_caption = "n/a";
+  EXPECT_FALSE(encode_pivot_table(both).has_value());
 }
 
 TEST(XlsbPivotTableRecords, UidIsTheMixedEndianGuid) {

@@ -73,11 +73,18 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
     kIgnorable = 1U << 11U,
     kUidSeen = 1U << 12U,
     kAsteriskTotals = 1U << 13U,
+    kShowItems = 1U << 14U,
+    kShowMultipleLabel = 1U << 15U,
+    kShowMemberPropertyTips = 1U << 16U,
+    kShowDropZones = 1U << 17U,
     kUidBookkeeping = kNsMc | kNsXrDecl | kIgnorable | kUidSeen,
   };
   unsigned seen = 0;
   // Each attribute absent from the part is its schema default, but `updatedVersion`
   // is the xlsx writer's own.
+  doc.view.flags1 = kViewFlags1;
+  doc.view.flags2 = kViewFlags2;
+  doc.view.data_axis = kDataOnCols;
   doc.view.flags4 = 0;
   doc.view.flags7 = 0;
   doc.view.created_version = 0;
@@ -126,7 +133,20 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
     } else if (name == "asteriskTotals") {
       // Excel omits it at 0.
       ok = take(kAsteriskTotals) && parse_xsd_bool(value, false);
-      doc.view.flags4 = kViewAsteriskTotals;
+      doc.view.flags4 |= kViewAsteriskTotals;
+    } else if (name == "showItems") {
+      // Excel omits these four at 1.
+      ok = take(kShowItems) && !parse_xsd_bool(value, true);
+      doc.view.flags1 &= static_cast<std::uint8_t>(~kViewShowItems);
+    } else if (name == "showMultipleLabel") {
+      ok = take(kShowMultipleLabel) && !parse_xsd_bool(value, true);
+      doc.view.flags1 &= static_cast<std::uint8_t>(~kViewShowMultipleLabel);
+    } else if (name == "showMemberPropertyTips") {
+      ok = take(kShowMemberPropertyTips) && !parse_xsd_bool(value, true);
+      doc.view.flags2 &= static_cast<std::uint8_t>(~kViewShowMemberPropertyTips);
+    } else if (name == "showDropZones") {
+      ok = take(kShowDropZones) && !parse_xsd_bool(value, true);
+      doc.view.flags4 |= kViewNoDropZoneStencil;
     } else if (name == "compact") {
       ok = ParseFlag(value, true, form.compact);
     } else if (name == "compactData") {
@@ -140,9 +160,18 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
       const std::optional<std::uint32_t> id = ParseUnsigned(value, 0xFFFFFFFFU);
       ok = doc.view.reserved24 == 0U && id.has_value() && *id != 0U;
       doc.view.reserved24 = id.value_or(0U);
+    } else if (name == "tag") {
+      ok = !doc.view.tag.has_value();
+      doc.view.tag = value;
     } else {
-      // `dataOnRows` restates the Values position; no Excel part carries a `dataPosition`.
-      ok = name == "dataOnRows" && parse_xsd_bool(value, false) == table.row_values_position().has_value();
+      // `dataOnRows` restates the Values position, or with no Values level is the table's own; no Excel part
+      // carries a `dataPosition`.
+      const bool on_rows = parse_xsd_bool(value, false);
+      ok = name == "dataOnRows" && (on_rows == table.row_values_position().has_value() ||
+                                    (on_rows && !table.col_values_position() && table.data_fields().size() < 2U));
+      if (ok && on_rows) {
+        doc.view.data_axis = kDataOnRows;
+      }
     }
     if (!ok) {
       return false;
@@ -548,17 +577,18 @@ bool WriteField(const pivot::PivotTable& table, std::size_t index, ExcelHost hos
     return false;
   }
   const bool auto_sort = (pivot::is_item_axis(field.axis) || field.sort.stated) && !field.sort.manual;
-  if (include_new_items && (auto_sort || !field.sort.ascending)) {
+  if (include_new_items && auto_sort) {
     return false;
   }
-  out.flags =
-      kFieldFixed | (include_new_items ? 0U : kFieldNewItemsOutsideFilter) | (row_drag_off ? 0U : kFieldDragToRow) |
-      (drag_off ? 0U : kFieldDragPair) | (field.show_all ? kSxFieldShowAll : 0U) | (outline ? kSxFieldOutline : 0U) |
-      (field.insert_blank_row ? kSxFieldInsertBlankRow : 0U) | (field.subtotal_top ? kSxFieldSubtotalTop : 0U) |
-      (auto_sort ? kSxFieldAutoSort : 0U) |
-      ((auto_sort || include_new_items || host == ExcelHost::kWin365) && field.sort.ascending ? kSxFieldAscendSort
-                                                                                              : 0U) |
-      (measure_attr || measure_filter ? kSxFieldMeasureFilter : 0U);
+  const bool ascend_bit = auto_sort || host == ExcelHost::kWin365 ? field.sort.ascending
+                          : include_new_items                     ? field.sort.manual_ascending_bit
+                                                                  : false;
+  out.flags = kFieldFixed | (include_new_items ? 0U : kFieldNewItemsOutsideFilter) |
+              (row_drag_off ? 0U : kFieldDragToRow) | (drag_off ? 0U : kFieldDragPair) |
+              (field.show_all ? kSxFieldShowAll : 0U) | (outline ? kSxFieldOutline : 0U) |
+              (field.insert_blank_row ? kSxFieldInsertBlankRow : 0U) | (field.subtotal_top ? kSxFieldSubtotalTop : 0U) |
+              (auto_sort ? kSxFieldAutoSort : 0U) | (ascend_bit ? kSxFieldAscendSort : 0U) |
+              (measure_attr || measure_filter ? kSxFieldMeasureFilter : 0U);
   out.item_page_count = kItemPageCount;
   out.reserved16 = kFieldReserved16;
   if (!field.custom_name.empty()) {
@@ -909,10 +939,8 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
   }
 
   SxView& v = doc.view;
-  v.flags1 = kViewFlags1;
-  v.flags2 = kViewFlags2;
   v.flags3 = static_cast<std::uint8_t>(table.indent() | (table.show_headers() ? 0U : kSxViewNoHeaders));
-  v.flags4 = static_cast<std::uint8_t>(kViewFlags4 | (v.flags4 & kViewAsteriskTotals) |
+  v.flags4 = static_cast<std::uint8_t>(kViewFlags4 | (v.flags4 & (kViewAsteriskTotals | kViewNoDropZoneStencil)) |
                                        (table.show_empty_row() ? kViewShowEmptyRow : 0U) |
                                        (table.show_empty_col() ? kViewShowEmptyCol : 0U));
   v.flags5 = static_cast<std::uint8_t>(
@@ -926,7 +954,9 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
   v.flags8 = static_cast<std::uint8_t>((compact ? kViewCompactPair : 0U) | (outline ? kViewOutlinePair : 0U) |
                                        (table.grid_drop_zones() ? 0U : kSxViewNoDropZones));
   v.flags9 = static_cast<std::uint8_t>(table.multiple_field_filters() ? 0U : kSxViewSingleFieldFilter);
-  v.data_axis = table.row_values_position() ? kDataOnRows : kDataOnCols;
+  if (table.row_values_position()) {
+    v.data_axis = kDataOnRows;
+  }
   v.data_position = kNoDataPosition;
   v.reserved20 = kViewReserved20;
   v.cache_id = table.pivot_cache_id();

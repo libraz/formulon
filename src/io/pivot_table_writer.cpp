@@ -540,8 +540,10 @@ std::string write_pivot_table_definition(const pivot::PivotTable& table, std::op
   if (!HasRawAttr(table.passthrough_attrs(), "updatedVersion")) {
     attrs.emplace_back("updatedVersion", std::to_string(kBuiltTableUpdatedVersion));
   }
+  // A table with no Values level carries its own `dataOnRows`; with one, the field orders state it.
+  const bool carries_data_axis = !table.row_values_position().has_value() && !SavedColValuesPosition(table).has_value();
   for (const auto& attr : table.passthrough_attrs()) {
-    if (attr.first != "dataOnRows" && attr.first != "dataPosition") {
+    if ((attr.first != "dataOnRows" || carries_data_axis) && attr.first != "dataPosition") {
       attrs.push_back(attr);
     }
   }

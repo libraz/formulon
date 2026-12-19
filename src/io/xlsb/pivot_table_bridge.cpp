@@ -65,11 +65,11 @@ Expected<void, Error> CheckView(const PivotTableDoc& doc) {
     const std::uint8_t bits = static_cast<std::uint8_t>(v.flags8 & pair);
     return bits == 0U || bits == pair;
   };
-  if (v.flags1 != kViewFlags1 || v.flags2 != kViewFlags2 || (v.flags4 & ~kViewFlags4Named) != kViewFlags4 ||
-      (v.flags7 & ~kViewApplyWidthHeight) != 0U || (v.flags5 & ~kViewFlags5Named) != kViewFlags5Fixed ||
-      (v.flags6 & ~kViewFlags6Named) != kViewFlags6Fixed || (v.flags8 & ~kViewFlags8Named) != 0U ||
-      (v.flags9 & ~kSxViewSingleFieldFilter) != 0U || v.flags10 != 0U || v.flags11 != 0U ||
-      v.reserved20 != kViewReserved20 || !paired(kViewCompactPair) || !paired(kViewOutlinePair)) {
+  if ((v.flags1 & ~kViewFlags1) != 0U || (v.flags2 & ~kViewFlags2) != 0U ||
+      (v.flags4 & ~kViewFlags4Named) != kViewFlags4 || (v.flags7 & ~kViewApplyWidthHeight) != 0U ||
+      (v.flags5 & ~kViewFlags5Named) != kViewFlags5Fixed || (v.flags6 & ~kViewFlags6Named) != kViewFlags6Fixed ||
+      (v.flags8 & ~kViewFlags8Named) != 0U || (v.flags9 & ~kSxViewSingleFieldFilter) != 0U || v.flags10 != 0U ||
+      v.flags11 != 0U || v.reserved20 != kViewReserved20 || !paired(kViewCompactPair) || !paired(kViewOutlinePair)) {
     return Unmeasured("view header bits");
   }
   if (v.data_position != kNoDataPosition || (v.data_axis != kDataOnRows && v.data_axis != kDataOnCols)) {
@@ -130,6 +130,9 @@ void ReadRootAttrs(const PivotTableDoc& doc, AttrList& attrs) {
     const bool on = i == kApplyWidthHeight && (doc.view.flags7 & kViewApplyWidthHeight) != 0U;
     attrs.emplace_back(std::string(kApplyFormats[i]), Flag(on));
   }
+  if (doc.view.tag) {
+    attrs.emplace_back("tag", *doc.view.tag);
+  }
   attrs.emplace_back("updatedVersion", std::to_string(doc.view.updated_version));
   // Excel leaves out a version of 0, the schema default.
   if (doc.view.min_refreshable_version != 0U) {
@@ -137,6 +140,19 @@ void ReadRootAttrs(const PivotTableDoc& doc, AttrList& attrs) {
   }
   if ((doc.view.flags4 & kViewAsteriskTotals) != 0U) {
     attrs.emplace_back("asteriskTotals", "1");
+  }
+  // Excel leaves out each of these at its default, 1.
+  if ((doc.view.flags1 & kViewShowItems) == 0U) {
+    attrs.emplace_back("showItems", "0");
+  }
+  if ((doc.view.flags1 & kViewShowMultipleLabel) == 0U) {
+    attrs.emplace_back("showMultipleLabel", "0");
+  }
+  if ((doc.view.flags2 & kViewShowMemberPropertyTips) == 0U) {
+    attrs.emplace_back("showMemberPropertyTips", "0");
+  }
+  if ((doc.view.flags4 & kViewNoDropZoneStencil) != 0U) {
+    attrs.emplace_back("showDropZones", "0");
   }
   if (doc.view.created_version != 0U) {
     attrs.emplace_back("createdVersion", std::to_string(doc.view.created_version));
@@ -382,11 +398,12 @@ Expected<pivot::PivotField, Error> ReadField(const SxField& in) {
   if ((in.flags & kSxFieldMeasureFilter) != 0U) {
     field.passthrough_attrs.emplace_back("measureFilter", "1");
   }
-  // Measured on manually ordered fields only, where Excel also sets the ascending bit.
+  // Measured on manually ordered fields only.
   if ((in.flags & kFieldNewItemsOutsideFilter) == 0U) {
-    if ((in.flags & kSxFieldAutoSort) != 0U || (in.flags & kSxFieldAscendSort) == 0U) {
+    if ((in.flags & kSxFieldAutoSort) != 0U) {
       return Unmeasured("new items in a filter on a field that is not manually ordered");
     }
+    field.sort.manual_ascending_bit = (in.flags & kSxFieldAscendSort) != 0U;
     field.passthrough_attrs.emplace_back("includeNewItemsInFilter", "1");
   }
   RETURN_IF_ERROR(ReadAutoSortScope(in.auto_sort_scope, field.raw_children_xml));
@@ -669,7 +686,7 @@ Expected<pivot::PivotTable, Error> pivot_table_from_xlsb(ByteSpan part) {
     }
   }
   if (((view.flags6 & kViewRowOutline) != 0U) != row_outline ||
-      (view.data_axis == kDataOnRows) != row_values.has_value()) {
+      (row_values.has_value() && view.data_axis != kDataOnRows)) {
     return Unmeasured("row form or data axis disagreeing with the row fields");
   }
   CaptureForm(root_compact, root_outline, table.layout(), /*root=*/true, table.mutable_passthrough_attrs());
@@ -683,6 +700,13 @@ Expected<pivot::PivotTable, Error> pivot_table_from_xlsb(ByteSpan part) {
   std::optional<std::size_t> col_values;
   RETURN_IF_ERROR(ReadFieldOrder(doc.col_fields, field_count, table.mutable_col_field_order(), col_values));
   table.set_col_values_position(col_values);
+  if (view.data_axis == kDataOnRows && !row_values) {
+    if (col_values) {
+      return Unmeasured("data axis disagreeing with the column fields");
+    }
+    // With no Values level the axis is the table's own state, kept as the xlsx reader keeps it.
+    table.mutable_passthrough_attrs().emplace_back("dataOnRows", "1");
+  }
   table.mutable_raw_passthrough_after_row_fields() = LineItemsXml(doc.row_items, "rowItems");
   table.mutable_raw_col_items() = LineItemsXml(doc.col_items, "colItems");
 

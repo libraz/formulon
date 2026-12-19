@@ -911,6 +911,10 @@ Expected<pivot::PivotTable, Error> read_pivot_table_definition(const std::vector
   RETURN_IF_ERROR(ReadLocation(root, table));
 
   RETURN_IF_ERROR(ReadAxes(root, table));
+  // With no Values level among the field orders, `dataOnRows` is the table's own state rather than a restatement.
+  if (!table.row_values_position() && !table.col_values_position() && read_xsd_bool(root, "dataOnRows", false)) {
+    table.mutable_passthrough_attrs().emplace_back("dataOnRows", "1");
+  }
   // `<filters>` is owned by the model: the public entries and the retained
   // rest are written back from `active_filters()` / `retained_filters()`.
   // Decoded after the axis orders, which a value entry's axis follows.

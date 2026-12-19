@@ -338,7 +338,7 @@ std::string Join(const std::vector<std::string>& lines) {
 }
 
 TEST(PivotTableBridge, CorpusIsPresent) {
-  EXPECT_EQ(TwinPairs().size(), 105U);
+  EXPECT_EQ(TwinPairs().size(), 106U);
 }
 
 // (a) Each Excel-saved table part reads into the model its xlsx twin reads into.
@@ -382,7 +382,7 @@ TEST(PivotTableBridge, ReadMatchesTheXlsxTwin) {
       }
     }
   }
-  EXPECT_EQ(parts, 122U);
+  EXPECT_EQ(parts, 123U);
   EXPECT_TRUE(failures.empty()) << matched << " of " << parts << " parts match\n" << Join(failures);
 }
 
@@ -396,7 +396,7 @@ TEST(PivotTableBridge, WriteOfTheXlsxTwinMatchesExcelsPart) {
     const Workbook wb = LoadXlsx(xlsx);
     std::map<std::string, std::vector<std::uint8_t>> excel_parts;
     const std::map<std::string, std::string> sheets = pivot_twins::PartSheets(tc::ReadBytes(xlsb_path));
-    for (auto& [part, bytes] : pivot_twins::Parts(xlsb_path, kTablePrefix)) {
+    for (auto& [part, bytes] : pivot_twins::Parts(pivot_twins::ExcelSaveOfTwin(xlsb_path), kTablePrefix)) {
       auto doc = decode_pivot_table(SpanOf(bytes));
       ASSERT_TRUE(doc.has_value()) << part << ": " << doc.error().message;
       excel_parts[pivot_twins::TwinKey(sheets.at(part), doc.value().view.name)] = std::move(bytes);
@@ -405,10 +405,17 @@ TEST(PivotTableBridge, WriteOfTheXlsxTwinMatchesExcelsPart) {
       for (const auto& table : wb.sheet(s).pivot_tables()) {
         ++tables;
         const std::string label = Name(xlsb_path) + " " + table->name();
-        auto ours = pivot_table_to_xlsb(*table, SavingHost(xlsb_path), s);
         const auto excel = excel_parts.find(pivot_twins::TwinKey(pivot_twins::SheetPart(s), table->name()));
-        if (!ours || excel == excel_parts.end()) {
-          failures.push_back(label + ": " + (ours ? "no Excel part" : ours.error().message));
+        if (excel == excel_parts.end()) {
+          failures.push_back(label + ": no Excel part");
+          continue;
+        }
+        // Excel renumbers the cache on load; its save carries the new id.
+        std::unique_ptr<pivot::PivotTable> copy = table->clone();
+        copy->set_pivot_cache_id(decode_pivot_table(SpanOf(excel->second)).value().view.cache_id);
+        auto ours = pivot_table_to_xlsb(*copy, SavingHost(xlsb_path), s);
+        if (!ours) {
+          failures.push_back(label + ": " + ours.error().message);
           continue;
         }
         const std::vector<std::string> diffs = RecordDiffs(ours.value(), excel->second);
@@ -420,7 +427,7 @@ TEST(PivotTableBridge, WriteOfTheXlsxTwinMatchesExcelsPart) {
       }
     }
   }
-  EXPECT_EQ(tables, 122U);
+  EXPECT_EQ(tables, 123U);
   EXPECT_TRUE(failures.empty()) << matched << " of " << tables << " tables match\n" << Join(failures);
 }
 
@@ -608,6 +615,54 @@ std::vector<std::uint8_t> TablePart(const std::string& stem) {
   }
   ADD_FAILURE() << "no pivot table part for " << stem;
   return {};
+}
+
+// A manually ordered field that takes new items into its filter keeps the ascending bit it was read with from an
+// xlsb; a field read from an xlsx, which has no place for the bit, writes it clear, as Excel's save of the twin does.
+TEST(PivotTableBridge, ManualFieldTakingNewItemsWritesTheAscendingBitOnlyFromXlsb) {
+  constexpr std::uint32_t kNewItemsOutsideFilter = 0x00040000U;
+  const std::string stem = "G3_discrete_group_lead_pair";
+  const auto ascend_bits = [](const std::vector<std::uint8_t>& part) {
+    std::string bits;
+    auto doc = decode_pivot_table(SpanOf(part));
+    EXPECT_TRUE(doc.has_value());
+    if (doc) {
+      for (const auto& field : doc.value().fields) {
+        if ((field.flags & kNewItemsOutsideFilter) == 0U) {
+          bits += (field.flags & kSxFieldAscendSort) != 0U ? '1' : '0';
+        }
+      }
+    }
+    return bits;
+  };
+  const std::vector<std::uint8_t> original = TablePart(stem);
+  ASSERT_EQ(ascend_bits(original), "1");
+  auto cleared_doc = decode_pivot_table(SpanOf(original));
+  ASSERT_TRUE(cleared_doc.has_value());
+  for (auto& field : cleared_doc.value().fields) {
+    if ((field.flags & kNewItemsOutsideFilter) == 0U) {
+      field.flags &= ~kSxFieldAscendSort;
+    }
+  }
+  auto cleared = encode_pivot_table(cleared_doc.value());
+  ASSERT_TRUE(cleared.has_value());
+  for (const auto& [part, want] : {std::pair{original, "1"}, std::pair{cleared.value(), "0"}}) {
+    auto read = pivot_table_from_xlsb(SpanOf(part));
+    ASSERT_TRUE(read.has_value()) << read.error().message;
+    auto written = pivot_table_to_xlsb(read.value(), ExcelHost::kMac365, 0);
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+    EXPECT_EQ(ascend_bits(written.value()), want);
+  }
+  const std::string root = std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_pivot_twins/";
+  const Workbook wb = LoadXlsx(tc::ReadBytes(root + stem + ".xlsx"));
+  ASSERT_GT(wb.sheet_count(), 1U);
+  ASSERT_FALSE(wb.sheet(1).pivot_tables().empty());
+  auto from_xlsx = pivot_table_to_xlsb(*wb.sheet(1).pivot_tables().front(), ExcelHost::kMac365, 1);
+  ASSERT_TRUE(from_xlsx.has_value()) << from_xlsx.error().message;
+  EXPECT_EQ(ascend_bits(from_xlsx.value()), "0");
+  for (const auto& [part, bytes] : pivot_twins::Parts(root + "saved_from_xlsx/" + stem + ".xlsb", kTablePrefix)) {
+    EXPECT_EQ(ascend_bits(bytes), "0") << part;
+  }
 }
 
 /// Reads `stem`'s part after `edit` changed its decoded records; the read must fail with `code`.

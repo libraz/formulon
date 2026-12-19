@@ -38,6 +38,7 @@ inline constexpr std::uint8_t kSxViewRowGrand = 0x20;           ///< byte 5: `ro
 inline constexpr std::uint8_t kSxViewColGrand = 0x40;           ///< byte 5: `colGrandTotals`.
 inline constexpr std::uint8_t kSxViewMergeItem = 0x04;          ///< byte 6: `mergeItem`.
 inline constexpr std::uint8_t kSxViewHasGrandCaption = 0x10;    ///< byte 6: grand-total caption follows.
+inline constexpr std::uint8_t kSxViewHasTag = 0x40;             ///< byte 7: `tag` follows the strings.
 inline constexpr std::uint8_t kSxViewNoDropZones = 0x10;        ///< byte 8: clear for `gridDropZones="1"`.
 inline constexpr std::uint8_t kSxViewNoErrorCaption = 0x40;     ///< byte 8: clear when an error caption follows.
 inline constexpr std::uint8_t kSxViewNoMissingCaption = 0x80;   ///< byte 8: clear when a missing caption follows.
@@ -52,7 +53,7 @@ struct SxView {
   std::uint8_t flags4 = 0;           ///< byte 4, carried
   std::uint8_t flags5 = 0;           ///< byte 5: kSxViewAutoFormat .. kSxViewColGrand
   std::uint8_t flags6 = 0;           ///< byte 6: kSxViewMergeItem; caption bit set from `grand_total_caption`
-  std::uint8_t flags7 = 0;           ///< byte 7, carried
+  std::uint8_t flags7 = 0;           ///< byte 7; kSxViewHasTag set from `tag`
   /// byte 8: 0x06 outline/outlineData, 0x09 compact/compactData, kSxViewNoDropZones;
   /// the caption bits are set from `error_caption` / `missing_caption`.
   std::uint8_t flags8 = 0;
@@ -73,6 +74,8 @@ struct SxView {
   std::optional<std::string> grand_total_caption;
   std::optional<std::string> error_caption;
   std::optional<std::string> missing_caption;
+  /// `tag`; its order beside a caption is unmeasured, so it is held only without one.
+  std::optional<std::string> tag;
 };
 
 /// BrtBeginSXLocation: `location`, offsets absolute.

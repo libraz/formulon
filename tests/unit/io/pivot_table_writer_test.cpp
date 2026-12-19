@@ -1931,16 +1931,48 @@ TEST(PivotTableWriter, DataOnRowsFollowsTheValuesMarkerAndDropsAStaleAttribute) 
   EXPECT_EQ(write_pivot_table_definition(table).find("dataOnRows"), std::string::npos);
 }
 
-TEST(PivotTableReader, DataOnRowsAndDataPositionAreNotKeptAsPassthrough) {
+TEST(PivotTableReader, DataPositionIsNotKeptAsPassthrough) {
   const std::string xml = std::string(kXmlDecl) + "<pivotTableDefinition" + std::string(kPivotNs) +
-                          " name=\"P\" cacheId=\"1\" dataOnRows=\"1\" dataPosition=\"1\">"
+                          " name=\"P\" cacheId=\"1\" dataPosition=\"1\">"
                           "<location ref=\"A1:B2\"/></pivotTableDefinition>";
   auto parsed = read_pivot_table_definition(Bytes(xml));
   ASSERT_TRUE(static_cast<bool>(parsed)) << parsed.error().message;
   for (const auto& attr : parsed.value().passthrough_attrs()) {
-    EXPECT_NE(attr.first, "dataOnRows");
     EXPECT_NE(attr.first, "dataPosition");
   }
+}
+
+// Excel keeps `dataOnRows="1"` on a table with one data field, where no Values level states it; with a Values
+// level among the row fields the field order states it instead.
+TEST(PivotTableReader, DataOnRowsIsKeptOnlyWithoutAValuesLevel) {
+  const auto read = [](std::string_view body) {
+    const std::string xml = std::string(kXmlDecl) + "<pivotTableDefinition" + std::string(kPivotNs) +
+                            " name=\"P\" cacheId=\"1\" dataOnRows=\"1\"><location ref=\"A1:B2\"/>" + std::string(body) +
+                            "</pivotTableDefinition>";
+    return read_pivot_table_definition(Bytes(xml));
+  };
+  const auto data_on_rows = [](const pivot::PivotTable& table) {
+    std::size_t n = 0;
+    for (const auto& attr : table.passthrough_attrs()) {
+      n += attr.first == "dataOnRows" && attr.second == "1" ? 1U : 0U;
+    }
+    return n;
+  };
+  auto single = read(
+      "<pivotFields count=\"2\"><pivotField axis=\"axisRow\"/><pivotField dataField=\"1\"/></pivotFields>"
+      "<rowFields count=\"1\"><field x=\"0\"/></rowFields>"
+      "<dataFields count=\"1\"><dataField fld=\"1\"/></dataFields>");
+  ASSERT_TRUE(static_cast<bool>(single)) << single.error().message;
+  EXPECT_EQ(data_on_rows(single.value()), 1U);
+  EXPECT_NE(write_pivot_table_definition(single.value()).find(" dataOnRows=\"1\""), std::string::npos);
+
+  auto stated = read(
+      "<pivotFields count=\"3\"><pivotField axis=\"axisRow\"/><pivotField dataField=\"1\"/>"
+      "<pivotField dataField=\"1\"/></pivotFields>"
+      "<rowFields count=\"2\"><field x=\"0\"/><field x=\"-2\"/></rowFields>"
+      "<dataFields count=\"2\"><dataField fld=\"1\"/><dataField fld=\"2\"/></dataFields>");
+  ASSERT_TRUE(static_cast<bool>(stated)) << stated.error().message;
+  EXPECT_EQ(data_on_rows(stated.value()), 0U);
 }
 
 // ---------------------------------------------------------------------------

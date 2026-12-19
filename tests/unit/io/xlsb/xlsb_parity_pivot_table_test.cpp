@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <string>
@@ -251,7 +252,7 @@ bool SamePayload(std::uint16_t type, const Bytes& excel, const Bytes& ours) {
 
 TEST(XlsbParityPivotTableTwins, CorpusIsPresent) {
   // Every twin pair in the directory, so a pair missing from the checkout fails here.
-  EXPECT_EQ(TwinPairs().size(), 109U);
+  EXPECT_EQ(TwinPairs().size(), 110U);
 }
 
 TEST(XlsbParityPivotTableTwins, ReadMatchesXlsxTwin) {
@@ -296,16 +297,30 @@ TEST(XlsbParityPivotTableTwins, XlsbSaveOfTheTwinWritesExcelsTableRecords) {
     ASSERT_TRUE(LoadXlsx(tc::ReadBytes(xlsx_path), &from_xlsx, &error)) << error;
     // Each twin is encoded as its saving host writes it: the books under win/ by Windows Excel, the rest by Mac.
     const ExcelHost host = xlsb_path.find("/win/") != std::string::npos ? ExcelHost::kWin365 : ExcelHost::kMac365;
+    const Bytes excel = tc::ReadBytes(pivot_twins::ExcelSaveOfTwin(xlsb_path));
+    const std::map<std::string, std::string> sheets = pivot_twins::PartSheets(excel);
+    // Excel renumbers the cache on load; its save carries the new id, which each table is written with.
+    std::map<std::string, std::uint32_t> excel_cache_ids;
+    for (const auto& [part, sheet] : sheets) {
+      const auto bytes = tc::ReadPart(excel, part);
+      ASSERT_TRUE(bytes.has_value()) << part;
+      auto doc = decode_pivot_table(ByteSpan{bytes->data(), bytes->size()});
+      ASSERT_TRUE(static_cast<bool>(doc)) << part << ": " << doc.error().message;
+      excel_cache_ids[pivot_twins::TwinKey(sheet, doc.value().view.name)] = doc.value().view.cache_id;
+    }
     std::map<std::string, Bytes> ours;
     for (std::size_t s = 0; s < from_xlsx.sheet_count(); ++s) {
       for (const auto& table : from_xlsx.sheet(s).pivot_tables()) {
-        auto bytes = pivot_table_to_xlsb(*table, host, s);
+        const std::string key = pivot_twins::TwinKey(pivot_twins::SheetPart(s), table->name());
+        std::unique_ptr<pivot::PivotTable> copy = table->clone();
+        if (const auto id = excel_cache_ids.find(key); id != excel_cache_ids.end()) {
+          copy->set_pivot_cache_id(id->second);
+        }
+        auto bytes = pivot_table_to_xlsb(*copy, host, s);
         ASSERT_TRUE(static_cast<bool>(bytes)) << table->name() << ": " << bytes.error().message;
-        ours[pivot_twins::TwinKey(pivot_twins::SheetPart(s), table->name())] = std::move(bytes.value());
+        ours[key] = std::move(bytes.value());
       }
     }
-    const Bytes excel = tc::ReadBytes(xlsb_path);
-    const std::map<std::string, std::string> sheets = pivot_twins::PartSheets(excel);
     std::vector<std::string> diffs;
     for (const std::string& part : tc::ListParts(excel)) {
       if (part.rfind("xl/pivotTables/", 0) != 0 || !tc::IsRecordPart(part)) {
