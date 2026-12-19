@@ -430,14 +430,17 @@ test('an iterative progress callback returning a non-boolean is read by truthine
     [0, 1],
     [undefined, 0],
   ]) {
-    const wb = makeIterativeWorkbook(Module);
+    const wb = Module.Workbook.createDefault();
     try {
+      wb.updateIterative({ enabled: true, maxIterations: 100, maxChange: 0.0001 });
       let calls = 0;
       wb.setIterativeProgress(() => {
         calls += 1;
         return returned;
       });
-      wb.recalc();
+      // Entering the cycle solves it from 0, which takes several sweeps; a
+      // Calculate on the converged cycle afterwards would run only one.
+      wb.sheet(0).setFormula(0, 0, '=(A1+10)/2');
       // A falsy return aborts after the first sweep; anything else lets
       // the solve run to convergence.
       if (expectedSweeps === 1) {
