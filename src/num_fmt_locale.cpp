@@ -13,8 +13,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <string>
 #include <string_view>
 
+#include "excel_locale.h"
 #include "styles.h"
 
 namespace formulon {
@@ -202,16 +204,36 @@ constexpr const char* kCodes[] = {
     /* 178 */ "#,##0.00_);\\(#,##0.00\\)",
     /* 179 */ "#,##0.00_);[Red]\\(#,##0.00\\)",
     /* 180 */ "General",
-    /* 181 */ "\"¥\"#,##0_);\\(\"¥\"#,##0\\)",
-    /* 182 */ "\"¥\"#,##0_);[Red]\\(\"¥\"#,##0\\)",
-    /* 183 */ "\"¥\"#,##0.00_);\\(\"¥\"#,##0.00\\)",
-    /* 184 */ "\"¥\"#,##0.00_);[Red]\\(\"¥\"#,##0.00\\)",
-    /* 185 */ "_(\"¥\"* #,##0_);_(\"¥\"* \\(#,##0\\);_(\"¥\"* \"-\"_);_(@_)",
-    /* 186 */ "_(\"¥\"* #,##0.00_);_(\"¥\"* \\(#,##0.00\\);_(\"¥\"* \"-\"??_);_(@_)",
-    /* 187 */ "[$-411]m\\.d\\.ge",
-    /* 188 */ "[$-411]m\"月\"d\"日\"ggge\"年\"",
-    /* 189 */ "m\"月\"d\"日\"yy\"年\"",
-    /* 190 */ "yy\"年\"m\"月\"",
+    /* 181 */ "[$-411]m\\.d\\.ge",
+    /* 182 */ "[$-411]m\"月\"d\"日\"ggge\"年\"",
+    /* 183 */ "m\"月\"d\"日\"yy\"年\"",
+    /* 184 */ "yy\"年\"m\"月\"",
+    /* 185 */ "m\"月\"\\ d\"日\"\\ yyyy\"年\"",
+    /* 186 */ "m/d",
+    /* 187 */ "m\"월\"\\ d\"일\"\\ yy\"년\"",
+    /* 188 */ "h\"시\"\\ mm\"분\"",
+    /* 189 */ "h\"시\"\\ mm\"분\"\\ ss\"초\"",
+    /* 190 */ "m\\-d\\-yy",
+    /* 191 */ "m/d/yyyy",
+    /* 192 */ "h\"时\"mm\"分\"",
+    /* 193 */ "h\"时\"mm\"分\"ss\"秒\"",
+    /* 194 */ "上午/下午h\"时\"mm\"分\"",
+    /* 195 */ "上午/下午h\"时\"mm\"分\"ss\"秒\"",
+    /* 196 */ "[$-404]m/d/e",
+    /* 197 */ "[$-404]m\"月\"d\"日\"e\"年\"",
+    /* 198 */ "t#\\ ?/?",
+    /* 199 */ "t#\\ \?\?/\?\?",
+    /* 200 */ "ด/ว/ปป",
+    /* 201 */ "ว\\-ดดด\\-ปป",
+    /* 202 */ "ว\\-ดดด",
+    /* 203 */ "ดดด\\-ปป",
+    /* 204 */ "ช:นน",
+    /* 205 */ "ช:นน:ทท",
+    /* 206 */ "ด/ว/ปป\\ ช:นน",
+    /* 207 */ "นน:ทท",
+    /* 208 */ "[ช]:นน:ทท",
+    /* 209 */ "นน:ทท.0",
+    /* 210 */ "m/d/bb",
 };
 
 struct Override {
@@ -294,18 +316,59 @@ static_assert(std::size(kTables) == static_cast<std::size_t>(ExcelLocale::kNlNL)
 constexpr std::uint8_t kLatinThaiIds[] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 12, 13,
                                           14, 14, 15, 16, 17, 20, 21, 22, 45, 46, 47};
 
-// Chart cache spelling of built-in ids, measured on Mac Excel 365 16.118 in ja-JP and en-US: the
-// id's en-form code with the local currency quoted and literals escaped. Ids listed in neither the
-// locale's list nor the shared one cache their ECMA-376 code.
+// Chart cache spelling of built-in ids, measured on Mac Excel 365 16.118 in all fourteen UI locales: every
+// locale caches the en-US code with literals escaped, its currency ids quoting the locale's own symbol for `$`.
+// Only the East Asian date ids (and 23-26) and th-TH's Thai-digit ids are per locale; any other id listed in
+// neither list caches its ECMA-376 code.
 constexpr Override kCacheShared[] = {{12, 168}, {13, 169}, {14, 12},  {15, 170}, {16, 171}, {17, 172},
                                      {18, 173}, {19, 174}, {22, 175}, {37, 176}, {38, 177}, {39, 178},
                                      {40, 179}, {41, 33},  {43, 35},  {47, 26}};
-constexpr Override kCacheJaJP[] = {
-    {5, 181},  {6, 182},  {7, 183},  {8, 184}, {23, 6},   {24, 7},   {25, 8},  {26, 9},   {27, 187}, {28, 188},
-    {29, 188}, {30, 12},  {31, 189}, {32, 14}, {33, 15},  {34, 190}, {35, 17}, {36, 187}, {42, 185}, {44, 186},
-    {50, 187}, {51, 188}, {52, 190}, {53, 17}, {54, 188}, {55, 190}, {56, 17}, {57, 187}, {58, 188}};
-constexpr Override kCacheEnUS[] = {{5, 27},   {6, 28},   {7, 29},   {8, 30},  {23, 180},
-                                   {24, 180}, {25, 180}, {26, 180}, {42, 34}, {44, 36}};
+// Currency ids in their en-US form; `"$"` becomes the locale's symbol.
+constexpr Override kCacheCurrency[] = {{5, 27}, {6, 28}, {7, 29}, {8, 30}, {42, 34}, {44, 36}};
+constexpr std::uint8_t kGeneralCode = 180;
+constexpr Override kCacheJaJP[] = {{23, 6},   {24, 7},   {25, 8},   {26, 9},   {27, 181}, {28, 182},
+                                   {29, 182}, {30, 12},  {31, 183}, {32, 14},  {33, 15},  {34, 184},
+                                   {35, 17},  {36, 181}, {50, 181}, {51, 182}, {52, 184}, {53, 17},
+                                   {54, 182}, {55, 184}, {56, 17},  {57, 181}, {58, 182}};
+constexpr Override kCacheKoKR[] = {{23, 6},   {24, 7},   {25, 8},   {26, 9},   {27, 185}, {28, 186},
+                                   {29, 186}, {30, 12},  {31, 187}, {32, 188}, {33, 189}, {34, 190},
+                                   {35, 191}, {36, 185}, {50, 185}, {51, 186}, {52, 190}, {53, 191},
+                                   {54, 186}, {55, 190}, {56, 191}, {57, 185}, {58, 186}};
+constexpr Override kCacheZhCN[] = {{23, 6},   {24, 7},   {25, 8},   {26, 9},   {27, 184}, {28, 17},
+                                   {29, 17},  {30, 12},  {31, 183}, {32, 192}, {33, 193}, {34, 194},
+                                   {35, 195}, {36, 184}, {50, 184}, {51, 17},  {52, 184}, {53, 17},
+                                   {54, 17},  {55, 194}, {56, 195}, {57, 184}, {58, 17}};
+constexpr Override kCacheZhTW[] = {{23, 151}, {24, 152}, {25, 153}, {26, 154}, {27, 196}, {28, 197},
+                                   {29, 197}, {30, 12},  {31, 183}, {32, 14},  {33, 15},  {34, 157},
+                                   {35, 158}, {36, 196}, {50, 196}, {51, 197}, {52, 157}, {53, 158},
+                                   {54, 197}, {55, 157}, {56, 158}, {57, 196}, {58, 197}};
+constexpr Override kCacheThTH[] = {{59, 100}, {60, 101}, {61, 102}, {62, 103}, {63, 104}, {64, 105},
+                                   {65, 106}, {66, 107}, {67, 108}, {68, 109}, {69, 198}, {70, 199},
+                                   {71, 200}, {72, 201}, {73, 202}, {74, 203}, {75, 204}, {76, 205},
+                                   {77, 206}, {78, 207}, {79, 208}, {80, 209}, {81, 210}};
+
+// The cache list of `locale`'s per-locale ids: East Asian date ids or Thai-digit ids.
+struct CacheTable {
+  const Override* entries;
+  std::size_t count;
+};
+
+CacheTable cache_table(ExcelLocale locale) noexcept {
+  switch (locale) {
+    case ExcelLocale::kJaJP:
+      return {kCacheJaJP, std::size(kCacheJaJP)};
+    case ExcelLocale::kKoKR:
+      return {kCacheKoKR, std::size(kCacheKoKR)};
+    case ExcelLocale::kZhCN:
+      return {kCacheZhCN, std::size(kCacheZhCN)};
+    case ExcelLocale::kZhTW:
+      return {kCacheZhTW, std::size(kCacheZhTW)};
+    case ExcelLocale::kThTH:
+      return {kCacheThTH, std::size(kCacheThTH)};
+    default:
+      return {nullptr, 0U};
+  }
+}
 
 // The id whose code `id` shows: Thai-digit ids as Latin, East Asian date ids as short date or long time.
 std::uint16_t shown_id(std::uint16_t id, bool latin_cjk_ids, bool latin_thai_ids) noexcept {
@@ -318,11 +381,6 @@ std::uint16_t shown_id(std::uint16_t id, bool latin_cjk_ids, bool latin_thai_ids
   return id;
 }
 
-// Locales whose chart cache spelling is measured.
-bool has_cache_spelling(ExcelProfile profile) noexcept {
-  return profile.locale == ExcelLocale::kJaJP || profile.locale == ExcelLocale::kEnUS;
-}
-
 std::string_view find_override(const Override* entries, std::size_t count, std::uint16_t id) noexcept {
   for (std::size_t i = 0; i < count; ++i) {
     if (entries[i].id == id) {
@@ -330,6 +388,53 @@ std::string_view find_override(const Override* entries, std::size_t count, std::
     }
   }
   return {};
+}
+
+constexpr std::string_view kQuotedDollar = "\"$\"";
+
+// A cache code: `code`, with each `"$"` standing for `"<symbol>"` when `symbol` is set.
+struct CachedCode {
+  std::string_view code;
+  std::string_view symbol;
+};
+
+CachedCode cached_code(std::uint16_t id, ExcelProfile profile) noexcept {
+  const LocaleTable& table = kTables[static_cast<std::size_t>(profile.locale)];
+  id = shown_id(id, table.latin_cjk_ids, table.latin_thai_ids);
+  const CacheTable own = cache_table(profile.locale);
+  if (const std::string_view code = find_override(own.entries, own.count, id); !code.empty()) {
+    return {code, {}};
+  }
+  if (table.latin_cjk_ids && id >= 23U && id <= 26U) {
+    return {kCodes[kGeneralCode], {}};
+  }
+  if (const std::string_view en = find_override(kCacheCurrency, std::size(kCacheCurrency), id); !en.empty()) {
+    return {en, locale_facts(profile).currency.symbol};
+  }
+  const std::string_view code = find_override(kCacheShared, std::size(kCacheShared), id);
+  return {code.empty() ? std::string_view(builtin_num_fmt(id)) : code, {}};
+}
+
+bool cached_code_equals(const CachedCode& cached, std::string_view text) noexcept {
+  std::size_t at = 0;
+  for (std::size_t i = 0; i < cached.code.size();) {
+    if (!cached.symbol.empty() && cached.code.compare(i, kQuotedDollar.size(), kQuotedDollar) == 0) {
+      if (text.size() < at + cached.symbol.size() + 2U || text[at] != '"' ||
+          text.compare(at + 1U, cached.symbol.size(), cached.symbol) != 0 ||
+          text[at + 1U + cached.symbol.size()] != '"') {
+        return false;
+      }
+      at += cached.symbol.size() + 2U;
+      i += kQuotedDollar.size();
+    } else {
+      if (at >= text.size() || text[at] != cached.code[i]) {
+        return false;
+      }
+      ++at;
+      ++i;
+    }
+  }
+  return at == text.size();
 }
 
 }  // namespace
@@ -341,18 +446,20 @@ std::string_view localized_builtin_num_fmt(std::uint16_t id, ExcelProfile profil
   return code.empty() ? std::string_view(builtin_num_fmt(id)) : code;
 }
 
-std::string_view cached_builtin_num_fmt(std::uint16_t id, ExcelProfile profile) noexcept {
-  if (!has_cache_spelling(profile)) {
-    return {};
+std::string cached_builtin_num_fmt(std::uint16_t id, ExcelProfile profile) {
+  const CachedCode cached = cached_code(id, profile);
+  std::string out;
+  for (std::size_t at = 0; at < cached.code.size();) {
+    if (!cached.symbol.empty() && cached.code.compare(at, kQuotedDollar.size(), kQuotedDollar) == 0) {
+      out += '"';
+      out += cached.symbol;
+      out += '"';
+      at += kQuotedDollar.size();
+    } else {
+      out += cached.code[at++];
+    }
   }
-  const bool ja = profile.locale == ExcelLocale::kJaJP;
-  id = shown_id(id, /*latin_cjk_ids=*/!ja, /*latin_thai_ids=*/true);
-  std::string_view code =
-      ja ? find_override(kCacheJaJP, std::size(kCacheJaJP), id) : find_override(kCacheEnUS, std::size(kCacheEnUS), id);
-  if (code.empty()) {
-    code = find_override(kCacheShared, std::size(kCacheShared), id);
-  }
-  return code.empty() ? std::string_view(builtin_num_fmt(id)) : code;
+  return out;
 }
 
 bool is_builtin_num_fmt_id(std::uint16_t id) noexcept {
@@ -365,12 +472,9 @@ bool is_builtin_num_fmt_id(std::uint16_t id) noexcept {
   return false;
 }
 
-std::optional<std::uint16_t> builtin_num_fmt_id_for_cached_code(std::string_view code, ExcelProfile profile) noexcept {
-  const bool measured = has_cache_spelling(profile);
+std::optional<std::uint16_t> builtin_num_fmt_id_for_cached_code(std::string_view code, ExcelProfile profile) {
   for (std::uint16_t id = 1; id < kFirstCustomNumFmtId && !code.empty(); ++id) {
-    const std::string_view cached =
-        measured ? cached_builtin_num_fmt(id, profile) : localized_builtin_num_fmt(id, mac_365_en_us_profile());
-    if (cached == code) {
+    if (cached_code_equals(cached_code(id, profile), code)) {
       return id;
     }
   }

@@ -229,6 +229,18 @@ TEST(ChartCache, BuiltinIdsCacheTheLocaleSpelling) {
       {"chart_builtin_codes/ja_jp.xlsb", mac_365_ja_jp_profile()},
       {"chart_builtin_codes/en_us.xlsx", mac_365_en_us_profile()},
       {"chart_builtin_codes/en_us.xlsb", mac_365_en_us_profile()},
+      {"chart_builtin_codes/de_de.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kDeDE}},
+      {"chart_builtin_codes/fr_fr.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kFrFR}},
+      {"chart_builtin_codes/zh_cn.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kZhCN}},
+      {"chart_builtin_codes/ko_kr.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kKoKR}},
+      {"chart_builtin_codes/th_th.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kThTH}},
+      {"chart_builtin_codes/es_es.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsES}},
+      {"chart_builtin_codes/es_mx.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsMX}},
+      {"chart_builtin_codes/pt_br.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kPtBR}},
+      {"chart_builtin_codes/ru_ru.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kRuRU}},
+      {"chart_builtin_codes/zh_tw.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kZhTW}},
+      {"chart_builtin_codes/it_it.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kItIT}},
+      {"chart_builtin_codes/nl_nl.xlsx", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kNlNL}},
   };
   for (const auto& [name, profile] : cases) {
     Workbook wb = LoadFixture(name);

@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "excel_profile.h"
@@ -24,14 +25,14 @@ std::string_view localized_builtin_num_fmt(std::uint16_t id, ExcelProfile profil
 bool is_builtin_num_fmt_id(std::uint16_t id) noexcept;
 
 /// Code a chart cache stores for built-in `id` under `profile`, whatever
-/// record the file carries for the id. Measured for ja-JP and en-US; empty for
-/// other locales and for ids without a code.
-std::string_view cached_builtin_num_fmt(std::uint16_t id, ExcelProfile profile) noexcept;
+/// record the file carries for the id: the en-US code with literals escaped and
+/// the locale's currency symbol quoted, East Asian date ids and th-TH's
+/// Thai-digit ids in the locale's own spelling. Empty for an id without a code.
+std::string cached_builtin_num_fmt(std::uint16_t id, ExcelProfile profile);
 
 /// Lowest built-in id (above General) whose cache code under `profile` is
-/// `code` (the en-US rendering code for an unmeasured locale); maps a cached
-/// format back to the id to render it by.
-std::optional<std::uint16_t> builtin_num_fmt_id_for_cached_code(std::string_view code, ExcelProfile profile) noexcept;
+/// `code`; maps a cached format back to the id to render it by.
+std::optional<std::uint16_t> builtin_num_fmt_id_for_cached_code(std::string_view code, ExcelProfile profile);
 
 }  // namespace formulon
 

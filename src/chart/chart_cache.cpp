@@ -479,8 +479,8 @@ std::string chart_cell_format_code(const Workbook& wb, std::size_t sheet, std::u
   }
   const EffectiveXf choice = select_effective_xf(wb.sheet(sheet), row, col);
   const CellXf& xf = xfs[choice.xf_index < xfs.size() ? choice.xf_index : 0U];
-  if (const std::string_view cached = cached_builtin_num_fmt(xf.num_fmt_id, wb.excel_profile()); !cached.empty()) {
-    return std::string(cached);
+  if (std::string cached = cached_builtin_num_fmt(xf.num_fmt_id, wb.excel_profile()); !cached.empty()) {
+    return cached;
   }
   const std::string_view code = text_format::number_format_code_for_xf(wb.styles(), &xf, mac_365_en_us_profile());
   constexpr std::uint16_t kShortDateId = 14;
