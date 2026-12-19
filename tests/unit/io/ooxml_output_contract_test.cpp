@@ -603,7 +603,7 @@ TEST(OoxmlDynamicArrayMetadata, ParameterClassArgumentsTakeCmAsExcel) {
 
 // A reference-returning call whose index or size is computed: cm unless Excel knows the result is one cell. A positive
 // integer literal, directly, through a name or bound by LET, keeps INDEX to one cell, and so does MATCH with one lookup
-// value at INDEX's index; OFFSET's height and width keep it only at 1.
+// value at INDEX's index; OFFSET's height and width keep it only at 1. INDEX's area number never adds cm.
 TEST(OoxmlDynamicArrayMetadata, ComputedIndexTakesCmAsExcel) {
   const CmCase cases[] = {
       {"=INDEX(A1:A2,A3)", "E10", true},
@@ -905,6 +905,28 @@ TEST(OoxmlDynamicArrayMetadata, ComputedIndexTakesCmAsExcel) {
       {"=OFFSET(A1,0,0,LET(x,1,x+0))", "BV108", true},
       {"=OFFSET(A1,0,0,Zero)", "BY108", true},
       {"=OFFSET(A1,0,0,Two)", "CB108", true},
+      {"=INDEX(A1:A2,LET(y,LET(x,1,x),y))", "E112", false},
+      {"=INDEX(A1:A2,LET(x,1,LET(y,2,y)))", "H112", false},
+      {"=INDEX(A1:A2,LET(y,LET(x,MATCH(2,{1;2},0),x),y))", "K112", false},
+      {"=INDEX(A1:A2,LET(y,LET(x,0,x),y))", "N112", true},
+      {"=OFFSET(A1,0,0,LET(y,LET(x,1,x),y))", "Q112", false},
+      {"=INDEX(A1:A2,LET(x,1,y,x,y))", "T112", false},
+      {"=INDEX(A1:A2,LET(x,MATCH(2,{1;2},0),y,x,y))", "W112", false},
+      {"=INDEX(A1:A2,LET(x,0,y,x,y))", "Z112", true},
+      {"=OFFSET(A1,0,0,LET(x,1,y,x,y))", "AC112", false},
+      {"=INDEX(A1:A2,CHOOSE(1,1,2))", "AF112", true},
+      {"=INDEX(A1:A2,IF(TRUE,1,2))", "AI112", true},
+      {"=INDEX(A1:A2,CHOOSE(1,MATCH(2,{1;2},0),1))", "AL112", true},
+      {"=INDEX(A1:A2,IF(TRUE,MATCH(2,{1;2},0),1))", "AO112", true},
+      {"=OFFSET(A1,0,0,IF(TRUE,1,2))", "AR112", true},
+      {"=INDEX((A1:A2,C1:C2),1,1,1)", "AU112", false},
+      {"=INDEX((A1:A2,C1:C2),1,1,LET(x,1,x))", "AX112", false},
+      {"=INDEX((A1:A2,C1:C2),1,1,MATCH(1,{1;2},0))", "BA112", false},
+      {"=INDEX((A1:A2,C1:C2),1,1,One)", "BD112", false},
+      {"=INDEX((A1:A2,C1:C2),1,1,A3)", "BG112", false},
+      {"=INDEX(A1:A2,1,1,A3)", "BJ112", false},
+      {"=INDEX(A1:A2,1,1,MATCH(1,{1;2},0))", "BM112", false},
+      {"=INDEX(A1:A2,1,1,LET(x,1,x))", "BP112", false},
   };
   Workbook wb = CmCaseWorkbook();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 2, 0, Value::number(1.0))));

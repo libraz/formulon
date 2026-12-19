@@ -193,15 +193,18 @@ Shape Shapes::name_shape(const parser::AstNode& node) const {
 const parser::AstNode& Shapes::let_value(const parser::AstNode& node) {
   const parser::AstNode* at = &node;
   while (at->kind() == parser::NodeKind::LetBinding) {
-    const parser::AstNode& body = at->as_let_body();
-    const parser::AstNode* next = &body;
-    if (body.kind() == parser::NodeKind::NameRef && body.as_name_sheet().empty()) {
-      for (std::uint32_t i = at->as_let_binding_count(); i-- > 0U;) {
-        if (strings::case_insensitive_eq(at->as_let_binding_name(i), body.as_name())) {
-          next = &at->as_let_binding_expr(i);
-          break;
-        }
+    // The body, or the binding it names; a binding naming an earlier one stands for that one's expression.
+    const parser::AstNode* next = &at->as_let_body();
+    std::uint32_t before = at->as_let_binding_count();
+    while (next->kind() == parser::NodeKind::NameRef && next->as_name_sheet().empty()) {
+      std::uint32_t i = before;
+      while (i-- > 0U && !strings::case_insensitive_eq(at->as_let_binding_name(i), next->as_name())) {
       }
+      if (i >= before) {
+        break;
+      }
+      next = &at->as_let_binding_expr(i);
+      before = i;
     }
     at = next;
   }
@@ -332,10 +335,9 @@ Shape Shapes::call_shape(const parser::AstNode& node) {
     if (source == Shape::kScalar) {
       return source;
     }
-    // An array of area numbers still picks one area (`INDEX((A1:A2,C1:C2),1,1,@{1,2})`).
-    for (std::uint32_t i = 1; i < arity; ++i) {
-      const bool area_array = i == 3U && node.as_call_arg(i).kind() == parser::NodeKind::ArrayLiteral;
-      if (!area_array && !positive_int(node.as_call_arg(i)) && !(i < 3U && one_match(node.as_call_arg(i)))) {
+    // The area number picks which area, never how many cells (`INDEX((A1:A2,C1:C2),1,1,A3)`).
+    for (std::uint32_t i = 1; i < arity && i < 3U; ++i) {
+      if (!positive_int(node.as_call_arg(i)) && !one_match(node.as_call_arg(i))) {
         return source;
       }
     }

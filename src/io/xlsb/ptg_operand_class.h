@@ -109,7 +109,8 @@ class Shapes {
   Shape name_shape(const parser::AstNode& node) const;
 
   /// The expression `node` stands for: the body of a LET, or the binding that
-  /// body names (`LET(x,1,x)` is `1`); `node` itself otherwise.
+  /// body names, through bindings naming earlier ones (`LET(x,1,y,x,y)` is
+  /// `1`); `node` itself otherwise.
   static const parser::AstNode& let_value(const parser::AstNode& node);
 
   /// `value` is a positive integer constant Excel stores as `PtgInt` (equal to
