@@ -359,13 +359,13 @@ struct DataValidation {
 };
 
 /// The rich detail of an error cell that a spill footprint or a blocked pivot
-/// does not already carry: a measured `#CALC!` / `#VALUE!` / `#NAME?` origin,
+/// does not already carry: a measured `#CALC!` / `#VALUE!` / `#NAME?` / `#N/A` origin,
 /// or an error that arrived from another cell. A received `#VALUE!` carries
 /// the stamps of the evaluation path it took: the function that read it, the
 /// operator that passed it on, both, or neither.
 struct CellErrorDetail {
   enum class Shape : std::uint8_t { kSubType, kIftab, kPropagated };
-  ErrorCode code = ErrorCode::Calc;  // Calc or Value; Name with kSubType or kPropagated; Spill with kPropagated
+  ErrorCode code = ErrorCode::Calc;  // Calc or Value; Name or NA with kSubType or kPropagated; Spill with kPropagated
   Shape shape = Shape::kSubType;
   std::uint32_t sub_type = 0;  // kSubType, kIftab
   std::uint32_t iftab = 0;     // kIftab; kPropagated: the function id a received error passed, 0 for none

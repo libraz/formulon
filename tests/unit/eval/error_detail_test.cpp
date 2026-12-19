@@ -1440,6 +1440,75 @@ TEST(ErrorDetail, RegexArgumentChecksSaveTheirSubtype) {
   }
 }
 
+// A REGEX extraction that finds no match saves its #N/A with subType 7, in every return mode and as the first element
+// of a lifted call; a read of it carries the #N/A on with no function or operator id. Every other #N/A is plain.
+// Captures: nextlock_na.xlsx, naconfirm.xlsx, lazy_positions.xlsx.
+TEST(ErrorDetail, RegexNoMatchNaAndItsReads) {
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 8U, 1U, Value::number(1.0))));
+  Set(wb, 9U, 1U, "=REGEXEXTRACT(\"2\",\"1\")");
+  Set(wb, 10U, 1U, "=REGEXEXTRACT(\"2\",\"1\",1)");
+  Set(wb, 11U, 1U, "=REGEXEXTRACT(\"2\",\"(1)\",2)");
+  const char* const received[] = {"=B10",       "=ABS(B10)",       "=B10+1",        "=-B10",
+                                  "=SUM(B10)",  "=SUM(B9:B10)",    "=IF(B10,1,2)",  "=IF(TRUE,B10)",
+                                  "=SORT(B10)", "=TRANSPOSE(B10)", "=VSTACK(B10,1)"};
+  const char* const plain[] = {"=NA()", "=MATCH(5,H1:H3,0)", "=VLOOKUP(5,H1:I3,2,FALSE)", "=XLOOKUP(5,H1:H3,I1:I3)",
+                               "=#N/A", "=ABS(NA())"};
+  for (std::size_t i = 0; i < std::size(received); ++i) {
+    Set(wb, 20U + static_cast<std::uint32_t>(i), 2U, received[i]);
+  }
+  for (std::size_t i = 0; i < std::size(plain); ++i) {
+    Set(wb, 20U + static_cast<std::uint32_t>(i), 4U, plain[i]);
+  }
+  Set(wb, 40U, 2U, "=G41");
+  Set(wb, 40U, 6U, "=B10");
+  Set(wb, 40U, 8U, "=ABS(B9:B10)");
+  Set(wb, 40U, 10U, "=REGEXEXTRACT({\"2\";\"1\"},\"1\")");
+  Recalc(wb);
+  for (std::uint32_t row = 9U; row <= 11U; ++row) {
+    ExpectDetail(wb, row, 1U, ErrorCode::NA, Shape::kSubType, 7U);
+  }
+  const auto expect_received = [&wb](std::uint32_t row, std::uint32_t col, bool element) {
+    SCOPED_TRACE("row " + std::to_string(row) + " col " + std::to_string(col));
+    EXPECT_EQ(ErrorAt(wb, row, col), ErrorCode::NA);
+    const std::optional<CellErrorDetail> detail =
+        element ? wb.sheet(0U).spill_element_detail_at(row, col) : wb.sheet(0U).error_detail_at(row, col);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->code, ErrorCode::NA);
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, 0U);
+    EXPECT_EQ(detail->ptg, 0U);
+    EXPECT_EQ(detail->binop, 0U);
+  };
+  for (std::size_t i = 0; i < std::size(received); ++i) {
+    SCOPED_TRACE(received[i]);
+    expect_received(20U + static_cast<std::uint32_t>(i), 2U, false);
+  }
+  for (std::size_t i = 0; i < std::size(plain); ++i) {
+    SCOPED_TRACE(plain[i]);
+    ExpectPlain(wb, 20U + static_cast<std::uint32_t>(i), 4U, ErrorCode::NA);
+  }
+  expect_received(40U, 2U, false);
+  expect_received(41U, 8U, true);
+  ExpectDetail(wb, 40U, 10U, ErrorCode::NA, Shape::kSubType, 7U);
+}
+
+// The first element of a REGEXEXTRACT lifted over a spill saves its no-match #N/A with subType 7, whichever argument
+// carries the spill. Capture: lazy_positions.xlsx.
+TEST(SpillElementDetail, RegexNoMatchAnchorSavesItsSubtype) {
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 12U, Value::number(2.0))));
+  Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
+  Set(wb, 4U, 12U, "=\"a\"+1");
+  Set(wb, 5U, 12U, "=_xlfn.R1C1(1)");
+  Set(wb, 2U, 24U, "=M3:M6");
+  Set(wb, 10U, 30U, "=REGEXEXTRACT(Y3#,1)");
+  Set(wb, 10U, 32U, "=REGEXEXTRACT(1,Y3#)");
+  Recalc(wb);
+  ExpectDetail(wb, 10U, 30U, ErrorCode::NA, Shape::kSubType, 7U);
+  ExpectDetail(wb, 10U, 32U, ErrorCode::NA, Shape::kSubType, 7U);
+}
+
 // A paired statistic reads a one-cell error as a value and stamps its own id on it; Z.TEST's and ZTEST's array
 // argument passes it unstamped.
 TEST(SpillElementDetail, PairedStatisticsStampAOneCellError) {

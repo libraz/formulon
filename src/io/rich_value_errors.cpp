@@ -40,17 +40,18 @@ namespace {
 
 constexpr std::uint32_t kTypeValue = 2U;
 constexpr std::uint32_t kTypeName = 4U;
+constexpr std::uint32_t kTypeNA = 6U;
 constexpr std::uint32_t kTypeSpill = 8U;
 constexpr std::uint32_t kTypeCalc = 13U;
 constexpr std::uint32_t kSubOccupied = 1U;
 constexpr std::uint32_t kSubPastEdge = 3U;
 constexpr std::uint32_t kSubMerged = 6U;
 constexpr std::uint32_t kSubPivot = 7U;
+// The #N/A of a REGEX extraction that found no match.
+constexpr std::uint32_t kSubNoMatch = 7U;
 constexpr std::uint32_t kSubCap = 9U;
 // The #NAME? a formula made by calling a future function this Excel does not know (`_xlfn.X(1)`).
 constexpr std::uint32_t kSubUnknownFutureFunction = 1U;
-// A #NAME? value also carries its error as a fallback, `<fb t="e">#NAME?</fb>`, ahead of its keys.
-constexpr std::string_view kNameFallback = "#NAME?";
 
 // Keys of rdRichValueTypes.xml's key flags, space-separated in Excel's order.
 constexpr std::string_view kTypeFlagKeys =
@@ -91,6 +92,8 @@ std::optional<std::uint32_t> TypeOfCode(ErrorCode code) {
       return kTypeValue;
     case ErrorCode::Name:
       return kTypeName;
+    case ErrorCode::NA:
+      return kTypeNA;
     case ErrorCode::Spill:
       return kTypeSpill;
     case ErrorCode::Calc:
@@ -100,10 +103,17 @@ std::optional<std::uint32_t> TypeOfCode(ErrorCode code) {
   }
 }
 
+// A #NAME? or #N/A value also carries its error as a fallback, `<fb t="e">#NAME?</fb>`, ahead of its keys; empty
+// for the other types.
+std::string_view FallbackOfType(std::uint32_t type) {
+  return type == kTypeName ? "#NAME?" : type == kTypeNA ? "#N/A" : "";
+}
+
 ErrorCode CodeOfType(std::uint32_t type) {
   return type == kTypeSpill  ? ErrorCode::Spill
          : type == kTypeCalc ? ErrorCode::Calc
          : type == kTypeName ? ErrorCode::Name
+         : type == kTypeNA   ? ErrorCode::NA
                              : ErrorCode::Value;
 }
 
@@ -219,13 +229,14 @@ bool Measured(const RichError& v) {
                                             v.sub_type == kSubMerged || v.sub_type == kSubPivot);
     case RichError::Kind::kSubType:
       return v.error_type == kTypeValue || (v.error_type == kTypeName && v.sub_type == kSubUnknownFutureFunction) ||
+             (v.error_type == kTypeNA && v.sub_type == kSubNoMatch) ||
              (v.error_type == kTypeCalc &&
               (v.sub_type == 1U || v.sub_type == 2U || v.sub_type == 3U || v.sub_type == 24U));
     case RichError::Kind::kIftab:
       return v.error_type == kTypeCalc && v.sub_type == kSubCap;
     case RichError::Kind::kPropagated:
-      return v.error_type == kTypeValue || v.error_type == kTypeName || v.error_type == kTypeSpill ||
-             v.error_type == kTypeCalc;
+      return v.error_type == kTypeValue || v.error_type == kTypeName || v.error_type == kTypeNA ||
+             v.error_type == kTypeSpill || v.error_type == kTypeCalc;
     case RichError::Kind::kPropagatedPtg:
       return v.error_type == kTypeValue && v.ptg >= 3U && v.ptg <= 14U;
     case RichError::Kind::kPropagatedIftab:
@@ -561,8 +572,8 @@ std::string serialize_rdrichvalue(const RichErrorTable& table) {
       out.append("</rv>");
       continue;
     }
-    if (v.error_type == kTypeName) {
-      out.append("<fb t=\"e\">").append(kNameFallback).append("</fb>");
+    if (const std::string_view fallback = FallbackOfType(v.error_type); !fallback.empty()) {
+      out.append("<fb t=\"e\">").append(fallback).append("</fb>");
     }
     for (const char* key : kKeys[KindIndex(v.kind)]) {
       if (key != nullptr) {
@@ -672,11 +683,11 @@ std::vector<std::optional<RichError>> parse_rich_errors(const std::vector<std::u
       v.kind = *structures[s].kind;
       std::size_t i = 0;
       bool ok = true;
-      bool fallback = false;
+      std::optional<std::string_view> fallback;
       for (pugi::xml_node cell : rv.children()) {
-        if (i == 0U && !fallback && local_name(cell) == "fb") {
-          fallback = std::string_view(cell.attribute("t").value()) == "e" && cell.text().get() == kNameFallback;
-          ok = fallback;
+        if (i == 0U && !fallback.has_value() && local_name(cell) == "fb") {
+          fallback = std::string_view(cell.text().get());
+          ok = std::string_view(cell.attribute("t").value()) == "e";
           if (!ok) {
             break;
           }
@@ -694,7 +705,8 @@ std::vector<std::optional<RichError>> parse_rich_errors(const std::vector<std::u
           ok = n == 1U;
         }
       }
-      if (ok && i == structures[s].keys.size() && fallback == (v.error_type == kTypeName) && Measured(v)) {
+      if (ok && i == structures[s].keys.size() && fallback.has_value() == !FallbackOfType(v.error_type).empty() &&
+          fallback.value_or("") == FallbackOfType(v.error_type) && Measured(v)) {
         parsed = v;
       }
     }

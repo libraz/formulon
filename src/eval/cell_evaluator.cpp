@@ -80,7 +80,7 @@ CellResult classify_cell_result(const Sheet& sheet, std::uint32_t row, std::uint
     if (!sheet.blocked_spill_footprint_at(row, col).has_value()) {
       result.detail = CellErrorDetail{ErrorCode::Spill, CellErrorDetail::Shape::kPropagated, 0U, 0U};
     }
-  } else if (code == ErrorCode::Calc || code == ErrorCode::Value || code == ErrorCode::Name) {
+  } else if (code == ErrorCode::Calc || code == ErrorCode::Value || code == ErrorCode::Name || code == ErrorCode::NA) {
     result.detail = carried_error_detail(value);
     if (!result.detail.has_value() && code == ErrorCode::Calc && error_origin() != ErrorOrigin::kUnknown) {
       result.detail = CellErrorDetail{ErrorCode::Calc, CellErrorDetail::Shape::kPropagated, 0U, 0U};

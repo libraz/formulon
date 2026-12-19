@@ -441,6 +441,14 @@ TEST(RichValueErrorWriter, Propag) {
       Golden("propag", {"Sheet1!C1", "Sheet1!E2", "Sheet1!E3", "Sheet1!E4", "Sheet1!E5"}, {"Sheet1!E1"}));
 }
 
+TEST(RichValueErrorWriter, NaRegex) {
+  // A REGEX no-match #N/A saves {6, sub 7}; every read of it carries {6, propagated}, with no function or operator id.
+  ExpectWriterGolden(Golden(
+      "na_regex", {"Sheet1!B10", "Sheet1!C10", "Sheet1!C11", "Sheet1!C12", "Sheet1!C13", "Sheet1!C14", "Sheet1!C15",
+                   "Sheet1!C16", "Sheet1!C17", "Sheet1!C18", "Sheet1!C19", "Sheet1!C20", "Sheet1!E10", "Sheet1!E11",
+                   "Sheet1!G10", "Sheet1!G11", "Sheet1!I10", "Sheet1!I11", "Sheet1!K10", "Sheet1!K11"}));
+}
+
 TEST(RichValueErrorWriter, Numbering) {
   ExpectWriterGolden(Golden("numbering", {"Sheet2!C1", "Sheet1!C1"}, {}));
 }
@@ -639,6 +647,7 @@ ErrorCode CodeOfType(std::uint32_t type) {
   return type == 8U    ? ErrorCode::Spill
          : type == 13U ? ErrorCode::Calc
          : type == 4U  ? ErrorCode::Name
+         : type == 6U  ? ErrorCode::NA
                        : ErrorCode::Value;
 }
 
@@ -751,6 +760,10 @@ TEST(RichValueErrorReader, Notypes) {
 
 TEST(RichValueErrorReader, NotypesPivot) {
   ExpectReaderRestores("notypes_pivot");
+}
+
+TEST(RichValueErrorReader, NaRegex) {
+  ExpectReaderRestores("na_regex");
 }
 
 TEST(RichValueErrorReader, CCalc) {

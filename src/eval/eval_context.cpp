@@ -134,10 +134,10 @@ const Sheet* resolve_ref_target(const Sheet* current_sheet, const Workbook* work
 }
 
 bool is_received_kind(ErrorCode code) noexcept {
-  return code == ErrorCode::Value || code == ErrorCode::Name;
+  return code == ErrorCode::Value || code == ErrorCode::Name || code == ErrorCode::NA;
 }
 
-// `value`, a `#VALUE!` or `#NAME?` read from a cell that caches it with a rich detail, arrives as received.
+// `value`, a `#VALUE!`, `#NAME?` or `#N/A` read from a cell that caches it with a rich detail, arrives as received.
 Value received_error(const Value& value) {
   const ErrorCode code = value.as_error();
   note_received_error(code);
@@ -145,7 +145,7 @@ Value received_error(const Value& value) {
 }
 
 // The value of error cell `(row, col)` as read: received when it, or the spilled element there, caches a rich
-// `#VALUE!` or `#NAME?`.
+// `#VALUE!`, `#NAME?` or `#N/A`.
 Value read_error_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Value& value) {
   const ErrorCode code = value.as_error();
   if (!is_received_kind(code)) {
@@ -161,7 +161,7 @@ Value read_error_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, 
   return detail.has_value() && detail->code == code ? received_error(value) : value;
 }
 
-// Gives each rich `#VALUE!` / `#NAME?` of `cells`, the row-major values of the inclusive rectangle, a received
+// Gives each rich `#VALUE!` / `#NAME?` / `#N/A` of `cells`, the row-major values of the inclusive rectangle, a received
 // handle; the rectangle's first error, when rich, is noted as received. `skip` holds a replacement value.
 void receive_rich_errors(const Sheet& sheet, std::uint32_t r_min, std::uint32_t c_min, std::uint32_t r_max,
                          std::uint32_t c_max, Value* cells, std::optional<std::size_t> skip) {

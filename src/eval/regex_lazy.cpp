@@ -230,10 +230,18 @@ bool resolve_pattern(const parser::AstNode& node, Arena& arena, const FunctionRe
 
 // --- REGEXEXTRACT result builders ----------------------------------------
 
+// The #N/A subType of an extraction that found no match.
+constexpr std::uint32_t kSubNoMatch = 7U;
+
+Value no_match_error() {
+  note_error_origin(CellErrorDetail{ErrorCode::NA, CellErrorDetail::Shape::kSubType, kSubNoMatch, 0U});
+  return Value::error(ErrorCode::NA);
+}
+
 // mode 0: scalar text of the first whole match. `#N/A` on no match.
 Value extract_mode0(const KernelResult& kr, std::string_view subject, Arena& arena) {
   if (kr.matches.empty()) {
-    return Value::error(ErrorCode::NA);
+    return no_match_error();
   }
   const MatchSpan& m = kr.matches.front();
   return text_from_span(subject, m.whole_start, m.whole_end, arena);
@@ -242,7 +250,7 @@ Value extract_mode0(const KernelResult& kr, std::string_view subject, Arena& are
 // mode 1: row array (1 x N) of all whole matches.
 Value extract_mode1(const KernelResult& kr, std::string_view subject, Arena& arena) {
   if (kr.matches.empty()) {
-    return Value::error(ErrorCode::NA);
+    return no_match_error();
   }
   const std::uint32_t n = static_cast<std::uint32_t>(kr.matches.size());
   return build_derived_array_value(1U, n, arena, [&](Value* cells) {
@@ -265,7 +273,7 @@ Value extract_mode2(const KernelResult& kr, std::string_view subject, Arena& are
     return Value::error(ErrorCode::Value);
   }
   if (kr.matches.empty()) {
-    return Value::error(ErrorCode::NA);
+    return no_match_error();
   }
   return build_derived_array_value(1U, kr.capture_count, arena, [&](Value* cells) {
     const MatchSpan& m = kr.matches.front();
