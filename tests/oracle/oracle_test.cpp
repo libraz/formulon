@@ -14,6 +14,8 @@
 #include <string>
 
 #include "eval/array_context.h"
+#include "eval/cell_evaluator.h"
+#include "eval/error_origin.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "tests/oracle/oracle_test_support.h"
@@ -268,9 +270,13 @@ TEST_P(OracleTest, Matches) {
                                       .with_date1904(wb.date1904())
                                       .with_mutable_sheet(setup_sheet)
                                       .with_formula_cell(setup_formula.row, setup_formula.col);
+    // Each setup cell is committed as a recalc commits it, its error saved with the detail its evaluation noted.
+    const eval::ErrorOriginScope setup_origin_scope;
     Value setup_value = eval::evaluate(*setup_root, setup_eval_arena, registry, setup_ctx);
     setup_value = setup_ctx.dispatch_array_result(setup_value);
-    setup_sheet.set_cell_cached_value(setup_formula.row, setup_formula.col, setup_value);
+    eval::commit_cell_result(
+        setup_sheet, setup_formula.row, setup_formula.col,
+        eval::classify_cell_result(setup_sheet, setup_formula.row, setup_formula.col, setup_value));
   }
 
   // Parse and evaluate the formula through the default registry. Leading '='
@@ -325,6 +331,7 @@ TEST_P(OracleTest, Matches) {
       actual = wb.sheet(0).resolve_cell_value(case_row, case_col);
     }
   } else {
+    const eval::ErrorOriginScope case_origin_scope;
     actual = eval::evaluate(*root, eval_arena, registry, ctx);
   }
 
