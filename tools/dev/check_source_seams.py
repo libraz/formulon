@@ -288,6 +288,10 @@ LAYER_BASELINE: dict[tuple[str, str], str] = {
     ("io/xlsb/ptg_operand_class.cpp", "eval/tree_walker_lazy_table.h"): (
         "A formula is marked dynamic-array exactly where evaluation takes an argument element by element."
     ),
+    ("io/xlsb/ptg_operand_class.cpp", "eval/builtin_names.h"): (
+        "A name computes a value exactly when evaluation cannot return a reference from its call,"
+        " as ptg_encoder_calls.cpp reads the same table for call classes."
+    ),
     ("sheet_name.cpp", "eval/collation.h"): "Name identity is the measured Mac '=' text collation equality.",
     ("cell_style_save_plan.cpp", "eval/collation.h"): "Saved cell styles merge and sort under the profile collation.",
 }

@@ -101,6 +101,13 @@ class Shapes {
   /// model describes: `xlsb_legacy_parameter_class` without lifting.
   char parameter_class(std::string_view name, std::uint32_t index) const;
 
+  /// `name_formula_computes_value` for a name whose formula is `body`.
+  static bool computes_value(const parser::AstNode& body);
+
+  /// `arg` names a defined name whose formula computes a value, which a
+  /// reference (`R`) parameter takes element by element (`T(nm)`).
+  bool lifts_computed_name(char letter, const parser::AstNode& arg) const;
+
  private:
   const std::pair<std::string_view, Shape>* binding(const parser::AstNode& node) const;
 

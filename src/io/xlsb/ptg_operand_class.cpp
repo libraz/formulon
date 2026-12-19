@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 
+#include "eval/builtin_names.h"
 #include "eval/function_registry.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "io/future_functions.h"
@@ -211,6 +212,31 @@ const parser::AstNode& Shapes::let_value(const parser::AstNode& node) {
   return *at;
 }
 
+bool Shapes::computes_value(const parser::AstNode& body) {
+  using parser::NodeKind;
+  const parser::AstNode& value = let_value(body);
+  switch (value.kind()) {
+    case NodeKind::Lambda:
+    case NodeKind::ArrayLiteral:
+    case NodeKind::BinaryOp:
+      return true;
+    case NodeKind::Literal:
+    case NodeKind::ErrorLiteral:
+      // A constant counts only as what a LET gives (`LET(a,1,a)`).
+      return &value != &body;
+    case NodeKind::Call: {
+      const std::string_view name = canonical_function_name(value.as_call_name());
+      return IsBuiltin(name) && !eval::builtin_returns_reference(name);
+    }
+    default:
+      return false;
+  }
+}
+
+bool Shapes::lifts_computed_name(char letter, const parser::AstNode& arg) const {
+  return letter == 'R' && arg.kind() == parser::NodeKind::NameRef && binding(arg) == nullptr && defined(arg).computed;
+}
+
 bool Shapes::positive_int(const parser::AstNode& value, std::uint32_t want) const {
   const parser::AstNode& node = let_value(value);
   std::uint32_t n = 0;
@@ -378,6 +404,11 @@ Shape Shapes::call_shape(const parser::AstNode& node) {
 }
 
 }  // namespace detail
+
+bool name_formula_computes_value(const parser::AstNode& body) {
+  return detail::Shapes::computes_value(body);
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

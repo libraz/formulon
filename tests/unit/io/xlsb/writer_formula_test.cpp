@@ -1226,10 +1226,11 @@ std::vector<std::uint8_t> AnchoredRgce(const std::vector<std::uint8_t>& sheet_by
   return cell_rgce;
 }
 
-// The class byte of the first hidden-name call (`PtgFuncVar` iftab 255) in `rgce`, or 0.
-std::uint8_t FirstHiddenCallClass(const std::vector<std::uint8_t>& rgce) {
+// The class byte of the first call to function `tab` (`PtgFuncVar`; 255 for a hidden-name call) in `rgce`, or 0.
+std::uint8_t CallClass(const std::vector<std::uint8_t>& rgce, std::uint32_t tab) {
   for (std::size_t i = 0; i + 3U < rgce.size(); ++i) {
-    if ((rgce[i] & 0x1FU) == 0x02U && (rgce[i] & 0x60U) != 0U && rgce[i + 2U] == 0xFFU && rgce[i + 3U] == 0x00U) {
+    if ((rgce[i] & 0x1FU) == 0x02U && (rgce[i] & 0x60U) != 0U && rgce[i + 2U] == (tab & 0xFFU) &&
+        rgce[i + 3U] == (tab >> 8U)) {
       return rgce[i];
     }
   }
@@ -1281,11 +1282,125 @@ TEST(XlsbWriter, DropTakeAndSingleTakeTheirSlotsReferenceClass) {
     SCOPED_TRACE(c.formula);
     const std::vector<std::uint8_t> rgce = AnchoredRgce(sheet_or.value(), 9U, c.col);
     ASSERT_GT(rgce.size(), 5U);
-    EXPECT_EQ(FirstHiddenCallClass(rgce), c.call_class);
+    EXPECT_EQ(CallClass(rgce, 0xFFU), c.call_class);
     if (c.operand_class != 0U) {
       ASSERT_EQ(rgce[0], 0x23U);  // PtgName: the hidden callee
       EXPECT_EQ(rgce[5], c.operand_class);
     }
+  }
+}
+
+// A defined name whose formula computes a value is taken element by element at a reference parameter (T, N, AREAS),
+// so the formula is a dynamic-array one; a reference-bodied name is not. Other parameters are unaffected. The
+// reference-returning built-ins keep reference class over an array literal at SUM. Each row is as Excel 365 saved it.
+TEST(XlsbWriter, ComputedNamesAtReferenceParametersTakeCmAsExcel) {
+  struct Case {
+    const char* formula;
+    bool cm;
+    std::uint32_t tab;  // the call whose .xlsb class is pinned at 0x22; 0 when none
+  };
+  const Case cases[] = {
+      {"=T(nmLam)", true, 0U},
+      {"=N(nmLam)", true, 0U},
+      {"=AREAS(nmLam)", true, 0U},
+      {"=ROWS(nmLam)", false, 0U},
+      {"=TYPE(nmLam)", true, 0U},
+      {"=ABS(nmLam)", true, 0U},
+      {"=SUM(nmLam)", false, 0U},
+      {"=nmLam", true, 0U},
+      {"=T(nmSeq)", true, 0U},
+      {"=N(nmSeq)", true, 0U},
+      {"=AREAS(nmSeq)", true, 0U},
+      {"=ROWS(nmSeq)", false, 0U},
+      {"=TYPE(nmSeq)", true, 0U},
+      {"=ABS(nmSeq)", true, 0U},
+      {"=SUM(nmSeq)", false, 0U},
+      {"=nmSeq", true, 0U},
+      {"=T(nmCalc)", true, 0U},
+      {"=N(nmCalc)", true, 0U},
+      {"=AREAS(nmCalc)", true, 0U},
+      {"=ROWS(nmCalc)", false, 0U},
+      {"=TYPE(nmCalc)", true, 0U},
+      {"=ABS(nmCalc)", true, 0U},
+      {"=SUM(nmCalc)", false, 0U},
+      {"=nmCalc", true, 0U},
+      {"=T(nmLet)", true, 0U},
+      {"=N(nmLet)", true, 0U},
+      {"=AREAS(nmLet)", true, 0U},
+      {"=ROWS(nmLet)", false, 0U},
+      {"=TYPE(nmLet)", true, 0U},
+      {"=ABS(nmLet)", true, 0U},
+      {"=SUM(nmLet)", false, 0U},
+      {"=nmLet", true, 0U},
+      {"=T(nmArr)", true, 0U},
+      {"=N(nmArr)", true, 0U},
+      {"=AREAS(nmArr)", true, 0U},
+      {"=ROWS(nmArr)", false, 0U},
+      {"=TYPE(nmArr)", true, 0U},
+      {"=ABS(nmArr)", true, 0U},
+      {"=SUM(nmArr)", false, 0U},
+      {"=nmArr", true, 0U},
+      {"=T(nmRef)", false, 0U},
+      {"=N(nmRef)", false, 0U},
+      {"=AREAS(nmRef)", false, 0U},
+      {"=ROWS(nmRef)", false, 0U},
+      {"=TYPE(nmRef)", true, 0U},
+      {"=ABS(nmRef)", true, 0U},
+      {"=SUM(nmRef)", false, 0U},
+      {"=nmRef", true, 0U},
+      {"=COLUMN(nmLam)", true, 0U},
+      {"=ISREF(nmLam)", false, 0U},
+      {"=CELL(\"row\",nmLam)", true, 0U},
+      {"=OFFSET(nmLam,0,0)", true, 0U},
+      {"=nmLam(1)", true, 0U},
+      {"=SUM(INDEX({1;2},1))", false, 29U},
+      {"=SUM(CHOOSE(1,{1;2}))", false, 100U},
+      {"=SUM(IF(TRUE,{1;2}))", false, 1U},
+      {"=SUM(IFS(TRUE,{1;2}))", false, 255U},
+      {"=SUM(SWITCH(1,1,{1;2}))", false, 255U},
+      {"=SUM(XLOOKUP(1,{1;2},{3;4}))", false, 255U},
+      {"=SUM(TRIMRANGE({1;2}))", false, 255U},
+  };
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 0, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 0, Value::number(2.0))));
+  for (const auto& [name, body] :
+       {std::pair{"nmLam", "LAMBDA(x,x)"}, std::pair{"nmSeq", "SEQUENCE(2)"}, std::pair{"nmCalc", "1+1"},
+        std::pair{"nmLet", "LET(a,1,a)"}, std::pair{"nmArr", "{1;2}"}, std::pair{"nmRef", "Sheet1!$A$1:$A$2"}}) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped(name, body, -1))) << name;
+  }
+  std::uint32_t row = 9;
+  for (const Case& c : cases) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, 4U, c.formula))) << c.formula;
+    row += 4U;
+  }
+  (void)wb.recalc(eval::default_registry());
+  auto xlsx_or = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  ZipReader xlsx;
+  ASSERT_TRUE(static_cast<bool>(xlsx.open(SpanOf(xlsx_or.value()))));
+  auto sheet_xml_or = xlsx.read_entry("xl/worksheets/sheet1.xml");
+  ASSERT_TRUE(static_cast<bool>(sheet_xml_or));
+  const std::string sheet_xml(sheet_xml_or.value().begin(), sheet_xml_or.value().end());
+  auto xlsb_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  ZipReader xlsb;
+  ASSERT_TRUE(static_cast<bool>(xlsb.open(SpanOf(xlsb_or.value()))));
+  auto sheet_bin_or = xlsb.read_entry("xl/worksheets/sheet1.bin");
+  ASSERT_TRUE(static_cast<bool>(sheet_bin_or));
+  row = 9;
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.formula);
+    const std::string ref = "E" + std::to_string(row + 1U);
+    const std::size_t at = sheet_xml.find("<c r=\"" + ref + "\"");
+    ASSERT_NE(at, std::string::npos);
+    const std::string start = sheet_xml.substr(at, sheet_xml.find('>', at) - at);
+    EXPECT_EQ(start.find(" cm=\"") != std::string::npos, c.cm) << start;
+    if (c.tab != 0U) {
+      EXPECT_EQ(CallClass(AnchoredRgce(sheet_bin_or.value(), row, 4U), c.tab), 0x22U);
+    }
+    row += 4U;
   }
 }
 

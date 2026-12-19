@@ -359,6 +359,9 @@ struct NameShape {
   /// The integer its formula is, when that is a literal Excel stores as
   /// `PtgInt` (1..65535); 0 otherwise.
   std::uint32_t positive_int = 0;
+  /// Its formula computes a value rather than naming cells
+  /// (`name_formula_computes_value`).
+  bool computed = false;
   /// Excel stores the name with `fCalcExp` (`name_sets_calc_exp`).
   bool calc_exp = false;
   /// The name is defined.
@@ -368,6 +371,13 @@ struct NameShape {
   /// Its formula calls a registered host function.
   bool calls_registered_host = false;
 };
+
+/// True when a defined name's formula `body` computes a value rather than
+/// naming cells: a LAMBDA, an operator, an array constant, a call of a
+/// built-in that cannot return a reference, or a LET giving one of these or a
+/// constant. A reference parameter takes such a name element by element
+/// (`T(nm)`, `AREAS(nm)`).
+bool name_formula_computes_value(const parser::AstNode& body);
 
 /// The `NameShape` of the defined name a `NameRef`, `[0]!Name` or name-call
 /// node refers to. An empty one takes every name as an unknown, multi-cell

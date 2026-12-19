@@ -69,7 +69,9 @@ bool MarksDynamic(Shapes& shapes, const parser::AstNode& node, Slot slot, bool r
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
         // A LAMBDA's arguments are bound whole; a built-in's argument itself is judged here, its parts below.
         const parser::AstNode& arg = node.as_call_arg(i);
-        if ((builtin && Shapes::lifts_argument(name, i, parser::xlsb_parameter_class(name, i), arg, shapes.of(arg))) ||
+        const char letter = parser::xlsb_parameter_class(name, i);
+        if ((builtin && (Shapes::lifts_argument(name, i, letter, arg, shapes.of(arg)) ||
+                         shapes.lifts_computed_name(letter, arg))) ||
             MarksDynamic(shapes, arg, Slot{}, false)) {
           return true;
         }

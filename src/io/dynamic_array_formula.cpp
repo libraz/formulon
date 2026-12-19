@@ -30,6 +30,7 @@ xlsb::NameShape NameFormulaShape(const parser::AstNode* body) {
   if (body->kind() == parser::NodeKind::Literal && body->as_literal().is_number()) {
     shape.positive_int = xlsb::positive_ptg_int(body->as_literal().as_number());
   }
+  shape.computed = xlsb::name_formula_computes_value(*body);
   if (body->kind() == parser::NodeKind::UnaryOp) {
     body = &body->as_unary_operand();
   }
