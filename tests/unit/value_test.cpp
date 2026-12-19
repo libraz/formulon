@@ -386,6 +386,33 @@ TEST(ValueTest, ErrorTableIsConstexprIndexable) {
 }
 
 #if GTEST_HAS_DEATH_TEST
+// A GROUPBY group's #VALUE! carries its array: a copy keeps it, every reader
+// comparing the error sees a plain #VALUE!, and stripping leaves the plain error.
+TEST(ValueTest, GroupValueErrorCarriesItsArrayBehindAPlainValueError) {
+  const Value cells[] = {Value::number(1), Value::number(2)};
+  const ArrayValue group{2U, 1U, cells};
+  const Value computed = Value::group_value_error(&group, /*computed=*/true);
+  const Value copy = computed;
+  ASSERT_TRUE(copy.is_error());
+  EXPECT_EQ(copy.as_error(), ErrorCode::Value);
+  EXPECT_EQ(copy.error_group_value(), &group);
+  EXPECT_TRUE(copy.error_group_value_computed());
+  EXPECT_EQ(copy, Value::error(ErrorCode::Value));
+
+  const Value whole = Value::group_value_error(&group, /*computed=*/false);
+  EXPECT_EQ(whole.error_group_value(), &group);
+  EXPECT_FALSE(whole.error_group_value_computed());
+
+  const Value plain = computed.without_group_value();
+  EXPECT_EQ(plain.error_group_value(), nullptr);
+  EXPECT_FALSE(plain.error_group_value_computed());
+  EXPECT_EQ(plain.as_error(), ErrorCode::Value);
+  EXPECT_EQ(computed.without_error_handle().error_group_value(), nullptr);
+
+  EXPECT_EQ(Value::error(ErrorCode::Value).error_group_value(), nullptr);
+  EXPECT_EQ(Value::number(1).without_group_value(), Value::number(1));
+}
+
 TEST(ValueDeathTest, AsNumberOnBlankAborts) {
   Value v = Value::blank();
   EXPECT_DEATH(v.as_number(), ".*");

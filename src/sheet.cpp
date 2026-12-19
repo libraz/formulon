@@ -398,6 +398,8 @@ void Sheet::set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::str
 }
 
 void Sheet::set_cell_cached_value_locked(Cell& slot, Value v) {
+  // The formula-result boundary has dropped any GROUPBY / PIVOTBY group's array.
+  assert(v.error_group_value() == nullptr && "a group's array reached cell storage");
   v = contain_escape(v).without_error_handle();
   if (v.is_text()) {
     // Deep-copy the Text payload into a heap-stable `std::string` owned by

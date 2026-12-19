@@ -34,6 +34,7 @@
 
 #include "eval/array_alloc.h"
 #include "eval/coerce.h"
+#include "eval/element_lift_scope.h"
 #include "eval/error_origin.h"
 #include "eval/function_registry.h"
 #include "eval/scalar_args.h"
@@ -165,7 +166,7 @@ Value broadcast_binop_cell(parser::BinOp op, const ArrayView& la, const ArrayVie
   if (lv == nullptr || rv == nullptr) {
     return Value::error(ErrorCode::NA);
   }
-  return apply_binop_per_cell(op, *lv, *rv, arena);
+  return apply_binop_per_cell(op, lifted_cell_value(*lv), lifted_cell_value(*rv), arena);
 }
 
 // Builds a dense `rows` x `cols` array whose position (r, c) is `f(r, c)`;
@@ -207,7 +208,7 @@ Value broadcast_unary(parser::UnaryOp op, const Value& operand, Arena& arena) {
   }
   const ArrayValue* in = operand.as_array();
   return build_dense_result(in->rows, in->cols, arena, [&](std::uint32_t r, std::uint32_t c) {
-    const Value& cell = in->cells[static_cast<std::size_t>(r) * in->cols + c];
+    const Value cell = lifted_cell_value(in->cells[static_cast<std::size_t>(r) * in->cols + c]);
     return cell.is_error() ? cell : apply_unary(op, cell);
   });
 }
@@ -343,7 +344,7 @@ BroadcastArg tail_broadcast_arg(const TailArray& t) {
 // yields `#N/A`, matching Excel's ragged-broadcast fill.
 Value broadcast_element(const BroadcastArg& arg, std::uint32_t r, std::uint32_t c) {
   const Value* cell = broadcast_cell(arg.view, r, c);
-  return cell != nullptr ? *cell : Value::error(ErrorCode::NA);
+  return cell != nullptr ? lifted_cell_value(*cell) : Value::error(ErrorCode::NA);
 }
 
 // `def` applied to the arguments at output position (r, c), errors included;
@@ -371,6 +372,7 @@ Value eval_broadcast_cell(const FunctionDef& def, const std::vector<BroadcastArg
 // dispatch path.
 Value broadcast_scalar_call(const FunctionDef& def, const std::vector<Value>& args, std::uint32_t out_rows,
                             std::uint32_t out_cols, Arena& arena) {
+  note_element_lift();
   std::vector<BroadcastArg> views;
   views.reserve(args.size());
   for (const Value& v : args) {
@@ -389,6 +391,7 @@ Value broadcast_scalar_call(const FunctionDef& def, const std::vector<Value>& ar
 // dense route.
 Shaped broadcast_scalar_call_shaped(const FunctionDef& def, const std::vector<Value>& args,
                                     const std::vector<const TailArray*>& tails, Arena& arena) {
+  note_element_lift();
   bool by_rows = false;
   bool by_cols = false;
   for (const TailArray* ta : tails) {

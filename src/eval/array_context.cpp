@@ -9,10 +9,12 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
+#include "eval/element_lift_scope.h"
 #include "eval/eval_context.h"
 #include "eval/lazy_impls.h"
 #include "eval/range_args.h"
 #include "eval/range_resolvers.h"
+#include "eval/scalar_args.h"
 #include "eval/scalar_ops.h"
 #include "eval/tree_walker/broadcast.h"
 #include "parser/ast.h"
@@ -79,8 +81,11 @@ Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const Functi
       return Value::error(ErrorCode::Value);
     }
     const ArrayValue* in_arr = inner.as_array();
+    if (in_arr->rows * in_arr->cols > 1U) {
+      note_element_lift();
+    }
     const parser::UnaryOp op = target.as_unary_op();
-    return map_array_with(*in_arr, [op](const Value& cell) { return apply_unary(op, cell); }, arena);
+    return map_array_with(*in_arr, [op](const Value& cell) { return apply_unary(op, lifted_cell_value(cell)); }, arena);
   }
 
   // Range-shaped AST: Ref / SpillRef / RangeOp / one of the reference-producing Calls.
@@ -131,6 +136,11 @@ Value eval_binop_array_ctx(const parser::AstNode& node, Arena& arena, const Func
     // top-level BinaryOp dispatch (`tree_walker/broadcast.cpp`), which handles
     // size-1 broadcast, the outer product, RxC/Rx1/1xC combinations, and #N/A
     // padding for mismatched non-1 axes.
+    // Here a scalar operand reads as a 1x1 array, so only a larger one lifts.
+    if ((lhs.is_array() && lhs.as_array_rows() * lhs.as_array_cols() > 1U) ||
+        (rhs.is_array() && rhs.as_array_rows() * rhs.as_array_cols() > 1U)) {
+      note_element_lift();
+    }
     lhs = broadcast_binop(node.as_binary_op(i - 1U), lhs, rhs, arena);
   }
   return lhs;

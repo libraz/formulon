@@ -22,6 +22,7 @@
 #include "eval/builtins/dynamic_array.h"
 #include "eval/coerce.h"
 #include "eval/declared_rect.h"
+#include "eval/element_lift_scope.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
@@ -506,6 +507,7 @@ Value eval_row_or_column(const parser::AstNode& call, Arena& arena, const Functi
     if (span == 1U) {
       return Value::number(static_cast<double>(base + 1U));
     }
+    note_element_lift();
     std::vector<Value> cells;
     cells.reserve(span);
     for (std::uint32_t i = 0; i < span; ++i) {

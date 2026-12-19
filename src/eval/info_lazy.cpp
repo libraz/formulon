@@ -26,6 +26,7 @@
 #include "eval/builtin_names.h"
 #include "eval/coerce.h"
 #include "eval/datetime_lazy.h"
+#include "eval/element_lift_scope.h"
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/formula_localize.h"
@@ -225,6 +226,7 @@ Value map_reference_rect(const ReferenceRect& rect, Arena& arena, const At& at) 
   if (rect.top == rect.bottom && rect.left == rect.right) {
     return at(rect.top, rect.left);
   }
+  note_element_lift();
   const std::uint32_t rows = rect.bottom - rect.top + 1U;
   const std::uint32_t cols = rect.right - rect.left + 1U;
   return build_derived_array_value(rows, cols, arena, [&](Value* cells) {

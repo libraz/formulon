@@ -17,6 +17,7 @@
 #include "eval/coerce.h"
 #include "eval/declared_rect.h"
 #include "eval/dynamic_array/common.h"
+#include "eval/element_lift_scope.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
@@ -31,10 +32,12 @@
 #include "eval/reference/deref.h"
 #include "eval/reference/ref_value.h"
 #include "eval/tree_walker/broadcast.h"
+#include "eval/tree_walker/dispatch.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
+#include "utils/strings.h"
 #include "value.h"
 
 namespace formulon {
@@ -802,8 +805,17 @@ bool load_for_array_selector(const Value& source_ref, bool picks_reference, Aren
 }
 
 // INDEX with its `area_num` already evaluated (null when omitted).
+// Where the lifts noted under one INDEX call came from: its array argument,
+// or the arguments that index it (and the call's own lift over an array
+// index); `single` when the call picked one cell.
+struct IndexLifts {
+  bool array_arg = false;
+  bool index_args = false;
+  bool single = false;
+};
+
 Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& arena, const FunctionRegistry& registry,
-                    const EvalContext& ctx) {
+                    const EvalContext& ctx, IndexLifts* lifts) {
   const std::uint32_t arity = call.as_call_arity();
   const auto area = select_index_area(call, area_num, arena, registry, ctx);
   if (!area) {
@@ -829,12 +841,15 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
 
   // row_num is required, col_num is optional.
   const bool col_explicit = arity >= 3U;
+  lifts->array_arg = take_element_lift() || lifts->array_arg;
   const Value row_val = eval_node(call.as_call_arg(1), arena, registry, ctx);
   Value col_val = Value::number(0.0);
   if (col_explicit) {
     col_val = eval_node(call.as_call_arg(2), arena, registry, ctx);
   }
+  lifts->index_args = take_element_lift() || lifts->index_args;
   if (row_val.is_array() || col_val.is_array()) {
+    lifts->index_args = true;
     source_ok =
         source_ok && load_for_array_selector(source_ref, picks_reference, arena, registry, ctx, &resolved_source);
     const IndexSource no_source(std::vector<Value>{}, 0U, 0U);
@@ -853,6 +868,7 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
   }
   ASSIGN_OR_RETURN_WITH(const auto pick, index_pick(rows, cols, row.index, col.index, col_explicit, by_reference),
                         Value::error);
+  lifts->single = pick.kind == IndexPickKind::kCell;
   if (picks_reference) {
     return picked_reference(source_ref, pick, arena);
   }
@@ -883,29 +899,61 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
 
 }  // namespace
 
-Value eval_index_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                      const EvalContext& ctx) {
+namespace {
+
+// True when a GROUPBY or PIVOTBY call sits anywhere under `node`.
+bool has_group_aggregator(const parser::AstNode& node) {
+  if (node.kind() == parser::NodeKind::Call) {
+    const std::string_view name = strip_future_prefix(node.as_call_name());
+    if (strings::case_insensitive_eq(name, "GROUPBY") || strings::case_insensitive_eq(name, "PIVOTBY")) {
+      return true;
+    }
+  }
+  return parser::any_child_node(node, [](const parser::AstNode& child) { return has_group_aggregator(child); });
+}
+
+Value eval_index_call(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                      const EvalContext& ctx, IndexLifts* lifts) {
   const std::uint32_t arity = call.as_call_arity();
   if (arity < 2U || arity > 4U) {
     return Value::error(ErrorCode::Value);
   }
   if (!call_arg_supplied(call, 3U)) {
-    return index_in_area(call, nullptr, arena, registry, ctx);
+    return index_in_area(call, nullptr, arena, registry, ctx, lifts);
   }
   const Value area_num = eval_node(call.as_call_arg(3), arena, registry, ctx);
+  lifts->index_args = take_element_lift();
   if (!area_num.is_array()) {
-    return index_in_area(call, &area_num, arena, registry, ctx);
+    return index_in_area(call, &area_num, arena, registry, ctx, lifts);
   }
+  lifts->index_args = true;
   // An array area_num lifts the call: each element picks from its area, and the picks are read as values.
   const ArrayValue* areas = area_num.as_array();
-  return build_derived_array_value(areas->rows, areas->cols, arena, [&](Value* cells) {
+  const Value picks = build_derived_array_value(areas->rows, areas->cols, arena, [&](Value* cells) {
     const std::size_t n = static_cast<std::size_t>(areas->rows) * areas->cols;
     for (std::size_t i = 0; i < n; ++i) {
-      const Value pick = index_in_area(call, &areas->cells[i], arena, registry, ctx);
+      const Value pick = index_in_area(call, &areas->cells[i], arena, registry, ctx, lifts);
       const Value read = pick.is_ref() ? deref_shaped(pick, arena, registry, ctx, ReadCount::kCounted).value : pick;
       cells[i] = read.is_array() ? read.as_array()->cells[0] : read;
     }
   });
+  lifts->single = false;
+  return picks;
+}
+
+}  // namespace
+
+// A one-cell pick takes back the lifts its array argument made, unless a
+// GROUPBY / PIVOTBY sits among the arguments; lifts in the other arguments stay.
+Value eval_index_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                      const EvalContext& ctx) {
+  const bool before = take_element_lift();
+  IndexLifts lifts;
+  const Value out = eval_index_call(call, arena, registry, ctx, &lifts);
+  lifts.array_arg = take_element_lift() || lifts.array_arg;
+  const bool restore = lifts.single && !has_group_aggregator(call);
+  put_element_lift(before || lifts.index_args || (lifts.array_arg && !restore));
+  return out;
 }
 
 }  // namespace eval

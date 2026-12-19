@@ -5,6 +5,7 @@
 
 #include "eval/array_alloc.h"
 #include "eval/coerce.h"
+#include "eval/element_lift_scope.h"
 #include "eval/error_origin.h"
 #include "eval/lazy_impls.h"
 #include "eval/omitted_arg.h"
@@ -159,7 +160,7 @@ bool lift_element(const Value& arg, std::uint32_t rows, std::uint32_t cols, std:
   }
   const std::size_t idx = static_cast<std::size_t>(rr) * cols + cc;
   if (arg.is_array()) {
-    *out = arg.as_array()->cells[idx];
+    *out = lifted_cell_value(arg.as_array()->cells[idx]);
     return true;
   }
   *out = grid_element(arg.as_ref(), idx, arena);
@@ -192,6 +193,7 @@ Value lifted_position_value(const Value& result) {
 void lift_positions(const Value* args, std::uint32_t arity, const AreaEnds* ends, std::uint32_t rows,
                     std::uint32_t cols, Arena& arena, LiftedCellFn cell, const void* state, Value* out,
                     const std::uint8_t* errors_pass, const std::optional<Value>* pads) {
+  note_element_lift();
   std::vector<Value> cell_args(arity, Value::blank());
   std::size_t k = 0;
   for (std::uint32_t r = 0; r < rows; ++r) {

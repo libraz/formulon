@@ -18,6 +18,7 @@
 #include "eval/coerce.h"
 #include "eval/collation.h"
 #include "eval/dynamic_array/common.h"
+#include "eval/element_lift_scope.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
@@ -846,10 +847,12 @@ Value aggregate_group(const Aggregator& agg, const ArrayValue& values, std::uint
   // in this group's cell.
   const Value args[2] = {Value::array(slice), all != nullptr ? Value::array(all) : Value::blank()};
   const parser::AstNode* ast_args[2] = {slice_ast, all_ast};
+  const ScopedElementLift lift;
   const Value res = invoke_lambda_values_with_ast(agg.fn, agg.arity, args, ast_args, arena, registry, ctx);
-  // Excel refuses an array result of any shape with #VALUE! and a LAMBDA result with #CALC!.
+  // Excel shows an array result as #VALUE! in the group's cell, and a LAMBDA result as #CALC!. The #VALUE!
+  // carries the array for the readers that see the group's value whole.
   if (res.is_array()) {
-    return Value::error(ErrorCode::Value);
+    return Value::group_value_error(res.as_array(), lift.lifted());
   }
   if (res.is_lambda()) {
     note_unknown_error_origin();

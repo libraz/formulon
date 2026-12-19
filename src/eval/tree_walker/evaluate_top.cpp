@@ -4,12 +4,14 @@
 // surface contract applied to the root value (spill footprint, blank -> 0,
 // lambda -> #CALC!).
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 
 #include "eval/array_alloc.h"
 #include "eval/dynamic_array/anchor.h"
+#include "eval/element_lift_scope.h"
 #include "eval/error_origin.h"
 #include "eval/eval_clock_scope.h"
 #include "eval/eval_context.h"
@@ -149,6 +151,25 @@ bool project_blank_cells_to_zero(Value& v, Arena& arena) {
   return true;
 }
 
+// A GROUPBY / PIVOTBY group's array stays inside the evaluation: the formula's
+// value, and each cell of the array it spills, keep the plain #VALUE!.
+Value drop_group_values(const Value& v, Arena& arena) {
+  if (!v.is_array()) {
+    return v.without_group_value();
+  }
+  const ArrayValue* in = v.as_array();
+  const std::size_t n = static_cast<std::size_t>(in->rows) * in->cols;
+  const auto carries = [](const Value& cell) { return cell.error_group_value() != nullptr; };
+  if (std::none_of(in->cells, in->cells + n, carries)) {
+    return v;
+  }
+  return build_derived_array_value(in->rows, in->cols, arena, [&](Value* out) {
+    for (std::size_t i = 0; i < n; ++i) {
+      out[i] = in->cells[i].without_group_value();
+    }
+  });
+}
+
 // The one top-level evaluation behind `evaluate`, `evaluate_first_element` and
 // `evaluate_array_formula`. They differ only in what an array result becomes.
 Value evaluate_top_body(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
@@ -251,6 +272,9 @@ Value evaluate_top_body(const parser::AstNode& node, Arena& arena, const Functio
   if (arena.exhausted()) {
     return out_of_memory();
   }
+  if (sv.tail_array == nullptr) {
+    sv.value = drop_group_values(sv.value, arena);
+  }
 
   Value v = Value::blank();
   if (first_element_only) {
@@ -325,6 +349,8 @@ Value evaluate_top(const parser::AstNode& node, Arena& arena, const FunctionRegi
   // An array past Excel's element bound abandons the whole formula, which
   // then holds 0 whatever encloses the array.
   const ScopedFormulaAbandon abandon_scope;
+  // Lifts in another formula's evaluation never mark this formula's group values.
+  const ScopedElementLiftIsolation lift_scope;
   const Value v = contain_escape(evaluate_top_body(node, arena, registry, ctx, mode));
   return abandon_scope.abandoned() ? Value::number(0.0) : v;
 }

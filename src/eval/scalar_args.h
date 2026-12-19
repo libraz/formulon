@@ -98,6 +98,12 @@ bool lift_extent(const Value* args, std::uint32_t arity, const AreaEnds* ends, s
 /// element when the call answers an array.
 Value lifted_position_value(const Value& result);
 
+/// What an element-wise lift reads at one position of an array: the cell, a
+/// GROUPBY / PIVOTBY group's #VALUE! as the plain error it is there.
+inline Value lifted_cell_value(const Value& cell) {
+  return cell.without_group_value();
+}
+
 /// Runs `cell` at each position of a `rows` x `cols` lift over `args`, writing
 /// row-major into `out`. An array or grid argument gives its element there (a
 /// size-1 axis stretches; a grid element is a one-area `Ref`, an error element

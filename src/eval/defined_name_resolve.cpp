@@ -13,7 +13,9 @@
 #include "eval/array_context.h"
 #include "eval/builtin_names.h"
 #include "eval/declared_rect.h"
+#include "eval/element_lift_scope.h"
 #include "eval/eval_context.h"
+#include "eval/lambda_value.h"
 #include "eval/lazy_impls.h"        // eval_node, eval_node_shaped
 #include "eval/name_env_resolve.h"  // is_range_shaped_ast
 #include "eval/structured_ref_project.h"
@@ -269,20 +271,48 @@ NameLookup lookup_sheet_name(std::string_view sheet, std::string_view name, cons
   return lookup;
 }
 
+// `v` with a LAMBDA it holds copied and marked as read from a defined name.
+Value named_lambda(const Value& v, Arena& arena) {
+  if (!v.is_lambda() || v.as_lambda()->named) {
+    return v;
+  }
+  auto* copy = arena.create<LambdaValue>(*v.as_lambda());
+  if (copy == nullptr) {
+    return Value::error(ErrorCode::Num);
+  }
+  copy->named = true;
+  return Value::lambda(copy);
+}
+
+// A name's body is evaluated in its own context: its lifts never mark the
+// caller's group values, and a LAMBDA it yields is marked as named.
 Value evaluate_lookup(const NameLookup& lookup, Arena& arena, const FunctionRegistry& registry,
                       const EvalContext& ctx) {
-  return lookup.resolved ? lookup.value : evaluate_defined_name(lookup.def, arena, registry, ctx);
+  if (lookup.resolved) {
+    return lookup.value;
+  }
+  const ScopedElementLiftIsolation lift_scope;
+  return named_lambda(evaluate_defined_name(lookup.def, arena, registry, ctx), arena);
 }
 
 Value evaluate_lookup_ref(const NameLookup& lookup, Arena& arena, const FunctionRegistry& registry,
                           const EvalContext& ctx) {
-  return lookup.resolved ? lookup.value : evaluate_defined_name_ref(lookup.def, arena, registry, ctx);
+  if (lookup.resolved) {
+    return lookup.value;
+  }
+  const ScopedElementLiftIsolation lift_scope;
+  return named_lambda(evaluate_defined_name_ref(lookup.def, arena, registry, ctx), arena);
 }
 
 Shaped evaluate_lookup_shaped(const NameLookup& lookup, Arena& arena, const FunctionRegistry& registry,
                               const EvalContext& ctx) {
-  return lookup.resolved ? Shaped{lookup.value, nullptr}
-                         : evaluate_defined_name_shaped(lookup.def, arena, registry, ctx);
+  if (lookup.resolved) {
+    return Shaped{lookup.value, nullptr};
+  }
+  const ScopedElementLiftIsolation lift_scope;
+  Shaped out = evaluate_defined_name_shaped(lookup.def, arena, registry, ctx);
+  out.value = named_lambda(out.value, arena);
+  return out;
 }
 
 }  // namespace
@@ -310,7 +340,11 @@ Value resolve_defined_name_ref(std::string_view name, Arena& arena, const Functi
 Value resolve_defined_name_callee(std::string_view name, Arena& arena, const FunctionRegistry& registry,
                                   const EvalContext& ctx) {
   const NameLookup lookup = lookup_name(name, ctx);
-  return lookup.resolved ? lookup.value : evaluate_defined_name_callee(lookup.def, arena, registry, ctx);
+  if (lookup.resolved) {
+    return lookup.value;
+  }
+  const ScopedElementLiftIsolation lift_scope;
+  return named_lambda(evaluate_defined_name_callee(lookup.def, arena, registry, ctx), arena);
 }
 
 Value resolve_self_book_defined_name_ref(std::string_view name, Arena& arena, const FunctionRegistry& registry,

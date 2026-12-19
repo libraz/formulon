@@ -363,7 +363,19 @@ class Value {
   static Value error(ErrorCode c, std::uint32_t handle) noexcept {
     Value out;
     out.kind_ = ValueKind::Error;
-    out.data_.error = ErrorPayload{c, 0U, handle};
+    out.data_.error = ErrorPayload{c, 0U, handle, nullptr};
+    return out;
+  }
+
+  /// Builds the #VALUE! a GROUPBY / PIVOTBY result cell holds when the group's
+  /// function returned the array `group_value`. Every reader that does not
+  /// ask for the array sees a plain #VALUE!; `computed` records that the
+  /// function computed it element by element. Valid only inside the
+  /// evaluation that built it (see `without_group_value`).
+  static Value group_value_error(const ArrayValue* group_value, bool computed) noexcept {
+    Value out = error(ErrorCode::Value);
+    out.data_.error.group_value = group_value;
+    out.aux_ = computed ? kGroupValueComputed : 0U;
     return out;
   }
 
@@ -532,10 +544,31 @@ class Value {
   /// This value with no origin handle: what a store that outlives the
   /// evaluation keeps.
   Value without_error_handle() const noexcept {
-    Value out = *this;
+    Value out = without_group_value();
     if (kind_ == ValueKind::Error && data_.error.handle != 0U) {
       note_error_handle_strip();
       out.data_.error.handle = 0U;
+    }
+    return out;
+  }
+
+  /// The array a GROUPBY / PIVOTBY group's #VALUE! carries; null for every other value.
+  const ArrayValue* error_group_value() const noexcept {
+    return kind_ == ValueKind::Error ? data_.error.group_value : nullptr;
+  }
+
+  /// True when the carried group array was computed element by element.
+  bool error_group_value_computed() const noexcept {
+    return error_group_value() != nullptr && (aux_ & kGroupValueComputed) != 0;
+  }
+
+  /// This value as the plain error a reader that made its own error, or a
+  /// store, keeps: without the group array.
+  Value without_group_value() const noexcept {
+    Value out = *this;
+    if (kind_ == ValueKind::Error) {
+      out.data_.error.group_value = nullptr;
+      out.aux_ = 0U;
     }
     return out;
   }
@@ -592,6 +625,7 @@ class Value {
     ErrorCode code;
     std::uint16_t reserved;
     std::uint32_t handle;
+    const ArrayValue* group_value;
   };
 
   union Payload {
@@ -622,6 +656,8 @@ class Value {
   static constexpr std::uint8_t kRefOutOfLine = 0x80;
   /// Dynamic bit of a `Ref`'s `aux_`: the reference came from a computed address.
   static constexpr std::uint8_t kRefDynamic = 0x40;
+  /// Bit of a group #VALUE!'s `aux_`: its array was computed element by element.
+  static constexpr std::uint8_t kGroupValueComputed = 0x01;
 
   ValueKind kind_;
   BlankGridProjection blank_projection_;
@@ -629,7 +665,7 @@ class Value {
   std::uint8_t aux_ = 0;
   Payload data_;
 
-  static_assert(sizeof(ErrorPayload) <= 8, "the error arm must not widen the payload union");
+  static_assert(sizeof(ErrorPayload) <= sizeof(RefArea), "the error arm must not widen the payload union");
 };
 
 /// Backing storage for `Value::Array`. Allocated in the per-evaluation

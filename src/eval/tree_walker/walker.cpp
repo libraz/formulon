@@ -30,6 +30,7 @@
 #include "eval/declared_rect.h"
 #include "eval/defined_name_resolve.h"
 #include "eval/dynamic_array/anchor.h"
+#include "eval/element_lift_scope.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
@@ -57,6 +58,7 @@
 #include "sheet_name.h"
 #include "utils/arena.h"
 #include "utils/cancellation_snap.h"
+#include "utils/strings.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -285,6 +287,40 @@ std::optional<double> broadcast_operand_number(const Value& v, std::uint32_t r, 
   return n ? std::optional<double>(n.value()) : std::nullopt;
 }
 
+// True for an expression whose value is an array by its form: an array
+// constant, a range, an operator over one, or a selector with one among its
+// arguments.
+bool array_by_form(const parser::AstNode& node);
+
+// True for IF / IFS / CHOOSE / SWITCH with an argument that is an array by its
+// form. An operator over such a call lifts whichever branch it picks.
+bool selector_with_array_argument(const parser::AstNode& node) {
+  if (node.kind() != parser::NodeKind::Call) {
+    return false;
+  }
+  const std::string_view name = strip_future_prefix(node.as_call_name());
+  if (!strings::case_insensitive_eq(name, "IF") && !strings::case_insensitive_eq(name, "IFS") &&
+      !strings::case_insensitive_eq(name, "CHOOSE") && !strings::case_insensitive_eq(name, "SWITCH")) {
+    return false;
+  }
+  return parser::any_child_node(node, [](const parser::AstNode& arg) { return array_by_form(arg); });
+}
+
+bool array_by_form(const parser::AstNode& node) {
+  switch (node.kind()) {
+    case parser::NodeKind::ArrayLiteral:
+    case parser::NodeKind::RangeOp:
+      return true;
+    case parser::NodeKind::Ref:
+      return node.as_ref().is_full_col || node.as_ref().is_full_row;
+    case parser::NodeKind::UnaryOp:
+    case parser::NodeKind::BinaryOp:
+      return parser::any_child_node(node, [](const parser::AstNode& operand) { return array_by_form(operand); });
+    default:
+      return selector_with_array_argument(node);
+  }
+}
+
 // `out` with the cancellation snap applied to each numeric cell of an
 // array-valued `+` / `-` result.
 Value snap_array_result(const Value& out, const Value& lhs, const Value& rhs, Arena& arena) {
@@ -342,6 +378,10 @@ Shaped eval_binary_op(const parser::AstNode& node, Arena& arena, const FunctionR
                                  : eval_node_shaped(node.as_binary_operand(i), arena, registry, ctx);
     const bool lhs_array = lhs.tail_array != nullptr || lhs.value.is_array();
     const bool rhs_array = rhs.tail_array != nullptr || rhs.value.is_array();
+    if (lhs_array || rhs_array || (i == 1U && selector_with_array_argument(node.as_binary_operand(0))) ||
+        selector_with_array_argument(node.as_binary_operand(i))) {
+      note_element_lift();
+    }
     const auto stamp_operator = [&]() {
       stamp_received_operator(static_cast<std::uint8_t>(static_cast<std::uint8_t>(node.as_binary_op(i - 1U)) + 1U));
     };
@@ -514,6 +554,10 @@ Shaped eval_node_shaped_body(const parser::AstNode& node, Arena& arena, const Fu
       // entry point where dispatch_array_result decides whether to commit a
       // spill.
       const Shaped operand = eval_node_shaped(node.as_unary_operand(), arena, registry, ctx);
+      if (operand.tail_array != nullptr || operand.value.is_array() ||
+          selector_with_array_argument(node.as_unary_operand())) {
+        note_element_lift();
+      }
       return broadcast_unary(node.as_unary_op(), operand, arena);
     }
 
@@ -934,6 +978,9 @@ Value eval_node_ref(const parser::AstNode& node, Arena& arena, const FunctionReg
         }
         const Shaped read =
             ref.is_ref() ? deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted) : Shaped{ref, nullptr};
+        if (read.tail_array != nullptr || read.value.is_array()) {
+          note_element_lift();
+        }
         return densify(broadcast_unary(parser::UnaryOp::Plus, read, arena), arena);
       }
       break;

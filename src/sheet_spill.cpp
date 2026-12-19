@@ -544,6 +544,10 @@ bool Sheet::commit_spill(std::uint32_t anchor_row, std::uint32_t anchor_col, std
     assert(false && "commit_spill: cells.size() does not match rows*cols");
     return false;
   }
+  // The formula-result boundary drops a GROUPBY / PIVOTBY group's array from its #VALUE!.
+  assert(std::none_of(cells.begin(), cells.end(),
+                      [](const Value& v) { return v.is_array() || v.error_group_value() != nullptr; }) &&
+         "commit_spill: an array or a group's array reached the grid");
   if (!coord_in_grid(anchor_row, anchor_col)) {
     assert(false && "commit_spill: anchor out of bounds");
     return false;

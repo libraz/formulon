@@ -24,8 +24,10 @@
 
 #include "cell.h"
 #include "eval/eval_context.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/lazy_impls.h"
 #include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
@@ -993,6 +995,108 @@ TEST(BuiltinsDynamicArray, AggregatorArrayResultKeepsItsGroupError) {
   const std::string value_error = "error " + std::to_string(static_cast<int>(ErrorCode::Value));
   EXPECT_EQ(ResultCells("=GROUPBY({1;2},{1;2},LAMBDA(v,SEQUENCE(2)),0,0)"),
             (std::vector<std::string>{std::to_string(1.0), value_error, std::to_string(2.0), value_error}));
+}
+
+// The group value each cell of `src`'s raw result carries, row-major: "-" for none, "whole" for an array the
+// function returned as it is, "computed" for one it computed element by element. `names` are workbook names.
+std::vector<std::string> GroupValueMarks(std::string_view src,
+                                         const std::vector<std::pair<std::string, std::string>>& names = {}) {
+  Arena parse_arena;
+  Arena eval_arena;
+  parser::Parser p(src, parse_arena);
+  parser::AstNode* root = p.parse();
+  EXPECT_NE(root, nullptr) << "parse failed for: " << src;
+  if (root == nullptr) {
+    return {};
+  }
+  Workbook wb = test::mac_workbook();
+  for (const auto& [name, formula] : names) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_defined_name(name, formula))) << name;
+  }
+  EvalState state;
+  const EvalContext ctx = test::workbook_context(wb, wb.sheet(0), state);
+  const ScopedEvalProfile profile(ctx.excel_profile());
+  const Value v = eval_node(*root, eval_arena, default_registry(), ctx);
+  if (!v.is_array()) {
+    return {"not an array"};
+  }
+  std::vector<std::string> out;
+  const std::size_t n = static_cast<std::size_t>(v.as_array_rows()) * v.as_array_cols();
+  for (std::size_t i = 0; i < n; ++i) {
+    const Value& cell = v.as_array()->cells[i];
+    if (cell.error_group_value() == nullptr) {
+      out.emplace_back("-");
+    } else {
+      out.emplace_back(cell.error_group_value_computed() ? "computed" : "whole");
+    }
+  }
+  return out;
+}
+
+// A group's array result is computed when the function's own evaluation lifted a scalar call or an operator over
+// an array; INDEX picking one value gives back the lifts its array argument made; a name's body is its own context.
+TEST(BuiltinsDynamicArray, GroupValueRecordsWhetherItWasComputed) {
+  using Marks = std::vector<std::string>;
+  const auto marks = [](const char* fn) {
+    return GroupValueMarks(std::string("=GROUPBY({\"A\";\"B\"},{1;2},") + fn + ",0,0)");
+  };
+  EXPECT_EQ(marks("LAMBDA(v,SEQUENCE(2))"), (Marks{"-", "whole", "-", "whole"}));
+  EXPECT_EQ(marks("LAMBDA(v,SEQUENCE(2)+0)"), (Marks{"-", "computed", "-", "computed"}));
+  EXPECT_EQ(marks("LAMBDA(v,-SEQUENCE(2))"), (Marks{"-", "computed", "-", "computed"}));
+  EXPECT_EQ(marks("LAMBDA(v,ROW(A1:A2))"), (Marks{"-", "computed", "-", "computed"}));
+  EXPECT_EQ(marks("LAMBDA(v,SEQUENCE(INDEX(SEQUENCE(2)+0,2,1)))"), (Marks{"-", "whole", "-", "whole"}));
+  EXPECT_EQ(marks("LAMBDA(v,SEQUENCE(INDEX({1;2;3},SUM(SEQUENCE(2)+0))))"), (Marks{"-", "computed", "-", "computed"}));
+  EXPECT_EQ(marks("LAMBDA(v,INDEX(SEQUENCE(2)+0,0,1))"), (Marks{"-", "computed", "-", "computed"}));
+  EXPECT_EQ(marks("SUM"), (Marks{"-", "-", "-", "-"}));
+}
+
+TEST(BuiltinsDynamicArray, GroupValueOfANamedBodyIsNotComputed) {
+  using Marks = std::vector<std::string>;
+  const std::vector<std::pair<std::string, std::string>> names = {
+      {"LIFTED", "=SEQUENCE(2)+0"},
+      {"LIFTFN", "=LAMBDA(v,SEQUENCE(2)+0)"},
+  };
+  EXPECT_EQ(GroupValueMarks("=GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LIFTED),0,0)", names),
+            (Marks{"-", "whole", "-", "whole"}));
+  EXPECT_EQ(GroupValueMarks("=GROUPBY({\"A\";\"B\"},{1;2},LIFTFN,0,0)", names), (Marks{"-", "whole", "-", "whole"}));
+  EXPECT_EQ(GroupValueMarks("=GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LIFTFN(v)),0,0)", names),
+            (Marks{"-", "whole", "-", "whole"}));
+  EXPECT_EQ(GroupValueMarks("=GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LIFTFN(v)+0),0,0)", names),
+            (Marks{"-", "computed", "-", "computed"}));
+}
+
+// No group's array leaves the evaluation: a spill member, a cell reading one group's value, a defined name's
+// result and an ad-hoc evaluation all hold a plain #VALUE!.
+TEST(BuiltinsDynamicArray, GroupValueNeverLeavesTheEvaluation) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_defined_name("GRP", "=GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(2)+0),0,0)")));
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(2)+0),0,0)")));
+  ASSERT_TRUE(static_cast<bool>(
+      wb.set_cell_formula(0U, 0U, 3U, "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(2)),0,0),1,2)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=INDEX(GRP,1,2)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 5U, "=GRP")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  const std::pair<std::uint32_t, std::uint32_t> cells[] = {{0U, 1U}, {1U, 1U}, {0U, 3U}, {0U, 4U}, {0U, 6U}};
+  for (const auto& [row, col] : cells) {
+    SCOPED_TRACE(std::to_string(row) + "," + std::to_string(col));
+    const Value v = wb.sheet(0U).resolve_cell_value(row, col);
+    ASSERT_TRUE(v.is_error());
+    EXPECT_EQ(v.as_error(), ErrorCode::Value);
+    EXPECT_EQ(v.error_group_value(), nullptr);
+  }
+
+  Arena parse_arena;
+  Arena eval_arena;
+  parser::Parser p("=INDEX(GRP,1,2)", parse_arena);
+  parser::AstNode* root = p.parse();
+  ASSERT_NE(root, nullptr);
+  EvalState state;
+  const EvalContext ctx = test::workbook_context(wb, wb.sheet(0), state);
+  const Value v = evaluate(*root, eval_arena, default_registry(), ctx);
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.error_group_value(), nullptr);
 }
 
 // A negative dimension is #VALUE! ahead of a zero one; a zero dimension is #CALC! ahead of RANDARRAY's bounds.

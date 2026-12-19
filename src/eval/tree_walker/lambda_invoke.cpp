@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
+#include "eval/element_lift_scope.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/function_registry.h"
@@ -207,6 +208,7 @@ Value invoke_lambda_values_impl(const LambdaValue* lv, std::uint32_t arity, cons
     return Value::error(*err);
   }
   const EvalContext body_ctx = lambda_body_context(lv, env, ctx);
+  const ScopedElementLiftIsolation lift_scope(lv->named);
   if (result_is_ref != nullptr) {
     return eval_body_noting_ref(*lv->body, arena, registry, body_ctx, result_is_ref);
   }
@@ -327,6 +329,7 @@ Value invoke_lambda(const LambdaValue* lv, std::uint32_t arity, const parser::As
     return Value::error(*err);
   }
   // The body's result as it is: a `Ref` when the body denotes one.
+  const ScopedElementLiftIsolation lift_scope(call.lambda()->named);
   return eval_node_ref(*call.lambda()->body, arena, registry, lambda_body_context(call.lambda(), env, ctx));
 }
 

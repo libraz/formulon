@@ -77,6 +77,8 @@ struct LambdaValue {
   /// empty for a `LAMBDA`. Such a value has no params or body of its own: a
   /// call with n arguments runs `LAMBDA(p1, ..., pn, NAME(p1, ..., pn))`.
   std::string_view builtin;
+  /// Read from a defined name: the body runs in its own element-lift context.
+  bool named = false;
 };
 
 // Trivially-copyable invariant: `Value` carries a `const LambdaValue*` and
