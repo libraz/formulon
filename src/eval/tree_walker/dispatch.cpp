@@ -440,6 +440,8 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
                   other_book ? books.data() : nullptr, has_values ? values.data() : nullptr);
 }
 
+void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_t elements);
+
 // Evaluates the arguments of a lazy call that `entry` reads before its impl:
 // a lone value under the lone-value policy is replaced by the error the
 // policy answers, or, under a deferred policy, by a 1x1 array with the error
@@ -501,7 +503,16 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
     }
     const parser::AstNode& arg = *args[i];
     if (param_in_set(entry.lift_params, i)) {
-      const Value v = densify(eval_node_shaped(arg, arena, registry, ctx), arena);
+      const std::uint32_t mark = error_handle_mark();
+      const Shaped shaped = eval_node_shaped(arg, arena, registry, ctx);
+      const Value v = densify(shaped, arena);
+      // The cells of a reference are read here, element by element for the lift.
+      if (error_handle_mark() > mark) {
+        anchor_bulk_read(arg, mark,
+                         shaped.value.is_ref() && v.is_array()
+                             ? static_cast<std::size_t>(v.as_array()->rows) * v.as_array()->cols
+                             : 0U);
+      }
       if (v.is_array()) {
         lifting[i] = v;
         lifted[i] = 1U;
@@ -917,9 +928,10 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
           return Decision{};
         }
         // An error the call read among two or more elements of this argument passes unstamped, unless the call
-        // maps that argument element by element.
+        // (or the dispatcher lifting it) maps that argument element by element.
         if (error_handle_many_arg(handle) == &arg &&
-            (target->lazy == nullptr || !param_in_set(target->lazy->value_lifts, i))) {
+            (target->lazy == nullptr ||
+             (!param_in_set(target->lazy->value_lifts, i) && !param_in_set(target->lazy->lift_params, i)))) {
           return Decision{};
         }
         // A lazy callee passes a computed value through as it would a referenced one, an array element read

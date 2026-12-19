@@ -1328,6 +1328,40 @@ TEST(SpillElementDetail, ErrorReadAmongSeveralElementsPassesUnstamped) {
   }
 }
 
+// A lazy call the dispatcher lifts over a multi-cell reference reads each cell as a value and stamps its own id on
+// a received #VALUE!; a parameter read whole passes it unstamped. M4 holds a received #VALUE!, M5 holds 1.
+TEST(SpillElementDetail, DispatcherLiftOverARangeStampsItsElements) {
+  struct Row {
+    const char* formula;
+    std::uint32_t iftab;  // 0: returned unstamped
+  };
+  const Row rows[] = {
+      {"=TEXTBEFORE(M4:M5,1)", 623U}, {"=TEXTBEFORE(1,1,M4:M5)", 623U},  {"=TEXTBEFORE(1,1,1,1,M4:M5)", 623U},
+      {"=TEXTAFTER(M4:M5,1)", 624U},  {"=TEXTAFTER(1,1,1,M4:M5)", 624U}, {"=SUBTOTAL(M4:M5,H1:H3)", 344U},
+      {"=TEXTBEFORE(1,M4:M5)", 0U},
+  };
+  Workbook wb = Book();
+  Set(wb, 3U, 12U, "=GROUPBY(H1:H3,I1:I3,1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 4U, 12U, Value::number(1.0))));
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    Set(wb, 10U, 30U + 2U * static_cast<std::uint32_t>(i), rows[i].formula);
+  }
+  Recalc(wb);
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].formula);
+    const std::uint32_t col = 30U + 2U * static_cast<std::uint32_t>(i);
+    EXPECT_EQ(ErrorAt(wb, 10U, col), ErrorCode::Value);
+    // A spilled anchor's detail lives in its spill region.
+    std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(10U, col);
+    if (!detail.has_value()) {
+      detail = wb.sheet(0U).spill_element_detail_at(10U, col);
+    }
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, Shape::kPropagated);
+    EXPECT_EQ(detail->iftab, rows[i].iftab);
+  }
+}
+
 // A call building a reference, lifted over a spill, stamps its own id on each received #VALUE! element and passes a
 // received #NAME? with its detail: M3:M6 holds 2, a received #VALUE!, a plain #VALUE! and a received #NAME?.
 TEST(SpillElementDetail, ReferenceBuildingLiftStampsItsElements) {
