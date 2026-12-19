@@ -284,7 +284,17 @@ Value run_lifted_call(const Value* elements, std::uint32_t arity, const void* st
   forget_error_origin();
   // A lifted run's reads stay here: the lift's result is collected, not read from an argument.
   LazyCallReads reads;
-  return run_lazy_call(*call, lift.entry, lift.arena, lift.registry, lift.ctx, &reads);
+  Value out = run_lazy_call(*call, lift.entry, lift.arena, lift.registry, lift.ctx, &reads);
+  // The element's error keeps the origin its own call measured; the slot carries it to no sibling element.
+  if (error_origin() == ErrorOrigin::kMeasured && out.is_error() && out.error_handle() == 0U &&
+      noted_error_detail().code == out.as_error()) {
+    const std::uint32_t handle = mint_error_handle(noted_error_detail());
+    if (handle != 0U) {
+      out = Value::error(out.as_error(), handle);
+      forget_error_origin();
+    }
+  }
+  return out;
 }
 
 // A value that stands as one element of a grid: its first cell for an array.

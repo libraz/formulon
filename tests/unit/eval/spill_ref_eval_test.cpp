@@ -780,12 +780,14 @@ std::string Spell(const Value& v) {
 
 // A value parameter given the spill lifts the call over it: a 4x1 result whose first element is the call on 2, whose
 // received rich #VALUE! (GROUPBY's) takes the call's id and whose plain #VALUE! and #NAME? pass through. Captures:
-// lazy_positions.xlsx, where a #CALC! anchor is saved with #VALUE! as its cell value.
+// lazy_positions.xlsx, where a #CALC! anchor is saved with #VALUE! as its cell value. `anchor_sub`, when not 0, is
+// the subType the first element's own call saves it with.
 TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
   struct Row {
     const char* probe;
     const char* first;
     std::uint32_t iftab;
+    std::uint32_t anchor_sub = 0U;
   };
   const Row rows[] = {
       {"=AGGREGATE(Y3#,1,1)", "#VALUE!", 485U},
@@ -858,13 +860,13 @@ TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
       {"=XLOOKUP(1,1,1,1,1,Y3#)", "1", 629U},
       {"=GETPIVOTDATA(1,1,Y3#)", "#REF!", 358U},
       {"=GETPIVOTDATA(1,1,1,1,Y3#,1)", "#REF!", 358U},
-      {"=GROUPBY(1,1,1,Y3#)", "#VALUE!", 666U},
-      {"=GROUPBY(1,1,1,1,Y3#)", "#VALUE!", 666U},
-      {"=GROUPBY(1,1,1,1,1,1,1,Y3#)", "#VALUE!", 666U},
-      {"=PIVOTBY(1,1,1,1,Y3#)", "#VALUE!", 667U},
-      {"=PIVOTBY(1,1,1,1,1,Y3#)", "#VALUE!", 667U},
-      {"=PIVOTBY(1,1,1,1,1,1,1,Y3#)", "#VALUE!", 667U},
-      {"=PIVOTBY(1,1,1,1,1,1,1,1,1,1,Y3#)", "#VALUE!", 667U},
+      {"=GROUPBY(1,1,1,Y3#)", "#VALUE!", 666U, 37U},
+      {"=GROUPBY(1,1,1,1,Y3#)", "#VALUE!", 666U, 37U},
+      {"=GROUPBY(1,1,1,1,1,1,1,Y3#)", "#VALUE!", 666U, 37U},
+      {"=PIVOTBY(1,1,1,1,Y3#)", "#VALUE!", 667U, 37U},
+      {"=PIVOTBY(1,1,1,1,1,Y3#)", "#VALUE!", 667U, 37U},
+      {"=PIVOTBY(1,1,1,1,1,1,1,Y3#)", "#VALUE!", 667U, 37U},
+      {"=PIVOTBY(1,1,1,1,1,1,1,1,1,1,Y3#)", "#VALUE!", 667U, 37U},
   };
   for (const Row& row : rows) {
     SCOPED_TRACE(row.probe);
@@ -888,6 +890,12 @@ TEST(SpillErrorElementArgs, ValueParametersLiftOverTheSpill) {
     EXPECT_TRUE(sheet.resolve_cell_value(4U, 0U).is_blank());
     const std::optional<CellErrorDetail> stamped = sheet.spill_element_detail_at(1U, 0U);
     EXPECT_EQ(stamped.has_value() ? stamped->iftab : 0U, row.iftab);
+    if (row.anchor_sub != 0U) {
+      const std::optional<CellErrorDetail> anchor = sheet.error_detail_at(0U, 0U);
+      ASSERT_TRUE(anchor.has_value());
+      EXPECT_EQ(anchor->shape, CellErrorDetail::Shape::kSubType);
+      EXPECT_EQ(anchor->sub_type, row.anchor_sub);
+    }
     // The plain element is saved plain: no detail an earlier element's call noted reaches it.
     EXPECT_FALSE(sheet.spill_element_detail_at(2U, 0U).has_value());
   }
