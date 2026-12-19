@@ -381,6 +381,38 @@ TEST(OoxmlDynamicArrayMetadata, CellOverIntersectedTableRangeIsStoredAsDynamicAr
   }
 }
 
+// A spill or an array at a parameter taken whole saves without cm; an area there, or a lifting parameter, keeps it.
+TEST(OoxmlDynamicArrayMetadata, WholeValueParameterTakesASpillWithoutCm) {
+  struct Case {
+    const char* formula;
+    const char* cell_ref;
+    bool dynamic;
+  };
+  const Case cases[] = {
+      {"=TEXTBEFORE(\"a,b\",B1#)", "D1", false},
+      {"=TYPE(SEQUENCE(2))", "E1", false},
+      {"=TEXTBEFORE(\"a,b\",A1:A2)", "F1", true},
+      {"=IF(B1#,\"x\",\"y\")", "G1", true},
+  };
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 0, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 0, Value::number(2.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=SEQUENCE(2)")));
+  std::uint32_t col = 3;
+  for (const Case& c : cases) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, col++, c.formula))) << c.formula;
+  }
+  (void)wb.recalc(eval::default_registry());
+  const std::string sheet_xml = SavedPart(wb, "xl/worksheets/sheet1.xml");
+  for (const Case& c : cases) {
+    const std::size_t at = sheet_xml.find(std::string("<c r=\"") + c.cell_ref + "\"");
+    ASSERT_NE(at, std::string::npos) << c.formula << ": " << sheet_xml;
+    const std::string start_tag = sheet_xml.substr(at, sheet_xml.find('>', at) - at);
+    EXPECT_EQ(start_tag.find("cm=\"") != std::string::npos, c.dynamic) << c.formula << ": " << start_tag;
+  }
+}
+
 TEST(OoxmlDynamicArrayMetadata, FreshWorkbookGeneratesTheMetadataItsCmNames) {
   // A workbook built from scratch carries no xl/metadata.xml, so the writer
   // generates the XLDAPR-only part Excel 365 writes (bytes from an
