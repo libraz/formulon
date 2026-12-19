@@ -183,7 +183,8 @@ struct LazyEntry {
   // result unstamped, and read a one-element reference or scalar as a value.
   ParamSet pass_params = ParamSet::kNone;
   // Analysis-ToolPak single-value arguments: a reference of more than one cell in a value position is a plain
-  // #VALUE!, not an array to lift over.
+  // #VALUE!, not an array to lift over. The family-local spellings (DateEntry::analysis_toolpak, read_rate_value,
+  // atp_arg_error) carry the boolean and omitted-slot rules, not this one.
   bool analysis_toolpak = false;
 };
 
