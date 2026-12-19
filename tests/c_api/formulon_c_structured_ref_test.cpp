@@ -532,4 +532,49 @@ TEST(FormulonCApiStructuredRef, NewTableTakesHeaderFormulaDisplayedTextAsText) {
   EXPECT_EQ(wb.handle->workbook().sheet(0).cell_at(0, 2)->xf_index, date_xf);
 }
 
+// A number, boolean or formatted date typed into a header cell also becomes its
+// displayed text, number format kept, when the range is made a table.
+TEST(FormulonCApiStructuredRef, NewTableTakesHeaderConstantDisplayedTextAsText) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 2.0), 0);
+  ASSERT_EQ(fm_sheet_set_bool(wb.handle, 0, 0, 1, 1), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 2, 46376.0), 0);
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = "yyyy/mm/dd";
+  const fm_cell_rect_t date_cell{0, 2, 0, 2};
+  ASSERT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &date_cell, &patch), 0) << fm_get_last_error_message();
+  const std::uint32_t date_xf = wb.handle->workbook().sheet(0).cell_at(0, 2)->xf_index;
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 2, 2}), "Table1", nullptr, 0, nullptr, 1, 0, &index),
+            0)
+      << fm_get_last_error_message();
+  const char* const expected[] = {"2", "TRUE", "2026/12/20"};
+  for (std::uint32_t col = 0; col < 3U; ++col) {
+    EXPECT_EQ(ColumnName(wb, col), expected[col]);
+    fm_value_t value{};
+    ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, col, &value), 0);
+    ASSERT_EQ(value.kind, FM_VALUE_KIND_TEXT) << col;
+    EXPECT_STREQ(value.u.text, expected[col]);
+  }
+  EXPECT_EQ(wb.handle->workbook().sheet(0).cell_at(0, 2)->xf_index, date_xf);
+}
+
+// Under manual calculation the header takes the formula's value as shown, not a recalculated one.
+TEST(FormulonCApiStructuredRef, NewTableTakesManualHeaderFormulaShownValue) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 6, 1.0), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=G1+1"), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 6, 5.0), 0);
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 1, 1}), "Table1", nullptr, 0, nullptr, 1, 0, &index),
+            0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(ColumnName(wb, 0), "2");
+  EXPECT_EQ(CellText(wb, 0, 0), "2");
+}
+
 }  // namespace

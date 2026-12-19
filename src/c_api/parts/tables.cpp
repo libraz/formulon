@@ -276,12 +276,13 @@ bool has_header_formula(const formulon::Workbook& book, std::size_t sheet_index,
   return false;
 }
 
-/// Replaces each header formula of a new table over `rect` with its displayed text as a text cell, keeping the cell's
-/// number format, as Excel does.
-fm_status_t freeze_header_formulas(formulon::Workbook& book, std::size_t sheet_index, const fm_cell_rect_t& rect) {
+/// Replaces each header formula or non-text constant of a new table over `rect` with its displayed text as a text
+/// cell, keeping the cell's number format, as Excel does.
+fm_status_t freeze_header_values(formulon::Workbook& book, std::size_t sheet_index, const fm_cell_rect_t& rect) {
   for (std::uint32_t col = rect.first_col; col <= rect.last_col; ++col) {
     const formulon::Cell* cell = book.sheet(sheet_index).cell_at(rect.first_row, col);
-    if (cell == nullptr || cell->formula_text.empty()) {
+    if (cell == nullptr ||
+        (cell->formula_text.empty() && (cell->cached_value.is_blank() || cell->cached_value.is_text()))) {
       continue;
     }
     const std::string text =
@@ -643,7 +644,7 @@ static fm_status_t apply_add_table(formulon::Workbook& book, size_t sheet_index,
     }
   }
   if (header_row) {
-    if (auto rc = freeze_header_formulas(book, sheet_index, rect); rc != 0) {
+    if (auto rc = freeze_header_values(book, sheet_index, rect); rc != 0) {
       return rc;
     }
   }
