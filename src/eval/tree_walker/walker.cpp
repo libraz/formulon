@@ -36,6 +36,7 @@
 #include "eval/eval_state.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/implicit_intersection.h"
 #include "eval/lambda_value.h"
 #include "eval/lazy_impls.h"
@@ -368,14 +369,16 @@ Shaped eval_binary_op(const parser::AstNode& node, Arena& arena, const FunctionR
   // error against an array operand fills every position of the broadcast
   // instead (`ROWS(1/0+{1;2;3})` is 3).
   Shaped lhs = eval_node_shaped(node.as_binary_operand(0), arena, registry, ctx);
+  lhs.value = read_one_value(lhs.value);
   const std::uint32_t arity = node.as_binary_arity();
   for (std::uint32_t i = 1; i < arity; ++i) {
     const bool lhs_scalar = lhs.tail_array == nullptr && !lhs.value.is_array();
     const bool lhs_fails =
         lhs_scalar && (lhs.value.is_error() || (lhs.value.is_text() && is_arithmetic_op(node.as_binary_op(i - 1U)) &&
                                                 !coerce_to_number(lhs.value)));
-    const Shaped rhs = lhs_fails ? eval_operand_after_left_error(node.as_binary_operand(i), arena, registry, ctx)
-                                 : eval_node_shaped(node.as_binary_operand(i), arena, registry, ctx);
+    Shaped rhs = lhs_fails ? eval_operand_after_left_error(node.as_binary_operand(i), arena, registry, ctx)
+                           : eval_node_shaped(node.as_binary_operand(i), arena, registry, ctx);
+    rhs.value = read_one_value(rhs.value);
     const bool lhs_array = lhs.tail_array != nullptr || lhs.value.is_array();
     const bool rhs_array = rhs.tail_array != nullptr || rhs.value.is_array();
     if (lhs_array || rhs_array || (i == 1U && selector_with_array_argument(node.as_binary_operand(0))) ||
@@ -553,7 +556,8 @@ Shaped eval_node_shaped_body(const parser::AstNode& node, Arena& arena, const Fu
       // an array (e.g. `=-A1#`). The array result then bubbles up to the cell
       // entry point where dispatch_array_result decides whether to commit a
       // spill.
-      const Shaped operand = eval_node_shaped(node.as_unary_operand(), arena, registry, ctx);
+      Shaped operand = eval_node_shaped(node.as_unary_operand(), arena, registry, ctx);
+      operand.value = read_one_value(operand.value);
       if (operand.tail_array != nullptr || operand.value.is_array() ||
           selector_with_array_argument(node.as_unary_operand())) {
         note_element_lift();

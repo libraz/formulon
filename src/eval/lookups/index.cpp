@@ -21,6 +21,7 @@
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/lazy_impls.h"
 #include "eval/lookups/classic.h"
 #include "eval/lookups/common.h"
@@ -571,7 +572,7 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
         result = index_tile_cell(
             [&source](std::uint32_t row_at, std::uint32_t col_at) { return source.at(row_at, col_at); }, source_rows,
             source.span_rows(), source.span_cols(), row.index, col.index, col_explicit, tile, r, c);
-        output_cells[static_cast<std::size_t>(r) * out_cols + c] = promote_array_result_cell(result);
+        output_cells[static_cast<std::size_t>(r) * out_cols + c] = promote_array_result_cell(picked_group_lane(result));
       }
     }
   });
@@ -894,7 +895,7 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
     }
     return Value::array(one);
   }
-  return cell;
+  return picked_group_element(cell);
 }
 
 }  // namespace

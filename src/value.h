@@ -487,6 +487,30 @@ class Value {
     return out;
   }
 
+  /// Whether this is an `Array` INDEX picked out of a GROUPBY / PIVOTBY group
+  /// cell whose array the function did not compute element by element; false
+  /// for every other value.
+  bool array_selected() const noexcept { return kind_ == ValueKind::Array && (aux_ & kArraySelected) != 0; }
+
+  /// Returns this value with the selected mark set when it is an `Array`;
+  /// any other value is returned unchanged.
+  Value with_array_selected() const noexcept {
+    Value out = *this;
+    if (kind_ == ValueKind::Array) {
+      out.aux_ = static_cast<std::uint8_t>(out.aux_ | kArraySelected);
+    }
+    return out;
+  }
+
+  /// Returns this value without the selected mark.
+  Value without_array_selected() const noexcept {
+    Value out = *this;
+    if (kind_ == ValueKind::Array) {
+      out.aux_ = static_cast<std::uint8_t>(out.aux_ & ~kArraySelected);
+    }
+    return out;
+  }
+
   /// Returns a view of a `Ref`. Aborts if `kind() != Ref`.
   RefView as_ref() const;
 
@@ -658,6 +682,8 @@ class Value {
   static constexpr std::uint8_t kRefDynamic = 0x40;
   /// Bit of a group #VALUE!'s `aux_`: its array was computed element by element.
   static constexpr std::uint8_t kGroupValueComputed = 0x01;
+  /// Bit of an `Array`'s `aux_`: INDEX selected it from an uncomputed group cell.
+  static constexpr std::uint8_t kArraySelected = 0x01;
 
   ValueKind kind_;
   BlankGridProjection blank_projection_;

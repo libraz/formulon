@@ -1,0 +1,4804 @@
+{
+  "suite": "groupby_array_element_index",
+  "description": "One cell of a GROUPBY or PIVOTBY result whose function returned an array, read back through INDEX, XLOOKUP, a LAMBDA parameter or MAP: through INDEX the cell shows the whole array when the function computed it element by element (an operator or a lifted function over an array), else its top-left value.",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T15:08:50Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "seq3_r1",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "seq3_r2",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),2,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "seq3p_r1",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)+1),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seq3p_r2",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)+1),0,0),2,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seq13p_r1",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+1),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "seq13p_r2",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+1),0,0),2,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "seq13_r1",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "seq13_r2",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),2,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "three_groups_r2",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\";\"C\"},{1;2;3},LAMBDA(v,SEQUENCE(3)),0,0),2,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "three_groups_r3",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\";\"C\"},{1;2;3},LAMBDA(v,SEQUENCE(3)),0,0),3,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "seq3p_r2_blocked",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)+1),0,0),2,2)",
+      "setup": {
+        "Z2": {
+          "kind": "number",
+          "value": 9.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#SPILL!"
+      }
+    },
+    {
+      "id": "seq3_r1_free_low",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,2)",
+      "setup": {},
+      "formula_cell": "AB10",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "seq3_r1_blocked",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,2)",
+      "setup": {
+        "Z2": {
+          "kind": "number",
+          "value": 9.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "lit",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{1;2;3}),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "plus0",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)+0),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "times1",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)*1),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "take",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TAKE(SEQUENCE(5),3)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "vstack",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(1,2,3)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sort",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SORT({3;1;2})),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "iftrue",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,IF(TRUE,SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "let",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(s,SEQUENCE(3),s)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "row",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,ROW($1:$3)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "expand",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,EXPAND(7,3,1,7)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 7.0
+      }
+    },
+    {
+      "id": "neg",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,-SEQUENCE(3)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          -1.0,
+          -2.0,
+          -3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seqstep",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3,1,1,1)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "abs",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,ABS(SEQUENCE(3))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "len",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LEN(SEQUENCE(3))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "text",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TEXT(SEQUENCE(3),\"0\")),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          "1",
+          "2",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "concat_op",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)&\"\"),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          "1",
+          "2",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "cmp",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)>0),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          true,
+          true,
+          true
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "if_array",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,IF({TRUE;TRUE;TRUE},SEQUENCE(3))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "column",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,COLUMN($A:$C)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "row_onerow",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,ROW($A$1:$C$1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "bare_range",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,$A$1:$A$3),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 10.0
+      }
+    },
+    {
+      "id": "offset",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,OFFSET($A$1,0,0,3,1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 10.0
+      }
+    },
+    {
+      "id": "index_ref",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,INDEX($A$1:$C$3,0,1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 10.0
+      }
+    },
+    {
+      "id": "transpose",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TRANSPOSE(SEQUENCE(1,3))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "mmult",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MMULT(SEQUENCE(3),1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "filter",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,FILTER(SEQUENCE(3),SEQUENCE(3)>0)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "unique",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,UNIQUE({1;2;3})),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "makearray",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MAKEARRAY(3,1,LAMBDA(r,c,r))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "map",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,x))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "byrow",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,BYROW(SEQUENCE(3),LAMBDA(r,r))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "take_lifted",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TAKE(SEQUENCE(3)+1,3)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sort_plus0",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SORT(SEQUENCE(3))+0),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "let_lifted",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+1,a)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "lambda_pass",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LAMBDA(x,x)(SEQUENCE(3)+1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 50.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "let_unused",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+1,SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "if_unused",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+1,IF(TRUE,SEQUENCE(3),a))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "scalar_count",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(SEQUENCE(3)+2,1))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sort_times1",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SORT(SEQUENCE(3)*1)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "unique_neg",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,UNIQUE(-SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          -1.0,
+          -2.0,
+          -3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "take_take",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TAKE(TAKE(SEQUENCE(3)+1,3),3)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "map_plus0_arg",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MAP(SEQUENCE(3)+0,LAMBDA(x,x))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seq_scalar",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1+2)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "take_scalar",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TAKE(SEQUENCE(3),1+2)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "ifs",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,IFS({TRUE;TRUE;TRUE},SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "choose",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,CHOOSE({1;2;3},10,20,30)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 10.0
+      }
+    },
+    {
+      "id": "switch",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SWITCH(SEQUENCE(3),1,\"a\",2,\"b\",\"c\")),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "a"
+      }
+    },
+    {
+      "id": "if_cmp",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,IF(SEQUENCE(3)>0,SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "param_v",
+      "formula": "=INDEX(GROUPBY({\"A\";\"A\";\"B\"},{1;2;3},LAMBDA(v,v),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "param_v0",
+      "formula": "=INDEX(GROUPBY({\"A\";\"A\";\"B\"},{1;2;3},LAMBDA(v,v+0),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "param_take",
+      "formula": "=INDEX(GROUPBY({\"A\";\"A\";\"B\"},{1;2;3},LAMBDA(v,TAKE(v,3)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "b01_vstack_scalar_op",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(3),1+0)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "b02_if_scalar_cond",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,IF(1+0>0,SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "b03_let_scalar_binding",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,1+1,SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "b04_invoke_scalar_arg",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(3))(1+1)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "b05_choose_scalar_index",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,CHOOSE(1+0,SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "b06_sort_scalar_order",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SORT(SEQUENCE(3),1,0-1)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "b08_tocol",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TOCOL(SEQUENCE(1,3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "b09_drop_lifted",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,DROP(SEQUENCE(4)+0,1)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "b10_index_column_lifted",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,INDEX(SEQUENCE(3)+1,0,1)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "b11_vstack_restore_keeps",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(3)+0,1+0)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0,
+          1.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "f01_bycol",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,BYCOL(SEQUENCE(1,3),LAMBDA(c,c))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "f02_choosecols",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,CHOOSECOLS(SEQUENCE(2,3),2)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "f03_chooserows",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,CHOOSEROWS(SEQUENCE(3),3,1)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "f04_reduce",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,REDUCE(SEQUENCE(3),{1;2},LAMBDA(a,x,a))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "f05_scan",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SCAN(0,SEQUENCE(3),LAMBDA(a,x,x))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "f06_sortby",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SORTBY(SEQUENCE(3),{3;2;1})),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "f07_torow",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TOROW(SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "f08_wrapcols",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,WRAPCOLS(SEQUENCE(4),2)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "f09_wraprows",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,WRAPROWS(SEQUENCE(4),2)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "d01_upper",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,UPPER({\"a\";\"b\";\"c\"})),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          "A",
+          "B",
+          "C"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "d02_xlookup_array_return",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,XLOOKUP(2,{1,2},SEQUENCE(3,2))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "d03_median_in_let",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,MEDIAN(1,2,3),SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "d04_isnumber",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,ISNUMBER(SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          true,
+          true,
+          true
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "d05_date",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,DATE(2020,1,SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          43831.0,
+          43832.0,
+          43833.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "h01_map_sum",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,SUM(x)))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "h03_map_take",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,TAKE(x,1)))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "h04_scalar_binding_lifted_body",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,1+1,a*SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          4.0,
+          6.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "h06_reset_through_sum",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(SUM(SEQUENCE(3)+0))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0
+        ],
+        "shape": [
+          6,
+          1
+        ]
+      }
+    },
+    {
+      "id": "h10_drop",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,DROP(SEQUENCE(4),1)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "h11_filter",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,FILTER(SEQUENCE(3),{TRUE;TRUE;TRUE})),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "h12_index_array_row",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,INDEX(SEQUENCE(3),{1;2})),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "h14_byrow_sum",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,BYROW(SEQUENCE(3),LAMBDA(r,SUM(r)))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "r01_choose_one",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(CHOOSE(2,1,MAX(SEQUENCE(2)+1)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "r02_offset_one_cell",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(OFFSET($A$1,MAX(SEQUENCE(2)+0)-2,0))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "r03_one_cell_ref_binding",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(2)+0,b,$A$1,SEQUENCE(b))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "r04_at_one_value",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(@(SEQUENCE(3)+2))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "r05_if_picks_value",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(IF(TRUE,MAX(SEQUENCE(2)+1),1))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "r06_if_condition_reduced",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(IF(SUM(SEQUENCE(2)+0)>0,2,1))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "p03_indirect_range_text",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,INDIRECT(\"A1:A3\")),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "p04_indirect_array_text",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,INDIRECT({\"A1\";\"A2\"})),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "p05_textsplit",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TEXTSPLIT(\"a,b,c\",\",\")),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "a"
+      }
+    },
+    {
+      "id": "p06_textsplit_array_text",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TEXTSPLIT({\"a,b\";\"c,d\"},\",\")),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          "a",
+          "c"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "p07_randarray",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,RANDARRAY(3,1,5,5,TRUE)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "p08_frequency",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,FREQUENCY({1;2;3},{1;2})),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "p09_minverse",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MINVERSE({2,0;0,4})),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "p10_munit",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MUNIT(3)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "p11_trimrange",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TRIMRANGE($A$1:$A$5)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "p13_bycol_callback",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,BYCOL(SEQUENCE(1,3),LAMBDA(c,c+0))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "p14_nested_groupby",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,GROUPBY({\"x\";\"y\"},{1;2},SUM,0,0)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "x"
+      }
+    },
+    {
+      "id": "k01_sequence_index",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(SEQUENCE(3)+0,2))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "k02_sequence_max",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(MAX(SEQUENCE(3)+0))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "k03_sequence_min",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(MIN(SEQUENCE(3)+1))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "k04_sequence_count",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(COUNT(SEQUENCE(3)+0))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "k05_sequence_xlookup",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(XLOOKUP(2,{1;2},SEQUENCE(2)+2))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "k06_take_index",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TAKE(SEQUENCE(5),INDEX(SEQUENCE(3)+0,3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "k07_take_sum",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,TAKE(SEQUENCE(5),SUM(SEQUENCE(2)+0))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "k08_let_index",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(n,INDEX(SEQUENCE(3)+1,1),SEQUENCE(n))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "k09_let_sum",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(n,SUM(SEQUENCE(2)+0),SEQUENCE(n))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "k11_sequence_index_plus",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(SEQUENCE(3)+0,2)+0)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "k12_sequence_median",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(MEDIAN(SEQUENCE(3)+0))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "g01_let_array_then_scalar",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+0,b,1+1,SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "g02_let_scalar_then_array",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,1+1,b,SEQUENCE(3)+0,SEQUENCE(3))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "g03_map_median",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,MEDIAN(x,x)))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "g06_map_let_plain",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,MAP(SEQUENCE(3),LAMBDA(x,LET(a,x,a)))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "g09_percentile_lifted",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,PERCENTILE.INC({1;2;3},{0;0.5;1})),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "edate_chained_range",
+      "formula": "=EDATE(A1:A2:A3,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          40062.0,
+          40290.0,
+          40320.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "edate_chained_box",
+      "formula": "=EDATE(A1:A2:B3,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          40062.0,
+          45192.0,
+          45222.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "edate_sheet_prefixed",
+      "formula": "=EDATE(Sheet1!A1:A3,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          40062.0,
+          40290.0,
+          40320.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "price_sheet_prefixed_two_refs",
+      "formula": "=PRICE(Sheet1!A1:A3,B1:B3,0.05,{0.02;0.03;0.04;0.05},100,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          110.30330756718203,
+          99.9958400230426
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "workday_intl_weekend_longer",
+      "formula": "=WORKDAY.INTL({40000;40100},1,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          40001.0,
+          40101.0,
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "networkdays_intl_weekend_longer",
+      "formula": "=NETWORKDAYS.INTL({40000;40100},41000,{1;2;3;4})",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 40000.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 40100.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 40200.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45050.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45100.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          715.0,
+          644.0,
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#N/A"
+          }
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "pivotby_body_plain",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,DROP(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2},SUM,0,0,,0),1,1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "pivotby_body_values_lifted",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,DROP(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2}+0,SUM,0,0,,0),1,1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "pivotby_body_callback_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,DROP(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2},LAMBDA(x,SUM(x*1)),0,0,,0),1,1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "pivotby_body_after_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,DROP(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2},SUM,0,0,,0),1,1)+0),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "pivotby_body_rows_lifted",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,DROP(PIVOTBY({\"x\";\"y\"}&\"\",{\"p\";\"p\"},{1;2},SUM,0,0,,0),1,1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "pivotby_body_index_restore",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2}+0,SUM,0,0,,0),3,2)+1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "name_lambda_plain",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},F,0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(v,SEQUENCE(3))"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "name_lambda_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},F,0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(v,SEQUENCE(MAX(SEQUENCE(2)+1)))"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "name_lambda_index_restore",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},F,0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(v,SEQUENCE(INDEX(SEQUENCE(2)+1,2)))"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "name_lambda_calls_name",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},F,0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(v,H(v))",
+        "H": "=LAMBDA(v,SEQUENCE(3)+0)"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "name_lambda_inline_wrapper",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,F(v)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(v,SEQUENCE(3))"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "name_lambda_pivotby",
+      "formula": "=INDEX(PIVOTBY({\"A\";\"B\"},{\"p\";\"p\"},{1;2},F,0,0,,0),2,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(v,SEQUENCE(3)+0)"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sep_index_cell_two",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,INDEX(SEQUENCE(3)+0,$A$1,1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "sep_index_cell_zero",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,INDEX(SEQUENCE(3)+0,$A$1,1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sep_if_cell_true",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(IF($A$1,{1;2;3},5)+0,9)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0,
+          9.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sep_name_lifting_value",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,N),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "names": {
+        "N": "=SEQUENCE(3)+0"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sep_name_lifting_value_inline",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)+0),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sep_name_plain_plus",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,N+0),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "names": {
+        "N": "=SEQUENCE(3)"
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sep_let_lambda_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(F,LAMBDA(x,SEQUENCE(3)+0),F(v))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sep_name_lambda_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,F(v)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(x,SEQUENCE(3)+0)"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sep_inline_lambda_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(3)+0)(v)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sticky_index_over_wrapper",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(VSTACK(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2}+0,SUM,0,0,,0),9),3,2)+1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sticky_lift_in_index_arg",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2},SUM,0,0,,0),3,2+0*SUM(SEQUENCE(2)+0)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "root_xlookup_c",
+      "formula": "=XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_lambda_xlookup_c",
+      "formula": "=LAMBDA(e,e)(XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1)))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_let_xlookup_c",
+      "formula": "=LET(x,XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1)),x)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_xlookup_plus_c",
+      "formula": "=XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))+0",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_at_xlookup_c",
+      "formula": "=@XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_columns_xlookup_c",
+      "formula": "=COLUMNS(XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1)))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "root_type_xlookup_c",
+      "formula": "=TYPE(XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1)))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "root_iferror_xlookup_c",
+      "formula": "=IFERROR(XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1)),\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_map_e_c",
+      "formula": "=MAP(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1),LAMBDA(e,e))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "root_map_index_e_c",
+      "formula": "=MAP(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),,-1),LAMBDA(e,INDEX(e,1,1)))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          1.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "root_index_c",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_index_plus_c",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2)+0",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_at_index_c",
+      "formula": "=@INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_lambda_index_c",
+      "formula": "=LAMBDA(e,e)(INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_let_index_c",
+      "formula": "=LET(x,INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2),x)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_type_index_c",
+      "formula": "=TYPE(INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_iferror_index_c",
+      "formula": "=IFERROR(INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2),\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_if_index_c",
+      "formula": "=IF(TRUE,INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_choose_index_c",
+      "formula": "=CHOOSE(1,INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_take_cell_c",
+      "formula": "=TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)),0,0),1,-1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "root_xlookup_k",
+      "formula": "=XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_lambda_xlookup_k",
+      "formula": "=LAMBDA(e,e)(XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1)))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_let_xlookup_k",
+      "formula": "=LET(x,XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1)),x)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_xlookup_plus_k",
+      "formula": "=XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1))+0",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_at_xlookup_k",
+      "formula": "=@XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_columns_xlookup_k",
+      "formula": "=COLUMNS(XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1)))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "root_type_xlookup_k",
+      "formula": "=TYPE(XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1)))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "root_iferror_xlookup_k",
+      "formula": "=IFERROR(XLOOKUP(\"A\",TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,1),TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1)),\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_map_e_k",
+      "formula": "=MAP(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1),LAMBDA(e,e))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "root_map_index_e_k",
+      "formula": "=MAP(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),,-1),LAMBDA(e,INDEX(e,1,1)))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          1.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "root_index_k",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_index_plus_k",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,2)+0",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_at_index_k",
+      "formula": "=@INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "root_lambda_index_k",
+      "formula": "=LAMBDA(e,e)(INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_let_index_k",
+      "formula": "=LET(x,INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,2),x)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_type_index_k",
+      "formula": "=TYPE(INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "root_iferror_index_k",
+      "formula": "=IFERROR(INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,2),\"x\")",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_if_index_k",
+      "formula": "=IF(TRUE,INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_choose_index_k",
+      "formula": "=CHOOSE(1,INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,2))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "id": "root_take_cell_k",
+      "formula": "=TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(1,3)+0),0,0),1,-1)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 0.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "order_lift_then_index",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(2)+0,INDEX(SEQUENCE(3),1))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          1.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "order_index_then_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(INDEX(SEQUENCE(3),1),SEQUENCE(2)+0)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          1.0,
+          2.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "let_outside_then_index",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+0,VSTACK(a,SEQUENCE(INDEX(a,2))))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0,
+          1.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "let_index_then_outside",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+0,VSTACK(SEQUENCE(INDEX(a,2)),a))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "let_used_twice",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+0,VSTACK(a,a))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          6,
+          1
+        ]
+      }
+    },
+    {
+      "id": "agg_under_index_no_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2},SUM,0,0,,0),3,2))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "agg_under_index_lift_before",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(2)+0,INDEX(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2},SUM,0,0,,0),3,2))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          2.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "agg_beside_index",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(DROP(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2},SUM,0,0,,0),1,1),SEQUENCE(2)+0,INDEX(SEQUENCE(3),1))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          1.0,
+          2.0,
+          1.0
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "agg_under_index_lift_inside",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(VSTACK(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2},SUM,0,0,,0),SEQUENCE(1,2)+0),3,2))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "name_arg_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,F(SEQUENCE(3)+0)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(x,x)"
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "name_arg_param_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,F(v+0)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(x,SEQUENCE(3))"
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "index_in_callback_clears",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(2)+0,MAP({1;2},LAMBDA(x,INDEX({5;6},1))))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          5.0,
+          5.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "index_in_let_lambda_clears",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(2)+0,LET(g,LAMBDA(y,INDEX({5;6},1)),g(1)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          5.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "index_zero_no_clear",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(2)+0,INDEX({5;6},0,1))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          5.0,
+          6.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "index_single_cell_ref_clears",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(SEQUENCE(2)+0,INDEX($A$1:$A$3,2))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          2.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "a_unused_index_first",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+0,VSTACK(INDEX({4;5},1),SEQUENCE(3)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          4.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "a_unused_index_column",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+0,VSTACK(INDEX({4;5},0,1),SEQUENCE(3)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          4.0,
+          5.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "a_unused_index_agg_blocked",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+0,SEQUENCE(INDEX(PIVOTBY({\"x\";\"y\"},{\"p\";\"p\"},{1;2},SUM,0,0,,0),3,2)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "a_index_outside_let",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(LET(a,SEQUENCE(3)+0,SEQUENCE(2)),INDEX({4;5},1))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          4.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "a_read_outside_with_index",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(a,SEQUENCE(3)+0,VSTACK(a,INDEX({4;5},1)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "id": "b_restore_under_if",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,IF(TRUE,VSTACK(-SEQUENCE(2),INDEX({4;5},2)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          -1.0,
+          -2.0,
+          5.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "b_restore_text_sort",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SORT(VSTACK(SEQUENCE(2)&\"\",INDEX({\"c\";\"d\"},1)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          "1",
+          "2",
+          "c"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "b_sticky_callback_under_index",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(GROUPBY({\"x\";\"y\"},{1;2},LAMBDA(z,SUM(z*1)),0,0),2,2))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "b_name_body_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,F(SEQUENCE(3))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "F": "=LAMBDA(x,x+0)"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "b_name_arg_lift",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,G(SEQUENCE(3)*1)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "G": "=LAMBDA(x,x)"
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "b_name_value_in_vstack",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,VSTACK(N,9)),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "N": "=SEQUENCE(3)+0"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "b_name_value_operator",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,N*1),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "names": {
+        "N": "=SEQUENCE(2)"
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "s3_max_col_arg",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX({1,2,3},1,MAX(SEQUENCE(2)*1)))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "s3_array_arg_only",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(SEQUENCE(3)+1,1))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "s3_reference_array",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX($A$1:$A$3,SUM(SEQUENCE(2)+0)-1))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "s3_two_dim_col_arg",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX({5,6;7,8},1,SUM(SEQUENCE(2)+0)-1))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0
+        ],
+        "shape": [
+          6,
+          1
+        ]
+      }
+    },
+    {
+      "id": "s3_inner_index_in_array_arg",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(INDEX(INDEX({1;2;3},0,SUM(SEQUENCE(1)+0)),2))),0,0),1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    }
+  ]
+}

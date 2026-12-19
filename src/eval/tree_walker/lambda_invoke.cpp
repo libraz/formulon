@@ -16,6 +16,7 @@
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/lambda_value.h"
 #include "eval/lazy_impls.h"
 #include "eval/name_env.h"
@@ -154,7 +155,7 @@ std::optional<ErrorCode> bind_lambda_params(const LambdaValue* lv, std::uint32_t
       env = env.extend_omitted(lv->params[i], arena);
       continue;
     }
-    env = env.extend(lv->params[i], args[i], arena);
+    env = env.extend(lv->params[i], read_whole_element(args[i]), arena);
   }
   for (std::uint32_t i = arity; i < lv->param_count; ++i) {
     env = env.extend_omitted(lv->params[i], arena);

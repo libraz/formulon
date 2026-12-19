@@ -1065,8 +1065,8 @@ TEST(BuiltinsDynamicArray, GroupValueOfANamedBodyIsNotComputed) {
             (Marks{"-", "computed", "-", "computed"}));
 }
 
-// No group's array leaves the evaluation: a spill member, a cell reading one group's value, a defined name's
-// result and an ad-hoc evaluation all hold a plain #VALUE!.
+// No group's array leaves the evaluation: a spill member, a defined name's result and an ad-hoc evaluation all
+// hold a plain #VALUE!; INDEX picking a group cell gives the values of its array.
 TEST(BuiltinsDynamicArray, GroupValueNeverLeavesTheEvaluation) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(
@@ -1078,7 +1078,7 @@ TEST(BuiltinsDynamicArray, GroupValueNeverLeavesTheEvaluation) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=INDEX(GRP,1,2)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 5U, "=GRP")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
-  const std::pair<std::uint32_t, std::uint32_t> cells[] = {{0U, 1U}, {1U, 1U}, {0U, 3U}, {0U, 4U}, {0U, 6U}};
+  const std::pair<std::uint32_t, std::uint32_t> cells[] = {{0U, 1U}, {1U, 1U}, {0U, 6U}, {1U, 6U}};
   for (const auto& [row, col] : cells) {
     SCOPED_TRACE(std::to_string(row) + "," + std::to_string(col));
     const Value v = wb.sheet(0U).resolve_cell_value(row, col);
@@ -1086,17 +1086,70 @@ TEST(BuiltinsDynamicArray, GroupValueNeverLeavesTheEvaluation) {
     EXPECT_EQ(v.as_error(), ErrorCode::Value);
     EXPECT_EQ(v.error_group_value(), nullptr);
   }
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 3U), Value::number(1.0));
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 3U), Value::blank());
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(0U, 4U), Value::number(1.0));
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(1U, 4U), Value::number(2.0));
 
   Arena parse_arena;
   Arena eval_arena;
-  parser::Parser p("=INDEX(GRP,1,2)", parse_arena);
+  parser::Parser p("=GRP", parse_arena);
   parser::AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
   EvalState state;
   const EvalContext ctx = test::workbook_context(wb, wb.sheet(0), state);
   const Value v = evaluate(*root, eval_arena, default_registry(), ctx);
-  ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.error_group_value(), nullptr);
+  ASSERT_TRUE(v.is_array());
+  const std::size_t n = static_cast<std::size_t>(v.as_array_rows()) * v.as_array_cols();
+  for (std::size_t i = 0; i < n; ++i) {
+    EXPECT_EQ(v.as_array()->cells[i].error_group_value(), nullptr);
+  }
+}
+
+// INDEX picking a group cell gives the group's array. One the function computed element by element reads whole;
+// any other is selected: a reader of one value (an operator, an eager argument, TYPE, the formula's result) takes
+// its top-left cell, while a LAMBDA parameter, ROWS / COLUMNS and the passers between them keep it whole.
+// XLOOKUP's result and a MAP element read a group cell whole.
+TEST(BuiltinsDynamicArray, GroupElementReadsWholeOrTopLeftByReader) {
+  using Cells = std::vector<std::string>;
+  const auto group = [](const char* fn) {
+    return std::string("GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,") + fn + "),0,0)";
+  };
+  const std::string plain = group("SEQUENCE(1,3)");
+  const std::string lifted = group("SEQUENCE(1,3)+0");
+  const std::string column = group("SEQUENCE(3)");
+  const auto cells = [](const std::string& formula) { return ResultCells("=" + formula); };
+  const auto num = [](double d) { return std::to_string(d); };
+  const std::string calc_error = "error " + std::to_string(static_cast<int>(ErrorCode::Calc));
+  const Cells whole{num(1), num(2), num(3)};
+
+  EXPECT_EQ(cells("INDEX(" + plain + ",1,2)"), (Cells{num(1)}));
+  EXPECT_EQ(cells("INDEX(" + lifted + ",1,2)"), whole);
+  EXPECT_EQ(cells("INDEX(" + plain + ",1,2)+0"), (Cells{num(1)}));
+  EXPECT_EQ(cells("-INDEX(" + plain + ",1,2)"), (Cells{num(-1)}));
+  EXPECT_EQ(cells("INDEX(" + lifted + ",1,2)+0"), whole);
+  EXPECT_EQ(cells("@INDEX(" + lifted + ",1,2)"), (Cells{num(1)}));
+  EXPECT_EQ(cells("TYPE(INDEX(" + plain + ",1,2))"), (Cells{num(1)}));
+  EXPECT_EQ(cells("TYPE(INDEX(" + lifted + ",1,2))"), (Cells{num(64)}));
+  EXPECT_EQ(cells("--ISERROR(INDEX(" + plain + ",1,2))"), (Cells{num(0)}));
+  EXPECT_EQ(cells("LET(x,INDEX(" + plain + ",1,2),x)"), (Cells{num(1)}));
+  EXPECT_EQ(cells("IFERROR(INDEX(" + plain + ",1,2),0)"), (Cells{num(1)}));
+  EXPECT_EQ(cells("IF(TRUE,INDEX(" + plain + ",1,2))"), (Cells{num(1)}));
+  EXPECT_EQ(cells("LAMBDA(e,e)(INDEX(" + plain + ",1,2))"), whole);
+  EXPECT_EQ(cells("COLUMNS(INDEX(" + plain + ",1,2))"), (Cells{num(3)}));
+  EXPECT_EQ(cells("ROWS(INDEX(" + column + ",1,2))"), (Cells{num(3)}));
+  EXPECT_EQ(cells("INDEX(" + plain + ",{1;2},2)"), (Cells{num(1), num(1)}));
+
+  const std::string lookup = "XLOOKUP(\"A\",TAKE(" + plain + ",,1),TAKE(" + plain + ",,-1))";
+  EXPECT_EQ(cells(lookup), whole);
+  EXPECT_EQ(cells("TYPE(" + lookup + ")"), (Cells{num(64)}));
+  EXPECT_EQ(cells("@" + lookup), (Cells{num(1)}));
+
+  const std::string elements = "TAKE(" + plain + ",,-1)";
+  EXPECT_EQ(cells("MAP(" + elements + ",LAMBDA(e,TYPE(e)))"), (Cells{num(64), num(64)}));
+  EXPECT_EQ(cells("MAP(" + elements + ",LAMBDA(e,COLUMNS(e)))"), (Cells{num(3), num(3)}));
+  EXPECT_EQ(cells("MAP(" + elements + ",LAMBDA(e,SUM(e)))"), (Cells{num(6), num(6)}));
+  EXPECT_EQ(cells("MAP(" + elements + ",LAMBDA(e,e))"), (Cells{calc_error}));
 }
 
 // A negative dimension is #VALUE! ahead of a zero one; a zero dimension is #CALC! ahead of RANDARRAY's bounds.

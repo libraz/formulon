@@ -490,3 +490,40 @@ TEST(EvaluateCfFormula, TargetAndAnchorOutsideSheetAreRejected) {
   EXPECT_EQ(fm_sheet_evaluate_cf_formula(wb.handle, 0, 0, 0, 0, formulon::Sheet::kMaxCols, "=1", &v),
             static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument));
 }
+
+// A GROUPBY group whose function returns an array reads as a plain #VALUE!
+// through the cell getter (anchor's spill member) and through an ad-hoc
+// array evaluation; neither reaches the group's array.
+TEST(EvaluateFormulaArray, GroupArrayResultReadsAsPlainValueError) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const char* formula = "=GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(2)+0),0,0)";
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, formula), 0);
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+  const auto value_error = static_cast<int32_t>(formulon::ErrorCode::Value);
+  for (uint32_t row = 0; row < 2U; ++row) {
+    fm_value_t v{};
+    ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, row, 1, &v), 0);
+    EXPECT_EQ(v.kind, FM_VALUE_KIND_ERROR);
+    EXPECT_EQ(v.u.error_code, value_error);
+  }
+
+  ValueArrayGuard array;
+  ASSERT_EQ(fm_sheet_evaluate_formula_array(wb.handle, 0, 5, 5, formula, &array.handle), 0);
+  uint32_t rows = 0;
+  uint32_t cols = 0;
+  ASSERT_EQ(fm_value_array_get_dimensions(array.handle, &rows, &cols), 0);
+  ASSERT_EQ(rows, 2U);
+  ASSERT_EQ(cols, 2U);
+  for (size_t i = 1; i < 4U; i += 2U) {
+    fm_value_t v{};
+    ASSERT_EQ(fm_value_array_get_value_at(array.handle, i, &v), 0);
+    EXPECT_EQ(v.kind, FM_VALUE_KIND_ERROR);
+    EXPECT_EQ(v.u.error_code, value_error);
+  }
+
+  fm_value_t v{};
+  ASSERT_EQ(evaluate_top_left(wb.handle, 0, 5, 5, "=INDEX(A1#,1,2)", &v), 0);
+  EXPECT_EQ(v.kind, FM_VALUE_KIND_ERROR);
+  EXPECT_EQ(v.u.error_code, value_error);
+}

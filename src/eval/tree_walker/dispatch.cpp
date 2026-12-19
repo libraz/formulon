@@ -45,6 +45,7 @@
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/host_call.h"
 #include "eval/host_functions.h"
 #include "eval/lambda_value.h"
@@ -1297,7 +1298,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
         }
         continue;
       }
-      Value v = densify(eval_node_shaped(*read_node, arena, registry, ctx), arena);
+      Value v = read_one_value(densify(eval_node_shaped(*read_node, arena, registry, ctx), arena));
       if (read_node != &raw_arg && v.is_error()) {
         anchor_received_error(&raw_arg);
         v = reenter_error(v, &raw_arg);
@@ -1405,7 +1406,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       streamed.push_back(StreamedTail{values.size(), shaped_arg.tail_array});
       continue;
     }
-    Value v = densify(shaped_arg, arena);
+    Value v = read_one_value(densify(shaped_arg, arena));
     if (read_node != &raw_arg && v.is_error()) {
       // The error came through a name or a reference read once: it enters this call at the argument as written.
       anchor_received_error(&raw_arg);

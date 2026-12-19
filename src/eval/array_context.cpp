@@ -11,6 +11,7 @@
 #include "eval/array_alloc.h"
 #include "eval/element_lift_scope.h"
 #include "eval/eval_context.h"
+#include "eval/group_element.h"
 #include "eval/lazy_impls.h"
 #include "eval/range_args.h"
 #include "eval/range_resolvers.h"
@@ -57,10 +58,25 @@ namespace {
 using detail::array_value_or_num_error;
 using detail::is_range_producing_call;
 using detail::make_array_value;
+
+// Who reads `node` in array context: a function's array parameter takes an
+// INDEX-selected group array whole; an operator's operand takes its top-left
+// value, as the walker's operators do.
+enum class ArrayReader : std::uint8_t { kParameter, kOperand };
+
+Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                    ArrayReader reader);
 }  // namespace
 
 Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx) {
+  return eval_as_array(node, arena, registry, ctx, ArrayReader::kParameter);
+}
+
+namespace {
+
+Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                    ArrayReader reader) {
   const parser::AstNode& target = node;
   const parser::NodeKind k = target.kind();
 
@@ -71,7 +87,7 @@ Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const Functi
 
   // UnaryOp -> evaluate operand as array, then apply cellwise.
   if (k == parser::NodeKind::UnaryOp) {
-    const Value inner = eval_node_as_array(target.as_unary_operand(), arena, registry, ctx);
+    const Value inner = eval_as_array(target.as_unary_operand(), arena, registry, ctx, ArrayReader::kOperand);
     if (inner.is_error()) {
       return inner;
     }
@@ -104,7 +120,8 @@ Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const Functi
   // stay scalar so they can short-circuit the broadcaster in the caller.
   // A pre-existing Array (some future array-producing builtin) is forwarded
   // unchanged so eval_node_as_array remains idempotent on its outputs.
-  const Value v = eval_node(target, arena, registry, ctx);
+  Value v = eval_node(target, arena, registry, ctx);
+  v = reader == ArrayReader::kOperand ? read_one_value(v) : v.without_array_selected();
   if (v.is_error()) {
     return v;
   }
@@ -118,13 +135,15 @@ Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const Functi
   return Value::array(out);
 }
 
+}  // namespace
+
 Value eval_binop_array_ctx(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                            const EvalContext& ctx) {
   // Folded left to right; the left-most error wins between scalars, and a
   // scalar error against an array is broadcast error per position.
-  Value lhs = eval_node_as_array(node.as_binary_operand(0), arena, registry, ctx);
+  Value lhs = eval_as_array(node.as_binary_operand(0), arena, registry, ctx, ArrayReader::kOperand);
   for (std::uint32_t i = 1; i < node.as_binary_arity(); ++i) {
-    const Value rhs = eval_node_as_array(node.as_binary_operand(i), arena, registry, ctx);
+    const Value rhs = eval_as_array(node.as_binary_operand(i), arena, registry, ctx, ArrayReader::kOperand);
     if (lhs.is_error() && !rhs.is_array()) {
       return lhs;
     }

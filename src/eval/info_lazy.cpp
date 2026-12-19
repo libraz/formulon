@@ -31,6 +31,7 @@
 #include "eval/eval_profile_scope.h"
 #include "eval/formula_localize.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/implicit_intersection.h"
 #include "eval/lazy_impls.h"
 #include "eval/name_env.h"
@@ -471,7 +472,7 @@ Value eval_type_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   if (call.as_call_arity() != 1U) {
     return Value::error(ErrorCode::Value);
   }
-  const Value v = eval_node(call.as_call_arg(0), arena, registry, ctx);
+  const Value v = read_one_value(eval_node(call.as_call_arg(0), arena, registry, ctx));
   switch (v.kind()) {
     case ValueKind::Number:
     case ValueKind::Blank:

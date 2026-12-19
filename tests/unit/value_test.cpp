@@ -413,6 +413,22 @@ TEST(ValueTest, GroupValueErrorCarriesItsArrayBehindAPlainValueError) {
   EXPECT_EQ(Value::number(1).without_group_value(), Value::number(1));
 }
 
+// INDEX's selected mark rides on the Array arm only: equality ignores it,
+// clearing it leaves the same array, and no other kind takes it.
+TEST(ValueTest, ArraySelectedMarkIsInvisibleToEquality) {
+  const Value cells[] = {Value::number(1), Value::number(2)};
+  const ArrayValue arr{2U, 1U, cells};
+  const Value plain = Value::array(&arr);
+  const Value selected = plain.with_array_selected();
+  EXPECT_FALSE(plain.array_selected());
+  EXPECT_TRUE(selected.array_selected());
+  EXPECT_EQ(selected, plain);
+  EXPECT_EQ(selected.as_array(), &arr);
+  EXPECT_FALSE(selected.without_array_selected().array_selected());
+  EXPECT_FALSE(Value::number(1).with_array_selected().array_selected());
+  EXPECT_FALSE(Value::group_value_error(&arr, /*computed=*/true).array_selected());
+}
+
 TEST(ValueDeathTest, AsNumberOnBlankAborts) {
   Value v = Value::blank();
   EXPECT_DEATH(v.as_number(), ".*");

@@ -18,6 +18,7 @@
 #include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/iterative_solver.h"
 #include "eval/lazy_impls.h"
 #include "eval/picture_compare.h"
@@ -273,7 +274,7 @@ Value evaluate_top_body(const parser::AstNode& node, Arena& arena, const Functio
     return out_of_memory();
   }
   if (sv.tail_array == nullptr) {
-    sv.value = drop_group_values(sv.value, arena);
+    sv.value = drop_group_values(read_one_value(sv.value), arena);
   }
 
   Value v = Value::blank();

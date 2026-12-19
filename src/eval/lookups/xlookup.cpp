@@ -24,6 +24,7 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/group_element.h"
 #include "eval/lazy_impls.h"
 #include "eval/lookups/binary_search.h"
 #include "eval/lookups/common.h"
@@ -642,7 +643,7 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
   if (plan.slice_extent == 1U) {
     // Single-cell result. `off` indexes the match axis; with a 1-lane
     // return_array the flat index is `off` regardless of orientation.
-    return return_cell(off);
+    return read_whole_element(return_cell(off));
   }
   // Gather the matched slice with one stride: column `off` is `r_rows` cells
   // `r_cols` apart (an r_rows x 1 array); row `off` is `r_cols` adjacent cells
