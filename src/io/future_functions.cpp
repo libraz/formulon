@@ -26,6 +26,7 @@
 #include "eval/builtin_names.h"
 #include "parser/ast_format.h"
 #include "parser/formula_prefix.h"
+#include "utils/index_sort.h"
 #include "utils/strings.h"
 
 namespace formulon {
@@ -117,23 +118,34 @@ int CompareFolded(std::string_view a, std::string_view b) {
   return a.size() == b.size() ? 0 : (a.size() < b.size() ? -1 : 1);
 }
 
+bool FoldedLess(std::string_view a, std::string_view b) {
+  return CompareFolded(a, b) < 0;
+}
+
+/// The entries of the `|`-delimited `blob`, sorted by `CompareFolded`.
+std::vector<std::string_view> SortedBlobEntries(std::string_view blob) {
+  std::vector<std::string_view> entries;
+  for (std::size_t begin = 1U; begin < blob.size();) {
+    const std::size_t end = blob.find('|', begin);
+    entries.push_back(blob.substr(begin, end - begin));
+    begin = end + 1U;
+  }
+  sort_by_index(entries, FoldedLess);
+  return entries;
+}
+
+/// True when the sorted `entries` hold `name`, ignoring ASCII case.
+bool SortedContains(const std::vector<std::string_view>& entries, std::string_view name) {
+  const auto it = std::lower_bound(entries.begin(), entries.end(), name, FoldedLess);
+  return it != entries.end() && CompareFolded(*it, name) == 0;
+}
+
 /// True when the `|`-delimited `Blob` lists `name` as a whole entry, ignoring ASCII case. The blob is split and
 /// sorted once, on first use.
 template <const std::string_view* Blob>
 bool BlobContains(std::string_view name) {
-  static const std::vector<std::string_view> entries = [] {
-    std::vector<std::string_view> v;
-    for (std::size_t begin = 1U; begin < Blob->size();) {
-      const std::size_t end = Blob->find('|', begin);
-      v.push_back(Blob->substr(begin, end - begin));
-      begin = end + 1U;
-    }
-    std::sort(v.begin(), v.end(), [](std::string_view a, std::string_view b) { return CompareFolded(a, b) < 0; });
-    return v;
-  }();
-  const auto it = std::lower_bound(entries.begin(), entries.end(), name,
-                                   [](std::string_view a, std::string_view b) { return CompareFolded(a, b) < 0; });
-  return it != entries.end() && CompareFolded(*it, name) == 0;
+  static const std::vector<std::string_view> entries = SortedBlobEntries(*Blob);
+  return SortedContains(entries, name);
 }
 
 }  // namespace
