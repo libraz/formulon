@@ -190,7 +190,26 @@ Shape Shapes::name_shape(const parser::AstNode& node) const {
   return shape.scalar || function_value ? Shape::kScalar : Shape::kReference;
 }
 
-bool Shapes::positive_int(const parser::AstNode& node, std::uint32_t want) const {
+const parser::AstNode& Shapes::let_value(const parser::AstNode& node) {
+  const parser::AstNode* at = &node;
+  while (at->kind() == parser::NodeKind::LetBinding) {
+    const parser::AstNode& body = at->as_let_body();
+    const parser::AstNode* next = &body;
+    if (body.kind() == parser::NodeKind::NameRef && body.as_name_sheet().empty()) {
+      for (std::uint32_t i = at->as_let_binding_count(); i-- > 0U;) {
+        if (strings::case_insensitive_eq(at->as_let_binding_name(i), body.as_name())) {
+          next = &at->as_let_binding_expr(i);
+          break;
+        }
+      }
+    }
+    at = next;
+  }
+  return *at;
+}
+
+bool Shapes::positive_int(const parser::AstNode& value, std::uint32_t want) const {
+  const parser::AstNode& node = let_value(value);
   std::uint32_t n = 0;
   if (node.kind() == parser::NodeKind::Literal && node.as_literal().is_number()) {
     n = positive_ptg_int(node.as_literal().as_number());
@@ -273,6 +292,13 @@ Shape Shapes::offset_shape(const parser::AstNode& node, bool spread) {
   return Shape::kScalar;
 }
 
+bool Shapes::one_match(const parser::AstNode& value) {
+  const parser::AstNode& node = let_value(value);
+  return node.kind() == parser::NodeKind::Call && !bound(node.as_call_name()) &&
+         strings::case_insensitive_eq(canonical_function_name(node.as_call_name()), "MATCH") &&
+         node.as_call_arity() >= 2U && of(node.as_call_arg(0)) == Shape::kScalar;
+}
+
 Shape Shapes::call_shape(const parser::AstNode& node) {
   const std::string_view name = canonical_function_name(node.as_call_name());
   if (bound(node.as_call_name()) || !IsBuiltin(name)) {
@@ -297,8 +323,8 @@ Shape Shapes::call_shape(const parser::AstNode& node) {
     return passed;
   }
   if (is("INDEX")) {
-    // Positive integer constants pick one cell of a reference by a row alone, and one element of an array only by a
-    // row and a column (`INDEX({1;2;3},2)` may still be a row).
+    // Positive integer constants, and MATCH of one lookup value at a row or column, pick one cell of a reference by a
+    // row alone, and one element of an array only by a row and a column (`INDEX({1;2;3},2)` may still be a row).
     // A union is several areas until an area number picks one.
     const Shape source = arity == 0U || node.as_call_arg(0).kind() == parser::NodeKind::UnionOp
                              ? Shape::kReference
@@ -309,7 +335,7 @@ Shape Shapes::call_shape(const parser::AstNode& node) {
     // An array of area numbers still picks one area (`INDEX((A1:A2,C1:C2),1,1,@{1,2})`).
     for (std::uint32_t i = 1; i < arity; ++i) {
       const bool area_array = i == 3U && node.as_call_arg(i).kind() == parser::NodeKind::ArrayLiteral;
-      if (!area_array && !positive_int(node.as_call_arg(i))) {
+      if (!area_array && !positive_int(node.as_call_arg(i)) && !(i < 3U && one_match(node.as_call_arg(i)))) {
         return source;
       }
     }

@@ -108,9 +108,17 @@ class Shapes {
 
   Shape name_shape(const parser::AstNode& node) const;
 
-  /// `node` is a positive integer constant Excel stores as `PtgInt` (equal to
-  /// `want` unless that is 0), literally or through a name.
-  bool positive_int(const parser::AstNode& node, std::uint32_t want = 0U) const;
+  /// The expression `node` stands for: the body of a LET, or the binding that
+  /// body names (`LET(x,1,x)` is `1`); `node` itself otherwise.
+  static const parser::AstNode& let_value(const parser::AstNode& node);
+
+  /// `value` is a positive integer constant Excel stores as `PtgInt` (equal to
+  /// `want` unless that is 0), literally, through a name or bound by LET.
+  bool positive_int(const parser::AstNode& value, std::uint32_t want = 0U) const;
+
+  /// `value` is MATCH of one lookup value, directly or bound by LET: an
+  /// index Excel takes as one row or column of INDEX's source.
+  bool one_match(const parser::AstNode& value);
 
   /// Rows and columns of the one plain rectangle `node` denotes, if it does.
   std::optional<std::pair<std::uint32_t, std::uint32_t>> extent(const parser::AstNode& node) const;

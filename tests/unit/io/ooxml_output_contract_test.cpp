@@ -12,6 +12,7 @@
 //     disappear together with the part they point at.
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -34,6 +35,7 @@
 #include "support/roundtrip_symmetry.h"
 #include "table.h"
 #include "unknown_relationship.h"
+#include "utils/a1_ref.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -429,36 +431,493 @@ TEST(OoxmlDynamicArrayMetadata, CellOverIntersectedTableRangeIsStoredAsDynamicAr
   }
 }
 
-// A spill or an array at a parameter taken whole saves without cm; an area there, or a lifting parameter, keeps it.
-TEST(OoxmlDynamicArrayMetadata, WholeValueParameterTakesASpillWithoutCm) {
-  struct Case {
-    const char* formula;
-    const char* cell_ref;
-    bool dynamic;
-  };
-  const Case cases[] = {
-      {"=TEXTBEFORE(\"a,b\",B1#)", "D1", false},
-      {"=TYPE(SEQUENCE(2))", "E1", false},
-      {"=TEXTBEFORE(\"a,b\",A1:A2)", "F1", true},
-      {"=IF(B1#,\"x\",\"y\")", "G1", true},
-  };
-  Workbook wb = Workbook::create_empty();
-  wb.add_sheet("Sheet1");
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 0, Value::number(1.0))));
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 0, Value::number(2.0))));
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=SEQUENCE(2)")));
-  std::uint32_t col = 3;
-  for (const Case& c : cases) {
-    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, col++, c.formula))) << c.formula;
+/// An entered formula and whether Excel 365 saves it with `cm`.
+struct CmCase {
+  const char* formula;
+  const char* cell_ref;
+  bool dynamic;
+};
+
+/// Enters each case at its cell of sheet 0, recalculates, saves, and checks
+/// the `cm` attribute of every case cell.
+template <std::size_t N>
+void ExpectCmMarks(Workbook& wb, const CmCase (&cases)[N]) {
+  for (const CmCase& c : cases) {
+    std::uint32_t row = 0;
+    std::uint32_t col = 0;
+    ASSERT_TRUE(a1::parse_a1_ref(c.cell_ref, &row, &col)) << c.cell_ref;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, row, col, c.formula))) << c.formula;
   }
   (void)wb.recalc(eval::default_registry());
   const std::string sheet_xml = SavedPart(wb, "xl/worksheets/sheet1.xml");
-  for (const Case& c : cases) {
+  for (const CmCase& c : cases) {
     const std::size_t at = sheet_xml.find(std::string("<c r=\"") + c.cell_ref + "\"");
     ASSERT_NE(at, std::string::npos) << c.formula << ": " << sheet_xml;
     const std::string start_tag = sheet_xml.substr(at, sheet_xml.find('>', at) - at);
     EXPECT_EQ(start_tag.find("cm=\"") != std::string::npos, c.dynamic) << c.formula << ": " << start_tag;
   }
+}
+
+/// A1 = 1, A2 = 2 and B1 = SEQUENCE(2), the inputs the cm cases below read.
+Workbook CmCaseWorkbook() {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 0, Value::number(1.0))));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 0, Value::number(2.0))));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=SEQUENCE(2)")));
+  return wb;
+}
+
+// A spill or an array at a parameter taken whole saves without cm; an area there, or a lifting parameter, keeps it.
+TEST(OoxmlDynamicArrayMetadata, WholeValueParameterTakesASpillWithoutCm) {
+  const CmCase cases[] = {
+      {"=TEXTBEFORE(\"a,b\",B1#)", "D1", false},
+      {"=TYPE(SEQUENCE(2))", "E1", false},
+      {"=TEXTBEFORE(\"a,b\",A1:A2)", "F1", true},
+      {"=IF(B1#,\"x\",\"y\")", "G1", true},
+  };
+  Workbook wb = CmCaseWorkbook();
+  ExpectCmMarks(wb, cases);
+}
+
+// An area, a spill, an array or a call at each parameter class: Excel 365's cm per entered formula.
+TEST(OoxmlDynamicArrayMetadata, ParameterClassArgumentsTakeCmAsExcel) {
+  const CmCase cases[] = {
+      {"=EDATE(A1:A2,1)", "D10", false},
+      {"=EDATE({1;2},1)", "F10", true},
+      {"=EDATE(B1#,1)", "H10", false},
+      {"=EDATE(SEQUENCE(2),1)", "J10", true},
+      {"=WEEKNUM(A1:A2)", "D13", false},
+      {"=WEEKNUM({1;2})", "F13", true},
+      {"=WEEKNUM(B1#)", "H13", false},
+      {"=WEEKNUM(SEQUENCE(2))", "J13", true},
+      {"=ISEVEN(A1:A2)", "D16", false},
+      {"=ISEVEN({1;2})", "F16", true},
+      {"=ISEVEN(B1#)", "H16", false},
+      {"=ISEVEN(SEQUENCE(2))", "J16", true},
+      {"=BIN2DEC(A1:A2)", "D19", false},
+      {"=BIN2DEC({1;2})", "F19", true},
+      {"=BIN2DEC(B1#)", "H19", false},
+      {"=BIN2DEC(SEQUENCE(2))", "J19", true},
+      {"=CONVERT(A1:A2,\"m\",\"ft\")", "D22", false},
+      {"=CONVERT({1;2},\"m\",\"ft\")", "F22", true},
+      {"=CONVERT(B1#,\"m\",\"ft\")", "H22", false},
+      {"=CONVERT(SEQUENCE(2),\"m\",\"ft\")", "J22", true},
+      {"=DELTA(A1:A2)", "D25", false},
+      {"=DELTA({1;2})", "F25", true},
+      {"=DELTA(B1#)", "H25", false},
+      {"=DELTA(SEQUENCE(2))", "J25", true},
+      {"=QUOTIENT(A1:A2,1)", "D28", false},
+      {"=QUOTIENT({1;2},1)", "F28", true},
+      {"=QUOTIENT(B1#,1)", "H28", false},
+      {"=QUOTIENT(SEQUENCE(2),1)", "J28", true},
+      {"=MROUND(A1:A2,1)", "D31", false},
+      {"=MROUND({1;2},1)", "F31", true},
+      {"=MROUND(B1#,1)", "H31", false},
+      {"=MROUND(SEQUENCE(2),1)", "J31", true},
+      {"=YEARFRAC(A1:A2,100)", "D34", false},
+      {"=YEARFRAC({1;2},100)", "F34", true},
+      {"=YEARFRAC(B1#,100)", "H34", false},
+      {"=YEARFRAC(SEQUENCE(2),100)", "J34", true},
+      {"=NETWORKDAYS(A1:A2,100)", "D37", false},
+      {"=NETWORKDAYS({1;2},100)", "F37", true},
+      {"=NETWORKDAYS(B1#,100)", "H37", false},
+      {"=NETWORKDAYS(SEQUENCE(2),100)", "J37", true},
+      {"=WORKDAY(A1:A2,1)", "D40", false},
+      {"=WORKDAY({1;2},1)", "F40", true},
+      {"=WORKDAY(B1#,1)", "H40", false},
+      {"=WORKDAY(SEQUENCE(2),1)", "J40", true},
+      {"=RANDBETWEEN(A1:A2,10)", "D43", false},
+      {"=RANDBETWEEN({1;2},10)", "F43", true},
+      {"=RANDBETWEEN(B1#,10)", "H43", false},
+      {"=RANDBETWEEN(SEQUENCE(2),10)", "J43", true},
+      {"=SERIESSUM(A1:A2,1,1,{1})", "D46", false},
+      {"=SERIESSUM({1;2},1,1,{1})", "F46", true},
+      {"=SERIESSUM(B1#,1,1,{1})", "H46", false},
+      {"=SERIESSUM(SEQUENCE(2),1,1,{1})", "J46", true},
+      {"=FVSCHEDULE(A1:A2,{0.1})", "D49", false},
+      {"=FVSCHEDULE({1;2},{0.1})", "F49", true},
+      {"=FVSCHEDULE(B1#,{0.1})", "H49", false},
+      {"=FVSCHEDULE(SEQUENCE(2),{0.1})", "J49", true},
+      {"=MATCH(1,A1:A2,A1:A2)", "D52", false},
+      {"=MATCH(1,A1:A2,{1;2})", "F52", true},
+      {"=MATCH(1,A1:A2,B1#)", "H52", false},
+      {"=MATCH(1,A1:A2,SEQUENCE(2))", "J52", true},
+      {"=AGGREGATE(14,6,A1:A2,A1:A2)", "D55", false},
+      {"=AGGREGATE(14,6,A1:A2,{1;2})", "F55", true},
+      {"=AGGREGATE(14,6,A1:A2,B1#)", "H55", false},
+      {"=AGGREGATE(14,6,A1:A2,SEQUENCE(2))", "J55", true},
+      {"=N(A1:A2)", "D58", false},
+      {"=N({1;2})", "F58", true},
+      {"=N(B1#)", "H58", false},
+      {"=N(SEQUENCE(2))", "J58", true},
+      {"=T(A1:A2)", "D61", false},
+      {"=T({1;2})", "F61", true},
+      {"=T(B1#)", "H61", false},
+      {"=T(SEQUENCE(2))", "J61", true},
+      {"=ROW(A1:A2)", "D64", true},
+      {"=ROW(B1#)", "H64", true},
+      {"=COLUMN(A1:A2)", "D67", true},
+      {"=COLUMN(B1#)", "H67", true},
+      {"=AREAS(A1:A2)", "D70", false},
+      {"=AREAS(B1#)", "H70", false},
+      {"=CELL(\"row\",A1:A2)", "D73", true},
+      {"=CELL(\"row\",B1#)", "H73", true},
+      {"=OFFSET(A1:A2,0,0)", "D76", true},
+      {"=OFFSET(B1#,0,0)", "H76", true},
+      {"=COUNTIF(A1:A2,1)", "D79", false},
+      {"=COUNTIF(B1#,1)", "H79", false},
+      {"=SUMIF(A1:A2,1)", "D82", false},
+      {"=SUMIF(B1#,1)", "H82", false},
+      {"=SUMIF(A1:A2,1,A1:A2)", "D85", false},
+      {"=SUMIF(A1:A2,1,B1#)", "H85", false},
+      {"=SUBTOTAL(9,A1:A2)", "D88", false},
+      {"=SUBTOTAL(9,B1#)", "H88", false},
+      {"=RANK(1,A1:A2)", "D91", false},
+      {"=RANK(1,B1#)", "H91", false},
+      {"=COUNTBLANK(A1:A2)", "D94", false},
+      {"=COUNTBLANK(B1#)", "H94", false},
+      {"=PHONETIC(A1:A2)", "D97", false},
+      {"=PHONETIC(B1#)", "H97", false},
+      {"=ISFORMULA(A1:A2)", "D103", true},
+      {"=ISFORMULA(B1#)", "H103", true},
+      {"=MATCH(1,A1:A2,0)", "D106", false},
+      {"=MATCH(1,{1;2},0)", "F106", false},
+      {"=MATCH(1,B1#,0)", "H106", false},
+      {"=MATCH(1,SEQUENCE(2),0)", "J106", false},
+      {"=ABS(A1:A2)", "D109", true},
+      {"=ABS({1;2})", "F109", true},
+      {"=ABS(B1#)", "H109", true},
+      {"=ABS(SEQUENCE(2))", "J109", true},
+      {"=TYPE(A1:A2)", "D112", true},
+      {"=TYPE({1;2})", "F112", false},
+      {"=TYPE(B1#)", "H112", false},
+      {"=TYPE(SEQUENCE(2))", "J112", false},
+      {"=INDEX(A1:A2,MATCH(2,{1;2},0))", "D130", false},
+      {"=FORMULATEXT(A1:A2)", "D133", true},
+      {"=FORMULATEXT(B1#)", "G133", true},
+  };
+  Workbook wb = CmCaseWorkbook();
+  ExpectCmMarks(wb, cases);
+}
+
+// A reference-returning call whose index or size is computed: cm unless Excel knows the result is one cell. A positive
+// integer literal, directly, through a name or bound by LET, keeps INDEX to one cell, and so does MATCH with one lookup
+// value at INDEX's index; OFFSET's height and width keep it only at 1.
+TEST(OoxmlDynamicArrayMetadata, ComputedIndexTakesCmAsExcel) {
+  const CmCase cases[] = {
+      {"=INDEX(A1:A2,A3)", "E10", true},
+      {"=INDEX(A1:A2,A4)", "H10", true},
+      {"=INDEX(A1:A2,MATCH(2,{1;2},0))", "K10", false},
+      {"=INDEX(A1:A2,N(1))", "N10", true},
+      {"=INDEX(A1:A2,1+0)", "Q10", true},
+      {"=INDEX(A1:A2,0+0)", "T10", true},
+      {"=INDEX(A1:A2,ROWS(A1:A1))", "W10", true},
+      {"=INDEX(A1:A2,One)", "Z10", false},
+      {"=INDEX(A1:A2,LET(x,1,x))", "AC10", false},
+      {"=INDEX(A1:A2,SUM({1,2}))", "AF10", true},
+      {"=INDEX(A1:A2,{1;2})", "AI10", true},
+      {"=INDEX(A1:A2,B1#)", "AL10", true},
+      {"=INDEX(A1:A2,SEQUENCE(2))", "AO10", true},
+      {"=INDEX(A1,A3)", "E14", false},
+      {"=INDEX(A1,A4)", "H14", false},
+      {"=INDEX(A1,MATCH(2,{1;2},0))", "K14", false},
+      {"=INDEX(A1,N(1))", "N14", false},
+      {"=INDEX(A1,1+0)", "Q14", false},
+      {"=INDEX(A1,0+0)", "T14", false},
+      {"=INDEX(A1,ROWS(A1:A1))", "W14", false},
+      {"=INDEX(A1,One)", "Z14", false},
+      {"=INDEX(A1,LET(x,1,x))", "AC14", false},
+      {"=INDEX(A1,SUM({1,2}))", "AF14", false},
+      {"=INDEX(A1,{1;2})", "AI14", true},
+      {"=INDEX(A1,B1#)", "AL14", true},
+      {"=INDEX(A1,SEQUENCE(2))", "AO14", true},
+      {"=INDEX(A1:B2,A3,1)", "E18", true},
+      {"=INDEX(A1:B2,A4,1)", "H18", true},
+      {"=INDEX(A1:B2,MATCH(2,{1;2},0),1)", "K18", false},
+      {"=INDEX(A1:B2,N(1),1)", "N18", true},
+      {"=INDEX(A1:B2,1+0,1)", "Q18", true},
+      {"=INDEX(A1:B2,0+0,1)", "T18", true},
+      {"=INDEX(A1:B2,ROWS(A1:A1),1)", "W18", true},
+      {"=INDEX(A1:B2,One,1)", "Z18", false},
+      {"=INDEX(A1:B2,LET(x,1,x),1)", "AC18", false},
+      {"=INDEX(A1:B2,SUM({1,2}),1)", "AF18", true},
+      {"=INDEX(A1:B2,{1;2},1)", "AI18", true},
+      {"=INDEX(A1:B2,B1#,1)", "AL18", true},
+      {"=INDEX(A1:B2,SEQUENCE(2),1)", "AO18", true},
+      {"=INDEX(A1:B2,1,A3)", "E22", true},
+      {"=INDEX(A1:B2,1,A4)", "H22", true},
+      {"=INDEX(A1:B2,1,MATCH(2,{1;2},0))", "K22", false},
+      {"=INDEX(A1:B2,1,N(1))", "N22", true},
+      {"=INDEX(A1:B2,1,1+0)", "Q22", true},
+      {"=INDEX(A1:B2,1,0+0)", "T22", true},
+      {"=INDEX(A1:B2,1,ROWS(A1:A1))", "W22", true},
+      {"=INDEX(A1:B2,1,One)", "Z22", false},
+      {"=INDEX(A1:B2,1,LET(x,1,x))", "AC22", false},
+      {"=INDEX(A1:B2,1,SUM({1,2}))", "AF22", true},
+      {"=INDEX(A1:B2,1,{1;2})", "AI22", true},
+      {"=INDEX(A1:B2,1,B1#)", "AL22", true},
+      {"=INDEX(A1:B2,1,SEQUENCE(2))", "AO22", true},
+      {"=INDEX(A1,1,A3)", "E26", false},
+      {"=INDEX(A1,1,A4)", "H26", false},
+      {"=INDEX(A1,1,MATCH(2,{1;2},0))", "K26", false},
+      {"=INDEX(A1,1,N(1))", "N26", false},
+      {"=INDEX(A1,1,1+0)", "Q26", false},
+      {"=INDEX(A1,1,0+0)", "T26", false},
+      {"=INDEX(A1,1,ROWS(A1:A1))", "W26", false},
+      {"=INDEX(A1,1,One)", "Z26", false},
+      {"=INDEX(A1,1,LET(x,1,x))", "AC26", false},
+      {"=INDEX(A1,1,SUM({1,2}))", "AF26", false},
+      {"=INDEX(A1,1,{1;2})", "AI26", true},
+      {"=INDEX(A1,1,B1#)", "AL26", true},
+      {"=INDEX(A1,1,SEQUENCE(2))", "AO26", true},
+      {"=OFFSET(A1:A2,A3,0)", "E30", true},
+      {"=OFFSET(A1:A2,A4,0)", "H30", true},
+      {"=OFFSET(A1:A2,MATCH(2,{1;2},0),0)", "K30", true},
+      {"=OFFSET(A1:A2,N(1),0)", "N30", true},
+      {"=OFFSET(A1:A2,1+0,0)", "Q30", true},
+      {"=OFFSET(A1:A2,0+0,0)", "T30", true},
+      {"=OFFSET(A1:A2,ROWS(A1:A1),0)", "W30", true},
+      {"=OFFSET(A1:A2,One,0)", "Z30", true},
+      {"=OFFSET(A1:A2,LET(x,1,x),0)", "AC30", true},
+      {"=OFFSET(A1:A2,SUM({1,2}),0)", "AF30", true},
+      {"=OFFSET(A1:A2,{1;2},0)", "AI30", true},
+      {"=OFFSET(A1:A2,B1#,0)", "AL30", true},
+      {"=OFFSET(A1:A2,SEQUENCE(2),0)", "AO30", true},
+      {"=OFFSET(A1,A3,0)", "E34", false},
+      {"=OFFSET(A1,A4,0)", "H34", false},
+      {"=OFFSET(A1,MATCH(2,{1;2},0),0)", "K34", false},
+      {"=OFFSET(A1,N(1),0)", "N34", false},
+      {"=OFFSET(A1,1+0,0)", "Q34", false},
+      {"=OFFSET(A1,0+0,0)", "T34", false},
+      {"=OFFSET(A1,ROWS(A1:A1),0)", "W34", false},
+      {"=OFFSET(A1,One,0)", "Z34", false},
+      {"=OFFSET(A1,LET(x,1,x),0)", "AC34", false},
+      {"=OFFSET(A1,SUM({1,2}),0)", "AF34", false},
+      {"=OFFSET(A1,{1;2},0)", "AI34", true},
+      {"=OFFSET(A1,B1#,0)", "AL34", true},
+      {"=OFFSET(A1,SEQUENCE(2),0)", "AO34", true},
+      {"=OFFSET(A1:A2,0,A3)", "E38", true},
+      {"=OFFSET(A1:A2,0,A4)", "H38", true},
+      {"=OFFSET(A1:A2,0,MATCH(2,{1;2},0))", "K38", true},
+      {"=OFFSET(A1:A2,0,N(1))", "N38", true},
+      {"=OFFSET(A1:A2,0,1+0)", "Q38", true},
+      {"=OFFSET(A1:A2,0,0+0)", "T38", true},
+      {"=OFFSET(A1:A2,0,ROWS(A1:A1))", "W38", true},
+      {"=OFFSET(A1:A2,0,One)", "Z38", true},
+      {"=OFFSET(A1:A2,0,LET(x,1,x))", "AC38", true},
+      {"=OFFSET(A1:A2,0,SUM({1,2}))", "AF38", true},
+      {"=OFFSET(A1:A2,0,{1;2})", "AI38", true},
+      {"=OFFSET(A1:A2,0,B1#)", "AL38", true},
+      {"=OFFSET(A1:A2,0,SEQUENCE(2))", "AO38", true},
+      {"=OFFSET(A1,0,A3)", "E42", false},
+      {"=OFFSET(A1,0,A4)", "H42", false},
+      {"=OFFSET(A1,0,MATCH(2,{1;2},0))", "K42", false},
+      {"=OFFSET(A1,0,N(1))", "N42", false},
+      {"=OFFSET(A1,0,1+0)", "Q42", false},
+      {"=OFFSET(A1,0,0+0)", "T42", false},
+      {"=OFFSET(A1,0,ROWS(A1:A1))", "W42", false},
+      {"=OFFSET(A1,0,One)", "Z42", false},
+      {"=OFFSET(A1,0,LET(x,1,x))", "AC42", false},
+      {"=OFFSET(A1,0,SUM({1,2}))", "AF42", false},
+      {"=OFFSET(A1,0,{1;2})", "AI42", true},
+      {"=OFFSET(A1,0,B1#)", "AL42", true},
+      {"=OFFSET(A1,0,SEQUENCE(2))", "AO42", true},
+      {"=OFFSET(A1:A2,0,0,A3)", "E46", true},
+      {"=OFFSET(A1:A2,0,0,A4)", "H46", true},
+      {"=OFFSET(A1:A2,0,0,MATCH(2,{1;2},0))", "K46", true},
+      {"=OFFSET(A1:A2,0,0,N(1))", "N46", true},
+      {"=OFFSET(A1:A2,0,0,1+0)", "Q46", true},
+      {"=OFFSET(A1:A2,0,0,0+0)", "T46", true},
+      {"=OFFSET(A1:A2,0,0,ROWS(A1:A1))", "W46", true},
+      {"=OFFSET(A1:A2,0,0,One)", "Z46", true},
+      {"=OFFSET(A1:A2,0,0,LET(x,1,x))", "AC46", true},
+      {"=OFFSET(A1:A2,0,0,SUM({1,2}))", "AF46", true},
+      {"=OFFSET(A1:A2,0,0,{1;2})", "AI46", true},
+      {"=OFFSET(A1:A2,0,0,B1#)", "AL46", true},
+      {"=OFFSET(A1:A2,0,0,SEQUENCE(2))", "AO46", true},
+      {"=OFFSET(A1,0,0,A3)", "E50", true},
+      {"=OFFSET(A1,0,0,A4)", "H50", true},
+      {"=OFFSET(A1,0,0,MATCH(2,{1;2},0))", "K50", true},
+      {"=OFFSET(A1,0,0,N(1))", "N50", true},
+      {"=OFFSET(A1,0,0,1+0)", "Q50", true},
+      {"=OFFSET(A1,0,0,0+0)", "T50", true},
+      {"=OFFSET(A1,0,0,ROWS(A1:A1))", "W50", true},
+      {"=OFFSET(A1,0,0,One)", "Z50", false},
+      {"=OFFSET(A1,0,0,LET(x,1,x))", "AC50", false},
+      {"=OFFSET(A1,0,0,SUM({1,2}))", "AF50", true},
+      {"=OFFSET(A1,0,0,{1;2})", "AI50", true},
+      {"=OFFSET(A1,0,0,B1#)", "AL50", true},
+      {"=OFFSET(A1,0,0,SEQUENCE(2))", "AO50", true},
+      {"=OFFSET(A1:A2,0,0,2,A3)", "E54", true},
+      {"=OFFSET(A1:A2,0,0,2,A4)", "H54", true},
+      {"=OFFSET(A1:A2,0,0,2,MATCH(2,{1;2},0))", "K54", true},
+      {"=OFFSET(A1:A2,0,0,2,N(1))", "N54", true},
+      {"=OFFSET(A1:A2,0,0,2,1+0)", "Q54", true},
+      {"=OFFSET(A1:A2,0,0,2,0+0)", "T54", true},
+      {"=OFFSET(A1:A2,0,0,2,ROWS(A1:A1))", "W54", true},
+      {"=OFFSET(A1:A2,0,0,2,One)", "Z54", true},
+      {"=OFFSET(A1:A2,0,0,2,LET(x,1,x))", "AC54", true},
+      {"=OFFSET(A1:A2,0,0,2,SUM({1,2}))", "AF54", true},
+      {"=OFFSET(A1:A2,0,0,2,{1;2})", "AI54", true},
+      {"=OFFSET(A1:A2,0,0,2,B1#)", "AL54", true},
+      {"=OFFSET(A1:A2,0,0,2,SEQUENCE(2))", "AO54", true},
+      {"=OFFSET(A1,0,0,1,A3)", "E58", true},
+      {"=OFFSET(A1,0,0,1,A4)", "H58", true},
+      {"=OFFSET(A1,0,0,1,MATCH(2,{1;2},0))", "K58", true},
+      {"=OFFSET(A1,0,0,1,N(1))", "N58", true},
+      {"=OFFSET(A1,0,0,1,1+0)", "Q58", true},
+      {"=OFFSET(A1,0,0,1,0+0)", "T58", true},
+      {"=OFFSET(A1,0,0,1,ROWS(A1:A1))", "W58", true},
+      {"=OFFSET(A1,0,0,1,One)", "Z58", false},
+      {"=OFFSET(A1,0,0,1,LET(x,1,x))", "AC58", false},
+      {"=OFFSET(A1,0,0,1,SUM({1,2}))", "AF58", true},
+      {"=OFFSET(A1,0,0,1,{1;2})", "AI58", true},
+      {"=OFFSET(A1,0,0,1,B1#)", "AL58", true},
+      {"=OFFSET(A1,0,0,1,SEQUENCE(2))", "AO58", true},
+      {"=CHOOSE(A3,A1:A2,C1:C2)", "E62", true},
+      {"=CHOOSE(A4,A1:A2,C1:C2)", "H62", true},
+      {"=CHOOSE(MATCH(2,{1;2},0),A1:A2,C1:C2)", "K62", true},
+      {"=CHOOSE(N(1),A1:A2,C1:C2)", "N62", true},
+      {"=CHOOSE(1+0,A1:A2,C1:C2)", "Q62", true},
+      {"=CHOOSE(0+0,A1:A2,C1:C2)", "T62", true},
+      {"=CHOOSE(ROWS(A1:A1),A1:A2,C1:C2)", "W62", true},
+      {"=CHOOSE(One,A1:A2,C1:C2)", "Z62", true},
+      {"=CHOOSE(LET(x,1,x),A1:A2,C1:C2)", "AC62", true},
+      {"=CHOOSE(SUM({1,2}),A1:A2,C1:C2)", "AF62", true},
+      {"=CHOOSE({1;2},A1:A2,C1:C2)", "AI62", true},
+      {"=CHOOSE(B1#,A1:A2,C1:C2)", "AL62", true},
+      {"=CHOOSE(SEQUENCE(2),A1:A2,C1:C2)", "AO62", true},
+      {"=CHOOSE(A3,A1,A2)", "E66", false},
+      {"=CHOOSE(A4,A1,A2)", "H66", false},
+      {"=CHOOSE(MATCH(2,{1;2},0),A1,A2)", "K66", false},
+      {"=CHOOSE(N(1),A1,A2)", "N66", false},
+      {"=CHOOSE(1+0,A1,A2)", "Q66", false},
+      {"=CHOOSE(0+0,A1,A2)", "T66", false},
+      {"=CHOOSE(ROWS(A1:A1),A1,A2)", "W66", false},
+      {"=CHOOSE(One,A1,A2)", "Z66", false},
+      {"=CHOOSE(LET(x,1,x),A1,A2)", "AC66", false},
+      {"=CHOOSE(SUM({1,2}),A1,A2)", "AF66", false},
+      {"=CHOOSE({1;2},A1,A2)", "AI66", true},
+      {"=CHOOSE(B1#,A1,A2)", "AL66", true},
+      {"=CHOOSE(SEQUENCE(2),A1,A2)", "AO66", true},
+      {"=IF(A3,A1:A2,C1:C2)", "E70", true},
+      {"=IF(A4,A1:A2,C1:C2)", "H70", true},
+      {"=IF(MATCH(2,{1;2},0),A1:A2,C1:C2)", "K70", true},
+      {"=IF(N(1),A1:A2,C1:C2)", "N70", true},
+      {"=IF(1+0,A1:A2,C1:C2)", "Q70", true},
+      {"=IF(0+0,A1:A2,C1:C2)", "T70", true},
+      {"=IF(ROWS(A1:A1),A1:A2,C1:C2)", "W70", true},
+      {"=IF(One,A1:A2,C1:C2)", "Z70", true},
+      {"=IF(LET(x,1,x),A1:A2,C1:C2)", "AC70", true},
+      {"=IF(SUM({1,2}),A1:A2,C1:C2)", "AF70", true},
+      {"=IF({1;2},A1:A2,C1:C2)", "AI70", true},
+      {"=IF(B1#,A1:A2,C1:C2)", "AL70", true},
+      {"=IF(SEQUENCE(2),A1:A2,C1:C2)", "AO70", true},
+      {"=IF(A3,A1,A2)", "E74", false},
+      {"=IF(A4,A1,A2)", "H74", false},
+      {"=IF(MATCH(2,{1;2},0),A1,A2)", "K74", false},
+      {"=IF(N(1),A1,A2)", "N74", false},
+      {"=IF(1+0,A1,A2)", "Q74", false},
+      {"=IF(0+0,A1,A2)", "T74", false},
+      {"=IF(ROWS(A1:A1),A1,A2)", "W74", false},
+      {"=IF(One,A1,A2)", "Z74", false},
+      {"=IF(LET(x,1,x),A1,A2)", "AC74", false},
+      {"=IF(SUM({1,2}),A1,A2)", "AF74", false},
+      {"=IF({1;2},A1,A2)", "AI74", true},
+      {"=IF(B1#,A1,A2)", "AL74", true},
+      {"=IF(SEQUENCE(2),A1,A2)", "AO74", true},
+      {"=XLOOKUP(A3,A1:A2,C1:D2)", "E90", true},
+      {"=XLOOKUP(A4,A1:A2,C1:D2)", "H90", true},
+      {"=XLOOKUP(MATCH(2,{1;2},0),A1:A2,C1:D2)", "K90", true},
+      {"=XLOOKUP(N(1),A1:A2,C1:D2)", "N90", true},
+      {"=XLOOKUP(1+0,A1:A2,C1:D2)", "Q90", true},
+      {"=XLOOKUP(0+0,A1:A2,C1:D2)", "T90", true},
+      {"=XLOOKUP(ROWS(A1:A1),A1:A2,C1:D2)", "W90", true},
+      {"=XLOOKUP(One,A1:A2,C1:D2)", "Z90", true},
+      {"=XLOOKUP(LET(x,1,x),A1:A2,C1:D2)", "AC90", true},
+      {"=XLOOKUP(SUM({1,2}),A1:A2,C1:D2)", "AF90", true},
+      {"=XLOOKUP({1;2},A1:A2,C1:D2)", "AI90", true},
+      {"=XLOOKUP(B1#,A1:A2,C1:D2)", "AL90", true},
+      {"=XLOOKUP(SEQUENCE(2),A1:A2,C1:D2)", "AO90", true},
+      {"=XLOOKUP(A3,A1:A2,C1:C2)", "E94", false},
+      {"=XLOOKUP(A4,A1:A2,C1:C2)", "H94", false},
+      {"=XLOOKUP(MATCH(2,{1;2},0),A1:A2,C1:C2)", "K94", false},
+      {"=XLOOKUP(N(1),A1:A2,C1:C2)", "N94", false},
+      {"=XLOOKUP(1+0,A1:A2,C1:C2)", "Q94", false},
+      {"=XLOOKUP(0+0,A1:A2,C1:C2)", "T94", false},
+      {"=XLOOKUP(ROWS(A1:A1),A1:A2,C1:C2)", "W94", false},
+      {"=XLOOKUP(One,A1:A2,C1:C2)", "Z94", false},
+      {"=XLOOKUP(LET(x,1,x),A1:A2,C1:C2)", "AC94", false},
+      {"=XLOOKUP(SUM({1,2}),A1:A2,C1:C2)", "AF94", false},
+      {"=XLOOKUP({1;2},A1:A2,C1:C2)", "AI94", true},
+      {"=XLOOKUP(B1#,A1:A2,C1:C2)", "AL94", true},
+      {"=XLOOKUP(SEQUENCE(2),A1:A2,C1:C2)", "AO94", true},
+      {"=INDEX(A1:A2,2)", "E104", false},
+      {"=INDEX(A1:A2,0)", "H104", true},
+      {"=INDEX(A1:A2,A3)", "K104", true},
+      {"=INDEX(A1:A2,MATCH({1;2},{1;2},0))", "N104", true},
+      {"=INDEX(A1:A2,MATCH(2,{1;2},1))", "Q104", false},
+      {"=INDEX(A1:A2,MATCH(2,{2;1},-1))", "T104", false},
+      {"=INDEX(A1:A2,XMATCH(2,{1;2}))", "W104", true},
+      {"=INDEX(A1:A2,VLOOKUP(2,{2,1;1,2},2,0))", "Z104", true},
+      {"=INDEX(A1:A2,COUNT(A1:A2))", "AC104", true},
+      {"=INDEX(A1:A2,COUNTA(A1:A2))", "AF104", true},
+      {"=INDEX(A1:A2,MAX(A1:A2))", "AI104", true},
+      {"=INDEX(A1:A2,INT(1))", "AL104", true},
+      {"=INDEX(A1:A2,LEN(\"a\"))", "AO104", true},
+      {"=INDEX(A1:A2,ROW(A1))", "AR104", true},
+      {"=INDEX(A1:A2,COLUMNS(A1:A1))", "AU104", true},
+      {"=INDEX(A1:A2,MATCH(2,{1;2},0)+0)", "AX104", true},
+      {"=INDEX(A1:A2,IFERROR(MATCH(2,{1;2},0),1))", "BA104", true},
+      {"=INDEX(A1:A2,N(MATCH(2,{1;2},0)))", "BD104", true},
+      {"=INDEX(A1:A2,LET(x,MATCH(2,{1;2},0),x))", "BG104", false},
+      {"=INDEX(A1:A2,NmMatch)", "BJ104", true},
+      {"=INDEX(A1:A2,LET(x,0,x))", "BM104", true},
+      {"=INDEX(A1:A2,LET(x,2,x))", "BP104", false},
+      {"=INDEX(A1:A2,LET(x,A3,x))", "BS104", true},
+      {"=INDEX(A1:A2,LET(x,1,x+0))", "BV104", true},
+      {"=INDEX(A1:A2,Zero)", "BY104", true},
+      {"=INDEX(A1:A2,Two)", "CB104", false},
+      {"=OFFSET(A1,0,0,2)", "E108", true},
+      {"=OFFSET(A1,0,0,0)", "H108", true},
+      {"=OFFSET(A1,0,0,A3)", "K108", true},
+      {"=OFFSET(A1,0,0,MATCH({1;2},{1;2},0))", "N108", true},
+      {"=OFFSET(A1,0,0,MATCH(2,{1;2},1))", "Q108", true},
+      {"=OFFSET(A1,0,0,MATCH(2,{2;1},-1))", "T108", true},
+      {"=OFFSET(A1,0,0,XMATCH(2,{1;2}))", "W108", true},
+      {"=OFFSET(A1,0,0,VLOOKUP(2,{2,1;1,2},2,0))", "Z108", true},
+      {"=OFFSET(A1,0,0,COUNT(A1:A2))", "AC108", true},
+      {"=OFFSET(A1,0,0,COUNTA(A1:A2))", "AF108", true},
+      {"=OFFSET(A1,0,0,MAX(A1:A2))", "AI108", true},
+      {"=OFFSET(A1,0,0,INT(1))", "AL108", true},
+      {"=OFFSET(A1,0,0,LEN(\"a\"))", "AO108", true},
+      {"=OFFSET(A1,0,0,ROW(A1))", "AR108", true},
+      {"=OFFSET(A1,0,0,COLUMNS(A1:A1))", "AU108", true},
+      {"=OFFSET(A1,0,0,MATCH(2,{1;2},0)+0)", "AX108", true},
+      {"=OFFSET(A1,0,0,IFERROR(MATCH(2,{1;2},0),1))", "BA108", true},
+      {"=OFFSET(A1,0,0,N(MATCH(2,{1;2},0)))", "BD108", true},
+      {"=OFFSET(A1,0,0,LET(x,MATCH(2,{1;2},0),x))", "BG108", true},
+      {"=OFFSET(A1,0,0,NmMatch)", "BJ108", true},
+      {"=OFFSET(A1,0,0,LET(x,0,x))", "BM108", true},
+      {"=OFFSET(A1,0,0,LET(x,2,x))", "BP108", true},
+      {"=OFFSET(A1,0,0,LET(x,A3,x))", "BS108", true},
+      {"=OFFSET(A1,0,0,LET(x,1,x+0))", "BV108", true},
+      {"=OFFSET(A1,0,0,Zero)", "BY108", true},
+      {"=OFFSET(A1,0,0,Two)", "CB108", true},
+  };
+  Workbook wb = CmCaseWorkbook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 2, 0, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 3, 0, Value::number(0.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 2, Value::number(10.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 2, Value::number(20.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 3, Value::number(30.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 3, Value::number(40.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("One", "=1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Zero", "=0")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Two", "=2")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("NmMatch", "=MATCH(2,{1;2},0)")));
+  ExpectCmMarks(wb, cases);
 }
 
 TEST(OoxmlDynamicArrayMetadata, FreshWorkbookGeneratesTheMetadataItsCmNames) {
