@@ -27,6 +27,7 @@ namespace {
 // N1:N3 = 2, #VALUE!, 5  O1:O2 = 2, #VALUE!  R1:T1 = 1, 2, 3  U1:U3 = 2, 5, #VALUE!
 // W1:W3 = #N/A, 2, 3     X1:X3 = #VALUE!, 2, 3  V1:V2 = 0.5, 0.5
 // AY1:AY2 = "a", "b"     BG1 = TRUE             AZ1:AZ2 stay blank
+// BK1 = a GROUPBY #VALUE! of sub-type 37          BM1:BM3 = BK1:BK3, spilled
 constexpr std::pair<const char*, const char*> kCells[] = {
     {"J1", "=1"},       {"J2", "=2"},       {"J3", "=4"},          {"K1", "=2"},       {"K2", "=3"},
     {"L1", "=\"a\"+1"}, {"L2", "=2"},       {"L3", "=5"},          {"P1", "=1"},       {"P2", "=NA()"},
@@ -38,6 +39,11 @@ constexpr std::pair<const char*, const char*> kCells[] = {
     {"U1", "=2"},       {"U2", "=5"},       {"U3", "=\"a\"+1"},    {"W1", "=NA()"},    {"W2", "=2"},
     {"W3", "=3"},       {"X1", "=\"a\"+1"}, {"X2", "=2"},          {"X3", "=3"},       {"V1", "=0.5"},
     {"V2", "=0.5"},     {"AY1", "=\"a\""},  {"AY2", "=\"b\""},     {"BG1", "=TRUE"},
+};
+// Cells holding a rich error.
+constexpr std::pair<const char*, const char*> kRichErrorCells[] = {
+    {"BK1", "=GROUPBY(J1:J3,K1:K3,1)"},
+    {"BM1", "=BK1:BK3"},
 };
 
 constexpr std::uint32_t kOutCol = 40U;  // AO: below and right of every input
@@ -55,7 +61,7 @@ std::pair<std::uint32_t, std::uint32_t> At(const std::string& a1) {
 struct Case {
   const char* formula;
   ErrorCode code;
-  // GROUPBY / PIVOTBY cases: -1 leaves the detail unchecked, 0 is a plain error, else the #VALUE! sub-type.
+  // -1 leaves the detail unchecked, 0 is a plain error, else the #VALUE! sub-type.
   int sub_type = -1;
 };
 
@@ -63,6 +69,10 @@ struct Case {
 template <typename C, std::size_t N>
 void Calculate(Workbook& wb, const C (&cases)[N]) {
   for (const auto& [a1, formula] : kCells) {
+    const auto [row, col] = At(a1);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, col, formula))) << a1;
+  }
+  for (const auto& [a1, formula] : kRichErrorCells) {
     const auto [row, col] = At(a1);
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, col, formula))) << a1;
   }
@@ -846,6 +856,18 @@ TEST(ArrayErrorOrder, PairedOneElementArgumentsReadFirst) {
       {"=SUMX2MY2(AY1,AZ1)", kV},
       {"=SUMX2MY2(AZ1,AY1)", kV},
       {"=SUMX2MY2(AY1:AY2,K1:K2)", kDiv0},
+  };
+  ExpectErrors(cases);
+}
+
+// Each argument is resolved and, holding one element, read before the next is resolved, so a lone error ahead of a
+// union answers. An error read from a cell, a GROUPBY sub-type or one received through a spill, comes back plain.
+TEST(ArrayErrorOrder, PairedArgumentsResolveInTurnAndReturnHeldErrorsPlain) {
+  const Case cases[] = {
+      {"=CORREL(P2,(J1:J2,K1:K2))", kNa, 0},   {"=CORREL((J1:J2,K1:K2),P2)", kV, 0},
+      {"=CORREL(J1:J3,(J1:J2,K1:K2))", kV, 0}, {"=CORREL(BK1:BK3,J1:J3)", kV, 0},
+      {"=CORREL(J1:J3,BK1:BK3)", kV, 0},       {"=CORREL(BM1#,J1:J3)", kV, 0},
+      {"=CHISQ.TEST(BK1:BK3,J1:J3)", kV, 0},
   };
   ExpectErrors(cases);
 }
