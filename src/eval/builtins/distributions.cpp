@@ -90,11 +90,9 @@ Expected<TripleCumulative, ErrorCode> read_scaled_cumulative_triple(const Value*
 
 // BETA.DIST(x, alpha, beta, cumulative, [A], [B]) - beta distribution on
 // the optional support [A, B]. The standard [0, 1] form is recovered by
-// omitting A / B (defaults A = 0, B = 1). For x == A or x == B the PDF
-// hits boundary cases; for x strictly inside (A, B) we rescale via
-//   y = (x - A) / (B - A)
-// and delegate to the standard beta PDF/CDF, rescaling the PDF by the
-// Jacobian 1 / (B - A). #NUM! on: alpha <= 0, beta <= 0, A >= B,
+// omitting A / B (defaults A = 0, B = 1). The PDF is #NUM! at x == 0 for
+// alpha <= 1 and at x == 1 for beta <= 1, 0 at any other bound, and the
+// rescaled density inside (A, B). #NUM! on: alpha <= 0, beta <= 0, A >= B,
 // x < A, x > B.
 Value BetaDist(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto parsed, read_triple_cumulative(args), Value::error);
@@ -108,34 +106,16 @@ Value BetaDist(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   if (alpha <= 0.0 || beta_shape <= 0.0 || a >= b || x < a || x > b) {
     return Value::error(ErrorCode::Num);
   }
-  const double span = b - a;
-  const double y = (x - a) / span;
   if (parsed.cumulative) {
-    // CDF boundaries: the regularized incomplete beta already returns 0
-    // at y == 0 and 1 at y == 1 exactly, so no special-case is needed.
+    // The regularized incomplete beta is exactly 0 at A and 1 at B.
     return to_finite_value(stats::beta_dist_cdf_excel(x, alpha, beta_shape, a, b));
   }
-  // PDF boundaries at y == 0 and y == 1:
-  //   alpha < 1 or beta < 1: PDF diverges -> #NUM!
-  //   alpha == 1: PDF at y==0 is (beta / span); otherwise 0
-  //   beta == 1: PDF at y==1 is (alpha / span); otherwise 0
-  //   alpha > 1 and beta > 1: PDF is 0 at the boundary
-  if (y == 0.0) {
-    if (alpha < 1.0) {
-      return Value::error(ErrorCode::Num);
-    }
-    if (alpha == 1.0) {
-      return to_finite_value(beta_shape / span);
-    }
-    return to_finite_value(0.0);
+  // The density tests x itself, not its standardized point: x == 0 is #NUM! for alpha <= 1 and x == 1 for beta <= 1,
+  // wherever they sit in [A, B]. Any other point on a bound is 0.
+  if ((x == 0.0 && alpha <= 1.0) || (x == 1.0 && beta_shape <= 1.0)) {
+    return Value::error(ErrorCode::Num);
   }
-  if (y == 1.0) {
-    if (beta_shape < 1.0) {
-      return Value::error(ErrorCode::Num);
-    }
-    if (beta_shape == 1.0) {
-      return to_finite_value(alpha / span);
-    }
+  if (x == a || x == b) {
     return to_finite_value(0.0);
   }
   return to_finite_value(stats::beta_dist_pdf_excel(x, alpha, beta_shape, a, b));

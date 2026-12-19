@@ -587,3 +587,819 @@ cases:
     description: "incomplete beta with large shape parameters: the asymptotic expansion applies when min(a, b) > 10000"
     formula: "=BETA.DIST(1340779.41556626,100000,0.5,TRUE,1000000,3000000)"
     tolerance: { abs: 0, rel: 0 }
+
+  # -- Degenerate parameters: zero, a blank reference and their neighbours --
+  - id: beta_pdf_x1_a1_b1
+    description: "density at the upper bound, a=b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE)'
+  - id: beta_pdf_x1_a1_b1_zero
+    description: "density at the upper bound, cumulative 0"
+    formula: '=BETA.DIST(1,1,1,0)'
+  - id: beta_pdf_x1_a1_b1_blank
+    description: "density at the upper bound, cumulative a blank reference"
+    formula: '=BETA.DIST(1,1,1,A99)'
+  - id: beta_pdf_x0_a1_b1
+    description: "density at the lower bound, a=b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE)'
+  - id: beta_pdf_xmid_a1_b1
+    description: "density inside, a=b=1"
+    formula: '=BETA.DIST(0.5,1,1,FALSE)'
+  - id: beta_pdf_x1_a2_b2
+    description: "density at the upper bound, a=b=2"
+    formula: '=BETA.DIST(1,2,2,FALSE)'
+  - id: beta_pdf_x0_a2_b2
+    description: "density at the lower bound, a=b=2"
+    formula: '=BETA.DIST(0,2,2,FALSE)'
+  - id: beta_pdf_x1_a2_b1
+    description: "density at the upper bound, a=2 b=1"
+    formula: '=BETA.DIST(1,2,1,FALSE)'
+  - id: beta_pdf_x0_a1_b2
+    description: "density at the lower bound, a=1 b=2"
+    formula: '=BETA.DIST(0,1,2,FALSE)'
+  - id: beta_pdf_x1_half
+    description: "density at the upper bound, a=b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE)'
+  - id: beta_pdf_xB_bounds
+    description: "density at B of [0,2]"
+    formula: '=BETA.DIST(2,1,1,FALSE,0,2)'
+  - id: beta_pdf_xA_bounds
+    description: "density at A of [0,2]"
+    formula: '=BETA.DIST(0,1,1,FALSE,0,2)'
+  - id: beta_cdf_x1_a1_b1
+    description: "CDF at the upper bound"
+    formula: '=BETA.DIST(1,1,1,TRUE)'
+  - id: beta_cdf_x0_a1_b1
+    description: "CDF at the lower bound"
+    formula: '=BETA.DIST(0,1,1,TRUE)'
+
+  # -- Density at either bound, with and without stated bounds --
+  - id: beta_pdf_at_a_std_a0p5_b0p5
+    description: "density at A of [0,1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE)'
+  - id: beta_pdf_at_b_std_a0p5_b0p5
+    description: "density at B of [0,1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE)'
+  - id: beta_pdf_at_a_std_a0p5_b1
+    description: "density at A of [0,1], a=0.5 b=1"
+    formula: '=BETA.DIST(0,0.5,1,FALSE)'
+  - id: beta_pdf_at_b_std_a0p5_b1
+    description: "density at B of [0,1], a=0.5 b=1"
+    formula: '=BETA.DIST(1,0.5,1,FALSE)'
+  - id: beta_pdf_at_a_std_a0p5_b2
+    description: "density at A of [0,1], a=0.5 b=2"
+    formula: '=BETA.DIST(0,0.5,2,FALSE)'
+  - id: beta_pdf_at_b_std_a0p5_b2
+    description: "density at B of [0,1], a=0.5 b=2"
+    formula: '=BETA.DIST(1,0.5,2,FALSE)'
+  - id: beta_pdf_at_a_std_a1_b0p5
+    description: "density at A of [0,1], a=1 b=0.5"
+    formula: '=BETA.DIST(0,1,0.5,FALSE)'
+  - id: beta_pdf_at_b_std_a1_b0p5
+    description: "density at B of [0,1], a=1 b=0.5"
+    formula: '=BETA.DIST(1,1,0.5,FALSE)'
+  - id: beta_pdf_at_a_std_a1_b1
+    description: "density at A of [0,1], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE)'
+  - id: beta_pdf_at_b_std_a1_b1
+    description: "density at B of [0,1], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE)'
+  - id: beta_pdf_at_a_std_a1_b2
+    description: "density at A of [0,1], a=1 b=2"
+    formula: '=BETA.DIST(0,1,2,FALSE)'
+  - id: beta_pdf_at_b_std_a1_b2
+    description: "density at B of [0,1], a=1 b=2"
+    formula: '=BETA.DIST(1,1,2,FALSE)'
+  - id: beta_pdf_at_a_std_a2_b0p5
+    description: "density at A of [0,1], a=2 b=0.5"
+    formula: '=BETA.DIST(0,2,0.5,FALSE)'
+  - id: beta_pdf_at_b_std_a2_b0p5
+    description: "density at B of [0,1], a=2 b=0.5"
+    formula: '=BETA.DIST(1,2,0.5,FALSE)'
+  - id: beta_pdf_at_a_std_a2_b1
+    description: "density at A of [0,1], a=2 b=1"
+    formula: '=BETA.DIST(0,2,1,FALSE)'
+  - id: beta_pdf_at_b_std_a2_b1
+    description: "density at B of [0,1], a=2 b=1"
+    formula: '=BETA.DIST(1,2,1,FALSE)'
+  - id: beta_pdf_at_a_std_a2_b2
+    description: "density at A of [0,1], a=2 b=2"
+    formula: '=BETA.DIST(0,2,2,FALSE)'
+  - id: beta_pdf_at_b_std_a2_b2
+    description: "density at B of [0,1], a=2 b=2"
+    formula: '=BETA.DIST(1,2,2,FALSE)'
+  - id: beta_pdf_at_a_0_1_a0p5_b0p5
+    description: "density at A of [0,1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,0,1)'
+  - id: beta_pdf_at_b_0_1_a0p5_b0p5
+    description: "density at B of [0,1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,0,1)'
+  - id: beta_pdf_at_a_0_1_a0p5_b1
+    description: "density at A of [0,1], a=0.5 b=1"
+    formula: '=BETA.DIST(0,0.5,1,FALSE,0,1)'
+  - id: beta_pdf_at_b_0_1_a0p5_b1
+    description: "density at B of [0,1], a=0.5 b=1"
+    formula: '=BETA.DIST(1,0.5,1,FALSE,0,1)'
+  - id: beta_pdf_at_a_0_1_a0p5_b2
+    description: "density at A of [0,1], a=0.5 b=2"
+    formula: '=BETA.DIST(0,0.5,2,FALSE,0,1)'
+  - id: beta_pdf_at_b_0_1_a0p5_b2
+    description: "density at B of [0,1], a=0.5 b=2"
+    formula: '=BETA.DIST(1,0.5,2,FALSE,0,1)'
+  - id: beta_pdf_at_a_0_1_a1_b0p5
+    description: "density at A of [0,1], a=1 b=0.5"
+    formula: '=BETA.DIST(0,1,0.5,FALSE,0,1)'
+  - id: beta_pdf_at_b_0_1_a1_b0p5
+    description: "density at B of [0,1], a=1 b=0.5"
+    formula: '=BETA.DIST(1,1,0.5,FALSE,0,1)'
+  - id: beta_pdf_at_a_0_1_a1_b1
+    description: "density at A of [0,1], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,0,1)'
+  - id: beta_pdf_at_b_0_1_a1_b1
+    description: "density at B of [0,1], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,0,1)'
+  - id: beta_pdf_at_a_0_1_a1_b2
+    description: "density at A of [0,1], a=1 b=2"
+    formula: '=BETA.DIST(0,1,2,FALSE,0,1)'
+  - id: beta_pdf_at_b_0_1_a1_b2
+    description: "density at B of [0,1], a=1 b=2"
+    formula: '=BETA.DIST(1,1,2,FALSE,0,1)'
+  - id: beta_pdf_at_a_0_1_a2_b0p5
+    description: "density at A of [0,1], a=2 b=0.5"
+    formula: '=BETA.DIST(0,2,0.5,FALSE,0,1)'
+  - id: beta_pdf_at_b_0_1_a2_b0p5
+    description: "density at B of [0,1], a=2 b=0.5"
+    formula: '=BETA.DIST(1,2,0.5,FALSE,0,1)'
+  - id: beta_pdf_at_a_0_1_a2_b1
+    description: "density at A of [0,1], a=2 b=1"
+    formula: '=BETA.DIST(0,2,1,FALSE,0,1)'
+  - id: beta_pdf_at_b_0_1_a2_b1
+    description: "density at B of [0,1], a=2 b=1"
+    formula: '=BETA.DIST(1,2,1,FALSE,0,1)'
+  - id: beta_pdf_at_a_0_1_a2_b2
+    description: "density at A of [0,1], a=2 b=2"
+    formula: '=BETA.DIST(0,2,2,FALSE,0,1)'
+  - id: beta_pdf_at_b_0_1_a2_b2
+    description: "density at B of [0,1], a=2 b=2"
+    formula: '=BETA.DIST(1,2,2,FALSE,0,1)'
+  - id: beta_pdf_at_a_0_2_a0p5_b0p5
+    description: "density at A of [0,2], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,0,2)'
+  - id: beta_pdf_at_b_0_2_a0p5_b0p5
+    description: "density at B of [0,2], a=0.5 b=0.5"
+    formula: '=BETA.DIST(2,0.5,0.5,FALSE,0,2)'
+  - id: beta_pdf_at_a_0_2_a0p5_b1
+    description: "density at A of [0,2], a=0.5 b=1"
+    formula: '=BETA.DIST(0,0.5,1,FALSE,0,2)'
+  - id: beta_pdf_at_b_0_2_a0p5_b1
+    description: "density at B of [0,2], a=0.5 b=1"
+    formula: '=BETA.DIST(2,0.5,1,FALSE,0,2)'
+  - id: beta_pdf_at_a_0_2_a0p5_b2
+    description: "density at A of [0,2], a=0.5 b=2"
+    formula: '=BETA.DIST(0,0.5,2,FALSE,0,2)'
+  - id: beta_pdf_at_b_0_2_a0p5_b2
+    description: "density at B of [0,2], a=0.5 b=2"
+    formula: '=BETA.DIST(2,0.5,2,FALSE,0,2)'
+  - id: beta_pdf_at_a_0_2_a1_b0p5
+    description: "density at A of [0,2], a=1 b=0.5"
+    formula: '=BETA.DIST(0,1,0.5,FALSE,0,2)'
+  - id: beta_pdf_at_b_0_2_a1_b0p5
+    description: "density at B of [0,2], a=1 b=0.5"
+    formula: '=BETA.DIST(2,1,0.5,FALSE,0,2)'
+  - id: beta_pdf_at_a_0_2_a1_b1
+    description: "density at A of [0,2], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,0,2)'
+  - id: beta_pdf_at_b_0_2_a1_b1
+    description: "density at B of [0,2], a=1 b=1"
+    formula: '=BETA.DIST(2,1,1,FALSE,0,2)'
+  - id: beta_pdf_at_a_0_2_a1_b2
+    description: "density at A of [0,2], a=1 b=2"
+    formula: '=BETA.DIST(0,1,2,FALSE,0,2)'
+  - id: beta_pdf_at_b_0_2_a1_b2
+    description: "density at B of [0,2], a=1 b=2"
+    formula: '=BETA.DIST(2,1,2,FALSE,0,2)'
+  - id: beta_pdf_at_a_0_2_a2_b0p5
+    description: "density at A of [0,2], a=2 b=0.5"
+    formula: '=BETA.DIST(0,2,0.5,FALSE,0,2)'
+  - id: beta_pdf_at_b_0_2_a2_b0p5
+    description: "density at B of [0,2], a=2 b=0.5"
+    formula: '=BETA.DIST(2,2,0.5,FALSE,0,2)'
+  - id: beta_pdf_at_a_0_2_a2_b1
+    description: "density at A of [0,2], a=2 b=1"
+    formula: '=BETA.DIST(0,2,1,FALSE,0,2)'
+  - id: beta_pdf_at_b_0_2_a2_b1
+    description: "density at B of [0,2], a=2 b=1"
+    formula: '=BETA.DIST(2,2,1,FALSE,0,2)'
+  - id: beta_pdf_at_a_0_2_a2_b2
+    description: "density at A of [0,2], a=2 b=2"
+    formula: '=BETA.DIST(0,2,2,FALSE,0,2)'
+  - id: beta_pdf_at_b_0_2_a2_b2
+    description: "density at B of [0,2], a=2 b=2"
+    formula: '=BETA.DIST(2,2,2,FALSE,0,2)'
+  - id: beta_pdf_at_a_1_3_a0p5_b0p5
+    description: "density at A of [1,3], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,1,3)'
+  - id: beta_pdf_at_b_1_3_a0p5_b0p5
+    description: "density at B of [1,3], a=0.5 b=0.5"
+    formula: '=BETA.DIST(3,0.5,0.5,FALSE,1,3)'
+  - id: beta_pdf_at_a_1_3_a0p5_b1
+    description: "density at A of [1,3], a=0.5 b=1"
+    formula: '=BETA.DIST(1,0.5,1,FALSE,1,3)'
+  - id: beta_pdf_at_b_1_3_a0p5_b1
+    description: "density at B of [1,3], a=0.5 b=1"
+    formula: '=BETA.DIST(3,0.5,1,FALSE,1,3)'
+  - id: beta_pdf_at_a_1_3_a0p5_b2
+    description: "density at A of [1,3], a=0.5 b=2"
+    formula: '=BETA.DIST(1,0.5,2,FALSE,1,3)'
+  - id: beta_pdf_at_b_1_3_a0p5_b2
+    description: "density at B of [1,3], a=0.5 b=2"
+    formula: '=BETA.DIST(3,0.5,2,FALSE,1,3)'
+  - id: beta_pdf_at_a_1_3_a1_b0p5
+    description: "density at A of [1,3], a=1 b=0.5"
+    formula: '=BETA.DIST(1,1,0.5,FALSE,1,3)'
+  - id: beta_pdf_at_b_1_3_a1_b0p5
+    description: "density at B of [1,3], a=1 b=0.5"
+    formula: '=BETA.DIST(3,1,0.5,FALSE,1,3)'
+  - id: beta_pdf_at_a_1_3_a1_b1
+    description: "density at A of [1,3], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,1,3)'
+  - id: beta_pdf_at_b_1_3_a1_b1
+    description: "density at B of [1,3], a=1 b=1"
+    formula: '=BETA.DIST(3,1,1,FALSE,1,3)'
+  - id: beta_pdf_at_a_1_3_a1_b2
+    description: "density at A of [1,3], a=1 b=2"
+    formula: '=BETA.DIST(1,1,2,FALSE,1,3)'
+  - id: beta_pdf_at_b_1_3_a1_b2
+    description: "density at B of [1,3], a=1 b=2"
+    formula: '=BETA.DIST(3,1,2,FALSE,1,3)'
+  - id: beta_pdf_at_a_1_3_a2_b0p5
+    description: "density at A of [1,3], a=2 b=0.5"
+    formula: '=BETA.DIST(1,2,0.5,FALSE,1,3)'
+  - id: beta_pdf_at_b_1_3_a2_b0p5
+    description: "density at B of [1,3], a=2 b=0.5"
+    formula: '=BETA.DIST(3,2,0.5,FALSE,1,3)'
+  - id: beta_pdf_at_a_1_3_a2_b1
+    description: "density at A of [1,3], a=2 b=1"
+    formula: '=BETA.DIST(1,2,1,FALSE,1,3)'
+  - id: beta_pdf_at_b_1_3_a2_b1
+    description: "density at B of [1,3], a=2 b=1"
+    formula: '=BETA.DIST(3,2,1,FALSE,1,3)'
+  - id: beta_pdf_at_a_1_3_a2_b2
+    description: "density at A of [1,3], a=2 b=2"
+    formula: '=BETA.DIST(1,2,2,FALSE,1,3)'
+  - id: beta_pdf_at_b_1_3_a2_b2
+    description: "density at B of [1,3], a=2 b=2"
+    formula: '=BETA.DIST(3,2,2,FALSE,1,3)'
+
+  # -- Density at 0, 1 and the bounds of shifted supports --
+  - id: beta_pdf_xm1_on_m1_1_a0p5_b0p5
+    description: "density at x=-1 on a bound of [-1,1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(-1,0.5,0.5,FALSE,-1,1)'
+  - id: beta_pdf_xm1_on_m1_1_a0p5_b2
+    description: "density at x=-1 on a bound of [-1,1], a=0.5 b=2"
+    formula: '=BETA.DIST(-1,0.5,2,FALSE,-1,1)'
+  - id: beta_pdf_xm1_on_m1_1_a2_b0p5
+    description: "density at x=-1 on a bound of [-1,1], a=2 b=0.5"
+    formula: '=BETA.DIST(-1,2,0.5,FALSE,-1,1)'
+  - id: beta_pdf_xm1_on_m1_1_a2_b2
+    description: "density at x=-1 on a bound of [-1,1], a=2 b=2"
+    formula: '=BETA.DIST(-1,2,2,FALSE,-1,1)'
+  - id: beta_pdf_xm1_on_m1_1_a1_b1
+    description: "density at x=-1 on a bound of [-1,1], a=1 b=1"
+    formula: '=BETA.DIST(-1,1,1,FALSE,-1,1)'
+  - id: beta_pdf_x0_on_m1_1_a0p5_b0p5
+    description: "density at x=0 inside of [-1,1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,-1,1)'
+  - id: beta_pdf_x0_on_m1_1_a0p5_b2
+    description: "density at x=0 inside of [-1,1], a=0.5 b=2"
+    formula: '=BETA.DIST(0,0.5,2,FALSE,-1,1)'
+  - id: beta_pdf_x0_on_m1_1_a2_b0p5
+    description: "density at x=0 inside of [-1,1], a=2 b=0.5"
+    formula: '=BETA.DIST(0,2,0.5,FALSE,-1,1)'
+  - id: beta_pdf_x0_on_m1_1_a2_b2
+    description: "density at x=0 inside of [-1,1], a=2 b=2"
+    formula: '=BETA.DIST(0,2,2,FALSE,-1,1)'
+  - id: beta_pdf_x0_on_m1_1_a1_b1
+    description: "density at x=0 inside of [-1,1], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,-1,1)'
+  - id: beta_pdf_x1_on_m1_1_a0p5_b0p5
+    description: "density at x=1 on a bound of [-1,1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,-1,1)'
+  - id: beta_pdf_x1_on_m1_1_a0p5_b2
+    description: "density at x=1 on a bound of [-1,1], a=0.5 b=2"
+    formula: '=BETA.DIST(1,0.5,2,FALSE,-1,1)'
+  - id: beta_pdf_x1_on_m1_1_a2_b0p5
+    description: "density at x=1 on a bound of [-1,1], a=2 b=0.5"
+    formula: '=BETA.DIST(1,2,0.5,FALSE,-1,1)'
+  - id: beta_pdf_x1_on_m1_1_a2_b2
+    description: "density at x=1 on a bound of [-1,1], a=2 b=2"
+    formula: '=BETA.DIST(1,2,2,FALSE,-1,1)'
+  - id: beta_pdf_x1_on_m1_1_a1_b1
+    description: "density at x=1 on a bound of [-1,1], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,-1,1)'
+  - id: beta_pdf_xm1_on_m1_2_a0p5_b0p5
+    description: "density at x=-1 on a bound of [-1,2], a=0.5 b=0.5"
+    formula: '=BETA.DIST(-1,0.5,0.5,FALSE,-1,2)'
+  - id: beta_pdf_xm1_on_m1_2_a0p5_b2
+    description: "density at x=-1 on a bound of [-1,2], a=0.5 b=2"
+    formula: '=BETA.DIST(-1,0.5,2,FALSE,-1,2)'
+  - id: beta_pdf_xm1_on_m1_2_a2_b0p5
+    description: "density at x=-1 on a bound of [-1,2], a=2 b=0.5"
+    formula: '=BETA.DIST(-1,2,0.5,FALSE,-1,2)'
+  - id: beta_pdf_xm1_on_m1_2_a2_b2
+    description: "density at x=-1 on a bound of [-1,2], a=2 b=2"
+    formula: '=BETA.DIST(-1,2,2,FALSE,-1,2)'
+  - id: beta_pdf_xm1_on_m1_2_a1_b1
+    description: "density at x=-1 on a bound of [-1,2], a=1 b=1"
+    formula: '=BETA.DIST(-1,1,1,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a0p5_b0p5
+    description: "density at x=0 inside of [-1,2], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a0p5_b2
+    description: "density at x=0 inside of [-1,2], a=0.5 b=2"
+    formula: '=BETA.DIST(0,0.5,2,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a2_b0p5
+    description: "density at x=0 inside of [-1,2], a=2 b=0.5"
+    formula: '=BETA.DIST(0,2,0.5,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a2_b2
+    description: "density at x=0 inside of [-1,2], a=2 b=2"
+    formula: '=BETA.DIST(0,2,2,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a1_b1
+    description: "density at x=0 inside of [-1,2], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a0p5_b0p5
+    description: "density at x=1 inside of [-1,2], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a0p5_b2
+    description: "density at x=1 inside of [-1,2], a=0.5 b=2"
+    formula: '=BETA.DIST(1,0.5,2,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a2_b0p5
+    description: "density at x=1 inside of [-1,2], a=2 b=0.5"
+    formula: '=BETA.DIST(1,2,0.5,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a2_b2
+    description: "density at x=1 inside of [-1,2], a=2 b=2"
+    formula: '=BETA.DIST(1,2,2,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a1_b1
+    description: "density at x=1 inside of [-1,2], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,-1,2)'
+  - id: beta_pdf_x2_on_m1_2_a0p5_b0p5
+    description: "density at x=2 on a bound of [-1,2], a=0.5 b=0.5"
+    formula: '=BETA.DIST(2,0.5,0.5,FALSE,-1,2)'
+  - id: beta_pdf_x2_on_m1_2_a0p5_b2
+    description: "density at x=2 on a bound of [-1,2], a=0.5 b=2"
+    formula: '=BETA.DIST(2,0.5,2,FALSE,-1,2)'
+  - id: beta_pdf_x2_on_m1_2_a2_b0p5
+    description: "density at x=2 on a bound of [-1,2], a=2 b=0.5"
+    formula: '=BETA.DIST(2,2,0.5,FALSE,-1,2)'
+  - id: beta_pdf_x2_on_m1_2_a2_b2
+    description: "density at x=2 on a bound of [-1,2], a=2 b=2"
+    formula: '=BETA.DIST(2,2,2,FALSE,-1,2)'
+  - id: beta_pdf_x2_on_m1_2_a1_b1
+    description: "density at x=2 on a bound of [-1,2], a=1 b=1"
+    formula: '=BETA.DIST(2,1,1,FALSE,-1,2)'
+  - id: beta_pdf_x0p5_on_0p5_3_a0p5_b0p5
+    description: "density at x=0.5 on a bound of [0.5,3], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0.5,0.5,0.5,FALSE,0.5,3)'
+  - id: beta_pdf_x0p5_on_0p5_3_a0p5_b2
+    description: "density at x=0.5 on a bound of [0.5,3], a=0.5 b=2"
+    formula: '=BETA.DIST(0.5,0.5,2,FALSE,0.5,3)'
+  - id: beta_pdf_x0p5_on_0p5_3_a2_b0p5
+    description: "density at x=0.5 on a bound of [0.5,3], a=2 b=0.5"
+    formula: '=BETA.DIST(0.5,2,0.5,FALSE,0.5,3)'
+  - id: beta_pdf_x0p5_on_0p5_3_a2_b2
+    description: "density at x=0.5 on a bound of [0.5,3], a=2 b=2"
+    formula: '=BETA.DIST(0.5,2,2,FALSE,0.5,3)'
+  - id: beta_pdf_x0p5_on_0p5_3_a1_b1
+    description: "density at x=0.5 on a bound of [0.5,3], a=1 b=1"
+    formula: '=BETA.DIST(0.5,1,1,FALSE,0.5,3)'
+  - id: beta_pdf_x1_on_0p5_3_a0p5_b0p5
+    description: "density at x=1 inside of [0.5,3], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,0.5,3)'
+  - id: beta_pdf_x1_on_0p5_3_a0p5_b2
+    description: "density at x=1 inside of [0.5,3], a=0.5 b=2"
+    formula: '=BETA.DIST(1,0.5,2,FALSE,0.5,3)'
+  - id: beta_pdf_x1_on_0p5_3_a2_b0p5
+    description: "density at x=1 inside of [0.5,3], a=2 b=0.5"
+    formula: '=BETA.DIST(1,2,0.5,FALSE,0.5,3)'
+  - id: beta_pdf_x1_on_0p5_3_a2_b2
+    description: "density at x=1 inside of [0.5,3], a=2 b=2"
+    formula: '=BETA.DIST(1,2,2,FALSE,0.5,3)'
+  - id: beta_pdf_x1_on_0p5_3_a1_b1
+    description: "density at x=1 inside of [0.5,3], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,0.5,3)'
+  - id: beta_pdf_x3_on_0p5_3_a0p5_b0p5
+    description: "density at x=3 on a bound of [0.5,3], a=0.5 b=0.5"
+    formula: '=BETA.DIST(3,0.5,0.5,FALSE,0.5,3)'
+  - id: beta_pdf_x3_on_0p5_3_a0p5_b2
+    description: "density at x=3 on a bound of [0.5,3], a=0.5 b=2"
+    formula: '=BETA.DIST(3,0.5,2,FALSE,0.5,3)'
+  - id: beta_pdf_x3_on_0p5_3_a2_b0p5
+    description: "density at x=3 on a bound of [0.5,3], a=2 b=0.5"
+    formula: '=BETA.DIST(3,2,0.5,FALSE,0.5,3)'
+  - id: beta_pdf_x3_on_0p5_3_a2_b2
+    description: "density at x=3 on a bound of [0.5,3], a=2 b=2"
+    formula: '=BETA.DIST(3,2,2,FALSE,0.5,3)'
+  - id: beta_pdf_x3_on_0p5_3_a1_b1
+    description: "density at x=3 on a bound of [0.5,3], a=1 b=1"
+    formula: '=BETA.DIST(3,1,1,FALSE,0.5,3)'
+  - id: beta_pdf_xm2_on_m2_0_a0p5_b0p5
+    description: "density at x=-2 on a bound of [-2,0], a=0.5 b=0.5"
+    formula: '=BETA.DIST(-2,0.5,0.5,FALSE,-2,0)'
+  - id: beta_pdf_xm2_on_m2_0_a0p5_b2
+    description: "density at x=-2 on a bound of [-2,0], a=0.5 b=2"
+    formula: '=BETA.DIST(-2,0.5,2,FALSE,-2,0)'
+  - id: beta_pdf_xm2_on_m2_0_a2_b0p5
+    description: "density at x=-2 on a bound of [-2,0], a=2 b=0.5"
+    formula: '=BETA.DIST(-2,2,0.5,FALSE,-2,0)'
+  - id: beta_pdf_xm2_on_m2_0_a2_b2
+    description: "density at x=-2 on a bound of [-2,0], a=2 b=2"
+    formula: '=BETA.DIST(-2,2,2,FALSE,-2,0)'
+  - id: beta_pdf_xm2_on_m2_0_a1_b1
+    description: "density at x=-2 on a bound of [-2,0], a=1 b=1"
+    formula: '=BETA.DIST(-2,1,1,FALSE,-2,0)'
+  - id: beta_pdf_x0_on_m2_0_a0p5_b0p5
+    description: "density at x=0 on a bound of [-2,0], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,-2,0)'
+  - id: beta_pdf_x0_on_m2_0_a0p5_b2
+    description: "density at x=0 on a bound of [-2,0], a=0.5 b=2"
+    formula: '=BETA.DIST(0,0.5,2,FALSE,-2,0)'
+  - id: beta_pdf_x0_on_m2_0_a2_b0p5
+    description: "density at x=0 on a bound of [-2,0], a=2 b=0.5"
+    formula: '=BETA.DIST(0,2,0.5,FALSE,-2,0)'
+  - id: beta_pdf_x0_on_m2_0_a2_b2
+    description: "density at x=0 on a bound of [-2,0], a=2 b=2"
+    formula: '=BETA.DIST(0,2,2,FALSE,-2,0)'
+  - id: beta_pdf_x0_on_m2_0_a1_b1
+    description: "density at x=0 on a bound of [-2,0], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,-2,0)'
+  - id: beta_pdf_xm3_on_m3_m1_a0p5_b0p5
+    description: "density at x=-3 on a bound of [-3,-1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(-3,0.5,0.5,FALSE,-3,-1)'
+  - id: beta_pdf_xm3_on_m3_m1_a0p5_b2
+    description: "density at x=-3 on a bound of [-3,-1], a=0.5 b=2"
+    formula: '=BETA.DIST(-3,0.5,2,FALSE,-3,-1)'
+  - id: beta_pdf_xm3_on_m3_m1_a2_b0p5
+    description: "density at x=-3 on a bound of [-3,-1], a=2 b=0.5"
+    formula: '=BETA.DIST(-3,2,0.5,FALSE,-3,-1)'
+  - id: beta_pdf_xm3_on_m3_m1_a2_b2
+    description: "density at x=-3 on a bound of [-3,-1], a=2 b=2"
+    formula: '=BETA.DIST(-3,2,2,FALSE,-3,-1)'
+  - id: beta_pdf_xm3_on_m3_m1_a1_b1
+    description: "density at x=-3 on a bound of [-3,-1], a=1 b=1"
+    formula: '=BETA.DIST(-3,1,1,FALSE,-3,-1)'
+  - id: beta_pdf_xm1_on_m3_m1_a0p5_b0p5
+    description: "density at x=-1 on a bound of [-3,-1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(-1,0.5,0.5,FALSE,-3,-1)'
+  - id: beta_pdf_xm1_on_m3_m1_a0p5_b2
+    description: "density at x=-1 on a bound of [-3,-1], a=0.5 b=2"
+    formula: '=BETA.DIST(-1,0.5,2,FALSE,-3,-1)'
+  - id: beta_pdf_xm1_on_m3_m1_a2_b0p5
+    description: "density at x=-1 on a bound of [-3,-1], a=2 b=0.5"
+    formula: '=BETA.DIST(-1,2,0.5,FALSE,-3,-1)'
+  - id: beta_pdf_xm1_on_m3_m1_a2_b2
+    description: "density at x=-1 on a bound of [-3,-1], a=2 b=2"
+    formula: '=BETA.DIST(-1,2,2,FALSE,-3,-1)'
+  - id: beta_pdf_xm1_on_m3_m1_a1_b1
+    description: "density at x=-1 on a bound of [-3,-1], a=1 b=1"
+    formula: '=BETA.DIST(-1,1,1,FALSE,-3,-1)'
+  - id: beta_pdf_x1_on_1_2_a0p5_b0p5
+    description: "density at x=1 on a bound of [1,2], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,1,2)'
+  - id: beta_pdf_x1_on_1_2_a0p5_b2
+    description: "density at x=1 on a bound of [1,2], a=0.5 b=2"
+    formula: '=BETA.DIST(1,0.5,2,FALSE,1,2)'
+  - id: beta_pdf_x1_on_1_2_a2_b0p5
+    description: "density at x=1 on a bound of [1,2], a=2 b=0.5"
+    formula: '=BETA.DIST(1,2,0.5,FALSE,1,2)'
+  - id: beta_pdf_x1_on_1_2_a2_b2
+    description: "density at x=1 on a bound of [1,2], a=2 b=2"
+    formula: '=BETA.DIST(1,2,2,FALSE,1,2)'
+  - id: beta_pdf_x1_on_1_2_a1_b1
+    description: "density at x=1 on a bound of [1,2], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,1,2)'
+  - id: beta_pdf_x2_on_1_2_a0p5_b0p5
+    description: "density at x=2 on a bound of [1,2], a=0.5 b=0.5"
+    formula: '=BETA.DIST(2,0.5,0.5,FALSE,1,2)'
+  - id: beta_pdf_x2_on_1_2_a0p5_b2
+    description: "density at x=2 on a bound of [1,2], a=0.5 b=2"
+    formula: '=BETA.DIST(2,0.5,2,FALSE,1,2)'
+  - id: beta_pdf_x2_on_1_2_a2_b0p5
+    description: "density at x=2 on a bound of [1,2], a=2 b=0.5"
+    formula: '=BETA.DIST(2,2,0.5,FALSE,1,2)'
+  - id: beta_pdf_x2_on_1_2_a2_b2
+    description: "density at x=2 on a bound of [1,2], a=2 b=2"
+    formula: '=BETA.DIST(2,2,2,FALSE,1,2)'
+  - id: beta_pdf_x2_on_1_2_a1_b1
+    description: "density at x=2 on a bound of [1,2], a=1 b=1"
+    formula: '=BETA.DIST(2,1,1,FALSE,1,2)'
+  - id: beta_pdf_x0_on_m1_2_a0p5_b3
+    description: "density at x=0 inside of [-1,2], a=0.5 b=3"
+    formula: '=BETA.DIST(0,0.5,3,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a1_b3
+    description: "density at x=0 inside of [-1,2], a=1 b=3"
+    formula: '=BETA.DIST(0,1,3,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a3_b1
+    description: "density at x=0 inside of [-1,2], a=3 b=1"
+    formula: '=BETA.DIST(0,3,1,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a1p5_b0p5
+    description: "density at x=0 inside of [-1,2], a=1.5 b=0.5"
+    formula: '=BETA.DIST(0,1.5,0.5,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a3_b3
+    description: "density at x=0 inside of [-1,2], a=3 b=3"
+    formula: '=BETA.DIST(0,3,3,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a0p99_b2
+    description: "density at x=0 inside of [-1,2], a=0.99 b=2"
+    formula: '=BETA.DIST(0,0.99,2,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m1_2_a2_b1p01
+    description: "density at x=0 inside of [-1,2], a=2 b=1.01"
+    formula: '=BETA.DIST(0,2,1.01,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a0p5_b3
+    description: "density at x=1 inside of [-1,2], a=0.5 b=3"
+    formula: '=BETA.DIST(1,0.5,3,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a1_b3
+    description: "density at x=1 inside of [-1,2], a=1 b=3"
+    formula: '=BETA.DIST(1,1,3,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a3_b1
+    description: "density at x=1 inside of [-1,2], a=3 b=1"
+    formula: '=BETA.DIST(1,3,1,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a1p5_b0p5
+    description: "density at x=1 inside of [-1,2], a=1.5 b=0.5"
+    formula: '=BETA.DIST(1,1.5,0.5,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a3_b3
+    description: "density at x=1 inside of [-1,2], a=3 b=3"
+    formula: '=BETA.DIST(1,3,3,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a0p99_b2
+    description: "density at x=1 inside of [-1,2], a=0.99 b=2"
+    formula: '=BETA.DIST(1,0.99,2,FALSE,-1,2)'
+  - id: beta_pdf_x1_on_m1_2_a2_b1p01
+    description: "density at x=1 inside of [-1,2], a=2 b=1.01"
+    formula: '=BETA.DIST(1,2,1.01,FALSE,-1,2)'
+  - id: beta_pdf_x0_on_m0p5_1p5_a0p5_b0p5
+    description: "density at x=0 inside of [-0.5,1.5], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x0_on_m0p5_1p5_a0p5_b3
+    description: "density at x=0 inside of [-0.5,1.5], a=0.5 b=3"
+    formula: '=BETA.DIST(0,0.5,3,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x0_on_m0p5_1p5_a1_b1
+    description: "density at x=0 inside of [-0.5,1.5], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x0_on_m0p5_1p5_a1_b3
+    description: "density at x=0 inside of [-0.5,1.5], a=1 b=3"
+    formula: '=BETA.DIST(0,1,3,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x0_on_m0p5_1p5_a3_b1
+    description: "density at x=0 inside of [-0.5,1.5], a=3 b=1"
+    formula: '=BETA.DIST(0,3,1,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x0_on_m0p5_1p5_a1p5_b0p5
+    description: "density at x=0 inside of [-0.5,1.5], a=1.5 b=0.5"
+    formula: '=BETA.DIST(0,1.5,0.5,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x0_on_m0p5_1p5_a3_b3
+    description: "density at x=0 inside of [-0.5,1.5], a=3 b=3"
+    formula: '=BETA.DIST(0,3,3,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x0_on_m0p5_1p5_a0p99_b2
+    description: "density at x=0 inside of [-0.5,1.5], a=0.99 b=2"
+    formula: '=BETA.DIST(0,0.99,2,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x0_on_m0p5_1p5_a2_b1p01
+    description: "density at x=0 inside of [-0.5,1.5], a=2 b=1.01"
+    formula: '=BETA.DIST(0,2,1.01,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x1_on_m0p5_1p5_a0p5_b0p5
+    description: "density at x=1 inside of [-0.5,1.5], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x1_on_m0p5_1p5_a0p5_b3
+    description: "density at x=1 inside of [-0.5,1.5], a=0.5 b=3"
+    formula: '=BETA.DIST(1,0.5,3,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x1_on_m0p5_1p5_a1_b1
+    description: "density at x=1 inside of [-0.5,1.5], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x1_on_m0p5_1p5_a1_b3
+    description: "density at x=1 inside of [-0.5,1.5], a=1 b=3"
+    formula: '=BETA.DIST(1,1,3,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x1_on_m0p5_1p5_a3_b1
+    description: "density at x=1 inside of [-0.5,1.5], a=3 b=1"
+    formula: '=BETA.DIST(1,3,1,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x1_on_m0p5_1p5_a1p5_b0p5
+    description: "density at x=1 inside of [-0.5,1.5], a=1.5 b=0.5"
+    formula: '=BETA.DIST(1,1.5,0.5,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x1_on_m0p5_1p5_a3_b3
+    description: "density at x=1 inside of [-0.5,1.5], a=3 b=3"
+    formula: '=BETA.DIST(1,3,3,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x1_on_m0p5_1p5_a0p99_b2
+    description: "density at x=1 inside of [-0.5,1.5], a=0.99 b=2"
+    formula: '=BETA.DIST(1,0.99,2,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x1_on_m0p5_1p5_a2_b1p01
+    description: "density at x=1 inside of [-0.5,1.5], a=2 b=1.01"
+    formula: '=BETA.DIST(1,2,1.01,FALSE,-0.5,1.5)'
+  - id: beta_pdf_x0_on_m2_3_a0p5_b0p5
+    description: "density at x=0 inside of [-2,3], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,-2,3)'
+  - id: beta_pdf_x0_on_m2_3_a0p5_b3
+    description: "density at x=0 inside of [-2,3], a=0.5 b=3"
+    formula: '=BETA.DIST(0,0.5,3,FALSE,-2,3)'
+  - id: beta_pdf_x0_on_m2_3_a1_b1
+    description: "density at x=0 inside of [-2,3], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,-2,3)'
+  - id: beta_pdf_x0_on_m2_3_a1_b3
+    description: "density at x=0 inside of [-2,3], a=1 b=3"
+    formula: '=BETA.DIST(0,1,3,FALSE,-2,3)'
+  - id: beta_pdf_x0_on_m2_3_a3_b1
+    description: "density at x=0 inside of [-2,3], a=3 b=1"
+    formula: '=BETA.DIST(0,3,1,FALSE,-2,3)'
+  - id: beta_pdf_x0_on_m2_3_a1p5_b0p5
+    description: "density at x=0 inside of [-2,3], a=1.5 b=0.5"
+    formula: '=BETA.DIST(0,1.5,0.5,FALSE,-2,3)'
+  - id: beta_pdf_x0_on_m2_3_a3_b3
+    description: "density at x=0 inside of [-2,3], a=3 b=3"
+    formula: '=BETA.DIST(0,3,3,FALSE,-2,3)'
+  - id: beta_pdf_x0_on_m2_3_a0p99_b2
+    description: "density at x=0 inside of [-2,3], a=0.99 b=2"
+    formula: '=BETA.DIST(0,0.99,2,FALSE,-2,3)'
+  - id: beta_pdf_x0_on_m2_3_a2_b1p01
+    description: "density at x=0 inside of [-2,3], a=2 b=1.01"
+    formula: '=BETA.DIST(0,2,1.01,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_m2_3_a0p5_b0p5
+    description: "density at x=1 inside of [-2,3], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_m2_3_a0p5_b3
+    description: "density at x=1 inside of [-2,3], a=0.5 b=3"
+    formula: '=BETA.DIST(1,0.5,3,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_m2_3_a1_b1
+    description: "density at x=1 inside of [-2,3], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_m2_3_a1_b3
+    description: "density at x=1 inside of [-2,3], a=1 b=3"
+    formula: '=BETA.DIST(1,1,3,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_m2_3_a3_b1
+    description: "density at x=1 inside of [-2,3], a=3 b=1"
+    formula: '=BETA.DIST(1,3,1,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_m2_3_a1p5_b0p5
+    description: "density at x=1 inside of [-2,3], a=1.5 b=0.5"
+    formula: '=BETA.DIST(1,1.5,0.5,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_m2_3_a3_b3
+    description: "density at x=1 inside of [-2,3], a=3 b=3"
+    formula: '=BETA.DIST(1,3,3,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_m2_3_a0p99_b2
+    description: "density at x=1 inside of [-2,3], a=0.99 b=2"
+    formula: '=BETA.DIST(1,0.99,2,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_m2_3_a2_b1p01
+    description: "density at x=1 inside of [-2,3], a=2 b=1.01"
+    formula: '=BETA.DIST(1,2,1.01,FALSE,-2,3)'
+  - id: beta_pdf_x1_on_0p5_1p5_a0p5_b0p5
+    description: "density at x=1 inside of [0.5,1.5], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,0.5,1.5)'
+  - id: beta_pdf_x1_on_0p5_1p5_a0p5_b3
+    description: "density at x=1 inside of [0.5,1.5], a=0.5 b=3"
+    formula: '=BETA.DIST(1,0.5,3,FALSE,0.5,1.5)'
+  - id: beta_pdf_x1_on_0p5_1p5_a1_b1
+    description: "density at x=1 inside of [0.5,1.5], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,0.5,1.5)'
+  - id: beta_pdf_x1_on_0p5_1p5_a1_b3
+    description: "density at x=1 inside of [0.5,1.5], a=1 b=3"
+    formula: '=BETA.DIST(1,1,3,FALSE,0.5,1.5)'
+  - id: beta_pdf_x1_on_0p5_1p5_a3_b1
+    description: "density at x=1 inside of [0.5,1.5], a=3 b=1"
+    formula: '=BETA.DIST(1,3,1,FALSE,0.5,1.5)'
+  - id: beta_pdf_x1_on_0p5_1p5_a1p5_b0p5
+    description: "density at x=1 inside of [0.5,1.5], a=1.5 b=0.5"
+    formula: '=BETA.DIST(1,1.5,0.5,FALSE,0.5,1.5)'
+  - id: beta_pdf_x1_on_0p5_1p5_a3_b3
+    description: "density at x=1 inside of [0.5,1.5], a=3 b=3"
+    formula: '=BETA.DIST(1,3,3,FALSE,0.5,1.5)'
+  - id: beta_pdf_x1_on_0p5_1p5_a0p99_b2
+    description: "density at x=1 inside of [0.5,1.5], a=0.99 b=2"
+    formula: '=BETA.DIST(1,0.99,2,FALSE,0.5,1.5)'
+  - id: beta_pdf_x1_on_0p5_1p5_a2_b1p01
+    description: "density at x=1 inside of [0.5,1.5], a=2 b=1.01"
+    formula: '=BETA.DIST(1,2,1.01,FALSE,0.5,1.5)'
+  - id: beta_pdf_x0_on_m1_0p5_a0p5_b0p5
+    description: "density at x=0 inside of [-1,0.5], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,-1,0.5)'
+  - id: beta_pdf_x0_on_m1_0p5_a0p5_b3
+    description: "density at x=0 inside of [-1,0.5], a=0.5 b=3"
+    formula: '=BETA.DIST(0,0.5,3,FALSE,-1,0.5)'
+  - id: beta_pdf_x0_on_m1_0p5_a1_b1
+    description: "density at x=0 inside of [-1,0.5], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,-1,0.5)'
+  - id: beta_pdf_x0_on_m1_0p5_a1_b3
+    description: "density at x=0 inside of [-1,0.5], a=1 b=3"
+    formula: '=BETA.DIST(0,1,3,FALSE,-1,0.5)'
+  - id: beta_pdf_x0_on_m1_0p5_a3_b1
+    description: "density at x=0 inside of [-1,0.5], a=3 b=1"
+    formula: '=BETA.DIST(0,3,1,FALSE,-1,0.5)'
+  - id: beta_pdf_x0_on_m1_0p5_a1p5_b0p5
+    description: "density at x=0 inside of [-1,0.5], a=1.5 b=0.5"
+    formula: '=BETA.DIST(0,1.5,0.5,FALSE,-1,0.5)'
+  - id: beta_pdf_x0_on_m1_0p5_a3_b3
+    description: "density at x=0 inside of [-1,0.5], a=3 b=3"
+    formula: '=BETA.DIST(0,3,3,FALSE,-1,0.5)'
+  - id: beta_pdf_x0_on_m1_0p5_a0p99_b2
+    description: "density at x=0 inside of [-1,0.5], a=0.99 b=2"
+    formula: '=BETA.DIST(0,0.99,2,FALSE,-1,0.5)'
+  - id: beta_pdf_x0_on_m1_0p5_a2_b1p01
+    description: "density at x=0 inside of [-1,0.5], a=2 b=1.01"
+    formula: '=BETA.DIST(0,2,1.01,FALSE,-1,0.5)'
+  - id: beta_pdf_x0_on_0_1p5_a0p5_b0p5
+    description: "density at x=0 on a bound of [0,1.5], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,0,1.5)'
+  - id: beta_pdf_x0_on_0_1p5_a0p5_b3
+    description: "density at x=0 on a bound of [0,1.5], a=0.5 b=3"
+    formula: '=BETA.DIST(0,0.5,3,FALSE,0,1.5)'
+  - id: beta_pdf_x0_on_0_1p5_a1_b1
+    description: "density at x=0 on a bound of [0,1.5], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,0,1.5)'
+  - id: beta_pdf_x0_on_0_1p5_a1_b3
+    description: "density at x=0 on a bound of [0,1.5], a=1 b=3"
+    formula: '=BETA.DIST(0,1,3,FALSE,0,1.5)'
+  - id: beta_pdf_x0_on_0_1p5_a3_b1
+    description: "density at x=0 on a bound of [0,1.5], a=3 b=1"
+    formula: '=BETA.DIST(0,3,1,FALSE,0,1.5)'
+  - id: beta_pdf_x0_on_0_1p5_a1p5_b0p5
+    description: "density at x=0 on a bound of [0,1.5], a=1.5 b=0.5"
+    formula: '=BETA.DIST(0,1.5,0.5,FALSE,0,1.5)'
+  - id: beta_pdf_x0_on_0_1p5_a3_b3
+    description: "density at x=0 on a bound of [0,1.5], a=3 b=3"
+    formula: '=BETA.DIST(0,3,3,FALSE,0,1.5)'
+  - id: beta_pdf_x0_on_0_1p5_a0p99_b2
+    description: "density at x=0 on a bound of [0,1.5], a=0.99 b=2"
+    formula: '=BETA.DIST(0,0.99,2,FALSE,0,1.5)'
+  - id: beta_pdf_x0_on_0_1p5_a2_b1p01
+    description: "density at x=0 on a bound of [0,1.5], a=2 b=1.01"
+    formula: '=BETA.DIST(0,2,1.01,FALSE,0,1.5)'
+  - id: beta_pdf_x1_on_0_1p5_a0p5_b0p5
+    description: "density at x=1 inside of [0,1.5], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,0,1.5)'
+  - id: beta_pdf_x1_on_0_1p5_a0p5_b3
+    description: "density at x=1 inside of [0,1.5], a=0.5 b=3"
+    formula: '=BETA.DIST(1,0.5,3,FALSE,0,1.5)'
+  - id: beta_pdf_x1_on_0_1p5_a1_b1
+    description: "density at x=1 inside of [0,1.5], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,0,1.5)'
+  - id: beta_pdf_x1_on_0_1p5_a1_b3
+    description: "density at x=1 inside of [0,1.5], a=1 b=3"
+    formula: '=BETA.DIST(1,1,3,FALSE,0,1.5)'
+  - id: beta_pdf_x1_on_0_1p5_a3_b1
+    description: "density at x=1 inside of [0,1.5], a=3 b=1"
+    formula: '=BETA.DIST(1,3,1,FALSE,0,1.5)'
+  - id: beta_pdf_x1_on_0_1p5_a1p5_b0p5
+    description: "density at x=1 inside of [0,1.5], a=1.5 b=0.5"
+    formula: '=BETA.DIST(1,1.5,0.5,FALSE,0,1.5)'
+  - id: beta_pdf_x1_on_0_1p5_a3_b3
+    description: "density at x=1 inside of [0,1.5], a=3 b=3"
+    formula: '=BETA.DIST(1,3,3,FALSE,0,1.5)'
+  - id: beta_pdf_x1_on_0_1p5_a0p99_b2
+    description: "density at x=1 inside of [0,1.5], a=0.99 b=2"
+    formula: '=BETA.DIST(1,0.99,2,FALSE,0,1.5)'
+  - id: beta_pdf_x1_on_0_1p5_a2_b1p01
+    description: "density at x=1 inside of [0,1.5], a=2 b=1.01"
+    formula: '=BETA.DIST(1,2,1.01,FALSE,0,1.5)'
+  - id: beta_pdf_x0_on_m0p5_1_a0p5_b0p5
+    description: "density at x=0 inside of [-0.5,1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(0,0.5,0.5,FALSE,-0.5,1)'
+  - id: beta_pdf_x0_on_m0p5_1_a0p5_b3
+    description: "density at x=0 inside of [-0.5,1], a=0.5 b=3"
+    formula: '=BETA.DIST(0,0.5,3,FALSE,-0.5,1)'
+  - id: beta_pdf_x0_on_m0p5_1_a1_b1
+    description: "density at x=0 inside of [-0.5,1], a=1 b=1"
+    formula: '=BETA.DIST(0,1,1,FALSE,-0.5,1)'
+  - id: beta_pdf_x0_on_m0p5_1_a1_b3
+    description: "density at x=0 inside of [-0.5,1], a=1 b=3"
+    formula: '=BETA.DIST(0,1,3,FALSE,-0.5,1)'
+  - id: beta_pdf_x0_on_m0p5_1_a3_b1
+    description: "density at x=0 inside of [-0.5,1], a=3 b=1"
+    formula: '=BETA.DIST(0,3,1,FALSE,-0.5,1)'
+  - id: beta_pdf_x0_on_m0p5_1_a1p5_b0p5
+    description: "density at x=0 inside of [-0.5,1], a=1.5 b=0.5"
+    formula: '=BETA.DIST(0,1.5,0.5,FALSE,-0.5,1)'
+  - id: beta_pdf_x0_on_m0p5_1_a3_b3
+    description: "density at x=0 inside of [-0.5,1], a=3 b=3"
+    formula: '=BETA.DIST(0,3,3,FALSE,-0.5,1)'
+  - id: beta_pdf_x0_on_m0p5_1_a0p99_b2
+    description: "density at x=0 inside of [-0.5,1], a=0.99 b=2"
+    formula: '=BETA.DIST(0,0.99,2,FALSE,-0.5,1)'
+  - id: beta_pdf_x0_on_m0p5_1_a2_b1p01
+    description: "density at x=0 inside of [-0.5,1], a=2 b=1.01"
+    formula: '=BETA.DIST(0,2,1.01,FALSE,-0.5,1)'
+  - id: beta_pdf_x1_on_m0p5_1_a0p5_b0p5
+    description: "density at x=1 on a bound of [-0.5,1], a=0.5 b=0.5"
+    formula: '=BETA.DIST(1,0.5,0.5,FALSE,-0.5,1)'
+  - id: beta_pdf_x1_on_m0p5_1_a0p5_b3
+    description: "density at x=1 on a bound of [-0.5,1], a=0.5 b=3"
+    formula: '=BETA.DIST(1,0.5,3,FALSE,-0.5,1)'
+  - id: beta_pdf_x1_on_m0p5_1_a1_b1
+    description: "density at x=1 on a bound of [-0.5,1], a=1 b=1"
+    formula: '=BETA.DIST(1,1,1,FALSE,-0.5,1)'
+  - id: beta_pdf_x1_on_m0p5_1_a1_b3
+    description: "density at x=1 on a bound of [-0.5,1], a=1 b=3"
+    formula: '=BETA.DIST(1,1,3,FALSE,-0.5,1)'
+  - id: beta_pdf_x1_on_m0p5_1_a3_b1
+    description: "density at x=1 on a bound of [-0.5,1], a=3 b=1"
+    formula: '=BETA.DIST(1,3,1,FALSE,-0.5,1)'
+  - id: beta_pdf_x1_on_m0p5_1_a1p5_b0p5
+    description: "density at x=1 on a bound of [-0.5,1], a=1.5 b=0.5"
+    formula: '=BETA.DIST(1,1.5,0.5,FALSE,-0.5,1)'
+  - id: beta_pdf_x1_on_m0p5_1_a3_b3
+    description: "density at x=1 on a bound of [-0.5,1], a=3 b=3"
+    formula: '=BETA.DIST(1,3,3,FALSE,-0.5,1)'
+  - id: beta_pdf_x1_on_m0p5_1_a0p99_b2
+    description: "density at x=1 on a bound of [-0.5,1], a=0.99 b=2"
+    formula: '=BETA.DIST(1,0.99,2,FALSE,-0.5,1)'
+  - id: beta_pdf_x1_on_m0p5_1_a2_b1p01
+    description: "density at x=1 on a bound of [-0.5,1], a=2 b=1.01"
+    formula: '=BETA.DIST(1,2,1.01,FALSE,-0.5,1)'

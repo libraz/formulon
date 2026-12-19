@@ -289,6 +289,28 @@ TEST(BuiltinsBetaDist, ScaledSupportPdfJacobian) {
   EXPECT_NEAR(v.as_number(), 0.75, 1e-12);
 }
 
+// The density refuses x == 0 for alpha <= 1 and x == 1 for beta <= 1 wherever
+// they sit in [A, B]; any other bound is 0 and an interior point is the density.
+TEST(BuiltinsBetaDist, PdfZeroAndOneAndBounds) {
+  for (const char* src : {"=BETA.DIST(0,1,1,FALSE)", "=BETA.DIST(1,2,1,FALSE)", "=BETA.DIST(0,1,1,FALSE,-1,1)",
+                          "=BETA.DIST(1,3,1,FALSE,-1,2)", "=BETA.DIST(0,1,1,FALSE,0,2)",
+                          "=BETA.DIST(1,0.5,0.5,FALSE,1,3)", "=BETA.DIST(0,0.99,2,FALSE,-1,2)"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;
+  }
+  for (const char* src :
+       {"=BETA.DIST(2,1,1,FALSE,0,2)", "=BETA.DIST(1,0.5,2,FALSE,1,3)", "=BETA.DIST(-1,0.5,0.5,FALSE,-1,1)",
+        "=BETA.DIST(3,0.5,0.5,FALSE,1,3)", "=BETA.DIST(0,2,2,FALSE)"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 0.0) << src;
+  }
+  const Value interior = EvalSource("=BETA.DIST(0,2,2,FALSE,-1,1)");
+  ASSERT_TRUE(interior.is_number());
+  EXPECT_NEAR(interior.as_number(), 0.75, 1e-15);
+}
+
 TEST(BuiltinsBetaDist, CdfLowerBound) {
   const Value v = EvalSource("=BETA.DIST(0, 2, 3, TRUE)");
   ASSERT_TRUE(v.is_number());
