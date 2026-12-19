@@ -899,6 +899,21 @@ TEST(LazyLiftArgs, OtherArgumentsAreEvaluatedOncePerCall) {
   }
 }
 
+// A value argument the call keeps in place is read once too: one draw of the subject text matches exactly one of the
+// lifted patterns.
+TEST(LazyLiftArgs, KeptValueArgumentIsEvaluatedOncePerCall) {
+  Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  Sheet& sheet = wb.sheet(0);
+  ASSERT_TRUE(static_cast<bool>(
+      wb.set_cell_formula(0U, 0U, 0U, "=SUM(--REGEXTEST(TEXT(INT(RAND()*64),\"0\"),\"^\"&(SEQUENCE(64)-1)&\"$\"))")));
+  for (int draw = 0; draw < 20; ++draw) {
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(default_registry())));
+    const Value total = sheet.resolve_cell_value(0U, 0U);
+    ASSERT_TRUE(total.is_number()) << "draw " << draw;
+    EXPECT_EQ(total.as_number(), 1.0) << "draw " << draw;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
