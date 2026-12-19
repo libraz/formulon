@@ -45,35 +45,42 @@ _ERROR_TYPE_NAMES = {
 }
 
 
-def _error_name_from_excel(evaluate: Optional[Evaluate], cell) -> Optional[str]:
-    """Asks Excel for the cell's error kind via ``ERROR.TYPE``; None if it cannot say."""
+class HarnessCannotCapture(RuntimeError):
+    """The driver cannot tell what kind of value a cell holds; the case is not recorded."""
 
+
+# TYPE result for an error value and for a text value.
+_TYPE_ERROR = 16
+_TYPE_TEXT = 2
+
+
+def _evaluate_number(evaluate: Optional[Evaluate], expression: str) -> Optional[int]:
     if evaluate is None:
         return None
     try:
-        code = evaluate(f"ERROR.TYPE({cell.get_address(external=True)})")
+        value = evaluate(expression)
     except Exception:
         return None
-    if isinstance(code, bool) or not isinstance(code, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return _ERROR_TYPE_NAMES.get(int(code))
+    return int(value)
+
+
+def _error_name_from_excel(evaluate: Optional[Evaluate], cell) -> Optional[str]:
+    """Asks Excel for the cell's error kind via ``ERROR.TYPE``; None if it cannot say."""
+
+    code = _evaluate_number(evaluate, f"ERROR.TYPE({cell.get_address(external=True)})")
+    return None if code is None else _ERROR_TYPE_NAMES.get(code)
 
 
 def error_display_from_cell(cell, displayed_text: DisplayedText, evaluate: Optional[Evaluate] = None) -> Optional[str]:
-    """Returns the tokenised Excel error name for `cell`, or None.
+    """Returns the canonical Excel error name for `cell`, or None when it holds no error.
 
-    Walks four progressively weaker signals:
-      1. ``xlwings.utils.CVErr`` -- ideal, but only surfaces on some
-         Excel / xlwings build pairs.
-      2. ``cell.value`` already a ``'#DIV/0!'``-style string.
-      3. The displayed text (COM ``.Text``) matches a known error.
-      4. ``cell.value`` is ``None`` AND the displayed text nonetheless
-         starts with ``#``. This is the fallback path where the Python
-         layer has coerced the error into ``None``.
-
-    A ``#`` text that none of these resolve (a localized name missing from the
-    table) is asked of Excel through ``ERROR.TYPE``; if that fails too, an
-    error cell must not be recorded as blank, so this raises.
+    Only an error-typed value from the bridge (``xlwings.utils.CVErr``) is taken as an error on
+    its own. A string value or displayed text spelled like an error is equally what a text result
+    such as ``VALUETOTEXT(#N/A)`` reads back as, so the cell's ``TYPE`` decides: 16 is an error
+    (named by the spelling, else by ``ERROR.TYPE``), 2 is text. A cell whose type cannot be read
+    raises :class:`HarnessCannotCapture` rather than being guessed.
     """
 
     return _error_display_from_value(cell.value, cell, displayed_text, evaluate)
@@ -90,38 +97,36 @@ def _error_display_from_value(raw, cell, displayed_text: DisplayedText, evaluate
     except Exception:  # pragma: no cover - older xlwings without CVErr
         pass
 
+    spelled: Optional[str] = None
     if isinstance(raw, str):
-        if raw in _ERR_DISPLAY_NAMES:
-            return raw
-        # ja-JP / de-DE / fr-FR builds occasionally surface the localized
-        # token directly through cell.value (when the bridge has already
-        # decoded the CVErr to a string). Normalise here so the golden
-        # JSON always carries the canonical English form.
-        canon = normalise_error_token(raw)
-        if canon is not None:
-            return canon
-
-    text = displayed_text(cell)
-    if text in _ERR_DISPLAY_NAMES:
-        return text
-    # Range.Text is locale-bound: de-DE returns "#WERT!" for #VALUE!,
-    # fr-FR returns "#VALEUR!", and so on. Normalise through the shared
-    # localisation map before falling back to the prefix heuristic.
+        # ja-JP / de-DE / fr-FR builds may surface the localized token; the golden carries the
+        # canonical English form.
+        spelled = raw if raw in _ERR_DISPLAY_NAMES else normalise_error_token(raw)
+        if spelled is None and raw:
+            return None
+    text = displayed_text(cell) if spelled is None else None
     if text:
-        canon = normalise_error_token(text)
-        if canon is not None:
-            return canon
-    # A value too wide for its column renders as a run of '#' (a long localized
-    # TRUE such as VERDADEIRO); the bridge still read the value itself.
-    if text and set(text) == {"#"} and raw is not None and not isinstance(raw, str):
+        # A value too wide for its column renders as a run of '#' (a long localized TRUE such
+        # as VERDADEIRO); the bridge still read the value itself.
+        if set(text) == {"#"} and raw is not None and not isinstance(raw, str):
+            return None
+        spelled = text if text in _ERR_DISPLAY_NAMES else normalise_error_token(text)
+        if spelled is None and not text.startswith("#"):
+            return None
+    elif spelled is None:
         return None
-    if text and text.startswith("#"):
-        name = _error_name_from_excel(evaluate, cell)
+
+    kind = _evaluate_number(evaluate, f"TYPE({cell.get_address(external=True)})")
+    if kind is None:
+        raise HarnessCannotCapture(f"cannot read the type of a cell reading {raw if spelled else text!r}")
+    if kind == _TYPE_ERROR:
+        name = spelled or _error_name_from_excel(evaluate, cell)
         if name is not None:
             return name
-        # A non-empty string value that is not an error is plain text.
-        if not (isinstance(raw, str) and raw):
-            raise RuntimeError(f"unresolvable error text {text!r}; refusing to record the cell as blank")
+        raise HarnessCannotCapture(f"error cell {text!r} has no ERROR.TYPE name")
+    # A value the bridge did not return would otherwise record as blank.
+    if raw is None:
+        raise HarnessCannotCapture(f"cell of TYPE {kind} displaying {text!r} read back without its value")
     return None
 
 
@@ -197,9 +202,9 @@ def classify_python_scalar(v: Any) -> CaseResult:
     if v is None or v == "":
         return CaseResult(id="", kind="blank")
     if isinstance(v, str):
-        canon = normalise_error_token(v)
-        if canon is not None:
-            return CaseResult(id="", kind="error", error_code=canon)
+        # Without the cell there is no TYPE to ask, and error-spelled text reads back the same.
+        if v in _ERR_DISPLAY_NAMES or normalise_error_token(v) is not None:
+            raise HarnessCannotCapture(f"array element {v!r} may be an error or its text")
         return CaseResult(id="", kind="text", value=v)
     return CaseResult(id="", kind="text", value=str(v))
 

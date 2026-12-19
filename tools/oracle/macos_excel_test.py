@@ -19,6 +19,7 @@ class CellObservationTests(unittest.TestCase):
             (None, "", "blank"),
             ("hello", "hello", "text"),
             (None, "#VALUE!", "error"),
+            ("#VALUE!", "#VALUE!", "error"),
         ):
             with self.subTest(raw=raw, displayed=displayed):
                 reads = {"value": 0, "text": 0}
@@ -31,13 +32,17 @@ class CellObservationTests(unittest.TestCase):
                             raise AssertionError("cell value read more than once")
                         return raw
 
+                    def get_address(self, *, external=False):
+                        return "'[Book.xlsx]Sheet1'!$Z$1"
+
                 def text(_cell):
                     reads["text"] += 1
                     return displayed
 
-                result = cell_result.classify_value(Cell(), None, text)
+                result = cell_result.classify_value(Cell(), lambda _expression: 16, text)
                 self.assertEqual(result.kind, expected)
-                self.assertEqual(reads, {"value": 1, "text": 1})
+                self.assertEqual(reads["value"], 1)
+                self.assertLessEqual(reads["text"], 1)
 
 
 class _FakeCell:
@@ -131,12 +136,15 @@ class _FakeSheet:
 
 
 class _FakeMacApi:
-    def __init__(self, value):
+    def __init__(self, value, *, cell_type=None):
         self.value = value
+        self.cell_type = cell_type
         self.calls = []
 
     def evaluate(self, **kwargs):
         self.calls.append(kwargs)
+        if self.cell_type is not None and kwargs.get("name", "").startswith("TYPE("):
+            return self.cell_type
         return self.value
 
 
@@ -673,7 +681,7 @@ class SpillShapeProbeTest(unittest.TestCase):
             with self.subTest(value=value):
                 anchor = _FakeAnchor(value)
                 sheet = _FakeSheet(anchor)
-                app = _FakeApp(_FakeMacApi(16_385))
+                app = _FakeApp(_FakeMacApi(16_385, cell_type=16))
                 result = macos_excel._classify_result_cell(app, sheet)
                 self.assertEqual(result.kind, expected)
 
@@ -761,11 +769,53 @@ class MacExcelLocaleTest(unittest.TestCase):
 
         def evaluate(expression):
             calls.append(expression)
-            return 9
+            return 16 if expression.startswith("TYPE(") else 9
 
         result = macos_excel._classify_value(cell, evaluate)
         self.assertEqual((result.kind, result.error_code), ("error", "#SPILL!"))
-        self.assertEqual(calls, ["ERROR.TYPE('[Book.xlsx]Sheet1'!$Z$1)"])
+        self.assertEqual(calls, ["TYPE('[Book.xlsx]Sheet1'!$Z$1)", "ERROR.TYPE('[Book.xlsx]Sheet1'!$Z$1)"])
+
+    def test_error_spelled_text_is_told_from_the_error_by_type(self) -> None:
+        # VALUETOTEXT(#N/A) reads back exactly like =NA(); only the cell's TYPE tells them apart.
+        for raw, displayed in (("#N/A", "#N/A"), ("#\u30b9\u30d4\u30eb!", "#\u30b9\u30d4\u30eb!")):
+            for cell_type, expected in ((16, "error"), (2, "text")):
+                with self.subTest(raw=raw, cell_type=cell_type):
+                    cell = _FakeErrorTextCell(displayed)
+                    cell.value = raw
+                    result = macos_excel._classify_value(cell, lambda e, t=cell_type: t if e.startswith("TYPE(") else 7)
+                    self.assertEqual(result.kind, expected)
+                    if expected == "text":
+                        self.assertEqual(result.value, raw)
+
+    def test_error_spelled_display_of_a_non_error_keeps_its_value(self) -> None:
+        # A custom format can render a number as "#N/A"; TYPE 1 says it is no error.
+        for raw, cell_type, expected in ((5.0, 1, "number"), (True, 4, "bool")):
+            with self.subTest(raw=raw):
+                cell = _FakeErrorTextCell("#N/A")
+                cell.value = raw
+                result = macos_excel._classify_value(cell, lambda e, t=cell_type: t if e.startswith("TYPE(") else 7)
+                self.assertEqual((result.kind, result.value), (expected, raw))
+
+    def test_text_cell_read_without_its_string_is_not_guessed(self) -> None:
+        cell = _FakeErrorTextCell("#N/A")
+        cell.value = None
+        with self.assertRaises(cell_result.HarnessCannotCapture):
+            macos_excel._classify_value(cell, lambda e: 2 if e.startswith("TYPE(") else 7)
+        cell.value = None
+        result = macos_excel._classify_value(cell, lambda e: 16 if e.startswith("TYPE(") else 7)
+        self.assertEqual((result.kind, result.error_code), ("error", "#N/A"))
+
+    def test_error_spelled_value_without_a_type_is_not_guessed(self) -> None:
+        cell = _FakeErrorTextCell("#DIV/0!")
+        cell.value = "#DIV/0!"
+        for evaluate in (None, lambda _expression: "x"):
+            with self.assertRaises(cell_result.HarnessCannotCapture):
+                macos_excel._classify_value(cell, evaluate)
+
+    def test_error_spelled_array_element_is_not_guessed(self) -> None:
+        with self.assertRaises(cell_result.HarnessCannotCapture):
+            cell_result.classify_python_scalar("#N/A")
+        self.assertEqual(cell_result.classify_python_scalar("n/a").kind, "text")
 
     def test_unresolvable_error_text_raises_instead_of_recording_blank(self) -> None:
         with self.assertRaises(RuntimeError):
