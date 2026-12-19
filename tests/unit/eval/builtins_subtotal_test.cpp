@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -23,6 +24,7 @@
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -678,6 +680,60 @@ TEST(SubtotalNested, SpillCellsFollowTheAnchorFormula) {
   EXPECT_EQ(NumberAt(wb, 1U, 4U), 0.0);
   EXPECT_EQ(NumberAt(wb, 2U, 4U), 0.0);
   EXPECT_EQ(NumberAt(wb, 3U, 4U), 1536.0);
+}
+
+struct ReceivedErrorCell {
+  const char* formula;
+  std::uint32_t row;    // rows below the formula's cell
+  std::uint32_t fn_id;  // function id saved with the error; 0 for none
+};
+
+TEST(SubtotalReceivedError, KeepsTheReceivedDetail) {
+  // C1 is a #VALUE! from GROUPBY; C1:C2, C4:C5 and the D1# spill hold it beside a 1.
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 0U, Value::number(r + 1.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(10.0 * (r + 1.0)))));
+  }
+  for (std::uint32_t r : {0U, 4U}) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, r, 2U, "=GROUPBY(A1:A3,B1:B3,1)")));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 2U, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 3U, 2U, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=IF(SEQUENCE(2)=1,C1,1)")));
+  // A data argument passes the error on as received; a function_num range lifts the call, which stamps it.
+  const ReceivedErrorCell cells[] = {
+      {"=SUBTOTAL(1,C1)", 0U, 0U},
+      {"=SUBTOTAL(1,C1:C2)", 0U, 0U},
+      {"=SUBTOTAL(1,C4:C5)", 0U, 0U},
+      {"=SUBTOTAL(1,D1#)", 0U, 0U},
+      {"=SUBTOTAL(A1,A1,C1)", 0U, 0U},
+      {"=SUBTOTAL(A1,A1,C1:C2)", 0U, 0U},
+      {"=SUBTOTAL(A1,A1,A1,A1,A1,D1#)", 0U, 0U},
+      {"=SUBTOTAL(C1:C2,A1)", 0U, 344U},
+      {"=SUBTOTAL(C4:C5,A1)", 1U, 344U},
+  };
+  std::uint32_t row = 0U;
+  for (const auto& c : cells) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 6U, c.formula))) << c.formula;
+    row += 3U;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  row = 0U;
+  for (const auto& c : cells) {
+    SCOPED_TRACE(c.formula);
+    const Value v = wb.sheet(0U).resolve_cell_value(row + c.row, 6U);
+    ASSERT_TRUE(v.is_error());
+    EXPECT_EQ(v.as_error(), ErrorCode::Value);
+    const std::optional<CellErrorDetail> detail =
+        c.row == 0U ? wb.sheet(0U).error_detail_at(row, 6U) : wb.sheet(0U).spill_element_detail_at(row + c.row, 6U);
+    row += 3U;
+    EXPECT_TRUE(detail.has_value());
+    if (detail.has_value()) {
+      EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kPropagated);
+      EXPECT_EQ(detail->iftab, c.fn_id);
+    }
+  }
 }
 
 }  // namespace

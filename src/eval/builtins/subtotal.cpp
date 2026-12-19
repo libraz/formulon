@@ -102,18 +102,19 @@ bool decode_mode(double raw, Mode* out) {
 // them via `run_counta`.
 //
 // Returns true on a clean walk. On false, `*err` carries the propagating
-// error code; `*out` may be partially populated and should be ignored.
-bool collect_numeric(const Value* args, std::uint32_t arity, std::vector<double>* out, ErrorCode* err) {
+// error as read, so a received one keeps its detail; `*out` may be partially
+// populated and should be ignored.
+bool collect_numeric(const Value* args, std::uint32_t arity, std::vector<double>* out, Value* err) {
   out->reserve(arity);
   for (std::uint32_t i = 0; i < arity; ++i) {
     const Value& v = args[i];
     if (v.is_error()) {
-      *err = v.as_error();
+      *err = v;
       return false;
     }
     // A picture is a #VALUE! argument.
     if (v.is_picture()) {
-      *err = ErrorCode::Value;
+      *err = Value::error(ErrorCode::Value);
       return false;
     }
     if (v.is_number()) {
@@ -157,9 +158,9 @@ Value run_counta(const Value* args, std::uint32_t arity) {
 // COUNT / COUNTA walk the cells themselves and never reach here.
 Value run_numeric(const Value* args, std::uint32_t arity, Mode mode) {
   std::vector<double> xs;
-  ErrorCode err = ErrorCode::Value;
+  Value err = Value::blank();
   if (!collect_numeric(args, arity, &xs, &err)) {
-    return Value::error(err);
+    return err;
   }
   return numeric_aggregate_kernels::run_aggregate_code(static_cast<int>(mode), xs);
 }
