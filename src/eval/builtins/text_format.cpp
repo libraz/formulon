@@ -493,6 +493,9 @@ Value parse_arraytotext_format(const parser::AstNode& call, Arena& arena, const 
     return Value::blank();
   }
   const Value fmt = eval_node(call.as_call_arg(1), arena, registry, ctx);
+  if (fmt.is_error()) {
+    return fmt;
+  }
   ASSIGN_OR_RETURN_WITH(auto decoded, decode_text_format(fmt), Value::error);
   *strict = decoded;
   return Value::blank();

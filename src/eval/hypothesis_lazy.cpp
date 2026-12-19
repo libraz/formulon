@@ -313,7 +313,7 @@ bool read_limit(const parser::AstNode& node, Arena& arena, const FunctionRegistr
   const Value v = eval_node(node, arena, registry, ctx);
   auto number = coerce_to_number(v);
   if (!number) {
-    *out_err = Value::error(number.error());
+    *out_err = v.is_error() ? v : Value::error(number.error());
     return false;
   }
   *out = number.value();

@@ -373,11 +373,11 @@ Expected<bool, ErrorCode> walked_return_table(const parser::AstNode& arg, const 
   return true;
 }
 
-Expected<XlookupPlan, ErrorCode> plan_xlookup(const parser::AstNode& call, Arena& arena,
-                                              const FunctionRegistry& registry, const EvalContext& ctx) {
+Expected<XlookupPlan, Value> plan_xlookup(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                                          const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
   if (arity < 3U || arity > 6U) {
-    return ErrorCode::Value;
+    return Value::error(ErrorCode::Value);
   }
 
   XlookupPlan plan;
@@ -386,11 +386,12 @@ Expected<XlookupPlan, ErrorCode> plan_xlookup(const parser::AstNode& call, Arena
   //    cells (`BlankLookup::kBlank`).
   plan.lookup = eval_node(call.as_call_arg(0), arena, registry, ctx);
   if (plan.lookup.is_error()) {
-    return plan.lookup.as_error();
+    return plan.lookup;
   }
 
   // 2) lookup_array — must be a 1-D range.
-  ASSIGN_OR_RETURN(auto lookup_resolved, resolve_range_arg(call.as_call_arg(1), arena, registry, ctx));
+  ASSIGN_OR_RETURN_WITH(auto lookup_resolved, resolve_range_arg(call.as_call_arg(1), arena, registry, ctx),
+                        Value::error);
   // A static reference is judged by its declared shape: `A:C` is 2-D
   // however few rows hold values, and `1:1` is a row even with one cell.
   std::uint32_t l_rows = lookup_resolved.rows;
@@ -398,7 +399,7 @@ Expected<XlookupPlan, ErrorCode> plan_xlookup(const parser::AstNode& call, Arena
   const bool lookup_declared = static_reference_shape(call.as_call_arg(1), ctx, &l_rows, &l_cols);
   plan.lookup_cells = std::move(lookup_resolved.cells);
   if (l_rows != 1U && l_cols != 1U) {
-    return ErrorCode::Value;
+    return Value::error(ErrorCode::Value);
   }
 
   // 3) return_array — its match axis must equal the lookup axis length.
@@ -407,12 +408,14 @@ Expected<XlookupPlan, ErrorCode> plan_xlookup(const parser::AstNode& call, Arena
   //    row spills horizontally), a horizontal lookup (l_rows == 1) matches
   //    columns and may carry multiple rows (the matched column spills
   //    vertically). A 1x1 lookup defaults to the vertical convention.
-  ASSIGN_OR_RETURN(plan.return_by_reference, walked_return_table(call.as_call_arg(2), ctx, &plan.return_table));
+  ASSIGN_OR_RETURN_WITH(plan.return_by_reference, walked_return_table(call.as_call_arg(2), ctx, &plan.return_table),
+                        Value::error);
   if (plan.return_by_reference) {
     plan.r_rows = plan.return_table.walked.rows();
     plan.r_cols = plan.return_table.walked.cols();
   } else {
-    ASSIGN_OR_RETURN(auto return_resolved, resolve_range_arg(call.as_call_arg(2), arena, registry, ctx));
+    ASSIGN_OR_RETURN_WITH(auto return_resolved, resolve_range_arg(call.as_call_arg(2), arena, registry, ctx),
+                          Value::error);
     plan.r_rows = return_resolved.rows;
     plan.r_cols = return_resolved.cols;
     plan.return_cells = std::move(return_resolved.cells);
@@ -429,16 +432,16 @@ Expected<XlookupPlan, ErrorCode> plan_xlookup(const parser::AstNode& call, Arena
   std::uint32_t r_shape_cols = plan.r_cols;
   if (lookup_declared && static_reference_shape(call.as_call_arg(2), ctx, &r_shape_rows, &r_shape_cols) &&
       (plan.horizontal_lookup ? r_shape_cols : r_shape_rows) != (plan.horizontal_lookup ? l_cols : l_rows)) {
-    return ErrorCode::Value;
+    return Value::error(ErrorCode::Value);
   }
   if (match_extent != lookup_len) {
-    return ErrorCode::Value;
+    return Value::error(ErrorCode::Value);
   }
 
   // 5) match_mode and 6) search_mode (both optional).
   if (const std::optional<Value> mode_err =
           parse_xmatch_modes(call, 4U, 5U, arena, registry, ctx, &plan.match_mode, &plan.search_mode)) {
-    return mode_err->as_error();
+    return *mode_err;
   }
   return plan;
 }
@@ -546,8 +549,11 @@ Value matched_slice(const Value& ref, bool horizontal, std::uint32_t offset, Are
 /// returns the first cell of its matched return slice.
 Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx) {
-  ASSIGN_OR_RETURN_WITH(auto planned, plan_xlookup(call, arena, registry, ctx), Value::error);
-  const XlookupPlan& plan = planned;
+  auto planned = plan_xlookup(call, arena, registry, ctx);
+  if (!planned) {
+    return planned.error();
+  }
+  const XlookupPlan& plan = planned.value();
   const Value& lookup = plan.lookup;
   const std::uint32_t r_cols = plan.r_cols;
   const bool horizontal_lookup = plan.horizontal_lookup;

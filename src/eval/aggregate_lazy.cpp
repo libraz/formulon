@@ -86,9 +86,15 @@ Expected<double, ErrorCode> scalar_number(const Value& v) {
   return x;
 }
 
-Expected<double, ErrorCode> read_scalar(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                                        const EvalContext& ctx) {
-  return scalar_number(eval_node(node, arena, registry, ctx));
+// The number `node` reads; an error it reads is returned as received.
+Expected<double, Value> read_scalar(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                                    const EvalContext& ctx) {
+  const Value v = eval_node(node, arena, registry, ctx);
+  if (v.is_error()) {
+    return v;
+  }
+  ASSIGN_OR_RETURN_WITH(const double number, scalar_number(v), Value::error);
+  return number;
 }
 
 // --- Row visibility ------------------------------------------------------
@@ -686,14 +692,22 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
   }
 
   Value err = Value::blank();
-  ASSIGN_OR_RETURN_WITH(auto fn_raw_or, read_scalar(call.as_call_arg(0), arena, registry, ctx), Value::error);
+  const Expected<double, Value> fn_read = read_scalar(call.as_call_arg(0), arena, registry, ctx);
+  if (!fn_read) {
+    return fn_read.error();
+  }
+  const double fn_raw_or = fn_read.value();
   const double code_d = std::trunc(fn_raw_or);
   if (code_d < static_cast<double>(kFnMin) || code_d > static_cast<double>(kFnMax)) {
     return Value::error(ErrorCode::Value);
   }
   const int code = static_cast<int>(code_d);
 
-  ASSIGN_OR_RETURN_WITH(auto opts_raw_or, read_scalar(call.as_call_arg(1), arena, registry, ctx), Value::error);
+  const Expected<double, Value> opts_read = read_scalar(call.as_call_arg(1), arena, registry, ctx);
+  if (!opts_read) {
+    return opts_read.error();
+  }
+  const double opts_raw_or = opts_read.value();
   const double options_d = std::trunc(opts_raw_or);
   if (options_d < 0.0 || options_d > 7.0) {
     return Value::error(ErrorCode::Value);
