@@ -357,6 +357,38 @@ TEST(BuiltinsMath4Gcd, FractionalTruncates) {
   EXPECT_EQ(v.as_number(), 6.0);
 }
 
+TEST(BuiltinsMath4Gcd, ArgumentErrorsComeBeforeTheDomain) {
+  // As for MULTINOMIAL, GCD and LCM read every argument before any is
+  // range-checked, so a later non-numeric or error argument outranks a negative.
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(-1.0));
+  wb.sheet(0).set_cell_value(1, 0, Value::text("x"));
+  wb.sheet(0).set_cell_value(2, 0, Value::error(ErrorCode::Div0));
+  const struct {
+    const char* formula;
+    ErrorCode want;
+  } cases[] = {
+      {"=GCD(-1,TRUE)", ErrorCode::Value},      {"=GCD(-1,\"x\")", ErrorCode::Value},
+      {"=GCD(-1,1/0)", ErrorCode::Div0},        {"=GCD(-1,NA())", ErrorCode::NA},
+      {"=GCD(2,-1,\"x\")", ErrorCode::Value},   {"=GCD({2,-1,\"x\"})", ErrorCode::Value},
+      {"=GCD(A1:A3)", ErrorCode::Value},        {"=LCM(-1,TRUE)", ErrorCode::Value},
+      {"=LCM(-1,1/0)", ErrorCode::Div0},        {"=LCM(2,-1,\"x\")", ErrorCode::Value},
+      {"=LCM({2,-1,\"x\"})", ErrorCode::Value}, {"=LCM(A1:A3)", ErrorCode::Value},
+      {"=GCD(2,-1,3)", ErrorCode::Num},         {"=LCM(2,-1,3)", ErrorCode::Num},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << c.formula;
+    EXPECT_EQ(v.as_error(), c.want) << c.formula;
+  }
+  // Numeric text still coerces once every argument has been read.
+  for (const char* formula : {"=GCD(\"3\",6)", "=LCM(\"3\",1)"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << formula;
+    EXPECT_EQ(v.as_number(), 3.0) << formula;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // GCD blank-scalar policy
 // ---------------------------------------------------------------------------

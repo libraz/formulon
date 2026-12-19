@@ -1088,3 +1088,209 @@ cases:
   - id: multinomial_omitted_cell_ref_empty_string
     setup: { A95: "=\"\"" }
     formula: '=MULTINOMIAL(2,,A95)'
+  - id: gcd_neg_then_true
+    formula: '=GCD(-1,TRUE)'
+  - id: gcd_true_then_neg
+    formula: '=GCD(TRUE,-1)'
+  - id: gcd_neg_then_text
+    formula: '=GCD(-1,"x")'
+  - id: gcd_text_then_neg
+    formula: '=GCD("x",-1)'
+  - id: gcd_neg_then_div0
+    formula: '=GCD(-1,1/0)'
+  - id: gcd_div0_then_neg
+    formula: '=GCD(1/0,-1)'
+  - id: gcd_neg_then_na
+    formula: '=GCD(-1,NA())'
+  - id: gcd_na_then_neg
+    formula: '=GCD(NA(),-1)'
+  - id: gcd_big_then_true
+    formula: '=GCD(9007199254740992,TRUE)'
+  - id: gcd_true_then_big
+    formula: '=GCD(TRUE,9007199254740992)'
+  - id: gcd_big_then_text
+    formula: '=GCD(9007199254740992,"x")'
+  - id: gcd_text_then_big
+    formula: '=GCD("x",9007199254740992)'
+  - id: gcd_big_then_div0
+    formula: '=GCD(9007199254740992,1/0)'
+  - id: gcd_div0_then_big
+    formula: '=GCD(1/0,9007199254740992)'
+  - id: gcd_big_then_na
+    formula: '=GCD(9007199254740992,NA())'
+  - id: gcd_na_then_big
+    formula: '=GCD(NA(),9007199254740992)'
+  - id: gcd_neg_two_true
+    formula: '=GCD(-1,2,TRUE)'
+  - id: gcd_true_two_neg
+    formula: '=GCD(TRUE,2,-1)'
+  - id: gcd_two_neg_true
+    formula: '=GCD(2,-1,TRUE)'
+  - id: gcd_two_true_neg
+    formula: '=GCD(2,TRUE,-1)'
+  - id: gcd_neg_two_text
+    formula: '=GCD(-1,2,"x")'
+  - id: gcd_text_two_neg
+    formula: '=GCD("x",2,-1)'
+  - id: gcd_two_neg_text
+    formula: '=GCD(2,-1,"x")'
+  - id: gcd_two_text_neg
+    formula: '=GCD(2,"x",-1)'
+  - id: gcd_big_two_true
+    formula: '=GCD(9007199254740992,2,TRUE)'
+  - id: gcd_true_two_big
+    formula: '=GCD(TRUE,2,9007199254740992)'
+  - id: gcd_two_big_true
+    formula: '=GCD(2,9007199254740992,TRUE)'
+  - id: gcd_two_true_big
+    formula: '=GCD(2,TRUE,9007199254740992)'
+  - id: gcd_big_two_text
+    formula: '=GCD(9007199254740992,2,"x")'
+  - id: gcd_text_two_big
+    formula: '=GCD("x",2,9007199254740992)'
+  - id: gcd_two_big_text
+    formula: '=GCD(2,9007199254740992,"x")'
+  - id: gcd_two_text_big
+    formula: '=GCD(2,"x",9007199254740992)'
+  - id: lcm_neg_then_true
+    formula: '=LCM(-1,TRUE)'
+  - id: lcm_true_then_neg
+    formula: '=LCM(TRUE,-1)'
+  - id: lcm_neg_then_text
+    formula: '=LCM(-1,"x")'
+  - id: lcm_text_then_neg
+    formula: '=LCM("x",-1)'
+  - id: lcm_neg_then_div0
+    formula: '=LCM(-1,1/0)'
+  - id: lcm_div0_then_neg
+    formula: '=LCM(1/0,-1)'
+  - id: lcm_neg_then_na
+    formula: '=LCM(-1,NA())'
+  - id: lcm_na_then_neg
+    formula: '=LCM(NA(),-1)'
+  - id: lcm_big_then_true
+    formula: '=LCM(9007199254740992,TRUE)'
+  - id: lcm_true_then_big
+    formula: '=LCM(TRUE,9007199254740992)'
+  - id: lcm_big_then_text
+    formula: '=LCM(9007199254740992,"x")'
+  - id: lcm_text_then_big
+    formula: '=LCM("x",9007199254740992)'
+  - id: lcm_big_then_div0
+    formula: '=LCM(9007199254740992,1/0)'
+  - id: lcm_div0_then_big
+    formula: '=LCM(1/0,9007199254740992)'
+  - id: lcm_big_then_na
+    formula: '=LCM(9007199254740992,NA())'
+  - id: lcm_na_then_big
+    formula: '=LCM(NA(),9007199254740992)'
+  - id: lcm_neg_two_true
+    formula: '=LCM(-1,2,TRUE)'
+  - id: lcm_true_two_neg
+    formula: '=LCM(TRUE,2,-1)'
+  - id: lcm_two_neg_true
+    formula: '=LCM(2,-1,TRUE)'
+  - id: lcm_two_true_neg
+    formula: '=LCM(2,TRUE,-1)'
+  - id: lcm_neg_two_text
+    formula: '=LCM(-1,2,"x")'
+  - id: lcm_text_two_neg
+    formula: '=LCM("x",2,-1)'
+  - id: lcm_two_neg_text
+    formula: '=LCM(2,-1,"x")'
+  - id: lcm_two_text_neg
+    formula: '=LCM(2,"x",-1)'
+  - id: lcm_big_two_true
+    formula: '=LCM(9007199254740992,2,TRUE)'
+  - id: lcm_true_two_big
+    formula: '=LCM(TRUE,2,9007199254740992)'
+  - id: lcm_two_big_true
+    formula: '=LCM(2,9007199254740992,TRUE)'
+  - id: lcm_two_true_big
+    formula: '=LCM(2,TRUE,9007199254740992)'
+  - id: lcm_big_two_text
+    formula: '=LCM(9007199254740992,2,"x")'
+  - id: lcm_text_two_big
+    formula: '=LCM("x",2,9007199254740992)'
+  - id: lcm_two_big_text
+    formula: '=LCM(2,9007199254740992,"x")'
+  - id: lcm_two_text_big
+    formula: '=LCM(2,"x",9007199254740992)'
+  - id: multinomial_true_div0
+    formula: '=MULTINOMIAL(TRUE,1/0)'
+  - id: multinomial_div0_true
+    formula: '=MULTINOMIAL(1/0,TRUE)'
+  - id: multinomial_text_div0
+    formula: '=MULTINOMIAL("x",1/0)'
+  - id: multinomial_div0_text
+    formula: '=MULTINOMIAL(1/0,"x")'
+  - id: multinomial_true_na
+    formula: '=MULTINOMIAL(TRUE,NA())'
+  - id: multinomial_na_true
+    formula: '=MULTINOMIAL(NA(),TRUE)'
+  - id: multinomial_div0_na
+    formula: '=MULTINOMIAL(1/0,NA())'
+  - id: multinomial_na_div0
+    formula: '=MULTINOMIAL(NA(),1/0)'
+  - id: multinomial_array_neg_text
+    formula: '=MULTINOMIAL({2,-1,"x"})'
+  - id: multinomial_array_text_neg
+    formula: '=MULTINOMIAL({2,"x",-1})'
+  - id: multinomial_range_neg_text_err
+    setup: { A91: -1, A92: "x", A93: "=1/0" }
+    formula: '=MULTINOMIAL(A91:A93)'
+  - id: multinomial_range_err_text_neg
+    setup: { A94: "=1/0", A95: "x", A96: -1 }
+    formula: '=MULTINOMIAL(A94:A96)'
+  - id: gcd_true_div0
+    formula: '=GCD(TRUE,1/0)'
+  - id: gcd_div0_true
+    formula: '=GCD(1/0,TRUE)'
+  - id: gcd_text_div0
+    formula: '=GCD("x",1/0)'
+  - id: gcd_div0_text
+    formula: '=GCD(1/0,"x")'
+  - id: gcd_true_na
+    formula: '=GCD(TRUE,NA())'
+  - id: gcd_na_true
+    formula: '=GCD(NA(),TRUE)'
+  - id: gcd_div0_na
+    formula: '=GCD(1/0,NA())'
+  - id: gcd_na_div0
+    formula: '=GCD(NA(),1/0)'
+  - id: gcd_array_neg_text
+    formula: '=GCD({2,-1,"x"})'
+  - id: gcd_array_text_neg
+    formula: '=GCD({2,"x",-1})'
+  - id: gcd_range_neg_text_err
+    setup: { A91: -1, A92: "x", A93: "=1/0" }
+    formula: '=GCD(A91:A93)'
+  - id: gcd_range_err_text_neg
+    setup: { A94: "=1/0", A95: "x", A96: -1 }
+    formula: '=GCD(A94:A96)'
+  - id: lcm_true_div0
+    formula: '=LCM(TRUE,1/0)'
+  - id: lcm_div0_true
+    formula: '=LCM(1/0,TRUE)'
+  - id: lcm_text_div0
+    formula: '=LCM("x",1/0)'
+  - id: lcm_div0_text
+    formula: '=LCM(1/0,"x")'
+  - id: lcm_true_na
+    formula: '=LCM(TRUE,NA())'
+  - id: lcm_na_true
+    formula: '=LCM(NA(),TRUE)'
+  - id: lcm_div0_na
+    formula: '=LCM(1/0,NA())'
+  - id: lcm_na_div0
+    formula: '=LCM(NA(),1/0)'
+  - id: lcm_array_neg_text
+    formula: '=LCM({2,-1,"x"})'
+  - id: lcm_array_text_neg
+    formula: '=LCM({2,"x",-1})'
+  - id: lcm_range_neg_text_err
+    setup: { A91: -1, A92: "x", A93: "=1/0" }
+    formula: '=LCM(A91:A93)'
+  - id: lcm_range_err_text_neg
+    setup: { A94: "=1/0", A95: "x", A96: -1 }
+    formula: '=LCM(A94:A96)'

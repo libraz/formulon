@@ -270,6 +270,29 @@ Value PermutationA(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/)
   return to_finite_value(power.value());
 }
 
+// One GCD / LCM / MULTINOMIAL argument: a boolean is #VALUE!; otherwise
+// coerced and truncated to a non-negative integer at most `max`, else #NUM!.
+Expected<std::uint64_t, ErrorCode> read_integer_list_arg(const Value& v, std::uint64_t max) {
+  ASSIGN_OR_RETURN(auto coerced, builtins_detail::coerce_to_number_no_bool(v));
+  std::uint64_t k = 0;
+  if (!try_truncate_nonneg(coerced, max, &k)) {
+    return ErrorCode::Num;
+  }
+  return k;
+}
+
+// Every GCD / LCM / MULTINOMIAL argument is coerced before any is range-checked:
+// a non-numeric one outranks #NUM! wherever it sits.
+Expected<void, ErrorCode> check_integer_list_types(const Value* args, std::uint32_t arity) {
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    const auto number = builtins_detail::coerce_to_number_no_bool(args[i]);
+    if (!number) {
+      return Expected<void, ErrorCode>::Err(number.error());
+    }
+  }
+  return Expected<void, ErrorCode>::Ok();
+}
+
 // MULTINOMIAL(a1, a2, ...) - multinomial coefficient = (sum(a_i))! / prod(a_i!).
 // Each argument truncated to non-negative integer; negative -> #NUM!. A sum
 // above 170 (the factorial limit) is #NUM!. A boolean (including one read from
@@ -280,19 +303,10 @@ Value PermutationA(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/)
 // one term at a time.
 Value Multinomial(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   constexpr std::uint64_t kMaxSum = 170;
-  // Every argument is read before any is range-checked: a non-numeric one outranks #NUM! wherever it sits.
-  for (std::uint32_t i = 0; i < arity; ++i) {
-    if (args[i].is_boolean()) {
-      return Value::error(ErrorCode::Value);
-    }
-    const auto number = read_required_number(args, i);
-    if (!number) {
-      return Value::error(number.error());
-    }
-  }
+  RETURN_IF_ERROR_WITH(check_integer_list_types(args, arity), Value::error);
   std::uint64_t total = 0;
   for (std::uint32_t i = 0; i < arity; ++i) {
-    ASSIGN_OR_RETURN_WITH(auto k_e, read_nonneg_uint_arg(args, i, kMaxSum), Value::error);
+    ASSIGN_OR_RETURN_WITH(auto k_e, read_integer_list_arg(args[i], kMaxSum), Value::error);
     total += k_e;
     if (total > kMaxSum) {
       return Value::error(ErrorCode::Num);
@@ -303,7 +317,7 @@ Value Multinomial(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
     log_sum = elementary::log10(static_cast<double>(k)) + log_sum;
   }
   for (std::uint32_t i = arity; i-- > 0;) {
-    const std::uint64_t a = read_nonneg_uint_arg(args, i, kMaxSum).value();
+    const std::uint64_t a = read_integer_list_arg(args[i], kMaxSum).value();
     for (std::uint64_t k = 2; k <= a; ++k) {
       log_sum = (-elementary::log10(static_cast<double>(k))) + log_sum;
     }
@@ -316,24 +330,15 @@ Value Multinomial(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // GCD / LCM
 // ---------------------------------------------------------------------------
 
-// One GCD / LCM argument: a boolean is #VALUE!; otherwise coerced and
-// truncated to a non-negative integer below 2^53, else #NUM!.
-Expected<std::uint64_t, ErrorCode> read_gcd_lcm_arg(const Value& v) {
-  ASSIGN_OR_RETURN(auto coerced, builtins_detail::coerce_to_number_no_bool(v));
-  std::uint64_t k = 0;
-  if (!try_truncate_nonneg(coerced, kTwoPow53, &k)) {
-    return ErrorCode::Num;
-  }
-  return k;
-}
-
 // GCD(a1, a2, ...) - greatest common divisor. All args truncated to
 // non-negative integers. Negative -> #NUM!. All zero -> 0. A boolean
-// (including one read from a range cell) is #VALUE!.
+// (including one read from a range cell) is #VALUE!. Every argument is
+// coerced before any is range-checked.
 Value Gcd(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
+  RETURN_IF_ERROR_WITH(check_integer_list_types(args, arity), Value::error);
   std::uint64_t g = 0;
   for (std::uint32_t i = 0; i < arity; ++i) {
-    ASSIGN_OR_RETURN_WITH(auto arg, read_gcd_lcm_arg(args[i]), Value::error);
+    ASSIGN_OR_RETURN_WITH(auto arg, read_integer_list_arg(args[i], kTwoPow53), Value::error);
     const std::uint64_t k = arg;
     g = std::gcd(g, k);
   }
@@ -342,11 +347,13 @@ Value Gcd(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 
 // LCM(a1, a2, ...) - least common multiple. All args truncated to
 // non-negative integers. Any zero -> 0 (Excel quirk). Overflow -> #NUM!.
+// Every argument is coerced before any is range-checked.
 Value Lcm(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
+  RETURN_IF_ERROR_WITH(check_integer_list_types(args, arity), Value::error);
   std::uint64_t l = 1;
   bool any_zero = false;
   for (std::uint32_t i = 0; i < arity; ++i) {
-    ASSIGN_OR_RETURN_WITH(auto arg, read_gcd_lcm_arg(args[i]), Value::error);
+    ASSIGN_OR_RETURN_WITH(auto arg, read_integer_list_arg(args[i], kTwoPow53), Value::error);
     const std::uint64_t k = arg;
     if (k == 0) {
       any_zero = true;

@@ -3384,6 +3384,984 @@
         "kind": "error",
         "code": "#VALUE!"
       }
+    },
+    {
+      "id": "gcd_neg_then_true",
+      "formula": "=GCD(-1,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_true_then_neg",
+      "formula": "=GCD(TRUE,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_neg_then_text",
+      "formula": "=GCD(-1,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_text_then_neg",
+      "formula": "=GCD(\"x\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_neg_then_div0",
+      "formula": "=GCD(-1,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "gcd_div0_then_neg",
+      "formula": "=GCD(1/0,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "gcd_neg_then_na",
+      "formula": "=GCD(-1,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "gcd_na_then_neg",
+      "formula": "=GCD(NA(),-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "gcd_big_then_true",
+      "formula": "=GCD(9007199254740992,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_true_then_big",
+      "formula": "=GCD(TRUE,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_big_then_text",
+      "formula": "=GCD(9007199254740992,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_text_then_big",
+      "formula": "=GCD(\"x\",9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_big_then_div0",
+      "formula": "=GCD(9007199254740992,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "gcd_div0_then_big",
+      "formula": "=GCD(1/0,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "gcd_big_then_na",
+      "formula": "=GCD(9007199254740992,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "gcd_na_then_big",
+      "formula": "=GCD(NA(),9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "gcd_neg_two_true",
+      "formula": "=GCD(-1,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_true_two_neg",
+      "formula": "=GCD(TRUE,2,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_two_neg_true",
+      "formula": "=GCD(2,-1,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_two_true_neg",
+      "formula": "=GCD(2,TRUE,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_neg_two_text",
+      "formula": "=GCD(-1,2,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_text_two_neg",
+      "formula": "=GCD(\"x\",2,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_two_neg_text",
+      "formula": "=GCD(2,-1,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_two_text_neg",
+      "formula": "=GCD(2,\"x\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_big_two_true",
+      "formula": "=GCD(9007199254740992,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_true_two_big",
+      "formula": "=GCD(TRUE,2,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_two_big_true",
+      "formula": "=GCD(2,9007199254740992,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_two_true_big",
+      "formula": "=GCD(2,TRUE,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_big_two_text",
+      "formula": "=GCD(9007199254740992,2,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_text_two_big",
+      "formula": "=GCD(\"x\",2,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_two_big_text",
+      "formula": "=GCD(2,9007199254740992,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_two_text_big",
+      "formula": "=GCD(2,\"x\",9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_neg_then_true",
+      "formula": "=LCM(-1,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_true_then_neg",
+      "formula": "=LCM(TRUE,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_neg_then_text",
+      "formula": "=LCM(-1,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_text_then_neg",
+      "formula": "=LCM(\"x\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_neg_then_div0",
+      "formula": "=LCM(-1,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lcm_div0_then_neg",
+      "formula": "=LCM(1/0,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lcm_neg_then_na",
+      "formula": "=LCM(-1,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lcm_na_then_neg",
+      "formula": "=LCM(NA(),-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lcm_big_then_true",
+      "formula": "=LCM(9007199254740992,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_true_then_big",
+      "formula": "=LCM(TRUE,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_big_then_text",
+      "formula": "=LCM(9007199254740992,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_text_then_big",
+      "formula": "=LCM(\"x\",9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_big_then_div0",
+      "formula": "=LCM(9007199254740992,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lcm_div0_then_big",
+      "formula": "=LCM(1/0,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lcm_big_then_na",
+      "formula": "=LCM(9007199254740992,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lcm_na_then_big",
+      "formula": "=LCM(NA(),9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lcm_neg_two_true",
+      "formula": "=LCM(-1,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_true_two_neg",
+      "formula": "=LCM(TRUE,2,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_two_neg_true",
+      "formula": "=LCM(2,-1,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_two_true_neg",
+      "formula": "=LCM(2,TRUE,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_neg_two_text",
+      "formula": "=LCM(-1,2,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_text_two_neg",
+      "formula": "=LCM(\"x\",2,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_two_neg_text",
+      "formula": "=LCM(2,-1,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_two_text_neg",
+      "formula": "=LCM(2,\"x\",-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_big_two_true",
+      "formula": "=LCM(9007199254740992,2,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_true_two_big",
+      "formula": "=LCM(TRUE,2,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_two_big_true",
+      "formula": "=LCM(2,9007199254740992,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_two_true_big",
+      "formula": "=LCM(2,TRUE,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_big_two_text",
+      "formula": "=LCM(9007199254740992,2,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_text_two_big",
+      "formula": "=LCM(\"x\",2,9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_two_big_text",
+      "formula": "=LCM(2,9007199254740992,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_two_text_big",
+      "formula": "=LCM(2,\"x\",9007199254740992)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_true_div0",
+      "formula": "=MULTINOMIAL(TRUE,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_div0_true",
+      "formula": "=MULTINOMIAL(1/0,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_text_div0",
+      "formula": "=MULTINOMIAL(\"x\",1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_div0_text",
+      "formula": "=MULTINOMIAL(1/0,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_true_na",
+      "formula": "=MULTINOMIAL(TRUE,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_na_true",
+      "formula": "=MULTINOMIAL(NA(),TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_div0_na",
+      "formula": "=MULTINOMIAL(1/0,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "multinomial_na_div0",
+      "formula": "=MULTINOMIAL(NA(),1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "multinomial_array_neg_text",
+      "formula": "=MULTINOMIAL({2,-1,\"x\"})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_array_text_neg",
+      "formula": "=MULTINOMIAL({2,\"x\",-1})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_range_neg_text_err",
+      "formula": "=MULTINOMIAL(A91:A93)",
+      "setup": {
+        "A91": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "A92": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A93": {
+          "kind": "formula",
+          "formula": "=1/0"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "multinomial_range_err_text_neg",
+      "formula": "=MULTINOMIAL(A94:A96)",
+      "setup": {
+        "A94": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "A95": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A96": {
+          "kind": "number",
+          "value": -1.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "gcd_true_div0",
+      "formula": "=GCD(TRUE,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_div0_true",
+      "formula": "=GCD(1/0,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "gcd_text_div0",
+      "formula": "=GCD(\"x\",1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_div0_text",
+      "formula": "=GCD(1/0,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "gcd_true_na",
+      "formula": "=GCD(TRUE,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_na_true",
+      "formula": "=GCD(NA(),TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "gcd_div0_na",
+      "formula": "=GCD(1/0,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "gcd_na_div0",
+      "formula": "=GCD(NA(),1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "gcd_array_neg_text",
+      "formula": "=GCD({2,-1,\"x\"})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_array_text_neg",
+      "formula": "=GCD({2,\"x\",-1})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_range_neg_text_err",
+      "formula": "=GCD(A91:A93)",
+      "setup": {
+        "A91": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "A92": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A93": {
+          "kind": "formula",
+          "formula": "=1/0"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gcd_range_err_text_neg",
+      "formula": "=GCD(A94:A96)",
+      "setup": {
+        "A94": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "A95": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A96": {
+          "kind": "number",
+          "value": -1.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lcm_true_div0",
+      "formula": "=LCM(TRUE,1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_div0_true",
+      "formula": "=LCM(1/0,TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lcm_text_div0",
+      "formula": "=LCM(\"x\",1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_div0_text",
+      "formula": "=LCM(1/0,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lcm_true_na",
+      "formula": "=LCM(TRUE,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_na_true",
+      "formula": "=LCM(NA(),TRUE)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lcm_div0_na",
+      "formula": "=LCM(1/0,NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "lcm_na_div0",
+      "formula": "=LCM(NA(),1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "lcm_array_neg_text",
+      "formula": "=LCM({2,-1,\"x\"})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_array_text_neg",
+      "formula": "=LCM({2,\"x\",-1})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_range_neg_text_err",
+      "formula": "=LCM(A91:A93)",
+      "setup": {
+        "A91": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "A92": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A93": {
+          "kind": "formula",
+          "formula": "=1/0"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "lcm_range_err_text_neg",
+      "formula": "=LCM(A94:A96)",
+      "setup": {
+        "A94": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "A95": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A96": {
+          "kind": "number",
+          "value": -1.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
     }
   ]
 }
