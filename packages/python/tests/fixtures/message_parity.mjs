@@ -76,6 +76,8 @@ const CASES = {
     ws.addThreadedComment({ personId: 'p', text: 't', cell: 'A1:B2' }),
   'host callback reentry from a method': (wb, ws) => reenter(wb, ws, () => wb.listSheets()),
   'host callback reentry from a getter': (wb, ws) => reenter(wb, ws, () => ws.name),
+  'progress callback reentry from a method': (wb, ws) => reenterProgress(wb, ws, () => wb.listSheets()),
+  'progress callback reentry from a getter': (wb, ws) => reenterProgress(wb, ws, () => ws.name),
   'removed sheet read by a getter': (wb) => removedSheet(wb).name,
   'removed sheet read by a method': (wb) => removedSheet(wb).getValue('A1'),
 };
@@ -93,6 +95,22 @@ function reenter(wb, ws, call) {
   });
   ws.setFormula('D5', '=HOSTTEST()');
   ws.getValue('D5');
+  throw caught[0];
+}
+
+// Throws the refusal `call` meets inside an iterative progress callback.
+function reenterProgress(wb, ws, call) {
+  const caught = [];
+  wb.updateIterative({ enabled: true, maxIterations: 100, maxChange: 0.0001 });
+  wb.setIterativeProgress(() => {
+    try {
+      call();
+    } catch (e) {
+      caught.push(e);
+    }
+    return false;
+  });
+  ws.setFormula('A1', '=(A1+10)/2');
   throw caught[0];
 }
 

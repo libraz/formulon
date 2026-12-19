@@ -202,6 +202,12 @@ class StringArgumentTests(_MessageCase):
             message = _raised(TypeError, lambda: wb.set_profile_id(None))  # type: ignore[arg-type]
             self.assertEqual(message, "Workbook.set_profile_id profile_id must be a string")
 
+    def test_a_progress_callback_that_is_not_callable(self) -> None:
+        with Workbook.create_default() as wb:
+            message = _raised(TypeError, lambda: wb.set_iterative_progress(7))  # type: ignore[arg-type]
+            self.assertEqual(message, "Workbook.set_iterative_progress callback must be callable or None")
+            self.assert_public_words(message)
+
     def test_the_text_argument_of_a_profile_call_names_its_own_parameter(self) -> None:
         message = _raised(TypeError, lambda: formulon.localize_function_name(None, "mac-365-de_DE"))  # type: ignore[arg-type]
         self.assertEqual(message, "formulon.localize_function_name canonical_name must be a string")

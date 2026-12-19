@@ -3882,7 +3882,8 @@ entries:
   type.iterative_progress_callback:
     kind: typedef
     js: IterativeProgressCallback
-    surfaces: [wasm, native]
+    py: IterativeProgressCallback
+    surfaces: [wasm, native, py]
     was: { js: IterativeProgressCallback }
   record.lambda_text_result:
     kind: record
@@ -6715,7 +6716,8 @@ entries:
     noun: iterative_progress
     c: fm_workbook_set_iterative_progress
     js: setIterativeProgress
-    surfaces: [c, wasm, native]
+    py: set_iterative_progress
+    surfaces: [c, wasm, native, py]
     was: { c: fm_workbook_set_iterative_progress, js: setIterativeProgress }
   pagination.get:
     kind: op

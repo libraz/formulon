@@ -75,6 +75,7 @@ from ._host_functions import (
     HostParamInput,
     HostParamKind,
     HostReference,
+    IterativeProgressCallback,
     Omitted,
 )
 from ._metadata import (
@@ -781,6 +782,7 @@ __all__ = [
     "PrintError",
     "RecalcError",
     "SecurityError",
+    "IterativeProgressCallback",
     "IterativeSettings",
     "list_function_names",
     "list_profile_ids",

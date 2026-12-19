@@ -1403,6 +1403,26 @@ class _WasmInstance:
                     access_caller=True,
                 ),
             )
+            # Iterative progress callbacks reach Python through this import.
+            linker.define(
+                store,
+                "env",
+                "formulon_progress_invoke",
+                wasmtime.Func(
+                    store,
+                    wasmtime.FuncType(
+                        [
+                            wasmtime.ValType.i32(),
+                            wasmtime.ValType.f64(),
+                            wasmtime.ValType.i32(),
+                            wasmtime.ValType.i32(),
+                        ],
+                        [wasmtime.ValType.i32()],
+                    ),
+                    self._invoke_progress_import,
+                    access_caller=True,
+                ),
+            )
 
             instance = linker.instantiate(store, module)
             exports = dict(instance.exports(store).items())
@@ -1505,9 +1525,19 @@ class _WasmInstance:
     def _has_host_callback(self) -> bool:
         return bool(getattr(self._caller_slot(), "stack", ()))
 
-    def _require_no_host_callback(self, label: str = "") -> None:
-        """Refuse workbook and worksheet methods during a host callback; ``label`` names the refused call."""
-        if self._has_host_callback():
+    def _require_no_host_callback(self, label: str = "", *, allowed: bool = False) -> None:
+        """Refuse workbook and worksheet methods during a host callback; ``label`` names the refused call.
+
+        ``allowed`` lets a member a host function callback may use through; an iterative progress
+        callback may use none.
+        """
+        slot = self._caller_slot()
+        if getattr(slot, "progress", False):
+            raise FormulonError(
+                StatusCode.GRAPH_RECALC_REENTRANT,
+                _call_message("cannot call a Workbook method from its iterative progress callback", label),
+            )
+        if slot.stack and not allowed:
             raise FormulonError(
                 StatusCode.GRAPH_RECALC_REENTRANT,
                 _call_message("cannot call a Workbook method from a host function callback", label),
@@ -1562,29 +1592,60 @@ class _WasmInstance:
 
     def _invoke_host_import(self, caller, kind: int, record_id: int, token: int, call: int) -> int:
         """Dispatch one C host import while its Caller stays live."""
+        # A call handle is an unsigned wasm32 address.
+        return self._run_host_import(
+            caller,
+            "_dispatch_host_import",
+            (kind, record_id, token, call & 0xFFFFFFFF),
+            failed=int(StatusCode.BINDING_CALLBACK_EXCEPTION),
+            progress=False,
+        )
+
+    def _invoke_progress_import(
+        self, caller, iteration: int, max_residual: float, max_iterations: int, record_id: int
+    ) -> int:
+        """Run one iterative progress callback while its Caller stays live; a failure stops the solve."""
+        return self._run_host_import(
+            caller,
+            "_dispatch_progress_import",
+            (iteration & 0xFFFFFFFF, max_residual, max_iterations & 0xFFFFFFFF, record_id),
+            failed=0,
+            progress=True,
+        )
+
+    def _run_host_import(
+        self, caller, dispatcher: str, args: Tuple[object, ...], *, failed: int, progress: bool
+    ) -> int:
+        """Run a ``_host_functions`` dispatcher for one import; ``failed`` answers an escaped exception.
+
+        ``progress`` marks an iterative progress callback, which may call no member at all.
+        """
         try:
             with self._host_call_scope():
-                stack = self._caller_slot().stack
+                slot = self._caller_slot()
+                stack = slot.stack
                 prior_depth = len(stack)
+                prior_progress = getattr(slot, "progress", False)
                 try:
                     stack.append(caller)
-                    dispatch = self.__dict__.get("_host_dispatch")
+                    slot.progress = progress
+                    dispatchers = self.__dict__.setdefault("_host_dispatchers", {})
+                    dispatch = dispatchers.get(dispatcher)
                     if dispatch is None:
-                        from ._host_functions import _dispatch_host_import as dispatch
+                        from . import _host_functions
 
-                        self._host_dispatch = dispatch
-
-                    # A call handle is an unsigned wasm32 address.
-                    return int(dispatch(kind, record_id, token, call & 0xFFFFFFFF))
+                        dispatch = dispatchers[dispatcher] = getattr(_host_functions, dispatcher)
+                    return int(dispatch(*args))
                 finally:
                     del stack[prior_depth:]
+                    slot.progress = prior_progress
         except BaseException as exc:  # noqa: BLE001 -- Python exceptions cannot cross a Wasmtime import.
             if isinstance(exc, (KeyboardInterrupt, SystemExit)):
                 try:
                     self._remember_host_interrupt(exc)
                 except BaseException:  # noqa: BLE001 -- containment still takes priority if saving fails.
                     pass
-            return int(StatusCode.BINDING_CALLBACK_EXCEPTION)
+            return failed
 
     # ----- raw export accessor --------------------------------------------
     def _call_or_poison(self, fn, name: str, *args):
@@ -1596,8 +1657,7 @@ class _WasmInstance:
         directly rather than through a named export lookup. The caller
         must already hold ``_call_lock``.
         """
-        if name not in _HOST_CALLBACK_ALLOWED_EXPORTS:
-            self._require_no_host_callback()
+        self._require_no_host_callback(allowed=name in _HOST_CALLBACK_ALLOWED_EXPORTS)
         if self._poison_message is not None:
             raise FormulonError(StatusCode.INTERNAL_ERROR, self._poison_message)
         depth_slot = self._wasm_depth_slot()

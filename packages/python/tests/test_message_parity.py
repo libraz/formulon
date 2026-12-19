@@ -108,6 +108,8 @@ CASES: Dict[str, Callable[[Workbook, Any], Any]] = {
     ),
     "host callback reentry from a method": lambda wb, ws: _reenter(wb, ws, lambda: wb.list_sheets()),
     "host callback reentry from a getter": lambda wb, ws: _reenter(wb, ws, lambda: ws.name),
+    "progress callback reentry from a method": lambda wb, ws: _reenter_progress(wb, ws, lambda: wb.list_sheets()),
+    "progress callback reentry from a getter": lambda wb, ws: _reenter_progress(wb, ws, lambda: ws.name),
     "removed sheet read by a getter": lambda wb, ws: _removed_sheet(wb).name,
     "removed sheet read by a method": lambda wb, ws: _removed_sheet(wb).get_value("A1"),
 }
@@ -155,6 +157,23 @@ def _reenter(wb: Workbook, ws: Any, reenter: Callable[[], Any]) -> None:
     wb.add_host_function(formulon.HostFunctionInput(name="HOSTTEST"), callback)
     ws.set_formula("D5", "=HOSTTEST()")
     ws.get_value("D5")
+    raise caught[0]
+
+
+def _reenter_progress(wb: Workbook, ws: Any, reenter: Callable[[], Any]) -> None:
+    """Raise the refusal ``reenter`` meets inside an iterative progress callback."""
+    caught = []
+
+    def callback(*_args: Any) -> bool:
+        try:
+            reenter()
+        except FormulonError as error:
+            caught.append(error)
+        return False
+
+    wb.update_iterative(enabled=True, max_iterations=100, max_change=0.0001)
+    wb.set_iterative_progress(callback)
+    ws.set_formula("A1", "=(A1+10)/2")
     raise caught[0]
 
 

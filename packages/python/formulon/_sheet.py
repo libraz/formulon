@@ -3118,10 +3118,6 @@ class Sheet(_NoCopy):
             _check(fn(h, _uint(sheet, "sheet", role="sheet"), ptr, _sint(shift, "shift")))
 
     # -- Partial recalc ----------------------------------------------------
-    #
-    # Note: ``fm_workbook_set_iterative_progress`` (the per-sweep callback)
-    # is intentionally NOT bound -- it takes a C function pointer that the
-    # wasmtime-py host cannot synthesise into the module's function table.
     def recalc_viewport(self, viewport: Union[CellRect, str]) -> int:
         """Recalculate the dependency closure for the viewport and return the cell count.
 

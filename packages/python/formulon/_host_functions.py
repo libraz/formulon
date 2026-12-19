@@ -46,6 +46,7 @@ __all__ = [
     "HostReference",
     "HostCall",
     "HostFunctionCallback",
+    "IterativeProgressCallback",
     "Omitted",
     "OMITTED",
 ]
@@ -437,6 +438,11 @@ class _HostFuture(Protocol):
 #: A blank result reads as ``0``. A raised exception gives ``#VALUE!`` and a ``formulon`` log entry.
 HostFunctionCallback = Callable[..., Union[_HostResult, _HostFuture]]
 
+#: An iterative progress callback: receives the 1-based iteration number, the maximum residual of that sweep and
+#: the configured iteration count. A falsy return other than ``None`` stops the solve; ``None`` or a truthy one
+#: continues. Raising also stops it, and the call that ran the solve raises that same exception.
+IterativeProgressCallback = Callable[[int, float, int], Optional[bool]]
+
 
 _ARG_VALUE = 0
 _ARG_ARRAY = 1
@@ -453,6 +459,7 @@ _U32_MAX = (1 << 32) - 1
 _HOST_IMPORT_CALL = 0
 _HOST_IMPORT_RELEASE = 1
 _HOST_IMPORT_CANCEL = 2
+_HOST_IMPORT_PROGRESS = 3
 # Opens a refused callback or settled-future result, as the JS bridge labels it.
 _CALLBACK_RESULT_LABEL = "host function callback result"
 
@@ -800,6 +807,7 @@ class _HostRegistry:
         self.gc_only = False
         self._records: Dict[int, _HostRegistration] = {}
         self._pending_release: List[_HostRegistration] = []
+        self._progress: Dict[int, IterativeProgressCallback] = {}
 
     def add(self, handle: int, input: Union[HostFunctionInput, HostFunction], callback: HostFunctionCallback) -> str:
         """Register ``callback`` with the C ABI and return the registered spelling."""
@@ -863,8 +871,47 @@ class _HostRegistry:
 
     def reattach(self) -> None:
         """Map this registry's records again after a collection cleared the weak map before the finalizer ran."""
-        for record_id in self._records:
+        for record_id in itertools.chain(self._records, self._progress):
             _registries_by_id[record_id] = self
+
+    def set_progress(self, handle: int, callback: Optional[IterativeProgressCallback]) -> None:
+        """Install ``callback`` as the workbook's iterative progress callback, or clear it with ``None``."""
+        previous = list(self._progress)
+        if callback is None:
+            _check(LIB.fm_workbook_set_iterative_progress(handle, 0, 0))
+        else:
+            trampoline = LIB.formulon_host_trampoline(_HOST_IMPORT_PROGRESS)
+            if trampoline == 0:
+                raise FormulonError(StatusCode.INTERNAL_ERROR, _call_message("the engine has no progress trampoline"))
+            record_id = next(_record_ids)
+            if record_id > _U32_MAX:
+                raise FormulonError(StatusCode.SECURITY_RESOURCE_LIMIT, _argument_message("callback", "limit reached"))
+            self._progress[record_id] = callback
+            _registries_by_id[record_id] = self
+            try:
+                _check(LIB.fm_workbook_set_iterative_progress(handle, trampoline, record_id))
+            except BaseException:
+                del self._progress[record_id]
+                _registries_by_id.pop(record_id, None)
+                raise
+        # The engine no longer holds the previous record id.
+        for record_id in previous:
+            del self._progress[record_id]
+            _registries_by_id.pop(record_id, None)
+
+    def _run_progress(self, record_id: int, iteration: int, max_residual: float, max_iterations: int) -> int:
+        callback = self._progress.get(record_id)
+        if callback is None:
+            return 1
+        # A failure saved earlier in the same export stops the solve without running user code.
+        if LIB._pending_host_interrupt() is not None:
+            return 0
+        try:
+            result = callback(iteration, max_residual, max_iterations)
+            return 1 if result is None or result else 0
+        except BaseException as exc:
+            LIB._remember_host_interrupt(exc)
+            return 0
 
     def _release(self, record_id: int) -> None:
         record = self._records.pop(record_id, None)
@@ -941,6 +988,14 @@ class _HostRegistry:
             if host_call is not None and host_call._token == 0:
                 host_call._close_cancel()
             return _report_callback_failure(call, exc)
+
+
+def _dispatch_progress_import(iteration: int, max_residual: float, max_iterations: int, record_id: int) -> int:
+    """Run the iterative progress callback ``record_id`` names; 0 stops the solve."""
+    registry = _registries_by_id.get(record_id & _U32_MAX)
+    if registry is None:
+        return 1
+    return registry._run_progress(record_id & _U32_MAX, iteration, max_residual, max_iterations)
 
 
 def _dispatch_host_import(kind: int, record_id: int, token: int, call: int) -> int:

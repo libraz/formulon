@@ -10550,6 +10550,30 @@ class Workbook(_NoCopy):
             max_change=d["max_change"],
         )
 
+    def set_iterative_progress(self, callback: Optional[IterativeProgressCallback]) -> None:
+        """Install (or, with ``None``, clear) a callback run after each iterative-calculation sweep.
+
+        The callback receives the 1-based iteration number, the maximum residual of that sweep and the
+        configured iteration count. Returning a falsy value other than ``None`` stops the solve; ``None`` or a
+        truthy value continues. Raising also stops it, and the call that ran the solve raises that same
+        exception; an edit whose calculation ran it stays in effect. Cells committed by the sweeps that already
+        ran keep their values, and the workbook stays usable. The callback belongs to this workbook.
+
+        The callback runs inside the solver: any call on any workbook from it, :meth:`close` included, raises
+        ``FormulonError`` with ``StatusCode.GRAPH_RECALC_REENTRANT`` and changes nothing.
+
+        Raises:
+          TypeError: when ``callback`` is neither callable nor ``None``; the installed callback stays.
+          FormulonError: with ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a host function or
+            iterative progress callback.
+        """
+        h = self._require()
+        if callback is not None and not callable(callback):
+            raise TypeError(_argument_message("callback", "must be callable or None"))
+        if self._host_registry is None:
+            self._host_registry = _HostRegistry(date1904=self.get_date1904())
+        self._host_registry.set_progress(h, callback)
+
     # -- Save --------------------------------------------------------------
     @overload
     def save(self, dest: None = None, *, format: Optional[WorkbookFormat] = None) -> bytes: ...
@@ -12391,6 +12415,7 @@ class Workbook(_NoCopy):
             )
 
 
+# Members a host function callback may use; an iterative progress callback may use none.
 _HOST_CALLBACK_MEMBERS = frozenset({"has_pending_host_calls"})
 
 
@@ -12424,8 +12449,9 @@ def _lock_workbook_method(method):
             try:
                 while True:
                     with LIB._host_call_scope():
-                        if method.__name__ not in _HOST_CALLBACK_MEMBERS:
-                            LIB._require_no_host_callback(_wrapped_call_label(method, args))
+                        LIB._require_no_host_callback(
+                            _wrapped_call_label(method, args), allowed=method.__name__ in _HOST_CALLBACK_MEMBERS
+                        )
                         try:
                             item = next(iterator)
                         except StopIteration:
@@ -12457,8 +12483,9 @@ def _lock_workbook_method(method):
     @wraps(method)
     def locked(*args, **kwargs):
         with LIB._host_call_scope():
-            if method.__name__ not in _HOST_CALLBACK_MEMBERS:
-                LIB._require_no_host_callback(_wrapped_call_label(method, args))
+            LIB._require_no_host_callback(
+                _wrapped_call_label(method, args), allowed=method.__name__ in _HOST_CALLBACK_MEMBERS
+            )
             return method(*args, **kwargs)
 
     return locked
@@ -13234,6 +13261,7 @@ from ._host_functions import (  # noqa: E402
     HostFunction,
     HostFunctionCallback,
     HostFunctionInput,
+    IterativeProgressCallback,
     _host_function_from,
     _host_text,
     _HostRegistry,
