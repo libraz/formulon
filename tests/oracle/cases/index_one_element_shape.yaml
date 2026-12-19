@@ -1,0 +1,644 @@
+suite: index_one_element_shape
+description: TYPE and ISREF of one element taken by INDEX, CHOOSEROWS, CHOOSECOLS, TAKE and DROP from a row, a column, a single cell and a 2x2 block, each as an array and as a reference
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: type_index_hstack_p3_q3_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(HSTACK(P3,Q3),1))'
+
+  - id: isref_index_hstack_p3_q3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(HSTACK(P3,Q3),1))'
+
+  - id: type_index_hstack_p3_q3_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(HSTACK(P3,Q3),1,1))'
+
+  - id: isref_index_hstack_p3_q3_1_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(HSTACK(P3,Q3),1,1))'
+
+  - id: type_index_hstack_p3_q3_1_e
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(HSTACK(P3,Q3),1,))'
+
+  - id: isref_index_hstack_p3_q3_1_e
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(HSTACK(P3,Q3),1,))'
+
+  - id: type_index_hstack_p3_q3_e_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(HSTACK(P3,Q3),,1))'
+
+  - id: isref_index_hstack_p3_q3_e_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(HSTACK(P3,Q3),,1))'
+
+  - id: type_chooserows_hstack_p3_q3_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSEROWS(HSTACK(P3,Q3),1))'
+
+  - id: isref_chooserows_hstack_p3_q3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSEROWS(HSTACK(P3,Q3),1))'
+
+  - id: type_choosecols_hstack_p3_q3_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSECOLS(HSTACK(P3,Q3),1))'
+
+  - id: isref_choosecols_hstack_p3_q3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSECOLS(HSTACK(P3,Q3),1))'
+
+  - id: type_take_hstack_p3_q3_1_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(TAKE(HSTACK(P3,Q3),1,1))'
+
+  - id: isref_take_hstack_p3_q3_1_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(TAKE(HSTACK(P3,Q3),1,1))'
+
+  - id: type_drop_hstack_p3_q3_0_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(DROP(HSTACK(P3,Q3),0,1))'
+
+  - id: isref_drop_hstack_p3_q3_0_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(DROP(HSTACK(P3,Q3),0,1))'
+
+  - id: type_index_vstack_p3_p4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(VSTACK(P3,P4),1))'
+
+  - id: isref_index_vstack_p3_p4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(VSTACK(P3,P4),1))'
+
+  - id: type_index_vstack_p3_p4_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(VSTACK(P3,P4),1,1))'
+
+  - id: isref_index_vstack_p3_p4_1_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(VSTACK(P3,P4),1,1))'
+
+  - id: type_index_vstack_p3_p4_1_e
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(VSTACK(P3,P4),1,))'
+
+  - id: isref_index_vstack_p3_p4_1_e
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(VSTACK(P3,P4),1,))'
+
+  - id: type_index_vstack_p3_p4_e_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(VSTACK(P3,P4),,1))'
+
+  - id: isref_index_vstack_p3_p4_e_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(VSTACK(P3,P4),,1))'
+
+  - id: type_chooserows_vstack_p3_p4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSEROWS(VSTACK(P3,P4),1))'
+
+  - id: isref_chooserows_vstack_p3_p4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSEROWS(VSTACK(P3,P4),1))'
+
+  - id: type_choosecols_vstack_p3_p4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSECOLS(VSTACK(P3,P4),1))'
+
+  - id: isref_choosecols_vstack_p3_p4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSECOLS(VSTACK(P3,P4),1))'
+
+  - id: type_take_vstack_p3_p4_1_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(TAKE(VSTACK(P3,P4),1,1))'
+
+  - id: isref_take_vstack_p3_p4_1_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(TAKE(VSTACK(P3,P4),1,1))'
+
+  - id: type_drop_vstack_p3_p4_1_0
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(DROP(VSTACK(P3,P4),1,0))'
+
+  - id: isref_drop_vstack_p3_p4_1_0
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(DROP(VSTACK(P3,P4),1,0))'
+
+  - id: type_index_vstack_p3_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(VSTACK(P3),1))'
+
+  - id: isref_index_vstack_p3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(VSTACK(P3),1))'
+
+  - id: type_index_vstack_p3_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(VSTACK(P3),1,1))'
+
+  - id: isref_index_vstack_p3_1_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(VSTACK(P3),1,1))'
+
+  - id: type_index_vstack_p3_1_e
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(VSTACK(P3),1,))'
+
+  - id: isref_index_vstack_p3_1_e
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(VSTACK(P3),1,))'
+
+  - id: type_index_vstack_p3_e_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(VSTACK(P3),,1))'
+
+  - id: isref_index_vstack_p3_e_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(VSTACK(P3),,1))'
+
+  - id: type_chooserows_vstack_p3_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSEROWS(VSTACK(P3),1))'
+
+  - id: isref_chooserows_vstack_p3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSEROWS(VSTACK(P3),1))'
+
+  - id: type_choosecols_vstack_p3_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSECOLS(VSTACK(P3),1))'
+
+  - id: isref_choosecols_vstack_p3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSECOLS(VSTACK(P3),1))'
+
+  - id: type_take_vstack_p3_1_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(TAKE(VSTACK(P3),1,1))'
+
+  - id: isref_take_vstack_p3_1_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(TAKE(VSTACK(P3),1,1))'
+
+  - id: type_drop_vstack_p3_0_0
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(DROP(VSTACK(P3),0,0))'
+
+  - id: isref_drop_vstack_p3_0_0
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(DROP(VSTACK(P3),0,0))'
+
+  - id: type_index_hstack_vstack_p3_p4_vstack_q3_q4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))'
+
+  - id: isref_index_hstack_vstack_p3_p4_vstack_q3_q4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))'
+
+  - id: type_index_hstack_vstack_p3_p4_vstack_q3_q4_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))'
+
+  - id: isref_index_hstack_vstack_p3_p4_vstack_q3_q4_1_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))'
+
+  - id: type_index_hstack_vstack_p3_p4_vstack_q3_q4_1_e
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,))'
+
+  - id: isref_index_hstack_vstack_p3_p4_vstack_q3_q4_1_e
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,))'
+
+  - id: type_index_hstack_vstack_p3_p4_vstack_q3_q4_e_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),,1))'
+
+  - id: isref_index_hstack_vstack_p3_p4_vstack_q3_q4_e_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),,1))'
+
+  - id: type_chooserows_hstack_vstack_p3_p4_vstack_q3_q4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSEROWS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))'
+
+  - id: isref_chooserows_hstack_vstack_p3_p4_vstack_q3_q4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSEROWS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))'
+
+  - id: type_choosecols_hstack_vstack_p3_p4_vstack_q3_q4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSECOLS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))'
+
+  - id: isref_choosecols_hstack_vstack_p3_p4_vstack_q3_q4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSECOLS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))'
+
+  - id: type_take_hstack_vstack_p3_p4_vstack_q3_q4_1_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(TAKE(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))'
+
+  - id: isref_take_hstack_vstack_p3_p4_vstack_q3_q4_1_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(TAKE(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))'
+
+  - id: type_drop_hstack_vstack_p3_p4_vstack_q3_q4_1_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(DROP(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))'
+
+  - id: isref_drop_hstack_vstack_p3_p4_vstack_q3_q4_1_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(DROP(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))'
+
+  - id: type_index_p3_q3_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:Q3,1))'
+
+  - id: isref_index_p3_q3_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:Q3,1))'
+
+  - id: type_index_p3_q3_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:Q3,1,1))'
+
+  - id: isref_index_p3_q3_1_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:Q3,1,1))'
+
+  - id: type_index_p3_q3_1_e
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:Q3,1,))'
+
+  - id: isref_index_p3_q3_1_e
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:Q3,1,))'
+
+  - id: type_index_p3_q3_e_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:Q3,,1))'
+
+  - id: isref_index_p3_q3_e_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:Q3,,1))'
+
+  - id: type_chooserows_p3_q3_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSEROWS(P3:Q3,1))'
+
+  - id: isref_chooserows_p3_q3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSEROWS(P3:Q3,1))'
+
+  - id: type_choosecols_p3_q3_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSECOLS(P3:Q3,1))'
+
+  - id: isref_choosecols_p3_q3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSECOLS(P3:Q3,1))'
+
+  - id: type_take_p3_q3_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(TAKE(P3:Q3,1,1))'
+
+  - id: isref_take_p3_q3_1_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(TAKE(P3:Q3,1,1))'
+
+  - id: type_drop_p3_q3_0_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(DROP(P3:Q3,0,1))'
+
+  - id: isref_drop_p3_q3_0_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(DROP(P3:Q3,0,1))'
+
+  - id: type_index_p3_p4_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:P4,1))'
+
+  - id: isref_index_p3_p4_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:P4,1))'
+
+  - id: type_index_p3_p4_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:P4,1,1))'
+
+  - id: isref_index_p3_p4_1_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:P4,1,1))'
+
+  - id: type_index_p3_p4_1_e
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:P4,1,))'
+
+  - id: isref_index_p3_p4_1_e
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:P4,1,))'
+
+  - id: type_index_p3_p4_e_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:P4,,1))'
+
+  - id: isref_index_p3_p4_e_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:P4,,1))'
+
+  - id: type_chooserows_p3_p4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSEROWS(P3:P4,1))'
+
+  - id: isref_chooserows_p3_p4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSEROWS(P3:P4,1))'
+
+  - id: type_choosecols_p3_p4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSECOLS(P3:P4,1))'
+
+  - id: isref_choosecols_p3_p4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSECOLS(P3:P4,1))'
+
+  - id: type_take_p3_p4_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(TAKE(P3:P4,1,1))'
+
+  - id: isref_take_p3_p4_1_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(TAKE(P3:P4,1,1))'
+
+  - id: type_drop_p3_p4_1_0
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(DROP(P3:P4,1,0))'
+
+  - id: isref_drop_p3_p4_1_0
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(DROP(P3:P4,1,0))'
+
+  - id: type_index_p3_p3_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:P3,1))'
+
+  - id: isref_index_p3_p3_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:P3,1))'
+
+  - id: type_index_p3_p3_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:P3,1,1))'
+
+  - id: isref_index_p3_p3_1_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:P3,1,1))'
+
+  - id: type_index_p3_p3_1_e
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:P3,1,))'
+
+  - id: isref_index_p3_p3_1_e
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:P3,1,))'
+
+  - id: type_index_p3_p3_e_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:P3,,1))'
+
+  - id: isref_index_p3_p3_e_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:P3,,1))'
+
+  - id: type_chooserows_p3_p3_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSEROWS(P3:P3,1))'
+
+  - id: isref_chooserows_p3_p3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSEROWS(P3:P3,1))'
+
+  - id: type_choosecols_p3_p3_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSECOLS(P3:P3,1))'
+
+  - id: isref_choosecols_p3_p3_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSECOLS(P3:P3,1))'
+
+  - id: type_take_p3_p3_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(TAKE(P3:P3,1,1))'
+
+  - id: isref_take_p3_p3_1_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(TAKE(P3:P3,1,1))'
+
+  - id: type_drop_p3_p3_0_0
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(DROP(P3:P3,0,0))'
+
+  - id: isref_drop_p3_p3_0_0
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(DROP(P3:P3,0,0))'
+
+  - id: type_index_p3_q4_1
+    description: "Mac Excel 365 ja-JP: 16"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:Q4,1))'
+
+  - id: isref_index_p3_q4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:Q4,1))'
+
+  - id: type_index_p3_q4_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:Q4,1,1))'
+
+  - id: isref_index_p3_q4_1_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:Q4,1,1))'
+
+  - id: type_index_p3_q4_1_e
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:Q4,1,))'
+
+  - id: isref_index_p3_q4_1_e
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:Q4,1,))'
+
+  - id: type_index_p3_q4_e_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(INDEX(P3:Q4,,1))'
+
+  - id: isref_index_p3_q4_e_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(INDEX(P3:Q4,,1))'
+
+  - id: type_chooserows_p3_q4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSEROWS(P3:Q4,1))'
+
+  - id: isref_chooserows_p3_q4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSEROWS(P3:Q4,1))'
+
+  - id: type_choosecols_p3_q4_1
+    description: "Mac Excel 365 ja-JP: 64"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(CHOOSECOLS(P3:Q4,1))'
+
+  - id: isref_choosecols_p3_q4_1
+    description: "Mac Excel 365 ja-JP: FALSE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(CHOOSECOLS(P3:Q4,1))'
+
+  - id: type_take_p3_q4_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(TAKE(P3:Q4,1,1))'
+
+  - id: isref_take_p3_q4_1_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(TAKE(P3:Q4,1,1))'
+
+  - id: type_drop_p3_q4_1_1
+    description: "Mac Excel 365 ja-JP: 1"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=TYPE(DROP(P3:Q4,1,1))'
+
+  - id: isref_drop_p3_q4_1_1
+    description: "Mac Excel 365 ja-JP: TRUE"
+    setup: { 'P3': 1, 'P4': 2, 'Q3': 3, 'Q4': 4 }
+    formula: '=ISREF(DROP(P3:Q4,1,1))'

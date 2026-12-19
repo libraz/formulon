@@ -1,0 +1,3345 @@
+{
+  "suite": "index_one_element_shape",
+  "description": "TYPE and ISREF of one element taken by INDEX, CHOOSEROWS, CHOOSECOLS, TAKE and DROP from a row, a column, a single cell and a 2x2 block, each as an array and as a reference",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T03:05:01Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "type_index_hstack_p3_q3_1",
+      "formula": "=TYPE(INDEX(HSTACK(P3,Q3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_hstack_p3_q3_1",
+      "formula": "=ISREF(INDEX(HSTACK(P3,Q3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_hstack_p3_q3_1_1",
+      "formula": "=TYPE(INDEX(HSTACK(P3,Q3),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_hstack_p3_q3_1_1",
+      "formula": "=ISREF(INDEX(HSTACK(P3,Q3),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_hstack_p3_q3_1_e",
+      "formula": "=TYPE(INDEX(HSTACK(P3,Q3),1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_hstack_p3_q3_1_e",
+      "formula": "=ISREF(INDEX(HSTACK(P3,Q3),1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_hstack_p3_q3_e_1",
+      "formula": "=TYPE(INDEX(HSTACK(P3,Q3),,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_hstack_p3_q3_e_1",
+      "formula": "=ISREF(INDEX(HSTACK(P3,Q3),,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_chooserows_hstack_p3_q3_1",
+      "formula": "=TYPE(CHOOSEROWS(HSTACK(P3,Q3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_chooserows_hstack_p3_q3_1",
+      "formula": "=ISREF(CHOOSEROWS(HSTACK(P3,Q3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_choosecols_hstack_p3_q3_1",
+      "formula": "=TYPE(CHOOSECOLS(HSTACK(P3,Q3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_choosecols_hstack_p3_q3_1",
+      "formula": "=ISREF(CHOOSECOLS(HSTACK(P3,Q3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_take_hstack_p3_q3_1_1",
+      "formula": "=TYPE(TAKE(HSTACK(P3,Q3),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_take_hstack_p3_q3_1_1",
+      "formula": "=ISREF(TAKE(HSTACK(P3,Q3),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_drop_hstack_p3_q3_0_1",
+      "formula": "=TYPE(DROP(HSTACK(P3,Q3),0,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_drop_hstack_p3_q3_0_1",
+      "formula": "=ISREF(DROP(HSTACK(P3,Q3),0,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_vstack_p3_p4_1",
+      "formula": "=TYPE(INDEX(VSTACK(P3,P4),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_vstack_p3_p4_1",
+      "formula": "=ISREF(INDEX(VSTACK(P3,P4),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_vstack_p3_p4_1_1",
+      "formula": "=TYPE(INDEX(VSTACK(P3,P4),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_vstack_p3_p4_1_1",
+      "formula": "=ISREF(INDEX(VSTACK(P3,P4),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_vstack_p3_p4_1_e",
+      "formula": "=TYPE(INDEX(VSTACK(P3,P4),1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_vstack_p3_p4_1_e",
+      "formula": "=ISREF(INDEX(VSTACK(P3,P4),1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_vstack_p3_p4_e_1",
+      "formula": "=TYPE(INDEX(VSTACK(P3,P4),,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_vstack_p3_p4_e_1",
+      "formula": "=ISREF(INDEX(VSTACK(P3,P4),,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_chooserows_vstack_p3_p4_1",
+      "formula": "=TYPE(CHOOSEROWS(VSTACK(P3,P4),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_chooserows_vstack_p3_p4_1",
+      "formula": "=ISREF(CHOOSEROWS(VSTACK(P3,P4),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_choosecols_vstack_p3_p4_1",
+      "formula": "=TYPE(CHOOSECOLS(VSTACK(P3,P4),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_choosecols_vstack_p3_p4_1",
+      "formula": "=ISREF(CHOOSECOLS(VSTACK(P3,P4),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_take_vstack_p3_p4_1_1",
+      "formula": "=TYPE(TAKE(VSTACK(P3,P4),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_take_vstack_p3_p4_1_1",
+      "formula": "=ISREF(TAKE(VSTACK(P3,P4),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_drop_vstack_p3_p4_1_0",
+      "formula": "=TYPE(DROP(VSTACK(P3,P4),1,0))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_drop_vstack_p3_p4_1_0",
+      "formula": "=ISREF(DROP(VSTACK(P3,P4),1,0))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_vstack_p3_1",
+      "formula": "=TYPE(INDEX(VSTACK(P3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_vstack_p3_1",
+      "formula": "=ISREF(INDEX(VSTACK(P3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_vstack_p3_1_1",
+      "formula": "=TYPE(INDEX(VSTACK(P3),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_vstack_p3_1_1",
+      "formula": "=ISREF(INDEX(VSTACK(P3),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_vstack_p3_1_e",
+      "formula": "=TYPE(INDEX(VSTACK(P3),1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_vstack_p3_1_e",
+      "formula": "=ISREF(INDEX(VSTACK(P3),1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_vstack_p3_e_1",
+      "formula": "=TYPE(INDEX(VSTACK(P3),,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_vstack_p3_e_1",
+      "formula": "=ISREF(INDEX(VSTACK(P3),,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_chooserows_vstack_p3_1",
+      "formula": "=TYPE(CHOOSEROWS(VSTACK(P3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_chooserows_vstack_p3_1",
+      "formula": "=ISREF(CHOOSEROWS(VSTACK(P3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_choosecols_vstack_p3_1",
+      "formula": "=TYPE(CHOOSECOLS(VSTACK(P3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_choosecols_vstack_p3_1",
+      "formula": "=ISREF(CHOOSECOLS(VSTACK(P3),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_take_vstack_p3_1_1",
+      "formula": "=TYPE(TAKE(VSTACK(P3),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_take_vstack_p3_1_1",
+      "formula": "=ISREF(TAKE(VSTACK(P3),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_drop_vstack_p3_0_0",
+      "formula": "=TYPE(DROP(VSTACK(P3),0,0))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_drop_vstack_p3_0_0",
+      "formula": "=ISREF(DROP(VSTACK(P3),0,0))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_hstack_vstack_p3_p4_vstack_q3_q4_1",
+      "formula": "=TYPE(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_hstack_vstack_p3_p4_vstack_q3_q4_1",
+      "formula": "=ISREF(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_hstack_vstack_p3_p4_vstack_q3_q4_1_1",
+      "formula": "=TYPE(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_hstack_vstack_p3_p4_vstack_q3_q4_1_1",
+      "formula": "=ISREF(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_hstack_vstack_p3_p4_vstack_q3_q4_1_e",
+      "formula": "=TYPE(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_hstack_vstack_p3_p4_vstack_q3_q4_1_e",
+      "formula": "=ISREF(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_hstack_vstack_p3_p4_vstack_q3_q4_e_1",
+      "formula": "=TYPE(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_hstack_vstack_p3_p4_vstack_q3_q4_e_1",
+      "formula": "=ISREF(INDEX(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_chooserows_hstack_vstack_p3_p4_vstack_q3_q4_1",
+      "formula": "=TYPE(CHOOSEROWS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_chooserows_hstack_vstack_p3_p4_vstack_q3_q4_1",
+      "formula": "=ISREF(CHOOSEROWS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_choosecols_hstack_vstack_p3_p4_vstack_q3_q4_1",
+      "formula": "=TYPE(CHOOSECOLS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_choosecols_hstack_vstack_p3_p4_vstack_q3_q4_1",
+      "formula": "=ISREF(CHOOSECOLS(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_take_hstack_vstack_p3_p4_vstack_q3_q4_1_1",
+      "formula": "=TYPE(TAKE(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_take_hstack_vstack_p3_p4_vstack_q3_q4_1_1",
+      "formula": "=ISREF(TAKE(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_drop_hstack_vstack_p3_p4_vstack_q3_q4_1_1",
+      "formula": "=TYPE(DROP(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_drop_hstack_vstack_p3_p4_vstack_q3_q4_1_1",
+      "formula": "=ISREF(DROP(HSTACK(VSTACK(P3,P4),VSTACK(Q3,Q4)),1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_p3_q3_1",
+      "formula": "=TYPE(INDEX(P3:Q3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_q3_1",
+      "formula": "=ISREF(INDEX(P3:Q3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_q3_1_1",
+      "formula": "=TYPE(INDEX(P3:Q3,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_q3_1_1",
+      "formula": "=ISREF(INDEX(P3:Q3,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_q3_1_e",
+      "formula": "=TYPE(INDEX(P3:Q3,1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_p3_q3_1_e",
+      "formula": "=ISREF(INDEX(P3:Q3,1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_q3_e_1",
+      "formula": "=TYPE(INDEX(P3:Q3,,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_q3_e_1",
+      "formula": "=ISREF(INDEX(P3:Q3,,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_chooserows_p3_q3_1",
+      "formula": "=TYPE(CHOOSEROWS(P3:Q3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_chooserows_p3_q3_1",
+      "formula": "=ISREF(CHOOSEROWS(P3:Q3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_choosecols_p3_q3_1",
+      "formula": "=TYPE(CHOOSECOLS(P3:Q3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_choosecols_p3_q3_1",
+      "formula": "=ISREF(CHOOSECOLS(P3:Q3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_take_p3_q3_1_1",
+      "formula": "=TYPE(TAKE(P3:Q3,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_take_p3_q3_1_1",
+      "formula": "=ISREF(TAKE(P3:Q3,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_drop_p3_q3_0_1",
+      "formula": "=TYPE(DROP(P3:Q3,0,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_drop_p3_q3_0_1",
+      "formula": "=ISREF(DROP(P3:Q3,0,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_p4_1",
+      "formula": "=TYPE(INDEX(P3:P4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_p4_1",
+      "formula": "=ISREF(INDEX(P3:P4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_p4_1_1",
+      "formula": "=TYPE(INDEX(P3:P4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_p4_1_1",
+      "formula": "=ISREF(INDEX(P3:P4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_p4_1_e",
+      "formula": "=TYPE(INDEX(P3:P4,1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_p4_1_e",
+      "formula": "=ISREF(INDEX(P3:P4,1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_p4_e_1",
+      "formula": "=TYPE(INDEX(P3:P4,,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_p3_p4_e_1",
+      "formula": "=ISREF(INDEX(P3:P4,,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_chooserows_p3_p4_1",
+      "formula": "=TYPE(CHOOSEROWS(P3:P4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_chooserows_p3_p4_1",
+      "formula": "=ISREF(CHOOSEROWS(P3:P4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_choosecols_p3_p4_1",
+      "formula": "=TYPE(CHOOSECOLS(P3:P4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_choosecols_p3_p4_1",
+      "formula": "=ISREF(CHOOSECOLS(P3:P4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_take_p3_p4_1_1",
+      "formula": "=TYPE(TAKE(P3:P4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_take_p3_p4_1_1",
+      "formula": "=ISREF(TAKE(P3:P4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_drop_p3_p4_1_0",
+      "formula": "=TYPE(DROP(P3:P4,1,0))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_drop_p3_p4_1_0",
+      "formula": "=ISREF(DROP(P3:P4,1,0))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_p3_1",
+      "formula": "=TYPE(INDEX(P3:P3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_p3_1",
+      "formula": "=ISREF(INDEX(P3:P3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_p3_1_1",
+      "formula": "=TYPE(INDEX(P3:P3,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_p3_1_1",
+      "formula": "=ISREF(INDEX(P3:P3,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_p3_1_e",
+      "formula": "=TYPE(INDEX(P3:P3,1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_p3_1_e",
+      "formula": "=ISREF(INDEX(P3:P3,1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_p3_e_1",
+      "formula": "=TYPE(INDEX(P3:P3,,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_p3_e_1",
+      "formula": "=ISREF(INDEX(P3:P3,,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_chooserows_p3_p3_1",
+      "formula": "=TYPE(CHOOSEROWS(P3:P3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_chooserows_p3_p3_1",
+      "formula": "=ISREF(CHOOSEROWS(P3:P3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_choosecols_p3_p3_1",
+      "formula": "=TYPE(CHOOSECOLS(P3:P3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_choosecols_p3_p3_1",
+      "formula": "=ISREF(CHOOSECOLS(P3:P3,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_take_p3_p3_1_1",
+      "formula": "=TYPE(TAKE(P3:P3,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_take_p3_p3_1_1",
+      "formula": "=ISREF(TAKE(P3:P3,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_drop_p3_p3_0_0",
+      "formula": "=TYPE(DROP(P3:P3,0,0))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_drop_p3_p3_0_0",
+      "formula": "=ISREF(DROP(P3:P3,0,0))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_q4_1",
+      "formula": "=TYPE(INDEX(P3:Q4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 16.0
+      }
+    },
+    {
+      "id": "isref_index_p3_q4_1",
+      "formula": "=ISREF(INDEX(P3:Q4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_index_p3_q4_1_1",
+      "formula": "=TYPE(INDEX(P3:Q4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_index_p3_q4_1_1",
+      "formula": "=ISREF(INDEX(P3:Q4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_q4_1_e",
+      "formula": "=TYPE(INDEX(P3:Q4,1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_p3_q4_1_e",
+      "formula": "=ISREF(INDEX(P3:Q4,1,))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_index_p3_q4_e_1",
+      "formula": "=TYPE(INDEX(P3:Q4,,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_index_p3_q4_e_1",
+      "formula": "=ISREF(INDEX(P3:Q4,,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_chooserows_p3_q4_1",
+      "formula": "=TYPE(CHOOSEROWS(P3:Q4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_chooserows_p3_q4_1",
+      "formula": "=ISREF(CHOOSEROWS(P3:Q4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_choosecols_p3_q4_1",
+      "formula": "=TYPE(CHOOSECOLS(P3:Q4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 64.0
+      }
+    },
+    {
+      "id": "isref_choosecols_p3_q4_1",
+      "formula": "=ISREF(CHOOSECOLS(P3:Q4,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "type_take_p3_q4_1_1",
+      "formula": "=TYPE(TAKE(P3:Q4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_take_p3_q4_1_1",
+      "formula": "=ISREF(TAKE(P3:Q4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "type_drop_p3_q4_1_1",
+      "formula": "=TYPE(DROP(P3:Q4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isref_drop_p3_q4_1_1",
+      "formula": "=ISREF(DROP(P3:Q4,1,1))",
+      "setup": {
+        "P3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "P4": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "Q3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "Q4": {
+          "kind": "number",
+          "value": 4.0
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    }
+  ]
+}
