@@ -115,12 +115,15 @@ struct WriteDiagnostics {
   /// state exactly, a macro name (an .xlsx without a macro sheet cannot
   /// hold one). Rich values kept verbatim count once, and only when a rich
   /// error is saved plain or their metadata part is dropped: each cell
-  /// otherwise keeps its vm. A table naming a removed sheet fails the save
-  /// with `kIoWriteFailed` before any count is made.
+  /// otherwise keeps its vm. Both: each unmodelled pivot group left out
+  /// whole once an edit has moved references, unless the save to the other
+  /// format leaves it out anyway. A table naming a removed sheet fails the
+  /// save with `kIoWriteFailed` before any count is made.
   /// Fed by: `xlsb.writer.deferred`, `xlsb.writer.rich_values_kept_verbatim`,
   /// `ooxml_writer.rich_values_kept_verbatim`,
-  /// `ooxml_writer.macro_name_left_out`, and the OOXML emission plan's
-  /// PivotTable and custom-view counts.
+  /// `ooxml_writer.macro_name_left_out`, the OOXML emission plan's
+  /// PivotTable and custom-view counts, and `StaleUnmodelledPivotParts`
+  /// through both emission plans.
   std::uint32_t deferred_feature_count = 0;
   /// Passthrough parts dropped: their package path collided with a path
   /// the writer generates itself (the generated copy wins), two passthrough

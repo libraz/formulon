@@ -810,9 +810,11 @@ typedef struct {
    * model, each custom view of an XLSB source with no XLSX form (one holding an automatic page break), and each print
    * record family of an XLSB sheet the model cannot state exactly, which is kept for an XLSB save only. Both: rich
    * values kept as stored, once, when a rich error in the book is saved as a plain error or their metadata part is
-   * dropped (otherwise each cell keeps its rich value); each drawing adjust guide left out because its preset does not
-   * define it or it repeats one (a file Excel refuses to open); a guide of a preset without adjust guides is left out
-   * uncounted, as Excel leaves it out. */
+   * dropped (otherwise each cell keeps its rich value); each pivot group the reader could not model (its cache, records
+   * and the PivotTables drawing from it), left out whole once an edit has moved references, unless the save to the
+   * other format leaves it out anyway; each drawing adjust guide left out because its preset does not define it or it
+   * repeats one (a file Excel refuses to open); a guide of a preset without adjust guides is left out uncounted, as
+   * Excel leaves it out. */
   uint32_t deferred_feature_count;
   /** The number of passthrough parts dropped for colliding with a generated path, for two entries claiming one path, or
    *  because the target format cannot hold them (rich-value metadata kept as stored that does not convert). Applies to
