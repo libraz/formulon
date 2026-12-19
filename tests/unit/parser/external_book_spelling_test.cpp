@@ -271,6 +271,12 @@ TEST(DisplayBook, DropsBracketsOfASheetReference) {
   EXPECT_EQ(Shown("SUM(Data:'[Nope]Nope'!A1)"), "SUM(Data:Nope!A1)");
 }
 
+// A local sheet on the right of `:` after a bracket-dropped qualifier is shown as after a local left operand, bare;
+// the stored text keeps its quotes.
+TEST(DisplayBook, ShowsALocalRightOperandAfterADroppedQualifierBare) {
+  EXPECT_EQ(Shown("SUM([Nope]Nope!B2:'Data'!A1)"), "SUM(Nope!B2:Data!A1)");
+}
+
 TEST(DisplayBook, DropsBracketsOfABookLevelName) {
   EXPECT_EQ(Shown("[Nope]!LocalName"), "Nope!LocalName");
   EXPECT_EQ(Shown("'[Nope]'!LocalName"), "Nope!LocalName");

@@ -390,21 +390,38 @@ void AppendUnbracketed(std::string_view name, std::string& out) {
   out.push_back('!');
 }
 
-// Appends `path[book]sheet` as `rule` shows it and returns true, or returns false to keep it as written.
+// Appends `path[book]sheet` as `rule` shows it and returns true, or returns false to keep it as written. A sheet
+// qualifier shown without brackets sets `*local_left` to the end of `out`, where its operand starts.
 bool AppendDisplayedBook(std::string_view path, std::string_view book, std::string_view sheet,
-                         const BookQualifierRule& rule, std::string& out) {
+                         const BookQualifierRule& rule, std::string& out, std::size_t* local_left) {
   BookQualifierDisplay shown;
   if (book.empty() || !rule.display(rule.ctx, path, book, sheet, &shown)) {
     return false;
   }
   if (shown.unbracketed) {
     AppendUnbracketed(sheet.empty() ? book : sheet, out);
+    if (!sheet.empty()) {
+      *local_left = out.size();
+    }
     return true;
   }
   const std::size_t colon = sheet.find(':');
   const std::string_view first = colon == std::string_view::npos ? sheet : sheet.substr(0, colon);
   const std::string_view last = colon == std::string_view::npos ? std::string_view() : sheet.substr(colon + 1U);
   AppendDisplayed(&out, ExternalBookDisplay{std::move(shown.path), std::string(book)}, true, first, last);
+  return true;
+}
+
+// True when `out` ends with `:` after a cell operand whose qualifier was shown without brackets at `local_left`.
+bool FollowsShownLocalLeft(const std::string& out, std::size_t local_left) noexcept {
+  if (local_left == std::string::npos || local_left + 1U >= out.size() || out.back() != ':') {
+    return false;
+  }
+  for (std::size_t k = local_left; k + 1U < out.size(); ++k) {
+    if (out[k] != '$' && !formula_prefix_is_ident_byte(out[k])) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -417,6 +434,7 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
   std::string out;
   out.reserve(text.size());
   std::string content;
+  std::size_t local_left = std::string::npos;
   std::size_t i = 0;
   while (i < text.size()) {
     const char c = text[i];
@@ -434,13 +452,20 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
         const std::size_t shut = open == std::string_view::npos ? open : body.find(']', open);
         if (shut != std::string_view::npos && body.find('[', open + 1U) > shut &&
             AppendDisplayedBook(body.substr(0, open), body.substr(open + 1U, shut - open - 1U), body.substr(shut + 1U),
-                                rule, out)) {
+                                rule, out, &local_left)) {
+          i = close + 2U;
+          continue;
+        }
+        // A local sheet on the right of `:` after a bracket-dropped one reads as after a local left operand.
+        if (open == std::string_view::npos && body.find(':') == std::string_view::npos &&
+            !NameStartsAt(text, close + 2U) && FollowsShownLocalLeft(out, local_left)) {
+          AppendUnbracketed(body, out);
           i = close + 2U;
           continue;
         }
         // A quoted book-scope `'Book'!Name` without brackets.
         if (open == std::string_view::npos && body.find_first_of("/\\:") == std::string_view::npos &&
-            NameStartsAt(text, close + 2U) && AppendDisplayedBook({}, body, {}, rule, out)) {
+            NameStartsAt(text, close + 2U) && AppendDisplayedBook({}, body, {}, rule, out, &local_left)) {
           i = close + 2U;
           continue;
         }
@@ -457,7 +482,7 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
         }
         if (j < text.size() && text[j] == '!' &&
             AppendDisplayedBook({}, text.substr(i + 1U, close - i - 1U), text.substr(close + 1U, j - close - 1U), rule,
-                                out)) {
+                                out, &local_left)) {
           i = j + 1U;
           continue;
         }
@@ -467,7 +492,7 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
     if (formula_prefix_is_ident_byte(c) && (i == 0 || !ContinuesOperand(text[i - 1]))) {
       const std::size_t j = ident_run_end(text, i);
       if (j < text.size() && text[j] == '!' && NameStartsAt(text, j + 1U) &&
-          AppendDisplayedBook({}, text.substr(i, j - i), {}, rule, out)) {
+          AppendDisplayedBook({}, text.substr(i, j - i), {}, rule, out, &local_left)) {
         i = j + 1U;
         continue;
       }
