@@ -310,11 +310,14 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
       // `databaseField` defaults to true; `databaseField="0"` marks a
       // grouping-derived field that carries no per-record cell.
       field.is_database_field = read_xsd_bool(f, "databaseField", true);
+      if (pugi::xml_attribute caption = f.attribute("caption"); caption) {
+        field.caption = caption.value();
+      }
       field.num_fmt_id = parse_xml_u32_attr_strict(f.attribute("numFmtId"));
       if (pugi::xml_attribute formula = f.attribute("formula"); formula) {
         field.formula = formula.value();
       }
-      capture_unknown_attrs(f, {"name", "databaseField", "numFmtId", "formula"}, field.extra_attrs);
+      capture_unknown_attrs(f, {"name", "caption", "databaseField", "numFmtId", "formula"}, field.extra_attrs);
       capture_unknown_children(f, {"sharedItems", "fieldGroup"}, field.trailing_children_xml);
       if (pugi::xml_node group = f.child("fieldGroup"); group) {
         ASSIGN_OR_RETURN(auto group_or, ReadFieldGroup(group, cache.mutable_text_storage(), date1904));

@@ -647,6 +647,7 @@ Expected<pivot::PivotCacheField, Error> ReadField(const pcd::Field& in, pivot::P
   pivot::PivotCacheField field;
   field.name = in.name;
   field.is_database_field = (in.flags & pcd::kFieldDatabase) != 0U;
+  field.caption = in.caption;
   field.num_fmt_id = in.num_fmt_id;
   if (in.items) {
     ASSIGN_OR_RETURN(field.shared_items_hints, ReadHints(*in.items, date1904));
@@ -1286,13 +1287,15 @@ Expected<void, Error> WriteField(const pivot::PivotCacheField& in, std::optional
   if (!in.extra_attrs.empty() || !in.trailing_children_xml.empty() || !in.num_fmt_id || *in.num_fmt_id > 0xFFFFU) {
     return NotWritable();
   }
-  if (in.formula && (in.is_database_field || !in.shared_items.empty() || in.shared_items_hints.present ||
+  if (in.formula && (in.is_database_field || in.caption || !in.shared_items.empty() || in.shared_items_hints.present ||
                      in.field_group || !WriteFieldFormula(*in.formula, parsed, cache, host, out))) {
     return NotWritable();
   }
-  out->flags = in.is_database_field ? pcd::kFieldDatabase : 0U;
+  out->flags = static_cast<std::uint8_t>((in.is_database_field ? pcd::kFieldDatabase : 0U) |
+                                         (in.caption ? pcd::kFieldCaption : 0U));
   out->num_fmt_id = static_cast<std::uint16_t>(*in.num_fmt_id);
   out->name = in.name;
+  out->caption = in.caption;
   if (in.is_database_field || !in.shared_items.empty() || in.shared_items_hints.present) {
     pcd::ItemTable table;
     if (!WriteHints(in.shared_items_hints, date1904, &table) || !WriteItems(in, date1904, &table)) {

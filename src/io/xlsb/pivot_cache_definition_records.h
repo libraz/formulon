@@ -49,6 +49,8 @@ inline constexpr std::uint8_t kCacheSaveDataEnableRefresh = kCacheSaveData | kCa
 
 /// BrtBeginPCDField flag: the field comes from the source (`databaseField`, default on).
 inline constexpr std::uint8_t kFieldDatabase = 0x04U;
+/// BrtBeginPCDField flag: a caption string follows the name (`cacheField@caption`).
+inline constexpr std::uint8_t kFieldCaption = 0x08U;
 /// BrtBeginPCDField second flag byte: a formula follows the name (`cacheField@formula`).
 inline constexpr std::uint8_t kFieldFormula = 0x01U;
 
@@ -136,6 +138,8 @@ struct Field {
   std::uint8_t flags = kFieldDatabase;
   std::uint16_t num_fmt_id = 0;
   std::string name;
+  /// `cacheField@caption`, present exactly when `flags` carries kFieldCaption.
+  std::optional<std::string> caption;
   std::optional<ItemTable> items;
   /// Records between the item table and BrtEndPCDField (the fieldGroup block), verbatim.
   std::vector<pivot_records::RawRecord> grouping;

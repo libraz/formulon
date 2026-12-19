@@ -225,7 +225,10 @@ struct PivotCacheField {
   /// record slot.
   std::optional<std::string> formula;
 
-  /// Unmodelled `<cacheField>` attributes (`caption`, `sqlType`, ...),
+  /// `<cacheField caption>`; Excel writes it, equal to the name, for a field whose source header is blank.
+  std::optional<std::string> caption;
+
+  /// Unmodelled `<cacheField>` attributes (`sqlType`, `serverField`, ...),
   /// re-emitted verbatim.
   std::vector<std::pair<std::string, std::string>> extra_attrs;
 

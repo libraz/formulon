@@ -250,9 +250,8 @@ bool SamePayload(std::uint16_t type, const Bytes& excel, const Bytes& ours) {
 }
 
 TEST(XlsbParityPivotTableTwins, CorpusIsPresent) {
-  // 85 twin pairs, the two Windows grouping books, the two tables with no line items and the two with mixed row
-  // field forms.
-  EXPECT_EQ(TwinPairs().size(), 93U);
+  // Every twin pair in the directory, so a pair missing from the checkout fails here.
+  EXPECT_EQ(TwinPairs().size(), 100U);
 }
 
 TEST(XlsbParityPivotTableTwins, ReadMatchesXlsxTwin) {

@@ -553,6 +553,9 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
     ++field_index;
     out.append("<cacheField");
     append_xml_attr(out, "name", field.name);
+    if (field.caption.has_value()) {
+      append_xml_attr(out, "caption", *field.caption);
+    }
     if (field.num_fmt_id.has_value()) {
       append_xml_attr_uint(out, "numFmtId", *field.num_fmt_id);
     }

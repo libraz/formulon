@@ -575,6 +575,7 @@ void copy_derived_field(PivotCache& cache, PivotCacheField& field, const PivotCa
   field.formula = previous.formula;
   field.is_database_field = false;
   field.shared_items_hints = previous.shared_items_hints;
+  field.caption = previous.caption;
   field.extra_attrs = previous.extra_attrs;
   field.trailing_children_xml = previous.trailing_children_xml;
   field.field_group = previous.field_group;
@@ -727,6 +728,7 @@ Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const 
     const std::optional<std::size_t> from = mapping.column_source[c];
     if (from.has_value()) {
       const PivotCacheField& previous = old_fields[*from];
+      field.caption = previous.caption;
       field.extra_attrs = previous.extra_attrs;
       field.trailing_children_xml = previous.trailing_children_xml;
       field.field_group = previous.field_group;

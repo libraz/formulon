@@ -455,8 +455,9 @@ bool IsCalcItemRecord(std::uint16_t type) {
   return (type >= kBeginPCDCalcItems && type <= kEndPNPair) || type == kBeginPRFItem || type == kEndPRFItem;
 }
 
-// BrtBeginPCDField: flag byte, formula byte, numFmtId (u16), 16 zero bytes, name (XLWideString), then for a
-// calculated field its PivotParsedFormula (cce u32, rgce, cb u32, rgcb).
+// BrtBeginPCDField: flag byte, formula byte, numFmtId (u16), 16 zero bytes, name (XLWideString), the caption
+// (XLWideString) when kFieldCaption is set, then for a calculated field its PivotParsedFormula (cce u32, rgce, cb
+// u32, rgcb).
 Expected<pcd::Field, Error> DecodeField(Records& recs) {
   pcd::Field field;
   ASSIGN_OR_RETURN(ByteSpan p, recs.expect(kBeginPCDField));
@@ -468,13 +469,16 @@ Expected<pcd::Field, Error> DecodeField(Records& recs) {
   }
   // A calculated field is never a database field.
   const bool calculated = formula == pcd::kFieldFormula && field.flags == 0U;
-  if ((field.flags & ~pcd::kFieldDatabase) != 0 || (formula != 0U && !calculated) ||
+  if ((field.flags & ~(pcd::kFieldDatabase | pcd::kFieldCaption)) != 0 || (formula != 0U && !calculated) ||
       !AllZero(p.data, kFieldReservedBytes)) {
     return Unmeasured("cache field header bits (caption, SQL type, server field)", kBeginPCDField);
   }
   p.data += kFieldReservedBytes;
   p.size -= kFieldReservedBytes;
   ASSIGN_OR_RETURN(field.name, read_xlwidestring(p));
+  if ((field.flags & pcd::kFieldCaption) != 0U) {
+    ASSIGN_OR_RETURN(field.caption, read_xlwidestring(p));
+  }
   if (calculated) {
     ASSIGN_OR_RETURN(field.formula_rgce, ReadCountedBytes(p));
     ASSIGN_OR_RETURN(field.formula_rgcb, ReadCountedBytes(p));
@@ -661,6 +665,9 @@ void EmitField(std::vector<std::uint8_t>& dst, const pcd::Field& field) {
   emit_u16(p, field.num_fmt_id);
   p.insert(p.end(), kFieldReservedBytes, 0U);
   emit_xlwidestring(p, field.name);
+  if (field.caption) {
+    emit_xlwidestring(p, *field.caption);
+  }
   if (field.formula_rgce) {
     emit_cell_parsed_formula(p, *field.formula_rgce, field.formula_rgcb);
   }

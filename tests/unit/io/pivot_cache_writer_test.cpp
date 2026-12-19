@@ -96,6 +96,27 @@ TEST(PivotCacheWriter, DefinitionRoundTripsThroughReader) {
   EXPECT_TRUE(parsed.fields()[1].shared_items.empty());
 }
 
+// Excel names a field whose source header is blank and writes the name again as its caption, between the name and
+// numFmtId; the caption reads into the model and writes back in that position.
+TEST(PivotCacheWriter, FieldCaptionReadsAndWritesBetweenNameAndNumberFormat) {
+  const std::string def =
+      "<pivotCacheDefinition xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" recordCount=\"0\">"
+      "<cacheSource type=\"worksheet\"><worksheetSource ref=\"A1:B2\" sheet=\"Sheet1\"/></cacheSource>"
+      "<cacheFields count=\"2\"><cacheField name=\"Field1\" caption=\"Field1\" numFmtId=\"0\"><sharedItems/>"
+      "</cacheField><cacheField name=\"Amt\" numFmtId=\"0\"><sharedItems/></cacheField></cacheFields>"
+      "</pivotCacheDefinition>";
+  auto cache_or = read_pivot_cache_definition(Bytes(def));
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  const pivot::PivotCache& cache = cache_or.value();
+  EXPECT_EQ(cache.fields()[0].caption, std::optional<std::string>("Field1"));
+  EXPECT_TRUE(cache.fields()[0].extra_attrs.empty());
+  EXPECT_FALSE(cache.fields()[1].caption.has_value());
+
+  const std::string xml = write_pivot_cache_definition(cache);
+  EXPECT_NE(xml.find("<cacheField name=\"Field1\" caption=\"Field1\" numFmtId=\"0\">"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<cacheField name=\"Amt\" numFmtId=\"0\">"), std::string::npos) << xml;
+}
+
 // ---------------------------------------------------------------------------
 // Records: round-trip via reader
 // ---------------------------------------------------------------------------

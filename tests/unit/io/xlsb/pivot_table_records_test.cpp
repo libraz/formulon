@@ -98,7 +98,7 @@ TEST(XlsbPivotTableRecords, EveryCorpusPartRoundTripsByteForByte) {
       ++checked;
     }
   }
-  EXPECT_EQ(checked, 94U);
+  EXPECT_EQ(checked, 101U);
 }
 
 TEST(XlsbPivotTableRecords, ViewHeaderBytes) {
