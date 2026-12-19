@@ -921,7 +921,7 @@ bool is_local_sheet(std::string_view sheet, const SheetOrder& order) {
 
 // Respells each quoted qualifier of this workbook that is not the right operand of `:` with only the quotes it needs,
 // and each span whose last sheet is quoted on its own: the first keeps only the quotes it needs, and the last too
-// unless `keep_last` is set.
+// unless `keep_last` is set or it names no sheet of this workbook.
 std::string respell_split_spans(std::string_view formula, const SheetOrder& order, bool keep_last) {
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
@@ -945,7 +945,14 @@ std::string respell_split_spans(std::string_view formula, const SheetOrder& orde
     }
     const std::string_view first = quoted_first ? token.text : token.lexeme;
     const std::string_view last = tokens[i + 2].text;
-    if (!is_local_sheet(first, order) || !is_local_sheet(last, order)) {
+    if (!is_local_sheet(first, order)) {
+      continue;
+    }
+    // A last end in another book (a missing sheet loads as one) keeps its spelling; the first drops needless quotes.
+    if (!is_local_sheet(last, order)) {
+      if (quoted_first && last.find(':') == std::string_view::npos && !local_sheet_needs_quoting_a1(first)) {
+        walk.splice(walk.begin_of(token), walk.end_of(token), std::string(first));
+      }
       continue;
     }
     std::string spelled;

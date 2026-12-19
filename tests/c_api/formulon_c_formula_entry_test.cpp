@@ -23,6 +23,7 @@
 #include "merge_range.h"
 #include "parser/parse_status.h"
 #include "sheet_metadata.h"
+#include "support/ooxml_package_fixture.h"
 #include "utils/error.h"
 #include "workbook.h"
 
@@ -1281,6 +1282,59 @@ TEST(FormulonCApiFormulaEntry, LoadedSplitQuotedSpanKeepsOnlyTheFirstSheetsNeede
   EXPECT_EQ(GetFormula(loaded.handle, 0, 3), "=SUM(Data:Mid!A1)");
   ASSERT_EQ(fm_sheet_set_formula(loaded.handle, 0, 2, 3, shown[2]), 0) << fm_get_last_error_message();
   EXPECT_EQ(GetFormula(loaded.handle, 2, 3), "=SUM('Data:My Sheet'!A1)");
+}
+
+// A span whose first sheet is quoted and whose last names no sheet of the book
+// opens with the first sheet's needless quotes dropped, as Excel shows it.
+TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetDropsTheFirstSheetsNeedlessQuotes) {
+  const std::string content_types =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+      "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+      "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+      "<Override PartName=\"/xl/workbook.xml\" "
+      "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+      "<Override PartName=\"/xl/worksheets/sheet1.xml\" "
+      "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+      "<Override PartName=\"/xl/worksheets/sheet2.xml\" "
+      "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+      "</Types>";
+  const std::string workbook_xml =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+      "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+      "<sheets><sheet name=\"Main\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Data\" sheetId=\"2\" r:id=\"rId2\"/>"
+      "</sheets></workbook>";
+  const std::string workbook_rels =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+      "<Relationship Id=\"rId1\" "
+      "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" "
+      "Target=\"worksheets/sheet1.xml\"/>"
+      "<Relationship Id=\"rId2\" "
+      "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" "
+      "Target=\"worksheets/sheet2.xml\"/>"
+      "</Relationships>";
+  const std::string sheet_xml =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+      "<row r=\"1\"><c r=\"B1\"><f>SUM(&apos;Data&apos;:&apos;Nowhere&apos;!A1)</f></c></row>"
+      "</sheetData></worksheet>";
+  const std::vector<std::uint8_t> package =
+      formulon::test::BuildOoxmlPackage(content_types, sheet_xml, workbook_xml, workbook_rels,
+                                        {{"xl/worksheets/sheet2.xml", formulon::test::kEmptySheetXml}});
+
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(loaded.handle, 0, 1), "=SUM(Data:Nowhere!A1)");
+  ASSERT_EQ(fm_sheet_set_formula(loaded.handle, 0, 0, 2, "=FORMULATEXT(B1)"), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  fm_value_t value{};
+  ASSERT_EQ(fm_sheet_get_value(loaded.handle, 0, 0, 2, &value), 0);
+  ASSERT_EQ(value.kind, FM_VALUE_KIND_TEXT);
+  EXPECT_STREQ(value.u.text, "=SUM(Data:Nowhere!A1)");
+  const std::string saved_xml = SaveXlsx(loaded.handle).second;
+  EXPECT_NE(saved_xml.find("<f>SUM(Data:&apos;[1]Nowhere&apos;!A1)</f>"), std::string::npos) << saved_xml;
 }
 
 // On open Excel writes a table column's calculated formula with its spans in
