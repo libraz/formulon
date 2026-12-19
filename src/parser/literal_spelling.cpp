@@ -911,31 +911,56 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
   return walk.finish();
 }
 
-std::string unquote_split_span_first(std::string_view formula, const SheetOrder& order) {
+namespace {
+
+// Respells each span of this workbook whose last sheet is quoted on its own: the first keeps only the quotes it
+// needs, and the last too unless `keep_last` is set.
+std::string respell_split_spans(std::string_view formula, const SheetOrder& order, bool keep_last) {
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
   while (walk.advance()) {
     const std::size_t i = walk.i;
     const Token& token = tokens[i];
-    if (walk.brackets > 0 || token.kind != TokenKind::SheetName || !touches(tokens, i, i + 1) ||
+    const bool quoted_first = token.kind == TokenKind::SheetName;
+    if (walk.brackets > 0 || (!quoted_first && token.kind != TokenKind::Ident) || !touches(tokens, i, i + 1) ||
         tokens[i + 1].kind != TokenKind::Colon || !touches(tokens, i + 1, i + 2) ||
         tokens[i + 2].kind != TokenKind::SheetName || !touches(tokens, i + 2, i + 3) ||
         tokens[i + 3].kind != TokenKind::Bang || qualified_tail(tokens, i + 3) == QualifiedTail::kName) {
       continue;
     }
-    const std::string_view first = token.text;
+    const std::string_view first = quoted_first ? token.text : token.lexeme;
     const std::string_view last = tokens[i + 2].text;
     if (first.find_first_of("[:") != std::string_view::npos || last.find_first_of("[:") != std::string_view::npos ||
-        local_sheet_needs_quoting_a1(first) || order.position(order.ctx, {}, {}, first) == kUnknownSheet ||
+        order.position(order.ctx, {}, {}, first) == kUnknownSheet ||
         order.position(order.ctx, {}, {}, last) == kUnknownSheet) {
       continue;
     }
-    walk.splice(walk.begin_of(token), walk.end_of(token), first);
+    std::string spelled;
+    append_sheet_name_quoted_if(first, local_sheet_needs_quoting_a1(first), spelled);
+    spelled.append(1, ':');
+    if (keep_last) {
+      spelled.append(tokens[i + 2].lexeme);
+    } else {
+      append_sheet_name_quoted_if(last, local_sheet_needs_quoting_a1(last), spelled);
+    }
+    if (spelled != formula.substr(walk.begin_of(token), walk.end_of(tokens[i + 2]) - walk.begin_of(token))) {
+      walk.splice(walk.begin_of(token), walk.end_of(tokens[i + 2]), spelled);
+    }
   }
   if (walk.copied == 0) {
     return std::string(formula);
   }
   return walk.finish();
+}
+
+}  // namespace
+
+std::string unquote_split_span_first(std::string_view formula, const SheetOrder& order) {
+  return respell_split_spans(formula, order, /*keep_last=*/true);
+}
+
+std::string display_split_spans(std::string_view formula, const SheetOrder& order) {
+  return respell_split_spans(formula, order, /*keep_last=*/false);
 }
 
 }  // namespace parser

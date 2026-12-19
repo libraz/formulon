@@ -1241,6 +1241,28 @@ TEST(FormulonCApiFormulaEntry, LoadedSplitQuotedSpanKeepsOnlyTheFirstSheetsNeede
     EXPECT_NE(saved_xml.find(std::string("<f>") + cells[row][1] + "</f>"), std::string::npos) << cells[row][0] << "\n"
                                                                                               << saved_xml;
   }
+
+  // The getter and FORMULATEXT show each sheet with only the quotes it needs, in the order written.
+  const char* const shown[] = {"=SUM(Data:Mid!A1)", "=SUM(Data:'My Sheet'!A1)", "=SUM('My Sheet':Data!A1)",
+                               "=SUM(Data:'My Sheet'!A1)"};
+  for (std::uint32_t row = 0; row < 4U; ++row) {
+    EXPECT_EQ(GetFormula(loaded.handle, row, 1), shown[row]) << cells[row][0];
+    const std::string formulatext = "=FORMULATEXT(B" + std::to_string(row + 1U) + ")";
+    ASSERT_EQ(fm_sheet_set_formula(loaded.handle, 0, row, 2, formulatext.c_str()), 0) << fm_get_last_error_message();
+  }
+  ASSERT_EQ(fm_workbook_recalc(loaded.handle), 0);
+  for (std::uint32_t row = 0; row < 4U; ++row) {
+    fm_value_t value{};
+    ASSERT_EQ(fm_sheet_get_value(loaded.handle, 0, row, 2, &value), 0);
+    ASSERT_EQ(value.kind, FM_VALUE_KIND_TEXT);
+    EXPECT_STREQ(value.u.text, shown[row]);
+  }
+
+  // The shown text entered again is stored as entry writes a span.
+  ASSERT_EQ(fm_sheet_set_formula(loaded.handle, 0, 0, 3, shown[0]), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(loaded.handle, 0, 3), "=SUM(Data:Mid!A1)");
+  ASSERT_EQ(fm_sheet_set_formula(loaded.handle, 0, 2, 3, shown[2]), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(loaded.handle, 2, 3), "=SUM('Data:My Sheet'!A1)");
 }
 
 // On open Excel writes a table column's calculated formula with its spans in

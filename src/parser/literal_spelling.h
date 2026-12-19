@@ -163,6 +163,13 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
 /// everything else.
 std::string unquote_split_span_first(std::string_view formula, const SheetOrder& order);
 
+/// Returns `formula` with each span of this workbook whose last sheet is quoted
+/// on its own shown with only the quotes each sheet needs, in the order written
+/// (`'Data':'Mid'!A1` and `Data:'Mid'!A1` -> `Data:Mid!A1`,
+/// `'My Sheet':'Data'!A1` -> `'My Sheet':Data!A1`), as the formula bar shows
+/// it. Everything else is copied verbatim.
+std::string display_split_spans(std::string_view formula, const SheetOrder& order);
+
 }  // namespace parser
 }  // namespace formulon
 

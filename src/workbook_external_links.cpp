@@ -294,6 +294,16 @@ std::size_t LinkedSheetPosition(const void* ctx, std::string_view path, std::str
   return book.empty() ? parser::kUnknownSheet : SheetPositionInLink(ctx, path, book, sheet);
 }
 
+// Tab position of a sheet of this workbook; links are not consulted.
+std::size_t LocalSheetPosition(const void* ctx, std::string_view /*path*/, std::string_view book,
+                               std::string_view sheet) {
+  if (!book.empty()) {
+    return parser::kUnknownSheet;
+  }
+  const std::size_t index = static_cast<const Workbook*>(ctx)->sheet_index_by_name(sheet);
+  return index != Workbook::kNoSheet ? index : parser::kUnknownSheet;
+}
+
 bool ResolveLinkIndex(const void* ctx, std::uint32_t index, parser::ExternalBookDisplay* out) {
   const auto& wb = *static_cast<const Workbook*>(ctx);
   for (const ExternalLinkRecord& rec : wb.external_links()) {
@@ -1110,13 +1120,18 @@ bool DisplayBookQualifier(const void* ctx, std::string_view path, std::string_vi
 }  // namespace
 
 std::string Workbook::spell_book_qualifiers(std::string_view text) const {
-  return parser::display_external_books(parser::spell_self_book_names(text, file_name()),
-                                        parser::BookQualifierRule{DisplayBookQualifier, this});
+  std::string shown = parser::display_external_books(parser::spell_self_book_names(text, file_name()),
+                                                     parser::BookQualifierRule{DisplayBookQualifier, this});
+  if (shown.find(":'") != std::string::npos) {
+    shown = parser::display_split_spans(shown, parser::SheetOrder{&LocalSheetPosition, this});
+  }
+  return shown;
 }
 
 bool Workbook::spells_book_qualifiers(std::string_view text) const noexcept {
   return (!file_name().empty() && text.find("[0]!") != std::string_view::npos) ||
-         (!external_links().empty() && text.find('!') != std::string_view::npos);
+         (!external_links().empty() && text.find('!') != std::string_view::npos) ||
+         text.find(":'") != std::string_view::npos;
 }
 
 std::string Workbook::bind_self_book_names(std::string_view text) const {

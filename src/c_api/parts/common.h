@@ -231,9 +231,10 @@ std::string_view table_display_name_at(const formulon::Workbook& book, std::size
 
 // Whether a getter may spell `model` differently from the model: the
 // structured-reference display form and the self-book spelling need a `[`,
-// a cell-shaped name's display form an `_xl` prefix.
+// a cell-shaped name's display form an `_xl` prefix, a quoted span end `:'`.
 inline bool may_respell_formula(std::string_view model) noexcept {
-  return model.find('[') != std::string_view::npos || formulon::strings::case_insensitive_contains(model, "_xl");
+  return model.find('[') != std::string_view::npos || model.find(":'") != std::string_view::npos ||
+         formulon::strings::case_insensitive_contains(model, "_xl");
 }
 
 // `model` as the getters spell it for a formula in `own_table`'s range

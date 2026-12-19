@@ -704,7 +704,9 @@ class Workbook {
   /// book-scope name of a link with a relative target also shows the target's
   /// folder (`'/Volumes/Data/Missing.xlsx'!Rate`), resolved against
   /// the loaded `absPath` or else the folder the book was opened from, and a
-  /// drive path shows with `/` (`parser::display_external_books`).
+  /// drive path shows with `/` (`parser::display_external_books`). A span of
+  /// this workbook whose last sheet is quoted on its own shows each sheet with
+  /// only the quotes it needs (`parser::display_split_spans`).
   std::string spell_book_qualifiers(std::string_view text) const;
 
   /// Whether `spell_book_qualifiers` may change `text`.
