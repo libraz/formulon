@@ -142,7 +142,8 @@ PivotCacheWritePlan build_pivot_cache_write_plan(const pivot::PivotCache& cache,
 /// memory.
 std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const PivotCacheWritePlan* plan = nullptr);
 
-/// Emits a complete `xl/pivotCache/pivotCacheRecords*.xml` document.
+/// Emits a complete `xl/pivotCache/pivotCacheRecords*.xml` document. A cache holding an unread records part
+/// (`unread_records_xml`) emits that part as read.
 ///
 /// Each `pivot::PivotCacheRecord` becomes one `<r>` element. Per-cell
 /// encoding walks parallel to `cache.fields()`:

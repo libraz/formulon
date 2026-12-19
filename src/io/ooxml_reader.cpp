@@ -533,7 +533,8 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
                                                    "pivotCacheRecords: rel target missing from package", cache_head,
                                                    "records_path"));
     }
-    // Content errors leave the cache unmodelled; every other error fails the load.
+    // A content error in the definition leaves the cache unmodelled, one in the records keeps the records part as
+    // read; every other error fails the load.
     std::string skipped;
     std::optional<pivot::PivotCache> cache;
     if (refused.count(definition_path) != 0U) {
@@ -552,8 +553,12 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
           if (!IsPivotContentError(rec_status.error())) {
             return std::move(rec_status.error());
           }
-          skipped = rec_status.error().message;
-          cache.reset();
+          log_pivot_part_skipped(kXlsxFormat, records_path, rec_status.error().message, &diagnostics);
+          // The read parsed the part in place, so the part as stored is read again.
+          ASSIGN_OR_RETURN(rec_bytes, ReadRequiredPart(zip, records_path, FormulonErrorCode::kIoRelationshipBroken,
+                                                       "pivotCacheRecords: rel target missing from package", cache_head,
+                                                       "records_path"));
+          keep_unread_pivot_cache_records(def_bytes, std::string(rec_bytes.begin(), rec_bytes.end()), *cache);
         }
       }
     }

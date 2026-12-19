@@ -478,8 +478,6 @@ constexpr PivotCorruption kPivotCorruptions[] = {
     {"table item index not a number", kTablePart, "<item x=\"0\"/>", "<item x=\"abc\"/>"},
     {"malformed cache definition", kDefinitionPart, "<cacheFields ", "<cacheFields<"},
     {"cache definition number not a number", kDefinitionPart, "<s v=\"South\"/>", "<n v=\"abc\"/>"},
-    {"malformed cache records", kRecordsPart, "<n v=\"100\"/>", "<n v=\"100\">"},
-    {"cache records boolean not a boolean", kRecordsPart, "<n v=\"100\"/>", "<b v=\"maybe\"/>"},
 };
 
 /// Checks that `written` carries the source group's parts unchanged and still relates and lists them.
@@ -639,6 +637,103 @@ const PassthroughPart* FindPassthrough(const Workbook& wb, std::string_view path
 
 io::ByteSpan SpanOf(const std::vector<std::uint8_t>& bytes) {
   return io::ByteSpan{bytes.data(), bytes.size()};
+}
+
+constexpr PivotCorruption kRecordsCorruptions[] = {
+    {"malformed cache records", kRecordsPart, "<n v=\"100\"/>", "<n v=\"100\">"},
+    {"cache records boolean not a boolean", kRecordsPart, "<n v=\"100\"/>", "<b v=\"maybe\"/>"},
+};
+
+/// The records part a save writes for `wb`, or empty.
+std::string SavedRecords(const Workbook& wb) {
+  auto bytes_or = io::write_ooxml(wb);
+  EXPECT_TRUE(static_cast<bool>(bytes_or)) << (bytes_or ? "" : bytes_or.error().message);
+  if (!bytes_or) {
+    return {};
+  }
+  const std::map<std::string, std::string> written = Entries(bytes_or.value());
+  const auto it = written.find(kRecordsPart);
+  return it == written.end() ? std::string() : it->second;
+}
+
+// A records part that cannot be read keeps the table and definition modelled: the cache holds no records, the
+// report stays as drawn, a save writes the part back as read, and a refresh rebuilds the records from the source.
+TEST(PivotSaveItems, UnreadableRecordsKeepTheGroupModelledAndSaveAsRead) {
+  const std::map<std::string, std::string> fixture = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
+  const Workbook as_read = ReadXlsxEntries(fixture);
+  Workbook clean = ReadXlsxEntries(fixture);
+  ASSERT_EQ(clean.pivot_caches().size(), 1U);
+  const std::size_t record_count = clean.pivot_caches().front()->records().size();
+  const std::uint32_t cache_id = clean.pivot_caches().front()->cache_id();
+  ASSERT_TRUE(clean.refresh_pivot_cache(cache_id, eval::default_registry()).has_value());
+  const std::string refreshed_records = SavedRecords(clean);
+  ASSERT_FALSE(refreshed_records.empty());
+  const std::vector<std::uint8_t> clean_package = Pack(fixture);
+  auto baseline = io::read_ooxml(io::ByteSpan{clean_package.data(), clean_package.size()});
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+
+  for (const PivotCorruption& c : kRecordsCorruptions) {
+    SCOPED_TRACE(c.what);
+    std::map<std::string, std::string> entries = fixture;
+    ASSERT_TRUE(ReplaceIn(entries, c.part, c.from, c.to));
+    const std::vector<std::uint8_t> package = Pack(entries);
+    auto read_or = io::read_ooxml(io::ByteSpan{package.data(), package.size()});
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+    EXPECT_EQ(read_or.value().diagnostics.skipped_feature_count,
+              baseline.value().diagnostics.skipped_feature_count + 1U);
+    Workbook wb = std::move(read_or.value().workbook);
+    EXPECT_TRUE(wb.unmodelled_pivot_caches().empty());
+    ASSERT_EQ(wb.pivot_caches().size(), 1U);
+    const pivot::PivotCache& cache = *wb.pivot_caches().front();
+    EXPECT_TRUE(cache.records_invalid());
+    EXPECT_TRUE(cache.records().empty());
+    EXPECT_EQ(cache.unread_records_xml(), entries.at(kRecordsPart));
+    EXPECT_EQ(cache.record_count_to_save(), record_count);
+    ASSERT_NE(FirstPivot(wb), nullptr);
+    EXPECT_FALSE(wb.check_show_pivot_details(0, 0).has_value());
+    for (std::uint32_t row = 2; row < 7; ++row) {
+      const Cell* drawn = wb.sheet(0).cell_at(row, 0);
+      const Cell* clean_drawn = as_read.sheet(0).cell_at(row, 0);
+      ASSERT_NE(drawn, nullptr) << row;
+      ASSERT_NE(clean_drawn, nullptr) << row;
+      EXPECT_EQ(drawn->cached_value, clean_drawn->cached_value) << row;
+    }
+
+    auto bytes_or = io::write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+    const std::map<std::string, std::string> written = Entries(bytes_or.value());
+    ASSERT_EQ(written.count(kRecordsPart), 1U);
+    EXPECT_EQ(written.at(kRecordsPart), entries.at(kRecordsPart));
+    EXPECT_FALSE(AttrAfter(written.at(kDefinitionPart), "<pivotCacheDefinition", "r:id").empty());
+    EXPECT_EQ(AttrAfter(written.at(kDefinitionPart), "<pivotCacheDefinition", "recordCount"),
+              AttrAfter(entries.at(kDefinitionPart), "<pivotCacheDefinition", "recordCount"));
+    EXPECT_FALSE(Contains(written.at(kDefinitionPart), " invalid=")) << written.at(kDefinitionPart);
+    const std::vector<std::string> findings = test::ValidateXlsxPackage(SpanOf(bytes_or.value()));
+    EXPECT_TRUE(findings.empty()) << findings.front();
+
+    // The saved book loads into the same state.
+    auto again = io::read_ooxml(io::ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    ASSERT_EQ(again.value().workbook.pivot_caches().size(), 1U);
+    EXPECT_EQ(again.value().workbook.pivot_caches().front()->unread_records_xml(), entries.at(kRecordsPart));
+
+    // An .xlsb save cannot carry XML records: the cache is written with its records invalid.
+    auto xlsb = io::xlsb::write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    auto xlsb_again = io::xlsb::read_xlsb(io::ByteSpan{xlsb.value().bytes.data(), xlsb.value().bytes.size()});
+    ASSERT_TRUE(static_cast<bool>(xlsb_again)) << xlsb_again.error().message;
+    ASSERT_EQ(xlsb_again.value().workbook.pivot_caches().size(), 1U);
+    EXPECT_TRUE(xlsb_again.value().workbook.pivot_caches().front()->records_invalid());
+    EXPECT_TRUE(xlsb_again.value().workbook.pivot_caches().front()->unread_records_xml().empty());
+
+    // A refresh reads the source again; the records it writes are the clean book's refreshed records.
+    ASSERT_TRUE(wb.refresh_pivot_cache(cache_id, eval::default_registry()).has_value());
+    ASSERT_EQ(wb.pivot_caches().size(), 1U);
+    EXPECT_FALSE(wb.pivot_caches().front()->records_invalid());
+    EXPECT_TRUE(wb.pivot_caches().front()->unread_records_xml().empty());
+    EXPECT_EQ(wb.pivot_caches().front()->records().size(), record_count);
+    EXPECT_EQ(SavedRecords(wb), refreshed_records);
+  }
 }
 
 /// Collects structured-log records while alive and restores the shipped configuration afterwards.

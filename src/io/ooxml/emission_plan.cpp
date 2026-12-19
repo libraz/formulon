@@ -625,8 +625,9 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
     entry.numeric_id = next_cache_number++;
     entry.cache_id = cache->cache_id();
     entry.definition_path = NumberedPartPath("xl/pivotCache/pivotCacheDefinition", entry.numeric_id, ".xml");
-    // saveData=0 or invalid records write neither the records part nor the rels file naming it.
-    if (cache->save_data() && !cache->records_invalid()) {
+    // saveData=0 or invalid records write neither the records part nor the rels file naming it; an unread records
+    // part is written back as read.
+    if (cache->save_data() && (!cache->records_invalid() || !cache->unread_records_xml().empty())) {
       entry.rich_records = cache_has_rich_records(*cache);
       entry.records_path =
           NumberedPartPath(entry.rich_records ? "xl/pivotCache/richPivotRecords" : "xl/pivotCache/pivotCacheRecords",

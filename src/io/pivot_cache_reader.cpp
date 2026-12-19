@@ -487,4 +487,17 @@ Expected<void, Error> read_pivot_cache_records(std::vector<std::uint8_t> records
   return Expected<void, Error>::Ok();
 }
 
+void keep_unread_pivot_cache_records(const std::vector<std::uint8_t>& definition_bytes, std::string records_xml,
+                                     pivot::PivotCache& cache) {
+  cache.mutable_records().clear();
+  cache.set_records_invalid(true);
+  // The definition was read once already, so it loads again.
+  pugi::xml_document doc;
+  if (load_xml_part(doc, definition_bytes, "pivot_cache_reader", "pivotCacheDefinition*.xml", kNsSpreadsheetMl)) {
+    cache.set_unsaved_record_count(
+        parse_xml_u32_attr_strict(doc.child("pivotCacheDefinition").attribute("recordCount")));
+  }
+  cache.set_unread_records_xml(std::move(records_xml));
+}
+
 }  // namespace formulon::io

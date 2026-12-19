@@ -480,8 +480,8 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
   append_xml_attr(out, "xmlns", kNsSpreadsheetMl);
   append_xml_attr(out, "xmlns:r", kNsOfficeRelationships);
   // A cache with rich records names its records part from the richInfo extension instead; one with invalid
-  // records is saved without them.
-  if (cache.records_invalid()) {
+  // records is saved without them unless it keeps an unread records part.
+  if (cache.records_invalid() && cache.unread_records_xml().empty()) {
     append_xml_attr(out, "invalid", "1");
   } else if (cache.save_data() && !cache_has_rich_records(cache)) {
     append_xml_attr(out, "r:id", "rId1");
@@ -674,6 +674,9 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
 }
 
 std::string write_pivot_cache_records(const pivot::PivotCache& cache, const PivotCacheWritePlan* plan) {
+  if (!cache.unread_records_xml().empty()) {
+    return cache.unread_records_xml();
+  }
   const bool date1904 = plan != nullptr && plan->date1904;
   std::string out;
   // Per-record cost is roughly 7B (`<r></r>`) + per-cell cost. `<x v="N"/>`

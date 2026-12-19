@@ -114,6 +114,12 @@ Expected<void, Error> read_pivot_cache_records(std::vector<std::uint8_t> records
                                                std::uint64_t max_record_cells = kMaxPivotCacheRecordCells,
                                                bool date1904 = false);
 
+/// Keeps `records_xml`, a records part `read_pivot_cache_records` refused with a content error, on `cache` as read:
+/// the cache drops whatever records the failed read left, holds none (`records_invalid`), and saves the
+/// `recordCount` its definition part names. `definition_bytes` is that part, already read once into `cache`.
+void keep_unread_pivot_cache_records(const std::vector<std::uint8_t>& definition_bytes, std::string records_xml,
+                                     pivot::PivotCache& cache);
+
 }  // namespace formulon::io
 
 #endif  // FORMULON_IO_PIVOT_CACHE_READER_H_

@@ -442,10 +442,17 @@ class PivotCache {
   bool save_data() const { return save_data_; }
   void set_save_data(bool value) { save_data_ = value; }
 
-  /// True when the saved records are invalid (`invalid` with no rich records; xlsb `fInvalid`): the cache holds no
-  /// records, its report stays as saved, and a save writes it without records until a refresh rebuilds them.
+  /// True when the saved records are invalid (`invalid` with no rich records; xlsb `fInvalid`) or could not be read
+  /// (`unread_records_xml`): the cache holds no records, its report stays as saved, and a save writes it without
+  /// records, or with the unread part, until a refresh rebuilds them.
   bool records_invalid() const { return records_invalid_; }
   void set_records_invalid(bool value) { records_invalid_ = value; }
+
+  /// An `.xlsx` records part the reader could not read, kept as read. The cache is then `records_invalid` with the
+  /// definition's `recordCount`; an `.xlsx` save writes this part back in place of generated records, as Excel does,
+  /// and a refresh, which rebuilds the records, drops it.
+  const std::string& unread_records_xml() const { return unread_records_xml_; }
+  void set_unread_records_xml(std::string xml) { unread_records_xml_ = std::move(xml); }
 
   /// `recordCount` of a cache read without its records (`saveData` off, or invalid): the count its last refresh
   /// found.
@@ -459,8 +466,8 @@ class PivotCache {
 
   /// Every `<pivotCacheDefinition>` property a refresh keeps: the root and
   /// `<cacheSource>` attributes, the retained children, the source, the
-  /// options and the id. Fields, records, text, calculated items and the
-  /// invalid-records mark are not copied.
+  /// options and the id. Fields, records, text, calculated items, the
+  /// invalid-records mark and an unread records part are not copied.
   void copy_definition_from(const PivotCache& other) {
     cache_id_ = other.cache_id_;
     worksheet_source_ = other.worksheet_source_;
@@ -504,6 +511,7 @@ class PivotCache {
   std::vector<PivotCalculatedItem> calculated_items_;
   bool save_data_ = true;
   bool records_invalid_ = false;
+  std::string unread_records_xml_;
   std::optional<std::uint32_t> unsaved_record_count_;
   std::optional<std::uint32_t> missing_items_limit_;
   std::optional<bool> refresh_on_load_;
