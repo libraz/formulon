@@ -768,10 +768,6 @@ Value eval_weeknum_lazy(const parser::AstNode& call, Arena& arena, const Functio
     if (args[i].is_error()) {
       return args[i];
     }
-    // An array argument lifts, but a multi-cell reference is #VALUE!, unlike ISOWEEKNUM's.
-    if (args[i].is_array() && is_reference_shape(call.as_call_arg(i))) {
-      return Value::error(ErrorCode::Value);
-    }
     if (const Value atp = atp_arg_error(call.as_call_arg(i), args[i], atp_slot_required(i, 1U)); atp.is_error()) {
       return atp;
     }

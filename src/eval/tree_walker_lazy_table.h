@@ -182,9 +182,12 @@ struct LazyEntry {
   // Value parameters that pass the error elements of a computed array or of two or more elements into the call's
   // result unstamped, and read a one-element reference or scalar as a value.
   ParamSet pass_params = ParamSet::kNone;
+  // Analysis-ToolPak single-value arguments: a reference of more than one cell in a value position is a plain
+  // #VALUE!, not an array to lift over.
+  bool analysis_toolpak = false;
 };
 
-static_assert(sizeof(LazyEntry) == (sizeof(void*) == 8 ? 32 : 20), "LazyEntry must not grow");
+static_assert(sizeof(LazyEntry) == (sizeof(void*) == 8 ? 32 : 24), "LazyEntry must not grow");
 
 /// Returns the row for `name` (canonical UPPERCASE, case-insensitive), or
 /// nullptr when it is not a lazy form.

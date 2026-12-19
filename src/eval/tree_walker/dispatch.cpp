@@ -231,7 +231,7 @@ ParamSet resolve_grid_params(const LazyEntry& entry, const Value& first) {
 // Whether any argument of `entry` is evaluated before its impl runs.
 bool prepares_args(const LazyEntry& entry) {
   return entry.scalar_params != ParamSet::kNone || entry.grid_params != ParamSet::kNone ||
-         entry.lift_params != ParamSet::kNone || entry.pass_params != ParamSet::kNone;
+         entry.lift_params != ParamSet::kNone || entry.pass_params != ParamSet::kNone || entry.analysis_toolpak;
 }
 
 // Whether `v` is one element: a one-cell reference or a value that is no array. A grid of references is a computed
@@ -482,10 +482,24 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
     }
   }
   for (std::uint32_t i = 0; i < arity; ++i) {
-    const parser::AstNode& arg = *args[i];
-    if (is_omitted_arg(arg)) {
+    if (is_omitted_arg(*args[i])) {
       continue;
     }
+    // An Analysis-ToolPak value argument is evaluated here once; what it gave stands in for it.
+    bool atp_read = false;
+    if (entry.analysis_toolpak) {
+      Value refused = Value::blank();
+      const parser::AstNode* read = atp_value_slot(*args[i], arena, registry, ctx, &refused);
+      if (read == nullptr && !replace(i, refused)) {
+        break;
+      }
+      if (read != nullptr && read != args[i]) {
+        args[i] = read;
+        changed = true;
+        atp_read = true;
+      }
+    }
+    const parser::AstNode& arg = *args[i];
     if (param_in_set(entry.lift_params, i)) {
       const Value v = densify(eval_node_shaped(arg, arena, registry, ctx), arena);
       if (v.is_array()) {
@@ -507,9 +521,10 @@ Value map_reshaped(const Value& result, const ReshapeSource& source, Arena& aren
     };
     // Outside the lone-value policy only something that may be a reference can be a grid; anything else stays
     // in place, so a derived whole column keeps its declared size (`A:A&""`).
-    const bool kept_in_place = (!scalar && (cls == GridArg::kElementError || !evaluates_to_reference(arg))) ||
-                               is_written_reference(arg) || arg.kind() == parser::NodeKind::ArrayLiteral ||
-                               arg.kind() == parser::NodeKind::ErrorLiteral;
+    const bool kept_in_place =
+        (!scalar && (cls == GridArg::kElementError || (!evaluates_to_reference(arg) && !atp_read))) ||
+        is_written_reference(arg) || arg.kind() == parser::NodeKind::ArrayLiteral ||
+        arg.kind() == parser::NodeKind::ErrorLiteral;
     if (reads_value && kept_in_place && arg.kind() != parser::NodeKind::ArrayLiteral) {
       if (arg.kind() == parser::NodeKind::ErrorLiteral) {
         mark(Value::error(arg.as_error_literal()));

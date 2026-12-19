@@ -97,6 +97,12 @@ constexpr LazyEntry value_lifting(LazyEntry entry, ParamSet params) {
   return entry;
 }
 
+// `entry` whose value arguments follow the Analysis-ToolPak rule.
+constexpr LazyEntry analysis_toolpak(LazyEntry entry) {
+  entry.analysis_toolpak = true;
+  return entry;
+}
+
 constexpr LazyEntry kLazyDispatch[] = {
     // The trim-reference operators `.:`, `:.`, `.:.` (see
     // `parser::trim_ref_function_name`); `_` sorts first under the lookup's
@@ -107,14 +113,14 @@ constexpr LazyEntry kLazyDispatch[] = {
     // Financial date1904-sensitive family: shares one lazy impl
     // (`eval_financial_date_lazy`) the same way the calendar family shares
     // `eval_datetime_lazy` -- see `eval/financial_lazy.h`.
-    {"ACCRINT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 8U},
-    {"ACCRINTM", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
+    analysis_toolpak({"ACCRINT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 8U}),
+    analysis_toolpak({"ACCRINTM", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U}),
     // The reference form reads a grid from ref2 on one element at a time; the array form reads its grids itself.
     lifting(reads_grid({"AGGREGATE", &eval_aggregate_lazy, LazyResultShape::kReduce, 3U, kLazyVariadic},
                        ParamSet::kFourthOnByForm, GridArg::kPerRef),
             ParamSet::kFirstAndSecond),
-    {"AMORDEGRC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
-    {"AMORLINC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
+    analysis_toolpak({"AMORDEGRC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U}),
+    analysis_toolpak({"AMORLINC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U}),
     // ANCHORARRAY is the OOXML internal encoding of the postfix `#`
     // spill operator. The xlsx-only `_xlfn.` prefix is stripped by
     // `strip_future_prefix`, so callers register the canonical bare name.
@@ -154,12 +160,12 @@ constexpr LazyEntry kLazyDispatch[] = {
     value_lifting(per_ref({"COUNTIFS", &eval_countifs_lazy, LazyResultShape::kReduce, 2U, kLazyVariadic,
                            RefResult::kNone, ParamSet::kEven}),
                   ParamSet::kOdd),
-    {"COUPDAYBS", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U},
-    {"COUPDAYS", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U},
-    {"COUPDAYSNC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U},
-    {"COUPNCD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U},
-    {"COUPNUM", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U},
-    {"COUPPCD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U},
+    analysis_toolpak({"COUPDAYBS", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U}),
+    analysis_toolpak({"COUPDAYS", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U}),
+    analysis_toolpak({"COUPDAYSNC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U}),
+    analysis_toolpak({"COUPNCD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U}),
+    analysis_toolpak({"COUPNUM", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U}),
+    analysis_toolpak({"COUPPCD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 4U}),
     // COVAR is the pre-2010 legacy spelling of COVARIANCE.P; both compute
     // the population covariance with identical semantics.
     {"COVAR", &eval_covariance_p_lazy, LazyResultShape::kReduce, 2U, 2U},
@@ -188,7 +194,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     value_lifting(
         per_ref({"DGET", &eval_dget_lazy, LazyResultShape::kReduce, 3U, 3U, RefResult::kNone, ParamSet::kFirst}),
         ParamSet::kSecond),
-    {"DISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
+    analysis_toolpak({"DISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U}),
     value_lifting(
         per_ref({"DMAX", &eval_dmax_lazy, LazyResultShape::kReduce, 3U, 3U, RefResult::kNone, ParamSet::kFirst}),
         ParamSet::kSecond),
@@ -209,17 +215,17 @@ constexpr LazyEntry kLazyDispatch[] = {
     value_lifting(
         per_ref({"DSUM", &eval_dsum_lazy, LazyResultShape::kReduce, 3U, 3U, RefResult::kNone, ParamSet::kFirst}),
         ParamSet::kSecond),
-    {"DURATION", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U},
+    analysis_toolpak({"DURATION", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U}),
     value_lifting(
         per_ref({"DVAR", &eval_dvar_lazy, LazyResultShape::kReduce, 3U, 3U, RefResult::kNone, ParamSet::kFirst}),
         ParamSet::kSecond),
     value_lifting(
         per_ref({"DVARP", &eval_dvarp_lazy, LazyResultShape::kReduce, 3U, 3U, RefResult::kNone, ParamSet::kFirst}),
         ParamSet::kSecond),
-    reads_grid({"EDATE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 2U}, ParamSet::kFirst,
-               GridArg::kPerValue),
-    reads_grid({"EOMONTH", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 2U}, ParamSet::kFirst,
-               GridArg::kPerValue),
+    analysis_toolpak(reads_grid({"EDATE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 2U}, ParamSet::kFirst,
+                                GridArg::kPerValue)),
+    analysis_toolpak(reads_grid({"EOMONTH", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 2U}, ParamSet::kFirst,
+                                GridArg::kPerValue)),
     lifting(reads_grid({"EXPAND", &eval_expand_lazy, LazyResultShape::kArray, 2U, 4U}, ParamSet::kFirst,
                        GridArg::kReshapeValue),
             ParamSet::kSecondAndThird),
@@ -271,7 +277,7 @@ constexpr LazyEntry kLazyDispatch[] = {
             ParamSet::kAll),
     value_lifting({"INFO", &eval_info_lazy, LazyResultShape::kScalar, 1U, 1U}, ParamSet::kFirst),
     {"INTERCEPT", &eval_intercept_lazy, LazyResultShape::kScalar, 2U, 2U},
-    {"INTRATE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
+    analysis_toolpak({"INTRATE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U}),
     // ISFORMULA / ISREF inspect the un-evaluated AST of their argument;
     // they cannot ride the eager path because it flattens references to
     // `Value` before the impl runs.
@@ -294,7 +300,7 @@ constexpr LazyEntry kLazyDispatch[] = {
                            ParamSet::kFirstAndOdd}),
                   ParamSet::kEvenFromThird),
     {"MDETERM", &eval_mdeterm_lazy, LazyResultShape::kScalar, 1U, 1U},
-    {"MDURATION", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U},
+    analysis_toolpak({"MDURATION", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U}),
     value_lifting(per_ref({"MINIFS", &eval_minifs_lazy, LazyResultShape::kReduce, 3U, kLazyVariadic, RefResult::kNone,
                            ParamSet::kFirstAndOdd}),
                   ParamSet::kEvenFromThird),
@@ -309,10 +315,10 @@ constexpr LazyEntry kLazyDispatch[] = {
                   ParamSet::kFirstThree),
     {"NOW", &eval_datetime_lazy, LazyResultShape::kScalar, 0U, 0U},
     {"NUMBERVALUE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 3U},
-    {"ODDFPRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 8U, 9U},
-    {"ODDFYIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 8U, 9U},
-    {"ODDLPRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 7U, 8U},
-    {"ODDLYIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 7U, 8U},
+    analysis_toolpak({"ODDFPRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 8U, 9U}),
+    analysis_toolpak({"ODDFYIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 8U, 9U}),
+    analysis_toolpak({"ODDLPRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 7U, 8U}),
+    analysis_toolpak({"ODDLYIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 7U, 8U}),
     lifting(
         per_ref({"OFFSET", &eval_offset_lazy, LazyResultShape::kArray, 3U, 5U, RefResult::kBuilds, ParamSet::kFirst}),
         ParamSet::kAllButFirst),
@@ -332,9 +338,9 @@ constexpr LazyEntry kLazyDispatch[] = {
     // Value before the impl could consult `Cell::phonetic_text`.
     per_ref({"PHONETIC", &eval_phonetic_lazy, LazyResultShape::kScalar, 1U, 1U, RefResult::kNone, ParamSet::kFirst}),
     lifting({"PIVOTBY", &eval_pivotby_lazy, LazyResultShape::kArray, 4U, 11U}, ParamSet::kFifthSixthEighthAndEleventh),
-    {"PRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
-    {"PRICEDISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
-    {"PRICEMAT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U},
+    analysis_toolpak({"PRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U}),
+    analysis_toolpak({"PRICEDISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U}),
+    analysis_toolpak({"PRICEMAT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U}),
     lifting({"PROB", &eval_prob_lazy, LazyResultShape::kScalar, 3U, 4U}, ParamSet::kThirdOn),
     lifting(per_ref(lone_value(
                 {"RANK", &eval_rank_eq_lazy, LazyResultShape::kScalar, 2U, 3U, RefResult::kNone, ParamSet::kSecond},
@@ -348,7 +354,7 @@ constexpr LazyEntry kLazyDispatch[] = {
                 {"RANK.EQ", &eval_rank_eq_lazy, LazyResultShape::kScalar, 2U, 3U, RefResult::kNone, ParamSet::kSecond},
                 ParamSet::kSecond, ScalarArg::kRejectValue)),
             ParamSet::kFirstAndThird),
-    {"RECEIVED", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
+    analysis_toolpak({"RECEIVED", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U}),
     reads_grid({"REDUCE", &eval_reduce_lazy, LazyResultShape::kArray, 3U, 3U}, ParamSet::kSecond,
                GridArg::kLambdaElement),
     value_lifting(
@@ -407,9 +413,9 @@ constexpr LazyEntry kLazyDispatch[] = {
     lifting({"T.TEST", &eval_t_test_lazy, LazyResultShape::kReduce, 4U, 4U}, ParamSet::kThirdOn),
     reads_grid({"TAKE", &eval_take_lazy, LazyResultShape::kArray, 2U, 3U, RefResult::kArg0, ParamSet::kNone},
                ParamSet::kFirst, GridArg::kReshape),
-    {"TBILLEQ", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
-    {"TBILLPRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
-    {"TBILLYIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U},
+    analysis_toolpak({"TBILLEQ", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U}),
+    analysis_toolpak({"TBILLPRICE", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U}),
+    analysis_toolpak({"TBILLYIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 3U, 3U}),
     {"TEXT", &eval_text_lazy, LazyResultShape::kBroadcast, 2U, 2U},
     lifting({"TEXTAFTER", &eval_textafter_lazy, LazyResultShape::kScalar, 2U, 6U}, ParamSet::kAllButSecond),
     lifting({"TEXTBEFORE", &eval_textbefore_lazy, LazyResultShape::kScalar, 2U, 6U}, ParamSet::kAllButSecond),
@@ -439,7 +445,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     reads_grid({"VSTACK", &eval_vstack_lazy, LazyResultShape::kArray, 1U, kLazyVariadic}, ParamSet::kAll,
                GridArg::kReshape),
     {"WEEKDAY", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 2U},
-    {"WEEKNUM", &eval_weeknum_lazy, LazyResultShape::kBroadcast, 1U, 2U},
+    analysis_toolpak({"WEEKNUM", &eval_weeknum_lazy, LazyResultShape::kBroadcast, 1U, 2U}),
     value_lifting({"WORKDAY", &eval_workday_lazy, LazyResultShape::kScalar, 2U, 3U}, ParamSet::kFirstAndSecond),
     value_lifting({"WORKDAY.INTL", &eval_workday_intl_lazy, LazyResultShape::kScalar, 2U, 4U}, ParamSet::kFirstThree),
     lifting(passing({"WRAPCOLS", &eval_wrapcols_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kFirst),
@@ -458,10 +464,10 @@ constexpr LazyEntry kLazyDispatch[] = {
                              ScalarArg::kRejectTextValue),
                   ParamSet::kFirst),
     {"YEAR", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
-    {"YEARFRAC", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 3U},
-    {"YIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U},
-    {"YIELDDISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U},
-    {"YIELDMAT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U},
+    analysis_toolpak({"YEARFRAC", &eval_datetime_lazy, LazyResultShape::kBroadcast, 2U, 3U}),
+    analysis_toolpak({"YIELD", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 6U, 7U}),
+    analysis_toolpak({"YIELDDISC", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 4U, 5U}),
+    analysis_toolpak({"YIELDMAT", &eval_financial_date_lazy, LazyResultShape::kBroadcast, 5U, 6U}),
     lifting(lone_value({"Z.TEST", &eval_z_test_lazy, LazyResultShape::kReduce, 2U, 3U}, ParamSet::kFirst,
                        ScalarArg::kRejectTextValue),
             ParamSet::kSecondAndThird),

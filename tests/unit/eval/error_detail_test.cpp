@@ -669,6 +669,39 @@ TEST(ErrorDetail, AnalysisToolPakAnswerIsPlain) {
   EXPECT_TRUE(wb.sheet(0U).error_detail_at(row + 1U, kK).has_value());
 }
 
+// A lazy Analysis-ToolPak function answers the same plain #VALUE! for a reference of more than one cell in a
+// value argument, where an array lifts.
+TEST(ErrorDetail, LazyAnalysisToolPakRangeArgumentIsPlainValue) {
+  constexpr std::uint32_t kK = 10U;
+  Workbook wb = Book();
+  Set(wb, 0U, kX, "=SEQUENCE(2)");
+  const char* const plain[] = {
+      "=EDATE(H1:H2,1)",
+      "=EOMONTH(40000,H1:H2)",
+      "=YEARFRAC(H1:H2,41000)",
+      "=WEEKNUM(H1:H2)",
+      "=WEEKNUM(1,H1:H2)",
+      "=COUPNUM(H1:H2,41000,1)",
+      "=EDATE(X1#,1)",
+      "=PRICE(40000,41000,0.05,H1:H2,100,1)",
+      "=DISC(40000,41000,95,100,H:H)",
+  };
+  std::uint32_t row = 0;
+  for (const char* formula : plain) {
+    Set(wb, row++, kK, formula);
+  }
+  Set(wb, row, kK, "=EDATE(H1,1)");
+  Set(wb, row + 1U, kK, "=INDEX(EDATE({40000;40100},1),2)");
+  Recalc(wb);
+  row = 0;
+  for (const char* formula : plain) {
+    SCOPED_TRACE(formula);
+    ExpectPlain(wb, row++, kK, ErrorCode::Value);
+  }
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(row, kK).as_number(), 32.0);
+  EXPECT_EQ(wb.sheet(0U).resolve_cell_value(row + 1U, kK).as_number(), 40131.0);
+}
+
 // ---------------------------------------------------------------------------
 // The measured (function, argument position) iftab table.
 // ---------------------------------------------------------------------------
