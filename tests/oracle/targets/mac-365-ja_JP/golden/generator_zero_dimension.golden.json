@@ -1,0 +1,116 @@
+{
+  "suite": "generator_zero_dimension",
+  "description": "SEQUENCE, MUNIT and RANDARRAY dimension checks: a negative dimension is #VALUE! ahead of a zero one, and a zero dimension is #CALC! ahead of RANDARRAY's bounds check.",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T12:28:16Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "gzd_sequence_zero_cols",
+      "formula": "=SEQUENCE(1,0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "gzd_sequence_half",
+      "formula": "=SEQUENCE(0.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "gzd_sequence_zero_negative",
+      "formula": "=SEQUENCE(0,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gzd_randarray_zero",
+      "formula": "=RANDARRAY(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "gzd_randarray_zero_cols",
+      "formula": "=RANDARRAY(1,0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "gzd_randarray_zero_rows_cols",
+      "formula": "=RANDARRAY(0,3)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "gzd_randarray_half",
+      "formula": "=RANDARRAY(0.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "gzd_randarray_negative",
+      "formula": "=RANDARRAY(-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gzd_randarray_zero_then_negative",
+      "formula": "=RANDARRAY(0,-1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "gzd_randarray_zero_bad_bounds",
+      "formula": "=RANDARRAY(0,1,5,2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#CALC!"
+      }
+    },
+    {
+      "id": "gzd_munit_zero",
+      "formula": "=MUNIT(0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    }
+  ]
+}

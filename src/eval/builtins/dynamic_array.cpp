@@ -49,13 +49,16 @@ struct GridShape {
 };
 
 // Snaps the requested dimensions to a near integer, truncates them toward
-// zero and validates them: a non-positive dimension is `#VALUE!` (`#CALC!` when `zero_is_calc` and one
-// truncates to exactly zero), an over-sheet dimension is `#NUM!`.
-Expected<GridShape, ErrorCode> validate_grid_shape(double rows_d, double cols_d, bool zero_is_calc) {
+// zero and validates them: a negative dimension is `#VALUE!`, then one that truncates to zero is the
+// empty-array `#CALC!`, and an over-sheet dimension is `#NUM!`.
+Expected<GridShape, ErrorCode> validate_grid_shape(double rows_d, double cols_d) {
   const double rows_t = std::trunc(snap_near_integer(rows_d));
   const double cols_t = std::trunc(snap_near_integer(cols_d));
-  if (zero_is_calc && (rows_t == 0.0 || cols_t == 0.0)) {
-    note_unknown_error_origin();
+  if (rows_t < 0.0 || cols_t < 0.0) {
+    return ErrorCode::Value;
+  }
+  if (rows_t == 0.0 || cols_t == 0.0) {
+    note_calc_sub_type(3U);
     return ErrorCode::Calc;
   }
   if (!(rows_t > 0.0) || !(cols_t > 0.0)) {
@@ -77,8 +80,8 @@ Expected<GridShape, ErrorCode> validate_grid_shape(double rows_d, double cols_d,
 ///     `propagate_errors=true` covers any propagated error before the impl
 ///     runs; this guard is for the explicit Text -> #VALUE! path).
 ///   * `rows` / `cols` snap to a near integer, then truncate toward zero
-///     (`validate_grid_shape`). Either being `<= 0`
-///     surfaces `#VALUE!`; either exceeding `Sheet::kMaxRows` /
+///     (`validate_grid_shape`). Either being negative surfaces `#VALUE!`,
+///     then either being 0 the empty-array `#CALC!`; either exceeding `Sheet::kMaxRows` /
 ///     `Sheet::kMaxCols`, or `rows*cols` exceeding `kMaxDynamicArrayCells`,
 ///     surfaces `#NUM!`.
 ///   * `start` / `step` are passed through unchanged (any finite double).
@@ -121,7 +124,7 @@ Value Sequence(const Value* args, std::uint32_t arity, Arena& arena) {
 ///
 /// Errors:
 ///   * Any argument failing `coerce_to_number` propagates.
-///   * `rows <= 0` or `cols <= 0` -> `#VALUE!`.
+///   * `rows < 0` or `cols < 0` -> `#VALUE!`; then `rows` or `cols` 0 -> `#CALC!`.
 ///   * `rows`, `cols`, or `rows * cols` exceeding the same ceilings used
 ///     by SEQUENCE -> `#NUM!`.
 ///   * `min > max` -> `#VALUE!`.
@@ -218,9 +221,9 @@ bool generator_params(const Value* args, std::uint32_t arity, bool sequence, Gen
     }
     out->whole_number = whole_number.value();
   }
-  // A value that truncates to zero yields #CALC! for SEQUENCE, while a strictly negative
-  // dimension yields #VALUE!: SEQUENCE(0) differs from SEQUENCE(-1).
-  auto shape = validate_grid_shape(numbers[0], numbers[1], /*zero_is_calc=*/sequence);
+  // A dimension that truncates to zero yields the empty-array #CALC!, ahead of RANDARRAY's bounds; a
+  // negative one yields #VALUE!, ahead of a zero one.
+  auto shape = validate_grid_shape(numbers[0], numbers[1]);
   if (!shape) {
     *out_err = shape.error();
     return false;

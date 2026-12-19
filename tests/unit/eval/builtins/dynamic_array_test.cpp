@@ -15,6 +15,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,11 +26,13 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "sheet.h"
+#include "sheet_metadata.h"
 #include "test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -801,11 +805,11 @@ TEST(BuiltinsRandarray, WholeNumberWithFractionalBoundReturnsValue) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
-TEST(BuiltinsRandarray, ZeroRowsReturnsValue) {
+TEST(BuiltinsRandarray, ZeroRowsReturnsCalc) {
   Arena arena;
   const Value v = CallRandArray(arena, {Value::number(0), Value::number(3)});
   ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.as_error(), ErrorCode::Value);
+  EXPECT_EQ(v.as_error(), ErrorCode::Calc);
 }
 
 TEST(BuiltinsRandarray, NegativeColsReturnsValue) {
@@ -989,6 +993,39 @@ TEST(BuiltinsDynamicArray, AggregatorArrayResultKeepsItsGroupError) {
   const std::string value_error = "error " + std::to_string(static_cast<int>(ErrorCode::Value));
   EXPECT_EQ(ResultCells("=GROUPBY({1;2},{1;2},LAMBDA(v,SEQUENCE(2)),0,0)"),
             (std::vector<std::string>{std::to_string(1.0), value_error, std::to_string(2.0), value_error}));
+}
+
+// A negative dimension is #VALUE! ahead of a zero one; a zero dimension is #CALC! ahead of RANDARRAY's bounds.
+TEST(BuiltinsDynamicArray, NegativeDimensionOutranksZeroAndZeroOutranksBounds) {
+  const std::string value_error = "error " + std::to_string(static_cast<int>(ErrorCode::Value));
+  const std::string calc_error = "error " + std::to_string(static_cast<int>(ErrorCode::Calc));
+  EXPECT_EQ(ResultCells("=SEQUENCE(0,-1)"), (std::vector<std::string>{value_error}));
+  EXPECT_EQ(ResultCells("=RANDARRAY(0,-1)"), (std::vector<std::string>{value_error}));
+  EXPECT_EQ(ResultCells("=SEQUENCE(1,0)"), (std::vector<std::string>{calc_error}));
+  EXPECT_EQ(ResultCells("=RANDARRAY(1,0)"), (std::vector<std::string>{calc_error}));
+  EXPECT_EQ(ResultCells("=RANDARRAY(0.5)"), (std::vector<std::string>{calc_error}));
+  EXPECT_EQ(ResultCells("=RANDARRAY(0,1,5,2)"), (std::vector<std::string>{calc_error}));
+  EXPECT_EQ(ResultCells("=RANDARRAY(-1)"), (std::vector<std::string>{value_error}));
+}
+
+// A blank dimension reads as zero: the cell saves the empty-array #CALC!, subType 3.
+TEST(BuiltinsDynamicArray, ZeroDimensionSavesTheEmptyArrayDetail) {
+  Workbook wb = Workbook::create();
+  const char* formulas[] = {"=SEQUENCE(Z1)", "=SEQUENCE(1,Z1)", "=RANDARRAY(Z1)", "=RANDARRAY(1,Z1)"};
+  for (std::uint32_t i = 0; i < std::size(formulas); ++i) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U * i, 0U, formulas[i]))) << formulas[i];
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  for (std::uint32_t i = 0; i < std::size(formulas); ++i) {
+    SCOPED_TRACE(formulas[i]);
+    const Value v = wb.sheet(0U).resolve_cell_value(2U * i, 0U);
+    ASSERT_TRUE(v.is_error());
+    EXPECT_EQ(v.as_error(), ErrorCode::Calc);
+    const std::optional<CellErrorDetail> detail = wb.sheet(0U).error_detail_at(2U * i, 0U);
+    ASSERT_TRUE(detail.has_value());
+    EXPECT_EQ(detail->shape, CellErrorDetail::Shape::kSubType);
+    EXPECT_EQ(detail->sub_type, 3U);
+  }
 }
 
 }  // namespace

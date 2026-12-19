@@ -1,0 +1,27 @@
+suite: generator_zero_dimension
+description: "SEQUENCE, MUNIT and RANDARRAY dimension checks: a negative dimension is #VALUE! ahead of a zero one, and a zero dimension is #CALC! ahead of RANDARRAY's bounds check."
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: gzd_sequence_zero_cols
+    formula: "=SEQUENCE(1,0)"
+  - id: gzd_sequence_half
+    formula: "=SEQUENCE(0.5)"
+  - id: gzd_sequence_zero_negative
+    formula: "=SEQUENCE(0,-1)"
+  - id: gzd_randarray_zero
+    formula: "=RANDARRAY(0)"
+  - id: gzd_randarray_zero_cols
+    formula: "=RANDARRAY(1,0)"
+  - id: gzd_randarray_zero_rows_cols
+    formula: "=RANDARRAY(0,3)"
+  - id: gzd_randarray_half
+    formula: "=RANDARRAY(0.5)"
+  - id: gzd_randarray_negative
+    formula: "=RANDARRAY(-1)"
+  - id: gzd_randarray_zero_then_negative
+    formula: "=RANDARRAY(0,-1)"
+  - id: gzd_randarray_zero_bad_bounds
+    formula: "=RANDARRAY(0,1,5,2)"
+  - id: gzd_munit_zero
+    formula: "=MUNIT(0)"
