@@ -405,8 +405,8 @@ AstNode* ChainBuilder::close(Arena& arena, std::uint32_t m) {
   const BinOp* links = links_.data() + m + 1U;
   AstNode* node = is_range(m) ? make_range_chain(arena, operands, reinterpret_cast<const std::uint8_t*>(links), arity)
                               : make_binary_chain(arena, operands, links, arity);
-  operands_.resize(m);
-  links_.resize(m);
+  operands_.truncate(m);
+  links_.truncate(m);
   return node;
 }
 AstNode* make_union_op(Arena& arena, const AstNode* const* children, std::uint32_t count) {

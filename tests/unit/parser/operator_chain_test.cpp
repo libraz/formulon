@@ -262,6 +262,36 @@ TEST(OperatorChain, FormulaLengthLimitBoundsTheChain) {
   EXPECT_FALSE(HasError(parser.errors(), ParseErrorCode::NestedFormulaTooDeep));
 }
 
+// An open chain of 20 operands holds a tighter chain of 20, and later a `:` chain of 20, that run past the
+// builder's inline capacity before the outer chain takes its next operand.
+TEST(OperatorChain, InnerChainsPastTheInlineCapacityKeepTheOuterChain) {
+  std::string text = "=A1";
+  for (std::uint32_t i = 2; i <= 20U; ++i) {
+    text.append("+A").append(std::to_string(i));
+  }
+  text.append("+B1");
+  for (std::uint32_t i = 2; i <= 20U; ++i) {
+    text.append("*B").append(std::to_string(i));
+  }
+  text.append("+A21+C1");
+  for (std::uint32_t i = 2; i <= 20U; ++i) {
+    text.append(":C").append(std::to_string(i));
+  }
+  text.append("+A22");
+  Arena arena;
+  const AstNode* root = ParseClean(text, arena);
+  ASSERT_NE(root, nullptr);
+  ASSERT_EQ(root->kind(), NodeKind::BinaryOp);
+  ASSERT_EQ(root->as_binary_arity(), 24U);
+  const AstNode& product = root->as_binary_operand(20);
+  ASSERT_EQ(product.kind(), NodeKind::BinaryOp);
+  EXPECT_EQ(product.as_binary_arity(), 20U);
+  EXPECT_EQ(root->as_binary_operand(21).kind(), NodeKind::Ref);
+  EXPECT_EQ(root->as_binary_operand(22).kind(), NodeKind::RangeOp);
+  EXPECT_EQ(root->as_binary_operand(23).kind(), NodeKind::Ref);
+  EXPECT_EQ("=" + format_formula(*root), text);
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

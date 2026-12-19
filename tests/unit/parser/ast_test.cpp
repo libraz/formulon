@@ -16,6 +16,7 @@
 #include "eval/eval_profile_scope.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
+#include "parser/inline_stack.h"
 #include "parser/parser.h"
 #include "parser/reference.h"
 #include "utils/arena.h"
@@ -613,6 +614,37 @@ TEST(AstNodeChildren, ChildRangeMatchesEachKindsOwnChildren) {
   for (std::size_t kind = 0; kind < kinds_seen.size(); ++kind) {
     EXPECT_TRUE(kinds_seen[kind]) << "kind " << kind;
   }
+}
+
+// Entries stay contiguous and in order through the move to the heap, after truncation inside it, and after a
+// truncation that empties it.
+TEST(InlineStack, EntriesStayContiguousAcrossTheMoveToTheHeap) {
+  detail::InlineStack<std::uint32_t> stack;
+  const auto expect_prefix = [&stack](std::uint32_t count) {
+    ASSERT_EQ(stack.size(), count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+      EXPECT_EQ(stack.data()[i], i) << i;
+    }
+  };
+  for (std::uint32_t i = 0; i < 100U; ++i) {
+    stack.push_back(i);
+    ASSERT_EQ(stack.back(), i);
+  }
+  expect_prefix(100U);
+  stack.truncate(20U);
+  expect_prefix(20U);
+  for (std::uint32_t i = 20; i < 40U; ++i) {
+    stack.push_back(i);
+  }
+  expect_prefix(40U);
+  stack.pop_back();
+  expect_prefix(39U);
+  stack.truncate(0U);
+  EXPECT_TRUE(stack.empty());
+  for (std::uint32_t i = 0; i < 33U; ++i) {
+    stack.push_back(i);
+  }
+  expect_prefix(33U);
 }
 
 TEST(AstNodeChildren, ArrayElementsRemainVisibleToConsumers) {

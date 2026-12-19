@@ -32,6 +32,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "parser/inline_stack.h"
 #include "parser/reference.h"
 #include "parser/token.h"
 #include "utils/arena.h"
@@ -848,9 +849,9 @@ class ChainBuilder {
   void push(const AstNode* operand, BinOp link);
   void append_range(const AstNode& node, BinOp link);
 
-  std::vector<const AstNode*> operands_;
+  detail::InlineStack<const AstNode*> operands_;
   // Per operand, what joins it to the previous one.
-  std::vector<BinOp> links_;
+  detail::InlineStack<BinOp> links_;
 };
 
 /// Builds a two-endpoint `RangeOp`. `spliced` marks the pair as one
