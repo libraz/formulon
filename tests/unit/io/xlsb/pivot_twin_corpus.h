@@ -40,6 +40,40 @@ inline std::vector<std::string> CorpusPaths() {
   return paths;
 }
 
+/// Each pivot table part of `package` to the worksheet part (`sheetN`) whose rels name it.
+inline std::map<std::string, std::string> PartSheets(const std::vector<std::uint8_t>& package) {
+  const std::string dir = "xl/worksheets/_rels/";
+  const std::string target = "../pivotTables/";
+  std::map<std::string, std::string> out;
+  ZipReader zip;
+  if (!zip.open(SpanOf(package))) {
+    return out;
+  }
+  for (const std::string& name : zip.list_entries()) {
+    if (name.compare(0, dir.size(), dir) != 0) {
+      continue;
+    }
+    const std::string sheet = name.substr(dir.size(), name.find('.', dir.size()) - dir.size());
+    auto rels = zip.read_entry(name);
+    const std::string text = rels ? std::string(rels.value().begin(), rels.value().end()) : std::string();
+    for (std::size_t at = text.find(target); at != std::string::npos; at = text.find(target, at + 1U)) {
+      const std::size_t end = text.find('"', at);
+      out["xl/" + text.substr(at + 3U, end - at - 3U)] = sheet;
+    }
+  }
+  return out;
+}
+
+/// The worksheet part of the sheet at tab position `index`: Excel numbers worksheet parts in tab order.
+inline std::string SheetPart(std::size_t index) {
+  return "sheet" + std::to_string(index + 1U);
+}
+
+/// The key a twin table pairs by: its worksheet part and its name, which Excel keeps unique per sheet only.
+inline std::string TwinKey(const std::string& sheet_part, const std::string& name) {
+  return sheet_part + "/" + name;
+}
+
 /// (part path, bytes) of every entry of `package_path` whose path starts with
 /// `prefix` and ends in `.bin` (e.g. "xl/pivotTables/pivotTable").
 inline std::vector<std::pair<std::string, std::vector<std::uint8_t>>> Parts(const std::string& package_path,

@@ -26,6 +26,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot_twin_corpus.h"
 #include "sheet.h"
 #include "workbook.h"
 #include "xlsb_twin_compare.h"
@@ -301,10 +302,11 @@ TEST(XlsbParityPivotTableTwins, XlsbSaveOfTheTwinWritesExcelsTableRecords) {
       for (const auto& table : from_xlsx.sheet(s).pivot_tables()) {
         auto bytes = pivot_table_to_xlsb(*table, host, s);
         ASSERT_TRUE(static_cast<bool>(bytes)) << table->name() << ": " << bytes.error().message;
-        ours[table->name()] = std::move(bytes.value());
+        ours[pivot_twins::TwinKey(pivot_twins::SheetPart(s), table->name())] = std::move(bytes.value());
       }
     }
     const Bytes excel = tc::ReadBytes(xlsb_path);
+    const std::map<std::string, std::string> sheets = pivot_twins::PartSheets(excel);
     std::vector<std::string> diffs;
     for (const std::string& part : tc::ListParts(excel)) {
       if (part.rfind("xl/pivotTables/", 0) != 0 || !tc::IsRecordPart(part)) {
@@ -313,7 +315,9 @@ TEST(XlsbParityPivotTableTwins, XlsbSaveOfTheTwinWritesExcelsTableRecords) {
       const auto excel_part = tc::ReadPart(excel, part);
       auto doc = decode_pivot_table(ByteSpan{excel_part->data(), excel_part->size()});
       ASSERT_TRUE(static_cast<bool>(doc)) << part << ": " << doc.error().message;
-      const auto our_part = ours.find(doc.value().view.name);
+      const auto sheet = sheets.find(part);
+      const auto our_part =
+          sheet == sheets.end() ? ours.end() : ours.find(pivot_twins::TwinKey(sheet->second, doc.value().view.name));
       if (our_part == ours.end()) {
         diffs.push_back(part + ": no twin table " + doc.value().view.name);
         continue;

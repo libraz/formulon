@@ -38,6 +38,7 @@ std::uint8_t ItemTypeOf(const char* name) {
 struct Block {
   SxLineItems items;
   std::vector<std::uint8_t> bytes;
+  bool present = true;  ///< False for a table with no items on the axis, which Excel writes without a block.
 };
 
 Block DecodeBlock(const std::vector<std::uint8_t>& part, SxLineItemAxis axis) {
@@ -54,7 +55,7 @@ Block DecodeBlock(const std::vector<std::uint8_t>& part, SxLineItemAxis axis) {
     ++pos;
   }
   if (pos == records.size()) {
-    ADD_FAILURE() << "no line-item block";
+    block.present = false;
     return block;
   }
   const std::size_t first = pos;
@@ -131,6 +132,11 @@ TEST(XlsbPivotLineItemRecords, EveryBlockRoundTripsAndMatchesTheTwin) {
       const std::string xml = TwinXml(path, part.first);
       for (const SxLineItemAxis axis : {SxLineItemAxis::kRows, SxLineItemAxis::kCols}) {
         const Block block = DecodeBlock(part.second, axis);
+        if (!block.present) {
+          EXPECT_TRUE(XmlItems(xml, axis == SxLineItemAxis::kRows ? "rowItems" : "colItems").items.empty());
+          ++checked;
+          continue;
+        }
         std::vector<std::uint8_t> encoded;
         encode_line_items(encoded, block.items, axis);
         EXPECT_EQ(encoded, block.bytes);

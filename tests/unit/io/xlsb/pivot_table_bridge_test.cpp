@@ -258,27 +258,7 @@ std::string LineDiff(const std::vector<std::string>& got, const std::vector<std:
   return out.str();
 }
 
-/// Each pivot table part of `package` to the worksheet part (`sheetN`) whose rels name it.
-std::map<std::string, std::string> PivotSheets(const tc::Bytes& package) {
-  const std::string dir = "xl/worksheets/_rels/";
-  const std::string target = "../pivotTables/";
-  std::map<std::string, std::string> out;
-  for (const std::string& name : tc::ListParts(package)) {
-    if (name.compare(0, dir.size(), dir) != 0) {
-      continue;
-    }
-    const std::string sheet = name.substr(dir.size(), name.find('.', dir.size()) - dir.size());
-    const std::optional<tc::Bytes> rels = tc::ReadPart(package, name);
-    const std::string text = rels ? std::string(rels->begin(), rels->end()) : std::string();
-    for (std::size_t at = text.find(target); at != std::string::npos; at = text.find(target, at + 1U)) {
-      const std::size_t end = text.find('"', at);
-      out["xl/" + text.substr(at + 3U, end - at - 3U)] = sheet;
-    }
-  }
-  return out;
-}
-
-/// The xlsx twin's pivot tables by name, with the worksheet part each sits on.
+/// The xlsx twin's pivot tables by `TwinKey`, with the worksheet part each sits on.
 struct TwinTable {
   std::size_t sheet_index = 0;
   const pivot::PivotTable* table = nullptr;
@@ -289,18 +269,20 @@ std::map<std::string, TwinTable> TwinTables(const Workbook& wb, const tc::Bytes&
   std::map<std::string, TwinTable> out;
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
     for (const auto& table : wb.sheet(s).pivot_tables()) {
-      EXPECT_EQ(out.count(table->name()), 0U) << "pivot table name repeated: " << table->name();
-      out[table->name()] = TwinTable{s, table.get(), std::string()};
+      const std::string key = pivot_twins::TwinKey(pivot_twins::SheetPart(s), table->name());
+      EXPECT_EQ(out.count(key), 0U) << "pivot table name repeated on a sheet: " << key;
+      out[key] = TwinTable{s, table.get(), pivot_twins::SheetPart(s)};
     }
   }
-  for (const auto& [part, sheet] : PivotSheets(xlsx)) {
+  // Every part's (sheet, name) is one of the model's, which also holds Excel's tab-order part numbering to account.
+  for (const auto& [part, sheet] : pivot_twins::PartSheets(xlsx)) {
     const std::optional<tc::Bytes> bytes = tc::ReadPart(xlsx, part);
     if (!bytes) {
       continue;
     }
     auto table = read_pivot_table_definition(*bytes);
-    if (table && out.count(table.value().name()) != 0U) {
-      out[table.value().name()].sheet_part = sheet;
+    if (table) {
+      EXPECT_EQ(out.count(pivot_twins::TwinKey(sheet, table.value().name())), 1U) << part;
     }
   }
   return out;
@@ -369,7 +351,7 @@ TEST(PivotTableBridge, ReadMatchesTheXlsxTwin) {
     const tc::Bytes xlsx = tc::ReadBytes(xlsx_path);
     const Workbook wb = LoadXlsx(xlsx);
     const std::map<std::string, TwinTable> twins = TwinTables(wb, xlsx);
-    const std::map<std::string, std::string> sheets = PivotSheets(xlsb);
+    const std::map<std::string, std::string> sheets = pivot_twins::PartSheets(xlsb);
     for (const auto& [part, bytes] : pivot_twins::Parts(xlsb_path, kTablePrefix)) {
       ++parts;
       const std::string label = Name(xlsb_path) + " " + part;
@@ -381,9 +363,10 @@ TEST(PivotTableBridge, ReadMatchesTheXlsxTwin) {
       pivot::PivotTable table = std::move(read.value());
       // The one member that names the reader, so it differs from the twin's by design.
       EXPECT_EQ(table.definition_source(), pivot::PivotDefinitionSource::kXlsb) << label;
-      const auto twin = twins.find(table.name());
       const auto sheet = sheets.find(part);
-      if (twin == twins.end() || sheet == sheets.end() || twin->second.sheet_part != sheet->second) {
+      const auto twin =
+          sheet == sheets.end() ? twins.end() : twins.find(pivot_twins::TwinKey(sheet->second, table.name()));
+      if (twin == twins.end()) {
         failures.push_back(label + ": no xlsx table " + table.name() + " on the same sheet");
         continue;
       }
@@ -412,17 +395,18 @@ TEST(PivotTableBridge, WriteOfTheXlsxTwinMatchesExcelsPart) {
     const tc::Bytes xlsx = tc::ReadBytes(xlsx_path);
     const Workbook wb = LoadXlsx(xlsx);
     std::map<std::string, std::vector<std::uint8_t>> excel_parts;
+    const std::map<std::string, std::string> sheets = pivot_twins::PartSheets(tc::ReadBytes(xlsb_path));
     for (auto& [part, bytes] : pivot_twins::Parts(xlsb_path, kTablePrefix)) {
       auto doc = decode_pivot_table(SpanOf(bytes));
       ASSERT_TRUE(doc.has_value()) << part << ": " << doc.error().message;
-      excel_parts[doc.value().view.name] = std::move(bytes);
+      excel_parts[pivot_twins::TwinKey(sheets.at(part), doc.value().view.name)] = std::move(bytes);
     }
     for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
       for (const auto& table : wb.sheet(s).pivot_tables()) {
         ++tables;
         const std::string label = Name(xlsb_path) + " " + table->name();
         auto ours = pivot_table_to_xlsb(*table, SavingHost(xlsb_path), s);
-        const auto excel = excel_parts.find(table->name());
+        const auto excel = excel_parts.find(pivot_twins::TwinKey(pivot_twins::SheetPart(s), table->name()));
         if (!ours || excel == excel_parts.end()) {
           failures.push_back(label + ": " + (ours ? "no Excel part" : ours.error().message));
           continue;
@@ -485,7 +469,8 @@ TEST(PivotTableBridge, RichDataTableMatchesTheXlsxTwinBothWays) {
     auto read = pivot_table_from_xlsb(SpanOf(bytes));
     ASSERT_TRUE(read.has_value()) << stem << ": " << read.error().message;
     pivot::PivotTable table = std::move(read.value());
-    const auto twin = twins.find(table.name());
+    const auto twin = twins.find(
+        pivot_twins::TwinKey(pivot_twins::PartSheets(tc::ReadBytes(xlsb_path)).at(parts.front().first), table.name()));
     ASSERT_NE(twin, twins.end()) << stem;
     EXPECT_EQ(table.raw_passthrough_xml(), twin->second.table->raw_passthrough_xml()) << stem;
     if (const pivot::PivotCache* cache = wb.find_pivot_cache(twin->second.table->pivot_cache_id())) {
