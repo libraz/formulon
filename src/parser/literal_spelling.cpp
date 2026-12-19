@@ -913,8 +913,15 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
 
 namespace {
 
-// Respells each span of this workbook whose last sheet is quoted on its own: the first keeps only the quotes it
-// needs, and the last too unless `keep_last` is set.
+// Whether `sheet` is a sheet of this workbook spelled without a book or a span.
+bool is_local_sheet(std::string_view sheet, const SheetOrder& order) {
+  return sheet.find_first_of("[:") == std::string_view::npos &&
+         order.position(order.ctx, {}, {}, sheet) != kUnknownSheet;
+}
+
+// Respells each quoted qualifier of this workbook that is not the right operand of `:` with only the quotes it needs,
+// and each span whose last sheet is quoted on its own: the first keeps only the quotes it needs, and the last too
+// unless `keep_last` is set.
 std::string respell_split_spans(std::string_view formula, const SheetOrder& order, bool keep_last) {
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
@@ -922,6 +929,14 @@ std::string respell_split_spans(std::string_view formula, const SheetOrder& orde
     const std::size_t i = walk.i;
     const Token& token = tokens[i];
     const bool quoted_first = token.kind == TokenKind::SheetName;
+    if (walk.brackets == 0 && quoted_first && touches(tokens, i, i + 1) && tokens[i + 1].kind == TokenKind::Bang) {
+      const bool right_operand = i > 0 && tokens[i - 1].kind == TokenKind::Colon && touches(tokens, i - 1, i);
+      if (!right_operand && qualified_tail(tokens, i + 1) != QualifiedTail::kName &&
+          is_local_sheet(token.text, order) && !local_sheet_needs_quoting_a1(token.text)) {
+        walk.splice(walk.begin_of(token), walk.end_of(token), std::string(token.text));
+      }
+      continue;
+    }
     if (walk.brackets > 0 || (!quoted_first && token.kind != TokenKind::Ident) || !touches(tokens, i, i + 1) ||
         tokens[i + 1].kind != TokenKind::Colon || !touches(tokens, i + 1, i + 2) ||
         tokens[i + 2].kind != TokenKind::SheetName || !touches(tokens, i + 2, i + 3) ||
@@ -930,9 +945,7 @@ std::string respell_split_spans(std::string_view formula, const SheetOrder& orde
     }
     const std::string_view first = quoted_first ? token.text : token.lexeme;
     const std::string_view last = tokens[i + 2].text;
-    if (first.find_first_of("[:") != std::string_view::npos || last.find_first_of("[:") != std::string_view::npos ||
-        order.position(order.ctx, {}, {}, first) == kUnknownSheet ||
-        order.position(order.ctx, {}, {}, last) == kUnknownSheet) {
+    if (!is_local_sheet(first, order) || !is_local_sheet(last, order)) {
       continue;
     }
     std::string spelled;
@@ -955,7 +968,7 @@ std::string respell_split_spans(std::string_view formula, const SheetOrder& orde
 
 }  // namespace
 
-std::string unquote_split_span_first(std::string_view formula, const SheetOrder& order) {
+std::string unquote_loaded_qualifiers(std::string_view formula, const SheetOrder& order) {
   return respell_split_spans(formula, order, /*keep_last=*/true);
 }
 

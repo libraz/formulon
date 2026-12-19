@@ -744,16 +744,16 @@ std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, E
   const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
   const EntrySpellingContext ctx{&book, nullptr, sheet, locale, &folds};
   const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &kept_unknown_name, &ctx};
-  return order_loaded_cell_spans(book, parser::spell_entered_names(formula, names));
+  return order_loaded_qualifiers(book, parser::spell_entered_names(formula, names));
 }
 
 std::string order_loaded_sheet_spans(const Workbook& book, std::string_view formula) {
   return parser::order_sheet_spans(formula, parser::SheetOrder{&entry_sheet_position, &book});
 }
 
-std::string order_loaded_cell_spans(const Workbook& book, std::string_view formula) {
+std::string order_loaded_qualifiers(const Workbook& book, std::string_view formula) {
   const parser::SheetOrder order{&entry_sheet_position, &book};
-  return parser::unquote_split_span_first(parser::order_sheet_spans(formula, order), order);
+  return parser::unquote_loaded_qualifiers(parser::order_sheet_spans(formula, order), order);
 }
 
 std::string spell_folded_names(const Workbook& book, const std::vector<DefinedName>& names, std::int32_t local_sheet_id,

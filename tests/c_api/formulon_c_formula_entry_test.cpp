@@ -2,8 +2,10 @@
 // that stores formula text rejects what the formula parser cannot parse and
 // leaves the workbook unchanged, while the file-load path keeps such text.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1146,8 +1148,8 @@ std::string ReadPart(const std::vector<std::uint8_t>& package, const char* path)
 
 // On open Excel writes every 3-D span of a cell formula, a defined name, a
 // conditional format and a validation in tab order, quoted as a unit only when
-// a sheet needs quotes, and saves that text; nothing else of a name, format or
-// validation is respelled.
+// a sheet needs quotes, and saves that text; nothing else of a validation is
+// respelled.
 TEST(FormulonCApiFormulaEntry, LoadedSpansAreReadInTabOrderWithNeededQuotesOnly) {
   WorkbookGuard source;
   MakeWorkbook(&source);
@@ -1294,6 +1296,46 @@ TEST(FormulonCApiFormulaEntry, LoadedCalculatedColumnSpanIsReadInTabOrder) {
   const std::string table_xml = ReadPart(SaveXlsx(loaded.handle).first, "xl/tables/table1.xml");
   EXPECT_NE(table_xml.find("<calculatedColumnFormula>SUM(Data:Mid!$A$1)</calculatedColumnFormula>"), std::string::npos)
       << table_xml;
+}
+
+// On open Excel drops the quotes a qualifier of this workbook does not need in a
+// defined name and a conditional format as in a cell, and keeps only the quotes
+// the first sheet of a separately quoted span needs; a validation keeps its text.
+TEST(FormulonCApiFormulaEntry, LoadedNameAndFormatQualifiersKeepOnlyNeededQuotes) {
+  WorkbookGuard source;
+  MakeWorkbook(&source);
+  ASSERT_EQ(fm_workbook_add_sheet(source.handle, "Mid", append_position(source.handle), ignored_index()), 0);
+  formulon::Workbook& book = source.handle->workbook();
+  ASSERT_TRUE(book.set_cell_formula(0, 0, 1, "='Data'!A1"));
+  ASSERT_TRUE(book.set_defined_name("NmQ", "'Data'!$A$1:$C$21"));
+  ASSERT_TRUE(book.set_defined_name("NmS", "'Data':'Mid'!$A$1"));
+  formulon::cf::ConditionalFormat format;
+  format.sqref.push_back(formulon::cf::CFCellRange{{0, 2}, {0, 2}});
+  formulon::cf::CFRule rule;
+  rule.formula1 = "'Data'!$A$1>0";
+  format.rules.push_back(rule);
+  book.sheet(0).mutable_conditional_formats().push_back(format);
+  formulon::DataValidation validation;
+  validation.ranges.push_back(formulon::MergeRange{0, 3, 0, 3});
+  validation.type = 7;
+  validation.formula1 = "'Data'!$A$1>0";
+  book.sheet(0).mutable_validations().push_back(validation);
+  const auto package = SaveXlsx(source.handle).first;
+
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  const formulon::Workbook& read = loaded.handle->workbook();
+  EXPECT_EQ(read.sheet(0).cell_at(0, 1)->formula_text, "=Data!A1");
+  const char* const names[][2] = {{"NmQ", "Data!$A$1:$C$21"}, {"NmS", "Data:'Mid'!$A$1"}};
+  for (const auto& expected : names) {
+    const auto it = std::find_if(read.defined_names().begin(), read.defined_names().end(),
+                                 [&](const formulon::DefinedName& name) { return name.name == expected[0]; });
+    ASSERT_NE(it, read.defined_names().end()) << expected[0];
+    EXPECT_EQ(it->formula, expected[1]);
+  }
+  EXPECT_EQ(read.sheet(0).conditional_formats().at(0).rules.at(0).formula1, std::optional<std::string>("Data!$A$1>0"));
+  EXPECT_EQ(read.sheet(0).validations().at(0).formula1, "'Data'!$A$1>0");
 }
 
 }  // namespace

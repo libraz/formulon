@@ -410,9 +410,9 @@ TEST(WorkbookCopySheet, DefinedNames) {
       {"", "GUNUSED", "Src!$A$3"},
       {"Src", "LN", "Src!$A$2"},
       {"Src (2)", "LN", "'Src (2)'!$A$2"},
-      {"Src", "_xlnm.Print_Area", "'Src'!$A$1:$B$5"},
+      {"Src", "_xlnm.Print_Area", "Src!$A$1:$B$5"},
       {"Src (2)", "_xlnm.Print_Area", "'Src (2)'!$A$1:$B$5"},
-      {"Src", "_xlnm.Print_Titles", "'Src'!$1:$1"},
+      {"Src", "_xlnm.Print_Titles", "Src!$1:$1"},
       {"Src (2)", "_xlnm.Print_Titles", "'Src (2)'!$1:$1"},
   };
   EXPECT_EQ(Names(wb), expected);

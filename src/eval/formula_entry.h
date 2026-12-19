@@ -90,16 +90,17 @@ EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, s
 std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, ExcelLocale locale,
                                       const std::vector<LoadedNameFold>& folds, std::string_view formula);
 
-/// `formula`, a defined-name body, conditional-format or validation formula
-/// read from a file into `book`, with each 3-D span of this workbook written
-/// as entry writes it: in tab order, quoted as a unit only when a sheet needs
-/// quotes. Everything else is kept as written.
+/// `formula`, a validation formula read from a file into `book`, with each 3-D
+/// span of this workbook written as entry writes it: in tab order, quoted as a
+/// unit only when a sheet needs quotes. Everything else is kept as written.
 std::string order_loaded_sheet_spans(const Workbook& book, std::string_view formula);
 
-/// `order_loaded_sheet_spans` for a cell or table-column formula, where a span
-/// written as two separately quoted sheets also keeps only the quotes its
-/// first sheet needs (`'Data':'Mid'!` -> `Data:'Mid'!`).
-std::string order_loaded_cell_spans(const Workbook& book, std::string_view formula);
+/// `order_loaded_sheet_spans` for a cell, table-column, defined-name or
+/// conditional-format formula, where a qualifier of this workbook also keeps
+/// only the quotes it needs (`'Data'!` -> `Data!`) and a span written as two
+/// separately quoted sheets only those its first sheet needs
+/// (`'Data':'Mid'!` -> `Data:'Mid'!`).
+std::string order_loaded_qualifiers(const Workbook& book, std::string_view formula);
 
 /// `formula`, a defined-name body of scope `local_sheet_id` read from a file,
 /// with each reference to an entry of `names` the load renamed (`folds`)
