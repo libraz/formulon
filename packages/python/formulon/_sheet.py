@@ -361,6 +361,7 @@ WORKBOOK_METHODS = (
     "set_default_font",
     "set_defined_name",
     "set_full_precision",
+    "set_iterative_progress",
     "set_location",
     "set_pinned_now",
     "set_profile_id",
