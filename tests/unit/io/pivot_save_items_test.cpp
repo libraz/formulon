@@ -736,6 +736,53 @@ TEST(PivotSaveItems, UnreadableRecordsKeepTheGroupModelledAndSaveAsRead) {
   }
 }
 
+// Before any refresh, GETPIVOTDATA and a plain reference into a report whose records cannot be read, or were not
+// saved, answer what the report shows, as they do on the clean book.
+TEST(PivotSaveItems, ReportKeptAsDrawnAnswersGetPivotDataAsTheCleanBook) {
+  const std::map<std::string, std::string> fixture =
+      Entries(ReadFileBytes(ExcelFixture("xlsb_pivot_twins/B01_base.xlsx")));
+  std::map<std::string, std::string> malformed = fixture;
+  ASSERT_TRUE(ReplaceIn(malformed, kRecordsPart, "<n v=\"1\"/></r>", "<n v=\"1\"/>"));
+  std::map<std::string, std::string> not_bool = fixture;
+  ASSERT_TRUE(ReplaceIn(not_bool, kRecordsPart, "<n v=\"10\"/>", "<b v=\"7\"/>"));
+  std::map<std::string, std::string> unsaved = fixture;
+  ASSERT_TRUE(ReplaceIn(unsaved, kDefinitionPart, " r:id=\"rId1\"", " saveData=\"0\""));
+  ASSERT_EQ(unsaved.erase(kRecordsPart), 1U);
+  ASSERT_EQ(unsaved.erase("xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels"), 1U);
+  ASSERT_TRUE(ReplaceIn(unsaved, "[Content_Types].xml",
+                        "<Override PartName=\"/xl/pivotCache/pivotCacheRecords1.xml\" "
+                        "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml."
+                        "pivotCacheRecords+xml\"/>",
+                        ""));
+  const struct {
+    const char* what;
+    const std::map<std::string, std::string>* entries;
+    bool drawn;
+  } kBooks[] = {{"clean", &fixture, false},
+                {"malformed records", &malformed, true},
+                {"records boolean not a boolean", &not_bool, true},
+                {"saved without records", &unsaved, true}};
+  const char* const kFormulas[] = {"=GETPIVOTDATA(\"Sum of Amt\",Sheet2!$A$3,\"Region\",\"East\")",
+                                   "=GETPIVOTDATA(\"Sum of Qty\",Sheet2!$A$3)", "=Sheet2!B4"};
+  const double kShown[] = {220.0, 30.0, 220.0};
+  for (const auto& book : kBooks) {
+    SCOPED_TRACE(book.what);
+    Workbook wb = ReadXlsxEntries(*book.entries);
+    ASSERT_EQ(wb.pivot_caches().size(), 1U);
+    EXPECT_EQ(wb.pivot_caches().front()->records().empty(), book.drawn);
+    for (std::uint32_t row = 0; row < 3U; ++row) {
+      ASSERT_TRUE(wb.set_cell_formula(1, row, 7U, kFormulas[row]).has_value());
+    }
+    ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());
+    for (std::uint32_t row = 0; row < 3U; ++row) {
+      SCOPED_TRACE(kFormulas[row]);
+      const Value got = wb.sheet(1).resolve_cell_value(row, 7U);
+      ASSERT_TRUE(got.is_number());
+      EXPECT_EQ(got.as_number(), kShown[row]);
+    }
+  }
+}
+
 /// Collects structured-log records while alive and restores the shipped configuration afterwards.
 class LogCapture {
  public:

@@ -69,6 +69,7 @@
 #include "eval/pivot_formula.h"
 #include "parser/ast.h"
 #include "parser/reference.h"
+#include "pivot/drawn_report.h"
 #include "pivot/field_lookup.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_evaluator.h"
@@ -365,12 +366,26 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
   // 4. Refresh the result cache on demand. The pivot evaluator owns
   // the lifetime of the produced text values via its `text_storage`
   // deque; we keep that result on the table for subsequent lookups.
-  std::shared_ptr<const pivot::PivotResult> result = table->last_result();
-  if (!result) {
-    const pivot::PivotCache* cache = ctx.workbook()->find_pivot_cache(table->pivot_cache_id());
-    if (cache == nullptr) {
+  const pivot::PivotCache* cache = ctx.workbook()->find_pivot_cache(table->pivot_cache_id());
+  if (cache == nullptr) {
+    return Value::error(kPivotRefError);
+  }
+  std::shared_ptr<const pivot::PivotResult> result;
+  // A report Excel keeps as drawn answers from its cells, not from records that cannot be laid out.
+  if (pivot::report_kept_as_drawn(*cache)) {
+    const Sheet* sheet = ctx.workbook()->sheet_by_name(sheet_name);
+    if (sheet == nullptr) {
       return Value::error(kPivotRefError);
     }
+    Expected<pivot::PivotResult, Error> drawn = pivot::drawn_result(*table, *cache, *sheet);
+    if (!drawn) {
+      return Value::error(kPivotRefError);
+    }
+    result = std::make_shared<const pivot::PivotResult>(std::move(drawn.value()));
+  } else {
+    result = table->last_result();
+  }
+  if (!result) {
     // The workbook's locale decides how an axis group with no source value is
     // named, and that label is what the (field, item) pairs below match, so it
     // has to be resolved before the hierarchy is built.

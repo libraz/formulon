@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,6 +18,7 @@
 #include <vector>
 
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -442,6 +444,37 @@ TEST(PivotCacheIndexFixture, RefreshClearsAnInvalidCache) {
     ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
     EXPECT_TRUE(HasEntry(saved.value(), "xl/pivotCache/pivotCacheRecords1.xml"));
     EXPECT_EQ(Entry(saved.value(), "xl/pivotCache/pivotCacheDefinition1.xml").find(" invalid="), std::string::npos);
+  }
+}
+
+// GETPIVOTDATA reads the report as drawn: the leaves, and the grand totals, the cells show before any refresh.
+TEST(PivotCacheIndexFixture, InvalidCacheAnswersGetPivotDataFromTheDrawnReport) {
+  const struct {
+    const char* formula;
+    double drawn;
+  } kLookups[] = {
+      {"=GETPIVOTDATA(\"Sum of Amt\",$A$3,\"Region\",\"North\",\"Product\",\"B\")", 90.0},
+      {"=GETPIVOTDATA(\"Sum of Qty\",$A$3,\"Region\",\"South\",\"Product\",\"A\")", 5.0},
+      {"=GETPIVOTDATA(\"Sum of Amt\",$A$3,\"Region\",\"East\",\"Product\",\"A\")", 70.0},
+      {"=GETPIVOTDATA(\"Sum of Amt\",$A$3)", 630.0},
+      {"=GETPIVOTDATA(\"Sum of Qty\",$A$3)", 20.0},
+  };
+  for (const char* name : kInvalidFixtures) {
+    SCOPED_TRACE(name);
+    Workbook wb = LoadFixture(name);
+    ASSERT_EQ(wb.pivot_caches().size(), 1U);
+    ASSERT_TRUE(Cache(wb).records().empty());
+    const std::size_t sheet = PivotSheet(wb);
+    for (std::uint32_t i = 0; i < std::size(kLookups); ++i) {
+      ASSERT_TRUE(wb.set_cell_formula(sheet, 20U + i, 8U, kLookups[i].formula).has_value());
+    }
+    ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());
+    for (std::uint32_t i = 0; i < std::size(kLookups); ++i) {
+      SCOPED_TRACE(kLookups[i].formula);
+      const Value got = wb.sheet(sheet).resolve_cell_value(20U + i, 8U);
+      ASSERT_TRUE(got.is_number());
+      EXPECT_EQ(got.as_number(), kLookups[i].drawn);
+    }
   }
 }
 
