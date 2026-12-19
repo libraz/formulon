@@ -1150,10 +1150,19 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     const parser::AstNode& arg_node = resolve_name_ast(raw_arg, ctx.name_env());
     Value range_arg_result = Value::blank();
     std::size_t read_cells = 0;
+    const bool range_shaped_before = had_range_shaped_arg;
+    const std::size_t values_before = values.size();
     switch (collect_range_arg(*def, arg_node, arena, registry, ctx, values, had_range_shaped_arg, range_arg_result,
                               read_cells)) {
       case RangeArgOutcome::kCollected:
         anchor_bulk_read(raw_arg, arg_mark, read_cells);
+        // A reference that read one blank cell is a blank scalar reference to `RejectAllScalarsBlank`.
+        if (def->blank_scalar_policy == FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank && read_cells == 1U &&
+            values.size() == values_before + 1U && values.back().kind() == ValueKind::Blank) {
+          values.pop_back();
+          had_range_shaped_arg = range_shaped_before;
+          saw_blank_scalar_ref = true;
+        }
         continue;
       case RangeArgOutcome::kReturn:
         anchor_bulk_read(raw_arg, arg_mark, read_cells);

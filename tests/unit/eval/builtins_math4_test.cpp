@@ -9,6 +9,7 @@
 // oracle fixture.
 
 #include <cmath>
+#include <string>
 #include <string_view>
 
 #include "eval/eval_context.h"
@@ -461,6 +462,22 @@ TEST(BuiltinsMath4GcdBlankScalar, AllBlankRangeYieldsZero) {
   const Value v = EvalSourceIn("=GCD(A1:C1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
   EXPECT_EQ(v.as_number(), 0.0);
+}
+
+TEST(BuiltinsMath4GcdBlankScalar, OneCellReferenceReadsAsBlankScalarRef) {
+  Workbook wb = Workbook::create();
+  for (const char* fn : {"GCD", "LCM", "MULTINOMIAL"}) {
+    for (const char* ref : {"A99:A99", "IF(TRUE,A99)", "INDEX(A99:A99,1)"}) {
+      const std::string alone = std::string("=") + fn + "(" + ref + ")";
+      const Value a = EvalSourceIn(alone.c_str(), wb, wb.sheet(0));
+      ASSERT_TRUE(a.is_error()) << alone;
+      EXPECT_EQ(a.as_error(), ErrorCode::Value) << alone;
+      const std::string mixed = std::string("=") + fn + "(" + ref + ",2)";
+      const Value m = EvalSourceIn(mixed.c_str(), wb, wb.sheet(0));
+      ASSERT_TRUE(m.is_number()) << mixed;
+      EXPECT_EQ(m.as_number(), std::string(fn) == "MULTINOMIAL" ? 1.0 : 2.0) << mixed;
+    }
+  }
 }
 
 TEST(BuiltinsMath4GcdBlankScalar, LiteralZerosStillYieldZero) {
