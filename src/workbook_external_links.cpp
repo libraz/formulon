@@ -1004,7 +1004,7 @@ Expected<void, Error> Workbook::set_location(std::optional<WorkbookLocation> new
 std::string Workbook::spell_book_qualifiers(std::string_view text) const {
   const auto unbracketed = [](const void* ctx, std::string_view book, std::string_view sheet) {
     const auto& wb = *static_cast<const Workbook*>(ctx);
-    if ((!sheet.empty() && !sheet_names::equal(sheet, book)) || wb.sheet_by_name(book) != nullptr) {
+    if (!sheet.empty() && !sheet_names::equal(sheet, book)) {
       return false;
     }
     for (const ExternalLinkRecord& rec : wb.external_links()) {

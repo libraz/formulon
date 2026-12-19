@@ -698,8 +698,8 @@ class Workbook {
 
   /// `text`'s book qualifiers as a formula bar shows them: every `[0]!Name`
   /// spelled with `file_name()` (`parser::spell_self_book_names`), and a link
-  /// with a missing path whose book has one sheet named like the book, when no
-  /// sheet of this workbook takes that name, shown without its brackets
+  /// with a missing path whose book has one sheet named like the book shown
+  /// without its brackets, even where a local sheet takes that name
   /// (`Nope!A1`, `Nope!Name`; `parser::unbracket_external_books`).
   std::string spell_book_qualifiers(std::string_view text) const;
 

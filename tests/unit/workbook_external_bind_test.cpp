@@ -1154,5 +1154,38 @@ TEST(WorkbookPathMissingDisplay, TheShownTextReentersOntoTheSameLink) {
   EXPECT_NE(book.find(">[1]Nope!A1</definedName>"), std::string::npos) << book;
 }
 
+// Mac Excel, a local sheet Nope added to one_link.xlsx: A1 reads `=Nope!A1` and is #REF! from the link, in the
+// session and after reopen, and is saved as `[1]Nope!A1`.
+TEST(WorkbookPathMissingDisplay, ALocalSheetOfTheSameNameStillReadsWithoutBrackets) {
+  Workbook wb = LoadPathMissing("one_link");
+  ASSERT_TRUE(static_cast<bool>(wb.add_sheet_entered("Nope")));
+  SetFormula(wb, 0, 1, "=FORMULATEXT(A1)");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(Shown(wb, 0U), "=Nope!A1");
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->cached_value, Value::error(ErrorCode::Ref));
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 1U)->cached_value.as_text(), "=Nope!A1");
+  const auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved));
+  std::string sheet;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet));
+  EXPECT_NE(sheet.find("<f>[1]Nope!A1</f>"), std::string::npos) << sheet;
+}
+
+// Renaming the local sheet works on the stored form, so the reference stays the link's.
+TEST(WorkbookPathMissingDisplay, RenamingTheLocalSheetLeavesTheLinkReference) {
+  Workbook wb = LoadPathMissing("one_link");
+  ASSERT_TRUE(static_cast<bool>(wb.add_sheet_entered("Nope")));
+  const std::size_t local = wb.sheet_index_by_name("Nope");
+  ASSERT_TRUE(static_cast<bool>(wb.rename_sheet(static_cast<std::uint32_t>(local), "Local")));
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->formula_text, "=[Nope]Nope!A1");
+  EXPECT_EQ(Shown(wb, 0U), "=Nope!A1");
+  ASSERT_EQ(wb.external_links().size(), 1U);
+  const auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved));
+  std::string sheet;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet));
+  EXPECT_NE(sheet.find("<f>[1]Nope!A1</f>"), std::string::npos) << sheet;
+}
+
 }  // namespace
 }  // namespace formulon
