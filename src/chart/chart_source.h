@@ -58,9 +58,9 @@ std::string chart_ref_storage(const Workbook& wb, std::size_t host_sheet, std::s
 /// empty extent yields an inverted rectangle (`top > bottom`).
 SheetRect trim_to_populated(const Workbook& wb, SheetRect r);
 
-/// Axis geometry of a 2-D category rectangle: points run down the rows when
-/// it is at least as tall as wide, else across the columns; the other axis
-/// holds the levels.
+/// Axis geometry of a 2-D category reference: points run down the rows when
+/// the reference as written is at least as tall as wide, else across the
+/// columns; the other axis holds the levels.
 struct CategoryAxis {
   bool down;
   std::uint32_t first;      ///< First point index.
@@ -69,16 +69,21 @@ struct CategoryAxis {
   std::uint32_t lvl_last;   ///< Last level index.
 };
 
-inline CategoryAxis category_axis(const SheetRect& r) {
-  const bool down = (r.bottom - r.top) >= (r.right - r.left);
+/// The orientation is decided on `area`, the untrimmed reference (a whole-column
+/// pair stays down however few rows hold data); the indices span `r`, the part read.
+inline CategoryAxis category_axis(const SheetRect& area, const SheetRect& r) {
+  const bool down = (area.bottom - area.top) >= (area.right - area.left);
   return {down, down ? r.top : r.left, down ? r.bottom : r.right, down ? r.left : r.top, down ? r.right : r.bottom};
 }
+
+/// The part of 2-D category reference `area` that holds points: it keeps every level and the leading points, and
+/// ends at the last point with a populated cell, however far `area` reaches, as Excel caches it; an inverted
+/// rectangle (`top > bottom`) when `area` holds no cell.
+SheetRect category_points(const Workbook& wb, const SheetRect& area);
 
 /// Whether `row` / `col` is hidden by the sheet's layout.
 bool row_hidden(const Sheet& sheet, std::uint32_t row);
 bool col_hidden(const Sheet& sheet, std::uint32_t col);
-/// Rows of `first..last` (inclusive, first <= last) that `row_hidden` leaves visible.
-std::uint64_t visible_row_count(const Sheet& sheet, std::uint32_t first, std::uint32_t last);
 
 /// The resource-limit errors for a source that expands past the cell budget / a series past Excel's row count.
 Error chart_cell_budget_error(std::uint64_t cells);

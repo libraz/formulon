@@ -101,14 +101,14 @@ class Reader {
     }
     const std::vector<SheetRect>& areas = out.ranges;
     if (multi_level && areas.size() == 1 && areas[0].top != areas[0].bottom && areas[0].left != areas[0].right) {
-      const SheetRect r = trim_to_populated(wb_, areas[0]);
+      const SheetRect r = category_points(wb_, areas[0]);
       if (r.top <= r.bottom && r.left <= r.right) {
         const std::uint64_t cells = cell_count(r);
         if (cells > kMaxRangeExpansionCells) {
           return chart_cell_budget_error(cells);
         }
       }
-      gather_levels(r, want_display, out);
+      gather_levels(areas[0], r, want_display, out);
       return out;
     }
     std::vector<SheetRect> trimmed;
@@ -204,12 +204,13 @@ class Reader {
   }
 
   /// A 2-D category: the last column (or row) is the lowest level, the others
-  /// carry their group labels at the points where they are not blank.
-  void gather_levels(const SheetRect& r, bool want_display, Gathered& out) const {
-    if (r.top > r.bottom) {
+  /// carry their group labels at the points where they are not blank. Oriented
+  /// by the reference `area`, read over `r`, the part `category_points` keeps.
+  void gather_levels(const SheetRect& area, const SheetRect& r, bool want_display, Gathered& out) const {
+    if (r.top > r.bottom || r.left > r.right) {
       return;
     }
-    const CategoryAxis axis = category_axis(r);
+    const CategoryAxis axis = category_axis(area, r);
     const bool down = axis.down;
     const std::uint32_t first = axis.first;
     const std::uint32_t last = axis.last;

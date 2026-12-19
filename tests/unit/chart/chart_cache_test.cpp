@@ -253,6 +253,43 @@ TEST(ChartCache, BuiltinIdsCacheTheLocaleSpelling) {
   }
 }
 
+// A chart's c:date1904 is saved as the workbook's date system, as Excel rewrites it; Excel's saves stay as they are.
+TEST(ChartCache, DateSystemFlagIsSavedAsTheWorkbooks) {
+  const std::pair<const char*, const char*> stale[] = {
+      {"chart_date_system/part1904_book1900.xlsx", "<c:date1904 val=\"0\"/>"},
+      {"chart_date_system/part1900_book1904.xlsx", "<c:date1904 val=\"1\"/>"},
+  };
+  for (const auto& [name, flag] : stale) {
+    Workbook wb = LoadFixture(name);
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    const std::vector<PassthroughPart> got = Refreshed(wb);
+    ASSERT_EQ(got.size(), 1U) << name;
+    EXPECT_TRUE(Contains(Text(got[0]), flag)) << name;
+  }
+  for (const char* name :
+       {"chart_date_system/part1904_book1900_excel.xlsx", "chart_date_system/part1900_book1904_excel.xlsx"}) {
+    Workbook wb = LoadFixture(name);
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    for (const PassthroughPart& part : Refreshed(wb)) {
+      ADD_FAILURE() << name << " refreshed " << part.path << "\n" << Text(part);
+    }
+  }
+}
+
+// A two-level category over whole columns (or rows) keeps that orientation however few cells hold data; its cache
+// stops at the last populated point, a bounded reference's too, while the values' cache spans the reference, as Excel
+// saves them.
+TEST(ChartCache, MultiLevelCategoryCacheMatchesExcelSaves) {
+  for (const char* name : {"chart_multilevel_extent/row1_excel.xlsx", "chart_multilevel_extent/rows_excel.xlsx",
+                           "chart_multilevel_extent/cols3_excel.xlsx", "chart_multilevel_extent/bounded_excel.xlsx"}) {
+    Workbook wb = LoadFixture(name);
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    for (const PassthroughPart& part : Refreshed(wb)) {
+      ADD_FAILURE() << name << " refreshed " << part.path << "\n" << Text(part);
+    }
+  }
+}
+
 // A changed cell is cached in Excel's notation: 15 digits when they round-trip, else 17.
 TEST(ChartCache, ChangedCellsAreCachedInExcelNotation) {
   Workbook wb = LoadFixture("chart_column.xlsx");
@@ -481,12 +518,13 @@ TEST(ChartCache, MultiLevelCategoryRefreshesBothLevels) {
   EXPECT_FALSE(Contains(text, "<c:v>G1</c:v>"));
 }
 
-// A whole-column multi-level category counts hidden rows past the populated cells by the row rules.
-TEST(ChartCache, WholeColumnMultiLevelCategoryCountsHiddenTailRows) {
+// A two-level category's points stop at its last populated cell: a hidden row before it drops out, rows past it
+// never count, hidden or not.
+TEST(ChartCache, MultiLevelCategoryStopsAtItsPopulatedCells) {
   Workbook wb = LoadFixture("chart_data.xlsx");
   const std::string path = ChartPathWith(wb, "<c:f>Sheet1!$F$2:$G$9</c:f>");
   std::string text = PartText(wb, path);
-  Replace(text, "<c:f>Sheet1!$F$2:$G$9</c:f>", "<c:f>Sheet1!$F:$G</c:f>");
+  Replace(text, "<c:f>Sheet1!$F$2:$G$9</c:f>", "<c:f>Sheet1!$F$2:$G$100000</c:f>");
   SetPart(wb, path, text);
   const auto set_row = [&wb](std::uint32_t row, bool hidden) {
     RowLayout entry;
@@ -494,22 +532,22 @@ TEST(ChartCache, WholeColumnMultiLevelCategoryCountsHiddenTailRows) {
     entry.hidden = hidden;
     insert_row_override(wb.sheet(0).mutable_layout(), entry);
   };
-  set_row(4999U, true);
-  set_row(70000U, true);
-  set_row(80000U, false);
-  // The fixture's own hidden rows 14 and 16 sit in the populated part; the tail adds 4999 and 70000.
+  set_row(4U, true);
+  set_row(70000U, false);
+  // F2:G9 holds the cells: rows 2..9 less the hidden row 5.
   std::string refreshed = RefreshedText(wb, path);
   ASSERT_FALSE(refreshed.empty());
-  EXPECT_TRUE(Contains(refreshed, "<c:ptCount val=\"1048572\"/>"));
+  EXPECT_TRUE(Contains(refreshed, "<c:multiLvlStrCache><c:ptCount val=\"7\"/>"));
 
-  // Rows hidden by default: only rows with a visible override count, in the populated part and in the tail.
+  // Rows hidden by default: the visible overrides inside the populated part count, the one past it does not, so
+  // the stored 8-point cache of F2:G9 stays current.
   wb.sheet(0).mutable_format_defaults().zero_height = true;
-  for (std::uint32_t row = 1; row <= 8; ++row) {
+  wb.sheet(0).mutable_layout().row_overrides.clear();
+  for (const std::uint32_t row : {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 70000U}) {
     set_row(row, false);
   }
-  refreshed = RefreshedText(wb, path);
-  ASSERT_FALSE(refreshed.empty());
-  EXPECT_TRUE(Contains(refreshed, "<c:ptCount val=\"9\"/>"));
+  ASSERT_TRUE(Contains(text, "<c:multiLvlStrCache><c:ptCount val=\"8\"/>"));
+  EXPECT_TRUE(RefreshedText(wb, path).empty());
 }
 
 // A series hidden by a chart filter keeps its cache current.

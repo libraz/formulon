@@ -630,6 +630,26 @@ TEST(ChartData, RowOrientedMultiLevelCategories) {
   EXPECT_EQ(DataText(data), "cats=i1,i2,i3|lvl=G1,,G2|<null>|1 2 3");
 }
 
+// Whole columns (or rows) orient a two-level category by the reference, not by the cells holding data (Excel saves).
+TEST(ChartData, WholeAxisMultiLevelCategoryIsOrientedByTheReference) {
+  const std::pair<const char*, const char*> cases[] = {
+      {"chart_multilevel_extent/row1_excel.xlsx", "cats=a|lvl=G1|<null>|5"},
+      {"chart_multilevel_extent/rows_excel.xlsx", "cats=a|lvl=G1|<null>|5"},
+      {"chart_multilevel_extent/cols3_excel.xlsx", "cats=a,b,c|lvl=G1,,G2|<null>|5 6 7"},
+  };
+  for (const auto& [name, text] : cases) {
+    const Workbook wb = LoadFixture(name);
+    const std::vector<LoadedChart> charts = LoadCharts(wb);
+    ASSERT_EQ(charts.size(), 1U) << name;
+    EXPECT_EQ(DataText(Resolve(wb, charts[0])), text) << name;
+  }
+  // A bounded reference past its populated cells ends its points there too: A1:B20 with rows 1-3 filled.
+  const Workbook wb = LoadFixture("chart_multilevel_extent/bounded_excel.xlsx");
+  const std::vector<LoadedChart> charts = LoadCharts(wb);
+  ASSERT_EQ(charts.size(), 1U);
+  EXPECT_EQ(DataText(Resolve(wb, charts[0])).rfind("cats=a,b,c|lvl=G1,,G2|", 0), 0U);
+}
+
 TEST(ChartData, UnresolvedSourcesFallBackToTheCache) {
   const Workbook wb = GridBook();
   ChartModel model;

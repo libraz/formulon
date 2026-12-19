@@ -220,41 +220,29 @@ class Gatherer {
     cache.lvls[0].push_back(std::move(pt));
   }
 
-  /// A 2-D category: the last column (or row) is the lowest level. Cells
-  /// past the populated extent are blank and add no point text, so only the
-  /// populated part is read and charged against the cell budget.
+  /// A 2-D category: the last column (or row) is the lowest level. Only the
+  /// part `category_points` keeps is read and charged against the cell budget.
   bool build_levels(const SheetRect& r, bool hide, Cache& cache) const {
-    const SheetRect t = trim_to_populated(wb_, r);
+    const SheetRect t = category_points(wb_, r);
+    const bool populated = t.top <= t.bottom && t.left <= t.right;
     ResourceBudget cells(kMaxRangeExpansionCells, "chart_range_cells");
-    if (!cells.consume(cell_count(t))) {
+    if (populated && !cells.consume(cell_count(t))) {
       return false;
     }
-    const CategoryAxis axis = category_axis(r);
+    const CategoryAxis axis = category_axis(r, t);
     const bool down = axis.down;
     const std::uint32_t first = axis.first;
-    const std::uint32_t last = axis.last;
     const std::uint32_t lvl_first = axis.lvl_first;
     const std::uint32_t lvl_last = axis.lvl_last;
-    const bool populated = t.top <= t.bottom && t.left <= t.right;
-    const std::uint32_t read_last = down ? t.bottom : t.right;
-    const std::uint32_t read_lvl_first = down ? t.left : t.top;
-    const std::uint32_t read_lvl_last = down ? t.right : t.bottom;
+    const std::uint64_t end = populated ? std::uint64_t{axis.last} + 1U : first;
     const Sheet& sheet = wb_.sheet(r.sheet);
     cache.lvls.assign(lvl_last - lvl_first + 1U, {});
     std::uint64_t next = 0;
-    // Past the populated extent a row adds only its point slot, so the row axis counts that tail instead of walking it.
-    const std::uint64_t tail_first =
-        !down ? std::uint64_t{last} + 1U
-              : (populated ? std::max<std::uint64_t>(first, std::uint64_t{read_last} + 1U) : first);
-    for (std::uint32_t i = first; i <= last && i < tail_first; ++i) {
+    for (std::uint32_t i = first; i < end; ++i) {
       if (hide && (down ? row_hidden(sheet, i) : col_hidden(sheet, i))) {
         continue;
       }
-      if (!populated || i > read_last) {
-        ++next;
-        continue;
-      }
-      for (std::uint32_t lv = read_lvl_last + 1U; lv-- > read_lvl_first;) {
+      for (std::uint32_t lv = lvl_last + 1U; lv-- > lvl_first;) {
         const Pos p = down ? Pos{r.sheet, i, lv} : Pos{r.sheet, lv, i};
         const std::string text = display(p, value_at(p));
         if (!text.empty()) {
@@ -262,10 +250,6 @@ class Gatherer {
         }
       }
       ++next;
-    }
-    if (tail_first <= last) {
-      const auto tail = static_cast<std::uint32_t>(tail_first);
-      next += hide ? visible_row_count(sheet, tail, last) : std::uint64_t{last} - tail + 1U;
     }
     cache.point_count = next;
     cache.present = next > 0 || !hide;  // every point hidden
@@ -493,14 +477,22 @@ std::string chart_cell_format_code(const Workbook& wb, std::size_t sheet, std::u
 bool refresh_chart_caches(const Workbook& wb, std::size_t host_sheet, pugi::xml_document& doc) {
   const pugi::xml_node root = doc.document_element();
   const std::string_view root_prefix = io::qname_prefix(root.name());
-  if (local_name(root.name()) != "chartSpace" || io::find_namespace_binding(root, root_prefix) == chart_ns::kNsCx ||
-      child_local(root, "pivotSource")) {
+  if (local_name(root.name()) != "chartSpace" || io::find_namespace_binding(root, root_prefix) == chart_ns::kNsCx) {
     return false;
+  }
+  // A stated `c:date1904` is saved as the workbook's date system, pivot charts included.
+  bool changed = false;
+  if (pugi::xml_node date1904 = child_local(root, "date1904");
+      date1904 && read_ct_boolean(date1904).value_or(true) != wb.date1904()) {
+    set_xsd_bool_attr(date1904, "val", wb.date1904());
+    changed = true;
+  }
+  if (child_local(root, "pivotSource")) {
+    return changed;
   }
   const Gatherer gatherer(wb, read_ct_boolean(child_local(child_local(root, "chart"), "plotVisOnly")).value_or(true));
   std::vector<pugi::xml_node> refs;
   collect_refs(root, refs);
-  bool changed = false;
   for (pugi::xml_node ref : refs) {
     ChartRefKind kind = ChartRefKind::kNum;
     ref_kind_of(local_name(ref.name()), kind);
