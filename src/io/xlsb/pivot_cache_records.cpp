@@ -66,9 +66,10 @@ constexpr std::size_t kAtblHeadBytes = 6;
 constexpr std::size_t kCountBytes = 4;
 constexpr std::size_t kDateBytes = 8;
 constexpr std::size_t kErrorBytes = 1;
+constexpr std::size_t kBooleanBytes = 1;
 
 /// 1900-03-01, the first 1900-system serial past the phantom 1900-02-29.
-constexpr double kFirstSerialAfterPhantomDay = 61.0;
+constexpr double kFirstSerial = 1.0;
 
 Error Corrupt(const char* message) {
   return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, message, kContext);
@@ -117,7 +118,7 @@ bool IsTextMixed(CellKind field) {
 
 /// Whether a cell of kind `cell` may sit in a field of kind `field`.
 bool FitsField(CellKind cell, CellKind field) {
-  if (cell == CellKind::kError) {
+  if (cell == CellKind::kError || cell == CellKind::kBoolean) {
     return field == CellKind::kText || IsNumberMixed(field) || IsTextMixed(field);
   }
   if (cell == CellKind::kDate && IsTextMixed(field)) {
@@ -135,10 +136,16 @@ bool FitsField(CellKind cell, CellKind field) {
   return cell == ValueKindOf(field) && !AdmitsBlank(cell);
 }
 
-bool IsCalendarDate(const RecordDate& date) {
+/// A calendar date and time, or a time with no day: 1900-01-00 at a time past midnight.
+bool IsRecordDate(const RecordDate& date) {
+  if (date.hour >= 24U || date.minute >= 60U || date.second >= 60U) {
+    return false;
+  }
+  if (date.year == 1900U && date.month == 1U && date.day == 0U) {
+    return date.hour != 0U || date.minute != 0U || date.second != 0U;
+  }
   return date.month >= 1U && date.month <= 12U && date.day >= 1U &&
-         date.day <= date_time::days_in_month(static_cast<int>(date.year), date.month) && date.hour < 24U &&
-         date.minute < 60U && date.second < 60U;
+         date.day <= date_time::days_in_month(static_cast<int>(date.year), date.month);
 }
 
 Expected<CellKind, Error> KindOfAtbl(ByteSpan payload) {
@@ -215,6 +222,7 @@ Expected<RecordCell, Error> DecodeCell(ByteSpan& cursor, CellKind field) {
     case CellKind::kDateMixed:
     case CellKind::kBlankOnly:
     case CellKind::kError:
+    case CellKind::kBoolean:
     case CellKind::kMissing:
       return Corrupt("xlsb pivot cache records decoded against a cell-only kind");
     case CellKind::kText: {
@@ -242,7 +250,7 @@ Expected<RecordCell, Error> DecodeCell(ByteSpan& cursor, CellKind field) {
       cell.date.second = cursor.data[7];
       cursor.data += kDateBytes;
       cursor.size -= kDateBytes;
-      if (!IsCalendarDate(cell.date)) {
+      if (!IsRecordDate(cell.date)) {
         return Corrupt("xlsb pivot cache record date is not a calendar date");
       }
       break;
@@ -263,7 +271,7 @@ Expected<void, Error> EncodeCell(std::vector<std::uint8_t>& dst, const RecordCel
       emit_xlwidestring(dst, cell.text);
       break;
     case CellKind::kDate:
-      if (!IsCalendarDate(cell.date)) {
+      if (!IsRecordDate(cell.date)) {
         return refuse_write("XLSB pivot cache record date is not a calendar date");
       }
       emit_u16(dst, cell.date.year);
@@ -285,6 +293,7 @@ Expected<void, Error> EncodeCell(std::vector<std::uint8_t>& dst, const RecordCel
     case CellKind::kDateMixed:
     case CellKind::kBlankOnly:
     case CellKind::kError:
+    case CellKind::kBoolean:
     case CellKind::kMissing:
       return refuse_write("XLSB pivot cache record cell has no fixed-row spelling");
   }
@@ -314,6 +323,13 @@ Expected<RecordCell, Error> DecodeItem(const XlsbRecord& item) {
       }
       cell.kind = CellKind::kError;
       cell.error = payload.data[0];
+      return cell;
+    case pivot_records::kPCDIBoolean:
+      if (payload.size != kBooleanBytes || payload.data[0] > 1U) {
+        return Corrupt("xlsb pivot cache record boolean item is not one byte of 0 or 1");
+      }
+      cell.kind = CellKind::kBoolean;
+      cell.boolean = payload.data[0] != 0U;
       return cell;
     case pivot_records::kPCDIMissing:
       if (payload.size != 0U) {
@@ -350,7 +366,8 @@ Expected<std::vector<RecordCell>, Error> DecodeDynamicRow(ByteSpan& cursor, cons
   }
   // The encoder spells a row whose cells all take their field's fixed spelling in the fixed form.
   if (!dynamic) {
-    return Unmeasured("xlsb pivot cache dynamic record without an error or blank item", pivot_records::kPCRRecordDt);
+    return Unmeasured("xlsb pivot cache dynamic record without an error, boolean or blank item",
+                      pivot_records::kPCRRecordDt);
   }
   return row;
 }
@@ -378,6 +395,10 @@ Expected<void, Error> EncodeDynamicRow(std::vector<std::uint8_t>& out, const std
       case CellKind::kError:
         emit_u8(payload, cell.error);
         emit_record(out, pivot_records::kPCDIError, payload);
+        continue;
+      case CellKind::kBoolean:
+        emit_u8(payload, cell.boolean ? 1U : 0U);
+        emit_record(out, pivot_records::kPCDIBoolean, payload);
         continue;
       case CellKind::kMissing:
         emit_record(out, pivot_records::kPCDIMissing, payload);
@@ -555,18 +576,25 @@ Expected<std::vector<cache_records::CellKind>, Error> cell_kinds_of_cache_defini
 }
 
 Expected<double, Error> record_date_serial(const cache_records::RecordDate& date, bool date1904) {
-  if (!IsCalendarDate(date)) {
+  if (!IsRecordDate(date)) {
     return Corrupt("xlsb pivot cache record date is not a calendar date");
   }
+  const double seconds = static_cast<double>(date.hour) * 3600.0 + static_cast<double>(date.minute) * 60.0 +
+                         static_cast<double>(date.second);
+  // A time with no day is a serial under 1, which only the 1900 system has.
+  if (date.day == 0U) {
+    if (date1904) {
+      return Corrupt("xlsb pivot cache record time with no day lies outside the 1904 serial range");
+    }
+    return seconds / static_cast<double>(date_time::kSecondsPerDay);
+  }
+  // Excel's calendar: 1900-01-01 is serial 1 and 1900-03-01 serial 61; the phantom 1900-02-29 is not a calendar date.
   const double day = date_time::serial_from_ymd(static_cast<int>(date.year), date.month, date.day, false);
   const double gap = date1904 ? date_time::kDate1904EpochGap : 0.0;
-  // Days before 1900-03-01 sit across the phantom day, where the inline form is not characterised.
-  if (day < kFirstSerialAfterPhantomDay || day - gap < 0.0 || day > date_time::max_date_serial(false)) {
+  if (day < kFirstSerial || day - gap < 0.0 || day > date_time::max_date_serial(false)) {
     return Corrupt("xlsb pivot cache record date lies outside the characterised serial range");
   }
   // The day plus the time as one 1900-system serial, then the 1904 shift: the xlsx `<d v>` arithmetic.
-  const double seconds = static_cast<double>(date.hour) * 3600.0 + static_cast<double>(date.minute) * 60.0 +
-                         static_cast<double>(date.second);
   return (day + seconds / static_cast<double>(date_time::kSecondsPerDay)) - gap;
 }
 
@@ -581,14 +609,19 @@ Expected<cache_records::RecordDate, Error> record_date_from_serial(double serial
     day += 1.0;
     seconds -= date_time::kSecondsPerDay;
   }
-  if (day < kFirstSerialAfterPhantomDay || day > date_time::max_date_serial(false)) {
-    return refuse_write("XLSB pivot cache record date lies outside the characterised serial range");
-  }
-  const date_time::YMD ymd = date_time::ymd_from_serial(day, false);
   RecordDate date;
-  date.year = static_cast<std::uint16_t>(ymd.y);
-  date.month = static_cast<std::uint16_t>(ymd.m);
-  date.day = static_cast<std::uint8_t>(ymd.d);
+  if (!date1904 && day == 0.0 && seconds > 0) {
+    date.year = 1900U;
+    date.month = 1U;
+    date.day = 0U;
+  } else if (day < kFirstSerial || day > date_time::max_date_serial(false)) {
+    return refuse_write("XLSB pivot cache record date lies outside the characterised serial range");
+  } else {
+    const date_time::YMD ymd = date_time::ymd_from_serial(day, false);
+    date.year = static_cast<std::uint16_t>(ymd.y);
+    date.month = static_cast<std::uint16_t>(ymd.m);
+    date.day = static_cast<std::uint8_t>(ymd.d);
+  }
   date.hour = static_cast<std::uint8_t>(seconds / 3600);
   date.minute = static_cast<std::uint8_t>(seconds / 60 % 60);
   date.second = static_cast<std::uint8_t>(seconds % 60);

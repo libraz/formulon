@@ -100,6 +100,7 @@ inline constexpr std::uint16_t kBeginPCDFAtbl = 189;
 inline constexpr std::uint16_t kEndPCDFAtbl = 190;
 inline constexpr std::uint16_t kPCDIMissing = 20;
 inline constexpr std::uint16_t kPCDINumber = 21;
+inline constexpr std::uint16_t kPCDIBoolean = 22;
 inline constexpr std::uint16_t kPCDIError = 23;
 inline constexpr std::uint16_t kPCDIString = 24;
 inline constexpr std::uint16_t kPCDIDatetime = 25;

@@ -131,7 +131,7 @@ TEST(XlsbPivotCacheRecords, EveryCorpusRecordsPartRoundTripsByteForByte) {
     }
   }
   // Every records part of the corpus; most twins have one cache, the day-grouping books several.
-  EXPECT_EQ(parts_seen, 111U);
+  EXPECT_EQ(parts_seen, 113U);
 }
 
 TEST(XlsbPivotCacheRecords, InlineDateTwinsDecodeAsIndexIndexDateNumberNumber) {
@@ -420,6 +420,34 @@ TEST(XlsbPivotCacheRecords, DynamicRowSpellsEveryCellKind) {
   EXPECT_EQ(bytes.value(), part);
 }
 
+// A boolean cell sits where an error may: in a text, mixed number or text-and-date field, always in a dynamic row.
+TEST(XlsbPivotCacheRecords, BooleanCellsSitWhereErrorsDo) {
+  for (const CellKind field : {kS, CellKind::kNumberMixed, kNF, kTM, kTMB}) {
+    for (const std::uint8_t flag : {std::uint8_t{0U}, std::uint8_t{1U}}) {
+      const std::vector<std::uint8_t> part = DynamicRowPart({{pivot_records::kPCDIBoolean, {flag}}});
+      auto doc = decode_pivot_cache_records(SpanOf(part), {field});
+      ASSERT_TRUE(doc) << static_cast<int>(field) << ": " << doc.error().message;
+      const RecordCell& cell = doc.value().rows.at(0).at(0);
+      EXPECT_EQ(cell.kind, CellKind::kBoolean);
+      EXPECT_EQ(cell.boolean, flag != 0U);
+      auto bytes = encode_pivot_cache_records(doc.value(), {field});
+      ASSERT_TRUE(bytes) << bytes.error().message;
+      EXPECT_EQ(bytes.value(), part);
+    }
+  }
+  for (const CellKind field : {kN, kD, kNB, kX}) {
+    auto doc = decode_pivot_cache_records(SpanOf(DynamicRowPart({{pivot_records::kPCDIBoolean, {1U}}})), {field});
+    ASSERT_FALSE(doc) << static_cast<int>(field);
+    EXPECT_EQ(doc.error().code, FormulonErrorCode::kIoXlsbUnknownRecord) << static_cast<int>(field);
+  }
+  for (const std::vector<std::uint8_t>& payload :
+       {std::vector<std::uint8_t>{2U}, std::vector<std::uint8_t>{}, std::vector<std::uint8_t>{1U, 0U}}) {
+    auto doc = decode_pivot_cache_records(SpanOf(DynamicRowPart({{pivot_records::kPCDIBoolean, payload}})), {kS});
+    ASSERT_FALSE(doc) << payload.size();
+    EXPECT_NE(doc.error().code, FormulonErrorCode::kIoXlsbUnknownRecord) << payload.size();
+  }
+}
+
 // In a text-and-date field the inline text is the compact spelling; a date, an error and (in the blank twin) a
 // missing cell each expand their row.
 TEST(XlsbPivotCacheRecords, TextAndDateFieldRoundTrips) {
@@ -586,7 +614,7 @@ TEST(XlsbPivotCacheRecords, DateCellsConvertToSerialsBothWays) {
     EXPECT_EQ(back.value().month, 1U);
     EXPECT_EQ(back.value().day, 5U);
   }
-  // 1900-03-01 is the first 1900-system day; 1904-01-01 is 1904 serial 0.
+  // 1900-03-01 follows the phantom 1900-02-29; 1904-01-01 is 1904 serial 0.
   auto march1 = record_date_from_serial(61.0, /*date1904=*/false);
   ASSERT_TRUE(march1);
   EXPECT_EQ(march1.value().month, 3U);
@@ -601,8 +629,41 @@ TEST(XlsbPivotCacheRecords, DateCellsConvertToSerialsBothWays) {
   EXPECT_EQ(noon.value().minute, 0U);
   EXPECT_FALSE(record_date_from_serial(kJan5Serial1900 + 0.5 / 86400.0, /*date1904=*/false));
   EXPECT_FALSE(record_date_from_serial(60.0, /*date1904=*/false));
-  EXPECT_FALSE(record_date_serial(RecordDate{1900, 2, 28}, /*date1904=*/false));
+  EXPECT_FALSE(record_date_serial(RecordDate{1900, 2, 29}, /*date1904=*/false));
   EXPECT_FALSE(record_date_serial(RecordDate{2023, 2, 29}, /*date1904=*/false));
+}
+
+// Excel writes a time with no day as 1900-01-00 plus the time, and the days before the phantom 1900-02-29 on
+// Excel's calendar, where 1900-01-01 is serial 1.
+TEST(XlsbPivotCacheRecords, DateCellsBeforeThePhantomDayKeepExcelsCalendar) {
+  struct Case {
+    RecordDate date;
+    double serial;
+  };
+  const Case cases[] = {
+      {RecordDate{1900, 1, 0, 12, 0, 0}, 0.5},
+      {RecordDate{1900, 1, 0, 0, 0, 1}, 1.0 / 86400.0},
+      {RecordDate{1900, 1, 1}, 1.0},
+      {RecordDate{1900, 1, 15}, 15.0},
+      {RecordDate{1900, 2, 28, 6, 0, 0}, 59.25},
+  };
+  for (const Case& c : cases) {
+    auto serial = record_date_serial(c.date, /*date1904=*/false);
+    ASSERT_TRUE(serial) << c.serial;
+    EXPECT_EQ(serial.value(), c.serial);
+    auto back = record_date_from_serial(c.serial, /*date1904=*/false);
+    ASSERT_TRUE(back) << c.serial;
+    EXPECT_EQ(back.value().year, c.date.year);
+    EXPECT_EQ(back.value().month, c.date.month);
+    EXPECT_EQ(back.value().day, c.date.day);
+    EXPECT_EQ(back.value().hour, c.date.hour);
+    EXPECT_EQ(back.value().minute, c.date.minute);
+    EXPECT_EQ(back.value().second, c.date.second);
+  }
+  // Day 0 with no time, and day 0 in the 1904 system, have no cell spelling.
+  EXPECT_FALSE(record_date_serial(RecordDate{1900, 1, 0}, /*date1904=*/false));
+  EXPECT_FALSE(record_date_from_serial(0.0, /*date1904=*/false));
+  EXPECT_FALSE(record_date_serial(RecordDate{1900, 1, 0, 12, 0, 0}, /*date1904=*/true));
 }
 
 }  // namespace

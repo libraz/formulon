@@ -68,6 +68,8 @@ enum class CellKind : std::uint8_t {
   kDateMixed,
   /// Field layout only: a field without shared items whose source cells are all blank; its cells are kMissing.
   kBlankOnly,
+  /// BrtPCDIBoolean byte (`<b>`), only where kError may sit; its row takes the dynamic form.
+  kBoolean,
 };
 
 /// A date cell: calendar day and wall-clock time to the second.
@@ -88,6 +90,7 @@ struct RecordCell {
   std::string text;
   RecordDate date;
   std::uint8_t error = 0;  ///< BErr code of a kError cell.
+  bool boolean = false;    ///< Value of a kBoolean cell.
 };
 
 /// The whole part. The record count of the begin record is `rows.size()`.
@@ -103,7 +106,7 @@ struct PivotCacheRecordsDoc {
 /// Decodes a records part against `kinds` (one entry per database field).
 /// Fails on any record other than 193, rows of 33 or 34 + items, 194 in that
 /// order, a count that disagrees with the rows, a row whose width `kinds` does
-/// not explain exactly, a dynamic row without an error or blank cell, or a
+/// not explain exactly, a dynamic row without an error, boolean or blank cell, or a
 /// date that is not a calendar day and time.
 Expected<cache_records::PivotCacheRecordsDoc, Error> decode_pivot_cache_records(
     ByteSpan part, const std::vector<cache_records::CellKind>& kinds);
@@ -111,7 +114,8 @@ Expected<cache_records::PivotCacheRecordsDoc, Error> decode_pivot_cache_records(
 /// Encodes `doc`; every row must hold exactly one cell of the matching kind
 /// per entry of `kinds` (kNumber, kText or kError for kNumberMixed and kNumberMixedFraction, plus
 /// kMissing for their Blank twins; kText, kDate or kError for kTextMixed, plus kMissing for kTextMixedBlank;
-/// kDate or kNumber for kDateMixed; kMissing for kBlankOnly; kText or kError for kText). Inverse of
+/// kDate or kNumber for kDateMixed; kMissing for kBlankOnly; kText or kError for kText; kBoolean wherever kError
+/// may sit). Inverse of
 /// `decode_pivot_cache_records` byte for byte.
 Expected<std::vector<std::uint8_t>, Error> encode_pivot_cache_records(
     const cache_records::PivotCacheRecordsDoc& doc, const std::vector<cache_records::CellKind>& kinds);
@@ -127,7 +131,8 @@ Expected<std::vector<std::uint8_t>, Error> encode_pivot_cache_records(
 Expected<std::vector<cache_records::CellKind>, Error> cell_kinds_of_cache_definition(ByteSpan definition_part);
 
 /// Serial of a date cell under the workbook's date system, computed as the
-/// xlsx reader computes `<d v>`. Days before 1900-03-01 are refused.
+/// xlsx reader computes `<d v>`. In the 1900 system a time on 1900-01-00 is
+/// that fraction of a day; the phantom 1900-02-29 is refused.
 Expected<double, Error> record_date_serial(const cache_records::RecordDate& date, bool date1904);
 
 /// The date cell naming `serial`; a serial `record_date_serial` does not

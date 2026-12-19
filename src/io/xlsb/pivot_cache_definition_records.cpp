@@ -73,6 +73,7 @@ using pivot_records::kEndPRFItem;
 using pivot_records::kPCDIAMissing;
 using pivot_records::kPCDIANumber;
 using pivot_records::kPCDIAString;
+using pivot_records::kPCDIBoolean;
 using pivot_records::kPCDIDatetime;
 using pivot_records::kPCDIError;
 using pivot_records::kPCDIIndex;
@@ -83,9 +84,6 @@ using pivot_records::kPCDRichInfo;
 using pivot_records::kVersionInfoFeature;
 using pivot_records::kVersionInfoFrtVersion;
 using pivot_records::RawRecord;
-
-/// Single shared-item record: boolean.
-constexpr std::uint16_t kPCDIBoolean = 22;
 
 /// BrtFRTBegin payloads Excel writes around BrtBeginPCD14 and the dataSourceClean record.
 constexpr std::uint8_t kPcd14FrtVersion[] = {0x02, 0x0E, 0x00, 0x00};

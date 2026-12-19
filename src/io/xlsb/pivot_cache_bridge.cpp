@@ -167,22 +167,9 @@ std::string_view StoreText(pivot::PivotCache& cache, std::string text) {
 // Dates of the shared-item runs: Excel's calendar, where serial 0 of the 1900
 // system is 1900-01-00 and serial 60 the phantom 1900-02-29.
 
-/// Seconds of a date item's time of day.
-double TimeOfDaySeconds(const pcd::Date& date) {
-  return static_cast<double>(date.hour) * 3600.0 + static_cast<double>(date.minute) * 60.0 +
-         static_cast<double>(date.second);
-}
-
 Expected<double, Error> RunDateSerial(const pcd::Date& date, bool date1904) {
   if (date.hour != 0U || date.minute != 0U || date.second != 0U) {
-    // A time with no day (a serial under 1 in the 1900 system) is day 1900-01-00 plus the time.
-    if (!date1904 && date.year == 1900U && date.month == 1U && date.day == 0U) {
-      if (date.hour > 23U || date.minute > 59U || date.second > 59U) {
-        return Corrupt("shared date item is not a time of day");
-      }
-      return TimeOfDaySeconds(date) / static_cast<double>(date_time::kSecondsPerDay);
-    }
-    // A timed item is spelled like a timed record cell, from 1900-03-01 on.
+    // A timed item is spelled like a timed record cell, a time with no day on 1900-01-00 included.
     const cache_records::RecordDate timed{date.year, date.month, date.day, date.hour, date.minute, date.second};
     return record_date_serial(timed, date1904);
   }
@@ -201,20 +188,6 @@ Expected<double, Error> RunDateSerial(const pcd::Date& date, bool date1904) {
 std::optional<pcd::Date> RunDate(double serial, bool date1904) {
   if (!pivot::is_valid_date_serial(serial, date1904)) {
     return std::nullopt;
-  }
-  if (!date1904 && serial > 0.0 && serial < 1.0) {
-    const auto s = static_cast<std::uint32_t>(std::llround(serial * static_cast<double>(date_time::kSecondsPerDay)));
-    const pcd::Date date{1900U,
-                         1U,
-                         0U,
-                         static_cast<std::uint8_t>(s / 3600U),
-                         static_cast<std::uint8_t>(s / 60U % 60U),
-                         static_cast<std::uint8_t>(s % 60U)};
-    // A fraction of a second has no item spelling.
-    if (TimeOfDaySeconds(date) / static_cast<double>(date_time::kSecondsPerDay) != serial) {
-      return std::nullopt;
-    }
-    return date;
   }
   if (serial != std::floor(serial)) {
     auto timed = record_date_from_serial(serial, date1904);
@@ -934,6 +907,9 @@ Expected<void, Error> ReadRecords(const cache_records::PivotCacheRecordsDoc& doc
           record.cells[pos] = Value::error(code);
           break;
         }
+        case CellKind::kBoolean:
+          record.cells[pos] = Value::boolean(cell.boolean);
+          break;
         case CellKind::kMissing:
           break;
         case CellKind::kNumberMixedFraction:
@@ -1656,6 +1632,11 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
         out->text = std::string(v.as_text());
         return true;
       }
+      if (v.is_boolean()) {
+        out->kind = CellKind::kBoolean;
+        out->boolean = v.as_boolean();
+        return true;
+      }
       out->kind = CellKind::kError;
       return v.is_error() && CodeOfError(v.as_error(), &out->error);
     case CellKind::kTextMixed:
@@ -1696,6 +1677,7 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
       out->number = v.as_number();
       return true;
     case CellKind::kError:
+    case CellKind::kBoolean:
       return false;
     case CellKind::kText:
       if (is_index) {
@@ -1704,6 +1686,11 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
       if (v.is_error()) {
         out->kind = CellKind::kError;
         return CodeOfError(v.as_error(), &out->error);
+      }
+      if (v.is_boolean()) {
+        out->kind = CellKind::kBoolean;
+        out->boolean = v.as_boolean();
+        return true;
       }
       if (!v.is_text()) {
         return false;
