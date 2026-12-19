@@ -74,7 +74,33 @@ const CASES = {
     ws.addThreadedComment({ personId: 'p', text: 't', cell: 'Sheet1!A1' }),
   'threaded comment cell naming a range': (wb, ws) =>
     ws.addThreadedComment({ personId: 'p', text: 't', cell: 'A1:B2' }),
+  'host callback reentry from a method': (wb, ws) => reenter(wb, ws, () => wb.listSheets()),
+  'host callback reentry from a getter': (wb, ws) => reenter(wb, ws, () => ws.name),
+  'removed sheet read by a getter': (wb) => removedSheet(wb).name,
+  'removed sheet read by a method': (wb) => removedSheet(wb).getValue('A1'),
 };
+
+// Throws the refusal `call` meets inside a host function callback.
+function reenter(wb, ws, call) {
+  const caught = [];
+  wb.addHostFunction({ name: 'HOSTTEST' }, () => {
+    try {
+      call();
+    } catch (e) {
+      caught.push(e);
+    }
+    return 7;
+  });
+  ws.setFormula('D5', '=HOSTTEST()');
+  ws.getValue('D5');
+  throw caught[0];
+}
+
+function removedSheet(wb) {
+  const removed = wb.addSheet('Other');
+  wb.removeSheet(removed);
+  return removed;
+}
 
 const { createFormulon } = await import(process.argv[2]);
 const f = await createFormulon();

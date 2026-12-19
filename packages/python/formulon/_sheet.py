@@ -1624,7 +1624,7 @@ class Sheet(_NoCopy):
     def _index(self) -> int:
         self._workbook._require()
         if self._position is None:
-            raise FormulonError(StatusCode.NOT_FOUND, "the sheet was removed", "")
+            raise FormulonError(StatusCode.NOT_FOUND, _call_message("the sheet was removed"), "")
         return self._position
 
     def __repr__(self) -> str:
@@ -4789,7 +4789,7 @@ class Sheet(_NoCopy):
         if handle == 0:
             raise FormulonError(
                 StatusCode.BINDING_NULL_POINTER,
-                "returned OK with a null cell-range handle",
+                _call_message("returned OK with a null cell-range handle"),
                 "",
             )
         try:
@@ -5996,7 +5996,7 @@ class Sheet(_NoCopy):
             if pagination == 0:
                 raise FormulonError(
                     StatusCode.BINDING_NULL_POINTER,
-                    "returned OK with a null pagination handle",
+                    _call_message("returned OK with a null pagination handle"),
                     "",
                 )
             try:

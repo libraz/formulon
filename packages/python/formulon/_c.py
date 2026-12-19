@@ -138,11 +138,13 @@ def _argument_message(path: str, constraint: str) -> str:
     return " ".join(part for part in (_call_label(), path, constraint) if part)
 
 
-def _call_message(constraint: str) -> str:
-    """``<Class>.<method> <constraint>`` for a refusal about the call itself rather than one of its arguments."""
-    label = _call_label()
-    assert label
-    return f"{label} {constraint}"
+def _call_message(constraint: str, label: str = "") -> str:
+    """``<Class>.<method> <constraint>`` for a refusal about the call itself rather than one of its arguments.
+
+    ``label`` names the call when its frame is not on the stack yet (a wrapper refusing before the method runs).
+    The call is omitted when none is on the stack, as under a protocol method such as ``len(workbook)``.
+    """
+    return " ".join(part for part in (label or _call_label(), constraint) if part)
 
 
 def _without_unstated(given: Dict[str, object], read: Callable[[], object]) -> Dict[str, object]:
@@ -1503,12 +1505,12 @@ class _WasmInstance:
     def _has_host_callback(self) -> bool:
         return bool(getattr(self._caller_slot(), "stack", ()))
 
-    def _require_no_host_callback(self) -> None:
-        """Refuse workbook and worksheet methods during a host callback."""
+    def _require_no_host_callback(self, label: str = "") -> None:
+        """Refuse workbook and worksheet methods during a host callback; ``label`` names the refused call."""
         if self._has_host_callback():
             raise FormulonError(
                 StatusCode.GRAPH_RECALC_REENTRANT,
-                "cannot call a Workbook method from a host function callback",
+                _call_message("cannot call a Workbook method from a host function callback", label),
             )
 
     def _remember_host_interrupt(self, exc: BaseException) -> None:

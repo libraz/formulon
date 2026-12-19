@@ -61,20 +61,20 @@ class SourceTest(unittest.TestCase):
 
 
 class StatusMessageTest(unittest.TestCase):
-    def test_a_message_of_an_argument_code_must_be_built_by_a_helper(self) -> None:
-        for code in ("INVALID_ARGUMENT", "INDEX_OUT_OF_RANGE", "SHEET_INDEX_OUT_OF_RANGE"):
+    def test_a_constant_message_of_any_code_must_be_built_by_a_helper(self) -> None:
+        for code in ("INVALID_ARGUMENT", "INDEX_OUT_OF_RANGE", "NOT_FOUND", "BINDING_INVALID_HANDLE"):
             with self.subTest(code=code):
-                source = f'def f(self):\n    raise FormulonError(StatusCode.{code}, "bad value", "")\n'
+                source = f'def f(self):\n    raise FormulonError(StatusCode.{code}, "the workbook is closed", "")\n'
                 self.assertEqual(len(_reasons(source)), 1)
 
-    def test_a_constant_of_another_code_or_a_helper_message_is_accepted(self) -> None:
+    def test_a_helper_message_is_accepted(self) -> None:
         source = (
             "def f(self):\n"
-            '    raise FormulonError(StatusCode.NOT_FOUND, "the drawing has no such part", "")\n'
+            '    raise FormulonError(StatusCode.NOT_FOUND, _call_message("the sheet was removed"), "")\n'
             "def g(self):\n"
             '    raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message("key", "names no sheet"), "")\n'
             "def h(self):\n"
-            '    raise FormulonError(StatusCode.GRAPH_RECALC_REENTRANT, _call_message("cannot do that"))\n'
+            '    raise FormulonError(StatusCode.GRAPH_RECALC_REENTRANT, _call_message("cannot do that", label))\n'
         )
         self.assertEqual(_reasons(source), [])
 
@@ -138,7 +138,9 @@ class HardenedEchoTest(unittest.TestCase):
     def test_a_message_keyword_is_checked_like_the_positional_message(self) -> None:
         refused = 'def f(self):\n    raise FormulonError(StatusCode.INVALID_ARGUMENT, message="bad value")\n'
         self.assertEqual(len(_reasons(refused)), 1)
-        accepted = 'def f(self):\n    raise FormulonError(StatusCode.NOT_FOUND, message="no such part")\n'
+        accepted = (
+            'def f(self):\n    raise FormulonError(StatusCode.NOT_FOUND, message=_call_message("no such part"))\n'
+        )
         self.assertEqual(_reasons(accepted), [])
 
     def test_a_spaced_path_with_another_constraint_is_refused(self) -> None:

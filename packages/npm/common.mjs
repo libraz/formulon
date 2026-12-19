@@ -5533,15 +5533,40 @@ function relabelArgumentError(error, where) {
 }
 
 /**
- * Wraps every method `proto` defines itself (`accept(name)` choosing, when given) so that a thrown argument error
- * is worded as the call the consumer made: `owner` is the class name, or a function of the receiver giving it.
- * Installed outermost, after every guard.
+ * Wraps every method and accessor `proto` defines itself (`accept(name)` choosing, when given) so that a thrown
+ * error is worded as the call the consumer made: `owner` is the class name, or a function of the receiver giving
+ * it. An accessor is labelled with its bare property name. Installed outermost, after every guard.
  */
 function installErrorLabels(proto, owner, accept = () => true) {
   const classOf = typeof owner === 'function' ? owner : () => owner;
   for (const name of Object.getOwnPropertyNames(proto)) {
-    if (name === 'constructor' || name === 'dispose' || !accept(name)) continue;
+    if (name === 'constructor' || !accept(name)) continue;
     const desc = Object.getOwnPropertyDescriptor(proto, name);
+    if (desc.get !== undefined || desc.set !== undefined) {
+      const { get, set } = desc;
+      Object.defineProperty(proto, name, {
+        ...desc,
+        get:
+          get &&
+          function () {
+            try {
+              return get.call(this);
+            } catch (e) {
+              throw relabelArgumentError(e, `${classOf(this)}.${name}`);
+            }
+          },
+        set:
+          set &&
+          function (value) {
+            try {
+              set.call(this, value);
+            } catch (e) {
+              throw relabelArgumentError(e, `${classOf(this)}.${name}`);
+            }
+          },
+      });
+      continue;
+    }
     if (typeof desc.value !== 'function') continue;
     const inner = desc.value;
     defineMethod(

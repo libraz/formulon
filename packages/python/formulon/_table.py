@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Mapping, Optional, Sequence, Tuple, Union
 
 from . import _structs as S
-from ._c import LIB, FormulonError, _argument_message, _NoCopy, _require_bool, _uint
+from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _uint
 from ._sheet import _normalize_auto_filter, _read_auto_filter
 from ._status import StatusCode
 from ._workbook import (
@@ -121,7 +121,7 @@ class Table(_NoCopy):
                 h, _uint(self._runtime_id, "runtime_id"), sheet_ptr, index_ptr
             )
             if status == StatusCode.NOT_FOUND:
-                raise FormulonError(StatusCode.NOT_FOUND, "the table was removed", "")
+                raise FormulonError(StatusCode.NOT_FOUND, _call_message("the table was removed"), "")
             _check(status)
             return h, LIB.read_u32(sheet_ptr), LIB.read_u32(index_ptr)
 

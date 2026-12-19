@@ -790,12 +790,13 @@ test('a callback can read its caller but workbook members reject reentry', () =>
     assert.equal(ws.getValue('D5'), 7);
     assert.deepEqual(caller, { sheetIndex: 0, cell: { row: 4, col: 3 } });
     assert.equal(errors.length, reentries.length);
-    for (const error of errors) {
+    const labels = ['Workbook.listHostFunctions', 'Workbook.listSheets', 'Sheet.name'];
+    for (const [i, error] of errors.entries()) {
       assertFailure(() => {
         throw error;
       }, 'GraphRecalcReentrant');
-      // A method's message carries the facade's `Workbook.<name>` label; a getter's does not.
-      assert.ok(error.message.endsWith('cannot call a Workbook method from a host function callback'), error.message);
+      // A method's and a getter's message alike lead with the call.
+      assert.equal(error.message, `${labels[i]} cannot call a Workbook method from a host function callback`);
     }
   });
 });

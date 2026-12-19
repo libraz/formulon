@@ -5,9 +5,9 @@ api-conventions §2 rule 14 gives an argument error the shape ``<Class>.<method>
 package builds only with ``_argument_message`` (``packages/python/formulon/_c.py``). Over every module of
 ``packages/python/formulon`` this refuses:
 
-- a ``FormulonError`` message that is not an ``_argument_message`` / ``_call_message`` call: written text
-  is accepted only as a constant with a status code other than ``INVALID_ARGUMENT``, ``INDEX_OUT_OF_RANGE``
-  and ``SHEET_INDEX_OUT_OF_RANGE``; an interpolated, concatenated or forwarded message only in ``EXEMPT``;
+- a ``FormulonError`` message that is not an ``_argument_message`` / ``_call_message`` call, whatever its status
+  code: every refusal leads with the call; written text (constant, interpolated, concatenated or forwarded) is
+  accepted only in ``EXEMPT``;
 - an echoed value: an ``r`` / ``a`` conversion, a ``repr`` / ``ascii`` / ``json.dumps`` call, a constraint
   that opens with an interpolation, or an ``_argument_message`` path that interpolates beside spaces, unless
   the path is ``f"{name} {index}"`` with the constraint ``_past_count(...)``, ``"is out of range"`` or
@@ -44,8 +44,6 @@ ARGUMENT_EXCEPTIONS = frozenset({"TypeError", "ValueError", "_invalid"})
 #: The reason for the refusals that keep Python's own call-shape wording, ``got`` included.
 CALL_SHAPE = "the call-shape refusals Python itself words, already led by the call label"
 
-#: The status codes whose message is an argument message: a plain constant is refused with these.
-ARGUMENT_CODES = frozenset({"INVALID_ARGUMENT", "INDEX_OUT_OF_RANGE", "SHEET_INDEX_OUT_OF_RANGE"})
 #: The builders of a message that names its call.
 MESSAGE_BUILDERS = frozenset({"_argument_message", "_call_message"})
 #: The names an f-string of a message may interpolate: wording (a noun, a label, a kind of thing, the name of a
@@ -247,12 +245,6 @@ def _message_argument(node: ast.Call) -> Optional[ast.expr]:
     return next((keyword.value for keyword in node.keywords if keyword.arg == "message"), None)
 
 
-def _status_name(node: ast.Call) -> str:
-    """``X`` of the ``StatusCode.X`` first argument of a ``FormulonError`` call, or empty."""
-    code = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "code"), None)
-    return code.attr if isinstance(code, ast.Attribute) else ""
-
-
 def check_source(module: str, source: str) -> Iterator[Tuple[int, str]]:
     """``(line, reason)`` for each refusal in the module ``module`` (its file name) with text ``source``."""
     tree = ast.parse(source)
@@ -293,14 +285,12 @@ def check_source(module: str, source: str) -> Iterator[Tuple[int, str]]:
             message = _message_argument(node)
             site = (module, enclosing.get(id(node), ""))
             if message is not None and not (isinstance(message, ast.Call) and _callee(message) in MESSAGE_BUILDERS):
-                status = _status_name(node)
-                plain = isinstance(message, ast.Constant) and isinstance(message.value, str)
                 if site in exempt:
                     if _echoes(message):
                         yield node.lineno, "an exempt FormulonError message echoes the value"
                     if site not in EXEMPT[CALL_SHAPE] and _reports_the_value(message):
                         yield node.lineno, "a FormulonError message reports the value (got ...)"
-                elif not (plain and status and status not in ARGUMENT_CODES):
+                else:
                     yield node.lineno, "a FormulonError message is not built by _argument_message or _call_message"
         if name in ARGUMENT_EXCEPTIONS and node.args and _written_in_place(node.args[0]):
             site = (module, enclosing.get(id(node), ""))

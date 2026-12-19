@@ -12,7 +12,7 @@ import struct
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, Union, overload
 
 from . import _structs as S
-from ._c import LIB, FormulonError, _argument_message, _NoCopy, _require_bool, _sint, _uint
+from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _sint, _uint
 from ._handle_tables import CELL_ARGS
 from ._inputs import serial_datetime
 from ._status import StatusCode
@@ -163,7 +163,7 @@ class Pivot(_NoCopy):
                 h, _uint(sheet, "sheet_index", role="sheet"), _uint(self._runtime_id, "id"), out
             )
             if status == _STATUS_NOT_FOUND:
-                raise FormulonError(StatusCode.NOT_FOUND, "the pivot was removed", "")
+                raise FormulonError(StatusCode.NOT_FOUND, _call_message("the pivot was removed"), "")
             _check(status)
             return h, sheet, LIB.read_u32(out)
 

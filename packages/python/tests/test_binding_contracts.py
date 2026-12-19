@@ -147,7 +147,7 @@ class FormulonErrorStatusTests(unittest.TestCase):
                 with self.assertRaises(FormulonError) as caught:
                     wb.sheet(0).get_pagination()
         self.assertEqual(caught.exception.code, 7001)
-        self.assertEqual(caught.exception.message, "returned OK with a null pagination handle")
+        self.assertEqual(caught.exception.message, "Sheet.get_pagination returned OK with a null pagination handle")
         self.assertNotIn("fm_", str(caught.exception))
 
 

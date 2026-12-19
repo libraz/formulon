@@ -106,6 +106,10 @@ CASES: Dict[str, Callable[[Workbook, Any], Any]] = {
     "threaded comment cell naming a range": lambda wb, ws: ws.add_threaded_comment(
         formulon.ThreadedCommentInput(person_id="p", text="t", cell="A1:B2")
     ),
+    "host callback reentry from a method": lambda wb, ws: _reenter(wb, ws, lambda: wb.list_sheets()),
+    "host callback reentry from a getter": lambda wb, ws: _reenter(wb, ws, lambda: ws.name),
+    "removed sheet read by a getter": lambda wb, ws: _removed_sheet(wb).name,
+    "removed sheet read by a method": lambda wb, ws: _removed_sheet(wb).get_value("A1"),
 }
 
 
@@ -135,6 +139,29 @@ def _cache_with_field(wb: Workbook) -> Any:
 def _sheet_of_another_workbook(wb: Workbook) -> Any:
     with Workbook.create_default() as other:
         return wb.sheet(other.sheet(0))
+
+
+def _reenter(wb: Workbook, ws: Any, reenter: Callable[[], Any]) -> None:
+    """Raise the refusal ``reenter`` meets inside a host function callback."""
+    caught = []
+
+    def callback(_call: Any) -> int:
+        try:
+            reenter()
+        except FormulonError as error:
+            caught.append(error)
+        return 7
+
+    wb.add_host_function(formulon.HostFunctionInput(name="HOSTTEST"), callback)
+    ws.set_formula("D5", "=HOSTTEST()")
+    ws.get_value("D5")
+    raise caught[0]
+
+
+def _removed_sheet(wb: Workbook) -> Any:
+    removed = wb.add_sheet("Other")
+    wb.remove_sheet(removed)
+    return removed
 
 
 def _snake(text: str) -> str:

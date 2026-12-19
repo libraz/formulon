@@ -67,6 +67,8 @@ from ._c import (
     InvalidFileError,
     ValueKind,
     _argument_message,
+    _call_label,
+    _call_message,
     _NoCopy,
     _past_count,
     _public_call,
@@ -686,7 +688,7 @@ def _track_counted_edit(status: int, track: Callable[[], _EditResult]) -> _EditR
 
 def _require_workbook_handle(handle: int) -> int:
     if not handle:
-        raise FormulonError(StatusCode.BINDING_INVALID_HANDLE, "the workbook is closed")
+        raise FormulonError(StatusCode.BINDING_INVALID_HANDLE, _call_message("the workbook is closed"))
     return handle
 
 
@@ -10148,7 +10150,7 @@ class Workbook(_NoCopy):
             if not self._handle:
                 raise FormulonError(
                     StatusCode.BINDING_INVALID_HANDLE,
-                    "the workbook is closed",
+                    _call_message("the workbook is closed"),
                     "",
                 )
             return self._handle
@@ -12390,6 +12392,16 @@ class Workbook(_NoCopy):
 _HOST_CALLBACK_MEMBERS = frozenset({"has_pending_host_calls"})
 
 
+def _wrapped_call_label(method: Callable[..., object], args: Tuple[object, ...]) -> str:
+    """``Class.method`` of a public method about to run on ``args[0]``; else the public call on the stack, if any."""
+    name = method.__name__
+    if args and not name.startswith("_"):
+        owner = args[0] if isinstance(args[0], type) else type(args[0])
+        if not owner.__name__.startswith("_"):
+            return f"{owner.__name__}.{name}"
+    return _call_label()
+
+
 def _lock_workbook_method(method):
     """Serialize one complete public operation on the shared engine instance.
 
@@ -12411,7 +12423,7 @@ def _lock_workbook_method(method):
                 while True:
                     with LIB._host_call_scope():
                         if method.__name__ not in _HOST_CALLBACK_MEMBERS:
-                            LIB._require_no_host_callback()
+                            LIB._require_no_host_callback(_wrapped_call_label(method, args))
                         try:
                             item = next(iterator)
                         except StopIteration:
@@ -12444,7 +12456,7 @@ def _lock_workbook_method(method):
     def locked(*args, **kwargs):
         with LIB._host_call_scope():
             if method.__name__ not in _HOST_CALLBACK_MEMBERS:
-                LIB._require_no_host_callback()
+                LIB._require_no_host_callback(_wrapped_call_label(method, args))
             return method(*args, **kwargs)
 
     return locked
