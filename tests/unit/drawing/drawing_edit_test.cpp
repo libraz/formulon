@@ -751,25 +751,36 @@ TEST(DrawingEdit, MoveOnlyShapeWithoutSizeKeepsItsLineSpan) {
   }
 }
 
-// A move-only shape turned a quarter keeps its rotated box: the anchor spans cx along rows and cy along columns.
+// A move-only shape or group turned a quarter keeps its rotated box: the anchor spans cx along rows and cy along
+// columns. A group states its turn in `grpSpPr`.
 TEST(DrawingEdit, MoveOnlyQuarterTurnedShapeKeepsItsRotatedBox) {
-  const std::string drawing =
-      std::string(kWsDrOpen) + "<xdr:twoCellAnchor editAs=\"oneCell\">" + Marker("from", 3, 0, 4, 0) +
-      Marker("to", 5, 0, 6, 0) +
+  const std::string shape =
       "<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"2\" name=\"Rectangle 1\"/><xdr:cNvSpPr/>"
       "</xdr:nvSpPr><xdr:spPr><a:xfrm rot=\"5400000\"><a:off x=\"0\" y=\"0\"/><a:ext cx=\"381000\" cy=\"762000\"/>"
-      "</a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp><xdr:clientData/>"
-      "</xdr:twoCellAnchor></xdr:wsDr>";
+      "</a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>";
+  const std::string group =
+      "<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id=\"3\" name=\"Group 2\"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>"
+      "<xdr:grpSpPr><a:xfrm rot=\"5400000\"><a:off x=\"0\" y=\"0\"/><a:ext cx=\"381000\" cy=\"762000\"/>"
+      "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"381000\" cy=\"762000\"/></a:xfrm></xdr:grpSpPr>"
+      "<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"2\" name=\"Rectangle 1\"/><xdr:cNvSpPr/>"
+      "</xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"381000\" cy=\"762000\"/></a:xfrm>"
+      "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp></xdr:grpSp>";
   const std::string rels = std::string(kRelsOpen) + "</Relationships>";
-  for (const bool row_axis : {true, false}) {
-    SCOPED_TRACE(row_axis ? "insert a row above" : "insert a column before");
-    Workbook wb = WithDrawing(drawing, rels, {});
-    shift_drawing_anchors(wb, 0, 0, 1, false, row_axis);
-    const DrawingObject moved = List(wb)[0];
-    EXPECT_EQ(moved.from.row, row_axis ? 5U : 4U);
-    EXPECT_EQ(moved.from.col, row_axis ? 3U : 4U);
-    const Geometry geo(wb, wb.sheet(0));
-    EXPECT_EQ(geo.span(row_axis, moved.from, moved.to), row_axis ? 381000 : 762000);
+  for (const std::string* content : {&shape, &group}) {
+    const std::string drawing = std::string(kWsDrOpen) + "<xdr:twoCellAnchor editAs=\"oneCell\">" +
+                                Marker("from", 3, 0, 4, 0) + Marker("to", 5, 0, 6, 0) + *content +
+                                "<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>";
+    for (const bool row_axis : {true, false}) {
+      SCOPED_TRACE(std::string(content == &shape ? "shape, " : "group, ") +
+                   (row_axis ? "insert a row above" : "insert a column before"));
+      Workbook wb = WithDrawing(drawing, rels, {});
+      shift_drawing_anchors(wb, 0, 0, 1, false, row_axis);
+      const DrawingObject moved = List(wb)[0];
+      EXPECT_EQ(moved.from.row, row_axis ? 5U : 4U);
+      EXPECT_EQ(moved.from.col, row_axis ? 3U : 4U);
+      const Geometry geo(wb, wb.sheet(0));
+      EXPECT_EQ(geo.span(row_axis, moved.from, moved.to), row_axis ? 381000 : 762000);
+    }
   }
 }
 

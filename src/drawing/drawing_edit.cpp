@@ -343,9 +343,7 @@ pugi::xml_node put_marker(pugi::xml_node anchor, const pugi::xml_node& after, co
 }  // namespace
 
 pugi::xml_node object_xfrm(const pugi::xml_node& anchor) {
-  const pugi::xml_node content = anchor_content(anchor);
-  const pugi::xml_node own = child_local(content, "xfrm");
-  return own ? own : child_local(child_local(content, "spPr"), "xfrm");
+  return content_xfrm(anchor_content(anchor));
 }
 
 bool swaps_box(const pugi::xml_node& xfrm) {
@@ -807,6 +805,18 @@ std::vector<std::uint32_t> shift_drawing_anchors(
     if (!same_point(from, obj.from)) {
       write_anchor_point(from_node, from);
       changed = true;
+      // An insert moves a group's own frame with its anchor; a shape's frame stays as stored.
+      const pugi::xml_node content = anchor_content(anchor);
+      if (!is_delete && line(from) != line(obj.from) && local_name(content) == "grpSp") {
+        if (const pugi::xml_node off = child_local(content_xfrm(content), "off")) {
+          if (!geo) {
+            geo.emplace(wb, wb.sheet(sheet));
+          }
+          const char* axis = row_axis ? "y" : "x";
+          io::set_attr(off, axis,
+                       io::attr_i64(off, axis) + geo->offset(row_axis, index + count) - geo->offset(row_axis, index));
+        }
+      }
     }
     if (two_cell && !same_point(to, obj.to)) {
       write_anchor_point(to_node, to);

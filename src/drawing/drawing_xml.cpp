@@ -55,10 +55,6 @@ DrawingObjectKind content_kind(const pugi::xml_node& content) {
   return DrawingObjectKind::kOther;
 }
 
-namespace {
-
-// The object's own `a:xfrm`: a child of the content (graphic frames) or of
-// its shape-properties element.
 pugi::xml_node content_xfrm(const pugi::xml_node& content) {
   for (pugi::xml_node child = content.first_child(); child; child = child.next_sibling()) {
     const std::string_view name = local_name(child);
@@ -71,6 +67,8 @@ pugi::xml_node content_xfrm(const pugi::xml_node& content) {
   }
   return {};
 }
+
+namespace {
 
 pugi::xml_attribute attr_local(const pugi::xml_node& node, std::string_view name) {
   for (pugi::xml_attribute attr = node.first_attribute(); attr; attr = attr.next_attribute()) {

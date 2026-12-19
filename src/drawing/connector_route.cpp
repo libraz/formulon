@@ -70,7 +70,7 @@ Frame frame_of(const pugi::xml_node& content) {
     if (local_name(node) != "grpSp") {
       continue;
     }
-    const pugi::xml_node xfrm = child_local(child_local(node, "grpSpPr"), "xfrm");
+    const pugi::xml_node xfrm = content_xfrm(node);
     const pugi::xml_node off = child_local(xfrm, "off");
     const pugi::xml_node ext = child_local(xfrm, "ext");
     const pugi::xml_node ch_off = child_local(xfrm, "chOff");
@@ -99,7 +99,7 @@ std::optional<PlacedSite> place_site(const pugi::xml_node& content, std::uint32_
   const pugi::xml_node props = child_local(content, "spPr");
   const pugi::xml_node geom = child_local(props, "prstGeom");
   const std::optional<std::size_t> preset = preset_geometry::index_of(geom.attribute("prst").value());
-  const pugi::xml_node xfrm = child_local(props, "xfrm");
+  const pugi::xml_node xfrm = content_xfrm(content);
   if (!preset || !xfrm) {
     return std::nullopt;
   }
@@ -183,7 +183,7 @@ bool changed(const GluedEnd* before, const GluedEnd& after) {
 
 // The start or end point of the connector `cxn` in its own frame: a corner of its box, flipped and turned with it.
 Point end_point(const pugi::xml_node& cxn, bool start) {
-  const pugi::xml_node xfrm = child_local(child_local(cxn, "spPr"), "xfrm");
+  const pugi::xml_node xfrm = content_xfrm(cxn);
   const XfrmTransform t = read_xfrm_transform(xfrm);
   const double w = emu_d(child_local(xfrm, "ext"), "cx");
   const double h = emu_d(child_local(xfrm, "ext"), "cy");
@@ -462,7 +462,7 @@ void follow_glued_shapes(const Workbook& wb, std::size_t sheet, const pugi::xml_
     const GluedEnd* end_after = find_end(after, connector, false);
     const GluedEnd* start_before = find_end(before, connector, true);
     const GluedEnd* end_before = find_end(before, connector, false);
-    const pugi::xml_node xfrm = child_local(child_local(connector, "spPr"), "xfrm");
+    const pugi::xml_node xfrm = content_xfrm(connector);
     if (!xfrm) {
       continue;
     }
