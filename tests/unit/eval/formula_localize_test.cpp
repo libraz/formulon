@@ -191,6 +191,20 @@ TEST(FormulaLocalize, KeepsUnlocalizedTextVerbatim) {
   EXPECT_EQ(localize_in(ExcelLocale::kDeDE, "=\"unterminated,"), "=\"unterminated,");
 }
 
+// A built-in the host lacks is an unknown name there: its call keeps the spelling typed, both ways.
+TEST(FormulaLocalize, HostAbsentBuiltInsKeepTheirSpellingOnMac) {
+  for (const char* name : {"filterxml", "webservice", "encodeurl"}) {
+    const std::string formula = std::string("=") + name + "(A1,1)";
+    const std::string shown = std::string("=") + name + "(A1;1)";
+    for (const ExcelLocale locale : {ExcelLocale::kDeDE, ExcelLocale::kJaJP, ExcelLocale::kEnUS}) {
+      const ExcelProfile mac{ExcelHost::kMac365, locale};
+      const std::string& local = locale == ExcelLocale::kDeDE ? shown : formula;
+      EXPECT_EQ(localize_formula_text(formula, mac), local) << name;
+      EXPECT_EQ(canonicalize_formula_text(local, mac), formula) << name;
+    }
+  }
+}
+
 // Appends every JSON string value keyed "formula" in `text` to `out`.
 void collect_formulas(const std::string& text, std::set<std::string>& out) {
   constexpr std::string_view kKey = "\"formula\":";
