@@ -64,6 +64,8 @@ inline constexpr std::uint16_t kAtblNumber = 0x0040U;
 inline constexpr std::uint16_t kAtblInteger = 0x0080U;
 /// The min/max doubles follow (`minValue`/`maxValue`, or `minDate`/`maxDate` as serials).
 inline constexpr std::uint16_t kAtblMinMax = 0x0100U;
+/// `longText`: a string item is longer than 255 UTF-16 units.
+inline constexpr std::uint16_t kAtblLongText = 0x0200U;
 /// Set in every item table Excel writes.
 inline constexpr std::uint16_t kAtblAlways = 0x0400U;
 

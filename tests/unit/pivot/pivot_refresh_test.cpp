@@ -1573,10 +1573,11 @@ TEST(PivotRefresh, HintsAllBlankField) {
 TEST(PivotRefresh, HintsLongTextFromTheTwoHundredFiftySixthUnit) {
   const std::string at_limit(255U, 'x');
   const std::string over(256U, 'x');
-  EXPECT_TRUE(Hints({Value::text(at_limit)}).extra_attrs.empty());
+  EXPECT_FALSE(Hints({Value::text(at_limit)}).has_long_text);
   const SharedItemsHints h = Hints({Value::text(over)});
-  ASSERT_EQ(h.extra_attrs.size(), 1U);
-  EXPECT_EQ(h.extra_attrs[0].first, "longText");
+  EXPECT_TRUE(h.has_long_text);
+  EXPECT_TRUE(h.long_text);
+  EXPECT_TRUE(h.extra_attrs.empty());
 }
 
 TEST(PivotRefresh, HintsMaxDateIsTheNextMidnightUnlessTimed) {

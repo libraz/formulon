@@ -127,7 +127,8 @@ void AppendSharedIndex(std::string& out, const pivot::PivotCacheRecord& record, 
 /// Emits the captured `<sharedItems>` content-hint / range attributes
 /// verbatim (present stays present with its value, absent stays absent).
 /// Emits nothing when no hints were captured; callers pick the fallback
-/// placeholder for the range-typed / empty case.
+/// placeholder for the range-typed / empty case. `longText` is left to
+/// `CloseSharedItemsHints`, as Excel writes it after `count`.
 void AppendSharedItemsHints(std::string& out, const pivot::SharedItemsHints& h) {
   if (h.has_contains_semi_mixed) {
     emit_xsd_bool_attr(out, "containsSemiMixedTypes", h.contains_semi_mixed);
@@ -166,6 +167,17 @@ void AppendSharedItemsHints(std::string& out, const pivot::SharedItemsHints& h) 
     append_xml_attr(out, "maxDate", h.max_date);
   }
   append_raw_attrs(out, h.extra_attrs);
+}
+
+/// Ends the `<sharedItems>` start tag: `count` when `count` is set, then `longText`, then `>` or `/>`.
+void CloseSharedItemsHints(std::string& out, const pivot::SharedItemsHints& h, std::optional<std::size_t> count) {
+  if (count.has_value()) {
+    append_xml_attr_uint(out, "count", *count);
+  }
+  if (h.has_long_text) {
+    emit_xsd_bool_attr(out, "longText", h.long_text);
+  }
+  out.append(count.has_value() ? ">" : "/>");
 }
 
 /// Sets a boolean content hint and its presence flag.
@@ -589,7 +601,7 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
     } else if (derived != nullptr) {
       out.append("<sharedItems");
       AppendSharedItemsHints(out, derived->hints);
-      append_xml_open_counted(out, "", derived->items.size());
+      CloseSharedItemsHints(out, derived->hints, derived->items.size());
       for (std::size_t i = 0; i < derived->items.size(); ++i) {
         AppendInlineTypedValue(out, derived->items[i], FlagAt(derived->item_is_date, i), date1904);
       }
@@ -600,14 +612,19 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
       // Falls back to a minimal `containsNumber="1"` placeholder when the
       // field was built from scratch with no records to derive hints from.
       out.append("<sharedItems");
+      const pivot::SharedItemsHints* hints = nullptr;
       if (field.shared_items_hints.present) {
-        AppendSharedItemsHints(out, field.shared_items_hints);
+        hints = &field.shared_items_hints;
       } else if (field_plan != nullptr && field_plan->hints.present) {
-        AppendSharedItemsHints(out, field_plan->hints);
+        hints = &field_plan->hints;
+      }
+      if (hints != nullptr) {
+        AppendSharedItemsHints(out, *hints);
+        CloseSharedItemsHints(out, *hints, std::nullopt);
       } else {
         emit_xsd_bool_attr(out, "containsNumber", true);
+        out.append("/>");
       }
-      out.append("/>");
     } else {
       // Discrete field: emit any captured content hints (containsBlank /
       // containsString / ...) alongside the item count so a discrete
@@ -616,15 +633,16 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
       const auto any_set = [](const std::vector<bool>& flags) {
         return std::find(flags.begin(), flags.end(), true) != flags.end();
       };
-      if (field.shared_items_hints.present || any_set(field.shared_item_is_calculated)) {
-        AppendSharedItemsHints(out, field.shared_items_hints);
-      } else {
-        // A field built without captured hints: Excel asks to repair shared
-        // items that carry no content hints.
-        AppendSharedItemsHints(
-            out, pivot::derive_shared_items_hints(field.shared_items, field.shared_item_is_date, date1904));
+      // A field built without captured hints derives them: Excel asks to
+      // repair shared items that carry no content hints.
+      pivot::SharedItemsHints derived_hints;
+      const pivot::SharedItemsHints* hints = &field.shared_items_hints;
+      if (!field.shared_items_hints.present && !any_set(field.shared_item_is_calculated)) {
+        derived_hints = pivot::derive_shared_items_hints(field.shared_items, field.shared_item_is_date, date1904);
+        hints = &derived_hints;
       }
-      append_xml_open_counted(out, "", field.shared_items.size());
+      AppendSharedItemsHints(out, *hints);
+      CloseSharedItemsHints(out, *hints, field.shared_items.size());
       for (std::size_t i = 0; i < field.shared_items.size(); ++i) {
         AppendSharedItem(out, field.shared_items[i], FlagAt(field.shared_item_is_date, i),
                          FlagAt(field.shared_item_is_missing, i), FlagAt(field.shared_item_is_calculated, i), date1904);

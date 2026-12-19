@@ -117,7 +117,7 @@ constexpr std::size_t kFieldReservedBytes = 16;
 
 constexpr std::uint16_t kAtblKnownFlags = pcd::kAtblSemiMixedTypesString | pcd::kAtblNonDate | pcd::kAtblDate |
                                           pcd::kAtblBlank | pcd::kAtblMixedTypes | pcd::kAtblNumber |
-                                          pcd::kAtblInteger | pcd::kAtblMinMax | pcd::kAtblAlways;
+                                          pcd::kAtblInteger | pcd::kAtblMinMax | pcd::kAtblLongText | pcd::kAtblAlways;
 
 /// Attribute block of BrtPCDIAString / BrtPCDIAMissing: flag byte then five zero bytes.
 constexpr std::size_t kItemAttributeBytes = 6;
@@ -471,7 +471,7 @@ Expected<pcd::Field, Error> DecodeField(Records& recs) {
   const bool calculated = formula == pcd::kFieldFormula && field.flags == 0U;
   if ((field.flags & ~(pcd::kFieldDatabase | pcd::kFieldCaption)) != 0 || (formula != 0U && !calculated) ||
       !AllZero(p.data, kFieldReservedBytes)) {
-    return Unmeasured("cache field header bits (caption, SQL type, server field)", kBeginPCDField);
+    return Unmeasured("cache field header bits (SQL type, server field)", kBeginPCDField);
   }
   p.data += kFieldReservedBytes;
   p.size -= kFieldReservedBytes;

@@ -218,7 +218,7 @@ SharedItemsHints derive_shared_items_hints(const std::vector<Value>& values, con
     h.max_date = group_date_iso(bounds.end, date1904);
   }
   if (long_text) {
-    h.extra_attrs.emplace_back("longText", "1");
+    set_hint(h.long_text, h.has_long_text, true);
   }
   h.present = true;
   return h;

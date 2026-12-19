@@ -37,6 +37,8 @@ struct SharedItemsHints {
   bool contains_semi_mixed = false;
   bool contains_non_date = false;
   bool contains_mixed_types = false;
+  /// `longText`: some string item is longer than 255 UTF-16 units.
+  bool long_text = false;
   // Presence flags for the boolean content hints. Several of these default
   // to true in OOXML (containsString / containsSemiMixedTypes /
   // containsNonDate), so a plain value flag cannot round-trip an absent
@@ -52,6 +54,7 @@ struct SharedItemsHints {
   bool has_contains_semi_mixed = false;
   bool has_contains_non_date = false;
   bool has_contains_mixed_types = false;
+  bool has_long_text = false;
   // Presence flags + raw bodies for the bound attributes.
   bool has_min_value = false;
   bool has_max_value = false;
@@ -65,7 +68,7 @@ struct SharedItemsHints {
   /// attributes. When false the writer falls back to its legacy minimal
   /// placeholder for an empty (range-typed) field.
   bool present = false;
-  /// Unmodelled `<sharedItems>` attributes (`longText`, ...), re-emitted
+  /// Unmodelled `<sharedItems>` attributes, re-emitted
   /// verbatim after the modelled ones.
   std::vector<std::pair<std::string, std::string>> extra_attrs;
 };
@@ -243,8 +246,8 @@ struct PivotCacheField {
 /// Dropping these makes Excel's Refresh fail or repoint incorrectly.
 struct WorksheetSource {
   bool present = false;
-  std::string ref;    ///< A1 range, e.g. "Sheet1!$A$1:$C$9" or "$A$1:$C$9".
-  std::string sheet;  ///< Sheet name when `ref` is unqualified.
+  std::string ref;    ///< Bare A1 area, e.g. "A1:E18"; Excel refuses to open a ref that names a sheet.
+  std::string sheet;  ///< Sheet name of `ref`.
   std::string name;   ///< Defined-name source (alternative to ref).
 };
 

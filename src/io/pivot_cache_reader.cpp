@@ -129,6 +129,7 @@ void ReadSharedItemsHints(const pugi::xml_node& items, pivot::SharedItemsHints* 
   read_flag("containsSemiMixedTypes", true, &out->contains_semi_mixed, &out->has_contains_semi_mixed);
   read_flag("containsNonDate", true, &out->contains_non_date, &out->has_contains_non_date);
   read_flag("containsMixedTypes", false, &out->contains_mixed_types, &out->has_contains_mixed_types);
+  read_flag("longText", false, &out->long_text, &out->has_long_text);
   const auto read_str = [&](const char* attr, bool* present, std::string* dst) {
     if (pugi::xml_attribute a = items.attribute(attr); a) {
       *present = true;
@@ -143,7 +144,7 @@ void ReadSharedItemsHints(const pugi::xml_node& items, pivot::SharedItemsHints* 
   capture_unknown_attrs(
       items,
       {"containsNumber", "containsInteger", "containsDate", "containsString", "containsBlank", "containsSemiMixedTypes",
-       "containsNonDate", "containsMixedTypes", "minValue", "maxValue", "minDate", "maxDate", "count"},
+       "containsNonDate", "containsMixedTypes", "minValue", "maxValue", "minDate", "maxDate", "count", "longText"},
       out->extra_attrs);
   out->present = any || !out->extra_attrs.empty();
 }

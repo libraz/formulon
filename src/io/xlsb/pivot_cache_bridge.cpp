@@ -427,6 +427,7 @@ Expected<pivot::SharedItemsHints, Error> ReadHints(const pcd::ItemTable& table, 
   ReadHintFlag(f, pcd::kAtblMixedTypes, false, &h.contains_mixed_types, &h.has_contains_mixed_types);
   ReadHintFlag(f, pcd::kAtblNumber, false, &h.contains_number, &h.has_contains_number);
   ReadHintFlag(f, pcd::kAtblInteger, false, &h.contains_integer, &h.has_contains_integer);
+  ReadHintFlag(f, pcd::kAtblLongText, false, &h.long_text, &h.has_long_text);
   if ((f & pcd::kAtblMinMax) != 0U) {
     const std::uint16_t shape = f & (pcd::kAtblDate | pcd::kAtblNumber);
     if (shape == pcd::kAtblDate) {
@@ -445,7 +446,7 @@ Expected<pivot::SharedItemsHints, Error> ReadHints(const pcd::ItemTable& table, 
   }
   h.present = h.has_contains_number || h.has_contains_integer || h.has_contains_date || h.has_contains_string ||
               h.has_contains_blank || h.has_contains_semi_mixed || h.has_contains_non_date ||
-              h.has_contains_mixed_types || h.has_min_value || h.has_min_date;
+              h.has_contains_mixed_types || h.has_long_text || h.has_min_value || h.has_min_date;
   return h;
 }
 
@@ -949,6 +950,7 @@ bool WriteHints(const pivot::SharedItemsHints& h, bool date1904, pcd::ItemTable*
   f |= HintBit(h.has_contains_mixed_types, h.contains_mixed_types, false, pcd::kAtblMixedTypes);
   f |= HintBit(h.has_contains_number, h.contains_number, false, pcd::kAtblNumber);
   f |= HintBit(h.has_contains_integer, h.contains_integer, false, pcd::kAtblInteger);
+  f |= HintBit(h.has_long_text, h.long_text, false, pcd::kAtblLongText);
   const bool values = h.has_min_value || h.has_max_value;
   const bool dates = h.has_min_date || h.has_max_date;
   const std::uint16_t shape = f & (pcd::kAtblDate | pcd::kAtblNumber);

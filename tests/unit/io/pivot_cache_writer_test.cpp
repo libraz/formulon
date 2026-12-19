@@ -117,6 +117,29 @@ TEST(PivotCacheWriter, FieldCaptionReadsAndWritesBetweenNameAndNumberFormat) {
   EXPECT_NE(xml.find("<cacheField name=\"Amt\" numFmtId=\"0\">"), std::string::npos) << xml;
 }
 
+// A field with a string longer than 255 UTF-16 units carries `longText`; Excel writes it after `count`, and on a
+// field without shared items after the content hints.
+TEST(PivotCacheWriter, LongTextReadsAndWritesAfterTheItemCount) {
+  const std::string def =
+      "<pivotCacheDefinition xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" recordCount=\"0\">"
+      "<cacheSource type=\"worksheet\"><worksheetSource ref=\"A1:B2\" sheet=\"Sheet1\"/></cacheSource>"
+      "<cacheFields count=\"2\"><cacheField name=\"Long\" numFmtId=\"0\"><sharedItems count=\"1\" longText=\"1\">"
+      "<s v=\"x\"/></sharedItems></cacheField><cacheField name=\"Inline\" numFmtId=\"0\">"
+      "<sharedItems longText=\"1\"/></cacheField></cacheFields></pivotCacheDefinition>";
+  auto cache_or = read_pivot_cache_definition(Bytes(def));
+  ASSERT_TRUE(static_cast<bool>(cache_or)) << cache_or.error().message;
+  const pivot::PivotCache& cache = cache_or.value();
+  for (const pivot::PivotCacheField& field : cache.fields()) {
+    EXPECT_TRUE(field.shared_items_hints.has_long_text) << field.name;
+    EXPECT_TRUE(field.shared_items_hints.long_text) << field.name;
+    EXPECT_TRUE(field.shared_items_hints.extra_attrs.empty()) << field.name;
+  }
+
+  const std::string xml = write_pivot_cache_definition(cache);
+  EXPECT_NE(xml.find("<sharedItems count=\"1\" longText=\"1\"><s v=\"x\"/></sharedItems>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<sharedItems longText=\"1\"/>"), std::string::npos) << xml;
+}
+
 // ---------------------------------------------------------------------------
 // Records: round-trip via reader
 // ---------------------------------------------------------------------------
