@@ -965,6 +965,22 @@ TEST(FormulonCApiFormulaEntry, OverlongExternalSheetNameIsRefusedOnEntryButLoads
   EXPECT_EQ(GetFormula(loaded.handle, 0, 1), loaded_text);
 }
 
+// A typed qualifier holding `?` or `*` names no sheet a workbook can have, so
+// the entry is refused as Excel refuses it; a path qualifier is accepted.
+TEST(FormulonCApiFormulaEntry, WildcardSheetQualifierIsRefusedAtEntry) {
+  constexpr fm_status_t kInvalidReference =
+      static_cast<fm_status_t>(formulon::FormulonErrorCode::kParserInvalidReference);
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=1"), 0);
+  for (const char* refused : {"='Sheet?'!A1", "='a*b'!A1"}) {
+    SCOPED_TRACE(refused);
+    EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, refused), kInvalidReference);
+    EXPECT_EQ(GetFormula(wb.handle, 0, 1), "=1");
+  }
+  EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 1, "='a\\b'!A1"), 0);
+}
+
 // A chartsheet holds no cells: a formula naming one as a reference's sheet is
 // refused when typed, a reference that reaches one is #REF!, and a 3-D span
 // counts it as a tab while it adds nothing to an aggregate.

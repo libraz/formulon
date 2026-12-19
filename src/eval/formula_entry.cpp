@@ -492,6 +492,28 @@ std::optional<ParseFailure> refused_chartsheet_reference(std::string_view formul
   return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, ref->range()), prefix_units(formula, body));
 }
 
+// The refusal of typed `formula` text whose local sheet qualifier names no
+// sheet of `book` and holds `?` or `*`, which no sheet name can: Excel refuses
+// the entry. A path qualifier (`\`, `/`, `[`) is not a local sheet and passes.
+std::optional<ParseFailure> refused_wildcard_sheet_reference(std::string_view formula, const AstNode* root,
+                                                             const Workbook& book) {
+  const std::string_view body = strip_formula_prefix(formula);
+  const AstNode* ref = root != nullptr
+                           ? find_reference_to_sheet(
+                                 *root,
+                                 [](const void* ctx, std::string_view sheet) {
+                                   return sheet.find_first_of("?*") != std::string_view::npos &&
+                                          sheet.find_first_of("[\\/") == std::string_view::npos &&
+                                          static_cast<const Workbook*>(ctx)->sheet_by_name(sheet) == nullptr;
+                                 },
+                                 &book)
+                           : nullptr;
+  if (ref == nullptr) {
+    return std::nullopt;
+  }
+  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, ref->range()), prefix_units(formula, body));
+}
+
 // The refusal of typed `formula` text using a built-in's name as a `:` endpoint
 // that no binding or defined name visible from `sheet` (`Workbook::kNoSheet`
 // outside a cell: workbook scope) takes. `root` as `refused_typed_table_reference`.
@@ -519,9 +541,10 @@ std::optional<ParseFailure> refused_builtin_name_endpoint(std::string_view formu
   return shift_parse_failure(failure_at(ParseErrorCode::InvalidRange, endpoint->range()), prefix_units(formula, body));
 }
 
-// The first refusal of typed `formula` by prefix, typed table reference or
-// chartsheet reference, in that order. Past the prefix, the body's entry
-// parse goes to `*typed` (`formula` as its text) for a later stage to reuse.
+// The first refusal of typed `formula` by prefix, typed table reference,
+// chartsheet reference or wildcard sheet qualifier, in that order. Past the
+// prefix, the body's entry parse goes to `*typed` (`formula` as its text) for
+// a later stage to reuse.
 std::optional<ParseFailure> refused_entry_text(std::string_view formula, const Workbook& book,
                                                PreparedFormula* typed = nullptr) {
   if (std::optional<ParseFailure> refused = refused_entry_prefix(formula)) {
@@ -534,7 +557,10 @@ std::optional<ParseFailure> refused_entry_text(std::string_view formula, const W
   if (std::optional<ParseFailure> refused = refused_typed_table_reference(formula, parsed.root, book)) {
     return refused;
   }
-  return refused_chartsheet_reference(formula, parsed.root, book);
+  if (std::optional<ParseFailure> refused = refused_chartsheet_reference(formula, parsed.root, book)) {
+    return refused;
+  }
+  return refused_wildcard_sheet_reference(formula, parsed.root, book);
 }
 
 // The refusal of an `ANCHORARRAY` call in typed `formula`, in the coordinates
