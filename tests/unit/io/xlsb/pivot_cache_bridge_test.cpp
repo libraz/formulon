@@ -411,6 +411,22 @@ TEST(XlsbPivotCacheBridge, CalculatedFieldFormulaShapes) {
   }
 }
 
+TEST(XlsbPivotCacheBridge, CalculatedFieldWithoutFieldNamesHasNoNamesTable) {
+  // `#NAME?+1` names no cache field, and Excel writes the field's formula with no BrtBeginPNames block.
+  const std::vector<CacheCase> cases = Cases(Fixture("c4_calcfield_ref_renamed"));
+  ASSERT_EQ(cases.size(), 1U);
+  const CacheCase& c = cases.front();
+  const pivot::PivotCache cache = FromXlsb(c);
+  ASSERT_FALSE(cache.fields().empty());
+  const pivot::PivotCacheField& qq = cache.fields().back();
+  EXPECT_EQ(qq.name, "QQ");
+  ASSERT_TRUE(qq.formula.has_value());
+  EXPECT_EQ(*qq.formula, "#NAME?+1");
+  auto parts = ToXlsb(cache, c.date1904, RecordsRelId(c.definition));
+  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  ExpectExcelsDefinition(parts.value().definition, c.definition, c.label);
+}
+
 TEST(XlsbPivotCacheBridge, MaterialisedGroupFieldsWriteBackExcelsRecords) {
   std::size_t grouped = 0;
   for (const std::string& path : pivot_twins::CorpusPaths()) {

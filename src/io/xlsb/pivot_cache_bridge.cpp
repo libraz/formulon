@@ -1320,11 +1320,14 @@ bool WriteFieldFormula(const std::string& text, std::optional<pivot::ParsedFormu
                        const pivot::PivotCache& cache, ExcelHost host, pcd::Field* out) {
   std::vector<pivot_calc::PName> names;
   std::vector<std::uint8_t> rgce;
-  if (!LowerFormula(text, parsed, cache, host, &rgce, &names) || names.empty()) {
+  if (!LowerFormula(text, parsed, cache, host, &rgce, &names)) {
     return false;
   }
   out->formula_rgce = std::move(rgce);
-  pivot_calc::encode_names(names, &out->names);
+  // A formula naming no field has no names table.
+  if (!names.empty()) {
+    pivot_calc::encode_names(names, &out->names);
+  }
   return true;
 }
 
