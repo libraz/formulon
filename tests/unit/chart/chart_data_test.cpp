@@ -650,6 +650,22 @@ TEST(ChartData, WholeAxisMultiLevelCategoryIsOrientedByTheReference) {
   EXPECT_EQ(DataText(Resolve(wb, charts[0])).rfind("cats=a,b,c|lvl=G1,,G2|", 0), 0U);
 }
 
+// A square two-level category runs its points along the series' values (Excel saves).
+TEST(ChartData, SquareMultiLevelCategoryFollowsTheValues) {
+  const std::pair<const char*, const char*> cases[] = {
+      {"chart_multilevel_extent/square2_row_excel.xlsx", "cats=B2,C2|lvl=B1,C1|<null>|1 2"},
+      {"chart_multilevel_extent/square2_col_excel.xlsx", "cats=C1,C2|lvl=B1,B2|<null>|1 2"},
+      {"chart_multilevel_extent/square3_row_excel.xlsx", "cats=B3,C3,D3|lvl=B1,C1,D1|lvl=B2,C2,D2|<null>|1 2 3"},
+      {"chart_multilevel_extent/square3_col_excel.xlsx", "cats=D1,D2,D3|lvl=B1,B2,B3|lvl=C1,C2,C3|<null>|1 2 3"},
+  };
+  for (const auto& [name, text] : cases) {
+    const Workbook wb = LoadFixture(name);
+    const std::vector<LoadedChart> charts = LoadCharts(wb);
+    ASSERT_EQ(charts.size(), 1U) << name;
+    EXPECT_EQ(DataText(Resolve(wb, charts[0])), text) << name;
+  }
+}
+
 TEST(ChartData, UnresolvedSourcesFallBackToTheCache) {
   const Workbook wb = GridBook();
   ChartModel model;

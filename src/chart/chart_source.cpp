@@ -170,18 +170,22 @@ SheetRect trim_to_populated(const Workbook& wb, SheetRect r) {
   return r;
 }
 
-SheetRect category_points(const Workbook& wb, const SheetRect& area) {
+SheetRect category_points(const Workbook& wb, const SheetRect& area, bool square_across) {
   SheetRect r = area;
   const auto extent = wb.sheet(area.sheet).populated_extent(area.top, area.left, area.bottom, area.right);
   if (!extent.has_value()) {
     r.top = 1;
     r.bottom = 0;
-  } else if (category_axis(area, area).down) {
+  } else if (category_axis(area, area, square_across).down) {
     r.bottom = extent->last_row;
   } else {
     r.right = extent->last_col;
   }
   return r;
+}
+
+bool values_run_across(const std::vector<SheetRect>& values) {
+  return values.size() == 1U && values[0].right - values[0].left > values[0].bottom - values[0].top;
 }
 
 bool row_hidden(const Sheet& sheet, std::uint32_t row) {

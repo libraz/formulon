@@ -118,12 +118,13 @@ class Gatherer {
   /// change from numeric to string when a category holds text. False, with
   /// `kind` untouched, when the populated cells exceed
   /// `kMaxRangeExpansionCells`; the existing cache then stays as it is.
+  /// `square_across` orients a square multi-level category.
   bool build(const std::vector<SheetRect>& areas, ChartRefKind& kind, std::string_view role, bool apply_hidden,
-             Cache& cache) const {
+             bool square_across, Cache& cache) const {
     const bool hide = vis_only_ && apply_hidden;
     if (kind == ChartRefKind::kMulti && areas.size() == 1 && areas[0].top != areas[0].bottom &&
         areas[0].left != areas[0].right) {
-      return build_levels(areas[0], hide, cache);
+      return build_levels(areas[0], hide, square_across, cache);
     }
     std::vector<Item> items;
     bool had_cells = false;
@@ -222,14 +223,14 @@ class Gatherer {
 
   /// A 2-D category: the last column (or row) is the lowest level. Only the
   /// part `category_points` keeps is read and charged against the cell budget.
-  bool build_levels(const SheetRect& r, bool hide, Cache& cache) const {
-    const SheetRect t = category_points(wb_, r);
+  bool build_levels(const SheetRect& r, bool hide, bool square_across, Cache& cache) const {
+    const SheetRect t = category_points(wb_, r, square_across);
     const bool populated = t.top <= t.bottom && t.left <= t.right;
     ResourceBudget cells(kMaxRangeExpansionCells, "chart_range_cells");
     if (populated && !cells.consume(cell_count(t))) {
       return false;
     }
-    const CategoryAxis axis = category_axis(r, t);
+    const CategoryAxis axis = category_axis(r, t, square_across);
     const bool down = axis.down;
     const std::uint32_t first = axis.first;
     const std::uint32_t lvl_first = axis.lvl_first;
@@ -454,6 +455,17 @@ void write_cache(pugi::xml_node ref, const std::string& prefix, ChartRefKind kin
   }
 }
 
+/// Whether the values of the series holding category `ref` run across a row.
+bool square_values_across(const Workbook& wb, std::size_t host_sheet, const pugi::xml_node& ref) {
+  const pugi::xml_node val = child_local(ref.parent().parent(), "val");
+  const std::string formula = ref_formula(val.first_child());
+  if (formula.empty()) {
+    return false;
+  }
+  auto values = resolve_stored_chart_ref(wb, host_sheet, formula, eval::default_registry());
+  return values && values_run_across(values.value().areas);
+}
+
 }  // namespace
 
 std::string chart_cell_format_code(const Workbook& wb, std::size_t sheet, std::uint32_t row, std::uint32_t col) {
@@ -506,9 +518,10 @@ bool refresh_chart_caches(const Workbook& wb, std::size_t host_sheet, pugi::xml_
       continue;
     }
     const ChartRefKind original = kind;
+    const bool square_across = kind == ChartRefKind::kMulti && square_values_across(wb, host_sheet, ref);
     // A series name is not plotted, so hidden cells do not drop out of it.
     Cache fresh;
-    if (!gatherer.build(source.value().areas, kind, role, role != "tx", fresh)) {
+    if (!gatherer.build(source.value().areas, kind, role, role != "tx", square_across, fresh)) {
       continue;
     }
     const pugi::xml_node cache_node = find_cache(ref);

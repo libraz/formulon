@@ -68,9 +68,10 @@ class Reader {
   Reader(const Workbook& wb, std::size_t host_sheet, bool plot_vis_only, bool pivot, bool chartex)
       : wb_(wb), host_sheet_(host_sheet), plot_vis_only_(plot_vis_only), pivot_(pivot), chartex_(chartex) {}
 
-  /// Resolves `src` from its cells, or from its literal / cache when it has no usable reference. `ranges_only` stops
-  /// a resolved reference after its cell-budget check, leaving the points unread.
-  Expected<Gathered, Error> gather(const ChartDataSource& src, bool want_display, bool multi_level,
+  /// Resolves `src` from its cells, or from its literal / cache when it has no usable reference. A non-null `values`
+  /// reads `src` as a multi-level category, a square one oriented along those values. `ranges_only` stops a resolved
+  /// reference after its cell-budget check, leaving the points unread.
+  Expected<Gathered, Error> gather(const ChartDataSource& src, bool want_display, const ChartDataSource* values,
                                    bool ranges_only = false) const {
     Gathered out;
     if (src.kind == ChartDataSource::Kind::kLiteral) {
@@ -84,9 +85,7 @@ class Reader {
     }
     // A category filter narrows c:f to the shown cells; the data keeps every category so
     // that the model's hidden category indices address it.
-    const std::string& formula = src.full_formula.empty() ? src.formula : src.full_formula;
-    auto resolved = chartex_ ? resolve_chart_source(wb_, host_sheet_, formula, eval::default_registry())
-                             : resolve_stored_chart_ref(wb_, host_sheet_, formula, eval::default_registry());
+    auto resolved = resolve(src);
     if (!resolved) {
       RETURN_IF_ERROR(
           from_points(src.cache, src.cache_levels, src.point_count, src.cache_format_code, want_display, out));
@@ -100,15 +99,16 @@ class Reader {
       return out;
     }
     const std::vector<SheetRect>& areas = out.ranges;
-    if (multi_level && areas.size() == 1 && areas[0].top != areas[0].bottom && areas[0].left != areas[0].right) {
-      const SheetRect r = category_points(wb_, areas[0]);
+    if (values != nullptr && areas.size() == 1 && areas[0].top != areas[0].bottom && areas[0].left != areas[0].right) {
+      const bool square_across = runs_across(*values);
+      const SheetRect r = category_points(wb_, areas[0], square_across);
       if (r.top <= r.bottom && r.left <= r.right) {
         const std::uint64_t cells = cell_count(r);
         if (cells > kMaxRangeExpansionCells) {
           return chart_cell_budget_error(cells);
         }
       }
-      gather_levels(areas[0], r, want_display, out);
+      gather_levels(areas[0], r, square_across, want_display, out);
       return out;
     }
     std::vector<SheetRect> trimmed;
@@ -163,6 +163,22 @@ class Reader {
   }
 
  private:
+  /// `src`'s full reference resolved, past any category filter.
+  Expected<ResolvedSource, Error> resolve(const ChartDataSource& src) const {
+    const std::string& formula = src.full_formula.empty() ? src.formula : src.full_formula;
+    return chartex_ ? resolve_chart_source(wb_, host_sheet_, formula, eval::default_registry())
+                    : resolve_stored_chart_ref(wb_, host_sheet_, formula, eval::default_registry());
+  }
+
+  /// Whether the series' value reference `values` runs across a row.
+  bool runs_across(const ChartDataSource& values) const {
+    if (values.kind != ChartDataSource::Kind::kRef) {
+      return false;
+    }
+    auto resolved = resolve(values);
+    return resolved && values_run_across(resolved.value().areas);
+  }
+
   struct Pos {
     std::size_t sheet;
     std::uint32_t row;
@@ -206,11 +222,12 @@ class Reader {
   /// A 2-D category: the last column (or row) is the lowest level, the others
   /// carry their group labels at the points where they are not blank. Oriented
   /// by the reference `area`, read over `r`, the part `category_points` keeps.
-  void gather_levels(const SheetRect& area, const SheetRect& r, bool want_display, Gathered& out) const {
+  void gather_levels(const SheetRect& area, const SheetRect& r, bool square_across, bool want_display,
+                     Gathered& out) const {
     if (r.top > r.bottom || r.left > r.right) {
       return;
     }
-    const CategoryAxis axis = category_axis(area, r);
+    const CategoryAxis axis = category_axis(area, r, square_across);
     const bool down = axis.down;
     const std::uint32_t first = axis.first;
     const std::uint32_t last = axis.last;
@@ -358,7 +375,7 @@ Expected<std::optional<std::string>, Error> title_text(const Workbook& wb, std::
   ChartDataSource src;
   src.kind = ChartDataSource::Kind::kRef;
   src.formula = title.ref_formula;
-  ASSIGN_OR_RETURN(const Gathered g, Reader(wb, host_sheet, false, false, chartex).gather(src, true, false));
+  ASSIGN_OR_RETURN(const Gathered g, Reader(wb, host_sheet, false, false, chartex).gather(src, true, nullptr));
   if (!g.resolved) {
     *unresolved = true;
     return std::optional<std::string>{};
@@ -384,7 +401,7 @@ const ChartSeries* find_category_owner(const ChartModel& model, bool all_xy) {
 /// Gathers the category owner's labels, levels and numeric values into the shared categories.
 Expected<void, Error> fill_categories(const Reader& reader, const ChartSeries& s, ChartData& data,
                                       ChartDataSeries& out) {
-  ASSIGN_OR_RETURN(const Gathered cat, reader.gather(s.cat, true, /*multi_level=*/true));
+  ASSIGN_OR_RETURN(const Gathered cat, reader.gather(s.cat, true, &s.val));
   note_unresolved(data, s.idx, s.cat, cat, "cat");
   out.cat_ranges = cat.ranges;
   ChartDataCategories& categories = data.categories;
@@ -436,7 +453,7 @@ Expected<ChartData, Error> resolve_chart_data(const Workbook& wb, std::size_t ho
       out.idx = s.idx;
       out.filtered = s.filtered;
 
-      ASSIGN_OR_RETURN(const Gathered name, name_reader.gather(s.name, true, false));
+      ASSIGN_OR_RETURN(const Gathered name, name_reader.gather(s.name, true, nullptr));
       note_unresolved(data, s.idx, s.name, name, "name");
       out.name_ranges = name.ranges;
       if (s.name.kind != ChartDataSource::Kind::kNone) {
@@ -448,16 +465,16 @@ Expected<ChartData, Error> resolve_chart_data(const Workbook& wb, std::size_t ho
           RETURN_IF_ERROR(fill_categories(reader, s, data, out));
         } else {
           // A category the owner already read: only its references and resolution are needed here.
-          ASSIGN_OR_RETURN(const Gathered cat, reader.gather(s.cat, false, false, /*ranges_only=*/true));
+          ASSIGN_OR_RETURN(const Gathered cat, reader.gather(s.cat, false, nullptr, /*ranges_only=*/true));
           note_unresolved(data, s.idx, s.cat, cat, "cat");
           out.cat_ranges = cat.ranges;
         }
       }
       if (is_xy(plot.type)) {
         const ChartDataSource& y_src = s.y.kind != ChartDataSource::Kind::kNone ? s.y : s.val;
-        ASSIGN_OR_RETURN(const Gathered y, reader.gather(y_src, false, false));
-        ASSIGN_OR_RETURN(const Gathered x, reader.gather(s.x, false, false));
-        ASSIGN_OR_RETURN(const Gathered size, reader.gather(s.size, false, false));
+        ASSIGN_OR_RETURN(const Gathered y, reader.gather(y_src, false, nullptr));
+        ASSIGN_OR_RETURN(const Gathered x, reader.gather(s.x, false, nullptr));
+        ASSIGN_OR_RETURN(const Gathered size, reader.gather(s.size, false, nullptr));
         note_unresolved(data, s.idx, s.x, x, "x");
         note_unresolved(data, s.idx, y_src, y, s.y.kind != ChartDataSource::Kind::kNone ? "y" : "val");
         note_unresolved(data, s.idx, s.size, size, "size");
@@ -495,7 +512,7 @@ Expected<ChartData, Error> resolve_chart_data(const Workbook& wb, std::size_t ho
         }
         longest = std::max(longest, out.xy.size());
       } else {
-        ASSIGN_OR_RETURN(const Gathered val, reader.gather(s.val, false, false));
+        ASSIGN_OR_RETURN(const Gathered val, reader.gather(s.val, false, nullptr));
         note_unresolved(data, s.idx, s.val, val, "val");
         if (val.had_cells && val.cells.empty()) {
           continue;  // Every value is hidden: Excel drops the series.

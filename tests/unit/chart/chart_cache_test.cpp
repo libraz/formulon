@@ -290,6 +290,21 @@ TEST(ChartCache, MultiLevelCategoryCacheMatchesExcelSaves) {
   }
 }
 
+// A square two-level category runs its points along the series' values: across for a value row, down for a value
+// column; a non-square one runs along its longer side whatever the values do (Excel saves).
+TEST(ChartCache, SquareMultiLevelCategoryFollowsTheValuesInExcelSaves) {
+  for (const char* name :
+       {"chart_multilevel_extent/square2_row_excel.xlsx", "chart_multilevel_extent/square2_col_excel.xlsx",
+        "chart_multilevel_extent/square3_row_excel.xlsx", "chart_multilevel_extent/square3_col_excel.xlsx",
+        "chart_multilevel_extent/wide_row_excel.xlsx", "chart_multilevel_extent/tall_col_excel.xlsx"}) {
+    Workbook wb = LoadFixture(name);
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    for (const PassthroughPart& part : Refreshed(wb)) {
+      ADD_FAILURE() << name << " refreshed " << part.path << "\n" << Text(part);
+    }
+  }
+}
+
 // A changed cell is cached in Excel's notation: 15 digits when they round-trip, else 17.
 TEST(ChartCache, ChangedCellsAreCachedInExcelNotation) {
   Workbook wb = LoadFixture("chart_column.xlsx");
