@@ -63,20 +63,20 @@ Expected<std::vector<DrawnLine>, Error> read_lines(std::string_view xml, const s
   std::vector<DrawnLine> lines;
   if (xml.empty()) {
     if (!levels.empty()) {
-      return invalid("drawn pivot: an axis with fields has no line items");
+      return invalid("An axis with fields has no line items in the drawn report");
     }
     lines.push_back(DrawnLine{DrawnLine::Kind::kLeaf, {}, 0U});
     return lines;
   }
   pugi::xml_document doc;
   if (!doc.load_buffer(xml.data(), xml.size())) {
-    return invalid("drawn pivot: line items do not parse");
+    return invalid("The drawn report's line items do not parse");
   }
   std::vector<std::uint32_t> members;
   for (const pugi::xml_node line : doc.first_child().children("i")) {
     const std::uint32_t repeated = attr_u32(line, "r");
     if (repeated > members.size()) {
-      return invalid("drawn pivot: a line repeats more members than the line above has");
+      return invalid("A drawn report line repeats more members than the line above has");
     }
     members.resize(repeated);
     for (const pugi::xml_node x : line.children("x")) {
@@ -115,7 +115,7 @@ Expected<std::size_t, Error> place_leaf(const PivotTable& table, const PivotCach
     const std::uint32_t field_index = order[depth];
     const std::vector<PivotItem>& items = table.fields()[field_index].items;
     if (path[depth] >= items.size() || field_index >= cache.fields().size()) {
-      return invalid("drawn pivot: a line names an item its field does not have");
+      return invalid("A drawn report line names an item its field does not have");
     }
     const PivotItem& item = items[path[depth]];
     std::string label = item_has_caption(item) ? item.caption : pivot_item_label(cache, field_index, item);
@@ -172,7 +172,7 @@ Expected<PivotResult, Error> drawn_result(const PivotTable& table, const PivotCa
   ASSIGN_OR_RETURN(std::vector<DrawnLine> col_lines, read_lines(table.raw_col_items(), col_levels));
   if (data_fields == 0U || !table.location_first_data_row().has_value() ||
       !table.location_first_data_col().has_value()) {
-    return invalid("drawn pivot: the report has no data area");
+    return invalid("The drawn report has no data area");
   }
   const bool rows_fielded = !table.row_field_order().empty();
   const bool cols_fielded = !table.col_field_order().empty();
@@ -212,7 +212,7 @@ Expected<PivotResult, Error> drawn_result(const PivotTable& table, const PivotCa
       }
       const std::uint32_t data_field = table.col_values_position().has_value() ? col.data_field : row.data_field;
       if (data_field >= data_fields) {
-        return invalid("drawn pivot: a line names a data field the table does not have");
+        return invalid("A drawn report line names a data field the table does not have");
       }
       const Value value = drawn_value(sheet, top + static_cast<std::uint32_t>(r), left + static_cast<std::uint32_t>(c),
                                       result.text_storage);
