@@ -1076,6 +1076,55 @@ TEST(FormulonCApiPivotOptions, OptionsKeepALoadedOutOfRangeValue) {
   EXPECT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), kInvalidArgument);
 }
 
+TEST(FormulonCApiPivotOptions, OptionsPatchRestatingOnlyLoadedOutOfRangeValuesChangesNothing) {
+  WorkbookGuard wb;
+  LoadScratchPivot(wb);
+  Table(wb).set_indent(200U);
+  Table(wb).set_page_wrap(300U);
+  ASSERT_FALSE(Table(wb).layout_dirty());
+  fm_pivot_options_patch_t restate = FM_STRUCT_INIT(fm_pivot_options_patch_t);
+  restate.indent_op = FM_PATCH_OP_SET;
+  restate.indent = 200;
+  restate.page_wrap_op = FM_PATCH_OP_SET;
+  restate.page_wrap = 300;
+  ASSERT_EQ(fm_sheet_update_pivot_options(wb.handle, 0U, kPivot, &restate), 0) << fm_get_last_error_message();
+  EXPECT_FALSE(Table(wb).layout_dirty()) << "restating held values does not touch the table";
+  EXPECT_EQ(Table(wb).indent(), 200U);
+  EXPECT_EQ(Table(wb).page_wrap(), 300U);
+
+  // An in-range value beside them is an edit.
+  restate.show_headers_op = FM_PATCH_OP_SET;
+  restate.show_headers = 0;
+  ASSERT_EQ(fm_sheet_update_pivot_options(wb.handle, 0U, kPivot, &restate), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(Table(wb).layout_dirty());
+  EXPECT_EQ(Table(wb).indent(), 200U);
+}
+
+TEST(FormulonCApiPivotOptions, CacheOptionsPatchRestatingOnlyALoadedOutOfRangeLimitLeavesThePivotsProjected) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_project_pivot(wb.handle, 0U, kPivot), 0) << fm_get_last_error_message();
+  wb.handle->wb->mutable_pivot_caches().front()->set_missing_items_limit(2000000U);
+  fm_pivot_cache_options_patch_t restate = FM_STRUCT_INIT(fm_pivot_cache_options_patch_t);
+  restate.missing_items_limit_op = FM_PATCH_OP_SET;
+  restate.missing_items_limit = 2000000;
+  ASSERT_EQ(fm_workbook_update_pivot_cache_options(wb.handle, cache_id, &restate), 0) << fm_get_last_error_message();
+  std::int32_t pending = -1;
+  ASSERT_EQ(fm_sheet_is_pivot_projection_pending(wb.handle, 0U, kPivot, &pending), 0);
+  EXPECT_EQ(pending, 0);
+  fm_pivot_cache_options_t read = FM_STRUCT_INIT(fm_pivot_cache_options_t);
+  ASSERT_EQ(fm_workbook_get_pivot_cache_options(wb.handle, cache_id, &read), 0);
+  EXPECT_EQ(read.missing_items_limit, 2000000);
+
+  // An in-range value is an edit.
+  restate.missing_items_limit = 10;
+  ASSERT_EQ(fm_workbook_update_pivot_cache_options(wb.handle, cache_id, &restate), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_is_pivot_projection_pending(wb.handle, 0U, kPivot, &pending), 0);
+  EXPECT_EQ(pending, 1);
+}
+
 TEST(FormulonCApiPivotOptions, OptionsReadALoadedValueBeyondInt32AsTheLargestAndKeepIt) {
   WorkbookGuard wb;
   LoadScratchPivot(wb);

@@ -1012,6 +1012,23 @@ TEST(FormulonCApiCalcMode, IterativeHeldCountPastInt32IsKeptOnRestatingTheSatura
   EXPECT_NE(workbook_xml.find("iterateCount=\"4000000000\""), std::string::npos) << workbook_xml;
 }
 
+// Restating a held count outside the setter's range changes nothing, so it runs no calculation pass.
+TEST(FormulonCApiCalcMode, RestatingAHeldCountOutsideTheSetterRangeCalculatesNothing) {
+  WorkbookGuard wb;
+  ASSERT_NO_FATAL_FAILURE(LoadWithIterateCount("100000", &wb));
+  // A converging cycle, so a counted edit has a pass to run.
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 0U, "=A1/2+1"), 0) << fm_get_last_error_message();
+  const formulon::EditCalcCounters before = wb.handle->workbook().edit_calc_counters();
+  ASSERT_EQ(SetIterative(wb.handle, -1, 100000, -1.0), 0) << fm_get_last_error_message();
+  const formulon::EditCalcCounters restated = wb.handle->workbook().edit_calc_counters();
+  EXPECT_EQ(restated.passes, before.passes);
+  EXPECT_EQ(restated.settles, before.settles);
+  EXPECT_EQ(ReadIterative(wb.handle).max_iterations, 100000);
+
+  ASSERT_EQ(SetIterative(wb.handle, -1, 42, -1.0), 0) << fm_get_last_error_message();
+  EXPECT_EQ(wb.handle->workbook().edit_calc_counters().passes, restated.passes + 1U);
+}
+
 // A file's count of 0 reads back as 0 and may be restated; the setter refuses 0 otherwise.
 TEST(FormulonCApiCalcMode, IterativeHeldZeroCountReadsBackAndMayBeRestated) {
   WorkbookGuard wb;

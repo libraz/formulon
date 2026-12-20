@@ -294,8 +294,12 @@ extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_
       return rc;
     }
   }
-  const bool keep = patch->enabled_op == FM_PATCH_OP_KEEP && patch->max_iterations_op == FM_PATCH_OP_KEEP &&
-                    patch->max_change_op == FM_PATCH_OP_KEEP;
+  // A held count outside the range restates the stored one and changes nothing.
+  constexpr auto kMaxCount = static_cast<std::int32_t>(formulon::kMaxIterationsCap);
+  const bool count_keeps =
+      patch->max_iterations_op == FM_PATCH_OP_KEEP ||
+      (patch->max_iterations_op == FM_PATCH_OP_SET && (patch->max_iterations < 1 || patch->max_iterations > kMaxCount));
+  const bool keep = patch->enabled_op == FM_PATCH_OP_KEEP && count_keeps && patch->max_change_op == FM_PATCH_OP_KEEP;
   const auto settle = keep ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting;
   const formulon::EditPasses passes{static_cast<std::uint8_t>(keep ? 0 : 1), false};
   if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {

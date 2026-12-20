@@ -1252,8 +1252,11 @@ extern "C" fm_status_t fm_workbook_update_pivot_cache_options(fm_workbook_t* wb,
       return rc;
     }
   }
-  if (patch->save_data_op == FM_PATCH_OP_KEEP && patch->missing_items_limit_op == FM_PATCH_OP_KEEP &&
-      patch->refresh_on_load_op == FM_PATCH_OP_KEEP) {
+  // A held limit outside the range restates the stored one and changes nothing.
+  const bool limit_keeps =
+      patch->missing_items_limit_op == FM_PATCH_OP_KEEP ||
+      (patch->missing_items_limit_op == FM_PATCH_OP_SET && (limit < 0 || limit > kMaxMissingItemsLimit));
+  if (patch->save_data_op == FM_PATCH_OP_KEEP && limit_keeps && patch->refresh_on_load_op == FM_PATCH_OP_KEEP) {
     return 0;
   }
   if (patch->save_data_op == FM_PATCH_OP_SET) {

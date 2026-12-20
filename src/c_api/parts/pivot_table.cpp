@@ -1428,7 +1428,8 @@ extern "C" fm_status_t fm_sheet_update_pivot_options(fm_workbook_t* wb, std::siz
       if (auto rc = check_bounded_setting(value, 0, max, current, field); rc != 0) {
         return rc;
       }
-      changes = true;
+      // A held value outside the range restates the stored one and changes nothing.
+      changes = changes || (value >= 0 && value <= max);
     }
   }
   if (!changes) {
