@@ -123,9 +123,10 @@ class DynamicReadLog {
   /// Publishes the touches paired with restored values, after the cache-write lock is released.
   void restore_prior_touches(Workbook& workbook, const std::vector<CellNodeId>& cells) const;
 
-  /// Restores the complete prior state of a cell after an iteration-off cycle.
+  /// Restores the complete prior state of a cell after an iteration-off cycle. A cell with no computed value shows
+  /// 0, or stays blank with `keep_blank`, as a reader held at a zero iteration count does.
   void restore_frozen(Workbook& workbook, CellNodeId cell, SpillReleaseCallback release_callback,
-                      void* release_user_data) const;
+                      void* release_user_data, bool keep_blank = false) const;
 
   /// Clears a discarded set before restoring its prior values in cell order.
   void restore_frozen_cells(Workbook& workbook, const std::vector<CellNodeId>& cells,

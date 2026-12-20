@@ -716,6 +716,22 @@ void RecalcEngine::hold_cycle_closure_locked(ComponentList* sccs, std::vector<Ce
   *sccs = graph_.tarjan_scc_subset(nodes);
 }
 
+void RecalcEngine::hold_reader_downstream_locked(CellNodeId reader) {
+  std::vector<CellNodeId> queue{reader};
+  std::unordered_set<CellNodeId, CellNodeIdHash> seen{reader};
+  for (std::size_t i = 0; i < queue.size(); ++i) {
+    for (const CellNodeId dependent : graph_.dependents(queue[i])) {
+      if (!seen.insert(dependent).second) {
+        continue;
+      }
+      queue.push_back(dependent);
+      if (!is_range_node(dependent) && held_in_wave_.insert(dependent).second) {
+        cycle_readers_.insert_or_assign(dependent, ReaderKind::kBlocked);
+      }
+    }
+  }
+}
+
 bool RecalcEngine::cycle_state_needs_caller_locked(const ComponentList& sccs) const {
   return !iterative_.runs_passes() && (!unresolved_cycle_cells_.empty() || !cycle_readers_.empty() ||
                                        std::any_of(sccs.begin(), sccs.end(), [&](ComponentCells component) {
@@ -762,7 +778,13 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
   [[maybe_unused]] const std::size_t dirty_before = dirty_.size();
   // Members of skipped components: the walk evaluates every other cell of `condensed`.
   std::vector<CellNodeId> skipped;
+  held_in_wave_.clear();
+  const auto held = [&](CellNodeId c) { return held_in_wave_.count(c) != 0U; };
   for (const ComponentCells component : sccs) {
+    // Downstream of a reader held earlier in this wave: left as it is, and counted as walked.
+    if (std::any_of(component.begin(), component.end(), held)) {
+      continue;
+    }
     // Skip components with no dirty member (inside the closure, when restricted): their cells are up to date or are
     // left dirty for a later pass.
     const bool any_dirty = std::any_of(component.begin(), component.end(), [&](CellNodeId c) {
@@ -797,7 +819,7 @@ Expected<void, Error> RecalcEngine::evaluate_dirty_components_locked(
   };
   std::vector<CellNodeId> standalone_dirty;
   dirty_.for_each([&](CellNodeId c) {
-    if ((closure == nullptr || closure->count(c) != 0U) && !walked(c)) {
+    if ((closure == nullptr || closure->count(c) != 0U) && !walked(c) && !held(c)) {
       standalone_dirty.push_back(c);
     }
   });
@@ -852,7 +874,11 @@ Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEva
   }
   if (result.cycle_hit && !iterative_.runs_passes()) {
     // A frozen reader stays re-evaluable: a later wave re-judges it once its target leaves the cycle.
-    pass.dynamic.log().restore_frozen(pass.workbook, cell, pass.release_callback, pass.release_queue);
+    pass.dynamic.log().restore_frozen(pass.workbook, cell, pass.release_callback, pass.release_queue,
+                                      iterative_.holds_cycle_closure());
+    if (iterative_.holds_cycle_closure()) {
+      hold_reader_downstream_locked(cell);
+    }
   } else {
     commit_cell_result(sheet, cell.row, cell.col, result);
     publish_host_touches(pass.workbook, cell, result.host_touches);

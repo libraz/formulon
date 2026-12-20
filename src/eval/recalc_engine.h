@@ -878,6 +878,11 @@ class RecalcEngine {
   /// `sccs` when anything was removed.
   void hold_cycle_closure_locked(ComponentList* sccs, std::vector<CellNodeId>& nodes);
 
+  /// With `IterativeOptions::holds_cycle_closure`, holds every cell downstream of `reader`, a reader whose dynamic
+  /// read met a held cycle cell during this wave: the rest of the wave leaves them unevaluated, and they are recorded
+  /// as blocked readers so later waves hold them too.
+  void hold_reader_downstream_locked(CellNodeId reader);
+
   /// Whether an iteration-disabled wave needs the calling-thread evaluator.
   bool cycle_state_needs_caller_locked(const ComponentList& sccs) const;
 
@@ -1021,6 +1026,8 @@ class RecalcEngine {
   // Cells whose last component evaluation confirmed a cycle.
   std::unordered_set<CellNodeId, CellNodeIdHash> unresolved_cycle_cells_;
   std::unordered_map<CellNodeId, ReaderKind, CellNodeIdHash> cycle_readers_;
+  // Cells `hold_reader_downstream_locked` holds for the rest of the current wave.
+  std::unordered_set<CellNodeId, CellNodeIdHash> held_in_wave_;
   // Cycle cells kept at open and not calculated since; the explicit cycle pass skips them.
   std::unordered_set<CellNodeId, CellNodeIdHash> kept_cycle_cells_;
   // @limit: internal

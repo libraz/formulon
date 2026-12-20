@@ -191,13 +191,14 @@ void DynamicReadLog::capture_fed_by_readers(const std::vector<CellNodeId>& nodes
 }
 
 void DynamicReadLog::restore_frozen(Workbook& workbook, CellNodeId cell, SpillReleaseCallback release_callback,
-                                    void* release_user_data) const {
+                                    void* release_user_data, bool keep_blank) const {
   if (cell.sheet_id >= workbook.sheet_count()) {
     return;
   }
   Sheet& sheet = workbook.sheet(cell.sheet_id);
   const PriorValue* prior = find_prior(cell);
-  const Value value = prior == nullptr || prior->absent || prior->value.is_blank() ? Value::number(0.0) : prior->value;
+  const bool uncomputed = prior == nullptr || prior->absent || prior->value.is_blank();
+  const Value value = !uncomputed ? prior->value : keep_blank ? Value::blank() : Value::number(0.0);
   SpillCommitter committer(&sheet, cell.row, cell.col, release_callback, release_user_data);
   sheet.set_cell_cached_value(cell.row, cell.col, committer.commit(value));
   if (prior != nullptr && prior->error_detail.has_value()) {

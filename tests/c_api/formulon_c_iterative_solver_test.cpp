@@ -415,4 +415,54 @@ TEST(FormulonCApiIterativeSolver, ZeroCountReadersCalculateOnceACountIsSet) {
   EXPECT_EQ(NumberAt(wb.handle, kE), a * 2.0 + 1.0);
 }
 
+// A1 is a cycle cell held at 5; C1 reads it through INDIRECT or OFFSET, E1 reads C1, D1 reads nothing. Mac Excel
+// calculates neither C1 nor E1: each keeps its cached value or stays blank, through open, recalc and full recalc.
+TEST(FormulonCApiIterativeSolver, ZeroCountHoldsADynamicReaderOfACycleCellAndItsReaders) {
+  struct Row {
+    const char* name;
+    const char* a1;
+    const char* c1;
+    const char* e1;
+    double c_value;  // < 0: blank
+    double e_value;  // < 0: blank
+  };
+  const char* const cycle = "<c r=\"A1\"><f>A1+1</f><v>5</v></c>";
+  const Row rows[] = {
+      {"indirect", cycle, "<c r=\"C1\"><f ca=\"1\">INDIRECT(\"A1\")*2</f></c>", "<c r=\"E1\"><f>C1+1</f></c>", -1.0,
+       -1.0},
+      {"offset", cycle, "<c r=\"C1\"><f ca=\"1\">OFFSET(A1,0,0)*2</f></c>", "<c r=\"E1\"><f>C1+1</f></c>", -1.0, -1.0},
+      {"reader cached", cycle, "<c r=\"C1\"><f ca=\"1\">INDIRECT(\"A1\")*2</f><v>7</v></c>",
+       "<c r=\"E1\"><f>C1+1</f></c>", 7.0, -1.0},
+      {"both cached", cycle, "<c r=\"C1\"><f ca=\"1\">INDIRECT(\"A1\")*2</f><v>7</v></c>",
+       "<c r=\"E1\"><f>C1+1</f><v>9</v></c>", 7.0, 9.0},
+      {"no cycle", "<c r=\"A1\"><v>5</v></c>", "<c r=\"C1\"><f ca=\"1\">INDIRECT(\"A1\")*2</f></c>",
+       "<c r=\"E1\"><f>C1+1</f></c>", 10.0, 11.0},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.name);
+    WorkbookGuard wb;
+    LoadCyclePackage("<calcPr calcId=\"191029\" iterate=\"1\" iterateCount=\"0\"/>",
+                     std::string(row.a1) + row.c1 + "<c r=\"D1\"><f>1+1</f></c>" + row.e1, &wb);
+    ASSERT_NE(wb.handle, nullptr);
+    for (int step = 0; step < 4; ++step) {
+      SCOPED_TRACE(step);
+      if (step > 0) {
+        RunStep(wb.handle, kCalcCalcFull[step - 1]);
+      }
+      EXPECT_EQ(NumberAt(wb.handle, kA), 5.0);
+      EXPECT_EQ(NumberAt(wb.handle, kD), 2.0);
+      if (row.c_value < 0.0) {
+        EXPECT_EQ(KindAt(wb.handle, kC), FM_VALUE_KIND_BLANK);
+      } else {
+        EXPECT_EQ(NumberAt(wb.handle, kC), row.c_value);
+      }
+      if (row.e_value < 0.0) {
+        EXPECT_EQ(KindAt(wb.handle, kE), FM_VALUE_KIND_BLANK);
+      } else {
+        EXPECT_EQ(NumberAt(wb.handle, kE), row.e_value);
+      }
+    }
+  }
+}
+
 }  // namespace
