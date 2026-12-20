@@ -628,14 +628,15 @@ void AppendBorderFragment(std::string& out, const BorderRecord& b) {
   out.append("</border>");
 }
 
-void AppendDxfBody(std::string& out, const DifferentialFormat& dxf) {
+// `num_fmt` is the number format the dxf is written with; null: its own.
+void AppendDxfBody(std::string& out, const DifferentialFormat& dxf, const NumFmtSavePlan::Record* num_fmt = nullptr) {
   if (dxf.has_font) {
     AppendFontFragment(out, dxf.font);
   }
   if (dxf.has_num_fmt) {
     out.append("<numFmt");
-    append_xml_attr_uint(out, "numFmtId", dxf.num_fmt_id);
-    append_xml_attr(out, "formatCode", dxf.num_fmt_code);
+    append_xml_attr_uint(out, "numFmtId", num_fmt != nullptr ? num_fmt->id : dxf.num_fmt_id);
+    append_xml_attr(out, "formatCode", num_fmt != nullptr ? num_fmt->code : dxf.num_fmt_code);
     out.append("/>");
   }
   if (dxf.has_fill) {
@@ -653,7 +654,8 @@ void AppendDxfBody(std::string& out, const DifferentialFormat& dxf) {
 
 /// Writes the model dxfs `dxf_plan` saves, in its order (a model dxf may
 /// repeat); every one under a null plan.
-void AppendDxfs(std::string& out, const StylesTable& table, const DxfSavePlan* dxf_plan) {
+void AppendDxfs(std::string& out, const StylesTable& table, const DxfSavePlan* dxf_plan,
+                const NumFmtSavePlan& num_fmt_plan) {
   const std::size_t count = dxf_plan != nullptr ? dxf_plan->saved_count() : table.dxfs.size();
   if (count == 0U) {
     return;
@@ -662,7 +664,9 @@ void AppendDxfs(std::string& out, const StylesTable& table, const DxfSavePlan* d
   out.push_back('\n');
   for (std::size_t i = 0; i < count; ++i) {
     out.append("    <dxf>");
-    AppendDxfBody(out, table.dxfs[dxf_plan != nullptr ? dxf_plan->order()[i] : i]);
+    const std::size_t index = dxf_plan != nullptr ? dxf_plan->order()[i] : i;
+    const NumFmtSavePlan::Record num_fmt = num_fmt_plan.dxf_num_fmt(index, table.dxfs[index]);
+    AppendDxfBody(out, table.dxfs[index], &num_fmt);
     out.append("</dxf>\n");
   }
   out.append("  </dxfs>\n");
@@ -775,7 +779,7 @@ std::string write_styles(const StylesTable& table, const DxfSavePlan* dxf_plan, 
   AppendCellStyleXfs(out, table, style_plan, *num_fmt_plan);
   AppendCellXfs(out, table, style_plan, *num_fmt_plan);
   AppendCellStyles(out, table, style_plan);
-  AppendDxfs(out, table, dxf_plan);
+  AppendDxfs(out, table, dxf_plan, *num_fmt_plan);
   AppendTableStyles(out, table);
   AppendColors(out, table);
   for (const std::string& raw : table.unknown_top_level_xml) {

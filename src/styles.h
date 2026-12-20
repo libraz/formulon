@@ -339,6 +339,9 @@ struct DifferentialFormat {
   bool has_num_fmt = false;
   std::uint16_t num_fmt_id = 0;
   std::string num_fmt_code;
+  /// The number format was read from a file, so a save renumbers it as Excel's load does; one the API sets keeps
+  /// its id.
+  bool num_fmt_loaded = false;
   /// Serialized `<alignment>` / `<protection>` child elements. Their semantic
   /// content survives a read -> write round trip, though parsing may normalize
   /// lexical formatting. Empty when the child is absent. The writer re-emits

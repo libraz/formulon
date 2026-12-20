@@ -289,6 +289,30 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook, const CellStyleSavePlan
     }
   }
 
+  // A dxf number format read from a file on an id no record names takes the next id after the customs, in dxf order,
+  // its literals escaped; one on a record's id with that record's code follows the record.
+  for (std::size_t d = 0; !keep_all && d < table.dxfs.size(); ++d) {
+    const DifferentialFormat& dxf = table.dxfs[d];
+    if (!dxf.has_num_fmt || dxf.num_fmt_id < kFirstCustomNumFmtId) {
+      continue;
+    }
+    if (const auto record = first.find(dxf.num_fmt_id); record != first.end()) {
+      if (LoadedCode(table, table.num_fmts[record->second]) == dxf.num_fmt_code) {
+        dxf_num_fmts_.emplace(
+            d, Record{xf_num_fmt_id(dxf.num_fmt_id),
+                      rewritten(record->second) ? escape_num_fmt_literals(dxf.num_fmt_code) : dxf.num_fmt_code});
+        continue;
+      }
+    }
+    if (!dxf.num_fmt_loaded) {
+      continue;
+    }
+    while (taken.count(next) != 0U) {
+      ++next;
+    }
+    dxf_num_fmts_.emplace(d, Record{next++, escape_num_fmt_literals(dxf.num_fmt_code)});
+  }
+
   std::unordered_set<std::uint16_t> used;
   for (const std::uint16_t id : cell_ids) {
     used.insert(xf_num_fmt_id(id));
@@ -332,6 +356,11 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook, const CellStyleSavePlan
   for (auto& [id, code] : customs) {
     records_.push_back({id, std::move(code)});
   }
+}
+
+NumFmtSavePlan::Record NumFmtSavePlan::dxf_num_fmt(std::size_t index, const DifferentialFormat& dxf) const {
+  const auto it = dxf_num_fmts_.find(index);
+  return it == dxf_num_fmts_.end() ? Record{dxf.num_fmt_id, dxf.num_fmt_code} : it->second;
 }
 
 std::uint16_t NumFmtSavePlan::xf_num_fmt_id(std::uint16_t id) const noexcept {

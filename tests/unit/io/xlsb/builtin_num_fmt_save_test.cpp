@@ -436,5 +436,30 @@ TEST(BuiltinNumFmtSave, CustomsEqualOnceEscapedShareOneId) {
   EXPECT_EQ(ColumnAFormatIds(ReadJa(xlsx.value(), false), 2U), (std::vector<std::uint32_t>{176U, 176U}));
 }
 
+/// The number format of each dxf, in saved order: (id, code), or (0, "") for a dxf with none.
+std::vector<std::pair<std::uint32_t, std::string>> DxfFormatsOf(const Workbook& wb) {
+  std::vector<std::pair<std::uint32_t, std::string>> out;
+  for (const DifferentialFormat& dxf : wb.styles().dxfs) {
+    out.emplace_back(dxf.has_num_fmt ? dxf.num_fmt_id : 0U, dxf.has_num_fmt ? dxf.num_fmt_code : std::string());
+  }
+  return out;
+}
+
+// Two conditional-format dxfs carry their own number formats on ids 240 and 177 while the cell customs renumber from
+// 176 with unused ones taking ids. Each dxf format takes the next id after the customs in dxf order, its literals
+// escaped, so no dxf shares an id with a cell custom, as Excel's ja-JP save does.
+TEST(BuiltinNumFmtSave, DxfFormatsTakeIdsAfterTheCustoms) {
+  const Workbook wb = ReadJa(SaveFixture("customs_and_dxfs.xlsx"), false);
+  const auto excel = DxfFormatsOf(ReadJa(SaveFixture("customs_and_dxfs_excel.xlsx"), false));
+  ASSERT_EQ(excel, (std::vector<std::pair<std::uint32_t, std::string>>{{185U, "yyyy\\-mm\\-dd"}, {184U, "0.0\"d\""}}));
+  EXPECT_EQ(DxfFormatsOf(ReadJa(SaveFixture("customs_and_dxfs_excel.xlsb"), true)), excel);
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  auto xlsb = write_xlsb(wb);
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  EXPECT_EQ(DxfFormatsOf(ReadJa(xlsx.value(), false)), excel);
+  EXPECT_EQ(DxfFormatsOf(ReadJa(xlsb.value(), true)), excel);
+}
+
 }  // namespace
 }  // namespace formulon::io::xlsb

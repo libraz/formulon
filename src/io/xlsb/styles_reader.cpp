@@ -632,12 +632,14 @@ Expected<void, Error> ApplyDxfProp(std::uint16_t type, ByteSpan d, DifferentialF
       ASSIGN_OR_RETURN(const std::uint16_t id, read_u16(d));
       dxf.has_num_fmt = true;
       dxf.num_fmt_id = id;
+      dxf.num_fmt_loaded = true;
       break;
     }
     case kDxfPropNumFmtCode: {
       ASSIGN_OR_RETURN(auto code, ReadShortWideString(d));
       dxf.has_num_fmt = true;
       dxf.num_fmt_code = std::move(code);
+      dxf.num_fmt_loaded = true;
       break;
     }
     default:

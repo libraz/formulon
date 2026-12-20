@@ -14,7 +14,8 @@
 // id; a built-in id with another code becomes a custom; customs are renumbered
 // from the locale's base in load order, equal codes sharing one id, literals
 // escaped, and one no xf uses takes its id but is not saved. Cell and
-// named-style xfs follow the moved ids alike.
+// named-style xfs follow the moved ids alike. A dxf's number format read from
+// a file takes the next id after the customs.
 // A record the API added and a built-in id a named style uses keep their id
 // and code, and a book whose pivots or retained parts may name a format id
 // keeps every record.
@@ -22,6 +23,7 @@
 #ifndef FORMULON_IO_NUM_FMT_SAVE_PLAN_H_
 #define FORMULON_IO_NUM_FMT_SAVE_PLAN_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -35,6 +37,7 @@ namespace formulon {
 
 class CellStyleSavePlan;
 class Workbook;
+struct DifferentialFormat;
 struct StylesTable;
 
 namespace io {
@@ -66,11 +69,15 @@ class NumFmtSavePlan {
   /// The id a cell or named-style xf on `id` is written with.
   std::uint16_t xf_num_fmt_id(std::uint16_t id) const noexcept;
 
+  /// The id and code the number format of `dxf`, the model dxf at `index`, is written with.
+  Record dxf_num_fmt(std::size_t index, const DifferentialFormat& dxf) const;
+
  private:
   NumFmtSavePlan() = default;
 
   std::vector<Record> records_;
   std::unordered_map<std::uint16_t, std::uint16_t> moved_;
+  std::unordered_map<std::size_t, Record> dxf_num_fmts_;
   std::optional<ExcelProfile> profile_;
 };
 

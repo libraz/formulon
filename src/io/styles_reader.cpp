@@ -727,6 +727,7 @@ Expected<DifferentialFormat, Error> read_dxf(const pugi::xml_node& dxf) {
     rec.has_num_fmt = true;
     rec.num_fmt_id = static_cast<std::uint16_t>(parse_xml_u32_attr(num_fmt.attribute("numFmtId"), 0U));
     rec.num_fmt_code = num_fmt.attribute("formatCode").value();
+    rec.num_fmt_loaded = true;
   }
   // `<alignment>` / `<protection>` are not modelled structurally on a dxf;
   // retain their serialized XML so they round-trip semantically. Parsing

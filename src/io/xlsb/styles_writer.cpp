@@ -252,8 +252,9 @@ std::vector<std::uint8_t> ColorProp(std::uint32_t argb, const ColorSpec& spec) {
 
 /// A dxf as Excel writes it: fill, font, number format, border, each only
 /// where the dxf states it. Alignment and protection are left out: Excel
-/// discards them from a CF dxf, so they have no property.
-void EmitDxf(std::vector<std::uint8_t>& out, const DifferentialFormat& dxf) {
+/// discards them from a CF dxf, so they have no property. `num_fmt` is the
+/// number format it is written with.
+void EmitDxf(std::vector<std::uint8_t>& out, const DifferentialFormat& dxf, const NumFmtSavePlan::Record& num_fmt) {
   std::vector<std::uint8_t> props;
   std::uint16_t count = 0;
   if (dxf.has_fill && dxf.fill.has_gradient) {
@@ -322,9 +323,9 @@ void EmitDxf(std::vector<std::uint8_t>& out, const DifferentialFormat& dxf) {
   }
   if (dxf.has_num_fmt) {
     std::vector<std::uint8_t> id;
-    emit_u16(id, dxf.num_fmt_id);
+    emit_u16(id, num_fmt.id);
     AppendProp(props, count, kDxfPropNumFmtId, id);
-    AppendProp(props, count, kDxfPropNumFmtCode, ShortWideString(dxf.num_fmt_code));
+    AppendProp(props, count, kDxfPropNumFmtCode, ShortWideString(num_fmt.code));
   }
   if (dxf.has_border) {
     const BorderRecord& border = dxf.border;
@@ -586,7 +587,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
   // Excel writes the dxf list even when it is empty.
   emit_count_record(out, kBrtBeginDxfs, order.size());
   for (const std::uint32_t index : order) {
-    EmitDxf(out, table.dxfs[index]);
+    EmitDxf(out, table.dxfs[index], num_fmt_plan->dxf_num_fmt(index, table.dxfs[index]));
   }
   emit_record(out, kBrtEndDxfs, empty);
   EmitTableStyles(out, table, plan);
