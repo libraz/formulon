@@ -147,6 +147,21 @@ void prepare_cell_overwrite(const eval::RecalcEngine::LockedMutator& mutator, st
 
 }  // namespace
 
+Expected<void, Error> Workbook::check_block_writable(std::size_t sheet_index, const MergeRange& block) const {
+  RETURN_IF_ERROR(check_cell_target(sheet_index, sheets_.size(), block.last_row, block.last_col));
+  const Sheet& sheet = sheets_[sheet_index];
+  for (std::uint32_t row = block.first_row; row <= block.last_row; ++row) {
+    for (std::uint32_t col = block.first_col; col <= block.last_col; ++col) {
+      RETURN_IF_ERROR(check_not_part_of_data_table(sheet, row, col));
+      const std::optional<SpillFootprint> array = sheet.array_block_covering(row, col);
+      if (array.has_value() && !contains(block, array->anchor_row, array->anchor_col)) {
+        RETURN_IF_ERROR(check_not_part_of_array(sheet, row, col));
+      }
+    }
+  }
+  return Expected<void, Error>::Ok();
+}
+
 Expected<void, Error> Workbook::set_cell_value(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
                                                Value value) {
   RETURN_IF_ERROR(check_cell_writable(sheets_, sheet_index, row, col));

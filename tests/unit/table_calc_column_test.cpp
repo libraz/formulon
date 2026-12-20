@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "cell.h"
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -508,6 +510,113 @@ TEST(TableCalcColumnSharedGroup, CopySheetCopiesTheGroup) {
   ASSERT_EQ(wb.sheet(1U).shared_formula_groups().size(), 1U);
   EXPECT_EQ(wb.sheet(1U).shared_formula_groups()[0].ref, (MergeRange{2U, 2U, 5U, 2U}));
   EXPECT_EQ(CountOf(SheetXml(wb, 1U), kMember), 3U);
+}
+
+// A block write over a column's data rows: column C of a table over header row 2 and data rows 3..6.
+MergeRange Block(std::string_view a1_first, std::string_view a1_last) {
+  const CellAddress first = Addr(a1_first);
+  const CellAddress last = Addr(a1_last);
+  return MergeRange{first.row, first.col, last.row, last.col};
+}
+
+TEST(TableBlockDecision, OneFormulaOverEveryDataRowBecomesTheMarkAndLeavesTheCellsAlone) {
+  Workbook wb = PatternBook("AAAA");
+  AddTable(wb, PatternRef("AAAA"));
+  ASSERT_EQ(Mark(wb, 2U), "A3*10");
+  for (int r = 3; r <= 6; ++r) {
+    SetFormula(wb, "C" + std::to_string(r), "=A" + std::to_string(r) + "*20");
+  }
+  wb.decide_block_calculated_columns(0U, Block("C3", "C6"));
+  EXPECT_EQ(Mark(wb, 2U), "A3*20");
+  EXPECT_EQ(FormulaAt(wb, "C5"), "=A5*20");
+  EXPECT_FALSE(wb.sheet(0U).cell_at(4U, 2U)->shared_formula_member);
+}
+
+TEST(TableBlockDecision, OneFormulaOverEveryDataRowMarksAnUnmarkedColumn) {
+  Workbook wb = PatternBook("____");
+  AddTable(wb, PatternRef("____"));
+  ASSERT_EQ(Mark(wb, 2U), "");
+  for (int r = 3; r <= 6; ++r) {
+    SetFormula(wb, "C" + std::to_string(r), "=A" + std::to_string(r) + "*10");
+  }
+  wb.decide_block_calculated_columns(0U, Block("C3", "C6"));
+  EXPECT_EQ(Mark(wb, 2U), "A3*10");
+}
+
+TEST(TableBlockDecision, TheColumnsOwnFormulaKeepsTheMark) {
+  Workbook wb = PatternBook("AAAA");
+  AddTable(wb, PatternRef("AAAA"));
+  wb.decide_block_calculated_columns(0U, Block("C3", "C6"));
+  EXPECT_EQ(Mark(wb, 2U), "A3*10");
+}
+
+TEST(TableBlockDecision, MixedFormulasConstantsOrBlanksOverEveryDataRowClearTheMark) {
+  for (const char* pattern : {"AABA", "cccc", "____", "AA_A", "Accc"}) {
+    Workbook wb = PatternBook("AAAA");
+    AddTable(wb, PatternRef("AAAA"));
+    ASSERT_EQ(Mark(wb, 2U), "A3*10");
+    for (int i = 0; i < 4; ++i) {
+      const std::string r = std::to_string(3 + i);
+      switch (pattern[i]) {
+        case 'A':
+          SetFormula(wb, "C" + r, "=A" + r + "*10");
+          break;
+        case 'B':
+          SetFormula(wb, "C" + r, "=A" + r + "*20");
+          break;
+        case 'c':
+          SetNumber(wb, "C" + r, static_cast<double>(i + 1));
+          break;
+        default:
+          SetBlank(wb, "C" + r);
+          break;
+      }
+    }
+    wb.decide_block_calculated_columns(0U, Block("C3", "C6"));
+    EXPECT_EQ(Mark(wb, 2U), "") << pattern;
+    EXPECT_EQ(wb.tables()[0].columns[2].calculated_column_formula_array, false) << pattern;
+  }
+}
+
+TEST(TableBlockDecision, APartialBlockKeepsTheMark) {
+  Workbook wb = PatternBook("AAAA");
+  AddTable(wb, PatternRef("AAAA"));
+  SetFormula(wb, "C4", "=A4*20");
+  SetNumber(wb, "C5", 7);
+  wb.decide_block_calculated_columns(0U, Block("C4", "C5"));
+  EXPECT_EQ(Mark(wb, 2U), "A3*10");
+  wb.decide_block_calculated_columns(0U, Block("C3", "C5"));
+  EXPECT_EQ(Mark(wb, 2U), "A3*10");
+}
+
+TEST(TableBlockDecision, TheTotalsRowAndCellsOutsideTheTableDoNotTakePart) {
+  Workbook wb = PatternBook("AAAA");
+  AddTable(wb, "A2:C7", /*totals=*/true);
+  SetText(wb, "C7", "x");
+  for (int r = 3; r <= 6; ++r) {
+    SetFormula(wb, "C" + std::to_string(r), "=A" + std::to_string(r) + "*20");
+  }
+  wb.decide_block_calculated_columns(0U, Block("C3", "C6"));
+  EXPECT_EQ(Mark(wb, 2U), "A3*20");
+  for (int r = 3; r <= 6; ++r) {
+    SetFormula(wb, "C" + std::to_string(r), "=A" + std::to_string(r) + "*30");
+  }
+  wb.decide_block_calculated_columns(0U, Block("B1", "D9"));
+  EXPECT_EQ(Mark(wb, 2U), "A3*30");
+  EXPECT_EQ(Mark(wb, 1U), "");
+  EXPECT_EQ(wb.tables()[0].ref, "A2:C7");
+}
+
+TEST(TableBlockWritable, ArrayMemberRefusedOnlyWhenItsAnchorIsOutsideTheBlock) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_array_formula(0U, 2U, 4U, 2U, 2U, "=1").has_value());  // E3:F4
+  ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());
+  EXPECT_TRUE(wb.check_block_writable(0U, Block("E3", "F4")).has_value());
+  EXPECT_TRUE(wb.check_block_writable(0U, Block("D2", "G9")).has_value());
+  ExpectCode(wb.check_block_writable(0U, Block("F3", "F4")), FormulonErrorCode::kPreconditionFailed);
+  ExpectCode(wb.check_block_writable(0U, Block("A4", "F4")), FormulonErrorCode::kPreconditionFailed);
+  EXPECT_TRUE(wb.check_block_writable(0U, Block("A1", "C3")).has_value());
+  ExpectCode(wb.check_block_writable(1U, Block("A1", "A1")), FormulonErrorCode::kInvalidArgument);
 }
 
 }  // namespace

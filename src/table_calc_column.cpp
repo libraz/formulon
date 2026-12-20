@@ -394,6 +394,57 @@ Expected<void, Error> Workbook::drop_calculated_column_if_empty(std::size_t shee
   return Expected<void, Error>::Ok();
 }
 
+void Workbook::decide_block_calculated_columns(std::size_t sheet_index, const MergeRange& block) {
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  if (sheet_index >= sheets_.size()) {
+    return;
+  }
+  const Sheet& sheet = sheets_[sheet_index];
+  Arena root_arena;
+  Arena shift_arena;
+  for (TableMetadata& table : tables_) {
+    const std::optional<MergeRange> rect =
+        table.sheet_index == sheet_index ? parse_a1_rectangle(table.ref) : std::nullopt;
+    if (!rect.has_value()) {
+      continue;
+    }
+    const DataRows rows = data_rows_of(table, *rect);
+    if (rows.count == 0U || rows.first < block.first_row || rows.last() > block.last_row) {
+      continue;
+    }
+    bool changed = false;
+    for (std::uint32_t col = std::max(rect->first_col, block.first_col);
+         col <= std::min(rect->last_col, block.last_col); ++col) {
+      // The formula every data cell holds, moved to the first data row; nullopt once one differs.
+      std::optional<std::string> mark;
+      for (std::uint32_t r = rows.first; r <= rows.last(); ++r) {
+        const Cell* cell = sheet.cell_at(r, col);
+        root_arena.reset();
+        const parser::AstNode* root = holds_plain_formula(cell) ? cell_formula_root(*cell, root_arena) : nullptr;
+        std::optional<std::string> moved =
+            root == nullptr
+                ? std::nullopt
+                : moved_text(*root, static_cast<std::int32_t>(rows.first) - static_cast<std::int32_t>(r), shift_arena);
+        if (!moved.has_value() || (r != rows.first && *moved != *mark)) {
+          mark.reset();
+          break;
+        }
+        mark = std::move(moved);
+      }
+      TableColumn& column = table.columns[col - rect->first_col];
+      std::string decided = mark.value_or(std::string());
+      if (decided != column.calculated_column_formula || column.calculated_column_formula_array) {
+        column.calculated_column_formula = std::move(decided);
+        column.calculated_column_formula_array = false;
+        changed = true;
+      }
+    }
+    if (changed) {
+      reindex_formulas_referencing_table(sheets_, engine_->locked_mutator(), *this, {table.name, table.display_name});
+    }
+  }
+}
+
 Expected<void, Error> Workbook::infer_table_calculated_columns(std::size_t sheet_index, std::size_t table_index,
                                                                std::uint32_t first_new_row) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());

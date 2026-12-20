@@ -523,6 +523,15 @@ class Workbook {
   /// the same way, anchor included.
   Expected<void, Error> set_cell_value(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, Value value);
 
+  /// The refusal a row-major sequence of single-cell writes over `block` of
+  /// `sheet_index` would meet first, decided before any of them: a cell in a
+  /// data table's result range, or a non-anchor cell of a legacy array block
+  /// whose anchor lies outside `block` (an anchor inside replaces its block
+  /// before its other cells are reached). Returns `kInvalidArgument` for a
+  /// missing sheet or a block off the grid, and `kPreconditionFailed` as the
+  /// single-cell setters do.
+  Expected<void, Error> check_block_writable(std::size_t sheet_index, const MergeRange& block) const;
+
   /// Stores a text literal whose bytes are copied into the destination cell.
   /// This is appropriate for short-lived caller buffers; source readers that
   /// keep a workbook-scoped shared-string store can use `set_cell_value`
@@ -1532,6 +1541,15 @@ class Workbook {
   /// `set_table_calculated_column` for the target.
   Expected<void, Error> drop_calculated_column_if_empty(std::size_t sheet_index, std::size_t table_index,
                                                         std::size_t column);
+
+  /// Decides the calculated-column mark of every table column of
+  /// `sheet_index` whose data rows all lie inside `block`, after a block
+  /// write there, as Excel does: the mark becomes the formula every one of
+  /// those cells holds when all hold one formula in R1C1 terms (no legacy or
+  /// dynamic-array formula), and is removed otherwise. Cells, shared groups
+  /// and the column's differential format are left as they are; a column
+  /// with no data row, or only partly inside `block`, keeps its mark.
+  void decide_block_calculated_columns(std::size_t sheet_index, const MergeRange& block);
 
   /// Brings the calculated columns of table `table_index` of `sheet_index` in
   /// line with its current range: an unmarked column takes the mark
