@@ -140,8 +140,19 @@ std::vector<CellAddress> Sheet::blocked_spill_anchors_intersecting(std::uint32_t
 std::vector<CellAddress> Sheet::committed_spill_anchors_intersecting(std::uint32_t first_row, std::uint32_t first_col,
                                                                      std::uint32_t rows, std::uint32_t cols) const {
   const std::lock_guard<std::mutex> guard(*spill_mutex_);
-  return collect_anchors_intersecting(spill_table_ == nullptr ? nullptr : &spill_table_->by_anchor, first_row,
-                                      first_col, rows, cols);
+  if (spill_table_ == nullptr || rows == 0U || cols == 0U) {
+    return {};
+  }
+  // The band index answers the common miss without walking every region.
+  const std::uint64_t row_end = static_cast<std::uint64_t>(first_row) + rows;
+  const std::uint64_t col_end = static_cast<std::uint64_t>(first_col) + cols;
+  const bool any = spill_table_->any_region_near_rows(first_row, row_end, [&](const SpillRegion& region) {
+    return RectIntersectsSpan(region, first_row, row_end, first_col, col_end);
+  });
+  if (!any) {
+    return {};
+  }
+  return collect_anchors_intersecting(&spill_table_->by_anchor, first_row, first_col, rows, cols);
 }
 
 std::vector<CellAddress> Sheet::blocked_spill_anchors() const {

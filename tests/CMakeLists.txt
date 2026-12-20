@@ -40,6 +40,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/sheet_spill_validation_test.cpp
   unit/sheet_read_range_test.cpp
   unit/sheet_spill_lifetime_test.cpp
+  unit/sheet_spill_anchor_query_test.cpp
   unit/sheet_spill_scale_test.cpp
   unit/sheet_cached_text_test.cpp
   unit/workbook_test.cpp
