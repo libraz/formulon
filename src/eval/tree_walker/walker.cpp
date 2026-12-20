@@ -431,8 +431,12 @@ NameEnv bind_let_names(const parser::AstNode& node, Arena& arena, const Function
     env = *ctx.name_env();
   }
   for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
-    const Value v = eval_binding_source(node.as_let_binding_expr(i), arena, registry, ctx.with_name_env(&env));
-    env = env.extend(node.as_let_binding_name(i), v, arena);
+    const parser::AstNode& expr = node.as_let_binding_expr(i);
+    const EvalContext binding_ctx = ctx.with_name_env(&env);
+    const Value v = eval_binding_source(expr, arena, registry, binding_ctx);
+    // An alias of a lift element is one too.
+    env = lift_element_by_form(expr, binding_ctx) ? env.extend_lift_element(node.as_let_binding_name(i), v, arena)
+                                                  : env.extend(node.as_let_binding_name(i), v, arena);
   }
   return env;
 }

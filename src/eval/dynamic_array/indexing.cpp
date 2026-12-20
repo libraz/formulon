@@ -15,6 +15,7 @@
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/lazy_impls.h"
+#include "eval/lift_form.h"
 #include "eval/lookups/common.h"
 #include "eval/name_env_resolve.h"
 #include "eval/omitted_arg.h"
@@ -77,6 +78,7 @@ Value eval_choose_lanes(const parser::AstNode& call, Arena& arena, const Functio
   std::vector<std::uint32_t> picks;
   picks.reserve(arity - 1U);
   for (std::uint32_t i = 1; i < arity; ++i) {
+    note_element_argument(call.as_call_arg(i), ctx);
     const ArrayValue* indices = nullptr;
     if (!resolve_array_value(call.as_call_arg(i), arena, registry, ctx, &indices, &err)) {
       return err;
@@ -136,10 +138,13 @@ SliceCounts eval_slice_counts(const parser::AstNode& call, Arena& arena, const F
   SliceCounts counts;
   counts.has_rows = !is_omitted_arg(call.as_call_arg(1));
   counts.has_cols = call_arg_supplied(call, 2U);
+  // A count read from a lift element lifts the group's element.
   if (counts.has_rows) {
+    note_element_argument(call.as_call_arg(1), ctx);
     counts.rows = eval_node(call.as_call_arg(1), arena, registry, ctx);
   }
   if (counts.has_cols) {
+    note_element_argument(call.as_call_arg(2), ctx);
     counts.cols = eval_node(call.as_call_arg(2), arena, registry, ctx);
   }
   return counts;

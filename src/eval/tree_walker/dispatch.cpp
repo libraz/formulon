@@ -658,6 +658,7 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
     }
     const parser::AstNode& arg = *args[i];
     if (param_in_set(entry.lift_params, i)) {
+      note_element_argument(arg, ctx);
       const std::uint32_t mark = error_handle_mark();
       const Shaped shaped = eval_node_shaped(arg, arena, registry, ctx);
       const Value v = densify(shaped, arena);

@@ -1088,3 +1088,330 @@ cases:
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(3))(1)),0,0),1,2)
 - id: let_scalar
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LET(x,3,SEQUENCE(x))),0,0),1,2)
+- id: lam_x3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(3)),0,0),1,2)
+- id: lam_x1p2
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(1+2)),0,0),1,2)
+- id: lam_xy
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,y,SEQUENCE(x,y))(3,1)),0,0),1,2)
+- id: lam_x_cols1
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x,1))(3)),0,0),1,2)
+- id: lam_sum
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(SUM(1,2))),0,0),1,2)
+- id: lam_idx_plus0
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(INDEX({3;4},1)+0)),0,0),1,2)
+- id: lam_let_inner
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,LET(y,x,SEQUENCE(y)))(3)),0,0),1,2)
+- id: lam_cols_arg
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(3,x))(1)),0,0),1,2)
+- id: nested_lambda
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,LAMBDA(y,SEQUENCE(y))(x))(3)),0,0),1,2)
+- id: named_f
+  names:
+    F: =LAMBDA(x,SEQUENCE(x))
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,F(3)),0,0),1,2)
+- id: let_op
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,LET(y,x+0,SEQUENCE(y)))(3)),0,0),1,2)
+- id: if_branch
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(IF(TRUE,x,1)))(3)),0,0),1,2)
+- id: choose_branch
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(CHOOSE(1,x,2)))(3)),0,0),1,2)
+- id: lam_index_ref
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(INDEX(B1:B3,3))),0,0),1,2)
+- id: take_arr
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(TAKE({3;4},1))),0,0),1,2)
+- id: chooserows_arr
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(CHOOSEROWS({3;4},1))),0,0),1,2)
+- id: makearray_size
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,MAKEARRAY(x,1,LAMBDA(r,c,r)))(3)),0,0),1,2)
+- id: expand_size
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,EXPAND(1,x,,0))(3)),0,0),1,2)
+- id: take_size
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,TAKE(SEQUENCE(5),x))(3)),0,0),1,2)
+- id: reduce_cb
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,REDUCE(0,{3},LAMBDA(a,x,SEQUENCE(x)))),0,0),1,2)
+- id: map_plain
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP({1;2;3},LAMBDA(x,x))),0,0),1,2)
+- id: map_op
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,MAP({1;2;3},LAMBDA(x,x+0))),0,0),1,2)
+- id: byrow_sum
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,BYROW({1;2;3},LAMBDA(r,SUM(r)))),0,0),1,2)
+- id: byrow_op
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,BYROW({1;2;3},LAMBDA(r,r+0))),0,0),1,2)
+- id: other_arg_index
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,y,SEQUENCE(x))(3,INDEX({3;4},1))),0,0),1,2)
+- id: index_before_read
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,IF(INDEX({4;5},1)=4,SEQUENCE(x),0))(3)),0,0),1,2)
+- id: index_in_sum
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(SUM(INDEX({3;4},1)))),0,0),1,2)
+- id: index_unused_branch
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(IF(TRUE,3,INDEX({3;4},1)))),0,0),1,2)
+- id: index_scalar
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(INDEX(3,1))),0,0),1,2)
+- id: reduce_let_alias
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,REDUCE(0,{3},LAMBDA(a,x,LET(y,x,SEQUENCE(y))))),0,0),1,2)
+- id: let_bound_lambda
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LET(f,LAMBDA(x,SEQUENCE(x)),f(3))),0,0),1,2)
+- id: choose_lambda
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,CHOOSE(1,LAMBDA(x,SEQUENCE(x)))(3)),0,0),1,2)
+- id: type_index_arr
+  formula: =TYPE(INDEX({3;4},1))
+- id: type_take_arr
+  formula: =TYPE(TAKE({3;4},1))
+- id: type_index_ref
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =TYPE(INDEX(B1:B3,3))
+- id: type_index_plus0
+  formula: =TYPE(INDEX({3;4},1)+0)
+- id: seq_index_arr
+  formula: =SEQUENCE(INDEX({3;4},1))
+- id: seq_take_arr
+  formula: =SEQUENCE(TAKE({3;4},1))
+- id: isref_param_ref1
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =LAMBDA(x,ISREF(x))(INDEX(B1:B3,3))
+- id: row_param_ref1
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =LAMBDA(x,ROW(x))(INDEX(B1:B3,3))
+- id: isref_param_plain
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =LAMBDA(x,ISREF(x))(B3)
+- id: g_param_plain_ref
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(B3)),0,0),1,2)
+- id: g_arrN_seq
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))({3;2})),0,0),1,2)
+- id: g_refN_seq
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(B2:B3)),0,0),1,2)
+- id: g_arrN_op
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,x+0)({3;2})),0,0),1,2)
+- id: g_arrN_sum
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(SUM(x)))({1;2})),0,0),1,2)
+- id: g_arrN_index
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,2)))({1;3})),0,0),1,2)
+- id: g_arr1_op_in_body
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x+0))(TAKE({3;4},1))),0,0),1,2)
+- id: g_arr1_sum_in_body
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(SUM(x)))(TAKE({3;4},1))),0,0),1,2)
+- id: k_named_let_alias
+  names:
+    F: =LAMBDA(x,SEQUENCE(x))
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LET(g,F,g(3))),0,0),1,2)
+- id: k_named_choose
+  names:
+    F: =LAMBDA(x,SEQUENCE(x))
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,CHOOSE(1,F)(3)),0,0),1,2)
+- id: k_nested_arr1
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,LAMBDA(y,SEQUENCE(y))(x))(TAKE({3;4},1))),0,0),1,2)
+- id: k_if_false_arm
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(IF(FALSE,x,3)))(3)),0,0),1,2)
+- id: k_ifs_arm
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(IFS(TRUE,x)))(3)),0,0),1,2)
+- id: k_switch_arm
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(SWITCH(1,1,x)))(3)),0,0),1,2)
+- id: k_iferror_arm
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(IFERROR(x,1)))(3)),0,0),1,2)
+- id: k_let_alias_if
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,LET(y,IF(TRUE,x,1),SEQUENCE(y)))(3)),0,0),1,2)
+- id: k_group_error_arg
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(INDEX(GROUPBY({"A"},{1},LAMBDA(w,SEQUENCE(3)),0,0),1,2))),0,0),1,2)
+- id: k_spill_ref_arg
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+    D1: =SEQUENCE(1,1,3)
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(D1#)),0,0),1,2)
+- id: k_refN_index
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,2)))(B2:B3)),0,0),1,2)
+- id: k_arrN_index_ctrl
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,2)))({2;3})),0,0),1,2)
+- id: k_drop_count
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,DROP(SEQUENCE(5),x))(2)),0,0),1,2)
+- id: k_wraprows_count
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,WRAPROWS(SEQUENCE(6),x))(2)),0,0),1,2)
+- id: k_makearray_cols
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,MAKEARRAY(1,x,LAMBDA(r,c,c)))(3)),0,0),1,2)
+- id: k_expand_cols
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,EXPAND(1,1,x,0))(3)),0,0),1,2)
+- id: k_byrow_seq
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,BYROW({3;2},LAMBDA(r,SEQUENCE(r)))),0,0),1,2)
+- id: k_ref_op_arg
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(B3+0)),0,0),1,2)
+- id: k_ref_arg_op_body
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x+0))(B3)),0,0),1,2)
+- id: k_chooserows_index
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,CHOOSEROWS(SEQUENCE(5),1,x))(3)),0,0),1,2)
+- id: k_randarray_size
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,RANDARRAY(x,1,5,5))(3)),0,0),1,2)
+- id: k_named_calls_unnamed
+  names:
+    FCALL: =LAMBDA(n,LAMBDA(x,SEQUENCE(x))(n))
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,FCALL(3)),0,0),1,2)
+- id: k2_idx_ref1
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,1)))(B3)),0,0),1,2)
+- id: k2_idx_ref2d_rc
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: 4
+    C2: 5
+    C3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,3,2)))(B1:C3)),0,0),1,2)
+- id: k2_idx_ref2d_c
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: 4
+    C2: 5
+    C3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,1,2)))(B1:C3)),0,0),1,2)
+- id: k2_idx_op
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,2)+0))(B2:B3)),0,0),1,2)
+- id: k2_idx_if
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(IF(TRUE,INDEX(x,2),1)))(B2:B3)),0,0),1,2)
+- id: k2_idx_let
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,LET(y,INDEX(x,2),SEQUENCE(y)))(B2:B3)),0,0),1,2)
+- id: k2_idx_makearray
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,MAKEARRAY(INDEX(x,2),1,LAMBDA(r,c,r)))(B2:B3)),0,0),1,2)
+- id: k2_idx_take_count
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,TAKE(SEQUENCE(5),INDEX(x,2)))(B2:B3)),0,0),1,2)
+- id: k2_idx_arr1_index
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,{2})))(B2:B3)),0,0),1,2)
+- id: k2_idx_arrN_index
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,{1;2})))(B2:B3)),0,0),1,2)
+- id: k2_plain_let_ref
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LET(x,B2:B3,SEQUENCE(INDEX(x,2)))),0,0),1,2)
+- id: k2_plain_direct
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(INDEX(B2:B3,2))),0,0),1,2)
+- id: k2_plain_named
+  names:
+    FI: =LAMBDA(x,SEQUENCE(INDEX(x,2)))
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,FI(B2:B3)),0,0),1,2)
+- id: k2_chooserows_ref
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(CHOOSEROWS(x,2)))(B2:B3)),0,0),1,2)
+- id: k2_sum_ref
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(SUM(x)))(B2:B3)),0,0),1,2)
+- id: k2_max_ref
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(MAX(x)))(B2:B3)),0,0),1,2)
+- id: k2_rows_ref
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(ROWS(x)+1))(B2:B3)),0,0),1,2)
+- id: k2_count_ref
+  setup:
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(COUNT(x)+1))(B2:B3)),0,0),1,2)
+- id: k2s_index
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(INDEX(x,1)))(3)),0,0),1,2)
+- id: k2s_offset
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(OFFSET(x,0,0)))(3)),0,0),1,2)
+- id: k2s_take
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(TAKE(x,1)))(3)),0,0),1,2)
+- id: k2s_chooserows
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(CHOOSEROWS(x,1)))(3)),0,0),1,2)
+- id: k2s_sum
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(SUM(x)))(3)),0,0),1,2)
+- id: k2s_max
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(MAX(x)))(3)),0,0),1,2)
+- id: k2s_rows
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(ROWS(x)+2))(3)),0,0),1,2)
+- id: k2s_count
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(COUNT(x)+2))(3)),0,0),1,2)

@@ -125,14 +125,18 @@ void evaluate_call_args(const parser::AstNode* const* call_args, std::uint32_t a
   }
 }
 
+// How a call binds its parameters: plainly; every one as a lift element (a lambda helper's callback);
+// or, at an unnamed LAMBDA's call site, each one whose bound value is not an array as a lift element.
+enum class ParamBinding : std::uint8_t { kPlain, kHelperElements, kCallSite };
+
 // Binds `lv`'s parameters for a call into `*out`; the error a call surfaces
 // instead when the arity does not fit or the lambda has no body.
 // `syntax_args` is the call site's argument AST, consulted for one thing
 // only: telling a syntactically omitted slot (`f(1, , 3)`) from a supplied
 // one.
 std::optional<ErrorCode> bind_lambda_params(const LambdaValue* lv, std::uint32_t arity, const Value* args,
-                                            const parser::AstNode* const* syntax_args, bool lift_elements, Arena& arena,
-                                            NameEnv* out) {
+                                            const parser::AstNode* const* syntax_args, ParamBinding binding,
+                                            Arena& arena, NameEnv* out) {
   if (!lambda_accepts_arity(lv, arity)) {
     return ErrorCode::Value;
   }
@@ -158,8 +162,9 @@ std::optional<ErrorCode> bind_lambda_params(const LambdaValue* lv, std::uint32_t
       continue;
     }
     const Value bound = read_whole_element(args[i]);
-    env =
-        lift_elements ? env.extend_lift_element(lv->params[i], bound, arena) : env.extend(lv->params[i], bound, arena);
+    const bool lift = binding == ParamBinding::kHelperElements ||
+                      (binding == ParamBinding::kCallSite && !lv->named && !bound.is_array());
+    env = lift ? env.extend_lift_element(lv->params[i], bound, arena) : env.extend(lv->params[i], bound, arena);
   }
   for (std::uint32_t i = arity; i < lv->param_count; ++i) {
     env = env.extend_omitted(lv->params[i], arena);
@@ -209,9 +214,10 @@ Value invoke_lambda_values_impl(const LambdaValue* lv, std::uint32_t arity, cons
     args = bound.data();
   }
   NameEnv env;
-  const bool lift_elements = params == LambdaParams::kHelperElements && !lv->eta_expanded;
-  if (const std::optional<ErrorCode> err =
-          bind_lambda_params(lv, arity, args, syntax_args, lift_elements, arena, &env)) {
+  const ParamBinding binding = params == LambdaParams::kHelperElements && !lv->eta_expanded
+                                   ? ParamBinding::kHelperElements
+                                   : ParamBinding::kPlain;
+  if (const std::optional<ErrorCode> err = bind_lambda_params(lv, arity, args, syntax_args, binding, arena, &env)) {
     return Value::error(*err);
   }
   const EvalContext body_ctx = lambda_body_context(lv, env, ctx);
@@ -274,7 +280,7 @@ std::optional<ErrorCode> bind_call_site(const LambdaValue* lv, std::uint32_t ari
   }
   std::vector<Value> args;
   evaluate_call_args(call_args, arity, arena, registry, ctx, &args);
-  return bind_lambda_params(lv, arity, args.empty() ? nullptr : args.data(), call_args, /*lift_elements=*/false, arena,
+  return bind_lambda_params(lv, arity, args.empty() ? nullptr : args.data(), call_args, ParamBinding::kCallSite, arena,
                             env);
 }
 

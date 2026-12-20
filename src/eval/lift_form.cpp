@@ -48,8 +48,8 @@ bool array_by_form(const parser::AstNode& node) {
   }
 }
 
-// True for a name bound to a parameter of a lambda helper's callback.
-bool helper_element_name(const parser::AstNode& node, const EvalContext& ctx) {
+// True for a name bound as a lift element.
+bool lift_element_name(const parser::AstNode& node, const EvalContext& ctx) {
   if (node.kind() != parser::NodeKind::NameRef || !node.as_name_sheet().empty() || ctx.name_env() == nullptr) {
     return false;
   }
@@ -57,11 +57,46 @@ bool helper_element_name(const parser::AstNode& node, const EvalContext& ctx) {
   return binding != nullptr && binding->is_lift_element;
 }
 
+// Whether argument `i` of an IF / IFS / CHOOSE / SWITCH / IFERROR call `name` of `arity` arguments is a value arm.
+bool value_arm(std::string_view name, std::uint32_t i, std::uint32_t arity) {
+  if (strings::case_insensitive_eq(name, "IF") || strings::case_insensitive_eq(name, "CHOOSE")) {
+    return i >= 1U;
+  }
+  if (strings::case_insensitive_eq(name, "IFS")) {
+    return i % 2U == 1U;
+  }
+  if (strings::case_insensitive_eq(name, "SWITCH")) {
+    return i >= 2U && (i % 2U == 0U || i + 1U == arity);
+  }
+  return strings::case_insensitive_eq(name, "IFERROR");
+}
+
 bool lifts_by_form(const parser::AstNode& node, const EvalContext& ctx) {
-  return selector_with_array_argument(node) || helper_element_name(node, ctx);
+  return selector_with_array_argument(node) || lift_element_by_form(node, ctx);
 }
 
 }  // namespace
+
+bool lift_element_by_form(const parser::AstNode& node, const EvalContext& ctx) {
+  if (lift_element_name(node, ctx)) {
+    return true;
+  }
+  if (node.kind() != parser::NodeKind::Call) {
+    return false;
+  }
+  const std::string_view name = strip_future_prefix(node.as_call_name());
+  const std::uint32_t arity = node.as_call_arity();
+  // INDEX into a lift element by a single index is one too.
+  if (strings::case_insensitive_eq(name, "INDEX") && arity == 2U && lift_element_name(node.as_call_arg(0), ctx)) {
+    return true;
+  }
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    if (value_arm(name, i, arity) && lift_element_by_form(node.as_call_arg(i), ctx)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 void note_operator_lift(bool array_operand, const parser::AstNode& operand, const parser::AstNode* other_operand,
                         const EvalContext& ctx) {
@@ -75,7 +110,7 @@ void note_operator_lift(bool array_operand, const parser::AstNode& operand, cons
 }
 
 void note_element_argument(const parser::AstNode& arg, const EvalContext& ctx) {
-  if (element_lift_active() && helper_element_name(arg, ctx)) {
+  if (element_lift_active() && lift_element_by_form(arg, ctx)) {
     note_element_lift();
   }
 }
