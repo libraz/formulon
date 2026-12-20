@@ -96,15 +96,19 @@ Checks:
                   `kOk`-style C token. No relative link in CONTRIBUTING.md, the
                   READMEs or `packages/*/README.md` leads to a git-ignored
                   path.
-  dts-enums       Every `export enum` in src/wasm/formulon.d.ts that
+  dts-enums       Every ordinal table in src/wasm/formulon.d.ts that
                   mirrors a C/C++ enum (embind passes these through as
                   plain numbers rather than registering a real
                   `enum_<T>`, so the `.d.ts` copy is the only place the
-                  ordinal values live on the JS side) matches its
-                  source enum's ordinal sequence. Beside a hand-kept list,
-                  every table whose ledger enum names a header `typedef
-                  enum` is checked; a `-1` "absent" member is left out on
-                  both sides. The frozen ordinal
+                  ordinal values live on the JS side) carries each source
+                  member by name with its value, and nothing else. A member
+                  matches by its name without the shared C prefix (or `k`),
+                  ignoring case and underscores, or by the binding name its
+                  ledger constant states. Beside a hand-kept list, every
+                  table whose ledger enum names a header `typedef enum` is
+                  checked; a `-1` "absent" member is left out of the table.
+                  Each table's same-named `export type` ordinal union lists
+                  exactly the table's values. The frozen ordinal
                   tables the two published ESM entry points export
                   (packages/npm/common.mjs via index.mjs / threads.mjs, and
                   packages/npm-native/index.mjs) must then carry the same
@@ -115,6 +119,9 @@ Checks:
                   both. A string table declared `Readonly<Record<Enum,
                   string>>` is keyed by every member of `Enum` in order and
                   carries its source's texts (`ErrorCode`: `kErrorTable`).
+  py-enums        Every Python `IntEnum` / `IntFlag` of a ledger enum
+                  carries the same members with the same values as its
+                  source enum, under the dts-enums matching and exclusions.
   facade-patch-keys
                   Every key the hand-written `PATCH_FIELDS` table of
                   packages/npm/common.mjs, or its generated `PATCH_NULLABLE`
@@ -227,6 +234,7 @@ from binding_drift.declaration_checks import (
     check_dts_wasm,
     check_facade_patch_keys,
     check_pure_js_helpers,
+    check_py_enums,
     check_readme_counts,
     check_staged_dist,
 )
@@ -268,6 +276,7 @@ CHECKS = {
     "readme-facts": check_readme_facts,
     "readme-identifiers": check_readme_identifiers,
     "dts-enums": check_dts_enums,
+    "py-enums": check_py_enums,
     "facade-patch-keys": check_facade_patch_keys,
     "patch-nullability": check_patch_nullability,
     "engine-messages": check_engine_messages,

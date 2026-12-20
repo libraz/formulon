@@ -1579,25 +1579,73 @@ class DeclarationEntryShapeTest(unittest.TestCase):
         self.assertIn("still copies the raw `Workbook`", text)
         self.assertIn("index.mjs still calls `installWorkbookExtensions`", text)
 
-    def test_enum_tables_follow_the_ledger_and_skip_absent_members(self) -> None:
-        header = self.write(
-            "h.h", "typedef enum { FM_BLANKS_ABSENT = -1, FM_BLANKS_GAP = 0, FM_BLANKS_ZERO = 1 } fm_blanks_t;\n"
-        )
-        ledger = self.write(
-            "names.yaml",
-            "schema: 1\ncollections: {}\nentries:\n"
-            "  enum.blanks: { kind: enum, c: fm_blanks_t, js: Blanks, surfaces: [c, wasm] }\n",
-        )
-        dts = "export const Blanks: Readonly<{\n  Gap: 0;\n  Zero: 1;\n}>;\n"
+    BLANKS_HEADER = (
+        "typedef enum { FM_BLANKS_ABSENT = -1, FM_BLANKS_GAP = 0, FM_BLANKS_ZERO = 1, FM_BLANKS_SPAN = 2 } "
+        "fm_blanks_t;\n"
+    )
+    BLANKS_LEDGER = (
+        "schema: 1\ncollections: {}\nentries:\n"
+        "  enum.blanks: { kind: enum, c: fm_blanks_t, js: Blanks, py: Blanks, surfaces: [c, wasm, py] }\n"
+        "  constant.fm_blanks_span:\n"
+        "    { kind: constant, c: FM_BLANKS_SPAN, enum: enum.blanks, js: Bridge, py: BRIDGE,\n"
+        "      surfaces: [c, wasm, py] }\n"
+    )
+    BLANKS_TABLE = "  Gap: 0;\n  Zero: 1;\n  Bridge: 2;\n"
+    BLANKS_UNION = "export type Blanks = 0 | 1 | 2;\n"
+
+    def enum_problems(self, check, dts: str = "", py: str = "") -> list:
+        header = self.write("h.h", self.BLANKS_HEADER)
+        ledger = self.write("names.yaml", self.BLANKS_LEDGER)
+        wasm = self.write("w.d.ts", dts)
+        package = self.root / "py"
+        self.write("py/_enums.py", py)
         with (
             patch.object(declaration_checks, "CAPI_HEADER", header),
             patch.object(declaration_checks, "LEDGER_PATH", ledger),
+            patch.object(declaration_checks, "WASM_DTS", wasm),
+            patch.object(declaration_checks, "PYTHON_PKG_DIR", package),
+            patch.object(declaration_checks, "REPO_ROOT", self.root),
+            patch.object(declaration_checks, "_DTS_ENUM_SOURCES", {}),
+            patch.object(declaration_checks, "_check_js_constant_tables", lambda _text: []),
+            patch.object(declaration_checks, "check_string_tables", lambda *_args: []),
         ):
-            sources = declaration_checks._enum_sources(dts)
-        self.assertEqual(sources["Blanks"][1], "fm_blanks_t")
-        c_values = enum_decl._extract_c_typedef_enum(header.read_text(), "fm_blanks_t")
-        self.assertEqual(declaration_checks._present(c_values), enum_decl._extract_ts_enum(dts, "Blanks"))
-        self.assertNotEqual(c_values, enum_decl._extract_ts_enum(dts, "Blanks"))
+            return check()
+
+    def dts_problems(self, table: str, union: str = BLANKS_UNION) -> list:
+        return self.enum_problems(
+            declaration_checks.check_dts_enums, dts="export const Blanks: Readonly<{\n" + table + "}>;\n" + union
+        )
+
+    def py_problems(self, members: str) -> list:
+        return self.enum_problems(
+            declaration_checks.check_py_enums, py="from enum import IntEnum\n\n\nclass Blanks(IntEnum):\n" + members
+        )
+
+    def test_enum_tables_follow_the_ledger_and_skip_absent_members(self) -> None:
+        self.assertEqual(self.dts_problems(self.BLANKS_TABLE), [])
+        self.assertEqual(self.py_problems("    GAP = 0\n    ZERO = 1\n    BRIDGE = 1 << 1\n"), [])
+
+    def test_a_table_with_swapped_values_is_reported_by_member(self) -> None:
+        problems = self.dts_problems("  Gap: 1;\n  Zero: 0;\n  Bridge: 2;\n")
+        self.assertTrue(any("Blanks.Gap is 1, but FM_BLANKS_GAP is 0" in p for p in problems), problems)
+        self.assertTrue(any("Blanks.Zero is 0, but FM_BLANKS_ZERO is 1" in p for p in problems), problems)
+
+    def test_a_renamed_table_member_is_reported(self) -> None:
+        problems = self.dts_problems("  Hole: 0;\n  Zero: 1;\n  Bridge: 2;\n")
+        self.assertTrue(any("Blanks lacks FM_BLANKS_GAP = 0" in p for p in problems), problems)
+        self.assertTrue(any("Blanks.Hole = 0 has no source member" in p for p in problems), problems)
+        problems = self.dts_problems("  Gap: 0;\n  Zero: 1;\n  Span: 2;\n")
+        self.assertTrue(any("Blanks lacks FM_BLANKS_SPAN = 2" in p for p in problems), problems)
+
+    def test_a_union_missing_a_table_value_is_reported(self) -> None:
+        problems = self.dts_problems(self.BLANKS_TABLE, "export type Blanks =\n  | 0\n  | 1;\n")
+        self.assertTrue(any("the Blanks union" in p and "[0, 1]" in p for p in problems), problems)
+
+    def test_a_python_enum_drifting_from_c_is_reported(self) -> None:
+        problems = self.py_problems("    GAP = 0\n    ZERO = 2\n    BRIDGE = 1\n")
+        self.assertTrue(any("py-enums: Blanks.ZERO is 2, but FM_BLANKS_ZERO is 1" in p for p in problems), problems)
+        problems = self.py_problems("    ABSENT = -1\n    GAP = 0\n    ZERO = 1\n    BRIDGE = 2\n")
+        self.assertTrue(any("Blanks.ABSENT = -1 has no source member" in p for p in problems), problems)
 
     def test_a_patch_only_member_is_left_out_of_the_table(self) -> None:
         header = self.write(
@@ -1627,7 +1675,7 @@ class DeclarationEntryShapeTest(unittest.TestCase):
 
         self.assertEqual(problems("  Text: 1;\n  Ref: 2;\n"), [])
         self.assertTrue(any("patch-only" in p for p in problems("  None: 0;\n  Text: 1;\n  Ref: 2;\n")))
-        self.assertTrue(any("has ordinals" in p for p in problems("  Text: 1;\n")))
+        self.assertTrue(any("ChartTitleKind lacks FM_CHART_TITLE_REF = 2" in p for p in problems("  Text: 1;\n")))
 
     def test_a_member_missing_from_common_members_or_the_interface_is_reported(self) -> None:
         problems = self.run_check(

@@ -3756,10 +3756,11 @@ entries:
     was: { js: ExcelProfileId, py: ExcelProfileId }
   enum.external_link_kind:
     kind: enum
+    c: fm_external_link_kind_t
     js: ExternalLinkKind
     py: ExternalLinkKind
-    surfaces: [wasm, native, py]
-    was: { js: ExternalLinkKind, py: ExternalLinkKind }
+    surfaces: [c, wasm, native, py]
+    was: { c: fm_external_link_kind_t, js: ExternalLinkKind, py: ExternalLinkKind }
   record.fill_result:
     kind: record
     role: result
@@ -14315,21 +14316,25 @@ entries:
   constant.fm_external_link_kind_unknown:
     kind: constant
     c: FM_EXTERNAL_LINK_KIND_UNKNOWN
+    enum: enum.external_link_kind
     surfaces: [c]
     was: { c: FM_EXTERNAL_LINK_KIND_UNKNOWN }
   constant.fm_external_link_kind_external_book:
     kind: constant
     c: FM_EXTERNAL_LINK_KIND_EXTERNAL_BOOK
+    enum: enum.external_link_kind
     surfaces: [c]
     was: { c: FM_EXTERNAL_LINK_KIND_EXTERNAL_BOOK }
   constant.fm_external_link_kind_ole:
     kind: constant
     c: FM_EXTERNAL_LINK_KIND_OLE
+    enum: enum.external_link_kind
     surfaces: [c]
     was: { c: FM_EXTERNAL_LINK_KIND_OLE }
   constant.fm_external_link_kind_dde:
     kind: constant
     c: FM_EXTERNAL_LINK_KIND_DDE
+    enum: enum.external_link_kind
     surfaces: [c]
     was: { c: FM_EXTERNAL_LINK_KIND_DDE }
   constant.fm_drawing_restore_new_id:
@@ -16191,10 +16196,6 @@ entries:
     js: SheetViewMode
     py: SheetViewMode
     surfaces: [c, wasm, native, py]
-  enum.external_link_kind_c:
-    kind: enum
-    c: fm_external_link_kind_t
-    surfaces: [c]
   enum.cf_data_bar_direction:
     kind: enum
     c: fm_cf_data_bar_direction_t

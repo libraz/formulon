@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
@@ -20,16 +21,17 @@ from .api_conventions_bindings import FACADE_EXTRA, OOXML_CLASSES, SHEET_CLASS, 
 from .enum_decl import (
     _cpp_enum_class_values,
     _extract_c_typedef_enum,
+    _extract_c_typedef_enum_members,
     _extract_cpp_enum_class,
-    _extract_ts_enum,
+    _extract_ts_union,
     _parse_ts_named_enum,
+    c_member_keys,
+    cpp_member_key,
+    norm_member,
 )
 from .surface_files import (
     _SKIPPED,
-    CALC_MODE_H,
     CAPI_HEADER,
-    CF_MATCH_H,
-    EXTERNAL_LINKS_H,
     NODE_ADDON_CC,
     NODE_DIST_DIR,
     NODE_DTS,
@@ -39,6 +41,7 @@ from .surface_files import (
     NODE_WORKBOOK_CLASS_CC,
     NPM_COMMON_MJS,
     NPM_ENTRY_MJS,
+    PYTHON_PKG_DIR,
     REPO_ROOT,
     VALUE_H,
     WASM_BINDINGS_CPP,
@@ -577,11 +580,8 @@ _DTS_ENUM_SOURCES = {
     "CfValueObjectType": (CAPI_HEADER, "fm_cf_value_object_type_t", _extract_c_typedef_enum),
     "IconSetName": (CAPI_HEADER, "fm_icon_set_name_t", _extract_c_typedef_enum),
     "ValidationType": (CAPI_HEADER, "fm_validation_type_t", _extract_c_typedef_enum),
-    "CfMatchKind": (CF_MATCH_H, "CFMatchKind", _extract_cpp_enum_class),
-    "CalcMode": (CALC_MODE_H, "CalcMode", _extract_cpp_enum_class),
-    "RefMode": (CALC_MODE_H, "RefMode", _extract_cpp_enum_class),
+    # The header's `fm_error_code_t` is a bare `int32_t` with no member constants, so the engine enum is the source.
     "ErrorCode": (VALUE_H, "ErrorCode", _extract_cpp_enum_class),
-    "ExternalLinkKind": (EXTERNAL_LINKS_H, "Kind", _extract_cpp_enum_class),
 }
 
 
@@ -603,55 +603,191 @@ def _enum_sources(dts_text: str) -> Dict[str, tuple]:
     return sources
 
 
-def _present(values: List[int]) -> List[int]:
-    """Ordinals without `-1`: an "absent" member is `-1` in C and `null` in the binding, never a table member."""
-    return [v for v in values if v != -1]
-
-
-# C members that only instruct a patch, keyed by the `.d.ts` table that leaves them out: the binding spells the
-# instruction as a `null` record (`title: null` clears the title), so the table never carries the member.
+# C members that only instruct a patch, keyed by the `.d.ts` table name: the bindings spell the instruction as a
+# `null` record (`title: null` clears the title), so neither the table nor the Python class carries the member.
 _PATCH_ONLY_ORDINALS = {
     "ChartTitleKind": frozenset({0}),
 }
 
 
+def _source_members(source_path: Path, source_enum: str, extractor) -> Optional[Dict[str, Tuple[str, int]]]:
+    """`norm_member` key -> (member, value) of a source enum, or `None` when it cannot be read."""
+    text = _read(source_path)
+    if extractor is _extract_c_typedef_enum:
+        members = _extract_c_typedef_enum_members(text, source_enum)
+        keys = c_member_keys(list(members)) if members else {}
+    else:
+        members = _cpp_enum_class_values(text, source_enum)
+        keys = {n: cpp_member_key(n) for n in members} if members else {}
+    return None if members is None else {keys[n]: (n, v) for n, v in members.items()}
+
+
+def _ledger_member_names(ledger: Ledger, field: str) -> Dict[str, str]:
+    """C enumerator -> its binding member name, for the ledger members that state one under `field`."""
+    out: Dict[str, str] = {}
+    for entry in ledger.entries.values():
+        if isinstance(entry, dict) and entry.get("kind") == "constant" and "enum" in entry:
+            name, c_name = entry.get(field), entry.get("c")
+            if isinstance(name, str) and isinstance(c_name, str):
+                out[c_name] = name
+    return out
+
+
+def _member_drift(
+    label: str, binding: Dict[str, int], source: Dict[str, Tuple[str, int]], renamed: Dict[str, str], skip
+) -> List[str]:
+    """Every present source member is in `binding` by name with its value, and `binding` carries nothing else.
+
+    `-1` ("absent") and the `skip` ordinals stay out of the binding; `renamed` gives a member's binding name where
+    the ledger states one.
+    """
+    want: Dict[str, Tuple[str, int]] = {}
+    for key, (member, value) in source.items():
+        if value != -1 and value not in skip:
+            want[norm_member(renamed[member]) if member in renamed else key] = (member, value)
+    have = {norm_member(name): (name, value) for name, value in binding.items()}
+    problems: List[str] = []
+    for key in sorted(set(want) | set(have)):
+        if key not in have:
+            problems.append(f"{label} lacks {want[key][0]} = {want[key][1]}")
+        elif key not in want:
+            problems.append(f"{label}.{have[key][0]} = {have[key][1]} has no source member")
+        elif have[key][1] != want[key][1]:
+            problems.append(f"{label}.{have[key][0]} is {have[key][1]}, but {want[key][0]} is {want[key][1]}")
+    return problems
+
+
 def check_dts_enums() -> List[str]:
     problems: List[str] = []
     dts_text = _read(WASM_DTS)
+    renamed = _ledger_member_names(_ledger(), "js")
+    dts_label = WASM_DTS.relative_to(REPO_ROOT)
 
     for ts_name, (source_path, source_enum, extractor) in sorted(_enum_sources(dts_text).items()):
-        ts_values = _extract_ts_enum(dts_text, ts_name)
-        if ts_values is None:
-            problems.append(
-                f"dts-enums: could not find/parse the `{ts_name}` table in {WASM_DTS.relative_to(REPO_ROOT)}"
-            )
+        table = _parse_ts_named_enum(dts_text, ts_name)
+        if table is None:
+            problems.append(f"dts-enums: could not find/parse the `{ts_name}` table in {dts_label}")
             continue
 
-        source_text = _read(source_path)
-        source_values = extractor(source_text, source_enum)
-        if source_values is None:
+        source = _source_members(source_path, source_enum, extractor)
+        if source is None:
             problems.append(
                 f"dts-enums: could not find/parse `{source_enum}` in {source_path.relative_to(REPO_ROOT)} "
-                f"(needed to check {WASM_DTS.relative_to(REPO_ROOT)}'s {ts_name})"
+                f"(needed to check {dts_label}'s {ts_name})"
             )
             continue
 
         patch_only = _PATCH_ONLY_ORDINALS.get(ts_name, frozenset())
-        stale = sorted(v for v in patch_only if v not in source_values or v in ts_values)
+        source_values = {v for _, v in source.values()}
+        stale = sorted(v for v in patch_only if v not in source_values or v in table.values())
         if stale:
             problems.append(
                 f"dts-enums: {ts_name} lists patch-only ordinals {stale} that {source_enum} lacks or the table carries"
             )
-        if _present(ts_values) != [v for v in _present(source_values) if v not in patch_only]:
-            problems.append(
-                f"dts-enums: {ts_name} in {WASM_DTS.relative_to(REPO_ROOT)} has ordinals {ts_values}, "
-                f"but its source {source_enum} in {source_path.relative_to(REPO_ROOT)} has {source_values}"
-            )
+        problems.extend(
+            f"dts-enums: {problem} (source {source_enum} in {source_path.relative_to(REPO_ROOT)})"
+            for problem in _member_drift(ts_name, table, source, renamed, patch_only)
+        )
 
+    problems.extend(_check_ts_unions(dts_text))
     problems.extend(_check_js_constant_tables(dts_text))
     common_text, value_h_text = _read(NPM_COMMON_MJS), _read(VALUE_H)
     problems.extend(check_string_tables(common_text, dts_text, value_h_text))
     problems.extend(check_string_tables(common_text, _read(NODE_DTS), value_h_text, NODE_DTS.name))
+    return problems
+
+
+_TS_TABLE_RE = re.compile(r"^export const (\w+): Readonly<\{", re.MULTILINE)
+
+
+def _check_ts_unions(dts_text: str) -> List[str]:
+    """Each ordinal table's same-named `export type` union lists exactly the table's values."""
+    problems: List[str] = []
+    for name in sorted(set(_TS_TABLE_RE.findall(dts_text))):
+        table = _parse_ts_named_enum(dts_text, name)
+        union = _extract_ts_union(dts_text, name)
+        if table is None or union is None:
+            continue
+        if sorted(set(union)) != sorted(set(table.values())):
+            problems.append(
+                f"dts-enums: the {name} union in {WASM_DTS.relative_to(REPO_ROOT)} is {sorted(set(union))}, "
+                f"but its table has {sorted(set(table.values()))}"
+            )
+    return problems
+
+
+def _py_int(node: ast.AST, members: Dict[str, int]) -> Optional[int]:
+    """An `IntEnum` / `IntFlag` member's value: an int literal, an earlier member, or `-`, `<<`, `|`, `+` of them."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+        return node.value
+    if isinstance(node, ast.Name):
+        return members.get(node.id)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        value = _py_int(node.operand, members)
+        return None if value is None else -value
+    if isinstance(node, ast.BinOp):
+        left, right = _py_int(node.left, members), _py_int(node.right, members)
+        if left is None or right is None:
+            return None
+        if isinstance(node.op, ast.LShift):
+            return left << right
+        if isinstance(node.op, ast.BitOr):
+            return left | right
+        if isinstance(node.op, ast.Add):
+            return left + right
+    return None
+
+
+def _py_enum_classes(package: Path) -> Dict[str, Optional[Dict[str, int]]]:
+    """Each `IntEnum` / `IntFlag` class of the package -> member -> value, or `None` when a member is unreadable."""
+    out: Dict[str, Optional[Dict[str, int]]] = {}
+    for path in sorted(package.glob("*.py")):
+        for node in ast.walk(ast.parse(_read(path), filename=str(path))):
+            bases = {getattr(b, "id", getattr(b, "attr", "")) for b in getattr(node, "bases", [])}
+            if not isinstance(node, ast.ClassDef) or not bases & {"IntEnum", "IntFlag"}:
+                continue
+            members: Optional[Dict[str, int]] = {}
+            for item in node.body:
+                if isinstance(item, ast.Assign) and len(item.targets) == 1 and isinstance(item.targets[0], ast.Name):
+                    value = _py_int(item.value, members)
+                    if value is None:
+                        members = None
+                        break
+                    members[item.targets[0].id] = value
+            out[node.name] = members
+    return out
+
+
+def check_py_enums() -> List[str]:
+    """Each Python `IntEnum` / `IntFlag` of a ledger enum carries its source enum's members by name, with their values.
+
+    The source is the entry's C `typedef enum`, else the C++ enum the same-named `.d.ts` table mirrors.
+    """
+    problems: List[str] = []
+    ledger = _ledger()
+    renamed = _ledger_member_names(ledger, "py")
+    classes = _py_enum_classes(PYTHON_PKG_DIR)
+    header = _read(CAPI_HEADER)
+    for entry in sorted((e for e in ledger.entries.values() if isinstance(e, dict)), key=lambda e: str(e.get("py"))):
+        py_name, c_name, js_name = entry.get("py"), entry.get("c"), entry.get("js")
+        if entry.get("kind") != "enum" or not isinstance(py_name, str) or py_name not in classes:
+            continue
+        if isinstance(c_name, str) and _extract_c_typedef_enum(header, c_name) is not None:
+            source_path, source_enum, extractor = CAPI_HEADER, c_name, _extract_c_typedef_enum
+        elif js_name in _DTS_ENUM_SOURCES:
+            source_path, source_enum, extractor = _DTS_ENUM_SOURCES[js_name]
+        else:
+            continue
+        members = classes[py_name]
+        source = _source_members(source_path, source_enum, extractor)
+        if members is None or source is None:
+            problems.append(f"py-enums: could not read {py_name} or its source {source_enum}")
+            continue
+        patch_only = _PATCH_ONLY_ORDINALS.get(js_name, frozenset()) if isinstance(js_name, str) else frozenset()
+        problems.extend(
+            f"py-enums: {problem} (source {source_enum} in {source_path.relative_to(REPO_ROOT)})"
+            for problem in _member_drift(py_name, members, source, renamed, patch_only)
+        )
     return problems
 
 

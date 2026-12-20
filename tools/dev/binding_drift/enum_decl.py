@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 # ---------------------------------------------------------------------------
 # Check 5: src/wasm/formulon.d.ts enum tables (`export const X: Readonly<{...}>`) <-> their C/C++
@@ -55,6 +55,68 @@ def _extract_c_typedef_enum(text: str, type_name: str) -> Optional[List[int]]:
     if not match:
         return None
     return _parse_enum_body(match.group(1))
+
+
+def _extract_c_typedef_enum_members(text: str, type_name: str) -> Optional[Dict[str, int]]:
+    """The name -> value sibling of `_extract_c_typedef_enum`, in declaration order."""
+    match = re.search(r"typedef enum\s*\{([^}]*)\}\s*" + re.escape(type_name) + r"\s*;", text, re.DOTALL)
+    return None if match is None else _parse_enum_members(match.group(1))
+
+
+def _parse_enum_members(body: str) -> Optional[Dict[str, int]]:
+    """`_parse_enum_body` keeping each member's name."""
+    values: Dict[str, int] = {}
+    next_value = 0
+    for part in _ENUM_BODY_COMMENT_RE.sub("", body).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        match = _ENUM_MEMBER_RE.match(part)
+        if not match:
+            return None
+        if match.group(2) is not None:
+            next_value = int(match.group(2), 0)
+        values[match.group(1)] = next_value
+        next_value += 1
+    return values
+
+
+def norm_member(name: str) -> str:
+    """A member name reduced to its comparable spelling: no underscores, lower case."""
+    return name.replace("_", "").lower()
+
+
+def c_member_keys(names: List[str]) -> Dict[str, str]:
+    """Each C enumerator's `norm_member` key once the prefix every member shares is dropped.
+
+    A remainder that starts with a digit keeps the last prefix word (`FM_COMPATIBILITY_VERSION_1` -> `version1`).
+    """
+    words = [n.split("_") for n in names]
+    depth = 0
+    if len(names) > 1:
+        while all(len(w) > depth + 1 for w in words) and len({tuple(w[: depth + 1]) for w in words}) == 1:
+            depth += 1
+    keys: Dict[str, str] = {}
+    for name, parts in zip(names, words):
+        cut = depth if len(names) > 1 else max(len(parts) - 1, 0)
+        if cut and parts[cut][:1].isdigit():
+            cut -= 1
+        keys[name] = norm_member("".join(parts[cut:]))
+    return keys
+
+
+def cpp_member_key(name: str) -> str:
+    """A scoped enumerator's `norm_member` key, without the `k` constant prefix (`kAutoNoTable` -> `autonotable`)."""
+    return norm_member(name[1:] if re.match(r"k[A-Z0-9]", name) else name)
+
+
+_TS_UNION_RE = r"^export type {name}\s*=\s*((?:\|?\s*-?\d+\s*)+);"
+
+
+def _extract_ts_union(text: str, name: str) -> Optional[List[int]]:
+    """The ordinals of `export type Name = 0 | 1 | ...`, single- or multi-line, or `None`."""
+    match = re.search(_TS_UNION_RE.format(name=re.escape(name)), text, re.MULTILINE)
+    return None if match is None else [int(v) for v in re.findall(r"-?\d+", match.group(1))]
 
 
 def _cpp_enum_class_body(text: str, enum_name: str) -> Optional[str]:
