@@ -305,7 +305,7 @@ void register_stats_builtins(FunctionRegistry& registry) {
           builtins_detail::scalar_last_arg({"TRIMMEAN", 2u, 2u, &stats_detail::TrimMean, true, true}),
           NestedElement::kNA),
       builtins_detail::nested({"SKEW", 1u, kVariadic, &stats_detail::Skew, true, true, true}, NestedElement::kNA),
-      {"SKEW.P", 1u, kVariadic, &stats_detail::SkewP, true, true, true},
+      builtins_detail::nested({"SKEW.P", 1u, kVariadic, &stats_detail::SkewP, true, true, true}, NestedElement::kNA),
       builtins_detail::nested({"KURT", 1u, kVariadic, &stats_detail::Kurt, true, true, true}, NestedElement::kNA),
   };
   builtins_detail::register_builtin_functions(registry, range_stats, sizeof(range_stats) / sizeof(range_stats[0]));

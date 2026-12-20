@@ -734,12 +734,17 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
     if (!collect_arg(call.as_call_arg(2), arena, registry, ctx, HiddenScope::kAll, &cells, &hidden, nested_out, &err)) {
       return err;
     }
+    const Value k_arg = read_k(call.as_call_arg(3), arena, registry, ctx);
+    // A GROUPBY / PIVOTBY group cell among the data is #N/A under every option.
+    if (!k_arg.is_array() &&
+        std::any_of(cells.begin(), cells.end(), [](const Value& v) { return v.error_group_value() != nullptr; })) {
+      return Value::error(ErrorCode::NA);
+    }
     aggregate_filter_detail::compact_by_flags(&cells, hidden, ignore_hidden, nested, ignore_nested);
     if (!apply_filters(&cells, code, ignore_errors, &err)) {
       // An array k fails per element with the data error.
-      const Value k_for_error = read_k(call.as_call_arg(3), arena, registry, ctx);
-      if (k_for_error.is_array()) {
-        return map_array_with(*k_for_error.as_array(), [&err](const Value&) { return err; }, arena);
+      if (k_arg.is_array()) {
+        return map_array_with(*k_arg.as_array(), [&err](const Value&) { return err; }, arena);
       }
       return err;
     }
@@ -775,11 +780,10 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
           return Value::error(ErrorCode::Value);
       }
     };
-    const Value k_value = read_k(call.as_call_arg(3), arena, registry, ctx);
-    if (k_value.is_array()) {
-      return map_array_with(*k_value.as_array(), [&](const Value& k) { return at_k(k, /*last=*/false); }, arena);
+    if (k_arg.is_array()) {
+      return map_array_with(*k_arg.as_array(), [&](const Value& k) { return at_k(k, /*last=*/false); }, arena);
     }
-    return at_k(k_value, /*last=*/true);
+    return at_k(k_arg, /*last=*/true);
   }
 
   // Codes 1..13 take references only: a value argument is #VALUE!, and an

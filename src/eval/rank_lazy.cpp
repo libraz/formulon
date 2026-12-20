@@ -34,6 +34,7 @@
 #include "eval/array_alloc.h"
 #include "eval/coerce.h"
 #include "eval/eval_context.h"
+#include "eval/group_element.h"
 #include "eval/lazy_impls.h"
 #include "eval/omitted_arg.h"
 #include "eval/range_args.h"
@@ -90,7 +91,8 @@ std::variant<Value, std::vector<double>> collect_percentrank_array(const parser:
     if (range.from_scalar || arg_node.kind() == parser::NodeKind::ArrayLiteral) {
       return *error_cell;
     }
-    *cell_error = *error_cell;
+    // A GROUPBY / PIVOTBY group cell reads as #N/A.
+    *cell_error = nested_stand_in(NestedElement::kNA, *error_cell);
     return std::vector<double>{};
   }
   std::vector<double> nums;

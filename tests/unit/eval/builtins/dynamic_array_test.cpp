@@ -1183,8 +1183,8 @@ TEST(BuiltinsDynamicArray, GroupElementComputedByLiftingRead) {
 }
 
 // A reducer reads a group cell holding an array by its own rule: SUM, COUNT and COUNTA walk the array; AVERAGE,
-// MAX, MIN, MEDIAN, PRODUCT, AND and the dispersion, mode, percentile and quartile reducers are #N/A; SUMPRODUCT
-// counts the cell as zero.
+// MAX, MIN, MEDIAN, PRODUCT, AND and the dispersion, mode, percentile, percent-rank and quartile reducers are #N/A,
+// as are AGGREGATE's k-taking functions; SUMPRODUCT counts the cell as zero.
 TEST(BuiltinsDynamicArray, ReducerReadsGroupCellByItsRule) {
   const std::string na = "error " + std::to_string(static_cast<int>(ErrorCode::NA));
   for (const char* shape : {"SEQUENCE(1,3)", "SEQUENCE(3)"}) {
@@ -1214,14 +1214,32 @@ TEST(BuiltinsDynamicArray, ReducerReadsGroupCellByItsRule) {
   }
   const std::string grid = "GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0)";
   for (const char* fn : {"STDEV.S", "STDEV.P", "STDEVP", "STDEVA", "STDEVPA", "VAR.S", "VAR.P", "VARP", "VARA", "VARPA",
-                         "MODE.SNGL", "MODE.MULT", "GEOMEAN", "HARMEAN", "DEVSQ", "AVEDEV", "KURT", "SKEW"}) {
+                         "MODE.SNGL", "MODE.MULT", "GEOMEAN", "HARMEAN", "DEVSQ", "AVEDEV", "KURT", "SKEW", "SKEW.P"}) {
     EXPECT_EQ(ResultCells(std::string("=") + fn + "(" + grid + ")"), std::vector<std::string>{na}) << fn;
   }
-  const std::pair<const char*, const char*> with_k[] = {{"PERCENTILE.INC", "0.5"}, {"PERCENTILE.EXC", "0.5"},
-                                                        {"QUARTILE", "1"},         {"QUARTILE.INC", "1"},
-                                                        {"QUARTILE.EXC", "1"},     {"TRIMMEAN", "0.2"}};
+  const std::pair<const char*, const char*> with_k[] = {
+      {"PERCENTILE.INC", "0.5"}, {"PERCENTILE.EXC", "0.5"}, {"QUARTILE", "1"},
+      {"QUARTILE.INC", "1"},     {"QUARTILE.EXC", "1"},     {"TRIMMEAN", "0.2"},
+      {"PERCENTRANK", "1"},      {"PERCENTRANK.INC", "1"},  {"PERCENTRANK.EXC", "1"}};
   for (const auto& [fn, k] : with_k) {
     EXPECT_EQ(ResultCells(std::string("=") + fn + "(" + grid + "," + k + ")"), std::vector<std::string>{na}) << fn;
+  }
+  EXPECT_EQ(ResultCells("=PERCENTRANK(HSTACK(" + grid + ",{5;6}),1)"), std::vector<std::string>{na});
+  // AGGREGATE's k-taking functions give #N/A under every option, error-ignoring ones included.
+  for (const char* options : {"0", "1", "2", "3", "4", "5", "6", "7"}) {
+    EXPECT_EQ(ResultCells(std::string("=AGGREGATE(14,") + options + "," + grid + ",1)"), std::vector<std::string>{na})
+        << options;
+  }
+  const std::pair<const char*, const char*> by_function[] = {
+      {"15", "1"}, {"16", "0.5"}, {"17", "1"}, {"18", "0.5"}, {"19", "1"}};
+  for (const auto& [fn, k] : by_function) {
+    EXPECT_EQ(ResultCells(std::string("=AGGREGATE(") + fn + ",6," + grid + "," + k + ")"), std::vector<std::string>{na})
+        << fn;
+  }
+  const std::string value_error = "error " + std::to_string(static_cast<int>(ErrorCode::Value));
+  for (const char* call : {"1,6,", "9,6,"}) {
+    EXPECT_EQ(ResultCells(std::string("=AGGREGATE(") + call + grid + ")"), std::vector<std::string>{value_error})
+        << call;
   }
 }
 
