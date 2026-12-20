@@ -59,12 +59,14 @@ struct HMS {
 struct CivilTime {
   YMD date;
   HMS time;
+  /// Hundredths of the second, the finest step Excel's clock takes.
+  unsigned centisecond = 0;
 };
 
-/// True when both readings name the same second.
+/// True when both readings name the same centisecond.
 inline bool same_civil_time(const CivilTime& lhs, const CivilTime& rhs) noexcept {
   return lhs.date.y == rhs.date.y && lhs.date.m == rhs.date.m && lhs.date.d == rhs.date.d && lhs.time.h == rhs.time.h &&
-         lhs.time.m == rhs.time.m && lhs.time.s == rhs.time.s;
+         lhs.time.m == rhs.time.m && lhs.time.s == rhs.time.s && lhs.centisecond == rhs.centisecond;
 }
 
 /// Number of seconds in one day. Floating-point expressions explicitly cast

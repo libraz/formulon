@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <ctime>
+#include <ratio>
 
 namespace formulon {
 namespace date_time {
@@ -379,7 +380,9 @@ CivilTime host_civil_time() noexcept {
   // decomposition to use, and the result is handed back as civil fields so
   // no caller has to re-derive a timezone.
   using std::chrono::system_clock;
-  const std::time_t stamp = system_clock::to_time_t(system_clock::now());
+  const system_clock::time_point now = system_clock::now();
+  const system_clock::time_point whole = std::chrono::floor<std::chrono::seconds>(now);
+  const std::time_t stamp = system_clock::to_time_t(whole);
   std::tm local{};
 #if defined(FORMULON_WASM_HOST_UTC_OFFSET)
   const std::time_t shifted = stamp + formulon_host_utc_offset(static_cast<std::int64_t>(stamp));
@@ -389,7 +392,11 @@ CivilTime host_civil_time() noexcept {
 #else
   localtime_r(&stamp, &local);
 #endif
-  return CivilFromTm(local);
+  CivilTime out = CivilFromTm(local);
+  // Truncated to the centisecond; rounding the host reading instead is not observable.
+  out.centisecond = static_cast<unsigned>(
+      std::chrono::duration_cast<std::chrono::duration<std::int64_t, std::centi>>(now - whole).count());
+  return out;
 }
 
 }  // namespace date_time

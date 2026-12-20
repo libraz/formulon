@@ -877,8 +877,8 @@ Value Days360_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
 // ---------------------------------------------------------------------------
 
 // Splits a wall-clock reading into the two halves of an Excel serial: the
-// day count under the workbook epoch, and the time of day as a fraction of
-// 86,400 seconds.
+// day count under the workbook epoch, and the time of day as a whole count of
+// centiseconds over 8,640,000.
 struct SerialNow {
   double date_serial;
   double tod_fraction;
@@ -886,9 +886,10 @@ struct SerialNow {
 
 SerialNow serial_from_civil(const date_time::CivilTime& now, bool date1904) noexcept {
   const double date_serial = date_time::serial_from_ymd(now.date.y, now.date.m, now.date.d, date1904);
-  const double tod = (static_cast<double>(now.time.h) * 3600.0 + static_cast<double>(now.time.m) * 60.0 +
-                      static_cast<double>(now.time.s)) /
-                     static_cast<double>(kSecondsPerDay);
+  const std::int64_t seconds = static_cast<std::int64_t>(now.time.h) * 3600 +
+                               static_cast<std::int64_t>(now.time.m) * 60 + static_cast<std::int64_t>(now.time.s);
+  const double tod = static_cast<double>(seconds * 100 + static_cast<std::int64_t>(now.centisecond)) /
+                     static_cast<double>(kSecondsPerDay * 100);
   return SerialNow{date_serial, tod};
 }
 

@@ -85,6 +85,30 @@ TEST(ClockSeam, AnUnpinnedContextStillFollowsTheHostClock) {
   EXPECT_GT(v.as_number(), 0.0);
   EXPECT_EQ(v.as_number(), std::floor(v.as_number()));
 }
+
+// 15:30:45.37: NOW() is the day plus a whole count of centiseconds over 8,640,000.
+constexpr date_time::CivilTime kPinnedCentisecond{{2026, 4U, 23U}, {15U, 30U, 45U}, 37U};
+
+TEST(ClockSeam, NowCarriesThePinnedCentisecond) {
+  const Value v = EvalSourcePinned("=NOW()", kPinnedCentisecond);
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), kPinnedSerial + 5584537.0 / 8640000.0);
+}
+
+TEST(ClockSeam, TodayDropsThePinnedCentisecond) {
+  const Value v = EvalSourcePinned("=TODAY()", kPinnedCentisecond);
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), kPinnedSerial);
+}
+
+TEST(ClockSeam, TheHostClockReadsWholeCentiseconds) {
+  const Value v = EvalSource("=NOW()");
+  ASSERT_TRUE(v.is_number());
+  const double day = std::floor(v.as_number());
+  const double steps = std::nearbyint((v.as_number() - day) * 8640000.0);
+  EXPECT_NEAR((v.as_number() - day) * 8640000.0, steps, 1e-3);
+  EXPECT_EQ(v.as_number(), day + steps / 8640000.0);
+}
 // ---------------------------------------------------------------------------
 // Weekdays of 1900 serials
 // ---------------------------------------------------------------------------
