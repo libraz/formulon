@@ -38,6 +38,7 @@
 
 #include "eval/array_alloc.h"
 #include "eval/coerce.h"
+#include "eval/conditional_aggregates.h"
 #include "eval/declared_rect.h"
 #include "eval/defined_name_resolve.h"
 #include "eval/dynamic_array/anchor.h"
@@ -779,7 +780,13 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
       if (lifted[i] != 0U || is_constant_node(arg) || is_omitted_arg(arg)) {
         continue;
       }
-      if (!replace(i, eval_node_ref(arg, arena, registry, ctx))) {
+      const Value read = eval_node_ref(arg, arena, registry, ctx);
+      // A refused range parameter read as a value array refuses the call before any element is lifted.
+      if (param_in_set(entry.value_array_refused, i) && read.is_array() &&
+          value_array_refusal(read.as_array_rows(), read.as_array_cols(), arena, result)) {
+        return nullptr;
+      }
+      if (!replace(i, read)) {
         *result = Value::error(ErrorCode::Num);
         return nullptr;
       }

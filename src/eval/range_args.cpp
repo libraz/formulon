@@ -133,11 +133,16 @@ bool IsIntersectedReference(const parser::AstNode& node) {
 // bare-scalar collapse at the bottom of the function rather than from a
 // genuine rectangle. Families whose argument slot documents a reference
 // or array need that distinction to keep rejecting `=IRR(5)`.
+// `out_value_array` — when non-null — reports `RangeResult::value_array`.
 bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const FunctionRegistry& registry,
                             const EvalContext& ctx, std::vector<Value>* out_cells, ErrorCode* out_err_code,
-                            std::uint32_t& out_rows, std::uint32_t& out_cols, bool* out_scalar = nullptr) {
+                            std::uint32_t& out_rows, std::uint32_t& out_cols, bool* out_scalar = nullptr,
+                            bool* out_value_array = nullptr) {
   if (out_scalar != nullptr) {
     *out_scalar = false;
+  }
+  if (out_value_array != nullptr) {
+    *out_value_array = false;
   }
   // A name bound to a reference (`VLOOKUP(key, t, 2, FALSE)` with `t` bound by
   // LET) is read as that reference; a name bound to a value is read as that
@@ -161,6 +166,7 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
   // reference's cells; any other result of it takes the value path below.
   Value call_value = Value::blank();
   const bool reference_call = is_returned_reference(arg_node, ctx);
+  bool call_value_array = false;
   if (reference_call) {
     RangeResult read;
     if (read_reference_call(arg_node, arena, registry, ctx, &read, &call_value)) {
@@ -169,6 +175,7 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       out_cols = read.cols;
       return true;
     }
+    call_value_array = read.value_array;
   }
   if (arg_node.kind() == parser::NodeKind::IntersectOp) {
     std::string_view sheet;
@@ -342,6 +349,9 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
     out_cells->assign(src, src + total);
     out_rows = rows;
     out_cols = cols;
+    if (out_value_array != nullptr) {
+      *out_value_array = !reference_call || call_value_array;
+    }
     return true;
   }
   // Scalar value (Number / Bool / Text / Blank / Lambda): treat as a 1x1
@@ -365,6 +375,7 @@ bool read_reference_call(const parser::AstNode& call, Arena& arena, const Functi
   const Value result = eval_node_ref(call, arena, registry, ctx);
   if (!result.is_ref()) {
     *out_value = result;
+    out->value_array = result.is_array();
     return false;
   }
   if (result.ref_form() == RefForm::kGrid) {
@@ -550,7 +561,7 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
   ErrorCode err = ErrorCode::Value;
   const std::uint32_t mark = error_handle_mark();
   const bool resolved = resolve_range_arg_into(arg_node, arena, registry, ctx, &result.cells, &err, result.rows,
-                                               result.cols, &result.from_scalar);
+                                               result.cols, &result.from_scalar, &result.value_array);
   // A cell error read here enters the formula at the argument, as one read through `eval_node` does.
   if (error_handle_mark() > mark) {
     note_argument_read(mark, &arg_node, resolved ? result.cells.size() : 0U);

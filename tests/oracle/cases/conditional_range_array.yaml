@@ -1,0 +1,612 @@
+suite: conditional_range_array
+description: COUNTIF, SUMIF, AVERAGEIF, COUNTIFS and SUMIFS given an array or a reference produced by a call at a range parameter.
+tolerance:
+  abs: 0
+  rel: 0
+locale: ja-JP
+cases:
+- id: countif_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(A1:A3,"A")
+- id: countif_crit_arr_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(A1:A3,{"A";"B"})
+- id: sumif_sum_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(A1:A3,"A",B1:B3)
+- id: sumif_nosum_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(B1:B3,">1")
+- id: countif_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(TAKE(A1:A3,2),"A")
+- id: countif_crit_arr_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(TAKE(A1:A3,2),{"A";"B"})
+- id: sumif_sum_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(TAKE(A1:A3,2),"A",B1:B3)
+- id: sumif_nosum_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(TAKE(B1:B3,2),">1")
+- id: countif_drop_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(DROP(A1:A3,1),"A")
+- id: countif_crit_arr_drop_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(DROP(A1:A3,1),{"A";"B"})
+- id: sumif_sum_drop_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(DROP(A1:A3,1),"A",B1:B3)
+- id: sumif_nosum_drop_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(DROP(B1:B3,1),">1")
+- id: countif_index_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(INDEX(A1:A3,0,1),"A")
+- id: countif_crit_arr_index_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(INDEX(A1:A3,0,1),{"A";"B"})
+- id: sumif_sum_index_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(INDEX(A1:A3,0,1),"A",B1:B3)
+- id: sumif_nosum_index_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(INDEX(B1:B3,0,1),">1")
+- id: countif_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(TAKE({"A";"B";"A"},2),"A")
+- id: countif_crit_arr_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(TAKE({"A";"B";"A"},2),{"A";"B"})
+- id: sumif_sum_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(TAKE({"A";"B";"A"},2),"A",B1:B3)
+- id: sumif_nosum_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(TAKE({1;2;3},2),">1")
+- id: countif_index_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(INDEX({"A";"B";"A"},0,1),"A")
+- id: countif_crit_arr_index_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(INDEX({"A";"B";"A"},0,1),{"A";"B"})
+- id: sumif_sum_index_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(INDEX({"A";"B";"A"},0,1),"A",B1:B3)
+- id: sumif_nosum_index_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(INDEX({1;2;3},0,1),">1")
+- id: countif_spill
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(C1#,"A")
+- id: countif_crit_arr_spill
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(C1#,{"A";"B"})
+- id: sumif_sum_spill
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(C1#,"A",B1:B3)
+- id: sumif_nosum_spill
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(D1#,">1")
+- id: countif_groupby_col
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),"A")
+- id: countif_crit_arr_groupby_col
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),{"A";"B"})
+- id: sumif_sum_groupby_col
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),"A",B1:B3)
+- id: sumif_nosum_groupby_col
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,-1),">1")
+- id: countifs_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIFS(A1:A3,"A")
+- id: sumifs_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIFS(B1:B3,A1:A3,"A")
+- id: averageif_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =AVERAGEIF(A1:A3,"A",B1:B3)
+- id: countifs_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIFS(TAKE(A1:A3,2),"A")
+- id: sumifs_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIFS(B1:B3,TAKE(A1:A3,2),"A")
+- id: averageif_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =AVERAGEIF(TAKE(A1:A3,2),"A",B1:B3)
+- id: countifs_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIFS(TAKE({"A";"B";"A"},2),"A")
+- id: sumifs_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIFS(B1:B3,TAKE({"A";"B";"A"},2),"A")
+- id: averageif_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =AVERAGEIF(TAKE({"A";"B";"A"},2),"A",B1:B3)
+- id: countifs_spill
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIFS(C1#,"A")
+- id: sumifs_spill
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIFS(B1:B3,C1#,"A")
+- id: averageif_spill
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =AVERAGEIF(C1#,"A",B1:B3)
+- id: countifs_groupby_col
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIFS(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),"A")
+- id: sumifs_groupby_col
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIFS(B1:B3,TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),"A")
+- id: averageif_groupby_col
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =AVERAGEIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),"A",B1:B3)
+- id: countif_let_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =LET(r,A1:A3,COUNTIF(r,"A"))
+- id: countif_let_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =LET(r,FILTER(A1:A3,B1:B3>0),COUNTIF(r,"A"))
+- id: sumif_sumrange_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIF(A1:A3,"A",TAKE(B1:B3,3))
+- id: sumifs_sumrange_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =SUMIFS(TAKE({1;2;3},3),A1:A3,"A")
+- id: countif_take_blankref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(TAKE(E1:E3,2),"")
+- id: countif_blankref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =COUNTIF(E1:E2,"")
+- id: isref_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =ISREF(TAKE(A1:A3,2))
+- id: isref_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+    C1: =A1:A3
+    D1: =B1:B3
+  formula: =ISREF(TAKE({1;2;3},2))

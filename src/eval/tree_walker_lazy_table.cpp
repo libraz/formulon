@@ -91,6 +91,12 @@ constexpr LazyEntry passing(LazyEntry entry, ParamSet params) {
   return entry;
 }
 
+// `entry` answering a lifted call with `value_array_refusal` when one of `params` holds an array no reference produced.
+constexpr LazyEntry refusing_value_array(LazyEntry entry, ParamSet params) {
+  entry.value_array_refused = params;
+  return entry;
+}
+
 // `entry` whose impl lifts the call over an array argument in each of `params`.
 constexpr LazyEntry value_lifting(LazyEntry entry, ParamSet params) {
   entry.value_lifts = params;
@@ -163,9 +169,10 @@ constexpr LazyEntry kLazyDispatch[] = {
     per_ref(
         {"COUNTBLANK", &eval_countblank_lazy, LazyResultShape::kReduce, 1U, 1U, RefResult::kNone, ParamSet::kFirst}),
     // Criteria join the dispatcher's lift, so a grid range and an array criteria broadcast together.
-    lifting(
-        per_ref({"COUNTIF", &eval_countif_lazy, LazyResultShape::kReduce, 2U, 2U, RefResult::kNone, ParamSet::kFirst}),
-        ParamSet::kSecond),
+    lifting(refusing_value_array(per_ref({"COUNTIF", &eval_countif_lazy, LazyResultShape::kReduce, 2U, 2U,
+                                          RefResult::kNone, ParamSet::kFirst}),
+                                 ParamSet::kFirst),
+            ParamSet::kSecond),
     value_lifting(per_ref({"COUNTIFS", &eval_countifs_lazy, LazyResultShape::kReduce, 2U, kLazyVariadic,
                            RefResult::kNone, ParamSet::kEven}),
                   ParamSet::kOdd),

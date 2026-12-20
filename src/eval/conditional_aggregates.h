@@ -15,6 +15,8 @@
 #ifndef FORMULON_EVAL_CONDITIONAL_AGGREGATES_H_
 #define FORMULON_EVAL_CONDITIONAL_AGGREGATES_H_
 
+#include <cstdint>
+
 #include "eval/lazy_impls.h"
 #include "utils/arena.h"
 #include "value.h"
@@ -29,6 +31,11 @@ namespace eval {
 
 class EvalContext;
 class FunctionRegistry;
+
+/// The answer of a conditional aggregate whose range parameter holds a `rows` x `cols` array no reference produced:
+/// `#VALUE!` in that shape, written to `*out`. Only a column of two or more rows is measured; every other shape returns
+/// false and keeps today's result.
+bool value_array_refusal(std::uint32_t rows, std::uint32_t cols, Arena& arena, Value* out);
 
 Value eval_countif_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx);

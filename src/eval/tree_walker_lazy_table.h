@@ -107,6 +107,9 @@ struct LazyEntry {
   // Single-value parameters where a reference of several cells meets an array literal in another such parameter.
   // The same field as `FunctionDef::paired_params`.
   ParamSet paired_params = ParamSet::kNone;
+  // Range parameters where, when the call lifts, an array no reference produced answers the whole call with
+  // `value_array_refusal` instead of joining each lifted call. Impls that lift their own criteria decide it themselves.
+  ParamSet value_array_refused = ParamSet::kNone;
 };
 
 static_assert(sizeof(LazyEntry) == (sizeof(void*) == 8 ? 32 : 24), "LazyEntry must not grow");

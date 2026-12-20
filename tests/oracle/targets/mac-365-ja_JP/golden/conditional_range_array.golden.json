@@ -1,0 +1,2646 @@
+{
+  "suite": "conditional_range_array",
+  "description": "COUNTIF, SUMIF, AVERAGEIF, COUNTIFS and SUMIFS given an array or a reference produced by a call at a range parameter.",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-19T23:28:15Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "countif_ref",
+      "formula": "=COUNTIF(A1:A3,\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "countif_crit_arr_ref",
+      "formula": "=COUNTIF(A1:A3,{\"A\";\"B\"})",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          1.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_sum_ref",
+      "formula": "=SUMIF(A1:A3,\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "sumif_nosum_ref",
+      "formula": "=SUMIF(B1:B3,\">1\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "countif_take_ref",
+      "formula": "=COUNTIF(TAKE(A1:A3,2),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "countif_crit_arr_take_ref",
+      "formula": "=COUNTIF(TAKE(A1:A3,2),{\"A\";\"B\"})",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          1.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_sum_take_ref",
+      "formula": "=SUMIF(TAKE(A1:A3,2),\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sumif_nosum_take_ref",
+      "formula": "=SUMIF(TAKE(B1:B3,2),\">1\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "countif_drop_ref",
+      "formula": "=COUNTIF(DROP(A1:A3,1),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "countif_crit_arr_drop_ref",
+      "formula": "=COUNTIF(DROP(A1:A3,1),{\"A\";\"B\"})",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          1.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_sum_drop_ref",
+      "formula": "=SUMIF(DROP(A1:A3,1),\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "sumif_nosum_drop_ref",
+      "formula": "=SUMIF(DROP(B1:B3,1),\">1\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "countif_index_ref",
+      "formula": "=COUNTIF(INDEX(A1:A3,0,1),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "countif_crit_arr_index_ref",
+      "formula": "=COUNTIF(INDEX(A1:A3,0,1),{\"A\";\"B\"})",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          1.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_sum_index_ref",
+      "formula": "=SUMIF(INDEX(A1:A3,0,1),\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "sumif_nosum_index_ref",
+      "formula": "=SUMIF(INDEX(B1:B3,0,1),\">1\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "countif_take_arr",
+      "formula": "=COUNTIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "countif_crit_arr_take_arr",
+      "formula": "=COUNTIF(TAKE({\"A\";\"B\";\"A\"},2),{\"A\";\"B\"})",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_sum_take_arr",
+      "formula": "=SUMIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_nosum_take_arr",
+      "formula": "=SUMIF(TAKE({1;2;3},2),\">1\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "countif_index_arr",
+      "formula": "=COUNTIF(INDEX({\"A\";\"B\";\"A\"},0,1),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "countif_crit_arr_index_arr",
+      "formula": "=COUNTIF(INDEX({\"A\";\"B\";\"A\"},0,1),{\"A\";\"B\"})",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_sum_index_arr",
+      "formula": "=SUMIF(INDEX({\"A\";\"B\";\"A\"},0,1),\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_nosum_index_arr",
+      "formula": "=SUMIF(INDEX({1;2;3},0,1),\">1\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "countif_spill",
+      "formula": "=COUNTIF(C1#,\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "countif_crit_arr_spill",
+      "formula": "=COUNTIF(C1#,{\"A\";\"B\"})",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          1.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_sum_spill",
+      "formula": "=SUMIF(C1#,\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "sumif_nosum_spill",
+      "formula": "=SUMIF(D1#,\">1\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "countif_groupby_col",
+      "formula": "=COUNTIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "countif_crit_arr_groupby_col",
+      "formula": "=COUNTIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),{\"A\";\"B\"})",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_sum_groupby_col",
+      "formula": "=SUMIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_nosum_groupby_col",
+      "formula": "=SUMIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,-1),\">1\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "countifs_ref",
+      "formula": "=COUNTIFS(A1:A3,\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "sumifs_ref",
+      "formula": "=SUMIFS(B1:B3,A1:A3,\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "averageif_ref",
+      "formula": "=AVERAGEIF(A1:A3,\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "countifs_take_ref",
+      "formula": "=COUNTIFS(TAKE(A1:A3,2),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sumifs_take_ref",
+      "formula": "=SUMIFS(B1:B3,TAKE(A1:A3,2),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "averageif_take_ref",
+      "formula": "=AVERAGEIF(TAKE(A1:A3,2),\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "countifs_take_arr",
+      "formula": "=COUNTIFS(TAKE({\"A\";\"B\";\"A\"},2),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumifs_take_arr",
+      "formula": "=SUMIFS(B1:B3,TAKE({\"A\";\"B\";\"A\"},2),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "averageif_take_arr",
+      "formula": "=AVERAGEIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "countifs_spill",
+      "formula": "=COUNTIFS(C1#,\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "sumifs_spill",
+      "formula": "=SUMIFS(B1:B3,C1#,\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "averageif_spill",
+      "formula": "=AVERAGEIF(C1#,\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "countifs_groupby_col",
+      "formula": "=COUNTIFS(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumifs_groupby_col",
+      "formula": "=SUMIFS(B1:B3,TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "averageif_groupby_col",
+      "formula": "=AVERAGEIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\",B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "countif_let_ref",
+      "formula": "=LET(r,A1:A3,COUNTIF(r,\"A\"))",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "countif_let_arr",
+      "formula": "=LET(r,FILTER(A1:A3,B1:B3>0),COUNTIF(r,\"A\"))",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sumif_sumrange_take_ref",
+      "formula": "=SUMIF(A1:A3,\"A\",TAKE(B1:B3,3))",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "sumifs_sumrange_arr",
+      "formula": "=SUMIFS(TAKE({1;2;3},3),A1:A3,\"A\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "countif_take_blankref",
+      "formula": "=COUNTIF(TAKE(E1:E3,2),\"\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "countif_blankref",
+      "formula": "=COUNTIF(E1:E2,\"\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "isref_take_ref",
+      "formula": "=ISREF(TAKE(A1:A3,2))",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "isref_take_arr",
+      "formula": "=ISREF(TAKE({1;2;3},2))",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "A"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "formula",
+          "formula": "=A1:A3"
+        },
+        "D1": {
+          "kind": "formula",
+          "formula": "=B1:B3"
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    }
+  ]
+}

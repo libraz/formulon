@@ -698,6 +698,76 @@ TEST(BuiltinsCountIfSurrogate, QuestionMarkTakesOneUtf16Unit) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// An array no reference produced, at a range parameter
+// ---------------------------------------------------------------------------
+
+// A1:A3 = A, B, A and B1:B3 = 1, 2, 3.
+Workbook RangeArrayFixture() {
+  Workbook wb = Workbook::create();
+  const char* const keys[] = {"A", "B", "A"};
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(0U, r, 0U, keys[r])));
+    wb.sheet(0).set_cell_value(r, 1U, Value::number(static_cast<double>(r + 1U)));
+  }
+  return wb;
+}
+
+// The call returns #VALUE! in the shape of the array at the range parameter,
+// whatever the shape of an array criterion (Mac Excel 365 ja-JP).
+TEST(BuiltinsConditionalRangeArray, ArrayAtRangeParameterIsValueErrorInItsShape) {
+  const struct {
+    const char* src;
+    std::uint32_t rows;
+  } cases[] = {
+      {"=COUNTIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\")", 2U},
+      {"=COUNTIF(INDEX({\"A\";\"B\";\"A\"},0,1),{\"A\";\"B\"})", 3U},
+      {"=COUNTIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\")", 2U},
+      {"=LET(r,FILTER(A1:A3,B1:B3>0),COUNTIF(r,\"A\"))", 3U},
+      {"=SUMIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\",B1:B3)", 2U},
+      {"=SUMIF(INDEX({1;2;3},0,1),\">1\")", 3U},
+      {"=AVERAGEIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\",B1:B3)", 2U},
+      {"=COUNTIFS(TAKE({\"A\";\"B\";\"A\"},2),\"A\")", 2U},
+      {"=SUMIFS(B1:B3,TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\")", 2U},
+      {"=SUMIFS(TAKE({1;2;3},3),A1:A3,\"A\")", 3U},
+  };
+  const Workbook wb = RangeArrayFixture();
+  for (const auto& c : cases) {
+    const Value v = EvalSourceIn(c.src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_array()) << c.src << " -> " << v.debug_to_string();
+    ASSERT_EQ(v.as_array_rows(), c.rows) << c.src;
+    ASSERT_EQ(v.as_array_cols(), 1U) << c.src;
+    for (std::uint32_t r = 0; r < c.rows; ++r) {
+      const Value& cell = v.as_array()->cells[r];
+      ASSERT_TRUE(cell.is_error()) << c.src << " [" << r << "] -> " << cell.debug_to_string();
+      EXPECT_EQ(cell.as_error(), ErrorCode::Value) << c.src << " [" << r << "]";
+    }
+  }
+}
+
+// A reference at the same parameter, however it is produced, is read as cells.
+TEST(BuiltinsConditionalRangeArray, ReferenceAtRangeParameterComputes) {
+  const struct {
+    const char* src;
+    double want;
+  } cases[] = {
+      {"=COUNTIF(TAKE(A1:A3,2),\"A\")", 1.0},         {"=COUNTIF(INDEX(A1:A3,0,1),\"A\")", 2.0},
+      {"=LET(r,A1:A3,COUNTIF(r,\"A\"))", 2.0},        {"=SUMIF(DROP(A1:A3,1),\"A\",B1:B3)", 2.0},
+      {"=AVERAGEIF(TAKE(A1:A3,2),\"A\",B1:B3)", 1.0}, {"=COUNTIFS(TAKE(A1:A3,2),\"A\")", 1.0},
+  };
+  const Workbook wb = RangeArrayFixture();
+  for (const auto& c : cases) {
+    const Value v = EvalSourceIn(c.src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << c.src << " -> " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), c.want) << c.src;
+  }
+  const Value lifted = EvalSourceIn("=COUNTIF(TAKE(A1:A3,2),{\"A\";\"B\"})", wb, wb.sheet(0));
+  ASSERT_TRUE(lifted.is_array()) << lifted.debug_to_string();
+  ASSERT_EQ(lifted.as_array_rows(), 2U);
+  EXPECT_EQ(lifted.as_array()->cells[0].as_number(), 1.0);
+  EXPECT_EQ(lifted.as_array()->cells[1].as_number(), 1.0);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

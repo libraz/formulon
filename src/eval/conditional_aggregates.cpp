@@ -23,6 +23,7 @@
 #include "eval/function_registry.h"
 #include "eval/lazy_impls.h"
 #include "eval/name_env_resolve.h"
+#include "eval/param_set.h"
 #include "eval/range_args.h"
 #include "eval/range_resolvers.h"
 #include "eval/reference/deref.h"
@@ -150,6 +151,11 @@ Expected<ConditionalRange, ErrorCode> resolve_conditional_range(const parser::As
   return out;
 }
 
+/// `value_array_refusal` for a range parameter read as `read`.
+bool refuses_value_array(const ConditionalRange& read, Arena& arena, Value* out) {
+  return read.range.value_array && value_array_refusal(read.range.rows, read.range.cols, arena, out);
+}
+
 /// True when any argument of `call` in `[first, arity)`, stepping by `step`,
 /// is an external range.
 bool any_external_range_arg(const parser::AstNode& call, std::uint32_t first, std::uint32_t step,
@@ -189,9 +195,10 @@ double unpopulated_tail(const ConditionalRange& read) {
 /// partially-accumulated state on failure; callers must not read them in
 /// that case.
 bool resolve_criteria_pairs(const parser::AstNode& call, std::uint32_t first_pair_index, std::uint32_t pair_count,
-                            const CriteriaShape& expected, Arena& arena, const FunctionRegistry& registry,
-                            const EvalContext& ctx, std::vector<std::vector<Value>>* out_cell_arrays,
-                            std::vector<Value>* out_criteria, Value* out_err_value) {
+                            const CriteriaShape& expected, ParamSet value_array_refused, Arena& arena,
+                            const FunctionRegistry& registry, const EvalContext& ctx,
+                            std::vector<std::vector<Value>>* out_cell_arrays, std::vector<Value>* out_criteria,
+                            Value* out_err_value) {
   out_cell_arrays->reserve(out_cell_arrays->size() + pair_count);
   out_criteria->reserve(out_criteria->size() + pair_count);
   for (std::uint32_t k = 0; k < pair_count; ++k) {
@@ -200,6 +207,9 @@ bool resolve_criteria_pairs(const parser::AstNode& call, std::uint32_t first_pai
     auto resolved = resolve_conditional_range(call.as_call_arg(range_idx), arena, registry, ctx);
     if (!resolved) {
       *out_err_value = Value::error(resolved.error());
+      return false;
+    }
+    if (param_in_set(value_array_refused, range_idx) && refuses_value_array(resolved.value(), arena, out_err_value)) {
       return false;
     }
     if (!CriteriaShape::of(resolved.value()).agrees_with(expected)) {
@@ -353,11 +363,15 @@ struct IfsInputs {
   std::size_t expected_size = 0;
 };
 
-bool resolve_ifs_inputs(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                        const EvalContext& ctx, IfsInputs* out, Value* out_err_value) {
+bool resolve_ifs_inputs(const parser::AstNode& call, ParamSet value_array_refused, Arena& arena,
+                        const FunctionRegistry& registry, const EvalContext& ctx, IfsInputs* out,
+                        Value* out_err_value) {
   auto value_resolved = resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx);
   if (!value_resolved) {
     *out_err_value = Value::error(value_resolved.error());
+    return false;
+  }
+  if (param_in_set(value_array_refused, 0U) && refuses_value_array(value_resolved.value(), arena, out_err_value)) {
     return false;
   }
   const CriteriaShape expected = CriteriaShape::of(value_resolved.value());
@@ -365,8 +379,8 @@ bool resolve_ifs_inputs(const parser::AstNode& call, Arena& arena, const Functio
   out->expected_size = expected.size;
 
   const std::uint32_t pair_count = (call.as_call_arity() - 1U) / 2U;
-  return resolve_criteria_pairs(call, /*first_pair_index=*/1, pair_count, expected, arena, registry, ctx,
-                                &out->criteria_cells, &out->criteria, out_err_value);
+  return resolve_criteria_pairs(call, /*first_pair_index=*/1, pair_count, expected, value_array_refused, arena,
+                                registry, ctx, &out->criteria_cells, &out->criteria, out_err_value);
 }
 
 enum class IfsNumericAggregate { Sum, Average, Max, Min };
@@ -428,10 +442,11 @@ Value aggregate_matching_numbers(const IfsInputs& inputs, const ParsedCriteria& 
 }
 
 /// Shared body of SUMIFS / AVERAGEIFS / MAXIFS / MINIFS. The four differ
-/// only in which reduction `aggregate_matching_numbers` applies; the arity
-/// rule (odd, >= 3) and the range/criteria resolution are identical.
+/// only in which reduction `aggregate_matching_numbers` applies and in the
+/// range positions refusing an array no reference produced; the arity rule
+/// (odd, >= 3) and the range/criteria resolution are identical.
 Value eval_ifs_numeric_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                            const EvalContext& ctx, IfsNumericAggregate aggregate) {
+                            const EvalContext& ctx, IfsNumericAggregate aggregate, ParamSet value_array_refused) {
   const std::uint32_t arity = call.as_call_arity();
   if (arity < 3 || (arity % 2) != 1) {
     return Value::error(ErrorCode::Value);
@@ -441,7 +456,7 @@ Value eval_ifs_numeric_lazy(const parser::AstNode& call, Arena& arena, const Fun
   }
   Value err = Value::number(0.0);
   IfsInputs inputs;
-  if (!resolve_ifs_inputs(call, arena, registry, ctx, &inputs, &err)) {
+  if (!resolve_ifs_inputs(call, value_array_refused, arena, registry, ctx, &inputs, &err)) {
     return err;
   }
   struct State {
@@ -474,6 +489,9 @@ bool resolve_if_inputs(const parser::AstNode& call, std::uint32_t arity, Arena& 
   auto crit_resolved = resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx);
   if (!crit_resolved) {
     *out_err = Value::error(crit_resolved.error());
+    return false;
+  }
+  if (refuses_value_array(crit_resolved.value(), arena, out_err)) {
     return false;
   }
   out->criteria_cells = std::move(crit_resolved.value().range.cells);
@@ -568,6 +586,18 @@ Value eval_sum_or_average_if(const parser::AstNode& call, Arena& arena, const Fu
 
 }  // namespace
 
+bool value_array_refusal(std::uint32_t rows, std::uint32_t cols, Arena& arena, Value* out) {
+  if (cols != 1U || rows < 2U) {
+    return false;
+  }
+  *out = build_array_value(rows, 1U, arena, [&](Value* cells) {
+    for (std::uint32_t r = 0; r < rows; ++r) {
+      cells[r] = Value::error(ErrorCode::Value);
+    }
+  });
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // COUNTIF / SUMIF / AVERAGEIF support
 // ---------------------------------------------------------------------------
@@ -644,6 +674,10 @@ Value eval_countifs_lazy(const parser::AstNode& call, Arena& arena, const Functi
   std::vector<Value> criteria;
   ASSIGN_OR_RETURN_WITH(auto first_resolved, resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx),
                         Value::error);
+  Value refused = Value::blank();
+  if (refuses_value_array(first_resolved, arena, &refused)) {
+    return refused;
+  }
   const CriteriaShape expected = CriteriaShape::of(first_resolved);
   const double tail = unpopulated_tail(first_resolved);
   std::vector<Value> first_cells = std::move(first_resolved.range.cells);
@@ -656,8 +690,8 @@ Value eval_countifs_lazy(const parser::AstNode& call, Arena& arena, const Functi
   const std::uint32_t remaining_pairs = (arity - 2) / 2;
   if (remaining_pairs > 0) {
     Value err = Value::number(0.0);
-    if (!resolve_criteria_pairs(call, /*first_pair_index=*/2, remaining_pairs, expected, arena, registry, ctx,
-                                &criteria_cells, &criteria, &err)) {
+    if (!resolve_criteria_pairs(call, /*first_pair_index=*/2, remaining_pairs, expected, ParamSet::kEven, arena,
+                                registry, ctx, &criteria_cells, &criteria, &err)) {
       return err;
     }
   }
@@ -703,7 +737,7 @@ Value eval_countifs_lazy(const parser::AstNode& call, Arena& arena, const Functi
 // pool -> `0`.
 Value eval_sumifs_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
-  return eval_ifs_numeric_lazy(call, arena, registry, ctx, IfsNumericAggregate::Sum);
+  return eval_ifs_numeric_lazy(call, arena, registry, ctx, IfsNumericAggregate::Sum, ParamSet::kFirstAndOdd);
 }
 
 // AVERAGEIFS(avg_range, range1, crit1 [, range2, crit2, ...])
@@ -714,7 +748,7 @@ Value eval_sumifs_lazy(const parser::AstNode& call, Arena& arena, const Function
 // both the numerator and the denominator, matching Excel.
 Value eval_averageifs_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                            const EvalContext& ctx) {
-  return eval_ifs_numeric_lazy(call, arena, registry, ctx, IfsNumericAggregate::Average);
+  return eval_ifs_numeric_lazy(call, arena, registry, ctx, IfsNumericAggregate::Average, ParamSet::kNone);
 }
 
 // MAXIFS(max_range, range1, crit1 [, range2, crit2, ...])
@@ -725,7 +759,7 @@ Value eval_averageifs_lazy(const parser::AstNode& call, Arena& arena, const Func
 // `#NUM!` even though "max of empty" is mathematically undefined).
 Value eval_maxifs_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
-  return eval_ifs_numeric_lazy(call, arena, registry, ctx, IfsNumericAggregate::Max);
+  return eval_ifs_numeric_lazy(call, arena, registry, ctx, IfsNumericAggregate::Max, ParamSet::kNone);
 }
 
 // MINIFS(min_range, range1, crit1 [, range2, crit2, ...])
@@ -734,7 +768,7 @@ Value eval_maxifs_lazy(const parser::AstNode& call, Arena& arena, const Function
 // pool -> `0`.
 Value eval_minifs_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
-  return eval_ifs_numeric_lazy(call, arena, registry, ctx, IfsNumericAggregate::Min);
+  return eval_ifs_numeric_lazy(call, arena, registry, ctx, IfsNumericAggregate::Min, ParamSet::kNone);
 }
 
 }  // namespace eval
