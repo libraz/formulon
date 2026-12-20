@@ -8,6 +8,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -161,6 +162,18 @@ std::vector<CycleCellState> RecalcEngine::LockedMutator::take_cycle_state() cons
 
 void RecalcEngine::LockedMutator::install_cycle_state(std::vector<CycleCellState> state) const {
   engine_.install_cycle_state_locked(std::move(state));
+}
+
+void RecalcEngine::LockedMutator::seed_volatile_marks(
+    const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) const {
+  for (const CellNodeId cell : engine_.dependent_closure_locked(false, true)) {
+    if (marked.count(cell) != 0U) {
+      engine_.volatile_reads_.insert(cell);
+    } else if (!engine_.volatiles_.contains(cell)) {
+      engine_.volatile_seeded_clear_.insert(cell);
+    }
+  }
+  engine_.volatile_seed_mark_count_ = engine_.dirty_mark_count_;
 }
 
 void RecalcEngine::LockedMutator::hold_kept_cycles() const {
@@ -864,6 +877,7 @@ Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEva
   if (pass.observed.count(cell) != 0U) {
     opts.cycle_hits = this;
   }
+  opts.volatile_hits = volatile_hits_observer_locked();
   const std::uint64_t ordinal = component_ordinal.has_value() ? *component_ordinal : pass.dynamic.next_ordinal();
   pass.dynamic.log().observe(cell, ordinal, opts, &sheet);
   const CellResult result =
@@ -882,6 +896,9 @@ Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEva
   } else {
     commit_cell_result(sheet, cell.row, cell.col, result);
     publish_host_touches(pass.workbook, cell, result.host_touches);
+    if (opts.volatile_hits != nullptr) {
+      note_volatile_read_locked(cell, result.volatile_hit);
+    }
   }
   if (opts.cycle_hits != nullptr) {
     if (result.cycle_hit) {
@@ -1047,7 +1064,9 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   graph_.add_formula_member(cell);
   if (deps.is_volatile) {
     volatiles_.register_cell(cell, deps.has_dynamic_reference ? VolatileKind::kDynamicReference : VolatileKind::kValue);
+    volatile_reads_.insert(cell);
   }
+  volatile_seeded_clear_.erase(cell);
   if (deps.calls_external_name) {
     external_name_callers_.insert(cell);
   }
@@ -1112,6 +1131,8 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
   unresolved_cycle_cells_.erase(cell);
   cycle_readers_.erase(cell);
   kept_cycle_cells_.erase(cell);
+  volatile_reads_.erase(cell);
+  volatile_seeded_clear_.erase(cell);
   graph_.end_revision_batch();
 }
 
@@ -1125,6 +1146,14 @@ void RecalcEngine::note_component_cycle_state_locked(ComponentCells component, c
   unresolved_cycle_cells_.insert(members.begin(), members.end());
   for (const CellNodeId c : marked_readers) {
     cycle_readers_.emplace(c, ReaderKind::kMarked);
+  }
+}
+
+void RecalcEngine::note_volatile_read_locked(CellNodeId cell, bool hit) {
+  if (hit || volatiles_.contains(cell)) {
+    volatile_reads_.insert(cell);
+  } else {
+    volatile_reads_.erase(cell);
   }
 }
 
@@ -1193,6 +1222,9 @@ bool RecalcEngine::is_stale_seed_locked(CellNodeId cell) const {
 bool RecalcEngine::awaits_recalc(CellNodeId cell) const {
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
+  if (holds_loaded_clear_mark_locked(cell)) {
+    return false;
+  }
   if (is_stale_seed_locked(cell)) {
     return true;
   }
@@ -1217,13 +1249,27 @@ bool RecalcEngine::awaits_recalc(CellNodeId cell) const {
 std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::stale_cells() const {
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
-  return dependent_closure_locked(true, !dirty_.empty());
+  std::unordered_set<CellNodeId, CellNodeIdHash> cells = dependent_closure_locked(true, !dirty_.empty());
+  for (auto it = cells.begin(); it != cells.end();) {
+    it = holds_loaded_clear_mark_locked(*it) ? cells.erase(it) : std::next(it);
+  }
+  return cells;
 }
 
 std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::volatile_closure() const {
   assert(!detail::g_in_host_callback);
   std::lock_guard<std::mutex> guard(mutex_);
-  return dependent_closure_locked(false, true);
+  // While anything is dirty every volatile is a stale seed, so the stale readers are the whole static closure.
+  std::unordered_set<CellNodeId, CellNodeIdHash> cells;
+  if (!dirty_.empty()) {
+    for (const CellNodeId cell : dependent_closure_locked(false, true)) {
+      if (!holds_loaded_clear_mark_locked(cell)) {
+        cells.insert(cell);
+      }
+    }
+  }
+  volatile_reads_.for_each([&](CellNodeId cell) { cells.insert(cell); });
+  return cells;
 }
 
 std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::dependent_closure_locked(bool from_dirty,
@@ -1504,6 +1550,8 @@ void RecalcEngine::reset_graph_locked() {
   three_d_span_owners_.clear();
   potential_spill_producers_.clear();
   volatiles_.clear();
+  volatile_reads_.clear();
+  volatile_seeded_clear_.clear();
   external_name_callers_.clear();
   host_thread_affine_cells_.clear();
   name_readers_.clear();
@@ -1624,6 +1672,7 @@ recalc_next_wave:
 
   // ---- Phase 5: clear the dirty set. ----
   dirty_.clear();
+  volatile_seeded_clear_.clear();
   return stats;
 }
 

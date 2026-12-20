@@ -74,7 +74,7 @@ void EvalState::observe_reads_of(const Sheet* sheet, std::uint32_t row, std::uin
 
 void EvalState::observe_hits(const RecalcEngine* hits, const Workbook* workbook) {
   if (workbook_ != workbook) {
-    sheet_ids_.clear();
+    cached_sheet_ = nullptr;
   }
   cycle_hits_ = hits;
   workbook_ = workbook;
@@ -82,8 +82,21 @@ void EvalState::observe_hits(const RecalcEngine* hits, const Workbook* workbook)
   observed_ranges_.clear();
 }
 
+void EvalState::observe_volatile_hits(const RecalcEngine* hits, const Workbook* workbook) {
+  if (workbook_ != workbook) {
+    cached_sheet_ = nullptr;
+  }
+  volatile_hits_ = hits;
+  workbook_ = workbook;
+  volatile_hit_ = false;
+}
+
 void EvalState::note_reads(const Sheet* sheet, std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
-                           std::uint32_t last_col) {
+                           std::uint32_t last_col, bool marks_volatile) {
+  const bool tests_volatile = marks_volatile && volatile_hits_ != nullptr && !volatile_hit_;
+  if (!tests_volatile && !observing_reads_ && cycle_hits_ == nullptr) {
+    return;
+  }
   if (first_row == last_row && first_col == last_col) {
     if (const auto found = observed_.find(CellKey{sheet, first_row, first_col}); found != observed_.end()) {
       observed_reads_.push_back(found->second);
@@ -97,22 +110,27 @@ void EvalState::note_reads(const Sheet* sheet, std::uint32_t first_row, std::uin
       }
     }
   }
-  auto sheet_id = sheet_ids_.find(sheet);
-  if (sheet_id == sheet_ids_.end() && workbook_ != nullptr) {
+  // A one-entry cache keeps the lookup free of allocation; reads rarely alternate sheets.
+  if (sheet != cached_sheet_ && workbook_ != nullptr) {
     for (std::size_t i = 0; i < workbook_->sheet_count(); ++i) {
       if (&workbook_->sheet(i) == sheet) {
-        sheet_id = sheet_ids_.emplace(sheet, static_cast<std::uint16_t>(i)).first;
+        cached_sheet_ = sheet;
+        cached_sheet_id_ = static_cast<std::uint16_t>(i);
         break;
       }
     }
   }
+  const bool sheet_known = sheet == cached_sheet_;
   const DeclaredRect rect{first_row, last_row, first_col, last_col};
-  if (sheet_id != sheet_ids_.end()) {
-    if (cycle_hits_ != nullptr && cycle_hits_->cycle_hit_in_range_locked(sheet_id->second, rect)) {
+  if (sheet_known) {
+    if (cycle_hits_ != nullptr && cycle_hits_->cycle_hit_in_range_locked(cached_sheet_id_, rect)) {
       cycle_hit_ = true;
     }
+    if (tests_volatile && volatile_hits_->volatile_hit_in_range_locked(cached_sheet_id_, rect)) {
+      volatile_hit_ = true;
+    }
     if (observing_reads_) {
-      observed_ranges_.push_back(ObservedReadRegion{sheet_id->second, rect});
+      observed_ranges_.push_back(ObservedReadRegion{cached_sheet_id_, rect});
     }
   }
   const std::vector<CellAddress> anchors = sheet->committed_spill_anchors_intersecting(
@@ -121,14 +139,17 @@ void EvalState::note_reads(const Sheet* sheet, std::uint32_t first_row, std::uin
     if (const auto found = observed_.find(CellKey{sheet, anchor.row, anchor.col}); found != observed_.end()) {
       observed_reads_.push_back(found->second);
     }
-    if (sheet_id != sheet_ids_.end()) {
-      const CellNodeId node{sheet_id->second, anchor.row, anchor.col};
+    if (sheet_known) {
+      const CellNodeId node{cached_sheet_id_, anchor.row, anchor.col};
       if (cycle_hits_ != nullptr && cycle_hits_->cycle_hit_locked(node)) {
         cycle_hit_ = true;
       }
+      if (tests_volatile && volatile_hits_->volatile_hit_locked(node)) {
+        volatile_hit_ = true;
+      }
       if (observing_reads_) {
         observed_ranges_.push_back(
-            ObservedReadRegion{sheet_id->second, DeclaredRect{anchor.row, anchor.row, anchor.col, anchor.col}});
+            ObservedReadRegion{cached_sheet_id_, DeclaredRect{anchor.row, anchor.row, anchor.col, anchor.col}});
       }
     }
   }

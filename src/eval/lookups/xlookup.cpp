@@ -353,7 +353,7 @@ Expected<bool, ErrorCode> walked_return_table(const parser::AstNode& arg, const 
                                               ReferenceTable* table) {
   // A state judging a cycle by the cells a formula reads must see the whole
   // return_array read, as a full expansion notes it.
-  if (ctx.state() != nullptr && ctx.state()->observing_reads()) {
+  if (ctx.state() != nullptr && ctx.state()->judging_reads()) {
     return false;
   }
   ASSIGN_OR_RETURN(const bool by_reference, resolve_reference_table(arg, ctx, table, TableWalk::kDeferred));

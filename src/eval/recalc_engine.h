@@ -61,6 +61,7 @@
 #include "eval/spill_committer.h"
 #include "eval/spill_potential.h"
 #include "eval/spill_producer_index.h"
+#include "eval/volatile_read_index.h"
 #include "eval/volatile_tracker.h"
 #include "parser/ast.h"
 #include "sheet_metadata.h"
@@ -262,6 +263,9 @@ class RecalcEngine {
     void install_cycle_state(std::vector<CycleCellState> state) const;
     /// Installs cycle state from the file's marked formula cells without evaluating them.
     void install_loaded_cycle_state(const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) const;
+    /// Takes the file's marks as the volatile chain of a book opened on its cached values: a marked formula
+    /// joins the chain, and every other reader of a volatile saves unmarked until a recalc pass judges it.
+    void seed_volatile_marks(const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) const;
     /// Records every cell of a registered cycle as kept at open: an explicit calculation leaves it until
     /// something calculates it.
     void hold_kept_cycles() const;
@@ -541,8 +545,9 @@ class RecalcEngine {
 
   /// True when `cell`'s value has not been computed since its inputs
   /// changed: it is a stale seed (`is_stale_seed_locked`), or a cell it
-  /// reads, directly or through other cells, is one. Reads state only;
-  /// nothing is recalculated.
+  /// reads, directly or through other cells, is one. A reader a book opened
+  /// on its cached values stored without a mark is current until an edit or
+  /// a pass reaches it. Reads state only; nothing is recalculated.
   bool awaits_recalc(CellNodeId cell) const;
 
   /// Every cell for which `awaits_recalc` holds, computed in one forward
@@ -550,9 +555,10 @@ class RecalcEngine {
   /// nodes are walked through but not reported. Reads state only.
   std::unordered_set<CellNodeId, CellNodeIdHash> stale_cells() const;
 
-  /// Every volatile cell and every cell that reads one, directly or through
-  /// other cells, whatever is dirty. Excel stores these as recalculated on
-  /// open even in a fully calculated workbook. Reads state only.
+  /// The cells Excel stores as recalculated on open even in a fully
+  /// calculated workbook: every volatile cell, every formula whose last
+  /// evaluation read one or such a formula, and every stale cell that reads
+  /// one through its static references. Reads state only.
   std::unordered_set<CellNodeId, CellNodeIdHash> volatile_closure() const;
 
   /// Logs host function callback failures. A recalc reports the first
@@ -748,6 +754,10 @@ class RecalcEngine {
   /// Excel flags every volatile after any pending edit. The caller holds
   /// `mutex_`.
   bool is_stale_seed_locked(CellNodeId cell) const;
+  /// True while `cell` is a loaded unmarked reader no edit or pass has reached since the open.
+  bool holds_loaded_clear_mark_locked(CellNodeId cell) const {
+    return dirty_mark_count_ == volatile_seed_mark_count_ && volatile_seeded_clear_.contains(cell);
+  }
 
   /// The cells reachable over dependent edges from the dirty cells
   /// (`from_dirty`) and the volatile ones (`from_volatiles`), seeds included
@@ -918,6 +928,15 @@ class RecalcEngine {
   /// Tests confirmed members and readers while the caller holds the engine lock.
   bool cycle_hit_locked(CellNodeId cell) const;
   bool cycle_hit_in_range_locked(std::uint16_t sheet_id, const DeclaredRect& rect) const;
+  /// The chain a recalc evaluation tests its reads against, or null while no cell is volatile.
+  const RecalcEngine* volatile_hits_observer_locked() const noexcept { return volatiles_.empty() ? nullptr : this; }
+  /// Records whether `cell`'s committed evaluation read the volatile chain; a volatile cell stays on it.
+  void note_volatile_read_locked(CellNodeId cell, bool hit);
+  /// Tests the volatile chain while the caller holds the engine lock.
+  bool volatile_hit_locked(CellNodeId cell) const { return volatile_reads_.contains(cell); }
+  bool volatile_hit_in_range_locked(std::uint16_t sheet_id, const DeclaredRect& rect) const {
+    return volatile_reads_.any_in(sheet_id, rect);
+  }
 
   /// Includes the members of SCCs that close through a learned dynamic edge.
   void add_dynamic_cycle_members_locked(ComponentCells component, std::vector<CellNodeId>& members) const;
@@ -1006,6 +1025,12 @@ class RecalcEngine {
   std::unordered_set<CellNodeId, CellNodeIdHash> three_d_span_owners_;
   SpillProducerIndex potential_spill_producers_;
   VolatileTracker volatiles_;
+  // Volatile cells and the formulas whose last committed evaluation read the chain; parallel workers only read it.
+  VolatileReadIndex volatile_reads_;
+  // Unmarked readers of a volatile in a book opened on its cached values: neither on the chain nor stale while no
+  // edit has marked anything dirty since (`volatile_seed_mark_count_`); emptied by a complete recalc pass.
+  VolatileReadIndex volatile_seeded_clear_;
+  std::uint64_t volatile_seed_mark_count_ = 0U;
   // Formula cells with `ExtractedDeps::calls_external_name`.
   std::unordered_set<CellNodeId, CellNodeIdHash> external_name_callers_;
   // Formula cells with `ExtractedDeps::host_thread_affine`; the parallel

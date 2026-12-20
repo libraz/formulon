@@ -247,16 +247,18 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
   HostEvalScope host_scope(sheet, row, col);
   EvalState local_state;
   EvalState* state = opts.read_observer;
-  if (state == nullptr && opts.cycle_hits != nullptr) {
+  if (state == nullptr && (opts.cycle_hits != nullptr || opts.volatile_hits != nullptr)) {
     state = &local_state;
   }
   if (state != nullptr) {
     state->observe_hits(opts.cycle_hits, &workbook);
+    state->observe_volatile_hits(opts.volatile_hits, &workbook);
   }
   const auto capture_touches = [&host_scope, state](CellResult result) {
     result.host_touches = host_scope.take_touches();
     if (state != nullptr) {
       result.cycle_hit = state->cycle_hit();
+      result.volatile_hit = state->volatile_hit();
     }
     return result;
   };

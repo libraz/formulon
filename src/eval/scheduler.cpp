@@ -237,7 +237,7 @@ enum class CellEvalStatus { kSkipped, kArenaExhausted, kCommitted };
 CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell, const FunctionRegistry& registry,
                                      Arena& arena, SpillReleaseCallback release_callback, void* release_user_data,
                                      const ReadObservation& obs, std::mutex* commit_mutex,
-                                     std::optional<bool>* reader_hit) {
+                                     std::optional<bool>* reader_hit, std::optional<bool>* volatile_hit) {
   // `staged` must outlive the commit below: a formula whose result is a
   // string literal returns a view into its own source text, and
   // `set_cell_cached_value` is what deep-copies those bytes into the cell.
@@ -251,6 +251,7 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
   opts.spill_release_callback = release_callback;
   opts.spill_release_user_data = release_user_data;
   opts.cycle_hits = obs.cycle_hits;
+  opts.volatile_hits = obs.volatile_hits;
   opts.tree = tree;
   obs.observe(cell, opts, &sheet);
   const CellResult result = evaluate_cell_for_recalc(wb, sheet, staged, cell.row, cell.col, registry, arena, opts);
@@ -269,6 +270,9 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
   publish_host_touches(wb, cell, result.host_touches);
   if (reader_hit != nullptr && obs.cycle_hits != nullptr) {
     *reader_hit = result.cycle_hit;
+  }
+  if (obs.volatile_hits != nullptr) {
+    *volatile_hit = result.volatile_hit;
   }
   obs.note_commit(cell);
   return CellEvalStatus::kCommitted;
@@ -319,8 +323,9 @@ SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& g
     return out;
   }
   Sheet& sheet = wb.sheet(only.sheet_id);
-  const CellEvalStatus status = evaluate_formula_cell(wb, sheet, only, registry, arena, release_callback,
-                                                      release_user_data, obs, &write_mutex, &out.singleton_reader_hit);
+  const CellEvalStatus status =
+      evaluate_formula_cell(wb, sheet, only, registry, arena, release_callback, release_user_data, obs, &write_mutex,
+                            &out.singleton_reader_hit, &out.singleton_volatile_hit);
   if (status == CellEvalStatus::kArenaExhausted) {
     out.arena_exhausted = true;
   } else if (status == CellEvalStatus::kCommitted) {
@@ -411,8 +416,10 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   // components share position 0 because every one of them has committed
   // before the calling thread evaluates the layer's observed readers.
   RecalcEngine::DynamicReadPass dynamic(engine, wb);
+  const RecalcEngine* const volatile_hits = engine.volatile_hits_observer_locked();
   const auto observation = [&](std::size_t layer, std::size_t position) {
-    return ReadObservation{&dynamic.log(), (static_cast<std::uint64_t>(layer) << 32U) | position};
+    return ReadObservation{&dynamic.log(), (static_cast<std::uint64_t>(layer) << 32U) | position, nullptr,
+                           volatile_hits};
   };
   const auto finish_wave = [&]() {
     return engine.finish_wave_locked(
@@ -491,6 +498,9 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         engine.note_component_cycle_state_locked(component, {}, {});
         if (outcome.singleton_reader_hit.value_or(false)) {
           engine.cycle_readers_.insert_or_assign(component.front(), ReaderKind::kMarked);
+        }
+        if (outcome.singleton_volatile_hit.has_value()) {
+          engine.note_volatile_read_locked(component.front(), *outcome.singleton_volatile_hit);
         }
       }
     };
@@ -619,6 +629,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       work.release_user_data = &release_queue;
       work.outcomes = &outcomes;
       work.worker_used = worker_pool->used_flags();
+      work.volatile_hits = volatile_hits;
       worker_pool->run(work);
 
       for (std::size_t i = 0U; i < outcomes.size(); ++i) {
@@ -713,8 +724,10 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
           obs.cycle_hits = &engine;
         }
         std::optional<bool> reader_hit;
-        const CellEvalStatus status = evaluate_formula_cell(wb, sheet, c, registry, arena, release_callback,
-                                                            &release_queue, obs, /*commit_mutex=*/nullptr, &reader_hit);
+        std::optional<bool> volatile_hit;
+        const CellEvalStatus status =
+            evaluate_formula_cell(wb, sheet, c, registry, arena, release_callback, &release_queue, obs,
+                                  /*commit_mutex=*/nullptr, &reader_hit, &volatile_hit);
         if (status == CellEvalStatus::kSkipped) {
           continue;
         }
@@ -727,6 +740,9 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
           } else {
             engine.cycle_readers_.erase(c);
           }
+        }
+        if (volatile_hit.has_value()) {
+          engine.note_volatile_read_locked(c, *volatile_hit);
         }
         ++cells_evaluated;
         ++sccs_processed;  // Treat a standalone formula as its own component.
@@ -742,6 +758,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
 
   // Phase 5: clear the dirty set.
   engine.dirty_.clear();
+  engine.volatile_seeded_clear_.clear();
 
   if (stats != nullptr) {
     stats->cells_evaluated = cells_evaluated;

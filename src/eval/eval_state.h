@@ -128,16 +128,23 @@ class EvalState {
   void observe_reads_of(const Sheet* sheet, std::uint32_t row, std::uint32_t col, std::size_t tag);
   /// Observes current cycle marks, or records read regions when `hits` is null.
   void observe_hits(const RecalcEngine* hits, const Workbook* workbook);
-  bool observing_reads() const noexcept { return observing_reads_ || cycle_hits_ != nullptr; }
+  /// Observes the volatile chain: `volatile_hit()` turns true once a marked read covers a chain cell.
+  void observe_volatile_hits(const RecalcEngine* hits, const Workbook* workbook);
+  bool observing_reads() const noexcept {
+    return observing_reads_ || cycle_hits_ != nullptr || volatile_hits_ != nullptr;
+  }
+  /// True while an observation decides a value (a cycle judgement or cycle hits); it must see whole argument reads.
+  bool judging_reads() const noexcept { return observing_reads_ || cycle_hits_ != nullptr; }
   /// True while a statically cyclic component is judged by the reads of its cells.
   bool judging_component_reads() const noexcept { return observing_reads_; }
   bool cycle_hit() const noexcept { return cycle_hit_; }
+  bool volatile_hit() const noexcept { return volatile_hit_; }
   /// Records a read of the rectangle `[first_row..last_row] x
   /// [first_col..last_col]` of `sheet`: every observed cell inside it, and
   /// every observed spill anchor whose committed region it overlaps (a
-  /// phantom cell's value is its anchor's).
+  /// phantom cell's value is its anchor's). `marks_volatile` false keeps the read out of the volatile chain test.
   void note_reads(const Sheet* sheet, std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
-                  std::uint32_t last_col);
+                  std::uint32_t last_col, bool marks_volatile);
   const std::vector<std::size_t>& observed_reads() const noexcept { return observed_reads_; }
   void clear_observed_reads() noexcept { observed_reads_.clear(); }
   const std::vector<ObservedReadRegion>& observed_ranges() const noexcept { return observed_ranges_; }
@@ -187,7 +194,10 @@ class EvalState {
   const RecalcEngine* cycle_hits_ = nullptr;
   const Workbook* workbook_ = nullptr;
   bool cycle_hit_ = false;
-  std::unordered_map<const Sheet*, std::uint16_t> sheet_ids_;
+  const RecalcEngine* volatile_hits_ = nullptr;
+  bool volatile_hit_ = false;
+  const Sheet* cached_sheet_ = nullptr;
+  std::uint16_t cached_sheet_id_ = 0U;
   std::vector<ObservedReadRegion> observed_ranges_;
 };
 

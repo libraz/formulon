@@ -283,6 +283,8 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   (void)relocate_keys(three_d_span_owners_, relocation);
   potential_spill_producers_.rekey(relocation);
   volatiles_.rekey(relocation);
+  volatile_reads_.rekey(relocation);
+  volatile_seeded_clear_.rekey(relocation);
   (void)relocate_keys(external_name_callers_, relocation);
   (void)relocate_keys(host_thread_affine_cells_, relocation);
   (void)relocate_keys(closure_candidates_, relocation);

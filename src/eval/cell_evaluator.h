@@ -61,6 +61,8 @@ struct EvaluateCellOptions {
   EvalState* read_observer = nullptr;
   /// Cycle state checked against this evaluation's value reads.
   const RecalcEngine* cycle_hits = nullptr;
+  /// Volatile chain checked against this evaluation's value reads (`CellResult::volatile_hit`).
+  const RecalcEngine* volatile_hits = nullptr;
   /// The cell's kept parse of `formula_text` (`Cell::tree`), evaluated in
   /// place of a fresh parse; null parses the text.
   const parser::AstNode* tree = nullptr;
@@ -103,6 +105,8 @@ struct CellResult {
   std::optional<CellErrorDetail> detail;
   bool clear = true;
   bool cycle_hit = false;
+  /// A value read covered a volatile-chain cell; meaningful only with `EvaluateCellOptions::volatile_hits`.
+  bool volatile_hit = false;
   std::vector<std::uint64_t> host_touches;
 };
 

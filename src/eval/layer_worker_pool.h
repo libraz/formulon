@@ -62,6 +62,8 @@ struct SccOutcome {
   CycleReadTrace cycle_reads;
   /// A singleton's reader verdict: nullopt when unobserved, true when it read a cycle cell.
   std::optional<bool> singleton_reader_hit;
+  /// A singleton's volatile verdict: nullopt when unobserved, true when it read a volatile-chain cell.
+  std::optional<bool> singleton_volatile_hit;
 };
 
 // How a component's OFFSET / INDIRECT reads are observed. Only components
@@ -71,6 +73,7 @@ struct ReadObservation {
   DynamicReadLog* log = nullptr;
   std::uint64_t ordinal = 0U;
   const RecalcEngine* cycle_hits = nullptr;
+  const RecalcEngine* volatile_hits = nullptr;
 
   void observe(CellNodeId cell, EvaluateCellOptions& opts, const Sheet* sheet) const {
     if (log != nullptr) {
@@ -104,6 +107,8 @@ struct LayerWork {
   void* release_user_data = nullptr;
   std::vector<SccOutcome>* outcomes = nullptr;
   std::vector<std::uint8_t>* worker_used = nullptr;
+  /// The volatile chain each pooled evaluation is checked against; read-only until the layer barrier.
+  const RecalcEngine* volatile_hits = nullptr;
 };
 
 /// Evaluates one dirty component and returns its stats contribution. Defined in
