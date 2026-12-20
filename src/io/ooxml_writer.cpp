@@ -45,6 +45,7 @@
 #include "io/dxf_xml_ids.h"
 #include "io/dynamic_array_formula.h"
 #include "io/metadata_xml.h"
+#include "io/num_fmt_save_plan.h"
 #include "io/ooxml/emission_plan.h"
 #include "io/ooxml/external_link_writer.h"
 #include "io/ooxml/package_validator.h"
@@ -328,6 +329,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
   const CellStyleSavePlan style_plan =
       build_cell_style_save_plan(wb.styles(), collect_used_cell_xfs(wb), wb.excel_profile());
   const FontSavePlan font_plan = build_font_save_plan(wb);
+  const NumFmtSavePlan num_fmt_plan(wb.styles(), wb.excel_profile(), &style_plan);
   // The XLDAPR entry dynamic-array formulas' `cm=` names: a converted part's
   // own, a generated part's first entry, else a retained `xl/metadata.xml`'s
   // own. A part without one leaves `cm=` off, as does a workbook with no such
@@ -412,8 +414,8 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
 
   // xl/styles.xml
   ASSIGN_OR_RETURN(const std::string styles_xml,
-                   SavedDxfPart(write_styles(wb.styles(), &dxf_plan, &style_plan, &font_plan), 0U, dxf_plan,
-                                DxfPartKey{-1, DxfPartType::kStyles, 0U}));
+                   SavedDxfPart(write_styles(wb.styles(), &dxf_plan, &style_plan, &font_plan, &num_fmt_plan), 0U,
+                                dxf_plan, DxfPartKey{-1, DxfPartType::kStyles, 0U}));
   RETURN_IF_ERROR(AddPart(writer.get(), kStylesPartPath, styles_xml, &written_paths));
 
   // xl/metadata.xml — the dynamic-array and rich-value metadata, and the

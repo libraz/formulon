@@ -1,7 +1,10 @@
 //
 // Built-in number formats a save declares with their code, against Mac Excel 365 (ja-JP) xlsx/xlsb pairs: Excel's own
 // save writes ids 5-8 as `<numFmt>` / BrtFmt with the stored currency code, so both writers keep them in both formats.
+// A cell xf on such an id gets its record even when the workbook loaded none, as Excel's save does: only the ids cells
+// use, before the custom codes, in Excel's order 5 6 7 8 42 41 44 43 (then 23-26 under ja-JP), with the locale's code.
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -15,8 +18,11 @@
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/styles_writer.h"
+#include "io/xlsb/writer.h"
 #include "pugixml.hpp"
 #include "styles.h"
+#include "value.h"
+#include "workbook.h"
 #include "xlsb_twin_compare.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -109,6 +115,115 @@ TEST(BuiltinNumFmtSave, XlsxSavesExcelsXlsbRecords) {
   const tc::Converted converted = tc::ConvertToXlsb(std::string(FORMULON_FIXTURES_DIR), std::string(kStem) + ".xlsx");
   ASSERT_TRUE(converted.error.empty()) << converted.error;
   ExpectSameBinFormats(BinFormatsOf(converted.bytes), BinFormatsOf(tc::ReadBytes(Fixture("xlsb"))));
+}
+
+/// The BrtFmt records of a package's styles part as (id, code) pairs, in order.
+Formats BinFormatPairsOf(const tc::Bytes& package) {
+  Formats out;
+  for (const tc::IndexedRecord& rec : BinFormatsOf(package)) {
+    const std::uint32_t id = rec.payload[0] | (rec.payload[1] << 8U);
+    const std::uint32_t cch =
+        rec.payload[2] | (rec.payload[3] << 8U) | (rec.payload[4] << 16U) | (rec.payload[5] << 24U);
+    std::u16string code;
+    for (std::uint32_t i = 0; i < cch; ++i) {
+      code.push_back(static_cast<char16_t>(rec.payload[6 + 2 * i] | (rec.payload[7 + 2 * i] << 8U)));
+    }
+    std::string utf8;
+    for (const char16_t c : code) {
+      if (c < 0x80U) {
+        utf8.push_back(static_cast<char>(c));
+      } else if (c < 0x800U) {
+        utf8.push_back(static_cast<char>(0xC0U | (c >> 6U)));
+        utf8.push_back(static_cast<char>(0x80U | (c & 0x3FU)));
+      } else {
+        utf8.push_back(static_cast<char>(0xE0U | (c >> 12U)));
+        utf8.push_back(static_cast<char>(0x80U | ((c >> 6U) & 0x3FU)));
+        utf8.push_back(static_cast<char>(0x80U | (c & 0x3FU)));
+      }
+    }
+    out.emplace_back(id, utf8);
+  }
+  return out;
+}
+
+/// A new workbook under `profile` whose column A cells carry `ids`, a custom `0.000` registered as 176.
+Workbook BookWithIds(const ExcelProfile& profile, const std::vector<std::uint16_t>& ids) {
+  Workbook wb = Workbook::create_for_profile(profile);
+  StylesTable& styles = wb.mutable_styles();
+  styles.num_fmt_strings.emplace_back("0.000");
+  styles.num_fmts.push_back(NumFmtRecord{176U, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U)});
+  std::uint32_t row = 0;
+  for (const std::uint16_t id : ids) {
+    CellXf xf;
+    xf.num_fmt_id = id;
+    xf.apply_number_format = true;
+    const std::uint32_t index = intern_cell_xf(styles, xf);
+    EXPECT_TRUE(wb.set_cell_value(0, row, 0, Value::number(1000.0)).has_value());
+    EXPECT_TRUE(wb.set_cell_xf_index(0, row, 0, index).has_value());
+    ++row;
+  }
+  return wb;
+}
+
+/// The numFmtId of every written `<cellXfs>` entry.
+std::vector<std::uint32_t> CellXfIdsOf(const tc::Bytes& package) {
+  std::vector<std::uint32_t> out;
+  const std::optional<tc::Bytes> part = tc::ReadPart(package, "xl/styles.xml");
+  pugi::xml_document doc;
+  EXPECT_TRUE(part.has_value() && doc.load_buffer(part->data(), part->size()));
+  for (const pugi::xml_node xf : doc.child("styleSheet").child("cellXfs").children("xf")) {
+    out.push_back(xf.attribute("numFmtId").as_uint());
+  }
+  return out;
+}
+
+void ExpectBothFormats(const Workbook& wb, const Formats& excel) {
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  EXPECT_EQ(XmlFormatsOf(xlsx.value()), excel);
+  auto xlsb = write_xlsb(wb);
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  EXPECT_EQ(BinFormatPairsOf(xlsb.value()), excel);
+}
+
+// Excel's ja-JP save of a book whose cells use these ids with no records: every locale built-in declared, in Excel's
+// order and ahead of the custom code, and the Thai-digit id 63 saved as 5.
+TEST(BuiltinNumFmtSave, JaBookDeclaresUsedBuiltinsInExcelsOrder) {
+  const Workbook wb =
+      BookWithIds(mac_365_ja_jp_profile(), {176, 41, 23, 6, 14, 42, 63, 44, 5, 43, 26, 8, 7, 24, 25, 22});
+  const Formats excel = {
+      {5U, "\"¥\"#,##0;\"¥\"\\-#,##0"},
+      {6U, "\"¥\"#,##0;[Red]\"¥\"\\-#,##0"},
+      {7U, "\"¥\"#,##0.00;\"¥\"\\-#,##0.00"},
+      {8U, "\"¥\"#,##0.00;[Red]\"¥\"\\-#,##0.00"},
+      {42U, "_ \"¥\"* #,##0_ ;_ \"¥\"* \\-#,##0_ ;_ \"¥\"* \"-\"_ ;_ @_ "},
+      {41U, "_ * #,##0_ ;_ * \\-#,##0_ ;_ * \"-\"_ ;_ @_ "},
+      {44U, "_ \"¥\"* #,##0.00_ ;_ \"¥\"* \\-#,##0.00_ ;_ \"¥\"* \"-\"??_ ;_ @_ "},
+      {43U, "_ * #,##0.00_ ;_ * \\-#,##0.00_ ;_ * \"-\"??_ ;_ @_ "},
+      {23U, "\\$#,##0_);\\(\\$#,##0\\)"},
+      {24U, "\\$#,##0_);[Red]\\(\\$#,##0\\)"},
+      {25U, "\\$#,##0.00_);\\(\\$#,##0.00\\)"},
+      {26U, "\\$#,##0.00_);[Red]\\(\\$#,##0.00\\)"},
+      {176U, "0.000"},
+  };
+  ExpectBothFormats(wb, excel);
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  const std::vector<std::uint32_t> xfs = CellXfIdsOf(xlsx.value());
+  EXPECT_EQ(std::count(xfs.begin(), xfs.end(), 63U), 0);
+  EXPECT_EQ(std::count(xfs.begin(), xfs.end(), 5U), 2);
+}
+
+// Excel's save declares only the ids a cell uses.
+TEST(BuiltinNumFmtSave, UnusedBuiltinsGetNoRecord) {
+  ExpectBothFormats(BookWithIds(mac_365_ja_jp_profile(), {42, 14, 22, 18}),
+                    {{42U, "_ \"¥\"* #,##0_ ;_ \"¥\"* \\-#,##0_ ;_ \"¥\"* \"-\"_ ;_ @_ "}, {176U, "0.000"}});
+}
+
+// Under en-US Excel's save declares 5 with the en-US code and never 23-26.
+TEST(BuiltinNumFmtSave, EnUsBookDeclaresNoEastAsianIds) {
+  ExpectBothFormats(BookWithIds(mac_365_en_us_profile(), {23, 5}),
+                    {{5U, "\"$\"#,##0_);\\(\"$\"#,##0\\)"}, {176U, "0.000"}});
 }
 
 TEST(BuiltinNumFmtSave, OtherBuiltinIdsStayBare) {

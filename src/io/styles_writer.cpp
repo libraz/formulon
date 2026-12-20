@@ -10,11 +10,13 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "cell_style_save_plan.h"
 #include "color_resolve.h"
 #include "io/color_spec_xml.h"
 #include "io/dxf_save_plan.h"
+#include "io/num_fmt_save_plan.h"
 #include "io/ooxml_defs.h"
 #include "io/styles_vocab.h"
 #include "io/xml_utils.h"
@@ -162,28 +164,17 @@ void AppendFontSize(std::string& out, double size) {
   out.append("/>");
 }
 
-void AppendNumFmts(std::string& out, const StylesTable& table) {
-  std::size_t emit_count = 0;
-  for (const NumFmtRecord& n : table.num_fmts) {
-    if (is_declared_num_fmt_id(n.id)) {
-      ++emit_count;
-    }
-  }
-  if (emit_count == 0) {
+void AppendNumFmts(std::string& out, const NumFmtSavePlan& num_fmt_plan) {
+  const std::vector<NumFmtSavePlan::Record>& records = num_fmt_plan.records();
+  if (records.empty()) {
     return;
   }
-  append_xml_open_counted(out, "  <numFmts", emit_count);
+  append_xml_open_counted(out, "  <numFmts", records.size());
   out.push_back('\n');
-  for (const NumFmtRecord& n : table.num_fmts) {
-    if (!is_declared_num_fmt_id(n.id)) {
-      continue;
-    }
+  for (const NumFmtSavePlan::Record& n : records) {
     out.append("    <numFmt");
     append_xml_attr_uint(out, "numFmtId", n.id);
-    append_xml_attr(out, "formatCode",
-                    n.format_string_index < table.num_fmt_strings.size()
-                        ? std::string_view(table.num_fmt_strings[n.format_string_index])
-                        : std::string_view{});
+    append_xml_attr(out, "formatCode", n.code);
     out.append("/>\n");
   }
   out.append("  </numFmts>\n");
@@ -365,7 +356,13 @@ void AppendCellStyleXfs(std::string& out, const StylesTable& table, const CellSt
   out.append("  </cellStyleXfs>\n");
 }
 
-void AppendCellXfs(std::string& out, const StylesTable& table, const CellStyleSavePlan* style_plan) {
+void AppendCellXfs(std::string& out, const StylesTable& table, const CellStyleSavePlan* style_plan,
+                   const NumFmtSavePlan& num_fmt_plan) {
+  const auto saved = [&num_fmt_plan](const CellXf& xf) {
+    CellXf written = xf;
+    written.num_fmt_id = num_fmt_plan.cell_xf_id(xf.num_fmt_id);
+    return written;
+  };
   std::size_t count = table.cell_xfs.size();
   if (count == 0U) {
     count = 1U;
@@ -383,12 +380,12 @@ void AppendCellXfs(std::string& out, const StylesTable& table, const CellStyleSa
         const CellXf& xf = table.cell_xfs[c];
         const std::uint32_t parent = style_plan->cell_xf_parent(xf.xf_id);
         const CellXf& parent_xf = cell_style_xf_or_default(table, style_plan->style_xf_order()[parent]);
-        AppendXfBody(out, xf, parent, &parent_xf, bounds);
+        AppendXfBody(out, saved(xf), parent, &parent_xf, bounds);
       }
     } else {
       for (const CellXf& xf : table.cell_xfs) {
         const std::uint32_t parent = xf.xf_id < bounds.cell_style_xfs ? xf.xf_id : 0U;
-        AppendXfBody(out, xf, parent, &cell_style_xf_or_default(table, parent), bounds);
+        AppendXfBody(out, saved(xf), parent, &cell_style_xf_or_default(table, parent), bounds);
       }
     }
   }
@@ -752,7 +749,11 @@ std::uint32_t intern_border(StylesTable& table, BorderRecord candidate) {
 }
 
 std::string write_styles(const StylesTable& table, const DxfSavePlan* dxf_plan, const CellStyleSavePlan* style_plan,
-                         const FontSavePlan* font_plan) {
+                         const FontSavePlan* font_plan, const NumFmtSavePlan* num_fmt_plan) {
+  std::optional<NumFmtSavePlan> loaded_num_fmts;
+  if (num_fmt_plan == nullptr) {
+    num_fmt_plan = &loaded_num_fmts.emplace(NumFmtSavePlan::loaded(table));
+  }
   std::string out;
   out.reserve(1024);
   out.append(kXmlDecl);
@@ -761,12 +762,12 @@ std::string write_styles(const StylesTable& table, const DxfSavePlan* dxf_plan, 
   out.append("\"");
   out.append(table.root_extra_attrs);
   out.append(">\n");
-  AppendNumFmts(out, table);
+  AppendNumFmts(out, *num_fmt_plan);
   AppendFonts(out, font_plan != nullptr ? font_plan->fonts() : table.fonts);
   AppendFills(out, table);
   AppendBorders(out, table);
   AppendCellStyleXfs(out, table, style_plan);
-  AppendCellXfs(out, table, style_plan);
+  AppendCellXfs(out, table, style_plan, *num_fmt_plan);
   AppendCellStyles(out, table, style_plan);
   AppendDxfs(out, table, dxf_plan);
   AppendTableStyles(out, table);

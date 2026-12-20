@@ -29,6 +29,7 @@
 #include "io/comments_writer.h"
 #include "io/dxf_save_plan.h"
 #include "io/dynamic_array_formula.h"
+#include "io/num_fmt_save_plan.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/relationship_writer.h"
@@ -402,6 +403,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
           ? build_cell_style_save_plan(workbook.styles(), collect_used_cell_xfs(workbook), workbook.excel_profile())
           : stored_cell_style_save_plan(workbook.styles(), workbook.excel_profile());
   const FontSavePlan font_plan = build_font_save_plan(workbook);
+  const NumFmtSavePlan num_fmt_plan(workbook.styles(), workbook.excel_profile(), &style_plan);
   // Notes, their VML drawing and threads, planned as the xlsx writer plans them; their run fonts join the table.
   std::vector<const PassthroughPart*> source_passthrough;
   for (const PassthroughPart& part : workbook.passthrough_parts()) {
@@ -572,7 +574,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   // in lockstep with this part.
   if (plan.has_generated_styles) {
     const std::vector<std::uint8_t> styles_bytes =
-        write_styles_bin(workbook.styles(), &dxf_plan, &style_plan, &font_plan, &note_fonts.appended());
+        write_styles_bin(workbook.styles(), &dxf_plan, &style_plan, &font_plan, &note_fonts.appended(), &num_fmt_plan);
     RETURN_IF_ERROR(AddPartBytes(writer.get(), kStylesBinPath, styles_bytes));
   }
   // 4c. xl/metadata.bin for dynamic-array spill anchors and rich values, with

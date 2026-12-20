@@ -33,6 +33,7 @@ namespace formulon {
 namespace io {
 
 class DxfSavePlan;
+class NumFmtSavePlan;
 
 }  // namespace io
 
@@ -45,9 +46,10 @@ namespace io {
 /// always begins with the canonical XML declaration and the
 /// `<styleSheet xmlns="...">` root.
 ///
-/// `<numFmts>` holds, in declaration order, the custom ids (>= 164) and
-/// the built-in ids Excel's own save declares with their code
-/// (`is_declared_num_fmt_id`); every other built-in id stays bare.
+/// `num_fmt_plan` supplies the `<numFmts>` records and the id each
+/// `<cellXfs>` entry is written with; null writes the loaded records in
+/// declaration order, the custom ids (>= 164) and the built-in ids Excel's
+/// own save declares with their code (`is_declared_num_fmt_id`).
 ///
 /// Empty input (default-constructed `StylesTable`) yields a
 /// minimal-but-valid styles document with one default font / fill /
@@ -70,7 +72,8 @@ namespace io {
 ///
 /// `font_plan` supplies the `<fonts>` written; null writes the model's fonts.
 std::string write_styles(const StylesTable& table, const DxfSavePlan* dxf_plan = nullptr,
-                         const CellStyleSavePlan* style_plan = nullptr, const FontSavePlan* font_plan = nullptr);
+                         const CellStyleSavePlan* style_plan = nullptr, const FontSavePlan* font_plan = nullptr,
+                         const NumFmtSavePlan* num_fmt_plan = nullptr);
 
 /// Serialises one style record as the XML fragment `write_styles` emits
 /// for it inside a `<dxf>`.

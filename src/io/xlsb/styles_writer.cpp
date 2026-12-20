@@ -16,7 +16,7 @@
 
 #include "cell_style_save_plan.h"
 #include "io/dxf_save_plan.h"
-#include "io/styles_vocab.h"
+#include "io/num_fmt_save_plan.h"
 #include "io/xlsb/brt_color.h"
 #include "io/xlsb/dxf_props.h"
 #include "io/xlsb/dxf_record_slots.h"
@@ -471,24 +471,23 @@ bool table_style_is_written(const CustomTableStyle& style) {
 
 std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSavePlan* plan,
                                            const CellStyleSavePlan* style_plan, const FontSavePlan* font_plan,
-                                           const std::vector<FontRecord>* appended_fonts) {
+                                           const std::vector<FontRecord>* appended_fonts,
+                                           const NumFmtSavePlan* num_fmt_plan) {
   std::vector<std::uint8_t> out;
   out.reserve(256U + table.fonts.size() * 40U + table.fills.size() * 64U + table.borders.size() * 56U +
               table.cell_xfs.size() * 20U);
   const std::vector<std::uint8_t> empty;
   emit_record(out, kBrtBeginStyleSheet, empty);
 
-  std::vector<NumFmtRecord> custom_formats;
-  custom_formats.reserve(table.num_fmts.size());
-  for (const NumFmtRecord& fmt : table.num_fmts) {
-    if (is_declared_num_fmt_id(fmt.id) && fmt.format_string_index < table.num_fmt_strings.size())
-      custom_formats.push_back(fmt);
+  std::optional<NumFmtSavePlan> loaded_num_fmts;
+  if (num_fmt_plan == nullptr) {
+    num_fmt_plan = &loaded_num_fmts.emplace(NumFmtSavePlan::loaded(table));
   }
-  emit_count_record(out, kBrtBeginFmts, custom_formats.size());
-  for (const NumFmtRecord& fmt : custom_formats) {
+  emit_count_record(out, kBrtBeginFmts, num_fmt_plan->records().size());
+  for (const NumFmtSavePlan::Record& fmt : num_fmt_plan->records()) {
     std::vector<std::uint8_t> payload;
     emit_u16(payload, fmt.id);
-    emit_xlwidestring(payload, table.num_fmt_strings[fmt.format_string_index]);
+    emit_xlwidestring(payload, fmt.code);
     emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtFmt), payload);
   }
   emit_record(out, kBrtEndFmts, empty);
@@ -534,12 +533,17 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
 
   std::vector<CellXf> cell_default;
   const std::vector<CellXf>& cell_xfs = Normalized(table.cell_xfs, cell_default);
+  const auto saved = [num_fmt_plan](const CellXf& xf) {
+    CellXf written = xf;
+    written.num_fmt_id = num_fmt_plan->cell_xf_id(xf.num_fmt_id);
+    return written;
+  };
   if (style_plan != nullptr && !table.cell_xfs.empty()) {
     emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellXFs),
                       style_plan->cell_xf_order().size());
     for (const std::uint32_t c : style_plan->cell_xf_order()) {
       const std::uint32_t parent = style_plan->cell_xf_parent(cell_xfs[c].xf_id);
-      EmitXf(out, cell_xfs[c], parent, &style_xfs[style_plan->style_xf_order()[parent]]);
+      EmitXf(out, saved(cell_xfs[c]), parent, &style_xfs[style_plan->style_xf_order()[parent]]);
     }
   } else {
     emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellXFs), cell_xfs.size());
@@ -547,7 +551,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
       const std::uint32_t parent = style_plan != nullptr ? style_plan->cell_xf_parent(xf.xf_id) : xf.xf_id;
       const std::uint32_t model_parent =
           style_plan != nullptr ? style_plan->style_xf_order()[parent] : (parent < style_xfs.size() ? parent : 0U);
-      EmitXf(out, xf, parent, &style_xfs[model_parent]);
+      EmitXf(out, saved(xf), parent, &style_xfs[model_parent]);
     }
   }
   emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtEndCellXFs), empty);

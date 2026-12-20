@@ -22,6 +22,9 @@ class CellStyleSavePlan;
 class FontSavePlan;
 
 namespace io {
+
+class NumFmtSavePlan;
+
 namespace xlsb {
 
 /// Emits a complete, self-contained `xl/styles.bin` part for `table`.
@@ -35,10 +38,13 @@ namespace xlsb {
 /// BrtStyle records and style BrtXFs and remaps each cell BrtXF's parent.
 /// `font_plan` (null: the model's fonts) supplies the BrtFont records, and
 /// `appended_fonts` (null: none) the note run fonts written after them.
+/// `num_fmt_plan` (null: the loaded records in load order) supplies the BrtFmt
+/// records and the id each cell BrtXF is written with.
 std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSavePlan* plan = nullptr,
                                            const CellStyleSavePlan* style_plan = nullptr,
                                            const FontSavePlan* font_plan = nullptr,
-                                           const std::vector<FontRecord>* appended_fonts = nullptr);
+                                           const std::vector<FontRecord>* appended_fonts = nullptr,
+                                           const NumFmtSavePlan* num_fmt_plan = nullptr);
 
 /// Appends `font` as one BrtFont record.
 void emit_font_record(std::vector<std::uint8_t>& out, const FontRecord& font);
