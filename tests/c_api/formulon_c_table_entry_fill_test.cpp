@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -305,6 +306,30 @@ TEST(FormulonCApiTableEntryFill, AReenteredMemberIsSavedOutsideTheGroup) {
       << sheet_xml;
   EXPECT_NE(sheet_xml.find("<c r=\"C4\"><f t=\"shared\" si=\"0\"/>"), std::string::npos) << sheet_xml;
   EXPECT_NE(sheet_xml.find("<c r=\"C5\"><f>A5*10</f>"), std::string::npos) << sheet_xml;
+}
+
+// The column's formula reads as entered in the first data row: deleting that row rebases it onto the new first data
+// row, as Excel saves it, and deleting any other data row leaves its text alone.
+TEST(FormulonCApiTableEntryFill, DeletingDataRowsKeepsTheColumnFormulaOnTheFirstDataRow) {
+  for (const auto& [first, last] : {std::pair<std::uint32_t, std::uint32_t>{1U, 1U}, {1U, 2U}, {3U, 3U}, {4U, 4U}}) {
+    WorkbookGuard wb;
+    BuildTable(wb);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0) << fm_get_last_error_message();
+    ASSERT_EQ(fm_sheet_delete_rows(wb.handle, 0, first, last), 0) << fm_get_last_error_message();
+    EXPECT_EQ(Mark(wb), "A2*10") << first << ".." << last;
+    const std::uint32_t kept = 4U - (last - first + 1U);
+    EXPECT_EQ(ColumnC(wb, 1U, kept), kept == 3U ? "=A2*10|=A3*10|=A4*10" : "=A2*10|=A3*10") << first << ".." << last;
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+    const std::vector<std::uint8_t> bytes(saved.data, saved.data + saved.len);
+    const std::string table_xml = ExtractZipEntry(bytes, "xl/tables/table1.xml");
+    EXPECT_NE(table_xml.find("<calculatedColumnFormula>A2*10</calculatedColumnFormula>"), std::string::npos)
+        << first << ".." << last << table_xml;
+    const std::string sheet_xml = ExtractZipEntry(bytes, "xl/worksheets/sheet1.xml");
+    const std::string master =
+        "<c r=\"C2\"><f t=\"shared\" ref=\"C2:C" + std::to_string(kept + 1U) + "\" si=\"0\">A2*10</f>";
+    EXPECT_NE(sheet_xml.find(master), std::string::npos) << first << ".." << last << sheet_xml;
+  }
 }
 
 TEST(FormulonCApiTableEntryFill, FilledCellsShowTheEnteredCellsNumberFormatEvenOverText) {

@@ -329,6 +329,27 @@ void update_table_columns(TableMetadata& table, const MergeRange& before, const 
                                    column_word);
 }
 
+// A sheet-row delete taking a table's first data row moves its calculated columns' anchor to the first data row
+// that survives, so the reference rewrite lands each formula on the new first data row as Excel stores it.
+void rebase_calculated_columns_for_row_delete(std::vector<TableMetadata>& tables, std::size_t sheet_index,
+                                              const StructuralEdit& edit) {
+  if (!edit.row_axis || !edit.is_delete || edit.band.has_value()) {
+    return;
+  }
+  for (TableMetadata& table : tables) {
+    const std::optional<MergeRange> rect =
+        table.sheet_index == sheet_index ? parse_a1_rectangle(table.ref) : std::nullopt;
+    if (!rect.has_value()) {
+      continue;
+    }
+    const std::uint64_t anchor = static_cast<std::uint64_t>(rect->first_row) + (table.header_row ? 1U : 0U);
+    const std::uint64_t last_data = static_cast<std::uint64_t>(rect->last_row) - (table.totals_row ? 1U : 0U);
+    if (edit.index <= anchor && anchor < edit.end() && edit.end() <= last_data) {
+      detail::shift_calculated_column_anchor(table, static_cast<std::int32_t>(edit.end() - anchor));
+    }
+  }
+}
+
 // Brings the tables on the edited sheet in line with the `ref` their rewrite
 // gave them: column entries follow a column edit inside the table, the sort
 // state moves the way a worksheet one does, a row delete taking the totals row
@@ -1071,6 +1092,7 @@ struct PreEditSnapshot {
     }
   }
   apply_row_col_texts(formulas.updates, wb);
+  rebase_calculated_columns_for_row_delete(wb.mutable_tables(), sheet_index, edit);
   // Metadata formulas follow the same per-sheet policy as cell formulas: a
   // qualified reference to the edited sheet shifts no matter which sheet owns
   // the rule, while an unqualified one is in scope only on the edited sheet.
