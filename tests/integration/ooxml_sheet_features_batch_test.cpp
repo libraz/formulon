@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -397,7 +398,7 @@ TEST(OoxmlSheetFeaturesBatch, TableStyleInfoRoundTrips) {
             std::string::npos);
   EXPECT_NE(load_or.value().workbook.tables()[0].sort_state_xml.find("descending=\"1\""), std::string::npos);
   EXPECT_NE(load_or.value().workbook.tables()[0].ext_lst_xml.find("urn:test:table-extension"), std::string::npos);
-  EXPECT_NE(load_or.value().workbook.tables()[0].columns[0].extra_attrs.find("dataDxfId=\"4\""), std::string::npos);
+  EXPECT_EQ(load_or.value().workbook.tables()[0].columns[0].data_dxf_id, std::optional<std::uint32_t>(4U));
 
   // The package has no styles part; give the two column dxf ids records to
   // name. The save keeps them and writes the table part's references in

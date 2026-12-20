@@ -199,7 +199,7 @@ void CollectTable(Collector& c, const TableMetadata& table) {
   }
   c.xml(table.sort_state_xml, DxfUseKind::kSortCondition);
   for (const TableColumn& col : table.columns) {
-    c.attrs(col.extra_attrs, DxfUseKind::kTableColumn);
+    c.attrs(table_column_attrs(col), DxfUseKind::kTableColumn);
     c.xml(col.trailing_children_xml, DxfUseKind::kTableColumn);
   }
   c.xml(table.ext_lst_xml, DxfUseKind::kTable);

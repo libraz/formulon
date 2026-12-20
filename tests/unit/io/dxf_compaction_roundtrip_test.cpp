@@ -218,7 +218,8 @@ TEST(DxfCompactionXlsx, OrphansDropAndEveryReferenceResolvesToItsRecord) {
   }
   // 0, 2 and 8 are orphans; every other dxf has one user of its own kind.
   wb.sheet(0).mutable_conditional_formats().push_back(CellIsBlock(0, 1U, "50", 1));
-  TableMetadata table = TwoColumnTable(" headerRowDxfId=\"3\"", " dataDxfId=\"4\"");
+  TableMetadata table = TwoColumnTable(" headerRowDxfId=\"3\"", "");
+  table.columns[0].data_dxf_id = 4U;
   table.sort_state_xml =
       "<sortState ref=\"A2:B3\"><sortCondition ref=\"A2:A3\" sortBy=\"cellColor\" dxfId=\"9\"/></sortState>";
   wb.mutable_tables().push_back(std::move(table));
@@ -254,7 +255,7 @@ TEST(DxfCompactionXlsx, OrphansDropAndEveryReferenceResolvesToItsRecord) {
   expect_resolves(back.sheet(0).conditional_formats().at(0).rules.at(0).dxf_id, 1U, "cfRule");
   ASSERT_EQ(back.tables().size(), 1U);
   expect_resolves(DxfAttr(back.tables()[0].root_extra_attrs, "headerRowDxfId", true), 3U, "table");
-  expect_resolves(DxfAttr(back.tables()[0].columns.at(0).extra_attrs, "dataDxfId", true), 4U, "tableColumn");
+  expect_resolves(back.tables()[0].columns.at(0).data_dxf_id, 4U, "tableColumn");
   expect_resolves(back.styles().table_styles.styles.at(0).elements.at(0).dxf_id, 5U, "tableStyleElement");
   ASSERT_TRUE(back.sheet(0).has_auto_filter());
   expect_resolves(back.sheet(0).auto_filter()->columns.at(0).color.dxf_id, 6U, "colorFilter");

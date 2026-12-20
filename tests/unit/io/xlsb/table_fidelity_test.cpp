@@ -75,7 +75,8 @@ TableMetadata AuthoredTable() {
       " totalsRowDxfId=\"3\" headerRowBorderDxfId=\"5\" tableBorderDxfId=\"4\" totalsRowBorderDxfId=\"6\""
       " headerRowCellStyle=\"Heading 1\" dataCellStyle=\"Normal\" totalsRowCellStyle=\"Total\"";
   TableColumn region(1, "Region", "Total", "", "");
-  region.extra_attrs = " dataDxfId=\"0\" totalsRowDxfId=\"7\"";
+  region.extra_attrs = " totalsRowDxfId=\"7\"";
+  region.data_dxf_id = 0U;
   TableColumn amount(2, "Amount", "", "sum", "");
   amount.extra_attrs = " dataCellStyle=\"Currency\"";
   TableColumn tax(3, "Tax", "", "custom", "C3*0.08");
@@ -181,6 +182,11 @@ std::string ByDxfContent(const std::string& attrs, const StylesTable& styles) {
   return out;
 }
 
+/// `col`'s data dxf spelled as its attribute, or empty.
+std::string DataDxfAttr(const TableColumn& col) {
+  return col.data_dxf_id ? " dataDxfId=\"" + std::to_string(*col.data_dxf_id) + "\"" : std::string();
+}
+
 /// Compares two tables; with both style tables given, dxf ids compare by the dxf they name.
 void ExpectSameTable(const TableMetadata& actual, const TableMetadata& expected,
                      const StylesTable* actual_styles = nullptr, const StylesTable* expected_styles = nullptr) {
@@ -210,6 +216,7 @@ void ExpectSameTable(const TableMetadata& actual, const TableMetadata& expected,
     EXPECT_EQ(a.calculated_column_formula, e.calculated_column_formula);
     EXPECT_EQ(a.totals_row_formula, e.totals_row_formula);
     EXPECT_EQ(attrs(a.extra_attrs, true), attrs(e.extra_attrs, false));
+    EXPECT_EQ(attrs(DataDxfAttr(a), true), attrs(DataDxfAttr(e), false));
   }
   EXPECT_EQ(actual.style_info.present, expected.style_info.present);
   EXPECT_EQ(actual.style_info.name, expected.style_info.name);
@@ -350,7 +357,8 @@ TEST(XlsbTableFidelity, AColumnHeaderDxfOrStyleIsDroppedOnReadAndNeverWritten) {
   }
   const Workbook saved_book = LoadXlsb(package);
   const Workbook source_book = AuthoredBook();
-  EXPECT_EQ(ByDxfContent(table.value().columns.at(0).extra_attrs, saved_book.styles()),
+  EXPECT_EQ(ByDxfContent(DataDxfAttr(table.value().columns.at(0)) + table.value().columns.at(0).extra_attrs,
+                         saved_book.styles()),
             ByDxfContent(" dataDxfId=\"0\" totalsRowDxfId=\"7\"", source_book.styles()));
   EXPECT_EQ(diagnostics.skipped_feature_count, 2U);
 
@@ -418,7 +426,7 @@ TEST(XlsxTableCellStyles, OnlyNamesOfSavedCellStylesAreWritten) {
   Workbook wb = AuthoredBook();
   wb.mutable_styles().cell_styles.erase(wb.mutable_styles().cell_styles.begin() + 2);  // "Total"
   wb.mutable_tables()[0].columns[1].extra_attrs = " dataCellStyle=\"Currency\"";
-  wb.mutable_tables()[0].columns[0].extra_attrs = " dataCellStyle=\"Missing\" dataDxfId=\"0\"";
+  wb.mutable_tables()[0].columns[0].extra_attrs = " dataCellStyle=\"Missing\"";
   auto xlsx = write_ooxml(wb);
   ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
   const std::string xml = EntryText(xlsx.value(), "xl/tables/table3.xml");

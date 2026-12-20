@@ -4,6 +4,7 @@
 
 #include "io/tables_reader.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -26,7 +27,8 @@ namespace formulon {
 namespace io {
 namespace {
 
-std::string CaptureExtraAttrs(const pugi::xml_node& node, bool root) {
+/// `data_dxf_read`: a column's `dataDxfId` went to TableColumn::data_dxf_id and is not captured.
+std::string CaptureExtraAttrs(const pugi::xml_node& node, bool root, bool data_dxf_read = false) {
   std::string out;
   if (root) {
     for (pugi::xml_attribute attr : node.attributes()) {
@@ -46,6 +48,11 @@ std::string CaptureExtraAttrs(const pugi::xml_node& node, bool root) {
   // `headerRowDxfId` and `headerRowCellStyle` on a column make Excel refuse the whole file, so they are dropped.
   capture_unknown_attrs(
       node, {"id", "name", "totalsRowLabel", "totalsRowFunction", "headerRowDxfId", "headerRowCellStyle"}, captured);
+  if (data_dxf_read) {
+    captured.erase(
+        std::remove_if(captured.begin(), captured.end(), [](const auto& attr) { return attr.first == "dataDxfId"; }),
+        captured.end());
+  }
 
   std::vector<std::pair<std::string, std::string>> namespace_attrs;
   std::vector<std::pair<std::string, std::string>> other_attrs;
@@ -165,7 +172,11 @@ Expected<TableMetadata, Error> read_table(const std::vector<std::uint8_t>& table
       entry.name = attr_text(col, "name");
       entry.totals_label = attr_str(col, "totalsRowLabel");
       entry.totals_function = attr_str(col, "totalsRowFunction");
-      entry.extra_attrs = CaptureExtraAttrs(col, /*root=*/false);
+      // A dataDxfId that is not an unsigned decimal is kept verbatim, as every unread attribute is.
+      if (const pugi::xml_attribute data_dxf = col.attribute("dataDxfId"); data_dxf) {
+        entry.data_dxf_id = parse_xml_u32_attr_strict(data_dxf);
+      }
+      entry.extra_attrs = CaptureExtraAttrs(col, /*root=*/false, entry.data_dxf_id.has_value());
       if (col.attribute("headerRowDxfId") || col.attribute("headerRowCellStyle")) {
         StructuredLog("io.table.column_header.skip").field("column", std::string_view(entry.name)).warn();
         if (diagnostics != nullptr) {

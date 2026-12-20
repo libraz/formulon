@@ -223,7 +223,7 @@ std::string BuildTableXml(const TableMetadata& t, std::uint32_t numeric_id, cons
     if (!col.totals_function.empty()) {
       append_xml_attr(out, "totalsRowFunction", col.totals_function);
     }
-    out.append(DropUnsavedCellStyleAttrs(col.extra_attrs, style_plan));
+    out.append(DropUnsavedCellStyleAttrs(table_column_attrs(col), style_plan));
     // CT_TableColumn children: calculatedColumnFormula, totalsRowFormula,
     // then the retained xmlColumnPr / extLst. An empty formula omits its
     // element (Excel never emits an empty one); a formula is stored as a

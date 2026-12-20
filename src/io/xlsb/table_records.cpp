@@ -89,10 +89,10 @@ constexpr std::string_view kTableDxfAttrs[] = {"headerRowDxfId",       "dataDxfI
                                                "headerRowBorderDxfId", "totalsRowBorderDxfId"};
 constexpr std::size_t kTableDxfSchemaOrder[] = {0, 1, 2, 4, 3, 5};
 constexpr std::string_view kTableStyleAttrs[] = {"headerRowCellStyle", "dataCellStyle", "totalsRowCellStyle"};
-// BrtBeginListCol's data and totals dxf ids and cell styles, each after its header slot. Excel refuses a
-// file whose column carries a header dxf or header cell style, so those slots are never read into the
-// model and are written empty.
-constexpr std::string_view kColumnDxfAttrs[] = {"dataDxfId", "totalsRowDxfId"};
+// BrtBeginListCol's totals dxf id and cell styles, each after its header slot (the data dxf id is
+// TableColumn::data_dxf_id). Excel refuses a file whose column carries a header dxf or header cell
+// style, so those slots are never read into the model and are written empty.
+constexpr std::string_view kColumnTotalsDxfAttr = "totalsRowDxfId";
 constexpr std::string_view kColumnStyleAttrs[] = {"dataCellStyle", "totalsRowCellStyle"};
 
 using Attrs = std::vector<std::pair<std::string, std::string>>;
@@ -359,9 +359,10 @@ Expected<TableColumn, Error> ReadBeginListCol(ByteSpan payload, bool* header_dro
   if (qsi_field != 0U) {
     append_xml_attr_uint(extra, "queryTableFieldId", qsi_field);
   }
-  for (std::size_t i = 0; i < std::size(kColumnDxfAttrs); ++i) {
-    append_xml_attr_uint_if(extra, kColumnDxfAttrs[i], dxfs[i], kNoDxf);
+  if (dxfs[0] != kNoDxf) {
+    col.data_dxf_id = dxfs[0];
   }
+  append_xml_attr_uint_if(extra, kColumnTotalsDxfAttr, dxfs[1], kNoDxf);
   for (std::size_t i = 0; i < std::size(kColumnStyleAttrs); ++i) {
     AppendText(extra, kColumnStyleAttrs[i], styles[i + 1U]);
   }
@@ -498,9 +499,8 @@ std::uint32_t EmitListCol(std::vector<std::uint8_t>& out, const TableColumn& col
   emit_u32(payload, col.id);
   emit_u32(payload, ilta);
   emit_u32(payload, kNoDxf);
-  for (const std::string_view name : kColumnDxfAttrs) {
-    emit_u32(payload, DxfAttr(attrs, name));
-  }
+  emit_u32(payload, col.data_dxf_id.value_or(kNoDxf));
+  emit_u32(payload, DxfAttr(attrs, kColumnTotalsDxfAttr));
   const std::uint32_t qsi = DxfAttr(attrs, "queryTableFieldId");
   emit_u32(payload, qsi == kNoDxf ? 0U : qsi);
   emit_xlnullablewidestring(payload, NullableAttr(attrs, "uniqueName"));

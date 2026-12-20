@@ -4,7 +4,9 @@
 #ifndef FORMULON_IO_WRITER_COMMON_H_
 #define FORMULON_IO_WRITER_COMMON_H_
 
+#include <algorithm>
 #include <cstddef>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +31,28 @@ inline Expected<void, Error> check_tables_have_sheets(const Workbook& wb, std::s
     }
   }
   return Expected<void, Error>::Ok();
+}
+
+/// `col`'s retained attributes with its `dataDxfId` where Excel writes it,
+/// before the totals-row dxf and the cell styles; a retained spelling the
+/// model's value replaces is dropped.
+inline std::string table_column_attrs(const TableColumn& col) {
+  std::string attrs = col.extra_attrs;
+  if (!col.data_dxf_id) {
+    return attrs;
+  }
+  constexpr std::string_view kRetained = " dataDxfId=\"";
+  if (const std::size_t start = attrs.find(kRetained); start != std::string::npos) {
+    const std::size_t end = attrs.find('"', start + kRetained.size());
+    attrs.erase(start, end == std::string::npos ? std::string::npos : end - start + 1U);
+  }
+  std::size_t at = attrs.size();
+  for (const std::string_view key :
+       {" totalsRowDxfId=\"", " headerRowCellStyle=\"", " dataCellStyle=\"", " totalsRowCellStyle=\""}) {
+    at = std::min(at, attrs.find(key));
+  }
+  attrs.insert(at, " dataDxfId=\"" + std::to_string(*col.data_dxf_id) + "\"");
+  return attrs;
 }
 
 /// The sheet names of `wb` in sheet order.

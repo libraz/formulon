@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -159,7 +160,8 @@ TEST(TablesReader, AColumnHeaderDxfOrCellStyleIsDroppedAndCounted) {
   const TableMetadata& t = table_or.value();
   EXPECT_EQ(t.root_extra_attrs, " headerRowDxfId=\"0\"");
   ASSERT_EQ(t.columns.size(), 3U);
-  EXPECT_EQ(t.columns[0].extra_attrs, " dataDxfId=\"2\" totalsRowDxfId=\"3\"");
+  EXPECT_EQ(t.columns[0].extra_attrs, " totalsRowDxfId=\"3\"");
+  EXPECT_EQ(t.columns[0].data_dxf_id, std::optional<std::uint32_t>(2U));
   EXPECT_EQ(t.columns[1].extra_attrs, " dataCellStyle=\"Good\"");
   EXPECT_EQ(t.columns[2].extra_attrs, "");
   EXPECT_EQ(diagnostics.skipped_feature_count, 2U);

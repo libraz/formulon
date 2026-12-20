@@ -170,7 +170,7 @@ TableMetadata TableNamingOddDxfs() {
   t.root_extra_attrs = " dataDxfId=\"1\"";
   TableColumn a(1, "A", "", "", "");
   TableColumn b(2, "B", "", "", "");
-  b.extra_attrs = " dataDxfId=\"3\"";
+  b.data_dxf_id = 3U;
   t.columns = {a, b};
   t.auto_filter_xml.set(
       auto_filter_from_xml("<autoFilter ref=\"A1:B5\"><filterColumn colId=\"0\"><colorFilter dxfId=\"5\"/>"
@@ -242,7 +242,7 @@ TEST(DxfCompactionXlsb, TableColumnFilterAndSortReferencesAreRenumbered) {
   ASSERT_EQ(back.tables().size(), 1U);
   const TableMetadata& t = back.tables()[0];
   EXPECT_EQ(Resolve(back, AttrId(t.root_extra_attrs, "dataDxfId")), Tag(1));
-  EXPECT_EQ(Resolve(back, AttrId(t.columns.at(1).extra_attrs, "dataDxfId")), Tag(3));
+  EXPECT_EQ(Resolve(back, t.columns.at(1).data_dxf_id), Tag(3));
   ASSERT_FALSE(t.auto_filter_xml.empty());
   ASSERT_FALSE(t.auto_filter_xml.get()->columns.empty());
   EXPECT_EQ(Resolve(back, t.auto_filter_xml.get()->columns[0].color.dxf_id), Tag(5));
@@ -255,7 +255,7 @@ TEST(DxfCompactionXlsb, AnIdNamingNoModelDxfIsOmitted) {
   AddRule(wb, 0, 1, 4U);
   TableMetadata t = TableNamingOddDxfs();
   t.root_extra_attrs = " dataDxfId=\"0\"";
-  t.columns[1].extra_attrs = " dataDxfId=\"9\"";
+  t.columns[1].data_dxf_id = 9U;
   wb.mutable_tables().push_back(std::move(t));
   const std::vector<std::uint8_t> package = Save(wb);
   const Workbook back = Load(package);
@@ -263,7 +263,7 @@ TEST(DxfCompactionXlsb, AnIdNamingNoModelDxfIsOmitted) {
   EXPECT_FALSE(FirstRuleDxf(back, 0).has_value());
   ASSERT_EQ(back.tables().size(), 1U);
   EXPECT_EQ(Resolve(back, AttrId(back.tables()[0].root_extra_attrs, "dataDxfId")), Tag(0));
-  EXPECT_FALSE(AttrId(back.tables()[0].columns.at(1).extra_attrs, "dataDxfId").has_value());
+  EXPECT_FALSE(back.tables()[0].columns.at(1).data_dxf_id.has_value());
   ASSERT_FALSE(back.tables()[0].auto_filter_xml.empty());
   ASSERT_FALSE(back.tables()[0].auto_filter_xml.get()->columns.empty());
   EXPECT_FALSE(back.tables()[0].auto_filter_xml.get()->columns[0].color.dxf_id.has_value());

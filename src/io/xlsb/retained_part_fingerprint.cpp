@@ -17,6 +17,7 @@
 #include "io/pivot_cache_writer.h"
 #include "io/pivot_table_writer.h"
 #include "io/styles_writer.h"
+#include "io/writer_common.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
@@ -123,7 +124,7 @@ std::uint64_t current_dxf_reference_fingerprint(const Workbook& wb) {
   for (const TableMetadata& table : wb.tables()) {
     state += ";table" + std::to_string(table.id) + table.root_extra_attrs + table.sort_state_xml;
     for (const TableColumn& column : table.columns) {
-      state += ";col" + column.extra_attrs;
+      state += ";col" + table_column_attrs(column);
     }
     if (const AutoFilter* filter = table.auto_filter_xml.get(); filter != nullptr) {
       state += ";filter" + serialize_auto_filter(*filter);
