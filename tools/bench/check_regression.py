@@ -44,6 +44,10 @@ Effective per-scenario tolerance = ``threshold``
     ``+ err-mult * reported_error``
     ``+ (small-widen if median < small-sec else 0)``.
 
+A bench that times one workload serially and in parallel (``PARALLEL_PAIRS``)
+also prints its parallel/serial ratio against the wider of the two
+tolerances; the ratio is reported, not gated.
+
 Default base tolerance is 20% (``--threshold 0.20``). The first run on a
 new machine should regenerate the baseline rather than fail the gate;
 pass ``--regenerate-baseline`` to write the just-measured numbers (the
@@ -117,6 +121,16 @@ DEFAULT_ERR_MULT = 3.0
 # slice of tolerance on top of the error-based widening.
 DEFAULT_SMALL_SEC = 1e-5
 DEFAULT_SMALL_WIDEN = 0.10
+
+# Benches that time the same workload serially and in parallel in one
+# run: stem -> (serial scenario, parallel scenario). The parallel/serial
+# ratio is reported, not gated.
+PARALLEL_PAIRS = {
+    "bench_recalc_1m_wide": (
+        "recalc 1M-cell wide layer (serial)",
+        "recalc 1M-cell wide layer (8 threads)",
+    ),
+}
 
 
 class Sample(NamedTuple):
@@ -428,6 +442,36 @@ def diff(
     return regressions
 
 
+def report_parallel_ratios(
+    actual: dict[str, dict[str, Sample]],
+    base_threshold: float,
+    err_mult: float,
+    small_sec: float,
+    small_widen: float,
+) -> None:
+    """Prints each paired bench's parallel/serial time ratio. The noise
+    margin is the wider of the two scenarios' effective tolerances; a
+    ratio above 1 + margin is reported as SLOWER.
+    """
+    for stem, (serial_name, parallel_name) in sorted(PARALLEL_PAIRS.items()):
+        scenarios = actual.get(stem, {})
+        serial = scenarios.get(serial_name)
+        parallel = scenarios.get(parallel_name)
+        if serial is None or parallel is None or serial.median <= 0.0:
+            continue
+        ratio = parallel.median / serial.median
+        margin = max(
+            effective_threshold(serial, base_threshold, err_mult, small_sec, small_widen),
+            effective_threshold(parallel, base_threshold, err_mult, small_sec, small_widen),
+        )
+        status = "SLOWER" if ratio > 1.0 + margin else "OK"
+        print(
+            f"check_regression: RATIO {status:6s} {stem} :: parallel/serial={ratio:.3f} "
+            f"serial={serial.median:.4e}s parallel={parallel.median:.4e}s margin={margin * 100.0:.1f}%",
+            flush=True,
+        )
+
+
 def collect_runs(runner: Path, results_dir: Path, runs: int, skip_runner: bool) -> dict[str, dict[str, Sample]]:
     """Invokes the driver ``runs`` times (or reads the existing JSON once
     when ``skip_runner`` is set) and returns the per-scenario min-of-N
@@ -480,6 +524,7 @@ def main(argv: list[str]) -> int:
     baseline = load_baseline(baseline_path)
     validate_baseline_coverage(actual, baseline)
     regressions = diff(actual, baseline, args.threshold, args.err_mult, args.small_sec, args.small_widen)
+    report_parallel_ratios(actual, args.threshold, args.err_mult, args.small_sec, args.small_widen)
     if regressions:
         print("check_regression: REGRESSIONS DETECTED", file=sys.stderr)
         for line in regressions:

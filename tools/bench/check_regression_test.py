@@ -211,6 +211,18 @@ for stem, document in passes[min(run_index, len(passes) - 1)].items():
         self.assertIn("NEW scenario", result.stdout)
         self.assertIn("NEW bench file", result.stdout)
 
+    def test_parallel_ratio_is_reported_without_gating(self) -> None:
+        serial = "recalc 1M-cell wide layer (serial)"
+        parallel = "recalc 1M-cell wide layer (8 threads)"
+        self.write_result("bench_recalc_1m_wide", bench_doc((serial, 1.0, 0.0), (parallel, 2.0, 0.0)))
+        self.write_baseline({"bench_recalc_1m_wide": {serial: 1.0, parallel: 2.0}})
+
+        result = self.run_checker("--skip-runner")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RATIO SLOWER bench_recalc_1m_wide :: parallel/serial=2.000", result.stdout)
+        self.assertIn("margin=20.0%", result.stdout)
+
     def test_skip_runner_preserves_existing_result_files(self) -> None:
         bench_bytes = self.write_result("bench_a", bench_doc(("scenario", 1.0, None)))
         unrelated = self.results / "mac_probes.json"

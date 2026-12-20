@@ -11,15 +11,18 @@
 // literal puts all 999,999 dependents into one Kahn layer that the
 // worker pool drains concurrently.
 //
+// The same grid is also recalculated serially on a second, identically
+// built workbook, so one run yields both times and the regression checker
+// reports the parallel/serial ratio.
+//
 // We assert `parallel_steps > 0` to prove the scheduler actually
 // parallelised — a regression in the layering algorithm would silently
 // degrade to serial dispatch otherwise.
 //
 // Target: 1,000,000 cells should recalc in <= 5 s wall clock with 8 workers.
 //
-// As with `bench_recalc_1m_chain.cpp`, only the `recalc_parallel(...)` call
-// is timed; the per-cell `set_cell_formula` setup runs once outside the
-// timed region.
+// As with `bench_recalc_1m_chain.cpp`, only the recalc calls are timed; the per-cell `set_cell_formula` setup runs once
+// outside the timed region.
 
 #define ANKERL_NANOBENCH_IMPLEMENT
 #include <nanobench.h>
@@ -32,6 +35,7 @@
 #include <string>
 
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/scheduler.h"
 #include "workbook.h"
 
@@ -129,8 +133,9 @@ int main(int argc, char* argv[]) {
   const std::uint64_t total_cells = static_cast<std::uint64_t>(rows) * static_cast<std::uint64_t>(cols);
   std::fprintf(stderr, "bench_recalc_1m_wide: building %u x %u (=%llu cells) grid...\n", rows, cols,
                static_cast<unsigned long long>(total_cells));
+  formulon::Workbook serial_wb = BuildGrid(rows, cols);
   formulon::Workbook wb = BuildGrid(rows, cols);
-  std::fprintf(stderr, "bench_recalc_1m_wide: setup complete; running parallel recalc...\n");
+  std::fprintf(stderr, "bench_recalc_1m_wide: setup complete; running serial and parallel recalc...\n");
 
   formulon::eval::SchedulerConfig cfg;
   cfg.num_threads = threads;
@@ -138,6 +143,11 @@ int main(int argc, char* argv[]) {
 
   ankerl::nanobench::Bench bench;
   bench.title("recalc_1m_wide_parallel").unit("recalc").warmup(0).epochs(1).minEpochIterations(1).relative(true);
+
+  bench.run("recalc 1M-cell wide layer (serial)", [&]() {
+    auto out = serial_wb.recalc(formulon::eval::default_registry());
+    ankerl::nanobench::doNotOptimizeAway(out);
+  });
 
   bench.run("recalc 1M-cell wide layer (8 threads)", [&]() {
     auto out = wb.recalc_parallel(formulon::eval::default_registry(), cfg, &stats);
