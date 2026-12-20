@@ -1134,3 +1134,138 @@ TEST(FormulonCApiEntryNumberFormat, ArrayFormulaEntryAndLoadLeaveTheFormat) {
   ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0);
   EXPECT_EQ(XfOf(loaded.handle, 4, 0).num_fmt_id, 14U);
 }
+
+// A formula entered into a cell showing a text format is stored as its text, as Excel does.
+std::string StoredText(fm_workbook_t* wb, uint32_t row, uint32_t col) {
+  fm_value_t value{};
+  EXPECT_EQ(fm_sheet_get_value(wb, 0, row, col, &value), 0);
+  return value.kind == FM_VALUE_KIND_TEXT ? std::string(value.u.text) : "<kind " + std::to_string(value.kind) + ">";
+}
+
+bool HoldsFormula(fm_workbook_t* wb, uint32_t row, uint32_t col) {
+  int32_t present = 0;
+  const char* formula = nullptr;
+  EXPECT_EQ(fm_sheet_get_formula(wb, 0, row, col, &present, &formula), 0);
+  return present != 0;
+}
+
+TEST(FormulonCApiTextFormatEntry, ASingleSectionHoldingAtStoresTheFormulaAsText) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  uint32_t row = 0;
+  for (const char* code : {"@", "\"x\"@", "@ "}) {
+    ASSERT_EQ(Update(wb.handle, Cell(row, 2), FormatPatch(code)), 0);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, row, 2, "=1+1"), 0) << code;
+    EXPECT_EQ(StoredText(wb.handle, row, 2), "=1+1") << code;
+    EXPECT_FALSE(HoldsFormula(wb.handle, row, 2)) << code;
+    ++row;
+  }
+  // A text section after numeric ones is not a text format.
+  ASSERT_EQ(Update(wb.handle, Cell(row, 2), FormatPatch("0;-0;0;@")), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, row, 2, "=1+1"), 0);
+  EXPECT_TRUE(HoldsFormula(wb.handle, row, 2));
+}
+
+TEST(FormulonCApiTextFormatEntry, TheTextStartsWithEqualsAndIsNeverParsed) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(Update(wb.handle, fm_cell_rect_t{0, 2, 9, 2}, FormatPatch("@")), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "1+1"), 0);
+  EXPECT_EQ(StoredText(wb.handle, 0, 2), "=1+1");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=1+"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(StoredText(wb.handle, 1, 2), "=1+");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 2, "='a*b'!A1"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(StoredText(wb.handle, 2, 2), "='a*b'!A1");
+  // The same text into a General cell is still refused.
+  EXPECT_NE(fm_sheet_set_formula(wb.handle, 0, 1, 3, "=1+"), 0);
+}
+
+TEST(FormulonCApiTextFormatEntry, ARowOrColumnTextFormatCountsUntilTheCellHasItsOwn) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(Update(wb.handle, fm_cell_rect_t{4, 0, 4, 16383}, FormatPatch("@")), 0);
+  ASSERT_EQ(Update(wb.handle, fm_cell_rect_t{0, 5, 1048575, 5}, FormatPatch("@")), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 2, "=1+1"), 0);
+  EXPECT_EQ(StoredText(wb.handle, 4, 2), "=1+1");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 5, "=1+1"), 0);
+  EXPECT_EQ(StoredText(wb.handle, 1, 5), "=1+1");
+  ASSERT_EQ(Update(wb.handle, Cell(2, 5), FormatPatch("General")), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 5, "=1+1"), 0);
+  EXPECT_TRUE(HoldsFormula(wb.handle, 2, 5));
+}
+
+TEST(FormulonCApiTextFormatEntry, ChangingTheFormatKeepsWhatIsStoredUntilTheNextEntry) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(Update(wb.handle, Cell(0, 2), FormatPatch("@")), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=1+1"), 0);
+  ASSERT_EQ(Update(wb.handle, Cell(0, 2), FormatPatch("General")), 0);
+  EXPECT_EQ(StoredText(wb.handle, 0, 2), "=1+1");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=1+1"), 0);
+  EXPECT_TRUE(HoldsFormula(wb.handle, 0, 2));
+  // A formula entered while General stays one under @ until entered again.
+  ASSERT_EQ(Update(wb.handle, Cell(0, 2), FormatPatch("@")), 0);
+  EXPECT_TRUE(HoldsFormula(wb.handle, 0, 2));
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=1+1"), 0);
+  EXPECT_EQ(StoredText(wb.handle, 0, 2), "=1+1");
+}
+
+TEST(FormulonCApiTextFormatEntry, AnArrayRangeFollowsItsTopLeftCell) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(Update(wb.handle, Cell(0, 2), FormatPatch("@")), 0);
+  const fm_cell_rect_t text_range{0, 2, 1, 2};
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &text_range, "=1+1"), 0);
+  EXPECT_EQ(StoredText(wb.handle, 0, 2), "=1+1");
+  EXPECT_EQ(StoredText(wb.handle, 1, 2), "=1+1");
+  ASSERT_EQ(Update(wb.handle, Cell(1, 3), FormatPatch("@")), 0);
+  const fm_cell_rect_t array_range{0, 3, 1, 3};
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &array_range, "=1+1"), 0);
+  EXPECT_TRUE(HoldsFormula(wb.handle, 0, 3));
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+  fm_value_t value{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 1, 3, &value), 0);
+  EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+}
+
+TEST(FormulonCApiTextFormatEntry, AnArrayRangeOfTextKeepsTheArrayRefusals) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(Update(wb.handle, Cell(0, 2), FormatPatch("@")), 0);
+  const fm_cell_rect_t merge{1, 2, 1, 3};
+  fm_cell_rect_t added{};
+  ASSERT_EQ(fm_sheet_add_merge(wb.handle, 0, &merge, &added), 0);
+  const fm_cell_rect_t range{0, 2, 1, 2};
+  EXPECT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &range, "=1+1"), FM_STATUS_PRECONDITION_FAILED);
+  fm_value_t value{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 2, &value), 0);
+  EXPECT_EQ(value.kind, FM_VALUE_KIND_BLANK);
+}
+
+TEST(FormulonCApiTextFormatEntry, AnEditBatchTakesTheCellButRefusesTheRangeAsForAFormula) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(Update(wb.handle, fm_cell_rect_t{0, 2, 1, 2}, FormatPatch("@")), 0);
+  ASSERT_EQ(fm_workbook_begin_edit_batch(wb.handle), 0);
+  EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, "=1+1"), 0);
+  const fm_cell_rect_t range{1, 2, 1, 2};
+  EXPECT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &range, "=1+1"), FM_STATUS_PRECONDITION_FAILED);
+  ASSERT_EQ(fm_workbook_end_edit_batch(wb.handle), 0);
+  EXPECT_EQ(StoredText(wb.handle, 0, 2), "=1+1");
+  fm_value_t value{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 1, 2, &value), 0);
+  EXPECT_EQ(value.kind, FM_VALUE_KIND_BLANK);
+}
+
+TEST(FormulonCApiTextFormatEntry, TheStoredTextKeepsTheCellTextLimit) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(Update(wb.handle, fm_cell_rect_t{0, 2, 1, 2}, FormatPatch("@")), 0);
+  const std::string longest(32766U, 'a');
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, longest.c_str()), 0);
+  EXPECT_EQ(StoredText(wb.handle, 0, 2).size(), 32767U);
+  const std::string over(32767U, 'a');
+  EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, over.c_str()), kInvalidArgument);
+  const fm_cell_rect_t range{1, 2, 1, 2};
+  EXPECT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &range, over.c_str()), kInvalidArgument);
+}

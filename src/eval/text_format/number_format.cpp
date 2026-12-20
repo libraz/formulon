@@ -428,5 +428,10 @@ bool negative_section_has_color(std::string_view format, FormatDialect dialect) 
   return parsed.sections[parsed.sections.size() >= 2U ? 1U : 0U].has_color;
 }
 
+bool is_text_format(std::string_view format, FormatDialect dialect) {
+  const std::shared_ptr<const ParsedFormat> held = parse_format_cached(format, dialect);
+  return held->valid && held->sections.size() == 1U && held->sections[0].is_text;
+}
+
 }  // namespace text_format
 }  // namespace formulon

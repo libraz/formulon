@@ -1831,6 +1831,15 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
  * format changes, and clearing the cell or entering again does not undo it.
  * A cell whose number format is not General keeps it.
  *
+ * When the cell's number format (its own, else its row's, else its column's)
+ * is a text format, the entry stores text instead: the value is `=` followed
+ * by `formula` without its optional leading `=`, as written. Nothing is
+ * parsed, so text that does not parse is stored too and no parser status is
+ * returned. A text format is a single-section format that holds `@` and no
+ * numeric or date token (`@`, `"x"@`); `0;-0;0;@` is not one. The cell then
+ * holds no formula and nothing calculates. Changing the format afterwards
+ * does not turn the text into a formula; entering again does.
+ *
  * In `FM_CALC_MODE_MANUAL` the entered cell is evaluated once from the
  * values its precedents hold (inside an edit batch, at its end); its
  * dependents stay pending.
@@ -1841,7 +1850,9 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
  *         a parser status (1000-1014; `fm_get_last_parse_error` gives the code and position) when `formula` does not
- * parse.
+ * parse, unless the cell's number format is a text format;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the cell's number format is a text format and the text exceeds 32,767
+ *         UTF-16 units.
  */
 FM_API fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                         const char* formula);
@@ -11190,6 +11201,13 @@ FM_API fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, size_t sh
  * top-left cell as `fm_sheet_set_formula` binds them. Unlike
  * `fm_sheet_set_formula`, it never sets a number format.
  *
+ * The top-left cell of `range` decides for the whole rectangle. When its
+ * number format (own, else row's, else column's) is a text format, as
+ * `fm_sheet_set_formula` defines it, every cell of the rectangle receives
+ * `=` followed by `formula` as text, unparsed and as written, and no array
+ * formula is entered. Otherwise an array formula is entered, even over
+ * cells whose own format is text.
+ *
  * In `FM_CALC_MODE_MANUAL` the formula is evaluated once at entry from the
  * values its precedents hold; its dependents stay pending.
  *
@@ -11202,7 +11220,9 @@ FM_API fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, size_t sh
  *         is inverted or leaves the grid;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when it holds more than 10,000,000 cells
  *         (context `part=array_cells requested=<n> limit=10000000`);
- *         a parser code when `formula` does not parse;
+ *         a parser code when `formula` does not parse (not when the top-left cell's format is a text format);
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the top-left cell's format is a text format and the text exceeds
+ *         32,767 UTF-16 units;
  *         `FM_STATUS_PRECONDITION_FAILED` (9), changing nothing, when the rectangle
  *         partially overlaps another array block, intersects a merged
  *         area, a data table or a PivotTable, or (for more than one cell) a

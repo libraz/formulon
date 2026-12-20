@@ -620,6 +620,11 @@ class Workbook {
                                           std::uint32_t rows, std::uint32_t cols, std::string formula,
                                           FormulaSource source = FormulaSource::kEntered);
 
+  /// The refusals of `set_array_formula` for the rectangle `rows` x `cols`
+  /// at (`row`, `col`), checked without writing anything.
+  Expected<void, Error> check_array_formula_target(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                                                   std::uint32_t rows, std::uint32_t cols) const;
+
   /// Formula-bar spelling of formula text as the model stores it, for cells,
   /// defined names, conditional formats and data validations alike: Excel's
   /// `_xlfn.` / `_xlws.` / `_xlpm.` storage prefixes stripped, the stored

@@ -22,8 +22,10 @@
 #include "c_api/parts/styles_records.h"
 #include "cell.h"
 #include "eval/entry_format.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/lambda_format.h"
 #include "eval/lambda_value.h"
+#include "eval/text_format/number_format.h"
 #include "parser/ast_format_r1c1.h"
 #include "parser/parser.h"
 #include "phonetic.h"
@@ -328,6 +330,54 @@ fm_status_t apply_set_value(fm_workbook_t* wb, size_t sheet_index, uint32_t row,
   }
 }
 
+// True when the cell shows a text format (its own, else its row's, else its column's): Excel stores a formula entered
+// there as text.
+bool shows_text_format(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
+  const formulon::Workbook& book = wb->workbook();
+  const formulon::StylesTable& styles = book.styles();
+  const std::uint32_t shown = formulon::select_effective_xf(book.sheet(sheet_index), row, col).xf_index;
+  if (shown >= styles.cell_xfs.size()) {
+    return false;
+  }
+  const std::optional<std::string_view> code = formulon::effective_num_fmt(styles, styles.cell_xfs[shown].num_fmt_id);
+  const formulon::eval::ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
+  return code.has_value() &&
+         formulon::text_format::is_text_format(*code, formulon::text_format::FormatDialect::kStored);
+}
+
+// The text a formula entered into a text-formatted cell leaves there: the formula with its leading `=`.
+std::string entered_formula_text(const char* formula) {
+  return formula[0] == '=' ? std::string(formula) : "=" + std::string(formula);
+}
+
+// Writes `text` into every cell of `range` as one edit.
+fm_status_t set_range_text(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t& range,
+                           const std::string& text) {
+  if (auto rc = validate_set_text(range.first_row, range.first_col, text.c_str()); rc != 0) {
+    return rc;
+  }
+  // The rectangle refuses what an array formula there would, changing nothing.
+  if (auto rc = finish_status(wb->workbook().check_array_formula_target(sheet_index, range.first_row, range.first_col,
+                                                                        range.last_row - range.first_row + 1U,
+                                                                        range.last_col - range.first_col + 1U));
+      rc != 0) {
+    return rc;
+  }
+  // The array setter's gate, so an edit batch refuses the range whatever its format.
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  // Row by row, so a block wholly inside the range is cleared through its anchor before its other cells.
+  fm_status_t applied = 0;
+  for (std::uint32_t r = range.first_row; applied == 0 && r <= range.last_row; ++r) {
+    for (std::uint32_t c = range.first_col; applied == 0 && c <= range.last_col; ++c) {
+      applied = apply_set_text(wb, sheet_index, r, c, text.c_str());
+    }
+  }
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+}
+
 // A cell showing General takes the number format `num_fmt_id` an entered formula gives it, keeping the rest of its
 // style, as Excel does.
 fm_status_t take_entry_number_format(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -540,6 +590,10 @@ extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_inde
   }
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
+  }
+  // A text-formatted cell takes the formula as text, unparsed.
+  if (shows_text_format(wb, sheet_index, row, col)) {
+    return fm_sheet_set_text(wb, sheet_index, row, col, entered_formula_text(formula).c_str());
   }
   std::string bound;
   formulon::PreparedFormula parsed;
@@ -886,6 +940,10 @@ extern "C" fm_status_t fm_sheet_set_array_formula(fm_workbook_t* wb, std::size_t
   const std::uint32_t col = range->first_col;
   const std::uint32_t rows = range->last_row - row + 1U;
   const std::uint32_t cols = range->last_col - col + 1U;
+  // A text-formatted top-left cell makes every cell of the range take the formula as text, unparsed.
+  if (shows_text_format(wb, sheet_index, row, col)) {
+    return set_range_text(wb, sheet_index, *range, entered_formula_text(formula));
+  }
   std::string bound;
   if (auto rc = check_entered_cell_formula(wb, sheet_index, row, col, formula,
                                            "row=" + std::to_string(row) + " col=" + std::to_string(col), &bound);

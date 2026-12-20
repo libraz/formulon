@@ -96,6 +96,11 @@ FormatStatus apply_text_format(std::string_view text, std::string_view format, s
 /// `dialect`.
 bool negative_section_has_color(std::string_view format, FormatDialect dialect);
 
+/// True when `format` is a text format: a single section holding `@` and no
+/// numeric or date token. Entry into a cell showing one stores what is
+/// entered as text.
+bool is_text_format(std::string_view format, FormatDialect dialect);
+
 }  // namespace text_format
 }  // namespace formulon
 

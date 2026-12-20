@@ -258,3 +258,21 @@ test('a formula entered into a General cell takes the number format its text giv
     assert.equal(numFmt('F1'), percent);
   });
 });
+
+test('a formula entered into a text-formatted cell is stored as its text', async () => {
+  await withWorkbook((wb) => {
+    const ws = wb.sheet(0);
+    ws.updateCellFormat('A1:A3', { numberFormat: '@' });
+    ws.setFormula('A1', '=1+1');
+    ws.setValue('A2', '=1+');
+    ws.setArrayFormula({ range: 'A3:A4', formula: '=1+1' });
+    ws.updateCellFormat('B1', { numberFormat: '0;-0;0;@' });
+    ws.setFormula('B1', '=1+1');
+    assert.equal(ws.getValue('A1'), '=1+1');
+    assert.equal(ws.getFormula('A1'), null);
+    assert.equal(ws.getValue('A2'), '=1+');
+    assert.equal(ws.getValue('A3'), '=1+1');
+    assert.equal(ws.getValue('A4'), '=1+1');
+    assert.equal(ws.getFormula('B1'), '=1+1');
+  });
+});

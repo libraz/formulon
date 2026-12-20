@@ -188,9 +188,9 @@ std::optional<Workbook::ArrayFormulaInfo> Workbook::array_formula_at(std::size_t
                           std::string(read.formula_text())};
 }
 
-Expected<void, Error> Workbook::set_array_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
-                                                  std::uint32_t rows, std::uint32_t cols, std::string formula,
-                                                  FormulaSource source) {
+Expected<void, Error> Workbook::check_array_formula_target(std::size_t sheet_index, std::uint32_t row,
+                                                           std::uint32_t col, std::uint32_t rows,
+                                                           std::uint32_t cols) const {
   RETURN_IF_ERROR(check_cell_target(sheet_index, sheets_.size(), row, col));
   if (rows == 0U || cols == 0U) {
     return make_error(FormulonErrorCode::kInvalidArgument, "rows and cols must be >= 1",
@@ -205,8 +205,14 @@ Expected<void, Error> Workbook::set_array_formula(std::size_t sheet_index, std::
     return make_error(FormulonErrorCode::kSecurityResourceLimit, "array has more cells than the limit allows",
                       limit_context("array_cells", cells, kMaxRangeExpansionCells));
   }
+  return check_array_target_free(*this, sheet_index, MergeRange{row, col, row + rows - 1U, col + cols - 1U});
+}
+
+Expected<void, Error> Workbook::set_array_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
+                                                  std::uint32_t rows, std::uint32_t cols, std::string formula,
+                                                  FormulaSource source) {
+  RETURN_IF_ERROR(check_array_formula_target(sheet_index, row, col, rows, cols));
   const MergeRange target{row, col, row + rows - 1U, col + cols - 1U};
-  RETURN_IF_ERROR(check_array_target_free(*this, sheet_index, target));
 
   // The block's own cells must hold nothing: a stored value or formula would
   // make the distributed result a #SPILL!. Only populated coordinates are

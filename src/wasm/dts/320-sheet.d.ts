@@ -147,12 +147,19 @@ export interface Sheet {
   setBlank(a1: string): void;
   /** Stores a formula at `(row, col)`; the leading `=` is optional. When the text does not parse (a syntax
    *  error, or a built-in called through a sheet / workbook qualifier) it fails with a parser status
-   *  (1000-1014) whose `FormulonError.parseError` locates the failure, and changes nothing.
+   *  (1000-1014) whose `FormulonError.parseError` locates the failure, and changes nothing, unless the cell is
+   *  text-formatted (below).
    *
    *  When the cell's number format is General (its own, else its row's, else its column's), a formula that
    *  starts a date or time (`DATE`, `TODAY`, `NOW`, `TIME`) or reads a formatted same-sheet cell (passed on through `+`,
    *  `-`, `SUM`, `ROUND`, `AVERAGE`, `MAX`, `MIN` and `INT`; `*`, `/`, `IF` and the like give none) also sets the cell's
    *  number format, as Excel does; the result value plays no part, and `setArrayFormula` never does this.
+   *
+   *  When the cell's number format (its own, else its row's, else its column's) is a text format (a single
+   *  section holding `@` and no numeric or date token, such as `@` or `"x"@`), the formula is not parsed: its text
+   *  is stored as text with a leading `=`, so an unparsable formula is stored too and no parser status is thrown.
+   *  Text above 32,767 UTF-16 units fails with `StatusCode.InvalidArgument`. Changing the format later does not
+   *  turn the text into a formula; entering again does.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -169,7 +176,8 @@ export interface Sheet {
   /** Stores `value` through the setter its type selects: a `number` through `setNumber` (`-0` included; NaN and
    *  infinity fail with `StatusCode.InvalidArgument`; a subnormal is stored as 0), a `string` that starts
    *  with `=` through `setFormula`
-   *  (`'='` alone is a syntax error; `+`, `-`, `@` and the full-width `＝` do not start a formula), any other
+   *  (`'='` alone is a syntax error, unless the cell is text-formatted, where the text is stored as it is; `+`,
+   *  `-`, `@` and the full-width `＝` do not start a formula), any other
    *  `string` through `setText`, a `boolean` through `setBool`, `null` through `setBlank` and an
    *  {@link ExcelError} through `setError`. An {@link ExcelPicture} or a `PictureValue` places the picture it names
    *  (a formula in the cell is replaced); an id this workbook has no picture for fails with `StatusCode.NotFound`. A `Date` stores the serial of its local wall clock (see {@link DateInput}) and, when the cell's
@@ -1267,7 +1275,10 @@ export interface Sheet {
    *  or, for more than one cell, a table. Writing a value, blank or formula to a block's top-left
    *  cell replaces the whole block, which is how a block is cleared; a write to any other cell of
    *  a block is refused. A block of more than 10,000,000 cells fails with `StatusCode.SecurityResourceLimit`.
-   *  Unlike `setFormula`, it never sets a number format.
+   *  Unlike `setFormula`, it never sets a number format. The top-left cell of the range decides for the whole
+   *  range: when its number format is a text format (see `setFormula`), every cell receives the formula as text,
+   *  with a leading `=` and unparsed, and no array formula is entered (text above 32,767 UTF-16 units fails with
+   *  `StatusCode.InvalidArgument`); otherwise an array formula is entered, even over text-formatted cells.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

@@ -231,6 +231,22 @@ class DateEntryNumberFormatTests(unittest.TestCase):
             self.assertEqual(num_fmt("E1"), 0)
             self.assertEqual(num_fmt("F1"), percent)
 
+    def test_a_formula_in_a_text_formatted_cell_is_stored_as_its_text(self) -> None:
+        with formulon.Workbook.create_for_profile("mac-365-ja_JP") as wb:
+            ws = wb.sheet(0)
+            ws.update_cell_format("A1:A3", number_format="@")
+            ws.set_formula("A1", "=1+1")
+            ws.set_value("A2", "=1+")
+            ws.set_array_formula(formulon.ArrayFormula(range="A3:A4", formula="=1+1"))
+            ws.update_cell_format("B1", number_format="0;-0;0;@")
+            ws.set_formula("B1", "=1+1")
+            self.assertEqual(ws.get_value("A1"), "=1+1")
+            self.assertIsNone(ws.get_formula("A1"))
+            self.assertEqual(ws.get_value("A2"), "=1+")
+            self.assertEqual(ws.get_value("A3"), "=1+1")
+            self.assertEqual(ws.get_value("A4"), "=1+1")
+            self.assertEqual(ws.get_formula("B1"), "=1+1")
+
 
 class NormalFontInheritanceTests(_Base):
     def test_cleared_size_and_name_take_the_normal_font_and_cleared_colour_is_none(self) -> None:

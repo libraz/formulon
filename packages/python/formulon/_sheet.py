@@ -2000,12 +2000,22 @@ class Sheet(_NoCopy):
         none) also sets the cell's number format, as Excel does; the result
         value plays no part, and ``set_array_formula`` never does this.
 
+        When the cell's number format (its own, else its row's, else its
+        column's) is a text format (a single section holding ``@`` and no
+        numeric or date token, such as ``@`` or ``"x"@``), the formula is not
+        parsed: its text is stored as text with a leading ``=``, so an
+        unparsable formula is stored too and no ``FormulaSyntaxError`` is
+        raised; text longer than 32,767 UTF-16 code units is rejected with
+        ``InvalidArgumentError``. Changing the format later does not turn the
+        text into a formula; entering again does.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
           FormulaSyntaxError: when the text does not parse (a syntax error, or
             a built-in called through a sheet or workbook qualifier); its
-            ``start`` / ``end`` locate the failure and nothing changes.
+            ``start`` / ``end`` locate the failure and nothing changes (not
+            raised for a text-formatted cell).
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
 
@@ -2051,7 +2061,8 @@ class Sheet(_NoCopy):
         (:meth:`set_bool`); any other real number or a ``Decimal`` is a
         number (:meth:`set_number`; a subnormal is stored as 0); a ``str``
         starting with ``=`` is a formula (:meth:`set_formula`; ``"="``
-        alone is a syntax error, and
+        alone is a syntax error unless the cell is text-formatted, where the
+        text is stored as it is, and
         ``+``, ``-``, ``@`` or the full-width ``＝`` do not start one); any
         other ``str`` is text (:meth:`set_text`); an :class:`ExcelError` is a
         cell error (:meth:`set_error`); an :class:`ExcelPicture` places that
@@ -8400,6 +8411,13 @@ class Sheet(_NoCopy):
         area, a data table, a PivotTable or (for more than one cell) a table.
         Writing to the top-left cell of a block replaces the whole block.
         Unlike :meth:`set_formula`, it never sets a number format.
+
+        The top-left cell of the range decides for the whole range: when its
+        number format is a text format (see :meth:`set_formula`), every cell
+        receives the formula as text, with a leading ``=`` and unparsed, and no
+        array formula is entered (text longer than 32,767 UTF-16 code units is
+        rejected with ``InvalidArgumentError``); otherwise an array formula is
+        entered, even over text-formatted cells.
 
         In automatic calculation mode, this edit can calculate before returning.
 
