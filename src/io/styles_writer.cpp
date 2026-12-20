@@ -329,7 +329,15 @@ void AppendXfBody(std::string& out, const CellXf& xf, std::optional<std::uint32_
   out.append("</xf>\n");
 }
 
-void AppendCellStyleXfs(std::string& out, const StylesTable& table, const CellStyleSavePlan* style_plan) {
+// `xf` with the number-format id the save writes it with.
+CellXf SavedXf(const CellXf& xf, const NumFmtSavePlan& num_fmt_plan) {
+  CellXf written = xf;
+  written.num_fmt_id = num_fmt_plan.xf_num_fmt_id(xf.num_fmt_id);
+  return written;
+}
+
+void AppendCellStyleXfs(std::string& out, const StylesTable& table, const CellStyleSavePlan* style_plan,
+                        const NumFmtSavePlan& num_fmt_plan) {
   // OOXML packages produced by Excel always carry the base named-style xf,
   // even when the in-memory model has never declared a named style. Keep
   // this normalization local to the writer so serializing a table remains a
@@ -346,11 +354,11 @@ void AppendCellStyleXfs(std::string& out, const StylesTable& table, const CellSt
   const StyleTableCounts bounds = EmittedCounts(table);
   if (style_plan != nullptr) {
     for (const std::uint32_t x : style_plan->style_xf_order()) {
-      AppendXfBody(out, table.cell_style_xfs[x], std::nullopt, nullptr, bounds);
+      AppendXfBody(out, SavedXf(table.cell_style_xfs[x], num_fmt_plan), std::nullopt, nullptr, bounds);
     }
   } else {
     for (const CellXf& xf : table.cell_style_xfs) {
-      AppendXfBody(out, xf, std::nullopt, nullptr, bounds);
+      AppendXfBody(out, SavedXf(xf, num_fmt_plan), std::nullopt, nullptr, bounds);
     }
   }
   out.append("  </cellStyleXfs>\n");
@@ -358,11 +366,6 @@ void AppendCellStyleXfs(std::string& out, const StylesTable& table, const CellSt
 
 void AppendCellXfs(std::string& out, const StylesTable& table, const CellStyleSavePlan* style_plan,
                    const NumFmtSavePlan& num_fmt_plan) {
-  const auto saved = [&num_fmt_plan](const CellXf& xf) {
-    CellXf written = xf;
-    written.num_fmt_id = num_fmt_plan.cell_xf_id(xf.num_fmt_id);
-    return written;
-  };
   std::size_t count = table.cell_xfs.size();
   if (count == 0U) {
     count = 1U;
@@ -379,13 +382,15 @@ void AppendCellXfs(std::string& out, const StylesTable& table, const CellStyleSa
       for (const std::uint32_t c : style_plan->cell_xf_order()) {
         const CellXf& xf = table.cell_xfs[c];
         const std::uint32_t parent = style_plan->cell_xf_parent(xf.xf_id);
-        const CellXf& parent_xf = cell_style_xf_or_default(table, style_plan->style_xf_order()[parent]);
-        AppendXfBody(out, saved(xf), parent, &parent_xf, bounds);
+        const CellXf parent_xf =
+            SavedXf(cell_style_xf_or_default(table, style_plan->style_xf_order()[parent]), num_fmt_plan);
+        AppendXfBody(out, SavedXf(xf, num_fmt_plan), parent, &parent_xf, bounds);
       }
     } else {
       for (const CellXf& xf : table.cell_xfs) {
         const std::uint32_t parent = xf.xf_id < bounds.cell_style_xfs ? xf.xf_id : 0U;
-        AppendXfBody(out, saved(xf), parent, &cell_style_xf_or_default(table, parent), bounds);
+        const CellXf parent_xf = SavedXf(cell_style_xf_or_default(table, parent), num_fmt_plan);
+        AppendXfBody(out, SavedXf(xf, num_fmt_plan), parent, &parent_xf, bounds);
       }
     }
   }
@@ -766,7 +771,7 @@ std::string write_styles(const StylesTable& table, const DxfSavePlan* dxf_plan, 
   AppendFonts(out, font_plan != nullptr ? font_plan->fonts() : table.fonts);
   AppendFills(out, table);
   AppendBorders(out, table);
-  AppendCellStyleXfs(out, table, style_plan);
+  AppendCellStyleXfs(out, table, style_plan, *num_fmt_plan);
   AppendCellXfs(out, table, style_plan, *num_fmt_plan);
   AppendCellStyles(out, table, style_plan);
   AppendDxfs(out, table, dxf_plan);

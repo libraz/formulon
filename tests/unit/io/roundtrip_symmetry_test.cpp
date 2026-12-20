@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "cf/cf_types.h"
@@ -46,16 +47,31 @@ std::string FixturePath(const char* name) {
 // Real Excel fixture: attributes must survive a full load -> save cycle.
 // ---------------------------------------------------------------------------
 
+using NumFmtList = std::vector<std::pair<std::string, std::string>>;
+
+// The (numFmtId, formatCode) pairs of a package's styles part, in file order.
+NumFmtList NumFmtPairs(const std::vector<std::uint8_t>& pkg) {
+  NumFmtList formats;
+  std::string xml;
+  pugi::xml_document doc;
+  if (!test::extract_part(test::span_of(pkg), "xl/styles.xml", &xml) || !test::parse_xml(xml, &doc)) {
+    ADD_FAILURE() << "no readable styles part";
+    return formats;
+  }
+  for (const pugi::xpath_node& node : doc.select_nodes("//numFmt")) {
+    formats.emplace_back(node.node().attribute("numFmtId").value(), node.node().attribute("formatCode").value());
+  }
+  return formats;
+}
+
 TEST(RoundtripSymmetry, RealFixtureStylesNumFmtsSurvive) {
   const std::vector<std::uint8_t> pkg = test::read_file_bytes(FixturePath("xlsb_fidelity_base.xlsx"));
   ASSERT_FALSE(pkg.empty());
-  const io::ByteSpan span = test::span_of(pkg);
-  // The fixture carries two custom number formats authored by Excel. The
-  // writer must re-emit both with their original format codes.
-  EXPECT_TRUE(test::part_attributes_survive_save(span, "xl/styles.xml", "//numFmt[@numFmtId='179']",
-                                                 {"numFmtId", "formatCode"}));
-  EXPECT_TRUE(test::part_attributes_survive_save(span, "xl/styles.xml", "//numFmt[@numFmtId='180']",
-                                                 {"numFmtId", "formatCode"}));
+  // The fixture carries two custom number formats authored by Excel at 179 and 180. Loaded under the default en-US
+  // profile they are renumbered from 164 in load order, as Excel's load does, and saved with their codes.
+  std::vector<std::uint8_t> saved;
+  ASSERT_TRUE(test::load_save_cycle(test::span_of(pkg), &saved));
+  EXPECT_EQ(NumFmtPairs(saved), (NumFmtList{{"164", "yyyy/mm/dd"}, {"165", "0.0%"}}));
 }
 
 TEST(RoundtripSymmetry, RealFixtureFontColorSurvives) {
@@ -83,7 +99,7 @@ TEST(RoundtripSymmetry, RealFixtureWorkbookLevelSurvives) {
 // (the reader must not drop an attribute the writer emitted).
 // ---------------------------------------------------------------------------
 
-TEST(RoundtripSymmetry, ConstructedCustomNumFmtIsIdempotent) {
+TEST(RoundtripSymmetry, ConstructedCustomNumFmtKeepsItsCodeAcrossReload) {
   Workbook wb = Workbook::create();
   StylesTable styles;
   styles.fonts.emplace_back();
@@ -105,9 +121,12 @@ TEST(RoundtripSymmetry, ConstructedCustomNumFmtIsIdempotent) {
   const auto saved = wb.save();
   ASSERT_TRUE(static_cast<bool>(saved)) << "save failed: " << saved.error().message;
 
-  // Our serialised styles.xml, cycled once more, must keep the custom format.
-  EXPECT_TRUE(test::part_attributes_survive_save(test::span_of(saved.value()), "xl/styles.xml",
-                                                 "//numFmt[@numFmtId='200']", {"numFmtId", "formatCode"}));
+  // A record the API adds keeps its id; once the file is loaded again, its save renumbers the format from the
+  // locale's base and keeps the code, as Excel's load does.
+  EXPECT_EQ(NumFmtPairs(saved.value()), (NumFmtList{{"200", "0.000%"}}));
+  std::vector<std::uint8_t> cycled;
+  ASSERT_TRUE(test::load_save_cycle(test::span_of(saved.value()), &cycled));
+  EXPECT_EQ(NumFmtPairs(cycled), (NumFmtList{{"164", "0.000%"}}));
 }
 
 // ---------------------------------------------------------------------------

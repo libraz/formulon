@@ -203,6 +203,9 @@ struct BorderRecord {
 struct NumFmtRecord {
   std::uint16_t id = 0;
   std::uint32_t format_string_index = 0;
+  /// Read from a file. Excel renumbers and folds such a record when it loads
+  /// the file, so a save rewrites it; a record the API adds keeps its id.
+  bool loaded = false;
 };
 
 /// Largest number-format id an `<xf>` can carry: the id is stored in 16 bits.

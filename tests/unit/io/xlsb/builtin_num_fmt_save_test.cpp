@@ -13,8 +13,10 @@
 
 #include "eval/text_format/display_text.h"
 #include "gtest/gtest.h"
+#include "io/num_fmt_save_plan.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/read_options.h"
 #include "io/styles_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
@@ -233,7 +235,7 @@ TEST(BuiltinNumFmtSave, LoadedCodeOnShortDateIdSurvivesSave) {
   Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
   StylesTable& styles = wb.mutable_styles();
   styles.num_fmt_strings.emplace_back("yyyy-mm-dd");
-  styles.num_fmts.push_back(NumFmtRecord{14U, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U)});
+  styles.num_fmts.push_back(NumFmtRecord{14U, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U), true});
   CellXf xf;
   xf.num_fmt_id = 14U;
   xf.apply_number_format = true;
@@ -272,6 +274,166 @@ TEST(BuiltinNumFmtSave, OtherBuiltinIdsStayBare) {
     }
   }
   EXPECT_EQ(ids, (std::vector<std::uint16_t>{5U}));
+}
+
+tc::Bytes SaveFixture(const std::string& name) {
+  return tc::ReadBytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/num_fmt_save/" + name);
+}
+
+Workbook ReadAs(const tc::Bytes& bytes, bool xlsb, ExcelProfile profile) {
+  ReadOptions options;
+  options.profile = profile;
+  if (xlsb) {
+    auto read = read_xlsb(ByteSpan{bytes.data(), bytes.size()}, options);
+    if (!read.has_value()) {
+      ADD_FAILURE() << read.error().message;
+      return Workbook::create_for_profile(profile);
+    }
+    return std::move(read.value().workbook);
+  }
+  auto read = read_ooxml(ByteSpan{bytes.data(), bytes.size()}, options);
+  if (!read.has_value()) {
+    ADD_FAILURE() << read.error().message;
+    return Workbook::create_for_profile(profile);
+  }
+  return std::move(read.value().workbook);
+}
+
+Workbook ReadJa(const tc::Bytes& bytes, bool xlsb) {
+  return ReadAs(bytes, xlsb, mac_365_ja_jp_profile());
+}
+
+/// The number-format id of each column A cell's xf, rows 1..`rows`.
+std::vector<std::uint32_t> ColumnAFormatIds(const Workbook& wb, std::uint32_t rows) {
+  std::vector<std::uint32_t> out;
+  for (std::uint32_t row = 0; row < rows; ++row) {
+    const Cell* cell = wb.sheet(0).cell_at(row, 0);
+    out.push_back(cell == nullptr ? 0U : wb.styles().cell_xfs[cell->xf_index].num_fmt_id);
+  }
+  return out;
+}
+
+/// The number-format id of the named style `name`'s xf, or 0xFFFFFFFF when the book has no such style.
+std::uint32_t NamedStyleFormatId(const Workbook& wb, const std::string& name) {
+  const StylesTable& styles = wb.styles();
+  for (const CellStyleRecord& style : styles.cell_styles) {
+    if (style.name == name && style.xf_id < styles.cell_style_xfs.size()) {
+      return styles.cell_style_xfs[style.xf_id].num_fmt_id;
+    }
+  }
+  return 0xFFFFFFFFU;
+}
+
+/// Our save of `<stem>.xlsx` loaded under `profile` equals Excel's save of it (`<excel_stem>.xlsx` / `.xlsb`) in both
+/// formats: the records, and the id each cell is on.
+void ExpectExcelsSave(const std::string& stem, const std::string& excel_stem, std::uint32_t rows,
+                      ExcelProfile profile = mac_365_ja_jp_profile()) {
+  const auto read = [profile](const tc::Bytes& bytes, bool xlsb) { return ReadAs(bytes, xlsb, profile); };
+  const Workbook wb = read(SaveFixture(stem + ".xlsx"), false);
+  const tc::Bytes excel_xlsx = SaveFixture(excel_stem + ".xlsx");
+  const tc::Bytes excel_xlsb = SaveFixture(excel_stem + ".xlsb");
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  auto xlsb = write_xlsb(wb);
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  EXPECT_EQ(XmlFormatsOf(xlsx.value()), XmlFormatsOf(excel_xlsx));
+  EXPECT_EQ(BinFormatPairsOf(xlsb.value()), BinFormatPairsOf(excel_xlsb));
+  const std::vector<std::uint32_t> excel_ids = ColumnAFormatIds(read(excel_xlsx, false), rows);
+  EXPECT_EQ(ColumnAFormatIds(read(xlsx.value(), false), rows), excel_ids);
+  EXPECT_EQ(ColumnAFormatIds(read(xlsb.value(), true), rows), excel_ids);
+  EXPECT_EQ(ColumnAFormatIds(read(excel_xlsb, true), rows), excel_ids);
+}
+
+// Customs renumbered from 176 in load order, literals escaped, and codes equal to the locale's rendering of a
+// built-in moved to it, as Excel's ja-JP save does.
+TEST(BuiltinNumFmtSave, CustomCodesSaveAsExcelSavesThem) {
+  ExpectExcelsSave("custom_codes", "custom_codes_excel", 25U);
+}
+
+// Built-in ids carrying another code become customs or the built-in with that code; an unused one is dropped.
+TEST(BuiltinNumFmtSave, BuiltinRecordsSaveAsExcelSavesThem) {
+  ExpectExcelsSave("builtin_records", "builtin_records_excel", 5U);
+}
+
+// Customs above the base with gaps compact to the locale's base in load order; an unused one takes an id and is not
+// saved; codes equal once escaped share the first one's id; a built-in's code takes no id.
+TEST(BuiltinNumFmtSave, LoadOrderRenumberingPerLocale) {
+  ExpectExcelsSave("load_order", "load_order_ja_JP_excel", 12U);
+  ExpectExcelsSave("load_order", "load_order_en_US_excel", 12U, mac_365_en_us_profile());
+  ExpectExcelsSave("load_order", "load_order_th_TH_excel", 12U, ExcelProfile{ExcelHost::kMac365, ExcelLocale::kThTH});
+}
+
+TEST(BuiltinNumFmtSave, EscapesTheLiteralsExcelEscapes) {
+  EXPECT_EQ(escape_num_fmt_literals("yyyy-mm-dd"), "yyyy\\-mm\\-dd");
+  EXPECT_EQ(escape_num_fmt_literals("ge.m.d"), "ge\\.m\\.d");
+  EXPECT_EQ(escape_num_fmt_literals("#,##0 ;(#,##0)"), "#,##0\\ ;\\(#,##0\\)");
+  EXPECT_EQ(escape_num_fmt_literals("0_);(0)"), "0_);\\(0\\)");
+  EXPECT_EQ(escape_num_fmt_literals("#,##0.00 \"円\""), "#,##0.00\\ \"円\"");
+  EXPECT_EQ(escape_num_fmt_literals("yyyy/m/d h:mm"), "yyyy/m/d\\ h:mm");
+  EXPECT_EQ(escape_num_fmt_literals("0.0\"kg\""), "0.0\"kg\"");
+  EXPECT_EQ(escape_num_fmt_literals("0.000"), "0.000");
+  EXPECT_EQ(escape_num_fmt_literals("0.00E-00"), "0.00E-00");
+  EXPECT_EQ(escape_num_fmt_literals("[Red](0)"), "[Red]\\(0\\)");
+  for (const char* escaped : {"yyyy\\-mm\\-dd", "#,##0\\ ;\\(#,##0\\)", "_ * #,##0_ ;_ * \\-#,##0_ ;_ * \"-\"_ ;_ @_ ",
+                              "\"$\"#,##0_);\\(\"$\"#,##0\\)"}) {
+    EXPECT_EQ(escape_num_fmt_literals(escaped), escaped);
+  }
+}
+
+// Record, cell-xf and cell orders all differ; unused customs come first and last; a code ja-JP renders as built-in 22
+// sits between customs; three codes equal once escaped are apart; one custom only named style S1 uses. Excel
+// renumbers that one in load order like the others and its named-style xf follows it.
+TEST(BuiltinNumFmtSave, DistinctOrdersSaveAsExcelSavesThem) {
+  ExpectExcelsSave("distinct_orders", "distinct_orders_excel", 8U);
+  const Workbook excel = ReadJa(SaveFixture("distinct_orders_excel.xlsx"), false);
+  const Workbook wb = ReadJa(SaveFixture("distinct_orders.xlsx"), false);
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  auto xlsb = write_xlsb(wb);
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  const std::uint32_t excel_id = NamedStyleFormatId(excel, "S1");
+  EXPECT_EQ(excel_id, 182U);
+  EXPECT_EQ(NamedStyleFormatId(ReadJa(SaveFixture("distinct_orders_excel.xlsb"), true), "S1"), excel_id);
+  EXPECT_EQ(NamedStyleFormatId(ReadJa(xlsx.value(), false), "S1"), excel_id);
+  EXPECT_EQ(NamedStyleFormatId(ReadJa(xlsb.value(), true), "S1"), excel_id);
+}
+
+// A record the API added keeps its id and code: only a record read from a file is folded or renumbered.
+TEST(BuiltinNumFmtSave, ApiAddedCustomKeepsItsIdAndCode) {
+  Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  StylesTable& styles = wb.mutable_styles();
+  styles.num_fmt_strings.emplace_back("yyyy/m/d h:mm");
+  styles.num_fmts.push_back(NumFmtRecord{200U, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U)});
+  CellXf xf;
+  xf.num_fmt_id = 200U;
+  xf.apply_number_format = true;
+  ASSERT_TRUE(wb.set_cell_value(0, 0, 0, Value::number(1.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_xf_index(0, 0, 0, intern_cell_xf(styles, xf)).has_value());
+  ExpectBothFormats(wb, {{200U, "yyyy/m/d h:mm"}});
+}
+
+// Customs whose codes differ only by escaping are saved as one.
+TEST(BuiltinNumFmtSave, CustomsEqualOnceEscapedShareOneId) {
+  Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  StylesTable& styles = wb.mutable_styles();
+  for (const auto& [id, code] :
+       std::vector<std::pair<std::uint16_t, std::string>>{{190U, "yyyy-mm-dd"}, {200U, "yyyy\\-mm\\-dd"}}) {
+    styles.num_fmt_strings.push_back(code);
+    styles.num_fmts.push_back(NumFmtRecord{id, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U), true});
+  }
+  std::uint32_t row = 0;
+  for (const std::uint16_t id : {std::uint16_t{200}, std::uint16_t{190}}) {
+    CellXf xf;
+    xf.num_fmt_id = id;
+    xf.apply_number_format = true;
+    ASSERT_TRUE(wb.set_cell_value(0, row, 0, Value::number(1.0)).has_value());
+    ASSERT_TRUE(wb.set_cell_xf_index(0, row, 0, intern_cell_xf(styles, xf)).has_value());
+    ++row;
+  }
+  ExpectBothFormats(wb, {{176U, "yyyy\\-mm\\-dd"}});
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  EXPECT_EQ(ColumnAFormatIds(ReadJa(xlsx.value(), false), 2U), (std::vector<std::uint32_t>{176U, 176U}));
 }
 
 }  // namespace

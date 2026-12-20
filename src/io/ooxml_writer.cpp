@@ -329,7 +329,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
   const CellStyleSavePlan style_plan =
       build_cell_style_save_plan(wb.styles(), collect_used_cell_xfs(wb), wb.excel_profile());
   const FontSavePlan font_plan = build_font_save_plan(wb);
-  const NumFmtSavePlan num_fmt_plan(wb.styles(), wb.excel_profile(), &style_plan);
+  const NumFmtSavePlan num_fmt_plan(wb, &style_plan);
   // The XLDAPR entry dynamic-array formulas' `cm=` names: a converted part's
   // own, a generated part's first entry, else a retained `xl/metadata.xml`'s
   // own. A part without one leaves `cm=` off, as does a workbook with no such

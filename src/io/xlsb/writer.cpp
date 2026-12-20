@@ -403,7 +403,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
           ? build_cell_style_save_plan(workbook.styles(), collect_used_cell_xfs(workbook), workbook.excel_profile())
           : stored_cell_style_save_plan(workbook.styles(), workbook.excel_profile());
   const FontSavePlan font_plan = build_font_save_plan(workbook);
-  const NumFmtSavePlan num_fmt_plan(workbook.styles(), workbook.excel_profile(), &style_plan);
+  const NumFmtSavePlan num_fmt_plan(workbook, &style_plan);
   // Notes, their VML drawing and threads, planned as the xlsx writer plans them; their run fonts join the table.
   std::vector<const PassthroughPart*> source_passthrough;
   for (const PassthroughPart& part : workbook.passthrough_parts()) {

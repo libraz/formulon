@@ -517,8 +517,16 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
     EmitBorder(out, border);
   emit_record(out, kBrtEndBorders, empty);
 
+  const auto saved = [num_fmt_plan](const CellXf& xf) {
+    CellXf written = xf;
+    written.num_fmt_id = num_fmt_plan->xf_num_fmt_id(xf.num_fmt_id);
+    return written;
+  };
   std::vector<CellXf> style_default;
-  const std::vector<CellXf>& style_xfs = Normalized(table.cell_style_xfs, style_default);
+  std::vector<CellXf> style_xfs = Normalized(table.cell_style_xfs, style_default);
+  for (CellXf& xf : style_xfs) {
+    xf = saved(xf);
+  }
   if (style_plan != nullptr) {
     emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellStyleXFs),
                       style_plan->style_xf_order().size());
@@ -533,11 +541,6 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
 
   std::vector<CellXf> cell_default;
   const std::vector<CellXf>& cell_xfs = Normalized(table.cell_xfs, cell_default);
-  const auto saved = [num_fmt_plan](const CellXf& xf) {
-    CellXf written = xf;
-    written.num_fmt_id = num_fmt_plan->cell_xf_id(xf.num_fmt_id);
-    return written;
-  };
   if (style_plan != nullptr && !table.cell_xfs.empty()) {
     emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellXFs),
                       style_plan->cell_xf_order().size());

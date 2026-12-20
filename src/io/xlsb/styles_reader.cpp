@@ -364,6 +364,7 @@ Expected<void, Error> DecodeFmt(ByteSpan payload, StylesTable& table) {
   NumFmtRecord rec;
   rec.id = ifmt;
   rec.format_string_index = static_cast<std::uint32_t>(table.num_fmt_strings.size());
+  rec.loaded = true;
   table.num_fmt_strings.push_back(std::move(name));
   table.num_fmts.push_back(rec);
   return Expected<void, Error>::Ok();

@@ -324,6 +324,7 @@ void ReadNumFmts(const pugi::xml_node& root, StylesTable& table) {
     NumFmtRecord rec;
     rec.id = static_cast<std::uint16_t>(parse_xml_u32_attr(n.attribute("numFmtId"), 0U));
     rec.format_string_index = static_cast<std::uint32_t>(table.num_fmt_strings.size());
+    rec.loaded = true;
     table.num_fmt_strings.emplace_back(n.attribute("formatCode").value());
     table.num_fmts.push_back(rec);
   }

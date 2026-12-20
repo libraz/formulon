@@ -285,6 +285,30 @@ TEST(FormulonCApiStyles, AddNumFmtCustomDedup) {
   EXPECT_EQ(a, b);
 }
 
+// A record read from a file is renumbered by a save, so the setter adds its own record rather than reusing it.
+TEST(FormulonCApiStyles, AddNumFmtDoesNotReuseALoadedCustom) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(LoadParsedStyles(
+      wb.handle,
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+      "<numFmts count=\"1\"><numFmt numFmtId=\"200\" formatCode=\"0.000\"/></numFmts>"
+      "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>"
+      "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill>"
+      "<fill><patternFill patternType=\"gray125\"/></fill></fills>"
+      "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+      "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+      "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>"
+      "</styleSheet>"));
+  uint32_t a = 0;
+  uint32_t b = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0.000", &a), 0);
+  EXPECT_NE(a, 200U);
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0.000", &b), 0);
+  EXPECT_EQ(b, a);
+}
+
 TEST(FormulonCApiStyles, AddNumFmtExhaustionReturnsPreconditionWithoutMutation) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
