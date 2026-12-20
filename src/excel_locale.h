@@ -273,6 +273,8 @@ const TagLanguage* tag_language_for_name(std::string_view name, ExcelHost host) 
 const TagLanguage& native_tag_language(ExcelProfile profile) noexcept;
 /// Digit style of the `NN` byte of `[$-NN000000]`; null for ASCII digits.
 const DbnumStyle* numeral_system_style(std::uint8_t code) noexcept;
+/// NUMBERSTRING reading of type 1 or 2 in `locale`; null outside ja-JP, ko-KR, zh-CN and zh-TW.
+const DbnumStyle* numberstring_style(ExcelLocale locale, int type) noexcept;
 /// Invariant format codes `[$-F800]` / `[$-x-sysdate]` and `[$-F400]` / `[$-x-systime]` render through.
 std::string_view system_date_format(ExcelProfile profile) noexcept;
 std::string_view system_time_format(ExcelProfile profile) noexcept;

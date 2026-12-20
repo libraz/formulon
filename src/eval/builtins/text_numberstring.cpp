@@ -5,12 +5,13 @@
 // number with unit characters in 4-digit groups; type 3 writes each digit
 // positionally with the type-1 digit table.
 //
-// Per locale and type, a table fixes the digits, the in-group units, the group
-// markers (10^4, 10^8, 10^12) and two reading rules:
+// Per locale and type, the locale's numeral style (`numberstring_style`) fixes
+// the digits, the in-group units, the group units (10^4, 10^8, 10^12) and two
+// reading rules:
 //   * ja type 1 drops the digit 1 before a unit (but keeps it before a group
-//     marker); every other reading writes it.
+//     unit); every other reading writes it (`place_one`).
 //   * zh readings write one zero digit for each run of zeros between two
-//     non-zero digits, across group boundaries too.
+//     non-zero digits, across group boundaries too (`zero_filler`).
 // From 10^16 on, the count of 10^12 groups is written positionally.
 
 #include <cmath>
@@ -33,52 +34,6 @@ namespace formulon {
 namespace eval {
 namespace {
 
-struct Reading {
-  std::string_view digits[10];  // index 0 is the zero character
-  std::string_view units[3];    // tens, hundreds, thousands
-  std::string_view marks[3];    // 10^4, 10^8, 10^12
-  bool omit_one;                // drop the 1 before a unit
-  bool zero_marker;             // write a zero between non-zero digits
-};
-
-constexpr Reading kJaType1 = {
-    {"〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"}, {"十", "百", "千"}, {"万", "億", "兆"}, true, false};
-constexpr Reading kJaType2 = {
-    {"〇", "壱", "弐", "参", "四", "伍", "六", "七", "八", "九"}, {"拾", "百", "阡"}, {"萬", "億", "兆"}, false, false};
-constexpr Reading kKoType1 = {
-    {"영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"}, {"십", "백", "천"}, {"만", "억", "조"}, false, false};
-// Korean type 2 uses CJK compatibility ideographs for the characters spelled as \u escapes.
-constexpr Reading kKoType2 = {{"\uF9B2", "壹", "貳", "\uF96B", "四", "伍", "\uF9D1", "七", "八", "九"},
-                              {"\uF973", "百", "阡"},
-                              {"萬", "億", "兆"},
-                              false,
-                              false};
-constexpr Reading kZhCnType1 = {
-    {"○", "一", "二", "三", "四", "五", "六", "七", "八", "九"}, {"十", "百", "千"}, {"万", "亿", "兆"}, false, true};
-constexpr Reading kZhCnType2 = {
-    {"零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖"}, {"拾", "佰", "仟"}, {"万", "亿", "兆"}, false, true};
-constexpr Reading kZhTwType1 = {
-    {"○", "一", "二", "三", "四", "五", "六", "七", "八", "九"}, {"十", "百", "千"}, {"萬", "億", "兆"}, false, true};
-constexpr Reading kZhTwType2 = {
-    {"零", "壹", "貳", "參", "肆", "伍", "陸", "柒", "捌", "玖"}, {"拾", "佰", "仟"}, {"萬", "億", "兆"}, false, true};
-
-// Returns nullptr for a locale that has no NUMBERSTRING reading.
-const Reading* select_reading(ExcelLocale locale, int type) noexcept {
-  const bool one = type != 2;
-  switch (locale) {
-    case ExcelLocale::kJaJP:
-      return one ? &kJaType1 : &kJaType2;
-    case ExcelLocale::kKoKR:
-      return one ? &kKoType1 : &kKoType2;
-    case ExcelLocale::kZhCN:
-      return one ? &kZhCnType1 : &kZhCnType2;
-    case ExcelLocale::kZhTW:
-      return one ? &kZhTwType1 : &kZhTwType2;
-    default:
-      return nullptr;
-  }
-}
-
 // Decimal digits of the non-negative integer `n` (15 significant digits, then zeros).
 std::string integer_digits(double n) {
   if (n == 0.0) {
@@ -98,7 +53,7 @@ std::string integer_digits(double n) {
 
 // Writes the 4-digit group `g` (digits most significant first) followed by its marker.
 // `seen_nonzero` / `pending_zero` carry the zero-run state across groups.
-void append_group(const Reading& r, const char* g, std::size_t group_index, bool& seen_nonzero, bool& pending_zero,
+void append_group(const DbnumStyle& r, const char* g, std::size_t group_index, bool& seen_nonzero, bool& pending_zero,
                   std::string& out) {
   bool group_nonzero = false;
   for (int i = 0; i < 4; ++i) {
@@ -117,28 +72,28 @@ void append_group(const Reading& r, const char* g, std::size_t group_index, bool
       pending_zero = seen_nonzero;
       continue;
     }
-    if (pending_zero && r.zero_marker) {
+    if (pending_zero && r.zero_filler) {
       out.append(r.digits[0]);
     }
     pending_zero = false;
     seen_nonzero = true;
-    const int unit = 2 - i;  // g[0] is thousands -> units[2]; g[3] has no unit
+    const int unit = 2 - i;  // g[0] is thousands -> place_units[2]; g[3] has no unit
     const bool has_unit = i != 3;
-    if (!(r.omit_one && d == 1 && has_unit)) {
+    if (r.place_one || d != 1 || !has_unit) {
       out.append(r.digits[d]);
     }
     if (has_unit) {
-      out.append(r.units[unit]);
+      out.append(r.place_units[unit]);
     }
   }
   if (group_index > 0) {
-    out.append(r.marks[group_index - 1]);
+    out.append(r.group_units[group_index - 1]);
   }
   // Zeros at the end of a read group are absorbed by its unit or marker.
   pending_zero = false;
 }
 
-std::string spell_units(const Reading& r, const std::string& digits) {
+std::string spell_units(const DbnumStyle& r, const std::string& digits) {
   if (digits == "0") {
     return std::string(r.digits[0]);
   }
@@ -153,7 +108,7 @@ std::string spell_units(const Reading& r, const std::string& digits) {
     for (std::size_t i = 0; i < head; ++i) {
       out.append(r.digits[digits[i] - '0']);
     }
-    out.append(r.marks[2]);
+    out.append(r.group_units[2]);
     rest = digits.substr(head);
     seen_nonzero = true;
   }
@@ -167,7 +122,7 @@ std::string spell_units(const Reading& r, const std::string& digits) {
   return out;
 }
 
-std::string spell_positional(const Reading& r, const std::string& digits) {
+std::string spell_positional(const DbnumStyle& r, const std::string& digits) {
   std::string out;
   for (const char c : digits) {
     out.append(r.digits[c - '0']);
@@ -199,7 +154,7 @@ Value Numberstring(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   const int type = static_cast<int>(type_trunc);
   const std::string digits = integer_digits(text_format::round_display_decimal(number, 0));
   // Type 3 writes digits with the type-1 table.
-  const Reading& r = *select_reading(locale, type == 2 ? 2 : 1);
+  const DbnumStyle& r = *numberstring_style(locale, type == 2 ? 2 : 1);
   return Value::text(arena.intern(type == 3 ? spell_positional(r, digits) : spell_units(r, digits)));
 }
 

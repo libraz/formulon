@@ -215,6 +215,15 @@ constexpr DbnumStyles kTraditionalChineseDbnumStyles{{
     kAsciiDbnumStyle,
 }};
 
+// NUMBERSTRING type 2 in ko-KR writes CJK compatibility ideographs where [DBNum2] writes the unified ones.
+constexpr DbnumStyle kKoreanNumberstringType2{{"\uF9B2", "壹", "貳", "\uF96B", "四", "伍", "\uF9D1", "七", "八", "九"},
+                                              {"\uF973", "百", "阡"},
+                                              {"萬", "億", "兆"},
+                                              true,
+                                              false,
+                                              true,
+                                              true};
+
 // `[DBNum4]` stays in ASCII digits in the section carrying a ko-KR tag (locale_tokens.lcid_dbnum4_sections).
 // Digit sets of `[$-02000000]`-`[$-13000000]` in code order; Tamil and Ethiopic
 // write an ASCII 0 (locale_tokens.lcid_numeral_systems).
@@ -1804,6 +1813,23 @@ const DbnumStyle* numeral_system_style(std::uint8_t code) noexcept {
     return &kKoreanDbnumStyles[code - kFirstCjk - 9U];
   }
   return nullptr;
+}
+
+const DbnumStyle* numberstring_style(ExcelLocale locale, int type) noexcept {
+  // The readings are the [DBNum1] / [DBNum2] styles, the hangul [DBNum4] style for ko-KR type 1.
+  const bool one = type != 2;
+  switch (locale) {
+    case ExcelLocale::kJaJP:
+      return &kJapaneseDbnumStyles[one ? 0U : 1U];
+    case ExcelLocale::kKoKR:
+      return one ? &kKoreanDbnumStyles[3] : &kKoreanNumberstringType2;
+    case ExcelLocale::kZhCN:
+      return &kChineseDbnumStyles[one ? 0U : 1U];
+    case ExcelLocale::kZhTW:
+      return &kTraditionalChineseDbnumStyles[one ? 0U : 1U];
+    default:
+      return nullptr;
+  }
 }
 
 std::string_view system_date_format(ExcelProfile profile) noexcept {
