@@ -332,6 +332,24 @@ TEST(FormulonCApiTableEntryFill, DeletingDataRowsKeepsTheColumnFormulaOnTheFirst
   }
 }
 
+TEST(FormulonCApiTableEntryFill, DeletingTheFirstDataRowsCellsUpKeepsTheColumnFormulaOnTheFirstDataRow) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0) << fm_get_last_error_message();
+  const fm_cell_rect_t first_data_row{1, 0, 1, 2};
+  ASSERT_EQ(fm_sheet_delete_cells(wb.handle, 0, &first_data_row, FM_CELL_SHIFT_UP), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Mark(wb), "A2*10");
+  EXPECT_EQ(ColumnC(wb, 1U, 3U), "=A2*10|=A3*10|=A4*10");
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  const std::vector<std::uint8_t> bytes(saved.data, saved.data + saved.len);
+  const std::string table_xml = ExtractZipEntry(bytes, "xl/tables/table1.xml");
+  EXPECT_NE(table_xml.find("<calculatedColumnFormula>A2*10</calculatedColumnFormula>"), std::string::npos) << table_xml;
+  const std::string sheet_xml = ExtractZipEntry(bytes, "xl/worksheets/sheet1.xml");
+  EXPECT_NE(sheet_xml.find("<c r=\"C2\"><f t=\"shared\" ref=\"C2:C4\" si=\"0\">A2*10</f>"), std::string::npos)
+      << sheet_xml;
+}
+
 TEST(FormulonCApiTableEntryFill, FilledCellsShowTheEnteredCellsNumberFormatEvenOverText) {
   WorkbookGuard wb;
   BuildTable(wb);

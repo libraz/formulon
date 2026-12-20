@@ -329,17 +329,18 @@ void update_table_columns(TableMetadata& table, const MergeRange& before, const 
                                    column_word);
 }
 
-// A sheet-row delete taking a table's first data row moves its calculated columns' anchor to the first data row
-// that survives, so the reference rewrite lands each formula on the new first data row as Excel stores it.
+// A row delete taking a table's first data row, whole sheet rows or cells shifted up across the table's width,
+// moves its calculated columns' anchor to the first data row that survives, so the reference rewrite lands each
+// formula on the new first data row as Excel stores it.
 void rebase_calculated_columns_for_row_delete(std::vector<TableMetadata>& tables, std::size_t sheet_index,
                                               const StructuralEdit& edit) {
-  if (!edit.row_axis || !edit.is_delete || edit.band.has_value()) {
+  if (!edit.row_axis || !edit.is_delete) {
     return;
   }
   for (TableMetadata& table : tables) {
     const std::optional<MergeRange> rect =
         table.sheet_index == sheet_index ? parse_a1_rectangle(table.ref) : std::nullopt;
-    if (!rect.has_value()) {
+    if (!rect.has_value() || (edit.band.has_value() && band_fit(*rect, edit) != BandFit::kInside)) {
       continue;
     }
     const std::uint64_t anchor = static_cast<std::uint64_t>(rect->first_row) + (table.header_row ? 1U : 0U);
