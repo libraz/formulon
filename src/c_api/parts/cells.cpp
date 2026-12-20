@@ -397,8 +397,28 @@ fm_status_t take_entry_number_format(fm_workbook_t* wb, size_t sheet_index, uint
   return 0;
 }
 
+// The cells a formula entered at (`row`, `col`) may write: the column's data cells when the cell is a table data
+// cell, which a calculated-column fill may take, else the cell alone.
+formulon::MergeRange entry_reach(const formulon::Workbook& book, size_t sheet_index, uint32_t row, uint32_t col) {
+  const formulon::MergeRange cell{row, col, row, col};
+  const std::optional<std::size_t> table = book.table_containing(sheet_index, row, col);
+  if (!table) {
+    return cell;
+  }
+  const formulon::TableMetadata& meta = book.tables()[*table];
+  const std::optional<formulon::MergeRange> rect = formulon::parse_a1_rectangle(meta.ref);
+  if (!rect) {
+    return cell;
+  }
+  const std::uint32_t first = rect->first_row + (meta.header_row ? 1U : 0U);
+  const std::uint32_t last = rect->last_row - (meta.totals_row ? 1U : 0U);
+  return row >= first && row <= last ? formulon::MergeRange{first, col, last, col} : cell;
+}
+
+// Writes `formula` at (`row`, `col`) as an entry; `*written` receives the formula cells the entry wrote.
 fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
-                              formulon::PreparedFormula formula) {
+                              formulon::PreparedFormula formula, formulon::MergeRange* written) {
+  *written = formulon::MergeRange{row, col, row, col};
   // A formula entered into a table's header cell leaves the text 0 there, as Excel does.
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     return rename_from_header(wb, *header, "0");
@@ -417,7 +437,15 @@ fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t ro
       return rc;
     }
   }
-  return follow_table_cell(wb, sheet_index, row, col, false);
+  if (auto rc = follow_table_cell(wb, sheet_index, row, col, false); rc != 0) {
+    return rc;
+  }
+  auto filled = wb->workbook().follow_entered_table_formula(sheet_index, row, col);
+  if (!filled) {
+    return set_last_error(filled.error());
+  }
+  *written = filled.value();
+  return 0;
 }
 
 fm_status_t apply_set_array_formula(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t& range,
@@ -604,13 +632,15 @@ extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_inde
   // One prepared form serves the closure check and the write; it depends only on the book's file name.
   formulon::PreparedFormula prepared = wb->workbook_before_refresh_on_load().prepare_formula(
       std::move(bound), formulon::Workbook::FormulaSource::kEntered, &parsed);
-  const formulon::EditSettle settle =
-      formulon::c_api::parts::formula_edit_settle(wb, sheet_index, row, col, row, col, prepared);
+  const formulon::MergeRange reach = entry_reach(wb->workbook_before_refresh_on_load(), sheet_index, row, col);
+  const formulon::EditSettle settle = formulon::c_api::parts::formula_edit_settle(
+      wb, sheet_index, reach.first_row, reach.first_col, reach.last_row, reach.last_col, prepared);
   if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, settle); gate != 0) {
     return gate;
   }
-  const fm_status_t applied = apply_set_formula(wb, sheet_index, row, col, std::move(prepared));
-  return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index, row, col);
+  formulon::MergeRange written{row, col, row, col};
+  const fm_status_t applied = apply_set_formula(wb, sheet_index, row, col, std::move(prepared), &written);
+  return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index, written);
 }
 
 // ---------------------------------------------------------------------------
@@ -954,7 +984,8 @@ extern "C" fm_status_t fm_sheet_set_array_formula(fm_workbook_t* wb, std::size_t
     return gate;
   }
   const fm_status_t applied = apply_set_array_formula(wb, sheet_index, *range, rows, cols, std::move(bound));
-  return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index, row, col);
+  return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index,
+                                                      formulon::MergeRange{row, col, row, col});
 }
 
 // ---------------------------------------------------------------------------

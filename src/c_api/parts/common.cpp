@@ -320,12 +320,12 @@ fm_status_t end_edit_batch(fm_workbook_t* wb) {
   return applied_edit_status(0, std::move(result));
 }
 
-fm_status_t finish_formula_entry(fm_workbook_t* wb, fm_status_t applied, std::size_t sheet, std::uint32_t row,
-                                 std::uint32_t col) {
+fm_status_t finish_formula_entry(fm_workbook_t* wb, fm_status_t applied, std::size_t sheet,
+                                 const formulon::MergeRange& anchors) {
   auto result = [&] {
     const ScopedLastErrorState saved;
     return wb->workbook_before_refresh_on_load().finish_formula_entry(formulon::eval::default_registry(), applied == 0,
-                                                                      sheet, row, col);
+                                                                      sheet, anchors);
   }();
   return applied_edit_status(applied, std::move(result));
 }

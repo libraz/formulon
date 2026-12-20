@@ -683,18 +683,27 @@ Expected<void, Error> Workbook::end_edit_batch(const eval::FunctionRegistry& reg
 }
 
 Expected<void, Error> Workbook::finish_formula_entry(const eval::FunctionRegistry& registry, bool applied,
-                                                     std::size_t sheet_index, std::uint32_t row, std::uint32_t col) {
+                                                     std::size_t sheet_index, const MergeRange& anchors) {
   if (calc_mode_ != CalcMode::kManual || !applied) {
     return finish_cell_edit(registry, EditPasses{1U, false}, applied);
   }
   if (auto reentry = recalc_reentry_error("finish_formula_entry")) {
     return *reentry;
   }
-  if (edit_batch_open_) {
-    edit_batch_entries_.push_back(EnteredCell{sheet_index, row, col});
-    return {};
+  for (std::uint32_t row = anchors.first_row; row <= anchors.last_row; ++row) {
+    for (std::uint32_t col = anchors.first_col; col <= anchors.last_col; ++col) {
+      const Cell* cell = sheets_[sheet_index].cell_at(row, col);
+      if (cell == nullptr || cell->formula_text.empty()) {
+        continue;
+      }
+      if (edit_batch_open_) {
+        edit_batch_entries_.push_back(EnteredCell{sheet_index, row, col});
+      } else {
+        RETURN_IF_ERROR(evaluate_formula_entry(registry, sheet_index, row, col));
+      }
+    }
   }
-  return evaluate_formula_entry(registry, sheet_index, row, col);
+  return {};
 }
 
 Expected<void, Error> Workbook::evaluate_formula_entry(const eval::FunctionRegistry& registry, std::size_t sheet_index,

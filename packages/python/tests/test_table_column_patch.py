@@ -7,6 +7,7 @@ import unittest
 from typing import Any, List, Tuple
 
 from formulon import (
+    ArrayFormula,
     FormulonError,
     IndexOutOfRangeError,
     InvalidArgumentError,
@@ -398,7 +399,6 @@ class CellWriteRuleTests(unittest.TestCase):
             "a constant": lambda ws: ws.set_number("C4", 7.0),
             "a text": lambda ws: ws.set_text("C4", "x"),
             "a cleared cell": lambda ws: ws.set_blank("C4"),
-            "another formula": lambda ws: ws.set_formula("C4", "=B4+1"),
         }
         for what, write in writes.items():
             with self.subTest(what), Workbook.create_default() as wb:
@@ -408,6 +408,44 @@ class CellWriteRuleTests(unittest.TestCase):
                 self.assertEqual(_col(table, 2).calculated_formula, "=A3*10")
                 self.assertEqual(ws.get_formula("C3"), "=A3*10")
                 self.assertEqual(ws.get_formula("C5"), "=A5*10")
+
+    def test_a_formula_entered_into_an_empty_column_fills_it_and_a_different_one_rewrites_it(self) -> None:
+        ws, table = _calc_table(self.wb)
+        ws.set_formula("C4", "=A4*10")
+        self.assertEqual(_col(table, 2).calculated_formula, "=A3*10")
+        self.assertEqual([ws.get_formula(a1) for a1 in ("C3", "C4", "C5")], ["=A3*10", "=A4*10", "=A5*10"])
+        ws.set_formula("C4", "=B4+1")
+        self.assertEqual(_col(table, 2).calculated_formula, "=B3+1")
+        self.assertEqual([ws.get_formula(a1) for a1 in ("C3", "C4", "C5")], ["=B3+1", "=B4+1", "=B5+1"])
+        self.assertEqual(ws.get_value("C5"), 31.0)
+
+    def test_a_formula_beside_a_value_fills_nothing_and_a_value_in_a_marked_column_keeps_the_mark(self) -> None:
+        ws, table = _calc_table(self.wb)
+        ws.set_number("C5", 7.0)
+        ws.set_formula("C3", "=A3*10")
+        self.assertIsNone(_col(table, 2).calculated_formula)
+        self.assertIsNone(ws.get_formula("C4"))
+        table.update(columns=_calc(2, "=A3*10"))
+        ws.set_number("C5", 7.0)
+        ws.set_formula("C4", "=B4+1")
+        self.assertEqual(_col(table, 2).calculated_formula, "=A3*10")
+        self.assertEqual([ws.get_formula(a1) for a1 in ("C3", "C4", "C5")], ["=A3*10", "=B4+1", None])
+
+    def test_array_and_plain_formulas_rewrite_each_other_and_a_1x1_array_formula_changes_only_its_cell(self) -> None:
+        ws, table = _calc_table(self.wb)
+        table.update(columns=_calc(2, "=A3*10"))
+        ws.set_formula("C4", "=SEQUENCE(1)")
+        self.assertEqual(_col(table, 2).calculated_formula, "=SEQUENCE(1)")
+        self.assertEqual([ws.get_formula(a1) for a1 in ("C3", "C4", "C5")], ["=SEQUENCE(1)"] * 3)
+        ws.set_formula("C4", "=A4*20")
+        self.assertEqual(_col(table, 2).calculated_formula, "=A3*20")
+        self.assertEqual([ws.get_formula(a1) for a1 in ("C3", "C4", "C5")], ["=A3*20", "=A4*20", "=A5*20"])
+        with Workbook.create_default() as other:
+            ws2, table2 = _calc_table(other)
+            ws2.set_array_formula(ArrayFormula(range="C4", formula="=A4*10"))
+            self.assertIsNone(_col(table2, 2).calculated_formula)
+            self.assertIsNone(ws2.get_formula("C3"))
+            self.assertIsNone(ws2.get_formula("C5"))
 
     def test_blanking_the_last_non_blank_cell_removes_the_mark(self) -> None:
         ws, table = _calc_table(self.wb)

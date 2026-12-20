@@ -889,11 +889,12 @@ class Workbook {
   Expected<void, Error> begin_cell_edit(const eval::FunctionRegistry& registry, EditSettle settle);
   /// `finish_counted_edit` for a cell write; inside an edit batch its passes wait for `end_edit_batch`.
   Expected<void, Error> finish_cell_edit(const eval::FunctionRegistry& registry, EditPasses passes, bool applied);
-  /// `finish_cell_edit` of one pass for a formula entered with its anchor at (`row`, `col`). In manual
-  /// calculation the applied anchor is evaluated once from the values its precedents hold, and inside an edit batch
-  /// at the batch's end, after every write; it and its dependents stay pending.
+  /// `finish_cell_edit` of one pass for a formula entry that wrote the formula cells of `anchors` (one anchor, or
+  /// the column a calculated-column fill wrote). In manual calculation each applied formula cell of `anchors` is
+  /// evaluated once, in row order, from the values its precedents hold, and inside an edit batch at the batch's end,
+  /// after every write; they and their dependents stay pending.
   Expected<void, Error> finish_formula_entry(const eval::FunctionRegistry& registry, bool applied,
-                                             std::size_t sheet_index, std::uint32_t row, std::uint32_t col);
+                                             std::size_t sheet_index, const MergeRange& anchors);
   /// Opens an edit batch: the cell writes until `end_edit_batch` count as one edit. It settles pending cells as a
   /// counted edit does; inside the batch every other counted edit, and every call that would calculate, fails with
   /// `kPreconditionFailed`. A second open fails the same way, and inside a recalc or a host function callback it fails
@@ -1489,6 +1490,24 @@ class Workbook {
   /// not parse. Nothing changes on a refusal.
   Expected<void, Error> set_table_calculated_column(std::size_t sheet_index, std::size_t table_index,
                                                     std::size_t column, std::string_view formula);
+
+  /// Follows a formula just entered at (`row`, `col`) of `sheet_index`, as
+  /// Excel's calculated-column autofill does, and returns the cells the entry
+  /// wrote: the entered cell alone, or every data cell of its column. Only a
+  /// data cell of a table holding a formula that is no legacy array block
+  /// takes part, and only when the formula moved to every data row stays on
+  /// the grid. In an unmarked column whose other data cells are all blank,
+  /// and in a marked column whose other data cells all hold the mark when a
+  /// different formula is entered, the column takes the entered formula as
+  /// its mark and every other data cell takes it moved to its row, as an
+  /// entry there would store it (a dynamic-array formula stays one per cell
+  /// and the mark is an array mark; anything else is registered as a shared
+  /// group as `set_table_calculated_column` does) and shows the entered
+  /// cell's number format. A dynamic-array formula entered into a marked
+  /// column, and any entry into a column whose mark is an array mark, write
+  /// the entered cell alone. Returns `kInvalidArgument` for a missing sheet.
+  Expected<MergeRange, Error> follow_entered_table_formula(std::size_t sheet_index, std::uint32_t row,
+                                                           std::uint32_t col);
 
   /// The refusals `set_table_calculated_column` would report for `formula`,
   /// without changing anything, for a table whose data rows are

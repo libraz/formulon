@@ -33,6 +33,8 @@
 #include "parser/external_book_spelling.h"
 #include "parser/parse_status.h"
 #include "sheet.h"
+#include "style_resolve.h"
+#include "styles.h"
 #include "table.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -137,6 +139,32 @@ Expected<const parser::AstNode*, Error> parse_calculated_formula(const Workbook&
   return root;
 }
 
+/// Replaces the shared-formula groups over a column's data `cells` with one group of `root` filled down them, when
+/// that fill may be written shared: no structured reference, not recalculated every time, and not `array` (one
+/// array formula per cell).
+void regroup_calculated_column(const Workbook& wb, Sheet& sheet, std::size_t sheet_index, const MergeRange& cells,
+                               const parser::AstNode& root, bool array) {
+  std::vector<SharedFormulaGroup>& groups = sheet.mutable_shared_formula_groups();
+  groups.erase(std::remove_if(groups.begin(), groups.end(),
+                              [&cells](const SharedFormulaGroup& group) { return intersects(group.ref, cells); }),
+               groups.end());
+  if (!array && !contains_structured_ref(root) &&
+      !io::xlsb::formula_always_calculates(root, io::name_shapes(wb, sheet_index), {})) {
+    groups.push_back(SharedFormulaGroup{cells});
+  }
+}
+
+/// Whether every data cell of column `col` in `rows` other than `skip` satisfies `keep`.
+template <typename Pred>
+bool other_data_cells_all(const Sheet& sheet, const DataRows& rows, std::uint32_t col, std::uint32_t skip, Pred keep) {
+  for (std::uint32_t row = rows.first; row <= rows.last(); ++row) {
+    if (row != skip && !keep(row, sheet.cell_at(row, col))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 std::optional<std::string> infer_calculated_column(const Sheet& sheet, const TableMetadata& table, std::size_t column) {
@@ -224,21 +252,105 @@ Expected<void, Error> Workbook::set_table_calculated_column(std::size_t sheet_in
   table.columns[column].calculated_column_formula = parser::format_formula(*root);
   table.columns[column].calculated_column_formula_array = false;
   if (rows.count > 0U) {
-    const MergeRange cells{rows.first, col, rows.last(), col};
     Sheet& sheet = sheets_[sheet_index];
-    // A group over these cells no longer describes what they hold.
-    std::vector<SharedFormulaGroup>& groups = sheet.mutable_shared_formula_groups();
-    groups.erase(std::remove_if(groups.begin(), groups.end(),
-                                [&cells](const SharedFormulaGroup& group) { return intersects(group.ref, cells); }),
-                 groups.end());
     detail::fill_calculated_columns_locked(*this, sheet, mutator, table, rows.first, rows.last(), column, column);
-    if (!contains_structured_ref(*root) &&
-        !io::xlsb::formula_always_calculates(*root, io::name_shapes(*this, sheet_index), {})) {
-      groups.push_back(SharedFormulaGroup{cells});
-    }
+    regroup_calculated_column(*this, sheet, sheet_index, MergeRange{rows.first, col, rows.last(), col}, *root, false);
   }
   reindex_formulas_referencing_table(sheets_, mutator, *this, {table.name, table.display_name});
   return Expected<void, Error>::Ok();
+}
+
+Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t sheet_index, std::uint32_t row,
+                                                                   std::uint32_t col) {
+  const MergeRange entered{row, col, row, col};
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  const std::optional<std::size_t> table_index = table_containing(sheet_index, row, col);
+  if (!table_index) {
+    return entered;
+  }
+  ASSIGN_OR_RETURN(const MergeRange rect, detail::table_rect(*this, sheet_index, *table_index));
+  const DataRows rows = data_rows_of(tables_[*table_index], rect);
+  Sheet& sheet = sheets_[sheet_index];
+  const Cell* cell = sheet.cell_at(row, col);
+  if (rows.count == 0U || row < rows.first || row > rows.last() || cell == nullptr || cell->formula_text.empty() ||
+      cell->array_block_rows != 0U) {
+    return entered;
+  }
+  Arena entered_arena;
+  const parser::AstNode* root = cell_formula_root(*cell, entered_arena);
+  if (root == nullptr) {
+    return entered;
+  }
+  // The formula moved to every data row; a move off the grid leaves the entry alone.
+  std::vector<std::string> moved(rows.count);
+  Arena shift_arena;
+  for (std::uint32_t r = rows.first; r <= rows.last(); ++r) {
+    std::optional<std::string> text =
+        moved_text(*root, static_cast<std::int32_t>(r) - static_cast<std::int32_t>(row), shift_arena);
+    if (!text.has_value()) {
+      return entered;
+    }
+    moved[r - rows.first] = std::move(*text);
+  }
+  const std::string& mark = moved.front();
+  const bool dynamic = cell->dynamic_array;
+  TableColumn& column = tables_[*table_index].columns[col - rect.first_col];
+  if (column.calculated_column_formula.empty()) {
+    // An unmarked column fills only when every other data cell is blank.
+    if (!other_data_cells_all(sheet, rows, col, row,
+                              [](std::uint32_t, const Cell* other) { return is_blank_cell(other); })) {
+      return entered;
+    }
+  } else {
+    // A marked column takes a new formula only when every other data cell holds the mark.
+    if (dynamic == column.calculated_column_formula_array && mark == column.calculated_column_formula) {
+      return entered;
+    }
+    Arena other_arena;
+    const std::string& current = column.calculated_column_formula;
+    const bool current_array = column.calculated_column_formula_array;
+    const auto holds_mark = [&](std::uint32_t r, const Cell* other) {
+      if (other == nullptr || other->formula_text.empty() || other->array_block_rows != 0U ||
+          other->dynamic_array != current_array) {
+        return false;
+      }
+      const parser::AstNode* other_root = cell_formula_root(*other, other_arena);
+      if (other_root == nullptr) {
+        return false;
+      }
+      const std::optional<std::string> first =
+          moved_text(*other_root, static_cast<std::int32_t>(rows.first) - static_cast<std::int32_t>(r), shift_arena);
+      return first.has_value() && *first == current;
+    };
+    if (!other_data_cells_all(sheet, rows, col, row, holds_mark)) {
+      return entered;
+    }
+  }
+
+  column.calculated_column_formula = mark;
+  column.calculated_column_formula_array = dynamic;
+  const std::uint32_t entered_xf = select_effective_xf(sheet, row, col).xf_index;
+  const std::uint16_t num_fmt_id = entered_xf < styles_.cell_xfs.size() ? styles_.cell_xfs[entered_xf].num_fmt_id : 0U;
+  for (std::uint32_t r = rows.first; r <= rows.last(); ++r) {
+    if (r == row) {
+      continue;
+    }
+    put_cell_formula_locked(sheet_index, r, col, prepare_formula("=" + moved[r - rows.first], FormulaSource::kRendered),
+                            0U, 0U);
+    // The filled cell shows the entered cell's number format, whatever it showed before.
+    const std::uint32_t shown = select_effective_xf(sheet, r, col).xf_index;
+    CellXf xf = shown < styles_.cell_xfs.size() ? styles_.cell_xfs[shown] : CellXf{};
+    if (xf.num_fmt_id != num_fmt_id) {
+      xf.num_fmt_id = num_fmt_id;
+      xf.apply_number_format = true;
+      set_cell_xf_index_locked(sheet_index, r, col, intern_cell_xf(styles_, std::move(xf)));
+    }
+  }
+  const MergeRange cells{rows.first, col, rows.last(), col};
+  regroup_calculated_column(*this, sheet, sheet_index, cells, *root, dynamic);
+  const TableMetadata& table = tables_[*table_index];
+  reindex_formulas_referencing_table(sheets_, engine_->locked_mutator(), *this, {table.name, table.display_name});
+  return cells;
 }
 
 Expected<void, Error> Workbook::clear_table_calculated_column(std::size_t sheet_index, std::size_t table_index,

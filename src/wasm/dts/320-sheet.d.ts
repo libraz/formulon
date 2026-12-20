@@ -163,6 +163,19 @@ export interface Sheet {
    *  Text above 32,767 UTF-16 units fails with `StatusCode.InvalidArgument`. Changing the format later does not
    *  turn the text into a formula; entering again does.
    *
+   *  In a table the entry follows Excel's calculated-column autofill. A formula entered into a data cell fills
+   *  the column when every other data cell of it is blank, or when the column has a calculated formula
+   *  (`TableColumn.calculatedFormula`) that every other data cell holds and the entered formula differs from it:
+   *  the entered formula, moved to the first data row, becomes the column's calculated formula, and every other
+   *  data cell takes it moved to its row, as entering it there would store it, with the entered cell's number
+   *  format; a dynamic-array formula fills as one array formula per cell. Otherwise only the entered cell changes.
+   *  Unlike `calculatedFormula` set through `Table.update`, the fill never overwrites a value. Header and
+   *  totals cells never fill: a formula entered into a header cell leaves the text `0` there and renames the column
+   *  to it, and one entered into a totals cell becomes the column's totals-row setting, as a value there does. A
+   *  formula entered into the placeholder row of a table with no data makes it a data row. A text-formatted cell
+   *  takes text and never fills. In manual calculation the entered cell and each filled cell are evaluated once, in
+   *  row order; inside an edit batch each entry fills in order.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`).
@@ -1278,7 +1291,8 @@ export interface Sheet {
    *  or, for more than one cell, a table. Writing a value, blank or formula to a block's top-left
    *  cell replaces the whole block, which is how a block is cleared; a write to any other cell of
    *  a block is refused. A block of more than 10,000,000 cells fails with `StatusCode.SecurityResourceLimit`.
-   *  Unlike `setFormula`, it never sets a number format. The top-left cell of the range decides for the whole
+   *  Unlike `setFormula`, it never sets a number format, and a 1 x 1 block in a table's data cell never fills the
+   *  column or marks it. The top-left cell of the range decides for the whole
    *  range: when its number format is a text format (see `setFormula`), every cell receives the formula as text,
    *  with a leading `=` and unparsed, and no array formula is entered (text above 32,767 UTF-16 units fails with
    *  `StatusCode.InvalidArgument`); otherwise an array formula is entered, even over text-formatted cells.

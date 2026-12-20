@@ -1,0 +1,262 @@
+//
+// C ABI tests for the calculated-column fill a formula entered into a table's
+// data cell triggers through `fm_sheet_set_formula`: when it fills, rewrites a
+// marked column or leaves the entry alone, the shape of the filled cells, the
+// number format they take, and their evaluation in manual calculation.
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "c_api/formulon_c.h"
+#include "c_api/parts/common.h"
+#include "cell.h"
+#include "formulon_c_pivot_test_helpers.h"
+#include "formulon_c_record_arg.h"
+#include "formulon_c_setters.h"
+#include "formulon_c_test_helpers.h"
+#include "gtest/gtest.h"
+#include "merge_range.h"
+#include "sheet.h"
+#include "styles.h"
+#include "table.h"
+#include "value.h"
+#include "workbook.h"
+
+namespace {
+
+/// Sheet1 with table Tbl over A1:C5 (a, b, c; a = 1..4, b = 5..8, c blank) when `header`, else over A1:C4 holding
+/// the same data rows from row 1. With `totals` the table takes a totals row below the data rows.
+void BuildTable(WorkbookGuard& wb, bool header = true, bool totals = false) {
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const char* columns[] = {"a", "b", "c"};
+  const std::uint32_t first = header ? 1U : 0U;
+  if (header) {
+    for (std::uint32_t c = 0; c < 3U; ++c) {
+      ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, c, columns[c]), 0);
+    }
+  }
+  for (std::uint32_t i = 0; i < 4U; ++i) {
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, first + i, 0, static_cast<double>(i + 1U)), 0);
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, first + i, 1, static_cast<double>(i + 5U)), 0);
+  }
+  const fm_cell_rect_t rect{0, 0, first + 3U + (totals ? 1U : 0U), 2};
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0, &rect, "Tbl", columns, 3, "", header ? 1 : 0, totals ? 1 : 0, &index), 0)
+      << fm_get_last_error_message();
+}
+
+const formulon::Cell* CellAt(const WorkbookGuard& wb, std::uint32_t row, std::uint32_t col) {
+  return wb.handle->workbook().sheet(0).cell_at(row, col);
+}
+
+std::string FormulaAt(const WorkbookGuard& wb, std::uint32_t row, std::uint32_t col) {
+  const formulon::Cell* cell = CellAt(wb, row, col);
+  return cell != nullptr ? cell->formula_text : "";
+}
+
+/// Column c's formulas over rows `first`..`last`, joined with `|`.
+std::string ColumnC(const WorkbookGuard& wb, std::uint32_t first = 1U, std::uint32_t last = 4U) {
+  std::string out;
+  for (std::uint32_t row = first; row <= last; ++row) {
+    out += (row == first ? "" : "|") + FormulaAt(wb, row, 2);
+  }
+  return out;
+}
+
+std::string Mark(const WorkbookGuard& wb) {
+  return wb.handle->workbook().tables()[0].columns[2].calculated_column_formula;
+}
+
+double NumberAt(const WorkbookGuard& wb, std::uint32_t row, std::uint32_t col) {
+  fm_value_t value{};
+  EXPECT_EQ(fm_sheet_get_value(wb.handle, 0, row, col, &value), 0);
+  EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+  return value.u.number;
+}
+
+std::uint16_t NumFmtAt(const WorkbookGuard& wb, std::uint32_t row, std::uint32_t col) {
+  const formulon::Workbook& book = wb.handle->workbook();
+  const formulon::Cell* cell = CellAt(wb, row, col);
+  const std::uint32_t xf = cell != nullptr ? cell->xf_index : 0U;
+  return xf < book.styles().cell_xfs.size() ? book.styles().cell_xfs[xf].num_fmt_id : 0U;
+}
+
+std::vector<formulon::SharedFormulaGroup> Groups(const WorkbookGuard& wb) {
+  return wb.handle->workbook().sheet(0).shared_formula_groups();
+}
+
+TEST(FormulonCApiTableEntryFill, AFormulaInAnEmptyColumnFillsEveryDataRowFromAnyRow) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 3, 2, "=A4*10"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ColumnC(wb), "=A2*10|=A3*10|=A4*10|=A5*10");
+  EXPECT_EQ(Mark(wb), "A2*10");
+  ASSERT_EQ(Groups(wb).size(), 1U);
+  EXPECT_EQ(Groups(wb)[0].ref, (formulon::MergeRange{1, 2, 4, 2}));
+  EXPECT_EQ(NumberAt(wb, 1, 2), 10.0);
+  EXPECT_EQ(NumberAt(wb, 4, 2), 40.0);
+}
+
+TEST(FormulonCApiTableEntryFill, AConstantOrAnotherFormulaInTheColumnLeavesTheEntryAlone) {
+  for (const bool formula : {false, true}) {
+    WorkbookGuard wb;
+    BuildTable(wb);
+    // Written beside the entry path, so the column holds it unmarked.
+    if (formula) {
+      ASSERT_TRUE(wb.handle->workbook().set_cell_formula(0, 2, 2, "=B3"));
+    } else {
+      ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 2, 2, 7.0), 0);
+    }
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0) << formula;
+    EXPECT_EQ(FormulaAt(wb, 3, 2), "") << formula;
+    EXPECT_EQ(Mark(wb), "") << formula;
+  }
+}
+
+TEST(FormulonCApiTableEntryFill, ADifferentFormulaRewritesAMarkedColumnWithoutExceptions) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 2, "=B3*20"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ColumnC(wb), "=B2*20|=B3*20|=B4*20|=B5*20");
+  EXPECT_EQ(Mark(wb), "B2*20");
+  EXPECT_EQ(NumberAt(wb, 4, 2), 160.0);
+}
+
+TEST(FormulonCApiTableEntryFill, AnExceptionInAMarkedColumnKeepsTheMarkAndTheOtherCells) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 4, 2, 7.0), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 2, "=B3*20"), 0);
+  EXPECT_EQ(ColumnC(wb), "=A2*10|=B3*20|=A4*10|");
+  EXPECT_EQ(Mark(wb), "A2*10");
+}
+
+TEST(FormulonCApiTableEntryFill, TheMarksOwnFormulaChangesOnlyTheEnteredCell) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 4, 2, 7.0), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 2, "=A5*10"), 0);
+  EXPECT_EQ(ColumnC(wb), "=A2*10|=A3*10|=A4*10|=A5*10");
+  EXPECT_EQ(Mark(wb), "A2*10");
+}
+
+TEST(FormulonCApiTableEntryFill, AHeaderlessTableFillsAndATotalsCellNeverDoes) {
+  WorkbookGuard headerless;
+  BuildTable(headerless, /*header=*/false);
+  ASSERT_EQ(fm_sheet_set_formula(headerless.handle, 0, 2, 2, "=A3*10"), 0);
+  EXPECT_EQ(ColumnC(headerless, 0U, 3U), "=A1*10|=A2*10|=A3*10|=A4*10");
+
+  WorkbookGuard totals;
+  BuildTable(totals, /*header=*/true, /*totals=*/true);
+  ASSERT_EQ(fm_sheet_set_formula(totals.handle, 0, 5, 2, "=A6*10"), 0);
+  EXPECT_EQ(ColumnC(totals), "|||");
+  EXPECT_EQ(Mark(totals), "");
+}
+
+TEST(FormulonCApiTableEntryFill, AStructuredReferenceFillsCellsOutsideAnySharedGroup) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 2, "=[@a]*10"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(FormulaAt(wb, 4, 2), FormulaAt(wb, 1, 2));
+  EXPECT_FALSE(FormulaAt(wb, 4, 2).empty());
+  EXPECT_TRUE(Groups(wb).empty());
+  EXPECT_EQ(NumberAt(wb, 4, 2), 40.0);
+}
+
+TEST(FormulonCApiTableEntryFill, ADynamicArrayFormulaFillsOneArrayFormulaPerCell) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=SEQUENCE(1)"), 0) << fm_get_last_error_message();
+  for (std::uint32_t row = 1; row <= 4U; ++row) {
+    const formulon::Cell* cell = CellAt(wb, row, 2);
+    ASSERT_NE(cell, nullptr) << row;
+    EXPECT_EQ(cell->formula_text, "=SEQUENCE(1)") << row;
+    EXPECT_TRUE(cell->dynamic_array) << row;
+  }
+  EXPECT_EQ(Mark(wb), "SEQUENCE(1)");
+  EXPECT_TRUE(wb.handle->workbook().tables()[0].columns[2].calculated_column_formula_array);
+  EXPECT_TRUE(Groups(wb).empty());
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  const std::string table_xml =
+      ExtractZipEntry(std::vector<std::uint8_t>(saved.data, saved.data + saved.len), "xl/tables/table1.xml");
+  EXPECT_NE(table_xml.find("<calculatedColumnFormula array=\"1\">"), std::string::npos) << table_xml;
+}
+
+TEST(FormulonCApiTableEntryFill, ArrayAndPlainFormulasRewriteEachOthersMarkedColumn) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 2, "=SEQUENCE(1)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Mark(wb), "SEQUENCE(1)");
+  EXPECT_TRUE(wb.handle->workbook().tables()[0].columns[2].calculated_column_formula_array);
+  for (std::uint32_t row = 1; row <= 4U; ++row) {
+    const formulon::Cell* cell = CellAt(wb, row, 2);
+    ASSERT_NE(cell, nullptr) << row;
+    EXPECT_EQ(cell->formula_text, "=SEQUENCE(1)") << row;
+    EXPECT_TRUE(cell->dynamic_array) << row;
+  }
+  EXPECT_TRUE(Groups(wb).empty());
+
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 2, "=A3*10"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Mark(wb), "A2*10");
+  EXPECT_FALSE(wb.handle->workbook().tables()[0].columns[2].calculated_column_formula_array);
+  EXPECT_EQ(ColumnC(wb), "=A2*10|=A3*10|=A4*10|=A5*10");
+  for (std::uint32_t row = 1; row <= 4U; ++row) {
+    EXPECT_FALSE(CellAt(wb, row, 2)->dynamic_array) << row;
+  }
+  ASSERT_EQ(Groups(wb).size(), 1U);
+  EXPECT_EQ(NumberAt(wb, 4, 2), 40.0);
+}
+
+TEST(FormulonCApiTableEntryFill, FilledCellsShowTheEnteredCellsNumberFormatEvenOverText) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = "@";
+  const fm_cell_rect_t text_cell{3, 2, 3, 2};
+  ASSERT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &text_cell, &patch), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=TODAY()"), 0);
+  const std::uint16_t entered = NumFmtAt(wb, 1, 2);
+  EXPECT_NE(entered, 0U);
+  for (std::uint32_t row = 2; row <= 4U; ++row) {
+    EXPECT_EQ(FormulaAt(wb, row, 2), "=TODAY()") << row;
+    EXPECT_EQ(NumFmtAt(wb, row, 2), entered) << row;
+  }
+
+  WorkbookGuard general;
+  BuildTable(general);
+  ASSERT_EQ(fm_sheet_update_cell_format(general.handle, 0, &text_cell, &patch), 0);
+  ASSERT_EQ(fm_sheet_set_formula(general.handle, 0, 1, 2, "=A2*10"), 0);
+  EXPECT_EQ(FormulaAt(general, 3, 2), "=A4*10");
+  EXPECT_EQ(NumFmtAt(general, 3, 2), 0U);
+  EXPECT_EQ(NumberAt(general, 3, 2), 30.0);
+}
+
+TEST(FormulonCApiTableEntryFill, ManualCalculationEvaluatesEveryFilledCellOnce) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 2, "=A3*10"), 0);
+  EXPECT_EQ(NumberAt(wb, 1, 2), 10.0);
+  EXPECT_EQ(NumberAt(wb, 4, 2), 40.0);
+}
+
+TEST(FormulonCApiTableEntryFill, AnEditBatchFillsPerEntryInOrder) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_workbook_begin_edit_batch(wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 3, 2, "=B4*20"), 0);
+  ASSERT_EQ(fm_workbook_end_edit_batch(wb.handle), 0);
+  EXPECT_EQ(ColumnC(wb), "=B2*20|=B3*20|=B4*20|=B5*20");
+  EXPECT_EQ(NumberAt(wb, 1, 2), 100.0);
+}
+
+}  // namespace

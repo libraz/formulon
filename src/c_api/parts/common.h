@@ -81,10 +81,10 @@ fm_status_t begin_cell_edit(fm_workbook_t* wb, formulon::EditSettle settle);
 fm_status_t finish_cell_edit(fm_workbook_t* wb, fm_status_t applied, formulon::EditPasses passes);
 // Ends `wb`'s edit batch; a calculation failure at the end carries `edit=applied` like a counted edit's.
 fm_status_t end_edit_batch(fm_workbook_t* wb);
-// `finish_counted_edit` of one pass for a formula entered with its anchor at (`row`, `col`); in manual calculation
-// the anchor is evaluated once.
-fm_status_t finish_formula_entry(fm_workbook_t* wb, fm_status_t applied, std::size_t sheet, std::uint32_t row,
-                                 std::uint32_t col);
+// `finish_counted_edit` of one pass for a formula entry that wrote the formula cells of `anchors`; in manual
+// calculation each is evaluated once.
+fm_status_t finish_formula_entry(fm_workbook_t* wb, fm_status_t applied, std::size_t sheet,
+                                 const formulon::MergeRange& anchors);
 // Chooses the pending-work policy for a validated formula write.
 formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
                                          std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,

@@ -795,7 +795,8 @@ REFERENCE_EPOCH_KEEPS = {
     ),
     "cell content and formatting at fixed addresses": (
         "add_data_table add_merge add_validation clear_cell_picture clear_cell_xf_index clear_hyperlinks clear_merges "
-        "clear_table_calculated_column copy_cells drop_calculated_column_if_empty ingest_entered_formula "
+        "clear_table_calculated_column copy_cells drop_calculated_column_if_empty follow_entered_table_formula "
+        "ingest_entered_formula "
         "place_picture_value remap_range_style remove_data_table remove_hyperlinks_intersecting remove_merge_at "
         "remove_merges_intersecting remove_validation set_array_formula set_cell_formula set_cell_picture "
         "set_cell_text set_cell_value set_cell_xf_index set_hyperlink set_range_xf_index set_table_calculated_column "

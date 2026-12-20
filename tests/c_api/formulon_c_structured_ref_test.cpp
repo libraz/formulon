@@ -313,6 +313,8 @@ TEST(FormulonCApiStructuredRef, RenameColumnRefusesBadArguments) {
 TEST(FormulonCApiStructuredRef, RenameColumnRewritesEveryReference) {
   WorkbookGuard wb;
   BuildSales(wb);
+  // A value in the column keeps each entry to its own cell (no calculated-column fill).
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 3, kInsideCol, 0.0), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, kInsideRow, kInsideCol, "=tblSales[[#This Row],[Qty]]"), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, kInsideCol, "=SUM(tblSales[[#This Row],[Qty]:[Price]])"), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, kOtherSheet, 1, 1, "=SUM(tblSales[Qty])"), 0);

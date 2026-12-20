@@ -1842,9 +1842,27 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
  * holds no formula and nothing calculates. Changing the format afterwards
  * does not turn the text into a formula; entering again does.
  *
- * In `FM_CALC_MODE_MANUAL` the entered cell is evaluated once from the
- * values its precedents hold (inside an edit batch, at its end); its
- * dependents stay pending.
+ * In a table the entry follows Excel's calculated-column autofill. A
+ * formula entered into a data cell fills the column when every other data
+ * cell of it is blank, or when the column has a calculated formula
+ * (`fm_table_column_info_t.calculated_formula`) that every other data cell
+ * holds and the entered formula differs from it: the entered formula, moved
+ * to the first data row, becomes the column's calculated formula, and every
+ * other data cell takes it moved to its row, as entering it there would store
+ * it, with the entered cell's number format; a dynamic-array formula fills
+ * as one array formula per cell. Otherwise only the entered cell changes.
+ * Unlike `calculated_formula` set
+ * through `fm_sheet_update_table`, the fill never overwrites a value. Header
+ * and totals cells never fill: a formula entered into a header cell leaves
+ * the text `0` there and renames the column to it, and one entered into a
+ * totals cell becomes the column's totals-row setting, as a value there does.
+ * A formula entered into the placeholder row of a table with no data makes
+ * it a data row. A text-formatted cell takes text and never fills.
+ *
+ * In `FM_CALC_MODE_MANUAL` the entered cell, and each cell a fill wrote, is
+ * evaluated once in row order from the values its precedents hold (inside
+ * an edit batch, at its end); their dependents stay pending. An edit batch
+ * fills at each entry, in order.
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules.
@@ -11212,7 +11230,8 @@ FM_API fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, size_t sh
  * whole block, which is how a block is cleared; a write to any other cell
  * of a block is refused. Structured references are bound at the
  * top-left cell as `fm_sheet_set_formula` binds them. Unlike
- * `fm_sheet_set_formula`, it never sets a number format.
+ * `fm_sheet_set_formula`, it never sets a number format, and a 1 x 1
+ * array formula in a table's data cell never fills the column or marks it.
  *
  * The top-left cell of `range` decides for the whole rectangle. When its
  * number format (own, else row's, else column's) is a text format, as

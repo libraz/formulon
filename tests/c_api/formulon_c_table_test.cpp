@@ -2240,7 +2240,6 @@ TEST(FormulonCApiTable, CalculatedColumnSurvivesSingleCellWrites) {
       {"a constant", [](fm_workbook_t* wb) { EXPECT_EQ(fm_sheet_set_number(wb, 0, 3, 2, 7.0), 0); }},
       {"a text", [](fm_workbook_t* wb) { EXPECT_EQ(fm_sheet_set_text(wb, 0, 3, 2, "x"), 0); }},
       {"a cleared cell", [](fm_workbook_t* wb) { EXPECT_EQ(fm_sheet_set_blank(wb, 0, 3, 2), 0); }},
-      {"another formula", [](fm_workbook_t* wb) { EXPECT_EQ(fm_sheet_set_formula(wb, 0, 3, 2, "=B4+1"), 0); }},
   };
   for (const auto& c : kCases) {
     WorkbookGuard wb;

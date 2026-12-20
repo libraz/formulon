@@ -399,7 +399,6 @@ test('a single-cell write keeps the calculated column and touches only that cell
     'a constant': (ws) => ws.setNumber('C4', 7),
     'a text': (ws) => ws.setText('C4', 'x'),
     'a cleared cell': (ws) => ws.setBlank('C4'),
-    'another formula': (ws) => ws.setFormula('C4', '=B4+1'),
   };
   for (const [what, write] of Object.entries(writes)) {
     await withWorkbook((wb) => {
@@ -411,6 +410,69 @@ test('a single-cell write keeps the calculated column and touches only that cell
       assert.equal(ws.getFormula('C5'), '=A5*10', what);
     });
   }
+});
+
+test('a formula entered into an empty column fills it, and a different one rewrites a column with no exception', async () => {
+  await withWorkbook((wb) => {
+    const { ws, table } = calcTable(wb);
+    ws.setFormula('C4', '=A4*10');
+    assert.equal(column(table, 2).calculatedFormula, '=A3*10');
+    assert.deepEqual(
+      ['C3', 'C4', 'C5'].map((a1) => ws.getFormula(a1)),
+      ['=A3*10', '=A4*10', '=A5*10'],
+    );
+    ws.setFormula('C4', '=B4+1');
+    assert.equal(column(table, 2).calculatedFormula, '=B3+1');
+    assert.deepEqual(
+      ['C3', 'C4', 'C5'].map((a1) => ws.getFormula(a1)),
+      ['=B3+1', '=B4+1', '=B5+1'],
+    );
+    assert.equal(ws.getValue('C5'), 31);
+  });
+});
+
+test('a formula entered beside a value fills nothing, and a value in a marked column keeps the mark', async () => {
+  await withWorkbook((wb) => {
+    const { ws, table } = calcTable(wb);
+    ws.setNumber('C5', 7);
+    ws.setFormula('C3', '=A3*10');
+    assert.equal(column(table, 2).calculatedFormula, null);
+    assert.equal(ws.getFormula('C4'), null);
+    table.update({ columns: calc(2, '=A3*10') });
+    ws.setNumber('C5', 7);
+    ws.setFormula('C4', '=B4+1');
+    assert.equal(column(table, 2).calculatedFormula, '=A3*10');
+    assert.deepEqual(
+      ['C3', 'C4', 'C5'].map((a1) => ws.getFormula(a1)),
+      ['=A3*10', '=B4+1', null],
+    );
+  });
+});
+
+test("array and plain formulas rewrite each other's marked column, and a 1 x 1 array formula changes only its own cell", async () => {
+  await withWorkbook((wb) => {
+    const { ws, table } = calcTable(wb);
+    table.update({ columns: calc(2, '=A3*10') });
+    ws.setFormula('C4', '=SEQUENCE(1)');
+    assert.equal(column(table, 2).calculatedFormula, '=SEQUENCE(1)');
+    assert.deepEqual(
+      ['C3', 'C4', 'C5'].map((a1) => ws.getFormula(a1)),
+      ['=SEQUENCE(1)', '=SEQUENCE(1)', '=SEQUENCE(1)'],
+    );
+    ws.setFormula('C4', '=A4*20');
+    assert.equal(column(table, 2).calculatedFormula, '=A3*20');
+    assert.deepEqual(
+      ['C3', 'C4', 'C5'].map((a1) => ws.getFormula(a1)),
+      ['=A3*20', '=A4*20', '=A5*20'],
+    );
+  });
+  await withWorkbook((wb) => {
+    const { ws, table } = calcTable(wb);
+    ws.setArrayFormula({ range: 'C4', formula: '=A4*10' });
+    assert.equal(column(table, 2).calculatedFormula, null);
+    assert.equal(ws.getFormula('C3'), null);
+    assert.equal(ws.getFormula('C5'), null);
+  });
 });
 
 test('blanking the last non-blank cell of a calculated column removes the mark', async () => {

@@ -108,6 +108,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_table_toggle_test.cpp
   formulon_c_table_auto_filter_test.cpp
   formulon_c_table_insert_test.cpp
+  formulon_c_table_entry_fill_test.cpp
   formulon_c_tab_color_test.cpp
   formulon_c_test.cpp
   formulon_c_theme_test.cpp
