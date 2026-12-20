@@ -515,8 +515,9 @@ std::string write_pivot_table_definition(const pivot::PivotTable& table, std::op
   flag(table.field_print_titles(), "fieldPrintTitles", "1");
   flag(table.item_print_titles(), "itemPrintTitles", "1");
   flag(table.merge_item(), "mergeItem", "1");
-  if (table.indent() != 1U) {
-    attrs.emplace_back("indent", std::to_string(table.indent()));
+  // Excel saves the low seven bits of `indent`, in xlsx as in xlsb.
+  if (const std::uint32_t indent = table.indent() & 0x7FU; indent != 1U) {
+    attrs.emplace_back("indent", std::to_string(indent));
   }
   flag(table.show_empty_row(), "showEmptyRow", "1");
   flag(table.show_empty_col(), "showEmptyCol", "1");

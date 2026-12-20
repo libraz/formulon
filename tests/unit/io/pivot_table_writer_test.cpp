@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -2173,6 +2174,20 @@ TEST(PivotTableOptionsRoundTrip, RootAttributesFollowExcelsOrder) {
   EXPECT_LT(merge, created);
   EXPECT_LT(created, indent);
   EXPECT_LT(indent, multi);
+}
+
+TEST(PivotTableOptionsRoundTrip, IndentSavesItsLowSevenBits) {
+  for (const auto& [held, saved] : std::vector<std::pair<std::uint32_t, const char*>>{{127U, " indent=\"127\""},
+                                                                                      {128U, " indent=\"0\""},
+                                                                                      {255U, " indent=\"127\""},
+                                                                                      {256U, " indent=\"0\""},
+                                                                                      {300U, " indent=\"44\""},
+                                                                                      {400U, " indent=\"16\""}}) {
+    pivot::PivotTable table;
+    table.set_indent(held);
+    const std::string written = write_pivot_table_definition(table);
+    EXPECT_NE(written.find(saved), std::string::npos) << held << ": " << written;
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -185,7 +185,7 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
 bool HasExcelDefaults(const pivot::PivotTable& t) {
   return t.enable_drill() && t.show_missing() && t.show_drill() && !t.print_drill() && t.show_data_tips() &&
          !t.field_print_titles() && t.item_print_titles() && t.show_data_drop_down() && t.preserve_formatting() &&
-         t.page_wrap() <= 0xFFU && t.custom_list_sort() && t.indent() <= kSxViewIndentMask;
+         t.page_wrap() <= 0xFFU && t.custom_list_sort();
 }
 
 /// The field's `compact` / `outline`: its own override, else the table's form.
@@ -939,7 +939,9 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
   }
 
   SxView& v = doc.view;
-  v.flags3 = static_cast<std::uint8_t>(table.indent() | (table.show_headers() ? 0U : kSxViewNoHeaders));
+  // Excel saves the low seven bits of `indent`; the record's eighth bit is `showHeaders="0"`.
+  v.flags3 =
+      static_cast<std::uint8_t>((table.indent() & kSxViewIndentMask) | (table.show_headers() ? 0U : kSxViewNoHeaders));
   v.flags4 = static_cast<std::uint8_t>(kViewFlags4 | (v.flags4 & (kViewAsteriskTotals | kViewNoDropZoneStencil)) |
                                        (table.show_empty_row() ? kViewShowEmptyRow : 0U) |
                                        (table.show_empty_col() ? kViewShowEmptyCol : 0U));

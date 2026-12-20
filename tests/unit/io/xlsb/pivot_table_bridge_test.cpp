@@ -1190,6 +1190,23 @@ TEST(PivotTableBridge, WriteRefusesUnmeasuredFormatStates) {
                          [](pivot::PivotTable& t) { t.mutable_chart_formats()[0].series = false; });
 }
 
+TEST(PivotTableBridge, IndentPastTheRecordFieldKeepsTheTableAndItsLowBits) {
+  auto read = pivot_table_from_xlsb(SpanOf(ParityPart("hide_values_row.xlsb")));
+  ASSERT_TRUE(read.has_value()) << read.error().message;
+  pivot::PivotTable table = std::move(read.value());
+  const bool headers = table.show_headers();
+  for (const auto& [held, saved] : std::vector<std::pair<std::uint32_t, std::uint32_t>>{
+           {128U, 0U}, {255U, 127U}, {256U, 0U}, {300U, 44U}, {400U, 16U}}) {
+    table.set_indent(held);
+    auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
+    ASSERT_TRUE(written.has_value()) << held << ": " << written.error().message;
+    auto reread = pivot_table_from_xlsb(SpanOf(written.value()));
+    ASSERT_TRUE(reread.has_value()) << reread.error().message;
+    EXPECT_EQ(reread.value().indent(), saved) << held;
+    EXPECT_EQ(reread.value().show_headers(), headers) << held;
+  }
+}
+
 TEST(PivotTableBridge, EveryX14DisplayModeWritesAndReadsBack) {
   const std::vector<std::uint8_t> part = ParityPart("x14_show_as.xlsb");
   for (const pivot::ShowValuesAs mode :
