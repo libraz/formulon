@@ -5939,7 +5939,9 @@ class Alignment:
     shrink_to_fit: Optional[bool] = None
     #: The indent level, 0 to 255; 0 when omitted.
     indent: Optional[int] = None
-    #: The text rotation in degrees, 0 to 180, or 255 for vertical text; 0 when omitted.
+    #: The text rotation in degrees, 0 to 180, or 255 for vertical text; 0 when omitted. A file can store 181 to
+    #: 254, which :meth:`WorkbookOoxml.set_cell_xf` and :meth:`WorkbookOoxml.set_cell_style_xf` take back when it
+    #: equals the replaced record's.
     text_rotation: Optional[int] = None
     #: The text reading order; ``CONTEXT`` when omitted.
     reading_order: Optional[ReadingOrder] = None
@@ -6366,7 +6368,8 @@ class AlignmentPatch(TypedDict, total=False):
     shrink_to_fit: Optional[bool]
     #: The indent level, 0 to 255; omitted keeps it, ``None`` clears it.
     indent: Optional[int]
-    #: The text rotation in degrees, 0 to 180, or 255 for vertical text; omitted keeps it, ``None`` clears it.
+    #: The text rotation in degrees, 0 to 180, or 255 for vertical text, or 181 to 254 when every cell of the
+    #: range already holds it; omitted keeps it, ``None`` clears it.
     text_rotation: Optional[int]
     #: The text reading order; omitted keeps it, ``None`` clears it.
     reading_order: Optional[ReadingOrder]
@@ -6685,9 +6688,10 @@ class CellStyle:
     name: str
     #: Index into the ``<cellStyleXfs>`` table of the format the style applies.
     style_xf_index: int = 0
-    #: The built-in style ordinal (0..53); ``None`` for a custom style.
+    #: The built-in style ordinal (0..53, or a higher one a file stores); ``None`` for a custom style.
     builtin_id: Optional[int] = None
-    #: The outline level (0..6) of the RowLevel_n / ColLevel_n styles; 0 for other styles.
+    #: The outline level (0..6) of the RowLevel_n / ColLevel_n styles; 0 for other styles, unless a file stores
+    #: another.
     outline_level: int = 0
     #: Whether the style is hidden from the style gallery.
     hidden: bool = False
@@ -11843,7 +11847,9 @@ class Workbook(_NoCopy):
         custom style. The name resolves as in :meth:`get_cell_style`. A custom style it
         resolves to is replaced whole; a built-in one keeps its ``builtin_id`` and
         ``outline_level``, even when ``record.builtin_id`` is ``None``, and takes the
-        record's name, ``style_xf_index``, ``hidden`` and ``custom_builtin``.
+        record's name, ``style_xf_index``, ``hidden`` and ``custom_builtin``. A
+        ``builtin_id`` or ``outline_level`` past its range, which a file can store,
+        is taken when it equals the value of the style the name resolves to.
 
         Raises:
           AlreadyExistsError: when the name resolves to a built-in style and the record
@@ -12771,7 +12777,8 @@ class WorkbookOoxml(_NoCopy):
 
     def set_cell_xf(self, xf_index: int, record: Union[CellXfInput, CellXf]) -> None:
         """Overwrite an existing ``<cellXfs>`` slot in place, as :meth:`set_font` does for a font: every cell
-        naming ``xf_index`` restyles at once. The index must already exist."""
+        naming ``xf_index`` restyles at once. The index must already exist. A ``text_rotation`` of 181 to 254,
+        which a file can store, is taken when it equals the replaced record's."""
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.CELL_XF)
@@ -12783,7 +12790,9 @@ class WorkbookOoxml(_NoCopy):
 
         Every named style naming ``cell_style_xf_index`` takes the record, and when
         the record changes the slot each built-in style naming it gets
-        ``custom_builtin``. The index must already exist.
+        ``custom_builtin``. The index must already exist. A ``text_rotation`` of
+        181 to 254, which a file can store, is taken when it equals the replaced
+        record's.
 
         Raises:
           IndexOutOfRangeError: past the named-style xf count, or for a font, fill or border index past its table.

@@ -633,7 +633,8 @@ export interface Workbook {
   /** Adds or replaces the `<cellStyle>` entry named `record.name` (names collide by name identity, see {@link
    *  Workbook}; a built-in style also answers to its name in the workbook profile's locale). A custom style the name
    *  resolves to is replaced whole; a built-in one keeps its `builtinId` and `outlineLevel`, even under a custom
-   *  record, and takes the record's `name`, `styleXfIndex`, `hidden` and `customBuiltin`. Fails with
+   *  record, and takes the record's `name`, `styleXfIndex`, `hidden` and `customBuiltin`. A `builtinId` or
+   *  `outlineLevel` past its range, which a file can store, is taken when it equals the resolved style's. Fails with
    *  `StatusCode.AlreadyExists` when the name resolves to a built-in style while the record carries a different
    *  `builtinId`, or when it collides with another style under the wide fold. Absent fields default to
    *  `styleXfIndex` 0, a custom style (`0xFFFFFFFF`), level 0 and both flags false. */

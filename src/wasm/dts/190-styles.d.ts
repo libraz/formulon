@@ -474,7 +474,8 @@ export interface Alignment {
   readonly shrinkToFit: boolean | null;
   /** The indent level, 0 to 255; `null` when omitted. */
   readonly indent: number | null;
-  /** The text rotation in degrees, 0 to 180, or 255 for vertical text; `null` when omitted. */
+  /** The text rotation in degrees, 0 to 180, or 255 for vertical text; `null` when omitted. A file can store 181
+   *  to 254, which `setCellXf` / `setCellStyleXf` take back when it equals the replaced record's. */
   readonly textRotation: number | null;
   /** The text reading order; `null` when omitted. */
   readonly readingOrder: ReadingOrder | null;
@@ -497,7 +498,8 @@ export interface AlignmentInput {
   readonly shrinkToFit?: boolean | null;
   /** The indent level, 0 to 255. */
   readonly indent?: number | null;
-  /** The text rotation in degrees, 0 to 180, or 255 for vertical text. */
+  /** The text rotation in degrees, 0 to 180, or 255 for vertical text; 181 to 254 only when it equals the rotation
+   *  of the record `setCellXf` / `setCellStyleXf` replaces. */
   readonly textRotation?: number | null;
   /** The text reading order. */
   readonly readingOrder?: ReadingOrder | null;
@@ -625,7 +627,8 @@ export interface AlignmentPatch {
   readonly shrinkToFit?: boolean | null;
   /** The indent level, 0 to 255; omitted keeps it, `null` clears it. */
   readonly indent?: number | null;
-  /** The text rotation in degrees, 0 to 180, or 255 for vertical text; omitted keeps it, `null` clears it. */
+  /** The text rotation in degrees, 0 to 180, or 255 for vertical text, or 181 to 254 when every cell of the range
+   *  already holds it; omitted keeps it, `null` clears it. */
   readonly textRotation?: number | null;
   /** The text reading order; omitted keeps it, `null` clears it. */
   readonly readingOrder?: ReadingOrder | null;

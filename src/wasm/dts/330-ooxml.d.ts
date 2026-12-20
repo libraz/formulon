@@ -60,7 +60,8 @@ export interface WorkbookOoxml {
   addCellXf(record: CellXfInput): number;
   /** Overwrites the `<xf>` at `xfIndex` in place; the {@link CellXf} `getCellXf` returns passes as is. An index past
    *  the end and a font / fill / border index past its table fail with `StatusCode.IndexOutOfRange`, an
-   *  unregistered `numFmtId` with `StatusCode.InvalidArgument`. */
+   *  unregistered `numFmtId` with `StatusCode.InvalidArgument`. A `textRotation` of 181 to 254, which a file can
+   *  store, is taken when it equals the replaced record's. */
   setCellXf(xfIndex: number, record: CellXfInput): void;
   /** Adds a `<dxf> differential-format record for conditional formats and returns its `dxfIndex`. More than 1024 gradient stops in its
    *  fill fail with `StatusCode.SecurityResourceLimit`. A dxf no reference uses is not saved; indices are stable only
@@ -94,7 +95,8 @@ export interface WorkbookOoxml {
   addCellStyleXf(record: CellXfInput): number;
   /** Overwrites the named-style xf at `cellStyleXfIndex` in place; the {@link CellXf} `getCellStyleXf` returns
    *  passes as is. When the record changes the slot, every built-in style naming it gets `customBuiltin`. An index
-   *  past the end fails with `StatusCode.IndexOutOfRange`, an invalid record with `StatusCode.InvalidArgument`. */
+   *  past the end fails with `StatusCode.IndexOutOfRange`, an invalid record with `StatusCode.InvalidArgument`. A
+   *  `textRotation` of 181 to 254, which a file can store, is taken when it equals the replaced record's. */
   setCellStyleXf(cellStyleXfIndex: number, record: CellXfInput): void;
 
   /** Lists the paths of the parts the reader keeps as stored without modelling them. The original of a modelled

@@ -68,9 +68,10 @@ export interface CellStyle {
   readonly name: string;
   /** Index into the `<cellStyleXfs>` table of the format the style applies. */
   readonly styleXfIndex: number;
-  /** The built-in style ordinal (0..53); `null` for a custom style. */
+  /** The built-in style ordinal (0..53, or a higher one a file stores); `null` for a custom style. */
   readonly builtinId: number | null;
-  /** The outline level (0..6) of the RowLevel_n / ColLevel_n styles; 0 for other styles. */
+  /** The outline level (0..6) of the RowLevel_n / ColLevel_n styles; 0 for other styles, unless a file stores
+   *  another. */
   readonly outlineLevel: number;
   /** Whether the style is hidden from the style gallery. */
   readonly hidden: boolean;
@@ -86,9 +87,11 @@ export interface CellStyleInput {
   readonly name: string;
   /** Index into the `<cellStyleXfs>` table of the format the style applies; defaults to 0. */
   readonly styleXfIndex?: number;
-  /** The built-in style ordinal (0..53); omitted or `null` is a custom style. */
+  /** The built-in style ordinal (0..53, or the higher one the style the name resolves to holds); omitted or `null`
+   *  is a custom style. */
   readonly builtinId?: number | null;
-  /** The outline level (0..6) of the RowLevel_n / ColLevel_n styles; defaults to 0. */
+  /** The outline level (0..6) of the RowLevel_n / ColLevel_n styles, or the other one the style the name resolves
+   *  to holds; defaults to 0. */
   readonly outlineLevel?: number;
   /** Whether the style is hidden from the style gallery; defaults to `false`. */
   readonly hidden?: boolean;

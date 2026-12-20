@@ -1156,7 +1156,7 @@ _FORMAT_FIELDS: Dict[str, Dict[str, Tuple[str, bool, Any]]] = {
         "wrap_text": _FORMAT_FLAG,
         "shrink_to_fit": _FORMAT_FLAG,
         "indent": ("byte", True, None),
-        "text_rotation": ("rotation", True, None),
+        "text_rotation": ("byte", True, None),
         "reading_order": ("enum", True, ReadingOrder),
         "justify_last_line": _FORMAT_FLAG,
         "relative_indent": ("signed", True, None),
@@ -1223,11 +1223,6 @@ def _format_value(spec: Tuple[str, bool, Any], value: Any, label: str) -> Any:
     if kind == "byte":
         number = _format_count(value, label)
         if number > 255:
-            raise _out_of_range(label, value)
-        return number
-    if kind == "rotation":
-        number = _format_count(value, label)
-        if number > 180 and number != 255:
             raise _out_of_range(label, value)
         return number
     # signed
@@ -8013,7 +8008,8 @@ class Sheet(_NoCopy):
             non-finite size.
           InvalidArgumentError: for an empty ``number_format``, an enum value
             outside its table, a font size outside 1..409, ``indent`` above
-            255, or ``text_rotation`` outside 0..180 and 255.
+            255, or ``text_rotation`` outside 0..180 and 255 unless every
+            cell of the range holds it.
 
         Example::
 

@@ -13622,7 +13622,8 @@ typedef struct {
   int32_t indent;
   /** 1 when the text rotation is stated; 0 means the attribute is omitted. */
   int32_t has_text_rotation;
-  /** The text rotation in degrees, 0 to 180, or 255 for vertical text. */
+  /** The text rotation in degrees, 0 to 180, or 255 for vertical text. A file can store 181 to 254, which
+   *  `fm_workbook_set_cell_xf` and `fm_workbook_set_cell_style_xf` take back when it equals the replaced record's. */
   int32_t text_rotation;
   /** 1 when the reading order is stated; 0 means the attribute is omitted. */
   int32_t has_reading_order;
@@ -14146,7 +14147,9 @@ typedef struct {
   int32_t indent;
   /** Operation on `text_rotation`. */
   fm_patch_op_t text_rotation_op;
-  /** The text rotation in degrees to set, 0 to 180, or 255 for vertical text; any other value is refused. */
+  /** The text rotation in degrees to set, 0 to 180, or 255 for vertical text, unless every cell of the range
+   *  already holds it, which a file can store outside that range; a held value is accepted and the rotation is left
+   *  as it is, and any other value outside it is refused. */
   int32_t text_rotation;
   /** Operation on `reading_order`. */
   fm_patch_op_t reading_order_op;
@@ -14245,7 +14248,9 @@ typedef struct {
  * outside its table (an enum, `size_pt` outside 1..409 or not finite, `charset`
  * outside 0..255, `indent` outside 0..255, `text_rotation` outside 0..180 and not 255)
  * and `number_format` `""` are `FM_STATUS_INVALID_ARGUMENT`; so is `CLEAR` on a field
- * that cannot be cleared and `SET` of a `NULL` string.
+ * that cannot be cleared and `SET` of a `NULL` string. A `text_rotation` outside its
+ * range that every cell of the range already holds is the exception: it is accepted
+ * and leaves the rotation as it is.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `range` or `patch` is `NULL`;
@@ -14367,9 +14372,10 @@ typedef struct {
   uint32_t style_xf_index;
   /** 1 when the style is a built-in one, so `builtin_id` is read; 0 means a custom style. */
   int32_t has_builtin_id;
-  /** The built-in style ordinal (0..53). Read only when `has_builtin_id` is 1. */
+  /** The built-in style ordinal (0..53, or a higher one a file stores). Read only when `has_builtin_id` is 1. */
   int32_t builtin_id;
-  /** The outline level (0..6) of the RowLevel_n / ColLevel_n styles; 0 for other styles. */
+  /** The outline level (0..6) of the RowLevel_n / ColLevel_n styles; 0 for other styles, unless a file stores
+   *  another. */
   int32_t outline_level;
   /** Whether the style is hidden from the style gallery. */
   int32_t hidden;
@@ -15154,7 +15160,8 @@ FM_API fm_status_t fm_workbook_add_cell_xf(fm_workbook_t* wb, const fm_cell_xf_t
  *        bulk-restyle and no-dedup semantics of `fm_workbook_set_font`:
  *        every cell, row and column using this cell format renders with the
  *        new record. The record is validated as `fm_workbook_add_cell_xf`
- *        validates it.
+ *        validates it, except that a `text_rotation` of 181 to 254, which a
+ *        file can store, is taken when it equals the replaced record's.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `record` is `NULL`;
@@ -15188,7 +15195,9 @@ FM_API fm_status_t fm_workbook_add_cell_style_xf(fm_workbook_t* wb, const fm_cel
  *        slot takes the new record, and when the record changes the slot each
  *        built-in style naming it is marked changed
  *        (`fm_cell_style_t.custom_builtin`). The record is validated as
- *        `fm_workbook_add_cell_style_xf` validates it.
+ *        `fm_workbook_add_cell_style_xf` validates it, except that a
+ *        `text_rotation` of 181 to 254, which a file can store, is taken when
+ *        it equals the replaced record's.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `record` is `NULL`;
@@ -15212,7 +15221,9 @@ FM_API fm_status_t fm_workbook_set_cell_style_xf(fm_workbook_t* wb, uint32_t cel
  * `record->name` is copied. `style_xf_index` must reference
  * an existing named-style xf; with `has_builtin_id` set `builtin_id` is
  * `0..53`, and `has_builtin_id == 0` makes a custom style; `outline_level` is
- * `0..6` for `builtin_id` 1 / 2 and must be `0` otherwise.
+ * `0..6` for `builtin_id` 1 / 2 and must be `0` otherwise. A `builtin_id` or
+ * `outline_level` past those ranges, which a file can store, is taken when it
+ * equals the value of the style the name resolves to, and is kept as stored.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `record->name` is `NULL`;

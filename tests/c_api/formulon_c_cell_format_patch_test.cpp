@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "formulon_c_styles_test_helpers.h"
+#include "support/roundtrip_symmetry.h"
 
 namespace {
 
@@ -1012,6 +1013,92 @@ TEST(FormulonCApiCellFormatPatch, InvalidPatchLeavesTheWorkbookUnchanged) {
   uint32_t xf_index = 0;
   ASSERT_EQ(fm_sheet_get_cell_xf_index(wb.handle, 0, 0, 0, &present, &xf_index), 0);
   EXPECT_EQ(present, 0);
+}
+
+// ---- a text rotation a file stored past the settable range -----------------------------------------------------
+
+constexpr int32_t kSavedRotation = 90;
+constexpr int32_t kStoredRotation = 200;
+constexpr int32_t kOtherRotation = 45;
+
+fm_cell_format_patch_t RotationPatch(int32_t rotation) {
+  fm_cell_format_patch_t patch = NewPatch();
+  patch.alignment.text_rotation_op = FM_PATCH_OP_SET;
+  patch.alignment.text_rotation = rotation;
+  return patch;
+}
+
+/// A book whose A1:B1 hold a text rotation of `kStoredRotation`, loaded from an xlsx that stores it, with C1
+/// rotated by `kOtherRotation` after the load.
+void LoadStoredRotationBook(WorkbookGuard* out) {
+  WorkbookGuard made;
+  ASSERT_EQ(fm_workbook_create_default(&made.handle), 0);
+  ASSERT_EQ(Update(made.handle, fm_cell_rect_t{0, 0, 0, 1}, RotationPatch(kSavedRotation)), 0);
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(made.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  const std::vector<std::uint8_t> pkg(saved.data, saved.data + saved.len);
+  std::string styles;
+  ASSERT_TRUE(formulon::test::extract_part(formulon::test::span_of(pkg), "xl/styles.xml", &styles));
+  const std::string from = "textRotation=\"" + std::to_string(kSavedRotation) + "\"";
+  const std::size_t at = styles.find(from);
+  ASSERT_NE(at, std::string::npos);
+  ASSERT_EQ(styles.find(from, at + 1U), std::string::npos);
+  styles.replace(at, from.size(), "textRotation=\"" + std::to_string(kStoredRotation) + "\"");
+  const std::vector<std::uint8_t> stored =
+      formulon::test::replace_part(formulon::test::span_of(pkg), "xl/styles.xml", styles);
+  ASSERT_EQ(fm_workbook_load(stored.data(), stored.size(), nullptr, &out->handle), 0) << fm_get_last_error_message();
+  ASSERT_EQ(Update(out->handle, Cell(0, 2), RotationPatch(kOtherRotation)), 0);
+  ASSERT_EQ(XfOf(out->handle, 0, 0).alignment.text_rotation, kStoredRotation);
+  ASSERT_EQ(XfOf(out->handle, 0, 1).alignment.text_rotation, kStoredRotation);
+}
+
+void ExpectRotationRefusedAndNothingChanged(fm_workbook_t* wb, const fm_cell_rect_t& range) {
+  const size_t xfs = Count(&fm_workbook_get_cell_xf_count, wb);
+  const uint32_t a1 = ResolvedXf(wb, 0, 0);
+  EXPECT_EQ(Update(wb, range, RotationPatch(kStoredRotation)), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "alignment.text_rotation must be in 0..180 or 255");
+  EXPECT_EQ(Count(&fm_workbook_get_cell_xf_count, wb), xfs);
+  EXPECT_EQ(ResolvedXf(wb, 0, 0), a1);
+  EXPECT_EQ(XfOf(wb, 0, 2).alignment.text_rotation, kOtherRotation);
+}
+
+TEST(FormulonCApiCellFormatPatch, AStoredRotationEveryTargetCellHoldsIsANoOp) {
+  WorkbookGuard wb;
+  LoadStoredRotationBook(&wb);
+  const uint32_t a1 = ResolvedXf(wb.handle, 0, 0);
+  const size_t xfs = Count(&fm_workbook_get_cell_xf_count, wb.handle);
+  EXPECT_EQ(Update(wb.handle, fm_cell_rect_t{0, 0, 0, 1}, RotationPatch(kStoredRotation)), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(ResolvedXf(wb.handle, 0, 0), a1);
+  EXPECT_EQ(ResolvedXf(wb.handle, 0, 1), a1);
+  EXPECT_EQ(Count(&fm_workbook_get_cell_xf_count, wb.handle), xfs);
+  EXPECT_EQ(XfOf(wb.handle, 0, 0).alignment.text_rotation, kStoredRotation);
+}
+
+TEST(FormulonCApiCellFormatPatch, AStoredRotationOneTargetCellDoesNotHoldIsRefused) {
+  WorkbookGuard wb;
+  LoadStoredRotationBook(&wb);
+  ExpectRotationRefusedAndNothingChanged(wb.handle, fm_cell_rect_t{0, 0, 0, 2});
+}
+
+TEST(FormulonCApiCellFormatPatch, AStoredRotationOverAnUnformattedCellIsRefused) {
+  WorkbookGuard wb;
+  LoadStoredRotationBook(&wb);
+  ExpectRotationRefusedAndNothingChanged(wb.handle, fm_cell_rect_t{0, 0, 1, 1});
+}
+
+TEST(FormulonCApiCellFormatPatch, AStoredRotationInsideAnEditBatchFollowsTheSameRule) {
+  WorkbookGuard wb;
+  LoadStoredRotationBook(&wb);
+  const uint32_t a1 = ResolvedXf(wb.handle, 0, 0);
+  ASSERT_EQ(fm_workbook_begin_edit_batch(wb.handle), 0);
+  EXPECT_EQ(Update(wb.handle, fm_cell_rect_t{0, 0, 0, 1}, RotationPatch(kStoredRotation)), 0)
+      << fm_get_last_error_message();
+  ExpectRotationRefusedAndNothingChanged(wb.handle, fm_cell_rect_t{0, 0, 0, 2});
+  ASSERT_EQ(fm_workbook_end_edit_batch(wb.handle), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ResolvedXf(wb.handle, 0, 0), a1);
+  EXPECT_EQ(ResolvedXf(wb.handle, 0, 1), a1);
+  EXPECT_EQ(XfOf(wb.handle, 0, 2).alignment.text_rotation, kOtherRotation);
 }
 
 // Entering a formula into a cell that shows General sets the number format the formula's text gives, as Excel does.

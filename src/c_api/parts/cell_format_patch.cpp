@@ -2,6 +2,7 @@
 // C ABI - cell-format patch: `fm_sheet_update_cell_format` merges a font / fill / border / alignment / protection /
 // number-format patch into every XF a selection resolves to and remaps the selection onto the results.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +41,7 @@ using formulon::c_api::parts::find_or_append_record;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::kLastReadingOrder;
 using formulon::c_api::parts::kMaxFontCharset;
 using formulon::c_api::parts::kMaxIndent;
@@ -280,15 +282,7 @@ fm_status_t validate_alignment(const fm_alignment_patch_t& p) {
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_enum(p.indent_op, p.indent, kMaxIndent, "alignment.indent"); rc != 0) {
-    return rc;
-  }
-  if (patch_op_is_set(p.text_rotation_op) && (p.text_rotation < 0 || p.text_rotation > kMaxTextRotation) &&
-      p.text_rotation != kVerticalTextRotation) {
-    return invalid_argument("alignment.text_rotation must be in 0..180 or 255",
-                            "text_rotation=" + std::to_string(p.text_rotation));
-  }
-  return 0;
+  return check_set_enum(p.indent_op, p.indent, kMaxIndent, "alignment.indent");
 }
 
 fm_status_t validate_protection(const fm_cell_protection_patch_t& p) {
@@ -496,6 +490,26 @@ Record record_or_default(const std::vector<Record>& table, std::uint32_t index) 
   return index < table.size() ? table[index] : Record{};
 }
 
+// A rotation outside the settable range restates a held value only when every xf the range resolves to holds it,
+// which leaves the field unchanged on every cell.
+fm_status_t check_text_rotation(const fm_alignment_patch_t& p, const formulon::StylesTable& styles,
+                                const std::vector<std::uint32_t>& bases) {
+  const std::int32_t rotation = p.text_rotation;
+  if (!patch_op_is_set(p.text_rotation_op) || (rotation >= 0 && rotation <= kMaxTextRotation) ||
+      rotation == kVerticalTextRotation) {
+    return 0;
+  }
+  const bool held = std::all_of(bases.begin(), bases.end(), [&](std::uint32_t base) {
+    const formulon::CellXf xf = record_or_default(styles.cell_xfs, base);
+    return xf.has_text_rotation && is_held_setting(rotation, xf.text_rotation);
+  });
+  if (held) {
+    return 0;
+  }
+  return invalid_argument("alignment.text_rotation must be in 0..180 or 255",
+                          "text_rotation=" + std::to_string(rotation));
+}
+
 }  // namespace
 
 extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
@@ -556,6 +570,9 @@ extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t she
   const formulon::StyleRect rect{range->first_row, range->first_col, range->last_row, range->last_col};
   RETURN_IF_ERROR_WITH(formulon::check_styled_range_area(rect), set_last_error);
   ASSIGN_OR_RETURN_WITH(auto bases, wb->workbook().range_style_bases(sheet_index, rect), set_last_error);
+  if (auto rc = check_text_rotation(patch->alignment, wb->workbook().styles(), bases); rc != 0) {
+    return rc;
+  }
 
   // The number format is the one step that can still fail; the tables below only grow.
   std::uint32_t num_fmt_id = 0;
