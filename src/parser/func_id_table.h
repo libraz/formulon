@@ -44,18 +44,32 @@ enum class FuncTab : std::uint8_t { kFtab, kCetab };
 ///   * `variadic`  — whether the function is encoded with `PtgFuncVar`
 ///                   (variable arity, length byte preceding the id) or
 ///                   with `PtgFunc` (fixed arity baked into the id).
+///
+/// Rows are written in the order above; the members are stored pointer first
+/// so the one-byte fields pack behind `id` without padding.
 struct XlsbFuncEntry {
-  std::uint16_t id;
+  constexpr XlsbFuncEntry(std::uint16_t row_id, const char* row_name, std::uint8_t min_args, std::uint8_t max_args,
+                          bool is_variadic, FuncTab table = FuncTab::kFtab, bool is_macro_only = false)
+      : name(row_name),
+        id(row_id),
+        arg_min(min_args),
+        arg_max(max_args),
+        variadic(is_variadic),
+        kind(table),
+        macro_only(is_macro_only) {}
+
   const char* name;
+  std::uint16_t id;
   std::uint8_t arg_min;
   std::uint8_t arg_max;
   bool variadic;
   /// The [MS-XLS] table `id` indexes.
-  FuncTab kind = FuncTab::kFtab;
+  FuncTab kind;
   /// Refused as a worksheet call in Excel 365; `lookup_func_by_id` and
   /// `lookup_func_by_name` skip such a row, so the codec never reads it.
-  bool macro_only = false;
+  bool macro_only;
 };
+static_assert(sizeof(XlsbFuncEntry) <= sizeof(const char*) + 8U, "XlsbFuncEntry rows must stay unpadded");
 
 /// Number of rows in the dispatch table. Exposed so tests can assert
 /// the table is sorted without hard-coding the count.
