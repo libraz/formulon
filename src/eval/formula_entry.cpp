@@ -17,6 +17,7 @@
 #include "parser/formula_prefix.h"
 #include "parser/literal_spelling.h"
 #include "parser/parse_error.h"
+#include "parser/structured_ref_payload.h"
 #include "sheet.h"
 #include "sheet_name.h"
 #include "utils/arena.h"
@@ -541,6 +542,23 @@ std::optional<ParseFailure> refused_builtin_name_endpoint(std::string_view formu
   return shift_parse_failure(failure_at(ParseErrorCode::InvalidRange, endpoint->range()), prefix_units(formula, body));
 }
 
+// Whether `node` holds a one-column data or this-row reference, `T[x]` or `T[@x]`, to a table of
+// `book` that has no column `x`: Excel does not store such a formula.
+bool names_absent_table_column(const AstNode& node, const Workbook& book) {
+  if (node.kind() == parser::NodeKind::StructuredRef) {
+    const std::size_t table = sheet_names::resolve_table(book.tables(), node.as_structured_ref_table());
+    if (table == sheet_names::kNotFound) {
+      return false;
+    }
+    const std::optional<parser::StructuredRefPayload> payload =
+        parser::parse_structured_ref_payload_text(node.as_structured_ref_column());
+    return payload.has_value() && payload->columns.size() == 1U &&
+           (payload->specifiers == 0U || payload->specifiers == parser::StructuredRefSpecifiers::kThisRow) &&
+           sheet_names::resolve_named(book.tables()[table].columns, payload->columns.front()) == sheet_names::kNotFound;
+  }
+  return parser::any_child_node(node, [&](const AstNode& child) { return names_absent_table_column(child, book); });
+}
+
 // The first refusal of typed `formula` by prefix, typed table reference,
 // chartsheet reference or wildcard sheet qualifier, in that order. Past the
 // prefix, the body's entry parse goes to `*typed` (`formula` as its text) for
@@ -728,6 +746,10 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
     const AstNode* root =
         parse_entered_formula(formula, bound, &a1, &a1_failure, &parse_formula_entry_with_diagnostics, &typed);
     if (root != nullptr && !needs_r1c1_entry(*root, bound, book)) {
+      if (names_absent_table_column(*root, book)) {
+        *failure = whole_text_failure(ParseErrorCode::StructuredRefInvalid, formula);
+        return EntryResult::kRefused;
+      }
       *stored = with_formula_prefix(spell_entered_names_in(book, spellings, sheet, bound));
       if (parsed != nullptr) {
         *parsed = std::move(a1);

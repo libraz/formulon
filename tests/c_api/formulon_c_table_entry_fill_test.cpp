@@ -438,4 +438,52 @@ TEST(FormulonCApiTableEntryFill, AnEditBatchFillsPerEntryInOrder) {
   EXPECT_EQ(NumberAt(wb, 1, 2), 100.0);
 }
 
+// Excel does not store a formula naming a column its table lacks; the entry is refused and nothing is written.
+void ExpectAbsentColumnRefused(const WorkbookGuard& wb, fm_status_t rc, std::uint32_t row, std::uint32_t col) {
+  EXPECT_EQ(rc, FM_STATUS_PARSER_INVALID_STRUCT_REF);
+  EXPECT_EQ(std::string(fm_get_last_error_context()), "row=" + std::to_string(row) + " col=" + std::to_string(col));
+  EXPECT_EQ(CellAt(wb, row, col), nullptr);
+  EXPECT_EQ(ColumnC(wb), "|||");
+  EXPECT_EQ(Mark(wb), "");
+}
+
+TEST(FormulonCApiTableEntryFill, AThisRowFormulaNamingAnAbsentColumnInsideTheTableIsRefused) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ExpectAbsentColumnRefused(wb, fm_sheet_set_formula(wb.handle, 0, 1, 2, "=[@zzz]*2"), 1, 2);
+}
+
+TEST(FormulonCApiTableEntryFill, AQualifiedThisRowFormulaNamingAnAbsentColumnOutsideTheTableIsRefused) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ExpectAbsentColumnRefused(wb, fm_sheet_set_formula(wb.handle, 0, 1, 4, "=Tbl[@zzz]*2"), 1, 4);
+}
+
+TEST(FormulonCApiTableEntryFill, AColumnFormulaNamingAnAbsentColumnOutsideTheTableIsRefused) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ExpectAbsentColumnRefused(wb, fm_sheet_set_formula(wb.handle, 0, 1, 4, "=Tbl[zzz]"), 1, 4);
+}
+
+TEST(FormulonCApiTableEntryFill, AOneCellBlockNamingAnAbsentColumnIsRefused) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  fm_cell_entry_t entry{};
+  entry.formula = "=[@zzz]*2";
+  const fm_cell_rect_t rect{1, 2, 1, 2};
+  ExpectAbsentColumnRefused(wb, fm_sheet_set_cell_block(wb.handle, 0, &rect, &entry, 1), 1, 2);
+}
+
+TEST(FormulonCApiTableEntryFill, AColumnNamedOnlyByAHeaderRenameInTheSameBlockIsRefused) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  fm_cell_entry_t cells[2] = {};
+  cells[0].value.kind = FM_VALUE_KIND_TEXT;
+  cells[0].value.u.text = "zzz";
+  cells[1].formula = "=[@zzz]*2";
+  const fm_cell_rect_t rect{0, 2, 1, 2};
+  ExpectAbsentColumnRefused(wb, fm_sheet_set_cell_block(wb.handle, 0, &rect, cells, 2), 1, 2);
+  EXPECT_EQ(wb.handle->workbook().tables()[0].columns[2].name, "c");
+}
+
 }  // namespace

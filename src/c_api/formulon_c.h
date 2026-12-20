@@ -1888,6 +1888,8 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
  *         a parser status (1000-1014; `fm_get_last_parse_error` gives the code and position) when `formula` does not
  * parse, unless the cell's number format is a text format;
+ *         `FM_STATUS_PARSER_INVALID_STRUCT_REF` (1010) when `formula` names a column its table lacks, as Excel does
+ *         not store such a formula;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the cell's number format is a text format and the text exceeds 32,767
  *         UTF-16 units.
  */

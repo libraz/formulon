@@ -1217,6 +1217,16 @@ entries:
     prefer: formulon
     first_noted: 2026-12-20
     last_verified_excel_version: "16.118"
+  - id: table_formula_naming_an_absent_column_is_refused
+    applies_to: all
+    cause: accepted-divergence
+    mode: skip-oracle
+    scope: api-contract
+    evidence: [tests/c_api/formulon_c_table_entry_fill_test.cpp]
+    reason: "A formula naming a column its table lacks when the formula is bound (=[@zzz]*2 in the table, =Tbl[@zzz]*2 or =Tbl[zzz] outside it, or a one-cell block of the same) is not stored by Excel: the object model raises nothing and the cell stays blank. When the column name only appears through a header cell written in the same block, Excel drops that formula cell silently and leaves the header cell showing the new text while the table column keeps its old name. Formulon refuses such an entry with the parser status for an invalid structured reference and writes nothing, so a block holding one leaves the sheet unchanged."
+    prefer: formulon
+    first_noted: 2026-12-21
+    last_verified_excel_version: "16.118"
 
 # -- How to add ------------------------------------------------------------
 # 1. Run `make oracle-gen` on a Mac. If a case fails the verifier, inspect

@@ -2024,7 +2024,9 @@ class Sheet(_NoCopy):
         table with no data makes it a data row. A text-formatted cell takes
         text and never fills. In manual calculation the entered cell and each
         filled cell are evaluated once, in row order; inside an edit batch
-        each entry fills in order.
+        each entry fills in order. A formula naming a column its table lacks
+        fails with ``StatusCode.PARSER_INVALID_STRUCT_REF``, as Excel does not
+        store such a formula.
 
         In automatic calculation mode, this edit can calculate before returning.
 

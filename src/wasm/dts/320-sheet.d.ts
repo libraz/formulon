@@ -174,7 +174,8 @@ export interface Sheet {
    *  to it, and one entered into a totals cell becomes the column's totals-row setting, as a value there does. A
    *  formula entered into the placeholder row of a table with no data makes it a data row. A text-formatted cell
    *  takes text and never fills. In manual calculation the entered cell and each filled cell are evaluated once, in
-   *  row order; inside an edit batch each entry fills in order.
+   *  row order; inside an edit batch each entry fills in order. A formula naming a column its table lacks fails with
+   *  `StatusCode.ParserInvalidStructRef`, as Excel does not store such a formula.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
