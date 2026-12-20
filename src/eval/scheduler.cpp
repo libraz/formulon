@@ -1,8 +1,8 @@
 //
 // Implementation of the parallel SCC-layered recalc scheduler. See
 // `scheduler.h` for the public contract; this TU owns the layering
-// algorithm, the worker-pool dispatch, and the workbook-level write
-// mutex.
+// algorithm and the worker-pool dispatch. Workers only evaluate: every
+// sheet write of a pooled layer happens on the calling thread after its barrier.
 
 #include "eval/scheduler.h"
 
@@ -174,14 +174,13 @@ ThreadArenas make_thread_arenas(std::size_t count, std::size_t max_arena_bytes) 
 
 enum class CellEvalStatus { kSkipped, kArenaExhausted, kCommitted, kStaged };
 
-// Stages, evaluates and commits one formula cell. The commit takes
-// `commit_mutex` when given; a pure-input cell is `kSkipped` and nothing is written.
-// With `placement`, a result whose placement depends on peers is `kStaged` there instead.
+// Stages, evaluates and commits one formula cell; a pure-input cell is `kSkipped`
+// and nothing is written. With `placement`, the result is `kStaged` there and the
+// sheet is not written: a pooled worker never commits.
 CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell, const FunctionRegistry& registry,
                                      Arena& arena, SpillReleaseCallback release_callback, void* release_user_data,
-                                     const ReadObservation& obs, std::mutex* commit_mutex,
-                                     std::optional<bool>* reader_hit, std::optional<bool>* volatile_hit,
-                                     StagedPlacement* placement = nullptr) {
+                                     const ReadObservation& obs, std::optional<bool>* reader_hit,
+                                     std::optional<bool>* volatile_hit, StagedPlacement* placement = nullptr) {
   // `staged` must outlive the commit below: a formula whose result is a
   // string literal returns a view into its own source text, and
   // `set_cell_cached_value` is what deep-copies those bytes into the cell.
@@ -212,16 +211,12 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
   if (obs.volatile_hits != nullptr) {
     *volatile_hit = result.volatile_hit;
   }
-  if (placement != nullptr && placement->deferred) {
+  if (placement != nullptr) {
+    assert(placement->deferred);
     placement->result = std::move(result);
     return CellEvalStatus::kStaged;
   }
-  if (commit_mutex != nullptr) {
-    const std::lock_guard<std::mutex> guard(*commit_mutex);
-    commit_cell_result(sheet, cell.row, cell.col, result);
-  } else {
-    commit_cell_result(sheet, cell.row, cell.col, result);
-  }
+  commit_cell_result(sheet, cell.row, cell.col, result);
   publish_host_touches(wb, cell, result.host_touches);
   obs.note_commit(cell);
   return CellEvalStatus::kCommitted;
@@ -233,22 +228,20 @@ namespace detail {
 
 SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& graph, const FunctionRegistry& registry,
                        const IterativeOptions& iter_opts, Arena& arena, IterativeProgressCb progress_cb,
-                       void* progress_user_data, std::mutex& write_mutex, SpillReleaseCallback release_callback,
-                       void* release_user_data, const ReadObservation& obs, StagedPlacement* staged) {
+                       void* progress_user_data, SpillReleaseCallback release_callback, void* release_user_data,
+                       const ReadObservation& obs, StagedPlacement* staged) {
   SccOutcome out;
   const std::size_t sheet_count = wb.sheet_count();
 
   if (is_cyclic_component(component, graph)) {
-    assert(iter_opts.runs_passes());
+    // A cycle commits pass by pass, so it runs on the calling thread only.
+    assert(iter_opts.runs_passes() && staged == nullptr);
     CyclicComponentEvaluator evaluator(wb, registry, arena, release_callback, release_user_data, obs.log, obs.ordinal,
-                                       &write_mutex);
+                                       /*commit_mutex=*/nullptr);
     const std::vector<CellNodeId> cells = cells_of_component(component);
     if (obs.log != nullptr) {
       // A reader already evaluated as a singleton starts from the value it showed before.
-      {
-        std::lock_guard<std::mutex> guard(write_mutex);
-        obs.log->restore_prior_values(wb, cells);
-      }
+      obs.log->restore_prior_values(wb, cells);
       obs.log->restore_prior_touches(wb, cells);
     }
     CyclicComponentEvaluator::SolveOutcome outcome = evaluator.solve(cells, iter_opts, progress_cb, progress_user_data);
@@ -273,7 +266,7 @@ SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& g
   }
   Sheet& sheet = wb.sheet(only.sheet_id);
   const CellEvalStatus status =
-      evaluate_formula_cell(wb, sheet, only, registry, arena, release_callback, release_user_data, obs, &write_mutex,
+      evaluate_formula_cell(wb, sheet, only, registry, arena, release_callback, release_user_data, obs,
                             &out.singleton_reader_hit, &out.singleton_volatile_hit, staged);
   if (status == CellEvalStatus::kArenaExhausted) {
     out.arena_exhausted = true;
@@ -331,8 +324,8 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   RecalcReentryGuard guard;
 
   // Acquire the engine mutex for the entire pass. Workers spawned below
-  // operate on `Sheet` storage (guarded by `write_mutex` for the cell
-  // store) and read-only views of the engine's internal state, so a
+  // read `Sheet` storage and read-only views of the engine's internal
+  // state, and write nothing until the layer barrier, so a
   // single critical section over the whole recalc keeps the dep graph /
   // dirty set / volatile tracker consistent against any concurrent
   // `register_formula` / `mark_dirty` issued by another thread. Same-
@@ -359,11 +352,10 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   // remain parked at the layer barrier until the final wave is complete.
   std::unique_ptr<LayerWorkerPool> worker_pool;
   ThreadArenas arenas = make_thread_arenas(1U, cfg.max_arena_bytes);
-  std::mutex write_mutex;
   // OFFSET / INDIRECT reads observed on the calling thread, as in the serial
-  // pass. Ordinals are `layer << 32 | position`: a layer's pooled
-  // components share position 0 because every one of them has committed
-  // before the calling thread evaluates the layer's observed readers.
+  // pass. Ordinals are `layer << 32 | position` in the layer's caller walk,
+  // where every pooled result is placed; a pooled cell that writes nothing
+  // is noted at position 0.
   RecalcEngine::DynamicReadPass dynamic(engine, wb);
   const RecalcEngine* const volatile_hits = engine.volatile_hits_observer_locked();
   const auto observation = [&](std::size_t layer, std::size_t position) {
@@ -480,8 +472,8 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       // reference is precisely the case where those edges do not describe
       // the reads. `INDIRECT` / `OFFSET` compute their target at evaluation
       // time, so `dep_extractor` registers nothing for it and nothing stops
-      // that target from sitting in the same layer as its reader — where a
-      // peer worker would be committing it as it is read. Super-nodes
+      // that target from sitting in the same layer as its reader — where it
+      // is not yet committed when a worker reads it. Super-nodes
       // holding such a cell therefore run on the calling thread once the
       // layer's edge-scheduled work has drained, against a quiescent cell
       // store.
@@ -495,18 +487,14 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       pooled.reserve(layer.size());
       for (const std::size_t scc_id : layer) {
         const auto& component = idx.components[scc_id];
-        const bool cyclic = is_cyclic_component(component, engine.graph_);
-        bool run_on_caller = false;
-        for (const CellNodeId member : component) {
-          // A host function that is not thread-safe runs on the calling thread only.
-          // A cyclic component commits its spills pass by pass, so one that may spill keeps its id position.
-          if (dynamic.log().observes(member) || engine.host_thread_affine_cells_.count(member) != 0U ||
-              (!cyclic && observed.count(member) != 0U) ||
-              (cyclic && engine.potential_spill_producers_.find(member) != nullptr)) {
-            run_on_caller = true;
-            break;
-          }
-        }
+        // A cyclic component commits pass by pass, and a host function that is not
+        // thread-safe runs on the calling thread only.
+        const bool run_on_caller = is_cyclic_component(component, engine.graph_) ||
+                                   std::any_of(component.begin(), component.end(), [&](const CellNodeId member) {
+                                     return dynamic.log().observes(member) ||
+                                            engine.host_thread_affine_cells_.count(member) != 0U ||
+                                            observed.count(member) != 0U;
+                                   });
         (run_on_caller ? isolated : pooled).push_back(scc_id);
       }
 
@@ -522,7 +510,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         }
         const SccOutcome o = process_scc(component, wb, engine.graph_, registry, iter_opts, *arenas[0U],
                                          effective_iterative_progress(progress_cb, engine.progress_aborted_),
-                                         progress_user_data, write_mutex, release_callback, &release_queue, obs);
+                                         progress_user_data, release_callback, &release_queue, obs);
         if (o.arena_exhausted) {
           return false;
         }
@@ -584,7 +572,6 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       work.progress_cb = effective_iterative_progress(progress_cb, engine.progress_aborted_);
       work.progress_user_data = progress_user_data;
       work.arenas = &arenas;
-      work.write_mutex = &write_mutex;
       work.release_callback = release_callback;
       work.release_user_data = &release_queue;
       work.outcomes = &outcomes;
@@ -600,15 +587,12 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       const auto place_staged = [&](std::size_t task, std::size_t position) {
         const CellNodeId cell = idx.components[pooled[task]].front();
         Sheet& sheet = wb.sheet(cell.sheet_id);
-        std::unique_lock<std::mutex> commit_guard(write_mutex);
         if (!staged_refusal_holds(sheet, cell.row, cell.col, staged[task])) {
-          commit_guard.unlock();
           return run_one_on_caller(pooled[task], position, false);
         }
         const CellResult result =
             place_staged_result(sheet, cell.row, cell.col, staged[task], release_callback, &release_queue);
         commit_cell_result(sheet, cell.row, cell.col, result);
-        commit_guard.unlock();
         publish_host_touches(wb, cell, result.host_touches);
         observation(layer_index, position + 1U).note_commit(cell);
         return true;
@@ -695,9 +679,8 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         }
         std::optional<bool> reader_hit;
         std::optional<bool> volatile_hit;
-        const CellEvalStatus status =
-            evaluate_formula_cell(wb, sheet, c, registry, arena, release_callback, &release_queue, obs,
-                                  /*commit_mutex=*/nullptr, &reader_hit, &volatile_hit);
+        const CellEvalStatus status = evaluate_formula_cell(wb, sheet, c, registry, arena, release_callback,
+                                                            &release_queue, obs, &reader_hit, &volatile_hit);
         if (status == CellEvalStatus::kSkipped) {
           continue;
         }

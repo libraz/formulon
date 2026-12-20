@@ -70,8 +70,8 @@ struct EvaluateCellOptions {
   /// The cell's kept parse of `formula_text` (`Cell::tree`), evaluated in
   /// place of a fresh parse; null parses the text.
   const parser::AstNode* tree = nullptr;
-  /// When set, a result whose placement depends on the order peers place
-  /// theirs is recorded here instead of committed (`StagedPlacement`).
+  /// When set, the result is recorded here instead of committed (`StagedPlacement`),
+  /// and nothing is written to the sheet.
   StagedPlacement* staged = nullptr;
 };
 
@@ -117,10 +117,9 @@ struct CellResult {
   std::vector<std::uint64_t> host_touches;
 };
 
-/// A top-level result a pooled worker leaves for the caller: an array, a
-/// `#SPILL!` refused at the anchor, or any result at an anchor holding a spill.
-/// Its placement depends on the regions peers of the layer place, which only
-/// the caller's ascending walk after the layer barrier reproduces.
+/// The top-level result a pooled worker leaves for the caller, which places it
+/// in its ascending walk after the layer barrier: placing a spill depends on the
+/// regions the layer's peers place, and no worker writes the sheet in a layer.
 struct StagedPlacement {
   bool deferred = false;
   bool is_array = false;

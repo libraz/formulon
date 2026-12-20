@@ -38,13 +38,8 @@ namespace detail {
 // worth the indirection).
 using ThreadArenas = std::vector<std::unique_ptr<Arena>>;
 
-// Evaluates a single dirty SCC and writes the result(s) back into `wb`.
-// Holds `write_mutex` only across the per-cell `set_cell_cached_value`
-// call so concurrent evaluators on other SCCs of the same layer do not
-// serialise on it.
-//
-// Returns the per-SCC stats contribution. The atomics in
-// `recalc_parallel_impl` aggregate them once the layer drains.
+// The stats contribution of one evaluated SCC; `recalc_parallel_impl`
+// aggregates them once the layer drains.
 struct SccOutcome {
   std::uint64_t cells_evaluated = 0;
   std::uint64_t cycle_recoveries = 0;
@@ -102,25 +97,23 @@ struct LayerWork {
   IterativeProgressCb progress_cb = nullptr;
   void* progress_user_data = nullptr;
   ThreadArenas* arenas = nullptr;
-  std::mutex* write_mutex = nullptr;
   SpillReleaseCallback release_callback = nullptr;
   void* release_user_data = nullptr;
   std::vector<SccOutcome>* outcomes = nullptr;
   std::vector<std::uint8_t>* worker_used = nullptr;
   /// The volatile chain each pooled evaluation is checked against; read-only until the layer barrier.
   const RecalcEngine* volatile_hits = nullptr;
-  /// One record per task: a singleton whose placement depends on its peers is staged into its slot for the caller.
+  /// One record per task: each singleton's result is staged into its slot for the caller to place.
   std::vector<StagedPlacement>* staged = nullptr;
 };
 
 /// Evaluates one dirty component and returns its stats contribution. Defined in
-/// `scheduler.cpp`; the worker loop calls it for every claimed task. With
-/// `staged`, a singleton whose placement depends on its peers is recorded there
-/// rather than committed.
+/// `scheduler.cpp`; the worker loop calls it for every claimed task, always a
+/// singleton. With `staged`, the result is recorded there rather than committed.
 SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& graph, const FunctionRegistry& registry,
                        const IterativeOptions& iter_opts, Arena& arena, IterativeProgressCb progress_cb,
-                       void* progress_user_data, std::mutex& write_mutex, SpillReleaseCallback release_callback,
-                       void* release_user_data, const ReadObservation& obs, StagedPlacement* staged = nullptr);
+                       void* progress_user_data, SpillReleaseCallback release_callback, void* release_user_data,
+                       const ReadObservation& obs, StagedPlacement* staged = nullptr);
 
 // A worker pool shared by every parallel layer in one recalc pass. Building
 // and joining workers per layer dominated small DAGs, so workers wait at a

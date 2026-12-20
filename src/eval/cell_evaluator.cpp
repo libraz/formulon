@@ -251,19 +251,6 @@ bool stage_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col
 
 namespace {
 
-// Whether placing `v` at the anchor depends on regions the layer's peers place: an array claims cells, a refusal
-// made here weighed the footprint against them, and an anchor holding a spill releases or keeps its region.
-bool placement_depends_on_peers(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Value& v) {
-  if (v.is_array()) {
-    return true;
-  }
-  if (v.is_error() && v.as_error() == ErrorCode::Spill && error_origin() == ErrorOrigin::kRefusedHere) {
-    return true;
-  }
-  const auto held = sheet.committed_spill_footprint_covering(row, col);
-  return held.has_value() && held->anchor_row == row && held->anchor_col == col;
-}
-
 // Copies `v` into `out` so it outlives the evaluation's arena and error-origin scope.
 void stage_result(const Value& v, StagedPlacement& out) {
   out.deferred = true;
@@ -283,7 +270,9 @@ void stage_result(const Value& v, StagedPlacement& out) {
       bytes += src[i].as_text().size();
     }
   }
-  out.text = std::make_unique<char[]>(bytes == 0U ? 1U : bytes);
+  if (bytes != 0U) {
+    out.text = std::make_unique<char[]>(bytes);
+  }
   char* cursor = out.text.get();
   out.cells.reserve(count);
   for (std::size_t i = 0U; i < count; ++i) {
@@ -364,9 +353,9 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
   if (opts.staged != nullptr) {
     refusal_capture.emplace(&sheet, row, col);
   }
-  // Commits the top-level result, or stages it when its placement depends on peers.
+  // Commits the top-level result, or stages it for the caller when a record is given.
   const auto finish = [&](Value v) {
-    if (opts.staged != nullptr && placement_depends_on_peers(sheet, row, col, v)) {
+    if (opts.staged != nullptr) {
       stage_result(v, *opts.staged);
       opts.staged->refusal = refusal_capture->refusal();
       return capture_touches(CellResult{});
