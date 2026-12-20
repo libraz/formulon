@@ -126,64 +126,6 @@ CondensedGraph build_condensed_graph(const SccIndex& idx, const DepGraph& graph)
   return out;
 }
 
-bool footprints_overlap(const SpillFootprint& a, const SpillFootprint& b) noexcept {
-  return static_cast<std::uint64_t>(a.anchor_row) < static_cast<std::uint64_t>(b.anchor_row) + b.rows &&
-         static_cast<std::uint64_t>(b.anchor_row) < static_cast<std::uint64_t>(a.anchor_row) + a.rows &&
-         static_cast<std::uint64_t>(a.anchor_col) < static_cast<std::uint64_t>(b.anchor_col) + b.cols &&
-         static_cast<std::uint64_t>(b.anchor_col) < static_cast<std::uint64_t>(a.anchor_col) + a.cols;
-}
-
-// One potential spill producer of a pooled layer: its component id and anchor.
-struct LayerProducer {
-  std::size_t scc_id;
-  CellNodeId anchor;
-};
-
-// The producers of `layer` on one sheet that have to run again, in ascending
-// component id, because the pool committed them in an order the serial walk
-// would not have: a producer ended blocked by the region of a later one. The
-// serial walk takes a layer in ascending id, so the earlier anchor wins.
-// Empty when every blocked producer lost to an earlier one or to a cell.
-std::vector<LayerProducer> misordered_spill_producers(const Workbook& wb, const std::vector<LayerProducer>& on_sheet) {
-  if (on_sheet.size() < 2U) {
-    return {};
-  }
-  const Sheet& sheet = wb.sheet(on_sheet.front().anchor.sheet_id);
-  const std::vector<BlockedSpillFootprint> blocked = sheet.blocked_spill_footprints();
-  if (blocked.empty()) {
-    return {};
-  }
-  const std::vector<SpillFootprint> committed = sheet.committed_spill_footprints();
-  // Blocked and committed snapshots carry different record types over the same rectangle fields.
-  const auto footprint_at = [](const auto& footprints, CellNodeId anchor) {
-    decltype(footprints.data()) found = nullptr;
-    for (const auto& footprint : footprints) {
-      if (footprint.anchor_row == anchor.row && footprint.anchor_col == anchor.col) {
-        found = &footprint;
-        break;
-      }
-    }
-    return found;
-  };
-  for (const LayerProducer& loser : on_sheet) {
-    const BlockedSpillFootprint* refused = footprint_at(blocked, loser.anchor);
-    if (refused == nullptr) {
-      continue;
-    }
-    const SpillFootprint refused_rect{refused->anchor_row, refused->anchor_col, refused->rows, refused->cols};
-    for (const LayerProducer& winner : on_sheet) {
-      if (winner.scc_id <= loser.scc_id) {
-        continue;
-      }
-      const SpillFootprint* region = footprint_at(committed, winner.anchor);
-      if (region != nullptr && footprints_overlap(refused_rect, *region)) {
-        return on_sheet;
-      }
-    }
-  }
-  return {};
-}
-
 // Computes layers via Kahn's algorithm. `layers[k]` holds the SCC indices
 // whose dependencies all live in layers `< k`. Because the input graph is
 // the dirty-SCC condensation (which is a DAG by construction), this
@@ -230,14 +172,16 @@ ThreadArenas make_thread_arenas(std::size_t count, std::size_t max_arena_bytes) 
   return arenas;
 }
 
-enum class CellEvalStatus { kSkipped, kArenaExhausted, kCommitted };
+enum class CellEvalStatus { kSkipped, kArenaExhausted, kCommitted, kStaged };
 
 // Stages, evaluates and commits one formula cell. The commit takes
 // `commit_mutex` when given; a pure-input cell is `kSkipped` and nothing is written.
+// With `placement`, a result whose placement depends on peers is `kStaged` there instead.
 CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell, const FunctionRegistry& registry,
                                      Arena& arena, SpillReleaseCallback release_callback, void* release_user_data,
                                      const ReadObservation& obs, std::mutex* commit_mutex,
-                                     std::optional<bool>* reader_hit, std::optional<bool>* volatile_hit) {
+                                     std::optional<bool>* reader_hit, std::optional<bool>* volatile_hit,
+                                     StagedPlacement* placement = nullptr) {
   // `staged` must outlive the commit below: a formula whose result is a
   // string literal returns a view into its own source text, and
   // `set_cell_cached_value` is what deep-copies those bytes into the cell.
@@ -253,6 +197,7 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
   opts.cycle_hits = obs.cycle_hits;
   opts.volatile_hits = obs.volatile_hits;
   opts.tree = tree;
+  opts.staged = placement;
   obs.observe(cell, opts, &sheet);
   const CellResult result = evaluate_cell_for_recalc(wb, sheet, staged, cell.row, cell.col, registry, arena, opts);
   if (obs.log != nullptr) {
@@ -261,6 +206,16 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
   if (arena.exhausted()) {
     return CellEvalStatus::kArenaExhausted;
   }
+  if (reader_hit != nullptr && obs.cycle_hits != nullptr) {
+    *reader_hit = result.cycle_hit;
+  }
+  if (obs.volatile_hits != nullptr) {
+    *volatile_hit = result.volatile_hit;
+  }
+  if (placement != nullptr && placement->deferred) {
+    placement->result = std::move(result);
+    return CellEvalStatus::kStaged;
+  }
   if (commit_mutex != nullptr) {
     const std::lock_guard<std::mutex> guard(*commit_mutex);
     commit_cell_result(sheet, cell.row, cell.col, result);
@@ -268,12 +223,6 @@ CellEvalStatus evaluate_formula_cell(Workbook& wb, Sheet& sheet, CellNodeId cell
     commit_cell_result(sheet, cell.row, cell.col, result);
   }
   publish_host_touches(wb, cell, result.host_touches);
-  if (reader_hit != nullptr && obs.cycle_hits != nullptr) {
-    *reader_hit = result.cycle_hit;
-  }
-  if (obs.volatile_hits != nullptr) {
-    *volatile_hit = result.volatile_hit;
-  }
   obs.note_commit(cell);
   return CellEvalStatus::kCommitted;
 }
@@ -285,7 +234,7 @@ namespace detail {
 SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& graph, const FunctionRegistry& registry,
                        const IterativeOptions& iter_opts, Arena& arena, IterativeProgressCb progress_cb,
                        void* progress_user_data, std::mutex& write_mutex, SpillReleaseCallback release_callback,
-                       void* release_user_data, const ReadObservation& obs) {
+                       void* release_user_data, const ReadObservation& obs, StagedPlacement* staged) {
   SccOutcome out;
   const std::size_t sheet_count = wb.sheet_count();
 
@@ -325,10 +274,10 @@ SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& g
   Sheet& sheet = wb.sheet(only.sheet_id);
   const CellEvalStatus status =
       evaluate_formula_cell(wb, sheet, only, registry, arena, release_callback, release_user_data, obs, &write_mutex,
-                            &out.singleton_reader_hit, &out.singleton_volatile_hit);
+                            &out.singleton_reader_hit, &out.singleton_volatile_hit, staged);
   if (status == CellEvalStatus::kArenaExhausted) {
     out.arena_exhausted = true;
-  } else if (status == CellEvalStatus::kCommitted) {
+  } else if (status == CellEvalStatus::kCommitted || status == CellEvalStatus::kStaged) {
     ++out.cells_evaluated;
   }
   return out;
@@ -505,7 +454,6 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       }
     };
 
-    std::vector<std::vector<LayerProducer>> producers_by_sheet(wb.sheet_count());
     for (std::size_t layer_index = 0U; layer_index < layers.size(); ++layer_index) {
       const std::vector<std::size_t>& layer = layers[layer_index];
       sccs_processed += layer.size();
@@ -551,8 +499,10 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         bool run_on_caller = false;
         for (const CellNodeId member : component) {
           // A host function that is not thread-safe runs on the calling thread only.
+          // A cyclic component commits its spills pass by pass, so one that may spill keeps its id position.
           if (dynamic.log().observes(member) || engine.host_thread_affine_cells_.count(member) != 0U ||
-              (!cyclic && observed.count(member) != 0U)) {
+              (!cyclic && observed.count(member) != 0U) ||
+              (cyclic && engine.potential_spill_producers_.find(member) != nullptr)) {
             run_on_caller = true;
             break;
           }
@@ -560,26 +510,36 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         (run_on_caller ? isolated : pooled).push_back(scc_id);
       }
 
-      // Runs `sccs` in order on the calling thread; false once the arena is exhausted.
-      const auto run_on_caller = [&](const std::vector<std::size_t>& sccs) {
-        Arena& arena = *arenas[0U];
-        for (std::size_t position = 0U; position < sccs.size(); ++position) {
-          const auto& component = idx.components[sccs[position]];
-          engine.note_component_cycle_state_locked(component, {}, {});
-          ReadObservation obs = observation(layer_index, position + 1U);
-          if (observed.count(component.front()) != 0U) {
-            obs.cycle_hits = &engine;
-          }
-          const SccOutcome o = process_scc(component, wb, engine.graph_, registry, iter_opts, arena,
-                                           effective_iterative_progress(progress_cb, engine.progress_aborted_),
-                                           progress_user_data, write_mutex, release_callback, &release_queue, obs);
-          if (o.arena_exhausted) {
-            return false;
-          }
-          engine.progress_aborted_ = engine.progress_aborted_ || o.progress_aborted;
-          merge_cycle_state(component, o);
+      // Runs one component on the calling thread at `position` of the layer's
+      // caller walk; false once the arena is exhausted. `counted` is false for
+      // a staged cell evaluated again, already counted on its worker.
+      const auto run_one_on_caller = [&](std::size_t scc_id, std::size_t position, bool counted) {
+        const auto& component = idx.components[scc_id];
+        engine.note_component_cycle_state_locked(component, {}, {});
+        ReadObservation obs = observation(layer_index, position + 1U);
+        if (observed.count(component.front()) != 0U) {
+          obs.cycle_hits = &engine;
+        }
+        const SccOutcome o = process_scc(component, wb, engine.graph_, registry, iter_opts, *arenas[0U],
+                                         effective_iterative_progress(progress_cb, engine.progress_aborted_),
+                                         progress_user_data, write_mutex, release_callback, &release_queue, obs);
+        if (o.arena_exhausted) {
+          return false;
+        }
+        engine.progress_aborted_ = engine.progress_aborted_ || o.progress_aborted;
+        merge_cycle_state(component, o);
+        if (counted) {
           cells_evaluated += o.cells_evaluated;
           cycle_recoveries += o.cycle_recoveries;
+        }
+        return true;
+      };
+      // Runs `sccs` in order on the calling thread; false once the arena is exhausted.
+      const auto run_on_caller = [&](const std::vector<std::size_t>& sccs) {
+        for (std::size_t position = 0U; position < sccs.size(); ++position) {
+          if (!run_one_on_caller(sccs[position], position, true)) {
+            return false;
+          }
         }
         return true;
       };
@@ -630,71 +590,81 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       work.outcomes = &outcomes;
       work.worker_used = worker_pool->used_flags();
       work.volatile_hits = volatile_hits;
+      std::vector<StagedPlacement> staged(pooled.size());
+      work.staged = &staged;
       worker_pool->run(work);
 
+      // Places task `task`'s staged result at `position` of the caller walk,
+      // or evaluates the cell again there when the refusal it staged no
+      // longer holds; false once the arena is exhausted.
+      const auto place_staged = [&](std::size_t task, std::size_t position) {
+        const CellNodeId cell = idx.components[pooled[task]].front();
+        Sheet& sheet = wb.sheet(cell.sheet_id);
+        std::unique_lock<std::mutex> commit_guard(write_mutex);
+        if (!staged_refusal_holds(sheet, cell.row, cell.col, staged[task])) {
+          commit_guard.unlock();
+          return run_one_on_caller(pooled[task], position, false);
+        }
+        const CellResult result =
+            place_staged_result(sheet, cell.row, cell.col, staged[task], release_callback, &release_queue);
+        commit_cell_result(sheet, cell.row, cell.col, result);
+        commit_guard.unlock();
+        publish_host_touches(wb, cell, result.host_touches);
+        observation(layer_index, position + 1U).note_commit(cell);
+        return true;
+      };
+
+      // `run()` returned, so every worker is back at the barrier and the cell
+      // store is quiescent. A task that exhausted its arena fails the pass;
+      // the staged results of the tasks before it are placed first, as the
+      // serial walk would have committed them.
       for (std::size_t i = 0U; i < outcomes.size(); ++i) {
-        const SccOutcome& o = outcomes[i];
-        if (o.arena_exhausted) {
+        if (outcomes[i].arena_exhausted) {
+          for (std::size_t j = 0U; j < i; ++j) {
+            if (staged[j].deferred && !place_staged(j, j)) {
+              break;
+            }
+          }
           return make_error(FormulonErrorCode::kOutOfMemory, kArenaExhaustedParallel);
         }
+      }
+      for (std::size_t i = 0U; i < outcomes.size(); ++i) {
+        const SccOutcome& o = outcomes[i];
         engine.progress_aborted_ = engine.progress_aborted_ || o.progress_aborted;
         merge_cycle_state(idx.components[pooled[i]], o);
         cells_evaluated += o.cells_evaluated;
         cycle_recoveries += o.cycle_recoveries;
-      }
-      for (const std::size_t scc_id : pooled) {
-        for (const CellNodeId member : idx.components[scc_id]) {
-          observation(layer_index, 0U).note_commit(member);
+        if (!staged[i].deferred) {
+          for (const CellNodeId member : idx.components[pooled[i]]) {
+            observation(layer_index, 0U).note_commit(member);
+          }
         }
       }
       ++parallel_steps;
 
-      // `run()` returned, so every worker is back at the barrier and the
-      // cell store is quiescent. This is where the layer's
-      // dynamic-reference super-nodes run.
+      // The staged results and the components that must run on the caller
+      // (dynamic references, thread-affine hosts, observed readers, cycles
+      // that may spill) go in ascending component id, the serial walk's order.
+      constexpr std::size_t kCallerRun = static_cast<std::size_t>(-1);
+      std::vector<std::pair<std::size_t, std::size_t>> caller_walk;  // (component id, staged task or kCallerRun)
+      for (std::size_t i = 0U; i < staged.size(); ++i) {
+        if (staged[i].deferred) {
+          caller_walk.emplace_back(pooled[i], i);
+        }
+      }
+      for (const std::size_t scc_id : isolated) {
+        caller_walk.emplace_back(scc_id, kCallerRun);
+      }
+      sort_by_index(caller_walk, [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
+      for (std::size_t position = 0U; position < caller_walk.size(); ++position) {
+        const auto [scc_id, task] = caller_walk[position];
+        const bool ok = task == kCallerRun ? run_one_on_caller(scc_id, position, true) : place_staged(task, position);
+        if (!ok) {
+          return make_error(FormulonErrorCode::kOutOfMemory, kArenaExhaustedParallel);
+        }
+      }
       if (!isolated.empty()) {
         ++serial_fallback_steps;
-        if (!run_on_caller(isolated)) {
-          return make_error(FormulonErrorCode::kOutOfMemory, kArenaExhaustedParallel);
-        }
-      }
-
-      // Overlapping producers with no edge between them race for the cells
-      // they share. Where the race went against the serial walk's ascending
-      // order, release the sheet's producers of this layer and run them again
-      // in that order on the caller, so the winner never depends on timing.
-      for (std::vector<LayerProducer>& producers : producers_by_sheet) {
-        producers.clear();
-      }
-      for (const std::size_t scc_id : layer) {
-        for (const CellNodeId member : idx.components[scc_id]) {
-          if (member.sheet_id < wb.sheet_count() && engine.potential_spill_producers_.find(member) != nullptr) {
-            producers_by_sheet[member.sheet_id].push_back(LayerProducer{scc_id, member});
-          }
-        }
-      }
-      for (std::size_t sheet_id = 0U; sheet_id < producers_by_sheet.size(); ++sheet_id) {
-        const std::vector<LayerProducer> rerun = misordered_spill_producers(wb, producers_by_sheet[sheet_id]);
-        if (rerun.empty()) {
-          continue;
-        }
-        Sheet& sheet = wb.sheet(sheet_id);
-        std::vector<std::size_t> rerun_sccs;
-        for (const LayerProducer& producer : rerun) {
-          if (const auto region = sheet.committed_spill_footprint_covering(producer.anchor.row, producer.anchor.col);
-              region.has_value() && region->anchor_row == producer.anchor.row &&
-              region->anchor_col == producer.anchor.col) {
-            release_callback(&release_queue, sheet, region->anchor_row, region->anchor_col, region->rows, region->cols);
-            sheet.clear_spill(producer.anchor.row, producer.anchor.col);
-          }
-          if (rerun_sccs.empty() || rerun_sccs.back() != producer.scc_id) {
-            rerun_sccs.push_back(producer.scc_id);
-          }
-        }
-        ++serial_fallback_steps;
-        if (!run_on_caller(rerun_sccs)) {
-          return make_error(FormulonErrorCode::kOutOfMemory, kArenaExhaustedParallel);
-        }
       }
     }
 

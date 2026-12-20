@@ -20,12 +20,15 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "cell.h"
 #include "eval/dep_graph.h"
+#include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/iterative_solver.h"
 #include "eval/spill_committer.h"
@@ -47,6 +50,7 @@ namespace eval {
 class DynamicReadLog;
 class FunctionRegistry;
 class RecalcEngine;
+struct StagedPlacement;
 
 /// Knobs for `evaluate_cell_for_recalc`. The defaults reproduce the plain
 /// singleton evaluation path used by `RecalcEngine::recalc()`.
@@ -66,6 +70,9 @@ struct EvaluateCellOptions {
   /// The cell's kept parse of `formula_text` (`Cell::tree`), evaluated in
   /// place of a fresh parse; null parses the text.
   const parser::AstNode* tree = nullptr;
+  /// When set, a result whose placement depends on the order peers place
+  /// theirs is recorded here instead of committed (`StagedPlacement`).
+  StagedPlacement* staged = nullptr;
 };
 
 /// Copies the formula cell at `(row, col)` out of `sheet` into `staged`,
@@ -109,6 +116,39 @@ struct CellResult {
   bool volatile_hit = false;
   std::vector<std::uint64_t> host_touches;
 };
+
+/// A top-level result a pooled worker leaves for the caller: an array, a
+/// `#SPILL!` refused at the anchor, or any result at an anchor holding a spill.
+/// Its placement depends on the regions peers of the layer place, which only
+/// the caller's ascending walk after the layer barrier reproduces.
+struct StagedPlacement {
+  bool deferred = false;
+  bool is_array = false;
+  std::uint32_t rows = 0;
+  std::uint32_t cols = 0;
+  /// The result's cells, one for a scalar: error handles stripped, text viewing `text`.
+  std::vector<Value> cells;
+  /// The detail each stripped handle carried, by cell index.
+  std::vector<std::pair<std::uint32_t, CellErrorDetail>> handle_details;
+  /// The evaluation's origin slot as it stood at the commit.
+  ErrorOriginSnapshot origin;
+  /// The footprint the evaluation refused at its anchor, written only when the refusal holds at placement.
+  std::optional<BlockedSpillFootprint> refusal;
+  std::unique_ptr<char[]> text;
+  /// Host touches and read verdicts of the evaluation; value and detail unset.
+  CellResult result;
+};
+
+/// Whether a staged refusal at `(row, col)` still holds against the sheet as it
+/// stands; when it does, the refusal is recorded with the cause it has now. False
+/// when the footprint is now free and the cell must be evaluated again. Any other
+/// staged result holds.
+bool staged_refusal_holds(Sheet& sheet, std::uint32_t row, std::uint32_t col, const StagedPlacement& staged);
+
+/// Places `staged` at `(row, col)` through the same commit and classification
+/// as an unstaged result, and returns what `commit_cell_result` writes.
+CellResult place_staged_result(Sheet& sheet, std::uint32_t row, std::uint32_t col, StagedPlacement& staged,
+                               SpillReleaseCallback release_callback, void* release_user_data);
 
 /// `value`, the result of the formula at (row, col) on `sheet`, with the error detail it is saved with, classified from
 /// the origin slot of its evaluation; call inside the `ErrorOriginScope` that evaluation opened. A `#SPILL!` refused at

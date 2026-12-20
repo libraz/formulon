@@ -4,6 +4,7 @@
 
 #include "eval/spill_committer.h"
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -20,11 +21,34 @@ namespace eval {
 
 namespace {
 
+thread_local SpillRefusalCapture* g_refusal_capture = nullptr;
+
 std::optional<CellErrorDetail> ElementDetail(void* /*ctx*/, std::uint32_t /*index*/, const Value& element) {
   return carried_error_detail(element);
 }
 
 }  // namespace
+
+SpillRefusalCapture::SpillRefusalCapture(const Sheet* sheet, std::uint32_t row, std::uint32_t col) noexcept
+    : sheet_(sheet), row_(row), col_(col) {
+  assert(g_refusal_capture == nullptr && "a refusal capture is already open on this thread");
+  g_refusal_capture = this;
+}
+
+SpillRefusalCapture::~SpillRefusalCapture() noexcept {
+  g_refusal_capture = nullptr;
+}
+
+void record_spill_refusal(Sheet& sheet, std::uint32_t row, std::uint32_t col, std::uint32_t rows, std::uint32_t cols,
+                          SpillCause cause) {
+  SpillRefusalCapture* capture = g_refusal_capture;
+  if (capture != nullptr && capture->sheet_ == &sheet && capture->row_ == row && capture->col_ == col) {
+    capture->refusal_ = BlockedSpillFootprint{row, col, rows, cols, cause};
+  } else {
+    sheet.reject_spill_footprint(row, col, rows, cols, cause);
+  }
+  note_spill_refused_here();
+}
 
 void SpillCommitter::notify_release() const noexcept {
   if (sheet_ == nullptr || release_callback_ == nullptr) {

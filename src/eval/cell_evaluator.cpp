@@ -8,6 +8,8 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
@@ -247,6 +249,94 @@ bool stage_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col
   return true;
 }
 
+namespace {
+
+// Whether placing `v` at the anchor depends on regions the layer's peers place: an array claims cells, a refusal
+// made here weighed the footprint against them, and an anchor holding a spill releases or keeps its region.
+bool placement_depends_on_peers(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Value& v) {
+  if (v.is_array()) {
+    return true;
+  }
+  if (v.is_error() && v.as_error() == ErrorCode::Spill && error_origin() == ErrorOrigin::kRefusedHere) {
+    return true;
+  }
+  const auto held = sheet.committed_spill_footprint_covering(row, col);
+  return held.has_value() && held->anchor_row == row && held->anchor_col == col;
+}
+
+// Copies `v` into `out` so it outlives the evaluation's arena and error-origin scope.
+void stage_result(const Value& v, StagedPlacement& out) {
+  out.deferred = true;
+  out.origin = snapshot_error_origin();
+  const Value* src = &v;
+  std::size_t count = 1U;
+  if (v.is_array()) {
+    out.is_array = true;
+    out.rows = v.as_array_rows();
+    out.cols = v.as_array_cols();
+    src = v.as_array_cells();
+    count = static_cast<std::size_t>(out.rows) * out.cols;
+  }
+  std::size_t bytes = 0U;
+  for (std::size_t i = 0U; i < count; ++i) {
+    if (src[i].is_text()) {
+      bytes += src[i].as_text().size();
+    }
+  }
+  out.text = std::make_unique<char[]>(bytes == 0U ? 1U : bytes);
+  char* cursor = out.text.get();
+  out.cells.reserve(count);
+  for (std::size_t i = 0U; i < count; ++i) {
+    Value cell = src[i];
+    if (cell.is_text()) {
+      const std::string_view text = cell.as_text();
+      if (!text.empty()) {
+        std::memcpy(cursor, text.data(), text.size());
+      }
+      cell = Value::text(std::string_view(cursor, text.size()));
+      cursor += text.size();
+    } else if (cell.error_handle() != 0U) {
+      if (const std::optional<CellErrorDetail> detail = error_handle_detail(cell.error_handle()); detail.has_value()) {
+        out.handle_details.emplace_back(static_cast<std::uint32_t>(i), *detail);
+      }
+      cell = cell.without_error_handle();
+    }
+    out.cells.push_back(cell);
+  }
+}
+
+}  // namespace
+
+bool staged_refusal_holds(Sheet& sheet, std::uint32_t row, std::uint32_t col, const StagedPlacement& staged) {
+  if (!staged.refusal.has_value()) {
+    return true;
+  }
+  const BlockedSpillFootprint& refused = *staged.refusal;
+  const Sheet::SpillProbe probe = sheet.probe_spill_footprint(row, col, refused.rows, refused.cols);
+  if (probe.admission == Sheet::SpillAdmission::kAdmissible) {
+    return false;
+  }
+  sheet.reject_spill_footprint(row, col, refused.rows, refused.cols, probe.cause);
+  return true;
+}
+
+CellResult place_staged_result(Sheet& sheet, std::uint32_t row, std::uint32_t col, StagedPlacement& staged,
+                               SpillReleaseCallback release_callback, void* release_user_data) {
+  const ErrorOriginScope origin_scope;
+  restore_error_origin(staged.origin);
+  for (const auto& [index, detail] : staged.handle_details) {
+    staged.cells[index] = Value::error(staged.cells[index].as_error(), mint_error_handle(detail));
+  }
+  const ArrayValue array{staged.rows, staged.cols, staged.cells.data()};
+  const Value v = staged.is_array ? Value::array(&array) : staged.cells.front();
+  CellResult result = classify_cell_result(
+      sheet, row, col, SpillCommitter(&sheet, row, col, release_callback, release_user_data).commit(v));
+  result.host_touches = std::move(staged.result.host_touches);
+  result.cycle_hit = staged.result.cycle_hit;
+  result.volatile_hit = staged.result.volatile_hit;
+  return result;
+}
+
 CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell& cell_data, std::uint32_t row,
                                     std::uint32_t col, const FunctionRegistry& registry, Arena& arena,
                                     const EvaluateCellOptions& opts) {
@@ -269,6 +359,22 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
     }
     return result;
   };
+  // A worker keeps a refusal of the anchor's own footprint for the caller, who records it at the anchor's turn.
+  std::optional<SpillRefusalCapture> refusal_capture;
+  if (opts.staged != nullptr) {
+    refusal_capture.emplace(&sheet, row, col);
+  }
+  // Commits the top-level result, or stages it when its placement depends on peers.
+  const auto finish = [&](Value v) {
+    if (opts.staged != nullptr && placement_depends_on_peers(sheet, row, col, v)) {
+      stage_result(v, *opts.staged);
+      opts.staged->refusal = refusal_capture->refusal();
+      return capture_touches(CellResult{});
+    }
+    return capture_touches(classify_cell_result(
+        sheet, row, col,
+        SpillCommitter(&sheet, row, col, opts.spill_release_callback, opts.spill_release_user_data).commit(v)));
+  };
   // Strip the leading '=' before parsing (the parser expects an expression,
   // not an assignment). `formula_text` is guaranteed non-empty by the
   // caller because we only feed formula cells through here. The shared
@@ -282,10 +388,7 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
     // were the whole formula. #NAME? matches the existing recursive resolver
     // behaviour in `EvalContext::resolve_ref`. It is committed like any other
     // result, so a legacy array block keeps its rectangle.
-    return capture_touches(
-        classify_cell_result(sheet, row, col,
-                             SpillCommitter(&sheet, row, col, opts.spill_release_callback, opts.spill_release_user_data)
-                                 .commit(Value::error(ErrorCode::Name))));
+    return finish(Value::error(ErrorCode::Name));
   }
 
   // Build an EvalContext that authorises spill writes on `sheet` and
@@ -318,15 +421,13 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
   if (cell_data.array_block_rows != 0U) {
     const Value whole = evaluate_array_formula(*root, arena, registry, ctx);
     const Value block = fit_array_block(whole, cell_data.array_block_rows, cell_data.array_block_cols, arena);
-    return capture_touches(
-        classify_cell_result(sheet, row, col, ctx.dispatch_array_result(stamp_picture_origins(block, arena))));
+    return finish(stamp_picture_origins(block, arena));
   }
   Value result = evaluate(*root, arena, registry, ctx);
   // If the top-level evaluator produced an Array (e.g. a SEQUENCE() at the
   // anchor), commit the spill and return the anchor scalar. Mirrors the
   // logic in `EvalContext::resolve_ref` for recursive Array results.
-  result = ctx.dispatch_array_result(stamp_picture_origins(result, arena));
-  return capture_touches(classify_cell_result(sheet, row, col, result));
+  return finish(stamp_picture_origins(result, arena));
 }
 
 void publish_host_touches(Workbook& workbook, CellNodeId cell, const std::vector<std::uint64_t>& touches) {

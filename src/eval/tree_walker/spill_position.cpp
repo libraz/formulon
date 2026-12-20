@@ -11,7 +11,6 @@
 #include "eval/array_alloc.h"
 #include "eval/declared_rect.h"
 #include "eval/dep_graph.h"
-#include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
@@ -19,6 +18,7 @@
 #include "eval/range_resolvers.h"
 #include "eval/recalc_engine.h"
 #include "eval/spill_anchor.h"
+#include "eval/spill_committer.h"
 #include "eval/tail_array.h"
 #include "eval/tree_walker/dispatch.h"
 #include "eval/tree_walker/walker_internal.h"
@@ -301,8 +301,7 @@ Shaped evaluate_bare_range_spill(const parser::Reference& top_left, const parser
     // the blocker goes away. A read-only context cannot record anything,
     // and commits nothing either, so it simply reports the error.
     if (Sheet* target = ctx.mutable_sheet(); target == sheet) {
-      target->reject_spill_footprint(anchor_row, anchor_col, rows, cols, probe.cause);
-      note_spill_refused_here();
+      record_spill_refusal(*target, anchor_row, anchor_col, rows, cols, probe.cause);
     }
     return Shaped{Value::error(ErrorCode::Spill), nullptr};
   }

@@ -109,14 +109,18 @@ struct LayerWork {
   std::vector<std::uint8_t>* worker_used = nullptr;
   /// The volatile chain each pooled evaluation is checked against; read-only until the layer barrier.
   const RecalcEngine* volatile_hits = nullptr;
+  /// One record per task: a singleton whose placement depends on its peers is staged into its slot for the caller.
+  std::vector<StagedPlacement>* staged = nullptr;
 };
 
 /// Evaluates one dirty component and returns its stats contribution. Defined in
-/// `scheduler.cpp`; the worker loop calls it for every claimed task.
+/// `scheduler.cpp`; the worker loop calls it for every claimed task. With
+/// `staged`, a singleton whose placement depends on its peers is recorded there
+/// rather than committed.
 SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& graph, const FunctionRegistry& registry,
                        const IterativeOptions& iter_opts, Arena& arena, IterativeProgressCb progress_cb,
                        void* progress_user_data, std::mutex& write_mutex, SpillReleaseCallback release_callback,
-                       void* release_user_data, const ReadObservation& obs);
+                       void* release_user_data, const ReadObservation& obs, StagedPlacement* staged = nullptr);
 
 // A worker pool shared by every parallel layer in one recalc pass. Building
 // and joining workers per layer dominated small DAGs, so workers wait at a

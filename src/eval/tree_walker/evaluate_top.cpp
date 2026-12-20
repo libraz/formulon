@@ -20,6 +20,7 @@
 #include "eval/lazy_impls.h"
 #include "eval/picture_compare.h"
 #include "eval/spill_anchor.h"
+#include "eval/spill_committer.h"
 #include "eval/tail_array.h"
 #include "eval/tree_walker.h"
 #include "eval/tree_walker/dispatch.h"
@@ -50,9 +51,8 @@ bool tail_spill_refused(const Shaped& sv, bool footprint_probed, bool spills, co
         ctx.formula_row(), ctx.formula_col(), sv.tail_array->rows, sv.tail_array->cols);
     if (probe.admission != Sheet::SpillAdmission::kAdmissible) {
       if (Sheet* target = ctx.mutable_sheet(); target == ctx.current_sheet()) {
-        target->reject_spill_footprint(ctx.formula_row(), ctx.formula_col(), sv.tail_array->rows, sv.tail_array->cols,
-                                       probe.cause);
-        note_spill_refused_here();
+        record_spill_refusal(*target, ctx.formula_row(), ctx.formula_col(), sv.tail_array->rows, sv.tail_array->cols,
+                             probe.cause);
       }
       return true;
     }

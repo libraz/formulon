@@ -196,3 +196,27 @@ formulon_add_slow_integration_test(
   recalc_scale_test.cpp
   formulon_recalc_scale_test_list
 )
+
+# ---------------------------------------------------------------------------
+# Slow-labelled serial-versus-parallel recalc equivalence.
+#
+# Recalculates every book under tests/fixtures and tests/oracle once with the
+# serial engine and once with the parallel scheduler and asserts the two
+# results agree bit for bit. Sharded by directory; own executable so the
+# fast tier's per-case budget is untouched.
+# ---------------------------------------------------------------------------
+
+add_executable(formulon_recalc_parallel_equivalence_tests recalc_parallel_equivalence_test.cpp)
+target_link_libraries(formulon_recalc_parallel_equivalence_tests PRIVATE formulon_static gtest_main)
+target_include_directories(formulon_recalc_parallel_equivalence_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(formulon_recalc_parallel_equivalence_tests
+  PRIVATE
+    FORMULON_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures"
+    FORMULON_ORACLE_DIR="${CMAKE_SOURCE_DIR}/tests/oracle"
+)
+formulon_apply_warnings(formulon_recalc_parallel_equivalence_tests)
+gtest_discover_tests(formulon_recalc_parallel_equivalence_tests
+  TEST_LIST formulon_recalc_parallel_equivalence_test_list
+  DISCOVERY_TIMEOUT 120
+  PROPERTIES LABELS "SLOW"
+)

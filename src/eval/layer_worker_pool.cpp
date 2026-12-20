@@ -47,7 +47,8 @@ void worker_loop(std::size_t worker_id, LayerWork* work) {
     (*work->outcomes)[idx] = process_scc(
         (*work->components)[(*work->tasks)[idx]], *work->wb, *work->graph, *work->registry, *work->iter_opts, arena,
         work->progress_cb, work->progress_user_data, *work->write_mutex, work->release_callback,
-        work->release_user_data, ReadObservation{nullptr, 0U, nullptr, work->volatile_hits});
+        work->release_user_data, ReadObservation{nullptr, 0U, nullptr, work->volatile_hits},
+        work->staged != nullptr ? &(*work->staged)[idx] : nullptr);
   }
 }
 

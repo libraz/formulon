@@ -23,8 +23,10 @@
 #define FORMULON_EVAL_SPILL_COMMITTER_H_
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
+#include "sheet_metadata.h"
 #include "value.h"
 
 namespace formulon {
@@ -38,6 +40,34 @@ namespace eval {
 /// blocked anchors for a subsequent dependency-ordered wave.
 using SpillReleaseCallback = void (*)(void*, const Sheet&, std::uint32_t, std::uint32_t, std::uint32_t,
                                       std::uint32_t) noexcept;
+
+/// Records that the evaluating anchor `(row, col)` refused its own `rows` x
+/// `cols` footprint for `cause`: the refusal is written to `sheet`, or kept by
+/// the `SpillRefusalCapture` open for that anchor on this thread, and the
+/// error-origin slot notes a refusal made here.
+void record_spill_refusal(Sheet& sheet, std::uint32_t row, std::uint32_t col, std::uint32_t rows, std::uint32_t cols,
+                          SpillCause cause);
+
+/// While alive, keeps the refusal `record_spill_refusal` makes at `(row, col)`
+/// of `sheet` on this thread instead of writing it, for a placement the caller
+/// makes later in address order. Not nestable.
+class SpillRefusalCapture {
+ public:
+  SpillRefusalCapture(const Sheet* sheet, std::uint32_t row, std::uint32_t col) noexcept;
+  ~SpillRefusalCapture() noexcept;
+  SpillRefusalCapture(const SpillRefusalCapture&) = delete;
+  SpillRefusalCapture& operator=(const SpillRefusalCapture&) = delete;
+
+  /// The refusal kept, if one was recorded.
+  const std::optional<BlockedSpillFootprint>& refusal() const noexcept { return refusal_; }
+
+ private:
+  friend void record_spill_refusal(Sheet&, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, SpillCause);
+  const Sheet* sheet_;
+  std::uint32_t row_;
+  std::uint32_t col_;
+  std::optional<BlockedSpillFootprint> refusal_;
+};
 
 /// Anchored writer that commits dynamic-array spill values for the
 /// formula cell at `(row, col)` on `sheet`. See file header for the
