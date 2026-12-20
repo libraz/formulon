@@ -42,6 +42,13 @@ constexpr auto kBrtFmt = static_cast<std::uint16_t>(XlsbRecordType::BrtFmt);
 
 using Formats = std::vector<std::pair<std::uint32_t, std::string>>;
 
+/// The profile Excel saved the fixture under: its records carry ja-JP's codes.
+ReadOptions JaOptions() {
+  ReadOptions options;
+  options.profile = mac_365_ja_jp_profile();
+  return options;
+}
+
 std::string Fixture(const char* ext) {
   return std::string(FORMULON_FIXTURES_DIR) + "/" + kStem + "." + ext;
 }
@@ -88,7 +95,7 @@ void ExpectSameBinFormats(const std::vector<tc::IndexedRecord>& ours, const std:
 
 TEST(BuiltinNumFmtSave, XlsxKeepsExcelsDeclaredBuiltins) {
   const tc::Bytes xlsx = tc::ReadBytes(Fixture("xlsx"));
-  auto read = read_ooxml(ByteSpan{xlsx.data(), xlsx.size()});
+  auto read = read_ooxml(ByteSpan{xlsx.data(), xlsx.size()}, JaOptions());
   ASSERT_TRUE(read.has_value()) << read.error().message;
   auto written = write_ooxml(read.value().workbook);
   ASSERT_TRUE(written.has_value()) << written.error().message;
@@ -99,7 +106,7 @@ TEST(BuiltinNumFmtSave, XlsxKeepsExcelsDeclaredBuiltins) {
 
 TEST(BuiltinNumFmtSave, XlsbSavesExcelsXlsxFormats) {
   const tc::Bytes xlsb = tc::ReadBytes(Fixture("xlsb"));
-  auto read = read_xlsb(ByteSpan{xlsb.data(), xlsb.size()});
+  auto read = read_xlsb(ByteSpan{xlsb.data(), xlsb.size()}, JaOptions());
   ASSERT_TRUE(read.has_value()) << read.error().message;
   auto written = write_ooxml(read.value().workbook);
   ASSERT_TRUE(written.has_value()) << written.error().message;
@@ -109,13 +116,15 @@ TEST(BuiltinNumFmtSave, XlsbSavesExcelsXlsxFormats) {
 }
 
 TEST(BuiltinNumFmtSave, XlsbKeepsExcelsDeclaredBuiltins) {
-  const tc::Converted converted = tc::ConvertToXlsb(std::string(FORMULON_FIXTURES_DIR), std::string(kStem) + ".xlsb");
+  const tc::Converted converted =
+      tc::ConvertToXlsb(std::string(FORMULON_FIXTURES_DIR), std::string(kStem) + ".xlsb", JaOptions());
   ASSERT_TRUE(converted.error.empty()) << converted.error;
   ExpectSameBinFormats(BinFormatsOf(converted.bytes), BinFormatsOf(tc::ReadBytes(Fixture("xlsb"))));
 }
 
 TEST(BuiltinNumFmtSave, XlsxSavesExcelsXlsbRecords) {
-  const tc::Converted converted = tc::ConvertToXlsb(std::string(FORMULON_FIXTURES_DIR), std::string(kStem) + ".xlsx");
+  const tc::Converted converted =
+      tc::ConvertToXlsb(std::string(FORMULON_FIXTURES_DIR), std::string(kStem) + ".xlsx", JaOptions());
   ASSERT_TRUE(converted.error.empty()) << converted.error;
   ExpectSameBinFormats(BinFormatsOf(converted.bytes), BinFormatsOf(tc::ReadBytes(Fixture("xlsb"))));
 }
@@ -213,8 +222,9 @@ TEST(BuiltinNumFmtSave, JaBookDeclaresUsedBuiltinsInExcelsOrder) {
   auto xlsx = write_ooxml(wb);
   ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
   const std::vector<std::uint32_t> xfs = CellXfIdsOf(xlsx.value());
+  // The cell xfs on 63 and 5 then write alike and merge, as in Excel's save of the same ids.
   EXPECT_EQ(std::count(xfs.begin(), xfs.end(), 63U), 0);
-  EXPECT_EQ(std::count(xfs.begin(), xfs.end(), 5U), 2);
+  EXPECT_EQ(std::count(xfs.begin(), xfs.end(), 5U), 1);
 }
 
 // Excel's save declares only the ids a cell uses.
@@ -374,6 +384,17 @@ TEST(BuiltinNumFmtSave, EscapesTheLiteralsExcelEscapes) {
   EXPECT_EQ(escape_num_fmt_literals("0.000"), "0.000");
   EXPECT_EQ(escape_num_fmt_literals("0.00E-00"), "0.00E-00");
   EXPECT_EQ(escape_num_fmt_literals("[Red](0)"), "[Red]\\(0\\)");
+  EXPECT_EQ(escape_num_fmt_literals("$#,##0"), "\\$#,##0");
+  EXPECT_EQ(escape_num_fmt_literals("+0.0;-0.0"), "\\+0.0;\\-0.0");
+  EXPECT_EQ(escape_num_fmt_literals("€#,##0.00"), "\\€#,##0.00");
+  EXPECT_EQ(escape_num_fmt_literals("0.00E+00"), "0.00E+00");
+  EXPECT_EQ(escape_num_fmt_literals("£#,##0"), "\\£#,##0");
+  EXPECT_EQ(escape_num_fmt_literals("¥#,##0"), "\\¥#,##0");
+  EXPECT_EQ(escape_num_fmt_literals("~0.0"), "\\~0.0");
+  EXPECT_EQ(escape_num_fmt_literals("%0.0"), "%0.0");
+  EXPECT_EQ(escape_num_fmt_literals("0.0 %"), "0.0\\ %");
+  EXPECT_EQ(escape_num_fmt_literals("0.0x"), "0.0\\x");
+  EXPECT_EQ(escape_num_fmt_literals("0.000E+00"), "0.000E+00");
   for (const char* escaped : {"yyyy\\-mm\\-dd", "#,##0\\ ;\\(#,##0\\)", "_ * #,##0_ ;_ * \\-#,##0_ ;_ * \"-\"_ ;_ @_ ",
                               "\"$\"#,##0_);\\(\"$\"#,##0\\)"}) {
     EXPECT_EQ(escape_num_fmt_literals(escaped), escaped);
@@ -434,6 +455,41 @@ TEST(BuiltinNumFmtSave, CustomsEqualOnceEscapedShareOneId) {
   auto xlsx = write_ooxml(wb);
   ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
   EXPECT_EQ(ColumnAFormatIds(ReadJa(xlsx.value(), false), 2U), (std::vector<std::uint32_t>{176U, 176U}));
+}
+
+/// The numFmtId of each `<cellXfs>` entry of a package's styles part, in order.
+std::vector<std::uint32_t> XmlCellXfFormatIdsOf(const tc::Bytes& package) {
+  std::vector<std::uint32_t> out;
+  const std::optional<tc::Bytes> part = tc::ReadPart(package, "xl/styles.xml");
+  EXPECT_TRUE(part.has_value());
+  if (!part) {
+    return out;
+  }
+  pugi::xml_document doc;
+  EXPECT_TRUE(doc.load_buffer(part->data(), part->size()));
+  for (const pugi::xml_node xf : doc.child("styleSheet").child("cellXfs").children("xf")) {
+    out.push_back(xf.attribute("numFmtId").as_uint());
+  }
+  return out;
+}
+
+// Customs equal to ja-JP's codes for 5 and 41 fold onto those ids, whose records are written; the two cell xfs that
+// fold onto 5 merge into the first; id 5 with another locale's code, held only by named style S2, becomes a custom;
+// `$`, `+` and `€` are escaped, as Excel's ja-JP save does.
+TEST(BuiltinNumFmtSave, FoldsMergesAndEscapesAsExcelSavesThem) {
+  ExpectExcelsSave("customs_and_dxfs", "customs_and_dxfs_excel", 9U);
+  const tc::Bytes excel_xlsx = SaveFixture("customs_and_dxfs_excel.xlsx");
+  const Workbook wb = ReadJa(SaveFixture("customs_and_dxfs.xlsx"), false);
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  auto xlsb = write_xlsb(wb);
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  EXPECT_EQ(XmlCellXfFormatIdsOf(xlsx.value()), XmlCellXfFormatIdsOf(excel_xlsx));
+  EXPECT_EQ(ReadJa(xlsb.value(), true).styles().cell_xfs.size(), ReadJa(excel_xlsx, false).styles().cell_xfs.size());
+  const std::uint32_t excel_id = NamedStyleFormatId(ReadJa(excel_xlsx, false), "S2");
+  EXPECT_EQ(excel_id, 182U);
+  EXPECT_EQ(NamedStyleFormatId(ReadJa(xlsx.value(), false), "S2"), excel_id);
+  EXPECT_EQ(NamedStyleFormatId(ReadJa(xlsb.value(), true), "S2"), excel_id);
 }
 
 /// The number format of each dxf, in saved order: (id, code), or (0, "") for a dxf with none.

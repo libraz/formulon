@@ -398,12 +398,13 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   // A retained styles.bin that passes through is the only style table in the file, so every part written beside it
   // takes its stored names, indices and phonetic settings; only a regenerated one takes the save plans.
   const bool styles_regenerated = xlsb_styles_regenerated(workbook);
+  NumFmtSavePlan num_fmt_plan(workbook);
   const CellStyleSavePlan style_plan =
-      styles_regenerated
-          ? build_cell_style_save_plan(workbook.styles(), collect_used_cell_xfs(workbook), workbook.excel_profile())
-          : stored_cell_style_save_plan(workbook.styles(), workbook.excel_profile());
+      styles_regenerated ? build_cell_style_save_plan(workbook.styles(), collect_used_cell_xfs(workbook),
+                                                      workbook.excel_profile(), &num_fmt_plan.moved_ids())
+                         : stored_cell_style_save_plan(workbook.styles(), workbook.excel_profile());
+  num_fmt_plan.declare_records(workbook, &style_plan);
   const FontSavePlan font_plan = build_font_save_plan(workbook);
-  const NumFmtSavePlan num_fmt_plan(workbook, &style_plan);
   // Notes, their VML drawing and threads, planned as the xlsx writer plans them; their run fonts join the table.
   std::vector<const PassthroughPart*> source_passthrough;
   for (const PassthroughPart& part : workbook.passthrough_parts()) {

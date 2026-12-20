@@ -14,17 +14,22 @@
 // id; a built-in id with another code becomes a custom; customs are renumbered
 // from the locale's base in load order, equal codes sharing one id, literals
 // escaped, and one no xf uses takes its id but is not saved. Cell and
-// named-style xfs follow the moved ids alike. A dxf's number format read from
-// a file takes the next id after the customs.
-// A record the API added and a built-in id a named style uses keep their id
-// and code, and a book whose pivots or retained parts may name a format id
-// keeps every record.
+// named-style xfs follow the moved ids alike, and cell xfs that then write
+// alike merge (`moved_ids` feeds the cell-style plan). A dxf's number format
+// read from a file joins the same table: a custom's code takes its id, any
+// other code the next id after the customs.
+// A record the API added keeps its id and code, and a book whose pivots or
+// retained parts may name a format id keeps every record.
+//
+// The ids are planned on construction; `declare_records` then lists the
+// records the written xfs use.
 
 #ifndef FORMULON_IO_NUM_FMT_SAVE_PLAN_H_
 #define FORMULON_IO_NUM_FMT_SAVE_PLAN_H_
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -42,10 +47,11 @@ struct StylesTable;
 
 namespace io {
 
-/// `code` with each literal Excel's save escapes prefixed with `\`: `-`, space,
-/// `(` and `)` in any section and `.` in a date or time section, outside quoted
-/// text, brackets and the character after `\`, `!`, `_` or `*`. An escaped code
-/// is returned unchanged.
+/// `code` with each literal Excel's save escapes prefixed with `\`, outside
+/// quoted text, brackets and the character after `\`, `!`, `_` or `*`: `-`, `+`
+/// (not after an exponent's `E`), space, `(`, `)`, `$` and `~` in any section,
+/// `.` in a date or time section, and a letter other than `E` / `e`, `£`, `¥`
+/// or `€` in a number section. An escaped code is returned unchanged.
 std::string escape_num_fmt_literals(std::string_view code);
 
 class NumFmtSavePlan {
@@ -56,9 +62,13 @@ class NumFmtSavePlan {
     std::string code;
   };
 
-  /// The plan Excel's save under the workbook's profile writes, whose cell xfs
-  /// written are `style_plan`'s (null: every model cell xf).
-  NumFmtSavePlan(const Workbook& workbook, const CellStyleSavePlan* style_plan);
+  /// The ids Excel's save under the workbook's profile gives the workbook's
+  /// number formats; no record is declared until `declare_records`.
+  explicit NumFmtSavePlan(const Workbook& workbook);
+
+  /// Declares the records the cell and named-style xfs `style_plan` writes use
+  /// (null: every model xf). `workbook` is the one the plan was built from.
+  void declare_records(const Workbook& workbook, const CellStyleSavePlan* style_plan);
 
   /// The loaded records only, in load order: a styles part rebuilt from the
   /// model alone, with no profile to complete it.
@@ -69,6 +79,9 @@ class NumFmtSavePlan {
   /// The id a cell or named-style xf on `id` is written with.
   std::uint16_t xf_num_fmt_id(std::uint16_t id) const noexcept;
 
+  /// Every xf id the save writes as another id, mapped to that id.
+  const std::unordered_map<std::uint32_t, std::uint32_t>& moved_ids() const noexcept { return moved_; }
+
   /// The id and code the number format of `dxf`, the model dxf at `index`, is written with.
   Record dxf_num_fmt(std::size_t index, const DifferentialFormat& dxf) const;
 
@@ -76,8 +89,12 @@ class NumFmtSavePlan {
   NumFmtSavePlan() = default;
 
   std::vector<Record> records_;
-  std::unordered_map<std::uint16_t, std::uint16_t> moved_;
-  std::unordered_map<std::size_t, Record> dxf_num_fmts_;
+  std::unordered_map<std::uint32_t, std::uint32_t> moved_;
+  // By model dxf index; empty: the dxf's own id and code.
+  std::vector<std::optional<Record>> dxf_num_fmts_;
+  // Renumbered customs by saved id, used or not.
+  std::map<std::uint32_t, std::string> renumbered_;
+  bool keep_all_ = false;
   std::optional<ExcelProfile> profile_;
 };
 

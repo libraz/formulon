@@ -18,9 +18,9 @@
 // write identically collapse into the first one's position, groups no
 // structure references drop (xf 0 always stays), and the rest keep source
 // order. Identity compares the written record, apply flags, parent and xf
-// extLst included. A cell inside a merged range takes a separate entry of
-// the same content: those entries follow the others, one per group, in the
-// order the cells first appear (sheet, row, column).
+// extLst included, with each number-format id as the save writes it. A cell inside a merged range takes a separate
+// entry of the same content: those entries follow the others, one per group, in the order the cells first appear
+// (sheet, row, column).
 
 #ifndef FORMULON_CELL_STYLE_SAVE_PLAN_H_
 #define FORMULON_CELL_STYLE_SAVE_PLAN_H_
@@ -30,6 +30,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -132,8 +133,9 @@ class CellStyleSavePlan {
   bool is_identity() const noexcept { return identity_; }
 
  private:
-  friend CellStyleSavePlan build_cell_style_save_plan(const StylesTable& styles, const UsedCellXfs& used,
-                                                      ExcelProfile profile);
+  friend CellStyleSavePlan build_cell_style_save_plan(
+      const StylesTable& styles, const UsedCellXfs& used, ExcelProfile profile,
+      const std::unordered_map<std::uint32_t, std::uint32_t>* saved_num_fmt_ids);
   friend CellStyleSavePlan stored_cell_style_save_plan(const StylesTable& styles, ExcelProfile profile);
 
   std::vector<CellStyleRecord> cell_styles_;
@@ -153,7 +155,11 @@ class CellStyleSavePlan {
 /// Plans the named cell styles of `styles` for a save under `profile`. A book
 /// without a builtin 0 record gains Normal (locale name, style xf 0) as its
 /// first style; an empty `cell_style_xfs` is planned as one default xf.
-CellStyleSavePlan build_cell_style_save_plan(const StylesTable& styles, const UsedCellXfs& used, ExcelProfile profile);
+/// `saved_num_fmt_ids` maps a number-format id to the one the save writes it
+/// as (null, or an id it lacks: unchanged).
+CellStyleSavePlan build_cell_style_save_plan(
+    const StylesTable& styles, const UsedCellXfs& used, ExcelProfile profile,
+    const std::unordered_map<std::uint32_t, std::uint32_t>* saved_num_fmt_ids = nullptr);
 
 /// The plan of a save that keeps the stored styles part: every record, name
 /// and index as loaded. A retained xlsb styles.bin that passes through is the

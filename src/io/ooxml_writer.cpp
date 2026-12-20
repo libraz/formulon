@@ -325,11 +325,13 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
   ASSIGN_OR_RETURN(const DxfUseSet dxf_uses, collect_xlsx_dxf_uses(wb, plan));
   const DxfSavePlan dxf_plan = build_dxf_save_plan(wb.styles().dxfs.size(), dxf_uses.uses, dxf_uses.blocked,
                                                    static_cast<std::int32_t>(wb.active_sheet()));
-  // The named cell styles `styles.xml` writes and the names table parts may keep.
+  // The number-format ids the save writes, then the named cell styles `styles.xml` writes and the names table parts
+  // may keep, cell xfs that write alike merged, then the number-format records those xfs use.
+  NumFmtSavePlan num_fmt_plan(wb);
   const CellStyleSavePlan style_plan =
-      build_cell_style_save_plan(wb.styles(), collect_used_cell_xfs(wb), wb.excel_profile());
+      build_cell_style_save_plan(wb.styles(), collect_used_cell_xfs(wb), wb.excel_profile(), &num_fmt_plan.moved_ids());
+  num_fmt_plan.declare_records(wb, &style_plan);
   const FontSavePlan font_plan = build_font_save_plan(wb);
-  const NumFmtSavePlan num_fmt_plan(wb, &style_plan);
   // The XLDAPR entry dynamic-array formulas' `cm=` names: a converted part's
   // own, a generated part's first entry, else a retained `xl/metadata.xml`'s
   // own. A part without one leaves `cm=` off, as does a workbook with no such

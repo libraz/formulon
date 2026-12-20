@@ -88,7 +88,8 @@ struct CellXfLayout {
 // lists the written style xfs as model indices.
 CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
                            const std::vector<std::uint32_t>& parent_index,
-                           const std::vector<std::uint32_t>& style_xf_order) {
+                           const std::vector<std::uint32_t>& style_xf_order,
+                           const std::unordered_map<std::uint32_t, std::uint32_t>* saved_num_fmt_ids) {
   CellXfLayout out;
   const auto count = static_cast<std::uint32_t>(styles.cell_xfs.size());
   if (count == 0U || used.all_used) {
@@ -105,6 +106,14 @@ CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
   const std::size_t fills = at_least_one(styles.fills.size());
   const std::size_t borders = at_least_one(styles.borders.size());
   const std::size_t style_count = parent_index.size();
+  const auto saved_num_fmt = [saved_num_fmt_ids](CellXf& xf) {
+    if (saved_num_fmt_ids == nullptr) {
+      return;
+    }
+    if (const auto it = saved_num_fmt_ids->find(xf.num_fmt_id); it != saved_num_fmt_ids->end()) {
+      xf.num_fmt_id = static_cast<std::uint16_t>(it->second);
+    }
+  };
   std::vector<std::uint32_t> first_of(count);
   {
     std::unordered_map<std::string, std::uint32_t> by_key;
@@ -113,6 +122,7 @@ CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
       xf.font_index = xf.font_index < fonts ? xf.font_index : 0U;
       xf.fill_index = xf.fill_index < fills ? xf.fill_index : 0U;
       xf.border_index = xf.border_index < borders ? xf.border_index : 0U;
+      saved_num_fmt(xf);
       const std::uint32_t parent = xf.xf_id < style_count ? xf.xf_id : 0U;
       const bool parent_written = parent_index[parent] != kNone;
       // A parent that is not written keeps its model identity, apart from every written index.
@@ -123,6 +133,7 @@ CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
       parent_xf.font_index = parent_xf.font_index < fonts ? parent_xf.font_index : 0U;
       parent_xf.fill_index = parent_xf.fill_index < fills ? parent_xf.fill_index : 0U;
       parent_xf.border_index = parent_xf.border_index < borders ? parent_xf.border_index : 0U;
+      saved_num_fmt(parent_xf);
       std::string key = cell_xf_save_key(xf, parent_xf);
       key.push_back(parent_written ? 'w' : 'm');
       key.append(xf.trailing_children_xml);
@@ -490,7 +501,9 @@ SurvivorOrder order_survivors(const StyleRecords& in, const MergeGroups& merged,
 
 }  // namespace
 
-CellStyleSavePlan build_cell_style_save_plan(const StylesTable& styles, const UsedCellXfs& used, ExcelProfile profile) {
+CellStyleSavePlan build_cell_style_save_plan(
+    const StylesTable& styles, const UsedCellXfs& used, ExcelProfile profile,
+    const std::unordered_map<std::uint32_t, std::uint32_t>* saved_num_fmt_ids) {
   const bool synthesized_xf = styles.cell_style_xfs.empty();
   const auto xf_count = static_cast<std::uint32_t>(synthesized_xf ? 1U : styles.cell_style_xfs.size());
   const StyleRecords in = collect_style_records(styles, profile.locale);
@@ -544,7 +557,7 @@ CellStyleSavePlan build_cell_style_save_plan(const StylesTable& styles, const Us
   }
   // A table with no named styles has nothing to plan; the writers' default Normal is not a change.
   plan.identity_ = identity || (styles.cell_styles.empty() && styles.cell_style_xfs.empty());
-  CellXfLayout cell_xfs = plan_cell_xfs(styles, used, parent_index, plan.style_xf_order_);
+  CellXfLayout cell_xfs = plan_cell_xfs(styles, used, parent_index, plan.style_xf_order_, saved_num_fmt_ids);
   plan.cell_xf_order_ = std::move(cell_xfs.order);
   plan.cell_xf_index_ = std::move(cell_xfs.index);
   plan.merged_cell_xf_index_ = std::move(cell_xfs.merged_index);
