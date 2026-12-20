@@ -1270,6 +1270,8 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
   // Range cells and failed expansions reach `values` without `pass_error`; the
   // first such error keeps the origin left by the argument that produced it.
   const bool defers_cell_errors = defers_range_cell_errors(*def);
+  // Set when the array slot itself evaluated to an error: it stands ahead of the last value, which never coerces.
+  bool slot_error_held = false;
   std::size_t origin_scanned = 0;
   const auto note_collected_error = [&]() {
     if ((!in_order_ranges && !defers_cell_errors) || reported_origin.has_value()) {
@@ -1316,6 +1318,12 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
         anchor_bulk_read(raw_arg, arg_mark, 0U);
       }
       if (v.is_error()) {
+        if (slot_error_held) {
+          if (reported_origin.has_value()) {
+            restore_error_origin(*reported_origin);
+          }
+          return values.front();
+        }
         if (def->propagate_errors) {
           return literal_text_not_numeric ? literal_text_failure(literal_text_origin) : v;
         }
@@ -1432,6 +1440,12 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       values.push_back(v);
       continue;
     }
+    // The array slot's own error is held for the last value's shape.
+    if (v.is_error() && defers_cell_errors && values.empty()) {
+      slot_error_held = true;
+      values.push_back(v);
+      continue;
+    }
     if (v.is_error()) {
       // A text literal that cannot be a number already failed ahead of this
       // error, and the earlier failure is the one reported.
@@ -1543,6 +1557,20 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
         return last ? cell_error : Value::error(last.error());
       };
       const auto size = static_cast<std::uint32_t>(values.size());
+      // The array slot's own error fills an array last value's shape, element errors included.
+      if (slot_error_held) {
+        std::uint32_t slot_rows = 0;
+        std::uint32_t slot_cols = 0;
+        if (reported_origin.has_value()) {
+          restore_error_origin(*reported_origin);
+        }
+        if (!lift_scalar_slot || !lift_extent(values.data() + size - 1U, 1U, nullptr, &slot_rows, &slot_cols)) {
+          return cell_error;
+        }
+        return build_derived_array_value(slot_rows, slot_cols, arena, [&](Value* cells) {
+          std::fill(cells, cells + static_cast<std::size_t>(slot_rows) * slot_cols, cell_error);
+        });
+      }
       // Only the last value lifts: the held error is the same at every element.
       const Value result = lift_scalar_slot
                                ? lift_over_array_args(values.data() + size - 1U, 1U, arena, after_last_value)

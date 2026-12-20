@@ -925,3 +925,163 @@ cases:
     formula: =LARGE({1,#N/A},"2")
   - id: rr_ka_lit_k0
     formula: =LARGE({1,#N/A},0)
+  - id: rr_ks_large_div_kmix
+    formula: =LARGE(1/0,{1,"x"})
+  - id: rr_ks_large_na_k12
+    formula: =LARGE(NA(),{1,2})
+  - id: rr_ks_small_hstack_kerr
+    formula: =SMALL(HSTACK(1,NA()),{1,#DIV/0!})
+  - id: rr_ks_pct_kmix
+    formula: =PERCENTILE(1/0,{0.5,"x"})
+  - id: rr_ks_pinc_kcol
+    formula: =PERCENTILE.INC(1/0,{0.1;"x"})
+  - id: rr_ks_pexc_kmix
+    formula: =PERCENTILE.EXC(NA(),{"x",0.5})
+  - id: rr_ks_qrt_kmix
+    formula: =QUARTILE(1/0,{1,"x"})
+  - id: rr_ks_qinc_kmix
+    formula: =QUARTILE.INC(NA(),{"x",1})
+  - id: rr_ks_qexc_k2d
+    formula: =QUARTILE.EXC(NA(),{1,2;3,"x"})
+  - id: rr_ks_trim_kmix
+    formula: =TRIMMEAN(1/0,{0,"x"})
+  - id: rr_ks_vstack_large_k12
+    formula: =LARGE(VSTACK(1,1/0),{1,2})
+  - id: rr_ks_cell_kmix
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =LARGE(E2,{1,"x"})
+  - id: rr_ks_cell_kx
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =LARGE(E2,"x")
+  - id: rr_kp_inc_lit_x2
+    formula: =PERCENTRANK.INC({1,#N/A,3},2)
+  - id: rr_kp_inc_lit_sigx
+    formula: =PERCENTRANK.INC({1,#N/A,3},2,"x")
+  - id: rr_kp_inc_lit_sig0
+    formula: =PERCENTRANK.INC({1,#N/A,3},2,0)
+  - id: rr_kp_inc_lit_xdiv
+    formula: =PERCENTRANK.INC({1,#N/A,3},1/0)
+  - id: rr_kp_exc_lit_xmix
+    formula: =PERCENTRANK.EXC({1,#N/A,3},{2,"x"})
+  - id: rr_kp_exc_lit_sigx
+    formula: =PERCENTRANK.EXC({1,#N/A,3},2,"x")
+  - id: rr_kp_legacy_lit_xx
+    formula: =PERCENTRANK({1,#N/A,3},"x")
+  - id: rr_kp_inc_seq_xx
+    formula: =PERCENTRANK.INC(SEQUENCE(3)/{1;0;1},"x")
+  - id: rr_kp_inc_twoerr_xx
+    formula: =PERCENTRANK.INC({#DIV/0!,1,#N/A},"x")
+  - id: rr_kp_inc_twoerr_x2
+    formula: =PERCENTRANK.INC({#DIV/0!,1,#N/A},2)
+  - id: rr_kp_inc_slot_xx
+    formula: =PERCENTRANK.INC(1/0,"x")
+  - id: rr_kp_inc_rng_xx
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =PERCENTRANK.INC(E1:E3,"x")
+  - id: rr_kp_inc_g_xx
+    formula: =PERCENTRANK.INC(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),"x")
+  - id: rr_kr_large_ok_kcol
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+      G1: 1
+      G2: 2
+      G4: 1
+      H4: 2
+      G6: 0.5
+      G7: =1/0
+    formula: =LARGE({1,2,3},G1:G2)
+  - id: rr_kr_large_div_kcol
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+      G1: 1
+      G2: 2
+      G4: 1
+      H4: 2
+      G6: 0.5
+      G7: =1/0
+    formula: =LARGE(1/0,G1:G2)
+  - id: rr_kr_small_na_krow
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+      G1: 1
+      G2: 2
+      G4: 1
+      H4: 2
+      G6: 0.5
+      G7: =1/0
+    formula: =SMALL(NA(),G4:H4)
+  - id: rr_kr_pct_na_kcolerr
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+      G1: 1
+      G2: 2
+      G4: 1
+      H4: 2
+      G6: 0.5
+      G7: =1/0
+    formula: =PERCENTILE(NA(),G6:G7)
+  - id: rr_kr_trim_div_krow
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+      G1: 1
+      G2: 2
+      G4: 1
+      H4: 2
+      G6: 0.5
+      G7: =1/0
+    formula: =TRIMMEAN(1/0,G4:H4)
+  - id: rr_kr_large_div_k1cell
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+      G1: 1
+      G2: 2
+      G4: 1
+      H4: 2
+      G6: 0.5
+      G7: =1/0
+    formula: =LARGE(1/0,G1)
+  - id: rr_kr_large_div_k1arr
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+      G1: 1
+      G2: 2
+      G4: 1
+      H4: 2
+      G6: 0.5
+      G7: =1/0
+    formula: =LARGE(1/0,{1})
+  - id: rr_kr_large_cell_kcol
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+      G1: 1
+      G2: 2
+      G4: 1
+      H4: 2
+      G6: 0.5
+      G7: =1/0
+    formula: =LARGE(E1:E3,G1:G2)

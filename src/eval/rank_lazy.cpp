@@ -80,15 +80,15 @@ std::variant<Value, std::vector<double>> collect_rank_array(const parser::AstNod
 // PERCENTRANK's array argument. A rectangle skips its non-Numbers like
 // `collect_rank_array`; a directly supplied scalar coerces as LARGE's does
 // (Bool and numeric text convert, other text is `#VALUE!`).
-// An error held in a cell lands in `*cell_error` with an empty array, to be
-// reported once `x` and `significance` have coerced.
+// An error held in a cell or an array element lands in `*cell_error` with an
+// empty array, to be reported once `x` and `significance` have coerced.
 std::variant<Value, std::vector<double>> collect_percentrank_array(const parser::AstNode& arg_node, Arena& arena,
                                                                    const FunctionRegistry& registry,
                                                                    const EvalContext& ctx, Value* cell_error) {
   ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg_node, arena, registry, ctx), Value::error);
   const RangeResult& range = resolved;
   if (const Value* error_cell = first_error(range.cells)) {
-    if (range.from_scalar || arg_node.kind() == parser::NodeKind::ArrayLiteral) {
+    if (range.from_scalar) {
       return *error_cell;
     }
     // A GROUPBY / PIVOTBY group cell reads as #N/A.
