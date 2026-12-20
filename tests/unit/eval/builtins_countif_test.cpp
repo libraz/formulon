@@ -713,34 +713,68 @@ Workbook RangeArrayFixture() {
   return wb;
 }
 
-// The call returns #VALUE! in the shape of the array at the range parameter,
-// whatever the shape of an array criterion (Mac Excel 365 ja-JP).
-TEST(BuiltinsConditionalRangeArray, ArrayAtRangeParameterIsValueErrorInItsShape) {
+// An array no reference produced at a range parameter answers the call in the
+// range array and the criteria arrays broadcast together: #N/A (N) where the
+// range array has no element, #VALUE! (V) elsewhere (Mac Excel 365 ja-JP).
+TEST(BuiltinsConditionalRangeArray, ArrayAtRangeParameterRefusesInTheBroadcastShape) {
   const struct {
     const char* src;
     std::uint32_t rows;
+    std::uint32_t cols;
+    const char* cells;  // row-major
   } cases[] = {
-      {"=COUNTIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\")", 2U},
-      {"=COUNTIF(INDEX({\"A\";\"B\";\"A\"},0,1),{\"A\";\"B\"})", 3U},
-      {"=COUNTIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\")", 2U},
-      {"=LET(r,FILTER(A1:A3,B1:B3>0),COUNTIF(r,\"A\"))", 3U},
-      {"=SUMIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\",B1:B3)", 2U},
-      {"=SUMIF(INDEX({1;2;3},0,1),\">1\")", 3U},
-      {"=AVERAGEIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\",B1:B3)", 2U},
-      {"=COUNTIFS(TAKE({\"A\";\"B\";\"A\"},2),\"A\")", 2U},
-      {"=SUMIFS(B1:B3,TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\")", 2U},
-      {"=SUMIFS(TAKE({1;2;3},3),A1:A3,\"A\")", 3U},
+      {"=COUNTIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\")", 2U, 1U, "VV"},
+      {"=COUNTIF(INDEX({\"A\";\"B\";\"A\"},0,1),{\"A\";\"B\"})", 3U, 1U, "VVV"},
+      {"=COUNTIF(TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\")", 2U, 1U, "VV"},
+      {"=LET(r,FILTER(A1:A3,B1:B3>0),COUNTIF(r,\"A\"))", 3U, 1U, "VVV"},
+      {"=SUMIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\",B1:B3)", 2U, 1U, "VV"},
+      {"=SUMIF(INDEX({1;2;3},0,1),\">1\")", 3U, 1U, "VVV"},
+      {"=AVERAGEIF(TAKE({\"A\";\"B\";\"A\"},2),\"A\",B1:B3)", 2U, 1U, "VV"},
+      {"=COUNTIFS(TAKE({\"A\";\"B\";\"A\"},2),\"A\")", 2U, 1U, "VV"},
+      {"=SUMIFS(B1:B3,TAKE(GROUPBY(A1:A3,B1:B3,SUM,0,0),,1),\"A\")", 2U, 1U, "VV"},
+      {"=SUMIFS(TAKE({1;2;3},3),A1:A3,\"A\")", 3U, 1U, "VVV"},
+      {"=AVERAGEIFS(TAKE({1;2;3},3),A1:A3,\"A\")", 3U, 1U, "VVV"},
+      {"=AVERAGEIFS(B1:B3,TAKE({\"A\";\"B\";\"A\"},3),\"A\")", 3U, 1U, "VVV"},
+      {"=MAXIFS(TAKE({1;2;3},3),A1:A3,\"A\")", 3U, 1U, "VVV"},
+      {"=MAXIFS(B1:B3,TAKE({\"A\";\"B\";\"A\"},3),\"A\")", 3U, 1U, "VVV"},
+      {"=MINIFS(TAKE({1;2;3},3),A1:A3,\"A\")", 3U, 1U, "VVV"},
+      {"=MINIFS(B1:B3,TAKE({\"A\";\"B\";\"A\"},3),\"A\")", 3U, 1U, "VVV"},
+      {"=SUMIF(A1:A3,\"A\",TAKE({1;2;3},3))", 3U, 1U, "VVV"},
+      {"=SUMIF(A1:A3,\"A\",INDEX({1;2;3},0,1))", 3U, 1U, "VVV"},
+      {"=LET(s,FILTER(B1:B3,B1:B3>0),SUMIF(A1:A3,\"A\",s))", 3U, 1U, "VVV"},
+      {"=AVERAGEIF(A1:A3,\"A\",TAKE({1;2;3},3))", 3U, 1U, "VVV"},
+      {"=COUNTBLANK(TAKE({\"A\";\"\";\"B\"},3))", 3U, 1U, "VVV"},
+      {"=LET(r,FILTER(A1:A3,B1:B3>0),COUNTBLANK(r))", 3U, 1U, "VVV"},
+      {"=COUNTIF(TAKE({\"A\";\"B\"},1),\"A\")", 1U, 1U, "V"},
+      {"=SUMIF(TAKE({1;2},1),\">0\")", 1U, 1U, "V"},
+      {"=LET(r,FILTER(A1:A3,B1:B3=2),COUNTIF(r,\"B\"))", 1U, 1U, "V"},
+      {"=SUMIFS(TAKE({1;2},1),TAKE({\"A\";\"B\"},1),\"A\")", 1U, 1U, "V"},
+      {"=COUNTIF(TAKE({\"A\",\"B\",\"A\"},,2),\"A\")", 1U, 2U, "VV"},
+      {"=COUNTIF(TAKE({\"A\",\"B\",\"A\"},1),\"A\")", 1U, 3U, "VVV"},
+      {"=SUMIF(TAKE({1,2,3},1),\">1\")", 1U, 3U, "VVV"},
+      {"=COUNTIFS(TAKE({\"A\",\"B\",\"A\"},1),\"A\")", 1U, 3U, "VVV"},
+      {"=COUNTIF(TAKE({\"A\",\"B\";\"A\",\"C\"},2),\"A\")", 2U, 2U, "VVVV"},
+      {"=SUMIF(TAKE({1,2;3,4},2),\">1\")", 2U, 2U, "VVVV"},
+      {"=COUNTIFS(TAKE({\"A\",\"B\";\"A\",\"C\"},2),\"A\")", 2U, 2U, "VVVV"},
+      {"=SUMIFS(TAKE({1,2;3,4},2),A1:B2,\"A\")", 2U, 2U, "VVVV"},
+      {"=COUNTIF(TAKE({\"A\";\"B\";\"A\"},2),{\"A\";\"B\";\"C\"})", 3U, 1U, "VVN"},
+      {"=SUMIF(TAKE({1;2;3},2),{\">0\";\">1\";\">2\"})", 3U, 1U, "VVN"},
+      {"=COUNTIFS(TAKE({\"A\";\"B\";\"A\"},2),{\"A\";\"B\";\"C\"})", 3U, 1U, "VVN"},
+      {"=SUMIFS(TAKE({1;2;3},2),TAKE({\"A\";\"B\";\"A\"},2),{\"A\";\"B\";\"C\"})", 3U, 1U, "VVN"},
+      {"=COUNTIF(TAKE({\"A\";\"B\";\"A\"},2),{\"A\",\"B\",\"C\"})", 2U, 3U, "VVVVVV"},
+      {"=COUNTIF(TAKE({\"A\";\"B\";\"A\"},3),{\"A\",\"B\";\"A\",\"C\"})", 3U, 2U, "VVVVVV"},
+      {"=COUNTIF(TAKE({\"A\";\"B\";\"A\"},3),{\"A\"})", 3U, 1U, "VVV"},
   };
   const Workbook wb = RangeArrayFixture();
   for (const auto& c : cases) {
     const Value v = EvalSourceIn(c.src, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_array()) << c.src << " -> " << v.debug_to_string();
     ASSERT_EQ(v.as_array_rows(), c.rows) << c.src;
-    ASSERT_EQ(v.as_array_cols(), 1U) << c.src;
-    for (std::uint32_t r = 0; r < c.rows; ++r) {
-      const Value& cell = v.as_array()->cells[r];
-      ASSERT_TRUE(cell.is_error()) << c.src << " [" << r << "] -> " << cell.debug_to_string();
-      EXPECT_EQ(cell.as_error(), ErrorCode::Value) << c.src << " [" << r << "]";
+    ASSERT_EQ(v.as_array_cols(), c.cols) << c.src;
+    for (std::uint32_t i = 0; i < c.rows * c.cols; ++i) {
+      const Value& cell = v.as_array()->cells[i];
+      ASSERT_TRUE(cell.is_error()) << c.src << " [" << i << "] -> " << cell.debug_to_string();
+      EXPECT_EQ(cell.as_error(), c.cells[i] == 'N' ? ErrorCode::NA : ErrorCode::Value) << c.src << " [" << i << "]";
     }
   }
 }

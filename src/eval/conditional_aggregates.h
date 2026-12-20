@@ -32,10 +32,11 @@ namespace eval {
 class EvalContext;
 class FunctionRegistry;
 
-/// The answer of a conditional aggregate whose range parameter holds a `rows` x `cols` array no reference produced:
-/// `#VALUE!` in that shape, written to `*out`. Only a column of two or more rows is measured; every other shape returns
-/// false and keeps today's result.
-bool value_array_refusal(std::uint32_t rows, std::uint32_t cols, Arena& arena, Value* out);
+/// The answer of a conditional aggregate whose range parameter holds a `rows` x `cols` array no reference produced,
+/// its criteria lifting the call over `lift_rows` x `lift_cols`: the two extents broadcast together, `#N/A` where the
+/// range array has no element and `#VALUE!` everywhere else.
+Value value_array_refusal(std::uint32_t rows, std::uint32_t cols, std::uint32_t lift_rows, std::uint32_t lift_cols,
+                          Arena& arena);
 
 Value eval_countif_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx);

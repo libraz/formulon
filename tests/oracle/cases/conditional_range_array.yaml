@@ -1,5 +1,5 @@
 suite: conditional_range_array
-description: COUNTIF, SUMIF, AVERAGEIF, COUNTIFS and SUMIFS given an array or a reference produced by a call at a range parameter.
+description: COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MAXIFS, MINIFS and COUNTBLANK given an array or a reference produced by a call at a range parameter.
 tolerance:
   abs: 0
   rel: 0
@@ -610,3 +610,327 @@ cases:
     C1: =A1:A3
     D1: =B1:B3
   formula: =ISREF(TAKE({1;2;3},2))
+- id: averageifs_avg_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =AVERAGEIFS(TAKE({1;2;3},3),A1:A3,"A")
+- id: averageifs_range_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =AVERAGEIFS(B1:B3,TAKE({"A";"B";"A"},3),"A")
+- id: averageifs_range_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =AVERAGEIFS(B1:B3,TAKE(A1:A3,3),"A")
+- id: maxifs_max_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =MAXIFS(TAKE({1;2;3},3),A1:A3,"A")
+- id: maxifs_range_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =MAXIFS(B1:B3,TAKE({"A";"B";"A"},3),"A")
+- id: maxifs_range_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =MAXIFS(B1:B3,INDEX(A1:A3,0,1),"A")
+- id: minifs_min_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =MINIFS(TAKE({1;2;3},3),A1:A3,"A")
+- id: minifs_range_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =MINIFS(B1:B3,TAKE({"A";"B";"A"},3),"A")
+- id: minifs_min_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =MINIFS(TAKE(B1:B3,3),A1:A3,"A")
+- id: countblank_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTBLANK(TAKE({"A";"";"B"},3))
+- id: countblank_let_filter
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =LET(r,FILTER(A1:A3,B1:B3>0),COUNTBLANK(r))
+- id: countblank_take_ref
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTBLANK(TAKE(E1:E3,2))
+- id: sumif_sumrange_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =SUMIF(A1:A3,"A",TAKE({1;2;3},3))
+- id: sumif_sumrange_index_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =SUMIF(A1:A3,"A",INDEX({1;2;3},0,1))
+- id: sumif_sumrange_let_filter
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =LET(s,FILTER(B1:B3,B1:B3>0),SUMIF(A1:A3,"A",s))
+- id: averageif_avgrange_take_arr
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =AVERAGEIF(A1:A3,"A",TAKE({1;2;3},3))
+- id: averageif_avgrange_let_filter
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =LET(s,FILTER(B1:B3,B1:B3>0),AVERAGEIF(A1:A3,"A",s))
+- id: countif_1x1
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIF(TAKE({"A";"B"},1),"A")
+- id: sumif_1x1
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =SUMIF(TAKE({1;2},1),">0")
+- id: sumifs_1x1
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =SUMIFS(TAKE({1;2},1),TAKE({"A";"B"},1),"A")
+- id: countif_1x2
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIF(TAKE({"A","B","A"},,2),"A")
+- id: countif_1x3
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIF(TAKE({"A","B","A"},1),"A")
+- id: sumif_1x3
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =SUMIF(TAKE({1,2,3},1),">1")
+- id: countifs_1x3
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIFS(TAKE({"A","B","A"},1),"A")
+- id: countif_2x2
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIF(TAKE({"A","B";"A","C"},2),"A")
+- id: sumif_2x2
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =SUMIF(TAKE({1,2;3,4},2),">1")
+- id: countifs_2x2
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIFS(TAKE({"A","B";"A","C"},2),"A")
+- id: sumifs_2x2_sum
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =SUMIFS(TAKE({1,2;3,4},2),A1:B2,"A")
+- id: countif_let_1x1
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =LET(r,FILTER(A1:A3,B1:B3=2),COUNTIF(r,"B"))
+- id: countif_crit_longer
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIF(TAKE({"A";"B";"A"},2),{"A";"B";"C"})
+- id: countif_crit_row
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIF(TAKE({"A";"B";"A"},2),{"A","B","C"})
+- id: sumif_crit_longer
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =SUMIF(TAKE({1;2;3},2),{">0";">1";">2"})
+- id: countif_crit_2x2
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIF(TAKE({"A";"B";"A"},3),{"A","B";"A","C"})
+- id: countif_crit_1x1
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIF(TAKE({"A";"B";"A"},3),{"A"})
+- id: countifs_crit_longer
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =COUNTIFS(TAKE({"A";"B";"A"},2),{"A";"B";"C"})
+- id: sumifs_crit_longer
+  setup:
+    A1: A
+    A2: B
+    A3: A
+    B1: 1
+    B2: 2
+    B3: 3
+  formula: =SUMIFS(TAKE({1;2;3},2),TAKE({"A";"B";"A"},2),{"A";"B";"C"})

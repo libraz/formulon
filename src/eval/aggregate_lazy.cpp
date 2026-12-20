@@ -17,6 +17,7 @@
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/subtotal.h"
 #include "eval/coerce.h"
+#include "eval/conditional_aggregates.h"
 #include "eval/declared_rect.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
@@ -829,6 +830,10 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
     return Value::error(ErrorCode::Value);
   }
   const auto is_empty = [](const Value& v) { return v.is_blank() || (v.is_text() && v.as_text().empty()); };
+  // An array no reference produced answers the call with `value_array_refusal`.
+  const auto refused = [&](std::uint32_t rows, std::uint32_t cols) {
+    return value_array_refusal(rows, cols, 1U, 1U, arena);
+  };
   double total = 0.0;
   // A value with no rectangle behind it counts its empty elements.
   const auto count_value_blanks = [&](const Value& v) {
@@ -893,12 +898,18 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
                  occupied;
         continue;
       }
+      if (ref.is_array()) {
+        return refused(ref.as_array_rows(), ref.as_array_cols());
+      }
       count_value_blanks(ref.is_ref() ? densify(deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted), arena)
                                       : ref);
       continue;
     }
     if (k == parser::NodeKind::Ref || is_range_shaped_ast(node)) {
       ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(node, arena, registry, ctx), Value::error);
+      if (resolved.value_array) {
+        return refused(resolved.rows, resolved.cols);
+      }
       const std::vector<Value>& cells = resolved.cells;
       std::uint32_t declared_rows = 0;
       std::uint32_t declared_cols = 0;
@@ -915,7 +926,11 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
       total += declared - occupied;
       continue;
     }
-    count_value_blanks(eval_node(node, arena, registry, ctx));
+    const Value v = eval_node(node, arena, registry, ctx);
+    if (v.is_array() && k != parser::NodeKind::ArrayLiteral) {
+      return refused(v.as_array_rows(), v.as_array_cols());
+    }
+    count_value_blanks(v);
   }
   return Value::number(total);
 }

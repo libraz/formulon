@@ -774,6 +774,9 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
   if (lifts) {
     // The call's result is collected from its lifted calls, not read from an argument.
     *one_element = 0U;
+    std::uint32_t rows = 1U;
+    std::uint32_t cols = 1U;
+    lift_extent(lifting.data(), arity, nullptr, &rows, &cols);
     // Every other argument is read once, not once per element.
     for (std::uint32_t i = 0; i < arity; ++i) {
       const parser::AstNode& arg = *args[i];
@@ -782,8 +785,8 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
       }
       const Value read = eval_node_ref(arg, arena, registry, ctx);
       // A refused range parameter read as a value array refuses the call before any element is lifted.
-      if (param_in_set(entry.value_array_refused, i) && read.is_array() &&
-          value_array_refusal(read.as_array_rows(), read.as_array_cols(), arena, result)) {
+      if (param_in_set(entry.value_array_refused, i) && read.is_array()) {
+        *result = value_array_refusal(read.as_array_rows(), read.as_array_cols(), rows, cols, arena);
         return nullptr;
       }
       if (!replace(i, read)) {
@@ -791,9 +794,6 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
         return nullptr;
       }
     }
-    std::uint32_t rows = 1U;
-    std::uint32_t cols = 1U;
-    lift_extent(lifting.data(), arity, nullptr, &rows, &cols);
     const LiftCall lift{call, entry, args.data(), lifted.data(), arena, registry, ctx};
     std::vector<Value> results(static_cast<std::size_t>(rows) * cols, Value::blank());
     // An error element of a lifted value is the impl's argument (a COUNTIF criterion); one of a grid is the answer.
