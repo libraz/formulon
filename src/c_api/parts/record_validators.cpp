@@ -334,7 +334,7 @@ fm_status_t validate(const fm_border_t& border) {
   return 0;
 }
 
-fm_status_t validate(const fm_alignment_t& alignment) {
+fm_status_t validate(const fm_alignment_t& alignment, std::optional<std::uint32_t> held_text_rotation) {
   // A value whose presence flag is 0 is ignored, malformed or not.
   if (alignment.has_horizontal != 0 &&
       (alignment.horizontal < 0 || alignment.horizontal > FM_HORIZONTAL_ALIGN_DISTRIBUTED)) {
@@ -343,8 +343,9 @@ fm_status_t validate(const fm_alignment_t& alignment) {
   if (alignment.has_vertical != 0 && (alignment.vertical < 0 || alignment.vertical > FM_VERTICAL_ALIGN_DISTRIBUTED)) {
     return invalid_argument("vertical must be in 0..4", "vertical=" + std::to_string(alignment.vertical));
   }
-  if (alignment.has_text_rotation != 0 && (alignment.text_rotation < 0 || alignment.text_rotation > kMaxTextRotation) &&
-      alignment.text_rotation != kVerticalTextRotation) {
+  const std::int32_t rotation = alignment.text_rotation;
+  if (alignment.has_text_rotation != 0 && (rotation < 0 || rotation > kMaxTextRotation) &&
+      rotation != kVerticalTextRotation && !is_held_setting(rotation, held_text_rotation)) {
     return invalid_argument("text_rotation must be in 0..180 or 255",
                             "text_rotation=" + std::to_string(alignment.text_rotation));
   }

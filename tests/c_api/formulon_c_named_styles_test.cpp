@@ -8,9 +8,13 @@
 
 #include <cstdint>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include "c_api/formulon_c.h"
 #include "gtest/gtest.h"
+#include "io/xlsb/record.h"
+#include "support/roundtrip_symmetry.h"
 #include "utils/error.h"
 
 namespace {
@@ -68,6 +72,97 @@ uint32_t AddBoldDateStyleXf(fm_workbook_t* wb, std::uint32_t* out_font) {
   std::uint32_t xf_id = 0;
   EXPECT_EQ(fm_workbook_add_cell_style_xf(wb, &xf, &xf_id), 0);
   return static_cast<uint32_t>(xf_id);
+}
+
+constexpr std::uint16_t kBrtStyle = 48;
+// BrtStyle: ixf (u32), grbitObj1 (u16), iStyBuiltIn (u8), iLevel (u8), then the name.
+constexpr std::size_t kBrtStyleBuiltinOffset = 6;
+constexpr std::size_t kBrtStyleLevelOffset = 7;
+constexpr std::int32_t kGoodBuiltin = 26;
+constexpr std::int32_t kRowLevel = 1;
+constexpr std::int32_t kSavedLevel = 1;
+
+/// A workbook carrying a changed `Good` and a `RowLevel_2` at `kSavedLevel`, saved as `format`.
+std::vector<std::uint8_t> SaveLevelAndGoodStyles(int32_t format) {
+  WorkbookGuard wb;
+  EXPECT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_style_t good = StyleRecord("Good", 0U, kGoodBuiltin);
+  good.custom_builtin = 1;
+  EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &good), 0);
+  fm_cell_style_t level = StyleRecord("RowLevel_2", 0U, kRowLevel);
+  level.outline_level = kSavedLevel;
+  level.custom_builtin = 1;
+  EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &level), 0);
+  std::uint8_t* data = nullptr;
+  std::size_t len = 0;
+  EXPECT_EQ(fm_workbook_save(wb.handle, format, &data, &len), 0);
+  std::vector<std::uint8_t> bytes(data, data + len);
+  fm_buffer_destroy(data);
+  return bytes;
+}
+
+/// `text` with its one `from` replaced by `to`.
+std::string ReplaceOnce(std::string text, const std::string& from, const std::string& to) {
+  const std::size_t at = text.find(from);
+  EXPECT_NE(at, std::string::npos) << from;
+  EXPECT_EQ(text.find(from, at + 1U), std::string::npos) << from;
+  if (at != std::string::npos) {
+    text.replace(at, from.size(), to);
+  }
+  return text;
+}
+
+/// The saved xlsx with `Good` storing builtinId `builtin` and `RowLevel_2` storing iLevel `level`.
+std::vector<std::uint8_t> XlsxWithStoredStyles(const std::vector<std::uint8_t>& pkg, int builtin, int level) {
+  std::string styles;
+  EXPECT_TRUE(formulon::test::extract_part(formulon::test::span_of(pkg), "xl/styles.xml", &styles));
+  styles = ReplaceOnce(styles, "builtinId=\"" + std::to_string(kGoodBuiltin) + "\"",
+                       "builtinId=\"" + std::to_string(builtin) + "\"");
+  styles =
+      ReplaceOnce(styles, "iLevel=\"" + std::to_string(kSavedLevel) + "\"", "iLevel=\"" + std::to_string(level) + "\"");
+  return formulon::test::replace_part(formulon::test::span_of(pkg), "xl/styles.xml", styles);
+}
+
+/// The saved xlsb with `Good` storing iStyBuiltIn `builtin` and `RowLevel_2` storing iLevel `level`.
+std::vector<std::uint8_t> XlsbWithStoredStyles(const std::vector<std::uint8_t>& pkg, std::uint8_t builtin,
+                                               std::uint8_t level) {
+  std::string styles;
+  EXPECT_TRUE(formulon::test::extract_part(formulon::test::span_of(pkg), "xl/styles.bin", &styles));
+  std::vector<std::uint8_t> bytes(styles.begin(), styles.end());
+  int rewritten = 0;
+  for (const auto& record : formulon::io::xlsb::split_records(bytes)) {
+    if (record.type != kBrtStyle || record.payload.size <= kBrtStyleLevelOffset) {
+      continue;
+    }
+    const std::size_t at = static_cast<std::size_t>(record.payload.data - bytes.data());
+    if (record.payload.data[kBrtStyleBuiltinOffset] == kGoodBuiltin) {
+      bytes[at + kBrtStyleBuiltinOffset] = builtin;
+      ++rewritten;
+    } else if (record.payload.data[kBrtStyleBuiltinOffset] == kRowLevel &&
+               record.payload.data[kBrtStyleLevelOffset] == kSavedLevel) {
+      bytes[at + kBrtStyleLevelOffset] = level;
+      ++rewritten;
+    }
+  }
+  EXPECT_EQ(rewritten, 2);
+  return formulon::test::replace_part(formulon::test::span_of(pkg), "xl/styles.bin",
+                                      std::string(bytes.begin(), bytes.end()));
+}
+
+/// Reads style `name`, hands it back to `fm_workbook_set_cell_style`, and expects it to read back unchanged.
+void ExpectStyleSurvivesItsOwnRoundTrip(fm_workbook_t* wb, const char* name) {
+  int32_t present = 0;
+  fm_cell_style_t read{};
+  ASSERT_EQ(fm_workbook_get_cell_style(wb, name, &present, &read), 0);
+  ASSERT_EQ(present, 1) << name;
+  const std::string kept_name = read.name;
+  read.name = kept_name.c_str();
+  EXPECT_EQ(fm_workbook_set_cell_style(wb, &read), 0) << name << ": " << fm_get_last_error_message();
+  fm_cell_style_t reread{};
+  ASSERT_EQ(fm_workbook_get_cell_style(wb, name, &present, &reread), 0);
+  EXPECT_EQ(reread.has_builtin_id, read.has_builtin_id) << name;
+  EXPECT_EQ(reread.builtin_id, read.builtin_id) << name;
+  EXPECT_EQ(reread.outline_level, read.outline_level) << name;
 }
 
 }  // namespace
@@ -417,4 +512,20 @@ TEST(FormulonCApiCellStyleOutlineLevel, RoundTripsOutlineLevel) {
   ASSERT_EQ(present, 1);
   EXPECT_EQ(read.outline_level, 4);
   EXPECT_EQ(read.builtin_id, 2);
+}
+
+TEST(FormulonCApiNamedStyles, AStyleAFileStoresPastTheSettableRangeSurvivesItsOwnRoundTrip) {
+  const std::vector<std::uint8_t> xlsx = SaveLevelAndGoodStyles(FM_WORKBOOK_FORMAT_XLSX);
+  const std::vector<std::uint8_t> xlsb = SaveLevelAndGoodStyles(FM_WORKBOOK_FORMAT_XLSB);
+  for (const int stored : {60, 254}) {
+    const int level = stored == 60 ? 9 : 200;
+    for (const std::vector<std::uint8_t>& bytes :
+         {XlsxWithStoredStyles(xlsx, stored, level),
+          XlsbWithStoredStyles(xlsb, static_cast<std::uint8_t>(stored), static_cast<std::uint8_t>(level))}) {
+      WorkbookGuard wb;
+      ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), 0) << stored;
+      ExpectStyleSurvivesItsOwnRoundTrip(wb.handle, "Good");
+      ExpectStyleSurvivesItsOwnRoundTrip(wb.handle, "RowLevel_2");
+    }
+  }
 }

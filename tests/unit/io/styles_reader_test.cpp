@@ -238,7 +238,7 @@ TEST(StylesReader, PreservesEmptyAlignmentPresence) {
 
 TEST(StylesReader, RejectsMalformedAlignmentAttributesWithContext) {
   const std::vector<std::string> alignments = {
-      "<alignment textRotation=\"181\"/>",
+      "<alignment textRotation=\"256\"/>",
       "<alignment textRotation=\"wat\"/>",
       "<alignment indent=\"256\"/>",
       "<alignment readingOrder=\"3\"/>",
@@ -263,6 +263,20 @@ TEST(StylesReader, RejectsMalformedAlignmentAttributesWithContext) {
     EXPECT_EQ(result_or.error().code, FormulonErrorCode::kIoSheetCorrupt) << alignment;
     EXPECT_NE(result_or.error().context.find("section=cellXfs"), std::string::npos) << alignment;
     EXPECT_NE(result_or.error().context.find("index=0"), std::string::npos) << alignment;
+  }
+}
+
+TEST(StylesReader, KeepsATextRotationPastTheSettableRange) {
+  for (const std::uint32_t rotation : {181U, 200U, 254U}) {
+    std::string xml(kXmlDecl);
+    xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+    xml.append("<cellXfs count=\"1\"><xf><alignment textRotation=\"" + std::to_string(rotation) + "\"/>");
+    xml.append("</xf></cellXfs></styleSheet>");
+    auto result_or = read_styles(Bytes(xml));
+    ASSERT_TRUE(static_cast<bool>(result_or)) << rotation << ": " << result_or.error().message;
+    ASSERT_EQ(result_or.value().cell_xfs.size(), 1U);
+    EXPECT_TRUE(result_or.value().cell_xfs[0].has_text_rotation);
+    EXPECT_EQ(result_or.value().cell_xfs[0].text_rotation, rotation);
   }
 }
 

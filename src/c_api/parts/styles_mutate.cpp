@@ -51,6 +51,7 @@ using formulon::c_api::parts::find_or_append_record;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::num_fmt_id_known;
@@ -253,9 +254,13 @@ fm_status_t validate_xf_references(const formulon::StylesTable& styles, const fm
   return 0;
 }
 
-// `has_alignment` is authoritative: an alignment it leaves out is not checked.
-fm_status_t validate_xf_alignment(const fm_cell_xf_t& record) {
-  return record.has_alignment != 0 ? validate(record.alignment) : 0;
+// `has_alignment` is authoritative: an alignment it leaves out is not checked. `held` is the xf the record replaces.
+fm_status_t validate_xf_alignment(const fm_cell_xf_t& record, const formulon::CellXf* held) {
+  std::optional<std::uint32_t> held_rotation;
+  if (held != nullptr && held->has_text_rotation) {
+    held_rotation = held->text_rotation;
+  }
+  return record.has_alignment != 0 ? validate(record.alignment, held_rotation) : 0;
 }
 
 formulon::CellXf cell_xf_from_c(const fm_cell_xf_t& record, std::uint32_t xf_id) {
@@ -531,7 +536,7 @@ fm_status_t add_cell_xf_impl(fm_workbook_t* wb, const fm_cell_xf_t* record, uint
   if (wb == nullptr || record == nullptr || out_xf_index == nullptr) {
     return null_argument();
   }
-  if (fm_status_t rc = validate_xf_alignment(*record); rc != 0) {
+  if (fm_status_t rc = validate_xf_alignment(*record, nullptr); rc != 0) {
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();
@@ -560,7 +565,7 @@ extern "C" fm_status_t fm_workbook_set_cell_xf(fm_workbook_t* wb, uint32_t xf_in
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();
-  if (fm_status_t rc = validate_xf_alignment(*record); rc != 0) {
+  if (fm_status_t rc = validate_xf_alignment(*record, &styles.cell_xfs[xf_index]); rc != 0) {
     return rc;
   }
   formulon::CellXf candidate;
@@ -577,7 +582,7 @@ extern "C" fm_status_t fm_workbook_add_cell_style_xf(fm_workbook_t* wb, const fm
   if (wb == nullptr || record == nullptr || out_xf_index == nullptr) {
     return null_argument();
   }
-  if (fm_status_t rc = validate_xf_alignment(*record); rc != 0) {
+  if (fm_status_t rc = validate_xf_alignment(*record, nullptr); rc != 0) {
     return rc;
   }
   auto& styles = wb->workbook().mutable_styles();
@@ -600,7 +605,7 @@ extern "C" fm_status_t fm_workbook_set_cell_style_xf(fm_workbook_t* wb, uint32_t
   if (auto rc = check_index(cell_style_xf_index, styles.cell_style_xfs.size(), "cell_style_xf_index"); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = validate_xf_alignment(*record); rc != 0) {
+  if (fm_status_t rc = validate_xf_alignment(*record, &styles.cell_style_xfs[cell_style_xf_index]); rc != 0) {
     return rc;
   }
   if (fm_status_t rc = validate_xf_references(styles, *record); rc != 0) {
@@ -624,9 +629,17 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   if (auto rc = check_index(record->style_xf_index, styles.cell_style_xfs.size(), "style_xf_index"); rc != 0) {
     return rc;
   }
+  const std::size_t found = formulon::resolve_cell_style(styles, record->name, wb->workbook().excel_profile());
+  // A built-in id or outline level a file stored past the settable range passes when it restates the held one.
+  const formulon::CellStyleRecord* held =
+      found != formulon::sheet_names::kNotFound ? &styles.cell_styles[found] : nullptr;
+  std::optional<std::uint32_t> held_builtin;
+  if (held != nullptr && held->builtin_id != formulon::CellStyleRecord::kBuiltinIdNone) {
+    held_builtin = held->builtin_id;
+  }
   // A custom style carries no `builtinId` attribute, which the engine spells as the sentinel.
   const bool builtin = record->has_builtin_id != 0;
-  if (builtin) {
+  if (builtin && !is_held_setting(record->builtin_id, held_builtin)) {
     if (fm_status_t rc =
             check_enum_domain(record->builtin_id, 0, formulon::CellStyleRecord::kBuiltinIdMax, "builtin_id");
         rc != 0) {
@@ -635,9 +648,14 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   }
   const uint32_t builtin_id =
       builtin ? static_cast<uint32_t>(record->builtin_id) : formulon::CellStyleRecord::kBuiltinIdNone;
+  std::optional<std::uint32_t> held_level;
+  if (held_builtin == builtin_id) {
+    held_level = held->i_level;
+  }
   // Only RowLevel_n / ColLevel_n carry an outline level.
   const int32_t max_level = (builtin_id == 1U || builtin_id == 2U) ? 6 : 0;
-  if (record->outline_level < 0 || record->outline_level > max_level) {
+  if ((record->outline_level < 0 || record->outline_level > max_level) &&
+      !is_held_setting(record->outline_level, held_level)) {
     return invalid_argument(
         "outline_level out of range",
         "builtin_id=" + std::to_string(builtin_id) + " outline_level=" + std::to_string(record->outline_level));
@@ -651,8 +669,7 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   style.custom_builtin = record->custom_builtin != 0;
   // An upsert: a custom style the name resolves to takes the record whole; a
   // built-in one keeps its identity and takes the rest.
-  if (const std::size_t found = formulon::resolve_cell_style(styles, style.name, wb->workbook().excel_profile());
-      found != formulon::sheet_names::kNotFound) {
+  if (found != formulon::sheet_names::kNotFound) {
     formulon::CellStyleRecord& existing = styles.cell_styles[found];
     if (existing.builtin_id == formulon::CellStyleRecord::kBuiltinIdNone) {
       existing = std::move(style);
@@ -826,7 +843,7 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
     xfs.emplace(formulon::cell_xf_key(staged.cell_xfs[i]), i);
   for (size_t i = 0; i < batch->cell_xf_count; ++i) {
     const fm_cell_xf_t& record = batch->cell_xfs[i];
-    if (fm_status_t rc = validate_xf_alignment(record); rc != 0) {
+    if (fm_status_t rc = validate_xf_alignment(record, nullptr); rc != 0) {
       return rc;
     }
     if (fm_status_t rc = validate_xf_references(staged, record); rc != 0) {
@@ -895,7 +912,7 @@ fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, form
     }
   }
   if (record->has_alignment != 0) {
-    if (fm_status_t rc = validate(record->alignment); rc != 0) {
+    if (fm_status_t rc = validate(record->alignment, std::nullopt); rc != 0) {
       return rc;
     }
   }

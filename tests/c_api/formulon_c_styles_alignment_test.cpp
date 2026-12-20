@@ -1,6 +1,92 @@
 // Stable C ABI alignment and presence-flag tests.
 
+#include <string>
+#include <vector>
+
 #include "formulon_c_styles_test_helpers.h"
+#include "io/xlsb/record.h"
+#include "support/roundtrip_symmetry.h"
+
+namespace {
+
+constexpr std::uint16_t kBrtXf = 47;
+// BrtXF: ixfeParent, iFmt, iFont, iFill, ixBorder (u16 each), then trot (u8).
+constexpr std::size_t kBrtXfTrotOffset = 10;
+constexpr std::int32_t kSavedRotation = 90;
+
+/// Loads `bytes`, returning the load status; `out` owns the workbook on success.
+fm_status_t LoadBytes(const std::vector<std::uint8_t>& bytes, WorkbookGuard* out) {
+  return fm_workbook_load(bytes.data(), bytes.size(), nullptr, &out->handle);
+}
+
+/// A workbook whose A1 carries a cell xf rotated by `kSavedRotation`, saved as `format`.
+std::vector<std::uint8_t> SaveRotatedCell(int32_t format) {
+  WorkbookGuard wb;
+  EXPECT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_xf_t xf{};
+  xf.has_alignment = 1;
+  xf.apply_alignment = 1;
+  xf.alignment.has_text_rotation = 1;
+  xf.alignment.text_rotation = kSavedRotation;
+  std::uint32_t index = 0;
+  EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), 0);
+  EXPECT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0U, 0U, 0U, index), 0);
+  std::uint8_t* data = nullptr;
+  std::size_t len = 0;
+  EXPECT_EQ(fm_workbook_save(wb.handle, format, &data, &len), 0);
+  std::vector<std::uint8_t> bytes(data, data + len);
+  fm_buffer_destroy(data);
+  return bytes;
+}
+
+/// `pkg` with every BrtXF rotated by `kSavedRotation` rewritten to `stored`.
+std::vector<std::uint8_t> XlsbWithStoredRotation(const std::vector<std::uint8_t>& pkg, std::uint8_t stored) {
+  std::string styles;
+  EXPECT_TRUE(formulon::test::extract_part(formulon::test::span_of(pkg), "xl/styles.bin", &styles));
+  std::vector<std::uint8_t> bytes(styles.begin(), styles.end());
+  int rewritten = 0;
+  for (const auto& record : formulon::io::xlsb::split_records(bytes)) {
+    if (record.type == kBrtXf && record.payload.size > kBrtXfTrotOffset &&
+        record.payload.data[kBrtXfTrotOffset] == kSavedRotation) {
+      bytes[static_cast<std::size_t>(record.payload.data - bytes.data()) + kBrtXfTrotOffset] = stored;
+      ++rewritten;
+    }
+  }
+  EXPECT_GE(rewritten, 1);
+  return formulon::test::replace_part(formulon::test::span_of(pkg), "xl/styles.bin",
+                                      std::string(bytes.begin(), bytes.end()));
+}
+
+/// `pkg` with its one `textRotation="90"` rewritten to `stored`.
+std::vector<std::uint8_t> XlsxWithStoredRotation(const std::vector<std::uint8_t>& pkg, int stored) {
+  std::string styles;
+  EXPECT_TRUE(formulon::test::extract_part(formulon::test::span_of(pkg), "xl/styles.xml", &styles));
+  const std::string from = "textRotation=\"" + std::to_string(kSavedRotation) + "\"";
+  const std::size_t at = styles.find(from);
+  EXPECT_NE(at, std::string::npos);
+  EXPECT_EQ(styles.find(from, at + 1U), std::string::npos);
+  if (at != std::string::npos) {
+    styles.replace(at, from.size(), "textRotation=\"" + std::to_string(stored) + "\"");
+  }
+  return formulon::test::replace_part(formulon::test::span_of(pkg), "xl/styles.xml", styles);
+}
+
+/// Hands A1's cell xf back to `fm_workbook_set_cell_xf` and expects the record to read back unchanged.
+void ExpectA1XfSurvivesItsOwnRoundTrip(fm_workbook_t* wb, int stored) {
+  int32_t present = 0;
+  std::uint32_t index = 0;
+  ASSERT_EQ(fm_sheet_get_cell_xf_index(wb, 0U, 0U, 0U, &present, &index), 0);
+  ASSERT_EQ(present, 1);
+  fm_cell_xf_t read{};
+  ASSERT_EQ(fm_workbook_get_cell_xf_at(wb, index, &read), 0);
+  EXPECT_EQ(fm_workbook_set_cell_xf(wb, index, &read), 0) << "stored " << stored << ": " << fm_get_last_error_message();
+  fm_cell_xf_t reread{};
+  ASSERT_EQ(fm_workbook_get_cell_xf_at(wb, index, &reread), 0);
+  EXPECT_EQ(reread.alignment.has_text_rotation, read.alignment.has_text_rotation) << "stored " << stored;
+  EXPECT_EQ(reread.alignment.text_rotation, read.alignment.text_rotation) << "stored " << stored;
+}
+
+}  // namespace
 
 TEST(FormulonCApiStyles, CellXfAlignmentEnumsValidateRangesBeforeMutation) {
   const fm_status_t kInvalid = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
@@ -466,4 +552,23 @@ TEST(FormulonCApiStyles, CellStyleXfRoundTripsOptionalAlignment) {
   EXPECT_EQ(reread.alignment.relative_indent, -2);
   EXPECT_EQ(reread.alignment.has_shrink_to_fit, 1);
   EXPECT_EQ(reread.alignment.shrink_to_fit, 0);
+}
+
+TEST(FormulonCApiStyles, CellXfRotationAnXlsbStoresPastTheSettableRangeSurvivesItsOwnRoundTrip) {
+  const std::vector<std::uint8_t> saved = SaveRotatedCell(FM_WORKBOOK_FORMAT_XLSB);
+  for (const int stored : {181, 200, 254}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(LoadBytes(XlsbWithStoredRotation(saved, static_cast<std::uint8_t>(stored)), &wb), 0) << stored;
+    ExpectA1XfSurvivesItsOwnRoundTrip(wb.handle, stored);
+  }
+}
+
+TEST(FormulonCApiStyles, CellXfRotationAnXlsxStoresPastTheSettableRangeLoadsAndSurvivesItsOwnRoundTrip) {
+  const std::vector<std::uint8_t> saved = SaveRotatedCell(FM_WORKBOOK_FORMAT_XLSX);
+  for (const int stored : {181, 200, 254}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(LoadBytes(XlsxWithStoredRotation(saved, stored), &wb), 0)
+        << stored << ": " << fm_get_last_error_message();
+    ExpectA1XfSurvivesItsOwnRoundTrip(wb.handle, stored);
+  }
 }

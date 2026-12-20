@@ -502,7 +502,7 @@ Expected<void, Error> ReadAlignmentAttribute(const pugi::xml_attribute& attr, Ce
     }
   } else if (name == "textRotation") {
     ASSIGN_OR_RETURN(const std::uint32_t value, ParseU32Attribute(attr, 0U, section, index));
-    if (value > 180U && value != 255U) {
+    if (value > 255U) {
       return InvalidXfAttribute(section, index, name, attr.value());
     }
     rec->text_rotation = value;
