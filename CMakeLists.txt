@@ -469,6 +469,7 @@ set(FORMULON_CORE_SOURCES
   src/eval/function_registry.cpp
   src/eval/special_forms_catalog.cpp
   src/eval/builtin_names.cpp
+  src/eval/entry_format.cpp
   src/eval/builtins.cpp
   src/eval/builtins/aggregate.cpp
   src/eval/builtins/complex_num.cpp

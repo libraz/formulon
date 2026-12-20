@@ -238,3 +238,23 @@ test('a format patch whose groups state nothing changes nothing', async () => {
     assert.deepEqual(wb.ooxml.getCellXf(ws.ooxml.getEffectiveStyle('B2').xfIndex), xf);
   });
 });
+
+test('a formula entered into a General cell takes the number format its text gives', async () => {
+  await withWorkbook((wb) => {
+    const ws = wb.sheet(0);
+    const numFmt = (a1) => wb.ooxml.getCellXf(ws.ooxml.getEffectiveStyle(a1).xfIndex).numFmtId;
+    ws.updateCellFormat('A1', { numberFormat: '0.00' });
+    ws.setFormula('B1', '=TODAY()');
+    ws.setFormula('C1', '=SUM(A1)+1');
+    ws.setFormula('D1', '=A1/2');
+    ws.setArrayFormula({ range: 'E1', formula: '=NOW()' });
+    ws.updateCellFormat('F1', { numberFormat: '0%' });
+    const percent = numFmt('F1');
+    ws.setFormula('F1', '=NOW()');
+    assert.equal(numFmt('B1'), 14);
+    assert.equal(numFmt('C1'), numFmt('A1'));
+    assert.equal(numFmt('D1'), 0);
+    assert.equal(numFmt('E1'), 0);
+    assert.equal(numFmt('F1'), percent);
+  });
+});

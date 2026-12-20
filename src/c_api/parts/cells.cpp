@@ -19,7 +19,9 @@
 #include "c_api/parts/enum_map.h"
 #include "c_api/parts/pivot_internal.h"
 #include "c_api/parts/struct_v1_sizes.h"
+#include "c_api/parts/styles_records.h"
 #include "cell.h"
+#include "eval/entry_format.h"
 #include "eval/lambda_format.h"
 #include "eval/lambda_value.h"
 #include "parser/ast_format_r1c1.h"
@@ -29,6 +31,7 @@
 #include "sheet.h"
 #include "sheet_name.h"
 #include "style_resolve.h"
+#include "styles.h"
 #include "table.h"
 #include "utils/arena.h"
 #include "utils/double_format.h"
@@ -325,17 +328,46 @@ fm_status_t apply_set_value(fm_workbook_t* wb, size_t sheet_index, uint32_t row,
   }
 }
 
+// A cell showing General takes the number format `num_fmt_id` an entered formula gives it, keeping the rest of its
+// style, as Excel does.
+fm_status_t take_entry_number_format(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                                     std::uint16_t num_fmt_id) {
+  formulon::Workbook& book = wb->workbook();
+  formulon::StylesTable& styles = book.mutable_styles();
+  const std::uint32_t shown = formulon::select_effective_xf(book.sheet(sheet_index), row, col).xf_index;
+  formulon::CellXf xf = shown < styles.cell_xfs.size() ? styles.cell_xfs[shown] : formulon::CellXf{};
+  if (xf.num_fmt_id != 0U) {
+    return 0;
+  }
+  formulon::c_api::parts::ensure_default_cell_xf(styles);
+  xf.num_fmt_id = num_fmt_id;
+  xf.apply_number_format = true;
+  RETURN_IF_ERROR_WITH(book.set_cell_xf_index(sheet_index, row, col, formulon::intern_cell_xf(styles, std::move(xf))),
+                       set_last_error);
+  return 0;
+}
+
 fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                               formulon::PreparedFormula formula) {
   // A formula entered into a table's header cell leaves the text 0 there, as Excel does.
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     return rename_from_header(wb, *header, "0");
   }
+  const std::uint16_t num_fmt_id = formula.root == nullptr
+                                       ? 0U
+                                       : formulon::eval::entry_number_format(
+                                             *formula.root, wb->workbook().sheet(sheet_index), wb->workbook().styles());
   if (auto rc = enter_cell(
           wb, sheet_index, row, col,
           [&](formulon::Workbook& book) { return book.set_cell_formula(sheet_index, row, col, std::move(formula)); });
       rc != 0) {
     return rc;
+  }
+  // The cell was just written, so setting its xf cannot fail on its address.
+  if (num_fmt_id != 0U) {
+    if (auto rc = take_entry_number_format(wb, sheet_index, row, col, num_fmt_id); rc != 0) {
+      return rc;
+    }
   }
   return follow_table_cell(wb, sheet_index, row, col, false);
 }

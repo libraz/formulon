@@ -1992,6 +1992,14 @@ class Sheet(_NoCopy):
 
         ``row`` and ``col`` are 0-based. The leading ``=`` is optional.
 
+        When the cell's number format is General (its own, else its row's,
+        else its column's), a formula that starts a date or time (``DATE``,
+        ``TODAY``, ``NOW``, ``TIME``) or reads a formatted same-sheet cell
+        (passed on through ``+``, ``-``, ``SUM``, ``ROUND``, ``AVERAGE``,
+        ``MAX``, ``MIN`` and ``INT``; ``*``, ``/``, ``IF`` and the like give
+        none) also sets the cell's number format, as Excel does; the result
+        value plays no part, and ``set_array_formula`` never does this.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -8391,6 +8399,7 @@ class Sheet(_NoCopy):
         rectangle partially overlaps another array, or intersects a merged
         area, a data table, a PivotTable or (for more than one cell) a table.
         Writing to the top-left cell of a block replaces the whole block.
+        Unlike :meth:`set_formula`, it never sets a number format.
 
         In automatic calculation mode, this edit can calculate before returning.
 

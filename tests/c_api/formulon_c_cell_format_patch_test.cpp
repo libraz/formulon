@@ -1011,3 +1011,126 @@ TEST(FormulonCApiCellFormatPatch, InvalidPatchLeavesTheWorkbookUnchanged) {
   ASSERT_EQ(fm_sheet_get_cell_xf_index(wb.handle, 0, 0, 0, &present, &xf_index), 0);
   EXPECT_EQ(present, 0);
 }
+
+// Entering a formula into a cell that shows General sets the number format the formula's text gives, as Excel does.
+fm_cell_format_patch_t FormatPatch(const char* code) {
+  fm_cell_format_patch_t patch = NewPatch();
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = code;
+  return patch;
+}
+
+// A book whose A1 holds a date-formatted date, B1 a General 3, C1 a time, D1 a percent and H1 a General 5.
+void SeedEntrySources(fm_workbook_t* wb) {
+  ASSERT_EQ(fm_sheet_set_number(wb, 0, 0, 0, 46376), 0);
+  ASSERT_EQ(Update(wb, Cell(0, 0), FormatPatch("yyyy/m/d")), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb, 0, 0, 1, 3), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb, 0, 0, 2, 0.5), 0);
+  ASSERT_EQ(Update(wb, Cell(0, 2), FormatPatch("h:mm")), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb, 0, 0, 3, 0.25), 0);
+  ASSERT_EQ(Update(wb, Cell(0, 3), FormatPatch("0%")), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb, 0, 0, 7, 5), 0);
+}
+
+uint32_t EnteredFormat(fm_workbook_t* wb, const char* formula, uint32_t row = 9, uint32_t col = 4) {
+  EXPECT_EQ(fm_sheet_set_formula(wb, 0, row, col, formula), 0) << formula << ": " << fm_get_last_error_message();
+  return XfOf(wb, row, col).num_fmt_id;
+}
+
+TEST(FormulonCApiEntryNumberFormat, DateAndTimeCallsGiveTheirBuiltInFormats) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=DATE(2026,12,20)", 1), 14U);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=TODAY()", 2), 14U);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=NOW()", 3), 22U);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=TIME(13,30,0)", 4), 18U);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=DATE(2026,12,20)+1", 5), 14U);
+  // The format is read from the text, not the value: an error result takes it too.
+  EXPECT_EQ(EnteredFormat(wb.handle, "=DATE(\"x\",1,1)", 6), 14U);
+  for (const char* none :
+       {"=DATEVALUE(\"2026/12/20\")", "=EDATE(DATE(2026,1,31),1)", "=DATE(2026,12,20)-DATE(2026,1,1)", "=TIME(1,0,0)*2",
+        "=TEXT(DATE(2026,12,20),\"yyyy\")", "=10%", "=1E+3"}) {
+    EXPECT_EQ(EnteredFormat(wb.handle, none, 7), 0U) << none;
+  }
+}
+
+TEST(FormulonCApiEntryNumberFormat, ReferencesPassTheFirstFormattedOperandsFormat) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  SeedEntrySources(wb.handle);
+  const uint32_t date = XfOf(wb.handle, 0, 0).num_fmt_id;
+  const uint32_t time = XfOf(wb.handle, 0, 2).num_fmt_id;
+  const uint32_t percent = XfOf(wb.handle, 0, 3).num_fmt_id;
+  uint32_t row = 10;
+  for (const char* passing :
+       {"=A1", "=A1+1", "=A1-1", "=B1-A1", "=(A1)+1", "=-A1", "=SUM(A1:B1)", "=ROUND(A1,0)", "=AVERAGE(A1,B1)",
+        "=MAX(A1,B1)", "=MIN(A1,B1)", "=INT(A1)", "=H1+A1", "=SUM(H1,A1)", "=A1:A1", "=SUM(A:A)", "=A1+D1"}) {
+    EXPECT_EQ(EnteredFormat(wb.handle, passing, row++), date) << passing;
+  }
+  EXPECT_EQ(EnteredFormat(wb.handle, "=D1+A1", row++), percent);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=C1-0.1", row++), time);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=TIME(1,0,0)+DATE(2026,1,1)", row++), 18U);
+  // A range argument gives its top-left cell's format: H1 shows General.
+  EXPECT_EQ(EnteredFormat(wb.handle, "=SUM(H1:I1)", row++), 0U);
+}
+
+TEST(FormulonCApiEntryNumberFormat, OtherNodesGiveNoFormat) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  SeedEntrySources(wb.handle);
+  fm_defined_name_t name = FM_STRUCT_INIT(fm_defined_name_t);
+  name.name = "nmD";
+  name.formula = "=Sheet1!$A$1";
+  name.local_sheet_id = FM_DEFINED_NAME_SCOPE_WORKBOOK;
+  ASSERT_EQ(fm_workbook_set_defined_name(wb.handle, &name), 0) << fm_get_last_error_message();
+  uint32_t row = 10;
+  for (const char* none : {"=A1*2", "=A1/2", "=A1%", "=A1&\"\"", "=IF(TRUE,A1,B1)", "=IF(TRUE,DATE(2026,1,1),1)",
+                           "=IFERROR(A1,0)", "=CHOOSE(1,A1,B1)", "=INDEX(A1:B1,1)", "=N(A1)", "=ABS(A1)",
+                           "=LET(x,A1,x)", "=LAMBDA(x,x)(A1)", "=nmD", "=Sheet1!A1", "=A1-A1"}) {
+    EXPECT_EQ(EnteredFormat(wb.handle, none, row++), 0U) << none;
+  }
+}
+
+TEST(FormulonCApiEntryNumberFormat, OnlyACellShowingGeneralTakesTheFormatAndKeepsTheRestOfItsStyle) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(Update(wb.handle, Cell(1, 1), FormatPatch("0.00")), 0);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=DATE(2026,12,20)", 1, 1), XfOf(wb.handle, 1, 1).num_fmt_id);
+  EXPECT_NE(XfOf(wb.handle, 1, 1).num_fmt_id, 14U);
+  // A column's format is the cell's until it has its own.
+  ASSERT_EQ(Update(wb.handle, fm_cell_rect_t{0, 3, 1048575, 3}, FormatPatch("0.00")), 0);
+  EXPECT_NE(EnteredFormat(wb.handle, "=DATE(2026,12,20)", 4, 3), 14U);
+  // A bold cell keeps its bold.
+  fm_cell_format_patch_t bold = NewPatch();
+  bold.font.bold_op = FM_PATCH_OP_SET;
+  bold.font.bold = 1;
+  ASSERT_EQ(Update(wb.handle, Cell(2, 2), bold), 0);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=DATE(2026,12,20)", 2, 2), 14U);
+  EXPECT_EQ(FontOf(wb.handle, 2, 2).raw.bold, 1);
+  // A later entry and clearing the value keep the format.
+  EXPECT_EQ(EnteredFormat(wb.handle, "=1+1", 2, 2), 14U);
+  ASSERT_EQ(fm_sheet_set_blank(wb.handle, 0, 2, 2), 0);
+  EXPECT_EQ(XfOf(wb.handle, 2, 2).num_fmt_id, 14U);
+  // An inherited format copies only the number format: the target stays unbolded.
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 5, "=C3"), 0);
+  EXPECT_EQ(XfOf(wb.handle, 2, 5).num_fmt_id, 14U);
+  EXPECT_NE(FontOf(wb.handle, 2, 5).raw.bold, 1);
+  // A blank source in a date-formatted column reads the column's format.
+  ASSERT_EQ(Update(wb.handle, fm_cell_rect_t{0, 9, 1048575, 9}, FormatPatch("yyyy/m/d")), 0);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=J5", 0, 11), XfOf(wb.handle, 9000, 9).num_fmt_id);
+  EXPECT_NE(XfOf(wb.handle, 0, 11).num_fmt_id, 0U);
+}
+
+TEST(FormulonCApiEntryNumberFormat, ArrayFormulaEntryAndLoadLeaveTheFormat) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t range{0, 0, 1, 0};
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &range, "=DATE(2026,12,20)"), 0);
+  EXPECT_EQ(XfOf(wb.handle, 0, 0).num_fmt_id, 0U);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 0, "=DATE(2026,12,20)"), 0);
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0);
+  EXPECT_EQ(XfOf(loaded.handle, 4, 0).num_fmt_id, 14U);
+}

@@ -149,6 +149,11 @@ export interface Sheet {
    *  error, or a built-in called through a sheet / workbook qualifier) it fails with a parser status
    *  (1000-1014) whose `FormulonError.parseError` locates the failure, and changes nothing.
    *
+   *  When the cell's number format is General (its own, else its row's, else its column's), a formula that
+   *  starts a date or time (`DATE`, `TODAY`, `NOW`, `TIME`) or reads a formatted same-sheet cell (passed on through `+`,
+   *  `-`, `SUM`, `ROUND`, `AVERAGE`, `MAX`, `MIN` and `INT`; `*`, `/`, `IF` and the like give none) also sets the cell's
+   *  number format, as Excel does; the result value plays no part, and `setArrayFormula` never does this.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`).
@@ -1262,6 +1267,7 @@ export interface Sheet {
    *  or, for more than one cell, a table. Writing a value, blank or formula to a block's top-left
    *  cell replaces the whole block, which is how a block is cleared; a write to any other cell of
    *  a block is refused. A block of more than 10,000,000 cells fails with `StatusCode.SecurityResourceLimit`.
+   *  Unlike `setFormula`, it never sets a number format.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

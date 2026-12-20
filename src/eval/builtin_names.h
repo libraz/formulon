@@ -126,6 +126,16 @@ const parser::AstNode* find_refused_command_call(const parser::AstNode& root);
 /// when typed (`INDEX(A1:A2,1)(1)`, `TAKE(A1:A2,1)(1)`).
 bool builtin_returns_reference(std::string_view name);
 
+/// The built-in number format id a call of the built-in `name` (ASCII
+/// case-insensitive, no storage prefix) gives the General cell it is entered
+/// into, as Excel does (`DATE` 14, `NOW` 22, `TIME` 18); 0 for none.
+std::uint16_t builtin_entry_number_format(std::string_view name);
+
+/// Whether a call of the built-in `name` (ASCII case-insensitive, no storage
+/// prefix) passes the number format of its first formatted argument to the
+/// General cell it is entered into (`SUM`, `ROUND`).
+bool builtin_passes_entry_format(std::string_view name);
+
 /// Returns the first call in `root` invoked as a callee (`SUM(1)(1)`) that
 /// names a built-in of the open profile's host which cannot return a
 /// reference; Excel refuses such text when typed. nullptr when there is none.

@@ -210,6 +210,27 @@ class DateEntryNumberFormatTests(unittest.TestCase):
             self.assertEqual(xf.num_fmt_id, 14)
             self.assertTrue(xf.apply_number_format)
 
+    def test_a_formula_in_a_general_cell_takes_the_format_its_text_gives(self) -> None:
+        with formulon.Workbook.create_for_profile("mac-365-ja_JP") as wb:
+            ws = wb.sheet(0)
+
+            def num_fmt(a1: str) -> int:
+                return wb.ooxml.get_cell_xf(ws.ooxml.get_effective_style(a1).xf_index).num_fmt_id
+
+            ws.update_cell_format("A1", number_format="0.00")
+            ws.set_formula("B1", "=TODAY()")
+            ws.set_formula("C1", "=SUM(A1)+1")
+            ws.set_formula("D1", "=A1/2")
+            ws.set_array_formula(formulon.ArrayFormula(range="E1", formula="=NOW()"))
+            ws.update_cell_format("F1", number_format="0%")
+            percent = num_fmt("F1")
+            ws.set_formula("F1", "=NOW()")
+            self.assertEqual(num_fmt("B1"), 14)
+            self.assertEqual(num_fmt("C1"), num_fmt("A1"))
+            self.assertEqual(num_fmt("D1"), 0)
+            self.assertEqual(num_fmt("E1"), 0)
+            self.assertEqual(num_fmt("F1"), percent)
+
 
 class NormalFontInheritanceTests(_Base):
     def test_cleared_size_and_name_take_the_normal_font_and_cleared_colour_is_none(self) -> None:

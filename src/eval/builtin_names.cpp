@@ -348,6 +348,30 @@ bool builtin_returns_reference(std::string_view name) {
   return entry != nullptr && entry->ref_result != RefResult::kNone;
 }
 
+std::uint16_t builtin_entry_number_format(std::string_view name) {
+  struct Origin {
+    std::string_view name;
+    std::uint16_t num_fmt_id;
+  };
+  static constexpr Origin kOrigins[] = {{"DATE", 14U}, {"NOW", 22U}, {"TIME", 18U}, {"TODAY", 14U}};
+  for (const Origin& origin : kOrigins) {
+    if (strings::case_insensitive_eq(name, origin.name)) {
+      return origin.num_fmt_id;
+    }
+  }
+  return 0U;
+}
+
+bool builtin_passes_entry_format(std::string_view name) {
+  static constexpr std::string_view kPassing[] = {"AVERAGE", "INT", "MAX", "MIN", "ROUND", "SUM"};
+  for (const std::string_view passing : kPassing) {
+    if (strings::case_insensitive_eq(name, passing)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const AstNode* find_uncallable_builtin_callee(const AstNode& root) {
   if (root.kind() == NodeKind::LambdaCall) {
     const AstNode& callee = root.as_lambda_call_callee();

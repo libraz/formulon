@@ -1820,6 +1820,17 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
  * is, or starts with, a reference in the profile locale's R1C1 letters is
  * `FM_STATUS_PARSER_INVALID_REFERENCE`.
  *
+ * When the cell's number format is General (its own format, else its row's,
+ * else its column's), the entry also sets a number format taken from the
+ * formula's text alone, as Excel does: `DATE` and `TODAY` give the short
+ * date format, `NOW` the date-time format, `TIME` the time format, and a
+ * same-sheet cell reference (or a range's top-left cell) gives that cell's
+ * format, passed on through `+`, `-`, parentheses, `SUM`, `ROUND`,
+ * `AVERAGE`, `MAX`, `MIN` and `INT`. Any other formula leaves the format
+ * alone. The result value, an error included, plays no part. Only the number
+ * format changes, and clearing the cell or entering again does not undo it.
+ * A cell whose number format is not General keeps it.
+ *
  * In `FM_CALC_MODE_MANUAL` the entered cell is evaluated once from the
  * values its precedents hold (inside an edit batch, at its end); its
  * dependents stay pending.
@@ -11176,7 +11187,8 @@ FM_API fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, size_t sh
  * Writing a value, blank or formula to the anchor of a block replaces the
  * whole block, which is how a block is cleared; a write to any other cell
  * of a block is refused. Structured references are bound at the
- * top-left cell as `fm_sheet_set_formula` binds them.
+ * top-left cell as `fm_sheet_set_formula` binds them. Unlike
+ * `fm_sheet_set_formula`, it never sets a number format.
  *
  * In `FM_CALC_MODE_MANUAL` the formula is evaluated once at entry from the
  * values its precedents hold; its dependents stay pending.
