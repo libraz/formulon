@@ -462,3 +462,11 @@ cases:
   # -- Analysis-ToolPak arguments and near-integer snap, further cases ---
   - id: opt_iseven_arr_bool
     formula: "=ISEVEN({TRUE})"
+
+  - id: isformula_of_take_array_is_value
+    formula: "=ISFORMULA(TAKE({1,2},1,-1))"
+  - id: isformula_of_take_group_cell_is_value
+    formula: "=ISFORMULA(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,-1))"
+  - id: isformula_of_take_reference_literal
+    setup: { A1: "A", A2: "B" }
+    formula: "=ISFORMULA(TAKE(A1:A2,1))"

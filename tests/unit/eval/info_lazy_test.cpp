@@ -218,6 +218,24 @@ TEST(BuiltinsIsFormula, OffsetReferenceReportsTargetFormulaCell) {
   EXPECT_TRUE(v.as_boolean());
 }
 
+// A reference-shaped call returning an array no reference produced is #VALUE!; one returning a reference reads it.
+TEST(BuiltinsIsFormula, ArrayFromReferenceShapedCallIsValue) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  wb.sheet(0).set_cell_value(0, 0, Value::text("A"));
+  wb.sheet(0).set_cell_value(1, 0, Value::text("B"));
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  for (const char* src : {"=ISFORMULA(TAKE({1,2},1,-1))",
+                          "=ISFORMULA(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,-1))"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+  const Value v = EvalWith("=ISFORMULA(TAKE(A1:A2,1))", ctx);
+  ASSERT_TRUE(v.is_boolean());
+  EXPECT_FALSE(v.as_boolean());
+}
+
 // ---------------------------------------------------------------------------
 // FORMULATEXT
 // ---------------------------------------------------------------------------

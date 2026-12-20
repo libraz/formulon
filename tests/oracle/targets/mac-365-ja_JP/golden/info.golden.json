@@ -2,11 +2,11 @@
   "suite": "info",
   "description": "IS* predicates, T, N type-introspection and coercion",
   "environment": {
-    "excel_version": "16.113.3",
+    "excel_version": "16.118",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-10-08T03:47:54Z"
+    "generated_at": "2026-12-20T05:33:47Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -622,13 +622,13 @@
       "id": "isformula_of_literal_number_is_value",
       "formula": "=ISFORMULA(42)",
       "setup": {},
-      "skipped": "Excel rejects ISFORMULA with a non-reference argument at entry, so the cell stays blank and no value is ever produced. Observed by reading the formula back empty while the `=ISFORMULA(A1)` and `=ISREF(42)` controls entered in the same pass retained and evaluated. Formulon returns #VALUE!, which Excel gives no answer to compare against. Windows Excel 365 ja-JP 16.0.20326 refuses it at entry as well (COM 0x800A03EC, recorded as a driver skip in tests/oracle/variants/win-365-ja_JP/golden/), so no Excel host produces a value."
+      "skipped": "Excel rejects ISFORMULA with a non-reference argument at entry, so the cell stays blank and no value is ever produced. Observed by reading the formula back empty while the `=ISFORMULA(A1)` and `=ISREF(42)` controls entered in the same pass retained and evaluated. Formulon returns #VALUE!, which Excel gives no answer to compare against. Windows Excel 365 ja-JP 16.0.20326 refuses it at entry as well (COM 0x800A03EC, recorded as a driver skip in tests/oracle/targets/win-365-ja_JP/golden/), so no Excel host produces a value."
     },
     {
       "id": "isformula_of_literal_text_is_value",
       "formula": "=ISFORMULA(\"A1\")",
       "setup": {},
-      "skipped": "Excel rejects ISFORMULA with a non-reference argument at entry, so the cell stays blank and no value is ever produced. Observed by reading the formula back empty while the `=ISFORMULA(A1)` and `=ISREF(42)` controls entered in the same pass retained and evaluated. Formulon returns #VALUE!, which Excel gives no answer to compare against. Windows Excel 365 ja-JP 16.0.20326 refuses it at entry as well (COM 0x800A03EC, recorded as a driver skip in tests/oracle/variants/win-365-ja_JP/golden/), so no Excel host produces a value."
+      "skipped": "Excel rejects ISFORMULA with a non-reference argument at entry, so the cell stays blank and no value is ever produced. Observed by reading the formula back empty while the `=ISFORMULA(A1)` and `=ISREF(42)` controls entered in the same pass retained and evaluated. Formulon returns #VALUE!, which Excel gives no answer to compare against. Windows Excel 365 ja-JP 16.0.20326 refuses it at entry as well (COM 0x800A03EC, recorded as a driver skip in tests/oracle/targets/win-365-ja_JP/golden/), so no Excel host produces a value."
     },
     {
       "id": "isref_of_cell_ref",
@@ -1150,6 +1150,42 @@
       "expect": {
         "kind": "error",
         "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "isformula_of_take_array_is_value",
+      "formula": "=ISFORMULA(TAKE({1,2},1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "isformula_of_take_group_cell_is_value",
+      "formula": "=ISFORMULA(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "isformula_of_take_reference_literal",
+      "formula": "=ISFORMULA(TAKE(A1:A2,1))",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "A"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "B"
+        }
+      },
+      "expect": {
+        "kind": "bool",
+        "value": false
       }
     }
   ]

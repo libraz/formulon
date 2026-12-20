@@ -333,14 +333,15 @@ Value eval_isformula_lazy(const parser::AstNode& call, Arena& arena, const Funct
       });
     }
     // A reference-shaped call may instead choose a scalar (for example
-    // CHOOSE(1, 42)); that is not a formula argument. Real evaluation errors
+    // CHOOSE(1, 42)), which is FALSE, or return an array no reference
+    // produced (TAKE({1,2},1,-1)), which is #VALUE!. Real evaluation errors
     // still propagate through the existing value path below.
     if (arg.kind() == parser::NodeKind::Call) {
       const Value v = eval_node(arg, arena, registry, ctx);
       if (v.is_error()) {
         return v;
       }
-      return Value::boolean(false);
+      return v.is_array() ? Value::error(ErrorCode::Value) : Value::boolean(false);
     }
     return target.error();
   }
