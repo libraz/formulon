@@ -316,6 +316,36 @@ bool may_name_link(std::string_view typed) noexcept {
          !detail::HasWorkbookExtension(typed);
 }
 
+// True when the typed qualifier `typed` is a folder and a file name: a path
+// separator, a non-empty last segment, no brackets, span or workbook extension.
+bool names_file_by_path(std::string_view typed) noexcept {
+  const std::size_t sep = typed.find_last_of(detail::kPathSeparators);
+  return sep != std::string_view::npos && sep + 1U < typed.size() &&
+         typed.find_first_of(":[]") == std::string_view::npos && !detail::HasWorkbookExtension(typed);
+}
+
+// True when `tokens[i]` is a quoted path-shaped qualifier before a reference, not an operand of `:`: Excel reads
+// `'a/b'!A1` as the file `b` in the folder `a/` and its sheet `b`.
+bool binds_path_link(const std::vector<Token>& tokens, std::size_t i) {
+  return tokens[i].kind == TokenKind::SheetName && touches(tokens, i, i + 1) && tokens[i + 1].kind == TokenKind::Bang &&
+         names_file_by_path(tokens[i].text) && qualified_tail(tokens, i + 1) == QualifiedTail::kReference &&
+         !is_range_operand(tokens, i + 1);
+}
+
+// `'<folder>[<file>]<file>'`, the link qualifier of the path-shaped `typed`.
+std::string path_link_qualifier(std::string_view typed) {
+  const std::size_t book_begin = typed.find_last_of(detail::kPathSeparators) + 1U;
+  const std::string_view book = typed.substr(book_begin);
+  std::string out = "'";
+  append_quote_escaped(typed.substr(0, book_begin), out);
+  out.push_back('[');
+  append_quote_escaped(book, out);
+  out.push_back(']');
+  append_quote_escaped(book, out);
+  out.push_back('\'');
+  return out;
+}
+
 // True when `token` is a book-scope external qualifier, `[book]` or `'[book]'`.
 bool is_book_scope_qualifier(const Token& token) noexcept {
   const std::string_view text = token.kind == TokenKind::SheetName           ? token.text
@@ -506,6 +536,10 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
     }
     if (tokens[i + 1].kind == TokenKind::Bang) {
       const std::string_view typed = qualifier_text(token);
+      if (binds_path_link(tokens, i)) {
+        replace(token, path_link_qualifier(typed));
+        continue;
+      }
       if (kind == TokenKind::Bool || !may_name_link(typed) || is_local(typed)) {
         continue;
       }
@@ -566,6 +600,10 @@ std::string bind_quoted_span_names(std::string_view formula) {
   while (walk.advance()) {
     const std::size_t i = walk.i;
     const Token& token = tokens[i];
+    if (walk.brackets == 0 && binds_path_link(tokens, i)) {
+      walk.splice(walk.begin_of(token), walk.end_of(token), path_link_qualifier(token.text));
+      continue;
+    }
     if (walk.brackets > 0 || token.kind != TokenKind::SheetName || token.text.find(':') == std::string_view::npos ||
         token.text.find_first_of("[/\\") != std::string_view::npos || !touches(tokens, i, i + 1) ||
         tokens[i + 1].kind != TokenKind::Bang || qualified_tail(tokens, i + 1) != QualifiedTail::kName ||

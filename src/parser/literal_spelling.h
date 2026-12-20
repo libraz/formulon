@@ -110,14 +110,16 @@ struct UnknownQualifiers {
 /// workbook rewritten to the external link of that name: `[book]sheet!` before a reference, the book-scope
 /// `[book]!` before a name. As an operand of `:` it binds whatever the other operand is and is written quoted on the
 /// right of the `:` (`X:'[book]sheet'!ref`), where `X:Y!ref` with only `Y` local also writes `Y` quoted. A qualifier
-/// that is a span, a book, a path or a workbook file name, a Boolean word, or one before a call, a table or a spill
-/// anchor is left as typed, as are string literals, the inside of brackets and external qualifiers.
+/// that is a span, a book, a workbook file name, a Boolean word, or one before a call, a table or a spill anchor is
+/// left as typed; a quoted path before a reference (`'a/b'!A1`) binds the file it names (`'a/[b]b'!A1`), as are string
+/// literals, the inside of brackets and external qualifiers.
 std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQualifiers& unknown);
 
 /// Returns `formula` (a leading `=` optional) with each quoted sheet span before a name (`'S1:S2'!nm`) rewritten to
 /// the book-scope link qualifier of that span (`'[S1:S2]'!nm`): Excel reads it as a file named by the span, not as a
-/// 3-D reference. A span holding `[`, `/` or `\`, an operand of `:`, a spill anchor (`nm#`), string literals and the
-/// inside of brackets are left as typed.
+/// 3-D reference. A quoted path before a reference (`'a/b'!A1`) becomes the link to that file and its sheet
+/// (`'a/[b]b'!A1`), as `bind_unknown_qualifiers` binds it on load. A span holding `[`, `/` or `\`, an operand of `:`, a
+/// spill anchor (`nm#`), string literals and the inside of brackets are left as typed.
 std::string bind_quoted_span_names(std::string_view formula);
 
 /// Returns entered `formula` (a leading `=` optional) with the spelling Excel

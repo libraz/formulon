@@ -1374,6 +1374,40 @@ TEST(FormulonCApiFormulaEntry, LoadedMissingSheetWithQuestionMarkWritesBare) {
   }
 }
 
+// A quoted qualifier holding `/` or `\` names a file: the text after the last
+// separator is the book and its sheet, the rest its folder, and the link
+// targets the folder and book (`'a/b'!A1` is `'a/[b]b'!A1`, saved `[1]b!A1`).
+TEST(FormulonCApiFormulaEntry, PathShapedSheetQualifierBindsALinkToThatFile) {
+  struct Row {
+    const char* stored;
+    const char* shown;
+    const char* target;
+  };
+  for (const Row& row : {Row{"&apos;a/b&apos;!A1", "='a/[b]b'!A1", "Target=\"a/b\""},
+                         Row{"&apos;a\\b&apos;!A1", "='a\\[b]b'!A1", "Target=\"a\\b\""}}) {
+    SCOPED_TRACE(row.stored);
+    const std::vector<std::uint8_t> package = TwoSheetPackageWithB1("Data", row.stored);
+    WorkbookGuard loaded;
+    ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+        << fm_get_last_error_message();
+    EXPECT_EQ(GetFormula(loaded.handle, 0, 1), row.shown);
+    const auto [saved, saved_xml] = SaveXlsx(loaded.handle);
+    EXPECT_NE(saved_xml.find("<f>[1]b!A1</f>"), std::string::npos) << saved_xml;
+    const std::string rels = ReadPart(saved, "xl/externalLinks/_rels/externalLink1.xml.rels");
+    EXPECT_NE(rels.find(row.target), std::string::npos) << rels;
+    WorkbookGuard reread;
+    ASSERT_EQ(fm_workbook_load(saved.data(), saved.size(), nullptr, &reread.handle), 0) << fm_get_last_error_message();
+    EXPECT_NE(SaveXlsx(reread.handle).second.find("<f>[1]b!A1</f>"), std::string::npos);
+  }
+
+  WorkbookGuard entered;
+  ASSERT_EQ(fm_workbook_create_default(&entered.handle), 0);
+  ASSERT_EQ(fm_sheet_set_formula(entered.handle, 0, 0, 1, "='a\\b'!A1"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(entered.handle, 0, 1), "='a\\[b]b'!A1");
+  const std::string entered_xml = SaveXlsx(entered.handle).second;
+  EXPECT_NE(entered_xml.find("<f>[1]b!A1</f>"), std::string::npos) << entered_xml;
+}
+
 // A loaded span whose first sheet needs its quotes keeps them in the stored
 // text when the last end names no sheet, as it does beside a local last end.
 TEST(FormulonCApiFormulaEntry, LoadedSpanToAMissingSheetKeepsTheFirstSheetsNeededQuotes) {

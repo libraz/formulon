@@ -1207,6 +1207,17 @@ entries:
     first_noted: 2026-12-19
     last_verified_excel_version: "16.118"
 
+  - id: path_qualifier_backslash_documents_folder
+    applies_to: [mac]
+    cause: non-identifiable
+    mode: skip-oracle
+    scope: api-contract
+    evidence: [tests/c_api/formulon_c_formula_entry_test.cpp]
+    reason: "A quoted qualifier holding a backslash (`'a\\b'!A1`, stored or entered) names the file `b` in the folder `a\\`, and the stored formula is `[1]b!A1` in both engines. Mac Excel resolves that folder against its own default Documents folder, so the shown formula and the link target carry an absolute folder that depends on the host's Excel container, not on the workbook. Formulon keeps the folder relative: `='a\\[b]b'!A1`, link target `a\\b`. A forward slash (`'a/b'!A1`) stays relative in both."
+    prefer: formulon
+    first_noted: 2026-12-20
+    last_verified_excel_version: "16.118"
+
 # -- How to add ------------------------------------------------------------
 # 1. Run `make oracle-gen` on a Mac. If a case fails the verifier, inspect
 #    the diff: is the spread within expected floating point drift? Is it a
