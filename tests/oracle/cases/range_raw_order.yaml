@@ -1085,3 +1085,525 @@ cases:
       G6: 0.5
       G7: =1/0
     formula: =LARGE(E1:E3,G1:G2)
+  - id: rr_kc_irr_lit_noguess
+    formula: =IRR({-1,#N/A,2})
+  - id: rr_kc_irr_lit_gdiv
+    formula: =IRR({-1,#N/A,2},1/0)
+  - id: rr_kc_irr_if_gx
+    formula: =IRR(IF({1,0,1},{-1,0,2},NA()),"x")
+  - id: rr_kc_irr_rng_gx
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =IRR(E1:E3,"x")
+  - id: rr_kc_irr_lit_gmix
+    formula: =IRR({-1,#N/A,2},{0.1,"x"})
+  - id: rr_kc_mirr_lit_rx
+    formula: =MIRR({-1,#N/A,2},0.1,"x")
+  - id: rr_kc_mirr_lit_fx
+    formula: =MIRR({-1,#N/A,2},"x",0.1)
+  - id: rr_kc_mirr_lit_na_ok
+    formula: =MIRR({-1,#N/A,2},0.1,0.1)
+  - id: rr_kc_mirr_lit_div_ok
+    formula: =MIRR({-1,#DIV/0!,2},0.1,0.1)
+  - id: rr_kc_mirr_lit_na_fdiv
+    formula: =MIRR({-1,#N/A,2},1/0,0.1)
+  - id: rr_kc_mirr_lit_div_rk
+    formula: =MIRR({-1,#DIV/0!,2},0.1,{0.1,"x"})
+  - id: rr_kc_mirr_rng_div_ok
+    setup:
+      E1: -1
+      E2: =1/0
+      E3: 2
+    formula: =MIRR(E1:E3,0.1,0.1)
+  - id: rr_kc_mirr_if_div_ok
+    formula: =MIRR(IF({1,0,1},{-1,0,2},1/0),0.1,0.1)
+  - id: rr_kc_irr_rng_div
+    setup:
+      E1: -1
+      E2: =1/0
+      E3: 2
+    formula: =IRR(E1:E3)
+  - id: rr_kc_irr_if_div
+    formula: =IRR(IF({1,0,1},{-1,0,2},1/0))
+  - id: rr_kc_irr_lit_div_gk
+    formula: =IRR({-1,#DIV/0!,2},{0.1,0.2})
+  - id: rr_kc_irr_lit_div_gna
+    formula: =IRR({-1,#DIV/0!,2},NA())
+  - id: rr_kc_irr_lit_na_g
+    formula: =IRR({-1,#N/A,2},0.1)
+  - id: rr_kc_irr_lit_div
+    formula: =IRR({-1,#DIV/0!,2})
+  - id: rr_kc_mirr_tx_na
+    formula: =MIRR({-1,"x",#N/A},0.1,0.1)
+  - id: rr_kc_mirr_na_tx
+    formula: =MIRR({-1,#N/A,"x"},0.1,0.1)
+  - id: rr_kc_mirr_na_tx_fdiv
+    formula: =MIRR({-1,#N/A,"x"},1/0,0.1)
+  - id: rr_kc_mirr_tx_na_fdiv
+    formula: =MIRR({-1,"x",#N/A},1/0,0.1)
+  - id: rr_kc_mirr_tx_fdiv
+    formula: =MIRR({-1,"x",2},1/0,0.1)
+  - id: rr_kc_mirr_one_na_fdiv
+    formula: =MIRR({#N/A},1/0,0.1)
+  - id: rr_kc_mirr_one_na_rk
+    formula: =MIRR({#N/A},0.1,{0.1,"x"})
+  - id: rr_kc_irr_tx_na_gna
+    formula: =IRR({-1,"x",#N/A},NA())
+  - id: rr_kc_irr_na_tx_gna
+    formula: =IRR({-1,#N/A,"x"},NA())
+  - id: rr_kc_irr_one_na
+    formula: =IRR({#N/A})
+  - id: rr_kc_irr_scalar_na
+    formula: =IRR(NA())
+  - id: rr_kc_mirr_lit_x
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR({-1,"x",2},0.1,0.1)
+  - id: rr_kc_mirr_rng_x
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR(E1:E3,0.1,0.1)
+  - id: rr_kc_mirr_lit_n3
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR({-1,"3",2},0.1,0.1)
+  - id: rr_kc_mirr_rng_n3
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR(F1:F3,0.1,0.1)
+  - id: rr_kc_mirr_lit_true
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR({-1,TRUE,2},0.1,0.1)
+  - id: rr_kc_mirr_rng_true
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR(G1:G3,0.1,0.1)
+  - id: rr_kc_mirr_lit_empty
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR({-1,"",2},0.1,0.1)
+  - id: rr_kc_mirr_rng_empty
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR(H1:H3,0.1,0.1)
+  - id: rr_kc_mirr_lit_na_x_div
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR({-1,#N/A,"x",#DIV/0!,2},0.1,0.1)
+  - id: rr_kc_mirr_rng_na_x_div
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR(I1:I5,0.1,0.1)
+  - id: rr_kc_mirr_lit_div_x_na
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR({-1,#DIV/0!,"x",#N/A,2},0.1,0.1)
+  - id: rr_kc_mirr_rng_div_x_na
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR(J1:J5,0.1,0.1)
+  - id: rr_kc_mirr_if_x
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =MIRR(IF({1,0,1},{-1,0,2},"x"),0.1,0.1)
+  - id: rr_kc_irr_lit_x
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =IRR({-1,"x",2})
+  - id: rr_kc_irr_rng_x
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =IRR(E1:E3)
+  - id: rr_kc_irr_lit_n3
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =IRR({-1,"3",2})
+  - id: rr_kc_irr_rng_n3
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =IRR(F1:F3)
+  - id: rr_kc_irr_if_x
+    setup:
+      E1: -1
+      E2: "x"
+      E3: 2
+      F1: -1
+      F2: "=\"3\""
+      F3: 2
+      G1: -1
+      G2: =TRUE
+      G3: 2
+      H1: -1
+      H2: "=\"\""
+      H3: 2
+      I1: -1
+      I2: =NA()
+      I3: "x"
+      I4: =1/0
+      I5: 2
+      J1: -1
+      J2: =1/0
+      J3: "x"
+      J4: =NA()
+      J5: 2
+    formula: =IRR(IF({1,0,1},{-1,0,2},"x"))

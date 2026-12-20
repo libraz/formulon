@@ -60,20 +60,15 @@ using builtins_detail::to_finite_value;
 // `SEQUENCE`. A lone value is a one-flow series (`IRR(5)` is #NUM!,
 // `MIRR(-5,0.1,0.1)` is #DIV/0!).
 //
-// The per-cell rule then splits on where the cells came from:
-//
-//   - inline `ArrayLiteral` -> each element is coerced to a number and a
-//                              non-numeric element yields #VALUE!
-//                              (literals are direct scalars, not
-//                              range-sourced cells);
-//   - everything else       -> Text / Bool / Blank cells are silently
-//                              skipped, matching SUM / AVERAGE on
-//                              range-sourced inputs.
+// An array literal's elements read as a range's cells do: Text / Bool /
+// Blank are skipped, as SUM / AVERAGE skip them in a range. A lone scalar's
+// error returns at once rather than as a cell's.
 //
 // Returns `true` on success with the cash flows written to `*out_flows`.
 // On failure writes an Excel error into `*out_err` and returns `false`.
-// An error cell encountered during resolution is written to `*out_err`;
-// `*out_cell_error` (when given) tells whether it came from a reference.
+// An error cell or array element encountered during resolution is written to
+// `*out_err`; `*out_cell_error` (when given) tells whether it is held like a
+// cell's error rather than the argument's own scalar error.
 bool collect_cash_flows(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx, std::vector<double>* out_flows, Value* out_err,
                         bool* out_cell_error = nullptr) {
@@ -83,27 +78,17 @@ bool collect_cash_flows(const parser::AstNode& arg, Arena& arena, const Function
     *out_err = Value::error(resolved.error());
     return false;
   }
-  const bool literal = arg.kind() == parser::NodeKind::ArrayLiteral;
   for (const Value& v : resolved.value().cells) {
     if (v.is_error()) {
       *out_err = v;
       if (out_cell_error != nullptr) {
-        *out_cell_error = !literal && !resolved.value().from_scalar;
+        *out_cell_error = !resolved.value().from_scalar;
       }
       return false;
     }
-    if (!literal) {
-      if (v.is_number()) {
-        out_flows->push_back(v.as_number());
-      }
-      continue;
+    if (v.is_number()) {
+      out_flows->push_back(v.as_number());
     }
-    auto coerced = coerce_to_number(v);
-    if (!coerced) {
-      *out_err = Value::error(coerced.error());
-      return false;
-    }
-    out_flows->push_back(coerced.value());
   }
   return true;
 }
@@ -295,8 +280,8 @@ Value eval_irr_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
     return Value::error(ErrorCode::Value);
   }
 
-  // An error cell read through a reference is #VALUE!, whatever the error,
-  // and is reported once the guess has coerced.
+  // An error cell or array element is #VALUE!, whatever the error, and is
+  // reported once the guess has coerced.
   constexpr double kNoDefault[1] = {0.0};
   std::vector<double> flows;
   Value collect_err = Value::blank();
@@ -338,7 +323,7 @@ Value eval_mirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     return Value::error(ErrorCode::Value);
   }
 
-  // An error cell of the values is reported once both rates have coerced.
+  // An error cell or array element of the values is reported once both rates have coerced.
   constexpr double kNoDefaults[2] = {0.0, 0.0};
   std::vector<double> flows;
   Value collect_err = Value::blank();

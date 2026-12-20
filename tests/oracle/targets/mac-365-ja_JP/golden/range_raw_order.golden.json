@@ -6,7 +6,7 @@
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-20T08:14:22Z"
+    "generated_at": "2026-12-20T09:38:17Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -4772,6 +4772,2131 @@
           2,
           1
         ]
+      }
+    },
+    {
+      "id": "rr_kc_irr_lit_noguess",
+      "formula": "=IRR({-1,#N/A,2})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_irr_lit_gdiv",
+      "formula": "=IRR({-1,#N/A,2},1/0)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_irr_if_gx",
+      "formula": "=IRR(IF({1,0,1},{-1,0,2},NA()),\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_irr_rng_gx",
+      "formula": "=IRR(E1:E3,\"x\")",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_irr_lit_gmix",
+      "formula": "=IRR({-1,#N/A,2},{0.1,\"x\"})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_rx",
+      "formula": "=MIRR({-1,#N/A,2},0.1,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_fx",
+      "formula": "=MIRR({-1,#N/A,2},\"x\",0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_na_ok",
+      "formula": "=MIRR({-1,#N/A,2},0.1,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_div_ok",
+      "formula": "=MIRR({-1,#DIV/0!,2},0.1,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_na_fdiv",
+      "formula": "=MIRR({-1,#N/A,2},1/0,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_div_rk",
+      "formula": "=MIRR({-1,#DIV/0!,2},0.1,{0.1,\"x\"})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#DIV/0!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "rr_kc_mirr_rng_div_ok",
+      "formula": "=MIRR(E1:E3,0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_if_div_ok",
+      "formula": "=MIRR(IF({1,0,1},{-1,0,2},1/0),0.1,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_irr_rng_div",
+      "formula": "=IRR(E1:E3)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_irr_if_div",
+      "formula": "=IRR(IF({1,0,1},{-1,0,2},1/0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_irr_lit_div_gk",
+      "formula": "=IRR({-1,#DIV/0!,2},{0.1,0.2})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "rr_kc_irr_lit_div_gna",
+      "formula": "=IRR({-1,#DIV/0!,2},NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rr_kc_irr_lit_na_g",
+      "formula": "=IRR({-1,#N/A,2},0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_irr_lit_div",
+      "formula": "=IRR({-1,#DIV/0!,2})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_tx_na",
+      "formula": "=MIRR({-1,\"x\",#N/A},0.1,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_na_tx",
+      "formula": "=MIRR({-1,#N/A,\"x\"},0.1,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_na_tx_fdiv",
+      "formula": "=MIRR({-1,#N/A,\"x\"},1/0,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_tx_na_fdiv",
+      "formula": "=MIRR({-1,\"x\",#N/A},1/0,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_tx_fdiv",
+      "formula": "=MIRR({-1,\"x\",2},1/0,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_one_na_fdiv",
+      "formula": "=MIRR({#N/A},1/0,0.1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_one_na_rk",
+      "formula": "=MIRR({#N/A},0.1,{0.1,\"x\"})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          {
+            "kind": "error",
+            "code": "#VALUE!"
+          }
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "rr_kc_irr_tx_na_gna",
+      "formula": "=IRR({-1,\"x\",#N/A},NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rr_kc_irr_na_tx_gna",
+      "formula": "=IRR({-1,#N/A,\"x\"},NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rr_kc_irr_one_na",
+      "formula": "=IRR({#N/A})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "rr_kc_irr_scalar_na",
+      "formula": "=IRR(NA())",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_x",
+      "formula": "=MIRR({-1,\"x\",2},0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_mirr_rng_x",
+      "formula": "=MIRR(E1:E3,0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_n3",
+      "formula": "=MIRR({-1,\"3\",2},0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_mirr_rng_n3",
+      "formula": "=MIRR(F1:F3,0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_true",
+      "formula": "=MIRR({-1,TRUE,2},0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_mirr_rng_true",
+      "formula": "=MIRR(G1:G3,0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_empty",
+      "formula": "=MIRR({-1,\"\",2},0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_mirr_rng_empty",
+      "formula": "=MIRR(H1:H3,0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_na_x_div",
+      "formula": "=MIRR({-1,#N/A,\"x\",#DIV/0!,2},0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_rng_na_x_div",
+      "formula": "=MIRR(I1:I5,0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_lit_div_x_na",
+      "formula": "=MIRR({-1,#DIV/0!,\"x\",#N/A,2},0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_rng_div_x_na",
+      "formula": "=MIRR(J1:J5,0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "rr_kc_mirr_if_x",
+      "formula": "=MIRR(IF({1,0,1},{-1,0,2},\"x\"),0.1,0.1)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_irr_lit_x",
+      "formula": "=IRR({-1,\"x\",2})",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_irr_rng_x",
+      "formula": "=IRR(E1:E3)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_irr_lit_n3",
+      "formula": "=IRR({-1,\"3\",2})",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_irr_rng_n3",
+      "formula": "=IRR(F1:F3)",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "rr_kc_irr_if_x",
+      "formula": "=IRR(IF({1,0,1},{-1,0,2},\"x\"))",
+      "setup": {
+        "E1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "E2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "E3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "F1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "F2": {
+          "kind": "formula",
+          "formula": "=\"3\""
+        },
+        "F3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "G1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "G2": {
+          "kind": "formula",
+          "formula": "=TRUE"
+        },
+        "G3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "H1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "H2": {
+          "kind": "formula",
+          "formula": "=\"\""
+        },
+        "H3": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "I1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "I2": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "I3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "I4": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "I5": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "J1": {
+          "kind": "number",
+          "value": -1.0
+        },
+        "J2": {
+          "kind": "formula",
+          "formula": "=1/0"
+        },
+        "J3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "J4": {
+          "kind": "formula",
+          "formula": "=NA()"
+        },
+        "J5": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
       }
     }
   ]
