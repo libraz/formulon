@@ -413,12 +413,29 @@ TEST(TableCalcColumnSharedXml, DifferentFormulaIsWrittenOnItsOwn) {
   EXPECT_EQ(CountOf(xml, kMember), 2U) << xml;
 }
 
-TEST(TableCalcColumnSharedXml, ConstantMasterWritesTheGroupIndividually) {
+// The master overwritten by a value: the next member carries the text in its own cell's form and the group keeps
+// its ref, as Excel saves it.
+TEST(TableCalcColumnSharedXml, ConstantMasterMovesTheTextToTheNextMember) {
   Workbook wb = SharedBook();
-  SetNumber(wb, "C3", 1);
+  SetNumber(wb, "C3", 5);
+  SetFormula(wb, "C5", "=A5*20");
   const std::string xml = SheetXml(wb);
-  EXPECT_EQ(CountOf(xml, "t=\"shared\""), 0U) << xml;
-  EXPECT_NE(xml.find("<c r=\"C4\"><f>A4*10</f></c>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<c r=\"C4\"><f t=\"shared\" ref=\"C3:C6\" si=\"0\">A4*10</f></c>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<c r=\"C5\"><f>A5*20</f></c>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find(std::string("<c r=\"C6\">") + std::string(kMember) + "</c>"), std::string::npos) << xml;
+  EXPECT_EQ(CountOf(xml, "t=\"shared\""), 2U) << xml;
+}
+
+// A group of a formula recalculated every time is shared, `ca` on the master and on every member, as Excel saves it.
+TEST(TableCalcColumnSharedXml, VolatileGroupIsSharedWithCaOnEveryCell) {
+  Workbook wb = Workbook::create();
+  for (const char* at : {"C3", "C4", "C5", "C6"}) {
+    SetFormula(wb, at, "=TODAY()");
+  }
+  wb.sheet(0U).mutable_shared_formula_groups().push_back(SharedFormulaGroup{MergeRange{2U, 2U, 5U, 2U}});
+  const std::string xml = SheetXml(wb);
+  EXPECT_NE(xml.find("<f t=\"shared\" ref=\"C3:C6\" ca=\"1\" si=\"0\">TODAY()</f>"), std::string::npos) << xml;
+  EXPECT_EQ(CountOf(xml, "<f t=\"shared\" ca=\"1\" si=\"0\"/>"), 3U) << xml;
 }
 
 TEST(TableCalcColumnSharedXml, SavedBookReadsBackTheSameFormulas) {

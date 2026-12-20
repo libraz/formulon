@@ -312,11 +312,30 @@ const parser::AstNode* CellFormulaRoot(const Cell& cell, Arena& arena) {
   return formula_root_for_save(cell, arena);
 }
 
+// The group's master: its top-left cell, or, when that cell holds a value
+// in place of a formula, the first sharable formula cell after it in row
+// order. Null when there is none.
+std::optional<CellAddress> GroupMaster(const Sheet& sheet, const MergeRange& ref) {
+  const Cell* top_left = sheet.cell_at(ref.first_row, ref.first_col);
+  if (top_left == nullptr || !top_left->formula_text.empty() || top_left->cached_value.is_blank()) {
+    return CellAddress{ref.first_row, ref.first_col};
+  }
+  for (std::uint32_t row = ref.first_row; row <= ref.last_row; ++row) {
+    for (std::uint32_t col = ref.first_col; col <= ref.last_col; ++col) {
+      if (SharableFormulaCell(sheet, row, col, sheet.cell_at(row, col))) {
+        return CellAddress{row, col};
+      }
+    }
+  }
+  return std::nullopt;
+}
+
 // The role of each cell of the sheet's shared-formula groups, verified now:
-// a group whose master (top-left cell) is no sharable formula, or is
-// recalculated every time, is written individually; a member is shared only
-// when its formula is the master's moved to its cell, as text. `si` counts
-// from 0 over the groups written; a cell keeps the first group claiming it.
+// a group whose master is no sharable formula, or calls a registered host
+// function, is written individually; a member is shared only when its
+// formula is the master's moved to its cell, as text. The group keeps its
+// `ref`. `si` counts from 0 over the groups written; a cell keeps the first
+// group claiming it.
 SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host) {
   SharedRoles roles;
   std::uint32_t next_si = 0;
@@ -325,19 +344,18 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
   Arena shift_arena;
   for (const SharedFormulaGroup& group : sheet.shared_formula_groups()) {
     const MergeRange& ref = group.ref;
-    const Cell* master = sheet.cell_at(ref.first_row, ref.first_col);
-    if (!SharableFormulaCell(sheet, ref.first_row, ref.first_col, master) ||
-        roles.count(dynamic_array_cell_key(ref.first_row, ref.first_col)) != 0U) {
+    const std::optional<CellAddress> at = GroupMaster(sheet, ref);
+    const Cell* master = at ? sheet.cell_at(at->row, at->col) : nullptr;
+    if (!at || !SharableFormulaCell(sheet, at->row, at->col, master) ||
+        roles.count(dynamic_array_cell_key(at->row, at->col)) != 0U) {
       continue;
     }
     const parser::AstNode* root = CellFormulaRoot(*master, master_arena);
-    if (root == nullptr || formula_cell_recalc_flags(sheet, ref.first_row, ref.first_col, *master, root, name_shapes,
-                                                     host, RecalcMark::kNone)
-                               .always_calculates) {
+    if (root == nullptr || xlsb::formula_recalc_flags(*root, name_shapes, host).calls_registered_host) {
       continue;
     }
     const std::uint32_t si = next_si++;
-    roles.emplace(dynamic_array_cell_key(ref.first_row, ref.first_col), SharedRole{si, true, ref});
+    roles.emplace(dynamic_array_cell_key(at->row, at->col), SharedRole{si, true, ref});
     for (std::uint32_t row = ref.first_row; row <= ref.last_row; ++row) {
       for (std::uint32_t col = ref.first_col; col <= ref.last_col; ++col) {
         const Cell* cell = sheet.cell_at(row, col);
@@ -346,9 +364,9 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
         }
         const parser::AstNode* own = CellFormulaRoot(*cell, member_arena);
         shift_arena.reset();
-        const parser::AstNode* moved =
-            parser::shift_relative_refs(*root, shift_arena, static_cast<std::int32_t>(row - ref.first_row),
-                                        static_cast<std::int32_t>(col - ref.first_col));
+        const parser::AstNode* moved = parser::shift_relative_refs(
+            *root, shift_arena, static_cast<std::int32_t>(row) - static_cast<std::int32_t>(at->row),
+            static_cast<std::int32_t>(col) - static_cast<std::int32_t>(at->col));
         if (own != nullptr && moved != nullptr && parser::format_formula(*own) == parser::format_formula(*moved)) {
           roles.emplace(dynamic_array_cell_key(row, col), SharedRole{si, false, ref});
         }
@@ -473,10 +491,10 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
     } else if (shared != nullptr && !shared->master) {
       // A member carries no text: a reader moves the master's to this cell.
       out.append("<f t=\"shared\"");
-      append_xml_attr_uint(out, "si", shared->si);
       if (calculate_on_open) {
         emit_xsd_bool_attr(out, "ca", true);
       }
+      append_xml_attr_uint(out, "si", shared->si);
       out.append("/>");
       AppendFormulaValue(out, shown);
       out.append("</c>");
@@ -485,10 +503,10 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
       out.append("<f t=\"shared\" ref=\"");
       AppendFormulaRef(out, shared->ref.first_row, shared->ref.first_col, shared->ref.last_row, shared->ref.last_col);
       out.push_back('"');
-      append_xml_attr_uint(out, "si", shared->si);
       if (calculate_on_open) {
         emit_xsd_bool_attr(out, "ca", true);
       }
+      append_xml_attr_uint(out, "si", shared->si);
       out.push_back('>');
     } else {
       out.append(calculate_on_open ? "<f ca=\"1\">" : "<f>");
