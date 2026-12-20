@@ -291,5 +291,90 @@ TEST(DepExtractor, ThreeDSpanMetadataIncludesWholeAxisReferences) {
   EXPECT_EQ(deps.three_d_spans[0], (ThreeDSheetSpanDependency{0U, 1U}));
 }
 
+std::vector<CellNodeId> Join(std::vector<CellNodeId> a, const std::vector<CellNodeId>& b) {
+  a.insert(a.end(), b.begin(), b.end());
+  std::sort(a.begin(), a.end(),
+            [](CellNodeId x, CellNodeId y) { return x.row != y.row ? x.row < y.row : x.col < y.col; });
+  a.erase(std::unique(a.begin(), a.end()), a.end());
+  return Sorted(a);
+}
+
+TEST(DepExtractor, ResizedValueRangeTakesTheCriteriaShapeFromItsTopLeft) {
+  const Workbook wb = Workbook::create();
+  // B1:B5 is read as B1:B10, never past it.
+  EXPECT_EQ(Sorted(ExtractFrom("SUMIF(A1:A10,\"x\",B1:B5)", wb).cell_deps),
+            Join(RectCells(0U, 0U, 9U, 0U, 0U), RectCells(0U, 0U, 9U, 1U, 1U)));
+  EXPECT_EQ(Sorted(ExtractFrom("AVERAGEIF(A1:B2,\"x\",D1)", wb).cell_deps),
+            Join(RectCells(0U, 0U, 1U, 0U, 1U), RectCells(0U, 0U, 1U, 3U, 4U)));
+  EXPECT_EQ(Sorted(ExtractFrom("LET(b,D1,SUMIF(A1:A3,\"x\",b))", wb).cell_deps),
+            Join(RectCells(0U, 0U, 2U, 0U, 0U), RectCells(0U, 0U, 2U, 3U, 3U)));
+}
+
+TEST(DepExtractor, ComputedValueRangeGrowsFromEveryTopLeftItCanHave) {
+  const Workbook wb = Workbook::create();
+  std::vector<CellNodeId> want = Join(RectCells(0U, 0U, 1U, 0U, 0U), RectCells(0U, 0U, 3U, 1U, 2U));
+  want = Join(want, {CellNodeId{0U, 0U, 25U}});
+  EXPECT_EQ(Sorted(ExtractFrom("SUMIF(A1:A2,\"x\",CHOOSE(Z1,B1,C3))", wb).cell_deps), want);
+}
+
+TEST(DepExtractor, WholeAxisValueOrCriteriaRangeIsNotResized) {
+  const Workbook wb = Workbook::create();
+  const ExtractedDeps values = ExtractFrom("SUMIF(A1:A2,\"x\",B:B)", wb);
+  EXPECT_EQ(Sorted(values.cell_deps), RectCells(0U, 0U, 1U, 0U, 0U));
+  ASSERT_EQ(values.range_deps.size(), 1U);
+  EXPECT_TRUE(HasRangeDep(values, CellRangeDependency{0U, 0U, Sheet::kMaxRows - 1U, 1U, 1U}));
+  const ExtractedDeps criteria = ExtractFrom("SUMIF(A:A,\"x\",B1)", wb);
+  EXPECT_EQ(Sorted(criteria.cell_deps), (std::vector<CellNodeId>{CellNodeId{0U, 0U, 1U}}));
+  ASSERT_EQ(criteria.range_deps.size(), 1U);
+}
+
+TEST(DepExtractor, SumifsFamilyIsNotResized) {
+  const Workbook wb = Workbook::create();
+  EXPECT_EQ(Sorted(ExtractFrom("SUMIFS(B1,A1:A3,\"x\")", wb).cell_deps),
+            Join(RectCells(0U, 0U, 2U, 0U, 0U), {CellNodeId{0U, 0U, 1U}}));
+}
+
+TEST(DepExtractor, ComputedEndpointsRegisterTheBoundingBox) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Pick", "=LAMBDA(x,x)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("SumTo", "=LAMBDA(x,y,SUM(x:y))")));
+  const std::vector<CellNodeId> d1_d3 = RectCells(0U, 0U, 2U, 3U, 3U);
+  EXPECT_EQ(Sorted(ExtractFrom("SUM(LET(r,D1,r):D3)", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("LAMBDA(x,SUM(x:D3))(D1)", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("SumTo(D1,D3)", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("SUM(LAMBDA(x,x)(D1):D3)", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("SUM(Pick(D1):D3)", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("LAMBDA(f,SUM(f(D1):D3))(LAMBDA(x,x))", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("LAMBDA(f,SUM(f(D1):D3))(Pick)", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("SUM(TRIMRANGE(D1:D1):D3)", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("SUM((@D1:D1):D3)", wb).cell_deps), d1_d3);
+  // The intersection's operands are read as written, so D1:D5 covers the D1:D3 the endpoint spans.
+  EXPECT_EQ(Sorted(ExtractFrom("SUM((D1:D1 D1:D5):D3)", wb).cell_deps), RectCells(0U, 0U, 4U, 3U, 3U));
+  EXPECT_FALSE(ExtractFrom("SUM(TRIMRANGE(D1:D1):D3)", wb).is_volatile);
+}
+
+TEST(DepExtractor, LetNameBoundToANamedLambdaWalksItsBodyWhenCalled) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("MyFn", "=LAMBDA(x,x+Sheet1!$D$2)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Alias", "=MyFn")));
+  const std::vector<CellNodeId> d2{CellNodeId{0U, 1U, 3U}};
+  EXPECT_EQ(Sorted(ExtractFrom("LET(f,MyFn,f(1))", wb).cell_deps), d2);
+  EXPECT_EQ(Sorted(ExtractFrom("LET(f,Alias,g,f,g(1))", wb).cell_deps), d2);
+  EXPECT_EQ(Sorted(ExtractFrom("LET(f,MyFn,MAP({1},f))", wb).cell_deps), d2);
+}
+
+TEST(DepExtractor, RecursiveNamedLambdaFootprintTerminates) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Rec", "=LAMBDA(n,IF(n<=0,Sheet1!$D$1,Rec(n-1)))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Ping", "=LAMBDA(n,IF(n<=0,Sheet1!$D$1,Pong(n-1)))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Pong", "=LAMBDA(n,Ping(n))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Loop", "=LAMBDA(n,Loop(n))")));
+  const std::vector<CellNodeId> d1_d3 = RectCells(0U, 0U, 2U, 3U, 3U);
+  EXPECT_EQ(Sorted(ExtractFrom("SUM(Rec(2):D3)", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("SUM(Ping(2):D3)", wb).cell_deps), d1_d3);
+  EXPECT_EQ(Sorted(ExtractFrom("SUM(Loop(2):D3)", wb).cell_deps), (std::vector<CellNodeId>{CellNodeId{0U, 2U, 3U}}));
+  EXPECT_EQ(Sorted(ExtractFrom("LET(f,LAMBDA(g,n,IF(n<=0,D1,g(g,n-1))),SUM(f(f,2):D3))", wb).cell_deps), d1_d3);
+}
+
 }  // namespace
 }  // namespace formulon::eval
