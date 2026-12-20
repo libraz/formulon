@@ -2602,7 +2602,8 @@ class AutoFilterColumn:
     #: The icon set the icon filter's icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``);
     #: a later set raises :class:`InvalidArgumentError`, because the core ``iconFilter`` cannot name one.
     icon_set: int = 0
-    #: The index of the icon the icon filter keeps; ``None`` when the filter names no icon.
+    #: The index of the icon the icon filter keeps; ``None`` when the filter names no icon. A file can store an index
+    #: past 2147483647; it reads as 2147483647, and setting that value back keeps the stored index.
     icon_index: Optional[int] = None
 
 
@@ -2623,7 +2624,8 @@ class AutoFilterSortCondition:
     #: The icon set the condition's icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``);
     #: a later set raises :class:`InvalidArgumentError`, because the core ``sortCondition`` cannot name one.
     icon_set: int = 0
-    #: The index of the icon the condition sorts by; ``None`` when it names no icon.
+    #: The index of the icon the condition sorts by; ``None`` when it names no icon. A file can store an index past
+    #: 2147483647; it reads as 2147483647, and setting that value back keeps the stored index.
     icon_index: Optional[int] = None
 
 

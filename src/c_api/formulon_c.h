@@ -12433,7 +12433,8 @@ typedef struct {
    *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; a later set is refused with `FM_STATUS_INVALID_ARGUMENT`, because the core
    *  `iconFilter` and `sortCondition` cannot name an x14 set. */
   int32_t icon_set;
-  /** The index of the icon the icon filter keeps. */
+  /** The index of the icon the icon filter keeps. A file can store an index past `int32_t`; it reads saturated to
+   *  INT32_MAX, and setting that value back keeps the stored index. */
   int32_t icon_index;
   /** 1 when `icon_index` is set; 0 means the icon filter names no icon. */
   int32_t has_icon_index;
@@ -12458,7 +12459,8 @@ typedef struct {
    *  `FM_ICON_SET_NAME_FIVE_QUARTERS`; a later set is refused with `FM_STATUS_INVALID_ARGUMENT`, because the core
    *  `iconFilter` and `sortCondition` cannot name an x14 set. */
   int32_t icon_set;
-  /** The index of the icon the condition sorts by. */
+  /** The index of the icon the condition sorts by. A file can store an index past `int32_t`; it reads saturated to
+   *  INT32_MAX, and setting that value back keeps the stored index. */
   int32_t icon_index;
   /** 1 when `icon_index` is set; 0 means the condition names no icon. */
   int32_t has_icon_index;

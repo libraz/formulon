@@ -42,12 +42,14 @@ using formulon::c_api::parts::FragmentValidation;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::resolve_sheet_table;
+using formulon::c_api::parts::saturate_int32;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -186,7 +188,7 @@ void publish(const fm_workbook_t* wb, const formulon::AutoFilter& filter, fm_aut
       case formulon::FilterKind::kIcon:
         c.icon_set = static_cast<int32_t>(in.icon.icon_set);
         c.has_icon_index = in.icon.icon_id.has_value() ? 1 : 0;
-        c.icon_index = static_cast<int32_t>(in.icon.icon_id.value_or(0U));
+        c.icon_index = saturate_int32(in.icon.icon_id.value_or(0U));
         break;
       case formulon::FilterKind::kNone:
         break;
@@ -219,7 +221,7 @@ void publish(const fm_workbook_t* wb, const formulon::AutoFilter& filter, fm_aut
       }
       c.icon_set = static_cast<int32_t>(in.icon_set);
       c.has_icon_index = in.icon_id.has_value() ? 1 : 0;
-      c.icon_index = static_cast<int32_t>(in.icon_id.value_or(0U));
+      c.icon_index = saturate_int32(in.icon_id.value_or(0U));
       conditions.push_back(c);
     }
     out->condition_count = static_cast<uint32_t>(conditions.size());
@@ -417,17 +419,33 @@ fm_status_t filter_from_fm(const fm_auto_filter_t& in, std::size_t dxf_count, fo
   return 0;
 }
 
+// Keeps a stored icon index past int32 when the record restates its saturated report.
+void keep_held_icon(std::optional<uint32_t>& now, const std::optional<uint32_t>& was) {
+  if (now.has_value() && was.has_value() && is_held_setting(static_cast<int32_t>(*now), *was)) {
+    now = was;
+  }
+}
+
 // Copies from `existing` what the C records have no slot for: unmodelled
 // attributes and extensions of the filter, its sort state and each column
 // (matched by `col_id`), a values filter's `calendarType`, and the literal
 // bit of a custom column set back unchanged: only a re-entered criterion
-// takes the entry rule.
+// takes the entry rule. A held icon index past int32 is kept for a column
+// and for a sort condition at the same position and ref.
 void carry_unmodelled(const formulon::AutoFilter& existing, formulon::AutoFilter* model) {
   model->extra_attrs = existing.extra_attrs;
   model->ext_lst_xml = existing.ext_lst_xml;
   if (model->sort.has_value() && existing.sort.has_value()) {
     model->sort->extra_attrs = existing.sort->extra_attrs;
     model->sort->ext_lst_xml = existing.sort->ext_lst_xml;
+    const std::size_t shared = std::min(model->sort->conditions.size(), existing.sort->conditions.size());
+    for (std::size_t i = 0; i < shared; ++i) {
+      formulon::SortCondition& now = model->sort->conditions[i];
+      const formulon::SortCondition& was = existing.sort->conditions[i];
+      if (now.ref == was.ref) {
+        keep_held_icon(now.icon_id, was.icon_id);
+      }
+    }
   }
   for (formulon::FilterColumn& column : model->columns) {
     for (const formulon::FilterColumn& old : existing.columns) {
@@ -438,6 +456,9 @@ void carry_unmodelled(const formulon::AutoFilter& existing, formulon::AutoFilter
       column.extra_xml = old.extra_xml;
       column.ext_xml = old.ext_xml;
       column.values.calendar_type = old.values.calendar_type;
+      if (column.kind == formulon::FilterKind::kIcon && old.kind == formulon::FilterKind::kIcon) {
+        keep_held_icon(column.icon.icon_id, old.icon.icon_id);
+      }
       if (column.kind == formulon::FilterKind::kCustom && old.kind == formulon::FilterKind::kCustom &&
           column.custom.and_join == old.custom.and_join && column.custom.filters.size() == old.custom.filters.size()) {
         for (std::size_t i = 0; i < column.custom.filters.size(); ++i) {

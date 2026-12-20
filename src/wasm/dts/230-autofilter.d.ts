@@ -84,7 +84,8 @@ export interface AutoFilterColumn {
   readonly cellColor: boolean;
   /** The icon set the icon filter's icon comes from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`). */
   readonly iconSet: IconSetName;
-  /** The index of the icon the icon filter keeps; `null` when the filter names no icon. */
+  /** The index of the icon the icon filter keeps; `null` when the filter names no icon. A file can store an index past
+   *  2147483647; it reads as 2147483647, and setting that value back keeps the stored index. */
   readonly iconIndex: number | null;
 }
 
@@ -102,7 +103,8 @@ export interface AutoFilterSortCondition {
   readonly dxfIndex: number | null;
   /** The icon set the condition's icon comes from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`). */
   readonly iconSet: IconSetName;
-  /** The index of the icon the condition sorts by; `null` when it names no icon. */
+  /** The index of the icon the condition sorts by; `null` when it names no icon. A file can store an index past
+   *  2147483647; it reads as 2147483647, and setting that value back keeps the stored index. */
   readonly iconIndex: number | null;
 }
 
@@ -203,7 +205,8 @@ export interface AutoFilterColumnInput {
   /** The icon set the icon filter picks from, one of the built-in sets (`ThreeArrows` .. `FiveQuarters`); a later set
    *  throws an `InvalidArgument` error, because the core `iconFilter` cannot name one. */
   iconSet?: IconSetName;
-  /** The 0-based icon within `iconSet` the icon filter matches; omitted or `null` means no icon. */
+  /** The 0-based icon within `iconSet` the icon filter matches; omitted or `null` means no icon. The value an
+   *  existing record reads as 2147483647 keeps the stored index. */
   iconIndex?: number | null;
 }
 
@@ -224,7 +227,8 @@ export interface AutoFilterSortConditionInput {
    *  later set throws an `InvalidArgument` error, because the core `sortCondition` cannot name one. Omitted is the
    *  first set. */
   iconSet?: IconSetName;
-  /** The index of the icon the condition sorts by; omitted or `null` is none. */
+  /** The index of the icon the condition sorts by; omitted or `null` is none. The value an existing record reads as
+   *  2147483647 keeps the stored index. */
   iconIndex?: number | null;
 }
 

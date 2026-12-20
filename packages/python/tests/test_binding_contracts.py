@@ -806,6 +806,24 @@ class WasmOnlyCapabilityTests(unittest.TestCase):
             wb.sheet(0).ooxml.set_auto_filter_xml(None)
             self.assertIsNone(wb.sheet(0).ooxml.get_auto_filter_xml())
 
+    def test_auto_filter_icon_index_past_int32_reads_saturated_and_keeps_the_stored_index(self) -> None:
+        stored = 'iconId="3000000000"'
+        fragment = (
+            '<autoFilter ref="A1:B5"><filterColumn colId="0">'
+            f'<iconFilter iconSet="3Arrows" {stored}/></filterColumn>'
+            '<sortState ref="A2:B5"><sortCondition sortBy="icon" ref="A2:A5" '
+            f'iconSet="3Arrows" {stored}/></sortState></autoFilter>'
+        )
+        with Workbook.create_default() as wb:
+            sheet = wb.sheet(0)
+            sheet.ooxml.set_auto_filter_xml(fragment)
+            read = sheet.get_auto_filter()
+            assert read is not None and read.sort is not None
+            self.assertEqual(read.columns[0].icon_index, 2147483647)
+            self.assertEqual(read.sort.conditions[0].icon_index, 2147483647)
+            sheet.set_auto_filter(read)
+            self.assertEqual((sheet.ooxml.get_auto_filter_xml() or "").count(stored), 2)
+
     def test_named_cell_style_registration_reaches_the_reader(self) -> None:
         with Workbook.create_default() as wb:
             style_xf_index = wb.ooxml.add_cell_style_xf(StyleAndCalcAccessorTests._xf())

@@ -578,6 +578,38 @@ TEST(FormulonCApiAutoFilter, IconCriteriaRefuseAnX14OnlySet) {
   EXPECT_EQ(got.conditions[0].icon_set, FM_ICON_SET_NAME_FIVE_QUARTERS);
 }
 
+// A file can store an icon index past int32: the record reads it saturated, and setting the record back keeps the
+// stored index.
+TEST(FormulonCApiAutoFilter, IconIndexPastInt32ReadsSaturatedAndSurvivesTheRoundTrip) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_auto_filter_xml(wb.handle, 0,
+                                         "<autoFilter ref=\"A1:B5\"><filterColumn colId=\"0\">"
+                                         "<iconFilter iconSet=\"3Arrows\" iconId=\"3000000000\"/></filterColumn>"
+                                         "<sortState ref=\"A2:B5\"><sortCondition sortBy=\"icon\" ref=\"A2:A5\" "
+                                         "iconSet=\"3Arrows\" iconId=\"3000000000\"/></sortState></autoFilter>"),
+            0)
+      << fm_get_last_error_message();
+  fm_auto_filter_t out = FM_STRUCT_INIT(fm_auto_filter_t);
+  int32_t present = 0;
+  ASSERT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &out), 0) << fm_get_last_error_message();
+  ASSERT_EQ(out.column_count, 1U);
+  ASSERT_EQ(out.condition_count, 1U);
+  EXPECT_EQ(out.columns[0].has_icon_index, 1);
+  EXPECT_EQ(out.columns[0].icon_index, std::numeric_limits<std::int32_t>::max());
+  EXPECT_EQ(out.conditions[0].has_icon_index, 1);
+  EXPECT_EQ(out.conditions[0].icon_index, std::numeric_limits<std::int32_t>::max());
+
+  ASSERT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &out), 0) << fm_get_last_error_message();
+  const char* view = nullptr;
+  ASSERT_EQ(fm_sheet_get_auto_filter_xml(wb.handle, 0, &view), 0);
+  const std::string xml = Str(view);
+  const std::string stored = "iconId=\"3000000000\"";
+  const std::size_t first = xml.find(stored);
+  ASSERT_NE(first, std::string::npos) << xml;
+  EXPECT_NE(xml.find(stored, first + 1U), std::string::npos) << xml;
+}
+
 namespace {
 
 constexpr std::int32_t kI32Max = std::numeric_limits<std::int32_t>::max();
