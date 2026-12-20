@@ -128,3 +128,5 @@ Pull requests are welcome, including small and unfinished ones; the maintainer r
 
 - [formulon-cell](https://formulon.libraz.net/cell/) — Excel-like spreadsheet component for the browser, React and Vue, built on `@libraz/formulon` ([repository](https://github.com/libraz/formulon-cell))
 - [formulon-mcp](https://formulon.libraz.net/mcp/) — MCP server that gives AI agents workbook tools ([repository](https://github.com/libraz/formulon-mcp))
+
+The tools the author wrote to develop Formulon are listed in [Development tools](https://formulon.libraz.net/development/#development-tools).

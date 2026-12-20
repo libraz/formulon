@@ -128,3 +128,5 @@ VBA の実行、旧形式の `.xls`、グラフの描画、Power Query / DAX、�
 
 - [formulon-cell](https://formulon.libraz.net/ja/cell/) — `@libraz/formulon` を使った、ブラウザ・React・Vue 向けの Excel ライクな表計算コンポーネント ([リポジトリ](https://github.com/libraz/formulon-cell))
 - [formulon-mcp](https://formulon.libraz.net/ja/mcp/) — AI エージェントにワークブック操作ツールを提供する MCP サーバー ([リポジトリ](https://github.com/libraz/formulon-mcp))
+
+Formulon の開発に使っている自作ツールは [開発に使っている自作ツール](https://formulon.libraz.net/ja/development/#development-tools) にまとめています。
