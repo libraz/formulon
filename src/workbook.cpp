@@ -1083,6 +1083,7 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
     return;
   }
   mutator.clear_dirty();
+  mutator.seed_volatile_marks(marked_formulas);
   // An automatic book trusted at open leaves its cycles alone until something calculates them.
   if (calc_mode_ != CalcMode::kManual) {
     mutator.hold_kept_cycles();

@@ -194,5 +194,27 @@ TEST(VolatileReadMarks, CycleReaderKeepsItsCycleMark) {
   EXPECT_EQ(marks.volatile_chain.count(CellAddress{0U, 12U}), 0U);
 }
 
+TEST(VolatileReadMarks, TrustedLoadSavesItsLoadedMarksUntilAnEdit) {
+  Workbook source = Workbook::create();
+  Enter(source, 0U, 0U, "=1+0*NOW()");
+  Enter(source, 0U, 1U, "=A1+1");
+  Enter(source, 0U, 2U, "=IF(FALSE,A1,1)");
+  Recalc(source);
+  ASSERT_EQ(VolatileMarks(source), (Marks{CellAddress{0U, 0U}, CellAddress{0U, 1U}}));
+  const auto bytes = io::write_ooxml(source);
+  ASSERT_TRUE(static_cast<bool>(bytes));
+  auto loaded = io::read_ooxml(io::ByteSpan{bytes.value().data(), bytes.value().size()});
+  ASSERT_TRUE(static_cast<bool>(loaded));
+  Workbook& wb = loaded.value().workbook;
+  ASSERT_FALSE(wb.opens_with_recalc());
+  // A book trusted at open saves the marks it was loaded with, not the static closure.
+  EXPECT_EQ(VolatileMarks(wb), (Marks{CellAddress{0U, 0U}, CellAddress{0U, 1U}}));
+  // An edit lapses them: until a pass the static closure stands again.
+  Enter(wb, 5U, 5U, "=1");
+  EXPECT_EQ(VolatileMarks(wb).count(CellAddress{0U, 2U}), 1U);
+  Recalc(wb);
+  EXPECT_EQ(VolatileMarks(wb), (Marks{CellAddress{0U, 0U}, CellAddress{0U, 1U}}));
+}
+
 }  // namespace
 }  // namespace formulon
