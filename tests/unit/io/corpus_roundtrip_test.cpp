@@ -303,12 +303,21 @@ std::string DisplayDigest(const Workbook& wb, const Sheet& sheet) {
       hash = (hash ^ static_cast<unsigned char>(c)) * 1099511628211ULL;
     }
   };
+  // A book that does not keep its cached values on open is recomputed at open in both formats, so its array and
+  // spill members, results like its formula cells, are left out with them.
+  const bool recomputed = !wb.keeps_cached_values_on_open();
+  std::size_t digested = 0;
   for (const auto& [row, col] : cells) {
+    if (recomputed && (sheet.array_block_covering(row, col).has_value() ||
+                       sheet.committed_spill_footprint_covering(row, col).has_value())) {
+      continue;
+    }
+    ++digested;
     mix(std::to_string(row) + ":" + std::to_string(col) + "=");
     mix(text_format::format_cell_for_display(wb, sheet, row, col).text);
     mix("\n");
   }
-  return std::to_string(cells.size()) + "/" + std::to_string(hash);
+  return std::to_string(digested) + "/" + std::to_string(hash);
 }
 
 Model Snapshot(const Workbook& wb) {

@@ -77,6 +77,3 @@ table_slicer.xlsb drop_xlsx xl/slicerCaches/slicerCache1.bin unmodelled_dropped 
 table_slicer.xlsb drop_xlsx xl/slicers/slicer1.bin unmodelled_dropped  # slicer, not written to the other format
 xlsb_parity/globals/metadata_types_src.xlsx drop_xlsb rel:xl/metadata.xml unmodelled_dropped  # XLMDX cell metadata, no xlsb conversion
 xlsb_parity/globals/metadata_types_src.xlsx drop_xlsb xl/metadata.xml unmodelled_dropped  # XLMDX cell metadata, no xlsb conversion
-
-# Cells whose display text an xlsb save and reload changes.
-bare_table_name/authored.xlsx model_xlsb cell_display known_gap  # formulas saved without a cached value, and their array members, read back from xlsb showing 0

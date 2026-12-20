@@ -190,6 +190,25 @@ TEST(XlsbWorkbookFidelity, CalcPropMatchesTheSpecExample) {
   EXPECT_EQ(std::vector<std::uint8_t>(p.data, p.data + p.size), expected);
 }
 
+// A book loaded with an older calcId and fullCalcOnLoad keeps both in its xlsb save (recalcID and fFullCalcOnLoad, the
+// low bit of the flags at offset 24), so Excel and a reload recompute it at open in both formats.
+TEST(XlsbWorkbookFidelity, FullCalcOnLoadAndAnOlderCalcIdSurviveTheXlsbSave) {
+  const Workbook source = FromXlsx(ReadFixture("excel/bare_table_name/authored.xlsx"));
+  ASSERT_TRUE(source.calc_options().full_calc_on_load);
+  ASSERT_FALSE(source.keeps_cached_values_on_open());
+  const std::vector<std::uint8_t> saved = ToXlsb(source);
+  const std::vector<std::vector<std::uint8_t>> props = WorkbookRecords(saved, kBrtCalcProp);
+  ASSERT_EQ(props.size(), 1U);
+  ASSERT_GE(props[0].size(), 26U);
+  EXPECT_EQ(std::vector<std::uint8_t>(props[0].begin(), props[0].begin() + 4),
+            (std::vector<std::uint8_t>{0x67, 0xE6, 0x01, 0x00}));  // 124519
+  EXPECT_EQ(props[0][24] & 0x01U, 0x01U);
+  const Workbook reloaded = FromXlsb(saved);
+  EXPECT_TRUE(reloaded.calc_options().full_calc_on_load);
+  EXPECT_EQ(reloaded.calc_options().calc_id, 124519U);
+  EXPECT_FALSE(reloaded.keeps_cached_values_on_open());
+}
+
 TEST(XlsbWorkbookFidelity, DefaultCalcSettingsWriteNoCalcProp) {
   Workbook wb = Workbook::create();
   wb.mutable_calc_options() = CalcOptions{};
