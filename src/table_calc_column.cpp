@@ -26,7 +26,6 @@
 #include "eval/recalc_engine.h"
 #include "io/dynamic_array_formula.h"
 #include "io/styles_writer.h"
-#include "io/xlsb/ptg_writer.h"
 #include "merge_range.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
@@ -141,16 +140,13 @@ Expected<const parser::AstNode*, Error> parse_calculated_formula(const Workbook&
 }
 
 /// Replaces the shared-formula groups over a column's data `cells` with one group of `root` filled down them, when
-/// that fill may be written shared: no structured reference, not recalculated every time, and not `array` (one
-/// array formula per cell).
-void regroup_calculated_column(const Workbook& wb, Sheet& sheet, std::size_t sheet_index, const MergeRange& cells,
-                               const parser::AstNode& root, bool array) {
+/// that fill may be written shared: no structured reference and not `array` (one array formula per cell).
+void regroup_calculated_column(Sheet& sheet, const MergeRange& cells, const parser::AstNode& root, bool array) {
   std::vector<SharedFormulaGroup>& groups = sheet.mutable_shared_formula_groups();
   groups.erase(std::remove_if(groups.begin(), groups.end(),
                               [&cells](const SharedFormulaGroup& group) { return intersects(group.ref, cells); }),
                groups.end());
-  if (!array && !contains_structured_ref(root) &&
-      !io::xlsb::formula_always_calculates(root, io::name_shapes(wb, sheet_index), {})) {
+  if (!array && !contains_structured_ref(root)) {
     groups.push_back(SharedFormulaGroup{cells});
   }
 }
@@ -255,7 +251,7 @@ Expected<void, Error> Workbook::set_table_calculated_column(std::size_t sheet_in
   if (rows.count > 0U) {
     Sheet& sheet = sheets_[sheet_index];
     detail::fill_calculated_columns_locked(*this, sheet, mutator, table, rows.first, rows.last(), column, column);
-    regroup_calculated_column(*this, sheet, sheet_index, MergeRange{rows.first, col, rows.last(), col}, *root, false);
+    regroup_calculated_column(sheet, MergeRange{rows.first, col, rows.last(), col}, *root, false);
   }
   reindex_formulas_referencing_table(sheets_, mutator, *this, {table.name, table.display_name});
   return Expected<void, Error>::Ok();
@@ -354,7 +350,7 @@ Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t s
     }
   }
   const MergeRange cells{rows.first, col, rows.last(), col};
-  regroup_calculated_column(*this, sheet, sheet_index, cells, *root, dynamic);
+  regroup_calculated_column(sheet, cells, *root, dynamic);
   const TableMetadata& table = tables_[*table_index];
   reindex_formulas_referencing_table(sheets_, engine_->locked_mutator(), *this, {table.name, table.display_name});
   return cells;

@@ -322,12 +322,14 @@ TEST(TableCalcColumnSet, StructuredReferenceIsFilledButNotShared) {
   EXPECT_EQ(CountOf(SheetXml(wb), "t=\"shared\""), 0U);
 }
 
-TEST(TableCalcColumnSet, VolatileFormulaIsNotShared) {
+// A formula recalculated every time is shared like any other, as Excel saves a TODAY() fill.
+TEST(TableCalcColumnSet, VolatileFormulaIsShared) {
   Workbook wb = PatternBook("cccc");
   AddTable(wb, "A2:C6");
   ASSERT_TRUE(wb.set_table_calculated_column(0U, 0U, 2U, "=A3+RAND()").has_value());
   EXPECT_EQ(FormulaAt(wb, "C4"), "=A4+RAND()");
-  EXPECT_TRUE(wb.sheet(0U).shared_formula_groups().empty());
+  ASSERT_EQ(wb.sheet(0U).shared_formula_groups().size(), 1U);
+  EXPECT_EQ(wb.sheet(0U).shared_formula_groups()[0].ref, (MergeRange{2U, 2U, 5U, 2U}));
 }
 
 TEST(TableCalcColumnClear, RemovesTheMarkAndKeepsTheCells) {

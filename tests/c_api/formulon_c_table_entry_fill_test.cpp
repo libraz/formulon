@@ -214,6 +214,20 @@ TEST(FormulonCApiTableEntryFill, ArrayAndPlainFormulasRewriteEachOthersMarkedCol
   EXPECT_EQ(NumberAt(wb, 4, 2), 40.0);
 }
 
+TEST(FormulonCApiTableEntryFill, AnAlwaysCalculatingFillIsSavedAsOneSharedGroup) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 2, "=TODAY()"), 0) << fm_get_last_error_message();
+  ASSERT_EQ(Groups(wb).size(), 1U);
+  EXPECT_EQ(Groups(wb)[0].ref, (formulon::MergeRange{1, 2, 4, 2}));
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  const std::string sheet_xml =
+      ExtractZipEntry(std::vector<std::uint8_t>(saved.data, saved.data + saved.len), "xl/worksheets/sheet1.xml");
+  EXPECT_NE(sheet_xml.find("<f t=\"shared\" ref=\"C2:C5\" ca=\"1\" si=\"0\">TODAY()</f>"), std::string::npos)
+      << sheet_xml;
+}
+
 TEST(FormulonCApiTableEntryFill, FilledCellsShowTheEnteredCellsNumberFormatEvenOverText) {
   WorkbookGuard wb;
   BuildTable(wb);
