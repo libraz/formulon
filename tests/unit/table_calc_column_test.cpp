@@ -400,10 +400,24 @@ TEST(TableCalcColumnSharedXml, SetColumnIsWrittenAsOneSharedFormula) {
   EXPECT_EQ(CountOf(xml, kMember), 3U) << xml;
 }
 
-TEST(TableCalcColumnSharedXml, SameFormulaReenteredStaysShared) {
+// A re-entered member leaves the group and is written on its own, as Excel saves it; the group keeps its ref.
+TEST(TableCalcColumnSharedXml, SameFormulaReenteredLeavesTheGroup) {
   Workbook wb = SharedBook();
   SetFormula(wb, "C5", "=A5*10");
-  EXPECT_EQ(CountOf(SheetXml(wb), kMember), 3U);
+  const std::string xml = SheetXml(wb);
+  EXPECT_NE(xml.find("<c r=\"C5\"><f>A5*10</f></c>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find(kMaster), std::string::npos) << xml;
+  EXPECT_EQ(CountOf(xml, kMember), 2U) << xml;
+}
+
+// The master re-entered: the next member carries the text and the group keeps its ref, as Excel saves it.
+TEST(TableCalcColumnSharedXml, ReenteredMasterMovesTheTextToTheNextMember) {
+  Workbook wb = SharedBook();
+  SetFormula(wb, "C3", "=A3*10");
+  const std::string xml = SheetXml(wb);
+  EXPECT_NE(xml.find("<c r=\"C3\"><f>A3*10</f></c>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<c r=\"C4\"><f t=\"shared\" ref=\"C3:C6\" si=\"0\">A4*10</f></c>"), std::string::npos) << xml;
+  EXPECT_EQ(CountOf(xml, kMember), 2U) << xml;
 }
 
 TEST(TableCalcColumnSharedXml, DifferentFormulaIsWrittenOnItsOwn) {
@@ -435,6 +449,9 @@ TEST(TableCalcColumnSharedXml, VolatileGroupIsSharedWithCaOnEveryCell) {
     SetFormula(wb, at, "=TODAY()");
   }
   wb.sheet(0U).mutable_shared_formula_groups().push_back(SharedFormulaGroup{MergeRange{2U, 2U, 5U, 2U}});
+  for (std::uint32_t row = 2U; row <= 5U; ++row) {
+    wb.sheet(0U).set_cell_shared_formula_member(row, 2U);
+  }
   const std::string xml = SheetXml(wb);
   EXPECT_NE(xml.find("<f t=\"shared\" ref=\"C3:C6\" ca=\"1\" si=\"0\">TODAY()</f>"), std::string::npos) << xml;
   EXPECT_EQ(CountOf(xml, "<f t=\"shared\" ca=\"1\" si=\"0\"/>"), 3U) << xml;
@@ -455,14 +472,17 @@ TEST(TableCalcColumnSharedXml, SavedBookReadsBackTheSameFormulas) {
   EXPECT_EQ(Mark(back, 2U), "A3*10");
 }
 
-TEST(TableCalcColumnSharedGroup, RowInsertGrowsTheGroupAndTheNewRowJoinsIt) {
+// The group's ref stretches over an inserted row like a range, but the new row's formula is written on its own,
+// as Excel saves it.
+TEST(TableCalcColumnSharedGroup, RowInsertStretchesTheGroupAndTheNewRowStaysOutside) {
   Workbook wb = SharedBook();
   ASSERT_TRUE(wb.insert_rows(0U, 4U, 1U).has_value());
   ASSERT_EQ(wb.sheet(0U).shared_formula_groups().size(), 1U);
   EXPECT_EQ(wb.sheet(0U).shared_formula_groups()[0].ref, (MergeRange{2U, 2U, 6U, 2U}));
   const std::string xml = SheetXml(wb);
   EXPECT_NE(xml.find("<f t=\"shared\" ref=\"C3:C7\" si=\"0\">A3*10</f>"), std::string::npos) << xml;
-  EXPECT_EQ(CountOf(xml, kMember), 4U) << xml;
+  EXPECT_NE(xml.find("<c r=\"C5\"><f>A5*10</f></c>"), std::string::npos) << xml;
+  EXPECT_EQ(CountOf(xml, kMember), 3U) << xml;
 }
 
 TEST(TableCalcColumnSharedGroup, RowDeleteShrinksTheGroup) {

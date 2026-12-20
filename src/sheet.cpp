@@ -100,6 +100,7 @@ void clone_cell(const Cell& src, Cell& dst) {
   dst.has_explicit_xf = src.has_explicit_xf;
   dst.show_phonetic = src.show_phonetic;
   dst.phonetic_present = src.phonetic_present;
+  dst.shared_formula_member = src.shared_formula_member;
   dst.array_block_cols = src.array_block_cols;
   dst.array_block_rows = src.array_block_rows;
 }
@@ -317,7 +318,9 @@ Cell& Sheet::ensure_overwritten_cell_locked(std::uint32_t row, std::uint32_t col
     clear_spill_locked(anchor->row, anchor->col);
   }
   clear_rich_value_locked(row, col);
-  return rows_[row].ensure(col);
+  Cell& slot = rows_[row].ensure(col);
+  slot.shared_formula_member = false;
+  return slot;
 }
 
 void Sheet::set_cell_value(std::uint32_t row, std::uint32_t col, Value v) {
@@ -385,6 +388,13 @@ void Sheet::set_cell_array_block(std::uint32_t row, std::uint32_t col, std::uint
   if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr) {
     cell->array_block_rows = cols == 0U ? 0U : rows;
     cell->array_block_cols = static_cast<std::uint16_t>(rows == 0U ? 0U : cols);
+  }
+}
+
+void Sheet::set_cell_shared_formula_member(std::uint32_t row, std::uint32_t col) {
+  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr) {
+    cell->shared_formula_member = true;
   }
 }
 

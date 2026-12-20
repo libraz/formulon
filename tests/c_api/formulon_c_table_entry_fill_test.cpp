@@ -228,6 +228,85 @@ TEST(FormulonCApiTableEntryFill, AnAlwaysCalculatingFillIsSavedAsOneSharedGroup)
       << sheet_xml;
 }
 
+bool IsMember(const WorkbookGuard& wb, std::uint32_t row, std::uint32_t col) {
+  const formulon::Cell* cell = CellAt(wb, row, col);
+  return cell != nullptr && cell->shared_formula_member;
+}
+
+// Every cell of a fill is a member of its group, and any later write through any route ends the membership of the
+// cell it writes, as Excel saves such a cell outside the group; the group keeps its ref.
+TEST(FormulonCApiTableEntryFill, AnyWriteToAFilledCellEndsItsGroupMembership) {
+  const auto filled = [](WorkbookGuard& wb) {
+    BuildTable(wb);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0) << fm_get_last_error_message();
+    for (std::uint32_t row = 1; row <= 4U; ++row) {
+      ASSERT_TRUE(IsMember(wb, row, 2)) << row;
+    }
+  };
+  WorkbookGuard value;
+  filled(value);
+  ASSERT_EQ(fm_sheet_set_number(value.handle, 0, 3, 2, 7.0), 0);
+  EXPECT_FALSE(IsMember(value, 3, 2));
+
+  WorkbookGuard formula;
+  filled(formula);
+  ASSERT_EQ(fm_sheet_set_formula(formula.handle, 0, 3, 2, "=A4*10"), 0);
+  EXPECT_FALSE(IsMember(formula, 3, 2));
+  EXPECT_TRUE(IsMember(formula, 2, 2));
+
+  WorkbookGuard array;
+  filled(array);
+  ASSERT_EQ(fm_sheet_set_array_formula(array.handle, 0, record_arg(fm_cell_rect_t{3, 2, 3, 2}), "=A4*10"), 0)
+      << fm_get_last_error_message();
+  EXPECT_FALSE(IsMember(array, 3, 2));
+
+  WorkbookGuard cleared;
+  filled(cleared);
+  ASSERT_EQ(fm_sheet_set_blank(cleared.handle, 0, 3, 2), 0);
+  EXPECT_FALSE(IsMember(cleared, 3, 2));
+  ASSERT_EQ(fm_sheet_set_formula(cleared.handle, 0, 3, 2, "=A4*10"), 0);
+  EXPECT_FALSE(IsMember(cleared, 3, 2));
+
+  WorkbookGuard batch;
+  filled(batch);
+  ASSERT_EQ(fm_workbook_begin_edit_batch(batch.handle), 0);
+  ASSERT_EQ(fm_sheet_set_formula(batch.handle, 0, 3, 2, "=A4*10"), 0);
+  ASSERT_EQ(fm_workbook_end_edit_batch(batch.handle), 0);
+  EXPECT_FALSE(IsMember(batch, 3, 2));
+  ASSERT_EQ(Groups(batch).size(), 1U);
+  EXPECT_EQ(Groups(batch)[0].ref, (formulon::MergeRange{1, 2, 4, 2}));
+
+  // A loaded book has no groups, so none of its cells is a member.
+  WorkbookGuard saved_from;
+  filled(saved_from);
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(saved_from.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(Groups(loaded).empty());
+  for (std::uint32_t row = 1; row <= 4U; ++row) {
+    EXPECT_FALSE(IsMember(loaded, row, 2)) << row;
+  }
+}
+
+// A re-entered member is saved on its own and the master moves to the first remaining member; the ref is kept.
+TEST(FormulonCApiTableEntryFill, AReenteredMemberIsSavedOutsideTheGroup) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=A2*10"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 2, "=A5*10"), 0);
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  const std::string sheet_xml =
+      ExtractZipEntry(std::vector<std::uint8_t>(saved.data, saved.data + saved.len), "xl/worksheets/sheet1.xml");
+  EXPECT_NE(sheet_xml.find("<c r=\"C2\"><f>A2*10</f>"), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<c r=\"C3\"><f t=\"shared\" ref=\"C2:C5\" si=\"0\">A3*10</f>"), std::string::npos)
+      << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<c r=\"C4\"><f t=\"shared\" si=\"0\"/>"), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<c r=\"C5\"><f>A5*10</f>"), std::string::npos) << sheet_xml;
+}
+
 TEST(FormulonCApiTableEntryFill, FilledCellsShowTheEnteredCellsNumberFormatEvenOverText) {
   WorkbookGuard wb;
   BuildTable(wb);

@@ -119,6 +119,10 @@ struct Cell {
   /// (or a setter) rather than the all-zero state Excel infers for an absent
   /// one. Reporting only; the writer spells the element out beside any runs.
   bool phonetic_present : 1;
+  /// A member of the sheet's shared-formula group covering this cell: set by
+  /// the table fill that registered the group, cleared by any later write of
+  /// the cell's value or formula. The writer shares only members.
+  bool shared_formula_member : 1;
   /// Columns and rows of the legacy array formula (CSE) block anchored at
   /// this cell: the fixed rectangle the formula fills, which it never spills
   /// past. Zero rows for a cell that anchors none. Both fit the tail padding
@@ -126,9 +130,14 @@ struct Cell {
   std::uint16_t array_block_cols = 0;
   std::uint32_t array_block_rows = 0;
 
-  // The four flags above are bit-fields so they share one byte with room to
+  // The five flags above are bit-fields so they share one byte with room to
   // spare; C++17 forbids their default member initializers.
-  Cell() noexcept : dynamic_array(false), has_explicit_xf(false), show_phonetic(false), phonetic_present(false) {}
+  Cell() noexcept
+      : dynamic_array(false),
+        has_explicit_xf(false),
+        show_phonetic(false),
+        phonetic_present(false),
+        shared_formula_member(false) {}
 };
 
 }  // namespace formulon

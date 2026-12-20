@@ -161,9 +161,12 @@ struct PivotList : std::vector<std::unique_ptr<pivot::PivotTable>> {
 
 }  // namespace sheet_copy
 
-/// Cells a save may write as one `.xlsx` shared formula: the top-left cell of
-/// `ref` is the master, and the writer shares only the members whose formula
-/// is the master's moved to their cell, writing the rest individually.
+/// Cells a save may write as one `.xlsx` shared formula. `ref` moves and
+/// stretches with row and column edits like any range and is kept when cells
+/// leave the group. Only the cells marked `Cell::shared_formula_member` belong
+/// to it: the first of them in row order is the master, and the writer shares
+/// a member whose formula is the master's moved to its cell, writing every
+/// other cell individually.
 struct SharedFormulaGroup {
   MergeRange ref;
 };
@@ -420,6 +423,12 @@ class Sheet {
   /// extent makes it an ordinary formula. No-op for a cell that holds no
   /// formula.
   void set_cell_array_block(std::uint32_t row, std::uint32_t col, std::uint32_t rows, std::uint32_t cols);
+
+  /// Makes the formula at `(row, col)` a member of the shared-formula group
+  /// covering it (see `Cell::shared_formula_member`); the next write of the
+  /// cell's value or formula ends the membership. No-op for a cell that holds
+  /// no formula.
+  void set_cell_shared_formula_member(std::uint32_t row, std::uint32_t col);
 
   /// Replaces the text of the formula at `(row, col)` with an equivalent
   /// spelling or a reference-shift rewrite, keeping its cached value and
@@ -1201,8 +1210,9 @@ class Sheet {
   /// the tables non-overlapping.
   std::vector<DataTable>& mutable_data_tables() noexcept { return data_tables_; }
 
-  /// The shared-formula groups a calculated-column set registered, in
-  /// registration order; their `ref`s move with row and column edits.
+  /// The shared-formula groups a calculated-column fill registered, in
+  /// registration order; their `ref`s move with row and column edits, and
+  /// their members are the cells marked `Cell::shared_formula_member`.
   const std::vector<SharedFormulaGroup>& shared_formula_groups() const noexcept { return shared_formula_groups_; }
   std::vector<SharedFormulaGroup>& mutable_shared_formula_groups() noexcept { return shared_formula_groups_; }
 
@@ -1639,8 +1649,10 @@ class Sheet {
   /// under a band, an anchor outside it stays. Caller must hold `spill_mutex_`.
   void shift_blocked_spills_locked(const StructuralEdit& edit);
 
-  /// Clears the spill region a write at `(row, col)` displaces and returns the
-  /// cell slot, creating it. Caller must hold `spill_mutex_`.
+  /// Clears the spill region a write at `(row, col)` displaces, the cell's
+  /// rich value and its shared-formula membership, and returns the cell slot,
+  /// creating it. Every value and formula write goes through here. Caller
+  /// must hold `spill_mutex_`.
   Cell& ensure_overwritten_cell_locked(std::uint32_t row, std::uint32_t col);
 
   /// `clear_rich_value` body. Caller must hold `spill_mutex_`.

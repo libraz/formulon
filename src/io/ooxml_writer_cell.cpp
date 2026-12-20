@@ -312,17 +312,17 @@ const parser::AstNode* CellFormulaRoot(const Cell& cell, Arena& arena) {
   return formula_root_for_save(cell, arena);
 }
 
-// The group's master: its top-left cell, or, when that cell holds a value
-// in place of a formula, the first sharable formula cell after it in row
-// order. Null when there is none.
+// Whether `(row, col)` holds a member of a shared-formula group that may sit in a shared formula.
+bool SharableMember(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
+  const Cell* cell = sheet.cell_at(row, col);
+  return cell != nullptr && cell->shared_formula_member && SharableFormulaCell(sheet, row, col, cell);
+}
+
+// The group's master: its first sharable member in row order, or nullopt when none is left.
 std::optional<CellAddress> GroupMaster(const Sheet& sheet, const MergeRange& ref) {
-  const Cell* top_left = sheet.cell_at(ref.first_row, ref.first_col);
-  if (top_left == nullptr || !top_left->formula_text.empty() || top_left->cached_value.is_blank()) {
-    return CellAddress{ref.first_row, ref.first_col};
-  }
   for (std::uint32_t row = ref.first_row; row <= ref.last_row; ++row) {
     for (std::uint32_t col = ref.first_col; col <= ref.last_col; ++col) {
-      if (SharableFormulaCell(sheet, row, col, sheet.cell_at(row, col))) {
+      if (SharableMember(sheet, row, col)) {
         return CellAddress{row, col};
       }
     }
@@ -331,11 +331,11 @@ std::optional<CellAddress> GroupMaster(const Sheet& sheet, const MergeRange& ref
 }
 
 // The role of each cell of the sheet's shared-formula groups, verified now:
-// a group whose master is no sharable formula, or calls a registered host
+// a group with no sharable member, or whose master calls a registered host
 // function, is written individually; a member is shared only when its
-// formula is the master's moved to its cell, as text. The group keeps its
-// `ref`. `si` counts from 0 over the groups written; a cell keeps the first
-// group claiming it.
+// formula is the master's moved to its cell, as text, and every cell that is
+// no member is written on its own. The group keeps its `ref`. `si` counts
+// from 0 over the groups written; a cell keeps the first group claiming it.
 SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host) {
   SharedRoles roles;
   std::uint32_t next_si = 0;
@@ -345,11 +345,10 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
   for (const SharedFormulaGroup& group : sheet.shared_formula_groups()) {
     const MergeRange& ref = group.ref;
     const std::optional<CellAddress> at = GroupMaster(sheet, ref);
-    const Cell* master = at ? sheet.cell_at(at->row, at->col) : nullptr;
-    if (!at || !SharableFormulaCell(sheet, at->row, at->col, master) ||
-        roles.count(dynamic_array_cell_key(at->row, at->col)) != 0U) {
+    if (!at || roles.count(dynamic_array_cell_key(at->row, at->col)) != 0U) {
       continue;
     }
+    const Cell* master = sheet.cell_at(at->row, at->col);
     const parser::AstNode* root = CellFormulaRoot(*master, master_arena);
     if (root == nullptr || xlsb::formula_recalc_flags(*root, name_shapes, host).calls_registered_host) {
       continue;
@@ -358,10 +357,10 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
     roles.emplace(dynamic_array_cell_key(at->row, at->col), SharedRole{si, true, ref});
     for (std::uint32_t row = ref.first_row; row <= ref.last_row; ++row) {
       for (std::uint32_t col = ref.first_col; col <= ref.last_col; ++col) {
-        const Cell* cell = sheet.cell_at(row, col);
-        if (!SharableFormulaCell(sheet, row, col, cell) || roles.count(dynamic_array_cell_key(row, col)) != 0U) {
+        if (!SharableMember(sheet, row, col) || roles.count(dynamic_array_cell_key(row, col)) != 0U) {
           continue;
         }
+        const Cell* cell = sheet.cell_at(row, col);
         const parser::AstNode* own = CellFormulaRoot(*cell, member_arena);
         shift_arena.reset();
         const parser::AstNode* moved = parser::shift_relative_refs(

@@ -139,15 +139,20 @@ Expected<const parser::AstNode*, Error> parse_calculated_formula(const Workbook&
   return root;
 }
 
-/// Replaces the shared-formula groups over a column's data `cells` with one group of `root` filled down them, when
-/// that fill may be written shared: no structured reference and not `array` (one array formula per cell).
+/// Replaces the shared-formula groups over a column's data `cells` with one group of `root` filled down them, every
+/// cell a member, when that fill may be written shared: no structured reference and not `array` (one array formula
+/// per cell).
 void regroup_calculated_column(Sheet& sheet, const MergeRange& cells, const parser::AstNode& root, bool array) {
   std::vector<SharedFormulaGroup>& groups = sheet.mutable_shared_formula_groups();
   groups.erase(std::remove_if(groups.begin(), groups.end(),
                               [&cells](const SharedFormulaGroup& group) { return intersects(group.ref, cells); }),
                groups.end());
-  if (!array && !contains_structured_ref(root)) {
-    groups.push_back(SharedFormulaGroup{cells});
+  if (array || contains_structured_ref(root)) {
+    return;
+  }
+  groups.push_back(SharedFormulaGroup{cells});
+  for (std::uint32_t row = cells.first_row; row <= cells.last_row; ++row) {
+    sheet.set_cell_shared_formula_member(row, cells.first_col);
   }
 }
 
