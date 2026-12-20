@@ -29,8 +29,12 @@
 # release that shipped them -- at that point the new surface *is* what a
 # consumer compiled against, so there is nothing left to excuse.
 
+retyped fm_get_error_display_name :: `error` is int32_t holding an fm_error_code_t, as every enum-valued parameter is; a value naming no error code reads `#UNKNOWN!`
 retyped fm_sheet_set_column_outline :: `level` is int32_t (a bounded setting, 0..7) and a negative level is refused by the C layer
+retyped fm_sheet_set_error :: `error` is int32_t holding an fm_error_code_t, as every enum-valued parameter is; a value naming no error code is refused by the C layer
 retyped fm_sheet_set_row_outline :: `level` is int32_t (a bounded setting, 0..7) and a negative level is refused by the C layer
+retyped fm_workbook_add_pivot_cache_field_shared_item_error :: `error` is int32_t holding an fm_error_code_t, as every enum-valued parameter is; a value naming no error code is refused by the C layer
+retyped fm_workbook_set_pivot_cache_record_error :: `error` is int32_t holding an fm_error_code_t, as every enum-valued parameter is; a value naming no error code is refused by the C layer
 signature fm_get_function_count :: takes `profile_id` before `out_count`: the catalog lists the functions the profile's host offers
 signature fm_get_function_metadata :: takes `profile_id` after `name`: the catalog answers for the profile's host
 signature fm_get_function_name_at :: takes `profile_id` before `index`: the catalog lists the functions the profile's host offers

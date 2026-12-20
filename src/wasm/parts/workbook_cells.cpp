@@ -47,7 +47,7 @@ void JsWorkbook::setError(uint32_t sheet, uint32_t row, uint32_t col, emscripten
   if (!reader.ok()) {
     return;
   }
-  fm_status_t rc = fm_sheet_set_error(handle_, sheet, row, col, static_cast<fm_error_code_t>(code));
+  fm_status_t rc = fm_sheet_set_error(handle_, sheet, row, col, code);
   succeeded(rc);
 }
 

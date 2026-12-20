@@ -236,6 +236,18 @@ TEST(FormulonCApi, ErrorSetterStoresStaticErrorLiteral) {
   EXPECT_EQ(v.kind, FM_VALUE_KIND_ERROR);
   EXPECT_EQ(v.u.error_code, 1);
 }
+TEST(FormulonCApi, ErrorSetterTakesTheNamedErrorCode) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_error(wb.handle, 0, 0, 0, FM_ERROR_CODE_NAME), 0);
+
+  fm_value_t v{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 0, &v), 0);
+  EXPECT_EQ(v.kind, FM_VALUE_KIND_ERROR);
+  EXPECT_EQ(v.u.error_code, FM_ERROR_CODE_NAME);
+  EXPECT_STREQ(fm_get_error_display_name(v.u.error_code), "#NAME?");
+  EXPECT_STREQ(fm_get_error_display_name(FM_ERROR_CODE_GETTING_DATA), "#GETTING_DATA");
+}
 TEST(FormulonCApi, ErrorSetterRejectsInvalidErrorCode) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
@@ -462,7 +474,7 @@ TEST(FormulonCApi, SetValueStoresEveryLiteralKind) {
   value.u.text = "hello";
   ASSERT_EQ(fm_sheet_set_value(wb.handle, 0, 2, 0, &value), 0);
   value.kind = FM_VALUE_KIND_ERROR;
-  value.u.error_code = static_cast<fm_error_code_t>(formulon::ErrorCode::Div0);
+  value.u.error_code = FM_ERROR_CODE_DIV0;
   ASSERT_EQ(fm_sheet_set_value(wb.handle, 0, 3, 0, &value), 0);
 
   fm_value_t read{};
@@ -477,7 +489,7 @@ TEST(FormulonCApi, SetValueStoresEveryLiteralKind) {
   EXPECT_STREQ(read.u.text, "hello");
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 3, 0, &read), 0);
   EXPECT_EQ(read.kind, FM_VALUE_KIND_ERROR);
-  EXPECT_EQ(read.u.error_code, static_cast<fm_error_code_t>(formulon::ErrorCode::Div0));
+  EXPECT_EQ(read.u.error_code, FM_ERROR_CODE_DIV0);
 
   value.kind = FM_VALUE_KIND_BLANK;
   ASSERT_EQ(fm_sheet_set_value(wb.handle, 0, 0, 0, &value), 0);

@@ -236,7 +236,7 @@ Napi::Value Workbook::PivotCacheFieldAddSharedItemError(const Napi::CallbackInfo
   return IndexCall(info, [&](fm_workbook_t* handle, std::size_t* out) {
     const uint32_t cache_id = ArgU32(info, 0);
     const std::size_t field_index = static_cast<std::size_t>(ArgU32(info, 1));
-    const fm_error_code_t error = static_cast<fm_error_code_t>(ArgI32(info, 2));
+    const int32_t error = ArgI32(info, 2);
     return fm_workbook_add_pivot_cache_field_shared_item_error(handle, cache_id, field_index, error, out);
   });
 }
@@ -318,7 +318,7 @@ Napi::Value Workbook::PivotCacheRecordSetError(const Napi::CallbackInfo& info) {
     const CacheRecordArgs record = ReadCacheRecord(info);
     const int32_t error_code = ArgI32(info, 3);
     return fm_workbook_set_pivot_cache_record_error(handle, record.cache_id, record.record_index, record.field_index,
-                                                    static_cast<fm_error_code_t>(error_code));
+                                                    error_code);
   });
 }
 

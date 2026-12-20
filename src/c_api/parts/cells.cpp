@@ -192,7 +192,7 @@ fm_status_t validate_set_bool(uint32_t row, uint32_t col) {
   return check_cell_coord(row, col);
 }
 
-fm_status_t validate_set_error(uint32_t row, uint32_t col, fm_error_code_t error) {
+fm_status_t validate_set_error(uint32_t row, uint32_t col, int32_t error) {
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }
@@ -253,7 +253,7 @@ fm_status_t apply_set_bool(fm_workbook_t* wb, size_t sheet_index, uint32_t row, 
   return follow_table_cell(wb, sheet_index, row, col, false);
 }
 
-fm_status_t apply_set_error(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, fm_error_code_t error) {
+fm_status_t apply_set_error(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, int32_t error) {
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     return rename_from_header(wb, *header, formulon::display_name(static_cast<formulon::ErrorCode>(error)));
   }
@@ -497,7 +497,7 @@ extern "C" fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, 
 }
 
 extern "C" fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
-                                          fm_error_code_t error) {
+                                          int32_t error) {
   clear_last_error();
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

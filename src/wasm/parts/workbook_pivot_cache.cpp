@@ -257,9 +257,8 @@ double JsWorkbook::pivotCacheFieldAddSharedItemError(uint32_t cacheId, uint32_t 
   if (!live()) {
     return 0.0;
   }
-  return count_or_zero(fm_workbook_add_pivot_cache_field_shared_item_error(
-                           handle_, cacheId, fieldIndex, static_cast<fm_error_code_t>(errorCode), &index),
-                       index);
+  return count_or_zero(
+      fm_workbook_add_pivot_cache_field_shared_item_error(handle_, cacheId, fieldIndex, errorCode, &index), index);
 }
 
 void JsWorkbook::pivotCacheFieldClearSharedItems(uint32_t cacheId, uint32_t fieldIndex) {
@@ -339,9 +338,9 @@ void JsWorkbook::pivotCacheRecordSetBlank(uint32_t cacheId, uint32_t recordIndex
 
 void JsWorkbook::pivotCacheRecordSetError(uint32_t cacheId, uint32_t recordIndex, uint32_t fieldIndex,
                                           int32_t errorCode) {
-  succeeded(handle_ != nullptr ? fm_workbook_set_pivot_cache_record_error(handle_, cacheId, recordIndex, fieldIndex,
-                                                                          static_cast<fm_error_code_t>(errorCode))
-                               : kBindingInvalidHandle);
+  succeeded(handle_ != nullptr
+                ? fm_workbook_set_pivot_cache_record_error(handle_, cacheId, recordIndex, fieldIndex, errorCode)
+                : kBindingInvalidHandle);
 }
 
 emscripten::val JsWorkbook::pivotCacheGetOptions(uint32_t cacheId) const {

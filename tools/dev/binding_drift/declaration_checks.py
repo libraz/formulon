@@ -22,11 +22,9 @@ from .enum_decl import (
     _cpp_enum_class_values,
     _extract_c_typedef_enum,
     _extract_c_typedef_enum_members,
-    _extract_cpp_enum_class,
     _extract_ts_union,
     _parse_ts_named_enum,
     c_member_keys,
-    cpp_member_key,
     norm_member,
 )
 from .surface_files import (
@@ -556,50 +554,17 @@ def check_readme_counts() -> List[str]:
     return problems
 
 
-# Maps each `.d.ts` enum name to the (source description, extractor) pair
-# that finds its mirrored C/C++ enum's ordinal sequence. `fm_*_t` names
-# resolve against formulon_c.h; the remaining few are plain C++ `enum
-# class` types in their own small headers (comparing against the giant
-# formulon_c.h text for those would just add false-positive risk from an
-# unrelated same-named enum elsewhere).
-_DTS_ENUM_SOURCES = {
-    "ValueKind": (CAPI_HEADER, "fm_value_kind_t", _extract_c_typedef_enum),
-    "WorkbookFormat": (CAPI_HEADER, "fm_workbook_format_t", _extract_c_typedef_enum),
-    "PivotCellKind": (CAPI_HEADER, "fm_pivot_cell_kind_t", _extract_c_typedef_enum),
-    "PivotAxis": (CAPI_HEADER, "fm_pivot_axis_t", _extract_c_typedef_enum),
-    "PivotAggregation": (CAPI_HEADER, "fm_pivot_aggregation_t", _extract_c_typedef_enum),
-    "PivotShowValuesAs": (CAPI_HEADER, "fm_pivot_show_values_as_t", _extract_c_typedef_enum),
-    "PivotFilterKind": (CAPI_HEADER, "fm_pivot_filter_kind_t", _extract_c_typedef_enum),
-    "PivotCalendar": (CAPI_HEADER, "fm_pivot_calendar_t", _extract_c_typedef_enum),
-    "PivotSortOrder": (CAPI_HEADER, "fm_pivot_sort_order_t", _extract_c_typedef_enum),
-    "PivotReportLayout": (CAPI_HEADER, "fm_pivot_report_layout_t", _extract_c_typedef_enum),
-    "SheetVisibility": (CAPI_HEADER, "fm_sheet_visibility_t", _extract_c_typedef_enum),
-    "CollationStrength": (CAPI_HEADER, "fm_collation_strength_t", _extract_c_typedef_enum),
-    "ParseErrorCode": (CAPI_HEADER, "fm_parse_error_code_t", _extract_c_typedef_enum),
-    "CfRuleType": (CAPI_HEADER, "fm_cf_rule_type_t", _extract_c_typedef_enum),
-    "CfValueObjectType": (CAPI_HEADER, "fm_cf_value_object_type_t", _extract_c_typedef_enum),
-    "IconSetName": (CAPI_HEADER, "fm_icon_set_name_t", _extract_c_typedef_enum),
-    "ValidationType": (CAPI_HEADER, "fm_validation_type_t", _extract_c_typedef_enum),
-    # The header's `fm_error_code_t` is a bare `int32_t` with no member constants, so the engine enum is the source.
-    "ErrorCode": (VALUE_H, "ErrorCode", _extract_cpp_enum_class),
-}
-
-
-def _enum_sources(dts_text: str) -> Dict[str, tuple]:
-    """`_DTS_ENUM_SOURCES`, plus every `.d.ts` table whose ledger enum names a C typedef enum of the header.
-
-    A table added for a new C enum is therefore checked without a hand-kept entry.
-    """
-    sources = dict(_DTS_ENUM_SOURCES)
+def _enum_sources(dts_text: str) -> Dict[str, str]:
+    """`.d.ts` ordinal table -> the C `typedef enum` its ledger enum names, for every table that has one."""
     declared = set(re.findall(r"^export const (\w+): Readonly<\{", dts_text, re.MULTILINE))
     header = _read(CAPI_HEADER)
+    sources: Dict[str, str] = {}
     for entry in _ledger().entries.values():
         if not isinstance(entry, dict) or entry.get("kind") != "enum":
             continue
         name, c_name = entry.get("js"), entry.get("c")
-        if name in declared and name not in sources and isinstance(c_name, str):
-            if _extract_c_typedef_enum(header, c_name) is not None:
-                sources[name] = (CAPI_HEADER, c_name, _extract_c_typedef_enum)
+        if name in declared and isinstance(c_name, str) and _extract_c_typedef_enum(header, c_name) is not None:
+            sources[name] = c_name
     return sources
 
 
@@ -610,16 +575,13 @@ _PATCH_ONLY_ORDINALS = {
 }
 
 
-def _source_members(source_path: Path, source_enum: str, extractor) -> Optional[Dict[str, Tuple[str, int]]]:
-    """`norm_member` key -> (member, value) of a source enum, or `None` when it cannot be read."""
-    text = _read(source_path)
-    if extractor is _extract_c_typedef_enum:
-        members = _extract_c_typedef_enum_members(text, source_enum)
-        keys = c_member_keys(list(members)) if members else {}
-    else:
-        members = _cpp_enum_class_values(text, source_enum)
-        keys = {n: cpp_member_key(n) for n in members} if members else {}
-    return None if members is None else {keys[n]: (n, v) for n, v in members.items()}
+def _source_members(header: str, c_enum: str) -> Optional[Dict[str, Tuple[str, int]]]:
+    """`norm_member` key -> (member, value) of a C `typedef enum`, or `None` when it cannot be read."""
+    members = _extract_c_typedef_enum_members(header, c_enum)
+    if members is None:
+        return None
+    keys = c_member_keys(list(members))
+    return {keys[n]: (n, v) for n, v in members.items()}
 
 
 def _ledger_member_names(ledger: Ledger, field: str) -> Dict[str, str]:
@@ -662,19 +624,17 @@ def check_dts_enums() -> List[str]:
     dts_text = _read(WASM_DTS)
     renamed = _ledger_member_names(_ledger(), "js")
     dts_label = WASM_DTS.relative_to(REPO_ROOT)
+    header = _read(CAPI_HEADER)
 
-    for ts_name, (source_path, source_enum, extractor) in sorted(_enum_sources(dts_text).items()):
+    for ts_name, source_enum in sorted(_enum_sources(dts_text).items()):
         table = _parse_ts_named_enum(dts_text, ts_name)
         if table is None:
             problems.append(f"dts-enums: could not find/parse the `{ts_name}` table in {dts_label}")
             continue
 
-        source = _source_members(source_path, source_enum, extractor)
+        source = _source_members(header, source_enum)
         if source is None:
-            problems.append(
-                f"dts-enums: could not find/parse `{source_enum}` in {source_path.relative_to(REPO_ROOT)} "
-                f"(needed to check {dts_label}'s {ts_name})"
-            )
+            problems.append(f"dts-enums: could not parse `{source_enum}` (needed to check {dts_label}'s {ts_name})")
             continue
 
         patch_only = _PATCH_ONLY_ORDINALS.get(ts_name, frozenset())
@@ -685,7 +645,7 @@ def check_dts_enums() -> List[str]:
                 f"dts-enums: {ts_name} lists patch-only ordinals {stale} that {source_enum} lacks or the table carries"
             )
         problems.extend(
-            f"dts-enums: {problem} (source {source_enum} in {source_path.relative_to(REPO_ROOT)})"
+            f"dts-enums: {problem} (source {source_enum})"
             for problem in _member_drift(ts_name, table, source, renamed, patch_only)
         )
 
@@ -759,10 +719,8 @@ def _py_enum_classes(package: Path) -> Dict[str, Optional[Dict[str, int]]]:
 
 
 def check_py_enums() -> List[str]:
-    """Each Python `IntEnum` / `IntFlag` of a ledger enum carries its source enum's members by name, with their values.
-
-    The source is the entry's C `typedef enum`, else the C++ enum the same-named `.d.ts` table mirrors.
-    """
+    """Each Python `IntEnum` / `IntFlag` of a ledger enum carries the members of the entry's C `typedef enum` by name,
+    with their values."""
     problems: List[str] = []
     ledger = _ledger()
     renamed = _ledger_member_names(ledger, "py")
@@ -772,20 +730,16 @@ def check_py_enums() -> List[str]:
         py_name, c_name, js_name = entry.get("py"), entry.get("c"), entry.get("js")
         if entry.get("kind") != "enum" or not isinstance(py_name, str) or py_name not in classes:
             continue
-        if isinstance(c_name, str) and _extract_c_typedef_enum(header, c_name) is not None:
-            source_path, source_enum, extractor = CAPI_HEADER, c_name, _extract_c_typedef_enum
-        elif js_name in _DTS_ENUM_SOURCES:
-            source_path, source_enum, extractor = _DTS_ENUM_SOURCES[js_name]
-        else:
+        if not isinstance(c_name, str) or _extract_c_typedef_enum(header, c_name) is None:
             continue
         members = classes[py_name]
-        source = _source_members(source_path, source_enum, extractor)
+        source = _source_members(header, c_name)
         if members is None or source is None:
-            problems.append(f"py-enums: could not read {py_name} or its source {source_enum}")
+            problems.append(f"py-enums: could not read {py_name} or its source {c_name}")
             continue
         patch_only = _PATCH_ONLY_ORDINALS.get(js_name, frozenset()) if isinstance(js_name, str) else frozenset()
         problems.extend(
-            f"py-enums: {problem} (source {source_enum} in {source_path.relative_to(REPO_ROOT)})"
+            f"py-enums: {problem} (source {c_name})"
             for problem in _member_drift(py_name, members, source, renamed, patch_only)
         )
     return problems
@@ -965,7 +919,7 @@ def _check_js_constant_tables(wasm_dts_text: str) -> List[str]:
                 )
 
     canonical_only = sorted(
-        name for name in _DTS_ENUM_SOURCES if name not in npm or not isinstance(npm.get(name), dict)
+        name for name in _enum_sources(wasm_dts_text) if name not in npm or not isinstance(npm.get(name), dict)
     )
     if canonical_only:
         problems.append(

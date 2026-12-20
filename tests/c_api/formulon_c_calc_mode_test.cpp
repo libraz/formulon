@@ -744,9 +744,8 @@ TEST(FormulonCApiEditCalc, CellSettersAndStructuralEditsAdvanceOnce) {
   ExpectEditPasses(wb.handle, "set_number", 1U, [&] { return fm_sheet_set_number(wb.handle, 0U, 0U, 3U, 4.0); });
   ExpectEditPasses(wb.handle, "set_text", 1U, [&] { return fm_sheet_set_text(wb.handle, 0U, 0U, 3U, "cell"); });
   ExpectEditPasses(wb.handle, "set_bool", 1U, [&] { return fm_sheet_set_bool(wb.handle, 0U, 0U, 3U, 1); });
-  ExpectEditPasses(wb.handle, "set_error", 1U, [&] {
-    return fm_sheet_set_error(wb.handle, 0U, 0U, 3U, static_cast<fm_error_code_t>(formulon::ErrorCode::NA));
-  });
+  ExpectEditPasses(wb.handle, "set_error", 1U,
+                   [&] { return fm_sheet_set_error(wb.handle, 0U, 0U, 3U, FM_ERROR_CODE_NA); });
   ExpectEditPasses(wb.handle, "set_blank", 1U, [&] { return fm_sheet_set_blank(wb.handle, 0U, 0U, 3U); });
   ExpectEditPasses(wb.handle, "set_formula", 1U, [&] { return fm_sheet_set_formula(wb.handle, 0U, 0U, 3U, "=1"); });
   const fm_cell_rect_t array{4U, 3U, 5U, 3U};

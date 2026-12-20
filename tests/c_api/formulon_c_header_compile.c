@@ -95,6 +95,26 @@ _Static_assert(FM_PIVOT_DATA_FIELD_NONE == SIZE_MAX, "FM_PIVOT_DATA_FIELD_NONE c
 _Static_assert(FM_PIVOT_SHOW_AS_BASE_PREVIOUS == 1048828u, "FM_PIVOT_SHOW_AS_BASE_PREVIOUS changed");
 _Static_assert(FM_PIVOT_SHOW_AS_BASE_NEXT == 1048829u, "FM_PIVOT_SHOW_AS_BASE_NEXT changed");
 
+// Error codes are the `int32_t` the setters take, numbered as the engine's `ErrorCode`.
+_Static_assert(sizeof(fm_error_code_t) == sizeof(int32_t), "fm_error_code_t is not int32_t-sized");
+_Static_assert(FM_ERROR_CODE_NULL == 0, "FM_ERROR_CODE_NULL changed");
+_Static_assert(FM_ERROR_CODE_DIV0 == 1, "FM_ERROR_CODE_DIV0 changed");
+_Static_assert(FM_ERROR_CODE_VALUE == 2, "FM_ERROR_CODE_VALUE changed");
+_Static_assert(FM_ERROR_CODE_REF == 3, "FM_ERROR_CODE_REF changed");
+_Static_assert(FM_ERROR_CODE_NAME == 4, "FM_ERROR_CODE_NAME changed");
+_Static_assert(FM_ERROR_CODE_NUM == 5, "FM_ERROR_CODE_NUM changed");
+_Static_assert(FM_ERROR_CODE_NA == 6, "FM_ERROR_CODE_NA changed");
+_Static_assert(FM_ERROR_CODE_GETTING_DATA == 7, "FM_ERROR_CODE_GETTING_DATA changed");
+_Static_assert(FM_ERROR_CODE_SPILL == 8, "FM_ERROR_CODE_SPILL changed");
+_Static_assert(FM_ERROR_CODE_CALC == 9, "FM_ERROR_CODE_CALC changed");
+_Static_assert(FM_ERROR_CODE_FIELD == 10, "FM_ERROR_CODE_FIELD changed");
+_Static_assert(FM_ERROR_CODE_BLOCKED == 11, "FM_ERROR_CODE_BLOCKED changed");
+_Static_assert(FM_ERROR_CODE_CONNECT == 12, "FM_ERROR_CODE_CONNECT changed");
+_Static_assert(FM_ERROR_CODE_EXTERNAL == 13, "FM_ERROR_CODE_EXTERNAL changed");
+_Static_assert(FM_ERROR_CODE_BUSY == 14, "FM_ERROR_CODE_BUSY changed");
+_Static_assert(FM_ERROR_CODE_PYTHON == 15, "FM_ERROR_CODE_PYTHON changed");
+_Static_assert(FM_ERROR_CODE_UNKNOWN == 16, "FM_ERROR_CODE_UNKNOWN changed");
+
 int main(void) {
   fm_iterative_progress_cb callback = ContinueIteration;
   fm_parallel_recalc_stats_info_t stats = FM_STRUCT_INIT(fm_parallel_recalc_stats_info_t);

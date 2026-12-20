@@ -16,6 +16,7 @@ from tools.dev.binding_drift import (
     api_conventions,
     declaration_checks,
     enum_decl,
+    parse_error_codes,
     python_checks,
     readme_checks,
     readme_identifiers,
@@ -1605,7 +1606,6 @@ class DeclarationEntryShapeTest(unittest.TestCase):
             patch.object(declaration_checks, "WASM_DTS", wasm),
             patch.object(declaration_checks, "PYTHON_PKG_DIR", package),
             patch.object(declaration_checks, "REPO_ROOT", self.root),
-            patch.object(declaration_checks, "_DTS_ENUM_SOURCES", {}),
             patch.object(declaration_checks, "_check_js_constant_tables", lambda _text: []),
             patch.object(declaration_checks, "check_string_tables", lambda *_args: []),
         ):
@@ -1647,6 +1647,28 @@ class DeclarationEntryShapeTest(unittest.TestCase):
         problems = self.py_problems("    ABSENT = -1\n    GAP = 0\n    ZERO = 1\n    BRIDGE = 2\n")
         self.assertTrue(any("Blanks.ABSENT = -1 has no source member" in p for p in problems), problems)
 
+    def error_code_problems(self, c_members: str) -> list:
+        header = self.write("h.h", "typedef enum {\n" + c_members + "} fm_error_code_t;\n")
+        value_h = self.write(
+            "value.h",
+            "enum class ErrorCode : std::uint16_t;\nenum class ErrorCode : std::uint16_t {\n  Null = 0,\n"
+            "  Div0,\n  // Excel 2007+.\n  GettingData,\n  NA,\n};\n",
+        )
+        with (
+            patch.object(parse_error_codes, "CAPI_HEADER", header),
+            patch.object(parse_error_codes, "VALUE_H", value_h),
+        ):
+            return parse_error_codes.check_error_codes()
+
+    def test_error_codes_mirror_the_engine_enum_by_derived_name(self) -> None:
+        members = "  FM_ERROR_CODE_NULL = 0,\n  FM_ERROR_CODE_DIV0 = 1,\n  FM_ERROR_CODE_GETTING_DATA = 2,\n"
+        self.assertEqual(self.error_code_problems(members + "  FM_ERROR_CODE_NA = 3\n"), [])
+        problems = self.error_code_problems(members + "  FM_ERROR_CODE_N_A = 3\n")
+        self.assertIn("error-codes: fm_error_code_t lacks FM_ERROR_CODE_NA (= 3)", problems)
+        self.assertIn("error-codes: FM_ERROR_CODE_N_A = 3 has no formulon::ErrorCode member", problems)
+        problems = self.error_code_problems(members + "  FM_ERROR_CODE_NA = 4\n")
+        self.assertEqual(problems, ["error-codes: FM_ERROR_CODE_NA is 4 in fm_error_code_t, 3 in formulon::ErrorCode"])
+
     def test_a_patch_only_member_is_left_out_of_the_table(self) -> None:
         header = self.write(
             "h.h",
@@ -1667,7 +1689,6 @@ class DeclarationEntryShapeTest(unittest.TestCase):
                 patch.object(declaration_checks, "LEDGER_PATH", ledger),
                 patch.object(declaration_checks, "WASM_DTS", dts),
                 patch.object(declaration_checks, "REPO_ROOT", dts.parent),
-                patch.object(declaration_checks, "_DTS_ENUM_SOURCES", {}),
                 patch.object(declaration_checks, "_check_js_constant_tables", lambda _text: []),
                 patch.object(declaration_checks, "check_string_tables", lambda *_args: []),
             ):

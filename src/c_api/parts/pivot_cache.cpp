@@ -778,8 +778,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_blank(fm_wo
 }
 
 extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_error(fm_workbook_t* wb, std::uint32_t cache_id,
-                                                                           std::size_t field_index,
-                                                                           fm_error_code_t error,
+                                                                           std::size_t field_index, int32_t error,
                                                                            std::size_t* out_shared_item_index) {
   clear_last_error();
   if (out_shared_item_index == nullptr) {
@@ -1170,7 +1169,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_blank(fm_workbook_t* w
 
 extern "C" fm_status_t fm_workbook_set_pivot_cache_record_error(fm_workbook_t* wb, std::uint32_t cache_id,
                                                                 std::size_t record_index, std::size_t field_index,
-                                                                fm_error_code_t error) {
+                                                                int32_t error) {
   clear_last_error();
   if (!is_valid_error_code(error)) {
     return invalid_error_code(error);

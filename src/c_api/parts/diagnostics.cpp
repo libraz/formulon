@@ -62,7 +62,7 @@ extern "C" const char* fm_get_status_name(fm_status_t status) {
   return name != nullptr ? name : "UNRECOGNIZED_STATUS";
 }
 
-extern "C" const char* fm_get_error_display_name(fm_error_code_t error) {
+extern "C" const char* fm_get_error_display_name(int32_t error) {
   if (!formulon::c_api::parts::is_valid_error_code(error)) {
     return formulon::display_name(formulon::ErrorCode::Unknown);
   }

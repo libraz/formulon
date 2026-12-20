@@ -59,8 +59,7 @@ Napi::Value Workbook::SetError(const Napi::CallbackInfo& info) {
   // silently write `#NULL!`.
   const CellAddressArgs address = ReadCellAddress(info);
   const int32_t error_code = ArgI32(info, 3);
-  fm_status_t rc =
-      fm_sheet_set_error(handle_, address.sheet, address.row, address.col, static_cast<fm_error_code_t>(error_code));
+  fm_status_t rc = fm_sheet_set_error(handle_, address.sheet, address.row, address.col, error_code);
   return ValueOrThrow(env, rc, env.Undefined());
 }
 

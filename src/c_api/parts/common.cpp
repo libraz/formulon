@@ -965,11 +965,11 @@ fm_status_t invalid_argument(const char* what, std::string context) {
   return set_binding_error(formulon::FormulonErrorCode::kInvalidArgument, what, std::move(context));
 }
 
-bool is_valid_error_code(fm_error_code_t error) {
-  return error >= 0 && error <= static_cast<fm_error_code_t>(formulon::ErrorCode::Unknown);
+bool is_valid_error_code(int32_t error) {
+  return error >= 0 && error <= static_cast<int32_t>(formulon::ErrorCode::Unknown);
 }
 
-fm_status_t invalid_error_code(fm_error_code_t error) {
+fm_status_t invalid_error_code(int32_t error) {
   return invalid_argument(("error " + std::to_string(error) + " is not an error code").c_str(),
                           "error=" + std::to_string(error));
 }

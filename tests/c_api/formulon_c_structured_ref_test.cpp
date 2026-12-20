@@ -20,7 +20,6 @@
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "utils/error.h"
-#include "value.h"
 #include "workbook.h"
 
 namespace {
@@ -428,7 +427,7 @@ TEST(FormulonCApiStructuredRef, HeaderCellValueSettersRenameTheColumn) {
   ASSERT_EQ(fm_sheet_set_bool(wb.handle, 0, 0, 2, 1), 0);
   EXPECT_EQ(ColumnName(wb, 2), "TRUE");
   EXPECT_EQ(CellText(wb, 0, 2), "TRUE");
-  ASSERT_EQ(fm_sheet_set_error(wb.handle, 0, 0, 3, static_cast<fm_error_code_t>(formulon::ErrorCode::NA)), 0);
+  ASSERT_EQ(fm_sheet_set_error(wb.handle, 0, 0, 3, FM_ERROR_CODE_NA), 0);
   EXPECT_EQ(ColumnName(wb, 3), "#N/A");
   EXPECT_EQ(CellText(wb, 0, 3), "#N/A");
 

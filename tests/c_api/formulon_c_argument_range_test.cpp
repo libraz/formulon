@@ -275,7 +275,7 @@ constexpr std::uint32_t kPastRow = formulon::Sheet::kMaxRows;
 constexpr std::uint32_t kPastCol = formulon::Sheet::kMaxCols;
 constexpr std::uint32_t kLastRow = formulon::Sheet::kMaxRows - 1U;
 constexpr std::uint32_t kLastCol = formulon::Sheet::kMaxCols - 1U;
-constexpr fm_error_code_t kErrorNa = static_cast<fm_error_code_t>(formulon::ErrorCode::NA);
+constexpr int32_t kErrorNa = FM_ERROR_CODE_NA;
 
 }  // namespace
 

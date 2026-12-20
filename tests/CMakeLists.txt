@@ -829,6 +829,7 @@ formulon_add_binding_drift_test(binding_drift_api_conventions api-conventions)
 # Parse-error codes: every ParseErrorCode maps to one status code, and the
 # tables each binding carries agree with src/parser/parse_status.h.
 formulon_add_binding_drift_test(binding_drift_parse_error_codes parse-error-codes)
+formulon_add_binding_drift_test(binding_drift_error_codes error-codes)
 # The JS test modules import only names their support modules export; the
 # npm suites run outside the per-commit gate, so this stands in for them.
 formulon_add_binding_drift_test(binding_drift_test_imports test-imports)

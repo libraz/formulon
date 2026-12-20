@@ -15,7 +15,6 @@
 #include "formulon_c_setters.h"
 #include "gtest/gtest.h"
 #include "utils/error.h"
-#include "value.h"
 
 namespace {
 
@@ -411,7 +410,7 @@ TEST(WorkbookSheetOpsCApi, RenameAndRemoveRewriteFormulaThroughPublicPath) {
   ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
   ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 0, 0, &cached), 0);
   EXPECT_EQ(cached.kind, FM_VALUE_KIND_ERROR);
-  EXPECT_EQ(cached.u.error_code, static_cast<fm_error_code_t>(formulon::ErrorCode::Ref));
+  EXPECT_EQ(cached.u.error_code, FM_ERROR_CODE_REF);
 }
 
 TEST(WorkbookSheetOpsCApi, AddWithoutNameTakesTheNextDefaultName) {

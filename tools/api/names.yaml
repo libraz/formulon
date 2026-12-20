@@ -138,6 +138,7 @@ enum_distinct:
   - { enums: [enum.chart_legend_position, enum.shape_text_align], reason: "share Left / Right: legend placement vs paragraph alignment in a shape's text" }
   - { enums: [enum.phonetic_alignment, enum.shape_text_align], reason: "share Left / Center / Distributed: furigana alignment vs paragraph alignment in a shape's text" }
   - { enums: [enum.shape_text_align, enum.vertical_align], reason: "share Center / Justify / Distributed: paragraph alignment in a shape's text vs cell vertical alignment" }
+  - { enums: [enum.chart_point_state, enum.error_code], reason: "share Value / Connect: how a chart point is drawn vs the `#VALUE!` / `#CONNECT!` error kinds" }
   - { enums: [enum.chart_axis_position, enum.shape_text_anchor], reason: "share Top / Bottom: axis side vs the vertical position of a shape's text" }
   - { enums: [enum.chart_legend_position, enum.shape_text_anchor], reason: "share Top / Bottom: legend placement vs the vertical position of a shape's text" }
   - { enums: [enum.horizontal_align, enum.shape_text_anchor], reason: "share Center / Justify / Distributed: cell horizontal alignment vs the vertical position of a shape's text" }
@@ -604,13 +605,98 @@ entries:
     c: fm_pagination_t
     surfaces: [c]
     was: { c: fm_pagination_t }
-  type.error_code:
-    kind: typedef
+  enum.error_code:
+    kind: enum
     c: fm_error_code_t
     js: ErrorCode
     py: ErrorCode
     surfaces: [c, wasm, native, py]
     was: { c: fm_error_code_t, js: ErrorCode, py: ErrorCode }
+  constant.fm_error_code_null:
+    kind: constant
+    c: FM_ERROR_CODE_NULL
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_div0:
+    kind: constant
+    c: FM_ERROR_CODE_DIV0
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_value:
+    kind: constant
+    c: FM_ERROR_CODE_VALUE
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_ref:
+    kind: constant
+    c: FM_ERROR_CODE_REF
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_name:
+    kind: constant
+    c: FM_ERROR_CODE_NAME
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_num:
+    kind: constant
+    c: FM_ERROR_CODE_NUM
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_na:
+    kind: constant
+    c: FM_ERROR_CODE_NA
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_getting_data:
+    kind: constant
+    c: FM_ERROR_CODE_GETTING_DATA
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_spill:
+    kind: constant
+    c: FM_ERROR_CODE_SPILL
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_calc:
+    kind: constant
+    c: FM_ERROR_CODE_CALC
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_field:
+    kind: constant
+    c: FM_ERROR_CODE_FIELD
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_blocked:
+    kind: constant
+    c: FM_ERROR_CODE_BLOCKED
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_connect:
+    kind: constant
+    c: FM_ERROR_CODE_CONNECT
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_external:
+    kind: constant
+    c: FM_ERROR_CODE_EXTERNAL
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_busy:
+    kind: constant
+    c: FM_ERROR_CODE_BUSY
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_python:
+    kind: constant
+    c: FM_ERROR_CODE_PYTHON
+    enum: enum.error_code
+    surfaces: [c]
+  constant.fm_error_code_unknown:
+    kind: constant
+    c: FM_ERROR_CODE_UNKNOWN
+    enum: enum.error_code
+    surfaces: [c]
   enum.value_kind:
     kind: enum
     c: fm_value_kind_t

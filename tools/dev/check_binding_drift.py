@@ -96,17 +96,15 @@ Checks:
                   `kOk`-style C token. No relative link in CONTRIBUTING.md, the
                   READMEs or `packages/*/README.md` leads to a git-ignored
                   path.
-  dts-enums       Every ordinal table in src/wasm/formulon.d.ts that
-                  mirrors a C/C++ enum (embind passes these through as
-                  plain numbers rather than registering a real
-                  `enum_<T>`, so the `.d.ts` copy is the only place the
-                  ordinal values live on the JS side) carries each source
-                  member by name with its value, and nothing else. A member
-                  matches by its name without the shared C prefix (or `k`),
-                  ignoring case and underscores, or by the binding name its
-                  ledger constant states. Beside a hand-kept list, every
-                  table whose ledger enum names a header `typedef enum` is
-                  checked; a `-1` "absent" member is left out of the table.
+  dts-enums       Every ordinal table in src/wasm/formulon.d.ts whose
+                  ledger enum names a header `typedef enum` (embind passes
+                  these through as plain numbers rather than registering a
+                  real `enum_<T>`, so the `.d.ts` copy is the only place the
+                  ordinal values live on the JS side) carries each C member
+                  by name with its value, and nothing else. A member matches
+                  by its name without the shared C prefix, ignoring case and
+                  underscores, or by the binding name its ledger constant
+                  states; a `-1` "absent" member is left out of the table.
                   Each table's same-named `export type` ordinal union lists
                   exactly the table's values. The frozen ordinal
                   tables the two published ESM entry points export
@@ -120,8 +118,8 @@ Checks:
                   string>>` is keyed by every member of `Enum` in order and
                   carries its source's texts (`ErrorCode`: `kErrorTable`).
   py-enums        Every Python `IntEnum` / `IntFlag` of a ledger enum
-                  carries the same members with the same values as its
-                  source enum, under the dts-enums matching and exclusions.
+                  carries the same members with the same values as its C
+                  enum, under the dts-enums matching and exclusions.
   facade-patch-keys
                   Every key the hand-written `PATCH_FIELDS` table of
                   packages/npm/common.mjs, or its generated `PATCH_NULLABLE`
@@ -207,6 +205,9 @@ Checks:
                   its status mapping in src/parser/parse_status.h. Reports
                   "SKIPPED" until tools/dev/binding_drift/parse_error_codes.py
                   exists.
+  error-codes     The C `fm_error_code_t` carries every `formulon::ErrorCode`
+                  member of src/value.h as `FM_ERROR_CODE_<NAME>` with its
+                  value, and nothing else.
   test-imports    Every relative named import in packages/npm/test,
                   packages/npm-native/test and tests/wasm names an export
                   of its target module, so a test shared verbatim between
@@ -263,6 +264,14 @@ def check_parse_error_codes() -> List[str]:
     return importlib.import_module("binding_drift.parse_error_codes").check_parse_error_codes()
 
 
+def check_error_codes() -> List[str]:
+    """Runs `binding_drift.parse_error_codes.check_error_codes` when that module exists."""
+    if importlib.util.find_spec("binding_drift.parse_error_codes") is None:
+        _SKIPPED.append("error-codes: binding_drift/parse_error_codes.py is absent; nothing was checked")
+        return []
+    return importlib.import_module("binding_drift.parse_error_codes").check_error_codes()
+
+
 CHECKS = {
     "python-exports": check_python_exports,
     "python-struct-layouts": check_python_struct_layouts,
@@ -288,6 +297,7 @@ CHECKS = {
     "header-error-codes": check_header_error_codes,
     "api-conventions": api_conventions.check_api_conventions,
     "parse-error-codes": check_parse_error_codes,
+    "error-codes": check_error_codes,
     "test-imports": check_test_imports,
 }
 

@@ -112,7 +112,7 @@ TEST(EditBatch, EveryBatchableSetterRunsInsideABatch) {
   ASSERT_EQ(fm_workbook_begin_edit_batch(wb.handle), 0);
   EXPECT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 1.0), 0);
   EXPECT_EQ(fm_sheet_set_bool(wb.handle, 0, 0, 1, 1), 0);
-  EXPECT_EQ(fm_sheet_set_error(wb.handle, 0, 0, 2, static_cast<fm_error_code_t>(2)), 0);
+  EXPECT_EQ(fm_sheet_set_error(wb.handle, 0, 0, 2, FM_ERROR_CODE_VALUE), 0);
   EXPECT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 3, "x"), 0);
   EXPECT_EQ(fm_sheet_set_blank(wb.handle, 0, 0, 4), 0);
   fm_value_t number{};

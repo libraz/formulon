@@ -51,7 +51,7 @@ _HEADER = _PKG_ROOT.parent.parent / "src" / "c_api" / "formulon_c.h"
 # a signature is a pointer (an offset the binding computes itself) or a
 # double, neither of which a caller-supplied index can corrupt.
 _UNSIGNED_TYPES = {"uint32_t", "size_t", "uint16_t", "uint8_t"}
-_SIGNED_TYPES = {"int32_t", "fm_status_t", "fm_error_code_t"}
+_SIGNED_TYPES = {"int32_t", "fm_status_t"}
 
 # Helpers that take a bare ``LIB.fm_*`` reference and make the ABI call
 # themselves. Each maps to `(index of the callable argument at the call

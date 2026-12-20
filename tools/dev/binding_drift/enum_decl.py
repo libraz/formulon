@@ -6,7 +6,7 @@ import re
 from typing import Dict, List, Optional
 
 # ---------------------------------------------------------------------------
-# Check 5: src/wasm/formulon.d.ts enum tables (`export const X: Readonly<{...}>`) <-> their C/C++
+# Check 5: src/wasm/formulon.d.ts enum tables (`export const X: Readonly<{...}>`) <-> their C
 #          source enum. embind never registers these as a real `enum_<T>`
 #          (that would cost WASM size for values only ever crossing the
 #          boundary as plain numbers); the `.d.ts` copy is therefore the
@@ -105,11 +105,6 @@ def c_member_keys(names: List[str]) -> Dict[str, str]:
     return keys
 
 
-def cpp_member_key(name: str) -> str:
-    """A scoped enumerator's `norm_member` key, without the `k` constant prefix (`kAutoNoTable` -> `autonotable`)."""
-    return norm_member(name[1:] if re.match(r"k[A-Z0-9]", name) else name)
-
-
 _TS_UNION_RE = r"^export type {name}\s*=\s*((?:\|?\s*-?\d+\s*)+);"
 
 
@@ -125,13 +120,6 @@ def _cpp_enum_class_body(text: str, enum_name: str) -> Optional[str]:
         r"enum class\s+" + re.escape(enum_name) + r"\s*(?::\s*[\w:]+)?\s*\{([^}]*)\}\s*;", text, re.DOTALL
     )
     return match.group(1) if match else None
-
-
-def _extract_cpp_enum_class(text: str, enum_name: str) -> Optional[List[int]]:
-    body = _cpp_enum_class_body(text, enum_name)
-    if body is None:
-        return None
-    return _parse_enum_body(body)
 
 
 def _extract_ts_enum(text: str, enum_name: str) -> Optional[List[int]]:
@@ -168,9 +156,7 @@ def _parse_ts_named_enum(text: str, name: str) -> Optional[dict]:
 def _cpp_enum_class_values(text: str, enum_name: str) -> Optional[dict[str, int]]:
     """Parses a scoped enum into a name -> value map.
 
-    The value-only sibling `_extract_cpp_enum_class` compares ordinal
-    sequences; this one is for the checks that need to look a member up by
-    name. Implicit members take one more than the previous value, as in C++.
+    Implicit members take one more than the previous value, as in C++.
     Returns `None` when the enum is absent or a member's initializer is not a
     literal integer, so the caller reports the parse failure rather than a
     false drift.

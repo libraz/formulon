@@ -421,12 +421,31 @@ typedef struct {
 typedef struct fm_pagination fm_pagination_t;
 
 /**
- * @brief Cell error code payload. Mirrors `formulon::ErrorCode`.
+ * @brief Cell error code. Mirrors `formulon::ErrorCode`.
  *
- * Used by cell and PivotCache error setters. The ordinal values are the
- * engine's stable in-memory enum values, not OOXML wire codes.
+ * Carried by `fm_value_t::error_code` and taken by the cell and PivotCache
+ * error setters as an `int32_t`. The ordinal values are the engine's stable
+ * in-memory enum values, not OOXML wire codes.
  */
-typedef int32_t fm_error_code_t;
+typedef enum {
+  FM_ERROR_CODE_NULL = 0,         /**< `#NULL!` */
+  FM_ERROR_CODE_DIV0 = 1,         /**< `#DIV/0!` */
+  FM_ERROR_CODE_VALUE = 2,        /**< `#VALUE!` */
+  FM_ERROR_CODE_REF = 3,          /**< `#REF!` */
+  FM_ERROR_CODE_NAME = 4,         /**< `#NAME?` */
+  FM_ERROR_CODE_NUM = 5,          /**< `#NUM!` */
+  FM_ERROR_CODE_NA = 6,           /**< `#N/A` */
+  FM_ERROR_CODE_GETTING_DATA = 7, /**< `#GETTING_DATA` */
+  FM_ERROR_CODE_SPILL = 8,        /**< `#SPILL!` */
+  FM_ERROR_CODE_CALC = 9,         /**< `#CALC!` */
+  FM_ERROR_CODE_FIELD = 10,       /**< `#FIELD!` */
+  FM_ERROR_CODE_BLOCKED = 11,     /**< `#BLOCKED!` */
+  FM_ERROR_CODE_CONNECT = 12,     /**< `#CONNECT!` */
+  FM_ERROR_CODE_EXTERNAL = 13,    /**< `#EXTERNAL!` */
+  FM_ERROR_CODE_BUSY = 14,        /**< `#BUSY!` */
+  FM_ERROR_CODE_PYTHON = 15,      /**< `#PYTHON!` */
+  FM_ERROR_CODE_UNKNOWN = 16      /**< `#UNKNOWN!` */
+} fm_error_code_t;
 
 /**
  * @brief Discriminator tag for `fm_value_t::kind`.
@@ -462,8 +481,7 @@ typedef struct {
     double number;
     /** 0 (FALSE) or 1 (TRUE) of a bool value. */
     int32_t boolean;
-    /** The Excel `ErrorCode` ordinal of an error value (Null=0, Div0=1, Value=2, ...); the enumeration is
-     *  `formulon::ErrorCode` in `src/value.h`. */
+    /** The error of an error value, an `fm_error_code_t`. */
     int32_t error_code;
     /** A NUL-terminated UTF-8 view of a text value; cell and evaluation getters back it with read scratch, while an
      *  owned result handle may provide an owned snapshot. */
@@ -1530,10 +1548,9 @@ FM_API fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, uint
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `error` is out of range.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `error` names no `fm_error_code_t`.
  */
-FM_API fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
-                                      fm_error_code_t error);
+FM_API fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, int32_t error);
 
 /**
  * @brief Stores a text literal. The destination cell copies the UTF-8
@@ -9596,7 +9613,7 @@ FM_API fm_status_t fm_workbook_add_pivot_cache_field_shared_item_blank(fm_workbo
  *         `FM_STATUS_ALREADY_EXISTS` (7) when the field already holds the value.
  */
 FM_API fm_status_t fm_workbook_add_pivot_cache_field_shared_item_error(fm_workbook_t* wb, uint32_t cache_id,
-                                                                       size_t field_index, fm_error_code_t error,
+                                                                       size_t field_index, int32_t error,
                                                                        size_t* out_shared_item_index);
 
 /**
@@ -9741,7 +9758,7 @@ FM_API fm_status_t fm_workbook_set_pivot_cache_record_blank(fm_workbook_t* wb, u
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `error` names no `fm_error_code_t`.
  */
 FM_API fm_status_t fm_workbook_set_pivot_cache_record_error(fm_workbook_t* wb, uint32_t cache_id, size_t record_index,
-                                                            size_t field_index, fm_error_code_t error);
+                                                            size_t field_index, int32_t error);
 
 /*
  * Every successful cache mutation above and below (sources, fields, shared
@@ -11669,7 +11686,7 @@ FM_API fm_status_t fm_get_collation_classes(const fm_value_t* values, size_t cou
  * @brief Writes the number of error values, the bound of `index` in
  *        `fm_get_locale_error_name_at`, to `*out_count`.
  *
- * `index` uses the `fm_error_code_t` numbering (`4` is `#NAME?`).
+ * `index` uses the `fm_error_code_t` numbering (`FM_ERROR_CODE_NAME` is `#NAME?`).
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `out_count` is `NULL`.
@@ -13476,14 +13493,14 @@ FM_API fm_status_t fm_get_last_parse_error(int32_t* out_present, fm_parse_error_
 FM_API const char* fm_get_status_name(fm_status_t status);
 
 /**
- * @brief Returns the Excel display literal for a cell error code.
+ * @brief Returns the Excel display literal for `error`, an `fm_error_code_t`.
  *
  * Lifetime: static.
  *
  * @return The literal for a known code (`"#DIV/0!"`, `"#REF!"`), else
  *         `"#UNKNOWN!"`; never `NULL`.
  */
-FM_API const char* fm_get_error_display_name(fm_error_code_t error);
+FM_API const char* fm_get_error_display_name(int32_t error);
 
 /**
  * @brief Minimum severity for the engine's structured log stream.

@@ -274,7 +274,7 @@ TEST(EvaluateFormulaArray, ForeignSpillPhantomSurfacesSpill) {
   fm_value_t result{};
   ASSERT_EQ(fm_value_array_get_value_at(array.handle, 0, &result), 0);
   ASSERT_EQ(result.kind, FM_VALUE_KIND_ERROR);
-  EXPECT_EQ(result.u.error_code, static_cast<fm_error_code_t>(formulon::ErrorCode::Spill));
+  EXPECT_EQ(result.u.error_code, FM_ERROR_CODE_SPILL);
 
   // The foreign spill and its phantom remain intact after the read-only call.
   fm_value_t phantom{};
@@ -304,7 +304,7 @@ TEST(EvaluateFormulaArray, MergeAtAnchorBlocksVerticalSpill) {
   fm_value_t result{};
   ASSERT_EQ(fm_value_array_get_value_at(array.handle, 0U, &result), 0);
   ASSERT_EQ(result.kind, FM_VALUE_KIND_ERROR);
-  EXPECT_EQ(result.u.error_code, static_cast<fm_error_code_t>(formulon::ErrorCode::Spill));
+  EXPECT_EQ(result.u.error_code, FM_ERROR_CODE_SPILL);
 
   // The ad-hoc call does not write the anchor or alter the merge metadata.
   fm_value_t anchor{};
