@@ -889,6 +889,10 @@ class Workbook {
   EditClosure formula_write_closure(std::size_t sheet, std::uint32_t first_row, std::uint32_t first_col,
                                     std::uint32_t last_row, std::uint32_t last_col,
                                     const PreparedFormula& formula) const;
+  /// As above, for a formula at (`anchor_row`, `anchor_col`) written as part of a write over the rectangle.
+  EditClosure formula_write_closure(std::size_t sheet, std::uint32_t anchor_row, std::uint32_t anchor_col,
+                                    std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
+                                    std::uint32_t last_col, const PreparedFormula& formula) const;
   /// Settles pending cells when required and records the dirty-mark count before applying the edit. Inside an edit
   /// batch it fails with `kPreconditionFailed`.
   Expected<void, Error> begin_counted_edit(const eval::FunctionRegistry& registry, EditSettle settle);
@@ -1548,7 +1552,8 @@ class Workbook {
   /// those cells holds when all hold one formula in R1C1 terms (no legacy or
   /// dynamic-array formula), and is removed otherwise. Cells, shared groups
   /// and the column's differential format are left as they are; a column
-  /// with no data row, or only partly inside `block`, keeps its mark.
+  /// with fewer than two data rows, or only partly inside `block`, keeps its
+  /// mark.
   void decide_block_calculated_columns(std::size_t sheet_index, const MergeRange& block);
 
   /// Brings the calculated columns of table `table_index` of `sheet_index` in

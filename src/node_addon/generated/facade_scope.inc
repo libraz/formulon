@@ -218,6 +218,7 @@ constexpr const char* kSheetMethods[] = {
     "setAutoFilterXml",
     "setBlank",
     "setBool",
+    "setCellBlock",
     "setCellPhonetic",
     "setCellPhoneticProperties",
     "setCellPhoneticRuns",

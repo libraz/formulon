@@ -190,6 +190,12 @@ int main(void) {
   _Static_assert(sizeof(fm_value_t) == 16, "fm_value_t ABI layout changed");
   _Static_assert(offsetof(fm_value_t, u) == 8, "fm_value_t.u offset changed");
   _Static_assert(sizeof(fm_cell_rect_t) == 16, "fm_cell_rect_t ABI layout changed");
+  _Static_assert(sizeof(fm_cell_entry_t) == 32, "fm_cell_entry_t ABI layout changed");
+  _Static_assert(offsetof(fm_cell_entry_t, value) == 8, "fm_cell_entry_t.value offset changed");
+  _Static_assert(offsetof(fm_cell_entry_t, date_format) == 24, "fm_cell_entry_t.date_format offset changed");
+  _Static_assert(FM_CELL_DATE_FORMAT_NONE == 0 && FM_CELL_DATE_FORMAT_DATE == 1 && FM_CELL_DATE_FORMAT_DATE_TIME == 2 &&
+                     FM_CELL_DATE_FORMAT_TIME == 3,
+                 "fm_cell_date_format_t values changed");
   _Static_assert(offsetof(fm_cell_rect_t, last_col) == 12, "fm_cell_rect_t.last_col offset changed");
   _Static_assert(sizeof(fm_styles_batch_spec_t) == 16 * sizeof(void*), "fm_styles_batch_spec_t ABI layout changed");
   _Static_assert(offsetof(fm_styles_batch_spec_t, num_fmt_ids) == 15 * sizeof(void*),
@@ -540,6 +546,8 @@ int main(void) {
   fm_status_t (*insert_rows)(fm_workbook_t*, size_t, uint32_t, uint32_t) = fm_sheet_insert_rows;
   fm_status_t (*delete_columns)(fm_workbook_t*, size_t, uint32_t, uint32_t) = fm_sheet_delete_columns;
   fm_status_t (*set_value)(fm_workbook_t*, size_t, uint32_t, uint32_t, const fm_value_t*) = fm_sheet_set_value;
+  fm_status_t (*set_cell_block)(fm_workbook_t*, size_t, const fm_cell_rect_t*, const fm_cell_entry_t*, size_t) =
+      fm_sheet_set_cell_block;
   fm_status_t (*get_visibility)(const fm_workbook_t*, size_t, int32_t*) = fm_sheet_get_visibility;
   fm_status_t (*get_kind)(const fm_workbook_t*, size_t, int32_t*) = fm_sheet_get_kind;
   fm_status_t (*get_chartsheet_chart)(const fm_workbook_t*, size_t, int32_t*, uint32_t*) =

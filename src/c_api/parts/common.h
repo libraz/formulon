@@ -94,6 +94,16 @@ formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, s
                                          std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
                                          const formulon::PreparedFormula& formula);
 
+// As above, for a formula at (`anchor_row`, `anchor_col`) written as part of a write over the rectangle.
+formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t anchor_row,
+                                         std::uint32_t anchor_col, std::uint32_t first_row, std::uint32_t first_col,
+                                         std::uint32_t last_row, std::uint32_t last_col,
+                                         const formulon::PreparedFormula& formula);
+// True when the pending-work policy of a formula write depends on whether the write closes a cycle.
+bool formula_edit_probes_closure(fm_workbook_t* wb);
+// Appends `row=<row> col=<col>` to the diagnostic context of the failure just set, unless it already names a row.
+void note_cell_in_error(std::uint32_t row, std::uint32_t col);
+
 // Convenience wrapper for the very common "binding misuse" case (NULL
 // pointer argument, unknown handle, ...). `context` is appended verbatim;
 // callers should keep it short and machine-friendly (key=value).

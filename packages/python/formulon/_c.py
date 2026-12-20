@@ -1085,6 +1085,7 @@ _STATUS_RETURNING_EXPORT_NAMES = (
     "fm_sheet_set_array_formula",
     "fm_sheet_set_blank",
     "fm_sheet_set_bool",
+    "fm_sheet_set_cell_block",
     "fm_workbook_set_calc_mode",
     "fm_workbook_begin_edit_batch",
     "fm_workbook_end_edit_batch",

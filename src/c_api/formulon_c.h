@@ -1894,6 +1894,84 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
 FM_API fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                         const char* formula);
 
+/**
+ * @brief The number format a date written by `fm_sheet_set_cell_block` takes: the built-in id a General cell gets.
+ */
+typedef enum {
+  /** No date format: the number is written as it is. */
+  FM_CELL_DATE_FORMAT_NONE = 0,
+  /** Built-in number format 14, the short date. */
+  FM_CELL_DATE_FORMAT_DATE = 1,
+  /** Built-in number format 22, date and time. */
+  FM_CELL_DATE_FORMAT_DATE_TIME = 2,
+  /** Built-in number format 21, time. */
+  FM_CELL_DATE_FORMAT_TIME = 3
+} fm_cell_date_format_t;
+
+/**
+ * @brief One cell of a block write: a formula, or a value with an optional date format.
+ *
+ * A non-`NULL` `formula` is a formula entry as `fm_sheet_set_formula` takes it: `value` is ignored and a
+ * non-zero `date_format` is refused.
+ * A `NULL` `formula` writes `value` as `fm_sheet_set_value` does. `date_format` holds an
+ * `fm_cell_date_format_t` and applies to a number value only: right after the number is written, a
+ * cell whose effective number format is General takes the built-in id.
+ *
+ * Frozen value type: no `struct_size`.
+ */
+typedef struct fm_cell_entry_t {
+  /** The formula text, or `NULL` when the cell takes `value`. */
+  const char* formula;
+  /** The literal written when `formula` is `NULL`. */
+  fm_value_t value;
+  /** An `fm_cell_date_format_t`; non-zero only with a number `value`. */
+  int32_t date_format;
+} fm_cell_entry_t;
+
+/**
+ * @brief Writes a rectangle of cells as one block, the way Excel stores a block write.
+ *
+ * `cells` holds `cell_count` entries in row-major order and must cover exactly the area of `rect`.
+ * The write is atomic: every cell is checked before any is written, so a refusal leaves the sheet
+ * unchanged. A cell takes every entry rule its single setter takes (`fm_sheet_set_value`,
+ * `fm_sheet_set_formula`), and each refusal's context names the sheet cell as `row=<r> col=<c>`.
+ * Every cell the block writes is individual: it leaves any shared formula group it was in.
+ *
+ * Calculated columns of a table are decided over the whole block. A formula cell never fills its
+ * column, except one that is the block's only cell among that column's data rows: it is entered
+ * exactly as `fm_sheet_set_formula` enters it. A column whose data rows all lie inside `rect` takes
+ * the mark of the one formula (in R1C1 terms) all its cells hold, and loses its mark otherwise; a
+ * column the block covers in part keeps its mark. Header cells are written last, so a column
+ * renamed by the block rewrites the block's own formulas that name it, which bind against the
+ * table as it was before the block. A block reaching outside a table leaves the table's range as
+ * it is.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
+ * Batchable edit: see "Edit batches" under Status rules; the block is one edit.
+ *
+ * @param wb          The workbook.
+ * @param sheet_index The worksheet index.
+ * @param rect        The cells to write.
+ * @param cells       The entries, row-major.
+ * @param cell_count  The number of entries.
+ * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure, checked in this order:
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `rect` or `cells` is `NULL`, or a text value's
+ *         `u.text` is `NULL`;
+ *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) or `FM_STATUS_INVALID_ARGUMENT` (2) for a sheet that
+ *         is not a worksheet;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `rect` is inverted or outside the grid or `cell_count`
+ *         differs from its area;
+ *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the area is above 10,000,000 cells;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) for a cell inside a data table or a non-anchor cell of a
+ *         legacy array block whose anchor lies outside `rect` (an anchor inside `rect` replaces its block);
+ *         then, per cell in row-major order, what its single setter returns, including
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for a value kind that is not a literal, a `date_format` outside
+ *         `fm_cell_date_format_t` or given with a value that is not a number, and
+ *         `FM_STATUS_NOT_FOUND` for a picture id naming no picture of this workbook.
+ */
+FM_API fm_status_t fm_sheet_set_cell_block(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* rect,
+                                           const fm_cell_entry_t* cells, size_t cell_count);
+
 /* -------------------------------------------------------------------------- */
 /* Cell read                                                                  */
 /* -------------------------------------------------------------------------- */

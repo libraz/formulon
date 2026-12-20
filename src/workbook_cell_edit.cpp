@@ -409,11 +409,17 @@ EditClosure Workbook::formula_write_closure(std::size_t sheet, std::uint32_t fir
 EditClosure Workbook::formula_write_closure(std::size_t sheet, std::uint32_t first_row, std::uint32_t first_col,
                                             std::uint32_t last_row, std::uint32_t last_col,
                                             const PreparedFormula& formula) const {
+  return formula_write_closure(sheet, first_row, first_col, first_row, first_col, last_row, last_col, formula);
+}
+
+EditClosure Workbook::formula_write_closure(std::size_t sheet, std::uint32_t anchor_row, std::uint32_t anchor_col,
+                                            std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
+                                            std::uint32_t last_col, const PreparedFormula& formula) const {
   if (eval::detail::in_engine_reentry_scope() || sheet >= sheets_.size() || formula.root == nullptr) {
     return EditClosure::kCannot;
   }
   // External link bookkeeping leaves the AST and local dependencies unchanged.
-  const eval::CellNodeId anchor = make_node(sheet, first_row, first_col);
+  const eval::CellNodeId anchor = make_node(sheet, anchor_row, anchor_col);
   const auto deps = eval::extract_deps(*formula.root, anchor, *this);
   return engine_->write_closes_cycle(*this, anchor.sheet_id, first_row, first_col, last_row, last_col, deps)
              ? EditClosure::kMay

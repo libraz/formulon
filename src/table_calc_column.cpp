@@ -409,7 +409,8 @@ void Workbook::decide_block_calculated_columns(std::size_t sheet_index, const Me
       continue;
     }
     const DataRows rows = data_rows_of(table, *rect);
-    if (rows.count == 0U || rows.first < block.first_row || rows.last() > block.last_row) {
+    // A one-data-row column is decided by the single entry that wrote it.
+    if (rows.count < 2U || rows.first < block.first_row || rows.last() > block.last_row) {
       continue;
     }
     bool changed = false;

@@ -39,6 +39,7 @@
 #include "utils/double_format.h"
 #include "utils/error.h"
 #include "utils/formula_text.h"
+#include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
@@ -67,6 +68,8 @@ using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::invalid_error_code;
 using formulon::c_api::parts::is_valid_error_code;
+using formulon::c_api::parts::not_found;
+using formulon::c_api::parts::note_cell_in_error;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::pivot_spill_info;
@@ -217,6 +220,34 @@ fm_status_t validate_set_text(uint32_t row, uint32_t col, const char* utf8) {
 
 fm_status_t validate_set_blank(uint32_t row, uint32_t col) {
   return check_cell_coord(row, col);
+}
+
+// Check part of `fm_sheet_set_value` for (`row`, `col`): writes nothing.
+fm_status_t check_set_value(uint32_t row, uint32_t col, const fm_value_t* value) {
+  switch (value->kind) {
+    case FM_VALUE_KIND_BLANK:
+      return validate_set_blank(row, col);
+    case FM_VALUE_KIND_NUMBER:
+      return validate_set_number(row, col, value->u.number);
+    case FM_VALUE_KIND_BOOL:
+      return validate_set_bool(row, col);
+    case FM_VALUE_KIND_TEXT:
+      return validate_set_text(row, col, value->u.text);
+    case FM_VALUE_KIND_ERROR:
+      return validate_set_error(row, col, value->u.error_code);
+    case FM_VALUE_KIND_PICTURE:
+      return check_cell_coord(row, col);
+    default:
+      return invalid_argument("value kind is not a literal", "kind=" + std::to_string(value->kind));
+  }
+}
+
+// Check part of `fm_sheet_set_formula` for a cell that takes the formula as a formula: `*bound` receives the bound
+// text and a non-null `parsed` the entry parse.
+fm_status_t check_set_formula(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                              const char* formula, std::string* bound, formulon::PreparedFormula* parsed) {
+  return check_entered_cell_formula(wb, sheet_index, row, col, formula,
+                                    "row=" + std::to_string(row) + " col=" + std::to_string(col), bound, parsed);
 }
 
 fm_status_t apply_set_number(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, double value) {
@@ -415,9 +446,10 @@ formulon::MergeRange entry_reach(const formulon::Workbook& book, size_t sheet_in
   return row >= first && row <= last ? formulon::MergeRange{first, col, last, col} : cell;
 }
 
-// Writes `formula` at (`row`, `col`) as an entry; `*written` receives the formula cells the entry wrote.
+// Writes `formula` at (`row`, `col`) as an entry; `*written` receives the formula cells the entry wrote. With `fill`
+// off the entry never fills a calculated column.
 fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
-                              formulon::PreparedFormula formula, formulon::MergeRange* written) {
+                              formulon::PreparedFormula formula, bool fill, formulon::MergeRange* written) {
   *written = formulon::MergeRange{row, col, row, col};
   // A formula entered into a table's header cell leaves the text 0 there, as Excel does.
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
@@ -439,6 +471,9 @@ fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t ro
   }
   if (auto rc = follow_table_cell(wb, sheet_index, row, col, false); rc != 0) {
     return rc;
+  }
+  if (!fill) {
+    return 0;
   }
   auto filled = wb->workbook().follow_entered_table_formula(sheet_index, row, col);
   if (!filled) {
@@ -561,40 +596,8 @@ extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index,
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  switch (value->kind) {
-    case FM_VALUE_KIND_BLANK:
-      if (auto rc = validate_set_blank(row, col); rc != 0) {
-        return rc;
-      }
-      break;
-    case FM_VALUE_KIND_NUMBER:
-      if (auto rc = validate_set_number(row, col, value->u.number); rc != 0) {
-        return rc;
-      }
-      break;
-    case FM_VALUE_KIND_BOOL:
-      if (auto rc = validate_set_bool(row, col); rc != 0) {
-        return rc;
-      }
-      break;
-    case FM_VALUE_KIND_TEXT:
-      if (auto rc = validate_set_text(row, col, value->u.text); rc != 0) {
-        return rc;
-      }
-      break;
-    case FM_VALUE_KIND_ERROR:
-      if (auto rc = validate_set_error(row, col, value->u.error_code); rc != 0) {
-        return rc;
-      }
-      break;
-    case FM_VALUE_KIND_PICTURE: {
-      if (auto rc = check_cell_coord(row, col); rc != 0) {
-        return rc;
-      }
-      break;
-    }
-    default:
-      return invalid_argument("value kind is not a literal", "kind=" + std::to_string(value->kind));
+  if (auto rc = check_set_value(row, col, value); rc != 0) {
+    return rc;
   }
   const formulon::EditPasses passes =
       value->kind == FM_VALUE_KIND_PICTURE ? formulon::EditPasses{1U, true} : formulon::EditPasses{1U, false};
@@ -623,10 +626,7 @@ extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_inde
   }
   std::string bound;
   formulon::PreparedFormula parsed;
-  if (auto rc =
-          check_entered_cell_formula(wb, sheet_index, row, col, formula,
-                                     "row=" + std::to_string(row) + " col=" + std::to_string(col), &bound, &parsed);
-      rc != 0) {
+  if (auto rc = check_set_formula(wb, sheet_index, row, col, formula, &bound, &parsed); rc != 0) {
     return rc;
   }
   // One prepared form serves the closure check and the write; it depends only on the book's file name.
@@ -639,8 +639,227 @@ extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_inde
     return gate;
   }
   formulon::MergeRange written{row, col, row, col};
-  const fm_status_t applied = apply_set_formula(wb, sheet_index, row, col, std::move(prepared), &written);
+  const fm_status_t applied = apply_set_formula(wb, sheet_index, row, col, std::move(prepared), true, &written);
   return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index, written);
+}
+
+// ---------------------------------------------------------------------------
+// Block write
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// The built-in number format ids of `fm_cell_date_format_t`, indexed by the enum.
+constexpr std::uint16_t kDateFormatIds[] = {0U, 14U, 22U, 21U};
+
+// A formula cell of a block after its check: the bound formula, or the text a text-formatted cell takes.
+struct BlockFormula {
+  bool as_text;
+  std::string text;
+};
+
+// Check part of one block cell; a formula cell appends its entry to `*formulas`.
+fm_status_t check_block_cell(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                             const fm_cell_entry_t& entry, std::vector<BlockFormula>* formulas) {
+  if (entry.formula != nullptr) {
+    if (entry.date_format != FM_CELL_DATE_FORMAT_NONE) {
+      return invalid_argument("date_format needs a number value", "date_format=" + std::to_string(entry.date_format));
+    }
+    if (shows_text_format(wb, sheet_index, row, col)) {
+      std::string text = entered_formula_text(entry.formula);
+      if (auto rc = validate_set_text(row, col, text.c_str()); rc != 0) {
+        return rc;
+      }
+      formulas->push_back(BlockFormula{true, std::move(text)});
+      return 0;
+    }
+    std::string bound;
+    if (auto rc = check_set_formula(wb, sheet_index, row, col, entry.formula, &bound, nullptr); rc != 0) {
+      return rc;
+    }
+    formulas->push_back(BlockFormula{false, std::move(bound)});
+    return 0;
+  }
+  if (auto rc = check_set_value(row, col, &entry.value); rc != 0) {
+    return rc;
+  }
+  if (entry.value.kind == FM_VALUE_KIND_PICTURE && wb->workbook().picture_entry(entry.value.u.picture_id) == nullptr) {
+    return not_found("picture id names no picture of this workbook",
+                     "picture_id=" + std::to_string(entry.value.u.picture_id));
+  }
+  if (entry.date_format < FM_CELL_DATE_FORMAT_NONE || entry.date_format > FM_CELL_DATE_FORMAT_TIME) {
+    return invalid_argument("date_format is not a cell date format",
+                            "date_format=" + std::to_string(entry.date_format));
+  }
+  if (entry.date_format != FM_CELL_DATE_FORMAT_NONE && entry.value.kind != FM_VALUE_KIND_NUMBER) {
+    return invalid_argument("date_format needs a number value", "date_format=" + std::to_string(entry.date_format));
+  }
+  return 0;
+}
+
+// True when the block's only cell among the data rows of its table column is (`row`, `col`).
+bool is_only_cell_in_table_column(const formulon::Workbook& book, size_t sheet_index, const fm_cell_rect_t& rect,
+                                  uint32_t row, uint32_t col) {
+  const formulon::MergeRange reach = entry_reach(book, sheet_index, row, col);
+  return std::min(reach.last_row, rect.last_row) == std::max(reach.first_row, rect.first_row);
+}
+
+// Writes one block cell the way its single setter does; `fill` is the single-entry fill of a formula cell.
+fm_status_t apply_block_cell(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+                             const fm_cell_entry_t& entry, const BlockFormula* formula, bool fill) {
+  if (formula == nullptr) {
+    if (auto rc = apply_set_value(wb, sheet_index, row, col, &entry.value); rc != 0) {
+      return rc;
+    }
+    return entry.date_format == FM_CELL_DATE_FORMAT_NONE
+               ? 0
+               : take_entry_number_format(wb, sheet_index, row, col,
+                                          kDateFormatIds[static_cast<std::size_t>(entry.date_format)]);
+  }
+  if (formula->as_text) {
+    return apply_set_text(wb, sheet_index, row, col, formula->text.c_str());
+  }
+  formulon::PreparedFormula prepared =
+      wb->workbook_before_refresh_on_load().prepare_formula(formula->text, formulon::Workbook::FormulaSource::kEntered);
+  formulon::MergeRange written{row, col, row, col};
+  return apply_set_formula(wb, sheet_index, row, col, std::move(prepared), fill, &written);
+}
+
+// The header cells of the tables on `sheet_index` that lie inside `rect`.
+std::vector<formulon::MergeRange> header_cells_in(const formulon::Workbook& book, size_t sheet_index,
+                                                  const fm_cell_rect_t& rect) {
+  std::vector<formulon::MergeRange> out;
+  for (const formulon::TableMetadata& meta : book.tables()) {
+    const std::optional<formulon::MergeRange> table = formulon::parse_a1_rectangle(meta.ref);
+    if (meta.sheet_index != sheet_index || !meta.header_row || !table || table->first_row < rect.first_row ||
+        table->first_row > rect.last_row) {
+      continue;
+    }
+    const std::uint32_t first = std::max(table->first_col, rect.first_col);
+    const std::uint32_t last = std::min(table->last_col, rect.last_col);
+    if (first <= last) {
+      out.push_back(formulon::MergeRange{table->first_row, first, table->first_row, last});
+    }
+  }
+  return out;
+}
+
+// Applies a checked block: the non-header cells row-major, then the header cells, then the calculated-column decision.
+fm_status_t apply_cell_block(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t& rect,
+                             const fm_cell_entry_t* cells, const std::vector<BlockFormula>& formulas) {
+  const std::vector<formulon::MergeRange> headers = header_cells_in(wb->workbook(), sheet_index, rect);
+  const auto is_header = [&](uint32_t row, uint32_t col) {
+    return std::any_of(headers.begin(), headers.end(), [&](const formulon::MergeRange& h) {
+      return row == h.first_row && col >= h.first_col && col <= h.last_col;
+    });
+  };
+  for (const bool header_pass : {false, true}) {
+    if (header_pass && headers.empty()) {
+      break;
+    }
+    std::size_t index = 0;
+    std::size_t next_formula = 0;
+    for (std::uint32_t row = rect.first_row; row <= rect.last_row; ++row) {
+      for (std::uint32_t col = rect.first_col; col <= rect.last_col; ++col) {
+        const fm_cell_entry_t& entry = cells[index++];
+        const BlockFormula* formula = entry.formula != nullptr ? &formulas[next_formula++] : nullptr;
+        if (is_header(row, col) != header_pass) {
+          continue;
+        }
+        const bool fill = formula != nullptr && !formula->as_text &&
+                          is_only_cell_in_table_column(wb->workbook(), sheet_index, rect, row, col);
+        if (auto rc = apply_block_cell(wb, sheet_index, row, col, entry, formula, fill); rc != 0) {
+          return rc;
+        }
+      }
+    }
+  }
+  wb->workbook().decide_block_calculated_columns(
+      sheet_index, formulon::MergeRange{rect.first_row, rect.first_col, rect.last_row, rect.last_col});
+  return 0;
+}
+
+}  // namespace
+
+extern "C" fm_status_t fm_sheet_set_cell_block(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* rect,
+                                               const fm_cell_entry_t* cells, size_t cell_count) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (rect == nullptr) {
+    return null_argument("rect");
+  }
+  if (cells == nullptr) {
+    return null_argument("cells");
+  }
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_sheet_rect(*rect); rc != 0) {
+    return rc;
+  }
+  const std::uint64_t area = static_cast<std::uint64_t>(rect->last_row - rect->first_row + 1U) *
+                             static_cast<std::uint64_t>(rect->last_col - rect->first_col + 1U);
+  if (static_cast<std::uint64_t>(cell_count) != area) {
+    return invalid_argument("cell_count must equal the area of rect",
+                            "cell_count=" + std::to_string(cell_count) + " area=" + std::to_string(area));
+  }
+  if (area > formulon::kMaxRangeExpansionCells) {
+    return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit, "rect is above the cell limit",
+                             formulon::limit_context("cells", area, formulon::kMaxRangeExpansionCells));
+  }
+  const formulon::MergeRange block{rect->first_row, rect->first_col, rect->last_row, rect->last_col};
+  if (auto rc = finish_status(wb->workbook().check_block_writable(sheet_index, block)); rc != 0) {
+    return rc;
+  }
+  std::vector<BlockFormula> formulas;
+  bool all_pictures = true;
+  std::size_t index = 0;
+  for (std::uint32_t row = rect->first_row; row <= rect->last_row; ++row) {
+    for (std::uint32_t col = rect->first_col; col <= rect->last_col; ++col) {
+      const fm_cell_entry_t& entry = cells[index++];
+      if (auto rc = check_block_cell(wb, sheet_index, row, col, entry, &formulas); rc != 0) {
+        note_cell_in_error(row, col);
+        return rc;
+      }
+      all_pictures = all_pictures && entry.formula == nullptr && entry.value.kind == FM_VALUE_KIND_PICTURE;
+    }
+  }
+  // The first formula that may close a cycle settles pending cells first.
+  formulon::EditSettle settle = formulon::EditSettle::kWhenCounting;
+  if (!formulas.empty() && formulon::c_api::parts::formula_edit_probes_closure(wb)) {
+    std::size_t next_formula = 0;
+    index = 0;
+    for (std::uint32_t row = rect->first_row; row <= rect->last_row && settle == formulon::EditSettle::kWhenCounting;
+         ++row) {
+      for (std::uint32_t col = rect->first_col; col <= rect->last_col; ++col) {
+        if (cells[index++].formula == nullptr) {
+          continue;
+        }
+        const BlockFormula& formula = formulas[next_formula++];
+        if (formula.as_text) {
+          continue;
+        }
+        // Prepared again at apply; preparation depends only on the book's file name.
+        const formulon::PreparedFormula prepared = wb->workbook_before_refresh_on_load().prepare_formula(
+            formula.text, formulon::Workbook::FormulaSource::kEntered);
+        settle = formulon::c_api::parts::formula_edit_settle(wb, sheet_index, row, col, rect->first_row,
+                                                             rect->first_col, rect->last_row, rect->last_col, prepared);
+        if (settle != formulon::EditSettle::kWhenCounting) {
+          break;
+        }
+      }
+    }
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, settle); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_cell_block(wb, sheet_index, *rect, cells, formulas);
+  if (!formulas.empty()) {
+    return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index, block);
+  }
+  return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, all_pictures});
 }
 
 // ---------------------------------------------------------------------------

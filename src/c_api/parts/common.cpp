@@ -330,6 +330,13 @@ fm_status_t finish_formula_entry(fm_workbook_t* wb, fm_status_t applied, std::si
   return applied_edit_status(applied, std::move(result));
 }
 
+bool formula_edit_probes_closure(fm_workbook_t* wb) {
+  auto& book = wb->workbook_before_refresh_on_load();
+  // Inside a recalc the edit is refused, and an edit batch settles nothing, so nothing may resolve closure state here.
+  return !(formulon::eval::detail::in_engine_reentry_scope() || book.in_edit_batch() ||
+           book.calc_mode() == formulon::CalcMode::kManual || !book.has_dirty_cells() || book.counts_edits());
+}
+
 namespace {
 
 // `formula_edit_settle` with the formula left to `formula_write_closure`.
@@ -337,14 +344,11 @@ template <typename Formula>
 formulon::EditSettle settle_formula_edit(fm_workbook_t* wb, std::size_t sheet, std::uint32_t first_row,
                                          std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
                                          const Formula& formula) {
-  auto& book = wb->workbook_before_refresh_on_load();
-  // Inside a recalc the edit is refused, and an edit batch settles nothing, so nothing may resolve closure state here.
-  if (formulon::eval::detail::in_engine_reentry_scope() || book.in_edit_batch() ||
-      book.calc_mode() == formulon::CalcMode::kManual || !book.has_dirty_cells() || book.counts_edits()) {
+  if (!formula_edit_probes_closure(wb)) {
     return formulon::EditSettle::kWhenCounting;
   }
-  return book.formula_write_closure(sheet, first_row, first_col, last_row, last_col, formula) ==
-                 formulon::EditClosure::kMay
+  return wb->workbook_before_refresh_on_load().formula_write_closure(sheet, first_row, first_col, last_row, last_col,
+                                                                     formula) == formulon::EditClosure::kMay
              ? formulon::EditSettle::kBeforeClosing
              : formulon::EditSettle::kWhenCounting;
 }
@@ -361,6 +365,30 @@ formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, s
                                          std::uint32_t first_col, std::uint32_t last_row, std::uint32_t last_col,
                                          const formulon::PreparedFormula& formula) {
   return settle_formula_edit(wb, sheet, first_row, first_col, last_row, last_col, formula);
+}
+
+formulon::EditSettle formula_edit_settle(fm_workbook_t* wb, std::size_t sheet, std::uint32_t anchor_row,
+                                         std::uint32_t anchor_col, std::uint32_t first_row, std::uint32_t first_col,
+                                         std::uint32_t last_row, std::uint32_t last_col,
+                                         const formulon::PreparedFormula& formula) {
+  if (!formula_edit_probes_closure(wb)) {
+    return formulon::EditSettle::kWhenCounting;
+  }
+  return wb->workbook_before_refresh_on_load().formula_write_closure(sheet, anchor_row, anchor_col, first_row,
+                                                                     first_col, last_row, last_col,
+                                                                     formula) == formulon::EditClosure::kMay
+             ? formulon::EditSettle::kBeforeClosing
+             : formulon::EditSettle::kWhenCounting;
+}
+
+void note_cell_in_error(std::uint32_t row, std::uint32_t col) {
+  if (g_last_error_context.find("row=") != std::string::npos) {
+    return;
+  }
+  if (!g_last_error_context.empty()) {
+    g_last_error_context += ' ';
+  }
+  g_last_error_context += "row=" + std::to_string(row) + " col=" + std::to_string(col);
 }
 
 // These C enums carry the engine ordinals unchanged; pin the last member of each.

@@ -82,6 +82,7 @@ fm_sheet_set_bool
 fm_sheet_set_text
 fm_sheet_set_blank
 fm_sheet_set_formula
+fm_sheet_set_cell_block
 fm_sheet_set_error
 fm_sheet_set_cell_phonetic
 fm_sheet_set_cell_phonetic_runs

@@ -158,6 +158,7 @@ enum_distinct:
   - { enums: [enum.cf_time_period, enum.dynamic_filter_type], reason: "share Today / Yesterday / week and month periods: conditional-format time period vs AutoFilter dynamic filter" }
   - { enums: [enum.cf_value_object_type, enum.pivot_aggregation], reason: "share Min / Max: threshold kind vs aggregation function" }
   - { enums: [enum.filter_kind, enum.validation_type], reason: "share None / Custom: AutoFilter column kind vs data-validation type" }
+  - { enums: [enum.cell_date_format, enum.validation_type], reason: "share None / Date / Time: the date format a block write gives a number vs the data-validation type" }
   - { enums: [enum.pivot_sort_order, enum.slicer_sort], reason: "share Ascending / Descending: each zero is its OOXML default, Manual for a pivot field and Ascending for a slicer" }
   - { enums: [enum.chart_axis_position, enum.chart_legend_position], reason: "share Bottom / Top / Left / Right: axis side vs legend placement; the legend's zero is its OOXML default Right" }
 # R42: field and parameter names that carry a dimension word but no unit; reasons in the R42-11 row.
@@ -6590,6 +6591,18 @@ entries:
     surfaces: [c, wasm, native]
     internal: true
     exception: "The bindings open an edit batch inside setValues / set_values only, so no binding publishes the pair."
+  cell_block.set:
+    kind: op
+    scope: sheet
+    sheet_kinds: worksheet
+    noun: cell_block
+    c: fm_sheet_set_cell_block
+    js: setCellBlock
+    surfaces: [c, wasm, native]
+    internal: true
+    calculates: true
+    batchable: true
+    exception: "setValues / set_values are the only writers of a grid; they reach this entry, so no binding publishes it"
   calc_mode.get:
     kind: op
     scope: workbook
@@ -20258,6 +20271,31 @@ entries:
     rect_args: [0]
     surfaces: [c, wasm, native, py]
     calculates: true
+  enum.cell_date_format:
+    kind: enum
+    c: fm_cell_date_format_t
+    surfaces: [c]
+    exception: "the bindings pass a Date, never the enum"
+  constant.fm_cell_date_format_none:
+    kind: constant
+    c: FM_CELL_DATE_FORMAT_NONE
+    enum: enum.cell_date_format
+    surfaces: [c]
+  constant.fm_cell_date_format_date:
+    kind: constant
+    c: FM_CELL_DATE_FORMAT_DATE
+    enum: enum.cell_date_format
+    surfaces: [c]
+  constant.fm_cell_date_format_date_time:
+    kind: constant
+    c: FM_CELL_DATE_FORMAT_DATE_TIME
+    enum: enum.cell_date_format
+    surfaces: [c]
+  constant.fm_cell_date_format_time:
+    kind: constant
+    c: FM_CELL_DATE_FORMAT_TIME
+    enum: enum.cell_date_format
+    surfaces: [c]
   enum.cell_shift:
     kind: enum
     c: fm_cell_shift_t
