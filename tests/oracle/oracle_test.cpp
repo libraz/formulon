@@ -112,6 +112,8 @@ TEST_P(OracleTest, Matches) {
     iopts.enabled = true;
     wb.set_iterative_options(iopts);
   }
+  // Iterative calculation belongs to the recalc engine, so an iterative case always takes the recalc mode.
+  const bool through_recalc = via_recalc || iterative;
 
   // Deliberately not hoisted into a `Sheet&`: a sheet-qualified setup key adds
   // a sheet, and `Workbook` stores sheets by value, so any reference taken
@@ -253,7 +255,7 @@ TEST_P(OracleTest, Matches) {
   eval::EvalState setup_state;
   // The recalc mode leaves the setup formulas to the recalc rather than materialising them here.
   const std::vector<SetupFormulaCell> no_setup_formulas;
-  for (const SetupFormulaCell& setup_formula : via_recalc ? no_setup_formulas : setup_formulas) {
+  for (const SetupFormulaCell& setup_formula : through_recalc ? no_setup_formulas : setup_formulas) {
     Sheet& setup_sheet = wb.sheet(setup_formula.sheet_index);
     std::string_view setup_body = setup_formula.formula;
     if (!setup_body.empty() && setup_body.front() == '=') {
@@ -310,7 +312,7 @@ TEST_P(OracleTest, Matches) {
   Value actual = Value::blank();
   if (case_refused) {
     // Excel's cell stays blank.
-  } else if (via_recalc) {
+  } else if (through_recalc) {
     Sheet::CellRead stored;
     wb.sheet(0).read_formula_cell(case_row, case_col, stored);
     const std::string stored_formula(stored.formula_text());

@@ -1,11 +1,9 @@
 //
 // Top-level evaluation entry of the tree-walk evaluator: the public
-// `evaluate*` overloads, the iterative-calculation fixed-point driver, and the
-// surface contract applied to the root value (spill footprint, blank -> 0,
-// lambda -> #CALC!).
+// `evaluate*` overloads and the surface contract applied to the root value
+// (spill footprint, blank -> 0, lambda -> #CALC!).
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -19,7 +17,6 @@
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/group_element.h"
-#include "eval/iterative_solver.h"
 #include "eval/lazy_impls.h"
 #include "eval/picture_compare.h"
 #include "eval/spill_anchor.h"
@@ -37,48 +34,6 @@ namespace formulon {
 namespace eval {
 
 namespace {
-
-// Evaluates `node` as a fixed-point iteration against the bound workbook's
-// iterative-calculation options. The result goes through the shared top-level
-// surface contract in the caller.
-Value run_iterative_fixed_point(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                                const EvalContext& ctx) {
-  const IterativeOptions& iopts = ctx.workbook()->iterative_options();
-  const std::uint32_t max_iter = iopts.max_iterations;
-  const Sheet* anchor_sheet = ctx.current_sheet();
-  const std::uint32_t anchor_row = ctx.formula_row();
-  const std::uint32_t anchor_col = ctx.formula_col();
-  // Excel seeds a fresh circular cell at 0 before the first pass.
-  Value current = Value::number(0.0);
-  for (std::uint32_t pass = 0; pass < max_iter; ++pass) {
-    EvalState pass_state;
-    if (const EvalState* outer = ctx.state(); outer != nullptr && outer->holds_cycle_members()) {
-      pass_state.hold_cycle_members();
-    }
-    // Seed the anchor cell so any self-reference resolves to the previous
-    // pass's value without re-entrant evaluation.
-    pass_state.memoize(anchor_sheet, anchor_row, anchor_col, current);
-    EvalContext pass_ctx = ctx.with_state(pass_state);
-    Value next = densify(eval_root_shaped(node, arena, registry, pass_ctx), arena);
-    // Apply the blank -> 0 surface contract so a blank-resolving pass is
-    // comparable to a numeric one.
-    if (next.is_blank() && node.kind() != parser::NodeKind::Literal) {
-      next = Value::number(0.0);
-    }
-    // Fixed-point convergence is defined only for numeric values. A
-    // nonnumeric result cannot become convergent by repeating an otherwise
-    // independent top-level formula, so retain its first result.
-    if (!next.is_number()) {
-      return next;
-    }
-    const bool converged = std::fabs(next.as_number() - current.as_number()) < iopts.max_change;
-    current = next;
-    if (converged) {
-      break;
-    }
-  }
-  return current;
-}
 
 // What the top-level evaluation makes of an array result.
 enum class TopResult : std::uint8_t {
@@ -197,10 +152,9 @@ Value evaluate_top_body(const parser::AstNode& node, Arena& arena, const Functio
   }
   const bool spill_position = is_top_level && mode == TopResult::kSpill;
 
-  // The value of the whole formula is produced by exactly one of four
+  // The value of the whole formula is produced by exactly one of three
   // branches: the bare-range spilling position, the intersect operator's
-  // spilling position, the iterative-calculation driver, or the ordinary
-  // single-pass walk.
+  // spilling position, or the ordinary single-pass walk.
   //
   // A bare range standing as the entire formula -- whole-axis (`=A:A`,
   // `=A:C`, `=1:2`) or bounded (`=A1:C10`) -- is a spilling expression: its
@@ -220,19 +174,6 @@ Value evaluate_top_body(const parser::AstNode& node, Arena& arena, const Functio
   // cycle's only member, as Excel leaves it with iterative calculation off.
   // `evaluate_bare_range_spill` settles circularity before the footprint so
   // the cycle cannot be pre-empted by a blocker.
-  //
-  // Iterative-calculation driver. When the bound workbook has Excel's
-  // "Enable iterative calculation" option on, a formula anchored at a known
-  // cell is evaluated as a fixed-point iteration rather than once: each pass
-  // runs against a fresh `EvalState` whose memo is pre-seeded with the
-  // anchor cell's value from the previous pass, so a self-referential read
-  // (`=IF(Z1>=5,5,Z1+1)` at Z1) resolves to that prior value instead of
-  // recursing into a circular-reference `#REF!`. The loop stops as soon as
-  // the absolute change between two passes drops below `max_change`, or
-  // after `max_iterations` passes. A non-circular formula simply converges
-  // on the second pass (zero delta). Only the top-level `evaluate()` call
-  // drives the loop; nested re-entry (`resolve_ref`) keeps the ordinary
-  // single-pass behaviour.
   Shaped sv;
   bool footprint_probed = false;
   parser::Reference bare_range_top{};
@@ -257,10 +198,6 @@ Value evaluate_top_body(const parser::AstNode& node, Arena& arena, const Functio
     // this is the only position it can spill from, and therefore the only
     // one that may weigh the rectangle against the anchor's footprint.
     sv.value = eval_intersect_op(node, arena, registry, ctx_with_counters, /*spill_position=*/true);
-  } else if (is_top_level && !ctx.iterative_driver_suppressed() && ctx.has_formula_cell() &&
-             ctx.current_sheet() != nullptr && ctx.workbook() != nullptr &&
-             ctx.workbook()->iterative_options().runs_passes()) {
-    sv.value = run_iterative_fixed_point(node, arena, registry, ctx_with_counters);
   } else {
     sv = eval_root_shaped(node, arena, registry, ctx_with_counters);
   }

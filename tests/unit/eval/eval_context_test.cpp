@@ -268,10 +268,7 @@ TEST(EvalContextRecursive, ReadOnlyRangeUsesCommittedSpillAnchorScalar) {
 
 // fm_sheet_evaluate_formula_array documents ad-hoc evaluation as a single
 // pass decoupled from iterative calc: a self-reference reads the cell's
-// cached value instead of engaging the evaluate()-level fixed-point
-// driver. Without suppression, resolving A1 while evaluating "=A1+1"
-// anchored at A1 re-enters the driver and iterates toward max_iterations
-// instead of returning cached-value-plus-one.
+// cached value, so "=A1+1" anchored at A1 returns cached-value-plus-one.
 TEST(EvalContextRecursive, ReadOnlyEvalIgnoresIterativeCalcOnSelfReference) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(7.0))));  // A1

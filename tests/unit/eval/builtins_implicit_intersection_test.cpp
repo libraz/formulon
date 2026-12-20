@@ -23,7 +23,6 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
-#include "eval/iterative_solver.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
@@ -530,26 +529,6 @@ TEST(ImplicitIntersection, ReferenceResultsProjectOntoTheFormulaCell) {
   const Value one_cell = EvalSourceAt("=@INDEX(A1:B2,2,2)", wb, s, 16U, 4U);
   ASSERT_TRUE(one_cell.is_number());
   EXPECT_EQ(one_cell.as_number(), 2.0);
-}
-
-TEST(IterativeEvaluation, AppliesTopLevelSurfaceContractsAfterFixedPointLoop) {
-  Workbook wb = Workbook::create();
-  IterativeOptions options;
-  options.enabled = true;
-  options.max_iterations = 1U;
-  wb.set_iterative_options(options);
-
-  // An uninvoked LAMBDA must remain a top-level #CALC! result even when
-  // iterative calculation is on.
-  const Value lambda = EvalSourceAt("=LAMBDA(x,x+1)", wb, wb.sheet(0), 0U, 0U);
-  ASSERT_TRUE(lambda.is_error());
-  EXPECT_EQ(lambda.as_error(), ErrorCode::Calc);
-
-  // The read-only spill collision check is likewise a top-level contract.
-  wb.sheet(0).set_cell_value(1U, 0U, Value::number(99.0));  // A2 blocks A1:A3.
-  const Value spill = EvalSourceAt("=SEQUENCE(3,1)", wb, wb.sheet(0), 0U, 0U);
-  ASSERT_TRUE(spill.is_error());
-  EXPECT_EQ(spill.as_error(), ErrorCode::Spill);
 }
 
 // ---------------------------------------------------------------------------

@@ -299,11 +299,6 @@ CellResult evaluate_cell_for_recalc(Workbook& workbook, Sheet& sheet, const Cell
                         .with_dynamic_read_callback(opts.dynamic_read_callback, opts.dynamic_read_user_data)
                         .with_formula_cell(row, col)
                         .with_stored_formula_cell();
-  // The recalc engine owns iterative-calc resolution (SCC detection + the
-  // iterative solver). Each per-cell evaluation it issues must be a single
-  // pass; suppress the `evaluate()`-level fixed-point driver so the two
-  // mechanisms do not double-iterate or fight over divergence accounting.
-  ctx = ctx.with_iterative_driver_suppressed();
   if (state != nullptr) {
     ctx = ctx.with_state(*state);
   }
