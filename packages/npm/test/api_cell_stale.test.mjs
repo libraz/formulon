@@ -103,6 +103,30 @@ test('a manual-mode save computes stale formulas first unless calcOnSave is off'
   });
 });
 
+test('isCellStale reads a loaded unmarked reader of a volatile as current at open', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    wb.setCalcMode(f.CalcMode.Manual);
+    ws.setFormula('A1', '=1+0*NOW()');
+    ws.setFormula('B1', '=A1+1');
+    ws.setFormula('C1', '=IF(FALSE,A1,1)');
+    wb.recalc();
+    const loaded = f.Workbook.load(wb.save());
+    try {
+      const lws = loaded.sheet(0);
+      assert.equal(lws.isCellStale('A1'), true);
+      assert.equal(lws.isCellStale('B1'), true);
+      assert.equal(lws.isCellStale('C1'), false);
+      loaded.recalc();
+      assert.equal(lws.isCellStale('A1'), false);
+      assert.equal(lws.isCellStale('B1'), false);
+      assert.equal(lws.isCellStale('C1'), false);
+    } finally {
+      loaded.dispose();
+    }
+  });
+});
+
 const isFormulonError = (code) => (e) => e.name === 'FormulonError' && e.code === code;
 
 // A manual-calculation book saved with B1 and C1 stale (A1 edited after the recalc) and D1 clean.

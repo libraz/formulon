@@ -77,6 +77,22 @@ class IsCellStaleTests(unittest.TestCase):
             self.assertTrue(loaded.sheet(0).is_cell_stale("B1"))
             self.assertEqual(loaded.sheet(0).get_value("B1"), 10)
 
+    def test_a_loaded_unmarked_reader_of_a_volatile_opens_current(self) -> None:
+        self.wb.set_calc_mode(CalcMode.MANUAL)
+        self.ws.set_formula("A1", "=1+0*NOW()")
+        self.ws.set_formula("B1", "=A1+1")
+        self.ws.set_formula("C1", "=IF(FALSE,A1,1)")
+        self.wb.recalc()
+        with Workbook.load(self.wb.save()) as loaded:
+            ws = loaded.sheet(0)
+            self.assertTrue(ws.is_cell_stale("A1"))
+            self.assertTrue(ws.is_cell_stale("B1"))
+            self.assertFalse(ws.is_cell_stale("C1"))
+            loaded.recalc()
+            self.assertFalse(ws.is_cell_stale("A1"))
+            self.assertFalse(ws.is_cell_stale("B1"))
+            self.assertFalse(ws.is_cell_stale("C1"))
+
 
 class LoadProfileTests(unittest.TestCase):
     """A profile given at load leaves the stale set of the default load; set_profile_id afterwards dirties it all."""

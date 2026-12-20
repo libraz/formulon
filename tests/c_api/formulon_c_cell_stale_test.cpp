@@ -129,6 +129,29 @@ TEST(FormulonCApiCellStale, ALoadedCalculatedManualBookIsNotStale) {
   EXPECT_FALSE(Stale(loaded.handle, 0U, 3U));
 }
 
+// A reader of a volatile that its file leaves unmarked opens current, beside the marked volatile and its marked
+// reader; a recalc clears them.
+TEST(FormulonCApiCellStale, ALoadedUnmarkedReaderOfAVolatileOpensCurrent) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0U, 0U, "=1+0*NOW()"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0U, 1U, "=A1+1"), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0U, 2U, "=IF(FALSE,A1,1)"), FM_STATUS_OK);
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK);
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), FM_STATUS_OK);
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), FM_STATUS_OK);
+  EXPECT_TRUE(Stale(loaded.handle, 0U, 0U));
+  EXPECT_TRUE(Stale(loaded.handle, 0U, 1U));
+  EXPECT_FALSE(Stale(loaded.handle, 0U, 2U));
+  ASSERT_EQ(fm_workbook_recalc(loaded.handle), FM_STATUS_OK);
+  EXPECT_FALSE(Stale(loaded.handle, 0U, 0U));
+  EXPECT_FALSE(Stale(loaded.handle, 0U, 1U));
+  EXPECT_FALSE(Stale(loaded.handle, 0U, 2U));
+}
+
 // A recalc clears what it computed: a viewport recalc its closure, a full recalc everything.
 TEST(FormulonCApiCellStale, ARecalcClearsWhatItComputed) {
   WorkbookGuard wb;
