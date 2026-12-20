@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "eval/text_format/display_text.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -224,6 +225,36 @@ TEST(BuiltinNumFmtSave, UnusedBuiltinsGetNoRecord) {
 TEST(BuiltinNumFmtSave, EnUsBookDeclaresNoEastAsianIds) {
   ExpectBothFormats(BookWithIds(mac_365_en_us_profile(), {23, 5}),
                     {{5U, "\"$\"#,##0_);\\(\"$\"#,##0\\)"}, {176U, "0.000"}});
+}
+
+// A loaded record on a built-in id outside the declared set shows its own code, and the save keeps it at that id, so
+// the reopened cell shows the same text.
+TEST(BuiltinNumFmtSave, LoadedCodeOnShortDateIdSurvivesSave) {
+  Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  StylesTable& styles = wb.mutable_styles();
+  styles.num_fmt_strings.emplace_back("yyyy-mm-dd");
+  styles.num_fmts.push_back(NumFmtRecord{14U, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U)});
+  CellXf xf;
+  xf.num_fmt_id = 14U;
+  xf.apply_number_format = true;
+  const std::uint32_t index = intern_cell_xf(styles, xf);
+  ASSERT_TRUE(wb.set_cell_value(0, 1, 0, Value::number(45355.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_xf_index(0, 1, 0, index).has_value());
+  ASSERT_EQ(text_format::format_cell_for_display(wb, wb.sheet(0), 1, 0).text, "2024-03-04");
+
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  auto from_xlsx = read_ooxml(ByteSpan{xlsx.value().data(), xlsx.value().size()});
+  ASSERT_TRUE(from_xlsx.has_value()) << from_xlsx.error().message;
+  const Workbook& reopened_xlsx = from_xlsx.value().workbook;
+  EXPECT_EQ(text_format::format_cell_for_display(reopened_xlsx, reopened_xlsx.sheet(0), 1, 0).text, "2024-03-04");
+
+  auto xlsb = write_xlsb(wb);
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  auto from_xlsb = read_xlsb(ByteSpan{xlsb.value().data(), xlsb.value().size()});
+  ASSERT_TRUE(from_xlsb.has_value()) << from_xlsb.error().message;
+  const Workbook& reopened_xlsb = from_xlsb.value().workbook;
+  EXPECT_EQ(text_format::format_cell_for_display(reopened_xlsb, reopened_xlsb.sheet(0), 1, 0).text, "2024-03-04");
 }
 
 TEST(BuiltinNumFmtSave, OtherBuiltinIdsStayBare) {

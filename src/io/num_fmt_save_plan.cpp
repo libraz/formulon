@@ -81,11 +81,14 @@ NumFmtSavePlan::NumFmtSavePlan(const StylesTable& table, ExcelProfile profile, c
       records_.push_back({id, localized_builtin_num_fmt(id, profile)});
     }
   }
-  // Loaded built-in records outside the locale's table, then the custom codes, each in load order.
+  // Loaded built-in records outside the locale's table, then the custom codes, each in load order. A record on any
+  // other built-in id is kept when its code is not the locale's, since the cell shows that code.
   for (const bool custom : {false, true}) {
     for (std::size_t i = 0; i < table.num_fmts.size(); ++i) {
       const NumFmtRecord& record = table.num_fmts[i];
-      if (!taken[i] && is_declared_num_fmt_id(record.id) && (record.id >= kFirstCustomNumFmtId) == custom) {
+      const bool kept = is_declared_num_fmt_id(record.id) ||
+                        LoadedCode(table, record) != localized_builtin_num_fmt(record.id, profile);
+      if (!taken[i] && kept && (record.id >= kFirstCustomNumFmtId) == custom) {
         records_.push_back({record.id, LoadedCode(table, record)});
       }
     }
