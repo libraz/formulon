@@ -66,8 +66,8 @@ void append_group(const DbnumStyle& r, const char* g, std::size_t group_index, b
     pending_zero = seen_nonzero;
     return;
   }
-  for (int i = 0; i < 4; ++i) {
-    const int d = g[i] - '0';
+  for (std::size_t i = 0; i < 4; ++i) {
+    const auto d = static_cast<std::size_t>(g[i] - '0');
     if (d == 0) {
       pending_zero = seen_nonzero;
       continue;
@@ -77,13 +77,12 @@ void append_group(const DbnumStyle& r, const char* g, std::size_t group_index, b
     }
     pending_zero = false;
     seen_nonzero = true;
-    const int unit = 2 - i;  // g[0] is thousands -> place_units[2]; g[3] has no unit
-    const bool has_unit = i != 3;
+    const bool has_unit = i != 3;  // g[0] is thousands -> place_units[2]; g[3] has no unit
     if (r.place_one || d != 1 || !has_unit) {
       out.append(r.digits[d]);
     }
     if (has_unit) {
-      out.append(r.place_units[unit]);
+      out.append(r.place_units[2U - i]);
     }
   }
   if (group_index > 0) {
@@ -106,7 +105,8 @@ std::string spell_units(const DbnumStyle& r, const std::string& digits) {
   if (digits.size() > kPositionalAbove) {
     const std::size_t head = digits.size() - 12U;
     for (std::size_t i = 0; i < head; ++i) {
-      out.append(r.digits[digits[i] - '0']);
+      const auto d = static_cast<std::size_t>(digits[i] - '0');
+      out.append(r.digits[d]);
     }
     out.append(r.group_units[2]);
     rest = digits.substr(head);
@@ -125,7 +125,8 @@ std::string spell_units(const DbnumStyle& r, const std::string& digits) {
 std::string spell_positional(const DbnumStyle& r, const std::string& digits) {
   std::string out;
   for (const char c : digits) {
-    out.append(r.digits[c - '0']);
+    const auto d = static_cast<std::size_t>(c - '0');
+    out.append(r.digits[d]);
   }
   return out;
 }
