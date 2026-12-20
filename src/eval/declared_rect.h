@@ -23,6 +23,7 @@
 #define FORMULON_EVAL_DECLARED_RECT_H_
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -108,6 +109,25 @@ inline Expected<DeclaredRect, ErrorCode> declared_rect(const parser::Reference& 
   }
   return DeclaredRect{std::min(lhs.row, rhs.row), std::max(lhs.row, rhs.row), std::min(lhs.col, rhs.col),
                       std::max(lhs.col, rhs.col), /*whole_axis=*/false};
+}
+
+/// The leading `count` cells of a one-wide whole-axis rectangle (`B:B`, `3:3`), which is the part read when that
+/// rectangle is paired cell by cell, in order, with `count` cells. False for any other rectangle or a zero count.
+inline bool leading_cells_of_whole_line(const DeclaredRect& rect, std::size_t count, DeclaredRect* out) noexcept {
+  if (!rect.whole_axis || count == 0U) {
+    return false;
+  }
+  const bool column = rect.rows() == Sheet::kMaxRows && rect.col_first == rect.col_last;
+  const bool row = rect.cols() == Sheet::kMaxCols && rect.row_first == rect.row_last;
+  if (!column && !row) {
+    return false;
+  }
+  const std::uint32_t len = column ? Sheet::kMaxRows : Sheet::kMaxCols;
+  const auto last = static_cast<std::uint32_t>(std::min<std::size_t>(count, len) - 1U);
+  *out = rect;
+  out->whole_axis = false;
+  (column ? out->row_last : out->col_last) = (column ? rect.row_first : rect.col_first) + last;
+  return true;
 }
 
 /// The sheet qualifier a pair of endpoint qualifiers settles on: a bare side

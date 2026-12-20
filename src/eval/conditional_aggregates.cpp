@@ -358,6 +358,17 @@ bool resolve_optional_value_range(const parser::AstNode& call, std::uint32_t cri
       }
       return true;
     }
+    // A one-wide whole-axis value range pairs its leading cells with a criteria range of fixed size.
+    DeclaredRect lead;
+    if (rect && sheet && !criteria_trimmed && leading_cells_of_whole_line(rect.value(), criteria_size, &lead)) {
+      ErrorCode err = ErrorCode::Ref;
+      if (!expand_resolved_rect_cells(sheet.value(), lead.row_first, lead.col_first, lead.row_last, lead.col_last,
+                                      arena, registry, ctx, out_cells, &err, nullptr, nullptr)) {
+        *out_err_value = Value::error(err);
+        return false;
+      }
+      return true;
+    }
   }
   // A returned one-area reference, or a name standing for one, is anchored the same way:
   // `SUMIF(A1:A3,"x",OFFSET(B1,0,0))` and `LET(b, B1, SUMIF(A1:A3,"x",b))` read B1:B3.

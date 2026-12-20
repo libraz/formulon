@@ -317,12 +317,17 @@ TEST(DepExtractor, ComputedValueRangeGrowsFromEveryTopLeftItCanHave) {
   EXPECT_EQ(Sorted(ExtractFrom("SUMIF(A1:A2,\"x\",CHOOSE(Z1,B1,C3))", wb).cell_deps), want);
 }
 
-TEST(DepExtractor, WholeAxisValueOrCriteriaRangeIsNotResized) {
+// A whole-column value range against a fixed criteria range reads as many
+// leading cells as the criteria range holds; a whole-axis criteria range is
+// read dynamically instead of resized.
+TEST(DepExtractor, WholeAxisValueRangeReadsLeadingCellsAndWholeAxisCriteriaIsNotResized) {
   const Workbook wb = Workbook::create();
   const ExtractedDeps values = ExtractFrom("SUMIF(A1:A2,\"x\",B:B)", wb);
-  EXPECT_EQ(Sorted(values.cell_deps), RectCells(0U, 0U, 1U, 0U, 0U));
-  ASSERT_EQ(values.range_deps.size(), 1U);
-  EXPECT_TRUE(HasRangeDep(values, CellRangeDependency{0U, 0U, Sheet::kMaxRows - 1U, 1U, 1U}));
+  EXPECT_EQ(Sorted(values.cell_deps), RectCells(0U, 0U, 1U, 0U, 1U));
+  EXPECT_TRUE(values.range_deps.empty());
+  const ExtractedDeps wide = ExtractFrom("SUMIF(A1:A2,\"x\",B:C)", wb);
+  ASSERT_EQ(wide.range_deps.size(), 1U);
+  EXPECT_TRUE(HasRangeDep(wide, CellRangeDependency{0U, 0U, Sheet::kMaxRows - 1U, 1U, 2U}));
   const ExtractedDeps criteria = ExtractFrom("SUMIF(A:A,\"x\",B1)", wb);
   EXPECT_EQ(Sorted(criteria.cell_deps), (std::vector<CellNodeId>{CellNodeId{0U, 0U, 1U}}));
   ASSERT_EQ(criteria.range_deps.size(), 1U);

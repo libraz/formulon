@@ -1065,14 +1065,42 @@ WalkState::LexicalBinding let_binding(const parser::AstNode& let, std::uint32_t 
   return param_binding(let.as_let_binding_name(index), &bound);
 }
 
+// The leading cells a spelled one-wide whole-axis value range (`B:B`) of
+// SUMIF / AVERAGEIF reads against a static criteria range that is not
+// whole-axis: as many as the criteria range holds, from the line's start.
+std::optional<Footprint> leading_value_cells(const parser::AstNode& call, WalkState& state) {
+  const parser::AstNode& criteria_arg = call.as_call_arg(0);
+  const parser::AstNode& value_arg = call.as_call_arg(2);
+  const parser::Reference* lhs = nullptr;
+  const parser::Reference* rhs = nullptr;
+  if (!declared_rect_endpoints(value_arg, &lhs, &rhs) || !is_static_reference(criteria_arg, state)) {
+    return std::nullopt;
+  }
+  const std::optional<Footprint> criteria = reference_footprint(criteria_arg, state);
+  std::optional<Footprint> values = reference_footprint(value_arg, state);
+  if (!criteria || !values || criteria->rect.whole_axis) {
+    return std::nullopt;
+  }
+  const std::size_t count = static_cast<std::size_t>(criteria->rect.rows()) * criteria->rect.cols();
+  if (!leading_cells_of_whole_line(values->rect, count, &values->rect)) {
+    return std::nullopt;
+  }
+  return values;
+}
+
 // SUMIF / AVERAGEIF read their value range from its top-left cell in the
 // criteria range's shape, whatever the value range's own size. Static
 // references give that rectangle exactly; a computed one may sit anywhere in
 // its footprint, so the rectangle grows from every possible top-left. A
-// whole-axis value range is read clamped, not resized. A whole-axis criteria
+// one-wide whole-axis value range is read for its leading cells when the
+// criteria range is fixed, and otherwise walked whole. A whole-axis criteria
 // range resizes to its populated length, which no static extent bounds short
 // of the sheet: the formula reads that part dynamically instead.
 void emit_resized_value_range(const parser::AstNode& call, WalkState& state) {
+  if (const std::optional<Footprint> lead = leading_value_cells(call, state)) {
+    emit_rect(state, lead->sheet_id, lead->rect);
+    return;
+  }
   const parser::AstNode& criteria_arg = call.as_call_arg(0);
   const parser::AstNode& value_arg = call.as_call_arg(2);
   const std::optional<Footprint> criteria = reference_footprint(criteria_arg, state);
@@ -1335,6 +1363,9 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
       continue;
     }
     if (deferred[i].deferred != nullptr) {
+      continue;
+    }
+    if (builtin && i == 2U && resizes_value_range(node) && leading_value_cells(node, state)) {
       continue;
     }
     const DeferredArgs* bound = (helper && i + 1U == arity) ? &callback_args : nullptr;

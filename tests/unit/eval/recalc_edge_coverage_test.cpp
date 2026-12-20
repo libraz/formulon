@@ -229,6 +229,79 @@ TEST(RecalcEdgeCoverage, WholeAxisCriteriaReaderInsideIsStableAcrossFullRecalcs)
   }
 }
 
+// A1:A10 = "x", B1:B10 = 1 except the reader's own cell, and the reader `formula` in B(row + 1), recalculated fully.
+ColumnReaderResult FixedCriteriaWholeColumnReaderAt(std::uint32_t row, const char* formula) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0; r < 10U; ++r) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, kA, Value::text("x"))));
+    if (r != row) {
+      EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(1.0))));
+    }
+  }
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 1U, formula)));
+  const auto stats = wb.recalc_full(eval::default_registry());
+  EXPECT_TRUE(static_cast<bool>(stats));
+  return ColumnReaderResult{stats ? stats.value().cycle_cells : 0U, wb.sheet(0).resolve_cell_value(row, 1U)};
+}
+
+// A whole-column value range against a fixed criteria range reads only as many
+// leading cells as the criteria range holds: a reader below them is no cycle.
+TEST(RecalcEdgeCoverage, FixedCriteriaWholeColumnValueReaderBelowIsNoCycle) {
+  for (const auto& [formula, want] :
+       {std::pair{"=SUMIF(A1:A10,\"x\",B:B)", 10.0}, std::pair{"=AVERAGEIF(A1:A10,\"x\",B:B)", 1.0}}) {
+    const ColumnReaderResult got = FixedCriteriaWholeColumnReaderAt(11U, formula);
+    EXPECT_EQ(got.cycle_cells, 0U) << formula;
+    ASSERT_TRUE(got.value.is_number()) << formula << " " << Describe(got.value);
+    EXPECT_EQ(got.value.as_number(), want) << formula;
+  }
+}
+
+TEST(RecalcEdgeCoverage, FixedCriteriaWholeColumnValueReaderInsideIsACycle) {
+  const ColumnReaderResult got = FixedCriteriaWholeColumnReaderAt(4U, "=SUMIF(A1:A10,\"x\",B:B)");
+  EXPECT_GT(got.cycle_cells, 0U);
+  ASSERT_TRUE(got.value.is_number()) << Describe(got.value);
+  EXPECT_EQ(got.value.as_number(), 0.0);
+}
+
+// The same for a whole-row value range: A1:J1 = "x", A2:J2 = 1, L2 = SUMIF(A1:J1,"x",2:2).
+TEST(RecalcEdgeCoverage, FixedCriteriaWholeRowValueReaderBesideIsNoCycle) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t c = 0; c < 10U; ++c) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, c, Value::text("x"))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, c, Value::number(1.0))));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 11U, "=SUMIF(A1:J1,\"x\",2:2)")));
+  const auto stats = wb.recalc_full(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().cycle_cells, 0U);
+  const Value got = wb.sheet(0).resolve_cell_value(1U, 11U);
+  ASSERT_TRUE(got.is_number()) << Describe(got);
+  EXPECT_EQ(got.as_number(), 10.0);
+}
+
+// A two-dimensional criteria range pairs its cells, in row order, with the
+// column's leading cells; an edit to the last of them reaches the reader.
+TEST(RecalcEdgeCoverage, FixedCriteriaWholeColumnValuePairsInRowOrder) {
+  Workbook wb = Workbook::create();
+  const char* crit[] = {"x", "y", "y", "x"};
+  for (std::uint32_t i = 0; i < 4U; ++i) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, i / 2U, i % 2U, Value::text(crit[i]))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, i, 2U, Value::number(static_cast<double>(1U << i)))));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 5U, 2U, "=SUMIF(A1:B2,\"x\",C:C)")));
+  const auto stats = wb.recalc_full(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().cycle_cells, 0U);
+  Value got = wb.sheet(0).resolve_cell_value(5U, 2U);
+  ASSERT_TRUE(got.is_number()) << Describe(got);
+  EXPECT_EQ(got.as_number(), 9.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 3U, 2U, Value::number(16.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  got = wb.sheet(0).resolve_cell_value(5U, 2U);
+  ASSERT_TRUE(got.is_number()) << Describe(got);
+  EXPECT_EQ(got.as_number(), 17.0);
+}
+
 // C1:C2 = "x", D1 = 1, D2:D3 = Z1*10 and A1 = SUMIF(C:C,"x",D1)+Z1*0, recalculated fully at Z1 = 1.
 Workbook WholeAxisCriteriaBook() {
   Workbook wb = Workbook::create();
