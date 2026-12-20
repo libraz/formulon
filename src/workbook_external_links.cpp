@@ -627,8 +627,8 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
       created.created = true;
       external_links_.push_back(std::move(created));
       rec = &external_links_.back();
-    } else if (!path.empty() && LinkDisplayPath(*rec, main_root).empty()) {
-      // Excel keeps one link for the book and retargets it at the absolute path.
+    } else if (!path.empty() && ParseFolder(path) && LinkDisplayPath(*rec, main_root).empty()) {
+      // Excel keeps one link for the book and retargets it at the absolute path; a relative one keeps its target.
       rec->target = TargetForNewLink(path, book);
       rec->target_path_missing = false;
       rec->absolute_target = rec->target;

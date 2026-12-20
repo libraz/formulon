@@ -1395,6 +1395,10 @@ TEST(FormulonCApiFormulaEntry, PathShapedSheetQualifierBindsALinkToThatFile) {
     EXPECT_NE(saved_xml.find("<f>[1]b!A1</f>"), std::string::npos) << saved_xml;
     const std::string rels = ReadPart(saved, "xl/externalLinks/_rels/externalLink1.xml.rels");
     EXPECT_NE(rels.find(row.target), std::string::npos) << rels;
+    // A relative target is the link's only path: no alternate absolute URL.
+    EXPECT_EQ(rels.find("rId2"), std::string::npos) << rels;
+    const std::string link = ReadPart(saved, "xl/externalLinks/externalLink1.xml");
+    EXPECT_EQ(link.find("alternateUrls"), std::string::npos) << link;
     WorkbookGuard reread;
     ASSERT_EQ(fm_workbook_load(saved.data(), saved.size(), nullptr, &reread.handle), 0) << fm_get_last_error_message();
     EXPECT_NE(SaveXlsx(reread.handle).second.find("<f>[1]b!A1</f>"), std::string::npos);
