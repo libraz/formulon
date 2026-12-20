@@ -265,9 +265,9 @@ inline bool reads_range_errors_in_order(const FunctionDef& def) {
 }
 
 /// A range-aware function taking an array beside a single-value last slot
-/// (LARGE, SMALL, PERCENTILE, QUARTILE, TRIMMEAN): an error held in a cell of
-/// the array is reported only once that value has coerced. An error written
-/// directly in the array slot keeps its place in argument order.
+/// (LARGE, SMALL, PERCENTILE, QUARTILE, TRIMMEAN): an error held in a cell or
+/// an element of the array is reported only once that value has coerced. An
+/// error the array slot itself evaluates to keeps its place in argument order.
 inline bool defers_range_cell_errors(const FunctionDef& def) {
   return def.propagate_errors && def.accepts_ranges && def.last_arg_scalar;
 }

@@ -735,10 +735,14 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
       return err;
     }
     const Value k_arg = read_k(call.as_call_arg(3), arena, registry, ctx);
-    // A GROUPBY / PIVOTBY group cell among the data is #N/A under every option.
-    if (!k_arg.is_array() &&
-        std::any_of(cells.begin(), cells.end(), [](const Value& v) { return v.error_group_value() != nullptr; })) {
-      return Value::error(ErrorCode::NA);
+    // A GROUPBY / PIVOTBY group cell among the data is #N/A under every option, once k (each element of an array
+    // k) has coerced.
+    if (std::any_of(cells.begin(), cells.end(), [](const Value& v) { return v.error_group_value() != nullptr; })) {
+      const auto group_at_k = [](const Value& k) {
+        const auto k_number = scalar_number(k);
+        return Value::error(k_number ? ErrorCode::NA : k_number.error());
+      };
+      return k_arg.is_array() ? map_array_with(*k_arg.as_array(), group_at_k, arena) : group_at_k(k_arg);
     }
     aggregate_filter_detail::compact_by_flags(&cells, hidden, ignore_hidden, nested, ignore_nested);
     if (!apply_filters(&cells, code, ignore_errors, &err)) {

@@ -457,10 +457,10 @@ bool append_array_sourced_value(const FunctionDef& def, const Value& value, std:
       return append_array_sourced_value(def, nested_stand_in(def.nested_element, value), values, out_err);
     }
   }
-  // An array element is written in the call, not held in a cell.
+  // An array element's error is held like a cell's, until the last value has coerced.
   if (value.is_error() && defers_range_cell_errors(def)) {
-    *out_err = value;
-    return false;
+    values->push_back(value);
+    return true;
   }
   if (def.range_filter_a_coerce && !value.is_error() && !value.is_number()) {
     // Logical elements are skipped; text elements are skipped too, except

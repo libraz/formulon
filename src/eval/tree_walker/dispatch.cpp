@@ -1543,8 +1543,10 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
         return last ? cell_error : Value::error(last.error());
       };
       const auto size = static_cast<std::uint32_t>(values.size());
-      const Value result = lift_scalar_slot ? lift_over_array_args(values.data(), size, arena, after_last_value)
-                                            : after_last_value(values.data(), size);
+      // Only the last value lifts: the held error is the same at every element.
+      const Value result = lift_scalar_slot
+                               ? lift_over_array_args(values.data() + size - 1U, 1U, arena, after_last_value)
+                               : after_last_value(values.data(), size);
       if (result.is_error() && reported_cell_error && reported_origin.has_value()) {
         restore_error_origin(*reported_origin);
       }

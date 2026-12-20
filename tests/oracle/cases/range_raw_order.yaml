@@ -799,3 +799,129 @@ cases:
       A5: 1
       B5: { kind: error, code: "#DIV/0!" }
     formula: '=CONCAT(B1,A1)'
+  - id: rr_ka_pct_lit_kx
+    formula: =PERCENTILE({1,#N/A,3},"x")
+  - id: rr_ka_pct_lit_kmix
+    formula: =PERCENTILE({1,#N/A,3},{0.5,"x"})
+  - id: rr_ka_pexc_lit_kx
+    formula: =PERCENTILE.EXC({1,#N/A,3},"x")
+  - id: rr_ka_pexc_lit_kmix
+    formula: =PERCENTILE.EXC({1,#N/A,3},{"x";0.5})
+  - id: rr_ka_qrt_lit_kx
+    formula: =QUARTILE({1,#DIV/0!,3},"x")
+  - id: rr_ka_qrt_lit_kmix
+    formula: =QUARTILE({1,#DIV/0!,3},{1,"x"})
+  - id: rr_ka_qinc_lit_kx
+    formula: =QUARTILE.INC({1,#N/A,3},"x")
+  - id: rr_ka_qinc_lit_kmix
+    formula: =QUARTILE.INC({1,#N/A,3},{"x",2})
+  - id: rr_ka_qexc_lit_kx
+    formula: =QUARTILE.EXC({1,#N/A,3},"x")
+  - id: rr_ka_qexc_lit_kmix
+    formula: =QUARTILE.EXC({1,#N/A,3},{1,"x"})
+  - id: rr_ka_both_scalar
+    formula: =SMALL({1,#N/A},#NUM!)
+  - id: rr_ka_both_kerr_first
+    formula: =SMALL({#N/A,2},{#DIV/0!,1})
+  - id: rr_ka_both_kerr_second
+    formula: =SMALL({#N/A,2},{1,#DIV/0!})
+  - id: rr_ka_both_kfn
+    formula: =PERCENTILE.INC({1,#N/A},SQRT(-1))
+  - id: rr_ka_pos_first
+    formula: =QUARTILE.INC({#N/A,1,2},1)
+  - id: rr_ka_pos_last
+    formula: =QUARTILE.INC({1,2,#N/A},1)
+  - id: rr_ka_pos_two_kx
+    formula: =QUARTILE.INC({#DIV/0!,1,#N/A},"x")
+  - id: rr_ka_pos_two_div_first
+    formula: =QUARTILE.INC({1,#DIV/0!,#N/A},1)
+  - id: rr_ka_pos_two_na_first
+    formula: =QUARTILE.INC({#N/A,1,#DIV/0!},1)
+  - id: rr_ka_pos_col_kx
+    formula: =LARGE({1;#N/A;3},"x")
+  - id: rr_ka_pos_2d_kmix
+    formula: =SMALL({1,2;#N/A,4},{1,"x"})
+  - id: rr_ka_hstack_kx
+    formula: =LARGE(HSTACK(1,NA()),"x")
+  - id: rr_ka_if_rng_kx
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =SMALL(IF(E1:E3>0,E1:E3),"x")
+  - id: rr_ka_if_rng_k1
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =SMALL(IF(E1:E3>0,E1:E3),1)
+  - id: rr_ka_if_rng_kmix
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =TRIMMEAN(IF(E1:E3>0,E1:E3),{0,"x"})
+  - id: rr_ka_slot_err_large
+    formula: =LARGE(1/0,"x")
+  - id: rr_ka_slot_err_qinc
+    formula: =QUARTILE.INC(NA(),"x")
+  - id: rr_ka_lit_k1
+    formula: =LARGE({1,#N/A},1)
+  - id: rr_ka_lit_kx
+    formula: =LARGE({1,#N/A},"x")
+  - id: rr_ka_lit_kdiv
+    formula: =LARGE({1,#N/A},1/0)
+  - id: rr_ka_lit_k12
+    formula: =LARGE({1,#N/A},{1,2})
+  - id: rr_ka_lit_kmix
+    formula: =LARGE({1,#N/A},{1,"x"})
+  - id: rr_ka_lit_kerr
+    formula: =LARGE({1,#N/A},{1,#DIV/0!})
+  - id: rr_ka_lit_two_err_k12
+    formula: =LARGE({#DIV/0!,#N/A},{1,2})
+  - id: rr_ka_small_lit_k2d
+    formula: =SMALL({1,#N/A},{1,2;1,2})
+  - id: rr_ka_pinc_lit_kcol
+    formula: =PERCENTILE.INC({1,#DIV/0!},{0.1;0.9})
+  - id: rr_ka_trim_lit_k12
+    formula: =TRIMMEAN({1,#N/A,3},{0,0.5})
+  - id: rr_ka_seq_kx
+    formula: =LARGE(SEQUENCE(2)/{1;0},"x")
+  - id: rr_ka_rng_k12
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =LARGE(E1:E3,{1,2})
+  - id: rr_ka_rng_kmix
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =LARGE(E1:E3,{1,"x"})
+  - id: rr_ka_rng_kerr
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =LARGE(E1:E3,{1,#DIV/0!})
+  - id: rr_ka_rng_kx
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =LARGE(E1:E3,"x")
+  - id: rr_ka_qexc_rng_kmix
+    setup:
+      E1: 1
+      E2: =NA()
+      E3: 3
+    formula: =QUARTILE.EXC(E1:E3,{1,"x"})
+  - id: rr_ka_large_lit_err_k12
+    formula: =LARGE({1,#N/A},{1,2})
+  - id: rr_ka_large_seq_err_k12
+    formula: =LARGE(SEQUENCE(2)/{1;0},{1,2})
+  - id: rr_ka_lit_ktext2
+    formula: =LARGE({1,#N/A},"2")
+  - id: rr_ka_lit_k0
+    formula: =LARGE({1,#N/A},0)
