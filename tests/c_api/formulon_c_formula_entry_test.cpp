@@ -1515,4 +1515,27 @@ TEST(FormulonCApiFormulaEntry, LoadedNameAndFormatQualifiersKeepOnlyNeededQuotes
   EXPECT_EQ(read.sheet(0).validations().at(0).formula1, "'Data'!$A$1>0");
 }
 
+// A quoted name ranged with a name on a missing sheet binds that sheet as a
+// book's link, as the bare form does, and keeps its quotes in the stored text.
+TEST(FormulonCApiFormulaEntry, QuotedNameRangedWithANameOnAMissingSheetBindsALink) {
+  struct Row {
+    const char* typed;
+    const char* saved;
+  };
+  for (const Row& row : {Row{"=SUM('My Sheet':Sheet9!nm)", "<f>SUM(&apos;My Sheet&apos;:[1]!nm)</f>"},
+                         Row{"=SUM('My Sheet':'Sheet 9'!nm)", "<f>SUM(&apos;My Sheet&apos;:[1]!nm)</f>"},
+                         Row{"=SUM(Sheet1:Sheet9!nm)", "<f>SUM(Sheet1:[1]!nm)</f>"}}) {
+    SCOPED_TRACE(row.typed);
+    WorkbookGuard wb;
+    MakeWorkbook(&wb);
+    ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "My Sheet", append_position(wb.handle), ignored_index()), 0);
+    ASSERT_EQ(SetDefinedName(wb.handle, "nm", "Sheet1!$A$1"), 0) << fm_get_last_error_message();
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 2, row.typed), 0) << fm_get_last_error_message();
+    EXPECT_EQ(GetFormula(wb.handle, 0, 2), row.typed);
+    const auto [saved, saved_xml] = SaveXlsx(wb.handle);
+    EXPECT_NE(saved_xml.find(row.saved), std::string::npos) << saved_xml;
+    EXPECT_FALSE(ReadPart(saved, "xl/externalLinks/externalLink1.xml").empty());
+  }
+}
+
 }  // namespace

@@ -184,6 +184,13 @@ bool Parser::self_book_name_at(std::size_t offset) const noexcept {
          peek_kind_at(offset + 5U) != TokenKind::LParen;
 }
 
+bool Parser::other_book_name_at(std::size_t offset) const noexcept {
+  const Token& qualifier = peek_at(offset);
+  return qualifier.kind == TokenKind::ExternalQualifier && !qualifier.lexeme.empty() &&
+         qualifier.lexeme.back() == ']' && peek_kind_at(offset + 1U) == TokenKind::Bang &&
+         defined_name_at(offset + 2U) && peek_kind_at(offset + 3U) != TokenKind::LParen;
+}
+
 AstNode* Parser::parse_quoted_qualifier_ref(SyncContext ctx) {
   const Token& tok = peek();
   const std::string_view text = tok.text;
@@ -261,8 +268,9 @@ AstNode* Parser::parse_quoted_qualifier_ref(SyncContext ctx) {
     return finish(parse_3d_ref(text, tok.range));
   }
   // `'Data':'My Sheet'!A1` is no span: the quoted token is a name ranged with the qualified reference, and so is
-  // the quoted token before a qualified name (`'My Sheet':Sheet2!nm`, `'My Sheet':[0]!nm`).
-  if (peek_kind_at(1) == TokenKind::Colon && (qualified_ref_at(2) || qualified_name_at(2) || self_book_name_at(2))) {
+  // the quoted token before a qualified name (`'My Sheet':Sheet2!nm`, `'My Sheet':[0]!nm`, `'My Sheet':[Book]!nm`).
+  if (peek_kind_at(1) == TokenKind::Colon &&
+      (qualified_ref_at(2) || qualified_name_at(2) || self_book_name_at(2) || other_book_name_at(2))) {
     advance();
     AstNode* n = make_name_ref(arena_, text);
     if (n != nullptr) {

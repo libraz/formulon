@@ -1236,6 +1236,9 @@ TEST(AstFormat, RangeOverNamesRoundTrips) {
       {"=SUM(A1:[0]!nm)", nullptr, "SUM(A1:[0]!nm)"},
       // `SUM('My Sheet':[0]!nm)`: the unqualified name keeps its quotes before a self-book name.
       {"=SUM('My Sheet':[0]!nm)", nullptr, "SUM('My Sheet':[0]!nm)"},
+      // `SUM('My Sheet':[Src2]!nm)`: and before another book's name; a bare name stays bare.
+      {"=SUM('My Sheet':[Src2]!nm)", nullptr, "SUM('My Sheet':[Src2]!nm)"},
+      {"=SUM(Sheet1:[Src2]!nm)", nullptr, "SUM(Sheet1:[Src2]!nm)"},
   };
   for (const auto& row : kRows) {
     Arena arena;

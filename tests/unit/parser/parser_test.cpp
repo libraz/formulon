@@ -475,6 +475,9 @@ TEST(ParserSpan, ASpanBeforeANameIsARangeOperator) {
       {"=SUM(Sheet1:[0]!nm)", "(call SUM (range (name Sheet1) (external-ref [0] name nm)))"},
       {"=SUM('My Sheet':[0]!nm)", "(call SUM (range (name My Sheet) (external-ref [0] name nm)))"},
       {"=SUM(A1:[0]!nm)", "(call SUM (range (ref A1) (external-ref [0] name nm)))"},
+      // `SUM('My Sheet':[Sheet9]!nm)`: a quoted name ranged with another book's name, as the bare form is.
+      {"=SUM('My Sheet':[Sheet9]!nm)", "(call SUM (range (name My Sheet) (external-ref [Sheet9] name nm)))"},
+      {"=SUM(Sheet1:[Sheet9]!nm)", "(call SUM (range (name Sheet1) (external-ref [Sheet9] name nm)))"},
       // `SUM(AB:CD!nm)` (a column-like pair before a name) and `SUM(A1:Sheet2!snm)`.
       {"=SUM(AB:CD!nm)", "(call SUM (range (name AB) (name CD!nm)))"},
       {"=SUM(A1:Sheet2!snm)", "(call SUM (range (ref A1) (name Sheet2!snm)))"},

@@ -133,6 +133,7 @@ std::string RangeOperandQuotedUnit(const AstNode& range, std::uint32_t i,
   if (i + 1U < range.as_range_arity() && IsUnqualifiedName(operand) &&
       (!LocalQualifier(range.as_range_operand(i + 1U)).empty() ||
        IsSheetQualifiedExternal(range.as_range_operand(i + 1U)) ||
+       is_book_scope_external_name(range.as_range_operand(i + 1U)) ||
        is_self_book_name_ref(range.as_range_operand(i + 1U)))) {
     return std::string(quoted_name(operand.as_name()));
   }

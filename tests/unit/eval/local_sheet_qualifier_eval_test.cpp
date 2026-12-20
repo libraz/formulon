@@ -252,6 +252,7 @@ TEST(LocalSheetQualifierThreeDName, AnEnteredSpanBeforeANameIsARangeOverNames) {
       // `SUM(A1:Sheet9!nm)`: the name through the uncached link is #NAME? before the books differ.
       {"=SUM(A1:Sheet9!nm)", "=SUM(A1:[Sheet9]!nm)", name},
       {"=SUM(Nope:Sheet9!nm)", "=SUM(Nope:[Sheet9]!nm)", name},
+      {"=SUM('My Sheet':Sheet9!nm)", "=SUM('My Sheet':[Sheet9]!nm)", name},
       {"=SUM(Sheet1:'Sheet2'!snm)", "=SUM(Sheet1:Sheet2!snm)", name},
       {"=SUM(Sheet2:Sheet1!snm)", "=SUM(Sheet2:Sheet1!snm)", name},
       {"=ISREF(A1:nm)", "=ISREF(A1:nm)", Value::boolean(true)},

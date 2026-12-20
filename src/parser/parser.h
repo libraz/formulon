@@ -281,6 +281,9 @@ class Parser {
   // True when the tokens from `offset` open the self-book name `[0]!Name`, not
   // a call.
   bool self_book_name_at(std::size_t offset) const noexcept;
+  // True when the tokens from `offset` open a book-scope name of another
+  // workbook (`[Book]!Name`), not a call.
+  bool other_book_name_at(std::size_t offset) const noexcept;
   AstNode* parse_cellref_atom();
   AstNode* parse_full_row_or_number(const Token& first);
 
