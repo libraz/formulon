@@ -1069,15 +1069,19 @@ WalkState::LexicalBinding let_binding(const parser::AstNode& let, std::uint32_t 
 // criteria range's shape, whatever the value range's own size. Static
 // references give that rectangle exactly; a computed one may sit anywhere in
 // its footprint, so the rectangle grows from every possible top-left. A
-// whole-axis value range is read clamped, not resized, and a whole-axis
-// criteria range resizes to its populated length, which no static extent
-// bounds short of the sheet: neither adds an edge here.
+// whole-axis value range is read clamped, not resized. A whole-axis criteria
+// range resizes to its populated length, which no static extent bounds short
+// of the sheet: the formula reads that part dynamically instead.
 void emit_resized_value_range(const parser::AstNode& call, WalkState& state) {
   const parser::AstNode& criteria_arg = call.as_call_arg(0);
   const parser::AstNode& value_arg = call.as_call_arg(2);
   const std::optional<Footprint> criteria = reference_footprint(criteria_arg, state);
   const std::optional<Footprint> values = reference_footprint(value_arg, state);
-  if (!criteria || !values || criteria->rect.whole_axis || values->rect.whole_axis) {
+  if (!criteria || !values || values->rect.whole_axis) {
+    return;
+  }
+  if (criteria->rect.whole_axis) {
+    state.out->has_dynamic_reference = true;
     return;
   }
   const bool exact = is_static_reference(value_arg, state);

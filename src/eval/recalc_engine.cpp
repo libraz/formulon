@@ -1083,8 +1083,12 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
     }
   }
   graph_.add_formula_member(cell);
+  const RecalcClass classes = (deps.is_volatile ? RecalcClass::kVolatile : RecalcClass::kNone) |
+                              (deps.has_dynamic_reference ? RecalcClass::kDynamicReads : RecalcClass::kNone);
+  if (classes != RecalcClass::kNone) {
+    volatiles_.register_cell(cell, classes);
+  }
   if (deps.is_volatile) {
-    volatiles_.register_cell(cell, deps.has_dynamic_reference ? VolatileKind::kDynamicReference : VolatileKind::kValue);
     volatile_reads_.insert(cell);
   }
   if (deps.calls_external_name) {

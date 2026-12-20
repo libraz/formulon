@@ -12,6 +12,8 @@
 
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "eval/scheduler.h"
+#include "eval/volatile_tracker.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "value.h"
@@ -139,6 +141,159 @@ TEST(RecalcEdgeCoverage, ResizedValueRangeAddsNoCycleBelowTheReadPart) {
   const Value got = wb.sheet(0).resolve_cell_value(11U, 1U);
   ASSERT_TRUE(got.is_number());
   EXPECT_EQ(got.as_number(), 5.0);
+}
+
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaResizesTheValueRange) {
+  ExpectNumber("=SUMIF(C:C,\"x\",D1)", 21.0);
+  ExpectNumber("=SUMIF(C:C,\"x\",D1)+Z1*0", 21.0);
+  ExpectNumber("=AVERAGEIF(C:C,\"x\",D1)+Z1*0", 10.5);
+}
+
+// Column A holds "x" in A1:A10 and column B holds 1 in B1:B10 apart from the
+// SUMIF at `row`, which reads B1:B10 through the resize.
+struct ColumnReaderResult {
+  std::uint32_t cycle_cells;
+  Value value;
+};
+
+ColumnReaderResult WholeAxisCriteriaReaderAt(std::uint32_t row) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0; r < 10U; ++r) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, kA, Value::text("x"))));
+    if (r != row) {
+      EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(1.0))));
+    }
+  }
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 1U, "=SUMIF(A:A,\"x\",B1)")));
+  const auto stats = wb.recalc_full(eval::default_registry());
+  EXPECT_TRUE(static_cast<bool>(stats));
+  return ColumnReaderResult{stats ? stats.value().cycle_cells : 0U, wb.sheet(0).resolve_cell_value(row, 1U)};
+}
+
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaReaderBelowTheReadPartIsNoCycle) {
+  const ColumnReaderResult got = WholeAxisCriteriaReaderAt(11U);
+  EXPECT_EQ(got.cycle_cells, 0U);
+  ASSERT_TRUE(got.value.is_number()) << Describe(got.value);
+  EXPECT_EQ(got.value.as_number(), 10.0);
+}
+
+// A reader inside the part it reads, on a row whose criteria cell matches, is a
+// circular reference and shows 0, as Excel reports it.
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaReaderInsideTheReadPartIsACycle) {
+  const ColumnReaderResult got = WholeAxisCriteriaReaderAt(4U);
+  EXPECT_EQ(got.cycle_cells, 1U);
+  ASSERT_TRUE(got.value.is_number()) << Describe(got.value);
+  EXPECT_EQ(got.value.as_number(), 0.0);
+}
+
+// The criteria data stop at A3, so the reader in B5 sits beside an empty
+// criteria cell: Excel reports no circular reference and sums B1:B3.
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaReaderBesideAnUnmatchedCriteriaCellIsNoCycle) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t r = 0; r < 10U; ++r) {
+    if (r < 3U) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, kA, Value::text("x"))));
+    }
+    if (r != 4U) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(1.0))));
+    }
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 4U, 1U, "=SUMIF(A:A,\"x\",B1)")));
+  const auto stats = wb.recalc_full(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().cycle_cells, 0U);
+  const Value got = wb.sheet(0).resolve_cell_value(4U, 1U);
+  ASSERT_TRUE(got.is_number()) << Describe(got);
+  EXPECT_EQ(got.as_number(), 3.0);
+}
+
+// A reader inside the part it reads keeps its entry value across full recalcs with no input changed.
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaReaderInsideIsStableAcrossFullRecalcs) {
+  for (const char* formula : {"=SUMIF(A:A,\"x\",B1)", "=AVERAGEIF(A:A,\"x\",B1)"}) {
+    Workbook wb = Workbook::create();
+    for (std::uint32_t r = 0; r < 10U; ++r) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, kA, Value::text("x"))));
+      if (r != 4U) {
+        ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(1.0))));
+      }
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 4U, 1U, formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+    const Value first = wb.sheet(0).resolve_cell_value(4U, 1U);
+    for (int pass = 1; pass <= 2; ++pass) {
+      ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+      const Value got = wb.sheet(0).resolve_cell_value(4U, 1U);
+      ASSERT_TRUE(first.is_number() && got.is_number()) << Describe(first) << " / " << Describe(got);
+      EXPECT_EQ(got.as_number(), first.as_number()) << formula << " pass " << pass;
+    }
+  }
+}
+
+// C1:C2 = "x", D1 = 1, D2:D3 = Z1*10 and A1 = SUMIF(C:C,"x",D1)+Z1*0, recalculated fully at Z1 = 1.
+Workbook WholeAxisCriteriaBook() {
+  Workbook wb = Workbook::create();
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(1.0))));
+  const std::vector<Cell> setup = {{0U, kC, "=\"x\""}, {1U, kC, "=\"x\""}, {0U, kD, "=1"},
+                                   {1U, kD, "=Z1*10"}, {2U, kD, "=Z1*10"}, {0U, kA, "=SUMIF(C:C,\"x\",D1)+Z1*0"}};
+  for (const Cell& c : setup) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, c.row, c.col, c.formula))) << c.formula;
+  }
+  EXPECT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  return wb;
+}
+
+double NumberAt(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
+  const Value v = wb.sheet(0).resolve_cell_value(row, col);
+  EXPECT_TRUE(v.is_number()) << Describe(v);
+  return v.is_number() ? v.as_number() : 0.0;
+}
+
+// The criteria grows into C3 while D3, which the reader then reaches and which sorts after it, changes in the
+// same pass: no edge leads to D3 yet.
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaGrowthInTheSamePass) {
+  Workbook wb = WholeAxisCriteriaBook();
+  ASSERT_EQ(NumberAt(wb, 0U, kA), 11.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, kC, "=\"x\"")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(2.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(NumberAt(wb, 0U, kA), 41.0);
+}
+
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaReaderIsNotVolatile) {
+  Workbook wb = WholeAxisCriteriaBook();
+  const eval::CellNodeId reader{0U, 0U, kA};
+  EXPECT_FALSE(wb.recalc_engine().volatiles().contains(reader));
+  EXPECT_TRUE(wb.recalc_engine().volatiles().contains_dynamic_reference(reader));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 8U, kZ, Value::number(5.0))));
+  const auto stats = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().volatile_cells, 0U);
+  EXPECT_EQ(stats.value().cells_evaluated, 0U);
+}
+
+TEST(RecalcEdgeCoverage, ReplacingTheReaderUnregistersIt) {
+  Workbook wb = WholeAxisCriteriaBook();
+  const eval::CellNodeId reader{0U, 0U, kA};
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kA, Value::number(7.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_FALSE(wb.recalc_engine().volatiles().contains_dynamic_reference(reader));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, kD, "=Z1*100")));
+  const auto stats = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().cells_evaluated, 1U);
+  EXPECT_EQ(NumberAt(wb, 0U, kA), 7.0);
+}
+
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaParallelMatchesSerial) {
+  for (int run = 0; run < 8; ++run) {
+    Workbook wb = WholeAxisCriteriaBook();
+    eval::SchedulerConfig cfg;
+    cfg.num_threads = 2U;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, kC, "=\"x\"")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(2.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
+    EXPECT_EQ(NumberAt(wb, 0U, kA), 41.0) << "run " << run;
+  }
 }
 
 }  // namespace

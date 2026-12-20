@@ -15,11 +15,12 @@
 //      `Workbook` so cross-sheet references land on the correct `sheet_id`.
 //   2. Whether any function call in the tree is one of the nine Excel
 //      Volatile functions (per `VolatileTracker::is_volatile_function`),
-//      and separately whether any of them resolves its reads at
-//      evaluation time (per `is_dynamic_reference_function`). The recalc
-//      engine uses the first to add the formula's cell to the
-//      always-dirty seed set and the second to decide whether the cell
-//      may be evaluated concurrently with its layer. A call to a
+//      and separately whether the formula resolves reads at evaluation
+//      time (`is_dynamic_reference_function`, or a SUMIF / AVERAGEIF value
+//      range resized from a whole-axis criteria range). The recalc engine
+//      uses the first to add the formula's cell to the always-dirty seed
+//      set and the second to observe its reads and to decide whether the
+//      cell may be evaluated concurrently with its layer. A call to a
 //      registered host function with `recalc_always` is volatile too.
 //   3. Whether a call names nothing the evaluator knows (a candidate host
 //      function), and whether it reaches a host function that is not
@@ -161,9 +162,10 @@ struct ExtractedDeps {
   /// nodes, including those reached through defined names / named Lambdas.
   std::vector<ThreeDSheetSpanDependency> three_d_spans;
   bool is_volatile = false;
-  /// True when a volatile call in the AST resolves the cells it reads at
-  /// evaluation time, so `cell_deps` / `range_deps` cannot describe that
-  /// read. Implies `is_volatile`.
+  /// True when the formula resolves some cells it reads at evaluation time,
+  /// so `cell_deps` / `range_deps` cannot describe that read: OFFSET /
+  /// INDIRECT (volatile too), and a SUMIF / AVERAGEIF value range resized
+  /// from a whole-axis criteria range (not volatile).
   bool has_dynamic_reference = false;
   /// True when a call names none of a LET / LAMBDA binding, a visible
   /// defined name, a lazy entry, a special form or a built-in of any

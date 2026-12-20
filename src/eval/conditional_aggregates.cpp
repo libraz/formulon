@@ -327,9 +327,12 @@ bool all_criteria_match(const std::vector<std::vector<Value>>& criteria_cells, c
   return true;
 }
 
+// `criteria_trimmed`: the criteria range was read shorter than it is declared (a whole-axis range read to its
+// populated length), so the resized part depends on the data and is reported as a dynamic read.
 bool resolve_optional_value_range(const parser::AstNode& call, std::uint32_t criteria_rows, std::uint32_t criteria_cols,
-                                  std::size_t criteria_size, Arena& arena, const FunctionRegistry& registry,
-                                  const EvalContext& ctx, std::vector<Value>* out_cells, Value* out_err_value) {
+                                  std::size_t criteria_size, bool criteria_trimmed, Arena& arena,
+                                  const FunctionRegistry& registry, const EvalContext& ctx,
+                                  std::vector<Value>* out_cells, Value* out_err_value) {
   const parser::AstNode& arg = call.as_call_arg(2);
   // A static reference value range, of any size, is anchored at its top-left
   // cell and takes the criteria range's shape.
@@ -342,6 +345,10 @@ bool resolve_optional_value_range(const parser::AstNode& call, std::uint32_t cri
     const auto sheet = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook());
     if (rect && sheet && !rect.value().whole_axis) {
       const DeclaredRect& anchor = rect.value();
+      if (criteria_trimmed) {
+        ctx.note_dynamic_read(sheet.value(), DeclaredRect{anchor.row_first, anchor.row_first + criteria_rows - 1U,
+                                                          anchor.col_first, anchor.col_first + criteria_cols - 1U});
+      }
       ErrorCode err = ErrorCode::Ref;
       if (!expand_resolved_rect_cells(sheet.value(), anchor.row_first, anchor.col_first,
                                       anchor.row_first + criteria_rows - 1U, anchor.col_first + criteria_cols - 1U,
@@ -367,7 +374,7 @@ bool resolve_optional_value_range(const parser::AstNode& call, std::uint32_t cri
       const RefArea& area = ref.as_ref().areas[0];
       const DeclaredRect anchored{area.row_first, area.row_first + criteria_rows - 1U, area.col_first,
                                   area.col_first + criteria_cols - 1U};
-      if (ref.ref_is_dynamic()) {
+      if (ref.ref_is_dynamic() || criteria_trimmed) {
         ctx.note_dynamic_read(sheet, anchored);
       }
       ErrorCode err = ErrorCode::Ref;
@@ -533,10 +540,12 @@ bool resolve_if_inputs(const parser::AstNode& call, std::uint32_t arity, Arena& 
   // filter over error cells with the same code.
   out->criterion = eval_node(call.as_call_arg(1), arena, registry, ctx);
   out->has_value_range = arity == 3;
+  const ConditionalRange& crit = crit_resolved.value();
+  const bool trimmed =
+      crit.declared && (crit.range.rows != crit.declared_rows || crit.range.cols != crit.declared_cols);
   return !out->has_value_range ||
-         resolve_optional_value_range(call, crit_resolved.value().range.rows, crit_resolved.value().range.cols,
-                                      out->criteria_cells.size(), arena, registry, ctx, &out->explicit_value_cells,
-                                      out_err);
+         resolve_optional_value_range(call, crit.range.rows, crit.range.cols, out->criteria_cells.size(), trimmed,
+                                      arena, registry, ctx, &out->explicit_value_cells, out_err);
 }
 
 /// Shared body of SUMIF / AVERAGEIF: sums the matching numeric cells of the

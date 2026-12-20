@@ -30,7 +30,7 @@ TEST(VolatileTracker, RegisterAndContains) {
   VolatileTracker v;
   CellNodeId a = Make(0, 0, 0);
   CellNodeId b = Make(0, 0, 1);
-  v.register_cell(a, VolatileKind::kValue);
+  v.register_cell(a, RecalcClass::kVolatile);
   EXPECT_TRUE(v.contains(a));
   EXPECT_FALSE(v.contains(b));
   EXPECT_EQ(v.size(), 1u);
@@ -39,16 +39,16 @@ TEST(VolatileTracker, RegisterAndContains) {
 TEST(VolatileTracker, RegisterIsIdempotent) {
   VolatileTracker v;
   CellNodeId a = Make(0, 1, 1);
-  v.register_cell(a, VolatileKind::kValue);
-  v.register_cell(a, VolatileKind::kValue);
-  v.register_cell(a, VolatileKind::kValue);
+  v.register_cell(a, RecalcClass::kVolatile);
+  v.register_cell(a, RecalcClass::kVolatile);
+  v.register_cell(a, RecalcClass::kVolatile);
   EXPECT_EQ(v.size(), 1u);
 }
 
 TEST(VolatileTracker, UnregisterDropsEntry) {
   VolatileTracker v;
   CellNodeId a = Make(0, 0, 0);
-  v.register_cell(a, VolatileKind::kValue);
+  v.register_cell(a, RecalcClass::kVolatile);
   v.unregister_cell(a);
   EXPECT_FALSE(v.contains(a));
   EXPECT_TRUE(v.empty());
@@ -59,9 +59,9 @@ TEST(VolatileTracker, UnregisterDropsEntry) {
 
 TEST(VolatileTracker, ClearEmptiesSet) {
   VolatileTracker v;
-  v.register_cell(Make(0, 0, 0), VolatileKind::kValue);
-  v.register_cell(Make(0, 0, 1), VolatileKind::kValue);
-  v.register_cell(Make(1, 5, 5), VolatileKind::kValue);
+  v.register_cell(Make(0, 0, 0), RecalcClass::kVolatile);
+  v.register_cell(Make(0, 0, 1), RecalcClass::kVolatile);
+  v.register_cell(Make(1, 5, 5), RecalcClass::kVolatile);
   EXPECT_EQ(v.size(), 3u);
   v.clear();
   EXPECT_TRUE(v.empty());
@@ -76,7 +76,7 @@ TEST(VolatileTracker, ForEachVisitsEveryRegisteredCell) {
       Make(2, 9, 0),
   };
   for (CellNodeId id : ids) {
-    v.register_cell(id, VolatileKind::kValue);
+    v.register_cell(id, RecalcClass::kVolatile);
   }
 
   std::unordered_set<CellNodeId, CellNodeIdHash> visited;
@@ -147,14 +147,29 @@ TEST(VolatileTracker, DynamicReferenceClassIsSeparateFromValueClass) {
   VolatileTracker v;
   const CellNodeId value_cell = Make(0, 0, 0);
   const CellNodeId dynamic_cell = Make(0, 0, 1);
-  v.register_cell(value_cell, VolatileKind::kValue);
-  v.register_cell(dynamic_cell, VolatileKind::kDynamicReference);
+  v.register_cell(value_cell, RecalcClass::kVolatile);
+  v.register_cell(dynamic_cell, RecalcClass::kVolatile | RecalcClass::kDynamicReads);
 
   EXPECT_TRUE(v.contains(value_cell));
   EXPECT_TRUE(v.contains(dynamic_cell));
   EXPECT_FALSE(v.contains_dynamic_reference(value_cell));
   EXPECT_TRUE(v.contains_dynamic_reference(dynamic_cell));
   EXPECT_EQ(v.size(), 2u);
+}
+
+TEST(VolatileTracker, DynamicReaderNeedNotBeVolatile) {
+  VolatileTracker v;
+  const CellNodeId reader = Make(0, 4, 1);
+  v.register_cell(reader, RecalcClass::kDynamicReads);
+  EXPECT_TRUE(v.contains_dynamic_reference(reader));
+  EXPECT_FALSE(v.contains(reader));
+  EXPECT_EQ(v.size(), 0u);
+  EXPECT_TRUE(v.empty());
+  std::size_t visited = 0;
+  v.for_each([&](CellNodeId) { ++visited; });
+  EXPECT_EQ(visited, 0u);
+  v.unregister_cell(reader);
+  EXPECT_FALSE(v.contains_dynamic_reference(reader));
 }
 
 TEST(VolatileTracker, UnregisteredCellHasNoDynamicReference) {
@@ -165,11 +180,11 @@ TEST(VolatileTracker, UnregisteredCellHasNoDynamicReference) {
 TEST(VolatileTracker, ReregisteringReplacesTheRecordedClass) {
   VolatileTracker v;
   const CellNodeId cell = Make(0, 2, 2);
-  v.register_cell(cell, VolatileKind::kDynamicReference);
+  v.register_cell(cell, RecalcClass::kVolatile | RecalcClass::kDynamicReads);
   ASSERT_TRUE(v.contains_dynamic_reference(cell));
   // A rewrite that drops the dynamic call must not leave the cell pinned
   // to the serial path forever.
-  v.register_cell(cell, VolatileKind::kValue);
+  v.register_cell(cell, RecalcClass::kVolatile);
   EXPECT_TRUE(v.contains(cell));
   EXPECT_FALSE(v.contains_dynamic_reference(cell));
   EXPECT_EQ(v.size(), 1u);
@@ -206,10 +221,10 @@ TEST(VolatileTracker, CrossSheetCellsAreDistinct) {
   VolatileTracker v;
   CellNodeId a = Make(0, 1, 1);
   CellNodeId b = Make(1, 1, 1);  // same row/col, different sheet
-  v.register_cell(a, VolatileKind::kValue);
+  v.register_cell(a, RecalcClass::kVolatile);
   EXPECT_TRUE(v.contains(a));
   EXPECT_FALSE(v.contains(b));
-  v.register_cell(b, VolatileKind::kValue);
+  v.register_cell(b, RecalcClass::kVolatile);
   EXPECT_EQ(v.size(), 2u);
 }
 

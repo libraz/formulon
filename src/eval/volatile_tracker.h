@@ -1,30 +1,22 @@
 //
-// Tracks the set of cells whose formula contains an Excel volatile
-// function (NOW / TODAY / RAND / RANDBETWEEN / RANDARRAY / OFFSET /
-// INDIRECT / INFO / CELL).
-// On every recalc pass the engine seeds its `DirtySet` with this tracker
-// so volatile-bearing cells are re-evaluated even when nothing they
-// reference has changed.
+// Tracks the two recalc classes a formula cell can carry, which are
+// independent of each other:
 //
-// Registration also records *why* the cell is volatile, because the two
-// reasons carry different scheduling constraints:
+//   * volatile (NOW / TODAY / RAND / RANDBETWEEN / RANDARRAY / OFFSET /
+//     INDIRECT / INFO / CELL) — on every recalc pass the engine seeds its
+//     `DirtySet` with these cells, so they are re-evaluated even when
+//     nothing they reference has changed.
+//   * dynamic reads — the formula resolves some of the cells it reads at
+//     evaluation time, so no edge describes the read and the target may sit
+//     in the same layer as the reader. The `DynamicReadLog` observes such a
+//     cell and it is evaluated against a quiescent cell store. OFFSET /
+//     INDIRECT are both volatile and dynamic readers; a SUMIF / AVERAGEIF
+//     whose value range is resized from a whole-axis criteria range reads
+//     dynamically without being volatile.
 //
-//   * value volatility (NOW / TODAY / RAND / RANDBETWEEN / RANDARRAY /
-//     INFO / CELL) — the formula reads a fresh value out of the host
-//     environment, but every cell it reads is described by a dependency
-//     edge. The layering the parallel scheduler derives from those edges
-//     is therefore complete, and the cell may be evaluated concurrently
-//     with the rest of its layer like any ordinary formula.
-//   * dynamic-reference volatility (OFFSET / INDIRECT) — the formula
-//     computes its target at evaluation time, so no edge describes the
-//     read and the target may sit in the same layer as the reader. Such a
-//     cell must be evaluated against a quiescent cell store.
-//
-// Cells are registered after parsing: the recalc engine walks the AST,
-// looks each call up via `is_volatile_function` /
-// `is_dynamic_reference_function`, and calls `register_cell` if any call
-// site matches. Re-parsing a cell first `unregister_cell`s the old entry
-// then re-registers if the new AST is still volatile. Both classifiers
+// Cells are registered after parsing from the classes the dependency
+// extractor reports. Re-parsing a cell first `unregister_cell`s the old
+// entry then re-registers with the new AST's classes. Both classifiers
 // match names case-insensitively over ASCII letters, so a hand-typed
 // `=now()` is recognised without the caller having to canonicalize the
 // lexeme first.
@@ -35,26 +27,32 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
-#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "eval/dep_graph.h"
 
 namespace formulon::eval {
 
-/// Why a cell is volatile. `kDynamicReference` wins when a formula holds
-/// both kinds of call, because the weaker guarantee is the binding one.
-enum class VolatileKind : std::uint8_t {
-  /// The result changes every pass, but the cells read are exactly the
-  /// ones the dependency graph records.
-  kValue,
-  /// The formula resolves the cells it reads at evaluation time, so the
+/// The recalc classes of a formula cell, combined with `|`.
+enum class RecalcClass : std::uint8_t {
+  kNone = 0U,
+  /// The result changes every pass, so the cell is seeded dirty on each one.
+  kVolatile = 1U,
+  /// The formula resolves cells it reads at evaluation time, so the
   /// dependency graph does not describe the read.
-  kDynamicReference,
+  kDynamicReads = 2U,
 };
 
-/// Set of cells known to invoke at least one volatile function, keyed by
-/// the volatility class that decides how the cell may be scheduled.
+constexpr RecalcClass operator|(RecalcClass a, RecalcClass b) noexcept {
+  return static_cast<RecalcClass>(static_cast<std::uint8_t>(a) | static_cast<std::uint8_t>(b));
+}
+
+constexpr bool has_class(RecalcClass set, RecalcClass bit) noexcept {
+  return (static_cast<std::uint8_t>(set) & static_cast<std::uint8_t>(bit)) != 0U;
+}
+
+/// The volatile cells and the dynamic readers, each class kept on its own.
 class VolatileTracker {
  public:
   VolatileTracker() = default;
@@ -66,44 +64,58 @@ class VolatileTracker {
   VolatileTracker& operator=(VolatileTracker&&) noexcept = default;
   ~VolatileTracker() = default;
 
-  /// Marks `cell` as volatile with the supplied class. Idempotent for a
-  /// given class; re-registering with a different one replaces the
-  /// recorded class, matching how a re-parse rewrites the cell's entry.
-  void register_cell(CellNodeId cell, VolatileKind kind) { cells_[cell] = kind; }
-
-  /// Removes `cell` from the volatile set. No-op when absent.
-  void unregister_cell(CellNodeId cell) { cells_.erase(cell); }
-
-  /// Moves the cells `relocation` relocates and drops those it removes.
-  void rekey(const CellRelocation& relocation) { (void)relocate_keys(cells_, relocation); }
-
-  /// Whether `cell` is currently registered as volatile, in either class.
-  bool contains(CellNodeId cell) const { return cells_.find(cell) != cells_.end(); }
-
-  /// Whether `cell` is registered as resolving its reads at evaluation
-  /// time. False both for a value-volatile cell and for an unregistered
-  /// one, so callers scheduling work can test this alone.
-  bool contains_dynamic_reference(CellNodeId cell) const {
-    const auto it = cells_.find(cell);
-    return it != cells_.end() && it->second == VolatileKind::kDynamicReference;
+  /// Records `cell` with exactly the classes in `classes`, replacing what
+  /// it held before, as a re-parse rewrites the cell's entry.
+  void register_cell(CellNodeId cell, RecalcClass classes) {
+    unregister_cell(cell);
+    if (has_class(classes, RecalcClass::kVolatile)) {
+      cells_.insert(cell);
+    }
+    if (has_class(classes, RecalcClass::kDynamicReads)) {
+      dynamic_readers_.insert(cell);
+    }
   }
 
-  /// Number of registered volatile cells, both classes together.
+  /// Removes `cell` from both classes. No-op when absent.
+  void unregister_cell(CellNodeId cell) {
+    cells_.erase(cell);
+    dynamic_readers_.erase(cell);
+  }
+
+  /// Moves the cells `relocation` relocates and drops those it removes.
+  void rekey(const CellRelocation& relocation) {
+    (void)relocate_keys(cells_, relocation);
+    (void)relocate_keys(dynamic_readers_, relocation);
+  }
+
+  /// Whether `cell` is registered as volatile.
+  bool contains(CellNodeId cell) const { return cells_.find(cell) != cells_.end(); }
+
+  /// Whether `cell` is registered as resolving reads at evaluation time,
+  /// volatile or not.
+  bool contains_dynamic_reference(CellNodeId cell) const {
+    return dynamic_readers_.find(cell) != dynamic_readers_.end();
+  }
+
+  /// Number of registered volatile cells.
   std::size_t size() const noexcept { return cells_.size(); }
 
-  /// Whether the set is empty.
+  /// Whether no cell is registered as volatile.
   bool empty() const noexcept { return cells_.empty(); }
 
-  /// Empties the set.
-  void clear() noexcept { cells_.clear(); }
+  /// Empties both classes.
+  void clear() noexcept {
+    cells_.clear();
+    dynamic_readers_.clear();
+  }
 
-  /// Invokes `fn(CellNodeId)` for every registered cell, of either class.
+  /// Invokes `fn(CellNodeId)` for every volatile cell.
   /// Iteration order is unspecified. `fn` must not mutate the tracker
   /// during iteration.
   template <typename Fn>
   void for_each(Fn&& visitor) const {
-    for (const auto& entry : cells_) {
-      std::forward<Fn>(visitor)(entry.first);
+    for (const CellNodeId cell : cells_) {
+      std::forward<Fn>(visitor)(cell);
     }
   }
 
@@ -116,7 +128,8 @@ class VolatileTracker {
   static bool is_dynamic_reference_function(std::string_view name);
 
  private:
-  std::unordered_map<CellNodeId, VolatileKind, CellNodeIdHash> cells_;
+  std::unordered_set<CellNodeId, CellNodeIdHash> cells_;
+  std::unordered_set<CellNodeId, CellNodeIdHash> dynamic_readers_;
 };
 
 }  // namespace formulon::eval
