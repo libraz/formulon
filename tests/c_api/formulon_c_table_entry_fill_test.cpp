@@ -239,6 +239,49 @@ TEST(FormulonCApiTableEntryFill, FilledCellsShowTheEnteredCellsNumberFormatEvenO
   EXPECT_EQ(NumberAt(general, 3, 2), 30.0);
 }
 
+TEST(FormulonCApiTableEntryFill, AFillGivesTheColumnADifferentialFormatOfTheEnteredNumberFormat) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  const auto& column = [&]() -> const formulon::TableColumn& { return wb.handle->workbook().tables()[0].columns[2]; };
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 2, "=TODAY()"), 0) << fm_get_last_error_message();
+  ASSERT_TRUE(column().data_dxf_id.has_value());
+  const formulon::StylesTable& styles = wb.handle->workbook().styles();
+  const std::uint32_t date_dxf = *column().data_dxf_id;
+  ASSERT_LT(date_dxf, styles.dxfs.size());
+  const std::uint16_t entered = NumFmtAt(wb, 2, 2);
+  EXPECT_NE(entered, 0U);
+  EXPECT_TRUE(styles.dxfs[date_dxf].has_num_fmt);
+  EXPECT_EQ(styles.dxfs[date_dxf].num_fmt_id, entered);
+  EXPECT_EQ(
+      styles.dxfs[date_dxf].num_fmt_code,
+      std::string(formulon::effective_num_fmt(styles, entered, wb.handle->workbook().excel_profile()).value_or("")));
+
+  // A General fill takes one too, and a rewrite to an equal format keeps the same record.
+  WorkbookGuard general;
+  BuildTable(general);
+  const auto& general_column = [&]() -> const formulon::TableColumn& {
+    return general.handle->workbook().tables()[0].columns[2];
+  };
+  ASSERT_EQ(fm_sheet_set_formula(general.handle, 0, 2, 2, "=A3*10"), 0);
+  ASSERT_TRUE(general_column().data_dxf_id.has_value());
+  const formulon::StylesTable& general_styles = general.handle->workbook().styles();
+  const std::uint32_t general_dxf = *general_column().data_dxf_id;
+  ASSERT_LT(general_dxf, general_styles.dxfs.size());
+  EXPECT_EQ(general_styles.dxfs[general_dxf].num_fmt_id, 0U);
+  EXPECT_EQ(general_styles.dxfs[general_dxf].num_fmt_code, "General");
+  const std::size_t dxf_count = general_styles.dxfs.size();
+  ASSERT_EQ(fm_sheet_set_formula(general.handle, 0, 2, 2, "=B3*10"), 0);
+  EXPECT_EQ(general_column().calculated_column_formula, "B2*10");
+  EXPECT_EQ(*general_column().data_dxf_id, general_dxf);
+  EXPECT_EQ(general_styles.dxfs.size(), dxf_count);
+
+  WorkbookGuard alone;
+  BuildTable(alone);
+  ASSERT_EQ(fm_sheet_set_number(alone.handle, 0, 1, 2, 7.0), 0);
+  ASSERT_EQ(fm_sheet_set_formula(alone.handle, 0, 2, 2, "=A3*10"), 0);
+  EXPECT_FALSE(alone.handle->workbook().tables()[0].columns[2].data_dxf_id.has_value());
+}
+
 TEST(FormulonCApiTableEntryFill, ManualCalculationEvaluatesEveryFilledCellOnce) {
   WorkbookGuard wb;
   BuildTable(wb);

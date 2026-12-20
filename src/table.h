@@ -61,10 +61,14 @@ struct TableColumn {
   bool totals_row_formula_array = false;
   /// Whether `<calculatedColumnFormula>` carried `array="1"`.
   bool calculated_column_formula_array = false;
+  /// `dataDxfId`: the `dxfs` record the column's data cells are formatted with
+  /// (the number format a calculated-column fill gives them). Absent when the
+  /// attribute is.
+  std::optional<std::uint32_t> data_dxf_id;
   /// `<xmlColumnPr>` and `<extLst>` children, retained verbatim in their
   /// schema positions after the two formula children.
   std::string trailing_children_xml;
-  /// Attributes not represented by the table model (notably data/header/
+  /// Attributes not represented by the table model (notably the header and
   /// totals-row dxf ids) retained as escaped ` name="value"` pairs.
   std::string extra_attrs;
 };

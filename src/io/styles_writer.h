@@ -100,6 +100,14 @@ std::string border_fragment(const BorderRecord& border);
 /// does.
 std::uint32_t intern_border(StylesTable& table, BorderRecord candidate);
 
+/// True when `write_styles` emits `a` and `b` identically: engaged font / fill / border children compare by their
+/// fragments, the number format by id and code, and `<alignment>` / `<protection>` by the element written for what
+/// they state.
+bool dxf_records_equal(const DifferentialFormat& a, const DifferentialFormat& b);
+
+/// Index of the `dxfs` record equal to `candidate` under `dxf_records_equal`, appending `candidate` when none is.
+std::uint32_t intern_dxf(StylesTable& table, DifferentialFormat candidate);
+
 /// Appends `xf`'s alignment as the `<alignment>` element `write_styles` emits for it, stating each attribute
 /// whose presence the `Has*` helpers in `styles.h` report; the element is written even when it states nothing.
 void append_alignment_element(std::string& out, const CellXf& xf);

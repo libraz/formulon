@@ -18,6 +18,7 @@
 #include "io/dxf_save_plan.h"
 #include "io/num_fmt_save_plan.h"
 #include "io/ooxml_defs.h"
+#include "io/styles_reader.h"
 #include "io/styles_vocab.h"
 #include "io/xml_utils.h"
 #include "styles.h"
@@ -789,6 +790,59 @@ std::string write_styles(const StylesTable& table, const DxfSavePlan* dxf_plan, 
   }
   out.append("</styleSheet>\n");
   return out;
+}
+
+namespace {
+
+/// A dxf's `<alignment>` as the writer emits it, so attribute order and lexical form do not split records; a stored
+/// element the model cannot read back whole stays keyed by its text.
+std::string alignment_key(const std::string& alignment_xml) {
+  if (alignment_xml.empty()) {
+    return {};
+  }
+  CellXf alignment;
+  if (!read_alignment_xml(alignment_xml, &alignment)) {
+    return "raw:" + alignment_xml;
+  }
+  std::string key;
+  append_alignment_element(key, alignment);
+  return key;
+}
+
+/// A dxf's `<protection>`, keyed like `alignment_key`.
+std::string protection_key(const std::string& protection_xml) {
+  if (protection_xml.empty()) {
+    return {};
+  }
+  CellXf protection;
+  if (!read_protection_xml(protection_xml, &protection)) {
+    return "raw:" + protection_xml;
+  }
+  std::string key;
+  append_protection_element(key, protection);
+  return key;
+}
+
+}  // namespace
+
+bool dxf_records_equal(const DifferentialFormat& a, const DifferentialFormat& b) {
+  return a.has_font == b.has_font && (!a.has_font || font_fragment(a.font) == font_fragment(b.font)) &&
+         a.has_fill == b.has_fill && (!a.has_fill || fill_fragment(a.fill) == fill_fragment(b.fill)) &&
+         a.has_border == b.has_border && (!a.has_border || border_fragment(a.border) == border_fragment(b.border)) &&
+         a.has_num_fmt == b.has_num_fmt &&
+         (!a.has_num_fmt || (a.num_fmt_id == b.num_fmt_id && a.num_fmt_code == b.num_fmt_code)) &&
+         alignment_key(a.alignment_xml) == alignment_key(b.alignment_xml) &&
+         protection_key(a.protection_xml) == protection_key(b.protection_xml);
+}
+
+std::uint32_t intern_dxf(StylesTable& table, DifferentialFormat candidate) {
+  for (std::size_t i = 0; i < table.dxfs.size(); ++i) {
+    if (dxf_records_equal(table.dxfs[i], candidate)) {
+      return static_cast<std::uint32_t>(i);
+    }
+  }
+  table.dxfs.push_back(std::move(candidate));
+  return static_cast<std::uint32_t>(table.dxfs.size() - 1U);
 }
 
 }  // namespace io

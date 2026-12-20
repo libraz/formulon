@@ -25,6 +25,7 @@
 #include "eval/builtin_names.h"
 #include "eval/recalc_engine.h"
 #include "io/dynamic_array_formula.h"
+#include "io/styles_writer.h"
 #include "io/xlsb/ptg_writer.h"
 #include "merge_range.h"
 #include "parser/ast.h"
@@ -331,6 +332,12 @@ Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t s
   column.calculated_column_formula_array = dynamic;
   const std::uint32_t entered_xf = select_effective_xf(sheet, row, col).xf_index;
   const std::uint16_t num_fmt_id = entered_xf < styles_.cell_xfs.size() ? styles_.cell_xfs[entered_xf].num_fmt_id : 0U;
+  // The column's differential format carries the entered cell's number format, in the locale's code.
+  DifferentialFormat dxf;
+  dxf.has_num_fmt = true;
+  dxf.num_fmt_id = num_fmt_id;
+  dxf.num_fmt_code = std::string(effective_num_fmt(styles_, num_fmt_id, excel_profile_).value_or("General"));
+  column.data_dxf_id = io::intern_dxf(styles_, std::move(dxf));
   for (std::uint32_t r = rows.first; r <= rows.last(); ++r) {
     if (r == row) {
       continue;

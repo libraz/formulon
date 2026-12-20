@@ -20,7 +20,6 @@
 #include "c_api/parts/struct_v1_sizes.h"
 #include "c_api/parts/styles_records.h"
 #include "font_completion.h"
-#include "io/styles_reader.h"
 #include "io/styles_writer.h"
 #include "io/theme_part.h"
 #include "sheet_name.h"
@@ -230,60 +229,6 @@ static_assert(std::is_nothrow_move_constructible_v<formulon::StylesTable>,
               "StylesTable must be nothrow-move-constructible for staged style commits");
 static_assert(std::is_nothrow_move_assignable_v<formulon::StylesTable>,
               "StylesTable must be nothrow-move-assignable for staged style commits");
-
-bool font_records_equal(const formulon::FontRecord& a, const formulon::FontRecord& b) {
-  return font_key(a) == font_key(b);
-}
-
-bool fill_records_equal(const formulon::FillRecord& a, const formulon::FillRecord& b) {
-  return fill_key(a) == fill_key(b);
-}
-
-bool border_records_equal(const formulon::BorderRecord& a, const formulon::BorderRecord& b) {
-  return border_key(a) == border_key(b);
-}
-
-/// Dedup identity of a dxf's `<alignment>`: the element the writer emits for what it states, so attribute order and
-/// lexical form do not split records; a stored element the model cannot read back whole stays keyed by its text.
-std::string alignment_key(const std::string& alignment_xml) {
-  if (alignment_xml.empty()) {
-    return {};
-  }
-  formulon::CellXf alignment;
-  if (!formulon::io::read_alignment_xml(alignment_xml, &alignment)) {
-    return "raw:" + alignment_xml;
-  }
-  std::string key;
-  formulon::io::append_alignment_element(key, alignment);
-  return key;
-}
-
-/// Dedup identity of a dxf's `<protection>`, derived like `alignment_key`.
-std::string protection_key(const std::string& protection_xml) {
-  if (protection_xml.empty()) {
-    return {};
-  }
-  formulon::CellXf protection;
-  if (!formulon::io::read_protection_xml(protection_xml, &protection)) {
-    return "raw:" + protection_xml;
-  }
-  std::string key;
-  formulon::io::append_protection_element(key, protection);
-  return key;
-}
-
-/// A dxf's engaged children are compared through the same writer-derived
-/// keys as the global tables, so a differential font that only differs in
-/// `<vertAlign>` or in an explicit `<b val="0"/>` is a distinct record.
-///
-bool dxf_records_equal(const formulon::DifferentialFormat& a, const formulon::DifferentialFormat& b) {
-  return a.has_font == b.has_font && (!a.has_font || font_records_equal(a.font, b.font)) && a.has_fill == b.has_fill &&
-         (!a.has_fill || fill_records_equal(a.fill, b.fill)) && a.has_border == b.has_border &&
-         (!a.has_border || border_records_equal(a.border, b.border)) && a.has_num_fmt == b.has_num_fmt &&
-         (!a.has_num_fmt || (a.num_fmt_id == b.num_fmt_id && a.num_fmt_code == b.num_fmt_code)) &&
-         alignment_key(a.alignment_xml) == alignment_key(b.alignment_xml) &&
-         protection_key(a.protection_xml) == protection_key(b.protection_xml);
-}
 
 /// Rejects an `<xf>` whose font / fill / border / number-format reference
 /// points past the corresponding table. Auto-growing the parallel tables
@@ -1007,15 +952,7 @@ extern "C" fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* re
   if (fm_status_t rc = build_dxf(wb->workbook(), record, &candidate); rc != 0) {
     return rc;
   }
-  formulon::StylesTable& styles = wb->workbook().mutable_styles();
-  for (std::size_t i = 0; i < styles.dxfs.size(); ++i) {
-    if (dxf_records_equal(styles.dxfs[i], candidate)) {
-      *out_dxf_index = static_cast<uint32_t>(i);
-      return 0;
-    }
-  }
-  styles.dxfs.push_back(std::move(candidate));
-  *out_dxf_index = static_cast<uint32_t>(styles.dxfs.size() - 1U);
+  *out_dxf_index = formulon::io::intern_dxf(wb->workbook().mutable_styles(), std::move(candidate));
   return 0;
 }
 
