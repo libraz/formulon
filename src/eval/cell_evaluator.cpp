@@ -72,6 +72,8 @@ class ComponentReadRecorder {
       : workbook_(workbook), cells_(cells) {
     trace_.local_reads.resize(cells.size());
     trace_.regions.resize(cells.size());
+    trace_.marking_reads.resize(cells.size());
+    trace_.marking_regions.resize(cells.size());
     for (std::size_t i = 0; i < cells_.size(); ++i) {
       const CellNodeId cell = cells_[i];
       positions_.emplace(cell, i);
@@ -89,6 +91,8 @@ class ComponentReadRecorder {
     const Value value = evaluator.evaluate(cells_[index], &observer_);
     trace_.local_reads[index] = observer_.observed_reads();
     trace_.regions[index] = observer_.observed_ranges();
+    trace_.marking_reads[index] = observer_.marking_reads();
+    trace_.marking_regions[index] = observer_.marking_ranges();
     return value;
   }
 
@@ -117,6 +121,9 @@ std::vector<CellNodeId> CycleReadTrace::readers(const RecalcEngine& engine, cons
                                                 const std::vector<CellNodeId>& cells,
                                                 const std::vector<CellNodeId>& members) const {
   const std::size_t count = cells.size();
+  const bool marking = engine.iterative_options().runs_passes();
+  const auto& reads_of = marking ? marking_reads : local_reads;
+  const auto& regions_of = marking ? marking_regions : regions;
   std::unordered_set<CellNodeId, CellNodeIdHash> member_set(members.begin(), members.end());
   std::vector<bool> is_member(count, false);
   std::vector<bool> is_reader(count, false);
@@ -130,8 +137,8 @@ std::vector<CellNodeId> CycleReadTrace::readers(const RecalcEngine& engine, cons
     if (is_member[i]) {
       continue;
     }
-    if (i < local_reads.size()) {
-      for (const std::size_t read : local_reads[i]) {
+    if (i < reads_of.size()) {
+      for (const std::size_t read : reads_of[i]) {
         if (read >= count) {
           continue;
         }
@@ -145,8 +152,8 @@ std::vector<CellNodeId> CycleReadTrace::readers(const RecalcEngine& engine, cons
         }
       }
     }
-    if (i < regions.size()) {
-      for (const ObservedReadRegion& region : regions[i]) {
+    if (i < regions_of.size()) {
+      for (const ObservedReadRegion& region : regions_of[i]) {
         if (region.sheet_id >= workbook.sheet_count()) {
           continue;
         }

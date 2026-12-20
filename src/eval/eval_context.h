@@ -637,11 +637,12 @@ class EvalContext {
   /// read Excel does not count toward circularity (PHONETIC's text).
   EvalContext without_read_observer() const noexcept;
 
-  /// A copy whose reads still reach every observer but the volatile chain test, for a value read Excel's saved
-  /// recalculation mark does not count (INDEX picking cells by an array index).
-  EvalContext without_volatile_read_marks() const noexcept {
+  /// A copy whose reads still reach every observer but Excel's saved recalculation mark (the volatile chain test,
+  /// and the cycle reader test under iterative passes), for a read that mark does not count (INDEX picking cells by
+  /// an array index).
+  EvalContext without_read_marks() const noexcept {
     EvalContext copy = *this;
-    copy.marks_volatile_reads_ = false;
+    copy.marks_reads_ = false;
     return copy;
   }
 
@@ -775,8 +776,8 @@ class EvalContext {
   bool legacy_formula_cell_ = false;
   // See `with_stored_formula_cell`.
   bool stored_formula_cell_ = false;
-  // See `without_volatile_read_marks`.
-  bool marks_volatile_reads_ = true;
+  // See `without_read_marks`.
+  bool marks_reads_ = true;
   // Whole-axis scope of the call being dispatched; see `WholeAxisScope`.
   WholeAxisScope* whole_axis_scope_ = nullptr;
   // `current_sheet_index()` memo: only the constructors set the sheet and workbook, so a copy may inherit it; a setter

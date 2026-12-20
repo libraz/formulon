@@ -349,15 +349,17 @@ struct XlookupPlan {
 // whose expansion is not empty; its cells are then those `expand_range`
 // yields, read one at a time. Spilled, 3-D, external and computed return
 // arrays, and an empty whole-axis expansion, answer false.
-Expected<bool, ErrorCode> walked_return_table(const parser::AstNode& arg, const EvalContext& ctx,
+Expected<bool, ErrorCode> walked_return_table(const parser::AstNode& arg, Arena& arena,
+                                              const FunctionRegistry& registry, const EvalContext& ctx,
                                               ReferenceTable* table) {
-  // A state judging a cycle by the cells a formula reads must see the whole
-  // return_array read, as a full expansion notes it.
-  if (ctx.state() != nullptr && ctx.state()->judging_reads()) {
-    return false;
-  }
   ASSIGN_OR_RETURN(const bool by_reference, resolve_reference_table(arg, ctx, table, TableWalk::kDeferred));
   if (!by_reference || table->external_book != nullptr) {
+    return false;
+  }
+  // A cycle judgement sees the whole return_array read, as a full expansion notes it; the saved recalculation
+  // mark counts only the cells the walk resolves.
+  if (ctx.state() != nullptr && ctx.state()->judging_reads() &&
+      !resolve_range_arg(arg, arena, registry, ctx.without_read_marks())) {
     return false;
   }
   ASSIGN_OR_RETURN(const auto walked, ctx.walked_range_rect(table->lhs, table->rhs));
@@ -409,7 +411,8 @@ Expected<XlookupPlan, Value> plan_xlookup(const parser::AstNode& call, Arena& ar
   //    row spills horizontally), a horizontal lookup (l_rows == 1) matches
   //    columns and may carry multiple rows (the matched column spills
   //    vertically). A 1x1 lookup defaults to the vertical convention.
-  ASSIGN_OR_RETURN_WITH(plan.return_by_reference, walked_return_table(call.as_call_arg(2), ctx, &plan.return_table),
+  ASSIGN_OR_RETURN_WITH(plan.return_by_reference,
+                        walked_return_table(call.as_call_arg(2), arena, registry, ctx, &plan.return_table),
                         Value::error);
   if (plan.return_by_reference) {
     plan.r_rows = plan.return_table.walked.rows();

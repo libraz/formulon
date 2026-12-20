@@ -4,7 +4,8 @@
 // functions count the cells they resolve to rather than their argument ranges, INDEX with an array index counts none,
 // and ROWS / COLUMNS read no value. The Excel-saved books live in `tests/fixtures/excel/volatile_save_marks/`:
 // carule (B4 = NOW() read through ranges, names, TAKE / DROP / XLOOKUP / FILTER / CHOOSE / OFFSET) and caread_v
-// (B4 and H4 = NOW() read through INDEX array indices, nested aggregators and LET).
+// (B4 and H4 = NOW() read through INDEX array indices, nested aggregators and LET). The cycle half is caread_c: with
+// iteration on, a formula reading a member of the J3:J4 cycle carries the mark by the same resolved-read rule.
 
 #include <cstdint>
 #include <map>
@@ -37,7 +38,7 @@ namespace udf_wire = io::xlsb::ptg_codec_udf_call_test_support;
 // The `ca` / `aca` pair of every formula cell on the first sheet, by A1 address.
 using Marks = std::map<std::string, std::pair<bool, bool>>;
 
-constexpr const char* kBooks[] = {"carule", "caread_v"};
+constexpr const char* kBooks[] = {"carule", "caread_v", "caread_c"};
 
 std::vector<std::uint8_t> ReadFixture(const std::string& name) {
   const std::vector<std::uint8_t> bytes =

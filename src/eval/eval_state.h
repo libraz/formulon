@@ -142,12 +142,20 @@ class EvalState {
   /// Records a read of the rectangle `[first_row..last_row] x
   /// [first_col..last_col]` of `sheet`: every observed cell inside it, and
   /// every observed spill anchor whose committed region it overlaps (a
-  /// phantom cell's value is its anchor's). `marks_volatile` false keeps the read out of the volatile chain test.
+  /// phantom cell's value is its anchor's). `marks` false keeps the read out of the volatile chain test, and out of
+  /// the cycle test while cycle hits follow resolved reads.
   void note_reads(const Sheet* sheet, std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
-                  std::uint32_t last_col, bool marks_volatile);
+                  std::uint32_t last_col, bool marks);
   const std::vector<std::size_t>& observed_reads() const noexcept { return observed_reads_; }
-  void clear_observed_reads() noexcept { observed_reads_.clear(); }
+  void clear_observed_reads() noexcept {
+    observed_reads_.clear();
+    marking_reads_.clear();
+  }
   const std::vector<ObservedReadRegion>& observed_ranges() const noexcept { return observed_ranges_; }
+  /// The subsets of `observed_reads()` / `observed_ranges()` noted with `marks`: the reads Excel's saved
+  /// recalculation mark counts.
+  const std::vector<std::size_t>& marking_reads() const noexcept { return marking_reads_; }
+  const std::vector<ObservedReadRegion>& marking_ranges() const noexcept { return marking_ranges_; }
 
  private:
   // Composite key identifying a single cell across all sheets in the
@@ -191,7 +199,10 @@ class EvalState {
   bool observing_reads_ = false;
   std::unordered_map<CellKey, std::size_t, CellKeyHash> observed_;
   std::vector<std::size_t> observed_reads_;
+  std::vector<std::size_t> marking_reads_;
   const RecalcEngine* cycle_hits_ = nullptr;
+  // True while `cycle_hits_` runs iterative passes: a hit then counts resolved reads only.
+  bool cycle_hits_resolved_ = false;
   const Workbook* workbook_ = nullptr;
   bool cycle_hit_ = false;
   const RecalcEngine* volatile_hits_ = nullptr;
@@ -199,6 +210,7 @@ class EvalState {
   const Sheet* cached_sheet_ = nullptr;
   std::uint16_t cached_sheet_id_ = 0U;
   std::vector<ObservedReadRegion> observed_ranges_;
+  std::vector<ObservedReadRegion> marking_ranges_;
 };
 
 }  // namespace eval

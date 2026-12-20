@@ -77,9 +77,11 @@ void EvalState::observe_hits(const RecalcEngine* hits, const Workbook* workbook)
     cached_sheet_ = nullptr;
   }
   cycle_hits_ = hits;
+  cycle_hits_resolved_ = hits != nullptr && hits->iterative_options().runs_passes();
   workbook_ = workbook;
   cycle_hit_ = false;
   observed_ranges_.clear();
+  marking_ranges_.clear();
 }
 
 void EvalState::observe_volatile_hits(const RecalcEngine* hits, const Workbook* workbook) {
@@ -92,21 +94,34 @@ void EvalState::observe_volatile_hits(const RecalcEngine* hits, const Workbook* 
 }
 
 void EvalState::note_reads(const Sheet* sheet, std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
-                           std::uint32_t last_col, bool marks_volatile) {
-  const bool tests_volatile = marks_volatile && volatile_hits_ != nullptr && !volatile_hit_;
-  if (!tests_volatile && !observing_reads_ && cycle_hits_ == nullptr) {
+                           std::uint32_t last_col, bool marks) {
+  const bool tests_volatile = marks && volatile_hits_ != nullptr && !volatile_hit_;
+  const bool tests_cycle = cycle_hits_ != nullptr && (marks || !cycle_hits_resolved_);
+  if (!tests_volatile && !observing_reads_ && !tests_cycle) {
     return;
   }
+  const auto note_tag = [&](std::size_t tag) {
+    observed_reads_.push_back(tag);
+    if (marks) {
+      marking_reads_.push_back(tag);
+    }
+  };
+  const auto note_range = [&](const ObservedReadRegion& region) {
+    observed_ranges_.push_back(region);
+    if (marks) {
+      marking_ranges_.push_back(region);
+    }
+  };
   if (first_row == last_row && first_col == last_col) {
     if (const auto found = observed_.find(CellKey{sheet, first_row, first_col}); found != observed_.end()) {
-      observed_reads_.push_back(found->second);
+      note_tag(found->second);
     }
   } else {
     // Walk the observed cells instead of scanning the read rectangle.
     for (const auto& [key, tag] : observed_) {
       if (key.sheet == sheet && key.row >= first_row && key.row <= last_row && key.col >= first_col &&
           key.col <= last_col) {
-        observed_reads_.push_back(tag);
+        note_tag(tag);
       }
     }
   }
@@ -123,33 +138,32 @@ void EvalState::note_reads(const Sheet* sheet, std::uint32_t first_row, std::uin
   const bool sheet_known = sheet == cached_sheet_;
   const DeclaredRect rect{first_row, last_row, first_col, last_col};
   if (sheet_known) {
-    if (cycle_hits_ != nullptr && cycle_hits_->cycle_hit_in_range_locked(cached_sheet_id_, rect)) {
+    if (tests_cycle && cycle_hits_->cycle_hit_in_range_locked(cached_sheet_id_, rect)) {
       cycle_hit_ = true;
     }
     if (tests_volatile && volatile_hits_->volatile_hit_in_range_locked(cached_sheet_id_, rect)) {
       volatile_hit_ = true;
     }
     if (observing_reads_) {
-      observed_ranges_.push_back(ObservedReadRegion{cached_sheet_id_, rect});
+      note_range(ObservedReadRegion{cached_sheet_id_, rect});
     }
   }
   const std::vector<CellAddress> anchors = sheet->committed_spill_anchors_intersecting(
       first_row, first_col, last_row - first_row + 1U, last_col - first_col + 1U);
   for (const CellAddress anchor : anchors) {
     if (const auto found = observed_.find(CellKey{sheet, anchor.row, anchor.col}); found != observed_.end()) {
-      observed_reads_.push_back(found->second);
+      note_tag(found->second);
     }
     if (sheet_known) {
       const CellNodeId node{cached_sheet_id_, anchor.row, anchor.col};
-      if (cycle_hits_ != nullptr && cycle_hits_->cycle_hit_locked(node)) {
+      if (tests_cycle && cycle_hits_->cycle_hit_locked(node)) {
         cycle_hit_ = true;
       }
       if (tests_volatile && volatile_hits_->volatile_hit_locked(node)) {
         volatile_hit_ = true;
       }
       if (observing_reads_) {
-        observed_ranges_.push_back(
-            ObservedReadRegion{cached_sheet_id_, DeclaredRect{anchor.row, anchor.row, anchor.col, anchor.col}});
+        note_range(ObservedReadRegion{cached_sheet_id_, DeclaredRect{anchor.row, anchor.row, anchor.col, anchor.col}});
       }
     }
   }

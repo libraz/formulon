@@ -58,8 +58,12 @@ struct IterativeOutcome {
 struct CycleReadTrace {
   std::vector<std::vector<std::size_t>> local_reads;
   std::vector<std::vector<ObservedReadRegion>> regions;
+  // The reads Excel's saved recalculation mark counts; `readers` uses them under iterative passes.
+  std::vector<std::vector<std::size_t>> marking_reads;
+  std::vector<std::vector<ObservedReadRegion>> marking_regions;
 
-  /// Returns non-members that depend locally on a member or on a marked cell.
+  /// Returns non-members that depend locally on a member or on a marked cell. Under iterative passes a non-member
+  /// counts by its marking reads, so a read Excel's mark leaves out (INDEX by an array index) makes no reader.
   std::vector<CellNodeId> readers(const RecalcEngine& engine, const Workbook& workbook,
                                   const std::vector<CellNodeId>& cells, const std::vector<CellNodeId>& members) const;
 };

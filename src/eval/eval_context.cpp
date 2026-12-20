@@ -292,7 +292,7 @@ Value EvalContext::resolve_ref(const parser::Reference& ref) const {
 void EvalContext::note_value_reads(const Sheet& sheet, std::uint32_t first_row, std::uint32_t first_col,
                                    std::uint32_t last_row, std::uint32_t last_col) const {
   if (state_ != nullptr && state_->observing_reads()) {
-    state_->note_reads(&sheet, first_row, first_col, last_row, last_col, marks_volatile_reads_);
+    state_->note_reads(&sheet, first_row, first_col, last_row, last_col, marks_reads_);
   }
 }
 

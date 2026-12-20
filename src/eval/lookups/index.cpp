@@ -858,7 +858,7 @@ Value index_in_area(const parser::AstNode& call, const Value* area_num, Arena& a
     lifts->index_args = true;
     // Excel's saved recalculation mark counts no read through an array index.
     source_ok = source_ok && load_for_array_selector(source_ref, picks_reference, arena, registry,
-                                                     ctx.without_volatile_read_marks(), &resolved_source);
+                                                     ctx.without_read_marks(), &resolved_source);
     const IndexSource no_source(std::vector<Value>{}, 0U, 0U);
     return eval_index_array_selector(source_ok ? *source : no_source, source_ok && rows != 0U && cols != 0U,
                                      source_error, row_val, col_explicit ? &col_val : nullptr, col_explicit, arena);
