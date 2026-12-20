@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <string>
 #include <vector>
@@ -12,6 +13,11 @@
 #include "c_api/formulon_c.h"
 #include "formulon_c_evaluate_top_left.h"
 #include "gtest/gtest.h"
+#include "miniz.h"
+
+#ifndef FORMULON_FIXTURES_DIR
+#error "FORMULON_FIXTURES_DIR must be defined by the build"
+#endif
 
 namespace {
 
@@ -392,6 +398,105 @@ TEST(FormulonCApiAutoCalc, LoadedWorkbookKeepsItsCacheInManualMode) {
   const fm_value_t v = ValueAt(manual.handle, 1, 0);
   ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER);
   EXPECT_EQ(v.u.number, 20.0);
+}
+
+std::vector<std::uint8_t> FixtureBytes(const char* relative) {
+  std::vector<std::uint8_t> out;
+  const std::string path = std::string(FORMULON_FIXTURES_DIR) + "/" + relative;
+  FILE* f = std::fopen(path.c_str(), "rb");
+  if (f == nullptr) {
+    ADD_FAILURE() << "could not open fixture: " << path;
+    return out;
+  }
+  std::fseek(f, 0, SEEK_END);
+  const long size = std::ftell(f);
+  std::fseek(f, 0, SEEK_SET);
+  out.resize(size > 0 ? static_cast<std::size_t>(size) : 0U);
+  if (std::fread(out.data(), 1, out.size(), f) != out.size()) {
+    ADD_FAILURE() << "short read on fixture: " << path;
+    out.clear();
+  }
+  std::fclose(f);
+  return out;
+}
+
+std::string ZipEntry(const std::uint8_t* data, std::size_t len, const char* name) {
+  mz_zip_archive zip{};
+  if (mz_zip_reader_init_mem(&zip, data, len, 0) == MZ_FALSE) {
+    ADD_FAILURE() << "not a zip package";
+    return {};
+  }
+  std::size_t size = 0;
+  void* entry = mz_zip_reader_extract_file_to_heap(&zip, name, &size, 0);
+  std::string out = entry != nullptr ? std::string(static_cast<const char*>(entry), size) : std::string();
+  mz_free(entry);
+  mz_zip_reader_end(&zip);
+  return out;
+}
+
+// The payload of the first BrtCalcProp (157) record of an xlsb workbook part.
+std::string XlsbCalcProp(const std::string& part) {
+  std::size_t at = 0;
+  const auto varint = [&](int max_bytes) {
+    std::uint32_t value = 0;
+    for (int i = 0; i < max_bytes && at < part.size(); ++i) {
+      const auto byte = static_cast<std::uint8_t>(part[at++]);
+      value |= static_cast<std::uint32_t>(byte & 0x7FU) << (7 * i);
+      if ((byte & 0x80U) == 0U) {
+        break;
+      }
+    }
+    return value;
+  };
+  while (at < part.size()) {
+    const std::uint32_t type = varint(2);
+    const std::uint32_t size = varint(4);
+    if (type == 157U) {
+      return part.substr(at, size);
+    }
+    at += size;
+  }
+  return {};
+}
+
+// A book whose calcId is the current engine's, with a fileVersion and the full calcFeatures list and no
+// fullCalcOnLoad, so its cached values are trusted on open. A1 = 4, A2 = 3; B1 =A1*2 and C1 =B1+1 carry no cached
+// value, nor does the array {=A1:A2*10} in D1:D2; F1 =A1+100 caches 999. A save computes the uncached formulas
+// first and keeps F1's trusted cache, in both formats, and the calc properties stay as loaded.
+TEST(FormulonCApiAutoCalc, TrustedCacheBookSavesItsUncachedFormulasComputed) {
+  const std::vector<std::uint8_t> source = FixtureBytes("trusted_cache/uncached_formulas.xlsx");
+  for (const int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    SCOPED_TRACE(format == FM_WORKBOOK_FORMAT_XLSX ? "xlsx" : "xlsb");
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_load(source.data(), source.size(), nullptr, &wb.handle), 0);
+    uint8_t* bytes = nullptr;
+    size_t len = 0;
+    ASSERT_EQ(fm_workbook_save(wb.handle, format, &bytes, &len), 0);
+    if (format == FM_WORKBOOK_FORMAT_XLSX) {
+      const std::string book = ZipEntry(bytes, len, "xl/workbook.xml");
+      EXPECT_NE(book.find("<calcPr calcId=\"191029\"/>"), std::string::npos) << book;
+      EXPECT_EQ(book.find("fullCalcOnLoad"), std::string::npos) << book;
+    } else {
+      const std::string props = XlsbCalcProp(ZipEntry(bytes, len, "xl/workbook.bin"));
+      ASSERT_GE(props.size(), 26U);
+      EXPECT_EQ(props.substr(0U, 4U), std::string("\x35\xEA\x02\x00", 4));  // recalcID 191029
+      EXPECT_EQ(static_cast<std::uint8_t>(props[24]) & 0x01U, 0U);          // fFullCalcOnLoad
+    }
+    WorkbookGuard loaded;
+    ASSERT_EQ(fm_workbook_load(bytes, len, nullptr, &loaded.handle), 0);
+    fm_buffer_destroy(bytes);
+    ASSERT_EQ(fm_workbook_set_calc_mode(loaded.handle, FM_CALC_MODE_MANUAL), 0);
+    const struct {
+      uint32_t row;
+      uint32_t col;
+      double value;
+    } expected[] = {{0U, 1U, 8.0}, {0U, 2U, 9.0}, {0U, 3U, 40.0}, {1U, 3U, 30.0}, {0U, 5U, 999.0}};
+    for (const auto& e : expected) {
+      const fm_value_t v = ValueAt(loaded.handle, e.row, e.col);
+      ASSERT_EQ(v.kind, FM_VALUE_KIND_NUMBER) << e.row << "," << e.col;
+      EXPECT_EQ(v.u.number, e.value) << e.row << "," << e.col;
+    }
+  }
 }
 
 // Statuses of the reads issued from inside an iterative progress callback.
