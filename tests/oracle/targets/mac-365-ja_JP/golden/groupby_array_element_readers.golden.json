@@ -321,6 +321,447 @@
         "kind": "number",
         "value": 2.0
       }
+    },
+    {
+      "id": "stdev_s_g",
+      "formula": "=STDEV.S(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "stdev_p_g",
+      "formula": "=STDEV.P(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "stdevp_g",
+      "formula": "=STDEVP(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "stdeva_g",
+      "formula": "=STDEVA(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "stdevpa_g",
+      "formula": "=STDEVPA(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "var_s_g",
+      "formula": "=VAR.S(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "var_p_g",
+      "formula": "=VAR.P(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "varp_g",
+      "formula": "=VARP(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "vara_g",
+      "formula": "=VARA(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "varpa_g",
+      "formula": "=VARPA(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "mode_sngl_g",
+      "formula": "=MODE.SNGL(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "mode_mult_g",
+      "formula": "=MODE.MULT(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "geomean_g",
+      "formula": "=GEOMEAN(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "harmean_g",
+      "formula": "=HARMEAN(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "devsq_g",
+      "formula": "=DEVSQ(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "avedev_g",
+      "formula": "=AVEDEV(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "kurt_g",
+      "formula": "=KURT(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "skew_g",
+      "formula": "=SKEW(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "median_g",
+      "formula": "=MEDIAN(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "percentile_inc_g",
+      "formula": "=PERCENTILE.INC(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),0.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "percentile_exc_g",
+      "formula": "=PERCENTILE.EXC(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),0.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "quartile_g",
+      "formula": "=QUARTILE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "quartile_inc_g",
+      "formula": "=QUARTILE.INC(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "quartile_exc_g",
+      "formula": "=QUARTILE.EXC(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "trimmean_g",
+      "formula": "=TRIMMEAN(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),0.2)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "isnontext_t",
+      "formula": "=ISNONTEXT(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{\"x\",\"y\"}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "islogical_t",
+      "formula": "=ISLOGICAL(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{\"x\",\"y\"}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "isna_t",
+      "formula": "=ISNA(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{\"x\",\"y\"}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "iserr_t",
+      "formula": "=ISERR(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{\"x\",\"y\"}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "n_t",
+      "formula": "=N(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{\"x\",\"y\"}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "t_t",
+      "formula": "=T(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{\"x\",\"y\"}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "x"
+      }
+    },
+    {
+      "id": "islogical_b",
+      "formula": "=ISLOGICAL(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{TRUE,1}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "isnumber_b",
+      "formula": "=ISNUMBER(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{TRUE,1}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "isnontext_b",
+      "formula": "=ISNONTEXT(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{TRUE,1}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "n_b",
+      "formula": "=N(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{TRUE,1}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "isna_e",
+      "formula": "=ISNA(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{#N/A,1}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "iserror_e",
+      "formula": "=ISERROR(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{#N/A,1}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "iserr_e",
+      "formula": "=ISERR(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{#N/A,1}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "errtype_e",
+      "formula": "=ERROR.TYPE(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{#N/A,1}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 7.0
+      }
+    },
+    {
+      "id": "isnumber_e",
+      "formula": "=ISNUMBER(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{#N/A,1}),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "isref_c",
+      "formula": "=ISREF(TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0),1,-1))",
+      "setup": {},
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "islogical_g",
+      "formula": "=ISLOGICAL(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "isnontext_g",
+      "formula": "=ISNONTEXT(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          false,
+          true,
+          false,
+          true
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "isna_g",
+      "formula": "=ISNA(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "isblank_g",
+      "formula": "=ISBLANK(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      }
     }
   ]
 }

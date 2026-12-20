@@ -182,16 +182,16 @@ void register_info_builtins(FunctionRegistry& registry) {
   // left-most-error short-circuit. `N` and `T`, which read a reference
   // argument's first cell, are lazy (`eval_n_lazy` / `eval_t_lazy`), as is
   // `INFO`, which reads the book's location (`eval_info_lazy`).
-  // ISNUMBER, ISTEXT, ISEVEN, ISODD, ISERROR, ISERR and ERROR.TYPE read a GROUPBY / PIVOTBY group cell
-  // as the group's top-left value.
+  // ISNUMBER, ISTEXT, ISLOGICAL, ISNONTEXT, ISNA, ISEVEN, ISODD, ISERROR, ISERR and ERROR.TYPE read a
+  // GROUPBY / PIVOTBY group cell as the group's top-left value.
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
       builtins_detail::nested({"ISNUMBER", 1u, 1u, &IsNumber, false}, NestedElement::kTopLeft),
       builtins_detail::nested({"ISTEXT", 1u, 1u, &IsText, false}, NestedElement::kTopLeft),
       {"ISBLANK", 1u, 1u, &IsBlank, false},
-      {"ISLOGICAL", 1u, 1u, &IsLogical, false},
+      builtins_detail::nested({"ISLOGICAL", 1u, 1u, &IsLogical, false}, NestedElement::kTopLeft),
       builtins_detail::nested({"ISERROR", 1u, 1u, &IsError, false}, NestedElement::kTopLeft),
       builtins_detail::nested({"ISERR", 1u, 1u, &IsErr, false}, NestedElement::kTopLeft),
-      {"ISNA", 1u, 1u, &IsNa, false},
+      builtins_detail::nested({"ISNA", 1u, 1u, &IsNa, false}, NestedElement::kTopLeft),
       // NA() injects #N/A explicitly; typically paired with IFNA / ISNA.
       {"NA", 0u, 0u, &builtins_detail::fixed_error_stub<ErrorCode::NA>},
       builtins_detail::nested(
@@ -200,7 +200,7 @@ void register_info_builtins(FunctionRegistry& registry) {
       builtins_detail::nested(
           builtins_detail::grid_per_value(builtins_detail::analysis_toolpak({"ISODD", 1u, 1u, &IsOdd})),
           NestedElement::kTopLeft),
-      {"ISNONTEXT", 1u, 1u, &IsNonText, false},
+      builtins_detail::nested({"ISNONTEXT", 1u, 1u, &IsNonText, false}, NestedElement::kTopLeft),
       builtins_detail::nested({"ERROR.TYPE", 1u, 1u, &ErrorType, false}, NestedElement::kTopLeft),
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));

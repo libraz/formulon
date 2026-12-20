@@ -1082,3 +1082,9 @@ cases:
     A2: 2
     A3: 1
   formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,SEQUENCE(INDEX(INDEX({1;2;3},0,SUM(SEQUENCE(1)+0)),2))),0,0),1,2)
+- id: lam_index_arg
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(INDEX({3;4},1))),0,0),1,2)
+- id: lam_no_param
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(3))(1)),0,0),1,2)
+- id: let_scalar
+  formula: =INDEX(GROUPBY({"A";"B"},{1;2},LAMBDA(v,LET(x,3,SEQUENCE(x))),0,0),1,2)

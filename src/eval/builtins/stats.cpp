@@ -237,38 +237,51 @@ void register_stats_builtins(FunctionRegistry& registry) {
       builtins_detail::nested({"MODE", 1u, kVariadic, &stats_detail::Mode, true, true, true, false, false,
                                FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value},
                               NestedElement::kNA),
-      {"MODE.SNGL", 1u, kVariadic, &stats_detail::Mode, true, true, true, false, false,
-       FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value},
-      builtins_detail::array_result({"MODE.MULT", 1u, kVariadic, &stats_detail::ModeMult, true, true, true, false,
-                                     false, FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value}),
+      builtins_detail::nested({"MODE.SNGL", 1u, kVariadic, &stats_detail::Mode, true, true, true, false, false,
+                               FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value},
+                              NestedElement::kNA),
+      builtins_detail::nested(builtins_detail::array_result(
+                                  {"MODE.MULT", 1u, kVariadic, &stats_detail::ModeMult, true, true, true, false, false,
+                                   FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank, ErrorCode::Value}),
+                              NestedElement::kNA),
       builtins_detail::nested(
           builtins_detail::scalar_last_arg({"LARGE", 2u, 2u, &stats_detail::Large, true, true, true}),
           NestedElement::kNA),
       builtins_detail::nested(
           builtins_detail::scalar_last_arg({"SMALL", 2u, 2u, &stats_detail::Small, true, true, true}),
           NestedElement::kNA),
-      builtins_detail::scalar_last_arg({"PERCENTILE.INC", 2u, 2u, &stats_detail::PercentileInc, true, true, true}),
+      builtins_detail::nested(
+          builtins_detail::scalar_last_arg({"PERCENTILE.INC", 2u, 2u, &stats_detail::PercentileInc, true, true, true}),
+          NestedElement::kNA),
       builtins_detail::nested(
           builtins_detail::scalar_last_arg({"PERCENTILE", 2u, 2u, &stats_detail::PercentileInc, true, true, true}),
           NestedElement::kNA),
-      builtins_detail::scalar_last_arg({"PERCENTILE.EXC", 2u, 2u, &stats_detail::PercentileExc, true, true, true}),
-      builtins_detail::scalar_last_arg({"QUARTILE.INC", 2u, 2u, &stats_detail::QuartileInc, true, true, true}),
-      builtins_detail::scalar_last_arg({"QUARTILE", 2u, 2u, &stats_detail::QuartileInc, true, true, true}),
-      builtins_detail::scalar_last_arg({"QUARTILE.EXC", 2u, 2u, &stats_detail::QuartileExc, true, true, true}),
+      builtins_detail::nested(
+          builtins_detail::scalar_last_arg({"PERCENTILE.EXC", 2u, 2u, &stats_detail::PercentileExc, true, true, true}),
+          NestedElement::kNA),
+      builtins_detail::nested(
+          builtins_detail::scalar_last_arg({"QUARTILE.INC", 2u, 2u, &stats_detail::QuartileInc, true, true, true}),
+          NestedElement::kNA),
+      builtins_detail::nested(
+          builtins_detail::scalar_last_arg({"QUARTILE", 2u, 2u, &stats_detail::QuartileInc, true, true, true}),
+          NestedElement::kNA),
+      builtins_detail::nested(
+          builtins_detail::scalar_last_arg({"QUARTILE.EXC", 2u, 2u, &stats_detail::QuartileExc, true, true, true}),
+          NestedElement::kNA),
       // range_filter_numeric_only = true: a range/array-sourced Bool or
       // Text cell is dropped, but a direct Bool/numeric-Text argument
       // still coerces via `collect_direct_stats` -- Microsoft's
       // documented VAR.S/VAR.P/STDEV.S/STDEV.P rule for direct arguments.
-      {"STDEV.S", 1u, kVariadic, &stats_detail::StdevS, true, true, true},
+      builtins_detail::nested({"STDEV.S", 1u, kVariadic, &stats_detail::StdevS, true, true, true}, NestedElement::kNA),
       builtins_detail::nested(
           builtins_detail::grid_top_left({"STDEV", 1u, kVariadic, &stats_detail::StdevS, true, true, true}),
           NestedElement::kNA),
-      {"STDEV.P", 1u, kVariadic, &stats_detail::StdevP, true, true, true},
-      {"VAR.S", 1u, kVariadic, &stats_detail::VarS, true, true, true},
+      builtins_detail::nested({"STDEV.P", 1u, kVariadic, &stats_detail::StdevP, true, true, true}, NestedElement::kNA),
+      builtins_detail::nested({"VAR.S", 1u, kVariadic, &stats_detail::VarS, true, true, true}, NestedElement::kNA),
       builtins_detail::nested({"VAR", 1u, kVariadic, &stats_detail::VarS, true, true, true}, NestedElement::kNA),
-      {"VAR.P", 1u, kVariadic, &stats_detail::VarP, true, true, true},
-      {"VARP", 1u, kVariadic, &stats_detail::VarP, true, true, true},
-      {"STDEVP", 1u, kVariadic, &stats_detail::StdevP, true, true, true},
+      builtins_detail::nested({"VAR.P", 1u, kVariadic, &stats_detail::VarP, true, true, true}, NestedElement::kNA),
+      builtins_detail::nested({"VARP", 1u, kVariadic, &stats_detail::VarP, true, true, true}, NestedElement::kNA),
+      builtins_detail::nested({"STDEVP", 1u, kVariadic, &stats_detail::StdevP, true, true, true}, NestedElement::kNA),
       builtins_detail::nested(builtins_detail::grid_top_left(
                                   {"AVERAGEA", 1u, kVariadic, &stats_detail::AverageA, true, true, false, false, true}),
                               NestedElement::kNA),
@@ -276,18 +289,24 @@ void register_stats_builtins(FunctionRegistry& registry) {
                               NestedElement::kNA),
       builtins_detail::nested({"MINA", 1u, kVariadic, &stats_detail::MinA, true, true, false, false, true},
                               NestedElement::kNA),
-      {"VARA", 1u, kVariadic, &stats_detail::VarS, true, true, false, false, true},
-      {"VARPA", 1u, kVariadic, &stats_detail::VarP, true, true, false, false, true},
-      {"STDEVA", 1u, kVariadic, &stats_detail::StdevS, true, true, false, false, true},
-      {"STDEVPA", 1u, kVariadic, &stats_detail::StdevP, true, true, false, false, true},
-      {"GEOMEAN", 1u, kVariadic, &stats_detail::GeoMean, true, true, true},
-      {"HARMEAN", 1u, kVariadic, &stats_detail::HarMean, true, true, true},
-      {"DEVSQ", 1u, kVariadic, &stats_detail::DevSq, true, true, true},
-      {"AVEDEV", 1u, kVariadic, &stats_detail::AveDev, true, true, true},
-      builtins_detail::scalar_last_arg({"TRIMMEAN", 2u, 2u, &stats_detail::TrimMean, true, true}),
-      {"SKEW", 1u, kVariadic, &stats_detail::Skew, true, true, true},
+      builtins_detail::nested({"VARA", 1u, kVariadic, &stats_detail::VarS, true, true, false, false, true},
+                              NestedElement::kNA),
+      builtins_detail::nested({"VARPA", 1u, kVariadic, &stats_detail::VarP, true, true, false, false, true},
+                              NestedElement::kNA),
+      builtins_detail::nested({"STDEVA", 1u, kVariadic, &stats_detail::StdevS, true, true, false, false, true},
+                              NestedElement::kNA),
+      builtins_detail::nested({"STDEVPA", 1u, kVariadic, &stats_detail::StdevP, true, true, false, false, true},
+                              NestedElement::kNA),
+      builtins_detail::nested({"GEOMEAN", 1u, kVariadic, &stats_detail::GeoMean, true, true, true}, NestedElement::kNA),
+      builtins_detail::nested({"HARMEAN", 1u, kVariadic, &stats_detail::HarMean, true, true, true}, NestedElement::kNA),
+      builtins_detail::nested({"DEVSQ", 1u, kVariadic, &stats_detail::DevSq, true, true, true}, NestedElement::kNA),
+      builtins_detail::nested({"AVEDEV", 1u, kVariadic, &stats_detail::AveDev, true, true, true}, NestedElement::kNA),
+      builtins_detail::nested(
+          builtins_detail::scalar_last_arg({"TRIMMEAN", 2u, 2u, &stats_detail::TrimMean, true, true}),
+          NestedElement::kNA),
+      builtins_detail::nested({"SKEW", 1u, kVariadic, &stats_detail::Skew, true, true, true}, NestedElement::kNA),
       {"SKEW.P", 1u, kVariadic, &stats_detail::SkewP, true, true, true},
-      {"KURT", 1u, kVariadic, &stats_detail::Kurt, true, true, true},
+      builtins_detail::nested({"KURT", 1u, kVariadic, &stats_detail::Kurt, true, true, true}, NestedElement::kNA),
   };
   builtins_detail::register_builtin_functions(registry, range_stats, sizeof(range_stats) / sizeof(range_stats[0]));
 

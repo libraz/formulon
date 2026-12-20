@@ -1183,7 +1183,8 @@ TEST(BuiltinsDynamicArray, GroupElementComputedByLiftingRead) {
 }
 
 // A reducer reads a group cell holding an array by its own rule: SUM, COUNT and COUNTA walk the array; AVERAGE,
-// MAX, MIN, MEDIAN, PRODUCT and AND are #N/A; SUMPRODUCT counts the cell as zero.
+// MAX, MIN, MEDIAN, PRODUCT, AND and the dispersion, mode, percentile and quartile reducers are #N/A; SUMPRODUCT
+// counts the cell as zero.
 TEST(BuiltinsDynamicArray, ReducerReadsGroupCellByItsRule) {
   const std::string na = "error " + std::to_string(static_cast<int>(ErrorCode::NA));
   for (const char* shape : {"SEQUENCE(1,3)", "SEQUENCE(3)"}) {
@@ -1211,10 +1212,21 @@ TEST(BuiltinsDynamicArray, ReducerReadsGroupCellByItsRule) {
     EXPECT_EQ(one("OR(" + column + ")"), std::vector<std::string>{na});
     EXPECT_EQ(one("XOR(" + column + ")"), std::vector<std::string>{na});
   }
+  const std::string grid = "GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,SEQUENCE(3)),0,0)";
+  for (const char* fn : {"STDEV.S", "STDEV.P", "STDEVP", "STDEVA", "STDEVPA", "VAR.S", "VAR.P", "VARP", "VARA", "VARPA",
+                         "MODE.SNGL", "MODE.MULT", "GEOMEAN", "HARMEAN", "DEVSQ", "AVEDEV", "KURT", "SKEW"}) {
+    EXPECT_EQ(ResultCells(std::string("=") + fn + "(" + grid + ")"), std::vector<std::string>{na}) << fn;
+  }
+  const std::pair<const char*, const char*> with_k[] = {{"PERCENTILE.INC", "0.5"}, {"PERCENTILE.EXC", "0.5"},
+                                                        {"QUARTILE", "1"},         {"QUARTILE.INC", "1"},
+                                                        {"QUARTILE.EXC", "1"},     {"TRIMMEAN", "0.2"}};
+  for (const auto& [fn, k] : with_k) {
+    EXPECT_EQ(ResultCells(std::string("=") + fn + "(" + grid + "," + k + ")"), std::vector<std::string>{na}) << fn;
+  }
 }
 
-// ISNUMBER, ISTEXT, ISEVEN, ISODD, ISERROR, ISERR, ERROR.TYPE, N and T read a group cell as the group's top-left
-// value, at each lifted position too.
+// ISNUMBER, ISTEXT, ISNONTEXT, ISLOGICAL, ISNA, ISEVEN, ISODD, ISERROR, ISERR, ERROR.TYPE, N and T read a group cell
+// as the group's top-left value, at each lifted position too.
 TEST(BuiltinsDynamicArray, ErrorFamilyReadsGroupCellTopLeft) {
   const std::string na = "error " + std::to_string(static_cast<int>(ErrorCode::NA));
   const std::vector<std::string> one{std::to_string(1.0)};
@@ -1236,6 +1248,11 @@ TEST(BuiltinsDynamicArray, ErrorFamilyReadsGroupCellTopLeft) {
   }
   const std::string text_cell = "TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{\"x\",\"y\"}),0,0),1,-1)";
   EXPECT_EQ(ResultCells("=--ISTEXT(" + text_cell + ")"), one);
+  EXPECT_EQ(ResultCells("=--ISNONTEXT(" + text_cell + ")"), zero);
+  const std::string bool_cell = "TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{TRUE,1}),0,0),1,-1)";
+  EXPECT_EQ(ResultCells("=--ISLOGICAL(" + bool_cell + ")"), one);
+  const std::string error_cell = "TAKE(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,{#N/A,1}),0,0),1,-1)";
+  EXPECT_EQ(ResultCells("=--ISNA(" + error_cell + ")"), one);
 }
 
 // A negative dimension is #VALUE! ahead of a zero one; a zero dimension is #CALC! ahead of RANDARRAY's bounds.

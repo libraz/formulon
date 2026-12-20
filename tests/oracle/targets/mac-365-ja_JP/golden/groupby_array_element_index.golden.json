@@ -5213,6 +5213,33 @@
         "kind": "number",
         "value": 1.0
       }
+    },
+    {
+      "id": "lam_index_arg",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(x))(INDEX({3;4},1))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "lam_no_param",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LAMBDA(x,SEQUENCE(3))(1)),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "let_scalar",
+      "formula": "=INDEX(GROUPBY({\"A\";\"B\"},{1;2},LAMBDA(v,LET(x,3,SEQUENCE(x))),0,0),1,2)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
     }
   ]
 }
