@@ -758,7 +758,6 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
 
   // Phase 5: clear the dirty set.
   engine.dirty_.clear();
-  engine.volatile_seeded_clear_.clear();
 
   if (stats != nullptr) {
     stats->cells_evaluated = cells_evaluated;

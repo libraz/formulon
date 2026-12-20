@@ -235,6 +235,8 @@ class RecalcEngine {
     void clear_cell_dependencies(CellNodeId cell, bool registered_formula_removed, FormulaText text,
                                  const Sheet& sheet) const;
     void mark_dirty(CellNodeId cell) const;
+    /// Marks `cell` for evaluation at the next pass without dirtying the cells that read it.
+    void mark_seed_dirty(CellNodeId cell) const;
     /// Marks dirty every ISFORMULA / FORMULATEXT reader observing `cell` (on `sheet`), whose formula text changed.
     void mark_observers_dirty(CellNodeId cell, const Sheet& sheet) const;
     /// Marks formulas that own a compact whole-row / whole-column
@@ -264,7 +266,7 @@ class RecalcEngine {
     /// Installs cycle state from the file's marked formula cells without evaluating them.
     void install_loaded_cycle_state(const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) const;
     /// Takes the file's marks as the volatile chain of a book opened on its cached values: a marked formula
-    /// joins the chain, and every other reader of a volatile saves unmarked until a recalc pass judges it.
+    /// joins the chain, and every other reader of a volatile stays off it until a pass that evaluates it.
     void seed_volatile_marks(const std::unordered_set<CellNodeId, CellNodeIdHash>& marked) const;
     /// Records every cell of a registered cycle as kept at open: an explicit calculation leaves it until
     /// something calculates it.
@@ -543,15 +545,15 @@ class RecalcEngine {
     DynamicReadLog priors_;
   };
 
-  /// True when `cell`'s value has not been computed since its inputs
-  /// changed: it is a stale seed (`is_stale_seed_locked`), or a cell it
-  /// reads, directly or through other cells, is one. A reader a book opened
-  /// on its cached values stored without a mark is current until an edit or
-  /// a pass reaches it. Reads state only; nothing is recalculated.
+  /// True when the next plain pass evaluates `cell`: it is a stale seed
+  /// (`is_stale_seed_locked`), or a cell it reads, directly or through other
+  /// cells, changed. A volatile or marked cell does not make its readers
+  /// stale; a reader joins only through its own mark. Reads state only;
+  /// nothing is recalculated.
   bool awaits_recalc(CellNodeId cell) const;
 
   /// Every cell for which `awaits_recalc` holds, computed in one forward
-  /// walk from the stale seeds over the cells that read them. Virtual range
+  /// walk from the changed cells over the cells that read them. Virtual range
   /// nodes are walked through but not reported. Reads state only.
   std::unordered_set<CellNodeId, CellNodeIdHash> stale_cells() const;
 
@@ -740,29 +742,30 @@ class RecalcEngine {
   /// Marks the members of every iterative cycle dirty. The caller holds `mutex_`.
   void begin_explicit_cycle_pass_locked();
 
-  /// Marks every volatile cell dirty (counting them into `*volatile_cells`
-  /// when non-null), then propagates dirtiness through reverse edges. The
-  /// caller holds `mutex_`.
+  /// Propagates dirtiness from the changed cells through reverse edges, then
+  /// marks every volatile cell and every formula on the volatile chain for
+  /// evaluation without its readers (counting the volatiles into
+  /// `*volatile_cells` when non-null). The caller holds `mutex_`.
   void seed_dirty_locked(std::uint32_t* volatile_cells);
+  /// Marks every range node a seed-only cell feeds (inside `closure` when non-null) as a seed too, so a cycle
+  /// through the range stays whole in the dirty subgraph. The caller holds `mutex_`.
+  void mark_seed_ranges_locked(const std::unordered_set<CellNodeId, CellNodeIdHash>* closure);
 
   /// The dirty cells, sorted by `sort_cell_ids` so a wave can test membership
   /// without a second hash set. The caller holds `mutex_`.
   std::vector<CellNodeId> dirty_cells_in_order_locked() const;
 
-  /// The stale rule's seeds, which `awaits_recalc` and `stale_cells` walk
-  /// from: a dirty cell, and, while any cell is dirty, a volatile one, as
-  /// Excel flags every volatile after any pending edit. The caller holds
-  /// `mutex_`.
+  /// The cells the next pass evaluates whatever they read: a dirty cell,
+  /// and, while any cell is dirty, a volatile one or a formula on the
+  /// volatile chain. The caller holds `mutex_`.
   bool is_stale_seed_locked(CellNodeId cell) const;
-  /// True while `cell` is a loaded unmarked reader no edit or pass has reached since the open.
-  bool holds_loaded_clear_mark_locked(CellNodeId cell) const {
-    return dirty_mark_count_ == volatile_seed_mark_count_ && volatile_seeded_clear_.contains(cell);
-  }
+  /// `stale_cells` with `mutex_` held by the caller.
+  std::unordered_set<CellNodeId, CellNodeIdHash> stale_cells_locked() const;
 
-  /// The cells reachable over dependent edges from the dirty cells
-  /// (`from_dirty`) and the volatile ones (`from_volatiles`), seeds included
-  /// and virtual range nodes left out; the one walk behind `stale_cells` and
-  /// `volatile_closure`. The caller holds `mutex_`.
+  /// The cells reachable over dependent edges from the changed cells
+  /// (`from_dirty`, seed-only marks left out) and the volatile ones
+  /// (`from_volatiles`), seeds included and virtual range nodes left out.
+  /// The caller holds `mutex_`.
   std::unordered_set<CellNodeId, CellNodeIdHash> dependent_closure_locked(bool from_dirty, bool from_volatiles) const;
 
   /// Replaces the learned dynamic-reference edges of every reader `log`
@@ -1027,10 +1030,6 @@ class RecalcEngine {
   VolatileTracker volatiles_;
   // Volatile cells and the formulas whose last committed evaluation read the chain; parallel workers only read it.
   VolatileReadIndex volatile_reads_;
-  // Unmarked readers of a volatile in a book opened on its cached values: neither on the chain nor stale while no
-  // edit has marked anything dirty since (`volatile_seed_mark_count_`); emptied by a complete recalc pass.
-  VolatileReadIndex volatile_seeded_clear_;
-  std::uint64_t volatile_seed_mark_count_ = 0U;
   // Formula cells with `ExtractedDeps::calls_external_name`.
   std::unordered_set<CellNodeId, CellNodeIdHash> external_name_callers_;
   // Formula cells with `ExtractedDeps::host_thread_affine`; the parallel

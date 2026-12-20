@@ -254,6 +254,36 @@ TEST(FormulonCApiAutoCalc, ManualEntryHoldsAVolatileUntilRecalc) {
   EXPECT_EQ(NumberAt(wb.handle, 0, 2), 6.0);
 }
 
+// A reader of a volatile entered under manual calculation evaluates at entry and stays dirty for the next recalc.
+// After that only a marked reader follows the volatile: =B4 does, =INDEX(B1:B4,{4}) holds.
+TEST(FormulonCApiAutoCalc, ManualEntryOfAVolatileReaderFollowsItsMark) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 1, 1.0), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 1, 1, 2.0), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 2, 1, 3.0), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 3, 1, "=RAND()"), 0);
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 12, "=B4"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 12, "=INDEX(B1:B4,{4})"), 0);
+  const double held = NumberAt(wb.handle, 3, 1);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 12), held);
+  EXPECT_EQ(NumberAt(wb.handle, 2, 12), held);
+
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+  const double first = NumberAt(wb.handle, 3, 1);
+  ASSERT_NE(first, held);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 12), first);
+  EXPECT_EQ(NumberAt(wb.handle, 2, 12), first);
+
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+  const double second = NumberAt(wb.handle, 3, 1);
+  ASSERT_NE(second, first);
+  EXPECT_EQ(NumberAt(wb.handle, 0, 12), second);
+  EXPECT_EQ(NumberAt(wb.handle, 2, 12), first);
+}
+
 TEST(FormulonCApiAutoCalc, ManualEntrySpillsAtEntry) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

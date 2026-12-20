@@ -193,6 +193,10 @@ export interface Workbook {
    *  calc mode. It settles pending work first in an automatic mode when the workbook has circular-reference
    *  state. The explicit calculation uses the configured iteration limit and tolerance even with no pending edits.
    *  Under `CalcMode.Auto` a read computes dirty cells without scheduling a pass for clean cycles.
+   *  It evaluates the dirty cells and the cells that read them, every volatile cell, and every formula whose last
+   *  evaluation read a volatile cell or such a formula (the formulas Excel marks always-calculate, `ca`). A formula that
+   *  reads a volatile cell only through a position it did not resolve to (`=INDEX(B1:B4,{4})` over `B4 = NOW()`)
+   *  keeps its value until a change reaches it or `recalcFull()` runs, as in Excel.
    *  See `recalcFull()` to recompute every formula.
    *
    *  When an installed `IterativeProgressCallback` throws, the pass stops and this call rethrows
@@ -216,7 +220,7 @@ export interface Workbook {
   recalcFull(): void;
   /**
    * Recalculates dirty cells and advances every iterative cycle using the parallel SCC scheduler, even with no
-   * pending edits. As with `recalc`, it settles pending work first in an automatic mode when the workbook has
+   * pending edits. It evaluates the same cells as `recalc`. As with `recalc`, it settles pending work first in an automatic mode when the workbook has
    * circular-reference state. Returns per-call telemetry after all workers have joined.
    * `threadCount` is an integer: 0 (the default) selects
    * automatic detection (capped at 8), 1 keeps evaluation on the caller and

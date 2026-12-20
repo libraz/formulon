@@ -117,6 +117,11 @@ test('isCellStale reads a loaded unmarked reader of a volatile as current at ope
       assert.equal(lws.isCellStale('A1'), true);
       assert.equal(lws.isCellStale('B1'), true);
       assert.equal(lws.isCellStale('C1'), false);
+      // An unrelated edit leaves the unmarked reader current; the marked ones stay stale.
+      lws.setValue('F6', 9);
+      assert.equal(lws.isCellStale('A1'), true);
+      assert.equal(lws.isCellStale('B1'), true);
+      assert.equal(lws.isCellStale('C1'), false);
       loaded.recalc();
       assert.equal(lws.isCellStale('A1'), false);
       assert.equal(lws.isCellStale('B1'), false);

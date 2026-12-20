@@ -1,9 +1,9 @@
 //
 // Tiny set-of-cells helper used by the recalc engine to hold the dirty
-// closure of a recalculation pass. The recalc loop seeds the set with the
-// cells the user mutated (plus everything in `VolatileTracker`), then
-// expands it by following `DepGraph::dependents_of` edges in BFS order
-// until no new cells are added.
+// closure of a recalculation pass. The recalc loop expands the cells whose
+// inputs changed by following `DepGraph::dependents_of` edges in BFS order,
+// then adds the volatile and marked cells as seed-only marks, which are
+// evaluated without dirtying their readers.
 //
 // The design is deliberately minimal: the dirty set is rebuilt from
 // scratch each recalc pass (via `clear()`) and never persists across
@@ -35,14 +35,30 @@ class DirtySet {
   DirtySet& operator=(DirtySet&&) noexcept = default;
   ~DirtySet() = default;
 
-  /// Inserts `cell` into the set. Returns whether it was newly added.
-  bool mark(CellNodeId cell) { return cells_.insert(cell).second; }
+  /// Marks `cell` as changed. Returns whether it was newly added or was a seed-only mark until now.
+  bool mark(CellNodeId cell) {
+    if (!seed_only_.empty() && seed_only_.erase(cell) != 0U) {
+      return true;
+    }
+    return cells_.insert(cell).second;
+  }
+
+  /// Marks `cell` for evaluation without its readers, unless it is already marked.
+  void mark_seed(CellNodeId cell) {
+    if (cells_.insert(cell).second) {
+      seed_only_.insert(cell);
+    }
+  }
+
+  /// Whether `cell` is marked only as a seed: evaluated, but its readers are not dirtied by it.
+  bool seed_only(CellNodeId cell) const { return !seed_only_.empty() && seed_only_.count(cell) != 0U; }
 
   /// Whether `cell` has been marked dirty.
   bool contains(CellNodeId cell) const { return cells_.find(cell) != cells_.end(); }
 
   /// Removes `cell` from the set; no-op when absent.
   void unmark(CellNodeId cell) {
+    seed_only_.erase(cell);
     if (cells_.erase(cell) != 0U) {
       ++generation_;
     }
@@ -51,6 +67,7 @@ class DirtySet {
   /// Moves the marks `relocation` relocates and drops those it removes. A mark leaving its old key counts as
   /// leaving the set, so the generation advances.
   void rekey(const CellRelocation& relocation) {
+    relocate_keys(seed_only_, relocation);
     if (relocate_keys(cells_, relocation)) {
       ++generation_;
     }
@@ -59,6 +76,7 @@ class DirtySet {
   /// Empties the set.
   void clear() noexcept {
     cells_.clear();
+    seed_only_.clear();
     ++generation_;
   }
 
@@ -83,6 +101,8 @@ class DirtySet {
 
  private:
   std::unordered_set<CellNodeId, CellNodeIdHash> cells_;
+  // Subset of `cells_` marked by `mark_seed` and not marked as changed since.
+  std::unordered_set<CellNodeId, CellNodeIdHash> seed_only_;
   // Starts above the zero that marks a never-visited range entry.
   std::uint64_t generation_ = 1U;
 };

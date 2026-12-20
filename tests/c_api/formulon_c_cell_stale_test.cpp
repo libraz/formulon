@@ -146,6 +146,11 @@ TEST(FormulonCApiCellStale, ALoadedUnmarkedReaderOfAVolatileOpensCurrent) {
   EXPECT_TRUE(Stale(loaded.handle, 0U, 0U));
   EXPECT_TRUE(Stale(loaded.handle, 0U, 1U));
   EXPECT_FALSE(Stale(loaded.handle, 0U, 2U));
+  // An unrelated edit leaves the unmarked reader current; the marked ones stay stale.
+  ASSERT_EQ(fm_sheet_set_number(loaded.handle, 0, 5U, 5U, 9.0), FM_STATUS_OK);
+  EXPECT_TRUE(Stale(loaded.handle, 0U, 0U));
+  EXPECT_TRUE(Stale(loaded.handle, 0U, 1U));
+  EXPECT_FALSE(Stale(loaded.handle, 0U, 2U));
   ASSERT_EQ(fm_workbook_recalc(loaded.handle), FM_STATUS_OK);
   EXPECT_FALSE(Stale(loaded.handle, 0U, 0U));
   EXPECT_FALSE(Stale(loaded.handle, 0U, 1U));

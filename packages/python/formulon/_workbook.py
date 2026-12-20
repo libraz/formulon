@@ -10423,6 +10423,14 @@ class Workbook(_NoCopy):
     def recalc(self) -> None:
         """Calculate dirty cells and advance every iterative cycle.
 
+        It evaluates the dirty cells and the cells that read them, every
+        volatile cell, and every formula whose last evaluation read a volatile
+        cell or such a formula (the formulas Excel marks always-calculate,
+        ``ca``). A formula that reads a volatile cell only through a position
+        it did not resolve to (``=INDEX(B1:B4,{4})`` over ``B4 = NOW()``)
+        keeps its value until a change reaches it or :meth:`recalc_full` runs,
+        as in Excel.
+
         In an automatic mode, pending work in a workbook with circular-reference
         state is calculated first. The explicit calculation uses the iteration
         limit and tolerance even with no pending edits. Under

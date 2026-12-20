@@ -88,6 +88,11 @@ class IsCellStaleTests(unittest.TestCase):
             self.assertTrue(ws.is_cell_stale("A1"))
             self.assertTrue(ws.is_cell_stale("B1"))
             self.assertFalse(ws.is_cell_stale("C1"))
+            # An unrelated edit leaves the unmarked reader current; the marked ones stay stale.
+            ws.set_value("F6", 9)
+            self.assertTrue(ws.is_cell_stale("A1"))
+            self.assertTrue(ws.is_cell_stale("B1"))
+            self.assertFalse(ws.is_cell_stale("C1"))
             loaded.recalc()
             self.assertFalse(ws.is_cell_stale("A1"))
             self.assertFalse(ws.is_cell_stale("B1"))

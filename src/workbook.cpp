@@ -1099,7 +1099,7 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
     }
   }
   for (const eval::CellNodeId cell : marked_formulas) {
-    mutator.mark_dirty(cell);
+    mutator.mark_seed_dirty(cell);
   }
 }
 

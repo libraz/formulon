@@ -212,24 +212,9 @@ partial_recalc_next_wave:
   }
 
   // ---- Phase 3: BFS-propagate dirtiness inside the closure only. ----
-  // Volatile cells inside the closure are forced dirty (the caller
-  // asked for fresh values within the viewport, and a volatile cell's
-  // result is by definition stale). Volatile cells OUTSIDE the closure
-  // are NOT touched: the user opted into a viewport-bounded recalc and
-  // expects volatile cells in remote regions to wait for the next
-  // full pass.
-  volatiles_.for_each([&](CellNodeId cell) {
-    if (closure.count(cell) == 0U) {
-      return;
-    }
-    dirty_.mark(cell);
-    ++stats.volatile_cells;
-  });
-
-  // Now propagate dirtiness through the closure. We snapshot the dirty
-  // cells that are inside the closure and BFS through reverse edges,
-  // adding any newly-discovered dependents that themselves live inside
-  // the closure (a dependent outside the closure is by definition
+  // Snapshot the changed cells inside the closure and BFS through reverse
+  // edges, adding any newly-discovered dependents that themselves live
+  // inside the closure (a dependent outside the closure is by definition
   // unreachable from the viewport, so we do not need to visit it).
   const auto for_each_dirty_in_closure = [&](auto&& visit) {
     dirty_.for_each([&](CellNodeId c) {
@@ -240,7 +225,11 @@ partial_recalc_next_wave:
   };
   std::vector<CellNodeId> propagation_queue;
   propagation_queue.reserve(dirty_.size());
-  for_each_dirty_in_closure([&](CellNodeId c) { propagation_queue.push_back(c); });
+  for_each_dirty_in_closure([&](CellNodeId c) {
+    if (!dirty_.seed_only(c)) {
+      propagation_queue.push_back(c);
+    }
+  });
   std::size_t prop_head = 0;
   while (prop_head < propagation_queue.size()) {
     const CellNodeId current = propagation_queue[prop_head++];
@@ -253,6 +242,20 @@ partial_recalc_next_wave:
       }
     }
   }
+  // Volatile cells and formulas on the volatile chain inside the closure
+  // evaluate as in a full pass, without dirtying their readers. Those
+  // OUTSIDE the closure wait for the next full pass.
+  volatile_reads_.for_each([&](CellNodeId cell) {
+    if (closure.count(cell) != 0U) {
+      dirty_.mark_seed(cell);
+    }
+  });
+  mark_seed_ranges_locked(&closure);
+  volatiles_.for_each([&](CellNodeId cell) {
+    if (closure.count(cell) != 0U) {
+      ++stats.volatile_cells;
+    }
+  });
 
   // ---- Phase 4: Tarjan SCC + selective evaluation. ----
   // Restrict Tarjan to the dirty cells in the viewport closure. Cells
@@ -295,13 +298,20 @@ partial_recalc_next_wave:
   std::vector<CellNodeId> to_unmark;
   to_unmark.reserve(closure.size());
   for_each_dirty_in_closure([&](CellNodeId c) { to_unmark.push_back(c); });
+  std::vector<CellNodeId> changed;
+  changed.reserve(to_unmark.size());
+  for (CellNodeId c : to_unmark) {
+    if (!dirty_.seed_only(c)) {
+      changed.push_back(c);
+    }
+  }
   // Hand dirtiness on to dependents outside the closure so a later pass still reaches them.
   const auto mark_outside_closure = [&](CellNodeId dependent) {
     if (closure.count(dependent) == 0U) {
       dirty_.mark(dependent);
     }
   };
-  for (CellNodeId c : to_unmark) {
+  for (CellNodeId c : changed) {
     for (CellNodeId dependent : graph_.dependents(c)) {
       mark_outside_closure(dependent);
     }

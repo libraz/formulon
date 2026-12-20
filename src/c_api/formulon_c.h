@@ -5177,6 +5177,13 @@ FM_API fm_status_t fm_workbook_has_pending_host_calls(const fm_workbook_t* wb, i
  * @brief Recalculates the dirty cells using the default function registry
  *        (`eval::default_registry()`) and advances every iterative cycle.
  *
+ * It evaluates the dirty cells and the cells that read them, every volatile
+ * cell, and every formula whose last evaluation read a volatile cell or such
+ * a formula (the formulas Excel marks always-calculate, ca). A formula that
+ * reads a volatile cell only through a position it did not resolve to
+ * (`=INDEX(B1:B4,{4})` over `B4 = NOW()`) keeps its value until a change
+ * reaches it or `fm_workbook_recalc_full` runs, as in Excel.
+ *
  * Each cycle gets one solve with the configured iteration limit and tolerance,
  * even with no pending edits. A pivot refresh pending at open can calculate
  * dirty cycles before the explicit pass. Under `FM_CALC_MODE_AUTO` a value
@@ -5198,8 +5205,9 @@ FM_API fm_status_t fm_workbook_recalc(fm_workbook_t* wb);
  *        dirty (Excel's "calculate full"), under any calculation mode.
  *
  * `fm_workbook_recalc` advances iterative cycles and updates dirty cells:
- * a change's dependents, formulas the file marks for recalculation and those
- * without a cached value. A workbook that Excel saved under the current calculation
+ * a change's dependents, volatile cells and the formulas marked as reading one,
+ * formulas the file marks for recalculation and those without a cached value.
+ * A workbook that Excel saved under the current calculation
  * engine opens with its stored values, so this call is the way to compute all
  * of them afresh. In an automatic mode, pending dirty cells in a workbook with
  * circular-reference state are calculated first. If that calculation fails,
@@ -5297,13 +5305,13 @@ FM_API fm_status_t fm_sheet_get_circular_reference_at(const fm_workbook_t* wb, s
  * formula, an empty cell and a member of a spill reads `0`; query the spill's
  * anchor. A cell is out of date while it, or a cell it reads directly or
  * through other cells, carries a change no recalc has applied: an edit, a
- * row / column insert or delete, a defined-name edit. A loaded workbook
- * reports the formulas its file marks for recalculation (ca) as stale; a
- * formula that reads a volatile cell but is unmarked in its file is not stale
- * at load. While any such change is pending, every volatile cell (NOW, RAND,
- * OFFSET, INDIRECT and the like) and every cell that reads one is out of date
- * too, as Excel marks them. The read never recalculates. Hosts can use it to
- * draw stale-value formatting.
+ * row / column insert or delete, a defined-name edit.
+ * A loaded workbook reports the formulas its file marks for recalculation
+ * (ca) as stale. While any change is pending, every volatile cell and every
+ * formula marked as reading one (ca) is stale, together with the cells that
+ * read a changed cell. A formula that reads a volatile cell without the mark
+ * is not stale, at load or later, until a change reaches it. The read never
+ * recalculates. Hosts can use it to draw stale-value formatting.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
@@ -5338,6 +5346,8 @@ typedef struct {
 /**
  * @brief Recalculates the dirty cells and advances every iterative cycle
  *        using the parallel SCC scheduler, even with no pending edits.
+ *
+ * It evaluates the same cells as `fm_workbook_recalc`.
  *
  * `thread_count == 0` selects automatic detection (capped at 8); `1` keeps
  * all evaluation on the caller thread and starts no worker OS threads; values
