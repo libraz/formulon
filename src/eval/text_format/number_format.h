@@ -101,6 +101,10 @@ bool negative_section_has_color(std::string_view format, FormatDialect dialect);
 /// entered as text.
 bool is_text_format(std::string_view format, FormatDialect dialect);
 
+/// True when the first section of `format` shows a calendar date: a year,
+/// month, day, weekday or era token.
+bool shows_calendar_date(std::string_view format, FormatDialect dialect);
+
 }  // namespace text_format
 }  // namespace formulon
 

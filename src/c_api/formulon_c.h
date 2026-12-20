@@ -1824,9 +1824,11 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
  * else its column's), the entry also sets a number format taken from the
  * formula's text alone, as Excel does: `DATE` and `TODAY` give the short
  * date format, `NOW` the date-time format, `TIME` the time format, and a
- * same-sheet cell reference (or a range's top-left cell) gives that cell's
- * format, passed on through `+`, `-`, parentheses, `SUM`, `ROUND`,
- * `AVERAGE`, `MAX`, `MIN` and `INT`. Any other formula leaves the format
+ * cell reference (or a range's top-left cell) gives that cell's format,
+ * though from another sheet only a built-in one. The first such format among
+ * the operands is passed on through `+`, `-`, parentheses, `SUM`, `ROUND`,
+ * `AVERAGE`, `MAX`, `MIN` and `INT`, except that a date minus a date gives
+ * General, which later operands keep. Any other formula leaves the format
  * alone. The result value, an error included, plays no part. Only the number
  * format changes, and clearing the cell or entering again does not undo it.
  * A cell whose number format is not General keeps it.

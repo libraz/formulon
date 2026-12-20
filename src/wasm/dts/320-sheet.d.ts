@@ -151,9 +151,11 @@ export interface Sheet {
    *  text-formatted (below).
    *
    *  When the cell's number format is General (its own, else its row's, else its column's), a formula that
-   *  starts a date or time (`DATE`, `TODAY`, `NOW`, `TIME`) or reads a formatted same-sheet cell (passed on through `+`,
-   *  `-`, `SUM`, `ROUND`, `AVERAGE`, `MAX`, `MIN` and `INT`; `*`, `/`, `IF` and the like give none) also sets the cell's
-   *  number format, as Excel does; the result value plays no part, and `setArrayFormula` never does this.
+   *  starts a date or time (`DATE`, `TODAY`, `NOW`, `TIME`) or reads a formatted cell (from another sheet, only a
+   *  built-in format) also sets the cell's number format, as Excel does. The first format among the operands is passed
+   *  on through `+`, `-`, `SUM`, `ROUND`, `AVERAGE`, `MAX`, `MIN` and `INT`, except that a date minus a date gives
+   *  General, which later operands keep; `*`, `/`, `IF` and the like give none. The result value plays no part, and
+   *  `setArrayFormula` never does this.
    *
    *  When the cell's number format (its own, else its row's, else its column's) is a text format (a single
    *  section holding `@` and no numeric or date token, such as `@` or `"x"@`), the formula is not parsed: its text

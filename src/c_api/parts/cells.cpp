@@ -403,10 +403,8 @@ fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t ro
   if (const auto header = table_header_cell(wb->workbook(), sheet_index, row, col)) {
     return rename_from_header(wb, *header, "0");
   }
-  const std::uint16_t num_fmt_id = formula.root == nullptr
-                                       ? 0U
-                                       : formulon::eval::entry_number_format(
-                                             *formula.root, wb->workbook().sheet(sheet_index), wb->workbook().styles());
+  const std::uint16_t num_fmt_id =
+      formula.root == nullptr ? 0U : formulon::eval::entry_number_format(*formula.root, wb->workbook(), sheet_index);
   if (auto rc = enter_cell(
           wb, sheet_index, row, col,
           [&](formulon::Workbook& book) { return book.set_cell_formula(sheet_index, row, col, std::move(formula)); });

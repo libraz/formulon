@@ -3,8 +3,10 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "formulon_c_styles_test_helpers.h"
@@ -1062,13 +1064,15 @@ TEST(FormulonCApiEntryNumberFormat, ReferencesPassTheFirstFormattedOperandsForma
   const uint32_t time = XfOf(wb.handle, 0, 2).num_fmt_id;
   const uint32_t percent = XfOf(wb.handle, 0, 3).num_fmt_id;
   uint32_t row = 10;
-  for (const char* passing :
-       {"=A1", "=A1+1", "=A1-1", "=B1-A1", "=(A1)+1", "=-A1", "=SUM(A1:B1)", "=ROUND(A1,0)", "=AVERAGE(A1,B1)",
-        "=MAX(A1,B1)", "=MIN(A1,B1)", "=INT(A1)", "=H1+A1", "=SUM(H1,A1)", "=A1:A1", "=SUM(A:A)", "=A1+D1"}) {
+  for (const char* passing : {"=A1", "=A1+1", "=A1-1", "=B1-A1", "=(A1)+1", "=-A1", "=SUM(A1:B1)", "=ROUND(A1,0)",
+                              "=AVERAGE(A1,B1)", "=MAX(A1,B1)", "=MIN(A1,B1)", "=INT(A1)", "=H1+A1", "=SUM(H1,A1)",
+                              "=A1:A1", "=SUM(A:A)", "=A1+D1", "=Sheet1!A1", "=A1-C1"}) {
     EXPECT_EQ(EnteredFormat(wb.handle, passing, row++), date) << passing;
   }
   EXPECT_EQ(EnteredFormat(wb.handle, "=D1+A1", row++), percent);
   EXPECT_EQ(EnteredFormat(wb.handle, "=C1-0.1", row++), time);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=C1-A1", row++), time);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=D1-A1", row++), percent);
   EXPECT_EQ(EnteredFormat(wb.handle, "=TIME(1,0,0)+DATE(2026,1,1)", row++), 18U);
   // A range argument gives its top-left cell's format: H1 shows General.
   EXPECT_EQ(EnteredFormat(wb.handle, "=SUM(H1:I1)", row++), 0U);
@@ -1086,9 +1090,64 @@ TEST(FormulonCApiEntryNumberFormat, OtherNodesGiveNoFormat) {
   uint32_t row = 10;
   for (const char* none : {"=A1*2", "=A1/2", "=A1%", "=A1&\"\"", "=IF(TRUE,A1,B1)", "=IF(TRUE,DATE(2026,1,1),1)",
                            "=IFERROR(A1,0)", "=CHOOSE(1,A1,B1)", "=INDEX(A1:B1,1)", "=N(A1)", "=ABS(A1)",
-                           "=LET(x,A1,x)", "=LAMBDA(x,x)(A1)", "=nmD", "=Sheet1!A1", "=A1-A1"}) {
+                           "=LET(x,A1,x)", "=LAMBDA(x,x)(A1)", "=nmD", "=A1-A1"}) {
     EXPECT_EQ(EnteredFormat(wb.handle, none, row++), 0U) << none;
   }
+}
+
+TEST(FormulonCApiEntryNumberFormat, ADateMinusADateShowsGeneralThatLaterOperandsKeep) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  SeedEntrySources(wb.handle);
+  const uint32_t time = XfOf(wb.handle, 0, 2).num_fmt_id;
+  const uint32_t percent = XfOf(wb.handle, 0, 3).num_fmt_id;
+  uint32_t row = 10;
+  for (const char* general : {"=A1-A1-C1", "=(A1-A1)+C1", "=SUM(A1-A1,C1)", "=-(A1-A1)+C1", "=ROUND(A1-A1,0)+C1",
+                              "=(A1-A1)-C1", "=MAX(A1-A1)+C1", "=A1-A1+D1", "=A1-(A1-C1)", "=SUM(A1)-A1"}) {
+    EXPECT_EQ(EnteredFormat(wb.handle, general, row++), 0U) << general;
+  }
+  EXPECT_EQ(EnteredFormat(wb.handle, "=C1+(A1-A1)", row++), time);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=C1+A1-A1", row++), time);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=C1-A1-A1", row++), time);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=D1+A1-A1", row++), percent);
+}
+
+TEST(FormulonCApiEntryNumberFormat, AnotherSheetPassesOnlyABuiltInFormat) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  size_t src = 0;
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "src", 1, &src), 0) << fm_get_last_error_message();
+  const char* const codes[] = {"h:mm",  "0%",     "[h]:mm:ss",  "# ?\?/?\?",
+                               "0.000", "[h]:mm", "yyyy-mm-dd", "\"\xC2\xA5\"0"};
+  for (uint32_t i = 0; i < 8U; ++i) {
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, src, i, 0, 0.5), 0);
+    const fm_cell_rect_t cell = Cell(i, 0);
+    const fm_cell_format_patch_t patch = FormatPatch(codes[i]);
+    ASSERT_EQ(fm_sheet_update_cell_format(wb.handle, src, &cell, &patch), 0) << codes[i];
+  }
+  uint32_t row = 10;
+  for (const auto& [formula, id] : std::initializer_list<std::pair<const char*, uint32_t>>{{"=src!A1", 20U},
+                                                                                           {"=src!A2", 9U},
+                                                                                           {"=src!A3", 46U},
+                                                                                           {"=src!A4", 13U},
+                                                                                           {"=SUM(src!A2:A5)", 9U},
+                                                                                           {"=src!A5", 0U},
+                                                                                           {"=src!A6", 0U},
+                                                                                           {"=src!A7", 0U},
+                                                                                           {"=src!A8", 0U},
+                                                                                           {"=SUM(src!A5:A6)", 0U},
+                                                                                           {"=src!A5+C1", 0U}}) {
+    EXPECT_EQ(EnteredFormat(wb.handle, formula, row++), id) << formula;
+  }
+  // A built-in date or date-time passes too: the cells take 14 and 22 from their own entry.
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, src, 8, 0, "=DATE(2026,12,20)"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, src, 9, 0, "=NOW()"), 0);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=src!A9", row++), 14U);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=src!A9+1", row++), 14U);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=SUM(src!A10:A11)", row++), 22U);
+  // A custom format on another sheet passes nothing, so the next formatted operand's format is taken.
+  ASSERT_EQ(Update(wb.handle, Cell(0, 2), FormatPatch("h:mm")), 0);
+  EXPECT_EQ(EnteredFormat(wb.handle, "=src!A5+C1", row++), 20U);
 }
 
 TEST(FormulonCApiEntryNumberFormat, OnlyACellShowingGeneralTakesTheFormatAndKeepsTheRestOfItsStyle) {

@@ -36,6 +36,8 @@ namespace {
 
 using number_format_detail::CondOp;
 using number_format_detail::Section;
+using number_format_detail::Tok;
+using number_format_detail::Token;
 
 // A format code split into sections. The views in `raw` point into
 // `normalized`, so a `ParsedFormat` is filled in place and never moved.
@@ -431,6 +433,47 @@ bool negative_section_has_color(std::string_view format, FormatDialect dialect) 
 bool is_text_format(std::string_view format, FormatDialect dialect) {
   const std::shared_ptr<const ParsedFormat> held = parse_format_cached(format, dialect);
   return held->valid && held->sections.size() == 1U && held->sections[0].is_text;
+}
+
+namespace {
+
+bool is_calendar_tok(Tok t) noexcept {
+  switch (t) {
+    case Tok::DateY2:
+    case Tok::DateY4:
+    case Tok::DateM:
+    case Tok::DateMM:
+    case Tok::DateMMM:
+    case Tok::DateMMMM:
+    case Tok::DateMMMMM:
+    case Tok::DateD:
+    case Tok::DateDD:
+    case Tok::DateDDD:
+    case Tok::DateDDDD:
+    case Tok::DateAaa:
+    case Tok::DateAaaa:
+    case Tok::DateB2:
+    case Tok::DateB4:
+    case Tok::EraG:
+    case Tok::EraGG:
+    case Tok::EraGGG:
+    case Tok::EraE:
+    case Tok::EraEE:
+      return true;
+    default:
+      return false;
+  }
+}
+
+}  // namespace
+
+bool shows_calendar_date(std::string_view format, FormatDialect dialect) {
+  const std::shared_ptr<const ParsedFormat> held = parse_format_cached(format, dialect);
+  if (!held->valid || held->sections.empty()) {
+    return false;
+  }
+  const std::vector<Token>& tokens = held->sections[0].tokens;
+  return std::any_of(tokens.begin(), tokens.end(), [](const Token& t) { return is_calendar_tok(t.kind); });
 }
 
 }  // namespace text_format

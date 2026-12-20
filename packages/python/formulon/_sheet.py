@@ -1994,10 +1994,12 @@ class Sheet(_NoCopy):
 
         When the cell's number format is General (its own, else its row's,
         else its column's), a formula that starts a date or time (``DATE``,
-        ``TODAY``, ``NOW``, ``TIME``) or reads a formatted same-sheet cell
-        (passed on through ``+``, ``-``, ``SUM``, ``ROUND``, ``AVERAGE``,
-        ``MAX``, ``MIN`` and ``INT``; ``*``, ``/``, ``IF`` and the like give
-        none) also sets the cell's number format, as Excel does; the result
+        ``TODAY``, ``NOW``, ``TIME``) or reads a formatted cell (from another
+        sheet, only a built-in format) also sets the cell's number format, as
+        Excel does. The first format among the operands is passed on through
+        ``+``, ``-``, ``SUM``, ``ROUND``, ``AVERAGE``, ``MAX``, ``MIN`` and
+        ``INT``, except that a date minus a date gives General, which later
+        operands keep; ``*``, ``/``, ``IF`` and the like give none. The result
         value plays no part, and ``set_array_formula`` never does this.
 
         When the cell's number format (its own, else its row's, else its
