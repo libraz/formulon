@@ -56,13 +56,13 @@ bool ptg_list_is_nonresident(const ByteSpan& cursor);
 /// Decodes the nonresident PtgList at `cursor` into an ExternalRef naming a
 /// table of link `book` (1-based), reading its names from `extra` (the
 /// formula's rgcb), and advances both. The payload is the stored long form.
-/// A totals-row form is `kIoXlsbUnsupportedPtg`.
+/// A totals-row form naming a column is `kIoXlsbUnsupportedPtg`.
 Expected<parser::AstNode*, Error> decode_external_ptg_list(ByteSpan& cursor, ByteSpan& extra, std::uint32_t book,
                                                            Arena& arena);
 
 /// True when the external table reference `node` (an ExternalRef with a
-/// structured payload) has a PtgList form: any selector but `#Totals`, with
-/// no column, one column or a column range.
+/// structured payload) has a PtgList form: no column, one column or a column
+/// range, except that a selector set holding `#Totals` names no column.
 bool external_ptg_list_encodable(const parser::AstNode& node);
 
 /// Appends the external table reference `node` as a nonresident PtgList of

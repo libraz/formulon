@@ -80,4 +80,3 @@ xlsb_parity/globals/metadata_types_src.xlsx drop_xlsb xl/metadata.xml unmodelled
 
 # Cells whose display text an xlsb save and reload changes.
 bare_table_name/authored.xlsx model_xlsb cell_display known_gap  # formulas saved without a cached value, and their array members, read back from xlsb showing 0
-external_table_forms/selectors.xlsx model_xlsb cell_display known_gap  # xlsb save writes the external [#Totals] and [[#Data],[#Totals]] table formulas as values

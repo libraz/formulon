@@ -196,9 +196,10 @@ TEST(ExternalTablePtgList, AnXlsbSaveReadsBackInBothFormats) {
   }
 }
 
-// A totals-row form and a `#This Row` with other than one column have no known bytes; they are saved as their value.
+// A totals-row form naming a column and a `#This Row` with other than one column have no known bytes; they are saved
+// as their value.
 TEST(ExternalTablePtgList, AnUnmeasuredFormIsSavedAsItsValue) {
-  for (const char* payload : {"#Totals", "[#Data],[#Totals]", "[#Totals],[v]", "#This Row", "[#This Row],[v]:[w]"}) {
+  for (const char* payload : {"[#Totals],[v]", "[#Data],[#Totals],[v]", "#This Row", "[#This Row],[v]:[w]"}) {
     Workbook wb = ReadXlsx(FixtureBytes("external_table_ref_closed.xlsx"));
     // A2 is `=SUM(<table>[v])`.
     const std::string sum = FormulaAt(wb, 1U, 0U);
@@ -232,10 +233,6 @@ std::vector<std::uint8_t> FormBook(const std::string& book, const char* extensio
   return FixtureBytes(("external_table_forms/" + book + extension).c_str());
 }
 
-bool IsTotalsForm(const std::string& formula) {
-  return formula.find("#Totals") != std::string::npos;
-}
-
 TEST(ExternalTablePtgList, EveryMeasuredFormReadsAsItsXlsxTwin) {
   for (const char* book : kFormBooks) {
     SCOPED_TRACE(book);
@@ -244,9 +241,6 @@ TEST(ExternalTablePtgList, EveryMeasuredFormReadsAsItsXlsxTwin) {
     std::size_t compared = 0;
     for (const CellAddress& at : from_xlsx.sheet(0).all_formula_cells()) {
       const std::string text = FormulaAt(from_xlsx, at.row, at.col);
-      if (IsTotalsForm(text)) {
-        continue;
-      }
       EXPECT_EQ(FormulaAt(from_xlsb, at.row, at.col), text) << at.row << "," << at.col;
       ++compared;
     }
@@ -258,20 +252,29 @@ TEST(ExternalTablePtgList, SavingEveryMeasuredFormWritesExcelsTokens) {
   for (const char* book : kFormBooks) {
     SCOPED_TRACE(book);
     const Workbook from_xlsx = ReadXlsx(FormBook(book, ".xlsx"));
-    std::map<CellKey, std::string> want = FormulaRecords(ZipPart(FormBook(book, ".xlsb"), "xl/worksheets/sheet1.bin"));
-    std::size_t totals = 0;
-    for (const CellAddress& at : from_xlsx.sheet(0).all_formula_cells()) {
-      if (IsTotalsForm(FormulaAt(from_xlsx, at.row, at.col))) {
-        ++totals;
-        for (auto it = want.begin(); it != want.end();) {
-          it = std::get<0>(it->first) == at.row && std::get<1>(it->first) == at.col ? want.erase(it) : std::next(it);
-        }
-      }
-    }
+    const std::map<CellKey, std::string> want =
+        FormulaRecords(ZipPart(FormBook(book, ".xlsb"), "xl/worksheets/sheet1.bin"));
     auto saved = io::xlsb::write_xlsb_with_result(from_xlsx);
     ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
-    EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, totals);
+    EXPECT_EQ(saved.value().diagnostics.downgraded_formula_count, 0U);
     EXPECT_EQ(FormulaRecords(ZipPart(saved.value().bytes, "xl/worksheets/sheet1.bin")), want);
+  }
+}
+
+// `#Totals` and `[#Data],[#Totals]` with no column are array formulas over a nonresident PtgList of row type 8 and
+// 0x0C, the same row type leading the rgcb names.
+TEST(ExternalTablePtgList, TheTotalsFormsWriteExcelsTokens) {
+  const std::map<CellKey, std::string> want =
+      FormulaRecords(ZipPart(FormBook("selectors", ".xlsb"), "xl/worksheets/sheet1.bin"));
+  auto saved = io::xlsb::write_xlsb_with_result(ReadXlsx(FormBook("selectors", ".xlsx")));
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const std::map<CellKey, std::string> got = FormulaRecords(ZipPart(saved.value().bytes, "xl/worksheets/sheet1.bin"));
+  for (const std::uint32_t row : {10U, 50U}) {
+    SCOPED_TRACE(row);
+    const CellKey key{row, 0U, 426U};
+    ASSERT_EQ(want.count(key), 1U);
+    ASSERT_EQ(got.count(key), 1U);
+    EXPECT_EQ(got.at(key), want.at(key));
   }
 }
 

@@ -132,7 +132,7 @@ struct ExternalListShape {
 };
 
 /// The specifier set a nonresident row type stands for: `Tbl[col]` (no specifier) is row type 0 and an explicit
-/// `#Data` row type 4. Totals rows have no measured form.
+/// `#Data` row type 4.
 std::optional<std::uint8_t> ExternalSpecifiers(std::uint8_t row_type) {
   using Spec = parser::StructuredRefSpecifiers;
   switch (row_type) {
@@ -146,6 +146,10 @@ std::optional<std::uint8_t> ExternalSpecifiers(std::uint8_t row_type) {
       return Spec::kData;
     case kRowsDataHeaders:
       return Spec::kHeaders | Spec::kData;
+    case kRowsTotals:
+      return Spec::kTotals;
+    case kRowsDataTotals:
+      return Spec::kData | Spec::kTotals;
     case kRowsCurrent:
       return Spec::kThisRow;
     default:
@@ -153,10 +157,14 @@ std::optional<std::uint8_t> ExternalSpecifiers(std::uint8_t row_type) {
   }
 }
 
-/// Whether `columns` names suit row type `row_type`: no specifier needs a column and `#This Row` exactly one.
+/// Whether `columns` names suit row type `row_type`: no specifier needs a column, `#This Row` exactly one, and a
+/// totals row none (its column forms have no measured bytes).
 bool ExternalColumnsFit(std::uint8_t row_type, std::size_t columns) {
   if (row_type == kRowsData) {
     return columns != 0U;
+  }
+  if (row_type == kRowsTotals || row_type == kRowsDataTotals) {
+    return columns == 0U;
   }
   return row_type != kRowsCurrent || columns == 1U;
 }
@@ -166,7 +174,8 @@ std::optional<ExternalListShape> ExternalShape(std::string_view structured) {
   if (!payload) {
     return std::nullopt;
   }
-  for (const std::uint8_t row_type : {kRowsData, kRowsAll, kRowsHeaders, kRowsData2, kRowsDataHeaders, kRowsCurrent}) {
+  for (const std::uint8_t row_type :
+       {kRowsData, kRowsAll, kRowsHeaders, kRowsData2, kRowsDataHeaders, kRowsTotals, kRowsDataTotals, kRowsCurrent}) {
     if (ExternalSpecifiers(row_type) != payload->specifiers) {
       continue;
     }
