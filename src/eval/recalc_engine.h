@@ -177,11 +177,11 @@ struct CycleCellState {
 /// `recalc_parallel` is additionally rejected up-front by the scheduler's
 /// `thread_local` re-entrancy guard.
 ///
-/// Workbook-wide lock order: workbook compound mutation -> RecalcEngine
-/// mutex -> Sheet spill mutex (and, for parallel evaluation, the scheduler's
-/// write mutex before the Sheet spill mutex). Spill snapshots release the
-/// Sheet lock before graph replacement; the graph is immutable while workers
-/// run.
+/// Workbook-wide lock order: RecalcEngine mutex (the workbook's compound
+/// mutation lock) -> Sheet spill mutexes, several only in ascending sheet
+/// order (a parallel layer's caller holds them all while its workers run).
+/// Spill snapshots release the Sheet lock before graph replacement; the graph
+/// is immutable while workers run.
 class RecalcEngine {
  public:
   /// Suppresses edit-mark accounting for calculation bookkeeping on this thread.

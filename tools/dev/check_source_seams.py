@@ -110,6 +110,16 @@ Checks:
                    `== "true"` comparison drops `1` or reads `TRUE`, so one
                    attribute would mean two things in two readers.
 
+  sheet-lock       A sheet's `spill_mutex_` is taken only through
+                   `Sheet::ReadLock` / `Sheet::WriteLock` and the pooled
+                   layer's `hold_for_layer` / `release_from_layer`.
+
+                   During a parallel recalc layer the caller holds every
+                   sheet and the layer's workers read without the lock; a
+                   raw lock elsewhere would deadlock a worker against its own
+                   caller. The helper definitions are listed in
+                   `SHEET_LOCK_ALLOWED`.
+
   reference-epoch  Every public `Workbook` mutator is classified as moving
                    references or not.
 
@@ -549,6 +559,44 @@ def sort_owner_violations(sources: dict[str, str], allowed: dict[tuple[str, str]
     return _allowlisted_violations(_SORT_RE, sources, allowed, "SORT_ALLOWED")
 
 
+_SHEET_LOCK_HELPER = "Lock-state helper: the one place the sheet mutex is taken or released."
+
+# (path, code fragment on the line): the member itself and the helper bodies that touch it.
+SHEET_LOCK_ALLOWED: dict[tuple[str, str], str] = {
+    ("sheet.h", "mutable sheet_copy::FreshMutex spill_mutex_;"): "The member declaration.",
+    ("sheet.cpp", "mutex_(&sheet.spill_mutex_->mutex)"): _SHEET_LOCK_HELPER,
+    ("sheet.cpp", "sheet.spill_mutex_->layer.load("): _SHEET_LOCK_HELPER,
+    ("sheet.cpp", "mutex_(sheet.spill_mutex_->mutex)"): _SHEET_LOCK_HELPER,
+    ("sheet.cpp", "spill_mutex_->mutex.lock();"): _SHEET_LOCK_HELPER,
+    ("sheet.cpp", "spill_mutex_->layer.store(layer,"): _SHEET_LOCK_HELPER,
+    ("sheet.cpp", "spill_mutex_->layer.store(nullptr,"): _SHEET_LOCK_HELPER,
+    ("sheet.cpp", "spill_mutex_->mutex.unlock();"): _SHEET_LOCK_HELPER,
+}
+
+_SHEET_LOCK_RE = re.compile(r"\bspill_mutex_\b")
+
+
+def sheet_lock_violations(
+    sources: dict[str, str], allowed: dict[tuple[str, str], str] = SHEET_LOCK_ALLOWED
+) -> list[str]:
+    return _allowlisted_violations(_SHEET_LOCK_RE, sources, allowed, "SHEET_LOCK_ALLOWED")
+
+
+def check_sheet_lock() -> bool:
+    sources = {
+        path.relative_to(SRC_ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(SRC_ROOT.rglob("*"))
+        if path.suffix in SOURCE_SUFFIXES
+    }
+    return _report(
+        "sheet-lock",
+        sheet_lock_violations(sources),
+        "Take the sheet lock with `const ReadLock guard(*this);` in a const member or\n"
+        "`const WriteLock guard(*this);` in a mutator; a pooled layer's workers read under the\n"
+        "caller's hold and must not lock the mutex themselves.",
+    )
+
+
 def check_sort_owner() -> bool:
     seam = SRC_ROOT / "utils" / "index_sort.cpp"
     sources = {
@@ -952,6 +1000,7 @@ CHECKS = {
     "integer-parse": check_integer_parse,
     "boolean-parse": check_boolean_parse,
     "sort-owner": check_sort_owner,
+    "sheet-lock": check_sheet_lock,
     "reference-epoch": check_reference_epoch,
 }
 

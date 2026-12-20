@@ -106,7 +106,7 @@ void Sheet::for_each_spill_phantom(void (*visit)(CellAddress address, void* ctx)
   if (visit == nullptr) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (spill_table_ == nullptr) {
     return;
   }
@@ -132,14 +132,14 @@ std::vector<CellAddress> Sheet::spill_phantom_addresses() const {
 
 std::vector<CellAddress> Sheet::blocked_spill_anchors_intersecting(std::uint32_t first_row, std::uint32_t first_col,
                                                                    std::uint32_t rows, std::uint32_t cols) const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   return collect_anchors_intersecting(spill_table_ == nullptr ? nullptr : &spill_table_->blocked_by_anchor, first_row,
                                       first_col, rows, cols);
 }
 
 std::vector<CellAddress> Sheet::committed_spill_anchors_intersecting(std::uint32_t first_row, std::uint32_t first_col,
                                                                      std::uint32_t rows, std::uint32_t cols) const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (spill_table_ == nullptr || rows == 0U || cols == 0U) {
     return {};
   }
@@ -157,7 +157,7 @@ std::vector<CellAddress> Sheet::committed_spill_anchors_intersecting(std::uint32
 
 std::vector<CellAddress> Sheet::blocked_spill_anchors() const {
   std::vector<CellAddress> out;
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (spill_table_ == nullptr) {
     return out;
   }
@@ -171,7 +171,7 @@ std::vector<CellAddress> Sheet::blocked_spill_anchors() const {
 
 std::vector<BlockedSpillFootprint> Sheet::blocked_spill_footprints() const {
   std::vector<BlockedSpillFootprint> out;
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (spill_table_ == nullptr) {
     return out;
   }
@@ -184,7 +184,7 @@ std::vector<BlockedSpillFootprint> Sheet::blocked_spill_footprints() const {
 }
 
 std::optional<BlockedSpillFootprint> Sheet::blocked_spill_footprint_at(std::uint32_t row, std::uint32_t col) const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (spill_table_ == nullptr) {
     return std::nullopt;
   }
@@ -196,7 +196,7 @@ std::optional<BlockedSpillFootprint> Sheet::blocked_spill_footprint_at(std::uint
 }
 
 std::optional<SpillFootprint> Sheet::committed_spill_footprint_covering(std::uint32_t row, std::uint32_t col) const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (spill_table_ == nullptr) {
     return std::nullopt;
   }
@@ -208,7 +208,7 @@ std::optional<SpillFootprint> Sheet::committed_spill_footprint_covering(std::uin
 }
 
 std::optional<SpillFootprint> Sheet::array_block_covering(std::uint32_t row, std::uint32_t col) const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   const Cell* anchor = cell_at_locked(row, col);
   if (anchor != nullptr && anchor->array_block_rows != 0U) {
     return SpillFootprint{row, col, anchor->array_block_rows, anchor->array_block_cols};
@@ -230,7 +230,7 @@ std::optional<SpillFootprint> Sheet::array_block_covering(std::uint32_t row, std
 
 std::vector<SpillFootprint> Sheet::committed_spill_footprints() const {
   std::vector<SpillFootprint> out;
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (spill_table_ == nullptr) {
     return out;
   }
@@ -243,7 +243,7 @@ std::vector<SpillFootprint> Sheet::committed_spill_footprints() const {
 }
 
 void Sheet::restore_blocked_spill_footprints(std::vector<BlockedSpillFootprint> footprints) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   for (const BlockedSpillFootprint& footprint : footprints) {
     if (footprint.rows == 0U || footprint.cols == 0U || !coord_in_grid(footprint.anchor_row, footprint.anchor_col)) {
       continue;
@@ -258,7 +258,7 @@ void Sheet::restore_blocked_spill_footprints(std::vector<BlockedSpillFootprint> 
 // ---------------------------------------------------------------------------
 
 const SpillRegion* Sheet::spill_region_at_anchor(std::uint32_t row, std::uint32_t col) const noexcept {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   // Not called from within any other locked Sheet method, so the body stays
   // inline rather than delegating to a `_locked` variant.
   if (spill_table_ == nullptr) {
@@ -272,7 +272,7 @@ const SpillRegion* Sheet::spill_region_at_anchor(std::uint32_t row, std::uint32_
 }
 
 const SpillRegion* Sheet::spill_region_covering(std::uint32_t row, std::uint32_t col) const noexcept {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   return spill_region_covering_locked(row, col);
 }
 
@@ -289,7 +289,7 @@ const SpillRegion* Sheet::spill_region_covering_locked(std::uint32_t row, std::u
 
 bool Sheet::spill_would_collide(std::uint32_t anchor_row, std::uint32_t anchor_col, std::uint32_t rows,
                                 std::uint32_t cols) const noexcept {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   return probe_spill_footprint_locked(anchor_row, anchor_col, rows, cols, /*scan_steps=*/nullptr) !=
          SpillAdmission::kAdmissible;
 }
@@ -351,7 +351,7 @@ bool Sheet::footprint_holds_occupied_cell_locked(std::uint32_t anchor_row, std::
 
 Sheet::SpillProbe Sheet::probe_spill_footprint(std::uint32_t anchor_row, std::uint32_t anchor_col, std::uint32_t rows,
                                                std::uint32_t cols, std::uint64_t* scan_steps) const noexcept {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   return probe_with_cause_locked(anchor_row, anchor_col, rows, cols, scan_steps);
 }
 
@@ -499,14 +499,14 @@ Sheet::SpillAdmission Sheet::probe_spill_footprint_locked(std::uint32_t anchor_r
 }
 
 std::vector<MergeRange> Sheet::set_table_spill_barriers(std::vector<MergeRange> rects) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   table_spill_barriers_.swap(rects);
   return rects;
 }
 
 void Sheet::reject_spill_footprint(std::uint32_t anchor_row, std::uint32_t anchor_col, std::uint32_t rows,
                                    std::uint32_t cols, SpillCause cause) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   reject_spill_footprint_locked(anchor_row, anchor_col, rows, cols, cause);
 }
 
@@ -570,12 +570,12 @@ bool Sheet::commit_spill(std::uint32_t anchor_row, std::uint32_t anchor_col, std
   }
 
   // Hold `spill_mutex_` for the whole commit: the collision scan reads and
-  // the registration writes `spill_table_` + `rows_` as one atomic unit so
-  // two parallel-recalc workers spilling on the same sheet cannot interleave.
+  // the registration writes `spill_table_` + `rows_` as one atomic unit, so
+  // no observer sees a half-registered region.
   // `std::mutex` is non-recursive, so every internal call below routes
   // through the `_locked` helpers rather than the public, self-locking ones.
   std::vector<std::string> replaced_text_storage;
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   const CellAddress anchor_addr{anchor_row, anchor_col};
 
   // Drop any region currently anchored at this cell first, regardless of
@@ -681,12 +681,12 @@ void Sheet::shift_blocked_spills_locked(const StructuralEdit& edit) {
 }
 
 void Sheet::clear_spill(std::uint32_t anchor_row, std::uint32_t anchor_col) noexcept {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   clear_spill_locked(anchor_row, anchor_col);
 }
 
 void Sheet::clear_all_spills() noexcept {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   clear_committed_spills_locked();
   if (spill_table_ != nullptr && !spill_table_->blocked_by_anchor.empty()) {
     spill_table_->blocked_by_anchor.clear();

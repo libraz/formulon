@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "eval/recalc_reentry.h"
+#include "sheet.h"
 #include "utils/structured_log.h"
 #include "utils/thread_launch.h"
 
@@ -31,6 +32,7 @@ namespace {
 // race; `acq_rel` keeps the invariant local to this loop.
 void worker_loop(std::size_t worker_id, LayerWork* work) {
   Arena& arena = *(*work->arenas)[worker_id];
+  const Sheet::PooledLayerScope layer_scope(work->layer);
   while (true) {
     const std::size_t idx = work->next_index.fetch_add(1U, std::memory_order_acq_rel);
     if (idx >= work->tasks->size()) {

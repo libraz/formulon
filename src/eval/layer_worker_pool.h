@@ -103,6 +103,8 @@ struct LayerWork {
   std::vector<std::uint8_t>* worker_used = nullptr;
   /// The volatile chain each pooled evaluation is checked against; read-only until the layer barrier.
   const RecalcEngine* volatile_hits = nullptr;
+  /// The layer's identity for `Sheet::PooledLayerScope`; the caller holds every sheet for it.
+  const void* layer = nullptr;
   /// One record per task: each singleton's result is staged into its slot for the caller to place.
   std::vector<StagedPlacement>* staged = nullptr;
 };

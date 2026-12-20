@@ -115,9 +115,16 @@ struct RowStore : std::unordered_map<std::uint32_t, RowCells> {
   RowStore& operator=(RowStore&&) noexcept = default;
 };
 
-/// The sheet lock; a copy gets its own.
-struct FreshMutex : std::unique_ptr<std::mutex> {
-  FreshMutex() : std::unique_ptr<std::mutex>(std::make_unique<std::mutex>()) {}
+/// The sheet lock and the pooled recalc layer whose caller holds it, if any.
+struct SheetLockState {
+  std::mutex mutex;
+  /// Written only by the thread holding `mutex` for a layer (`Sheet::hold_for_layer`).
+  std::atomic<const void*> layer{nullptr};
+};
+
+/// The sheet lock; a copy gets its own, unheld.
+struct FreshMutex : std::unique_ptr<SheetLockState> {
+  FreshMutex() : std::unique_ptr<SheetLockState>(std::make_unique<SheetLockState>()) {}
   FreshMutex(const FreshMutex&) : FreshMutex() {}
   FreshMutex(FreshMutex&&) noexcept = default;
   FreshMutex& operator=(FreshMutex&&) noexcept = default;
@@ -160,6 +167,11 @@ struct PivotList : std::vector<std::unique_ptr<pivot::PivotTable>> {
 };
 
 }  // namespace sheet_copy
+
+namespace sheet_lock {
+/// The pooled recalc layer this thread evaluates in, or null (`Sheet::PooledLayerScope`).
+inline thread_local const void* g_layer = nullptr;
+}  // namespace sheet_lock
 
 /// Cells a save may write as one `.xlsx` shared formula. `ref` moves and
 /// stretches with row and column edits like any range and is kept when cells
@@ -1524,7 +1536,55 @@ class Sheet {
   /// an inserted cell takes the XF of the cell above (row axis) or to the left.
   void edit_cells_in_band(const StructuralEdit& edit);
 
+  /// Pooled recalc layers. The calling thread holds the lock of every sheet
+  /// of the workbook, in ascending sheet order, for the layer `layer` while
+  /// its workers run: a worker inside a `PooledLayerScope` for that layer
+  /// reads these sheets without the lock and never writes them, and every
+  /// other thread waits for the layer to end.
+  void hold_for_layer(const void* layer) const;
+  /// Ends `hold_for_layer` on the thread that made it.
+  void release_from_layer() const;
+
+  /// Marks the current thread as a worker of `layer` for its lifetime.
+  class PooledLayerScope {
+   public:
+    explicit PooledLayerScope(const void* layer) noexcept { sheet_lock::g_layer = layer; }
+    ~PooledLayerScope() { sheet_lock::g_layer = nullptr; }
+    PooledLayerScope(const PooledLayerScope&) = delete;
+    PooledLayerScope& operator=(const PooledLayerScope&) = delete;
+  };
+
  private:
+  /// The lock a const observer takes, skipped on a worker of the pooled
+  /// layer that holds this sheet. Every observer goes through it.
+  class ReadLock {
+   public:
+    explicit ReadLock(const Sheet& sheet) noexcept;
+    ~ReadLock() {
+      if (mutex_ != nullptr) {
+        mutex_->unlock();
+      }
+    }
+    ReadLock(const ReadLock&) = delete;
+    ReadLock& operator=(const ReadLock&) = delete;
+
+   private:
+    std::mutex* mutex_;
+  };
+
+  /// The lock a mutator takes. A pooled-layer worker never writes a sheet,
+  /// so one that tries aborts rather than wait on the lock its caller holds.
+  class WriteLock {
+   public:
+    explicit WriteLock(const Sheet& sheet) noexcept;
+    ~WriteLock() { mutex_.unlock(); }
+    WriteLock(const WriteLock&) = delete;
+    WriteLock& operator=(const WriteLock&) = delete;
+
+   private:
+    std::mutex& mutex_;
+  };
+
   /// Applies `edit` to every sheet-attached structure other than the cells
   /// themselves (which each public edit method moves first, since the cell
   /// storage differs per axis).
@@ -1695,24 +1755,19 @@ class Sheet {
   // Lazily allocated: most sheets do not host any spill regions, so the
   // table is only materialised on the first `commit_spill` call.
   sheet_copy::SpillTablePtr spill_table_;
-  // Guards `spill_table_` and `rows_` against concurrent access so that parallel
-  // recalc workers committing dynamic-array spills on the same sheet (each
-  // running outside the scheduler's write lock) cannot tear the underlying
-  // maps. This is the innermost link of the one workbook-wide lock order,
-  // stated in full in `eval/recalc_engine.h`: workbook compound mutation ->
-  // `RecalcEngine::mutex_` -> the scheduler's per-pass `write_mutex` ->
-  // `spill_mutex_`. It is never acquired ahead of any of them. The
-  // spill-commit path runs without `write_mutex`; the only path that
-  // effectively nests the two is `set_cell_cached_value`, which the
-  // scheduler calls under its `write_mutex` and which then takes
-  // `spill_mutex_` internally. `mutable` because const observers
-  // (`resolve_cell_value`, `cell_at`, `spill_region_*`) must lock it too.
-  // Every mutator and every value-returning observer goes through it; the
-  // two accessors that do not are `rows()`, which hands the guarded map
-  // straight to the caller under the precondition stated there, and
-  // `cell_enumeration_revision()`, whose counter carries its own atomicity.
-  // Heap ownership makes the lock movable with its sheet, so Sheet's
-  // out-of-line defaulted move members cannot omit future metadata fields.
+  // Guards `spill_table_`, `rows_` and the other cell-level stores against
+  // concurrent access. Lock order, stated in full in `eval/recalc_engine.h`:
+  // `RecalcEngine::mutex_` -> every sheet's `spill_mutex_` in ascending sheet
+  // order. A thread holding one never takes the engine mutex, the defined-name
+  // index mutex or another sheet's lock. Every observer takes it through
+  // `ReadLock` and every mutator through `WriteLock`; during a pooled recalc
+  // layer the calling thread holds it (`hold_for_layer`) and the layer's
+  // workers read without it. The two accessors that take no lock are
+  // `rows()`, which hands the guarded map straight to the caller under the
+  // precondition stated there, and `cell_enumeration_revision()`, whose
+  // counter carries its own atomicity. Heap ownership makes the lock movable
+  // with its sheet, so Sheet's out-of-line defaulted move members cannot omit
+  // future metadata fields.
   mutable sheet_copy::FreshMutex spill_mutex_;
   // Pivot tables anchored on this sheet. Empty by default; populated by
   // the OOXML reader at workbook-load time. Heap-owned so addresses stay

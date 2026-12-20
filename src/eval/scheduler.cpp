@@ -579,7 +579,16 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       work.volatile_hits = volatile_hits;
       std::vector<StagedPlacement> staged(pooled.size());
       work.staged = &staged;
+      // The caller holds every sheet for the layer and only waits: workers read
+      // them without the lock, and any other thread waits for the barrier.
+      work.layer = &work;
+      for (std::size_t i = 0U; i < wb.sheet_count(); ++i) {
+        std::as_const(wb).sheet(i).hold_for_layer(work.layer);
+      }
       worker_pool->run(work);
+      for (std::size_t i = wb.sheet_count(); i > 0U; --i) {
+        std::as_const(wb).sheet(i - 1U).release_from_layer();
+      }
 
       // Places task `task`'s staged result at `position` of the caller walk,
       // or evaluates the cell again there when the refusal it staged no

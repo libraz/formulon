@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fixture tests for the `limit-origin`, `integer-parse`, `sort-owner` and `reference-epoch` checks of
+"""Fixture tests for the `limit-origin`, `integer-parse`, `sort-owner`, `sheet-lock` and `reference-epoch` checks of
 check_source_seams."""
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from tools.dev.check_source_seams import (
     integer_parse_violations,
     limit_origin_violations,
     reference_epoch_violations,
+    sheet_lock_violations,
     sort_owner_violations,
 )
 
@@ -199,6 +200,21 @@ class SortOwnerTest(unittest.TestCase):
         allowed = {("x.cpp", "std::sort(xs.begin()"): "why"}
         self.assertEqual(sort_owner_violations({"x.cpp": src}, allowed), [])
         self.assertEqual(len(sort_owner_violations({"x.cpp": "int a = 0;\n"}, allowed)), 1)
+
+
+class SheetLockTest(unittest.TestCase):
+    def test_raw_lock_fails_and_helper_passes(self) -> None:
+        src = (
+            "std::lock_guard<std::mutex> guard(spill_mutex_->mutex);\n"
+            "const ReadLock guard(*this);\n"
+            "// spill_mutex_ is held by the caller\n"
+        )
+        self.assertEqual(len(sheet_lock_violations({"sheet.cpp": src}, {})), 1)
+
+    def test_allowed_helper_passes_and_stale_entry_fails(self) -> None:
+        allowed = {("sheet.cpp", "spill_mutex_->mutex.lock();"): "why"}
+        self.assertEqual(sheet_lock_violations({"sheet.cpp": "  spill_mutex_->mutex.lock();\n"}, allowed), [])
+        self.assertEqual(len(sheet_lock_violations({"sheet.cpp": "int a = 0;\n"}, allowed)), 1)
 
 
 HEADER = """

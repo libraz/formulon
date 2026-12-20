@@ -12,6 +12,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "cell.h"
@@ -778,6 +779,35 @@ TEST(SheetFormulaTree, EveryWayOfReplacingOrRemovingTheFormulaReleasesTheTree) {
   // Destroying the sheet releases what it still held.
   EXPECT_EQ(ledger->load(), 0U);
 }
+
+// A sheet a pooled layer holds reads without the lock on that layer's workers.
+TEST(SheetLayerLock, HeldSheetReadsOnTheLayer) {
+  Sheet s("Sheet1");
+  s.set_cell_value(0U, 0U, Value::number(3.0));
+  const int layer = 0;
+  s.hold_for_layer(&layer);
+  double read = 0.0;
+  std::thread worker([&] {
+    const Sheet::PooledLayerScope scope(&layer);
+    read = s.resolve_cell_value(0U, 0U).as_number();
+  });
+  worker.join();
+  s.release_from_layer();
+  EXPECT_EQ(read, 3.0);
+}
+
+#if GTEST_HAS_DEATH_TEST
+TEST(SheetLayerLockDeathTest, WriteOnAPooledWorkerAborts) {
+  Sheet s("Sheet1");
+  const int layer = 0;
+  EXPECT_DEATH(
+      {
+        const Sheet::PooledLayerScope scope(&layer);
+        s.set_cell_value(0U, 0U, Value::number(1.0));
+      },
+      "");
+}
+#endif  // GTEST_HAS_DEATH_TEST
 
 }  // namespace
 }  // namespace formulon

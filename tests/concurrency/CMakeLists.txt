@@ -98,6 +98,7 @@ set(FORMULON_CONCURRENCY_TSAN_SOURCES
   pivot_getpivotdata_test.cpp
   recalc_engine_internal_test.cpp
   recalc_engine_thread_safety_test.cpp
+  sheet_layer_lock_test.cpp
   volatile_read_marks_parallel_test.cpp
 )
 

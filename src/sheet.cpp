@@ -6,9 +6,11 @@
 #include "sheet.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -196,9 +198,37 @@ PivotList::PivotList(const PivotList& other) : std::vector<std::unique_ptr<pivot
 
 Sheet::Sheet(const Sheet&) = default;
 
+Sheet::ReadLock::ReadLock(const Sheet& sheet) noexcept : mutex_(&sheet.spill_mutex_->mutex) {
+  if (const void* layer = sheet_lock::g_layer; layer != nullptr) {
+    if (sheet.spill_mutex_->layer.load(std::memory_order_relaxed) == layer) {
+      mutex_ = nullptr;
+      return;
+    }
+    assert(false && "a pooled recalc worker reads a sheet its layer does not hold");
+  }
+  mutex_->lock();
+}
+
+Sheet::WriteLock::WriteLock(const Sheet& sheet) noexcept : mutex_(sheet.spill_mutex_->mutex) {
+  if (sheet_lock::g_layer != nullptr) {
+    std::abort();
+  }
+  mutex_.lock();
+}
+
+void Sheet::hold_for_layer(const void* layer) const {
+  spill_mutex_->mutex.lock();
+  spill_mutex_->layer.store(layer, std::memory_order_relaxed);
+}
+
+void Sheet::release_from_layer() const {
+  spill_mutex_->layer.store(nullptr, std::memory_order_relaxed);
+  spill_mutex_->mutex.unlock();
+}
+
 Sheet Sheet::clone_as(std::string name) const {
   Sheet copy = [this] {
-    const std::lock_guard<std::mutex> guard(*spill_mutex_);
+    const ReadLock guard(*this);
     return Sheet(*this);
   }();
   copy.name_ = std::move(name);
@@ -330,7 +360,7 @@ void Sheet::set_cell_value(std::uint32_t row, std::uint32_t col, Value v) {
   assert(row < kMaxRows && col < kMaxCols);
   v = contain_escape(v).without_error_handle();
 
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
 
   Cell& slot = ensure_overwritten_cell_locked(row, col);
   reset_to_literal(slot);
@@ -348,7 +378,7 @@ void Sheet::set_cell_value(std::uint32_t row, std::uint32_t col, Value v) {
 void Sheet::set_cell_text(std::uint32_t row, std::uint32_t col, std::string_view text) {
   assert(row < kMaxRows && col < kMaxCols);
 
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   Cell& slot = ensure_overwritten_cell_locked(row, col);
   reset_to_literal(slot);
   set_cell_cached_value_locked(slot, Value::text(text));
@@ -360,7 +390,7 @@ void Sheet::set_cell_formula(std::uint32_t row, std::uint32_t col, std::string f
                              std::unique_ptr<FormulaTree> tree) {
   assert(row < kMaxRows && col < kMaxCols);
 
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
 
   Cell& slot = ensure_overwritten_cell_locked(row, col);
   slot.formula_text = std::move(formula);
@@ -377,14 +407,14 @@ void Sheet::set_cell_formula(std::uint32_t row, std::uint32_t col, std::string f
 }
 
 void Sheet::set_cell_dynamic_array(std::uint32_t row, std::uint32_t col, bool dynamic) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr) {
     cell->dynamic_array = dynamic;
   }
 }
 
 void Sheet::set_cell_array_block(std::uint32_t row, std::uint32_t col, std::uint32_t rows, std::uint32_t cols) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr) {
     cell->array_block_rows = cols == 0U ? 0U : rows;
     cell->array_block_cols = static_cast<std::uint16_t>(rows == 0U ? 0U : cols);
@@ -392,7 +422,7 @@ void Sheet::set_cell_array_block(std::uint32_t row, std::uint32_t col, std::uint
 }
 
 void Sheet::set_cell_shared_formula_member(std::uint32_t row, std::uint32_t col) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr) {
     cell->shared_formula_member = true;
   }
@@ -400,7 +430,7 @@ void Sheet::set_cell_shared_formula_member(std::uint32_t row, std::uint32_t col)
 
 void Sheet::set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::string formula,
                                   std::unique_ptr<FormulaTree> tree) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr && !formula.empty()) {
     cell->formula_text = std::move(formula);
     cell->tree = std::move(tree);
@@ -450,10 +480,8 @@ void Sheet::set_cell_cached_value(std::uint32_t row, std::uint32_t col, Value v)
   // synchronised with `commit_spill` (which sets it to `cells[0]`).
   //
   // Locks `spill_mutex_` because it writes `rows_`, which the spill path
-  // and concurrent observers also touch. The scheduler calls this under its
-  // own `write_mutex`; the outer-to-inner lock ordering (`write_mutex` then
-  // `spill_mutex_`) is preserved and never inverted.
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  // and concurrent observers also touch.
+  const WriteLock guard(*this);
   const bool blank = v.is_blank();
   clear_rich_value_for_cached_locked(row, col, v);
   RowCells& row_cells = rows_[row];
@@ -473,7 +501,7 @@ void Sheet::set_cell_cached_value_borrowed(std::uint32_t row, std::uint32_t col,
   // workbook lifetime, so duplicating a shared value per cell would turn a
   // compact SST into O(number of cells) storage. Clear any evaluator-owned
   // backing allocation before installing the borrowed view.
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   clear_rich_value_for_cached_locked(row, col, v);
   RowCells& row_cells = rows_[row];
   Cell& slot = row_cells.ensure(col);
@@ -496,7 +524,7 @@ void Sheet::set_cell_phonetic(std::uint32_t row, std::uint32_t col, std::string_
   // dance that `set_cell_value` performs; the OOXML reader writes the
   // surface value first via `set_cell_cached_value`, and only the
   // post-hoc phonetic copy lands here.
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   RowCells& row_cells = rows_[row];
   Cell& slot = row_cells.ensure(col);
   slot.phonetic_runs.clear();
@@ -518,7 +546,7 @@ void Sheet::set_cell_phonetic(std::uint32_t row, std::uint32_t col, std::string_
 void Sheet::set_cell_phonetic_runs(std::uint32_t row, std::uint32_t col, std::vector<PhoneticRun> runs) {
   assert(row < kMaxRows && col < kMaxCols);
 
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   const bool cleared = runs.empty();
   RowCells& row_cells = rows_[row];
   Cell& slot = row_cells.ensure(col);
@@ -532,7 +560,7 @@ void Sheet::set_cell_phonetic_runs(std::uint32_t row, std::uint32_t col, std::ve
 void Sheet::set_cell_phonetic_props(std::uint32_t row, std::uint32_t col, PhoneticProperties props, bool explicit_pr) {
   assert(row < kMaxRows && col < kMaxCols);
 
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   RowCells& row_cells = rows_[row];
   Cell& slot = row_cells.ensure(col);
   slot.phonetic_props = props;
@@ -546,7 +574,7 @@ void Sheet::set_cell_phonetic_props(std::uint32_t row, std::uint32_t col, Phonet
 void Sheet::set_cell_show_phonetic(std::uint32_t row, std::uint32_t col, bool show) {
   assert(row < kMaxRows && col < kMaxCols);
 
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   RowCells& row_cells = rows_[row];
   row_cells.ensure(col).show_phonetic = show;
   cell_enumeration_revision_.bump();
@@ -566,7 +594,7 @@ void Sheet::set_cell_xf_index(std::uint32_t row, std::uint32_t col, std::uint32_
 
 void Sheet::clear_cell_xf_index(std::uint32_t row, std::uint32_t col) {
   assert(row < kMaxRows && col < kMaxCols);
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   const auto it = rows_.find(row);
   if (it == rows_.end()) {
     return;
@@ -588,7 +616,7 @@ void Sheet::restore_cell_style(std::uint32_t row, std::uint32_t col, std::uint32
     return;
   }
   assert(row < kMaxRows && col < kMaxCols);
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   if (const auto it = rows_.find(row); it != rows_.end()) {
     if (Cell* slot = it->second.find(col); slot != nullptr) {
       slot->xf_index = xf_index;
@@ -602,7 +630,7 @@ void Sheet::restore_cell_style(std::uint32_t row, std::uint32_t col, std::uint32
 }
 
 std::optional<StyleSlot> Sheet::cell_style_at(std::uint32_t row, std::uint32_t col) const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   return cell_style_at_locked(row, col);
 }
 
@@ -612,7 +640,7 @@ std::optional<StyleSlot> Sheet::cell_style_at_locked(std::uint32_t row, std::uin
 }
 
 bool Sheet::has_cell_or_style(std::uint32_t row, std::uint32_t col) const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   return has_cell_or_style_locked(row, col);
 }
 
@@ -621,12 +649,12 @@ bool Sheet::has_cell_or_style_locked(std::uint32_t row, std::uint32_t col) const
 }
 
 std::size_t Sheet::set_style_runs(std::uint32_t row, std::uint32_t first, std::uint64_t end, std::uint32_t xf) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   return apply_style_runs_locked(row, first, end, constant_xf_map(xf));
 }
 
 void Sheet::clear_style_runs(std::uint32_t row, std::uint32_t first, std::uint64_t end) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   if (const auto it = rows_.find(row); it != rows_.end()) {
     it->second.clear_runs(first, end);
     erase_row_if_empty_locked(row);
@@ -635,7 +663,7 @@ void Sheet::clear_style_runs(std::uint32_t row, std::uint32_t first, std::uint64
 }
 
 std::size_t Sheet::remap_style_runs(std::uint32_t row, std::uint32_t first, std::uint64_t end, const XfMap& map) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   if (!map.is_constant) {
     return apply_style_runs_locked(row, first, end, map);
   }
@@ -658,7 +686,7 @@ std::size_t Sheet::remap_style_runs(std::uint32_t row, std::uint32_t first, std:
 }
 
 std::size_t Sheet::apply_planned_run(std::uint32_t row, std::uint32_t first, std::uint64_t end, std::uint32_t xf) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   std::vector<std::pair<std::uint32_t, std::uint64_t>> gaps;
   if (const auto it = rows_.find(row); it != rows_.end()) {
     RowCells& cells = it->second;
@@ -696,7 +724,7 @@ std::size_t Sheet::apply_planned_run(std::uint32_t row, std::uint32_t first, std
 }
 
 void Sheet::apply_blank_slot_rule() {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   for (auto it = rows_.begin(); it != rows_.end();) {
     if (!it->second.runs().empty()) {
       drop_unobservable_default_runs_locked(it->first, it->second, 0U, kMaxCols);
@@ -708,7 +736,7 @@ void Sheet::apply_blank_slot_rule() {
 
 std::size_t Sheet::load_style_run(std::uint32_t row, std::uint32_t col, std::uint32_t xf) {
   assert(row < kMaxRows && col < kMaxCols);
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   RowCells& cells = rows_[row];
   const std::size_t before = cells.runs().size();
   cells.set_runs(col, static_cast<std::uint64_t>(col) + 1U, xf);
@@ -804,7 +832,7 @@ void Sheet::demote_locked(std::uint32_t row, std::uint32_t col) {
 }
 
 const Cell* Sheet::cell_at(std::uint32_t row, std::uint32_t col) const noexcept {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   return cell_at_locked(row, col);
 }
 
@@ -817,7 +845,7 @@ const Cell* Sheet::cell_at_locked(std::uint32_t row, std::uint32_t col) const no
 }
 
 void Sheet::erase_cell(std::uint32_t row, std::uint32_t col) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   const auto it = rows_.find(row);
   if (it == rows_.end()) {
     return;
@@ -833,7 +861,7 @@ bool Sheet::has_cell(std::uint32_t row, std::uint32_t col) const noexcept {
 }
 
 std::size_t Sheet::cell_count() const noexcept {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   std::size_t total = 0;
   for (const auto& kv : rows_) {
     total += kv.second.stored_count() + kv.second.run_count_in(0U, kMaxCols);
@@ -884,7 +912,7 @@ std::vector<CellAddress> Sheet::formula_cells_in(std::uint32_t first_row, std::u
   if (!rect_in_grid(first_row, first_col, last_row, last_col)) {
     return out;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   // One ordered interval per column: seek to `(col, first_row)`, take rows up
   // to `last_row`, then seek straight to the next column's `first_row`.
   auto it = formula_cells_.lower_bound(formula_cell_key(first_row, first_col));
@@ -931,12 +959,12 @@ void Sheet::rebuild_formula_index_locked() {
 }
 
 void Sheet::add_merge(MergeRange merge) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   merges_.push_back(merge);
 }
 
 std::vector<MergeRange> Sheet::remove_merges_intersecting(MergeRange range) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   std::vector<MergeRange> removed;
   auto write = merges_.begin();
   for (auto read = merges_.begin(); read != merges_.end(); ++read) {
@@ -992,7 +1020,7 @@ std::vector<Hyperlink> Sheet::remove_hyperlinks_intersecting(MergeRange range) {
 }
 
 bool Sheet::remove_merge_at(std::size_t index, MergeRange* removed) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   if (index >= merges_.size()) {
     return false;
   }
@@ -1004,7 +1032,7 @@ bool Sheet::remove_merge_at(std::size_t index, MergeRange* removed) {
 }
 
 std::size_t Sheet::clear_merges() {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   const std::size_t removed = merges_.size();
   merges_.clear();
   return removed;
@@ -1054,7 +1082,7 @@ std::optional<CellErrorDetail> Sheet::error_detail_at(std::uint32_t row, std::ui
   if (error_detail_count_.get() == 0U) {
     return std::nullopt;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   const CellAddress key{row, col};
   const auto it = std::lower_bound(error_details_.begin(), error_details_.end(), key, error_detail_key_less);
   if (it == error_details_.end() || it->first != key) {
@@ -1067,7 +1095,7 @@ std::optional<CellErrorDetail> Sheet::spill_element_detail_at(std::uint32_t row,
   if (spill_element_detail_count_.get() == 0U) {
     return std::nullopt;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   const SpillRegion* region = spill_table_ != nullptr ? find_region_covering(*spill_table_, row, col) : nullptr;
   if (region == nullptr || region->element_details.empty()) {
     return std::nullopt;
@@ -1096,7 +1124,7 @@ void Sheet::error_details_in(std::uint32_t first_row, std::uint32_t first_col, s
   if (!has_error_details()) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   auto it = std::lower_bound(error_details_.begin(), error_details_.end(), CellAddress{first_row, first_col},
                              error_detail_key_less);
   for (; it != error_details_.end() && it->first.row <= last_row; ++it) {
@@ -1112,7 +1140,7 @@ void Sheet::error_details_in(std::uint32_t first_row, std::uint32_t first_col, s
 }
 
 void Sheet::set_error_detail(std::uint32_t row, std::uint32_t col, CellErrorDetail detail) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   const CellAddress key{row, col};
   const auto it = std::lower_bound(error_details_.begin(), error_details_.end(), key, error_detail_key_less);
   if (it != error_details_.end() && it->first == key) {
@@ -1127,7 +1155,7 @@ void Sheet::clear_error_detail(std::uint32_t row, std::uint32_t col) {
   if (error_detail_count_.get() == 0U) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   const CellAddress key{row, col};
   const auto it = std::lower_bound(error_details_.begin(), error_details_.end(), key, error_detail_key_less);
   if (it != error_details_.end() && it->first == key) {
@@ -1141,7 +1169,7 @@ std::vector<std::pair<CellAddress, CellErrorDetail>> Sheet::spill_element_detail
   if (spill_element_detail_count_.get() == 0U) {
     return out;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (spill_table_ != nullptr) {
     ForEachElementDetailIn(
         *spill_table_, 0U, 0U, kMaxRows - 1U, kMaxCols - 1U,
@@ -1154,7 +1182,7 @@ std::vector<std::pair<CellAddress, CellErrorDetail>> Sheet::error_details() cons
   if (error_detail_count_.get() == 0U) {
     return {};
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   return error_details_;
 }
 
@@ -1173,7 +1201,7 @@ void Sheet::replace_error_details(std::vector<std::pair<CellAddress, CellErrorDe
     }
   }
   entries.resize(kept);
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   error_details_ = std::move(entries);
   error_detail_count_.set(error_details_.size());
 }
@@ -1199,7 +1227,7 @@ std::optional<OpaqueRichValue> Sheet::rich_value_at(std::uint32_t row, std::uint
   if (rich_value_count_.get() == 0U) {
     return std::nullopt;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   const CellAddress key{row, col};
   const auto it = std::lower_bound(rich_values_.begin(), rich_values_.end(), key, rich_value_key_less);
   if (it == rich_values_.end() || it->row != row || it->col != col) {
@@ -1209,7 +1237,7 @@ std::optional<OpaqueRichValue> Sheet::rich_value_at(std::uint32_t row, std::uint
 }
 
 void Sheet::set_rich_value(std::uint32_t row, std::uint32_t col, OpaqueRichValue value) {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   const CellAddress key{row, col};
   const auto it = std::lower_bound(rich_values_.begin(), rich_values_.end(), key, rich_value_key_less);
   if (it != rich_values_.end() && it->row == row && it->col == col) {
@@ -1224,7 +1252,7 @@ void Sheet::clear_rich_value(std::uint32_t row, std::uint32_t col) {
   if (rich_value_count_.get() == 0U) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   clear_rich_value_locked(row, col);
 }
 
@@ -1251,12 +1279,12 @@ std::vector<CellRichValue> Sheet::rich_values() const {
   if (rich_value_count_.get() == 0U) {
     return {};
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   return rich_values_;
 }
 
 Value Sheet::resolve_cell_value(std::uint32_t row, std::uint32_t col) const noexcept {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (const SpillRegion* covering = spill_region_covering_locked(row, col); covering != nullptr) {
     const std::uint32_t r_off = row - covering->anchor_row;
     const std::uint32_t c_off = col - covering->anchor_col;
@@ -1286,7 +1314,7 @@ void Sheet::read_formula_cell(std::uint32_t row, std::uint32_t col, CellRead& ou
 
   // Everything below runs inside the one critical section, and nothing but
   // copies leaves it.
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   const Cell* cell = cell_at_locked(row, col);
   out.exists_ = cell != nullptr;
 
@@ -1320,7 +1348,7 @@ void Sheet::read_formula_cell(std::uint32_t row, std::uint32_t col, CellRead& ou
 bool Sheet::read_spill_region_at_anchor(std::uint32_t row, std::uint32_t col, Arena& text_arena,
                                         std::vector<Value>& out_cells, std::uint32_t* out_rows,
                                         std::uint32_t* out_cols) const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   if (spill_table_ == nullptr) {
     return false;
   }

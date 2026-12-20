@@ -1335,7 +1335,7 @@ void Sheet::insert_rows(std::uint32_t row, std::uint32_t count) {
   if (count == 0U) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   // Walk populated rows in descending key order so a moved row never
   // collides with an existing row that still needs to move.
   // Ascending keys, walked backwards, so the shared ascending sort serves this
@@ -1359,7 +1359,7 @@ void Sheet::delete_rows(std::uint32_t row, std::uint32_t count) {
   if (count == 0U) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   // Drop cells inside the deletion interval, then shift trailing rows
   // up. Walk in ascending key order — every shifted destination key is
   // strictly less than its source so no collision can occur.
@@ -1380,7 +1380,7 @@ void Sheet::insert_cols(std::uint32_t col, std::uint32_t count) {
   if (count == 0U) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   for (auto& kv : rows_) {
     kv.second.shift_cols_from(col, count);
   }
@@ -1392,7 +1392,7 @@ void Sheet::edit_cells_in_band(const StructuralEdit& edit) {
   if (edit.count == 0U || !edit.band.has_value()) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   const Band band = *edit.band;
   // The blank an insert shifts into the edge cell keeps the style it showed;
   // where the edge's row or column style differs, it becomes a cell record.
@@ -1465,7 +1465,7 @@ void Sheet::delete_cols(std::uint32_t col, std::uint32_t count) {
   if (count == 0U) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const WriteLock guard(*this);
   for (auto& kv : rows_) {
     kv.second.erase_cols(col, count);
   }

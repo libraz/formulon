@@ -92,7 +92,7 @@ std::vector<std::pair<std::uint32_t, std::uint64_t>> Sheet::enumeration_interval
 }
 
 std::vector<Sheet::EnumerationRow> Sheet::cell_enumeration_rows() const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   std::vector<std::uint32_t> keys;
   keys.reserve(rows_.size());
   for (const auto& [row, cells] : rows_) {
@@ -127,7 +127,7 @@ std::vector<Sheet::EnumerationRow> Sheet::cell_enumeration_rows() const {
 }
 
 std::optional<std::uint32_t> Sheet::cell_enumeration_col(std::uint32_t row, std::uint64_t ordinal) const {
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   for (const auto& [from, to] : enumeration_intervals_locked(row)) {
     if (ordinal < to - from) {
       return static_cast<std::uint32_t>(from + ordinal);
@@ -144,7 +144,7 @@ std::optional<Sheet::PopulatedExtent> Sheet::populated_extent(std::uint32_t firs
     return std::nullopt;
   }
 
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   PopulatedExtent extent;
   bool any = false;
   const auto include = [&](std::uint32_t row, std::uint32_t col) {
@@ -216,7 +216,7 @@ std::uint64_t Sheet::cells_in_range(std::uint32_t first_row, std::uint32_t first
     return kCellCursorEnd;
   }
 
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
   std::vector<const SpillRegion*> regions;
   if (spill_table_ != nullptr) {
     spill_table_->for_each_region_in(start_row, static_cast<std::uint64_t>(last_row) + 1U, first_col,
@@ -315,7 +315,7 @@ void Sheet::read_range(std::uint32_t first_row, std::uint32_t last_row, std::uin
   if (!rect_in_grid(first_row, first_col, last_row, last_col)) {
     return;
   }
-  const std::lock_guard<std::mutex> guard(*spill_mutex_);
+  const ReadLock guard(*this);
 
   // Narrow the spill table to the regions this rectangle can actually reach,
   // once, so the per-coordinate test scans only those instead of paying a
