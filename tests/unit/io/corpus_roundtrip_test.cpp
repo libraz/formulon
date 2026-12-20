@@ -30,6 +30,7 @@
 #include <utility>
 #include <vector>
 
+#include "eval/text_format/display_text.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -281,6 +282,35 @@ std::string WorkbookProtectionState(const std::string& xml) {
   return "off";
 }
 
+/// FNV-1a digest of every literal cell's coordinates and displayed text, so a save that changes what a stored value
+/// shows after reload fails the model comparison. Formula cells are left out: an .xlsb formula always carries a value.
+std::string DisplayDigest(const Workbook& wb, const Sheet& sheet) {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> cells;
+  std::uint64_t cursor = 0;
+  while (cursor != Sheet::kCellCursorEnd) {
+    cursor = sheet.cells_in_range(
+        0U, 0U, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U, cursor, 4096U,
+        [](const Sheet::RangeCell& cell, void* ctx) {
+          if (cell.formula_text.empty()) {
+            static_cast<std::vector<std::pair<std::uint32_t, std::uint32_t>>*>(ctx)->emplace_back(cell.row, cell.col);
+          }
+        },
+        &cells);
+  }
+  std::uint64_t hash = 14695981039346656037ULL;
+  const auto mix = [&hash](std::string_view bytes) {
+    for (const char c : bytes) {
+      hash = (hash ^ static_cast<unsigned char>(c)) * 1099511628211ULL;
+    }
+  };
+  for (const auto& [row, col] : cells) {
+    mix(std::to_string(row) + ":" + std::to_string(col) + "=");
+    mix(text_format::format_cell_for_display(wb, sheet, row, col).text);
+    mix("\n");
+  }
+  return std::to_string(cells.size()) + "/" + std::to_string(hash);
+}
+
 Model Snapshot(const Workbook& wb) {
   Model m;
   std::string names;
@@ -332,6 +362,7 @@ Model Snapshot(const Workbook& wb) {
                    }
                    return "[" + Join(tables) + "]";
                  }));
+  m.emplace_back("cell_display", PerSheet(wb, [&wb](const Sheet& s, std::size_t) { return DisplayDigest(wb, s); }));
   return m;
 }
 
