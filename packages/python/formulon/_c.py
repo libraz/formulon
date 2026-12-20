@@ -1309,10 +1309,12 @@ class _WasmInstance:
     the Python process.
 
     The store is `not` thread-safe (per the wasmtime-py docs); a single
-    process-wide ``_call_lock`` serialises every WASM invocation. The
-    underlying calculation engine is already safe for one outstanding
-    recalc per ``Workbook`` handle, so the additional lock only prevents
-    cross-handle reentry on the wasmtime store itself.
+    process-wide re-entrant ``_call_lock`` serialises every WASM invocation
+    across all handles, and a host callback re-enters it on its own thread.
+    It makes each call atomic against other threads, not a sequence of
+    calls: the engine expects one owner thread per ``Workbook`` handle, and
+    only the host result posts, the result-listener registration and the
+    pending-call query are exempt.
 
     A ``wasmtime.Trap`` (an allocation failure, an assertion the engine
     compiles in, ...) aborts the WASM call that raised it partway through,

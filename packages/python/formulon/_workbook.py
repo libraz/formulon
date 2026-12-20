@@ -9887,12 +9887,16 @@ class Workbook(_NoCopy):
       form.
 
     Threading:
-      Each ``Workbook`` instance is single-threaded. Every engine call is
-      serialised process-wide by an internal lock, so cross-thread misuse
-      cannot corrupt engine state -- it just blocks. The wheel recalculates
-      serially; it has no parallel-recalc entry point. A counted edit can
-      invoke a host function on the calling thread while it calculates. There is no
-      iterative-progress callback; cap the work with
+      A workbook is used from one thread at a time. Every engine call is
+      serialised process-wide by an internal lock, so a call from a second
+      thread waits until the running call, a recalculation included, returns;
+      the lock does not make a sequence of calls atomic. The exceptions are the
+      host results: settling an ASYNC call's future, :meth:`HostCall.emit`,
+      :meth:`HostCall.end` and :meth:`has_pending_host_calls` may come from any
+      thread, and each waits for a running call the same way. The wheel
+      recalculates serially; it has no parallel-recalc entry point. A counted
+      edit can invoke a host function on the calling thread while it
+      calculates. There is no iterative-progress callback; cap the work with
       ``update_iterative(max_iterations=...)``.
     """
 

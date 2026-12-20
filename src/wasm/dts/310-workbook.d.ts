@@ -59,6 +59,9 @@
  *  `StatusCode.GraphRecalcReentrant` means the edit was refused and did not take effect. A calculation
  *  failure leaves an applied edit in place and includes `edit=applied` in the error's context.
  *
+ *  A workbook is used from one thread at a time: the JavaScript thread that created it. `recalcParallel` and
+ *  `recalcFullParallel` may start workers inside the call and return after they have joined.
+ *
  *  The XF-level style tables and the XML passthrough parts are reached through `ooxml`; the named styles are on
  *  the workbook itself.
  *
