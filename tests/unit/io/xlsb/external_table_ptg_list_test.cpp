@@ -319,6 +319,18 @@ TEST(ExternalTablePtgList, AReopenedLinkNamesItsTableThroughAnAppendedStemSheet)
   }
 }
 
+// Excel's own xlsb save of `entered_open` with the source open: the link lists only the source's sheets, and its
+// table reference reads back as the xlsx twin's formula with the sheet list unchanged.
+TEST(ExternalTablePtgList, AnOpenSourceXlsbReadsAsItsXlsxTwin) {
+  const Workbook from_xlsb = ReadXlsb(FormBook("entered_open", ".xlsb"));
+  const Workbook from_xlsx = ReadXlsx(FormBook("entered_open", ".xlsx"));
+  EXPECT_NE(FormulaAt(from_xlsx, 0U, 0U).find("!Tbl[v])"), std::string::npos) << FormulaAt(from_xlsx, 0U, 0U);
+  EXPECT_EQ(FormulaAt(from_xlsb, 0U, 0U), FormulaAt(from_xlsx, 0U, 0U));
+  ASSERT_EQ(from_xlsb.external_links().size(), 1U);
+  ASSERT_EQ(from_xlsx.external_links().size(), 1U);
+  EXPECT_EQ(from_xlsb.external_links()[0].book.sheet_names, from_xlsx.external_links()[0].book.sheet_names);
+}
+
 TEST(ExternalTablePtgList, ALinkWithNoStemSheetEntryKeepsItsXlsxFormula) {
   const std::vector<std::uint8_t> excel = FormBook("entered_open", ".xlsx");
   auto saved = io::write_ooxml(ReadXlsx(excel));
