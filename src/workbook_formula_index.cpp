@@ -575,24 +575,29 @@ std::vector<std::string> collect_affected_names(const DefinedNameTable& defined_
   return close_affected_names(defined_names, {std::string(changed_name)});
 }
 
-// Seeds the same reverse-alias closure from every defined name whose body
-// mentions `changed_sheet`. Direct sheet references are handled separately;
-// these seeds cover formulas that reach the sheet only through a name.
-std::vector<std::string> collect_affected_names_referencing_sheet(const DefinedNameTable& defined_names,
-                                                                  std::string_view changed_sheet) {
+// Seeds the same reverse-alias closure from every defined name whose parsed
+// body satisfies `mentions`. Direct references are handled separately; these
+// seeds cover formulas that reach the target only through a name.
+template <typename Mentions>
+std::vector<std::string> collect_affected_names_whose_body(const DefinedNameTable& defined_names, Mentions mentions) {
   std::vector<std::string> affected;
-  const std::vector<std::string> sheet_candidates{std::string(changed_sheet)};
   {
     const DefinedNameTable::BodyReadScope reading(defined_names);
     for (const DefinedName& entry : defined_names.entries()) {
       const parser::AstNode* root = defined_names.parsed_body(entry, &eval::parse_name_body);
-      if (root != nullptr && references_any_sheet(*root, sheet_candidates) &&
-          !contains_affected_name(affected, entry.name)) {
+      if (root != nullptr && mentions(*root) && !contains_affected_name(affected, entry.name)) {
         affected.emplace_back(entry.name);
       }
     }
   }
   return close_affected_names(defined_names, std::move(affected));
+}
+
+std::vector<std::string> collect_affected_names_referencing_sheet(const DefinedNameTable& defined_names,
+                                                                  std::string_view changed_sheet) {
+  const std::vector<std::string> sheet_candidates{std::string(changed_sheet)};
+  return collect_affected_names_whose_body(
+      defined_names, [&](const parser::AstNode& root) { return references_any_sheet(root, sheet_candidates); });
 }
 
 }  // namespace
@@ -698,8 +703,13 @@ void reindex_formulas_referencing_table(std::vector<Sheet>& sheets, const eval::
                                         const Workbook& workbook, const std::vector<std::string>& table_names,
                                         FormulaRebind rebind, const std::vector<eval::CellNodeId>* newly_resolved) {
   if (rebind == FormulaRebind::kRebind) {
-    reindex_formulas_if(sheets, mutator, workbook,
-                        [&](const parser::AstNode& root) { return references_any_table(root, table_names); });
+    // A name whose body reaches the table pins its rectangle into its readers' dependencies too.
+    const std::vector<std::string> affected_names = collect_affected_names_whose_body(
+        workbook.defined_name_table(),
+        [&](const parser::AstNode& root) { return references_any_table(root, table_names); });
+    reindex_formulas_if(sheets, mutator, workbook, [&](const parser::AstNode& root) {
+      return references_any_table(root, table_names) || references_any_name(root, affected_names);
+    });
     return;
   }
 

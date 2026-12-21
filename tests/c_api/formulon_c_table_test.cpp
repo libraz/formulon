@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -2577,6 +2578,68 @@ TEST(FormulonCApiTable, CalculatedColumnAndTotalsRoundTripThroughXlsb) {
   EXPECT_EQ(Formula(reloaded.handle, 5, 1), "=SUBTOTAL(109,[b])");
   ASSERT_EQ(fm_workbook_recalc(reloaded.handle), 0);
   EXPECT_EQ(Number(reloaded.handle, 5, 1), 60.0);
+}
+
+// Sales (A1:B3) read from sheet Other: A1 through name amounts := Sales[Amount], A2 through amounts_alias :=
+// amounts, A3 directly.
+void CreateNamedReaders(WorkbookGuard& wb, std::size_t* other) {
+  CreateSalesTable(wb);
+  for (const auto& [name, body] :
+       {std::pair<const char*, const char*>{"amounts", "=Sales[Amount]"}, {"amounts_alias", "=amounts"}}) {
+    fm_defined_name_t defined = FM_STRUCT_INIT(fm_defined_name_t);
+    defined.name = name;
+    defined.formula = body;
+    defined.local_sheet_id = FM_DEFINED_NAME_SCOPE_WORKBOOK;
+    ASSERT_EQ(fm_workbook_set_defined_name(wb.handle, &defined), 0) << fm_get_last_error_message();
+  }
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "Other", append_position(wb.handle), other), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, *other, 0, 0, "=SUM(amounts)"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, *other, 1, 0, "=SUM(amounts_alias)"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, *other, 2, 0, "=SUM(Sales[Amount])"), 0);
+}
+
+// The three readers on Other, read without a recalc call.
+std::vector<double> NamedReaders(fm_workbook_t* wb, std::size_t other) {
+  std::vector<double> out;
+  for (std::uint32_t row = 0; row < 3U; ++row) {
+    fm_value_t v{};
+    EXPECT_EQ(fm_sheet_get_value(wb, other, row, 0, &v), 0);
+    out.push_back(v.kind == FM_VALUE_KIND_NUMBER ? v.u.number : -1.0);
+  }
+  return out;
+}
+
+TEST(FormulonCApiTableExtent, ReadersThroughANameFollowAResize) {
+  WorkbookGuard wb;
+  std::size_t other = 0;
+  CreateNamedReaders(wb, &other);
+  EXPECT_EQ(NamedReaders(wb.handle, other), (std::vector<double>{30.0, 30.0, 30.0}));
+  fm_table_patch_t patch = TablePatch();
+  patch.range_op = FM_PATCH_OP_SET;
+  patch.range = fm_cell_rect_t{0, 0, 3, 1};
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 3, 1, 30.0), 0);
+  EXPECT_EQ(NamedReaders(wb.handle, other), (std::vector<double>{60.0, 60.0, 60.0}));
+}
+
+TEST(FormulonCApiTableExtent, ReadersThroughANameFollowATableRowInsert) {
+  WorkbookGuard wb;
+  std::size_t other = 0;
+  CreateNamedReaders(wb, &other);
+  EXPECT_EQ(NamedReaders(wb.handle, other), (std::vector<double>{30.0, 30.0, 30.0}));
+  ASSERT_EQ(fm_sheet_insert_table_rows(wb.handle, 0, 0, 2, 2), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 3, 1, 30.0), 0);
+  EXPECT_EQ(NamedReaders(wb.handle, other), (std::vector<double>{60.0, 60.0, 60.0}));
+}
+
+TEST(FormulonCApiTableExtent, ReadersThroughANameFollowASheetRowInsert) {
+  WorkbookGuard wb;
+  std::size_t other = 0;
+  CreateNamedReaders(wb, &other);
+  EXPECT_EQ(NamedReaders(wb.handle, other), (std::vector<double>{30.0, 30.0, 30.0}));
+  ASSERT_EQ(fm_sheet_insert_rows(wb.handle, 0, 2, 2), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 2, 1, 30.0), 0);
+  EXPECT_EQ(NamedReaders(wb.handle, other), (std::vector<double>{60.0, 60.0, 60.0}));
 }
 
 }  // namespace
