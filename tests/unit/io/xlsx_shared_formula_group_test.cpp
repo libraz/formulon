@@ -197,8 +197,6 @@ TEST(XlsxSharedFormulaGroup, WholeGridRefSavesTheMembersShared) {
   }
 }
 
-// A follower whose shift inverts an area mixing a relative and an absolute row is stored top-left corner first,
-// as Excel stores each cell of such a fill; it is then no longer the master moved and is written on its own.
 // A follower is the ordered master shifted, so a mixed-`$` area can come out corner-reversed; Excel reads it so and
 // keeps the cell in the group on save.
 TEST(XlsxSharedFormulaGroup, FollowerWithAReversedAreaStaysAMember) {
