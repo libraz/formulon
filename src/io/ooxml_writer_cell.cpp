@@ -485,8 +485,9 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
     // strip it before serialisation.
     // Excel stores `ca="1"` on a formula it recalculates every time, on a
     // dynamic-array formula whose spill is blocked, on a circular-reference
-    // member or reader, on a stale formula and on one reading a volatile; the
-    // array form of all but a stale formula adds `aca="1"`.
+    // member or reader, on a stale formula and on one reading a volatile; a
+    // dynamic-array anchor adds `aca="1"` for any of them, a legacy array only
+    // for what its formula says.
     const CellRecalcFlags recalc =
         formula_cell_recalc_flags(sheet, row, col, cell, formula_root, name_shapes, host, mark);
     const bool always_calculates = recalc.always_calculates;

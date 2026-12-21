@@ -1427,6 +1427,47 @@ void ExpectLegacyArrayReaderCarriesCaWithoutAca(SaveFormat format) {
   }
 }
 
+// Under manual calculation F1 (SEQUENCE), F5 (legacy array), F7 (one-cell SEQUENCE) and F9 read Z1, and F11, F14,
+// F16 and F18 the same over Z2; after a calculation Z1 changes. The Z1 readers are saved stale: each carries ca, a
+// dynamic-array anchor adds aca, a legacy array anchor does not. The Z2 readers carry nothing.
+void ExpectStaleArrayAnchorMarks(const Workbook& wb, SaveFormat format) {
+  const SavedMarks marks(wb, format);
+  for (const std::uint32_t row : {0U, 4U, 6U, 8U}) {
+    EXPECT_TRUE(marks.ca(row, 5U)) << "F" << row + 1U;
+  }
+  EXPECT_TRUE(marks.aca(0U, 5U));
+  EXPECT_FALSE(marks.aca(4U, 5U));
+  EXPECT_TRUE(marks.aca(6U, 5U));
+  for (const std::uint32_t row : {10U, 13U, 15U, 17U}) {
+    EXPECT_FALSE(marks.ca(row, 5U)) << "F" << row + 1U;
+  }
+  EXPECT_FALSE(marks.aca(10U, 5U));
+  EXPECT_FALSE(marks.aca(13U, 5U));
+  EXPECT_FALSE(marks.aca(15U, 5U));
+  if (format == SaveFormat::kXlsx) {
+    EXPECT_EQ(marks.Tag(0U, 5U), "<f t=\"array\" aca=\"1\" ref=\"F1:F3\" ca=\"1\">");
+    EXPECT_EQ(marks.Tag(4U, 5U), "<f t=\"array\" ref=\"F5\" ca=\"1\">");
+  }
+}
+
+Workbook StaleArrayAnchors() {
+  Workbook wb = Workbook::create();
+  wb.set_calc_mode(CalcMode::kManual);
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 25U, Value::number(3.0))));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 25U, Value::number(2.0))));
+  Enter(wb, 0U, 5U, "=SEQUENCE(Z1)");
+  EXPECT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 4U, 5U, 1U, 1U, "=SUM(Z1*{1,1})")));
+  Enter(wb, 6U, 5U, "=SEQUENCE(Z1-2)");
+  Enter(wb, 8U, 5U, "=Z1+1");
+  Enter(wb, 10U, 5U, "=SEQUENCE(Z2)");
+  EXPECT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 13U, 5U, 1U, 1U, "=SUM(Z2*{1,1})")));
+  Enter(wb, 15U, 5U, "=SEQUENCE(Z2-1)");
+  Enter(wb, 17U, 5U, "=Z2+1");
+  Recalc(wb);
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 25U, Value::number(4.0))));
+  return wb;
+}
+
 CellSet CycleMarks(const Workbook& wb, std::uint32_t sheet_id = 0U) {
   std::vector<eval::CellNodeId> cells;
   wb.recalc_engine().cycle_mark_cells(sheet_id, &cells);
@@ -1561,6 +1602,16 @@ TEST(CycleSaveMarks, LegacyArrayReaderCarriesCaWithoutAcaXlsb) {
 }
 
 // B1 calls a registered host function that is not always recalculated; as a cycle member it is still marked.
+TEST(StaleSaveMarks, DynamicArrayAnchorCarriesAcaLegacyArrayCaOnlyXlsx) {
+  const Workbook wb = StaleArrayAnchors();
+  ExpectStaleArrayAnchorMarks(wb, SaveFormat::kXlsx);
+  ExpectStaleArrayAnchorMarks(Load(Save(wb)), SaveFormat::kXlsx);
+}
+TEST(StaleSaveMarks, DynamicArrayAnchorCarriesAcaLegacyArrayCaOnlyXlsb) {
+  const Workbook wb = StaleArrayAnchors();
+  ExpectStaleArrayAnchorMarks(wb, SaveFormat::kXlsb);
+  ExpectStaleArrayAnchorMarks(LoadXlsb(SaveXlsb(wb)), SaveFormat::kXlsb);
+}
 TEST(CycleSaveMarks, HostFunctionMemberCarriesCa) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(wb.add_host_function(udf_wire::HostSpec("HOSTMANUAL", false))));

@@ -104,7 +104,8 @@ struct CellRecalcFlags {
 
 /// Determines the array and cell formula flags. A registered host call drops
 /// a `kVolatile` or `kStale` mark; a `kCycle` mark always holds. A
-/// dynamic-array formula marked `kCycle` or `kVolatile` always calculates.
+/// dynamic-array formula with any mark always calculates; a legacy array
+/// formula only for what its formula says.
 CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                                           const xlsb::NameShapes& names, xlsb::HostFunctionRecalc host,
                                           RecalcMark mark);

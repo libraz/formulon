@@ -334,7 +334,8 @@ CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row,
   const bool cycle = mark == RecalcMark::kCycle;
   const bool reads_volatile = mark == RecalcMark::kVolatile && !formula.calls_registered_host;
   const bool stale = mark == RecalcMark::kStale && !formula.calls_registered_host;
-  const bool always = formula.always_calculates || ((cycle || reads_volatile) && is_dynamic_array_formula(cell)) ||
+  const bool always = formula.always_calculates ||
+                      ((cycle || reads_volatile || stale) && is_dynamic_array_formula(cell)) ||
                       is_blocked_spill_anchor(sheet, row, col, cell);
   return {always, always || cycle || reads_volatile || stale};
 }
