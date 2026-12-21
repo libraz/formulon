@@ -951,6 +951,112 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
 
 namespace {
 
+// One half of an area token: a column, a row or both, each with its own `$` and its text as written.
+struct AreaHalf {
+  std::string_view col;
+  std::string_view row;
+  std::uint32_t col_index = 0;
+  std::uint64_t row_index = 0;
+};
+
+// `token` as one half of an area token of `kind` (`CellRef`, a column `Ident` or a row `Number`); false otherwise.
+bool split_area_half(const Token& token, TokenKind kind, AreaHalf* half) {
+  if (token.kind != kind) {
+    return false;
+  }
+  const std::string_view text = token.lexeme;
+  if (kind == TokenKind::Number) {
+    const std::string_view digits = text.substr(!text.empty() && text.front() == '$' ? 1U : 0U);
+    if (digits.empty() || digits.find_first_not_of("0123456789") != std::string_view::npos) {
+      return false;
+    }
+    half->row = text;
+    half->row_index = detail::DecodeDigitRunClamped(digits, a1::kMaxRows);
+    return half->row_index != 0U && half->row_index <= a1::kMaxRows;
+  }
+  std::string_view letters;
+  std::string_view digits;
+  bool col_abs = false;
+  bool row_abs = false;
+  if (!detail::SplitA1Run(text, &letters, &digits, &col_abs, &row_abs) ||
+      (kind == TokenKind::Ident) != digits.empty() || (kind == TokenKind::Ident && row_abs)) {
+    return false;
+  }
+  const std::size_t col_len = letters.size() + (col_abs ? 1U : 0U);
+  half->col = text.substr(0, col_len);
+  half->row = text.substr(col_len);
+  half->col_index = detail::DecodeColumnLetters(letters);
+  half->row_index = digits.empty() ? 0U : detail::DecodeDigitRunClamped(digits, a1::kMaxRows);
+  return half->col_index != 0U && half->row_index <= a1::kMaxRows && (digits.empty() || half->row_index != 0U);
+}
+
+// True when the token before `i` qualifies it with another book (`[1]S!`, `'[B.xlsx]S'!`).
+bool qualified_by_another_book(const std::vector<Token>& tokens, std::size_t i) {
+  if (i < 2U || tokens[i - 1U].kind != TokenKind::Bang || !touches(tokens, i - 1U, i)) {
+    return false;
+  }
+  const Token& qualifier = tokens[i - 2U];
+  return qualifier.kind == TokenKind::ExternalQualifier ||
+         (qualifier.kind == TokenKind::SheetName && qualifier.text.find('[') != std::string_view::npos);
+}
+
+}  // namespace
+
+std::string order_area_corners(std::string_view formula) {
+  TokenWalk walk(formula);
+  const std::vector<Token>& tokens = walk.tokens;
+  // A column-shaped LET or LAMBDA name reads as a name, not a column.
+  const bool binds_names = std::any_of(tokens.begin(), tokens.end(), [](const Token& token) {
+    const std::string_view name = token.lexeme.substr(token.lexeme.rfind('.') + 1U);
+    return token.kind == TokenKind::Ident &&
+           (strings::case_insensitive_eq(name, "LET") || strings::case_insensitive_eq(name, "LAMBDA"));
+  });
+  while (walk.advance()) {
+    const std::size_t i = walk.i;
+    if (walk.brackets > 0 || walk.braces > 0 || i + 2U >= tokens.size() || !touches(tokens, i, i + 1U) ||
+        tokens[i + 1U].kind != TokenKind::Colon || tokens[i + 1U].lexeme != ":" || !touches(tokens, i + 1U, i + 2U)) {
+      continue;
+    }
+    // A later link of a `:` chain is a range operation.
+    if (i > 0U && touches(tokens, i - 1U, i) && tokens[i - 1U].kind == TokenKind::Colon) {
+      continue;
+    }
+    const TokenKind kind = tokens[i].kind;
+    AreaHalf left;
+    AreaHalf right;
+    if ((kind != TokenKind::CellRef && (kind != TokenKind::Ident || binds_names) && kind != TokenKind::Number) ||
+        !split_area_half(tokens[i], kind, &left) || !split_area_half(tokens[i + 2U], kind, &right) ||
+        qualified_by_another_book(tokens, i)) {
+      continue;
+    }
+    if (touches(tokens, i + 2U, i + 3U) &&
+        (tokens[i + 3U].kind == TokenKind::LParen || tokens[i + 3U].kind == TokenKind::Bang)) {
+      continue;
+    }
+    const bool swap_cols = left.col_index > right.col_index;
+    const bool swap_rows = left.row_index > right.row_index;
+    if (!swap_cols && !swap_rows) {
+      continue;
+    }
+    if (swap_cols) {
+      std::swap(left.col, right.col);
+    }
+    if (swap_rows) {
+      std::swap(left.row, right.row);
+    }
+    std::string ordered;
+    ordered.append(left.col).append(left.row).push_back(':');
+    ordered.append(right.col).append(right.row);
+    walk.splice(walk.begin_of(tokens[i]), walk.end_of(tokens[i + 2U]), ordered);
+  }
+  if (walk.copied == 0) {
+    return std::string(formula);
+  }
+  return walk.finish();
+}
+
+namespace {
+
 // Whether `sheet` is a sheet of this workbook spelled without a book or a span.
 bool is_local_sheet(std::string_view sheet, const SheetOrder& order) {
   return sheet.find_first_of("[:") == std::string_view::npos &&

@@ -750,7 +750,8 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
         *failure = whole_text_failure(ParseErrorCode::StructuredRefInvalid, formula);
         return EntryResult::kRefused;
       }
-      *stored = with_formula_prefix(spell_entered_names_in(book, spellings, sheet, bound));
+      // An area token typed corner-reversed is stored top-left first.
+      *stored = with_formula_prefix(parser::order_area_corners(spell_entered_names_in(book, spellings, sheet, bound)));
       if (parsed != nullptr) {
         *parsed = std::move(a1);
       }

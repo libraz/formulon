@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -737,6 +738,52 @@ TEST(BindQuotedSpanNames, AQuotedSpanBeforeANameBecomesABookQualifier) {
   for (const char* text :
        {"=SUM('A b:Cd':Sheet2!nm)", "=SUM('Host:Nope'!A1)", "=SUM('[Sheet1:Sheet2]'!nm)", "=\"'S1:S2'!nm\""}) {
     EXPECT_EQ(bind_quoted_span_names(text), text);
+  }
+}
+
+// One area token is stored top-left first, each axis on its own with its `$`.
+TEST(OrderAreaCorners, OrdersEachAxisOfOneAreaToken) {
+  const std::pair<const char*, const char*> cases[] = {
+      {"=SUM(D3:F1)", "=SUM(D1:F3)"},
+      {"=SUM(F3:D1)", "=SUM(D1:F3)"},
+      {"=SUM(F1:D3)", "=SUM(D1:F3)"},
+      {"=SUM($D$3:F1)", "=SUM($D1:F$3)"},
+      {"=SUM(D$3:$F1)", "=SUM(D1:$F$3)"},
+      {"=SUM(D3:D1)", "=SUM(D1:D3)"},
+      {"=SUM(F1:D1)", "=SUM(D1:F1)"},
+      {"=SUM(F:D)", "=SUM(D:F)"},
+      {"=SUM(3:1)", "=SUM(1:3)"},
+      {"=SUM($F:D)", "=SUM(D:$F)"},
+      {"=SUM(3:$1)", "=SUM($1:3)"},
+      {"=SUM(s_k13!D3:F1)", "=SUM(s_k13!D1:F3)"},
+      {"=SUM(s_k13:s_k14!F3:D1)", "=SUM(s_k13:s_k14!D1:F3)"},
+      {"=SUM('My Sheet'!F3:D1)", "=SUM('My Sheet'!D1:F3)"},
+      {"=SUM(F3:D1:H2)", "=SUM(D1:F3:H2)"},
+      {"=F3:D1", "=D1:F3"},
+      {"=INDEX(F3:D1,1,1)", "=INDEX(D1:F3,1,1)"},
+      {"=SUM($D$3:$F$1)", "=SUM($D$1:$F$3)"},
+      {"=SUM(D$3:D$1)", "=SUM(D$1:D$3)"},
+      {"=SUM($D3:D1)", "=SUM($D1:D3)"},
+      {"=SUM($D$3:F1#)", "=SUM($D1:F$3#)"},
+      {"=SUM(D3:$F$1#)", "=SUM(D$1:$F3#)"},
+      {"=SUM(D3:A1:F1#)", "=SUM(A1:D3:F1#)"},
+      {"=D3:F1#", "=D1:F3#"},
+      {"=SUM(F3:D1,H2:G1)", "=SUM(D1:F3,G1:H2)"},
+  };
+  for (const auto& [typed, stored] : cases) {
+    EXPECT_EQ(order_area_corners(typed), stored) << typed;
+  }
+}
+
+// A range operation, another book's reference and everything else keep their spelling.
+TEST(OrderAreaCorners, KeepsRangeOperationsAndOtherText) {
+  for (const char* typed :
+       {"=SUM(A1:F3:D1)", "=SUM((F3):D1)", "=SUM(F3:(D1))",    "=SUM(s!F3:s!D1)",  "=SUM(D1:D1)",
+        "=SUM(D1:F3)",    "=SUM(F1#:D3)",  "=SUM(sp_x D1:G1)", "=SUM([1]S!F3:D1)", "=SUM('[B.xlsx]S'!F3:D1)",
+        "=\"F3:D1\"",     "=T[[F3]:[D1]]", "={1,2}",           "=SUM(F3 :D1)",     "=SUM(F3: D1)",
+        "=SUM(1.5:1)",    "=SUM(F3:.D1)",  "=SUM(F3.:D1)",     "=LET(LE,5,LE:B)",  "=LAMBDA(x,SUM(F:D))(1)",
+        "=SUM(S2:S1!A1)"}) {
+    EXPECT_EQ(order_area_corners(typed), typed) << typed;
   }
 }
 

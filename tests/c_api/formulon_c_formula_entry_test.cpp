@@ -1093,6 +1093,35 @@ TEST(FormulonCApiFormulaEntry, QualifiedRightOperandIsShownByTheLocalRule) {
   }
 }
 
+// An area token typed corner-reversed is stored top-left first by entry, a
+// single cell write and a block write alike; a loaded formula keeps it.
+TEST(FormulonCApiFormulaEntry, EnteredAreaTokenIsStoredTopLeftFirst) {
+  WorkbookGuard wb;
+  MakeWorkbook(&wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 10, "=SUM($D$3:F1)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 0, 10), "=SUM($D1:F$3)");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 10, "=SUM(Data!F3:D1:H2)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 1, 10), "=SUM(Data!D1:F3:H2)");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 10, "=SUM(Data!F3:Data!D1)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 2, 10), "=SUM(Data!F3:Data!D1)");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 4, 10, "=SUM(S2!D3:F1#)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 4, 10), "=SUM('S2'!D1:F3#)");
+  fm_cell_entry_t entry{};
+  entry.formula = "=SUM(3:$1)";
+  const fm_cell_rect_t rect{3, 10, 3, 10};
+  ASSERT_EQ(fm_sheet_set_cell_block(wb.handle, 0, &rect, &entry, 1), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 3, 10), "=SUM($1:3)");
+
+  WorkbookGuard source;
+  MakeWorkbook(&source);
+  ASSERT_TRUE(source.handle->workbook().set_cell_formula(0, 0, 1, "=SUM(F3:D1)"));
+  const auto [package, source_xml] = SaveXlsx(source.handle);
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(loaded.handle, 0, 1), "=SUM(F3:D1)");
+}
+
 // Excel respells a cell formula on open as it does on entry, and saves that
 // spelling.
 TEST(FormulonCApiFormulaEntry, LoadedCellFormulaTakesTheEnteredSpelling) {
