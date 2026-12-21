@@ -612,6 +612,30 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
       ops[cparams - 1 - i] = pop();
     }
     const std::uint32_t real_count = cparams - 1;
+    // Excel stores the future-function name after the call's first emitted token when that token opens a
+    // PtgMemErr span (`F.DIST.RT(1,(A1:A2,B1:B2),1)`); move a lone `_xlfn.` name back to the callee slot.
+    const auto is_future_name = [](const parser::AstNode* op) {
+      return op->kind() == parser::NodeKind::NameRef && op->as_name_sheet().empty() &&
+             !parser::is_self_book_name_ref(*op) &&
+             strings::case_insensitive_starts_with(op->as_name(), parser::kFnPrefix);
+    };
+    if (ops[0]->kind() != parser::NodeKind::NameRef) {
+      std::uint32_t found = 0;
+      std::uint32_t callee_at = 0;
+      for (std::uint32_t i = 1; i < cparams; ++i) {
+        if (is_future_name(ops[i])) {
+          ++found;
+          callee_at = i;
+        }
+      }
+      if (found == 1U) {
+        const parser::AstNode* callee_op = ops[callee_at];
+        for (std::uint32_t i = callee_at; i > 0; --i) {
+          ops[i] = ops[i - 1];
+        }
+        ops[0] = callee_op;
+      }
+    }
     // `LAMBDA(z,z*z)(4)`, a curried call and `CHOOSE(1,SUM,ABS)(5)` store the
     // callee expression itself as the first operand; `[0]!Fn(3)` stores the
     // self-book name, and `A1(1)` / `(A1:A2)(1)` / `(A1,B1)(1)` the reference.

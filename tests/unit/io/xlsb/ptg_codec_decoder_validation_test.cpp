@@ -420,6 +420,45 @@ TEST(XlsbPtgCodec, EncoderLowersRegisteredDefinedName) {
   EXPECT_EQ(parser::format_formula(*decoded.value()), "MyName");
 }
 
+TEST(XlsbPtgCodec, FutureFunctionNameAfterTheFirstTokenIsTheCallee) {
+  // Excel's own rgce: the `_xlfn.` name follows the call's first emitted token when a union argument is written
+  // as a PtgMemErr span (inside that span when the union is the first argument), and comes first otherwise.
+  const auto hex = [](std::string_view text) {
+    std::vector<std::uint8_t> out;
+    for (std::size_t i = 0; i + 1 < text.size(); i += 2) {
+      out.push_back(static_cast<std::uint8_t>(std::stoul(std::string(text.substr(i, 2)), nullptr, 16)));
+    }
+    return out;
+  };
+  const std::vector<XlsbName> names = {XlsbName{-1, "_xlfn.ANCHORARRAY", true}, XlsbName{-1, "_xlfn.F.DIST.RT", true},
+                                       XlsbName{-1, "_xlfn.SINGLE", true}, XlsbName{-1, "_xlfn.TAKE", true},
+                                       XlsbName{-1, "_xlfn.F.DIST.RT", true}};
+  struct Case {
+    std::string rgce;
+    std::string rgcb;
+    std::string formula;
+  };
+  // The union areas H1:H2 and A1:A2, then PtgUnion and PtgParen.
+  const std::string u = "25000000000100000007c007c025000000000100000000c000c01015";
+  const Case cases[] = {
+      {"1e01002305000000470f0000001b00" + u + "1e01004204ff00", "", "_xlfn.F.DIST.RT(1,(H1:H2,A1:A2),1)"},
+      {"470f00000020002302000000" + u + "1e01001e01004204ff00", "", "_xlfn.F.DIST.RT((H1:H2,A1:A2),1,1)"},
+      {"1e010023020000001e0100470f0000001b00" + u + "4204ff00", "", "_xlfn.F.DIST.RT(1,1,(H1:H2,A1:A2))"},
+      // The PtgMemArea's range cache is left empty here.
+      {"230400000026501998701b00" + u + "1e01004203ff00", "00000000", "_xlfn.TAKE((H1:H2,A1:A2),1)"},
+      {"23020000001e01001e02001e03004204ff00", "", "_xlfn.F.DIST.RT(1,2,3)"},
+  };
+  for (const Case& c : cases) {
+    const std::vector<std::uint8_t> rgce = hex(c.rgce);
+    const std::vector<std::uint8_t> rgcb = hex(c.rgcb);
+    Arena arena;
+    auto decoded =
+        decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, ByteSpan{rgcb.data(), rgcb.size()}, arena, {}, names, {}, {});
+    ASSERT_TRUE(static_cast<bool>(decoded)) << c.formula << " | " << decoded.error().message;
+    EXPECT_EQ(parser::format_formula(*decoded.value()), c.formula);
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io
