@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cell.h"
@@ -16,6 +17,10 @@
 #include "support/roundtrip_symmetry.h"
 #include "value.h"
 #include "workbook.h"
+
+#ifndef FORMULON_FIXTURES_DIR
+#error "FORMULON_FIXTURES_DIR must be defined by the build"
+#endif
 
 namespace formulon {
 namespace {
@@ -265,6 +270,45 @@ TEST(XlsxSharedFormulaGroup, RowInsertAboveMovesTheLoadedGroup) {
     const std::string sheet = SavedSheet(wb);
     EXPECT_EQ(FormulaOf(sheet, "C3"), "<f t=\"shared\" ref=\"C3:C6\" si=\"0\">A3*2</f>") << sheet;
     EXPECT_EQ(FormulaOf(sheet, "C6"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+/// Every `<f ...>` element of `sheet` with its cell, in document order.
+std::vector<std::pair<std::string, std::string>> Formulas(const std::string& sheet) {
+  std::vector<std::pair<std::string, std::string>> out;
+  for (std::size_t at = sheet.find("<c r=\""); at != std::string::npos; at = sheet.find("<c r=\"", at + 1U)) {
+    const std::size_t addr_end = sheet.find('"', at + 6U);
+    const std::string addr = sheet.substr(at + 6U, addr_end - at - 6U);
+    std::string f = FormulaOf(sheet, addr);
+    if (!f.empty()) {
+      out.emplace_back(addr, std::move(f));
+    }
+  }
+  return out;
+}
+
+// An Excel-saved book: a range entry, a fill-down, separate entries, a block, a value / other formula / clear over a
+// follower, a value over the master, a calculated column and a fill whose areas would invert. Saving it unchanged
+// writes every cell's formula element as Excel wrote it.
+TEST(XlsxSharedFormulaGroup, ExcelSavedGroupsSaveUnchanged) {
+  const std::vector<std::uint8_t> bytes =
+      test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/shared_formula_groups_excel_saved.xlsx");
+  ASSERT_FALSE(bytes.empty());
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    auto read = io::internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(bytes), threshold);
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    auto saved = read.value().workbook.save();
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    for (int n = 1; n <= 11; ++n) {
+      const std::string part = "xl/worksheets/sheet" + std::to_string(n) + ".xml";
+      SCOPED_TRACE(part);
+      std::string excel;
+      std::string ours;
+      ASSERT_TRUE(static_cast<bool>(test::extract_part(test::span_of(bytes), part, &excel)));
+      ASSERT_TRUE(static_cast<bool>(test::extract_part(test::span_of(saved.value()), part, &ours)));
+      EXPECT_EQ(Formulas(ours), Formulas(excel));
+    }
   }
 }
 
