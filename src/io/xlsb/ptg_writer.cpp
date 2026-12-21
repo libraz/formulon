@@ -216,7 +216,8 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
       return emit_range(node, promote, cls(true));
     case parser::NodeKind::UnionOp:
     case parser::NodeKind::IntersectOp:
-      return emit_reference_operation(node, root);
+      // A cell formula takes the value of an operation at its root and in a value slot (`ABS((A1:A2,C1:C2))`).
+      return emit_reference_operation(node, root || (promote_root_ && cls(true) == kPtgValueClass));
     case parser::NodeKind::Call:
       call_in_reference_slot_ = reference_slot;
       call_class_ = CallClass(node, slot, promote);

@@ -75,8 +75,10 @@ bool MarksDynamic(Shapes& shapes, const parser::AstNode& node, Slot slot, bool r
         // An array constant is an array at an `I` parameter in any formula (`SUM(CHOOSE({1;2},A1,A2))`): the call's
         // result is judged where it is used.
         const bool constant_array_slot = letter == 'I' && IsConstantArray(arg);
+        // Several areas at a value parameter mark the formula (`ABS((A1:A2,C1:C2))`); at the root they do not.
+        const bool union_value = letter == 'V' && arg.kind() == NodeKind::UnionOp;
         if ((builtin && ((!constant_array_slot && Shapes::lifts_argument(name, i, letter, arg, shapes.of(arg))) ||
-                         shapes.lifts_computed_name(letter, arg))) ||
+                         union_value || shapes.lifts_computed_name(letter, arg))) ||
             MarksDynamic(shapes, arg, Slot{}, false)) {
           return true;
         }

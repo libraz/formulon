@@ -1,5 +1,6 @@
 // XLSB Ptg codec tests grouped by reference, function, scalar, and validation behavior.
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -271,6 +272,66 @@ TEST(XlsbPtgCodec, ArrayReturningCallUnderTypeIsArrayClass) {
   const parser::AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
   EXPECT_EQ(legacy_intersections(*root, NameShapes()).size(), 1U);
+}
+
+// A union of several areas has no single value: in a value parameter Excel marks the cell and stores the union behind
+// a value-class PtgMemErr #VALUE!; a reference parameter (SUM, INDEX, ISREF) keeps it behind PtgMemArea. Excel's bytes,
+// with PtgMemArea's unused field zeroed.
+TEST(XlsbPtgCodec, UnionInAValueParameterIsAnError) {
+  const std::string u = "25000000000100000007c007c025000000000100000000c000c01015";
+  const struct {
+    const char* formula;
+    bool dynamic;
+    std::string rgce;
+  } cases[] = {
+      {"ABS((H1:H2,A1:A2))", true, "470f0000001b00" + u + "411800"},
+      {"LEN((H1:H2,A1:A2))", true, "470f0000001b00" + u + "412000"},
+      {"SUM((H1:H2,A1:A2))", false, "26000000001b00" + u + "19100000"},
+      {"INDEX((H1:H2,A1:A2),1,1,2)", false, "26000000001b00" + u + "1e01001e01001e020042041d00"},
+      {"ISREF((H1:H2,A1:A2))", false, "26000000001b00" + u + "416900"},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    const bool dynamic = formula_is_dynamic_array(*root, NameShapes());
+    EXPECT_EQ(dynamic, c.dynamic) << c.formula;
+    auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
+                               dynamic ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
+    // PtgMemArea caches both areas; PtgMemErr caches none.
+    const std::vector<std::uint8_t>& rgcb = encoded.value().rgcb;
+    if (c.dynamic) {
+      EXPECT_TRUE(rgcb.empty()) << c.formula;
+    } else {
+      ASSERT_GE(rgcb.size(), 4U) << c.formula;
+      EXPECT_EQ(std::vector<std::uint8_t>(rgcb.begin(), rgcb.begin() + 4), HexBytes("02000000")) << c.formula;
+    }
+  }
+  // A future function's name token comes first here; the union argument is the same PtgMemErr span.
+  const NameTable names = {{"_xlfn.F.DIST.RT", 5U}};
+  for (const char* formula :
+       {"F.DIST.RT(1,(H1:H2,A1:A2),1)", "F.DIST.RT((H1:H2,A1:A2),1,1)", "F.DIST.RT(1,1,(H1:H2,A1:A2))"}) {
+    Arena arena;
+    parser::Parser p(formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_TRUE(formula_is_dynamic_array(*root, NameShapes())) << formula;
+    auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
+                               PtgEvaluation::kDynamicArray);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << formula << " | " << encoded.error().message;
+    const std::vector<std::uint8_t>& rgce = encoded.value().rgce;
+    const std::vector<std::uint8_t> span = HexBytes("470f0000001b00" + u);
+    EXPECT_NE(std::search(rgce.begin(), rgce.end(), span.begin(), span.end()), rgce.end()) << formula;
+  }
+  // F.DIST.RT(1,2,3) stays unmarked.
+  Arena arena;
+  parser::Parser p("F.DIST.RT(1,2,3)", arena);
+  const parser::AstNode* root = p.parse();
+  ASSERT_NE(root, nullptr);
+  EXPECT_FALSE(formula_is_dynamic_array(*root, NameShapes()));
 }
 
 TEST(XlsbPtgCodec, LegacyFormulaIntersectsOperatorOperands) {

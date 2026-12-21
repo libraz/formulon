@@ -527,14 +527,14 @@ Expected<void, Error> Encoder::emit_union_or_intersect(const parser::AstNode& no
   return Expected<void, Error>::Ok();
 }
 
-Expected<void, Error> Encoder::emit_reference_operation(const parser::AstNode& node, bool root) {
+Expected<void, Error> Encoder::emit_reference_operation(const parser::AstNode& node, bool value_taken) {
   if (in_memory_token_) {
     return emit_union_or_intersect(node);  // Only the outermost operation carries one.
   }
   std::vector<Rect> rects;
   // A formula with a base cell (CF / DV) is evaluated per cell, so it has no single result to cache.
   if (promote_root_ && !base_ && StaticRects(node, rects)) {
-    if (root && rects.size() != 1U) {
+    if (value_taken && rects.size() != 1U) {
       emit_u8(out_, ValueClassPtg(kPtgMemErr));  // PtgMemErr
       emit_u8(out_, error_wire_code(rects.empty() ? ErrorCode::Null : ErrorCode::Value));
       emit_u8(out_, 0);
@@ -542,8 +542,8 @@ Expected<void, Error> Encoder::emit_reference_operation(const parser::AstNode& n
       return emit_wrapped(node);
     }
     if (!rects.empty()) {
-      emit_u8(out_, root ? ValueClassPtg(kPtgMemArea) : kPtgMemArea);  // PtgMemArea
-      emit_u32(out_, 0);                                               // unused
+      emit_u8(out_, value_taken ? ValueClassPtg(kPtgMemArea) : kPtgMemArea);  // PtgMemArea
+      emit_u32(out_, 0);                                                      // unused
       emit_u32(extra_, static_cast<std::uint32_t>(rects.size()));
       for (const Rect& r : rects) {
         emit_u32(extra_, r.row_first);
@@ -554,7 +554,7 @@ Expected<void, Error> Encoder::emit_reference_operation(const parser::AstNode& n
       return emit_wrapped(node);
     }
   }
-  if (!promote_root_ && root) {
+  if (!promote_root_ && value_taken) {
     emit_u8(out_, kPtgMemFunc);  // PtgMemFunc
     return emit_wrapped(node);
   }

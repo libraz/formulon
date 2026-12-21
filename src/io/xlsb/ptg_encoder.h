@@ -260,12 +260,13 @@ class Encoder {
   /// A union or intersection, inside the memory token Excel 365 puts in
   /// front of it:
   ///   * a cell formula over plain same-sheet references stores the result
-  ///     it precomputes: `PtgMemArea` with the rectangles in `rgcb`, or at
-  ///     the root, where the value is taken, `PtgMemErr` when that is an
-  ///     error (#VALUE! for several areas, #NULL! for an empty intersection);
-  ///   * a defined-name body's root takes `PtgMemFunc`.
+  ///     it precomputes: `PtgMemArea` with the rectangles in `rgcb`, or where
+  ///     its value is taken (`value_taken`: the root or a value slot),
+  ///     `PtgMemErr` when that is an error (#VALUE! for several areas,
+  ///     #NULL! for an empty intersection);
+  ///   * a defined-name body's root (`value_taken`) takes `PtgMemFunc`.
   /// Other positions and operands stay unwrapped, which Excel also reads.
-  Expected<void, Error> emit_reference_operation(const parser::AstNode& node, bool root);
+  Expected<void, Error> emit_reference_operation(const parser::AstNode& node, bool value_taken);
 
   /// Emits `node` after the memory token just written, then back-fills the
   /// token's trailing `cce` with the byte length of what it covers.
