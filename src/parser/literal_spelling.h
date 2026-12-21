@@ -162,8 +162,9 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
 /// stores it: a `cell:cell`, `col:col` or `row:row` pair with nothing between its halves, bare or qualified by this
 /// workbook's sheet or span, that does not continue a `:` chain. Each axis is ordered on its own and a `$` stays with
 /// the row or column it marks (`$D$3:F1` -> `$D1:F$3`, `F3:D1:H2` -> `D1:F3:H2`, `3:$1` -> `$1:3`). A parenthesised
-/// side, a qualified right half, a later chain link, another book's qualifier, a trim operator, a pair before `(`
-/// and a column pair in a formula that binds LET or LAMBDA names are kept.
+/// side, a qualified right half, a later chain link, another book's qualifier, the two-sided trim operator, a pair
+/// before `(` and a column pair naming a LET or LAMBDA name bound around it are kept; a one-sided trim pair keeps
+/// its operator (`F3:.D1` -> `D1:.F3`).
 std::string order_area_corners(std::string_view formula);
 
 /// Returns `formula` with each quoted qualifier of this workbook keeping only

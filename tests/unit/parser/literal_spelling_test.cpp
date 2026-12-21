@@ -769,20 +769,46 @@ TEST(OrderAreaCorners, OrdersEachAxisOfOneAreaToken) {
       {"=SUM(D3:A1:F1#)", "=SUM(A1:D3:F1#)"},
       {"=D3:F1#", "=D1:F3#"},
       {"=SUM(F3:D1,H2:G1)", "=SUM(D1:F3,G1:H2)"},
+      {"=SUM(F3:.D1)", "=SUM(D1:.F3)"},
+      {"=SUM(F3.:D1)", "=SUM(D1.:F3)"},
+      {"=LAMBDA(x,SUM(F:D))(1)", "=LAMBDA(x,SUM(D:F))(1)"},
+      {"=LET(LE,5,1)+SUM(LE:B)", "=LET(LE,5,1)+SUM(B:LE)"},
+      {"=SUM(LE:B)+LET(LE,5,LE:B)", "=SUM(B:LE)+LET(LE,5,LE:B)"},
+      {"=LET(a,LET(LE,5,1),LE:B)", "=LET(a,LET(LE,5,1),B:LE)"},
+      {"=LET(a,LE,LE:B)", "=LET(a,LE,B:LE)"},
+      {"=LET(x,LE:B,x)", "=LET(x,B:LE,x)"},
   };
   for (const auto& [typed, stored] : cases) {
     EXPECT_EQ(order_area_corners(typed), stored) << typed;
   }
 }
 
-// A range operation, another book's reference and everything else keep their spelling.
+// A range operation, another book's reference, a column pair naming an enclosing LET or LAMBDA name and everything
+// else keep their spelling.
 TEST(OrderAreaCorners, KeepsRangeOperationsAndOtherText) {
-  for (const char* typed :
-       {"=SUM(A1:F3:D1)", "=SUM((F3):D1)", "=SUM(F3:(D1))",    "=SUM(s!F3:s!D1)",  "=SUM(D1:D1)",
-        "=SUM(D1:F3)",    "=SUM(F1#:D3)",  "=SUM(sp_x D1:G1)", "=SUM([1]S!F3:D1)", "=SUM('[B.xlsx]S'!F3:D1)",
-        "=\"F3:D1\"",     "=T[[F3]:[D1]]", "={1,2}",           "=SUM(F3 :D1)",     "=SUM(F3: D1)",
-        "=SUM(1.5:1)",    "=SUM(F3:.D1)",  "=SUM(F3.:D1)",     "=LET(LE,5,LE:B)",  "=LAMBDA(x,SUM(F:D))(1)",
-        "=SUM(S2:S1!A1)"}) {
+  for (const char* typed : {"=SUM(A1:F3:D1)",
+                            "=SUM((F3):D1)",
+                            "=SUM(F3:(D1))",
+                            "=SUM(s!F3:s!D1)",
+                            "=SUM(D1:D1)",
+                            "=SUM(D1:F3)",
+                            "=SUM(F1#:D3)",
+                            "=SUM(sp_x D1:G1)",
+                            "=SUM([1]S!F3:D1)",
+                            "=SUM('[B.xlsx]S'!F3:D1)",
+                            "=\"F3:D1\"",
+                            "=T[[F3]:[D1]]",
+                            "={1,2}",
+                            "=SUM(F3 :D1)",
+                            "=SUM(F3: D1)",
+                            "=SUM(1.5:1)",
+                            "=SUM(F3.:.D1)",
+                            "=LET(LE,5,LE:B)",
+                            "=SUM(S2:S1!A1)",
+                            "=_xlfn.LET(_xlpm.le,5,LE:B)",
+                            "=LET(LE,5,LAMBDA(y,LE:B)(1))",
+                            "=LAMBDA([LE],LE:B)(1)",
+                            "=LAMBDA(x,B:X)(1)"}) {
     EXPECT_EQ(order_area_corners(typed), typed) << typed;
   }
 }

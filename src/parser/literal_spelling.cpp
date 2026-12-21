@@ -1000,33 +1000,123 @@ bool qualified_by_another_book(const std::vector<Token>& tokens, std::size_t i) 
          (qualifier.kind == TokenKind::SheetName && qualifier.text.find('[') != std::string_view::npos);
 }
 
+// The token before `i` that is not whitespace, or `tokens.size()` at the start.
+std::size_t previous_solid(const std::vector<Token>& tokens, std::size_t i) noexcept {
+  while (i > 0U) {
+    --i;
+    if (tokens[i].kind != TokenKind::Whitespace) {
+      return i;
+    }
+  }
+  return tokens.size();
+}
+
+// The token after `i` that is not whitespace.
+std::size_t next_solid(const std::vector<Token>& tokens, std::size_t i) noexcept {
+  ++i;
+  while (i < tokens.size() && tokens[i].kind == TokenKind::Whitespace) {
+    ++i;
+  }
+  return i;
+}
+
+// The names a LET or LAMBDA call opened by a `(` binds so far, or none for any other `(`.
+struct BindingFrame {
+  enum class Kind : std::uint8_t { kOther, kLet, kLambda } kind = Kind::kOther;
+  std::size_t arg = 0;
+  std::vector<std::string_view> names;
+};
+
+BindingFrame::Kind binder_kind(const Token& callee) noexcept {
+  if (callee.kind != TokenKind::Ident) {
+    return BindingFrame::Kind::kOther;
+  }
+  const std::string_view name = callee.lexeme.substr(callee.lexeme.rfind('.') + 1U);
+  if (strings::case_insensitive_eq(name, "LET")) {
+    return BindingFrame::Kind::kLet;
+  }
+  return strings::case_insensitive_eq(name, "LAMBDA") ? BindingFrame::Kind::kLambda : BindingFrame::Kind::kOther;
+}
+
+// True when `lexeme` is a name bound by one of the enclosing LET or LAMBDA calls in `frames`.
+bool bound_by_enclosing(const std::vector<BindingFrame>& frames, std::string_view lexeme) noexcept {
+  const std::string_view name = param_name_unprefixed(lexeme);
+  for (const BindingFrame& frame : frames) {
+    for (const std::string_view bound : frame.names) {
+      if (strings::case_insensitive_eq(param_name_unprefixed(bound), name)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 std::string order_area_corners(std::string_view formula) {
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
-  // A column-shaped LET or LAMBDA name reads as a name, not a column.
-  const bool binds_names = std::any_of(tokens.begin(), tokens.end(), [](const Token& token) {
-    const std::string_view name = token.lexeme.substr(token.lexeme.rfind('.') + 1U);
-    return token.kind == TokenKind::Ident &&
-           (strings::case_insensitive_eq(name, "LET") || strings::case_insensitive_eq(name, "LAMBDA"));
-  });
+  std::vector<BindingFrame> frames;
   while (walk.advance()) {
     const std::size_t i = walk.i;
+    const Token& token = tokens[i];
+    if (walk.brackets == 0 && walk.braces == 0) {
+      if (token.kind == TokenKind::LParen) {
+        const std::size_t callee = previous_solid(tokens, i);
+        BindingFrame frame;
+        if (callee < tokens.size() && touches(tokens, callee, i)) {
+          frame.kind = binder_kind(tokens[callee]);
+        }
+        frames.push_back(std::move(frame));
+      } else if (token.kind == TokenKind::RParen && !frames.empty()) {
+        frames.pop_back();
+      } else if (token.kind == TokenKind::Comma && !frames.empty()) {
+        ++frames.back().arg;
+      }
+    }
+    // A LET name stands alone in an even argument before a `,`; a LAMBDA parameter in any argument before one,
+    // optional ones in brackets.
+    if (token.kind == TokenKind::Ident && !frames.empty() && frames.back().kind != BindingFrame::Kind::kOther &&
+        walk.brackets <= 1) {
+      BindingFrame& frame = frames.back();
+      const std::size_t before = previous_solid(tokens, i);
+      const std::size_t after = next_solid(tokens, i);
+      const bool optional = walk.brackets == 1 && frame.kind == BindingFrame::Kind::kLambda && before < tokens.size() &&
+                            tokens[before].kind == TokenKind::LBracket && after < tokens.size() &&
+                            tokens[after].kind == TokenKind::RBracket;
+      const std::size_t opener = optional ? previous_solid(tokens, before) : before;
+      const std::size_t closer = optional ? next_solid(tokens, after) : after;
+      if ((walk.brackets == 0 || optional) && opener < tokens.size() &&
+          (tokens[opener].kind == TokenKind::LParen || tokens[opener].kind == TokenKind::Comma) &&
+          closer < tokens.size() && tokens[closer].kind == TokenKind::Comma &&
+          (frame.kind == BindingFrame::Kind::kLambda || frame.arg % 2U == 0U)) {
+        frame.names.push_back(token.lexeme);
+      }
+    }
     if (walk.brackets > 0 || walk.braces > 0 || i + 2U >= tokens.size() || !touches(tokens, i, i + 1U) ||
-        tokens[i + 1U].kind != TokenKind::Colon || tokens[i + 1U].lexeme != ":" || !touches(tokens, i + 1U, i + 2U)) {
+        tokens[i + 1U].kind != TokenKind::Colon || !touches(tokens, i + 1U, i + 2U)) {
+      continue;
+    }
+    // `:` and the one-sided trim operators join an area token; `.:.` is not measured.
+    const std::string_view op = tokens[i + 1U].lexeme;
+    if (op != ":" && op != ":." && op != ".:") {
       continue;
     }
     // A later link of a `:` chain is a range operation.
     if (i > 0U && touches(tokens, i - 1U, i) && tokens[i - 1U].kind == TokenKind::Colon) {
       continue;
     }
-    const TokenKind kind = tokens[i].kind;
+    const TokenKind kind = token.kind;
     AreaHalf left;
     AreaHalf right;
-    if ((kind != TokenKind::CellRef && (kind != TokenKind::Ident || binds_names) && kind != TokenKind::Number) ||
-        !split_area_half(tokens[i], kind, &left) || !split_area_half(tokens[i + 2U], kind, &right) ||
+    if ((kind != TokenKind::CellRef && kind != TokenKind::Ident && kind != TokenKind::Number) ||
+        !split_area_half(token, kind, &left) || !split_area_half(tokens[i + 2U], kind, &right) ||
         qualified_by_another_book(tokens, i)) {
+      continue;
+    }
+    // A column-shaped name bound by an enclosing LET or LAMBDA reads as that name.
+    if (kind == TokenKind::Ident &&
+        (bound_by_enclosing(frames, token.lexeme) || bound_by_enclosing(frames, tokens[i + 2U].lexeme))) {
       continue;
     }
     if (touches(tokens, i + 2U, i + 3U) &&
@@ -1045,9 +1135,9 @@ std::string order_area_corners(std::string_view formula) {
       std::swap(left.row, right.row);
     }
     std::string ordered;
-    ordered.append(left.col).append(left.row).push_back(':');
+    ordered.append(left.col).append(left.row).append(op);
     ordered.append(right.col).append(right.row);
-    walk.splice(walk.begin_of(tokens[i]), walk.end_of(tokens[i + 2U]), ordered);
+    walk.splice(walk.begin_of(token), walk.end_of(tokens[i + 2U]), ordered);
   }
   if (walk.copied == 0) {
     return std::string(formula);

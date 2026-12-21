@@ -1122,6 +1122,65 @@ TEST(FormulonCApiFormulaEntry, EnteredAreaTokenIsStoredTopLeftFirst) {
   EXPECT_EQ(GetFormula(loaded.handle, 0, 1), "=SUM(F3:D1)");
 }
 
+// Names, rules and formulas typed in R1C1 store their area tokens top-left corner first too; a loaded name, rule or
+// validation keeps its stored text. Not measured for conditional formats on this host.
+TEST(FormulonCApiFormulaEntry, AreaTokenOutsideACellIsStoredTopLeftFirst) {
+  WorkbookGuard wb;
+  MakeWorkbook(&wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 11, "=SUM(R3C6:R1C4)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 0, 11), "=SUM($D$1:$F$3)");
+  ASSERT_EQ(SetDefinedName(wb.handle, "corner", "Sheet1!$F$3:$D$1"), 0) << fm_get_last_error_message();
+  fm_defined_name_t name = FM_STRUCT_INIT(fm_defined_name_t);
+  ASSERT_EQ(fm_workbook_get_defined_name_at(wb.handle, 0, &name), 0);
+  EXPECT_STREQ(name.formula, "=Sheet1!$D$1:$F$3");
+  const fm_cell_rect_t area{0, 12, 3, 12};
+  ASSERT_EQ(
+      fm_sheet_add_cf_rule(wb.handle, 0, record_arg(MakeCfRule(&area, "COUNTA(F3:.D1)>0", nullptr)), ignored_id()), 0)
+      << fm_get_last_error_message();
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 0, &rule), 0);
+  EXPECT_STREQ(rule.formula1, "=COUNTA(D1:.F3)>0");
+  constexpr std::uint8_t kCustom = 7;
+  ASSERT_EQ(fm_sheet_add_validation(wb.handle, 0, record_arg(MakeValidation(&area, kCustom, "COUNTA(F:D)>0", nullptr)),
+                                    ignored_id()),
+            0)
+      << fm_get_last_error_message();
+  fm_data_validation_t validation = FM_STRUCT_INIT(fm_data_validation_t);
+  ASSERT_EQ(fm_sheet_get_validation_at(wb.handle, 0, 0, &validation), 0);
+  EXPECT_STREQ(validation.formula1, "=COUNTA(D:F)>0");
+
+  WorkbookGuard source;
+  MakeWorkbook(&source);
+  formulon::Workbook& book = source.handle->workbook();
+  ASSERT_TRUE(book.set_defined_name("corner", "Sheet1!$F$3:$D$1"));
+  formulon::cf::ConditionalFormat block;
+  formulon::cf::CFCellRange cf_area;
+  cf_area.first = {0, 12};
+  cf_area.last = {3, 12};
+  block.sqref = {cf_area};
+  formulon::cf::CFRule cf_rule;
+  cf_rule.type = formulon::cf::RuleType::Expression;
+  cf_rule.priority = 1;
+  cf_rule.formula1 = "COUNTA(F3:D1)>0";
+  block.rules.push_back(cf_rule);
+  book.sheet(0).mutable_conditional_formats().push_back(block);
+  formulon::DataValidation rule_text;
+  rule_text.ranges = {formulon::MergeRange{0, 12, 3, 12}};
+  rule_text.type = kCustom;
+  rule_text.formula1 = "COUNTA(F3:D1)>0";
+  book.sheet(0).mutable_validations().push_back(rule_text);
+  const auto [package, source_xml] = SaveXlsx(source.handle);
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_get_defined_name_at(loaded.handle, 0, &name), 0);
+  EXPECT_STREQ(name.formula, "=Sheet1!$F$3:$D$1");
+  ASSERT_EQ(fm_sheet_get_cf_rule_at(loaded.handle, 0, 0, &rule), 0);
+  EXPECT_STREQ(rule.formula1, "=COUNTA(F3:D1)>0");
+  ASSERT_EQ(fm_sheet_get_validation_at(loaded.handle, 0, 0, &validation), 0);
+  EXPECT_STREQ(validation.formula1, "=COUNTA(F3:D1)>0");
+}
+
 // Excel respells a cell formula on open as it does on entry, and saves that
 // spelling.
 TEST(FormulonCApiFormulaEntry, LoadedCellFormulaTakesTheEnteredSpelling) {

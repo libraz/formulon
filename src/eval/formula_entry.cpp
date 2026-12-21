@@ -659,7 +659,7 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
   if (parse_entered_formula(formula, bound, &parsed, failure, parse) == nullptr) {
     return EntryResult::kRefused;
   }
-  *stored = spell_entered_names_in(book, spellings, Workbook::kNoSheet, parsed.text);
+  *stored = parser::order_area_corners(spell_entered_names_in(book, spellings, Workbook::kNoSheet, parsed.text));
   return EntryResult::kStored;
 }
 
@@ -765,7 +765,8 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
     PreparedFormula r1c1;
     ParseFailure r1c1_failure;
     if (parse_entered_formula(*translated, *translated, &r1c1, &r1c1_failure) != nullptr) {
-      *stored = with_formula_prefix(spell_entered_names_in(book, spellings, sheet, *translated));
+      *stored =
+          with_formula_prefix(parser::order_area_corners(spell_entered_names_in(book, spellings, sheet, *translated)));
       if (parsed != nullptr) {
         *parsed = std::move(r1c1);
       }
