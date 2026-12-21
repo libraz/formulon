@@ -752,6 +752,13 @@ CELL_ADDRESS = Struct("fm_cell_address_t", [("row", U32), ("col", U32)])
 XF_CELL = Struct("fm_xf_cell_t", [("row", U32), ("col", U32), ("xf_index", U32)])
 XF_REMAP = Struct("fm_xf_remap_t", [("from_xf", U32), ("to_xf", U32)])
 
+# Frozen value type: one cell of ``fm_sheet_set_cell_block`` (32 bytes). ``value`` is an opaque
+# blob the caller fills; ``date_format`` is an ``fm_cell_date_format_t``.
+CELL_ENTRY = Struct(
+    "fm_cell_entry_t",
+    [("formula", PTR), ("value", VALUE_BLOB), ("date_format", I32)],
+)
+
 # Host-function parameter descriptors are frozen array elements (no
 # ``struct_size``); the four host-function records below follow the C ABI's
 # ``struct_size`` convention. Pointers to ``params`` refer to arrays of this

@@ -133,6 +133,8 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
   /// Whether the formula cell holds a value its inputs have outdated; never recalculates.
   Napi::Value IsCellStale(const Napi::CallbackInfo& info);
   Napi::Value SetFormula(const Napi::CallbackInfo& info);
+  /// Writes a rectangle of `{ formula?, value?, dateFormat? }` entries as one atomic block.
+  Napi::Value SetCellBlock(const Napi::CallbackInfo& info);
 
   // Cell read.
   Napi::Value GetValue(const Napi::CallbackInfo& info);

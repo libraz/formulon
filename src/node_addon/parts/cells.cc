@@ -152,6 +152,47 @@ Napi::Value Workbook::SetFormula(const Napi::CallbackInfo& info) {
   return InvokeCellText(info, handle_, &fm_sheet_set_formula);
 }
 
+Napi::Value Workbook::SetCellBlock(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  CheckedSpecReader reader(env);
+  fm_cell_rect_t rect{};
+  if (!ReadCellRectArg(reader, info, 1, &rect)) {
+    return env.Undefined();
+  }
+  Napi::Array cells;
+  if (!ArrayArg(info, 2, &cells)) {
+    ThrowArgumentTypeError(env, "cells", "must be an array");
+    return env.Undefined();
+  }
+  // One string per entry, sized up front so no `c_str()` moves: the formula, or the text value.
+  const uint32_t count = cells.Length();
+  std::vector<std::string> strings(count);
+  std::vector<fm_cell_entry_t> entries(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    Napi::Value element;
+    Napi::Object cell;
+    if (!reader.ArrayElement(cells, i, &element) || !reader.Object(element, "cell", &cell)) {
+      if (reader.ok()) {
+        Napi::TypeError::New(env, "Sheet.setCellBlock cells[] must be an object").ThrowAsJavaScriptException();
+      }
+      return env.Undefined();
+    }
+    if (reader.String(cell, "formula", &strings[i])) {
+      entries[i].formula = strings[i].c_str();
+    }
+    const Napi::Value value = reader.Get(cell, "value");
+    if (entries[i].formula == nullptr && !IsNullish(value) && !JsToValue(env, value, &entries[i].value, &strings[i])) {
+      return env.Undefined();
+    }
+    entries[i].date_format = reader.I32(cell, "dateFormat", 0);
+    if (!reader.ok()) {
+      return env.Undefined();
+    }
+  }
+  const fm_status_t rc = fm_sheet_set_cell_block(handle_, ArgU32(info, 0), &rect, entries.data(), entries.size());
+  return ValueOrThrow(env, rc, env.Undefined());
+}
+
 // ---- Cell read ------------------------------------------------------
 
 Napi::Value Workbook::GetValue(const Napi::CallbackInfo& info) {

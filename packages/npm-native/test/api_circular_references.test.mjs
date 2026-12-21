@@ -333,7 +333,7 @@ test('edit calc rejects a chartsheet without writing', async () => {
   }
 });
 
-test('edit calc ends the edit after a partial array-child refusal and keeps cell coordinates', async () => {
+test('edit calc ends the edit after an array-child refusal, writes nothing and keeps cell coordinates', async () => {
   await withWorkbook((wb, f) => {
     const ws = wb.sheet(0);
     setupIterativeCycle(wb, ws, f);
@@ -345,7 +345,7 @@ test('edit calc ends the edit after a partial array-child refusal and keeps cell
     ]);
     assert.equal(error.code, f.StatusCode.PreconditionFailed);
     assert.equal(wb.getCalcMode(), f.CalcMode.Auto);
-    assert.equal(ws.getTypedValue('D3').number, 33);
+    assert.equal(ws.getValue('D3'), null);
     assert.equal(ws.getTypedValue('E3').number, 2);
     assert.equal(ws.getTypedValue('A1').number, before + 1);
   });
@@ -449,7 +449,7 @@ test('edit calc keeps the cell refusal when ending the edit also fails', async (
     }
     assert.deepEqual(batch.calls, ['beginEditBatch', 'endEditBatch']);
     assert.equal(wb.getCalcMode(), f.CalcMode.Auto);
-    assert.equal(ws.getTypedValue('D3').number, 33);
+    assert.equal(ws.getValue('D3'), null);
     ws.setValues('D4', [[1]]);
   });
 });
@@ -495,18 +495,22 @@ test('edit calc writes nothing after a progress-callback reentry refusal', async
   }
 });
 
-test('edit calc keeps edit-applied context when adding cell coordinates', async () => {
-  await withWorkbook((wb, f) => {
+test('edit calc keeps edit-applied context from the block write', async () => {
+  await withRawFacade((wb, f, rawWorkbook) => {
     const ws = wb.sheet(0);
-    const original = ws.setNumber.bind(ws);
-    ws.setNumber = (row, col, value) => {
-      original(row, col, value);
-      throw new f.FormulonError(f.StatusCode.GraphScheduleFailed, 'injected calculation failure', 'edit=applied');
-    };
-    const error = expectFormulonError(() => ws.setValues('A1', [[8]]), f.StatusCode.GraphScheduleFailed);
-    assert.ok(error.context.split(/\s+/).includes('edit=applied'));
-    assert.ok(error.context.split(/\s+/).includes('row=0'));
-    assert.ok(error.context.split(/\s+/).includes('col=0'));
+    const injected = new f.FormulonError(
+      f.StatusCode.GraphScheduleFailed,
+      'injected calculation failure',
+      'edit=applied',
+    );
+    const patch = patchAfterRawSuccess(rawWorkbook, 'setCellBlock', () => true, injected);
+    let error;
+    try {
+      error = expectFormulonError(() => ws.setValues('A1', [[8]]), f.StatusCode.GraphScheduleFailed);
+    } finally {
+      patch.restore();
+    }
+    assert.equal(error.context, 'edit=applied');
     assert.equal(wb.getCalcMode(), f.CalcMode.Auto);
     assert.equal(ws.getTypedValue('A1').number, 8);
   });

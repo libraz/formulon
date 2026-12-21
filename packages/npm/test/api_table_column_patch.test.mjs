@@ -720,3 +720,26 @@ test('a calculated column and its totals survive an xlsx and an xlsb round trip'
     }
   }
 });
+
+test('a block write over every data row of a column marks it calculated; a block over part of it does not', async () => {
+  await withWorkbook((wb) => {
+    const ws = wb.sheet(0);
+    ws.setValues('A1', [
+      ['a', 'b', 'c'],
+      [1, 10, null],
+      [2, 20, null],
+      [3, 30, null],
+      [4, 40, null],
+    ]);
+    const table = ws.addTable({ range: 'A1:C5', name: 'Blk' });
+    ws.setValues(1, 2, [['=A2*10'], ['=A3*10'], ['=A4*10'], ['=A5*10']]);
+    assert.equal(column(table, 2).calculatedFormula, '=A2*10');
+    assert.deepEqual(
+      ['C2', 'C3', 'C4', 'C5'].map((a1) => ws.getFormula(a1)),
+      ['=A2*10', '=A3*10', '=A4*10', '=A5*10'],
+    );
+    // A block that covers only part of the column's data rows keeps the mark.
+    ws.setValues(1, 2, [[1], [2]]);
+    assert.equal(column(table, 2).calculatedFormula, '=A2*10');
+  });
+});

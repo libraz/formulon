@@ -132,6 +132,44 @@ void JsWorkbook::setFormula(uint32_t sheet, uint32_t row, uint32_t col, const st
                                : kBindingInvalidHandle);
 }
 
+void JsWorkbook::setCellBlock(uint32_t sheet, emscripten::val range, emscripten::val cells) {
+  if (!live()) {
+    return;
+  }
+  JsNarrowNumericReader reader("Sheet.setCellBlock");
+  const fm_cell_rect_t rect = js_pull_range(range, &reader);
+  if (!reader.is_array(cells, "cells")) {
+    record_type_error("Sheet.setCellBlock cells must be an array");
+    return;
+  }
+  const uint32_t count = reader.length(cells, "cells.length");
+  if (!reader.ok()) {
+    return;
+  }
+  // One string per entry, sized up front so no `c_str()` moves: the formula, or the text value.
+  std::vector<std::string> strings(count);
+  std::vector<fm_cell_entry_t> entries(count);
+  for (uint32_t i = 0; i < count && reader.ok(); ++i) {
+    const emscripten::val cell = reader.array_element(cells, i, "cells[]");
+    const emscripten::val formula = reader.value(cell, "formula", "cells[].formula");
+    const emscripten::val value = reader.value(cell, "value", "cells[].value");
+    if (!reader.ok()) {
+      return;
+    }
+    if (js_value_present(formula)) {
+      strings[i] = reader.string_value(formula, "cells[].formula");
+      entries[i].formula = strings[i].c_str();
+    } else if (js_value_present(value) && !val_to_value(value, &entries[i].value, strings[i])) {
+      return;
+    }
+    entries[i].date_format = reader.i32(cell, "dateFormat", 0, "cells[].dateFormat");
+  }
+  if (!reader.ok()) {
+    return;
+  }
+  succeeded(fm_sheet_set_cell_block(handle_, sheet, &rect, entries.data(), entries.size()));
+}
+
 emscripten::val JsWorkbook::getValue(uint32_t sheet, uint32_t row, uint32_t col) const {
   fm_value_t v{};
   if (!succeeded(handle_ != nullptr ? fm_sheet_get_value(handle_, sheet, row, col, &v) : kBindingInvalidHandle)) {

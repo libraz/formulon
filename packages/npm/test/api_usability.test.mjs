@@ -626,7 +626,7 @@ test('criterion 4: setValues reads a leading equals sign as a formula; a Text va
   });
 });
 
-test('criterion 4: setValues over a data-table body throws and keeps the cells written before it', async () => {
+test('criterion 4: setValues over a data-table body throws and writes nothing', async () => {
   await withWorkbook((wb) => {
     const ws = wb.sheet(0);
     // B2:B3 is a one-variable data table over the column input A1; B2 refuses writes.
@@ -639,8 +639,68 @@ test('criterion 4: setValues over a data-table body throws and keeps the cells w
       () => ws.setValues('A2', [[7, 8]]),
       (e) => e.name === 'FormulonError',
     );
-    assert.equal(ws.getTypedValue(1, 0).number, 7);
+    assert.equal(ws.getTypedValue(1, 0).number, 2);
     assert.notEqual(ws.getDataTable(1, 1), null);
+  });
+});
+
+test('criterion 4: setValues is atomic: a refused last cell leaves earlier cells and old contents unchanged', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    ws.setNumber(1, 1, 9);
+    let error;
+    try {
+      ws.setValues('B2', [
+        [1, '=1+1'],
+        [3, '=('],
+      ]);
+    } catch (e) {
+      error = e;
+    }
+    assert.equal(error?.name, 'FormulonError');
+    assert.ok(error.parseError);
+    // The context names the refused cell by its sheet coordinates, not its place in the block.
+    assert.match(error.context, /(?:^| )row=2(?: |$)/);
+    assert.match(error.context, /(?:^| )col=2(?: |$)/);
+    assert.equal(ws.getTypedValue(1, 1).number, 9);
+    assert.deepEqual(plain(ws.getTypedValues('C2:C3')), [[blank(f)], [blank(f)]]);
+    assert.deepEqual(plain(ws.getTypedValue(2, 1)), blank(f));
+  });
+});
+
+test('criterion 4: setValues names the cell of a Date outside the date system and writes nothing', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    let error;
+    try {
+      ws.setValues('B2', [[1, new Date(1800, 0, 1)]]);
+    } catch (e) {
+      error = e;
+    }
+    assert.equal(error?.name, 'FormulonError');
+    assert.match(error.context, /(?:^| )row=1 col=2(?: |$)/);
+    assert.deepEqual(plain(ws.getTypedValue(1, 1)), blank(f));
+  });
+});
+
+test('criterion 4: setValues writes formulas, dates, text, booleans, errors and blanks in one block', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    ws.setValues(0, 0, [
+      [1, '=A1+1', new Date(2024, 2, 1), new Date(2024, 2, 1, 12)],
+      ['x', true, new f.ExcelError(f.ErrorCode.NA), null],
+    ]);
+    wb.recalc();
+    assert.equal(ws.getFormula(0, 1), '=A1+1');
+    assert.equal(ws.getValue(0, 1), 2);
+    assert.deepEqual(ws.getValues('C1:D1'), [[45352, 45352.5]]);
+    // The block takes the date format a single setValue gives the same Date.
+    ws.setValue(5, 0, new Date(2024, 2, 1));
+    assert.equal(ws.getDisplayText(0, 2).text, ws.getDisplayText(5, 0).text);
+    assert.deepEqual(plain(ws.getTypedValue(1, 0)), { kind: f.ValueKind.Text, text: 'x' });
+    assert.deepEqual(plain(ws.getTypedValue(1, 1)), { kind: f.ValueKind.Bool, boolean: true });
+    assert.deepEqual(plain(ws.getTypedValue(1, 2)), { kind: f.ValueKind.Error, errorCode: f.ErrorCode.NA });
+    assert.deepEqual(plain(ws.getTypedValue(1, 3)), blank(f));
   });
 });
 

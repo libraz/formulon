@@ -131,6 +131,9 @@ class JsWorkbook {
   void setCellShowPhonetic(uint32_t sheet, uint32_t row, uint32_t col, bool show);
   void setBlank(uint32_t sheet, uint32_t row, uint32_t col);
   void setFormula(uint32_t sheet, uint32_t row, uint32_t col, const std::string& formula);
+  /// Writes a rectangle of `{ formula?, value?, dateFormat? }` entries, row-major, as one atomic block;
+  /// see `fm_sheet_set_cell_block`.
+  void setCellBlock(uint32_t sheet, emscripten::val range, emscripten::val cells);
 
   /// The stored A1 formula, or `null` for a cell that holds none.
   emscripten::val getFormula(uint32_t sheet, uint32_t row, uint32_t col) const;

@@ -209,7 +209,7 @@ test('setValue reads a string starting with = as a formula and every other strin
   });
 });
 
-test('setValues stops at a formula that does not parse and names its cell', () => {
+test('setValues refuses a formula that does not parse, writes nothing and names its cell', () => {
   withSheet((ws) => {
     const error = thrown(() =>
       ws.setValues('B2', [
@@ -221,7 +221,7 @@ test('setValues stops at a formula that does not parse and names its cell', () =
     assert.match(error.context, /(?:^| )row=2(?: |$)/);
     assert.match(error.context, /(?:^| )col=1(?: |$)/);
     assert.deepEqual(ws.getValues('B2:C3'), [
-      [1, 2],
+      [null, null],
       [null, null],
     ]);
   });

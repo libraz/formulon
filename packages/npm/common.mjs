@@ -6378,6 +6378,8 @@ const DATE_FORMAT = 'm/d/yyyy';
 const DATE_TIME_FORMAT = 'm/d/yyyy h:mm';
 // The built-in number formats the en-US codes above name.
 const BUILTIN_NUM_FMT_IDS = Object.freeze({ [DATE_FORMAT]: 14, [DATE_TIME_FORMAT]: 22 });
+// The `date_format` values of a block write entry (`fm_cell_date_format_t`) for a date and a date with a time.
+const BLOCK_DATE_FORMAT = Object.freeze({ date: 1, dateTime: 2 });
 
 /**
  * A `CivilTime` from a date-time input: a civil record needs `year`, `month` and `day` and takes 0 for an omitted
@@ -6466,6 +6468,22 @@ function dateSerial(runtime, date, date1904, where) {
   const ms = date.getMilliseconds();
   const serial = runtime.convertCivilToSerial(civil, date1904) + seconds / 86400 + ms / MS_PER_DAY;
   return [serial, seconds !== 0 || ms !== 0];
+}
+
+/**
+ * The block-write entry `Sheet.setValue` would make of `value`: a string starting with `=` is a formula, a `Date`
+ * its serial with the date format a General cell takes, anything else its tagged `Value`.
+ */
+function blockEntry(runtime, raw, value, label) {
+  if (typeof value === 'string' && value.startsWith('=')) return { formula: value };
+  if (value instanceof Date) {
+    const [serial, timed] = dateSerial(runtime, value, raw.getDate1904(), label);
+    return {
+      value: { kind: ValueKind.Number, number: serial },
+      dateFormat: timed ? BLOCK_DATE_FORMAT.dateTime : BLOCK_DATE_FORMAT.date,
+    };
+  }
+  return { value: valueRecord(runtime, raw, value, label) };
 }
 
 /**
@@ -8331,7 +8349,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         .map(({ xfIndex, ...layout }) => layout);
     }
 
-    // Each row is written in order; a failure leaves the cells before it written and names its cell.
+    // The block is atomic: a refused cell leaves the sheet unchanged, and its error context names the cell.
     setValues(row, col, values) {
       const where = 'Sheet.setValues';
       requireInteger(row, argLabel(where, 0));
@@ -8365,18 +8383,23 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       }
       const raw = rawOf(this.#workbook);
       requireWorksheet(raw, this.#current());
+      const cells = grid.flatMap((line, i) =>
+        line.map((value, j) => {
+          try {
+            return blockEntry(runtime, raw, value, `${label}[${i}][${j}]`);
+          } catch (e) {
+            throw withCell(e, row + i, col + j);
+          }
+        }),
+      );
       // The cells are one edit: an automatic mode calculates once, after the last cell.
       raw.beginEditBatch();
       try {
-        for (const [i, line] of grid.entries()) {
-          for (let j = 0; j < width; j++) {
-            try {
-              this.setValue(row + i, col + j, line[j]);
-            } catch (e) {
-              throw withCell(e, row + i, col + j);
-            }
-          }
-        }
+        raw.setCellBlock(
+          this.#current(),
+          { firstRow: row, firstCol: col, lastRow: row + grid.length - 1, lastCol: col + width - 1 },
+          cells,
+        );
       } catch (error) {
         try {
           raw.endEditBatch();

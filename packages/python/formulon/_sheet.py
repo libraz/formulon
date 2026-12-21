@@ -1094,6 +1094,37 @@ def _range_cell(row: int, col: int, formula: Optional[str], value: Value) -> Ran
     return RangeCell(row=row, col=col, formula=formula, value=to_native(value), kind=value.kind)
 
 
+_CELL_ENTRY_PACK = struct.Struct("<I4xi4x8si4x")  # formula ptr, value kind, value payload, date format
+
+# ``fm_cell_date_format_t`` of each en-US date format code ``date_serial`` returns.
+_CELL_DATE_FORMATS = {"m/d/yyyy": 1, "m/d/yyyy h:mm": 2, "h:mm:ss": 3}
+
+
+def _pack_cell_entry(setter: str, payload: Tuple[Any, ...], scope: _ArgScope, *, date1904: bool) -> bytes:
+    """The 32-byte ``fm_cell_entry_t`` for one :func:`_cell_input` result; buffers are allocated through ``scope``."""
+    formula = 0
+    kind = ValueKind.BLANK
+    data = b"\x00" * 8
+    date_format = 0
+    if setter == "set_formula":
+        formula = scope.cstr(payload[0], path="formula")
+    elif setter == "set_number":
+        kind, data = ValueKind.NUMBER, struct.pack("<d", payload[0])
+    elif setter == "_set_date":
+        serial, code = date_serial(payload[0], date1904=date1904)
+        kind, data = ValueKind.NUMBER, struct.pack("<d", serial)
+        date_format = _CELL_DATE_FORMATS[code]
+    elif setter == "set_bool":
+        kind, data = ValueKind.BOOL, struct.pack("<i4x", 1 if payload[0] else 0)
+    elif setter == "set_text":
+        kind, data = ValueKind.TEXT, struct.pack("<I4x", scope.cstr(payload[0], path="value"))
+    elif setter == "set_error":
+        kind, data = ValueKind.ERROR, struct.pack("<i4x", _sint(payload[0], "error"))
+    elif setter == "_set_picture":
+        kind, data = ValueKind.PICTURE, struct.pack("<I4x", _uint(payload[0], "picture_id", role="quantity"))
+    return _CELL_ENTRY_PACK.pack(formula, int(kind), data, date_format)
+
+
 def _with_cell_context(exc: FormulonError, row: int, col: int) -> FormulonError:
     """``exc`` with ``row=`` / ``col=`` naming the failing cell in its context, unless it names one already."""
     if "row=" not in exc.context:
@@ -2714,12 +2745,14 @@ class Sheet(_NoCopy):
         Each element is stored as :meth:`set_value` stores it, so a string
         starting with ``=`` is a formula. Element types, finiteness, equal
         row lengths and the grid's fit on the sheet are all checked before
-        any cell is written; an empty grid writes nothing. The write is not
+        any cell is written; an empty grid writes nothing. The write is
         atomic: when the engine refuses a cell (one inside an array formula
-        or a data table, say) or a formula does not parse, the cells before it
-        stay written and the error's ``context`` names the cell (``row=`` /
-        ``col=``). :meth:`get_typed_values` reads a block back so that it
-        stores unchanged, except that a subnormal number is stored as 0.
+        or a data table, say) or a formula does not parse, the sheet is left
+        unchanged and the error's ``context`` names that cell's ``row=`` and
+        ``col=``. A formula naming a column its table lacks is refused, as
+        Excel does not store such a formula. :meth:`get_typed_values` reads a
+        block back so that it stores unchanged, except that a subnormal number
+        is stored as 0.
 
         A nonempty grid requires a worksheet, and its cells are written as
         one edit. In an automatic mode nothing calculates until the last cell
@@ -2773,21 +2806,39 @@ class Sheet(_NoCopy):
             )
         self._require_worksheet()
         h = self._workbook._require()
-        _check(LIB.fm_workbook_begin_edit_batch(h))
-        try:
+        sheet = self._index()
+        date1904 = self._workbook.get_date1904()
+        with _ArgScope() as scope:
+            # The scope keeps every text and formula buffer alive until the call returns.
+            entries = bytearray()
             for r, line in enumerate(grid):
                 for c, (setter, payload) in enumerate(line):
                     try:
-                        getattr(self, setter)(row + r, col + c, *payload)
+                        entries += _pack_cell_entry(setter, payload, scope, date1904=date1904)
                     except FormulonError as exc:
                         raise _with_cell_context(exc, row + r, col + c) from None
-        except BaseException:
+            entries_ptr = scope.buffer(bytes(entries))
+            rect_ptr = scope.struct(S.CELL_RECT)
+            last_row, last_col = row + len(grid) - 1, col + width - 1
+            _pack_cell_rect_at(rect_ptr, CellRect(first_row=row, first_col=col, last_row=last_row, last_col=last_col))
+            _check(LIB.fm_workbook_begin_edit_batch(h))
             try:
-                _check(LIB.fm_workbook_end_edit_batch(h))
-            except Exception:  # noqa: BLE001 - preserve the failed write's error
-                pass
-            raise
-        _check(LIB.fm_workbook_end_edit_batch(h))
+                _check(
+                    LIB.fm_sheet_set_cell_block(
+                        h,
+                        _uint(sheet, "sheet_index", role="sheet"),
+                        rect_ptr,
+                        entries_ptr,
+                        _uint(len(grid) * width, "cell_count", role="quantity"),
+                    )
+                )
+            except BaseException:
+                try:
+                    _check(LIB.fm_workbook_end_edit_batch(h))
+                except Exception:  # noqa: BLE001 - preserve the failed write's error
+                    pass
+                raise
+            _check(LIB.fm_workbook_end_edit_batch(h))
 
     # -- Ad-hoc array evaluation ------------------------------------------
     @overload

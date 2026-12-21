@@ -219,9 +219,10 @@ export interface Sheet {
 
   /** Writes `values` (rows of `setValue` values, row-major) into the block whose top-left cell is `(row, col)`.
    *  Every element's type, NaN / infinity, equal row lengths and the block's fit in the sheet are checked first,
-   *  and a violation writes nothing. A cell the engine refuses (inside an array formula or a data table) or a
-   *  formula that does not parse throws with the cells before it already written, its `context` naming the
-   *  cell (`row=` / `col=`). An empty `values` or empty rows write nothing. `getTypedValues` reads a block back
+   *  and a violation writes nothing. The write is atomic: a cell the engine refuses (inside an array formula or a
+   *  data table) or a formula that does not parse leaves the sheet unchanged, and the error's `context` names that
+   *  cell's `row=` / `col=`. A formula naming a column its table lacks is refused (Excel does not store such a
+   *  formula). An empty `values` or empty rows write nothing. `getTypedValues` reads a block back
    *  so that it stores unchanged, except that a subnormal number is stored as 0.
    *
    *  A nonempty `values` requires a worksheet, and its cells are written as one edit. In an automatic mode nothing

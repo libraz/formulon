@@ -543,6 +543,7 @@ EMSCRIPTEN_BINDINGS(formulon) {
       .function("setProfileId", &JsWorkbook::setProfileId)
       .function("setLocation", &JsWorkbook::setLocation)
       .function("setFormula", &JsWorkbook::setFormula)
+      .function("setCellBlock", &JsWorkbook::setCellBlock)
       .function("updateIterative", &JsWorkbook::setIterative)
       .function("setIterativeProgress", &JsWorkbook::setIterativeProgress)
       .function("addHostFunction", &JsWorkbook::addHostFunction)

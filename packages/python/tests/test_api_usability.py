@@ -586,7 +586,7 @@ class BulkValuesTests(unittest.TestCase):
             self.assertEqual(ws.get_typed_value(0, 1), Value(kind=ValueKind.TEXT, text="=1+1"))
             self.assertIsNone(ws.get_formula(0, 1))
 
-    def test_overlap_with_data_table_keeps_earlier_cells(self) -> None:
+    def test_overlap_with_data_table_writes_nothing(self) -> None:
         with _open() as wb:
             ws = wb.sheet(0)
             ws.set_number(0, 0, 1.0)
@@ -597,7 +597,7 @@ class BulkValuesTests(unittest.TestCase):
             ws.add_data_table(formulon.DataTableInput(CellRect(2, 1, 3, 1), column_input=formulon.CellAddress(0, 0)))
             with self.assertRaises(FormulonError):
                 ws.set_values("A3", [[7, 8]])
-            self.assertEqual(ws.get_typed_value(2, 0), _number(7))
+            self.assertEqual(ws.get_typed_value(2, 0), _number(3))
             self.assertIsNotNone(ws.get_data_table(2, 1))
 
 

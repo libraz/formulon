@@ -205,6 +205,7 @@ class StructLayoutTests(unittest.TestCase):
         "PHONETIC_PROPERTIES": 20,
         "CELL_ADDRESS": 8,
         "XF_REMAP": 8,
+        "CELL_ENTRY": 32,
         "CF_RANGE_EVALUATION_SPEC": 24,
         "NUMBER_FORMAT_INFO": 12,
         "CHART_SPEC": 144,

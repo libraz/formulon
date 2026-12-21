@@ -20,7 +20,6 @@ from formulon import (
     PivotDataFieldInput,
     PivotInput,
     PivotWorksheetSourceInput,
-    Sheet,
     StatusCode,
     TableInput,
     Workbook,
@@ -213,7 +212,7 @@ class CountedEditBatchTests(unittest.TestCase):
             self.assertEqual(calls, [])
             self.assertIs(wb.get_calc_mode(), mode)
 
-    def test_edit_calc_ends_the_edit_after_a_partial_array_child_refusal_with_cell_coordinates(self) -> None:
+    def test_edit_calc_ends_the_edit_after_a_later_cell_array_child_refusal_with_cell_coordinates(self) -> None:
         self._setup_iterative_cycle()
         self.ws.set_array_formula(ArrayFormula(range="E2:E3", formula="=SEQUENCE(2)"))
         before = self.ws.get_typed_value("A1").number
@@ -223,7 +222,7 @@ class CountedEditBatchTests(unittest.TestCase):
             ("row=2", "col=4"),
         )
         self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
-        self.assertEqual(self.ws.get_typed_value("D3").number, 33.0)
+        self.assertIsNone(self.ws.get_value("D3"))
         self.assertEqual(self.ws.get_typed_value("E3").number, 2.0)
         self.assertEqual(self.ws.get_typed_value("A1").number, before + 1)
 
@@ -290,7 +289,7 @@ class CountedEditBatchTests(unittest.TestCase):
             )
         self.assertEqual(calls, ["begin", "end"])
         self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
-        self.assertEqual(self.ws.get_typed_value("D3").number, 33.0)
+        self.assertIsNone(self.ws.get_value("D3"))
         self.ws.set_values("D4", [[1]])
 
     def test_edit_calc_writes_and_ends_nothing_after_a_refused_start(self) -> None:
@@ -304,26 +303,13 @@ class CountedEditBatchTests(unittest.TestCase):
         self.assertIsNone(self.ws.get_value("A1"))
         self.assertIsNone(self.ws.get_formula("A1"))
 
-    def test_edit_calc_keeps_edit_applied_context_when_adding_cell_coordinates(self) -> None:
-        original = Sheet.set_number
-
-        def fail_after_write(target: Sheet, *args: object, **kwargs: object) -> None:
-            original(target, *args, **kwargs)
-            if target is self.ws:
-                raise FormulonError(
-                    StatusCode.GRAPH_SCHEDULE_FAILED,
-                    "injected calculation failure",
-                    "edit=applied",
-                )
-
-        with patch.object(Sheet, "set_number", fail_after_write):
+    def test_edit_calc_keeps_edit_applied_context_without_adding_cell_coordinates(self) -> None:
+        with self._inject_failure_after_raw_success("fm_sheet_set_cell_block", lambda args: True):
             error = self._expect_error(
                 lambda: self.ws.set_values("A1", [[8]]),
                 StatusCode.GRAPH_SCHEDULE_FAILED,
             )
-        fields = error.context.split()
-        for field in ("edit=applied", "row=0", "col=0"):
-            self.assertIn(field, fields)
+        self.assertEqual(error.context, "edit=applied")
         self.assertIs(self.wb.get_calc_mode(), CalcMode.AUTO)
         self.assertEqual(self.ws.get_typed_value("A1").number, 8.0)
 

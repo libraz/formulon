@@ -81,14 +81,14 @@ class FormulaTextTests(unittest.TestCase):
         self.assertIsInstance(caught.exception, ValueError)
         self.assertIsNone(self.ws.get_value("A1"))
 
-    def test_set_values_stops_at_the_failing_cell(self) -> None:
+    def test_set_values_refusal_writes_nothing_and_names_the_cell(self) -> None:
         with self.assertRaises(FormulaSyntaxError) as caught:
             self.ws.set_values("B2", [[1, 2], ["=(", 4]])
         error = caught.exception
         self.assertIn("row=2", error.context)
         self.assertIn("col=1", error.context)
         self.assertIsInstance(error.parse_error, ParseError)
-        self.assertEqual(self.ws.get_values("B2:C3"), [[1.0, 2.0], [None, None]])
+        self.assertEqual(self.ws.get_values("B2:C3"), [[None, None], [None, None]])
 
     def test_grid_checks_run_before_any_write(self) -> None:
         with self.assertRaises(TypeError):

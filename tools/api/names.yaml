@@ -15365,7 +15365,7 @@ entries:
     py: set_values
     cell_args: [[0, 1]]
     surfaces: [wasm, native, py]
-    exception: "binding convenience: writes a dense two-dimensional array of values by the rules of the single-cell setter, and calculates once for the whole call in a workbook with circular-reference state"
+    exception: "binding convenience: writes a dense two-dimensional array in one atomic block write, so a refused cell leaves the sheet unchanged; an '=' string is a formula and a Date is its serial with a date format"
     facade: handwritten
   binding.list_cells:
     kind: op
