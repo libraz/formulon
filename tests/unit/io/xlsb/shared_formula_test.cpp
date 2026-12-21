@@ -306,6 +306,21 @@ TEST(XlsbSharedFormula, SixCellRowIsOneRecord) {
   ExpectSaved(GroupBook(Cells(ref), &ref), Cells(ref), {std::string("1,3:1,8 after 1,3: ") + kTimesTenFromD}, "E1,3");
 }
 
+TEST(XlsbSharedFormula, ColumnAbsoluteCellTimesANumberIsOneRecord) {
+  // =$A6*10 over E6:F8, as Excel writes it: PtgRefN with a relative row and column A kept absolute.
+  const MergeRange ref{5, 4, 7, 5};
+  Workbook wb = GroupBook({}, nullptr);
+  Sheet& sheet = wb.sheet(0);
+  for (const auto& [row, col] : Cells(ref)) {
+    sheet.set_cell_formula(row, col, "=$A" + std::to_string(row + 1U) + "*10");
+  }
+  sheet.mutable_shared_formula_groups().push_back(SharedFormulaGroup{ref});
+  for (const auto& [row, col] : Cells(ref)) {
+    sheet.set_cell_shared_formula_member(row, col);
+  }
+  ExpectSaved(wb, Cells(ref), {"5,4:7,5 after 5,4: 4c0000000000801e0a0005"}, "E5,4");
+}
+
 TEST(XlsbSharedFormula, OverwrittenFirstRowMovesTheRecordToTheNextMember) {
   // D2:E4 with D2 and E2 overwritten: the master is D3, which the members' PtgExp name and the record follows.
   // Opening the save shrinks the group to D3:E4, too small for a record.
@@ -345,12 +360,12 @@ TEST(XlsbSharedFormula, GroupsWithHalfTheirRefRoundedDownStillSharedAreOneRecord
 }
 
 TEST(XlsbSharedFormula, ShapesBeyondTheMeasuredOneAreWrittenCellByCell) {
-  // Only a relative cell times a number is measured; a call, a bare or absolute reference, a chain,
+  // Only a cell with a relative row times a number is measured; a call, a bare or row-absolute reference, a chain,
   // another operator, parentheses, a prefix operator and a constant keep the individual form. Opening the save
   // groups the six cells of each shape with a reference again; the constant joins none.
   const MergeRange ref{1, 3, 6, 3};
-  for (const char* pattern : {"=SUM(@,1)", "=@", "=$A$2*10", "=@*10+1", "=@*10*2", "=@+10", "=@&\"x\"", "=10*@",
-                              "=(@*10)", "=(@)*10", "=-@", "=5"}) {
+  for (const char* pattern : {"=SUM(@,1)", "=@", "=$A$2*10", "=A$2*10", "=@*10+1", "=@*10*2", "=@+10", "=@&\"x\"",
+                              "=10*@", "=(@*10)", "=(@)*10", "=-@", "=5"}) {
     SCOPED_TRACE(pattern);
     const bool constant = std::string(pattern) == "=5";
     ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr,
