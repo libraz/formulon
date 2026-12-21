@@ -464,6 +464,18 @@ TEST(FormulonCApiTableAutoExpand, BoxReadersFollowAGrowthWithoutARecalc) {
   EXPECT_EQ(Number(wb.handle, 0, 2, 9), 45.0);
 }
 
+// A spill-bounded box (D1:H2) that holds only the header the growth writes, not the entered cell, follows it.
+TEST(FormulonCApiTableAutoExpand, BoxReaderFollowsTheHeaderAColumnGrowthWrites) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 7, "=SEQUENCE(2)"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 9, "=COUNTA(H1#:D1)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Number(wb.handle, 0, 0, 9), 2.0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 2, 3, 5.0), 0);
+  ASSERT_TRUE(RangeIs(wb.handle, {1, 1, 3, 3}));
+  EXPECT_EQ(Number(wb.handle, 0, 0, 9), 3.0);
+}
+
 TEST(FormulonCApiTableAutoExpand, GrowthInsideAnEditBatch) {
   WorkbookGuard wb;
   BuildTable(wb);
