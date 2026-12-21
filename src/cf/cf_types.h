@@ -205,8 +205,8 @@ inline constexpr std::uint32_t kCfMaxCols = a1::kMaxCols;
 /// recover the classification from that extent (matching Excel, which
 /// treats `A:A` and `A1:A1048576` as identical); range-aware evaluation
 /// clamps the unbounded axis to the sheet's used range, and the writer
-/// re-emits the compact `A:A` / `1:1` form in x14 `xm:sqref` only (the legacy
-/// attribute is spelled by corners, as Excel saves it). This keeps the struct layout
+/// spells them by their corners in both the legacy attribute and x14
+/// `xm:sqref`, as Excel saves them. This keeps the struct layout
 /// (and its C-ABI mirror `fm_cell_rect_t`) unchanged.
 struct CFCellRange {
   CellAddress first{};

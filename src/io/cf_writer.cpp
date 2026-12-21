@@ -45,17 +45,16 @@ std::string_view IconSetNameToString(cf::IconSetName n) {
 /// Appends one `CFCellRange` as A1 (single cell) or A1:B5 (range). The
 /// reader accepts both `A1:A1` and `A1` for a single cell; the writer
 /// prefers the shorter `A1` form so the round-trip output matches what
-/// Excel emits. With `compact_axes`, whole-column / whole-row ranges take
-/// the `A:A` / `1:1` form; without it they are spelled by their corners
-/// (`A1:A1048576`), as Excel saves a legacy `sqref` attribute. The x14
-/// `xm:sqref` keeps the compact form; Excel's spelling there is unmeasured.
+/// Excel emits. Whole-column / whole-row ranges are spelled by their corners
+/// (`A1:A1048576`), as Excel saves both the legacy `sqref` attribute and the
+/// x14 `xm:sqref`.
 ///
 /// Returns `false` and leaves `out` untouched for an inverted range or
 /// one reaching outside the grid, which has no A1 spelling. The mutation
 /// API rejects such a rectangle at set time; this is the defensive half,
 /// so a model assembled in-process still cannot make the writer emit a
 /// reference Excel reads as a broken block.
-bool AppendA1Range(std::string& out, const cf::CFCellRange& r, bool compact_axes) {
+bool AppendA1Range(std::string& out, const cf::CFCellRange& r) {
   if (r.first.row > r.last.row || r.first.col > r.last.col || r.last.row >= cf::kCfMaxRows ||
       r.last.col >= cf::kCfMaxCols) {
     return false;
@@ -65,35 +64,21 @@ bool AppendA1Range(std::string& out, const cf::CFCellRange& r, bool compact_axes
     out.resize(mark);
     return false;
   };
-  if (compact_axes && r.is_full_col()) {
-    if (!a1::append_column_letters(out, r.first.col)) {
-      return fail();
-    }
+  if (!a1::append_column_letters(out, r.first.col)) {
+    return fail();
+  }
+  out.append(std::to_string(r.first.row + 1U));
+  if (r.first != r.last) {
     out.push_back(':');
     if (!a1::append_column_letters(out, r.last.col)) {
       return fail();
     }
-  } else if (compact_axes && r.is_full_row()) {
-    out.append(std::to_string(r.first.row + 1U));
-    out.push_back(':');
     out.append(std::to_string(r.last.row + 1U));
-  } else {
-    if (!a1::append_column_letters(out, r.first.col)) {
-      return fail();
-    }
-    out.append(std::to_string(r.first.row + 1U));
-    if (r.first != r.last) {
-      out.push_back(':');
-      if (!a1::append_column_letters(out, r.last.col)) {
-        return fail();
-      }
-      out.append(std::to_string(r.last.row + 1U));
-    }
   }
   return true;
 }
 
-std::string EncodeSqref(const std::vector<cf::CFCellRange>& ranges, bool compact_axes) {
+std::string EncodeSqref(const std::vector<cf::CFCellRange>& ranges) {
   std::string out;
   out.reserve(ranges.size() * 12);
   for (const auto& range : ranges) {
@@ -101,7 +86,7 @@ std::string EncodeSqref(const std::vector<cf::CFCellRange>& ranges, bool compact
     if (!out.empty()) {
       out.push_back(' ');
     }
-    if (!AppendA1Range(out, range, compact_axes)) {
+    if (!AppendA1Range(out, range)) {
       out.resize(mark);
     }
   }
@@ -438,7 +423,7 @@ void AppendX14CfRuleEntry(std::string& out, const cf::CFRule& r, const std::vect
     AppendX14DataBar(out, r.data_bar.value(), host, indexer, /*standalone=*/false);
   }
   out.append("</x14:cfRule><xm:sqref>");
-  AppendXmlEscaped(out, EncodeSqref(sqref, /*compact_axes=*/true));
+  AppendXmlEscaped(out, EncodeSqref(sqref));
   out.append("</xm:sqref></x14:conditionalFormatting>");
 }
 
@@ -541,7 +526,7 @@ void AppendX14OnlyRuleEntry(std::string& out, const cf::CFRule& r, std::string_v
     AppendX14Dxf(out, r, sheet.dxfs);
   }
   out.append("</x14:cfRule><xm:sqref>");
-  AppendXmlEscaped(out, EncodeSqref(block.sqref, /*compact_axes=*/true));
+  AppendXmlEscaped(out, EncodeSqref(block.sqref));
   out.append("</xm:sqref></x14:conditionalFormatting>");
 }
 
@@ -654,7 +639,7 @@ std::string write_conditional_formattings(const std::vector<cf::ConditionalForma
       continue;
     }
     out.append("<conditionalFormatting sqref=\"");
-    AppendXmlAttrEscaped(out, EncodeSqref(*view.sqref, /*compact_axes=*/false));
+    AppendXmlAttrEscaped(out, EncodeSqref(*view.sqref));
     out.push_back('"');
     if (view.pivot_scope) {
       out.append(" pivot=\"1\"");

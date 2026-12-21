@@ -729,6 +729,18 @@ TEST(CFWriter, AutomaticAxisDataBarNeedsTheExtension) {
             std::string::npos);
 }
 
+TEST(CFWriter, ExtensionSqrefSpellsWholeColumnsAndRowsByTheirCorners) {
+  cf::ConditionalFormat cf = LegacyShapedDataBar();
+  cf.rules[0].data_bar->axis_position = cf::DataBarAxisPosition::Automatic;
+  cf.sqref = {{{0, 1}, {cf::kCfMaxRows - 1U, 2}}, {{1, 3}, {1, 3}}};
+  std::string entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host);
+  EXPECT_NE(entries.find("<xm:sqref>B1:C1048576 D2</xm:sqref>"), std::string::npos) << entries;
+
+  cf.sqref = {{{1, 0}, {2, cf::kCfMaxCols - 1U}}};
+  entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host);
+  EXPECT_NE(entries.find("<xm:sqref>A2:XFD3</xm:sqref>"), std::string::npos) << entries;
+}
+
 TEST(CFWriter, EditedModelRewritesTheLoadedOverlayAndKeepsWhatItDoesNotModel) {
   // The captured payload no longer matches the model (whose settings
   // differ from it), so the model-owned attributes and colours are
@@ -1010,6 +1022,32 @@ TEST(CFWriter, X14OnlyRulesReadBackIntoTheModel) {
   EXPECT_EQ(adopted.dxf_id, std::optional<std::uint32_t>(0U));
   EXPECT_EQ(dxfs.size(), 1u);
   EXPECT_EQ(out[1].sqref, cf.sqref);
+}
+
+TEST(CFWriter, X14OnlyRuleOverAWholeColumnIsSpelledByCornersAndReadsBack) {
+  DifferentialFormat dxf;
+  dxf.has_font = true;
+  dxf.font.has_bold = true;
+  dxf.font.bold = true;
+  std::vector<DifferentialFormat> dxfs = {dxf};
+  cf::ConditionalFormat cf = MixedBlock();
+  cf.rules[0].dxf_id = 0U;
+  cf.sqref = {{{0, 1}, {cf::kCfMaxRows - 1U, 1}}};
+  const CfSheetContext sheet{"Sheet2", 1, &dxfs};
+  const std::string entries = merge_x14_cf_entries(std::string(), {cf}, default_excel_profile().host, nullptr, sheet);
+  EXPECT_NE(entries.find("<xm:sqref>B1:B1048576</xm:sqref>"), std::string::npos) << entries;
+  std::string xml = "<worksheet>";
+  xml.append(write_conditional_formattings({cf}, dxfs.size(), default_excel_profile().host, nullptr, sheet));
+  xml.append(entries);
+  xml.append("</worksheet>");
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_string(xml.c_str())) << xml;
+  auto out_or = read_conditional_formats(doc.child("worksheet"), nullptr, &dxfs);
+  ASSERT_TRUE(static_cast<bool>(out_or));
+  ASSERT_EQ(out_or.value().size(), 2u);
+  ASSERT_EQ(out_or.value()[1].sqref.size(), 1u);
+  EXPECT_TRUE(out_or.value()[1].sqref[0].is_full_col());
+  EXPECT_EQ(out_or.value()[1].sqref, cf.sqref);
 }
 
 }  // namespace
