@@ -1094,7 +1094,7 @@ TEST(FormulonCApiFormulaEntry, QualifiedRightOperandIsShownByTheLocalRule) {
 }
 
 // An area token typed corner-reversed is stored top-left first by entry, a
-// single cell write and a block write alike; a loaded formula keeps it.
+// single cell write and a block write alike, and by load.
 TEST(FormulonCApiFormulaEntry, EnteredAreaTokenIsStoredTopLeftFirst) {
   WorkbookGuard wb;
   MakeWorkbook(&wb);
@@ -1119,11 +1119,11 @@ TEST(FormulonCApiFormulaEntry, EnteredAreaTokenIsStoredTopLeftFirst) {
   WorkbookGuard loaded;
   ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
       << fm_get_last_error_message();
-  EXPECT_EQ(GetFormula(loaded.handle, 0, 1), "=SUM(F3:D1)");
+  EXPECT_EQ(GetFormula(loaded.handle, 0, 1), "=SUM(D1:F3)");
 }
 
-// Names, rules and formulas typed in R1C1 store their area tokens top-left corner first too; a loaded name, rule or
-// validation keeps its stored text. Not measured for conditional formats on this host.
+// Names, rules and formulas typed in R1C1 store their area tokens top-left corner first too, and so does load. A
+// loaded conditional format is measured; a loaded name and validation follow the shared rule.
 TEST(FormulonCApiFormulaEntry, AreaTokenOutsideACellIsStoredTopLeftFirst) {
   WorkbookGuard wb;
   MakeWorkbook(&wb);
@@ -1174,11 +1174,11 @@ TEST(FormulonCApiFormulaEntry, AreaTokenOutsideACellIsStoredTopLeftFirst) {
   ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
       << fm_get_last_error_message();
   ASSERT_EQ(fm_workbook_get_defined_name_at(loaded.handle, 0, &name), 0);
-  EXPECT_STREQ(name.formula, "=Sheet1!$F$3:$D$1");
+  EXPECT_STREQ(name.formula, "=Sheet1!$D$1:$F$3");
   ASSERT_EQ(fm_sheet_get_cf_rule_at(loaded.handle, 0, 0, &rule), 0);
-  EXPECT_STREQ(rule.formula1, "=COUNTA(F3:D1)>0");
+  EXPECT_STREQ(rule.formula1, "=COUNTA(D1:F3)>0");
   ASSERT_EQ(fm_sheet_get_validation_at(loaded.handle, 0, 0, &validation), 0);
-  EXPECT_STREQ(validation.formula1, "=COUNTA(F3:D1)>0");
+  EXPECT_STREQ(validation.formula1, "=COUNTA(D1:F3)>0");
 }
 
 // Excel respells a cell formula on open as it does on entry, and saves that
@@ -1595,6 +1595,33 @@ TEST(FormulonCApiFormulaEntry, LoadedCalculatedColumnSpanIsReadInTabOrder) {
   const std::string table_xml = ReadPart(SaveXlsx(loaded.handle).first, "xl/tables/table1.xml");
   EXPECT_NE(table_xml.find("<calculatedColumnFormula>SUM(Data:Mid!$A$1)</calculatedColumnFormula>"), std::string::npos)
       << table_xml;
+}
+
+// A loaded table column's calculated and totals formulas store their area tokens top-left corner first, as the
+// column's cells do.
+TEST(FormulonCApiFormulaEntry, LoadedTableColumnFormulasStoreAreaTokensTopLeftFirst) {
+  WorkbookGuard source;
+  MakeWorkbook(&source);
+  ASSERT_EQ(fm_sheet_set_text(source.handle, 0, 0, 0, "x"), 0);
+  ASSERT_EQ(fm_sheet_set_text(source.handle, 0, 0, 1, "y"), 0);
+  fm_table_spec_t spec = FM_STRUCT_INIT(fm_table_spec_t);
+  spec.range = fm_cell_rect_t{0, 0, 2, 1};
+  spec.name = "Corners";
+  std::size_t table = 0;
+  ASSERT_EQ(fm_sheet_add_table(source.handle, 0, &spec, &table), 0) << fm_get_last_error_message();
+  formulon::TableColumn& column = source.handle->workbook().mutable_tables()[0].columns[1];
+  column.calculated_column_formula = "SUM(F3:D1)";
+  column.totals_function = "custom";
+  column.totals_row_formula = "COUNTA($F:D)";
+  const auto package = SaveXlsx(source.handle).first;
+  ASSERT_NE(ReadPart(package, "xl/tables/table1.xml").find("SUM(F3:D1)"), std::string::npos);
+
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  const formulon::TableColumn& read = loaded.handle->workbook().tables()[0].columns[1];
+  EXPECT_EQ(read.calculated_column_formula, "SUM(D1:F3)");
+  EXPECT_EQ(read.totals_row_formula, "COUNTA(D:$F)");
 }
 
 // On open Excel drops the quotes a qualifier of this workbook does not need in a

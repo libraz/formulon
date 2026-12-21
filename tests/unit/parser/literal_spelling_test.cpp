@@ -777,6 +777,9 @@ TEST(OrderAreaCorners, OrdersEachAxisOfOneAreaToken) {
       {"=LET(a,LET(LE,5,1),LE:B)", "=LET(a,LET(LE,5,1),B:LE)"},
       {"=LET(a,LE,LE:B)", "=LET(a,LE,B:LE)"},
       {"=LET(x,LE:B,x)", "=LET(x,B:LE,x)"},
+      {"=SUM(A10:A9)", "=SUM(A9:A10)"},
+      {"=SUM(AA1:Z1)", "=SUM(Z1:AA1)"},
+      {"=SUM(A1:B2)+F3:D1", "=SUM(A1:B2)+D1:F3"},
   };
   for (const auto& [typed, stored] : cases) {
     EXPECT_EQ(order_area_corners(typed), stored) << typed;
@@ -808,7 +811,10 @@ TEST(OrderAreaCorners, KeepsRangeOperationsAndOtherText) {
                             "=_xlfn.LET(_xlpm.le,5,LE:B)",
                             "=LET(LE,5,LAMBDA(y,LE:B)(1))",
                             "=LAMBDA([LE],LE:B)(1)",
-                            "=LAMBDA(x,B:X)(1)"}) {
+                            "=LAMBDA(x,B:X)(1)",
+                            "=SUM(A9:A10)",
+                            "=SUM(Z1:AA1)",
+                            "=SUM(A1:B2,C1:C3)"}) {
     EXPECT_EQ(order_area_corners(typed), typed) << typed;
   }
 }

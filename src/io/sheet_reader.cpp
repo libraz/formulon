@@ -42,6 +42,7 @@
 #include "parser/ast_format.h"
 #include "parser/ast_shift.h"
 #include "parser/formula_prefix.h"
+#include "parser/literal_spelling.h"
 #include "parser/parser.h"
 #include "phonetic.h"
 #include "pugixml.hpp"
@@ -242,6 +243,13 @@ void RegisterDataTable(Sheet& sheet, std::uint32_t row, std::uint32_t col, const
   }
 }
 
+/// A cell formula body or shared master as the file stores it, read as Excel's open reads it: bare calls of a
+/// function the file cannot know read as UDFs, and each area token is written top-left corner first. A shared
+/// follower is the shifted master and is not reordered on its own.
+std::string LoadedFormulaBody(std::string_view body) {
+  return parser::order_area_corners(parser::spell_bare_calls_as_udf(body, &bare_call_reads_as_udf));
+}
+
 /// Reads the `<f>` child of `c_node` and updates `formula_out`. Returns
 /// `false` and surfaces an error when a slave occurrence references an
 /// unknown `si`. `shared` is the per-sheet map of master formulas.
@@ -275,7 +283,7 @@ Expected<void, Error> ResolveFormula(const pugi::xml_node& c_node,
   if (ftype != "shared") {
     // Plain formula (or an unhandled variant we treat as plain).
     ReadFormulaElementText(formula_out, f_node);
-    formula_out = parser::spell_bare_calls_as_udf(formula_out, &bare_call_reads_as_udf);
+    formula_out = LoadedFormulaBody(formula_out);
     return Expected<void, Error>::Ok();
   }
 
@@ -291,7 +299,7 @@ Expected<void, Error> ResolveFormula(const pugi::xml_node& c_node,
   ReadFormulaElementText(body, f_node);
   if (!body.empty()) {
     // Master occurrence: register and use as formula text.
-    body = parser::spell_bare_calls_as_udf(body, &bare_call_reads_as_udf);
+    body = LoadedFormulaBody(body);
     shared[si] = SharedFormulaMaster{body, row, col, nullptr, false};
     formula_out = std::move(body);
     return Expected<void, Error>::Ok();
@@ -577,14 +585,14 @@ struct SaxApplyState {
 Expected<std::string, Error> ResolveSharedFromRecord(const CellRecord& rec,
                                                      std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared) {
   if (rec.f_t != "shared") {
-    return parser::spell_bare_calls_as_udf(rec.formula, &bare_call_reads_as_udf);
+    return LoadedFormulaBody(rec.formula);
   }
   if (rec.f_si.empty()) {
     return make_error(FormulonErrorCode::kIoSheetCorrupt, "shared formula: <f t='shared'> missing 'si'",
                       "context=sheet_reader_sax");
   }
   ASSIGN_OR_RETURN(const std::uint32_t si, ParseSharedFormulaSi(rec.f_si));
-  std::string body = parser::spell_bare_calls_as_udf(rec.formula, &bare_call_reads_as_udf);
+  std::string body = LoadedFormulaBody(rec.formula);
   if (!body.empty()) {
     // Master occurrence: register and use its body.
     shared[si] = SharedFormulaMaster{body, rec.row, rec.col, nullptr, false};

@@ -1608,9 +1608,10 @@ class Workbook {
   /// stores, as Excel does on open under `locale`; the .xlsx reader calls it
   /// once sheets, defined names and tables are in. A token naming an entry
   /// `folds` renamed takes its new name. Defined names, conditional formats
-  /// and validations keep their text except a 3-D span's order and quoting;
-  /// a table column's calculated formula gets a cell formula's span order and
-  /// quoting, and totals formulas keep theirs. Cached values and recalc marks stay.
+  /// and validations keep their text except a 3-D span's order and quoting
+  /// and each area token's corner order; a table column's calculated and
+  /// totals formulas get a cell formula's span and corner order and quoting.
+  /// Cached values and recalc marks stay.
   void respell_loaded_formulas(ExcelLocale locale, const std::vector<LoadedNameFold>& folds);
 
   /// Smallest N >= 1 such that `<word><N>` is not the name or display name

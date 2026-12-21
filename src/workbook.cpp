@@ -1009,7 +1009,8 @@ void Workbook::mark_all_formulas_dirty() {
 
 void Workbook::respell_loaded_formulas(ExcelLocale locale, const std::vector<LoadedNameFold>& folds) {
   for (std::size_t i = 0; i < defined_names_.entries().size(); ++i) {
-    std::string ordered = eval::order_loaded_qualifiers(*this, defined_names_.entries()[i].formula);
+    std::string ordered =
+        parser::order_area_corners(eval::order_loaded_qualifiers(*this, defined_names_.entries()[i].formula));
     if (ordered != defined_names_.entries()[i].formula) {
       defined_names_.formula(i) = std::move(ordered);
     }
@@ -1019,19 +1020,22 @@ void Workbook::respell_loaded_formulas(ExcelLocale locale, const std::vector<Loa
       for (cf::CFRule& rule : format.rules) {
         for (std::optional<std::string>* text : {&rule.formula1, &rule.formula2}) {
           if (text->has_value()) {
-            **text = eval::order_loaded_qualifiers(*this, **text);
+            **text = parser::order_area_corners(eval::order_loaded_qualifiers(*this, **text));
           }
         }
       }
     }
     for (DataValidation& validation : sheet.mutable_validations()) {
-      validation.formula1 = eval::order_loaded_sheet_spans(*this, validation.formula1);
-      validation.formula2 = eval::order_loaded_sheet_spans(*this, validation.formula2);
+      validation.formula1 = parser::order_area_corners(eval::order_loaded_sheet_spans(*this, validation.formula1));
+      validation.formula2 = parser::order_area_corners(eval::order_loaded_sheet_spans(*this, validation.formula2));
     }
   }
   for (TableMetadata& table : tables_) {
     for (TableColumn& column : table.columns) {
-      column.calculated_column_formula = eval::order_loaded_qualifiers(*this, column.calculated_column_formula);
+      column.calculated_column_formula =
+          parser::order_area_corners(eval::order_loaded_qualifiers(*this, column.calculated_column_formula));
+      column.totals_row_formula =
+          parser::order_area_corners(eval::order_loaded_qualifiers(*this, column.totals_row_formula));
     }
   }
   for (std::size_t index = 0; index < sheets_.size(); ++index) {

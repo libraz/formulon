@@ -61,6 +61,28 @@ TEST(SheetReader, EmptySheetDataNoCells) {
   EXPECT_EQ(ctx.pending_sst_cells.size(), 0U);
 }
 
+// Excel's open stores a cell formula's area tokens top-left corner first, a shared master's included.
+TEST(SheetReader, LoadedAreaTokensAreStoredTopLeftFirst) {
+  const char* xml =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+      "<row r=\"1\"><c r=\"B1\"><f t=\"shared\" ref=\"B1:B3\" si=\"0\">SUM(D$2:F1)</f></c>"
+      "<c r=\"C1\"><f>SUM(F3:D1)</f></c><c r=\"E1\"><f>SUM(D1:F3)</f></c></row>"
+      "<row r=\"2\"><c r=\"B2\"><f t=\"shared\" si=\"0\"/></c></row>"
+      "<row r=\"3\"><c r=\"B3\"><f t=\"shared\" si=\"0\"/></c></row>"
+      "</sheetData></worksheet>";
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_string(xml));
+  Workbook wb = Workbook::create();
+  SheetReadContext ctx;
+  std::deque<std::string> text_storage;
+  ASSERT_TRUE(static_cast<bool>(read_sheet_data(doc, 0U, wb, ctx, text_storage)));
+  const Sheet& sheet = wb.sheet(0);
+  EXPECT_EQ(sheet.cell_at(0U, 2U)->formula_text, "=SUM(D1:F3)");
+  EXPECT_EQ(sheet.cell_at(0U, 4U)->formula_text, "=SUM(D1:F3)");
+  EXPECT_EQ(sheet.cell_at(0U, 1U)->formula_text, "=SUM(D1:F$2)");
+  EXPECT_EQ(sheet.cell_at(1U, 1U)->formula_text, "=SUM(D2:F$2)");
+}
+
 TEST(SheetReader, SimpleLiteralsAndFormulaRecalc) {
   // A1=1, A2=2, A3==A1+A2 ; after recalc, A3=3.
   const char* xml =

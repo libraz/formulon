@@ -1051,9 +1051,102 @@ bool bound_by_enclosing(const std::vector<BindingFrame>& frames, std::string_vie
   return false;
 }
 
+bool ascii_alnum_or_dollar(char c) noexcept {
+  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '$';
+}
+
+// True when `c` may continue a longer token than the bare run beside a `:`.
+bool joins_a_longer_token(char c) noexcept {
+  return c == '.' || c == '_' || c == '\\' || static_cast<unsigned char>(c) >= 0x80U;
+}
+
+// Letters and digits of a bare `$`-marked A1 half, or false when `half` has another shape.
+bool split_bare_half(std::string_view half, std::string_view* letters, std::string_view* digits) noexcept {
+  std::size_t at = half.empty() || half[0] != '$' ? 0U : 1U;
+  const std::size_t letters_at = at;
+  while (at < half.size() && ((half[at] >= 'A' && half[at] <= 'Z') || (half[at] >= 'a' && half[at] <= 'z'))) {
+    ++at;
+  }
+  *letters = half.substr(letters_at, at - letters_at);
+  at += at < half.size() && half[at] == '$' ? 1U : 0U;
+  const std::size_t digits_at = at;
+  while (at < half.size() && half[at] >= '0' && half[at] <= '9') {
+    ++at;
+  }
+  *digits = half.substr(digits_at, at - digits_at);
+  return at == half.size();
+}
+
+// `a` after `b` as a column (letters, case folded) or a row (digits), comparing shorter first.
+bool axis_after(std::string_view a, std::string_view b, bool letters) noexcept {
+  if (a.empty() || b.empty()) {
+    return false;
+  }
+  if (!letters) {
+    while (a.size() > 1U && a[0] == '0') {
+      a.remove_prefix(1U);
+    }
+    while (b.size() > 1U && b[0] == '0') {
+      b.remove_prefix(1U);
+    }
+  }
+  if (a.size() != b.size()) {
+    return a.size() > b.size();
+  }
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    const char x = letters ? static_cast<char>(a[i] & ~0x20) : a[i];
+    const char y = letters ? static_cast<char>(b[i] & ~0x20) : b[i];
+    if (x != y) {
+      return x > y;
+    }
+  }
+  return false;
+}
+
+// True when some `:` of `formula` may join a reversed area token: a byte scan, no tokenizing. A run that may belong
+// to a longer token counts as a candidate.
+bool may_hold_reversed_area(std::string_view formula) noexcept {
+  for (std::size_t colon = formula.find(':'); colon != std::string_view::npos; colon = formula.find(':', colon + 1U)) {
+    std::size_t left_end = colon;
+    left_end -= left_end > 0U && formula[left_end - 1U] == '.' ? 1U : 0U;
+    std::size_t left_begin = left_end;
+    while (left_begin > 0U && ascii_alnum_or_dollar(formula[left_begin - 1U])) {
+      --left_begin;
+    }
+    std::size_t right_begin = colon + 1U;
+    right_begin += right_begin < formula.size() && formula[right_begin] == '.' ? 1U : 0U;
+    std::size_t right_end = right_begin;
+    while (right_end < formula.size() && ascii_alnum_or_dollar(formula[right_end])) {
+      ++right_end;
+    }
+    if (left_begin == left_end || right_begin == right_end) {
+      continue;
+    }
+    if ((left_begin > 0U && joins_a_longer_token(formula[left_begin - 1U])) ||
+        (right_end < formula.size() && joins_a_longer_token(formula[right_end]))) {
+      return true;
+    }
+    std::string_view left_letters;
+    std::string_view left_digits;
+    std::string_view right_letters;
+    std::string_view right_digits;
+    if (!split_bare_half(formula.substr(left_begin, left_end - left_begin), &left_letters, &left_digits) ||
+        !split_bare_half(formula.substr(right_begin, right_end - right_begin), &right_letters, &right_digits)) {
+      continue;
+    }
+    if (axis_after(left_letters, right_letters, true) || axis_after(left_digits, right_digits, false)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 std::string order_area_corners(std::string_view formula) {
+  if (!may_hold_reversed_area(formula)) {
+    return std::string(formula);
+  }
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
   std::vector<BindingFrame> frames;
