@@ -23,6 +23,7 @@
 #include "eval/defined_name_resolve.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
+#include "eval/function_registry.h"
 #include "eval/lazy_impls.h"
 #include "eval/name_env.h"
 #include "eval/name_env_resolve.h"
@@ -76,6 +77,13 @@ constexpr bool carries_xlookup_result(std::uint32_t index) {
 bool is_reference_call_name(std::string_view name) noexcept {
   const LazyEntry* entry = find_lazy_entry(strip_future_prefix(name));
   return entry != nullptr && entry->ref_result != RefResult::kNone && entry->ref_result != RefResult::kProjected;
+}
+
+// A call no lazy entry or built-in of the host answers: a LAMBDA a name or a parameter holds, a host function or an
+// unknown name. Its result is only known once evaluated.
+bool calls_user_function(std::string_view name, const FunctionRegistry& registry) noexcept {
+  const std::string_view bare = strip_future_prefix(name);
+  return find_lazy_entry(bare) == nullptr && lookup_on_current_host(registry, bare) == nullptr;
 }
 
 bool is_reference_producer(const parser::AstNode& node) {
@@ -375,7 +383,7 @@ bool resolve_endpoint(const parser::AstNode& endpoint, Arena& arena, const Funct
                              out_right_col, fault, read);
   }
   if (node.kind() == parser::NodeKind::Call) {
-    if (!is_reference_call_name(node.as_call_name())) {
+    if (!is_reference_call_name(node.as_call_name()) && !calls_user_function(node.as_call_name(), registry)) {
       return non_reference_operand(node, ErrorCode::Value, arena, registry, ctx, fault, read);
     }
     return evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row,
@@ -385,10 +393,11 @@ bool resolve_endpoint(const parser::AstNode& endpoint, Arena& arena, const Funct
   if (parser::is_external_name_call(node)) {
     return non_reference_operand(node, ErrorCode::Value, arena, registry, ctx, fault, read);
   }
-  // A LET, a lambda call, an `@` or a spill reference names its rectangle once evaluated, as a
+  // A LET, a lambda call, an `@`, an intersection or a spill reference names its rectangle once evaluated, as a
   // reference-returning call does.
   if (node.kind() == parser::NodeKind::LetBinding || node.kind() == parser::NodeKind::LambdaCall ||
-      node.kind() == parser::NodeKind::ImplicitIntersection || node.kind() == parser::NodeKind::SpillRef) {
+      node.kind() == parser::NodeKind::ImplicitIntersection || node.kind() == parser::NodeKind::IntersectOp ||
+      node.kind() == parser::NodeKind::SpillRef) {
     if (!evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row, out_left_col,
                             out_bottom_row, out_right_col, fault)) {
       return false;

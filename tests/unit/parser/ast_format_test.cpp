@@ -860,6 +860,63 @@ TEST(AstFormat, BoundNameLeftOfColonPrintsBare) {
   }
 }
 
+const AstNode* FindKind(const AstNode& node, NodeKind kind) {
+  if (node.kind() == kind) {
+    return &node;
+  }
+  for (std::uint32_t i = 0; i < detail::ast_child_count(node); ++i) {
+    if (const AstNode* hit = FindKind(detail::ast_child_at(node, i), kind)) {
+      return hit;
+    }
+  }
+  return nullptr;
+}
+
+// A bound name left of `:` before a sheet-qualified reference stays that name, the same precedence the column pair
+// takes; outside the binding's scope the same text is a 3-D span. A span whose first sheet is spelled like a name in
+// scope prints quoted, so the text reads back as the same tree.
+TEST(AstFormat, BoundNameLeftOfColonStopsTheSheetSpan) {
+  struct Case {
+    const char* src;
+    bool span;
+  };
+  for (const Case& c :
+       {Case{"=LAMBDA(x,SUM(x:Sheet1!D3))", false}, Case{"=LET(x,D1,SUM(x:Sheet1!D3))", false},
+        Case{"=LAMBDA(x,SUM(X:Sheet1!D3))", false}, Case{"=LAMBDA(x,SUM(x:Sheet1!D3:E4))", false},
+        Case{"=LAMBDA([x],SUM(x:Sheet1!D3))", false}, Case{"=LET(x,D1,LET(y,2,SUM(x:Sheet1!D3)))", false},
+        Case{"=LET(Sheet2,1,SUM(Sheet2:Sheet3!A1))", false}, Case{"=SUM(x:Sheet1!D3)", true},
+        Case{"=LET(x,D1,x)+SUM(x:Sheet1!D3)", true}, Case{"=LET(x,1,SUM('x':Sheet3!A1))", true},
+        Case{"=LET(x,1,SUM('x:Sheet3'!A1))", true}}) {
+    Arena arena;
+    Parser parser(c.src, arena);
+    AstNode* root = parser.parse();
+    ASSERT_NE(root, nullptr) << c.src;
+    EXPECT_EQ(FindKind(*root, NodeKind::Ref3D) != nullptr, c.span) << c.src;
+    if (!c.span) {
+      const AstNode* range = FindKind(*root, NodeKind::RangeOp);
+      ASSERT_NE(range, nullptr) << c.src;
+      EXPECT_EQ(range->as_range_operand(0).kind(), NodeKind::NameRef) << c.src;
+    }
+    const std::string shown = "=" + format_formula(*root);
+    Arena arena2;
+    Parser reparse(shown, arena2);
+    AstNode* again = reparse.parse();
+    ASSERT_NE(again, nullptr) << shown;
+    EXPECT_EQ(FindKind(*again, NodeKind::Ref3D) != nullptr, c.span) << shown;
+    EXPECT_EQ("=" + format_formula(*again), shown);
+  }
+  Arena arena;
+  Parser bound("=LAMBDA(x,SUM(x:Sheet1!D3))", arena);
+  const AstNode* root = bound.parse();
+  ASSERT_NE(root, nullptr);
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), "LAMBDA(_xlpm.x,SUM(_xlpm.x:'Sheet1'!D3))");
+  Parser span("=LET(x,1,SUM('x':Sheet3!A1))", arena);
+  root = span.parse();
+  ASSERT_NE(root, nullptr);
+  EXPECT_EQ("=" + format_formula(*root), "=LET(x,1,SUM('x:Sheet3'!A1))");
+  EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), "LET(_xlpm.x,1,SUM('x:Sheet3'!A1))");
+}
+
 // ---------------------------------------------------------------------------
 // respell_storage_over_source
 // ---------------------------------------------------------------------------

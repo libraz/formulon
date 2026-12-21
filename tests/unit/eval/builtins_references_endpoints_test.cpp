@@ -344,6 +344,29 @@ TEST(ReferenceCall, IndexAsRangeEndpoint) {
   EXPECT_EQ(out_of_range.as_error(), ErrorCode::Ref);
 }
 
+// A LAMBDA call (inline, named, parameter-bound, recursive) and an intersection stand for the reference they
+// evaluate to as a `:` endpoint, as an OFFSET call does.
+TEST(RangeEndpoint, LambdaCallAndIntersectionEndpoints) {
+  Workbook wb = Workbook::create();
+  const double column[] = {1.0, 10.0, 100.0, 1000.0, 10000.0};
+  for (std::uint32_t r = 0; r < 5U; ++r) {
+    wb.sheet(0).set_cell_value(r, 3U, Value::number(column[r]));
+  }
+  const std::pair<const char*, const char*> names[] = {
+      {"Pick", "=LAMBDA(x,x)"},
+      {"Rec", "=LAMBDA(n,IF(n<=0,Sheet1!$D$1,Rec(n-1)))"},
+      {"SumTo", "=LAMBDA(x,SUM(x:Sheet1!$D$3))"},
+  };
+  for (const auto& [name, formula] : names) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name(name, formula))) << name;
+  }
+  const Sheet& s1 = wb.sheet(0);
+  for (const char* formula : {"=SUM(LAMBDA(x,x)(D1):D3)", "=SUM(Pick(D1):D3)", "=LAMBDA(f,SUM(f(D1):D3))(LAMBDA(x,x))",
+                              "=SUM(Rec(2):D3)", "=SumTo(D1)", "=SUM((D1:D1 D1:D5):D3)"}) {
+    ExpectNumber(EvalSourceIn(formula, wb, s1), 111.0, formula);
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

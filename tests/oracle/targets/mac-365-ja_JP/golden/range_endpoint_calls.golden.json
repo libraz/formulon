@@ -1,12 +1,12 @@
 {
   "suite": "range_endpoint_calls",
-  "description": "`:` operator with OFFSET / INDIRECT calls on either or both endpoints. Excel 365 accepts these syntactically and unions the resolved rectangles. IronCalc's `range_operator` fixture exercises the same shapes; this file reuses representative cases so we can pin Mac Excel 365 (ja-JP) directly rather than depending on IronCalc's documented values. Each setup is small and self-contained.\n",
+  "description": "`:` operator with OFFSET / INDIRECT calls on either or both endpoints, and with LAMBDA call results (inline, named, parameter-bound, recursive) and an intersection result as an endpoint. Excel 365 accepts these syntactically and unions the resolved rectangles. IronCalc's `range_operator` fixture exercises the same shapes; this file reuses representative cases so we can pin Mac Excel 365 (ja-JP) directly rather than depending on IronCalc's documented values. Each setup is small and self-contained.\n",
   "environment": {
-    "excel_version": "16.113.3",
+    "excel_version": "16.118",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-10-08T04:37:32Z"
+    "generated_at": "2026-12-21T08:48:23Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -253,6 +253,201 @@
       "expect": {
         "kind": "number",
         "value": 110.0
+      }
+    },
+    {
+      "id": "sum_inline_lambda_call_to_ref",
+      "formula": "=SUM(LAMBDA(x,x)(D1):D3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "D3": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "D4": {
+          "kind": "number",
+          "value": 1000.0
+        },
+        "D5": {
+          "kind": "number",
+          "value": 10000.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 111.0
+      }
+    },
+    {
+      "id": "sum_named_lambda_call_to_ref",
+      "formula": "=SUM(Pick(D1):D3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "D3": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "D4": {
+          "kind": "number",
+          "value": 1000.0
+        },
+        "D5": {
+          "kind": "number",
+          "value": 10000.0
+        }
+      },
+      "names": {
+        "Pick": "=LAMBDA(x,x)",
+        "Rec": "=LAMBDA(n,IF(n<=0,Sheet1!$D$1,Rec(n-1)))",
+        "SumTo": "=LAMBDA(x,SUM(x:Sheet1!$D$3))"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 111.0
+      }
+    },
+    {
+      "id": "sum_parameter_lambda_call_to_ref",
+      "formula": "=LAMBDA(f,SUM(f(D1):D3))(LAMBDA(x,x))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "D3": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "D4": {
+          "kind": "number",
+          "value": 1000.0
+        },
+        "D5": {
+          "kind": "number",
+          "value": 10000.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 111.0
+      }
+    },
+    {
+      "id": "sum_recursive_lambda_call_to_ref",
+      "formula": "=SUM(Rec(2):D3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "D3": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "D4": {
+          "kind": "number",
+          "value": 1000.0
+        },
+        "D5": {
+          "kind": "number",
+          "value": 10000.0
+        }
+      },
+      "names": {
+        "Pick": "=LAMBDA(x,x)",
+        "Rec": "=LAMBDA(n,IF(n<=0,Sheet1!$D$1,Rec(n-1)))",
+        "SumTo": "=LAMBDA(x,SUM(x:Sheet1!$D$3))"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 111.0
+      }
+    },
+    {
+      "id": "named_lambda_parameter_to_qualified_ref",
+      "formula": "=SumTo(D1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "D3": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "D4": {
+          "kind": "number",
+          "value": 1000.0
+        },
+        "D5": {
+          "kind": "number",
+          "value": 10000.0
+        }
+      },
+      "names": {
+        "Pick": "=LAMBDA(x,x)",
+        "Rec": "=LAMBDA(n,IF(n<=0,Sheet1!$D$1,Rec(n-1)))",
+        "SumTo": "=LAMBDA(x,SUM(x:Sheet1!$D$3))"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 111.0
+      }
+    },
+    {
+      "id": "sum_intersection_to_ref",
+      "formula": "=SUM((D1:D1 D1:D5):D3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "D3": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "D4": {
+          "kind": "number",
+          "value": 1000.0
+        },
+        "D5": {
+          "kind": "number",
+          "value": 10000.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 111.0
       }
     }
   ]

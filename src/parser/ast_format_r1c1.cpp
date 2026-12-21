@@ -18,6 +18,7 @@
 #include "parser/ast_format.h"
 #include "parser/ast_format_internal.h"
 #include "parser/formula_prefix.h"
+#include "parser/parser_detail.h"
 #include "parser/reference.h"
 #include "parser/structured_ref_payload.h"
 #include "parser/structured_ref_spelling.h"
@@ -82,11 +83,13 @@ void AppendExternalRef(const AstNode& node, const Host& host, std::string& out) 
 }
 
 // A 3-D span quotes as one unit when either endpoint needs quoting
-// (`'Data:My Sheet'!`); a separately quoted second sheet is no span.
-void AppendRef3D(const AstNode& node, const Host& host, std::string& out) {
+// (`'Data:My Sheet'!`), or when its first sheet is spelled like a LET / LAMBDA name in scope; a separately quoted
+// second sheet is no span.
+void AppendRef3D(const AstNode& node, const Host& host, const detail::NameScope& scope, std::string& out) {
   const std::string_view begin = node.as_ref3d_sheet_begin();
   const std::string_view end = node.as_ref3d_sheet_end();
-  const bool quote = local_sheet_needs_quoting_r1c1(begin) || local_sheet_needs_quoting_r1c1(end);
+  const bool quote = local_sheet_needs_quoting_r1c1(begin) || local_sheet_needs_quoting_r1c1(end) ||
+                     detail::ContainsNameIgnoreCase(scope, begin);
   detail::AppendSheetSpan(begin, end, quote, out);
   out.push_back('!');
   AppendCell(node.as_ref3d_cell(), host, out);
@@ -120,6 +123,7 @@ struct Emitter {
   Host host;
   ParenCounts parens;
   const StructuredRefDisplay* display;
+  mutable detail::NameScope scope;  // LET / LAMBDA names bound around the node being emitted
 
   void emit(const AstNode& node, std::string& out) const {
     switch (node.kind()) {
@@ -207,7 +211,7 @@ struct Emitter {
         out.push_back('#');
         return;
       case NodeKind::Ref3D:
-        AppendRef3D(node, host, out);
+        AppendRef3D(node, host, scope, out);
         return;
       case NodeKind::ExternalRef:
         AppendExternalRef(node, host, out);
@@ -291,21 +295,30 @@ struct Emitter {
         if (n > 0) {
           out.push_back(',');
         }
+        const std::size_t base = scope.size();
+        for (std::uint32_t i = 0; i < n; ++i) {
+          scope.push_back(cell_shaped_name_bare(node.as_lambda_param(i)));
+        }
         emit(node.as_lambda_body(), out);
+        scope.resize(base);
         out.push_back(')');
         return;
       }
-      case NodeKind::LetBinding:
+      case NodeKind::LetBinding: {
         out.append("LET(");
+        const std::size_t base = scope.size();
         for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
           out.append(display_name_bare(node.as_let_binding_name(i)));
           out.push_back(',');
           emit(node.as_let_binding_expr(i), out);
           out.push_back(',');
+          scope.push_back(cell_shaped_name_bare(node.as_let_binding_name(i)));
         }
         emit(node.as_let_body(), out);
+        scope.resize(base);
         out.push_back(')');
         return;
+      }
       case NodeKind::LambdaCall:
         emit(node.as_lambda_call_callee(), out);
         out.push_back('(');
@@ -356,7 +369,7 @@ std::string format_formula_r1c1(const AstNode& node, std::uint32_t anchor_row, s
   if (!ast_depth_within_limit(node, kMaxFormulaAstDepth)) {
     return std::string(display_name(ErrorCode::Ref));
   }
-  Emitter emitter{{static_cast<std::int64_t>(anchor_row), static_cast<std::int64_t>(anchor_col)}, {}, display};
+  Emitter emitter{{static_cast<std::int64_t>(anchor_row), static_cast<std::int64_t>(anchor_col)}, {}, display, {}};
   detail::CollectRootParens(node, {}, emitter.parens);
   std::string out;
   out.reserve(64);

@@ -317,7 +317,9 @@ void FormatExternalRef(const AstNode& node, std::string& out, const ExternalBook
                       out);
 }
 
-void FormatRef3D(const AstNode& node, std::string& out) {
+// A span whose first sheet is spelled like a LET / LAMBDA name in scope quotes too, since bare it reads as that name
+// and `:`.
+void FormatRef3D(const AstNode& node, const NameScope& scope, std::string& out) {
   // A 3-D range's sheet span (`SheetFrom:SheetTo`) quotes as a SINGLE
   // unit when either endpoint needs quoting -- `'Data:S2'!B1`, not
   // `Data:'S2'!B1` -- rather than quoting each sheet name independently.
@@ -326,7 +328,10 @@ void FormatRef3D(const AstNode& node, std::string& out) {
   // cell reference) serialises as `SUM('Data:S2'!B1)`.
   const std::string_view begin = node.as_ref3d_sheet_begin();
   const std::string_view end = node.as_ref3d_sheet_end();
-  detail::AppendSheetSpan(begin, end, local_sheet_needs_quoting_a1(begin) || local_sheet_needs_quoting_a1(end), out);
+  detail::AppendSheetSpan(begin, end,
+                          local_sheet_needs_quoting_a1(begin) || local_sheet_needs_quoting_a1(end) ||
+                              detail::ContainsNameIgnoreCase(scope, begin),
+                          out);
   out.push_back('!');
   AppendSheetlessArea(node.as_ref3d_cell(), node.as_ref3d_cell_end(), node.as_ref3d_is_range(), out);
 }
@@ -582,7 +587,7 @@ void FormatBare(const AstNode& node, std::string& out, const Layout& layout) {
       out.push_back('#');
       return;
     case NodeKind::Ref3D:
-      FormatRef3D(node, out);
+      FormatRef3D(node, *layout.scope, out);
       return;
     case NodeKind::ExternalRef:
       FormatExternalRef(node, out);
@@ -711,7 +716,7 @@ struct StorageEmitter {
         return;
       }
       case NodeKind::Ref3D:
-        FormatRef3D(node, out);
+        FormatRef3D(node, scope, out);
         return;
       case NodeKind::ExternalRef:
         FormatExternalRef(node, out, indexer, /*storage=*/true);

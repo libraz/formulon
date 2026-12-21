@@ -602,9 +602,14 @@ AstNode* Parser::parse_ident_or_call_or_full_col() {
   // sheet name and then `!` (a quoted second sheet leaves `:` the range
   // operator). This must be checked before the whole-column `A:A` rule below
   // so a sheet name that happens to also be column-shaped is not mis-parsed.
-  // Before a defined name (`S1:S2!nm`) the `:` is the range operator instead.
+  // Before a defined name (`S1:S2!nm`) or after a LET / LAMBDA name bound in scope (`x:Sheet1!A1`, `LET(LE,5,LE:B)`)
+  // the `:` is the range operator instead; a bound right side does not stop the column pair, and a trim colon does
+  // not count as bound.
   const bool name_follows_span = qualified_name_at(2);
-  if (next == TokenKind::Colon && sheet_span_end_at(2) && peek_kind_at(3) == TokenKind::Bang && !name_follows_span) {
+  const bool bound_left =
+      peek_at(1).trim == TrimRefMode::None && detail::ContainsNameIgnoreCase(binding_scope_, ident.lexeme);
+  if (next == TokenKind::Colon && sheet_span_end_at(2) && peek_kind_at(3) == TokenKind::Bang && !name_follows_span &&
+      !bound_left) {
     const std::string_view sheet1 = ident.lexeme;
     const TextRange sheet1_range = ident.range;
     advance();  // Ident (sheet1)
@@ -615,10 +620,6 @@ AstNode* Parser::parse_ident_or_call_or_full_col() {
     return make_recovery_placeholder(sheet1_range);
   }
 
-  // A LET / LAMBDA name bound in scope on the left of `:` stays that name (`LET(LE,5,LE:B)`); a bound right
-  // side does not stop the column pair. A trim colon keeps the lexical fold.
-  const bool bound_left =
-      peek_at(1).trim == TrimRefMode::None && detail::ContainsNameIgnoreCase(binding_scope_, ident.lexeme);
   Reference lhs_ref;
   Reference rhs_ref;
   if (!name_follows_span && !bound_left && decode_whole_axis_pair(0, &lhs_ref, &rhs_ref)) {

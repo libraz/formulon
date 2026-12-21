@@ -1,6 +1,8 @@
 suite: range_endpoint_calls
 description: >
-  `:` operator with OFFSET / INDIRECT calls on either or both endpoints.
+  `:` operator with OFFSET / INDIRECT calls on either or both endpoints,
+  and with LAMBDA call results (inline, named, parameter-bound, recursive)
+  and an intersection result as an endpoint.
   Excel 365 accepts these syntactically and unions the resolved rectangles.
   IronCalc's `range_operator` fixture exercises the same shapes; this file
   reuses representative cases so we can pin Mac Excel 365 (ja-JP) directly
@@ -94,3 +96,41 @@ cases:
       B4: 40
       B5: 50
     formula: "=SUM(A1:OFFSET(A1,2,1,2,1))"
+
+  # D1:D5 = 1, 10, 100, 1000, 10000; every row sums D1:D3 = 111 when the endpoint is a reference.
+  - id: sum_inline_lambda_call_to_ref
+    description: "inline LAMBDA call result as the lhs endpoint"
+    setup: { D1: 1, D2: 10, D3: 100, D4: 1000, D5: 10000 }
+    formula: "=SUM(LAMBDA(x,x)(D1):D3)"
+  - id: sum_named_lambda_call_to_ref
+    description: "named LAMBDA call result as the lhs endpoint"
+    names:
+      Pick: "=LAMBDA(x,x)"
+      Rec: "=LAMBDA(n,IF(n<=0,Sheet1!$D$1,Rec(n-1)))"
+      SumTo: "=LAMBDA(x,SUM(x:Sheet1!$D$3))"
+    setup: { D1: 1, D2: 10, D3: 100, D4: 1000, D5: 10000 }
+    formula: "=SUM(Pick(D1):D3)"
+  - id: sum_parameter_lambda_call_to_ref
+    description: "a parameter bound to a LAMBDA, called, as the lhs endpoint"
+    setup: { D1: 1, D2: 10, D3: 100, D4: 1000, D5: 10000 }
+    formula: "=LAMBDA(f,SUM(f(D1):D3))(LAMBDA(x,x))"
+  - id: sum_recursive_lambda_call_to_ref
+    description: "recursive named LAMBDA result as the lhs endpoint"
+    names:
+      Pick: "=LAMBDA(x,x)"
+      Rec: "=LAMBDA(n,IF(n<=0,Sheet1!$D$1,Rec(n-1)))"
+      SumTo: "=LAMBDA(x,SUM(x:Sheet1!$D$3))"
+    setup: { D1: 1, D2: 10, D3: 100, D4: 1000, D5: 10000 }
+    formula: "=SUM(Rec(2):D3)"
+  - id: named_lambda_parameter_to_qualified_ref
+    description: "a parameter `:` a sheet-qualified reference inside a named LAMBDA"
+    names:
+      Pick: "=LAMBDA(x,x)"
+      Rec: "=LAMBDA(n,IF(n<=0,Sheet1!$D$1,Rec(n-1)))"
+      SumTo: "=LAMBDA(x,SUM(x:Sheet1!$D$3))"
+    setup: { D1: 1, D2: 10, D3: 100, D4: 1000, D5: 10000 }
+    formula: "=SumTo(D1)"
+  - id: sum_intersection_to_ref
+    description: "an intersection result as the lhs endpoint"
+    setup: { D1: 1, D2: 10, D3: 100, D4: 1000, D5: 10000 }
+    formula: "=SUM((D1:D1 D1:D5):D3)"

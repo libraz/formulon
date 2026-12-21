@@ -163,6 +163,13 @@ TEST(AstFormatR1C1, SpanQuotesAsOneUnit) {
   EXPECT_EQ(R1C1("SUM('Data:Mid'!$A$1)", 4, 2), "SUM(Data:Mid!R1C1)");
 }
 
+// A span whose first sheet is spelled like a LET / LAMBDA name in scope quotes, since bare it reads as that name.
+TEST(AstFormatR1C1, SpanNamedLikeABoundNameQuotes) {
+  EXPECT_EQ(R1C1("LET(x,1,SUM('x':Sheet3!$A$1))", 0, 0), "LET(x,1,SUM('x:Sheet3'!R1C1))");
+  EXPECT_EQ(R1C1("LAMBDA(X,SUM('x:Sheet3'!$A$1))", 0, 0), "LAMBDA(X,SUM('x:Sheet3'!R1C1))");
+  EXPECT_EQ(R1C1("LET(x,1,x)+SUM(x:Sheet3!$A$1)", 0, 0), "LET(x,1,x)+SUM(x:Sheet3!R1C1)");
+}
+
 TEST(AstFormatR1C1, NonSpanRangeKeepsQuotedRightOperand) {
   EXPECT_EQ(R1C1("Data:'Mid'!$A$1", 4, 2), "Data:'Mid'!R1C1");
   EXPECT_EQ(R1C1("'Data':'My Sheet'!A1", 4, 2), "Data:'My Sheet'!R[-4]C[-2]");
