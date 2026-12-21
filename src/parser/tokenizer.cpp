@@ -228,6 +228,24 @@ Tokenizer::Tokenizer(std::string_view source, TokenizerOptions opts) noexcept
       arena_(4096),
       decimal_(opts.locale != nullptr ? opts.locale->decimal_separator : '.') {}
 
+void Tokenizer::reset(std::string_view source) noexcept {
+  source_ = source;
+  byte_pos_ = 0;
+  utf16_pos_ = 0;
+  line_ = 1;
+  column_ = 1;
+  start_utf16_ = 0;
+  start_line_ = 1;
+  start_column_ = 1;
+  tokens_.clear();
+  errors_.clear();
+  arena_.reset();
+  done_ = false;
+  last_anchor_tail_end_byte_ = static_cast<std::size_t>(-1);
+  bracket_depth_ = 0;
+  brace_depth_ = 0;
+}
+
 const std::vector<Token>& Tokenizer::tokens() {
   if (done_) {
     return tokens_;

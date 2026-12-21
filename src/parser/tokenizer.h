@@ -100,6 +100,13 @@ class Tokenizer {
   /// Returns the accumulated lexer-level errors. Valid after `tokens()`.
   const std::vector<LexerError>& errors() const noexcept { return errors_; }
 
+  /// Re-targets the tokenizer at `source`, in the state a fresh `Tokenizer`
+  /// over `source` with this object's options starts in. The token and
+  /// error buffers keep their capacity. Tokens, errors and arena text of the
+  /// previous source are discarded: views taken from `tokens()` / `errors()`
+  /// before the call must not be read after it.
+  void reset(std::string_view source) noexcept;
+
  private:
   // Per-codepoint decode result from the UTF-8 cursor.
   struct CodepointInfo {
@@ -205,7 +212,8 @@ class Tokenizer {
   // Internal helpers ------------------------------------------------------
   static bool is_ident_start_byte(unsigned char c) noexcept;
 
-  // Source + position state.
+  // Source + position state. `reset()` restores every member below except
+  // `opts_` and `decimal_`, which derive from the options alone.
   std::string_view source_;
   TokenizerOptions opts_;
   std::size_t byte_pos_ = 0;

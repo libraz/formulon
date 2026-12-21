@@ -1164,6 +1164,80 @@ TEST(Tokenizer, UnformedLeadingDotJoinsAfterABareSpan) {
   EXPECT_EQ(TokenSummary("Sheet1:Sheet2!A1.:nmend"), "I:Sheet1 C:: I:Sheet2 B:! I:A1. C:: I:nmend ");
 }
 
+// ---------------------------------------------------------------------------
+// Reuse via reset()
+// ---------------------------------------------------------------------------
+
+bool ViewInside(std::string_view view, const std::string& buffer) {
+  return view.data() >= buffer.data() && view.data() + view.size() <= buffer.data() + buffer.size();
+}
+
+// Tokenizes `first`, resets to `second`, and compares the stream and errors
+// with a fresh tokenizer over `second`. `first` is overwritten after the
+// reset, so a token or error left over from it cannot compare equal.
+void ExpectResetMatchesFresh(std::string first, const std::string& second, TokenizerOptions opts = {}) {
+  Tokenizer reused(first, opts);
+  const std::size_t first_tokens = reused.tokens().size();
+  ASSERT_GT(first_tokens, 0u);
+  const std::size_t capacity = reused.tokens().capacity();
+  reused.reset(second);
+  first.assign(first.size(), 'X');
+
+  Tokenizer fresh(second, opts);
+  const auto& got = reused.tokens();
+  const auto& want = fresh.tokens();
+  EXPECT_GE(got.capacity(), capacity);
+  ASSERT_EQ(got.size(), want.size()) << second;
+  for (std::size_t i = 0; i < want.size(); ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_EQ(got[i].kind, want[i].kind);
+    EXPECT_EQ(got[i].range.start, want[i].range.start);
+    EXPECT_EQ(got[i].range.end, want[i].range.end);
+    EXPECT_EQ(got[i].range.line, want[i].range.line);
+    EXPECT_EQ(got[i].range.column, want[i].range.column);
+    EXPECT_EQ(got[i].lexeme, want[i].lexeme);
+    EXPECT_TRUE(got[i].lexeme.empty() || ViewInside(got[i].lexeme, second));
+    EXPECT_EQ(got[i].number, want[i].number);
+    EXPECT_EQ(got[i].is_integer, want[i].is_integer);
+    EXPECT_EQ(got[i].boolean, want[i].boolean);
+    EXPECT_EQ(got[i].text, want[i].text);
+    EXPECT_EQ(got[i].error_code, want[i].error_code);
+    EXPECT_EQ(got[i].trim, want[i].trim);
+  }
+  ASSERT_EQ(reused.errors().size(), fresh.errors().size()) << second;
+  for (std::size_t i = 0; i < fresh.errors().size(); ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_EQ(reused.errors()[i].code, fresh.errors()[i].code);
+    EXPECT_EQ(reused.errors()[i].range.start, fresh.errors()[i].range.start);
+    EXPECT_EQ(reused.errors()[i].range.end, fresh.errors()[i].range.end);
+    EXPECT_EQ(reused.errors()[i].range.line, fresh.errors()[i].range.line);
+    EXPECT_EQ(reused.errors()[i].range.column, fresh.errors()[i].range.column);
+    EXPECT_EQ(reused.errors()[i].lexeme, fresh.errors()[i].lexeme);
+    EXPECT_TRUE(reused.errors()[i].lexeme.empty() || ViewInside(reused.errors()[i].lexeme, second));
+  }
+}
+
+TEST(TokenizerReset, MatchesAFreshTokenizerAfterAnErroringSource) {
+  ExpectResetMatchesFresh("\"ab\"\"c", "SUM(A1:B2)#+\"x\"\"y\"");
+  ExpectResetMatchesFresh("{1,2;[x'", "'it''s'!A1+{1,2;3,4}");
+  ExpectResetMatchesFresh(
+      "A1\n+\x80"
+      "B2",
+      "#N/A+A1.:.B2");
+  ExpectResetMatchesFresh("'unterminated!A1", "Table[[#Headers],['#x]]");
+}
+
+TEST(TokenizerReset, MatchesAFreshTokenizerAfterACleanSource) {
+  ExpectResetMatchesFresh("A1+B2*3", "\"unterminated");
+  ExpectResetMatchesFresh("A1#", "1");
+  ExpectResetMatchesFresh("A1+B2", "");
+  ExpectResetMatchesFresh("OFFSET(A1,1,0)", "#REF!/2");
+}
+
+TEST(TokenizerReset, KeepsTheLocaleOptions) {
+  ExpectResetMatchesFresh("1,5;\"", "SUMME(1,5;2)+{1;2\\3}", LocaleOptions(ExcelLocale::kDeDE));
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon
