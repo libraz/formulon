@@ -34,6 +34,7 @@ using detail::Slot;
 using detail::SlotClass;
 
 bool IsConstantArray(const parser::AstNode& node);
+bool IsOneOf(std::string_view name, std::initializer_list<std::string_view> names);
 
 /// Walker behind `formula_is_dynamic_array`: true when `node`, at `slot`
 /// (`root` for the formula's own node), is multi-valued where Excel would
@@ -68,6 +69,15 @@ bool MarksDynamic(Shapes& shapes, const parser::AstNode& node, Slot slot, bool r
     case NodeKind::Call: {
       const std::string_view name = node.as_call_name();
       const bool builtin = !shapes.calls_binding(node.as_call_name()) && IsBuiltin(name);
+      // ROW, COLUMN and TRANSPOSE over a multi-cell reference mark the formula (`SUM(ROW(INDEX(A1:B2,0,1)))`), except
+      // as the direct argument of a forced-array parameter (`SUMPRODUCT(ROW(A1:A2))`), and ROW and COLUMN also of an
+      // array parameter (`ROWS(ROW(A1:A2))`); over an array they do not.
+      const bool transpose = strings::case_insensitive_eq(name, "TRANSPOSE");
+      if (builtin && node.as_call_arity() != 0U && (transpose || IsOneOf(name, {"ROW", "COLUMN"})) &&
+          slot.letter != 'F' && (transpose || slot.letter != 'X') &&
+          shapes.of(node.as_call_arg(0)) == Shape::kReference) {
+        return true;
+      }
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
         // A LAMBDA's arguments are bound whole; a built-in's argument itself is judged here, its parts below.
         const parser::AstNode& arg = node.as_call_arg(i);
@@ -79,7 +89,8 @@ bool MarksDynamic(Shapes& shapes, const parser::AstNode& node, Slot slot, bool r
         const bool union_value = letter == 'V' && arg.kind() == NodeKind::UnionOp;
         if ((builtin && ((!constant_array_slot && Shapes::lifts_argument(name, i, letter, arg, shapes.of(arg))) ||
                          union_value || shapes.lifts_computed_name(letter, arg))) ||
-            MarksDynamic(shapes, arg, Slot{}, false)) {
+            MarksDynamic(shapes, arg, Slot{builtin && (letter == 'F' || letter == 'X') ? letter : '\0', false},
+                         false)) {
           return true;
         }
       }

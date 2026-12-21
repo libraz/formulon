@@ -1,12 +1,15 @@
 // XLSB Ptg codec tests grouped by reference, function, scalar, and validation behavior.
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "eval/builtin_names.h"
@@ -586,6 +589,82 @@ TEST(XlsbPtgCodec, RelativeTokensNeedABaseCell) {
   auto decoded = decode_ptgs(ByteSpan{ref_n.data(), ref_n.size()}, {}, arena, {}, {}, {}, {});
   ASSERT_FALSE(static_cast<bool>(decoded));
   EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbUnsupportedPtg);
+}
+
+// ROW, COLUMN and TRANSPOSE over a multi-cell reference make the formula an array formula, wherever the call stands,
+// except as the direct argument of a forced-array parameter (SUMPRODUCT, CORREL) and, for ROW and COLUMN, of an array
+// parameter (ROWS, TOCOL, AGGREGATE's array form). Excel's bytes.
+TEST(XlsbPtgCodec, RowColumnTransposeOverAnAreaMarkTheFormula) {
+  auto hex = [](const std::vector<std::uint8_t>& bytes) {
+    std::string out;
+    char digits[3];
+    for (const std::uint8_t b : bytes) {
+      std::snprintf(digits, sizeof(digits), "%02x", b);
+      out += digits;
+    }
+    return out;
+  };
+  const struct {
+    const char* formula;
+    bool dynamic;
+    std::string rgce;
+  } cases[] = {
+      {"SUM(COLUMN(OFFSET(P3,0,0,1,2)))", true,
+       "1901000024020000000fc01e00001e00001e01001e020022054e006201090019100000"},
+      {"SUM(TRANSPOSE(INDEX(P3:Q4,0,1)))", true, "2502000000030000000fc010c01e00001e010062031d0061530019100000"},
+      {"SUM(ROW(INDEX(P3:Q4,,1)))", true, "2502000000030000000fc010c0161e010022031d006201080019100000"},
+      {"SUM(ROW(CHOOSE(1,P3:Q4)))", true,
+       "1e010019040100040015002502000000030000000fc010c019080300220264006201080019100000"},
+      {"SUM(ROW(IF(TRUE,P3:Q4)))", true, "1d01190211002502000000030000000fc010c019080300220201006201080019100000"},
+      {"SUM(ROW(INDIRECT(\"P3:Q4\")))", true, "19010000170500500033003a0051003400220194006201080019100000"},
+      {"SUM(ROW(INDIRECT(\"P3\")))", true, "1901000017020050003300220194006201080019100000"},
+      {"MAX(COLUMN(P3:Q3))", true, "2502000000020000000fc010c06201090042010700"},
+      {"SUM(ROW(INDEX(P3:Q4,0,1)))", true, "2502000000030000000fc010c01e00001e010022031d006201080019100000"},
+      {"SUM(TRANSPOSE(OFFSET(P3,0,0,2,1)))", true,
+       "1901000024020000000fc01e00001e00001e02001e010062054e0061530019100000"},
+      {"ROWS(TRANSPOSE(INDEX(P3:Q4,0,1)))", true, "2502000000030000000fc010c01e00001e010062031d00615300414c00"},
+      {"ROWS(TRANSPOSE(P3:Q4))", true, "6502000000030000000fc010c0615300414c00"},
+      {"COLUMNS(TRANSPOSE(P3:Q4))", true, "6502000000030000000fc010c0615300414d00"},
+      {"ROW(INDEX(P3:Q4,0,1))", true, "2502000000030000000fc010c01e00001e010022031d0042010800"},
+      {"TRANSPOSE(OFFSET(P3,0,0,2,1))", true, "1901000024020000000fc01e00001e00001e02001e010062054e00415300"},
+      {"ABS(ROW(INDEX(P3:Q4,0,1)))", true, "2502000000030000000fc010c01e00001e010022031d0042010800411800"},
+      {"ABS(TRANSPOSE(OFFSET(P3,0,0,2,1)))", true,
+       "1901000024020000000fc01e00001e00001e02001e010062054e00415300411800"},
+      {"ABS(ROWS(TRANSPOSE(P3:Q4)))", true, "6502000000030000000fc010c0615300414c00411800"},
+      {"SUMPRODUCT(ROW(P3:P4)*1)", true, "2502000000030000000fc00fc0620108001e0100054201e400"},
+      {"SUMPRODUCT(ABS(ROW(P3:P4)))", true, "2502000000030000000fc00fc0620108006118004201e400"},
+      {"INDEX(ROW(P3:P4),1)", true, "2502000000030000000fc00fc0620108001e010042021d00"},
+      // A one-cell reference, and the direct argument of a forced-array or array parameter, stay unmarked.
+      {"SUM(ROW(INDEX(P3:Q4,1,1)))", false, "2502000000030000000fc010c01e01001e010022031d004201080019100000"},
+      {"SUM(ROW(OFFSET(P3,0,0)))", false, "1901000024020000000fc01e00001e000022034e004201080019100000"},
+      {"SUMPRODUCT(ROW(P3:P4))", false, "2502000000030000000fc00fc0620108004201e400"},
+      {"SUMPRODUCT(COLUMN(INDEX(P3:Q4,1,0)))", false, "2502000000030000000fc010c01e01001e000022031d00620109004201e400"},
+      {"CORREL(ROW(P3:P4),P3:P4)", false, "2502000000030000000fc00fc0620108006502000000030000000fc00fc0413301"},
+      {"ROWS(ROW(P3:P4))", false, "2502000000030000000fc00fc062010800414c00"},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    EXPECT_EQ(formula_is_dynamic_array(*root, NameShapes()), c.dynamic) << c.formula;
+    EXPECT_EQ(hex(EncodeOnSheet1(c.formula, PtgRootClass::kValue).rgce), c.rgce) << c.formula;
+  }
+  // The mark alone where the bytes carry a name index or an array constant, or where OFFSET's height under ROW is
+  // still written array class (Excel: value class).
+  for (const auto& [formula, dynamic] : std::initializer_list<std::pair<const char*, bool>>{
+           {"LET(a,P3:Q4,SUM(ROW(a)))", true},
+           {"SUM(ROW(OFFSET(P3,0,0,Z1,1)))", true},
+           {"ROWS(TRANSPOSE({1,2;3,4}))", false},
+           {"SUM(TOCOL(COLUMN(P3:Q3)))", false},
+           {"AGGREGATE(14,6,ROW(P3:P4),1)", false},
+       }) {
+    Arena arena;
+    parser::Parser p(formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_EQ(formula_is_dynamic_array(*root, NameShapes()), dynamic) << formula;
+  }
 }
 
 }  // namespace
