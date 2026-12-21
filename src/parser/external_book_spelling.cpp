@@ -423,6 +423,24 @@ bool FollowsExternalCell(const std::string& out, std::size_t left) noexcept {
   return true;
 }
 
+// True when `out` ends with `:` after a cell of this workbook (`A1`, `$F$3`, `Sheet1!F3`).
+bool FollowsLocalCell(const std::string& out) noexcept {
+  if (out.size() < 2U || out.back() != ':') {
+    return false;
+  }
+  std::size_t start = out.size() - 1U;
+  while (start > 0U && (out[start - 1U] == '$' || formula_prefix_is_ident_byte(out[start - 1U]))) {
+    --start;
+  }
+  std::string cell;
+  for (std::size_t k = start; k + 1U < out.size(); ++k) {
+    if (out[k] != '$') {
+      cell.push_back(out[k]);
+    }
+  }
+  return is_a1_cell_shaped(cell);
+}
+
 }  // namespace
 
 std::string display_external_books(std::string_view text, const BookQualifierRule& rule) {
@@ -459,9 +477,9 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
           i = close + 2U;
           continue;
         }
-        // A local sheet on the right of `:` after another book's cell is shown by the local rule.
+        // A local sheet on the right of `:` after a cell is shown by the local rule.
         if (open == std::string_view::npos && body.find(':') == std::string_view::npos &&
-            !NameStartsAt(text, close + 2U) && FollowsExternalCell(out, external_left)) {
+            !NameStartsAt(text, close + 2U) && (FollowsExternalCell(out, external_left) || FollowsLocalCell(out))) {
           AppendUnbracketed(body, out);
           i = close + 2U;
           continue;

@@ -1059,6 +1059,40 @@ std::pair<std::vector<std::uint8_t>, std::string> SaveXlsx(fm_workbook_t* wb) {
   return {std::move(package), std::move(xml)};
 }
 
+// A sheet-qualified right operand of `:` is stored quoted (`&apos;` in the
+// part) and shown by the local rule, whether entered or loaded.
+TEST(FormulonCApiFormulaEntry, QualifiedRightOperandIsShownByTheLocalRule) {
+  WorkbookGuard source;
+  MakeWorkbook(&source);
+  const struct {
+    const char* typed;
+    const char* stored;
+  } cases[] = {
+      {"=SUM(Sheet1!F3:Sheet1!D1)", "<f>SUM(Sheet1!F3:&apos;Sheet1&apos;!D1)</f>"},
+      {"=SUM(Sheet1!F3:Data!D1)", "<f>SUM(Sheet1!F3:&apos;Data&apos;!D1)</f>"},
+      {"=SUM(A1:Data!B2)", "<f>SUM(A1:&apos;Data&apos;!B2)</f>"},
+  };
+  std::uint32_t row = 0;
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.typed);
+    ASSERT_EQ(fm_sheet_set_formula(source.handle, 0, row, 10, c.typed), 0) << fm_get_last_error_message();
+    EXPECT_EQ(GetFormula(source.handle, row, 10), c.typed);
+    ++row;
+  }
+  const auto [package, source_xml] = SaveXlsx(source.handle);
+  for (const auto& c : cases) {
+    EXPECT_NE(source_xml.find(c.stored), std::string::npos) << c.stored << "\n" << source_xml;
+  }
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  row = 0;
+  for (const auto& c : cases) {
+    EXPECT_EQ(GetFormula(loaded.handle, row, 10), c.typed);
+    ++row;
+  }
+}
+
 // Excel respells a cell formula on open as it does on entry, and saves that
 // spelling.
 TEST(FormulonCApiFormulaEntry, LoadedCellFormulaTakesTheEnteredSpelling) {

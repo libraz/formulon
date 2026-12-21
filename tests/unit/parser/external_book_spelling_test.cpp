@@ -281,6 +281,22 @@ TEST(DisplayBook, ShowsALocalRightOperandByTheLocalRule) {
   EXPECT_EQ(Shown("SUM([Nope]Other!B2:'Data'!A1)"), "SUM([Nope]Other!B2:Data!A1)");
 }
 
+// The same holds after a cell of this workbook, qualified or not; a name or a sheet span on the left keeps the
+// stored spelling.
+TEST(DisplayBook, ShowsALocalRightOperandAfterALocalCellByTheLocalRule) {
+  EXPECT_EQ(Shown("SUM(Sheet1!F3:'Sheet1'!D1)"), "SUM(Sheet1!F3:Sheet1!D1)");
+  EXPECT_EQ(Shown("SUM(Sheet1!$F$3:'Data'!D1)"), "SUM(Sheet1!$F$3:Data!D1)");
+  EXPECT_EQ(Shown("SUM('My Sheet'!F3:'Data'!D1)"), "SUM('My Sheet'!F3:Data!D1)");
+  EXPECT_EQ(Shown("SUM(A1:'Data'!B2)"), "SUM(A1:Data!B2)");
+  EXPECT_EQ(Shown("SUM(A1:B2:'Data'!C3)"), "SUM(A1:B2:Data!C3)");
+  EXPECT_EQ(Shown("SUM('s p'!F3:'s p'!D1)"), "SUM('s p'!F3:'s p'!D1)");
+  EXPECT_EQ(Shown("SUM(Data:'Mid'!A1)"), "SUM(Data:'Mid'!A1)");
+  EXPECT_EQ(Shown("SUM(nm:'Data'!B2)"), "SUM(nm:'Data'!B2)");
+  EXPECT_EQ(Shown("SUM(A1:'Data'!nm)"), "SUM(A1:'Data'!nm)");
+  EXPECT_EQ(Shown("SUM(A1:'S1:S2'!B2)"), "SUM(A1:'S1:S2'!B2)");
+  EXPECT_EQ(Shown("\"A1:'Data'!B2\""), "\"A1:'Data'!B2\"");
+}
+
 TEST(DisplayBook, DropsBracketsOfABookLevelName) {
   EXPECT_EQ(Shown("[Nope]!LocalName"), "Nope!LocalName");
   EXPECT_EQ(Shown("'[Nope]'!LocalName"), "Nope!LocalName");

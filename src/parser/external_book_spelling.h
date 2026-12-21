@@ -61,8 +61,10 @@ struct BookQualifierRule {
 /// and book-scope `[Book]!Name`, `Book!Name` or `'Book'!Name` qualifier in
 /// `text` as `rule` decides: an
 /// unbracketed one quoted by the local-sheet rule, one with a new path by the
-/// external-qualifier rules. Everything else, string literals and structured
-/// references included, is kept byte for byte.
+/// external-qualifier rules. A quoted single sheet of this workbook on the
+/// right of `:` after a cell keeps only the quotes the local rule needs
+/// (`A1:'Data'!B2` -> `A1:Data!B2`). Everything else, string literals and
+/// structured references included, is kept byte for byte.
 std::string display_external_books(std::string_view text, const BookQualifierRule& rule);
 
 /// The inverse for entered text: `<file_name>!Name` and `'<file_name>'!Name`
