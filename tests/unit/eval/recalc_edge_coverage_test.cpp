@@ -416,6 +416,22 @@ TEST(RecalcEdgeCoverage, SpillRangeReaderIsDynamicNotVolatile) {
   }
 }
 
+// A `:` box bounded by a spill reached through a LET binding, a LAMBDA parameter or a call's result follows the
+// spill's current shape, so its reader resolves it at evaluation time without being volatile.
+TEST(RecalcEdgeCoverage, SpillBoxThroughABindingOrACallIsDynamicNotVolatile) {
+  constexpr std::uint32_t kH = 7U;
+  for (const char* reader :
+       {"=LET(s,F1#,SUM(s:D3))", "=LAMBDA(s,SUM(s:D3))(F1#)", "=SUM(INDEX(F1#,1,1):D3)", "=LET(s,F1#,SUM(s D1:F2))"}) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kF, "=SEQUENCE(3)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kH, reader))) << reader;
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry()))) << reader;
+    const eval::CellNodeId id{0U, 0U, kH};
+    EXPECT_FALSE(wb.recalc_engine().volatiles().contains(id)) << reader;
+    EXPECT_TRUE(wb.recalc_engine().volatiles().contains_dynamic_reference(id)) << reader;
+  }
+}
+
 // A reader inside the box it reads settles as the plain range of that extent does, circular or not. The first
 // recalc is not compared: there the plain range also counts the spill's anchor while the spill is first placed.
 TEST(RecalcEdgeCoverage, SpillRangeReaderInsideTheBoxMatchesThePlainRange) {

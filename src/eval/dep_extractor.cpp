@@ -76,6 +76,8 @@ struct WalkState {
     const parser::AstNode* deferred = nullptr;
     /// The defined name this LET name is bound to when that name is a LAMBDA, which a call of the LET name invokes.
     const DefinedName* named_lambda = nullptr;
+    /// Whether what the name binds reaches a spill reference, whose box only the run time knows.
+    bool spill = false;
   };
 
   ExtractedDeps* out;
@@ -106,6 +108,8 @@ struct WalkState {
   /// Set when a footprint walk meets a LAMBDA already open in it: that branch is the recursion, whose results are the
   /// other branches', so a union skips it instead of giving up.
   bool footprint_reentered = false;
+  /// Set when a footprint walk meets a spill reference: the rectangle follows the spill's current shape.
+  bool footprint_met_spill = false;
 };
 
 // A call spelled as a built-in calls the built-in, never a LET, LAMBDA or
@@ -353,6 +357,8 @@ struct BoundArg {
   const parser::AstNode* lambda = nullptr;
   /// The named LAMBDA the argument stands for, likewise.
   const DefinedName* named_lambda = nullptr;
+  /// Whether the argument's footprint walk met a spill reference.
+  bool spill = false;
 };
 
 // The lexical binding a lambda parameter named `name` takes from `bound` (nullptr: no argument passed).
@@ -360,7 +366,8 @@ WalkState::LexicalBinding param_binding(std::string_view name, const BoundArg* b
   if (bound == nullptr) {
     return WalkState::LexicalBinding{name, nullptr, std::nullopt, nullptr};
   }
-  return WalkState::LexicalBinding{name, bound->lambda, bound->footprint, bound->deferred, bound->named_lambda};
+  return WalkState::LexicalBinding{name,        bound->lambda, bound->footprint, bound->deferred, bound->named_lambda,
+                                   bound->spill};
 }
 
 // Per-parameter arguments of a lambda invocation.
@@ -471,27 +478,6 @@ void leave_defined_name_body(WalkState& state, DefinedNameFrame& frame) {
   state.name_stack.pop_back();
   state.name_scope_sheet_id = frame.saved_scope;
   state.lexical_stack.swap(frame.saved_lexical);
-}
-
-// True for an operand that names a spill box: `F1#`, or a defined name whose body is one.
-bool operand_is_spill_box(const parser::AstNode& node, WalkState& state) {
-  if (node.kind() == parser::NodeKind::SpillRef) {
-    return true;
-  }
-  if (!is_defined_name_ref(node) || lookup_unqualified_lexical(node, state) != nullptr) {
-    return false;
-  }
-  const DefinedName* def = find_name_ref_definition(node, state);
-  if (def == nullptr) {
-    return false;
-  }
-  bool spill = false;
-  DefinedNameFrame frame;
-  if (const parser::AstNode* body = enter_defined_name_body(*def, state, frame)) {
-    spill = operand_is_spill_box(*body, state);
-    leave_defined_name_body(state, frame);
-  }
-  return spill;
 }
 
 // Expands a defined-name reference, recursing into its body through the
@@ -836,6 +822,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
     case parser::NodeKind::NameRef:
     case parser::NodeKind::ExternalRef: {
       if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(node, state); lexical != nullptr) {
+        state.footprint_met_spill = state.footprint_met_spill || lexical->spill;
         return lexical->footprint;
       }
       const DefinedName* def = find_name_ref_definition(node, state);
@@ -853,6 +840,10 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
 
     case parser::NodeKind::Call:
       return call_footprint(node, state);
+
+    case parser::NodeKind::SpillRef:
+      state.footprint_met_spill = true;
+      return std::nullopt;
 
     case parser::NodeKind::ImplicitIntersection:
       return reference_footprint(node.as_implicit_intersection_operand(), state);
@@ -1065,7 +1056,11 @@ bool defined_name_is_lambda(const DefinedName& def, WalkState& state) {
 // rectangle it can name, and the lambda it holds (written inline or through a
 // bound name) or the named LAMBDA it stands for.
 BoundArg bind_arg(const parser::AstNode& expr, WalkState& state) {
+  const bool outer_spill = state.footprint_met_spill;
+  state.footprint_met_spill = false;
   BoundArg out{deferrable_reference(expr, state), reference_footprint(expr, state)};
+  out.spill = state.footprint_met_spill;
+  state.footprint_met_spill = outer_spill;
   if (expr.kind() == parser::NodeKind::Lambda) {
     out.lambda = &expr;
   } else if (const WalkState::LexicalBinding* prior = lookup_unqualified_lexical(expr, state); prior != nullptr) {
@@ -1181,18 +1176,28 @@ int callback_source_arg(CallbackHelper kind, std::uint32_t arity, std::uint32_t 
   return (arity == 3U && param == 1U) ? 1 : -1;
 }
 
+// `reference_footprint` of a `:` or intersection that also marks its reader as
+// resolving the box at run time when the footprint walk meets a spill reference.
+std::optional<Footprint> spill_aware_footprint(const parser::AstNode& node, WalkState& state) {
+  const bool outer_spill = state.footprint_met_spill;
+  state.footprint_met_spill = false;
+  std::optional<Footprint> out = reference_footprint(node, state);
+  if (state.footprint_met_spill) {
+    state.out->has_dynamic_reference = true;
+  }
+  state.footprint_met_spill = outer_spill;
+  return out;
+}
+
 // Handles `NodeKind::RangeOp` specifically so the inner Ref endpoints are
 // not double-counted as scalar reads.
+//
+// A spill endpoint, written or reached through a name, a LET / LAMBDA binding
+// or a reference-returning call, bounds a box that follows the spill's current
+// shape: the reader resolves it at run time without being volatile.
 void walk_range_op(const parser::AstNode& node, WalkState& state) {
   const parser::AstNode& lhs = node.as_range_operand(0);
   const parser::AstNode& rhs = node.as_range_operand(1);
-
-  // A spill endpoint bounds a box that follows the spill's current shape: read at run time, not volatile.
-  for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
-    if (operand_is_spill_box(node.as_range_operand(i), state)) {
-      state.out->has_dynamic_reference = true;
-    }
-  }
 
   if (node.as_range_arity() == 2U && lhs.kind() == parser::NodeKind::Ref && rhs.kind() == parser::NodeKind::Ref) {
     emit_range_cells(state, lhs.as_ref(), rhs.as_ref());
@@ -1207,7 +1212,7 @@ void walk_range_op(const parser::AstNode& node, WalkState& state) {
   for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
     walk(node.as_range_operand(i), state);
   }
-  if (const std::optional<Footprint> footprint = reference_footprint(node, state)) {
+  if (const std::optional<Footprint> footprint = spill_aware_footprint(node, state)) {
     emit_rect(state, footprint->sheet_id, footprint->rect);
   }
 }
@@ -1567,10 +1572,7 @@ void walk(const parser::AstNode& node, WalkState& state) {
 
     case parser::NodeKind::IntersectOp:
       // A spill operand intersects over the spill's current shape: read at run time, not volatile.
-      if (operand_is_spill_box(node.as_intersect_lhs(), state) ||
-          operand_is_spill_box(node.as_intersect_rhs(), state)) {
-        state.out->has_dynamic_reference = true;
-      }
+      (void)spill_aware_footprint(node, state);
       walk(node.as_intersect_lhs(), state);
       walk(node.as_intersect_rhs(), state);
       return;
