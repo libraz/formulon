@@ -20271,6 +20271,12 @@ entries:
     rect_args: [0]
     surfaces: [c, wasm, native, py]
     calculates: true
+  record.cell_entry:
+    kind: record
+    role: input
+    c: fm_cell_entry_t
+    surfaces: [c]
+    exception: "the bindings build it from setValues / set_values cells and never publish it"
   enum.cell_date_format:
     kind: enum
     c: fm_cell_date_format_t

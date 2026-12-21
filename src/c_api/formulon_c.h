@@ -1921,7 +1921,7 @@ typedef enum {
  *
  * Frozen value type: no `struct_size`.
  */
-typedef struct fm_cell_entry_t {
+typedef struct {
   /** The formula text, or `NULL` when the cell takes `value`. */
   const char* formula;
   /** The literal written when `formula` is `NULL`. */

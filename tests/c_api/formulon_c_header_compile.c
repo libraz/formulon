@@ -645,6 +645,7 @@ int main(void) {
   (void)insert_rows;
   (void)delete_columns;
   (void)set_value;
+  (void)set_cell_block;
   (void)get_visibility;
   (void)get_kind;
   (void)get_chartsheet_chart;
