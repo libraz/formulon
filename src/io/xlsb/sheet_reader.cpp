@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -50,6 +51,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/index_sort.h"
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
@@ -389,6 +391,80 @@ struct SheetDecodeInputs {
   std::uint32_t* undecoded_formula_count;
 };
 
+/// Gives each `PtgExp` cell the formula of the `BrtShrFmla` whose range covers it and starts on the row the
+/// `PtgExp` names, decoded at the cell. A cell inside an array formula's range is that formula's (its
+/// `BrtArrFmla` already set it); a cell no shared record covers keeps its cached value and no formula.
+Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_index, const SheetDecodeState& state,
+                                            const SheetDecodeInputs& in) {
+  // A PtgExp names its owner's first row: owners are kept per first row, ordered by first column, and a cell's
+  // owner is the last one there starting at or left of it, when its range covers the cell.
+  using Owners = std::unordered_map<std::uint32_t, std::vector<std::pair<MergeRange, std::size_t>>>;
+  const auto index = [](Owners& owners) {
+    for (auto& entry : owners) {
+      std::vector<std::pair<MergeRange, std::size_t>>& list = entry.second;
+      const auto by_col = [&list](std::uint32_t a, std::uint32_t b) {
+        return list[a].first.first_col < list[b].first.first_col;
+      };
+      std::vector<std::uint32_t> order;
+      sorted_index_order(order, static_cast<std::uint32_t>(list.size()), make_index_less(by_col));
+      std::vector<std::pair<MergeRange, std::size_t>> sorted;
+      sorted.reserve(list.size());
+      for (const std::uint32_t i : order) {
+        sorted.push_back(list[i]);
+      }
+      list = std::move(sorted);
+    }
+  };
+  const auto owner = [](const Owners& owners, const SheetDecodeState::ExpCell& c) -> const std::size_t* {
+    const auto row = owners.find(c.exp_row);
+    if (row == owners.end()) {
+      return nullptr;
+    }
+    const auto after = std::upper_bound(row->second.begin(), row->second.end(), c.col,
+                                        [](std::uint32_t col, const auto& o) { return col < o.first.first_col; });
+    if (after == row->second.begin()) {
+      return nullptr;
+    }
+    const MergeRange& r = std::prev(after)->first;
+    return c.row <= r.last_row && c.col <= r.last_col ? &std::prev(after)->second : nullptr;
+  };
+  Owners arrays;
+  for (const ArrayAnchor& a : state.array_anchors) {
+    arrays[a.row].emplace_back(MergeRange{a.row, a.col, a.last_row, a.last_col}, 0U);
+  }
+  Owners groups;
+  for (std::size_t i = 0; i < state.shared_formulas.size(); ++i) {
+    groups[state.shared_formulas[i].ref.first_row].emplace_back(state.shared_formulas[i].ref, i);
+  }
+  index(arrays);
+  index(groups);
+  for (const SheetDecodeState::ExpCell& cell : state.exp_cells) {
+    const std::size_t* group = owner(groups, cell);
+    if (group == nullptr || owner(arrays, cell) != nullptr) {
+      continue;
+    }
+    const SheetDecodeState::SharedFormula* shared = &state.shared_formulas[*group];
+    const std::string formula_text = DecodeFormulaText(
+        ByteSpan{shared->rgce.data(), shared->rgce.size()}, ByteSpan{shared->rgcb.data(), shared->rgcb.size()},
+        in.sheet_names, in.name_table, in.host_local_names, in.sheet_ranges, in.external_books, sheet_index, cell.row,
+        cell.col, in.undecoded_formula_count, &wb.tables(), PtgBaseCell{cell.row, cell.col});
+    if (formula_text.empty()) {
+      continue;
+    }
+    const Cell* shell = wb.sheet(sheet_index).cell_at(cell.row, cell.col);
+    Value cached = shell != nullptr ? shell->cached_value : Value::blank();
+    const std::string cached_text = cached.is_text() ? std::string(cached.as_text()) : std::string();
+    RETURN_IF_ERROR(wb.set_loaded_cell_formula(
+        sheet_index, cell.row, cell.col, wb.ingest_stored_formula(formula_text, Workbook::FormulaSource::kRendered),
+        Workbook::FormulaSource::kRendered));
+    if (cached.is_text()) {
+      cached = Value::text(cached_text);  // the cell's own copy went with the shell
+    }
+    wb.sheet(sheet_index).set_cell_cached_value(cell.row, cell.col, cached);
+  }
+  return Expected<void, Error>::Ok();
+}
+
 /// Counts a feature instance the sheet is loaded without, naming its kind.
 void CountSkippedFeature(SheetDecodeState& state, std::string_view kind, std::size_t sheet_index) {
   ++state.skipped_features;
@@ -666,9 +742,12 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       ByteSpan rgce;
       ByteSpan rgcb;
       RETURN_IF_ERROR(ReadCellParsedFormula(p, "formula", &rgce, &rgcb));
+      if (rgce.size == 5U && rgce.data[0] == 0x01U) {
+        state.exp_cells.push_back(SheetDecodeState::ExpCell{state.current_row, col.col, load_u32(rgce.data + 1)});
+      }
       const std::string formula_text = DecodeFormulaText(
           rgce, rgcb, in.sheet_names, in.name_table, in.host_local_names, in.sheet_ranges, in.external_books,
-          sheet_index, state.current_row, col.col, in.undecoded_formula_count, &wb.tables());
+          sheet_index, state.current_row, col.col, in.undecoded_formula_count, &wb.tables(), std::nullopt);
       RETURN_IF_ERROR(ChargeLoad(state, sheet_index,
                                  sheet_load_write_bytes(wb.sheet(sheet_index), state.current_row, col.col, true),
                                  col.col));
@@ -751,9 +830,9 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       ByteSpan rgce;
       ByteSpan rgcb;
       RETURN_IF_ERROR(ReadCellParsedFormula(p, "BrtArrFmla", &rgce, &rgcb));
-      const std::string formula_text = DecodeFormulaText(rgce, rgcb, in.sheet_names, in.name_table, in.host_local_names,
-                                                         in.sheet_ranges, in.external_books, sheet_index, rw_first,
-                                                         col_first, in.undecoded_formula_count, &wb.tables());
+      const std::string formula_text = DecodeFormulaText(
+          rgce, rgcb, in.sheet_names, in.name_table, in.host_local_names, in.sheet_ranges, in.external_books,
+          sheet_index, rw_first, col_first, in.undecoded_formula_count, &wb.tables(), std::nullopt);
       if (formula_text.empty()) {
         return RecordDisposition::kModelled;
       }
@@ -780,6 +859,23 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       // subsequent recalc's spill-commit would then see as "already
       // occupied" and surface `#SPILL!` instead of the real result.
       state.array_anchors.push_back(ArrayAnchor{rw_first, col_first, rw_last, col_last});
+      return RecordDisposition::kModelled;
+    }
+    case XlsbRecordType::BrtShrFmla: {
+      // RfX + CellParsedFormula; the members are resolved once the sheet is read (`ResolveSharedFormulas`).
+      ByteSpan p = rec.payload;
+      ASSIGN_OR_RETURN(const MergeRange ref, read_rfx(p));
+      if (ref.last_row >= Sheet::kMaxRows || ref.last_col >= Sheet::kMaxCols || ref.last_row < ref.first_row ||
+          ref.last_col < ref.first_col) {
+        return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtShrFmla range out of bounds",
+                          kReadXlsbContext);
+      }
+      ByteSpan rgce;
+      ByteSpan rgcb;
+      RETURN_IF_ERROR(ReadCellParsedFormula(p, "BrtShrFmla", &rgce, &rgcb));
+      state.shared_formulas.push_back(
+          SheetDecodeState::SharedFormula{ref, std::vector<std::uint8_t>(rgce.data, rgce.data + rgce.size),
+                                          std::vector<std::uint8_t>(rgcb.data, rgcb.data + rgcb.size)});
       return RecordDisposition::kModelled;
     }
     case XlsbRecordType::BrtTable: {
@@ -928,6 +1024,7 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
   } else if (verbatim_value_entries.has_value()) {
     restore_verbatim_vms(wb, sheet_index, state.value_metadata, *verbatim_value_entries);
   }
+  RETURN_IF_ERROR(ResolveSharedFormulas(wb, sheet_index, state, inputs));
   RETURN_IF_ERROR(RegisterArraySpills(wb, sheet_index, state.array_anchors));
   if (!state.tail.empty()) {
     std::vector<cf::ConditionalFormat>& formats = wb.sheet(sheet_index).mutable_conditional_formats();

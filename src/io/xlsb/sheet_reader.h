@@ -64,6 +64,22 @@ struct SheetDecodeState {
   /// has been decoded (see `RegisterArraySpills`'s doc comment for why
   /// this cannot happen inline).
   std::vector<ArrayAnchor> array_anchors;
+  /// A decoded `BrtShrFmla`: the group's range and its tokens.
+  struct SharedFormula {
+    MergeRange ref;
+    std::vector<std::uint8_t> rgce;
+    std::vector<std::uint8_t> rgcb;
+  };
+  std::vector<SharedFormula> shared_formulas;
+  /// A formula cell whose tokens are a lone `PtgExp`, and the row it names.
+  struct ExpCell {
+    std::uint32_t row = 0;
+    std::uint32_t col = 0;
+    std::uint32_t exp_row = 0;
+  };
+  /// Resolved through `shared_formulas` once the sheet is read, since the
+  /// master's `PtgExp` cell precedes its `BrtShrFmla`.
+  std::vector<ExpCell> exp_cells;
   /// Worksheet-tail records retained verbatim (see `XlsbSheetTail`).
   XlsbSheetTail tail;
   /// True once `BrtEndSheetData` has been seen: everything from there to

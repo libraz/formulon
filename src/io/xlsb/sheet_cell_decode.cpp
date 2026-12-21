@@ -38,9 +38,10 @@ namespace {
 /// True when `ptgs` is the placeholder Excel stores in a cell whose real
 /// tokens live in a separate record: a lone `PtgExp` (`0x01`) naming the
 /// owning anchor. Both the anchor and the phantoms of an array or
-/// dynamic-array formula carry it, and `BrtArrFmla` supplies the tokens
-/// out-of-band, so the shell is the expected encoding rather than a Ptg
-/// the decoder failed on.
+/// dynamic-array formula carry it, as does every member of a shared
+/// formula; `BrtArrFmla` or `BrtShrFmla` supplies the tokens out-of-band,
+/// so the shell is the expected encoding rather than a Ptg the decoder
+/// failed on.
 ///
 /// It is only ever the whole stream — it takes no operands and cannot
 /// combine with another token — so testing the first byte classifies
@@ -71,14 +72,15 @@ std::string DecodeFormulaText(ByteSpan ptg_bytes, ByteSpan rgcb, const std::vect
                               const std::vector<XlsbName>& name_table, const std::vector<std::size_t>& host_local_names,
                               const std::vector<XlsbSheetRange>& sheet_ranges, const XlsbExternalBooks& external_books,
                               std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
-                              std::uint32_t* undecoded_formula_count, const std::vector<TableMetadata>* tables) {
+                              std::uint32_t* undecoded_formula_count, const std::vector<TableMetadata>* tables,
+                              std::optional<PtgBaseCell> base) {
   if (IsAnchorShellFormula(ptg_bytes)) {
     return {};
   }
   Arena arena(kDefaultArenaChunkBytes, kMaxLoadArenaBytes);
   parser::FormulaWhitespace whitespace;
   auto ast_or = decode_ptgs(ptg_bytes, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books,
-                            static_cast<std::int32_t>(sheet_index), std::nullopt, &whitespace, tables,
+                            static_cast<std::int32_t>(sheet_index), base, &whitespace, tables,
                             /*sx_name=*/nullptr, &host_local_names);
   if (!ast_or) {
     StructuredLog("xlsb.formula.not_decoded")

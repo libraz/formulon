@@ -169,6 +169,11 @@ enum class XlsbRecordType : std::uint16_t {
   // record supplies them, keyed by the anchor's `(row, col)` via its
   // leading `RfX` (row/col range).
   BrtArrFmla = 426,
+  /// Shared-formula body: `RfX` (the group's range) + CellParsedFormula
+  /// whose `PtgRefN` / `PtgAreaN` offsets resolve against each member. Every
+  /// member, the master included, holds a lone `PtgExp` naming the range's
+  /// first row.
+  BrtShrFmla = 427,
   /// What-If data table over a result range; precedes the anchor cell's
   /// plain value record (TABLECELL). No result cell carries a formula.
   BrtTable = 428,

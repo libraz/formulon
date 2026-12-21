@@ -304,7 +304,8 @@ inline constexpr std::array<PtgInfo, kPtgInfoCount> kPtgInfoTable = {{
     // `PtgExp` stream as the placeholder it is and leaves the cell without
     // a formula, while `DecodeSheetBin`'s `BrtArrFmla` handling supplies
     // the array / dynamic-array formula's real tokens out-of-band and
-    // registers the spill. Because the shell is the expected encoding and
+    // registers the spill, and `BrtShrFmla` those of a shared formula's
+    // members. Because the shell is the expected encoding and
     // not a decode failure, it is neither logged nor counted as an
     // undecoded formula; a shell whose owning record the reader does not
     // model is reported through that record's own disposition.
