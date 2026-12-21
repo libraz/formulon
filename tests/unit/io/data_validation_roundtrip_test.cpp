@@ -1,12 +1,21 @@
 //
 // Reader tests for `<dataValidations>`.
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
+#include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
 #include "io/sheet_overlay_reader.h"
+#include "io/xlsb/reader.h"
+#include "io/xlsb/writer.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "support/ooxml_package_fixture.h"
+#include "support/roundtrip_symmetry.h"
+#include "workbook.h"
 
 namespace formulon {
 namespace io {
@@ -173,6 +182,86 @@ TEST(DataValidationRoundTrip, MalformedSqrefSkipsOnlyThatEntry) {
   ASSERT_TRUE(static_cast<bool>(out));
   ASSERT_EQ(out.value().size(), 1U);
   EXPECT_EQ(out.value()[0].formula1, "3");
+}
+
+constexpr MergeRange kColumnB{0U, 1U, Sheet::kMaxRows - 1U, 1U};
+constexpr MergeRange kColumnsCD{0U, 2U, Sheet::kMaxRows - 1U, 3U};
+constexpr MergeRange kRows2To3{1U, 0U, 2U, Sheet::kMaxCols - 1U};
+
+TEST(DataValidationRoundTrip, WholeColumnAndRowSqrefsRead) {
+  pugi::xml_document doc;
+  auto ws = ParseWorksheet(doc,
+                           "<dataValidations>"
+                           "<dataValidation type=\"whole\" sqref=\"B:B\"><formula1>1</formula1></dataValidation>"
+                           "<dataValidation type=\"whole\" sqref=\"$D:$c\"><formula1>2</formula1></dataValidation>"
+                           "<dataValidation type=\"whole\" sqref=\"$2:$3 b:b\"><formula1>3</formula1></dataValidation>"
+                           "<dataValidation type=\"whole\" sqref=\"XFE:XFE\"><formula1>4</formula1></dataValidation>"
+                           "<dataValidation type=\"whole\" sqref=\"0:2\"><formula1>5</formula1></dataValidation>"
+                           "</dataValidations>");
+  ReadDiagnostics diagnostics;
+  auto out = read_data_validations(ws, &diagnostics);
+  ASSERT_TRUE(static_cast<bool>(out));
+  ASSERT_EQ(out.value().size(), 3U);
+  EXPECT_EQ(out.value()[0].ranges, std::vector<MergeRange>({kColumnB}));
+  EXPECT_EQ(out.value()[1].ranges, std::vector<MergeRange>({kColumnsCD}));
+  EXPECT_EQ(out.value()[2].ranges, std::vector<MergeRange>({kRows2To3, kColumnB}));
+  EXPECT_EQ(diagnostics.skipped_feature_count, 2U);
+}
+
+TEST(DataValidationRoundTrip, WholeColumnX14SqrefReads) {
+  pugi::xml_document doc;
+  auto ws = ParseWorksheet(doc,
+                           "<extLst><ext uri=\"{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}\">"
+                           "<x14:dataValidations count=\"1\"><x14:dataValidation type=\"list\">"
+                           "<x14:formula1><xm:f>Sheet2!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B:B</xm:sqref>"
+                           "</x14:dataValidation></x14:dataValidations></ext></extLst>");
+  auto out = read_data_validations(ws);
+  ASSERT_TRUE(static_cast<bool>(out));
+  ASSERT_EQ(out.value().size(), 1U);
+  EXPECT_EQ(out.value()[0].ranges, std::vector<MergeRange>({kColumnB}));
+  EXPECT_TRUE(data_validation_sqref_readable("$B:$B 2:3"));
+}
+
+// A whole-column and a whole-row validation survive a load and both writers;
+// the xlsx text spells each by its corners, as Excel saves it.
+TEST(DataValidationRoundTrip, WholeAxisValidationsSurviveBothWriters) {
+  const std::string sheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/>"
+      "<dataValidations count=\"2\">"
+      "<dataValidation type=\"whole\" operator=\"greaterThan\" allowBlank=\"1\" sqref=\"B:B\">"
+      "<formula1>0</formula1></dataValidation>"
+      "<dataValidation type=\"whole\" operator=\"greaterThan\" allowBlank=\"1\" sqref=\"2:3\">"
+      "<formula1>5</formula1></dataValidation>"
+      "</dataValidations></worksheet>";
+  const std::vector<std::uint8_t> pkg =
+      test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet);
+  auto loaded = read_ooxml(ByteSpan{pkg.data(), pkg.size()});
+  ASSERT_TRUE(static_cast<bool>(loaded));
+  const Workbook& wb = loaded.value().workbook;
+  ASSERT_EQ(wb.sheet(0).validations().size(), 2U);
+  EXPECT_EQ(wb.sheet(0).validations()[0].ranges, std::vector<MergeRange>({kColumnB}));
+  EXPECT_EQ(wb.sheet(0).validations()[1].ranges, std::vector<MergeRange>({kRows2To3}));
+
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx));
+  std::string sheet_xml;
+  ASSERT_TRUE(
+      test::extract_part(ByteSpan{xlsx.value().data(), xlsx.value().size()}, "xl/worksheets/sheet1.xml", &sheet_xml));
+  EXPECT_NE(sheet_xml.find("sqref=\"B1:B1048576\""), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("sqref=\"A2:XFD3\""), std::string::npos) << sheet_xml;
+  auto xlsx_back = read_ooxml(ByteSpan{xlsx.value().data(), xlsx.value().size()});
+  ASSERT_TRUE(static_cast<bool>(xlsx_back));
+  ASSERT_EQ(xlsx_back.value().workbook.sheet(0).validations().size(), 2U);
+  EXPECT_EQ(xlsx_back.value().workbook.sheet(0).validations()[0].ranges, std::vector<MergeRange>({kColumnB}));
+
+  auto xlsb = xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb));
+  auto xlsb_back = xlsb::read_xlsb(ByteSpan{xlsb.value().data(), xlsb.value().size()});
+  ASSERT_TRUE(static_cast<bool>(xlsb_back));
+  const std::vector<DataValidation>& back = xlsb_back.value().workbook.sheet(0).validations();
+  ASSERT_EQ(back.size(), 2U);
+  EXPECT_EQ(back[0].ranges, std::vector<MergeRange>({kColumnB}));
+  EXPECT_EQ(back[1].ranges, std::vector<MergeRange>({kRows2To3}));
 }
 
 }  // namespace

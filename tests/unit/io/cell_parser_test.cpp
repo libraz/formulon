@@ -23,6 +23,7 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_writer_cell.h"
 #include "io/sheet_reader.h"
+#include "io/sqref_text.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "pugixml.hpp"
@@ -533,6 +534,59 @@ TEST(CellParser, IsoDateSerialFeedsDateArithmetic) {
   const Value next_day = EvalSource("=DAY(" + std::to_string(static_cast<long long>(serial)) + "+1)");
   ASSERT_TRUE(next_day.is_number());
   EXPECT_EQ(next_day.as_number(), 23.0);
+}
+
+// ---------------------------------------------------------------------------
+// parse_sqref_token / parse_sqref_text: the sqref grammar every reader shares.
+
+TEST(ParseSqrefToken, EveryShapeReadsToItsRectangle) {
+  struct Case {
+    const char* token;
+    MergeRange expected;
+  };
+  const Case cases[] = {
+      {"B2", {1U, 1U, 1U, 1U}},
+      {"b2:c3", {1U, 1U, 2U, 2U}},
+      {"$C$3:B2", {1U, 1U, 2U, 2U}},
+      {"B:B", {0U, 1U, Sheet::kMaxRows - 1U, 1U}},
+      {"$D:$c", {0U, 2U, Sheet::kMaxRows - 1U, 3U}},
+      {"$3:2", {1U, 0U, 2U, Sheet::kMaxCols - 1U}},
+      {"A:XFD", {0U, 0U, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U}},
+      {"XFD:A", {0U, 0U, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U}},
+      {"1048576:1048576", {Sheet::kMaxRows - 1U, 0U, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U}},
+  };
+  for (const Case& c : cases) {
+    MergeRange got;
+    ASSERT_TRUE(parse_sqref_token(c.token, &got)) << c.token;
+    EXPECT_EQ(got, c.expected) << c.token;
+  }
+}
+
+TEST(ParseSqrefToken, MalformedOrOffGridTokensFail) {
+  for (const char* token : {"", "A", "1", "A:3", "3:A", "XFE:XFE", "0:2", "1048577:1048577", "A0", "B2:", ":B2",
+                            "B2:C3:D4", "!!", "$$A1", "B:B:B", "A$1:B"}) {
+    MergeRange got;
+    EXPECT_FALSE(parse_sqref_token(token, &got)) << token;
+  }
+}
+
+TEST(ParseSqrefText, SplitsOnXmlSpaceAndFailsOnAnyBadToken) {
+  std::vector<MergeRange> ranges;
+  ASSERT_TRUE(parse_sqref_text(" B:B\t2:3\nA1 ", ranges));
+  ASSERT_EQ(ranges.size(), 3U);
+  EXPECT_EQ(ranges[2], (MergeRange{0U, 0U, 0U, 0U}));
+  std::vector<MergeRange> bad;
+  EXPECT_FALSE(parse_sqref_text("A1 nope", bad));
+  std::vector<MergeRange> none;
+  EXPECT_FALSE(parse_sqref_text("  ", none));
+}
+
+TEST(ParseSelectionSqrefText, SkipsInvertedAndBadTokens) {
+  std::vector<MergeRange> ranges;
+  parse_selection_sqref_text("C3:B2 B2 D:C 2:2 nope", ranges);
+  ASSERT_EQ(ranges.size(), 2U);
+  EXPECT_EQ(ranges[0], (MergeRange{1U, 1U, 1U, 1U}));
+  EXPECT_EQ(ranges[1], (MergeRange{1U, 0U, 1U, Sheet::kMaxCols - 1U}));
 }
 
 }  // namespace

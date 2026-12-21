@@ -19,6 +19,7 @@
 #include "io/data_validation_attr_names.h"
 #include "io/ooxml/package_validator.h"
 #include "io/protection_xml.h"
+#include "io/sqref_text.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
@@ -43,11 +44,10 @@ std::string ReadValidationFormula(const pugi::xml_node& formula) {
   return canonical_feature_formula(text);
 }
 
-/// Decodes one A1-style range token (`A1` or `A1:B5`) into a `MergeRange`. Single-cell tokens land as `first == last`.
-/// Both corners are normalised so `first <= last` componentwise.
-Expected<MergeRange, Error> ParseA1RangeMerge(std::string_view ref) {
+/// Decodes one sqref token (see `parse_sqref_token`) into a `MergeRange`.
+Expected<MergeRange, Error> ParseRangeToken(std::string_view ref) {
   MergeRange out{};
-  if (!parse_a1_range(ref, &out)) {
+  if (!parse_sqref_token(ref, &out)) {
     std::string ctx("context=sheet_reader ref=");
     ctx.append(ref);
     const char* message = ref.find(':') == std::string_view::npos ? "merge/hyperlink: ref token unparseable"
@@ -84,7 +84,7 @@ Expected<std::vector<MergeRange>, Error> ParseSqrefRanges(std::string_view sqref
   std::size_t pos = 0;
   std::string_view token;
   while (next_sqref_token(sqref, &pos, &token)) {
-    ASSIGN_OR_RETURN(auto range, ParseA1RangeMerge(token));
+    ASSIGN_OR_RETURN(auto range, ParseRangeToken(token));
     out.push_back(range);
   }
   return out;
@@ -99,7 +99,7 @@ bool ReadEntryRange(const pugi::xml_node& entry, std::string_view section, ReadD
     SkipOverlayEntry(section, "ref attribute missing or empty", ref, diagnostics);
     return false;
   }
-  auto range = ParseA1RangeMerge(ref);
+  auto range = ParseRangeToken(ref);
   if (!range) {
     SkipOverlayEntry(section, "ref unparseable", ref, diagnostics);
     return false;

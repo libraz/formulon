@@ -22,6 +22,7 @@
 #include "io/cf_attr_names.h"
 #include "io/color_spec_xml.h"
 #include "io/future_functions.h"
+#include "io/sqref_text.h"
 #include "io/styles_reader.h"
 #include "io/styles_writer.h"
 #include "io/xml_escape.h"
@@ -31,7 +32,6 @@
 #include "parser/formula_prefix.h"
 #include "pugixml.hpp"
 #include "sheet.h"
-#include "utils/a1_ref.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
@@ -59,115 +59,21 @@ bool IsModelledIconSetName(std::string_view text) {
   return text.empty() || std::find(cf::kIconSetNames.begin(), cf::kIconSetNames.end(), text) != cf::kIconSetNames.end();
 }
 
-/// Strips `$` absolute markers from an A1 token. CF `sqref` legitimately
-/// carries absolute references (`$A$1:$A$10`); the column/row position is
-/// identical with or without the markers, so dropping them is a lossless
-/// normalisation. The result is copied into
-/// `buf` (kept alive by the caller) and returned as a view over it.
-std::string_view StripAbsoluteMarkers(std::string_view ref, std::string& buf) {
-  if (ref.find('$') == std::string_view::npos) {
-    return ref;
-  }
-  buf.clear();
-  buf.reserve(ref.size());
-  for (const char ch : ref) {
-    if (ch != '$') {
-      buf.push_back(ch);
-    }
-  }
-  return buf;
-}
-
-// Decodes a run of column letters (`A`, `AB`, `XFD`) to a 1-based column
-// index, or 0 when the run is empty / non-alpha / out of range. Letters of
-// either case decode alike, as in `parse_a1`.
-std::uint32_t DecodeColumnRun(std::string_view s) {
-  std::size_t pos = 0;
-  std::uint32_t col = 0;
-  if (!a1::parse_column_letters(s, &pos, &col) || pos != s.size() || col > Sheet::kMaxCols) {
-    return 0;
-  }
-  return col;
-}
-
-// Decodes a run of digits to a 1-based row index, or 0 when the run is
-// empty / non-digit / out of range.
-std::uint32_t DecodeRowRun(std::string_view s) {
-  if (s.empty() || s.size() > 7) {
-    return 0;
-  }
-  std::uint64_t row = 0;
-  for (char ch : s) {
-    if (ch < '0' || ch > '9') {
-      return 0;
-    }
-    row = row * 10U + static_cast<std::uint32_t>(ch - '0');
-  }
-  if (row == 0 || row > Sheet::kMaxRows) {
-    return 0;
-  }
-  return static_cast<std::uint32_t>(row);
-}
-
-/// Decodes one A1 cell-range token (`A1`, `A1:B5`, `$A$1:$B$5`) into a
-/// `CFCellRange`. Single-cell tokens land as `first == last`. Absolute
-/// markers (`$`) are stripped first since CF sqref legitimately contains
-/// them. Returns `kIoSheetCorrupt` for unparseable input — the caller
-/// either folds it into the surrounding sqref error or skips the block.
+/// Decodes one sqref token (see `parse_sqref_token`) into a `CFCellRange`.
+/// Returns `kIoSheetCorrupt` for unparseable input — the caller either folds
+/// it into the surrounding sqref error or skips the block.
 Expected<cf::CFCellRange, Error> ParseA1Range(std::string_view ref) {
-  const auto unparseable = [&ref]() {
+  MergeRange rect;
+  if (!parse_sqref_token(ref, &rect)) {
     std::string ctx("context=cf_reader ref=");
     ctx.append(ref);
     return make_error(FormulonErrorCode::kIoSheetCorrupt, "conditionalFormatting: sqref token unparseable",
                       std::move(ctx));
-  };
-  const auto to_cf_range = [](const MergeRange& r) {
-    cf::CFCellRange out{};
-    out.first = {r.first_row, r.first_col};
-    out.last = {r.last_row, r.last_col};
-    return out;
-  };
-  MergeRange rect;
-  const std::size_t colon = ref.find(':');
-  if (colon == std::string_view::npos) {
-    std::string norm_buf;
-    if (!parse_a1_range(StripAbsoluteMarkers(ref, norm_buf), &rect)) {
-      return unparseable();
-    }
-    return to_cf_range(rect);
   }
-  std::string a_buf;
-  std::string b_buf;
-  const std::string_view a = StripAbsoluteMarkers(ref.substr(0, colon), a_buf);
-  const std::string_view b = StripAbsoluteMarkers(ref.substr(colon + 1), b_buf);
-
-  // Whole-column (`A:A`, `A:C`) sqref: both endpoints are column-letter runs
-  // with no row. Store the full logical row extent and flag `full_col` so
-  // membership tests work while range-aware evaluation clamps to the used
-  // range and the writer re-emits the compact form.
-  const std::uint32_t a_col = DecodeColumnRun(a);
-  const std::uint32_t b_col = DecodeColumnRun(b);
-  if (a_col != 0 && b_col != 0) {
-    cf::CFCellRange out{};
-    out.first = {0, (a_col < b_col ? a_col : b_col) - 1U};
-    out.last = {Sheet::kMaxRows - 1U, (a_col < b_col ? b_col : a_col) - 1U};
-    return out;
-  }
-  // Whole-row (`1:1`, `1:3`) sqref: both endpoints are digit runs with no
-  // column.
-  const std::uint32_t a_row = DecodeRowRun(a);
-  const std::uint32_t b_row = DecodeRowRun(b);
-  if (a_row != 0 && b_row != 0) {
-    cf::CFCellRange out{};
-    out.first = {(a_row < b_row ? a_row : b_row) - 1U, 0};
-    out.last = {(a_row < b_row ? b_row : a_row) - 1U, Sheet::kMaxCols - 1U};
-    return out;
-  }
-
-  if (!parse_a1_corners(a, b, &rect)) {
-    return unparseable();
-  }
-  return to_cf_range(rect);
+  cf::CFCellRange out{};
+  out.first = {rect.first_row, rect.first_col};
+  out.last = {rect.last_row, rect.last_col};
+  return out;
 }
 
 /// Splits a whitespace-separated sqref attribute into individual A1
