@@ -38,10 +38,9 @@ namespace detail {
 // LHS is an already-parsed expression (a Lambda atom, a parenthesised
 // expression, or a previous LambdaCall).
 inline constexpr int kBpPostfixCall = 95;
-// Postfix `#` (spilled-range operator) sits above `:` so that `=A1:B2#`
-// parses as `RangeOp(A1, SpillRef(B2))`; the `:` RHS shape check then
-// rejects the SpillRef since spill anchors are single cells, never range
-// endpoints.
+// Postfix `#` (spilled-range operator) sits above `:` so that `=F1#:D3`
+// takes `#` against `F1`. A bare `cell:cell` pair is the exception: its `#`
+// applies to the whole area (`D1:F3#`), see `Parser::area_hash_rhs_`.
 inline constexpr int kBpPostfixHash = 90;
 inline constexpr int kBpRange = 80;
 // Space-as-intersection sits below `:` (range) and above prefix unary, matching

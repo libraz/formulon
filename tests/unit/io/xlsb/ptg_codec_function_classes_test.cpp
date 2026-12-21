@@ -1,7 +1,9 @@
 // XLSB Ptg codec tests grouped by reference, function, scalar, and validation behavior.
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -17,6 +19,7 @@
 #include "io/xlsb/record_writer.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
+#include "parser/formula_prefix.h"
 #include "parser/func_id_table.h"
 #include "parser/parser.h"
 #include "ptg_codec_test_helpers.h"
@@ -420,6 +423,74 @@ TEST(XlsbPtgCodec, ReferenceReturningCallsFollowTheirSlot) {
   EXPECT_EQ(
       hex("AREAS(IF(TRUE,A1,B1))"),
       "1d 01 19 02 0b 00 24 00 00 00 00 00 c0 19 08 0e 00 24 00 00 00 00 01 c0 19 08 03 00 22 03 01 00 41 4b 00 ");
+}
+
+// Bytes as Excel 365 saved a spill reference as a `:` operand and as the `#` over an area: PtgName for the hidden
+// `_xlfn.ANCHORARRAY`, the anchor operand, then PtgFuncVar over both.
+const std::vector<std::uint8_t> kAnchorName = {0x23, 0x01, 0x00, 0x00, 0x00};
+const std::vector<std::uint8_t> kRefF1 = {0x24, 0x00, 0x00, 0x00, 0x00, 0x05, 0xC0};
+const std::vector<std::uint8_t> kRefD3 = {0x24, 0x02, 0x00, 0x00, 0x00, 0x03, 0xC0};
+
+std::vector<std::uint8_t> Concat(std::initializer_list<std::vector<std::uint8_t>> parts) {
+  std::vector<std::uint8_t> out;
+  for (const auto& part : parts) {
+    out.insert(out.end(), part.begin(), part.end());
+  }
+  return out;
+}
+
+std::vector<std::uint8_t> EncodeWithAnchorName(const char* formula, PtgEvaluation evaluation) {
+  const NameTable names = {{"_xlfn.ANCHORARRAY", 1U}};
+  Arena arena;
+  parser::Parser p(formula, arena);
+  parser::AstNode* root = p.parse();
+  EXPECT_NE(root, nullptr) << formula;
+  EXPECT_TRUE(p.errors().empty()) << formula;
+  if (root == nullptr) {
+    return {};
+  }
+  auto encoded =
+      encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt, evaluation);
+  EXPECT_TRUE(static_cast<bool>(encoded)) << formula << " | " << (encoded ? "" : encoded.error().message);
+  return encoded ? encoded.value().rgce : std::vector<std::uint8_t>{};
+}
+
+// The decoded formula as a workbook reads it: prefixes stripped and storage calls respelled as operators.
+std::string DecodeWithAnchorName(const std::vector<std::uint8_t>& rgce) {
+  const std::vector<XlsbName> names = {XlsbName{-1, "_xlfn.ANCHORARRAY", true}};
+  Arena arena;
+  auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, {}, names, {}, {});
+  EXPECT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+  if (!decoded) {
+    return "<decode-failed>";
+  }
+  return parser::spell_storage_operators(parser::strip_storage_prefixes(parser::format_formula(*decoded.value()),
+                                                                        &has_storage_prefix, &stored_call_is_builtin));
+}
+
+TEST(XlsbPtgCodec, SpillReferenceAsColonOperandMatchesExcelBytes) {
+  const std::vector<std::uint8_t> want =
+      Concat({{0x49, 0x18, 0x00}, kAnchorName, kRefF1, {0x22, 0x02, 0xFF, 0x00}, kRefD3, {0x11}});
+  EXPECT_EQ(EncodeWithAnchorName("F1#:D3", PtgEvaluation::kLegacyArray), want);
+  EXPECT_EQ(DecodeWithAnchorName(want), "F1#:D3");
+}
+
+TEST(XlsbPtgCodec, SpillOverAnAreaMatchesExcelBytes) {
+  const std::vector<std::uint8_t> area = {0x25, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0xC0, 0x05, 0xC0};
+  const std::vector<std::uint8_t> want = Concat({kAnchorName, area, {0x42, 0x02, 0xFF, 0x00}});
+  EXPECT_EQ(EncodeWithAnchorName("D1:F3#", PtgEvaluation::kLegacyArray), want);
+  EXPECT_EQ(DecodeWithAnchorName(want), "D1:F3#");
+}
+
+TEST(XlsbPtgCodec, ParenthesisedSpillAsRightColonOperandMatchesExcelBytes) {
+  const std::vector<std::uint8_t> want = Concat({{0x29, 0x19, 0x00},
+                                                 kRefD3,
+                                                 kAnchorName,
+                                                 kRefF1,
+                                                 {0x22, 0x02, 0xFF, 0x00, 0x15, 0x11},
+                                                 {0x19, 0x10, 0x00, 0x00}});
+  EXPECT_EQ(EncodeWithAnchorName("SUM(D3:(F1#))", PtgEvaluation::kDynamicArray), want);
+  EXPECT_EQ(DecodeWithAnchorName(want), "SUM(D3:(F1#))");
 }
 
 }  // namespace

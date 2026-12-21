@@ -447,8 +447,10 @@ Expected<void, Error> Encoder::emit_range_tokens(const parser::AstNode& node) {
     }
     if (!emitted) {
       // An area that has no area encoding is its two corners joined by `:`.
+      range_operand_ = true;
       RETURN_IF_ERROR(emit(node.as_range_operand(i)));
       if (width == 2U) {
+        range_operand_ = true;
         RETURN_IF_ERROR(emit(node.as_range_operand(i + 1U)));
         emit_u8(out_, kPtgRange);  // PtgRange
       }

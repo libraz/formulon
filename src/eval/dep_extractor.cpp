@@ -1166,6 +1166,13 @@ void walk_range_op(const parser::AstNode& node, WalkState& state) {
   const parser::AstNode& lhs = node.as_range_operand(0);
   const parser::AstNode& rhs = node.as_range_operand(1);
 
+  // A spill endpoint bounds a box that follows the spill's current shape: read at run time, not volatile.
+  for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
+    if (node.as_range_operand(i).kind() == parser::NodeKind::SpillRef) {
+      state.out->has_dynamic_reference = true;
+    }
+  }
+
   if (node.as_range_arity() == 2U && lhs.kind() == parser::NodeKind::Ref && rhs.kind() == parser::NodeKind::Ref) {
     emit_range_cells(state, lhs.as_ref(), rhs.as_ref());
     return;
@@ -1538,6 +1545,11 @@ void walk(const parser::AstNode& node, WalkState& state) {
     }
 
     case parser::NodeKind::IntersectOp:
+      // A spill operand intersects over the spill's current shape: read at run time, not volatile.
+      if (node.as_intersect_lhs().kind() == parser::NodeKind::SpillRef ||
+          node.as_intersect_rhs().kind() == parser::NodeKind::SpillRef) {
+        state.out->has_dynamic_reference = true;
+      }
       walk(node.as_intersect_lhs(), state);
       walk(node.as_intersect_rhs(), state);
       return;

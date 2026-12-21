@@ -372,11 +372,19 @@ bool resolve_endpoint(const parser::AstNode& endpoint, Arena& arena, const Funct
   if (parser::is_external_name_call(node)) {
     return non_reference_operand(node, ErrorCode::Value, arena, registry, ctx, fault, read);
   }
-  // A LET, a lambda call or an `@` names its rectangle once evaluated, as a reference-returning call does.
+  // A LET, a lambda call, an `@` or a spill reference names its rectangle once evaluated, as a
+  // reference-returning call does.
   if (node.kind() == parser::NodeKind::LetBinding || node.kind() == parser::NodeKind::LambdaCall ||
-      node.kind() == parser::NodeKind::ImplicitIntersection) {
-    return evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row,
-                              out_left_col, out_bottom_row, out_right_col, fault);
+      node.kind() == parser::NodeKind::ImplicitIntersection || node.kind() == parser::NodeKind::SpillRef) {
+    if (!evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row, out_left_col,
+                            out_bottom_row, out_right_col, fault)) {
+      return false;
+    }
+    // The spill region grows and shrinks with its anchor's formula.
+    if (node.kind() == parser::NodeKind::SpillRef) {
+      ctx.note_dynamic_read(*out_sheet, DeclaredRect{*out_top_row, *out_bottom_row, *out_left_col, *out_right_col});
+    }
+    return true;
   }
   if (node.kind() == parser::NodeKind::NameRef || parser::is_self_book_name_ref(node)) {
     return resolve_name_endpoint(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
@@ -471,6 +479,13 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
   if (kind) {
     *fault = *kind;
     return false;
+  }
+  // The box a spill endpoint bounds depends on the spill's current shape.
+  for (std::uint32_t i = 0; i < range.as_range_arity(); ++i) {
+    if (range.as_range_operand(i).kind() == parser::NodeKind::SpillRef) {
+      ctx.note_dynamic_read(sheet, DeclaredRect{top, bottom, left, right});
+      break;
+    }
   }
   *out_sheet = sheet;
   *out_top_row = top;

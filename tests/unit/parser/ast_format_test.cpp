@@ -993,6 +993,53 @@ TEST(AstFormat, SpillRefStorageFormWithComputedAnchor) {
   EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), "ANCHORARRAY(SEQUENCE(3))");
 }
 
+// A spill reference is a range operand: the canonical `#` spelling and the stored `ANCHORARRAY` call map onto
+// each other, with the parentheses the re-parse needs.
+TEST(AstFormat, SpillOperandOfRangeCanonicalAndStorageForms) {
+  struct Case {
+    const char* src;
+    const char* display;
+    const char* storage;
+  };
+  const Case cases[] = {
+      {"=F1#:D3", "F1#:D3", "ANCHORARRAY(F1):D3"},
+      {"=SUM(D1:F3#)", "SUM(D1:F3#)", "SUM(ANCHORARRAY(D1:F3))"},
+      {"=SUM(D3:(F1#))", "SUM(D3:(F1#))", "SUM(D3:(ANCHORARRAY(F1)))"},
+      {"=G5:(D1:F3#)", "G5:(D1:F3#)", "G5:(ANCHORARRAY(D1:F3))"},
+      {"=F1#:H1#", "F1#:H1#", "ANCHORARRAY(F1):ANCHORARRAY(H1)"},
+      {"=A1:D3:F1#", "A1:D3:F1#", "A1:D3:ANCHORARRAY(F1)"},
+  };
+  for (const Case& c : cases) {
+    Arena arena;
+    Parser parser(c.src, arena);
+    AstNode* root = parser.parse();
+    ASSERT_NE(root, nullptr) << c.src;
+    ASSERT_TRUE(parser.errors().empty()) << c.src;
+    EXPECT_EQ(format_formula(*root), c.display) << c.src;
+    EXPECT_EQ(format_formula_storage(*root, &SpellVerbatim, kNoBuiltinCalls), c.storage) << c.src;
+    ExpectRoundTripsToSame(c.src);
+  }
+}
+
+TEST(AstFormat, ParenthesisedAreaSpillKeepsItsParentheses) {
+  Arena arena;
+  Parser parser("=(D1:F3)#", arena);
+  AstNode* root = parser.parse();
+  ASSERT_NE(root, nullptr);
+  ASSERT_TRUE(parser.errors().empty());
+  EXPECT_EQ(format_formula(*root), "(D1:F3)#");
+  ExpectRoundTripsToSame("=(D1:F3)#");
+}
+
+TEST(AstFormat, SpillOperandStorageCallsRespellAsOperators) {
+  EXPECT_EQ(spell_storage_operators("=ANCHORARRAY(F1):D3"), "=F1#:D3");
+  EXPECT_EQ(spell_storage_operators("=SUM(ANCHORARRAY(D1:F3))"), "=SUM(D1:F3#)");
+  EXPECT_EQ(spell_storage_operators("=ANCHORARRAY(D1:F3)"), "=D1:F3#");
+  // Grouping parentheses stay: `D3:F1#` would put the `#` on the area D3:F1.
+  EXPECT_EQ(spell_storage_operators("=SUM(D3:(ANCHORARRAY(F1)))"), "=SUM(D3:(F1#))");
+  EXPECT_EQ(spell_storage_operators("=SUM(D3:((ANCHORARRAY(F1))))"), "=SUM(D3:((F1#)))");
+}
+
 TEST(AstFormat, CollapsedSpillAnchorStorageForm) {
   struct Case {
     const char* src;
@@ -1175,7 +1222,7 @@ TEST(AstFormat, StorageOperatorRespellingKeepsNonAsciiTextAround) {
 // the call spelling, so the result always parses.
 TEST(AstFormat, StorageOperatorRespellingKeepsUnanchorableCalls) {
   for (const char* src : {"=SUM(ANCHORARRAY([Book.xlsx]Sheet1!A1))", "=ANCHORARRAY(Sheet1:Sheet2!A1)",
-                          "=ANCHORARRAY(A:A)", "=ANCHORARRAY(A1:B2)", "=ANCHORARRAY(\"日本\"&ANCHORARRAY(B1))"}) {
+                          "=ANCHORARRAY(A:A)", "=ANCHORARRAY(\"日本\"&ANCHORARRAY(B1))"}) {
     const std::string out = spell_storage_operators(src);
     Arena a;
     Parser p(std::string_view(out).substr(1), a);

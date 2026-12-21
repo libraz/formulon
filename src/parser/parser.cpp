@@ -131,13 +131,14 @@ bool is_range_endpoint_kind(NodeKind kind) noexcept {
   // LetBinding / LambdaCall / ImplicitIntersection: a LET, a lambda call and
   // an `@` may stand for a reference (`A9:LET(a,A2:A4,a)`, `A9:@A2:A4`), which
   // the evaluator decides as it does for a `Call`.
+  // SpillRef: `F1#:D3` and `D1:F3#` bound a bounding box by the spilled range.
   // ExternalRef: Excel stores a name before another book's reference (`Data:'[1]Nope'!A1`), and
   // the XLSB decoder builds that PtgRange.
   return kind == NodeKind::Ref || kind == NodeKind::NameRef || kind == NodeKind::ExternalRef ||
          kind == NodeKind::StructuredRef || kind == NodeKind::RangeOp || kind == NodeKind::Call ||
          kind == NodeKind::ErrorPlaceholder || kind == NodeKind::IntersectOp || kind == NodeKind::UnionOp ||
          kind == NodeKind::Ref3D || kind == NodeKind::LetBinding || kind == NodeKind::LambdaCall ||
-         kind == NodeKind::ImplicitIntersection;
+         kind == NodeKind::ImplicitIntersection || kind == NodeKind::SpillRef;
 }
 
 // Decrements the parse depth counter when it leaves scope.
@@ -174,6 +175,11 @@ bool IsThreeDOperand(const AstNode& node) noexcept {
 // A single cell (`B2`, `Sheet1!$B$2`), not a whole row or column.
 bool IsCellRef(const AstNode& node) noexcept {
   return node.kind() == NodeKind::Ref && !node.as_ref().is_full_col && !node.as_ref().is_full_row;
+}
+
+// A single unqualified, unparenthesised cell: the left corner of a `cell:cell#` area token.
+bool IsBareCell(const AstNode& node) noexcept {
+  return IsCellRef(node) && node.as_ref().sheet.empty() && node.paren_depth() == 0U;
 }
 
 // Whether an `(` after `node` can open a LambdaCall: a lambda, a call or LET result,
@@ -731,12 +737,16 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
     // or an arithmetic result is a diagnostic here too. The `#` is
     // consumed either way so the surrounding context keeps parsing.
     //
-    // Bound tighter than `:` so that `=A1:B2#` first consumes `#` against
-    // `B2` (yielding a SpillRef), and the `:` shape check then rejects
-    // SpillRef as a range endpoint. `=A1#+B1#` similarly parses as
+    // Bound tighter than `:`, so `=F1#:D3` takes `#` against `F1` and the
+    // SpillRef closes the range. The exception is a bare `cell:cell` pair:
+    // its `#` applies to the whole area (`D1:F3#`), so the right corner
+    // hands it back to the `:` loop. `=A1#+B1#` parses as
     // `SpillRef(A1)+SpillRef(B1)`.
     if (kind == TokenKind::Hash) {
       if (kBpPostfixHash < min_bp) {
+        return lhs;
+      }
+      if (area_hash_rhs_ && min_bp == kBpRange + 1 && IsBareCell(*lhs)) {
         return lhs;
       }
       // Always consume `#` so we never re-enter the loop on the same token,
@@ -791,9 +801,12 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
 
     const Token& op_tok = advance();  // consume the operator token.
     const bool outer_area_rhs = area_rhs_;
+    const bool outer_area_hash_rhs = area_hash_rhs_;
     area_rhs_ = kind == TokenKind::Colon && !chain_.open(mark) && IsCellRef(*lhs);
+    area_hash_rhs_ = area_rhs_ && op_tok.trim == TrimRefMode::None && IsBareCell(*lhs);
     AstNode* rhs = parse_expression(right_bp, ctx);
     area_rhs_ = outer_area_rhs;
+    area_hash_rhs_ = outer_area_hash_rhs;
     if (rhs == nullptr) {
       // Parse_expression always returns a node post-recovery; null means
       // hard failure (arena exhaustion). Surface the existing LHS to the
@@ -811,17 +824,12 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       // evaluator's `resolve_range_endpoint` discriminates between
       // reference-producing calls and value-producing calls (the latter
       // surface as `#VALUE!` at eval time).
-      // SpillRef is rejected on both sides: `A1#:B2` and `A1:B2#` are not
-      // legal Excel range expressions (the spill operator is terminal).
       // A chain already open validated its left endpoint when it started.
       const bool chain_open = chain_.open(mark);
-      const NodeKind lk = chain_open ? NodeKind::RangeOp : lhs->kind();
-      const NodeKind rk = rhs->kind();
       // Taken before the chain grows: the operand a leading `.` attaches to.
       const bool three_d_leading =
           op_tok.trim == TrimRefMode::Leading && IsThreeDOperand(chain_open ? chain_.back() : *lhs);
-      const bool reported = lk == NodeKind::SpillRef || rk == NodeKind::SpillRef ||
-                            !(chain_open || IsRangeOperand(*lhs)) || !IsRangeOperand(*rhs);
+      const bool reported = !(chain_open || IsRangeOperand(*lhs)) || !IsRangeOperand(*rhs);
       if (reported) {
         record_error_with_token(ParseErrorCode::InvalidRange, op_tok.range, op_tok.lexeme);
       }

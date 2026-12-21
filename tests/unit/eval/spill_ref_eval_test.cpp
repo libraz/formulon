@@ -1164,6 +1164,106 @@ TEST(LazyLiftArgs, KeptValueArgumentIsEvaluatedOncePerCall) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// A spill reference as a `:` / space-intersection operand
+// ---------------------------------------------------------------------------
+
+// D1:D3 = 1, 2, 3; F1 = SEQUENCE(2,2) (F1:G2 = 1, 2, 3, 4); H1 = SEQUENCE(3); the name `anc` is F1; the probe is in
+// A20.
+constexpr std::uint32_t kProbeRow = 19U;
+
+Workbook SpillBoxBook(const char* probe) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t row = 0; row < 3U; ++row) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, row, 3U, Value::number(static_cast<double>(row + 1U)))));
+  }
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 5U, "=SEQUENCE(2,2)")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 7U, "=SEQUENCE(3)")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name("anc", "Sheet1!$F$1")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, kProbeRow, 0U, probe))) << probe;
+  EXPECT_TRUE(static_cast<bool>(wb.recalc_full(default_registry()))) << probe;
+  return wb;
+}
+
+Value SpillBoxProbe(const char* probe) {
+  const Workbook wb = SpillBoxBook(probe);
+  return wb.sheet(0).resolve_cell_value(kProbeRow, 0U);
+}
+
+TEST(SpillRangeOperand, BoundingBoxOfASpillAndAnotherEndpoint) {
+  struct Row {
+    const char* formula;
+    double want;
+  };
+  const Row rows[] = {
+      {"=SUM(F1#:D3)", 16.0},
+      {"=SUM((F1#):D3)", 16.0},
+      {"=SUM(F1#:H1#)", 16.0},
+      {"=SUM(F1#:F1#)", 10.0},
+      {"=SUM(F1#:INDEX(D1:D3,3))", 16.0},
+      {"=SUM(F1#:$D$3)", 16.0},
+      {"=SUM(OFFSET(F1,0,0)#:D3)", 16.0},
+      {"=SUM(D3:(F1#))", 16.0},
+      {"=SUM(anc#:D3)", 16.0},
+      {"=SUM(D3:anc#)", 16.0},
+      {"=SUM(A1:D3:F1#)", 16.0},
+      {"=SUM(F1# D1:G1)", 3.0},
+  };
+  for (const Row& row : rows) {
+    const Value got = SpillBoxProbe(row.formula);
+    ASSERT_TRUE(got.is_number()) << row.formula << ": " << got.debug_to_string();
+    EXPECT_EQ(got.as_number(), row.want) << row.formula;
+  }
+}
+
+TEST(SpillRangeOperand, ShapeOfTheBoundingBox) {
+  const struct {
+    const char* formula;
+    double want;
+  } rows[] = {{"=ROWS(F1#:D3)", 3.0}, {"=COLUMNS(F1#:D3)", 4.0}, {"=AREAS(F1#:D3)", 1.0}};
+  for (const auto& row : rows) {
+    const Value got = SpillBoxProbe(row.formula);
+    ASSERT_TRUE(got.is_number()) << row.formula << ": " << got.debug_to_string();
+    EXPECT_EQ(got.as_number(), row.want) << row.formula;
+  }
+}
+
+TEST(SpillRangeOperand, BareRangeSpillsTheBoundingBox) {
+  const Workbook wb = SpillBoxBook("=F1#:D3");
+  const Sheet& sheet = wb.sheet(0);
+  const auto number_at = [&sheet](std::uint32_t row, std::uint32_t col) {
+    const Value v = sheet.resolve_cell_value(kProbeRow + row, col);
+    EXPECT_TRUE(v.is_number()) << row << "," << col << ": " << v.debug_to_string();
+    return v.is_number() ? v.as_number() : -1.0;
+  };
+  // Box D1:G3 spilled from A20: D column, a blank E column, then F1:G2.
+  EXPECT_EQ(number_at(0U, 0U), 1.0);
+  EXPECT_EQ(number_at(1U, 0U), 2.0);
+  EXPECT_EQ(number_at(2U, 0U), 3.0);
+  EXPECT_EQ(number_at(0U, 2U), 1.0);
+  EXPECT_EQ(number_at(0U, 3U), 2.0);
+  EXPECT_EQ(number_at(1U, 2U), 3.0);
+  EXPECT_EQ(number_at(1U, 3U), 4.0);
+  EXPECT_TRUE(sheet.resolve_cell_value(kProbeRow + 3U, 0U).is_blank());
+  EXPECT_TRUE(sheet.resolve_cell_value(kProbeRow, 4U).is_blank());
+}
+
+// `#` over a `cell:cell` area applies to the area, which is never a spill anchor, even when it equals a spill range.
+TEST(SpillRangeOperand, SpillOverAnAreaIsRef) {
+  for (const char* formula :
+       {"=SUM(F1#:D3#)", "=SUM(D1:F3#)", "=SUM(D1:F1#)", "=SUM((D1:F3)#)", "=SUM(F1:G2#)", "=SUM(F1#:H1#:D3#)"}) {
+    const Value got = SpillBoxProbe(formula);
+    ASSERT_TRUE(got.is_error()) << formula << ": " << got.debug_to_string();
+    EXPECT_EQ(got.as_error(), ErrorCode::Ref) << formula;
+  }
+}
+
+TEST(SpillRangeOperand, AreaAnchorIsRefThroughAnchorarray) {
+  const Value got = SpillBoxProbe("=SUM(ANCHORARRAY(F1:G2))");
+  ASSERT_TRUE(got.is_error()) << got.debug_to_string();
+  EXPECT_EQ(got.as_error(), ErrorCode::Ref);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

@@ -705,6 +705,7 @@ bool evaluates_to_reference(const parser::AstNode& node) {
     case parser::NodeKind::Ref:
     case parser::NodeKind::Ref3D:
     case parser::NodeKind::StructuredRef:
+    case parser::NodeKind::SpillRef:
       return true;
     case parser::NodeKind::RangeOp:
       for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
@@ -794,11 +795,16 @@ namespace {
 // line so the folds' temporaries stay off `eval_node_ref`'s frame.
 [[gnu::noinline]] Value fold_reference_operator(const parser::AstNode& node, Arena& arena,
                                                 const FunctionRegistry& registry, const EvalContext& ctx) {
+  // A spill operand of `:` or ` ` bounds a box that follows the spill's current shape: the result is dynamic.
+  const auto box_operand = [&](const parser::AstNode& operand) {
+    const Value ref = eval_node_ref(operand, arena, registry, ctx);
+    return operand.kind() == parser::NodeKind::SpillRef && ref.is_ref() ? ref.with_ref_dynamic() : ref;
+  };
   switch (node.kind()) {
     case parser::NodeKind::RangeOp: {
-      Value acc = eval_node_ref(node.as_range_operand(0), arena, registry, ctx);
+      Value acc = box_operand(node.as_range_operand(0));
       for (std::uint32_t i = 1; i < node.as_range_arity() && !acc.is_error(); ++i) {
-        acc = ref_range(acc, eval_node_ref(node.as_range_operand(i), arena, registry, ctx), arena, ctx);
+        acc = ref_range(acc, box_operand(node.as_range_operand(i)), arena, ctx);
       }
       return acc;
     }
@@ -810,11 +816,11 @@ namespace {
       return acc;
     }
     default: {
-      const Value lhs = eval_node_ref(node.as_intersect_lhs(), arena, registry, ctx);
+      const Value lhs = box_operand(node.as_intersect_lhs());
       if (lhs.is_error()) {
         return lhs;
       }
-      return ref_intersect(lhs, eval_node_ref(node.as_intersect_rhs(), arena, registry, ctx), arena, ctx);
+      return ref_intersect(lhs, box_operand(node.as_intersect_rhs()), arena, ctx);
     }
   }
 }

@@ -20,6 +20,28 @@
 namespace formulon {
 namespace eval {
 
+namespace {
+
+// The cell `node` evaluates to as an anchor: a one-cell reference, else `#REF!` (an anchor is never narrowed to its
+// top-left corner) or the error the node gives.
+bool evaluated_anchor_cell(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                           const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_row,
+                           std::uint32_t* out_col, Value* out_err) {
+  RefArea area{};
+  if (!eval_reference_area(node, arena, registry, ctx, out_sheet, &area, out_err)) {
+    return false;
+  }
+  if (area.row_first != area.row_last || area.col_first != area.col_last) {
+    *out_err = Value::error(ErrorCode::Ref);
+    return false;
+  }
+  *out_row = area.row_first;
+  *out_col = area.col_first;
+  return true;
+}
+
+}  // namespace
+
 bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_row,
                                std::uint32_t* out_col, Value* out_err) {
@@ -53,48 +75,35 @@ bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const 
       *out_col = ref.col;
       return true;
     }
+    case parser::NodeKind::RangeOp:
+      // An area is never a spill anchor, even one equal to a spill range.
+      return false;
     case parser::NodeKind::ErrorLiteral:
       // A collapsed anchor (`#REF!#`) answers with its own error.
       *out_err = Value::error(target.as_error_literal());
       return false;
-    case parser::NodeKind::Literal: {
+    case parser::NodeKind::Literal:
       // A name bound to a reference anchors on it when it is one cell.
-      RefArea area{};
-      if (!target.as_literal().is_ref() ||
-          !eval_reference_area(target, arena, registry, ctx, out_sheet, &area, out_err)) {
-        if (!target.as_literal().is_ref()) {
-          *out_err = Value::error(ErrorCode::Value);
-        }
+      if (!target.as_literal().is_ref()) {
+        *out_err = Value::error(ErrorCode::Value);
         return false;
       }
-      if (area.row_first != area.row_last || area.col_first != area.col_last) {
-        *out_err = Value::error(ErrorCode::Ref);
+      return evaluated_anchor_cell(target, arena, registry, ctx, out_sheet, out_row, out_col, out_err);
+    case parser::NodeKind::NameRef:
+      // A workbook name anchors on the one cell it refers to (`anc#` with `anc` = `Sheet1!$F$1`); any other name
+      // is #VALUE!.
+      if (!evaluated_anchor_cell(target, arena, registry, ctx, out_sheet, out_row, out_col, out_err)) {
+        *out_err = Value::error(ErrorCode::Value);
         return false;
       }
-      *out_row = area.row_first;
-      *out_col = area.col_first;
       return true;
-    }
-    case parser::NodeKind::Call: {
-      RefArea area{};
+    case parser::NodeKind::Call:
       if (!is_reference_call_name(target.as_call_name())) {
         *out_err = Value::error(ErrorCode::Value);
         return false;
       }
-      if (!eval_reference_area(target, arena, registry, ctx, out_sheet, &area, out_err)) {
-        return false;
-      }
-      *out_row = area.row_first;
-      *out_col = area.col_first;
-      if (area.row_first != area.row_last || area.col_first != area.col_last) {
-        // An anchor is a single cell, and Excel does not narrow a wider
-        // reference down to its top-left corner: `=SUM(OFFSET(A1,0,0,2,2)#)`
-        // is `#REF!` even when A1 anchors a live spill.
-        *out_err = Value::error(ErrorCode::Ref);
-        return false;
-      }
-      return true;
-    }
+      // `=SUM(OFFSET(A1,0,0,2,2)#)` is `#REF!` even when A1 anchors a live spill.
+      return evaluated_anchor_cell(target, arena, registry, ctx, out_sheet, out_row, out_col, out_err);
     default:
       // A shape that names no reference at all (a literal, an arithmetic
       // result). Excel refuses `1#` and `"A1"#` at entry, so it never

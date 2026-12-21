@@ -371,6 +371,9 @@ class Parser {
   // True while parsing the right operand of a `:` whose left operand is a cell: a cell there closes the
   // area token before a postfix `(`.
   bool area_rhs_ = false;
+  // True while parsing the right operand of a plain `:` whose left operand is an unqualified, unparenthesised
+  // cell: a `#` after a bare cell there applies to the whole `cell:cell` area, so the operand yields it.
+  bool area_hash_rhs_ = false;
   // The binary and `:` chains still open in the active `parse_expression`
   // frames, innermost last. Kept here rather than in each frame so a deeply
   // nested formula does not pay for them per level.

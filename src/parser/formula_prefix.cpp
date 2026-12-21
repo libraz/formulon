@@ -59,23 +59,24 @@ class OperatorRespeller {
       return std::string(slice(r.start, r.end));
     }
     if (IsStorageOperatorCall(node)) {
-      const AstNode& arg = node.as_call_arg(0);
-      if (const TrimRefMode mode = trim_ref_call_mode(node); mode != TrimRefMode::None) {
-        return trim_ref(node, arg, mode);
+      if (node.paren_depth() == 0U) {
+        return operator_text(node, r, tight_parent);
       }
-      if (IsOperatorCall(node, kSingleFn)) {
-        // `@` binds looser than `:`, ` ` and `%`, tighter than every infix operator.
-        const bool wrap_arg = arg.kind() == NodeKind::BinaryOp ||
-                              (arg.kind() == NodeKind::UnaryOp && arg.as_unary_op() == UnaryOp::Percent);
-        const std::string at = "@" + parenthesised(arg, wrap_arg);
-        return tight_parent ? "(" + at + ")" : at;
+      // Grouping parentheses around the call stay as written: `D3:(F1#)` is no `D3:F1#`.
+      std::uint32_t open = r.start;
+      std::uint32_t close = r.end;
+      for (std::uint16_t d = 0; d < node.paren_depth() && open < close; ++d) {
+        while (open < close && slice(open, open + 1U) != "(") {
+          ++open;
+        }
+        ++open;
+        while (close > open && slice(close - 1U, close) != ")") {
+          --close;
+        }
+        --close;
       }
-      // An anchor `#` cannot follow keeps the call spelling, which parses.
-      if (!is_spill_anchor(arg)) {
-        return std::string(slice(r.start, arg.range().start)) + text(arg, false) +
-               std::string(slice(arg.range().end, r.end));
-      }
-      return text(arg, false) + "#";
+      return std::string(slice(r.start, open)) + operator_text(node, TextRange{open, close}, false) +
+             std::string(slice(close, r.end));
     }
     const ChildRange children = child_range(node);
     const auto by_start = [&](std::uint32_t lhs, std::uint32_t rhs) {
@@ -101,6 +102,27 @@ class OperatorRespeller {
     return out;
   }
 
+  /// A storage operator call spelled as its operator; `r` is the call's text inside any grouping parentheses.
+  std::string operator_text(const AstNode& node, TextRange r, bool tight_parent) const {
+    const AstNode& arg = node.as_call_arg(0);
+    if (const TrimRefMode mode = trim_ref_call_mode(node); mode != TrimRefMode::None) {
+      return trim_ref(node, r, arg, mode);
+    }
+    if (IsOperatorCall(node, kSingleFn)) {
+      // `@` binds looser than `:`, ` ` and `%`, tighter than every infix operator.
+      const bool wrap_arg = arg.kind() == NodeKind::BinaryOp ||
+                            (arg.kind() == NodeKind::UnaryOp && arg.as_unary_op() == UnaryOp::Percent);
+      const std::string at = "@" + parenthesised(arg, wrap_arg);
+      return tight_parent ? "(" + at + ")" : at;
+    }
+    // An anchor `#` cannot follow keeps the call spelling, which parses.
+    if (!is_spill_anchor(arg)) {
+      return std::string(slice(r.start, arg.range().start)) + text(arg, false) +
+             std::string(slice(arg.range().end, r.end));
+    }
+    return text(arg, false) + "#";
+  }
+
   /// The source text between two token offsets, which count UTF-16 code
   /// units while `src_` is UTF-8.
   std::string_view slice(std::uint32_t start, std::uint32_t end) const {
@@ -111,9 +133,8 @@ class OperatorRespeller {
  private:
   // `_TRO_TRAILING(A1:A10)` is `A1:.A10`; the range's own `:` takes the
   // operator. An argument that is no range keeps the call spelling.
-  std::string trim_ref(const AstNode& call, const AstNode& arg, TrimRefMode mode) const {
+  std::string trim_ref(const AstNode& call, TextRange r, const AstNode& arg, TrimRefMode mode) const {
     if (!trim_ref_operator_form(call)) {
-      const TextRange r = call.range();
       return std::string(slice(r.start, r.end));
     }
     if (arg.kind() == NodeKind::ExternalRef) {
@@ -143,7 +164,6 @@ class OperatorRespeller {
         return ref.substr(0, colon) + trim_ref_operator(mode) + ref.substr(colon + 1);
       }
     }
-    const TextRange r = call.range();
     return std::string(slice(r.start, r.end));
   }
 

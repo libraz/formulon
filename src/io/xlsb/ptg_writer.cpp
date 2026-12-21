@@ -148,6 +148,7 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
   // Root promotion applies only to the single outermost node, and only when the caller wants it.
   const bool promote = root && promote_root_;
   const Slot slot = std::exchange(next_slot_, Slot{});
+  const bool range_operand = std::exchange(range_operand_, false);
   // A conditional-format operand under a parameter other than a value one
   // is evaluated as an array, and so is everything inside it; in an array
   // (CSE) formula, any argument under such a parameter is.
@@ -264,7 +265,8 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
     case parser::NodeKind::StructuredRef:
       return encode_ptg_list(out_, node, cls(true), sheet_ranges_);
     case parser::NodeKind::SpillRef:
-      return emit_spill_ref(node, HiddenCallClass(node, slot, promote, reference_slot));
+      return emit_spill_ref(node,
+                            range_operand ? kPtgReferenceClass : HiddenCallClass(node, slot, promote, reference_slot));
     case parser::NodeKind::ImplicitIntersection:
       if (std::find(implied_at_.begin(), implied_at_.end(), &node) != implied_at_.end()) {
         is_root_ = root;

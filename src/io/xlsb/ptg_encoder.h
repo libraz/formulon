@@ -355,6 +355,8 @@ class Encoder {
   bool marked_ = false;
   /// The next `emit_call`'s slot takes a reference (see `emit_node`).
   bool call_in_reference_slot_ = false;
+  /// The next node is an operand of `:`, where a spill reference keeps reference class (`emit_range_tokens`).
+  bool range_operand_ = false;
   /// The next `emit_call`'s token class when it is not a reference (`CallClass`).
   std::uint8_t call_class_ = kPtgValueClass;
   /// Inside a conditional format's array operand (see `emit_node`).

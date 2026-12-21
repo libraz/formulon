@@ -7,8 +7,8 @@
 //   * `=A1#`         -> single SpillRef atom.
 //   * `=Sheet1!A1#`  -> qualified SpillRef.
 //   * `=#`           -> still UnsupportedConstruct (Hash as a primary).
-//   * `=A1:B2#`      -> error (`#` cannot follow a range).
-//   * `=A1#:B2`      -> error (SpillRef cannot start a range).
+//   * `=A1:B2#`      -> `#` over the whole `cell:cell` area (a computed anchor).
+//   * `=A1#:B2`      -> a range with a spill-reference endpoint.
 //
 // The anchor may also be computed rather than written out. Excel accepts
 // `#` after anything that names a reference -- a call, a name, a
@@ -83,27 +83,99 @@ TEST(SpillRef, BareHashStillErrors) {
               HasErrorCode(p.errors(), ParseErrorCode::UnsupportedConstruct));
 }
 
-TEST(SpillRef, RangeHashErrors) {
-  // `=A1:B2#`: the postfix `#` binds tighter than `:` so the parse first
-  // reduces to `RangeOp(A1, SpillRef(B2))`. The `:` shape check then rejects
-  // the SpillRef RHS as InvalidRange.
-  Arena a;
-  Parser p("=A1:B2#", a);
-  (void)p.parse();
-  ASSERT_FALSE(p.errors().empty());
-  EXPECT_TRUE(HasErrorCode(p.errors(), ParseErrorCode::InvalidRange));
+TEST(SpillRef, CellPairHashIsOneAreaToken) {
+  // `=D1:F3#`: the `#` applies to the whole `cell:cell` area, which is a two-operand range under a computed
+  // anchor; `(D1:F3)#` is the same tree.
+  for (const char* src : {"=D1:F3#", "=(D1:F3)#"}) {
+    Arena a;
+    Parser p(src, a);
+    AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << src;
+    EXPECT_TRUE(p.errors().empty()) << src;
+    ASSERT_EQ(root->kind(), NodeKind::SpillRef) << src;
+    ASSERT_NE(root->as_spill_ref_anchor_expr(), nullptr) << src;
+    EXPECT_EQ(root->as_spill_ref_anchor_expr()->kind(), NodeKind::RangeOp) << src;
+    EXPECT_EQ(dump_sexpr(*root), "(spill-ref (range (ref D1) (ref F3))#)") << src;
+  }
 }
 
-TEST(SpillRef, HashAsLhsOfColonErrors) {
-  // `=A1#:B2`: the postfix `#` binds first, yielding SpillRef(A1) on the
-  // LHS of `:`. The `:` shape check rejects SpillRef on either side because
-  // the spill operator is terminal — its result is an array, not a range
-  // endpoint.
+TEST(SpillRef, SpillEndpointsOfAColonRange) {
+  struct Row {
+    const char* src;
+    const char* tree;
+  };
+  const Row rows[] = {
+      {"=F1#:D3", "(range (spill-ref F1#) (ref D3))"},
+      {"=F1#:H1#", "(range (spill-ref F1#) (spill-ref H1#))"},
+      {"=F1#:F1#", "(range (spill-ref F1#) (spill-ref F1#))"},
+      {"=F1#:$D$3", "(range (spill-ref F1#) (ref $D$3))"},
+      {"=D3:(F1#)", "(range (ref D3) (spill-ref F1#))"},
+      {"=(F1#):D3", "(range (spill-ref F1#) (ref D3))"},
+      {"=A1:D3:F1#", "(range (ref A1) (ref D3) (spill-ref F1#))"},
+      {"=anc#:D3", "(range (spill-ref (name anc)#) (ref D3))"},
+      {"=D3:anc#", "(range (ref D3) (spill-ref (name anc)#))"},
+      {"=F1#:INDEX(D1:D3,3)", "(range (spill-ref F1#) (call INDEX (range (ref D1) (ref D3)) (num 3)))"},
+      {"=OFFSET(F1,0,0)#:D3", "(range (spill-ref (call OFFSET (ref F1) (num 0) (num 0))#) (ref D3))"},
+      {"=D1:Sheet2!F1#", "(range (ref D1) (spill-ref Sheet2!F1#))"},
+  };
+  for (const Row& row : rows) {
+    Arena a;
+    Parser p(row.src, a);
+    AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << row.src;
+    EXPECT_TRUE(p.errors().empty()) << row.src;
+    EXPECT_EQ(dump_sexpr(*root), row.tree) << row.src;
+  }
+}
+
+TEST(SpillRef, SpillOperandOfTheSpaceIntersection) {
+  Arena a;
+  Parser p("=SUM(F1# D1:G1)", a);
+  AstNode* root = p.parse();
+  ASSERT_NE(root, nullptr);
+  EXPECT_TRUE(p.errors().empty());
+  EXPECT_EQ(dump_sexpr(*root), "(call SUM (intersect (spill-ref F1#) (range (ref D1) (ref G1))))");
+}
+
+TEST(SpillRef, AreaHashAsEndpointOfALongerRange) {
+  // The area token closes at `#`, so a further `:` starts a new range over the spill-reference result.
+  Arena a;
+  Parser p("=D1:F3#:G5", a);
+  AstNode* root = p.parse();
+  ASSERT_NE(root, nullptr);
+  EXPECT_TRUE(p.errors().empty());
+  EXPECT_EQ(dump_sexpr(*root), "(range (spill-ref (range (ref D1) (ref F3))#) (ref G5))");
+}
+
+TEST(SpillRef, HashAsLhsOfColonParses) {
+  // `=A1#:B2`: the `#` binds first, yielding SpillRef(A1) as the left endpoint of `:`.
   Arena a;
   Parser p("=A1#:B2", a);
+  AstNode* root = p.parse();
+  ASSERT_NE(root, nullptr);
+  EXPECT_TRUE(p.errors().empty());
+  EXPECT_EQ(dump_sexpr(*root), "(range (spill-ref A1#) (ref B2))");
+}
+
+TEST(SpillRef, ShapesWithoutASingleAnchorStayRefused) {
+  for (const char* src :
+       {"=(A1:B2:C3)#", "=(A1,B1)#", "=(A1 B1)#", "=F1#:1", "=F1#:\"x\"", "=F1#:.D3", "=D1:.F1#", "=(F1#:D3)#"}) {
+    Arena a;
+    Parser p(src, a);
+    (void)p.parse();
+    EXPECT_FALSE(p.errors().empty()) << src;
+  }
+}
+
+TEST(SpillRef, ColonErrorRangeCountsUtf16Units) {
+  // U+1F600 is two UTF-16 units: the `:` after `F1#` sits at unit 8.
+  Arena a;
+  Parser p("\"\xF0\x9F\x98\x80\"&F1#:1", a);
   (void)p.parse();
-  ASSERT_FALSE(p.errors().empty());
-  EXPECT_TRUE(HasErrorCode(p.errors(), ParseErrorCode::InvalidRange));
+  const auto it = std::find_if(p.errors().begin(), p.errors().end(),
+                               [](const ParseError& e) { return e.code == ParseErrorCode::InvalidRange; });
+  ASSERT_NE(it, p.errors().end());
+  EXPECT_EQ(it->range.start, 8U);
 }
 
 TEST(SpillRef, HashAfterFullColumnIsRejected) {

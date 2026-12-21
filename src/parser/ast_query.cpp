@@ -167,6 +167,9 @@ bool is_spill_anchor(const AstNode& node) noexcept {
       return true;
     case NodeKind::ErrorLiteral:
       return node.as_error_literal() == ErrorCode::Ref;
+    case NodeKind::RangeOp:
+      // A `cell:cell` area token (`D1:F3#`, `(D1:F3)#`); a longer chain or a spill operand is not one.
+      return node.as_range_arity() == 2U && !node.as_range_spliced(0) && range_token_width(node, 0) == 2U;
     default:
       return false;
   }

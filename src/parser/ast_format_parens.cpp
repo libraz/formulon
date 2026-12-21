@@ -66,6 +66,26 @@ bool RightEndpointTakesParens(const AstNode& lhs, const AstNode& rhs, const Name
          rhs.as_name_sheet().empty() && is_a1_column_shaped(rhs.as_name());
 }
 
+// A spill reference over a `cell:cell` area (`D1:F3#`).
+bool IsAreaSpill(const AstNode& node) noexcept {
+  const AstNode* anchor = node.kind() == NodeKind::SpillRef ? node.as_spill_ref_anchor_expr() : nullptr;
+  return anchor != nullptr && anchor->kind() == NodeKind::RangeOp && is_spill_anchor(*anchor);
+}
+
+// A spill operand that would read back as part of the area (or the chain) on its left, so it keeps parentheses:
+// an area spill after the first operand, and a cell spill (`F1#`) right after a bare cell (`D3:(F1#)`).
+bool SpillOperandTakesParens(const AstNode& lhs, const AstNode& operand, std::uint32_t i) noexcept {
+  if (i == 0U || operand.kind() != NodeKind::SpillRef) {
+    return false;
+  }
+  if (IsAreaSpill(operand)) {
+    return true;
+  }
+  return i == 1U && lhs.kind() == NodeKind::Ref && !lhs.as_ref().is_full_col && !lhs.as_ref().is_full_row &&
+         lhs.as_ref().sheet.empty() && lhs.paren_depth() == 0U && operand.as_spill_ref_anchor_expr() == nullptr &&
+         operand.as_spill_ref().sheet.empty();
+}
+
 }  // namespace
 
 // True when operands `i` and `i + 1` of `range` print as one whole-axis
@@ -247,7 +267,8 @@ void CollectParens(const AstNode& node, int min_bp, NameScope& scope, ParenCount
     case NodeKind::SpillRef:
       wrap_if(kBpPostfixHash);
       if (const AstNode* anchor = node.as_spill_ref_anchor_expr(); anchor != nullptr) {
-        CollectParens(*anchor, kBpPostfixHash, scope, out);
+        // An area anchor prints bare (`D1:F3#`) unless it was written in parentheses.
+        CollectParens(*anchor, IsAreaSpill(node) ? kBpRange : kBpPostfixHash, scope, out);
       }
       return;
     case NodeKind::UnaryOp: {
@@ -277,7 +298,8 @@ void CollectParens(const AstNode& node, int min_bp, NameScope& scope, ParenCount
             !RightEndpointTakesParens(operand, node.as_range_operand(i + 1U), scope)) {
           Parenthesize(operand, ColonEndpointsWouldFold(operand, node.as_range_operand(i + 1U), scope), out);
         }
-        if (i > 0U && RightEndpointTakesParens(node.as_range_operand(i - 1U), operand, scope)) {
+        if (i > 0U && (RightEndpointTakesParens(node.as_range_operand(i - 1U), operand, scope) ||
+                       SpillOperandTakesParens(node.as_range_operand(i - 1U), operand, i))) {
           Parenthesize(operand, true, out);
         }
         CollectParens(operand, i == 0U ? kBpRange : kBpRange + 1, scope, out);

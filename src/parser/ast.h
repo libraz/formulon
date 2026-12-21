@@ -442,7 +442,8 @@ class AstNode final {
     bool is_range = false;
   };
   /// `A1#` and `OFFSET(A1,1,0)#` are the same operator over two kinds of
-  /// anchor. The written-out form keeps its `Reference` inline so the
+  /// anchor; a `cell:cell` area (`D1:F3#`) is a computed anchor over a
+  /// two-operand `RangeOp`. The written-out form keeps its `Reference` inline so the
   /// common case costs no indirection; the computed form points at the
   /// sub-expression and leaves `anchor` unused.
   struct SpillRefPayload {
@@ -602,7 +603,9 @@ AstNode* make_spill_ref(Arena& arena, const Reference& r);
 /// rather than written out (`OFFSET(A1,1,0)#`, `INDIRECT("A2")#`). The
 /// expression is resolved to a single cell at evaluation time; the parser
 /// only admits shapes that can name a reference, so a literal or an
-/// arithmetic result never reaches this factory.
+/// arithmetic result never reaches this factory. A two-corner `cell:cell`
+/// area (`D1:F3#`) is also a computed anchor; it names no spill anchor, so
+/// evaluation answers `#REF!`.
 AstNode* make_spill_ref_expr(Arena& arena, const AstNode* anchor_expr);
 
 /// Builds a `Ref3D` node referencing `sheet_begin:sheet_end!cell`. The
@@ -757,8 +760,9 @@ bool is_external_area(const AstNode& node) noexcept;
 bool trim_ref_operator_form(const AstNode& call) noexcept;
 
 /// True iff `node` may stand before the postfix `#` operator: a cell
-/// reference written out (never a whole column or row), or a call or
-/// defined name that may return one.
+/// reference written out (never a whole column or row), a call or
+/// defined name that may return one, or a two-corner `cell:cell` area
+/// (`D1:F3#`, `(D1:F3)#`), which is never itself a spill anchor.
 bool is_spill_anchor(const AstNode& node) noexcept;
 
 /// True for one of Excel's volatile functions (NOW, TODAY, RAND,

@@ -58,7 +58,7 @@ void FilterWhitespaceTokens(const std::vector<Token>& raw, std::vector<Token>& t
   // so admitting Number here only widens the conservative candidate set.
   auto is_ref_left_candidate = [](TokenKind k) noexcept {
     return k == TokenKind::CellRef || k == TokenKind::Ident || k == TokenKind::SheetName || k == TokenKind::RParen ||
-           k == TokenKind::RBracket || k == TokenKind::Number;
+           k == TokenKind::RBracket || k == TokenKind::Number || k == TokenKind::Hash;
   };
   // `RParen` / `RBracket` are deliberately absent here even though they are
   // reference-shaped on the left: an intersection RHS is an expression, and

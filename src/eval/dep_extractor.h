@@ -164,8 +164,9 @@ struct ExtractedDeps {
   bool is_volatile = false;
   /// True when the formula resolves some cells it reads at evaluation time,
   /// so `cell_deps` / `range_deps` cannot describe that read: OFFSET /
-  /// INDIRECT (volatile too), and a SUMIF / AVERAGEIF value range resized
-  /// from a whole-axis criteria range (not volatile).
+  /// INDIRECT (volatile too), a SUMIF / AVERAGEIF value range resized from
+  /// a whole-axis criteria range, and a `:` or space-intersection over a
+  /// spill reference (the last two not volatile).
   bool has_dynamic_reference = false;
   /// True when a call names none of a LET / LAMBDA binding, a visible
   /// defined name, a lazy entry, a special form or a built-in of any
