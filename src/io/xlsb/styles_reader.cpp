@@ -46,6 +46,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/num_fmt_astral.h"
 #include "io/xlsb/brt_color.h"
 #include "io/xlsb/dxf_props.h"
 #include "io/xlsb/record.h"
@@ -365,7 +366,7 @@ Expected<void, Error> DecodeFmt(ByteSpan payload, StylesTable& table) {
   rec.id = ifmt;
   rec.format_string_index = static_cast<std::uint32_t>(table.num_fmt_strings.size());
   rec.loaded = true;
-  table.num_fmt_strings.push_back(std::move(name));
+  table.num_fmt_strings.push_back(join_escaped_astrals(name));
   table.num_fmts.push_back(rec);
   return Expected<void, Error>::Ok();
 }
@@ -638,7 +639,7 @@ Expected<void, Error> ApplyDxfProp(std::uint16_t type, ByteSpan d, DifferentialF
     case kDxfPropNumFmtCode: {
       ASSIGN_OR_RETURN(auto code, ReadShortWideString(d));
       dxf.has_num_fmt = true;
-      dxf.num_fmt_code = std::move(code);
+      dxf.num_fmt_code = join_escaped_astrals(code);
       dxf.num_fmt_loaded = true;
       break;
     }

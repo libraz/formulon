@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "io/color_spec_xml.h"
+#include "io/num_fmt_astral.h"
 #include "io/ooxml_defs.h"
 #include "io/styles_vocab.h"
 #include "io/xml_utils.h"
@@ -325,7 +326,8 @@ void ReadNumFmts(const pugi::xml_node& root, StylesTable& table) {
     rec.id = static_cast<std::uint16_t>(parse_xml_u32_attr(n.attribute("numFmtId"), 0U));
     rec.format_string_index = static_cast<std::uint32_t>(table.num_fmt_strings.size());
     rec.loaded = true;
-    table.num_fmt_strings.emplace_back(n.attribute("formatCode").value());
+    table.num_fmt_strings.push_back(
+        join_escaped_astrals(decode_format_code_surrogates(n.attribute("formatCode").value())));
     table.num_fmts.push_back(rec);
   }
 }
@@ -726,7 +728,7 @@ Expected<DifferentialFormat, Error> read_dxf(const pugi::xml_node& dxf) {
   if (pugi::xml_node num_fmt = dxf.child("numFmt")) {
     rec.has_num_fmt = true;
     rec.num_fmt_id = static_cast<std::uint16_t>(parse_xml_u32_attr(num_fmt.attribute("numFmtId"), 0U));
-    rec.num_fmt_code = num_fmt.attribute("formatCode").value();
+    rec.num_fmt_code = join_escaped_astrals(decode_format_code_surrogates(num_fmt.attribute("formatCode").value()));
     rec.num_fmt_loaded = true;
   }
   // `<alignment>` / `<protection>` are not modelled structurally on a dxf;

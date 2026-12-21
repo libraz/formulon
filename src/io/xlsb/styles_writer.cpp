@@ -16,6 +16,7 @@
 
 #include "cell_style_save_plan.h"
 #include "io/dxf_save_plan.h"
+#include "io/num_fmt_astral.h"
 #include "io/num_fmt_save_plan.h"
 #include "io/xlsb/brt_color.h"
 #include "io/xlsb/dxf_props.h"
@@ -325,7 +326,7 @@ void EmitDxf(std::vector<std::uint8_t>& out, const DifferentialFormat& dxf, cons
     std::vector<std::uint8_t> id;
     emit_u16(id, num_fmt.id);
     AppendProp(props, count, kDxfPropNumFmtId, id);
-    AppendProp(props, count, kDxfPropNumFmtCode, ShortWideString(num_fmt.code));
+    AppendProp(props, count, kDxfPropNumFmtCode, ShortWideString(split_escaped_astrals(num_fmt.code)));
   }
   if (dxf.has_border) {
     const BorderRecord& border = dxf.border;
@@ -488,7 +489,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
   for (const NumFmtSavePlan::Record& fmt : num_fmt_plan->records()) {
     std::vector<std::uint8_t> payload;
     emit_u16(payload, fmt.id);
-    emit_xlwidestring(payload, fmt.code);
+    emit_xlwidestring(payload, split_escaped_astrals(fmt.code));
     emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtFmt), payload);
   }
   emit_record(out, kBrtEndFmts, empty);

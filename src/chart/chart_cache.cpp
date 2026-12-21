@@ -19,6 +19,7 @@
 #include "drawing/drawing_xml.h"
 #include "eval/function_registry.h"
 #include "eval/text_format/display_text.h"
+#include "io/num_fmt_astral.h"
 #include "io/passthrough_part_index.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
@@ -409,7 +410,7 @@ void write_points(pugi::xml_node parent, const std::string& prefix, const std::v
     pugi::xml_node node = parent.append_child(pt_name.c_str());
     node.append_attribute("idx") = count_text(pt.idx).c_str();
     if (!pt.format_code.empty()) {
-      node.append_attribute("formatCode") = pt.format_code.c_str();
+      node.append_attribute("formatCode") = io::xlsx_format_code_text(pt.format_code).c_str();
     }
     std::string value;
     if (pt.numeric) {
@@ -443,7 +444,7 @@ void write_cache(pugi::xml_node ref, const std::string& prefix, ChartRefKind kin
   if (kind == ChartRefKind::kNum) {
     node.append_child((prefix + "formatCode").c_str())
         .append_child(pugi::node_pcdata)
-        .set_value(cache.format_code.c_str());
+        .set_value(io::xlsx_format_code_text(cache.format_code).c_str());
   }
   node.append_child((prefix + "ptCount").c_str()).append_attribute("val") = count_text(cache.point_count).c_str();
   if (kind == ChartRefKind::kMulti) {

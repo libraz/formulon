@@ -14,6 +14,7 @@
 #include "chart/chart_template.h"
 #include "drawing/drawing_xml.h"
 #include "eval/function_registry.h"
+#include "io/num_fmt_astral.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "sheet.h"
@@ -105,7 +106,7 @@ Expected<void, Error> put_literal(xml_node ser, const char* tag, std::vector<Cha
     xml_node pt = add_child(lit, "c:pt");
     pt.append_attribute("idx").set_value(std::to_string(v.idx).c_str());
     if (all_numbers && !v.format_code.empty()) {
-      pt.append_attribute("formatCode").set_value(v.format_code.c_str());
+      pt.append_attribute("formatCode").set_value(io::xlsx_format_code_text(v.format_code).c_str());
     }
     add_child(pt, "c:v").text().set(text_of(v).c_str());
   }

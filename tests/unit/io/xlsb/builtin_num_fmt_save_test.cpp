@@ -667,5 +667,46 @@ TEST(BuiltinNumFmtSave, UnmeasuredLiteralKeepsThePreviousForm) {
   EXPECT_EQ(escape_num_fmt_literals("0’", ExcelLocale::kThTH), "0’");
 }
 
+// An escaped astral literal is one character in the model; both saves write a backslash before each UTF-16 unit, as
+// Excel saves it (.xlsx `\_xd83d_\_xde00_`), and both reads join them back. ja-JP and en-US escape a bare one.
+TEST(BuiltinNumFmtSave, AstralLiteralIsEscapedPerUnitOnSave) {
+  const std::string grin = "\xF0\x9F\x98\x80";
+  EXPECT_EQ(escape_num_fmt_literals("0" + grin, ExcelLocale::kJaJP), "0\\" + grin);
+  EXPECT_EQ(escape_num_fmt_literals("0" + grin, ExcelLocale::kEnUS), "0\\" + grin);
+  EXPECT_EQ(
+      text_format::format_value_for_display(Value::number(1.0), "0\\" + grin, false, mac_365_ja_jp_profile()).text,
+      "1" + grin);
+
+  Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  StylesTable& styles = wb.mutable_styles();
+  styles.num_fmt_strings.push_back("0\\" + grin);
+  styles.num_fmts.push_back(NumFmtRecord{200U, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U), true});
+  CellXf xf;
+  xf.num_fmt_id = 200U;
+  xf.apply_number_format = true;
+  ASSERT_TRUE(wb.set_cell_value(0, 0, 0, Value::number(1.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_xf_index(0, 0, 0, intern_cell_xf(styles, xf)).has_value());
+
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  const Formats saved = XmlFormatsOf(xlsx.value());
+  ASSERT_EQ(saved.size(), 1U);
+  EXPECT_EQ(saved[0].second, "0\\_xd83d_\\_xde00_");
+
+  auto xlsb = write_xlsb(wb);
+  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+  const std::vector<tc::IndexedRecord> fmts = BinFormatsOf(xlsb.value());
+  ASSERT_EQ(fmts.size(), 1U);
+  // ifmt 176 (the first ja-JP custom id), cch 5, then 0 \ D83D \ DE00.
+  EXPECT_EQ(fmts[0].payload, (tc::Bytes{0xB0, 0x00, 0x05, 0x00, 0x00, 0x00, 0x30, 0x00, 0x5C, 0x00, 0x3D, 0xD8, 0x5C,
+                                        0x00, 0x00, 0xDE}));
+
+  for (const bool from_xlsb : {false, true}) {
+    const Workbook back = ReadAs(from_xlsb ? xlsb.value() : xlsx.value(), from_xlsb, mac_365_ja_jp_profile());
+    ASSERT_EQ(back.styles().num_fmt_strings.size(), 1U) << from_xlsb;
+    EXPECT_EQ(back.styles().num_fmt_strings[0], "0\\" + grin) << from_xlsb;
+  }
+}
+
 }  // namespace
 }  // namespace formulon::io::xlsb

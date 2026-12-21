@@ -145,6 +145,10 @@ LiteralForm LiteralFormOf(std::uint32_t cp, ExcelLocale locale) {
       form = static_cast<LiteralForm>(((run - 1)->forms >> (2U * LiteralColumn(locale))) & 3U);
     }
   }
+  // ja-JP and en-US escape an astral character (the writers put the backslash before each unit).
+  if (cp > 0xFFFFU && (locale == ExcelLocale::kJaJP || locale == ExcelLocale::kEnUS)) {
+    form = LiteralForm::kEscaped;
+  }
   if (form != LiteralForm::kUnmeasured) {
     return form;
   }

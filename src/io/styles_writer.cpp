@@ -16,6 +16,7 @@
 #include "color_resolve.h"
 #include "io/color_spec_xml.h"
 #include "io/dxf_save_plan.h"
+#include "io/num_fmt_astral.h"
 #include "io/num_fmt_save_plan.h"
 #include "io/ooxml_defs.h"
 #include "io/styles_reader.h"
@@ -175,7 +176,7 @@ void AppendNumFmts(std::string& out, const NumFmtSavePlan& num_fmt_plan) {
   for (const NumFmtSavePlan::Record& n : records) {
     out.append("    <numFmt");
     append_xml_attr_uint(out, "numFmtId", n.id);
-    append_xml_attr(out, "formatCode", n.code);
+    append_xml_attr(out, "formatCode", xlsx_format_code_text(n.code));
     out.append("/>\n");
   }
   out.append("  </numFmts>\n");
@@ -636,7 +637,7 @@ void AppendDxfBody(std::string& out, const DifferentialFormat& dxf, const NumFmt
   if (dxf.has_num_fmt) {
     out.append("<numFmt");
     append_xml_attr_uint(out, "numFmtId", num_fmt != nullptr ? num_fmt->id : dxf.num_fmt_id);
-    append_xml_attr(out, "formatCode", num_fmt != nullptr ? num_fmt->code : dxf.num_fmt_code);
+    append_xml_attr(out, "formatCode", xlsx_format_code_text(num_fmt != nullptr ? num_fmt->code : dxf.num_fmt_code));
     out.append("/>");
   }
   if (dxf.has_fill) {
