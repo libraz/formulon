@@ -685,6 +685,36 @@ TEST(XlsbPtgCodec, ParenthesisedSpillAsRightColonOperandMatchesExcelBytes) {
   EXPECT_EQ(DecodeWithAnchorName(want), "SUM(D3:(F1#))");
 }
 
+// Inside a marked formula, a reference-returning call written at reference class takes its value parameters at value
+// class; CHOOSE's index is an I parameter and takes array class. Excel's bytes.
+TEST(XlsbPtgCodec, ReferenceClassCallStopsTheArrayEvaluationAtItsArguments) {
+  const struct {
+    const char* formula;
+    const char* rgce;
+  } cases[] = {
+      {"SUM(ROW(OFFSET(P3,0,0,Z1,1)))",
+       "1901000024020000000fc01e00001e0000440000000019c01e010022054e006201080019100000"},
+      {"SUM(ROW(INDEX(P3:Q4,0,Z1)))", "2502000000030000000fc010c01e0000440000000019c022031d006201080019100000"},
+      {"SUM(ROW(CHOOSE(Z1,P3:P4,Q3:Q4)))",
+       "640000000019c0190402000600170028002502000000030000000fc00fc01908140025020000000300000010c010c019080300220364006"
+       "201080019100000"},
+      {"SUM(COLUMN(INDEX(P3:Q4,Z1,0)))", "2502000000030000000fc010c0440000000019c01e000022031d006201090019100000"},
+      {"SUM(ROW(OFFSET(P3,Z1,0,2,1)))",
+       "1901000024020000000fc0440000000019c01e00001e02001e010022054e006201080019100000"},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    EXPECT_TRUE(formula_is_dynamic_array(*root, NameShapes())) << c.formula;
+    auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
+                               PtgEvaluation::kDynamicArray);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

@@ -65,7 +65,14 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
                       std::string(kCtx) + std::string(" fn=") + std::string(name));
   }
   const std::uint8_t token_class = reference_result ? kPtgReferenceClass : result_class;
-  const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && token_class == kPtgArrayClass));
+  // An enclosing array evaluation stops at the arguments of OFFSET or INDEX written at reference class
+  // (`SUM(ROW(OFFSET(P3,0,0,Z1,1)))` keeps Z1 at value class); a call passing an argument through (IF) carries it.
+  const bool stops_array_context =
+      measured_calls_ && reference_result &&
+      (strings::case_insensitive_eq(name, "OFFSET") || strings::case_insensitive_eq(name, "INDEX"));
+  const FlagScope scope(
+      in_array_operand_,
+      !stops_array_context && (in_array_operand_ || (measured_calls_ && token_class == kPtgArrayClass)));
   const std::uint32_t arity = node.as_call_arity();
   std::vector<std::size_t> gotos;
   if (strings::case_insensitive_eq(name, "IF") && (arity == 2U || arity == 3U)) {
