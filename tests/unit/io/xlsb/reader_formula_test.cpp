@@ -11,6 +11,7 @@
 #include "defined_name.h"
 #include "gtest/gtest.h"
 #include "io/xlsb/reader.h"
+#include "io/xlsb/writer.h"
 #include "miniz.h"
 #include "reader_test_helpers.h"
 #include "sheet.h"
@@ -192,6 +193,52 @@ TEST(XlsbReader, ExternalBookNameInDefinedNameIsSkippedAndCounted) {
   EXPECT_TRUE(result.value().workbook.defined_names().empty());
   EXPECT_EQ(result.value().undecoded_defined_name_count, 1U);
   EXPECT_EQ(result.value().undecoded_formula_count, 0U);
+}
+TEST(XlsbReader, ReversedAreaCornersLoadInOrderAndSurviveASave) {
+  // PtgArea with the corners stored last-first, each axis ordered on its own and a `$` kept with its coordinate,
+  // as a loaded .xlsx formula orders them.
+  struct Row {
+    std::uint32_t row_first, row_last;
+    std::uint16_t col_first, col_last;
+    const char* formula;
+  };
+  const Row rows[] = {
+      {2U, 0U, 0xC005U, 0xC003U, "=SUM(D1:F3)"},    // F3:D1
+      {2U, 0U, 0x0003U, 0xC005U, "=SUM($D1:F$3)"},  // $D$3:F1
+      {0U, 2U, 0xC005U, 0xC003U, "=SUM(D1:F3)"},    // F1:D3
+  };
+  for (const Row& r : rows) {
+    std::vector<std::uint8_t> rgce = {0x25};
+    AppendU32(rgce, r.row_first);
+    AppendU32(rgce, r.row_last);
+    rgce.push_back(static_cast<std::uint8_t>(r.col_first & 0xFFU));
+    rgce.push_back(static_cast<std::uint8_t>(r.col_first >> 8U));
+    rgce.push_back(static_cast<std::uint8_t>(r.col_last & 0xFFU));
+    rgce.push_back(static_cast<std::uint8_t>(r.col_last >> 8U));
+    rgce.insert(rgce.end(), {0x19, 0x10, 0x00, 0x00});  // PtgAttrSum
+    std::vector<PartFile> parts;
+    parts.push_back({"[Content_Types].xml", StringToBytes(ContentTypesXml())});
+    parts.push_back({"_rels/.rels", StringToBytes(PackageRelsXml())});
+    parts.push_back({"xl/_rels/workbook.bin.rels", StringToBytes(WorkbookRelsXml())});
+    parts.push_back({"xl/workbook.bin", WorkbookBin()});
+    parts.push_back({"xl/worksheets/sheet1.bin", SheetBinFmlaNum(7.0, rgce)});
+    parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
+    const std::vector<std::uint8_t> archive = BuildZip(parts);
+    auto result = read_xlsb(SpanOf(archive));
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+    const Cell* c = result.value().workbook.sheet(0).cell_at(0, 0);
+    ASSERT_NE(c, nullptr);
+    EXPECT_EQ(c->formula_text, r.formula);
+    EXPECT_EQ(result.value().undecoded_formula_count, 0U) << r.formula;
+
+    auto saved = write_xlsb(result.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    auto again = read_xlsb(SpanOf(saved.value()));
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    const Cell* a1 = again.value().workbook.sheet(0).cell_at(0, 0);
+    ASSERT_NE(a1, nullptr);
+    EXPECT_EQ(a1->formula_text, r.formula);
+  }
 }
 
 }  // namespace

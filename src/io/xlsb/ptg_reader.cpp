@@ -266,19 +266,11 @@ Expected<void, Error> check_ref_domain(const parser::Reference& r, const char* p
   return {};
 }
 
-// Validates a decoded two-corner `Reference` pair: both corners must be
-// in-domain and the range must be normalized (`row_first <= row_last`,
-// `col_first <= col_last`), matching `parser::Reference`'s documented
-// contract for range endpoints.
+// Validates a decoded two-corner `Reference` pair: both corners must be in-domain.
 Expected<void, Error> check_area_domain(const parser::Reference& first, const parser::Reference& last,
                                         const char* ptg_name) {
   RETURN_IF_ERROR(check_ref_domain(first, ptg_name));
-  RETURN_IF_ERROR(check_ref_domain(last, ptg_name));
-  if (first.row > last.row || first.col > last.col) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt,
-                      std::string("xlsb ") + ptg_name + " corners out of order", kCtx);
-  }
-  return {};
+  return check_ref_domain(last, ptg_name);
 }
 
 // `read_loc`, resolved against `base` when given, followed by `check_ref_domain`.
@@ -292,7 +284,20 @@ Expected<parser::Reference, Error> read_checked_loc(ByteSpan& cursor, std::strin
   return ref;
 }
 
-// `read_area`, resolved against `base` when given, followed by `check_area_domain`.
+// Orders a stored area top-left corner first, each axis on its own with its `$` flag, as a loaded .xlsx formula's
+// area is ordered (`parser::order_area_corners`).
+void order_corners(parser::Reference& first, parser::Reference& last) {
+  if (first.row > last.row) {
+    std::swap(first.row, last.row);
+    std::swap(first.row_abs, last.row_abs);
+  }
+  if (first.col > last.col) {
+    std::swap(first.col, last.col);
+    std::swap(first.col_abs, last.col_abs);
+  }
+}
+
+// `read_area`, resolved against `base` when given and ordered, followed by `check_area_domain`.
 Expected<std::pair<parser::Reference, parser::Reference>, Error> read_checked_area(
     ByteSpan& cursor, std::string_view sheet_first, const char* ptg_name,
     std::optional<PtgBaseCell> base = std::nullopt) {
@@ -301,6 +306,7 @@ Expected<std::pair<parser::Reference, parser::Reference>, Error> read_checked_ar
     resolve_relative(area.first, *base);
     resolve_relative(area.second, *base);
   }
+  order_corners(area.first, area.second);
   RETURN_IF_ERROR(check_area_domain(area.first, area.second, ptg_name));
   return area;
 }
