@@ -229,12 +229,38 @@ bool resolve_name_endpoint(const parser::AstNode& node, Arena& arena, const Func
   }
   const parser::NodeKind k = body->kind();
   if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::NameRef ||
-      k == parser::NodeKind::StructuredRef || parser::is_self_book_name_ref(*body) ||
+      k == parser::NodeKind::SpillRef || k == parser::NodeKind::StructuredRef || parser::is_self_book_name_ref(*body) ||
       (k == parser::NodeKind::Call && is_reference_call_name(body->as_call_name()))) {
     return resolve_endpoint(*body, arena, registry, body_ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
                             out_right_col, fault);
   }
   return non_reference_operand(*body, ErrorCode::Value, arena, registry, body_ctx, fault);
+}
+
+// True for an endpoint that names a spill box: `F1#`, or a defined name whose body is one.
+bool names_spill_box(const parser::AstNode& node, Arena& arena, const EvalContext& ctx) {
+  if (node.kind() == parser::NodeKind::SpillRef) {
+    return true;
+  }
+  const Workbook* wb = ctx.workbook();
+  if (wb == nullptr) {
+    return false;
+  }
+  const DefinedName* def = nullptr;
+  if (parser::is_self_book_name_ref(node)) {
+    def = find_self_book_defined_name(*wb, node.as_external_ref_name());
+  } else if (node.kind() != parser::NodeKind::NameRef) {
+    return false;
+  } else if (const std::string_view sheet = node.as_name_sheet(); !sheet.empty()) {
+    def = find_sheet_defined_name(*wb, sheet, node.as_name());
+  } else if (ctx.name_env() == nullptr || ctx.name_env()->lookup(node.as_name()) == nullptr) {
+    def = find_defined_name(ctx, node.as_name());
+  }
+  DefinedNameFrame frame;
+  EvalContext body_ctx = ctx;
+  ErrorCode err = ErrorCode::Name;
+  const parser::AstNode* body = prepare_defined_name_body(def, arena, ctx, &frame, &body_ctx, &err);
+  return body != nullptr && names_spill_box(*body, arena, body_ctx);
 }
 
 }  // namespace
@@ -482,7 +508,7 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
   }
   // The box a spill endpoint bounds depends on the spill's current shape.
   for (std::uint32_t i = 0; i < range.as_range_arity(); ++i) {
-    if (range.as_range_operand(i).kind() == parser::NodeKind::SpillRef) {
+    if (names_spill_box(range.as_range_operand(i), arena, ctx)) {
       ctx.note_dynamic_read(sheet, DeclaredRect{top, bottom, left, right});
       break;
     }

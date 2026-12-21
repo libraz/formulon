@@ -1168,8 +1168,8 @@ TEST(LazyLiftArgs, KeptValueArgumentIsEvaluatedOncePerCall) {
 // A spill reference as a `:` / space-intersection operand
 // ---------------------------------------------------------------------------
 
-// D1:D3 = 1, 2, 3; F1 = SEQUENCE(2,2) (F1:G2 = 1, 2, 3, 4); H1 = SEQUENCE(3); the name `anc` is F1; the probe is in
-// A20.
+// D1:D3 = 1, 2, 3; F1 = SEQUENCE(2,2) (F1:G2 = 1, 2, 3, 4); H1 = SEQUENCE(3); the names: `anc` is F1, `sp` is F1#,
+// `anc_w` is F1:G2 and `anc_k` is 5; the probe is in A20.
 constexpr std::uint32_t kProbeRow = 19U;
 
 Workbook SpillBoxBook(const char* probe) {
@@ -1180,6 +1180,9 @@ Workbook SpillBoxBook(const char* probe) {
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 5U, "=SEQUENCE(2,2)")));
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 7U, "=SEQUENCE(3)")));
   EXPECT_TRUE(static_cast<bool>(wb.set_defined_name("anc", "Sheet1!$F$1")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name("sp", "Sheet1!$F$1#")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name("anc_w", "Sheet1!$F$1:$G$2")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name("anc_k", "5")));
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, kProbeRow, 0U, probe))) << probe;
   EXPECT_TRUE(static_cast<bool>(wb.recalc_full(default_registry()))) << probe;
   return wb;
@@ -1206,6 +1209,8 @@ TEST(SpillRangeOperand, BoundingBoxOfASpillAndAnotherEndpoint) {
       {"=SUM(D3:(F1#))", 16.0},
       {"=SUM(anc#:D3)", 16.0},
       {"=SUM(D3:anc#)", 16.0},
+      {"=SUM(sp:D3)", 16.0},
+      {"=SUM(D3:sp)", 16.0},
       {"=SUM(A1:D3:F1#)", 16.0},
       {"=SUM(F1# D1:G1)", 3.0},
   };
@@ -1255,6 +1260,20 @@ TEST(SpillRangeOperand, SpillOverAnAreaIsRef) {
     const Value got = SpillBoxProbe(formula);
     ASSERT_TRUE(got.is_error()) << formula << ": " << got.debug_to_string();
     EXPECT_EQ(got.as_error(), ErrorCode::Ref) << formula;
+  }
+}
+
+// A name as a spill anchor answers the error its reference does: undefined is #NAME?, several cells #REF!, and a
+// value that is no reference #VALUE!.
+TEST(SpillRangeOperand, NameAnchorErrors) {
+  const struct {
+    const char* formula;
+    ErrorCode want;
+  } rows[] = {{"=SUM(anc_w#)", ErrorCode::Ref}, {"=SUM(nosuch#)", ErrorCode::Name}, {"=SUM(anc_k#)", ErrorCode::Value}};
+  for (const auto& row : rows) {
+    const Value got = SpillBoxProbe(row.formula);
+    ASSERT_TRUE(got.is_error()) << row.formula << ": " << got.debug_to_string();
+    EXPECT_EQ(got.as_error(), row.want) << row.formula;
   }
 }
 

@@ -473,6 +473,27 @@ void leave_defined_name_body(WalkState& state, DefinedNameFrame& frame) {
   state.lexical_stack.swap(frame.saved_lexical);
 }
 
+// True for an operand that names a spill box: `F1#`, or a defined name whose body is one.
+bool operand_is_spill_box(const parser::AstNode& node, WalkState& state) {
+  if (node.kind() == parser::NodeKind::SpillRef) {
+    return true;
+  }
+  if (!is_defined_name_ref(node) || lookup_unqualified_lexical(node, state) != nullptr) {
+    return false;
+  }
+  const DefinedName* def = find_name_ref_definition(node, state);
+  if (def == nullptr) {
+    return false;
+  }
+  bool spill = false;
+  DefinedNameFrame frame;
+  if (const parser::AstNode* body = enter_defined_name_body(*def, state, frame)) {
+    spill = operand_is_spill_box(*body, state);
+    leave_defined_name_body(state, frame);
+  }
+  return spill;
+}
+
 // Expands a defined-name reference, recursing into its body through the
 // shared `walk()`.
 void expand_defined_name(const DefinedName& def, WalkState& state, bool invoked, const DeferredArgs* args = nullptr) {
@@ -1168,7 +1189,7 @@ void walk_range_op(const parser::AstNode& node, WalkState& state) {
 
   // A spill endpoint bounds a box that follows the spill's current shape: read at run time, not volatile.
   for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
-    if (node.as_range_operand(i).kind() == parser::NodeKind::SpillRef) {
+    if (operand_is_spill_box(node.as_range_operand(i), state)) {
       state.out->has_dynamic_reference = true;
     }
   }
@@ -1546,8 +1567,8 @@ void walk(const parser::AstNode& node, WalkState& state) {
 
     case parser::NodeKind::IntersectOp:
       // A spill operand intersects over the spill's current shape: read at run time, not volatile.
-      if (node.as_intersect_lhs().kind() == parser::NodeKind::SpillRef ||
-          node.as_intersect_rhs().kind() == parser::NodeKind::SpillRef) {
+      if (operand_is_spill_box(node.as_intersect_lhs(), state) ||
+          operand_is_spill_box(node.as_intersect_rhs(), state)) {
         state.out->has_dynamic_reference = true;
       }
       walk(node.as_intersect_lhs(), state);

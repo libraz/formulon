@@ -90,13 +90,9 @@ bool resolve_spill_anchor_node(const parser::AstNode& node, Arena& arena, const 
       }
       return evaluated_anchor_cell(target, arena, registry, ctx, out_sheet, out_row, out_col, out_err);
     case parser::NodeKind::NameRef:
-      // A workbook name anchors on the one cell it refers to (`anc#` with `anc` = `Sheet1!$F$1`); any other name
-      // is #VALUE!.
-      if (!evaluated_anchor_cell(target, arena, registry, ctx, out_sheet, out_row, out_col, out_err)) {
-        *out_err = Value::error(ErrorCode::Value);
-        return false;
-      }
-      return true;
+      // A workbook name anchors on the one cell it refers to (`anc#` with `anc` = `Sheet1!$F$1`); an undefined
+      // name is #NAME? and a name over several cells #REF!.
+      return evaluated_anchor_cell(target, arena, registry, ctx, out_sheet, out_row, out_col, out_err);
     case parser::NodeKind::Call:
       if (!is_reference_call_name(target.as_call_name())) {
         *out_err = Value::error(ErrorCode::Value);

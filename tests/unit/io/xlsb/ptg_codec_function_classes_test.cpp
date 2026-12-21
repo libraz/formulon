@@ -482,6 +482,14 @@ TEST(XlsbPtgCodec, SpillOverAnAreaMatchesExcelBytes) {
   EXPECT_EQ(DecodeWithAnchorName(want), "D1:F3#");
 }
 
+TEST(XlsbPtgCodec, SpillAsAFunctionArgumentMatchesExcelBytes) {
+  const std::vector<std::uint8_t> ref_d1 = {0x24, 0x00, 0x00, 0x00, 0x00, 0x03, 0xC0};
+  const std::vector<std::uint8_t> want =
+      Concat({kAnchorName, ref_d1, {0x22, 0x02, 0xFF, 0x00}, {0x19, 0x10, 0x00, 0x00}});
+  EXPECT_EQ(EncodeWithAnchorName("SUM(D1#)", PtgEvaluation::kDynamicArray), want);
+  EXPECT_EQ(DecodeWithAnchorName(want), "SUM(D1#)");
+}
+
 TEST(XlsbPtgCodec, ParenthesisedSpillAsRightColonOperandMatchesExcelBytes) {
   const std::vector<std::uint8_t> want = Concat({{0x29, 0x19, 0x00},
                                                  kRefD3,

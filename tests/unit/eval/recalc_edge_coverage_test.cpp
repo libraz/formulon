@@ -383,12 +383,14 @@ Workbook SpillRangeBook(const char* reader) {
   for (const Cell& c : setup) {
     EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, c.row, c.col, c.formula))) << c.formula;
   }
+  EXPECT_TRUE(static_cast<bool>(wb.set_defined_name("sp", "Sheet1!$F$1#")));
   EXPECT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
   return wb;
 }
 
 TEST(RecalcEdgeCoverage, SpillRangeGrowthInTheSamePass) {
-  for (const char* reader : {"=SUM(F1#:H1)+Z1*0", "=SUM(H1:(F1#))+Z1*0", "=SUM(F1# F1:H9)+Z1*0"}) {
+  for (const char* reader : {"=SUM(F1#:H1)+Z1*0", "=SUM(H1:(F1#))+Z1*0", "=SUM(F1# F1:H9)+Z1*0", "=SUM(sp:H1)+Z1*0",
+                             "=SUM(sp F1:H9)+Z1*0"}) {
     Workbook wb = SpillRangeBook(reader);
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(2.0)))) << reader;
     ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry()))) << reader;
@@ -396,15 +398,17 @@ TEST(RecalcEdgeCoverage, SpillRangeGrowthInTheSamePass) {
     ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry()))) << reader;
     EXPECT_EQ(NumberAt(wb, 0U, kA), serial) << reader;
   }
-  Workbook wb = SpillRangeBook("=SUM(F1#:H1)+Z1*0");
-  ASSERT_EQ(NumberAt(wb, 0U, kA), 1.0);
-  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(2.0))));
-  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
-  EXPECT_EQ(NumberAt(wb, 0U, kA), 53.0);
+  for (const char* reader : {"=SUM(F1#:H1)+Z1*0", "=SUM(sp:H1)+Z1*0"}) {
+    Workbook wb = SpillRangeBook(reader);
+    ASSERT_EQ(NumberAt(wb, 0U, kA), 1.0) << reader;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(2.0)))) << reader;
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry()))) << reader;
+    EXPECT_EQ(NumberAt(wb, 0U, kA), 53.0) << reader;
+  }
 }
 
 TEST(RecalcEdgeCoverage, SpillRangeReaderIsDynamicNotVolatile) {
-  for (const char* reader : {"=SUM(F1#:H1)", "=SUM(F1# F1:H9)"}) {
+  for (const char* reader : {"=SUM(F1#:H1)", "=SUM(F1# F1:H9)", "=SUM(sp:H1)", "=SUM(sp F1:H9)"}) {
     Workbook wb = SpillRangeBook(reader);
     const eval::CellNodeId id{0U, 0U, kA};
     EXPECT_FALSE(wb.recalc_engine().volatiles().contains(id)) << reader;
@@ -435,6 +439,28 @@ TEST(RecalcEdgeCoverage, SpillRangeReaderInsideTheBoxMatchesThePlainRange) {
     }
     EXPECT_EQ(cycles[0], cycles[1]) << row.spill;
     EXPECT_EQ(values[0], values[1]) << row.spill;
+  }
+}
+
+// J5 = SEQUENCE(2) and the reader in K5: the intersection with J5:L6 is the spill and no cycle, while the box J5:L5
+// holds the reader and settles circular at 0.
+TEST(RecalcEdgeCoverage, SpillOperandReaderBesideItsSpill) {
+  const struct {
+    const char* reader;
+    double want;
+    bool circular;
+  } rows[] = {{"=SUM(J5# J5:L6)", 3.0, false}, {"=SUM(J5#:L5)", 0.0, true}};
+  constexpr std::uint32_t kJ = 9U;
+  constexpr std::uint32_t kK = 10U;
+  for (const auto& row : rows) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 4U, kJ, "=SEQUENCE(2)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 4U, kK, row.reader)));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry()))) << row.reader;
+    const auto stats = wb.recalc_full(eval::default_registry());
+    ASSERT_TRUE(static_cast<bool>(stats)) << row.reader;
+    EXPECT_EQ(stats.value().cycle_cells > 0U, row.circular) << row.reader;
+    EXPECT_EQ(NumberAt(wb, 4U, kK), row.want) << row.reader;
   }
 }
 
