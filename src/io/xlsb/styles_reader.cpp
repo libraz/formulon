@@ -314,7 +314,7 @@ Expected<void, Error> DecodeFill(ByteSpan payload, StylesTable& table) {
       rec.bg_argb = 0U;
     }
   }
-  table.fills.push_back(rec);
+  table.fills.push_back(std::move(rec));
   return Expected<void, Error>::Ok();
 }
 
@@ -450,13 +450,13 @@ Expected<void, Error> DecodeXf(ByteSpan payload, XfTarget target, StylesTable& t
     case XfTarget::kCellStyleXfs:
       // `ixfeParent` on a named-style xf names no record; OOXML omits
       // `xfId` there, which the model spells as the default 0.
-      table.cell_style_xfs.push_back(xf);
+      table.cell_style_xfs.push_back(std::move(xf));
       break;
     case XfTarget::kCellXfs:
       if (parent != kXfNoParent) {
         xf.xf_id = parent;
       }
-      table.cell_xfs.push_back(xf);
+      table.cell_xfs.push_back(std::move(xf));
       break;
     case XfTarget::kNone:
       // A `BrtXF` outside any bracket has no destination table; drop it

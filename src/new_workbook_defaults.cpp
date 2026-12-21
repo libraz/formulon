@@ -124,7 +124,8 @@ void apply_new_workbook_defaults(ExcelProfile profile, StylesTable& styles, Shee
 
   if (row.phonetic_size != 0U) {
     // The phonetic font is the body face without a colour, at its own size.
-    styles.fonts.emplace_back(body).size = row.phonetic_size;
+    styles.fonts.push_back(FontRecord(body));
+    styles.fonts.back().size = row.phonetic_size;
     center_vertically(styles.cell_style_xfs[0]);
     center_vertically(styles.cell_xfs[0]);
   }

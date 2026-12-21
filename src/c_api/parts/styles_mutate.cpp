@@ -203,10 +203,10 @@ formulon::FillRecord fill_from_c(const fm_fill_t& record) {
 
 void ensure_default_style_roots(formulon::StylesTable& styles) {
   if (styles.fonts.empty()) {
-    styles.fonts.emplace_back();
+    styles.fonts.push_back(formulon::FontRecord{});
   }
   if (styles.fills.empty()) {
-    styles.fills.emplace_back();
+    styles.fills.push_back(formulon::FillRecord{});
   }
   if (styles.borders.empty()) {
     styles.borders.emplace_back();
@@ -216,7 +216,7 @@ void ensure_default_style_roots(formulon::StylesTable& styles) {
 void ensure_default_cell_xf(formulon::StylesTable& styles) {
   ensure_default_style_roots(styles);
   if (styles.cell_xfs.empty()) {
-    styles.cell_xfs.emplace_back();
+    styles.cell_xfs.push_back(formulon::CellXf{});
   }
 }
 
@@ -796,7 +796,7 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
     const std::string key = fill_key(value);
     const auto [it, inserted] = fills.emplace(key, static_cast<uint32_t>(staged.fills.size()));
     if (inserted)
-      staged.fills.push_back(value);
+      staged.fills.push_back(std::move(value));
     staged_fill_indices[i] = it->second;
   }
   for (size_t i = 0; i < batch->border_count; ++i) {
@@ -862,7 +862,7 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
     const std::string key = formulon::cell_xf_key(value);
     const auto [it, inserted] = xfs.emplace(key, static_cast<uint32_t>(staged.cell_xfs.size()));
     if (inserted)
-      staged.cell_xfs.push_back(value);
+      staged.cell_xfs.push_back(formulon::CellXf(value));
     staged_cell_xf_indices[i] = it->second;
   }
 

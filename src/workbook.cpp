@@ -319,14 +319,14 @@ void seed_default_styles(StylesTable& styles) {
   // Excel reserves the first two fills and never renders either: `none` is
   // the no-fill default every unstyled cell points at, and `gray125` is a
   // legacy placeholder it writes unconditionally.
-  styles.fills.emplace_back();
+  styles.fills.push_back(FillRecord{});
   FillRecord gray125;
   gray125.pattern = kFillPatternGray125;
-  styles.fills.push_back(gray125);
+  styles.fills.push_back(std::move(gray125));
 
   styles.borders.emplace_back();
-  styles.cell_style_xfs.emplace_back();
-  styles.cell_xfs.emplace_back();
+  styles.cell_style_xfs.push_back(CellXf{});
+  styles.cell_xfs.push_back(CellXf{});
 
   CellStyleRecord normal;
   normal.name = "Normal";

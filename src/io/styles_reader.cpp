@@ -298,7 +298,7 @@ Expected<void, Error> ReadFonts(const pugi::xml_node& root, std::vector<FontReco
     out.push_back(std::move(rec));
   }
   if (out.empty()) {
-    out.emplace_back();
+    out.push_back(FontRecord{});
   }
   return {};
 }
@@ -310,7 +310,7 @@ Expected<void, Error> ReadFills(const pugi::xml_node& root, std::vector<FillReco
     out.push_back(std::move(rec));
   }
   if (out.empty()) {
-    out.emplace_back();
+    out.push_back(FillRecord{});
   }
   return {};
 }
@@ -580,7 +580,7 @@ Expected<void, Error> ReadXfNodes(const pugi::xml_node& xfs, std::string_view se
   for (pugi::xml_node xf = xfs.child("xf"); xf; xf = xf.next_sibling("xf")) {
     CellXf rec;
     RETURN_IF_ERROR(ParseCellXfNode(xf, &rec, section, index));
-    out.push_back(rec);
+    out.push_back(std::move(rec));
     ++index;
   }
   return Expected<void, Error>::Ok();
@@ -597,14 +597,14 @@ Expected<void, Error> ReadCellStyleXfs(const pugi::xml_node& root, StylesTable& 
 Expected<void, Error> ReadCellXfs(const pugi::xml_node& root, StylesTable& table) {
   pugi::xml_node xfs = root.child("cellXfs");
   if (!xfs) {
-    table.cell_xfs.emplace_back();
+    table.cell_xfs.push_back(CellXf{});
     return Expected<void, Error>::Ok();
   }
   RETURN_IF_ERROR(ReadXfNodes(xfs, "cellXfs", table.cell_xfs));
   if (table.cell_xfs.empty()) {
     CellXf def;
     def.vertical_align = 2;
-    table.cell_xfs.push_back(def);
+    table.cell_xfs.push_back(std::move(def));
   }
   return Expected<void, Error>::Ok();
 }

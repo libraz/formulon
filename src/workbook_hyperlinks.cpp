@@ -66,7 +66,7 @@ std::uint32_t hyperlink_style_xf(StylesTable& styles, std::string_view name) {
     }
   }
   if (styles.cell_style_xfs.empty()) {
-    styles.cell_style_xfs.emplace_back();
+    styles.cell_style_xfs.push_back(CellXf{});
   }
   const FontRecord* normal_font = resolve_normal_font(styles);
   FontRecord font = normal_font != nullptr ? *normal_font : FontRecord{};
@@ -85,7 +85,7 @@ std::uint32_t hyperlink_style_xf(StylesTable& styles, std::string_view name) {
   xf.apply_border = false;
   xf.apply_alignment = false;
   xf.apply_protection = false;
-  styles.cell_style_xfs.push_back(xf);
+  styles.cell_style_xfs.push_back(std::move(xf));
   const auto index = static_cast<std::uint32_t>(styles.cell_style_xfs.size() - 1U);
 
   CellStyleRecord record;
