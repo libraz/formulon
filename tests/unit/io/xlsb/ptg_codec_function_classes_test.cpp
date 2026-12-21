@@ -231,6 +231,48 @@ TEST(XlsbPtgCodec, BuiltinSpellingWinsOverALetBinding) {
   EXPECT_TRUE(formula_is_dynamic_array(*root, NameShapes()));
 }
 
+// TYPE takes its argument whole: an array a built-in always returns is not intersected there, so Excel saves these
+// unmarked with the call at array class. Excel's bytes, with PtgArray's unused field zeroed.
+TEST(XlsbPtgCodec, ArrayReturningCallUnderTypeIsArrayClass) {
+  const NameTable names = {{"_xlfn._xlws.SORT", 1U}, {"_xlfn.CHOOSECOLS", 2U}, {"_xlfn.CHOOSEROWS", 3U},
+                           {"_xlfn.DROP", 4U},       {"_xlfn.SEQUENCE", 6U},   {"_xlfn.TAKE", 7U},
+                           {"_xlfn.UNIQUE", 8U},     {"_xlfn.VSTACK", 9U}};
+  const struct {
+    const char* formula;
+    const char* rgce;
+  } cases[] = {
+      {"TYPE(TAKE(P3:P4,1))", "23070000002502000000030000000fc00fc01e01006203ff00415600"},
+      {"TYPE(TAKE({3;4},1))", "23070000006000000100000000000000000000001e01006203ff00415600"},
+      {"TYPE(DROP(P3:P4,1))", "23040000002502000000030000000fc00fc01e01006203ff00415600"},
+      {"TYPE(CHOOSEROWS(P3:Q4,1))", "23030000002502000000030000000fc010c01e01006203ff00415600"},
+      {"TYPE(CHOOSECOLS({1,2},1))", "23020000006001000000000000000000000000001e01006203ff00415600"},
+      {"TYPE(SEQUENCE(3))", "23060000001e03006202ff00415600"},
+      {"TYPE(VSTACK(P3:P4))", "23090000002502000000030000000fc00fc06202ff00415600"},
+      {"TYPE(UNIQUE(A1:A3))", "230800000065000000000200000000c000c06202ff00415600"},
+      {"TYPE(SORT({2;1}))", "23010000006000000100000000000000000000006202ff00415600"},
+      {"TYPE(MMULT({1;2},{3,4}))", "60000001000000000000000000000060010000000000000000000000000061a500415600"},
+      {"SUM(MMULT({1;2},{3,4}))", "60000001000000000000000000000060010000000000000000000000000061a50019100000"},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    ASSERT_FALSE(formula_is_dynamic_array(*root, NameShapes())) << c.formula;
+    EXPECT_TRUE(legacy_intersections(*root, NameShapes()).empty()) << c.formula;
+    auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
+                               PtgEvaluation::kLegacy);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
+  }
+  // INDEX's result is still intersected there (`TYPE(@INDEX({3;4},1))`).
+  Arena arena;
+  parser::Parser p("TYPE(INDEX({3;4},1))", arena);
+  const parser::AstNode* root = p.parse();
+  ASSERT_NE(root, nullptr);
+  EXPECT_EQ(legacy_intersections(*root, NameShapes()).size(), 1U);
+}
+
 TEST(XlsbPtgCodec, LegacyFormulaIntersectsOperatorOperands) {
   const std::vector<std::uint8_t> area = {0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0xC0};
   auto encode = [](const char* formula, PtgEvaluation evaluation) {

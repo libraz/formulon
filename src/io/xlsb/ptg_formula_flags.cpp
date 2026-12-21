@@ -149,6 +149,8 @@ struct Use {
   bool narrowed = false;
   /// Evaluated as an array only because an array parameter (`ROWS`) holds it directly.
   bool forced_by_array_parameter = false;
+  /// An `I` parameter that takes its argument whole (`TYPE`), not element by element.
+  bool whole = false;
 };
 
 /// Walker behind `legacy_intersections`: where Excel 365 shows an `@` in a
@@ -184,6 +186,11 @@ class LegacyIntersections {
         // a built-in always returns gives one to a reference parameter outside an array context (`N(@SEQUENCE(3))`).
         value_slot = value_slot || (slot.letter == 'S' && IsOneOf(name, {"ROW", "COLUMN"})) ||
                      (slot.letter == 'R' && !array_ok_ && parser::xlsb_returns_array(name));
+        // An array a built-in always returns is taken whole by such a parameter (`TYPE(TAKE(A1:A3,1))`); INDEX's
+        // result is not one of those (`TYPE(@INDEX({1;2;3},2))`).
+        if (use.whole && !shapes_.calls_binding(node.as_call_name()) && parser::xlsb_returns_array(name)) {
+          value_slot = false;
+        }
       }
     }
     // An array of references can never be an array where Excel 365 alone takes one
@@ -312,6 +319,7 @@ class LegacyIntersections {
       arg_use.iterated = builtin && call_array_ok && parser::xlsb_iterates_references(name, i);
       arg_use.narrowed = builtin && param.letter == 'V' && parser::xlsb_parameter_class(name, i) != 'V';
       arg_use.forced_by_array_parameter = param.letter == 'X' && !forced_outside && !array_operand;
+      arg_use.whole = builtin && param.letter == 'I' && !Shapes::lifts_argument(name, i, 'I', arg, Shape::kArray);
       walk(arg, param, false, false, arg_use);
     }
   }
