@@ -112,8 +112,11 @@ TEST_P(OracleTest, Matches) {
     iopts.enabled = true;
     wb.set_iterative_options(iopts);
   }
-  // Iterative calculation belongs to the recalc engine, so an iterative case always takes the recalc mode.
-  const bool through_recalc = via_recalc || iterative;
+  // Iterative calculation belongs to the recalc engine, so an iterative case always takes the recalc mode. So does a
+  // suite stamped `recalc` (`options.recalc`): its case cells read themselves, which is a cycle only in the graph.
+  const JsonValue* recalc_v = param.environment.find("recalc");
+  const bool suite_recalc = recalc_v != nullptr && recalc_v->is_bool() && recalc_v->as_bool();
+  const bool through_recalc = via_recalc || iterative || suite_recalc;
 
   // Deliberately not hoisted into a `Sheet&`: a sheet-qualified setup key adds
   // a sheet, and `Workbook` stores sheets by value, so any reference taken

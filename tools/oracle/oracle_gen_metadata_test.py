@@ -322,6 +322,36 @@ class SuiteToleranceOverlayTest(unittest.TestCase):
         self.assertEqual(cases["display"]["expect"], {"kind": "number", "value": 2.0})
         self.assertEqual(refreshed["environment"], golden["environment"])
 
+    def test_recalc_option_stamps_the_environment_only_when_set(self) -> None:
+        from tools.oracle.drivers.base import EnvironmentInfo
+
+        env = EnvironmentInfo(excel_version="16.0", excel_locale="ja-JP", date1904=False, iterative=False)
+        plain = oracle_gen._env_to_json(env, "T")
+        self.assertNotIn("recalc", plain)
+        stamped = oracle_gen._env_to_json(env, "T", recalc=True)
+        self.assertEqual(
+            list(stamped), ["excel_version", "excel_locale", "date1904", "iterative", "recalc", "generated_at"]
+        )
+        self.assertIs(stamped["recalc"], True)
+        self.assertEqual(oracle_gen._with_recalc_stamp(plain, True), stamped)
+        self.assertEqual(oracle_gen._with_recalc_stamp(stamped, False), plain)
+
+    def test_metadata_refresh_follows_the_recalc_option(self) -> None:
+        suite = _probe_suite()
+        golden = {
+            "suite": "probe_suite",
+            "environment": {"excel_version": "16.0", "iterative": False, "generated_at": "T"},
+            "tolerance": {"abs": 0.0, "rel": 0.0},
+            "cases": [],
+        }
+        suite.options["recalc"] = True
+        stamped = oracle_gen._refresh_golden_metadata(golden, suite)
+        self.assertEqual(
+            stamped["environment"], {"excel_version": "16.0", "iterative": False, "recalc": True, "generated_at": "T"}
+        )
+        suite.options["recalc"] = False
+        self.assertEqual(oracle_gen._refresh_golden_metadata(stamped, suite)["environment"], golden["environment"])
+
 
 if __name__ == "__main__":
     unittest.main()

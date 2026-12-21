@@ -1,0 +1,61 @@
+suite: whole_axis_criteria_resize
+description: >
+  SUMIF / AVERAGEIF whose value range is resized from a whole-column
+  criteria range, with the formula placed in or beside the cells that
+  resizing covers. Every case declares its own `formula_cell`.
+
+  Excel reads the value cell of each row whose criteria cell matches, so a
+  reader sitting on a matched row of the resized value range reads its own
+  cell: that is a circular reference, and with iterative calculation off
+  the cell shows 0. A reader below the populated rows, or beside a
+  criteria cell that does not match, is not circular and returns the sum
+  of the other rows. A whole-column value range against a fixed criteria
+  range reads as many leading cells as the criteria range holds, so a
+  reader below them is not circular either.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+# The readers on a matched row read their own cell, a cycle only when the formula is a cell in the graph.
+options: { recalc: true }
+cases:
+  - id: sumif_whole_column_criteria_reader_on_a_matched_row
+    description: 'A1:A10 = "x", B1:B10 = 1 except the reader in B5'
+    formula: '=SUMIF(A:A,"x",B1)'
+    formula_cell: B5
+    setup: { A1: x, A2: x, A3: x, A4: x, A5: x, A6: x, A7: x, A8: x, A9: x, A10: x,
+             B1: 1, B2: 1, B3: 1, B4: 1, B6: 1, B7: 1, B8: 1, B9: 1, B10: 1 }
+  - id: sumif_whole_column_criteria_reader_below_the_data
+    description: 'A1:A10 = "x", B1:B10 = 1, the reader in B12'
+    formula: '=SUMIF(A:A,"x",B1)'
+    formula_cell: B12
+    setup: { A1: x, A2: x, A3: x, A4: x, A5: x, A6: x, A7: x, A8: x, A9: x, A10: x,
+             B1: 1, B2: 1, B3: 1, B4: 1, B5: 1, B6: 1, B7: 1, B8: 1, B9: 1, B10: 1 }
+  - id: averageif_whole_column_criteria_reader_on_a_matched_row
+    description: 'A1:A10 = "x", B1:B10 = 1 except the reader in B5'
+    formula: '=AVERAGEIF(A:A,"x",B1)'
+    formula_cell: B5
+    setup: { A1: x, A2: x, A3: x, A4: x, A5: x, A6: x, A7: x, A8: x, A9: x, A10: x,
+             B1: 1, B2: 1, B3: 1, B4: 1, B6: 1, B7: 1, B8: 1, B9: 1, B10: 1 }
+  - id: sumif_whole_column_criteria_reader_beside_an_unmatched_row
+    description: 'A1:A3 = "x", B1:B10 = 1 except the reader in B5'
+    formula: '=SUMIF(A:A,"x",B1)'
+    formula_cell: B5
+    setup: { A1: x, A2: x, A3: x,
+             B1: 1, B2: 1, B3: 1, B4: 1, B6: 1, B7: 1, B8: 1, B9: 1, B10: 1 }
+  - id: sumif_whole_column_sum_range_reader_on_a_matched_row
+    description: 'A1:A10 = "x", B1:B10 = 1 except the reader in B5'
+    formula: '=SUMIF(A1:A10,"x",B:B)'
+    formula_cell: B5
+    setup: { A1: x, A2: x, A3: x, A4: x, A5: x, A6: x, A7: x, A8: x, A9: x, A10: x,
+             B1: 1, B2: 1, B3: 1, B4: 1, B6: 1, B7: 1, B8: 1, B9: 1, B10: 1 }
+  - id: sumif_whole_column_sum_range_reader_below_the_criteria_rows
+    description: 'A1:A10 = "x", B1:B10 = 1, the reader in B12'
+    formula: '=SUMIF(A1:A10,"x",B:B)'
+    formula_cell: B12
+    setup: { A1: x, A2: x, A3: x, A4: x, A5: x, A6: x, A7: x, A8: x, A9: x, A10: x,
+             B1: 1, B2: 1, B3: 1, B4: 1, B5: 1, B6: 1, B7: 1, B8: 1, B9: 1, B10: 1 }
+  - id: offset_over_the_reader_control
+    description: 'A computed reference over its own cell, for comparison'
+    formula: '=SUM(OFFSET(B1,0,0,10,1))'
+    formula_cell: B5
+    setup: { A1: x, A2: x, A3: x, A4: x, A5: x, A6: x, A7: x, A8: x, A9: x, A10: x,
+             B1: 1, B2: 1, B3: 1, B4: 1, B6: 1, B7: 1, B8: 1, B9: 1, B10: 1 }

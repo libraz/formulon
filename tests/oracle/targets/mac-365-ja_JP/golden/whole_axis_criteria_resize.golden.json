@@ -1,0 +1,607 @@
+{
+  "suite": "whole_axis_criteria_resize",
+  "description": "SUMIF / AVERAGEIF whose value range is resized from a whole-column criteria range, with the formula placed in or beside the cells that resizing covers. Every case declares its own `formula_cell`.\nExcel reads the value cell of each row whose criteria cell matches, so a reader sitting on a matched row of the resized value range reads its own cell: that is a circular reference, and with iterative calculation off the cell shows 0. A reader below the populated rows, or beside a criteria cell that does not match, is not circular and returns the sum of the other rows. A whole-column value range against a fixed criteria range reads as many leading cells as the criteria range holds, so a reader below them is not circular either.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "recalc": true,
+    "generated_at": "2026-12-21T08:49:05Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "sumif_whole_column_criteria_reader_on_a_matched_row",
+      "formula": "=SUMIF(A:A,\"x\",B1)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A5": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A6": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A7": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A8": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A9": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A10": {
+          "kind": "text",
+          "value": "x"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B4": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B6": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B7": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B8": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B9": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B10": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "B5",
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "sumif_whole_column_criteria_reader_below_the_data",
+      "formula": "=SUMIF(A:A,\"x\",B1)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A5": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A6": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A7": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A8": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A9": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A10": {
+          "kind": "text",
+          "value": "x"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B4": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B5": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B6": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B7": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B8": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B9": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B10": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "B12",
+      "expect": {
+        "kind": "number",
+        "value": 10.0
+      }
+    },
+    {
+      "id": "averageif_whole_column_criteria_reader_on_a_matched_row",
+      "formula": "=AVERAGEIF(A:A,\"x\",B1)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A5": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A6": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A7": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A8": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A9": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A10": {
+          "kind": "text",
+          "value": "x"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B4": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B6": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B7": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B8": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B9": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B10": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "B5",
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "sumif_whole_column_criteria_reader_beside_an_unmatched_row",
+      "formula": "=SUMIF(A:A,\"x\",B1)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B4": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B6": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B7": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B8": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B9": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B10": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "B5",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "sumif_whole_column_sum_range_reader_on_a_matched_row",
+      "formula": "=SUMIF(A1:A10,\"x\",B:B)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A5": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A6": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A7": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A8": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A9": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A10": {
+          "kind": "text",
+          "value": "x"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B4": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B6": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B7": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B8": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B9": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B10": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "B5",
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "sumif_whole_column_sum_range_reader_below_the_criteria_rows",
+      "formula": "=SUMIF(A1:A10,\"x\",B:B)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A5": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A6": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A7": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A8": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A9": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A10": {
+          "kind": "text",
+          "value": "x"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B4": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B5": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B6": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B7": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B8": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B9": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B10": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "B12",
+      "expect": {
+        "kind": "number",
+        "value": 10.0
+      }
+    },
+    {
+      "id": "offset_over_the_reader_control",
+      "formula": "=SUM(OFFSET(B1,0,0,10,1))",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A4": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A5": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A6": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A7": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A8": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A9": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A10": {
+          "kind": "text",
+          "value": "x"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B4": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B6": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B7": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B8": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B9": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B10": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "B5",
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    }
+  ]
+}

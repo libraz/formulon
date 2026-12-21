@@ -138,14 +138,33 @@ def _result_to_json(result: CaseResult) -> Dict[str, object]:
     return {"kind": result.kind}
 
 
-def _env_to_json(env: EnvironmentInfo, iso_now: str) -> Dict[str, object]:
-    return {
+def _env_to_json(env: EnvironmentInfo, iso_now: str, recalc: bool = False) -> Dict[str, object]:
+    out: Dict[str, object] = {
         "excel_version": env.excel_version,
         "excel_locale": env.excel_locale,
         "date1904": env.date1904,
         "iterative": env.iterative,
-        "generated_at": iso_now,
     }
+    # Stamped only for a suite that asks for it (`options.recalc`), so every other golden keeps its environment.
+    if recalc:
+        out["recalc"] = True
+    out["generated_at"] = iso_now
+    return out
+
+
+def _with_recalc_stamp(environment: Dict[str, Any], recalc: bool) -> Dict[str, Any]:
+    """``environment`` with its ``recalc`` stamp set from the suite option, placed where `_env_to_json` puts it."""
+
+    out: Dict[str, Any] = {}
+    for key, value in environment.items():
+        if key == "recalc":
+            continue
+        if key == "generated_at" and recalc:
+            out["recalc"] = True
+        out[key] = value
+    if recalc and "recalc" not in out:
+        out["recalc"] = True
+    return out
 
 
 def _case_input(case: case_schema.Case) -> Dict[str, object]:
@@ -562,7 +581,9 @@ def _refresh_golden_metadata(golden: Dict[str, Any], suite: case_schema.Suite) -
     """Return ``golden`` with each case's tolerance / compare_mode taken from ``suite``.
 
     Only the comparison metadata changes: expectations, skips and the
-    environment stay as captured. A case the golden records with an
+    environment stay as captured, except the environment's ``recalc`` stamp,
+    which says how the engine is compared rather than what Excel reported.
+    A case the golden records with an
     expectation carries the fields as `_write_golden` would emit them; a
     skipped case carries neither.
     """
@@ -579,6 +600,8 @@ def _refresh_golden_metadata(golden: Dict[str, Any], suite: case_schema.Suite) -
                 record["compare_mode"] = case.compare_mode
         cases_out.append(record)
     out = dict(golden)
+    if "environment" in golden:
+        out["environment"] = _with_recalc_stamp(golden["environment"], bool(suite.options.get("recalc", False)))
     out["tolerance"] = suite.tolerance.to_dict()
     out["cases"] = cases_out
     return out
@@ -927,7 +950,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     date1904=suite.options.get("date1904", False),
                     iterative=suite.options.get("iterative", False),
                 )
-                this_env_json = _env_to_json(env_copy, iso_now)
+                this_env_json = _env_to_json(env_copy, iso_now, recalc=bool(suite.options.get("recalc", False)))
                 out_path = golden_dir / f"{suite.name}.golden.json"
                 reused: Dict[str, Dict[str, object]] = {}
                 if args.incremental and out_path.exists():
