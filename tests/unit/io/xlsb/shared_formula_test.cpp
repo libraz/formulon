@@ -291,12 +291,30 @@ TEST(XlsbSharedFormula, OverwrittenFirstRowMovesTheRecordToTheNextMember) {
 TEST(XlsbSharedFormula, GroupsBelowTheMeasuredSizeAreWrittenCellByCell) {
   const MergeRange five{1, 3, 5, 3};
   ExpectSaved(GroupBook(Cells(five), &five), Cells(five), {}, nullptr);
-  // A six-cell ref with three members left, and with one.
+  // A six-cell ref with one member left.
   const MergeRange six{1, 3, 6, 3};
-  const std::vector<std::pair<std::uint32_t, std::uint32_t>> three = {{1, 3}, {4, 3}, {6, 3}};
-  ExpectSaved(GroupBook(three, &six), three, {}, nullptr);
   const std::vector<std::pair<std::uint32_t, std::uint32_t>> one = {{1, 3}};
   ExpectSaved(GroupBook(one, &six), one, {}, nullptr);
+}
+
+TEST(XlsbSharedFormula, GroupsWithHalfTheirRefRoundedDownStillSharedAreOneRecord) {
+  using Members = std::vector<std::pair<std::uint32_t, std::uint32_t>>;
+  // Six cells, three members.
+  const MergeRange six{1, 3, 6, 3};
+  const Members three_of_six = {{1, 3}, {4, 3}, {6, 3}};
+  ExpectSaved(GroupBook(three_of_six, &six), three_of_six, {std::string("1,3:6,3 after 1,3: ") + kTimesTenFromD},
+              "E1,3");
+  // Seven cells: three members are enough, two are not.
+  const MergeRange seven{1, 3, 7, 3};
+  const Members three_of_seven = {{1, 3}, {4, 3}, {7, 3}};
+  ExpectSaved(GroupBook(three_of_seven, &seven), three_of_seven, {std::string("1,3:7,3 after 1,3: ") + kTimesTenFromD},
+              "E1,3");
+  const Members two_of_seven = {{1, 3}, {7, 3}};
+  ExpectSaved(GroupBook(two_of_seven, &seven), two_of_seven, {}, nullptr);
+  // Ten cells: four members are too few.
+  const MergeRange ten{1, 3, 10, 3};
+  const Members four_of_ten = {{1, 3}, {4, 3}, {7, 3}, {10, 3}};
+  ExpectSaved(GroupBook(four_of_ten, &ten), four_of_ten, {}, nullptr);
 }
 
 TEST(XlsbSharedFormula, ShapesBeyondTheMeasuredOneAreWrittenCellByCell) {

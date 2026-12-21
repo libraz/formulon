@@ -307,10 +307,9 @@ bool MeasuredSharedShape(const parser::AstNode& node) {
   return ref.sheet.empty() && !ref.is_full_col && !ref.is_full_row && !ref.col_abs && !ref.row_abs;
 }
 
-// Groups of at least this many cells in their `ref` with at least `kSharedRecordMembers` shared cells left are
-// written as one BrtShrFmla, as Excel writes them; smaller groups are written cell by cell.
+// Groups of at least this many cells in their `ref` with at least half of them, rounded down, still shared are
+// written as one BrtShrFmla, as Excel writes them; other groups are written cell by cell.
 constexpr std::uint64_t kSharedRecordRefCells = 6U;
-constexpr std::uint32_t kSharedRecordMembers = 4U;
 
 // The BrtShrFmla tokens of each shared group the save writes as one record, keyed by its master's cell key. A group
 // whose master does not encode is written cell by cell.
@@ -325,7 +324,7 @@ std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet
   for (const auto& [key, role] : roles) {
     const std::uint64_t ref_cells = (std::uint64_t{role.ref.last_row} - role.ref.first_row + 1U) *
                                     (std::uint64_t{role.ref.last_col} - role.ref.first_col + 1U);
-    if (!role.master || ref_cells < kSharedRecordRefCells || role.members < kSharedRecordMembers) {
+    if (!role.master || ref_cells < kSharedRecordRefCells || role.members < ref_cells / 2U) {
       continue;
     }
     const Cell* master = sheet.cell_at(role.master_row, role.master_col);
