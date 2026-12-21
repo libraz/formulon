@@ -1,5 +1,6 @@
 // In-memory XLSB reader tests grouped by cells, formulas, validation, and passthrough.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -9,9 +10,13 @@
 
 #include "cell.h"
 #include "defined_name.h"
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
+#include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/writer.h"
+#include "io/zip_reader.h"
 #include "miniz.h"
 #include "reader_test_helpers.h"
 #include "sheet.h"
@@ -194,27 +199,30 @@ TEST(XlsbReader, ExternalBookNameInDefinedNameIsSkippedAndCounted) {
   EXPECT_EQ(result.value().undecoded_defined_name_count, 1U);
   EXPECT_EQ(result.value().undecoded_formula_count, 0U);
 }
-TEST(XlsbReader, ReversedAreaCornersLoadInOrderAndSurviveASave) {
-  // PtgArea with the corners stored last-first, each axis ordered on its own and a `$` kept with its coordinate,
-  // as a loaded .xlsx formula orders them.
+TEST(XlsbReader, ReversedAreaCornersInACellKeepTheirStoredOrder) {
+  // A cell's PtgArea with its corners stored last-first reads as stored and evaluates over its bounding box; a save,
+  // unedited or after an unrelated edit, writes the same corner bytes, and .xlsx writes the stored text, as Excel does.
   struct Row {
     std::uint32_t row_first, row_last;
     std::uint16_t col_first, col_last;
     const char* formula;
   };
   const Row rows[] = {
-      {2U, 0U, 0xC005U, 0xC003U, "=SUM(D1:F3)"},    // F3:D1
-      {2U, 0U, 0x0003U, 0xC005U, "=SUM($D1:F$3)"},  // $D$3:F1
-      {0U, 2U, 0xC005U, 0xC003U, "=SUM(D1:F3)"},    // F1:D3
+      {2U, 0U, 0xC005U, 0xC003U, "=SUM(F3:D1)"},
+      {2U, 0U, 0x0003U, 0xC005U, "=SUM($D$3:F1)"},
+      {0U, 2U, 0xC005U, 0xC003U, "=SUM(F1:D3)"},
   };
   for (const Row& r : rows) {
+    SCOPED_TRACE(r.formula);
+    std::vector<std::uint8_t> corners;
+    AppendU32(corners, r.row_first);
+    AppendU32(corners, r.row_last);
+    for (const std::uint16_t col : {r.col_first, r.col_last}) {
+      corners.push_back(static_cast<std::uint8_t>(col & 0xFFU));
+      corners.push_back(static_cast<std::uint8_t>(col >> 8U));
+    }
     std::vector<std::uint8_t> rgce = {0x25};
-    AppendU32(rgce, r.row_first);
-    AppendU32(rgce, r.row_last);
-    rgce.push_back(static_cast<std::uint8_t>(r.col_first & 0xFFU));
-    rgce.push_back(static_cast<std::uint8_t>(r.col_first >> 8U));
-    rgce.push_back(static_cast<std::uint8_t>(r.col_last & 0xFFU));
-    rgce.push_back(static_cast<std::uint8_t>(r.col_last >> 8U));
+    rgce.insert(rgce.end(), corners.begin(), corners.end());
     rgce.insert(rgce.end(), {0x19, 0x10, 0x00, 0x00});  // PtgAttrSum
     std::vector<PartFile> parts;
     parts.push_back({"[Content_Types].xml", StringToBytes(ContentTypesXml())});
@@ -226,18 +234,40 @@ TEST(XlsbReader, ReversedAreaCornersLoadInOrderAndSurviveASave) {
     const std::vector<std::uint8_t> archive = BuildZip(parts);
     auto result = read_xlsb(SpanOf(archive));
     ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
-    const Cell* c = result.value().workbook.sheet(0).cell_at(0, 0);
-    ASSERT_NE(c, nullptr);
-    EXPECT_EQ(c->formula_text, r.formula);
-    EXPECT_EQ(result.value().undecoded_formula_count, 0U) << r.formula;
+    Workbook& wb = result.value().workbook;
+    ASSERT_NE(wb.sheet(0).cell_at(0, 0), nullptr);
+    EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->formula_text, r.formula);
+    EXPECT_EQ(result.value().undecoded_formula_count, 0U);
 
-    auto saved = write_xlsb(result.value().workbook);
-    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
-    auto again = read_xlsb(SpanOf(saved.value()));
-    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
-    const Cell* a1 = again.value().workbook.sheet(0).cell_at(0, 0);
-    ASSERT_NE(a1, nullptr);
-    EXPECT_EQ(a1->formula_text, r.formula);
+    const auto saved_corners = [&](const Workbook& book) {
+      auto saved = write_xlsb(book);
+      EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+      ZipReader zip;
+      EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value()))));
+      auto sheet = zip.read_entry("xl/worksheets/sheet1.bin");
+      EXPECT_TRUE(static_cast<bool>(sheet));
+      const std::vector<std::uint8_t> token = rgce;
+      return std::search(sheet.value().begin(), sheet.value().end(), token.begin(), token.begin() + 13) !=
+             sheet.value().end();
+    };
+    EXPECT_TRUE(saved_corners(wb));
+
+    wb.sheet(0).set_cell_value(0U, 3U, Value::number(1.0));
+    wb.sheet(0).set_cell_value(1U, 4U, Value::number(2.0));
+    wb.sheet(0).set_cell_value(2U, 5U, Value::number(4.0));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->cached_value, Value::number(7.0));
+    EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->formula_text, r.formula);
+    EXPECT_TRUE(saved_corners(wb));
+
+    auto xlsx = write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    ZipReader zip;
+    ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(xlsx.value()))));
+    auto sheet_xml = zip.read_entry("xl/worksheets/sheet1.xml");
+    ASSERT_TRUE(static_cast<bool>(sheet_xml));
+    const std::string text(sheet_xml.value().begin(), sheet_xml.value().end());
+    EXPECT_NE(text.find(std::string("<f>") + (r.formula + 1) + "</f>"), std::string::npos) << text;
   }
 }
 

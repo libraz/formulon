@@ -136,8 +136,8 @@ TEST(XlsbPtgCodec, PtgRefRowAtGridBoundIsRecordCorrupt) {
   EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordCorrupt);
 }
 TEST(XlsbPtgCodec, PtgAreaReversedCornersDecodesInOrder) {
-  // PtgArea (0x25) with row1 > row2: both corners are in-domain, so the area
-  // decodes top-left corner first.
+  // PtgArea (0x25) with row1 > row2: both corners are in-domain, so the area decodes top-left corner first, or as
+  // stored when the caller keeps the stored order.
   const std::vector<std::uint8_t> rgce = {
       0x25,                    // PtgArea
       0x05, 0x00, 0x00, 0x00,  // row1 = 5
@@ -149,6 +149,10 @@ TEST(XlsbPtgCodec, PtgAreaReversedCornersDecodesInOrder) {
   auto decoded = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, {}, {}, {}, {});
   ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
   EXPECT_EQ(parser::format_formula(*decoded.value()), "$A$2:$A$6");
+  auto kept = decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, {}, arena, {}, {}, {}, {}, -1, std::nullopt, nullptr,
+                          nullptr, nullptr, nullptr, /*keep_area_order=*/true);
+  ASSERT_TRUE(static_cast<bool>(kept)) << (kept ? "" : kept.error().message);
+  EXPECT_EQ(parser::format_formula(*kept.value()), "$A$6:$A$2");
 }
 TEST(XlsbPtgCodec, ReferenceTokenErrorsNameTheirToken) {
   const std::vector<std::string> sheets = {"Sheet1"};

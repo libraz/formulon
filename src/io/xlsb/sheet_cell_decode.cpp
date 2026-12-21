@@ -79,9 +79,10 @@ std::string DecodeFormulaText(ByteSpan ptg_bytes, ByteSpan rgcb, const std::vect
   }
   Arena arena(kDefaultArenaChunkBytes, kMaxLoadArenaBytes);
   parser::FormulaWhitespace whitespace;
+  // A cell's own tokens keep each area's stored corner order, as Excel reads them; shared members are still ordered.
   auto ast_or = decode_ptgs(ptg_bytes, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books,
                             static_cast<std::int32_t>(sheet_index), base, &whitespace, tables,
-                            /*sx_name=*/nullptr, &host_local_names);
+                            /*sx_name=*/nullptr, &host_local_names, /*keep_area_order=*/!base.has_value());
   if (!ast_or) {
     StructuredLog("xlsb.formula.not_decoded")
         .field("sheet_index", static_cast<std::int64_t>(sheet_index))

@@ -297,16 +297,17 @@ void order_corners(parser::Reference& first, parser::Reference& last) {
   }
 }
 
-// `read_area`, resolved against `base` when given and ordered, followed by `check_area_domain`.
+// `read_area`, resolved against `base` when given and ordered when `order`, followed by `check_area_domain`.
 Expected<std::pair<parser::Reference, parser::Reference>, Error> read_checked_area(
-    ByteSpan& cursor, std::string_view sheet_first, const char* ptg_name,
-    std::optional<PtgBaseCell> base = std::nullopt) {
+    ByteSpan& cursor, std::string_view sheet_first, const char* ptg_name, std::optional<PtgBaseCell> base, bool order) {
   ASSIGN_OR_RETURN(auto area, read_area(cursor, sheet_first, {}));
   if (base) {
     resolve_relative(area.first, *base);
     resolve_relative(area.second, *base);
   }
-  order_corners(area.first, area.second);
+  if (order) {
+    order_corners(area.first, area.second);
+  }
   RETURN_IF_ERROR(check_area_domain(area.first, area.second, ptg_name));
   return area;
 }
@@ -315,9 +316,10 @@ Expected<std::pair<parser::Reference, parser::Reference>, Error> read_checked_ar
 Expected<std::pair<parser::Reference, parser::Reference>, Error> read_checked_operand(ByteSpan& cursor, bool area,
                                                                                       std::string_view sheet,
                                                                                       const char* ptg_name,
-                                                                                      std::optional<PtgBaseCell> base) {
+                                                                                      std::optional<PtgBaseCell> base,
+                                                                                      bool order) {
   if (area) {
-    return read_checked_area(cursor, sheet, ptg_name, base);
+    return read_checked_area(cursor, sheet, ptg_name, base, order);
   }
   ASSIGN_OR_RETURN(auto ref, read_checked_loc(cursor, sheet, ptg_name, base));
   return std::make_pair(ref, ref);
@@ -351,12 +353,13 @@ namespace {
 
 // `decode_ptgs` with every LET / LAMBDA name spelled as stored (`_xlpm.x`) when `keep_params`, bare otherwise;
 // `*binds` is set when the formula holds a LET, a LAMBDA or an `_xlpm.` name.
+// Each area is stored top-left corner first when `order_areas`.
 Expected<parser::AstNode*, Error> decode_ptgs_spelled(
     ByteSpan ptgs, ByteSpan rgcb, Arena& arena, const std::vector<std::string>& sheet_names,
     const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
     const XlsbExternalBooks& external_books, std::int32_t host_itab, std::optional<PtgBaseCell> base,
     parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, const SxNameOperandHook& sx_name,
-    const std::vector<std::size_t>* host_local_names, bool keep_params, bool* binds) {
+    const std::vector<std::size_t>* host_local_names, bool order_areas, bool keep_params, bool* binds) {
   std::vector<parser::AstNode*> stack;
   // Add-in PtgNameX operands awaiting their PtgFuncVar(255) callee; any left over refuses the formula.
   std::unordered_set<const parser::AstNode*> addin_name_refs;
@@ -1170,7 +1173,8 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
           return unsupported_ptg(first_byte, info->name);
         }
         const char* name = relative ? info->name : area ? "PtgArea" : "PtgRef";
-        ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, relative ? base : std::nullopt));
+        ASSIGN_OR_RETURN(auto operand,
+                         read_checked_operand(cursor, area, {}, name, relative ? base : std::nullopt, order_areas));
         parser::AstNode* n =
             area ? make_area(arena, operand.first, operand.second) : parser::make_ref(arena, operand.first);
         RETURN_IF_ERROR(push_node(stack, n, relative ? "PtgRefN/PtgAreaN" : area ? "PtgArea range" : "PtgRef"));
@@ -1195,7 +1199,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
                                      : "PtgRef3d qualifies a sheet of an external workbook this reader cannot bind",
                                 kCtx);
             }
-            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, std::nullopt));
+            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, std::nullopt, order_areas));
             n = area ? make_external_area(arena, std::to_string(target.book), target.sheet, target.sheet_end,
                                           operand.first, operand.second)
                      : parser::make_external_ref(arena, {}, std::to_string(target.book), target.sheet, target.sheet_end,
@@ -1204,20 +1208,20 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
             break;
           }
           case IxtiTarget::Kind::DeadExternal: {
-            RETURN_IF_ERROR(read_checked_operand(cursor, area, {}, name, base));
+            RETURN_IF_ERROR(read_checked_operand(cursor, area, {}, name, base, order_areas));
             n = parser::make_error_literal(arena, ErrorCode::Ref);
             what = area ? "PtgArea3d deleted external sheet" : "PtgRef3d deleted external sheet";
             break;
           }
           case IxtiTarget::Kind::DeadSheet: {
-            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, base));
+            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, base, order_areas));
             n = area ? make_dead_sheet_area(arena, operand.first, operand.second)
                      : parser::make_dead_sheet_ref_error(arena, &operand.first, nullptr);
             what = area ? "PtgArea3d deleted sheet" : "PtgRef3d deleted sheet";
             break;
           }
           case IxtiTarget::Kind::MultiSheet: {
-            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, base));
+            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, {}, name, base, order_areas));
             n = area ? parser::make_ref3d_range(arena, arena.intern(target.sheet), arena.intern(target.sheet_end),
                                                 operand.first, operand.second)
                      : parser::make_ref3d(arena, arena.intern(target.sheet), arena.intern(target.sheet_end),
@@ -1229,7 +1233,8 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
             if (ixti_out_of_range(ixti)) {
               return unbound_ixti(name, ixti);
             }
-            ASSIGN_OR_RETURN(auto operand, read_checked_operand(cursor, area, sheet_for_ixti(ixti), name, base));
+            ASSIGN_OR_RETURN(auto operand,
+                             read_checked_operand(cursor, area, sheet_for_ixti(ixti), name, base, order_areas));
             qualify_local_sheet(operand.first);
             n = area ? make_area(arena, operand.first, operand.second) : parser::make_ref(arena, operand.first);
             what = area ? "PtgArea3d range" : "PtgRef3d";
@@ -1545,14 +1550,14 @@ Expected<parser::AstNode*, Error> decode_ptgs(
     const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
     const XlsbExternalBooks& external_books, std::int32_t host_itab, std::optional<PtgBaseCell> base,
     parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, const SxNameOperandHook& sx_name,
-    const std::vector<std::size_t>* host_local_names) {
+    const std::vector<std::size_t>* host_local_names, bool keep_area_order) {
   // A formula that also spells one of its LET / LAMBDA names bare (`LET(_xlpm.LE,5,LE:NA())`, where `LE:NA` is a
   // column area) keeps every stored `_xlpm.`, as its text form does; any other drops them. A formula without such
   // names decodes the same either way.
   bool binds = false;
   ASSIGN_OR_RETURN(parser::AstNode * stored,
                    decode_ptgs_spelled(ptgs, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books,
-                                       host_itab, base, whitespace, tables, sx_name, host_local_names,
+                                       host_itab, base, whitespace, tables, sx_name, host_local_names, !keep_area_order,
                                        /*keep_params=*/true, &binds));
   if (!binds || parser::spells_bound_name_bare(parser::format_formula(*stored), &stored_call_is_builtin)) {
     return stored;
@@ -1561,7 +1566,8 @@ Expected<parser::AstNode*, Error> decode_ptgs(
     whitespace->clear();
   }
   return decode_ptgs_spelled(ptgs, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books, host_itab, base,
-                             whitespace, tables, sx_name, host_local_names, /*keep_params=*/false, &binds);
+                             whitespace, tables, sx_name, host_local_names, !keep_area_order,
+                             /*keep_params=*/false, &binds);
 }
 
 }  // namespace xlsb
