@@ -201,6 +201,36 @@ TEST(XlsbPtgCodec, ArrayConstantsExcelKeepsUnmarked) {
   }
 }
 
+// A call spelled as a built-in calls the built-in even under a LET name of the same spelling: Excel saves it unmarked,
+// with the built-in at value class. Excel's bytes.
+TEST(XlsbPtgCodec, BuiltinSpellingWinsOverALetBinding) {
+  const NameTable names = {{"_xlfn.LAMBDA", 3U}, {"_xlfn.LET", 4U}, {"_xlpm.T", 6U}, {"_xlpm.x", 8U}};
+  const struct {
+    const char* formula;
+    const char* rgce;
+  } cases[] = {
+      {"LET(T,LAMBDA(x,x),T(5))", "230400000023060000002303000000230800000023080000004203ff001e05004182004204ff00"},
+      {"LET(t,\"a\",T(1))", "2304000000230600000017010061001e01004182004204ff00"},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    ASSERT_FALSE(formula_is_dynamic_array(*root, NameShapes())) << c.formula;
+    auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
+                               PtgEvaluation::kLegacy);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
+  }
+  // A name that is not a built-in still calls the binding.
+  Arena arena;
+  parser::Parser p("LET(z,TRUE,z(1))", arena);
+  const parser::AstNode* root = p.parse();
+  ASSERT_NE(root, nullptr);
+  EXPECT_TRUE(formula_is_dynamic_array(*root, NameShapes()));
+}
+
 TEST(XlsbPtgCodec, LegacyFormulaIntersectsOperatorOperands) {
   const std::vector<std::uint8_t> area = {0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0xC0};
   auto encode = [](const char* formula, PtgEvaluation evaluation) {

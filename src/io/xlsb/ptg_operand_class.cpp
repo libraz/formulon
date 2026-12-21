@@ -326,16 +326,20 @@ Shape Shapes::offset_shape(const parser::AstNode& node, bool spread) {
   return Shape::kScalar;
 }
 
+bool Shapes::calls_binding(std::string_view call_name) const {
+  return bound(call_name) && !IsBuiltin(canonical_function_name(call_name));
+}
+
 bool Shapes::one_match(const parser::AstNode& value) {
   const parser::AstNode& node = let_value(value);
-  return node.kind() == parser::NodeKind::Call && !bound(node.as_call_name()) &&
+  return node.kind() == parser::NodeKind::Call && !calls_binding(node.as_call_name()) &&
          strings::case_insensitive_eq(canonical_function_name(node.as_call_name()), "MATCH") &&
          node.as_call_arity() >= 2U && of(node.as_call_arg(0)) == Shape::kScalar;
 }
 
 Shape Shapes::call_shape(const parser::AstNode& node) {
   const std::string_view name = canonical_function_name(node.as_call_name());
-  if (bound(node.as_call_name()) || !IsBuiltin(name)) {
+  if (calls_binding(node.as_call_name()) || !IsBuiltin(name)) {
     return Shape::kArray;  // a LAMBDA through a name, or a function Excel does not know
   }
   const std::uint32_t arity = node.as_call_arity();

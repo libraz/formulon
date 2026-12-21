@@ -87,6 +87,10 @@ class Shapes {
                        [&](const auto& b) { return strings::case_insensitive_eq(b.first, name); });
   }
 
+  /// Whether a call spelled `call_name` calls a LET or LAMBDA binding. A built-in's spelling calls the built-in even
+  /// where a binding shares it (`LET(T,LAMBDA(x,x),T(5))` calls T).
+  bool calls_binding(std::string_view call_name) const;
+
   Shape of(const parser::AstNode& node);
 
   /// `of(node)` where operators evaluate as arrays, as under an array-class

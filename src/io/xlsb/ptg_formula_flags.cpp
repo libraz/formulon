@@ -67,7 +67,7 @@ bool MarksDynamic(Shapes& shapes, const parser::AstNode& node, Slot slot, bool r
       return false;
     case NodeKind::Call: {
       const std::string_view name = canonical_function_name(node.as_call_name());
-      const bool builtin = !shapes.bound(node.as_call_name()) && IsBuiltin(name);
+      const bool builtin = !shapes.calls_binding(node.as_call_name()) && IsBuiltin(name);
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
         // A LAMBDA's arguments are bound whole; a built-in's argument itself is judged here, its parts below.
         const parser::AstNode& arg = node.as_call_arg(i);
@@ -271,7 +271,7 @@ class LegacyIntersections {
 
   void walk_call(const parser::AstNode& node, Slot slot, Use use) {
     const std::string_view name = canonical_function_name(node.as_call_name());
-    const bool builtin = !shapes_.bound(node.as_call_name()) && IsBuiltin(name);
+    const bool builtin = !shapes_.calls_binding(node.as_call_name()) && IsBuiltin(name);
     // A call that is an array-class operand (`AGGREGATE(15,6,ROW(A1:A3)/ISNUMBER(MATCH(A1:A3,B1:B3,0)),1)`)
     // evaluates its arguments as arrays.
     const bool array_operand = slot.operand && SlotClass(slot, /*area=*/true, PtgEvaluation::kLegacy) != kPtgValueClass;
@@ -325,7 +325,7 @@ class LegacyIntersections {
   bool intersects_arguments(Use use) const { return !use.iterated && !use.narrowed && (use.kept || !array_ok_); }
 
   bool spreads_references(const parser::AstNode& node) {
-    if (node.kind() != parser::NodeKind::Call || shapes_.bound(node.as_call_name()) ||
+    if (node.kind() != parser::NodeKind::Call || shapes_.calls_binding(node.as_call_name()) ||
         !IsOneOf(canonical_function_name(node.as_call_name()), {"OFFSET", "INDIRECT"})) {
       return false;
     }
