@@ -323,11 +323,10 @@ Value Jis(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 }  // namespace
 
 void register_text_width_builtins(FunctionRegistry& registry) {
-  // DBCS is a documented alias of JIS in Excel; we share the implementation
-  // rather than maintain two parallel code paths.
+  // `JIS` is the ja-JP spelling of DBCS; in invariant text Mac Excel does not know it (#NAME?).
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
       {"ASC", 1u, 1u, &Asc},
-      {"JIS", 1u, 1u, &Jis},
+      builtins_detail::absent_on_mac({"JIS", 1u, 1u, &Jis}),
       {"DBCS", 1u, 1u, &Jis},
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));

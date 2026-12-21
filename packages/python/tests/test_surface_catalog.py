@@ -118,7 +118,7 @@ class HostCatalogTests(unittest.TestCase):
     """The catalog answers for the host of the profile it is asked under."""
 
     # The built-ins Excel on a Mac does not have, with their entry arity.
-    HOST_ABSENT = (("FILTERXML", 2, 2), ("WEBSERVICE", 1, 1), ("ENCODEURL", 1, 1))
+    HOST_ABSENT = (("FILTERXML", 2, 2), ("WEBSERVICE", 1, 1), ("ENCODEURL", 1, 1), ("JIS", 1, 1))
 
     def test_host_absent_functions_are_missing_on_mac_and_present_on_windows(self) -> None:
         for profile_id in ("mac-365-en_US", "mac-365-ja_JP", "mac-365-de_DE"):

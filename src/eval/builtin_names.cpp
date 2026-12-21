@@ -157,6 +157,11 @@ const char* resolve_builtin_function_name(std::string_view name) {
   return resolve_builtin_function_name(name, current_eval_profile().host);
 }
 
+const char* entered_builtin_spelling(std::string_view name) {
+  const char* canonical = resolve_builtin_function_name(name);
+  return canonical != nullptr && std::string_view(canonical) == "JIS" ? "DBCS" : canonical;
+}
+
 bool builtin_arity(std::string_view name, ExcelHost host, std::uint32_t* min_arity, std::uint32_t* max_arity) {
   if (find_lazy_arity(name, min_arity, max_arity)) {
     return true;

@@ -481,20 +481,18 @@ families:
     cluster_reason: "Counting predicates; share blank/text/error inclusion semantics."
 
   # -- Halfwidth / fullwidth conversion family -----------------------------
-  # ASC (full -> half), DBCS / JIS (half -> full) share Unicode block
-  # transformations and ja-JP locale-bound semantics. JIS and DBCS resolve
-  # to the same internal implementation (see src/eval/builtins/text_width.cpp).
+  # ASC (full -> half), DBCS (half -> full) share Unicode block
+  # transformations and ja-JP locale-bound semantics. JIS is the ja-JP
+  # spelling of DBCS (src/eval/builtins/text_width.cpp).
   - name: width
     members: [ASC, DBCS, JIS]
     category_file: tests/oracle/cases/width.yaml
     min_perspectives_per_member: 5
     cluster_reason: "ja-JP halfwidth/fullwidth conversion; share Unicode block transformations and locale-bound semantics."
     aliases:
-      # `JIS` is a ja-JP formula-bar spelling Excel rewrites to `DBCS` before
-      # it stores or evaluates the formula (tests/oracle/cases/width.yaml:32),
-      # and Mac Excel ja-JP answers a direct `JIS(...)` with #NAME?. No oracle
-      # case can name it, so its closure is `DBCS`'s -- which is also what the
-      # engine does, both spellings reaching one backend.
+      # `JIS` is the ja-JP formula-bar spelling of `DBCS`, stored as `DBCS`;
+      # in invariant text Mac Excel does not know it (#NAME?). No oracle case
+      # can name it, so its closure is `DBCS`'s.
       JIS: DBCS
 
   # -- Accrued-interest and depreciation family ---------------------------

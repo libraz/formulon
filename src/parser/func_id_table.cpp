@@ -947,12 +947,6 @@ constexpr bool TableIsSortedByKindAndId() {
 
 static_assert(TableIsSortedByKindAndId(), "kEntries must be sorted by (kind, id)");
 
-// A name Excel accepts but never stores (the ja-JP formula bar's `JIS`
-// for `DBCS`) is resolved by `io::canonical_function_name` before it
-// reaches this table, so both persistence paths agree on the callee and
-// there is exactly one place aliases are enumerated. This table stays a
-// pure id <-> stored-name mapping.
-
 /// Per-parameter reference class of every built-in with a parameter that is
 /// not plain value (`V`), as `|NAME:LETTERS|`. Harvested from Excel 365 by
 /// `tools/dev/xlsb_func_id_harvest.py classes-emit` (four probes calling each

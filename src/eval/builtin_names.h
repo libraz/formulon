@@ -39,6 +39,12 @@ const char* resolve_builtin_function_name(std::string_view name, ExcelHost host)
 /// which the caller must have opened (entry opens the book's).
 const char* resolve_builtin_function_name(std::string_view name);
 
+/// The spelling formula entry gives a call of `name` on the host of the open
+/// `ScopedEvalProfile`: the built-in's canonical name, or the name Excel
+/// stores for a localised spelling the host also takes in invariant text
+/// (`JIS` stores as `DBCS`); nullptr when `name` is not a built-in there.
+const char* entered_builtin_spelling(std::string_view name);
+
 /// Whether `name` is a built-in on every host. Stored text is read with this
 /// host-free test: it refuses only what no host could have written, and a
 /// bare call it accepts calls the built-in on any host that opens the file.

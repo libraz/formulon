@@ -507,8 +507,9 @@ test('the catalog of a mac profile omits the functions Excel on a Mac lacks', as
   const mod = await getModule();
   const mac = mod.listFunctionNames('mac-365-en_US');
   const win = mod.listFunctionNames('win-365-en_US');
-  assert.equal(win.length - mac.length, 3);
-  for (const name of ['FILTERXML', 'WEBSERVICE', 'ENCODEURL']) {
+  const hostAbsent = ['FILTERXML', 'WEBSERVICE', 'ENCODEURL', 'JIS'];
+  assert.equal(win.length - mac.length, hostAbsent.length);
+  for (const name of hostAbsent) {
     assert.equal(mac.includes(name), false, name);
     assert.equal(mod.getFunctionMetadata(name, 'mac-365-en_US'), null, name);
     assert.equal(mod.getFunctionMetadata(name, 'win-365-en_US')?.name, name);

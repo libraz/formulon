@@ -29,10 +29,9 @@ cases:
     formula: "=ASC(\"ひらがな\")"
 
   # -- Half-width -> full-width --------------------------------------------
-  # `DBCS` is the name Excel stores; `JIS` is only the ja-JP formula-bar
-  # spelling of it, which Excel resolves to `DBCS` before evaluating, so
-  # the conversion is exercised under the stored name throughout. See the
-  # note above the mirror block below.
+  # `DBCS` is the name Excel stores; `JIS` is only its ja-JP formula-bar
+  # spelling (in invariant text Mac Excel does not know it), so the
+  # conversion is exercised under the stored name throughout.
   - id: dbcs_alias_ascii
     description: "The stored spelling of the half-to-full-width conversion"
     formula: "=DBCS(\"ABC\")"
@@ -72,16 +71,10 @@ cases:
     formula: "=ASC(\"ガギグゲゴ\")"
 
   # -- Half-width -> full-width conversion -------------------------------
-  # Every case here is spelled `DBCS` because that is the only spelling
-  # Excel stores. `JIS` is the ja-JP formula bar's name for the same
-  # function: Excel rewrites it to `DBCS` when the formula is committed
-  # (`Range.formula_local` reads `JIS(...)` where `Range.formula` and the
-  # `<f>` text read `DBCS(...)`), so a `JIS`-spelled case would ask the
-  # identical question and record the identical golden. Formulon accepts
-  # both spellings — `register_text_width_builtins` binds them to one
-  # implementation — and that alias is an internal invariant the oracle
-  # cannot check, because Excel resolves the name before evaluating;
-  # `builtins_width_test.cpp` covers it instead.
+  # Every case here is spelled `DBCS`, the only spelling Excel stores:
+  # `Range.formula_local` reads `JIS(...)` in ja-JP where `Range.formula`
+  # and the `<f>` text read `DBCS(...)`. Invariant `JIS(...)` is `#NAME?`
+  # on Mac (builtins_width_test.cpp, storage_prefix_container_test.cpp).
   - id: dbcs_voiced_recompose
     description: "ｶ + dakuten recomposes to ガ"
     formula: "=DBCS(\"ｶﾞ\")"

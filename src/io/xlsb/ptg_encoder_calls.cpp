@@ -32,12 +32,9 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
   const std::uint8_t name_call_class = reference_slot    ? kPtgReferenceClass
                                        : measured_calls_ ? result_class
                                                          : kPtgValueClass;
-  // A localised formula-bar spelling resolves to the name Excel stores
-  // before anything is looked up, so both containers agree on the
-  // callee and `func_id_table` needs no alias of its own.
   const std::string_view raw_name = node.as_call_name();
   const std::string_view record_name = callee_record_name(raw_name);
-  const std::string_view name = canonical_function_name(record_name);
+  const std::string_view name = record_name;
   const bool reference_result = reference_slot && eval::builtin_returns_reference(name);
   // A call spelled as a built-in of the host binds the built-in, not a LET / LAMBDA name.
   if (in_let_scope(node.as_call_name()) && !call_binds_builtin(host_, name)) {

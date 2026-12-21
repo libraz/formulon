@@ -96,6 +96,10 @@ TEST(FormulaLocalize, FrenchAndJapaneseCaptures) {
 }
 
 TEST(FormulaLocalize, CanonicalizeInvertsTheCaptures) {
+  // `JIS` is DBCS only in the ja-JP spelling; elsewhere it stays the unknown name it is in invariant text.
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kJaJP, "=JIS(\"a\")"), "=DBCS(\"a\")");
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kEnUS, "=JIS(\"a\")"), "=JIS(\"a\")");
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kZhTW, "=JIS(\"a\")"), "=JIS(\"a\")");
   EXPECT_EQ(canonicalize_in(ExcelLocale::kDeDE, "=SUMME(1,5;2)"), "=SUM(1.5,2)");
   EXPECT_EQ(canonicalize_in(ExcelLocale::kDeDE, "=SUMME({1,5.2,5;3,4.4})"), "=SUM({1.5,2.5;3.4,4})");
   EXPECT_EQ(canonicalize_in(ExcelLocale::kDeDE, "=WENN(WAHR;1;FALSCH)"), "=IF(TRUE,1,FALSE)");

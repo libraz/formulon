@@ -32,14 +32,17 @@
 
 #include <cstdint>
 #include <deque>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "cell.h"
+#include "eval/formula_entry.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/cf_reader.h"
 #include "io/future_functions.h"
@@ -233,59 +236,129 @@ TEST(StoragePrefixContainers, EcmaCeilingReadsFromBothExcelContainersAndWritesBa
   EXPECT_EQ(a1->formula_text, "=ECMA.CEILING(4.3,-2)");
 }
 
-TEST(StoragePrefixContainers, LocalisedNameResolvesToOneStoredSpelling) {
-  // `JIS` is the ja-JP formula-bar spelling of `DBCS`; Excel resolves it
-  // at entry and never stores it. Both storage paths therefore consult
-  // one enumeration, so neither container can store a name Excel's
-  // invariant grammar lacks.
-  EXPECT_EQ(canonical_function_name("JIS"), "DBCS");
-  EXPECT_EQ(canonical_function_name("jis"), "DBCS");
-  EXPECT_EQ(canonical_function_name("DBCS"), "DBCS");
-  // Everything else is stored exactly as spelled, case included.
-  EXPECT_EQ(canonical_function_name("SUM"), "SUM");
-  EXPECT_EQ(canonical_function_name("sum"), "sum");
-
-  EXPECT_EQ(storage_call_name("JIS"), "DBCS");
+TEST(StoragePrefixContainers, StorageCallNameKeepsTheSpellingAndAddsThePrefix) {
   EXPECT_EQ(storage_call_name("SUM"), "SUM");
   EXPECT_EQ(storage_call_name("sum"), "sum");
+  EXPECT_EQ(storage_call_name("JIS"), "JIS");
   EXPECT_EQ(storage_call_name("XLOOKUP"), "_xlfn.XLOOKUP");
   EXPECT_EQ(storage_call_name("FILTER"), "_xlfn._xlws.FILTER");
   EXPECT_EQ(storage_call_name("ISO.CEILING"), "ISO.CEILING");
 }
 
-TEST(StoragePrefixContainers, ModelHoldingJisSavesAsDbcsInBothContainers) {
-  // The mirror of the read-side check: one model, saved twice, must not
-  // produce two different callees. `JIS` in `<f>` would be `#NAME?` on
-  // open, since Excel's invariant grammar has no such function.
-  Workbook wb = Workbook::create_empty();
-  Sheet& s = wb.sheet(wb.add_sheet("F"));
-  s.set_cell_formula(0U, 0U, "=JIS(\"ABC\")");
+// The `<f>` text and the xlsb cell stream of sheet 1 of `wb` saved in each container.
+struct SavedSheetParts {
+  std::string xlsx;
+  std::string xlsb;
+};
 
+SavedSheetParts SaveSheetParts(const Workbook& wb) {
+  SavedSheetParts parts;
   auto xlsx_or = wb.save();
-  ASSERT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
-  std::string sheet;
-  const ::testing::AssertionResult got_sheet =
-      test::extract_part(test::span_of(xlsx_or.value()), "xl/worksheets/sheet1.xml", &sheet);
-  ASSERT_TRUE(static_cast<bool>(got_sheet)) << got_sheet.message();
-  // The `<f>` text is XML-escaped, so the string literal's quotes appear
-  // as `&quot;`.
-  EXPECT_NE(sheet.find("<f>DBCS(&quot;ABC&quot;)</f>"), std::string::npos) << sheet;
-  EXPECT_EQ(sheet.find("JIS("), std::string::npos) << sheet;
-
-  auto from_xlsx = read_ooxml(test::span_of(xlsx_or.value()));
-  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
-  const Cell* xlsx_a1 = from_xlsx.value().workbook.sheet(0).cell_at(0U, 0U);
-  ASSERT_NE(xlsx_a1, nullptr);
-  EXPECT_EQ(xlsx_a1->formula_text, "=DBCS(\"ABC\")");
-
+  EXPECT_TRUE(static_cast<bool>(xlsx_or)) << xlsx_or.error().message;
+  if (xlsx_or) {
+    EXPECT_TRUE(
+        static_cast<bool>(test::extract_part(test::span_of(xlsx_or.value()), "xl/worksheets/sheet1.xml", &parts.xlsx)));
+  }
   auto xlsb_or = xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message << " | " << xlsb_or.error().context;
-  EXPECT_EQ(xlsb_or.value().diagnostics.downgraded_formula_count, 0U);
+  EXPECT_TRUE(static_cast<bool>(xlsb_or)) << xlsb_or.error().message;
+  if (xlsb_or) {
+    EXPECT_EQ(xlsb_or.value().diagnostics.downgraded_formula_count, 0U);
+    EXPECT_TRUE(static_cast<bool>(
+        test::extract_part(test::span_of(xlsb_or.value().bytes), "xl/worksheets/sheet1.bin", &parts.xlsb)));
+  }
+  return parts;
+}
+
+Workbook EnteredBook(ExcelProfile profile, std::initializer_list<const char*> formulas) {
+  Workbook wb = Workbook::create_empty();
+  wb.set_excel_profile(profile);
+  (void)wb.add_sheet("F");
+  std::uint32_t row = 0U;
+  eval::EnteredSpellings spellings;
+  for (const char* formula : formulas) {
+    std::string stored;
+    parser::ParseFailure failure;
+    PreparedFormula parsed;
+    EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0U, row, 0U, formula, &stored, &failure, &parsed),
+              eval::EntryResult::kStored)
+        << formula;
+    EXPECT_TRUE(static_cast<bool>(
+        wb.set_cell_formula(0U, row++, 0U, wb.prepare_formula(stored, Workbook::FormulaSource::kEntered, &parsed))))
+        << formula;
+  }
+  return wb;
+}
+
+// In invariant text Mac Excel does not know `JIS`, the ja-JP spelling of DBCS: an entered call is an unknown name,
+// any arity, marked dynamic, `#NAME?`, and stored as typed in both containers.
+TEST(StoragePrefixContainers, MacInvariantJisIsAnUnknownCall) {
+  Workbook wb = EnteredBook(mac_365_ja_jp_profile(), {"=JIS(\"a\")", "=JIS(\"a\",1)"});
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const Sheet& sheet = wb.sheet(0);
+  for (const std::uint32_t row : {0U, 1U}) {
+    SCOPED_TRACE(row);
+    const Cell* cell = sheet.cell_at(row, 0U);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_TRUE(cell->dynamic_array);
+    const Value v = sheet.resolve_cell_value(row, 0U);
+    ASSERT_TRUE(v.is_error());
+    EXPECT_EQ(v.as_error(), ErrorCode::Name);
+  }
+  EXPECT_EQ(sheet.cell_at(0U, 0U)->formula_text, "=JIS(\"a\")");
+  EXPECT_EQ(sheet.cell_at(1U, 0U)->formula_text, "=JIS(\"a\",1)");
+
+  const SavedSheetParts parts = SaveSheetParts(wb);
+  EXPECT_NE(parts.xlsx.find(R"(<c r="A1" t="e" cm="1">)"), std::string::npos) << parts.xlsx;
+  EXPECT_NE(parts.xlsx.find(">JIS(&quot;a&quot;)</f>"), std::string::npos) << parts.xlsx;
+  EXPECT_NE(parts.xlsx.find(">JIS(&quot;a&quot;,1)</f>"), std::string::npos) << parts.xlsx;
+  EXPECT_EQ(parts.xlsx.find("DBCS("), std::string::npos) << parts.xlsx;
+}
+
+// Where `JIS` is a built-in in invariant text, entry stores it as Excel stores the ja-JP spelling: `DBCS`, with the
+// same value and the same saved cells as an entered DBCS call.
+TEST(StoragePrefixContainers, WinEntrySpellsJisAsDbcs) {
+  Workbook jis = EnteredBook(win_365_ja_jp_profile(), {"=JIS(\"ABC\")", "=jis(\"ABC\")&JIS(\"d\")"});
+  Workbook dbcs = EnteredBook(win_365_ja_jp_profile(), {"=DBCS(\"ABC\")", "=DBCS(\"ABC\")&DBCS(\"d\")"});
+  EXPECT_EQ(jis.sheet(0).cell_at(0U, 0U)->formula_text, "=DBCS(\"ABC\")");
+  EXPECT_EQ(jis.sheet(0).cell_at(1U, 0U)->formula_text, "=DBCS(\"ABC\")&DBCS(\"d\")");
+  ASSERT_TRUE(static_cast<bool>(jis.recalc(eval::default_registry())));
+  const Value v = jis.sheet(0).resolve_cell_value(0U, 0U);
+  ASSERT_TRUE(v.is_text());
+  EXPECT_EQ(v.as_text(), u8"ＡＢＣ");
+
+  ASSERT_TRUE(static_cast<bool>(dbcs.recalc(eval::default_registry())));
+  const SavedSheetParts from_jis = SaveSheetParts(jis);
+  const SavedSheetParts from_dbcs = SaveSheetParts(dbcs);
+  EXPECT_EQ(from_jis.xlsx, from_dbcs.xlsx);
+  EXPECT_EQ(from_jis.xlsb, from_dbcs.xlsb);
+}
+
+// A file whose `<f>` holds `JIS(` is read as written, as an unmarked call to a name that is not a built-in on every
+// host, so it shows the implied `@`. On a host where `JIS` is a built-in it evaluates as DBCS, and both containers
+// keep the spelling.
+TEST(StoragePrefixContainers, WinLoadedJisCallIsKeptAsWritten) {
+  constexpr std::string_view kSheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+      "<row r=\"1\"><c r=\"A1\" t=\"str\"><f>JIS(\"ABC\")</f><v>x</v></c></row></sheetData></worksheet>";
+  const std::vector<std::uint8_t> bytes =
+      test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
+  auto loaded = read_ooxml(test::span_of(bytes));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  wb.set_excel_profile(win_365_ja_jp_profile());
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->formula_text, "=@JIS(\"ABC\")");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  const Value v = wb.sheet(0).resolve_cell_value(0U, 0U);
+  ASSERT_TRUE(v.is_text());
+  EXPECT_EQ(v.as_text(), u8"ＡＢＣ");
+
+  const SavedSheetParts parts = SaveSheetParts(wb);
+  EXPECT_NE(parts.xlsx.find(">JIS(&quot;ABC&quot;)</f>"), std::string::npos) << parts.xlsx;
+  auto xlsb_or = xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb_or));
   auto from_xlsb = xlsb::read_xlsb(test::span_of(xlsb_or.value().bytes));
   ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
-  const Cell* xlsb_a1 = from_xlsb.value().workbook.sheet(0).cell_at(0U, 0U);
-  ASSERT_NE(xlsb_a1, nullptr);
-  EXPECT_EQ(xlsb_a1->formula_text, "=DBCS(\"ABC\")");
+  EXPECT_EQ(from_xlsb.value().workbook.sheet(0).cell_at(0U, 0U)->formula_text, "=@JIS(\"ABC\")");
 }
 
 TEST(StoragePrefixContainers, AtAndSpillOperatorsRoundTripInBothContainers) {

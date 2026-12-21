@@ -814,12 +814,10 @@ TEST(XlsbWriter, UndefinedNameCallIsStoredAgainstAWorkbookStub) {
   }
 }
 
-TEST(XlsbWriter, LocalisedJisSpellingSavesAsTheStoredDbcsSpelling) {
-  // Excel localises the formula bar but not the file: `JIS` is the ja-JP
-  // spelling of `DBCS`, and Excel stores the call as `DBCS` with
-  // function id 215 in both containers. A workbook carrying either
-  // spelling must save without degrading, and both come back as the
-  // stored spelling.
+TEST(XlsbWriter, ModelHoldingJisSavesTheSpellingItHolds) {
+  // `JIS` has no function id (the ja-JP spelling of `DBCS` is respelled at
+  // entry), so a model holding it saves the call by name, without degrading,
+  // and reads back as an unmarked user call; `DBCS` keeps id 215.
   Workbook wb = Workbook::create_empty();
   Sheet& s = wb.sheet(wb.add_sheet("F"));
   s.set_cell_formula(0U, 0U, "=JIS(\"ABC\")");
@@ -834,7 +832,7 @@ TEST(XlsbWriter, LocalisedJisSpellingSavesAsTheStoredDbcsSpelling) {
   const Sheet& rt = read_or.value().workbook.sheet(0);
   const Cell* from_jis = rt.cell_at(0U, 0U);
   ASSERT_NE(from_jis, nullptr);
-  EXPECT_EQ(from_jis->formula_text, "=DBCS(\"ABC\")");
+  EXPECT_EQ(from_jis->formula_text, "=@JIS(\"ABC\")");
   const Cell* from_dbcs = rt.cell_at(1U, 0U);
   ASSERT_NE(from_dbcs, nullptr);
   EXPECT_EQ(from_dbcs->formula_text, "=DBCS(\"ABC\")");
@@ -1203,7 +1201,8 @@ std::vector<std::uint8_t> AnchoredRgce(const std::vector<std::uint8_t>& sheet_by
                first_or.value() == col && cell_rgce.empty()) {
       skip = 4U;  // iStyleRef + fPhShow
       if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaString)) {
-        skip += 4U + 2U * (p.data[4] | (p.data[5] << 8) | (p.data[6] << 16) | (p.data[7] << 24));
+        skip +=
+            4U + 2U * static_cast<std::size_t>(p.data[4] | (p.data[5] << 8) | (p.data[6] << 16) | (p.data[7] << 24));
       } else {
         skip += type == static_cast<std::uint16_t>(XlsbRecordType::BrtFmlaNum) ? 8U : 1U;
       }

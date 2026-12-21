@@ -81,23 +81,6 @@ constexpr std::string_view kXlfnFunctions =
 /// `PtgNum`, `PtgFuncVar(cparams=3, id=255)`.
 constexpr std::string_view kXlsbHiddenNameFunctions = "|ECMA.CEILING|ISO.CEILING|NETWORKDAYS.INTL|WORKDAY.INTL|";
 
-/// One localised formula-bar spelling and the name Excel stores for it.
-///
-/// Verified against Excel 365 (ja-JP): `Range.formula` and the `<f>` text
-/// read `DBCS("ABC")` where `Range.formula_local` reads `JIS("ABC")`,
-/// assigning `JIS(...)` through the localised property produces a cell
-/// whose stored formula is `DBCS(...)`, the call encodes as `PtgFunc`
-/// id 215 in `.xlsb`, and `JIS` sent through the invariant API is not a
-/// function at all (`#NAME?` plus a bare defined name).
-struct FunctionNameAlias {
-  std::string_view localised;  ///< Spelling Excel accepts but never stores.
-  std::string_view stored;     ///< Spelling Excel writes to the file.
-};
-
-constexpr FunctionNameAlias kFunctionNameAliases[] = {
-    {"JIS", "DBCS"},
-};
-
 /// The subset Excel additionally marks worksheet-only, stored as
 /// `_xlfn._xlws.<NAME>`. The sibling dynamic-array functions (SORTBY,
 /// UNIQUE, SEQUENCE, ...) take the plain `_xlfn.` form; only these
@@ -161,7 +144,7 @@ parser::StoragePrefixKind classify_storage_prefix(std::string_view canonical_nam
 }
 
 std::string storage_function_name(std::string_view canonical_name) {
-  const std::string upper = strings::to_ascii_upper(canonical_function_name(canonical_name));
+  const std::string upper = strings::to_ascii_upper(canonical_name);
   switch (classify_storage_prefix(upper)) {
     case parser::StoragePrefixKind::XlfnXlws:
       return std::string(parser::kFnWsPrefix) + upper;
@@ -173,31 +156,20 @@ std::string storage_function_name(std::string_view canonical_name) {
   return upper;
 }
 
-std::string_view canonical_function_name(std::string_view name) {
-  const std::string upper = strings::to_ascii_upper(name);
-  for (const FunctionNameAlias& alias : kFunctionNameAliases) {
-    if (upper == alias.localised) {
-      return alias.stored;
-    }
-  }
-  return name;
-}
-
 std::string storage_call_name(std::string_view name) {
-  const std::string_view stored = canonical_function_name(name);
-  switch (classify_storage_prefix(stored)) {
+  switch (classify_storage_prefix(name)) {
     case parser::StoragePrefixKind::XlfnXlws:
-      return std::string(parser::kFnWsPrefix) + std::string(stored);
+      return std::string(parser::kFnWsPrefix) + std::string(name);
     case parser::StoragePrefixKind::Xlfn:
-      return std::string("_xlfn.") + std::string(stored);
+      return std::string("_xlfn.") + std::string(name);
     case parser::StoragePrefixKind::None:
       break;
   }
-  return std::string(stored);
+  return std::string(name);
 }
 
 bool call_binds_builtin(ExcelHost host, std::string_view name) {
-  return eval::resolve_builtin_function_name(canonical_function_name(name), host) != nullptr;
+  return eval::resolve_builtin_function_name(name, host) != nullptr;
 }
 
 bool stored_call_is_builtin(std::string_view name) {
@@ -229,7 +201,7 @@ bool bare_call_reads_as_udf(std::string_view name) {
 }
 
 std::string function_value_storage_name(std::string_view name) {
-  return "_xleta." + strings::to_ascii_upper(canonical_function_name(name));
+  return "_xleta." + strings::to_ascii_upper(name);
 }
 
 std::string xlsb_hidden_function_name(std::string_view canonical_name) {

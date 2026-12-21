@@ -1,6 +1,7 @@
 //
 // End-to-end tests for the width-conversion text built-ins: ASC (full-width
-// to half-width), JIS (half-width to full-width), and DBCS (alias of JIS).
+// to half-width) and DBCS (half-width to full-width; `JIS` is its ja-JP
+// spelling, a built-in in invariant text on Windows only).
 // Each test parses a formula source, evaluates the AST through the default
 // registry, and asserts the resulting Value. Voiced and semi-voiced
 // katakana are exercised on both sides to pin the decompose / recompose
@@ -38,6 +39,11 @@ Value EvalJapanese(std::string_view src) {
   return EvalWithProfile(src, mac_365_ja_jp_profile());
 }
 
+// The host where `JIS` is a built-in in invariant text.
+Value EvalWinJapanese(std::string_view src) {
+  return EvalWithProfile(src, win_365_ja_jp_profile());
+}
+
 // A lone surrogate (as a file can store one) passes through ASC and DBCS
 // unchanged, as in Mac Excel ja-JP.
 TEST(BuiltinsWidthSurrogate, LoneSurrogatesPassThroughAscAndDbcs) {
@@ -66,6 +72,17 @@ TEST(BuiltinsWidthRegistry, AllNamesRegistered) {
   const FunctionRegistry& r = default_registry();
   for (const char* name : {"ASC", "JIS", "DBCS"}) {
     EXPECT_NE(r.lookup(name), nullptr) << "missing registration: " << name;
+  }
+  EXPECT_FALSE(present_on_host(*r.lookup("JIS"), ExcelHost::kMac365));
+  EXPECT_TRUE(present_on_host(*r.lookup("JIS"), ExcelHost::kWin365));
+}
+
+// In invariant text Mac Excel does not know `JIS`: `#NAME?`, whatever the arguments.
+TEST(BuiltinsWidthRegistry, JisIsAnUnknownNameOnMac) {
+  for (const char* formula : {"=JIS(\"a\")", "=JIS(\"a\",1)"}) {
+    const Value v = EvalJapanese(formula);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Name) << formula;
   }
 }
 
@@ -148,11 +165,11 @@ TEST(BuiltinsWidthAsc, ArchaicKatakanaPassthrough) {
 }
 
 // ---------------------------------------------------------------------------
-// JIS
+// JIS, on the host that takes it in invariant text
 // ---------------------------------------------------------------------------
 
 TEST(BuiltinsWidthJis, AsciiAndSpace) {
-  const Value v = EvalJapanese("=JIS(\"ABC 123\")");
+  const Value v = EvalWinJapanese("=JIS(\"ABC 123\")");
   ASSERT_TRUE(v.is_text());
   // "ＡＢＣ　１２３"
   EXPECT_EQ(v.as_text(), u8"ＡＢＣ　１２３");
@@ -160,61 +177,61 @@ TEST(BuiltinsWidthJis, AsciiAndSpace) {
 
 TEST(BuiltinsWidthJis, VoicedRecompose) {
   // JIS("ｶﾞ") -> "ガ"
-  const Value v = EvalJapanese(u8"=JIS(\"ｶﾞ\")");
+  const Value v = EvalWinJapanese(u8"=JIS(\"ｶﾞ\")");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), u8"ガ");
 }
 
 TEST(BuiltinsWidthJis, SemiVoicedRow) {
   // JIS("ﾊﾟﾋﾟﾌﾟﾍﾟﾎﾟ") -> "パピプペポ"
-  const Value v = EvalJapanese(u8"=JIS(\"ﾊﾟﾋﾟﾌﾟﾍﾟﾎﾟ\")");
+  const Value v = EvalWinJapanese(u8"=JIS(\"ﾊﾟﾋﾟﾌﾟﾍﾟﾎﾟ\")");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), u8"パピプペポ");
 }
 
 TEST(BuiltinsWidthJis, UnvoicedKatakanaRow) {
   // JIS("ｱｲｳｴｵ") -> "アイウエオ"
-  const Value v = EvalJapanese(u8"=JIS(\"ｱｲｳｴｵ\")");
+  const Value v = EvalWinJapanese(u8"=JIS(\"ｱｲｳｴｵ\")");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), u8"アイウエオ");
 }
 
 TEST(BuiltinsWidthJis, BlankStringPassesThrough) {
-  const Value v = EvalJapanese("=JIS(\"\")");
+  const Value v = EvalWinJapanese("=JIS(\"\")");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), "");
 }
 
 TEST(BuiltinsWidthJis, HalfwidthPunctuation) {
   // JIS("｡｢｣､･") -> "。「」、・"
-  const Value v = EvalJapanese(u8"=JIS(\"｡｢｣､･\")");
+  const Value v = EvalWinJapanese(u8"=JIS(\"｡｢｣､･\")");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), u8"。「」、・");
 }
 
 TEST(BuiltinsWidthJis, LoneDakutenMapsToSpacingMark) {
   // A U+FF9E not preceded by a voice-accepting katakana maps to U+309B.
-  const Value v = EvalJapanese(u8"=JIS(\"ﾞ\")");
+  const Value v = EvalWinJapanese(u8"=JIS(\"ﾞ\")");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), u8"゛");
 }
 
 TEST(BuiltinsWidthJis, DakutenAfterNonVoicedBaseSplits) {
   // ｧ (small a, no voiced form) + U+FF9E -> small a + spacing dakuten.
-  const Value v = EvalJapanese(u8"=JIS(\"ｧﾞ\")");
+  const Value v = EvalWinJapanese(u8"=JIS(\"ｧﾞ\")");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), u8"ァ゛");
 }
 
 TEST(BuiltinsWidthJis, VuRecompose) {
   // JIS("ｳﾞ") -> "ヴ"
-  const Value v = EvalJapanese(u8"=JIS(\"ｳﾞ\")");
+  const Value v = EvalWinJapanese(u8"=JIS(\"ｳﾞ\")");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), u8"ヴ");
 }
 
 // ---------------------------------------------------------------------------
-// DBCS is an alias of JIS
+// DBCS, the stored spelling of the same conversion
 // ---------------------------------------------------------------------------
 
 TEST(BuiltinsWidthDbcs, AliasOfJisAscii) {
@@ -231,13 +248,10 @@ TEST(BuiltinsWidthDbcs, AliasOfJisVoiced) {
 }
 
 TEST(BuiltinsWidthDbcs, BothSpellingsAgreeAcrossTheConversionCorpus) {
-  // `JIS` is the ja-JP formula-bar spelling of `DBCS`; Excel rewrites it
-  // to `DBCS` when the formula is committed, so no oracle case can check
-  // that the two agree — by the time Excel evaluates, only one name is
-  // left. The equivalence is an internal invariant of the shared
-  // registration in `register_text_width_builtins`, and this is where it
-  // is pinned. The argument list mirrors the width oracle corpus so the
-  // alias is exercised over exactly the inputs Excel answers for.
+  // `JIS` is the ja-JP formula-bar spelling of `DBCS`, stored as `DBCS`, so
+  // no oracle case can check that the two agree. On the host that also
+  // takes `JIS` in invariant text the two share one registration, pinned
+  // here over the width oracle corpus's inputs.
   const char* const kArguments[] = {
       "\"ABC 123\"",
       u8"\"ｶﾞ\"",
@@ -255,8 +269,8 @@ TEST(BuiltinsWidthDbcs, BothSpellingsAgreeAcrossTheConversionCorpus) {
   };
   for (const char* argument : kArguments) {
     SCOPED_TRACE(argument);
-    const Value from_jis = EvalJapanese(std::string("=JIS(") + argument + ")");
-    const Value from_dbcs = EvalJapanese(std::string("=DBCS(") + argument + ")");
+    const Value from_jis = EvalWinJapanese(std::string("=JIS(") + argument + ")");
+    const Value from_dbcs = EvalWinJapanese(std::string("=DBCS(") + argument + ")");
     ASSERT_EQ(from_jis.kind(), from_dbcs.kind());
     if (from_jis.is_text()) {
       EXPECT_EQ(from_jis.as_text(), from_dbcs.as_text());
@@ -267,7 +281,7 @@ TEST(BuiltinsWidthDbcs, BothSpellingsAgreeAcrossTheConversionCorpus) {
 
   // The nesting order must not matter either, which is what the corpus's
   // two round-trip cases assert against Excel under the stored spelling.
-  EXPECT_EQ(EvalJapanese("=ASC(JIS(\"ABC123\"))").as_text(), EvalJapanese("=ASC(DBCS(\"ABC123\"))").as_text());
+  EXPECT_EQ(EvalWinJapanese("=ASC(JIS(\"ABC123\"))").as_text(), EvalWinJapanese("=ASC(DBCS(\"ABC123\"))").as_text());
 }
 
 // ---------------------------------------------------------------------------
@@ -275,14 +289,14 @@ TEST(BuiltinsWidthDbcs, BothSpellingsAgreeAcrossTheConversionCorpus) {
 // ---------------------------------------------------------------------------
 
 TEST(BuiltinsWidthRoundTrip, AscJisAsciiIdentity) {
-  const Value v = EvalJapanese("=ASC(JIS(\"ABC\"))");
+  const Value v = EvalWinJapanese("=ASC(JIS(\"ABC\"))");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), "ABC");
 }
 
 TEST(BuiltinsWidthRoundTrip, JisAscVoicedIdentity) {
   // JIS(ASC("ガ")) -> "ガ"
-  const Value v = EvalJapanese(u8"=JIS(ASC(\"ガ\"))");
+  const Value v = EvalWinJapanese(u8"=JIS(ASC(\"ガ\"))");
   ASSERT_TRUE(v.is_text());
   EXPECT_EQ(v.as_text(), u8"ガ");
 }

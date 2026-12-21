@@ -1412,6 +1412,7 @@ const HOST_ABSENT_FUNCTIONS = [
   ['FILTERXML', 2, 2],
   ['WEBSERVICE', 1, 1],
   ['ENCODEURL', 1, 1],
+  ['JIS', 1, 1],
 ];
 
 test('the function catalog answers for the host of the profile', async () => {

@@ -18,10 +18,8 @@
 //   G1:G5 = SORT(A1:A5) spill, H1:H3 = UNIQUE({1;2;2;3;1}) spill,
 //     I1:I3 = FILTER(A1:A5,A1:A5>4) spill, J1:L1 = TRANSPOSE(A1:A3) spill
 //
-// E4 is `JIS("ｱｲｳ123")`. Localized Excel provides JIS(), but this fixture was
-// authored through Excel's invariant API with the localized name, leaving
-// raw JIS and a `#NAME?` cache as evidence of invalid authoring. The direct
-// E4 assertion is Formulon alias coverage, not an Excel-cache oracle.
+// E4 is `JIS("ｱｲｳ123")`, written through Excel's invariant API, where Mac
+// Excel does not know the ja-JP spelling of DBCS: Excel cached `#NAME?`.
 
 #include <cmath>
 #include <cstdint>
@@ -94,10 +92,7 @@ pugi::xml_document LoadRawSheetXml() {
 // exact same "cached value is the oracle" contract the rest of this file
 // relies on. Handles the two shapes among this fixture's formula cells:
 // plain numeric `<v>` (no `t=`) and `t="str"` (formula string result).
-// `t="e"` (E4) is intentionally unsupported here: the fixture's invalid
-// invariant-API authoring left localized `JIS` and a `#NAME?` cache. E4 is
-// asserted directly for Formulon's alias behavior, not through this generic
-// Excel-cache path.
+// `t="e"` (E4, `#NAME?`) is not decoded here; E4 is asserted directly.
 //
 // `Value::text` is a non-owning view: a `t="str"` result's backing bytes
 // are pushed onto `text_storage` (a `deque`, so existing elements never
@@ -168,15 +163,14 @@ struct FormulaCase {
   const char* label;  // function family under test, for SCOPED_TRACE
 };
 
-// Column E (index 4), rows 1..28 (0-based 0..27). E4 (localized JIS, row 3)
-// is excluded from this cached-value list because its invalid invariant-API
-// cache is `#NAME?`; see the file-header comment.
+// Column E (index 4), rows 1..28 (0-based 0..27). E4 (row 3, cached `#NAME?`)
+// is asserted on its own; see the file-header comment.
 const std::vector<FormulaCase>& FormulaCases() {
   static const std::vector<FormulaCase> kCases = {
       {0, "E1 LEN"},
       {1, "E2 LENB"},
       {2, "E3 ASC"},
-      // row 3 (E4, localized JIS) intentionally omitted from cache comparison.
+      // row 3 (E4, JIS) is asserted by E4InvariantJisIsTheNameErrorExcelCached.
       {4, "E5 MID"},
       {5, "E6 TEXT(date)"},
       {6, "E7 TEXT(number)"},
@@ -303,10 +297,7 @@ TEST(FormulaCorpusFixtureSmoke, CachedValuesMatchRecalcAcrossFunctionFamilies) {
   }
 }
 
-TEST(FormulaCorpusFixtureSmoke, E4LocalizedJisAliasConvertsHalfWidthToFullWidth) {
-  // Localized Excel provides JIS(), but this fixture was authored through
-  // Excel's invariant API with the localized name, leaving raw JIS and a
-  // #NAME? cache. This is Formulon alias coverage, not an Excel-cache oracle.
+TEST(FormulaCorpusFixtureSmoke, E4InvariantJisIsTheNameErrorExcelCached) {
   // The `<f t="array" aca="1" ref="E4" ca="1">` rich-array shape is also a
   // useful reader edge case, exercised by needing E4's formula to parse.
   Workbook wb = LoadFixture();
@@ -315,9 +306,8 @@ TEST(FormulaCorpusFixtureSmoke, E4LocalizedJisAliasConvertsHalfWidthToFullWidth)
   ASSERT_TRUE(static_cast<bool>(recalc_or)) << "recalc failed: " << recalc_or.error().message;
 
   const Value e4 = wb.sheet(0).resolve_cell_value(kRowE4, kColE);
-  ASSERT_TRUE(e4.is_text());
-  EXPECT_EQ(e4.as_text(),
-            "\xE3\x82\xA2\xE3\x82\xA4\xE3\x82\xA6\xEF\xBC\x91\xEF\xBC\x92\xEF\xBC\x93");  // "アイウ１２３"
+  ASSERT_TRUE(e4.is_error());
+  EXPECT_EQ(e4.as_error(), ErrorCode::Name);
 }
 
 // ---------------------------------------------------------------------------
@@ -377,8 +367,7 @@ TEST(FormulaCorpusFixtureSmoke, SaveReloadPreservesRecalculatedValues) {
 
 // ---------------------------------------------------------------------------
 // (5) Every `<f>` this fixture carries survives load -> recalc -> save with
-// Excel's storage spelling, including E4's correction from the fixture's
-// invalid invariant-API `JIS(...)` to canonical `DBCS(...)`. This corpus
+// Excel's storage spelling, E4's unknown `JIS(...)` included. This corpus
 // separates the two halves of the rule: MROUND / YEARFRAC / EOMONTH /
 // TRANSPOSE / DATEDIF are Analysis ToolPak functions Excel 2007 made
 // native and stores bare, while CEILING.MATH / STDEV.P / PERCENTILE.INC /
@@ -394,8 +383,7 @@ TEST(FormulaCorpusFixtureSmoke, SavedFormulaTextUsesExcelStorageSpellingForEvery
   const auto e4 = original.find("E4");
   ASSERT_NE(e4, original.end()) << "E4 formula missing from the fixture";
   ASSERT_EQ(e4->second, "JIS(\"ｱｲｳ123\")");
-  std::map<std::string, std::string> expected = original;
-  expected["E4"] = "DBCS(\"ｱｲｳ123\")";
+  const std::map<std::string, std::string>& expected = original;
 
   Workbook wb = LoadFixture();
   ASSERT_EQ(wb.sheet_count(), 1U);

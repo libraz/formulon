@@ -39,22 +39,8 @@ namespace io {
 /// `None`, i.e. it is stored exactly as spelled.
 parser::StoragePrefixKind classify_storage_prefix(std::string_view canonical_name);
 
-/// Resolves a localised formula-bar spelling to the name Excel actually
-/// stores, and returns `name` unchanged for everything else.
-///
-/// Excel localises the formula bar but not the file: the ja-JP UI spells
-/// `DBCS` as `JIS`, and typing `JIS(...)` there yields a cell whose
-/// stored text — `<f>` and the XLSB function id alike — says `DBCS`.
-/// A model can reach either writer carrying either spelling, because the
-/// engine registers both against one implementation, so both persistence
-/// paths resolve here. This is the only place aliases are enumerated:
-/// a second table would drift, and a container that skipped it would
-/// store a name Excel's invariant grammar does not have (`#NAME?` on
-/// open).
-std::string_view canonical_function_name(std::string_view name);
-
 /// Returns the exact text the OOXML `<f>` element carries for a call to
-/// `name`: the storage prefix, then the `canonical_function_name`.
+/// `name`: the storage prefix, then `name`.
 ///
 /// **Case is preserved**, which is the one difference from its sibling
 /// `storage_function_name` — the two are otherwise the same computation
@@ -76,8 +62,8 @@ bool call_binds_builtin(ExcelHost host, std::string_view name);
 bool stored_call_is_builtin(std::string_view name);
 
 /// Returns the name Excel stores for a call to `canonical_name`: the
-/// upper-cased `canonical_function_name` with its
-/// `classify_storage_prefix` prefix applied.
+/// upper-cased `canonical_name` with its `classify_storage_prefix` prefix
+/// applied.
 ///
 /// **Upper-cases**, unlike its sibling `storage_call_name` — this one
 /// spells a hidden `BrtName`, an identifier the XLSB `PtgName`
@@ -125,7 +111,7 @@ bool bare_call_reads_as_udf(std::string_view name);
 
 /// Returns the name Excel stores for the built-in `name` used as a value
 /// rather than called (`=TYPE(SUM)`): `_xleta.` plus the upper-cased
-/// `canonical_function_name`. The prefix is dropped on ingestion
+/// `name`. The prefix is dropped on ingestion
 /// (`parser::strip_storage_prefixes`).
 std::string function_value_storage_name(std::string_view name);
 

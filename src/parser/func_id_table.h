@@ -87,11 +87,7 @@ const XlsbFuncEntry* lookup_func_by_id(FuncTab kind, std::uint16_t id);
 /// `nullptr` when no row matches or the row is `macro_only`. Linear scan — the lookup is rare
 /// (Writer side) and the table is small.
 ///
-/// Rows carry the name Excel stores. A spelling Excel accepts without
-/// storing it (the ja-JP formula bar's `JIS` for `DBCS`) is resolved by
-/// `io::canonical_function_name` before it reaches this table, so both
-/// persistence paths look up the same callee and this mapping stays a
-/// one-to-one id <-> name relation in both directions.
+/// Rows carry the name Excel stores, one-to-one with ids in both directions.
 const XlsbFuncEntry* lookup_func_by_name(std::string_view name);
 
 /// Returns the row of either table whose `name` matches case-insensitively,

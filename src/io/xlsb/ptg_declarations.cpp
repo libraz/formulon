@@ -173,7 +173,7 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
     }
     case parser::NodeKind::Call: {
       const std::string_view record_name = xlsb_user_function_record_name(node.as_call_name());
-      const std::string_view name = canonical_function_name(record_name);
+      const std::string_view name = record_name;
       const std::string_view addin_name = xlsb_addin_function_name(node.as_call_name());
       const bool udf_prefix_binds_parameter =
           strings::case_insensitive_starts_with(node.as_call_name(), parser::kUdfPrefix) &&
@@ -324,8 +324,7 @@ bool udf_storage_call_is_known(std::string_view name) {
     return false;
   }
   const std::string_view bare = name.substr(parser::kUdfPrefix.size());
-  const std::string_view canonical = canonical_function_name(bare);
-  return parser::lookup_func_by_name(canonical) != nullptr || UsesHiddenNameRoute(canonical);
+  return parser::lookup_func_by_name(bare) != nullptr || UsesHiddenNameRoute(bare);
 }
 
 std::string_view xlsb_addin_function_name(std::string_view name) {

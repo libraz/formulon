@@ -66,7 +66,7 @@ bool MarksDynamic(Shapes& shapes, const parser::AstNode& node, Slot slot, bool r
       }
       return false;
     case NodeKind::Call: {
-      const std::string_view name = canonical_function_name(node.as_call_name());
+      const std::string_view name = node.as_call_name();
       const bool builtin = !shapes.calls_binding(node.as_call_name()) && IsBuiltin(name);
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
         // A LAMBDA's arguments are bound whole; a built-in's argument itself is judged here, its parts below.
@@ -183,7 +183,7 @@ class LegacyIntersections {
       value_slot = false;
     } else if (!root && !slot.operand) {
       if (shape == Shape::kArray && node.kind() == parser::NodeKind::Call) {
-        const std::string_view name = canonical_function_name(node.as_call_name());
+        const std::string_view name = node.as_call_name();
         // ROW and COLUMN over several cells give one value to an `S` parameter (`SUM(@ROW(A1:A3))`), and an array
         // a built-in always returns gives one to a reference parameter outside an array context (`N(@SEQUENCE(3))`).
         value_slot = value_slot || (slot.letter == 'S' && IsOneOf(name, {"ROW", "COLUMN"})) ||
@@ -279,7 +279,7 @@ class LegacyIntersections {
   }
 
   void walk_call(const parser::AstNode& node, Slot slot, Use use) {
-    const std::string_view name = canonical_function_name(node.as_call_name());
+    const std::string_view name = node.as_call_name();
     const bool builtin = !shapes_.calls_binding(node.as_call_name()) && IsBuiltin(name);
     // A call that is an array-class operand (`AGGREGATE(15,6,ROW(A1:A3)/ISNUMBER(MATCH(A1:A3,B1:B3,0)),1)`)
     // evaluates its arguments as arrays.
@@ -336,13 +336,12 @@ class LegacyIntersections {
 
   bool spreads_references(const parser::AstNode& node) {
     if (node.kind() != parser::NodeKind::Call || shapes_.calls_binding(node.as_call_name()) ||
-        !IsOneOf(canonical_function_name(node.as_call_name()), {"OFFSET", "INDIRECT"})) {
+        !IsOneOf(node.as_call_name(), {"OFFSET", "INDIRECT"})) {
       return false;
     }
     // OFFSET's base is a reference however many cells it spans. An operator is a value here, as in `Shapes`, until
     // a forced array evaluates it.
-    const std::uint32_t first =
-        strings::case_insensitive_eq(canonical_function_name(node.as_call_name()), "OFFSET") ? 1U : 0U;
+    const std::uint32_t first = strings::case_insensitive_eq(node.as_call_name(), "OFFSET") ? 1U : 0U;
     for (std::uint32_t i = first; i < node.as_call_arity(); ++i) {
       if (shapes_.of(node.as_call_arg(i)) == Shape::kArray) {
         return true;
@@ -394,7 +393,7 @@ bool ValueSetsCalcExp(const parser::AstNode& node, const parser::ParenCounts& pa
   switch (node.kind()) {
     case NodeKind::Call: {
       // A call through a name (a LAMBDA, or one Excel does not know) counts as a LAMBDA call.
-      const std::string_view name = canonical_function_name(node.as_call_name());
+      const std::string_view name = node.as_call_name();
       return !IsBuiltin(name) || parser::xlsb_sets_calc_exp(name);
     }
     case NodeKind::LetBinding:
@@ -415,9 +414,8 @@ bool ValueSetsCalcExp(const parser::AstNode& node, const parser::ParenCounts& pa
 
 /// `node` refers, anywhere within it, to a defined name `names` flags.
 bool RefersToCalcExpName(const parser::AstNode& node, const NameShapes& names) {
-  const bool name_ref =
-      node.kind() == parser::NodeKind::NameRef ||
-      (node.kind() == parser::NodeKind::Call && !IsBuiltin(canonical_function_name(node.as_call_name())));
+  const bool name_ref = node.kind() == parser::NodeKind::NameRef ||
+                        (node.kind() == parser::NodeKind::Call && !IsBuiltin(node.as_call_name()));
   if (name_ref && names && names(node).calc_exp) {
     return true;
   }
@@ -489,7 +487,7 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
       const std::string_view written = node.as_call_name();
       if (parser::is_volatile_function_name(written)) {
         flags.always_calculates = true;
-      } else if (!IsBuiltin(canonical_function_name(written))) {
+      } else if (!IsBuiltin(written)) {
         const bool written_bound = is_bound(written);
         const NameShape written_shape = names && !written_bound ? names(node) : NameShape{};
         const HostRecalc registered = LookupHost(host, written);
@@ -579,8 +577,7 @@ void CollectFunctionValues(const parser::AstNode& node, const NameShapes& names,
     case NodeKind::NameRef: {
       const std::string_view name = node.as_name();
       const bool is_bound = IsBoundName(bound, name);
-      if (node.as_name_sheet().empty() && !is_bound && !(names && names(node).defined) &&
-          IsBuiltin(canonical_function_name(name))) {
+      if (node.as_name_sheet().empty() && !is_bound && !(names && names(node).defined) && IsBuiltin(name)) {
         out.push_back(&node);
       }
       return;

@@ -186,7 +186,7 @@ Shape Shapes::name_shape(const parser::AstNode& node) const {
   const NameShape shape = defined(node);
   // An undefined built-in name is a function value, one value like a constant.
   const bool function_value = !shape.defined && node.kind() == parser::NodeKind::NameRef &&
-                              node.as_name_sheet().empty() && IsBuiltin(canonical_function_name(node.as_name()));
+                              node.as_name_sheet().empty() && IsBuiltin(node.as_name());
   return shape.scalar || function_value ? Shape::kScalar : Shape::kReference;
 }
 
@@ -224,7 +224,7 @@ bool Shapes::computes_value(const parser::AstNode& body) {
       // A constant counts only as what a LET gives (`LET(a,1,a)`).
       return &value != &body;
     case NodeKind::Call: {
-      const std::string_view name = canonical_function_name(value.as_call_name());
+      const std::string_view name = value.as_call_name();
       return IsBuiltin(name);
     }
     default:
@@ -302,8 +302,7 @@ Shape Shapes::of_array_operand(const parser::AstNode& node) {
 }
 
 Shape Shapes::of_unspread(const parser::AstNode& node) {
-  if (node.kind() == parser::NodeKind::Call &&
-      strings::case_insensitive_eq(canonical_function_name(node.as_call_name()), "OFFSET")) {
+  if (node.kind() == parser::NodeKind::Call && strings::case_insensitive_eq(node.as_call_name(), "OFFSET")) {
     return offset_shape(node, /*spread=*/false);
   }
   return of(node);
@@ -327,18 +326,18 @@ Shape Shapes::offset_shape(const parser::AstNode& node, bool spread) {
 }
 
 bool Shapes::calls_binding(std::string_view call_name) const {
-  return bound(call_name) && !IsBuiltin(canonical_function_name(call_name));
+  return bound(call_name) && !IsBuiltin(call_name);
 }
 
 bool Shapes::one_match(const parser::AstNode& value) {
   const parser::AstNode& node = let_value(value);
   return node.kind() == parser::NodeKind::Call && !calls_binding(node.as_call_name()) &&
-         strings::case_insensitive_eq(canonical_function_name(node.as_call_name()), "MATCH") &&
-         node.as_call_arity() >= 2U && of(node.as_call_arg(0)) == Shape::kScalar;
+         strings::case_insensitive_eq(node.as_call_name(), "MATCH") && node.as_call_arity() >= 2U &&
+         of(node.as_call_arg(0)) == Shape::kScalar;
 }
 
 Shape Shapes::call_shape(const parser::AstNode& node) {
-  const std::string_view name = canonical_function_name(node.as_call_name());
+  const std::string_view name = node.as_call_name();
   if (calls_binding(node.as_call_name()) || !IsBuiltin(name)) {
     return Shape::kArray;  // a LAMBDA through a name, or a function Excel does not know
   }

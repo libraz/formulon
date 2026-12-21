@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <unordered_set>
 
@@ -117,13 +118,14 @@ TEST(FormulonCApiFunctionMetadata, CatalogReadsRejectAnUnknownProfileWithoutMuta
   }
 }
 
-// The three built-ins Excel on a Mac does not have, with their entry arity.
+// The built-ins Excel on a Mac does not have, with their entry arity.
 struct HostAbsentFunction {
   const char* name;
   std::uint32_t min_arity;
   std::uint32_t max_arity;
 };
-constexpr HostAbsentFunction kHostAbsent[] = {{"FILTERXML", 2U, 2U}, {"WEBSERVICE", 1U, 1U}, {"ENCODEURL", 1U, 1U}};
+constexpr HostAbsentFunction kHostAbsent[] = {
+    {"FILTERXML", 2U, 2U}, {"WEBSERVICE", 1U, 1U}, {"ENCODEURL", 1U, 1U}, {"JIS", 1U, 1U}};
 
 TEST(FormulonCApiFunctionMetadata, HostAbsentFunctionsAreAbsentOnMacAndPresentOnWindows) {
   for (const char* mac : {"mac-365-en_US", "mac-365-ja_JP", "mac-365-de_DE"}) {
@@ -168,7 +170,7 @@ TEST(FormulonCApiFunctionMetadata, CommonFunctionIsIdenticalOnBothHosts) {
 TEST(FormulonCApiFunctionMetadata, MacListingLacksTheHostAbsentFunctions) {
   const std::size_t mac_count = count_of(fm_get_function_count, "mac-365-en_US");
   const std::size_t win_count = count_of(fm_get_function_count, "win-365-en_US");
-  EXPECT_EQ(mac_count + 3U, win_count);
+  EXPECT_EQ(mac_count + std::size(kHostAbsent), win_count);
   EXPECT_EQ(count_of(fm_get_function_count, "mac-365-de_DE"), mac_count);
   EXPECT_EQ(count_of(fm_get_function_count, "win-365-ja_JP"), win_count);
 
@@ -263,6 +265,12 @@ TEST(FormulonCApiFunctionMetadata, HostAbsentFunctionNameFormsAreNotFoundOnMac) 
       out = "sentinel";
       EXPECT_EQ(fm_localize_function_name(fn.name, mac, &out), FM_STATUS_NOT_FOUND) << mac << " " << fn.name;
       EXPECT_EQ(out, nullptr);
+      // `JIS` is also the ja-JP spelling of DBCS, so ja-JP text reads it as DBCS.
+      if (std::strcmp(mac, "mac-365-ja_JP") == 0 && std::strcmp(fn.name, "JIS") == 0) {
+        ASSERT_EQ(fm_canonicalize_function_name(fn.name, mac, &out), 0);
+        EXPECT_STREQ(out, "DBCS");
+        continue;
+      }
       EXPECT_EQ(fm_canonicalize_function_name(fn.name, mac, &out), FM_STATUS_NOT_FOUND) << mac << " " << fn.name;
       EXPECT_EQ(out, nullptr);
     }

@@ -9,6 +9,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "eval/builtin_names.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
 #include "eval/tree_walker.h"
 #include "eval/tree_walker_lazy_table.h"
@@ -403,8 +405,10 @@ TEST(XlsbPtgCodec, ParenthesesBecomePtgParen) {
 }
 TEST(XlsbPtgCodec, EveryBuiltinHasAnXlsbEncoding) {
   std::vector<std::string> missing;
+  // Every built-in as entry stores it on the host that knows the most (`JIS` stores as `DBCS`).
+  const eval::ScopedEvalProfile profile_scope(win_365_ja_jp_profile());
   auto check = [&missing](std::string_view name) {
-    const std::string_view stored = canonical_function_name(name);
+    const std::string_view stored = eval::entered_builtin_spelling(name);
     if (parser::lookup_func_by_name(stored) == nullptr && !xlsb_uses_hidden_name(stored) &&
         classify_storage_prefix(stored) == parser::StoragePrefixKind::None) {
       missing.emplace_back(name);
@@ -439,8 +443,8 @@ TEST(XlsbPtgCodec, EveryBuiltinParameterClassIsMeasured) {
   ASSERT_FALSE(value_only.empty());
   std::vector<std::string> unmeasured;
   auto check = [&](std::string_view name, std::uint32_t max_arity) {
-    const std::string stored(canonical_function_name(name));
-    // Excel stores JIS as DBCS, which is measured; it refuses an explicit
+    const std::string stored(name);
+    // JIS has no function id (Excel stores the ja-JP spelling as DBCS); Excel refuses an explicit
     // ANCHORARRAY call, reachable only through `#`, whose operand is
     // reference class; and it refuses PY through its formula interfaces.
     if (max_arity == 0U || stored == "JIS" || stored == "ANCHORARRAY" || stored == "PY" ||

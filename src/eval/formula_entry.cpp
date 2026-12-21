@@ -286,7 +286,7 @@ std::size_t entry_sheet_position(const void* ctx, std::string_view path, std::st
 std::string spell_entered_names_in(const Workbook& book, EnteredSpellings& spellings, std::size_t sheet,
                                    std::string_view text) {
   const EntrySpellingContext ctx{&book, &spellings, sheet};
-  const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &entry_unknown_name, &ctx,
+  const parser::EnteredNames names{&entered_builtin_spelling, &own_entry_name, &entry_unknown_name, &ctx,
                                    &entry_link_spelling};
   return parser::order_sheet_spans(parser::spell_entered_names(text, names),
                                    parser::SheetOrder{&entry_sheet_position, &book});

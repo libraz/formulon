@@ -77,12 +77,8 @@ TEST(XlsbFuncId, NameLookupRoundTripsIds) {
 }
 
 TEST(XlsbFuncId, TableCarriesTheNameExcelStores) {
-  // Excel localises the formula bar but not the file: the ja-JP UI
-  // spells `DBCS` as `JIS`, and both containers store `DBCS` with
-  // function id 215. The table therefore carries `DBCS` only — the
-  // localised spelling is resolved by `io::canonical_function_name`
-  // before either writer looks anything up, so this table stays a
-  // one-to-one id <-> stored-name mapping.
+  // The ja-JP UI spells `DBCS` as `JIS`, and Excel stores `DBCS` with
+  // function id 215 in both containers; the table carries `DBCS` only.
   const XlsbFuncEntry* by_stored_name = lookup_func_by_name("DBCS");
   ASSERT_NE(by_stored_name, nullptr);
   EXPECT_EQ(by_stored_name->id, 215);
