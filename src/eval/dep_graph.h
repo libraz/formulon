@@ -444,11 +444,20 @@ class DepGraph {
 
   /// Moves every cell node `relocation` relocates to its new key, keeping each edge's provenance and every
   /// adjacency order. Dynamic-reference provenance on an edge touching a moved node is dropped, since its reader
-  /// relearns it when it next runs. Cells the relocation removes must have no edges left.
-  void rekey_cells(const CellRelocation& relocation);
+  /// relearns it when it next runs. Cells the relocation removes must have no edges left. `moved` is the list
+  /// `scan_relocation` read before those cells were removed.
+  void rekey_cells(const CellRelocation& relocation, const std::vector<Edge>& moved);
 
-  /// Cells with an edge that `relocation` removes, in no particular order.
-  std::vector<CellNodeId> cells_removed_by(const CellRelocation& relocation) const;
+  /// What `relocation` does to the graph's cells, read in one pass.
+  struct CellRelocationScan {
+    /// Cells with an edge that the relocation removes, in no particular order.
+    std::vector<CellNodeId> removed;
+    /// Each cell record the relocation keeps but moves, paired with its new key.
+    std::vector<Edge> moved;
+  };
+
+  /// Reads which cells `relocation` removes and which it moves. Removing the `removed` cells keeps `moved` valid.
+  CellRelocationScan scan_relocation(const CellRelocation& relocation) const;
 
   /// Drops the dynamic-reference provenance of every edge, as `clear_dynamic_dependencies_of` does per reader.
   void clear_all_dynamic_dependencies();

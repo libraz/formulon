@@ -563,7 +563,7 @@ void DepGraph::remove_node(CellNodeId node) {
   end_revision_batch();
 }
 
-void DepGraph::rekey_cells(const CellRelocation& relocation) {
+void DepGraph::rekey_cells(const CellRelocation& relocation, const std::vector<Edge>& moved) {
   relocate_formula_members(relocation);
   // The relocation is arithmetic, so a node's new key is computed where it is needed rather than looked up.
   const auto map = [&](CellNodeId node) {
@@ -571,20 +571,21 @@ void DepGraph::rekey_cells(const CellRelocation& relocation) {
     return relocation.relocate(to) ? to : node;
   };
   const auto is_moved = [&](CellNodeId node) { return map(node) != node; };
-  std::vector<Edge> moved;
-  for (const auto& entry : nodes_) {
-    const CellNodeId node = entry.first;
-    if (node.sheet_id != relocation.sheet_id) {
-      continue;
+#ifndef NDEBUG
+  {
+    std::unordered_set<CellNodeId, CellNodeIdHash> listed;
+    for (const Edge& entry : moved) {
+      listed.insert(entry.first);
     }
-    CellNodeId to = node;
-    const bool kept = relocation.relocate(to);
-    assert(kept && "a removed cell must be detached before the re-key");
-    (void)kept;
-    if (to != node) {
-      moved.emplace_back(node, to);
+    for (const auto& entry : nodes_) {
+      CellNodeId to = entry.first;
+      const bool kept = relocation.relocate(to);
+      assert(kept && "a removed cell must be detached before the re-key");
+      assert((to == entry.first || listed.count(entry.first) != 0U) && "the scan lists every moved record");
+      (void)kept;
     }
   }
+#endif
   if (moved.empty()) {
     return;
   }
@@ -663,12 +664,18 @@ void DepGraph::rekey_cells(const CellRelocation& relocation) {
   end_revision_batch();
 }
 
-std::vector<CellNodeId> DepGraph::cells_removed_by(const CellRelocation& relocation) const {
-  std::unordered_set<CellNodeId, CellNodeIdHash> removed;
+DepGraph::CellRelocationScan DepGraph::scan_relocation(const CellRelocation& relocation) const {
+  CellRelocationScan scan;
   for (const auto& entry : nodes_) {
-    CellNodeId to = entry.first;
+    const CellNodeId node = entry.first;
+    if (node.sheet_id != relocation.sheet_id) {
+      continue;
+    }
+    CellNodeId to = node;
     if (!relocation.relocate(to)) {
-      removed.insert(entry.first);
+      scan.removed.push_back(node);
+    } else if (to != node) {
+      scan.moved.emplace_back(node, to);
     }
   }
   // A member read only through its covering rectangles has no record.
@@ -677,12 +684,12 @@ std::vector<CellNodeId> DepGraph::cells_removed_by(const CellRelocation& relocat
       CellNodeId cell{relocation.sheet_id, static_cast<std::uint32_t>(key & 0xFFFFFFFFULL),
                       static_cast<std::uint32_t>(key >> 32U)};
       const CellNodeId at = cell;
-      if (!relocation.relocate(cell)) {
-        removed.insert(at);
+      if (!relocation.relocate(cell) && nodes_.count(at) == 0U) {
+        scan.removed.push_back(at);
       }
     }
   }
-  return std::vector<CellNodeId>(removed.begin(), removed.end());
+  return scan;
 }
 
 void DepGraph::clear_all_dynamic_dependencies() {

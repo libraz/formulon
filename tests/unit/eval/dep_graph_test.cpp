@@ -829,7 +829,8 @@ TEST(DepGraph, RekeyCellsMovesEdgesAndKeepsStaticProvenance) {
   const std::size_t nodes = g.node_count();
 
   const RowShift shift{2, 1};
-  g.rekey_cells(CellRelocation{0, &ApplyRowShift, &shift});
+  const CellRelocation relocation{0, &ApplyRowShift, &shift};
+  g.rekey_cells(relocation, g.scan_relocation(relocation).moved);
 
   const CellNodeId a3_new = Make(0, 3, 0);
   const CellNodeId c5_new = Make(0, 5, 2);
@@ -858,7 +859,8 @@ TEST(DepGraph, RekeyCellsMovesOntoAnotherMovedCellsOldKey) {
   const std::uint64_t revision = g.revision();
 
   const RowShift shift{1, -1};
-  g.rekey_cells(CellRelocation{0, &ApplyRowShift, &shift});
+  const CellRelocation relocation{0, &ApplyRowShift, &shift};
+  g.rekey_cells(relocation, g.scan_relocation(relocation).moved);
 
   const CellNodeId b1 = Make(0, 0, 1);
   EXPECT_GT(g.revision(), revision);
@@ -880,7 +882,8 @@ TEST(DepGraph, RekeyCellsLeavesOtherSheetsAndUnmovedRowsAlone) {
   const std::uint64_t revision = g.revision();
 
   const RowShift shift{10, 5};
-  g.rekey_cells(CellRelocation{0, &ApplyRowShift, &shift});
+  const CellRelocation relocation{0, &ApplyRowShift, &shift};
+  g.rekey_cells(relocation, g.scan_relocation(relocation).moved);
 
   EXPECT_EQ(g.revision(), revision);
   EXPECT_EQ(g.dependencies_of(far), std::vector<CellNodeId>{stay});

@@ -233,7 +233,8 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
     (void)learned_ranges_.erase_owner(cell);
   }
   // A removed cell wakes its readers and range watchers, as an unregistration does.
-  for (const CellNodeId cell : graph_.cells_removed_by(relocation)) {
+  const DepGraph::CellRelocationScan scan = graph_.scan_relocation(relocation);
+  for (const CellNodeId cell : scan.removed) {
     for (const CellNodeId dependent : graph_.dependents(cell)) {
       dirty_.mark(dependent);
     }
@@ -310,7 +311,7 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
       });
   learned_ranges_.move_ranges(moves);
   learned_ranges_.rekey_owners(relocation);
-  graph_.rekey_cells(relocation);
+  graph_.rekey_cells(relocation, scan.moved);
 
   referenced_cells_.rekey(relocation);
   move_and_compact(three_d_span_dependencies_,
