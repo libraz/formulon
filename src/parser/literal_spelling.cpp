@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1141,11 +1142,10 @@ bool may_hold_reversed_area(std::string_view formula) noexcept {
   return false;
 }
 
-}  // namespace
-
-std::string order_area_corners(std::string_view formula) {
+// `formula` with its area tokens ordered, or nullopt when none needs it, so a caller owning the text keeps it.
+std::optional<std::string> reordered_area_corners(std::string_view formula) {
   if (!may_hold_reversed_area(formula)) {
-    return std::string(formula);
+    return std::nullopt;
   }
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
@@ -1233,9 +1233,16 @@ std::string order_area_corners(std::string_view formula) {
     walk.splice(walk.begin_of(token), walk.end_of(tokens[i + 2U]), ordered);
   }
   if (walk.copied == 0) {
-    return std::string(formula);
+    return std::nullopt;
   }
   return walk.finish();
+}
+
+}  // namespace
+
+std::string order_area_corners(std::string formula) {
+  std::optional<std::string> ordered = reordered_area_corners(formula);
+  return ordered ? std::move(*ordered) : std::move(formula);
 }
 
 namespace {

@@ -165,7 +165,9 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
 /// side, a qualified right half, a later chain link, another book's qualifier, the two-sided trim operator, a pair
 /// before `(` and a column pair naming a LET or LAMBDA name bound around it are kept; a one-sided trim pair keeps
 /// its operator (`F3:.D1` -> `D1:.F3`).
-std::string order_area_corners(std::string_view formula);
+/// Takes `formula` by value and hands it back unchanged when no area token needs ordering, so a caller that moves
+/// its text in pays nothing for the common case.
+std::string order_area_corners(std::string formula);
 
 /// Returns `formula` with each quoted qualifier of this workbook keeping only
 /// the quotes it needs (`'Data'!A1` -> `Data!A1`), and each span written as two
