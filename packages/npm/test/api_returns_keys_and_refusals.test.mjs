@@ -248,9 +248,9 @@ test('a refused table patch leaves the range and flags as they were', async () =
     const ws = wb.sheet(0);
     const table = salesTable(ws);
     rejectsWith(
-      () => table.update({ range: 'A1:C9', totalsRow: true }),
+      () => table.update({ range: 'D1:E9', totalsRow: true }),
       StatusCode.InvalidArgument,
-      'range wider than the columns',
+      'range missing the table',
     );
     assert.deepEqual(rectOf(table), rect(0, 0, 2, 1));
     assert.equal(table.getProperties().totalsRow, false);

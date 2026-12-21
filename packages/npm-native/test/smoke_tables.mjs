@@ -774,3 +774,28 @@ test('a range with a toggle applies the toggle first and refuses a first row tha
     release(wb);
   }
 });
+
+test('a range of another width adds columns named from the header row and drops columns past it', async () => {
+  const mod = await getModule();
+  const wb = salesWorkbook(mod);
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    ws.setText(0, 2, 'Price');
+    ws.setFormula(0, 4, '=SUM(Sales[Amount])');
+    table.update({ range: 'A1:C3', columns: [{}, {}, {}] });
+    assert.deepEqual(
+      table.getProperties().columns.map((c) => c.name),
+      ['Product', 'Amount', 'Price'],
+    );
+    table.update({ range: 'A1:A3' });
+    assert.deepEqual(
+      table.getProperties().columns.map((c) => c.name),
+      ['Product'],
+    );
+    assert.equal(ws.getValue('B1'), 'Amount');
+    assert.equal(ws.getFormula(0, 4), '=SUM(#REF!)');
+  } finally {
+    release(wb);
+  }
+});

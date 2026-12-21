@@ -15,7 +15,14 @@ export interface Table {
   /** Reads the table's name, range, header / totals flags and columns. */
   getProperties(): TableProperties;
   /** Partially updates the table's range and header / totals rows; omitted fields keep their current values. A
-   *  supplied `range` must keep the table's existing column count.
+   *  supplied `range` must overlap the table and start where the table starts once the header and totals toggles
+   *  apply, or the update fails with `StatusCode.InvalidArgument`; it may change the table's width, as Excel's Resize
+   *  Table does. Columns added on the right are named from their header cells' displayed text (a repeated name
+   *  takes `<name>2` on), a blank header cell or a table without a header row taking the next default name; the name
+   *  is written into the header cell as text. Columns dropped from either side leave their cells, formulas and totals
+   *  cells as plain cells, the calculated-column mark going with the column, and every structured reference naming a
+   *  dropped column becomes `#REF!`. A range that adds columns on the left fails with `StatusCode.InvalidArgument`,
+   *  one that adds a column over spill output with `StatusCode.PreconditionFailed`.
    *
    *  Header row off: the header cells are deleted, the range shrinks by its top row, the AutoFilter is dropped with its
    *  criteria, the rows they hid are shown again, and the column names are kept; while it is off `[#Headers]` references evaluate to `#REF!`. Off on a table without data
@@ -47,7 +54,8 @@ export interface Table {
    *
    *  `patch.columns` applies after those, so a column's totals settings take effect on the totals row the update
    *  leaves. Every element is checked against the table's final shape before anything changes: more elements than
-   *  columns fails with `StatusCode.IndexOutOfRange`; an empty label, formula or `calculatedFormula`, the custom
+   *  columns after `range` fails with `StatusCode.IndexOutOfRange`, and a `calculatedFormula` on a column `range` adds
+   *  with `StatusCode.InvalidArgument`; an empty label, formula or `calculatedFormula`, the custom
    *  function without a formula, or a `calculatedFormula` that is an array or dynamic-array formula or whose
    *  references would leave the grid in the last data row fails with `StatusCode.InvalidArgument`, and a formula that
    *  does not parse with its parser status. A resize first gives each unmarked column the calculated-column mark its

@@ -1347,12 +1347,14 @@ class Workbook {
                                         bool totals_row, std::optional<std::string_view> style_name) const;
 
   /// Checks `rect` as the new range of table `index`, as Excel's resize does:
-  /// the first row stays, a table with a header row keeps a data row, and the
-  /// range overlaps no other table, PivotTable, data table, multi-cell array
-  /// formula or merged cell. The table's current range always passes.
-  /// Returns `kPreconditionFailed` for an overlap, or for any other range
-  /// while the table's creation shifted cells (`insert_row_shift`), and
-  /// `kInvalidArgument` for any other refusal or an out-of-range `index`.
+  /// the first row stays, a table with a header row keeps a data row, the
+  /// range overlaps the table and adds no column on its left, and it overlaps
+  /// no other table, PivotTable, data table, multi-cell array formula or
+  /// merged cell, and no added column covers spill output. The table's
+  /// current range always passes. Returns `kPreconditionFailed` for an
+  /// overlap or spill output, or for any other range while the table's
+  /// creation shifted cells (`insert_row_shift`), and `kInvalidArgument` for
+  /// any other refusal or an out-of-range `index`.
   Expected<void, Error> check_table_resize(std::size_t index, const MergeRange& rect) const;
 
   /// `check_table_resize` for table `index` taken to have shape `assumed`
@@ -1376,7 +1378,10 @@ class Workbook {
   /// changing anything.
   Expected<void, Error> check_band_edit(std::size_t sheet_index, const MergeRange& range, CellShift shift) const;
 
-  /// Sets table `index`'s range to `rect` after `check_table_resize`: a
+  /// Sets table `index`'s range to `rect` after `check_table_resize`. An
+  /// added column is named from its header cell's displayed text (a default
+  /// name when blank or without a header row); a dropped column leaves its
+  /// cells as plain cells, and references to it become #REF!. A
   /// modelled AutoFilter follows the header and data rows, the placeholder
   /// and creation-shift marks clear, and the formulas naming the table are
   /// re-indexed. An opaque AutoFilter the caller holds is not touched yet;
@@ -2764,6 +2769,11 @@ class Workbook {
   // The `put_cell_*` writes for a caller already holding the engine mutex.
   void put_cell_value_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, Value value);
   void put_cell_text_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string_view text);
+  // `resize_table`'s narrowing: drops `left` columns from the start of table `index` and `right` from its end,
+  // rewriting structured references to them to #REF!.
+  Expected<void, Error> drop_table_columns_locked(std::size_t index, std::size_t left, std::size_t right);
+  // `resize_table`'s widening: adds the columns of `rect` from `first_col` on, named from their header cells.
+  void add_resized_table_columns_locked(std::size_t index, std::uint32_t first_col, const MergeRange& rect);
   // `set_table_header_row` after its argument checks, without the row visibility the filter left behind.
   Expected<void, Error> set_table_header_row_cells(std::size_t index, bool shown, const MergeRange& rect);
   std::string prepare_cell_formula(std::string formula, FormulaSource source) const;

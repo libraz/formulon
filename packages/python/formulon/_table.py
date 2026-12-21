@@ -189,8 +189,19 @@ class Table(_NoCopy):
 
         ``range`` is a :class:`CellRect`, an A1 range (``"A1:C5"``,
         optionally sheet-qualified) or a :class:`SheetRect`; it must lie on
-        the table's sheet and keep the width the table's column list already
-        describes. The update is all-or-nothing. Rename with :meth:`rename` and
+        the table's sheet, overlap the table and start where the table
+        starts once the header and totals toggles apply, or the update raises
+        ``InvalidArgumentError``. It may change the table's width, as Excel's Resize Table does: columns
+        added on the right are named from their header cells' displayed text
+        (a repeated name takes ``<name>2`` on), a blank header cell or a table
+        without a header row taking the next default name, written into the
+        header cell as text; columns dropped from either side leave their
+        cells, formulas and totals cells as plain cells, the calculated-column
+        mark going with the column, and every structured reference naming a
+        dropped column becomes ``#REF!``. A range adding columns on the left
+        raises ``InvalidArgumentError``, one adding a column over spill output
+        :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED``. The update is
+        all-or-nothing. Rename with :meth:`rename` and
         change the style with :meth:`update_style_options`.
 
         Turning ``header_row`` off deletes the header cells, shrinks the range by its top row, drops the AutoFilter
@@ -220,8 +231,9 @@ class Table(_NoCopy):
         ``columns`` is a sequence of :class:`TableColumnPatch` (a :class:`TableColumn` read back is accepted, its ``name``
         ignored), applied after the range, header and totals rows, so a column's totals settings take effect on
         the totals row the update leaves: element ``i`` patches column ``i``. The sequence may be shorter than the
-        table's column count and an element with every field unchanged changes nothing; a longer one raises
-        ``IndexOutOfRangeError``. Every element is checked against the table's final shape before anything changes:
+        table's column count after ``range`` and an element with every field unchanged changes nothing; a longer
+        one raises ``IndexOutOfRangeError``. Every element is checked against the table's final shape before anything
+        changes:
         an empty label, formula or ``calculated_formula``, the custom function without a formula, or a
         ``calculated_formula`` that is an array or dynamic-array formula or whose references would leave the grid in
         the last data row raises ``InvalidArgumentError``, and a formula that does not parse raises its parser error.
@@ -234,12 +246,16 @@ class Table(_NoCopy):
           TypeError: when a flag is not a ``bool``, ``range`` has the wrong
             type (``None`` included), or ``columns`` is not a sequence of :class:`TableColumnPatch`.
           FormulonError: with ``StatusCode.INVALID_ARGUMENT`` when ``range``
-            names another sheet or is not an A1 range.
+            names another sheet or is not an A1 range, does not overlap the table,
+            does not start where the table starts once the toggles apply, or adds
+            columns on its left; or when an element of ``columns`` sets
+            ``calculated_formula`` on a column ``range`` adds.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when turning the header
             row off leaves no data row, or the shift for turning it on cannot be made;
             when turning the totals row on finds the row below occupied while something
             straddles the table's columns, or the table on the last grid row; or when
-            turning it off finds a formula or defined name referencing the totals row.
+            turning it off finds a formula or defined name referencing the totals row;
+            or when ``range`` adds a column over spill output.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """

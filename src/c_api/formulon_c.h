@@ -2965,8 +2965,8 @@ typedef struct {
   uint32_t struct_size;
   /** The operation applied to `range`: keep it, or set it; it cannot be cleared. */
   fm_patch_op_t range_op;
-  /** The table's new range; it is checked as for `fm_sheet_add_table`, resizes the table, keeps the width the column
-   *  list describes and may not overlap the objects `fm_sheet_add_table` lists. */
+  /** The table's new range; it is checked as for `fm_sheet_add_table`, resizes the table, may not overlap the objects
+   *  `fm_sheet_add_table` lists, and may change the table's width (see `fm_sheet_update_table`). */
   fm_cell_rect_t range;
   /** The operation applied to `header_row`: keep it, or set it; it cannot be cleared. */
   fm_patch_op_t header_row_op;
@@ -2981,10 +2981,12 @@ typedef struct {
    *  cleared. */
   fm_patch_op_t columns_op;
   /** The `columns_count` column patches `columns_op` `SET` applies: entry i patches column i, so the array may be
-   *  shorter than the table's column count and an entry with every op `KEEP` changes nothing; `NULL` with a zero
+   *  shorter than the table's column count after `range` and an entry with every op `KEEP` changes nothing; `NULL`
+   *  with a zero
    *  count. */
   const fm_table_column_patch_t* columns;
-  /** The number of entries of `columns`; more than the table has columns is `FM_STATUS_INDEX_OUT_OF_RANGE` (13). */
+  /** The number of entries of `columns`; more than the table has columns after `range` is
+   *  `FM_STATUS_INDEX_OUT_OF_RANGE` (13). */
   uint32_t columns_count;
 } fm_table_patch_t;
 
@@ -3033,9 +3035,21 @@ typedef struct {
  *
  * A toggle that changes nothing is a no-op.
  *
+ * A `range` overlapping the table that starts where the toggled shape starts
+ * may change its width, as Excel's Resize Table does. Columns added on the right are named
+ * from their header cells' displayed text (a repeated name takes `<name>2`
+ * on), a blank header cell or a table without a header row taking the next
+ * default name as `fm_sheet_add_table` names a blank header; the name is
+ * written into the header cell as text. Columns dropped from either side
+ * leave their cells, formulas and totals cells as plain cells, the
+ * calculated-column mark going with the column, and every structured
+ * reference naming a dropped column becomes `#REF!`, in cell formulas,
+ * defined names and the other parts that hold formulas.
+ *
  * Column patches apply after the range, header and totals rows, so a column's
  * totals settings take effect on the totals row the patch leaves. They are
- * checked against that final shape before anything changes. A resize first gives each unmarked column the
+ * checked against that final shape, entry i against the table's column i
+ * after `range`, before anything changes. A resize first gives each unmarked column the
  * calculated-column mark its cells imply and fills the blank cells of a marked
  * one in the added rows. An empty `columns` changes nothing.
  *
@@ -3044,16 +3058,18 @@ typedef struct {
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range or `CLEAR` (a column patch's ops may clear),
- *         `range` is inverted, outside the grid, of another width or does not start where the toggled shape
- *         starts, a row flag is not 0 / 1, `columns` is `NULL` with
+ *         `range` is inverted, outside the grid, does not start where the toggled shape
+ *         starts, does not overlap the table or adds columns on its left, a row flag is not 0 / 1,
+ *         `columns` is `NULL` with
  *         a `columns_count`, a totals function is outside its enumeration, a label or formula to set is `NULL` or
- *         empty, the totals function that results is custom with no formula, or a calculated-column formula is an
- *         array or dynamic-array formula or moves a reference off the grid;
- *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `columns_count` exceeds the table's column count;
+ *         empty, the totals function that results is custom with no formula, a calculated-column formula is an
+ *         array or dynamic-array formula or moves a reference off the grid, or a column patch sets a calculated-column
+ *         formula on a column `range` adds;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `columns_count` exceeds the table's column count after `range`;
  *         a parser status (1000-1014; `fm_get_last_parse_error` gives the code and position) when a totals or
  *         calculated-column formula does not parse;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `range` overlaps another table, a
- *         PivotTable, a data table, an array formula or a merged range,
+ *         PivotTable, a data table, an array formula or a merged range, or adds a column over spill output,
  *         or when turning the header row on or off cannot shift or has no data row to keep,
  *         or when turning the totals row on finds the row below occupied (a
  *         non-blank cell in the table's columns, or a merged range, table,

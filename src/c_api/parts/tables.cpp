@@ -80,15 +80,6 @@ std::string xml_attr_escape(std::string_view value) {
   return out;
 }
 
-/// Column span of an A1 range such as `"A1:C10"`, or 0 when the text is not
-/// the plain single-area form that `xl/tables/tableN.xml` accepts for `ref`.
-/// A table whose column count disagrees with its range is a file Excel
-/// refuses to open without repair, so the span is checked up front.
-std::size_t table_ref_column_count(std::string_view ref) {
-  const auto rect = formulon::parse_a1_rectangle(ref);
-  return rect ? static_cast<std::size_t>(rect->last_col - rect->first_col) + 1U : 0U;
-}
-
 /// The A1 `ref` of a table covering `rect`, which must be ordered and inside the grid.
 fm_status_t table_ref_text(const fm_cell_rect_t& rect, std::string* out) {
   if (auto rc = check_sheet_rect(rect); rc != 0) {
@@ -319,6 +310,10 @@ struct NextShape {
   bool totals_row = false;
   /// Whether showing the totals row replaces every column's totals settings with the defaults first.
   bool totals_defaults = false;
+  /// The table's column count after the patch, and the current index of its first column (a narrowing range drops
+  /// the columns before it).
+  std::size_t column_count = 0;
+  std::size_t first_kept = 0;
 };
 
 /// Checks `patch->columns` against the table at global index `index` and its shape after the patch, with each entry
@@ -335,14 +330,16 @@ fm_status_t plan_column_patches(const fm_workbook_t* wb, std::size_t index, cons
   }
   const formulon::Workbook& book = wb->workbook();
   const formulon::TableMetadata& table = book.tables()[index];
-  if (patch->columns_count > table.columns.size()) {
+  if (patch->columns_count > next.column_count) {
     return set_binding_error(
         formulon::FormulonErrorCode::kIndexOutOfRange,
         ("columns has " + std::to_string(patch->columns_count) + " entries; the table has " +
-         std::to_string(table.columns.size()) + " columns")
+         std::to_string(next.column_count) + " columns")
             .c_str(),
-        "columns=" + std::to_string(patch->columns_count) + " count=" + std::to_string(table.columns.size()));
+        "columns=" + std::to_string(patch->columns_count) + " count=" + std::to_string(next.column_count));
   }
+  // A column the range adds starts from a new column's settings.
+  const formulon::TableColumn added;
   const std::uint32_t first_data_row = next.rect.first_row + (next.header_row ? 1U : 0U);
   const std::uint32_t data_end = next.rect.last_row + 1U - (next.totals_row ? 1U : 0U);
   // A table with no data row passes the empty span 1..0.
@@ -351,7 +348,9 @@ fm_status_t plan_column_patches(const fm_workbook_t* wb, std::size_t index, cons
   plans->reserve(patch->columns_count);
   for (std::size_t i = 0; i < patch->columns_count; ++i) {
     const fm_table_column_patch_t& entry = patch->columns[i];
-    const formulon::TableColumn& current = table.columns[i];
+    const std::size_t source = i + next.first_kept;
+    const bool is_added = source >= table.columns.size();
+    const formulon::TableColumn& current = is_added ? added : table.columns[source];
     const std::string at = "columns[" + std::to_string(i) + "].";
     for (const auto& [op, field] :
          {std::pair<fm_patch_op_t, const char*>{entry.totals_row_function_op, "totals_row_function"},
@@ -439,9 +438,13 @@ fm_status_t plan_column_patches(const fm_workbook_t* wb, std::size_t index, cons
       return rc;
     }
     if (entry.calculated_formula_op == FM_PATCH_OP_SET) {
+      if (is_added) {
+        return invalid_argument((at + "calculated_formula cannot be set on a column the range adds").c_str(),
+                                "column=" + std::to_string(i));
+      }
       ASSIGN_OR_RETURN_WITH(
           auto mark,
-          book.check_table_calculated_formula(table.sheet_index, index, i, calculated, span_first, span_last),
+          book.check_table_calculated_formula(table.sheet_index, index, source, calculated, span_first, span_last),
           set_last_error);
       plan.calculated_formula = std::move(calculated);
       plan.calculated_mark = std::move(mark);
@@ -825,10 +828,6 @@ fm_status_t prepare_table_update(fm_workbook_t* wb, std::size_t index, const fm_
     if (auto rc = table_ref_text(patch->range, &range_ref); rc != 0) {
       return rc;
     }
-    if (!table.columns.empty() && table_ref_column_count(range_ref) != table.columns.size()) {
-      return invalid_argument("range width must match the table's column count",
-                              "range=" + range_ref + " column_count=" + std::to_string(table.columns.size()));
-    }
     range = to_merge_range(patch->range);
   }
   const bool header_shown = patch->header_row == 1;
@@ -875,6 +874,12 @@ fm_status_t prepare_table_update(fm_workbook_t* wb, std::size_t index, const fm_
   next_shape.header_row = shape.header_row;
   next_shape.totals_row = shape.totals_row;
   next_shape.totals_defaults = totals_toggle && totals_shown && !table.totals_row_shown.value_or(true);
+  next_shape.column_count = table.columns.size();
+  if (range.has_value()) {
+    next_shape.column_count = static_cast<std::size_t>(range->last_col - range->first_col) + 1U;
+    // `check_table_resize` refused a range that adds columns on the left.
+    next_shape.first_kept = range->first_col - shape.rect.first_col;
+  }
   *plan = {header_toggle, totals_toggle, shape, range, {}};
   return plan_column_patches(wb, index, patch, next_shape, &plan->columns);
 }

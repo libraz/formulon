@@ -80,7 +80,8 @@ export interface TableInput {
  * `TypeError`). The record `Table.getProperties()` returns is also accepted: its `name` is ignored and its `columns`
  * change nothing. Renaming goes through `Table.rename`, the style through `Table.updateStyleOptions`. */
 export interface TablePatch {
-  /** The table's new range, a `CellRect` or an A1 range on the table's sheet; it resizes the table. */
+  /** The table's new range, a `CellRect` or an A1 range on the table's sheet; it resizes the table and may change
+   *  its width (see `Table.update`). */
   range?: CellRect | SheetRect | string;
   /** Turns the header row on or off; it moves cells and the AutoFilter (see `Table.update`). */
   headerRow?: boolean;
@@ -90,8 +91,8 @@ export interface TablePatch {
    *  with `PreconditionFailed` while a formula or name references the row. */
   totalsRow?: boolean;
   /** Per-column changes, applied after the range, header and totals rows: element i patches column i. The array may
-   *  be shorter than the table's column count and an empty element `{}` changes nothing; a longer one fails with
-   *  `StatusCode.IndexOutOfRange`. */
+   *  be shorter than the table's column count after `range` and an empty element `{}` changes nothing; a longer one
+   *  fails with `StatusCode.IndexOutOfRange`. */
   columns?: readonly TableColumnPatch[];
 }
 

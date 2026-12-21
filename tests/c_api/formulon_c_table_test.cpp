@@ -1357,8 +1357,7 @@ TEST(FormulonCApiTable, AddUpdateAndRenameRefuseWhatExcelRefuses) {
       << "overlaps Sales";
   ASSERT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 4, 2, 5}), "Other", columns, 2, nullptr, 1, 0, &index),
             0);
-  EXPECT_EQ(UpdateTableRange(wb.handle, 0, index, fm_cell_rect_t{0, 1, 2, 2}), FM_STATUS_PRECONDITION_FAILED)
-      << "overlaps Sales";
+  EXPECT_EQ(UpdateTableRange(wb.handle, 0, index, fm_cell_rect_t{0, 1, 2, 2}), kInvalidArgument) << "misses Other";
   // A resize keeps the first row and, under a header row, one data row.
   EXPECT_EQ(UpdateTableRange(wb.handle, 0, index, fm_cell_rect_t{1, 4, 3, 5}), kInvalidArgument);
   EXPECT_EQ(UpdateTableRange(wb.handle, 0, index, fm_cell_rect_t{0, 4, 0, 5}), kInvalidArgument);
@@ -1530,13 +1529,13 @@ TEST(FormulonCApiTable, UpdateRefusesABadPatchAndChangesNothing) {
   fm_table_patch_t bad_flag = TablePatch();
   bad_flag.header_row_op = FM_PATCH_OP_SET;
   bad_flag.header_row = 2;
-  // A valid totals-row SET beside a range of another width: nothing is written.
-  fm_table_patch_t bad_width = TablePatch();
-  bad_width.totals_row_op = FM_PATCH_OP_SET;
-  bad_width.totals_row = 1;
-  bad_width.range_op = FM_PATCH_OP_SET;
-  bad_width.range = fm_cell_rect_t{0, 0, 3, 2};
-  for (const fm_table_patch_t* rejected : {&clear_range, &clear_header, &bad_op, &bad_flag, &bad_width}) {
+  // A valid totals-row SET beside a range that does not overlap the table: nothing is written.
+  fm_table_patch_t no_overlap = TablePatch();
+  no_overlap.totals_row_op = FM_PATCH_OP_SET;
+  no_overlap.totals_row = 1;
+  no_overlap.range_op = FM_PATCH_OP_SET;
+  no_overlap.range = fm_cell_rect_t{0, 5, 3, 6};
+  for (const fm_table_patch_t* rejected : {&clear_range, &clear_header, &bad_op, &bad_flag, &no_overlap}) {
     EXPECT_EQ(fm_sheet_update_table(wb.handle, 0, 0, rejected), kInvalidArgument);
   }
   fm_table_patch_t unsized = TablePatch();

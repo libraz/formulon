@@ -207,5 +207,20 @@ class HeaderOnlyCreationTests(unittest.TestCase):
             self.assertEqual(len(ws.list_tables()), 0)
 
 
+class RangeWidthTests(unittest.TestCase):
+    def test_a_range_of_another_width_adds_columns_from_the_header_row_and_drops_columns_past_it(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            ws.set_text("C1", "Price")
+            ws.set_formula("E1", "=SUM(Sales[Amount])")
+            table.update(range="A1:C3", columns=[TableColumnPatch(), TableColumnPatch(), TableColumnPatch()])
+            self.assertEqual([c.name for c in table.get_properties().columns], ["Product", "Amount", "Price"])
+            table.update(range="A1:A3")
+            self.assertEqual([c.name for c in table.get_properties().columns], ["Product"])
+            self.assertEqual(ws.get_value("B1"), "Amount")
+            self.assertEqual(ws.get_formula("E1"), "=SUM(#REF!)")
+
+
 if __name__ == "__main__":
     unittest.main()

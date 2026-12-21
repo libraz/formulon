@@ -119,7 +119,7 @@ class TableTotalsRowTests(unittest.TestCase):
     def test_a_refused_update_leaves_the_table_as_it_was(self) -> None:
         before = self.table.get_properties()
         with self.assertRaises(InvalidArgumentError):
-            self.table.update(range="A1:C9", totals_row=True)
+            self.table.update(range="D1:E9", totals_row=True)
         self.assertEqual(self.table.get_properties(), before)
 
 

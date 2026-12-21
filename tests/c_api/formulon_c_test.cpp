@@ -202,7 +202,7 @@ TEST(FormulonCApi, TableMutationsReindexStructuredRefDependents) {
   EXPECT_NE(v.kind, FM_VALUE_KIND_NUMBER)
       << "table_remove must reindex the formula so it re-evaluates against a missing table";
 }
-TEST(FormulonCApi, TableRangeMustMatchTheColumnList) {
+TEST(FormulonCApi, TableRangeChecksTheColumnListAndTheGrid) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   const char* columns[] = {"Product", "Amount"};
@@ -219,9 +219,10 @@ TEST(FormulonCApi, TableRangeMustMatchTheColumnList) {
   EXPECT_EQ(count_of(fm_sheet_get_table_count, wb.handle, 0), 0U);
 
   ASSERT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 2, 1}), "Sales", columns, 2, "", 1, 0, &index), 0);
-  // Growing rows is fine; growing columns would orphan the column list.
+  // A resize may grow rows and columns; the added column takes a name.
   EXPECT_EQ(UpdateTableRange(wb.handle, 0, index, fm_cell_rect_t{0, 0, 8, 1}), 0);
-  EXPECT_NE(UpdateTableRange(wb.handle, 0, index, fm_cell_rect_t{0, 0, 8, 2}), 0);
+  EXPECT_EQ(UpdateTableRange(wb.handle, 0, index, fm_cell_rect_t{0, 0, 8, 2}), 0);
+  EXPECT_EQ(wb.handle->workbook().tables().back().columns.size(), 3U);
 
   const char* duplicate_columns[] = {"Product", "product"};
   ASSERT_EQ(

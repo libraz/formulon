@@ -54,6 +54,7 @@
 #include "workbook_formula_index.h"
 #include "workbook_internal.h"
 #include "workbook_ref_rewrite.h"
+#include "workbook_table_loss.h"
 
 namespace formulon {
 
@@ -361,6 +362,25 @@ Expected<void, Error> check_resize(const Workbook& wb, std::size_t index, const 
   if (current != nullptr && current->first_row != rect.first_row) {
     return detail::invalid_argument("table range must keep its first row", "ref=" + table.ref);
   }
+  if (current != nullptr && (rect.last_row < current->first_row || rect.first_col > current->last_col ||
+                             rect.last_col < current->first_col)) {
+    return detail::invalid_argument("table range must overlap the table", "ref=" + table.ref);
+  }
+  if (current != nullptr && rect.first_col < current->first_col) {
+    return detail::invalid_argument("table range cannot add columns on the left", "ref=" + table.ref);
+  }
+  // Excel takes a spill into an added column as a one-cell array; the engine keeps the spill out instead.
+  if (current != nullptr && rect.last_col > current->last_col) {
+    const Sheet& sheet = wb.sheet(table.sheet_index);
+    for (std::uint32_t row = rect.first_row; row <= rect.last_row; ++row) {
+      for (std::uint32_t col = current->last_col + 1U; col <= rect.last_col; ++col) {
+        if (sheet.committed_spill_footprint_covering(row, col).has_value()) {
+          return make_error(FormulonErrorCode::kPreconditionFailed, "table range would cover a spill",
+                            "ref=" + table.ref);
+        }
+      }
+    }
+  }
   if (header_row && rect.first_row == rect.last_row) {
     return detail::invalid_argument("table range has no data row", "ref=" + table.ref);
   }
@@ -394,12 +414,81 @@ Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange
     return Expected<void, Error>::Ok();
   }
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  if (current) {
+    const std::size_t dropped_left = rect.first_col - current->first_col;
+    const std::size_t dropped_right = current->last_col > rect.last_col ? current->last_col - rect.last_col : 0U;
+    if (dropped_left + dropped_right > 0U) {
+      RETURN_IF_ERROR(drop_table_columns_locked(index, dropped_left, dropped_right));
+    }
+  }
   tables_[index].ref.clear();
   append_a1_rectangle(tables_[index].ref, rect);
-  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  if (current && rect.last_col > current->last_col) {
+    add_resized_table_columns_locked(index, current->last_col + 1U, rect);
+  }
   detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, index);
   bump_reference_epoch();
   return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Workbook::drop_table_columns_locked(std::size_t index, std::size_t left, std::size_t right) {
+  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  TableMetadata& table = tables_[index];
+  TableLoss loss{table.name, table.display_name, false, {}, {}};
+  for (std::size_t i = 0; i < table.columns.size(); ++i) {
+    loss.all_columns.push_back(table.columns[i].name);
+    if (i < left || i + right >= table.columns.size()) {
+      loss.columns.push_back(table.columns[i].name);
+    }
+  }
+  // Excel rewrites a structured reference to a dropped column to #REF!; the dropped cells stay as plain cells.
+  const std::vector<TableLoss> losses{std::move(loss)};
+  const sheet_names::NameList table_list = sheet_names::table_name_list(tables_);
+  const parser::IdentityTransform identity;
+  const TableLossTransform transform(identity, losses, &table_list);
+  const bool defined_names_changed = rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_,
+                                                                 transform, mutator, kept_tree_bytes_, {}, {}, {});
+  RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
+  std::vector<TableColumn>& columns = tables_[index].columns;
+  columns.erase(columns.end() - static_cast<std::ptrdiff_t>(right), columns.end());
+  columns.erase(columns.begin(), columns.begin() + static_cast<std::ptrdiff_t>(left));
+  if (defined_names_changed) {
+    mark_all_formulas_dirty_locked(sheets_, mutator);
+  }
+  return Expected<void, Error>::Ok();
+}
+
+void Workbook::add_resized_table_columns_locked(std::size_t index, std::uint32_t first_col, const MergeRange& rect) {
+  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  TableMetadata& table = tables_[index];
+  const Sheet& sheet = sheets_[table.sheet_index];
+  // An added column is named by its header cell's displayed text, else as a new table's blank header is.
+  std::vector<std::string> names;
+  for (const TableColumn& column : table.columns) {
+    names.push_back(column.name);
+  }
+  const std::size_t kept = names.size();
+  for (std::uint32_t col = first_col; col <= rect.last_col; ++col) {
+    names.push_back(table.header_row ? text_format::format_cell_for_display(*this, sheet, rect.first_row, col).text
+                                     : std::string());
+  }
+  detail::name_new_table_columns(names, new_workbook_defaults(excel_profile_.locale).column_word);
+  std::uint32_t next_id = 1U;
+  for (const TableColumn& column : table.columns) {
+    next_id = std::max(next_id, column.id + 1U);
+  }
+  for (std::size_t i = kept; i < names.size(); ++i) {
+    TableColumn column;
+    column.id = next_id++;
+    column.name = names[i];
+    table.columns.push_back(std::move(column));
+    if (table.header_row) {
+      const std::uint32_t col = first_col + static_cast<std::uint32_t>(i - kept);
+      put_cell_text_locked(table.sheet_index, rect.first_row, col, names[i]);
+      detail::mark_dependents_dirty(mutator, make_node(table.sheet_index, rect.first_row, col));
+    }
+  }
 }
 
 namespace {

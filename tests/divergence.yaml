@@ -1227,6 +1227,16 @@ entries:
     prefer: formulon
     first_noted: 2026-12-21
     last_verified_excel_version: "16.118"
+  - id: table_resize_over_spill_output_is_refused
+    applies_to: all
+    cause: engine-gap
+    mode: skip-oracle
+    scope: api-contract
+    evidence: [tests/c_api/formulon_c_table_resize_test.cpp]
+    reason: "Excel accepts a Resize Table that widens a table over the output of a dynamic-array formula: the formula stays in its cell as a one-cell array formula showing #VALUE!, since a table cell cannot spill. Formulon refuses the resize with the precondition status and leaves the table and the spill unchanged."
+    prefer: excel
+    first_noted: 2026-12-21
+    last_verified_excel_version: "16.118"
 
 # -- How to add ------------------------------------------------------------
 # 1. Run `make oracle-gen` on a Mac. If a case fails the verifier, inspect
