@@ -79,11 +79,19 @@ bool is_reference_call_name(std::string_view name) noexcept {
   return entry != nullptr && entry->ref_result != RefResult::kNone && entry->ref_result != RefResult::kProjected;
 }
 
-// A call no lazy entry or built-in of the host answers: a LAMBDA a name or a parameter holds, a host function or an
-// unknown name. Its result is only known once evaluated.
-bool calls_user_function(std::string_view name, const FunctionRegistry& registry) noexcept {
+// A call that may return a reference, known only once evaluated: a LAMBDA a name or a parameter holds, or an unknown
+// name. A built-in answers by its kind; a host function returns values only.
+bool calls_user_function(std::string_view name, const FunctionRegistry& registry, const EvalContext& ctx) noexcept {
   const std::string_view bare = strip_future_prefix(name);
-  return find_lazy_entry(bare) == nullptr && lookup_on_current_host(registry, bare) == nullptr;
+  if (find_lazy_entry(bare) != nullptr || lookup_on_current_host(registry, bare) != nullptr) {
+    return false;
+  }
+  const NameEnv* env = ctx.name_env();
+  if ((env != nullptr && env->lookup(bare) != nullptr) || find_defined_name(ctx, bare) != nullptr) {
+    return true;
+  }
+  const Workbook* wb = ctx.workbook();
+  return wb == nullptr || wb->find_called_host_function(name) == nullptr;
 }
 
 bool is_reference_producer(const parser::AstNode& node) {
@@ -383,7 +391,7 @@ bool resolve_endpoint(const parser::AstNode& endpoint, Arena& arena, const Funct
                              out_right_col, fault, read);
   }
   if (node.kind() == parser::NodeKind::Call) {
-    if (!is_reference_call_name(node.as_call_name()) && !calls_user_function(node.as_call_name(), registry)) {
+    if (!is_reference_call_name(node.as_call_name()) && !calls_user_function(node.as_call_name(), registry, ctx)) {
       return non_reference_operand(node, ErrorCode::Value, arena, registry, ctx, fault, read);
     }
     return evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row,
