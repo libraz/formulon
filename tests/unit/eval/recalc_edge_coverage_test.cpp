@@ -7,6 +7,7 @@
 // read only through the shape; `+Z1*0` puts the reader in D2's layer.
 
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -414,6 +415,7 @@ TEST(RecalcEdgeCoverage, WholeAxisCriteriaParallelMatchesSerial) {
   }
 }
 
+constexpr std::uint32_t kE = 4U;
 constexpr std::uint32_t kF = 5U;
 constexpr std::uint32_t kG = 6U;
 constexpr std::uint32_t kY = 24U;
@@ -650,6 +652,134 @@ TEST(RecalcEdgeCoverage, SpillBoxFollowsTheSpillShrinkingAndGrowing) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(3.0))));
     (void)RecalcOnce(wb, parallel);
     EXPECT_EQ(NumberAt(wb, 0U, kH), 206.0) << mode;
+  }
+}
+
+// A row or column edit through a spill stretches or shrinks the run-time box of a reader whose own text it leaves
+// alone. Each reader then follows a write of 100 to each `writes` cell (after-edit addresses) through one incremental
+// recalc, and every reader matches a full recalc. Readers sit beside, below or behind the edit, so some move.
+struct StretchedBoxCase {
+  const char* name;
+  std::vector<std::tuple<std::uint32_t, std::uint32_t, const char*>> formulas;  // row, col, text
+  bool rows;
+  bool is_delete;
+  std::uint32_t index;
+  std::uint32_t count;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> readers;  // after-edit addresses
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> writes;   // after-edit addresses
+  double rise;                                                   // per reader, from all writes
+};
+
+TEST(RecalcEdgeCoverage, SpillBoxesAnEditReshapesFollowLaterWrites) {
+  constexpr std::uint32_t kH = 7U;
+  constexpr std::uint32_t kI = 8U;
+  constexpr std::uint32_t kJ = 9U;
+  constexpr std::uint32_t kK = 10U;
+  constexpr std::uint32_t kL = 11U;
+  const std::vector<StretchedBoxCase> cases = {
+      // Two boxes on one sheet both stretch, so neither may land on the other's old extent.
+      {"insert rows, two readers",
+       {{0U, kF, "=SEQUENCE(3)"}, {0U, kH, "=SUM(F1#:G1)"}, {0U, kI, "=SUM(F1#:E1)"}},
+       true,
+       false,
+       1U,
+       2U,
+       {{0U, kH}, {0U, kI}},
+       {{2U, kG}, {2U, kE}},
+       100.0},
+      {"insert rows, reader moves too",
+       {{0U, kF, "=SEQUENCE(3)"}, {5U, kH, "=SUM(F1#:G1)"}},
+       true,
+       false,
+       1U,
+       2U,
+       {{7U, kH}},
+       {{2U, kG}},
+       100.0},
+      {"delete rows",
+       {{0U, kF, "=SEQUENCE(5)"}, {0U, kH, "=SUM(F1#:G1)"}, {7U, kH, "=SUM(F1#:E1)"}},
+       true,
+       true,
+       2U,
+       2U,
+       {{0U, kH}, {5U, kH}},
+       {{4U, kG}, {4U, kE}},
+       100.0},
+      {"insert columns",
+       {{0U, kF, "=SEQUENCE(1,5)"}, {4U, kA, "=SUM(F1#:F2)"}, {4U, kL, "=SUM(F1#:F2)*1"}},
+       false,
+       false,
+       7U,
+       2U,
+       {{4U, kA}, {4U, kL + 2U}},
+       {{1U, kJ}},
+       100.0},
+      {"delete columns",
+       {{0U, kF, "=SEQUENCE(1,5)"}, {4U, kA, "=SUM(F1#:F2)"}, {4U, kL, "=SUM(F1#:F2)*1"}},
+       false,
+       true,
+       6U,
+       2U,
+       {{4U, kA}, {4U, kL - 2U}},
+       {{1U, kI}},
+       100.0},
+      // One reader owns a box the edit stretches and one it leaves alone; both stay live.
+      {"one of two boxes of one reader",
+       {{0U, kF, "=SEQUENCE(5)"}, {0U, kK, "=SEQUENCE(1,2)"}, {0U, kH, "=SUM(F1#:G1)+SUM(K1#:L2)"}},
+       true,
+       false,
+       3U,
+       1U,
+       {{0U, kH}},
+       {{4U, kG}, {1U, kL}},
+       200.0},
+      // The edit removes the spill anchor itself; the reader's text takes the #REF! and nothing is written after.
+      {"delete the anchor row",
+       {{0U, kF, "=SEQUENCE(3)"}, {9U, kH, "=SUM(F1#:G1)"}, {9U, kI, "=SUM(F2:G3)"}},
+       true,
+       true,
+       0U,
+       1U,
+       {{8U, kH}, {8U, kI}},
+       {},
+       0.0},
+  };
+  for (const bool parallel : {false, true}) {
+    for (const StretchedBoxCase& c : cases) {
+      const std::string label = std::string(c.name) + (parallel ? " parallel" : " serial");
+      Workbook wb = Workbook::create();
+      for (const auto& [row, col, text] : c.formulas) {
+        ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, col, text))) << label << ' ' << text;
+      }
+      ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry()))) << label;
+      const auto edited =
+          c.rows ? (c.is_delete ? wb.delete_rows(0U, c.index, c.count) : wb.insert_rows(0U, c.index, c.count))
+                 : (c.is_delete ? wb.delete_cols(0U, c.index, c.count) : wb.insert_cols(0U, c.index, c.count));
+      ASSERT_TRUE(static_cast<bool>(edited)) << label;
+      (void)RecalcOnce(wb, parallel);
+      std::vector<Value> before;
+      for (const auto& [row, col] : c.readers) {
+        before.push_back(wb.sheet(0).resolve_cell_value(row, col));
+      }
+      for (const auto& [row, col] : c.writes) {
+        ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, row, col, Value::number(100.0)))) << label;
+      }
+      (void)RecalcOnce(wb, parallel);
+      std::vector<std::string> incremental;
+      for (std::size_t i = 0; i < c.readers.size(); ++i) {
+        const Value got = wb.sheet(0).resolve_cell_value(c.readers[i].first, c.readers[i].second);
+        incremental.push_back(Describe(got));
+        if (!c.writes.empty()) {
+          ASSERT_TRUE(before[i].is_number() && got.is_number()) << label << " reader " << i << ": " << Describe(got);
+          EXPECT_EQ(got.as_number() - before[i].as_number(), c.rise) << label << " reader " << i;
+        }
+      }
+      ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry()))) << label;
+      for (std::size_t i = 0; i < c.readers.size(); ++i) {
+        EXPECT_EQ(incremental[i], Describe(wb.sheet(0).resolve_cell_value(c.readers[i].first, c.readers[i].second)))
+            << label << " reader " << i;
+      }
+    }
   }
 }
 

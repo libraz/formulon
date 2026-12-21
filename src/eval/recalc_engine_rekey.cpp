@@ -31,11 +31,10 @@ bool apply_structural_edit(const void* context, std::uint32_t& row, std::uint32_
   return shift_cell(*static_cast<const StructuralEdit*>(context), row, col);
 }
 
-enum class RangeFate : std::uint8_t { kUntouched, kTranslated, kKept };
+enum class RangeFate : std::uint8_t { kUntouched, kTranslated, kKept, kReshaped };
 
-// How a rectangle on the edited sheet meets the edit. Rectangles the edit reshapes (a straddling insert, a
-// clamp, a band-delete shrink, a far end pushed off the grid) belong only to formulas that register again, so
-// none reaches here.
+// How a rectangle on the edited sheet meets the edit. A rectangle the edit reshapes (a straddling insert, a clamp,
+// a band-delete shrink, a far end pushed off the grid) leaves `moved` unset.
 RangeFate classify_range(const CellRangeDependency& range, const StructuralEdit& edit, CellRangeDependency* moved) {
   MergeRange shifted;
   switch (rect_fate(edit, MergeRange{range.row_first, range.col_first, range.row_last, range.col_last}, &shifted)) {
@@ -46,8 +45,7 @@ RangeFate classify_range(const CellRangeDependency& range, const StructuralEdit&
     case RectFate::kTranslated:
       break;
     case RectFate::kReshaped:
-      assert(false && "a rectangle the edit reshapes belongs to formulas that register again");
-      break;
+      return RangeFate::kReshaped;
   }
   *moved = range;
   moved->row_first = shifted.first_row;
@@ -261,6 +259,9 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
           case RangeFate::kKept:
             rekeyed_ranges_.push_back(range_id);
             break;
+          case RangeFate::kReshaped:
+            assert(false && "a rectangle the edit reshapes belongs to formulas that register again");
+            break;
         }
       });
   range_dependencies_.move_ranges(moves);
@@ -270,14 +271,34 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   observers_.for_each_distinct_range(
       [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
         (void)owners;
+        if (range.sheet_id != sheet_id) {
+          return;
+        }
         CellRangeDependency moved;
-        if (range.sheet_id == sheet_id && classify_range(range, edit, &moved) == RangeFate::kTranslated) {
+        const RangeFate fate = classify_range(range, edit, &moved);
+        assert(fate != RangeFate::kReshaped && "an observed rectangle the edit reshapes registers again");
+        if (fate == RangeFate::kTranslated) {
           moves.emplace_back(range_id, moved);
         }
       });
   observers_.move_ranges(moves);
   observers_.rekey_owners(relocation);
-  // A learned rectangle moves with its cells until its reader runs again and replaces it.
+  // A learned rectangle moves with its cells until its reader runs again and replaces it. One the edit reshapes is
+  // dropped first, so nothing moves onto its old extent, and its reader runs again to learn the new one.
+  std::vector<CellNodeId> relearn;
+  learned_ranges_.for_each_distinct_range(
+      [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
+        (void)range_id;
+        CellRangeDependency moved;
+        if (range.sheet_id == sheet_id && classify_range(range, edit, &moved) == RangeFate::kReshaped) {
+          relearn.insert(relearn.end(), owners.begin(), owners.end());
+        }
+      });
+  sort_unique_cell_ids(relearn);
+  for (const CellNodeId reader : relearn) {
+    (void)learned_ranges_.erase_owner(reader);
+    dirty_.mark(reader);
+  }
   moves.clear();
   learned_ranges_.for_each_distinct_range(
       [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
