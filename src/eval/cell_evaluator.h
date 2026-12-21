@@ -12,8 +12,8 @@
 //
 // This helper does NOT acquire `RecalcEngine::mutex_` and does NOT touch
 // the cell store: callers are responsible for synchronising writes back
-// to the sheet (the scheduler holds a per-workbook write mutex; the
-// serial engine holds the engine mutex for the whole pass).
+// to the sheet (the scheduler writes on the calling thread after each
+// layer; the serial engine holds the engine mutex for the whole pass).
 
 #ifndef FORMULON_EVAL_CELL_EVALUATOR_H_
 #define FORMULON_EVAL_CELL_EVALUATOR_H_
@@ -21,7 +21,6 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -194,22 +193,21 @@ Value stamp_picture_origins(Value v, Arena& arena);
 /// Evaluation and commit glue for the members of a cyclic component, shared
 /// by the serial engine and the parallel scheduler. `evaluate` stages the
 /// member's formula, resets `arena` and runs `evaluate_cell_for_recalc`;
-/// `commit` writes a result back to the cell store under `commit_mutex` when
-/// one is supplied. A non-null `log` attributes OFFSET / INDIRECT reads to the
+/// `commit` writes a result back to the cell store on the calling thread. A
+/// non-null `log` attributes OFFSET / INDIRECT reads to the
 /// component at `ordinal`.
 class CyclicComponentEvaluator {
  public:
   CyclicComponentEvaluator(Workbook& workbook, const FunctionRegistry& registry, Arena& arena,
                            SpillReleaseCallback release_callback, void* release_user_data, DynamicReadLog* log,
-                           std::uint64_t ordinal, std::mutex* commit_mutex)
+                           std::uint64_t ordinal)
       : workbook_(workbook),
         registry_(registry),
         arena_(arena),
         release_callback_(release_callback),
         release_user_data_(release_user_data),
         log_(log),
-        ordinal_(ordinal),
-        commit_mutex_(commit_mutex) {}
+        ordinal_(ordinal) {}
 
   const Workbook& workbook() const noexcept { return workbook_; }
   bool arena_exhausted() const noexcept { return arena_exhausted_; }
@@ -240,7 +238,6 @@ class CyclicComponentEvaluator {
   void* release_user_data_;
   DynamicReadLog* log_;
   std::uint64_t ordinal_;
-  std::mutex* commit_mutex_;
   // Outlives each evaluation: a string literal in the formula surfaces in the
   // returned Value as a view into this buffer, and the caller consumes each
   // result before asking for the next one (which resets the arena).

@@ -469,10 +469,6 @@ void CyclicComponentEvaluator::commit(CellNodeId cell, Value value, bool note_wa
     return;
   }
   Sheet& sheet = workbook_.sheet(cell.sheet_id);
-  std::unique_lock<std::mutex> guard;
-  if (commit_mutex_ != nullptr) {
-    guard = std::unique_lock<std::mutex>(*commit_mutex_);
-  }
   CellResult result;
   result.value = value;
   const bool publish_touches = last_cell_ == cell;
@@ -481,9 +477,6 @@ void CyclicComponentEvaluator::commit(CellNodeId cell, Value value, bool note_wa
   }
   result.clear = !result.detail.has_value();
   commit_cell_result(sheet, cell.row, cell.col, result);
-  if (guard.owns_lock()) {
-    guard.unlock();
-  }
   if (publish_touches && !arena_.exhausted()) {
     publish_host_touches(workbook_, cell, last_touches_);
   }

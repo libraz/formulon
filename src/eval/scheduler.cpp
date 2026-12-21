@@ -236,8 +236,7 @@ SccOutcome process_scc(ComponentCells component, Workbook& wb, const DepGraph& g
   if (is_cyclic_component(component, graph)) {
     // A cycle commits pass by pass, so it runs on the calling thread only.
     assert(iter_opts.runs_passes() && staged == nullptr);
-    CyclicComponentEvaluator evaluator(wb, registry, arena, release_callback, release_user_data, obs.log, obs.ordinal,
-                                       /*commit_mutex=*/nullptr);
+    CyclicComponentEvaluator evaluator(wb, registry, arena, release_callback, release_user_data, obs.log, obs.ordinal);
     const std::vector<CellNodeId> cells = cells_of_component(component);
     if (obs.log != nullptr) {
       // A reader already evaluated as a singleton starts from the value it showed before.

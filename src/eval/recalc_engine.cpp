@@ -940,7 +940,7 @@ Expected<void, Error> RecalcEngine::evaluate_cyclic_component_locked(const Seria
                                                                      const char* iterative_oom_message) {
   const std::uint64_t ordinal = pass.dynamic.next_ordinal();
   CyclicComponentEvaluator evaluator(pass.workbook, pass.registry, pass.arena, pass.release_callback,
-                                     pass.release_queue, &pass.dynamic.log(), ordinal, /*commit_mutex=*/nullptr);
+                                     pass.release_queue, &pass.dynamic.log(), ordinal);
 
   std::vector<CellNodeId> cells = cells_of_component(component);
   if (!iterative_.runs_passes()) {
