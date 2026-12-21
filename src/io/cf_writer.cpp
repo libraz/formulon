@@ -153,11 +153,13 @@ void AppendColorScale(std::string& out, const cf::ColorScaleSpec& s, ExcelHost h
 
 /// `linked`: the bar has an x14 counterpart, which carries its lengths.
 /// Excel then leaves the legacy lengths at the pre-2010 defaults (10/90,
-/// omitted), and so does this writer.
+/// omitted), and so does this writer. Excel also saves an unlinked bar at
+/// the default lengths with neither attribute.
 void AppendDataBar(std::string& out, const cf::DataBarSpec& d, bool linked, ExcelHost host,
                    const parser::ExternalBookIndexer* indexer) {
   out.append("<dataBar");
-  if (!linked) {
+  if (!linked &&
+      (d.min_length_pct != cf::kDefaultDataBarMinLengthPct || d.max_length_pct != cf::kDefaultDataBarMaxLengthPct)) {
     append_xml_attr_uint(out, "minLength", d.min_length_pct);
     append_xml_attr_uint(out, "maxLength", d.max_length_pct);
   }

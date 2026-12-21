@@ -698,6 +698,25 @@ TEST(CFWriter, PlainDataBarProducesNoExtensionContent) {
   EXPECT_EQ(RoundTrip({cf})[0].rules[0].data_bar->axis_position, cf::DataBarAxisPosition::None);
 }
 
+TEST(CFWriter, DataBarAtTheDefaultLengthsWritesNoLengths) {
+  const cf::ConditionalFormat cf = LegacyShapedDataBar();
+  ASSERT_EQ(cf.rules[0].data_bar->min_length_pct, cf::kDefaultDataBarMinLengthPct);
+  ASSERT_EQ(cf.rules[0].data_bar->max_length_pct, cf::kDefaultDataBarMaxLengthPct);
+  const std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
+  EXPECT_NE(xml.find("<dataBar>"), std::string::npos) << xml;
+  EXPECT_EQ(xml.find("Length="), std::string::npos) << xml;
+  const auto out = RoundTrip({cf});
+  EXPECT_EQ(out[0].rules[0].data_bar->min_length_pct, cf::kDefaultDataBarMinLengthPct);
+  EXPECT_EQ(out[0].rules[0].data_bar->max_length_pct, cf::kDefaultDataBarMaxLengthPct);
+}
+
+TEST(CFWriter, DataBarAtOtherLengthsWritesBothLengths) {
+  cf::ConditionalFormat cf = LegacyShapedDataBar();
+  cf.rules[0].data_bar->min_length_pct = 0;
+  const std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
+  EXPECT_NE(xml.find("<dataBar minLength=\"0\" maxLength=\"90\">"), std::string::npos) << xml;
+}
+
 TEST(CFWriter, AutomaticAxisDataBarNeedsTheExtension) {
   // The legacy element draws no axis, so an automatic axis survives a save
   // only through the x14 counterpart, which states it by omitting the attribute.
