@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -954,6 +955,73 @@ void Sheet::rebuild_formula_index_locked() {
       if (!cell.formula_text.empty()) {
         formula_cells_.insert(formula_cell_key(row, col));
       }
+    }
+  }
+}
+
+void Sheet::shift_formula_index_locked(const StructuralEdit& edit) {
+  using Index = std::set<std::uint64_t>;
+  const auto key_row = [](std::uint64_t key) { return static_cast<std::uint32_t>(key & 0xFFFFFFFFU); };
+  const auto key_col = [](std::uint64_t key) { return static_cast<std::uint32_t>(key >> 32U); };
+  // Moves one key, or drops it when the edit removes its cell; `after` is the key that followed it.
+  const auto move_key = [&](Index::iterator at, Index::iterator after) {
+    Index::node_type node = formula_cells_.extract(at);
+    std::uint32_t row = key_row(node.value());
+    std::uint32_t col = key_col(node.value());
+    if (!shift_cell(edit, row, col)) {
+      return after;
+    }
+    node.value() = formula_cell_key(row, col);
+    return formula_cells_.insert(after, std::move(node));
+  };
+  // A run that keeps its order under the shift moves in place, each key landing just before its old successor: a
+  // delete walks it upwards and an insert downwards, so no key lands on one that has not moved yet.
+  const auto shift_run = [&](Index::iterator first, Index::iterator last) {
+    std::size_t count = static_cast<std::size_t>(std::distance(first, last));
+    if (edit.is_delete) {
+      for (Index::iterator it = first; count != 0U; --count) {
+        const Index::iterator after = std::next(it);
+        (void)move_key(it, after);
+        it = after;
+      }
+    } else {
+      for (Index::iterator it = last; count != 0U; --count) {
+        it = move_key(std::prev(it), it);
+      }
+    }
+  };
+  if (edit.row_axis) {
+    // Each column's keys from row `index` on (the band's columns only, for a band edit).
+    const std::uint32_t last_col = edit.band.has_value() ? edit.band->last : kMaxCols - 1U;
+    auto it = formula_cells_.lower_bound(formula_cell_key(0U, edit.band.has_value() ? edit.band->first : 0U));
+    while (it != formula_cells_.end() && key_col(*it) <= last_col) {
+      const std::uint32_t col = key_col(*it);
+      const Index::iterator end = formula_cells_.lower_bound(formula_cell_key(0U, col + 1U));
+      shift_run(formula_cells_.lower_bound(formula_cell_key(edit.index, col)), end);
+      it = end;
+    }
+    return;
+  }
+  if (!edit.band.has_value()) {
+    shift_run(formula_cells_.lower_bound(formula_cell_key(0U, edit.index)), formula_cells_.end());
+    return;
+  }
+  // A band of rows moving across columns interleaves with the rows that stay, so its keys all leave before any lands.
+  std::vector<Index::node_type> moving;
+  for (auto it = formula_cells_.lower_bound(formula_cell_key(0U, edit.index)); it != formula_cells_.end();) {
+    const auto next = std::next(it);
+    const std::uint32_t row = key_row(*it);
+    if (row >= edit.band->first && row <= edit.band->last) {
+      moving.push_back(formula_cells_.extract(it));
+    }
+    it = next;
+  }
+  for (Index::node_type& node : moving) {
+    std::uint32_t row = key_row(node.value());
+    std::uint32_t col = key_col(node.value());
+    if (shift_cell(edit, row, col)) {
+      node.value() = formula_cell_key(row, col);
+      formula_cells_.insert(std::move(node));
     }
   }
 }

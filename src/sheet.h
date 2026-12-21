@@ -1727,9 +1727,12 @@ class Sheet {
   /// Caller must hold `spill_mutex_`.
   void index_formula_cell_locked(std::uint32_t row, std::uint32_t col, bool has_formula);
 
-  /// Rebuilds `formula_cells_` from `rows_` after a structural edit moved
-  /// cells wholesale. Caller must hold `spill_mutex_`.
+  /// Rebuilds `formula_cells_` from `rows_`. Caller must hold `spill_mutex_`.
   void rebuild_formula_index_locked();
+
+  /// Moves the keys of `formula_cells_` that `edit` moves, after `rows_` moved by the same cell rule
+  /// (`shift_cell`), and drops those it removes. Caller must hold `spill_mutex_`.
+  void shift_formula_index_locked(const StructuralEdit& edit);
 
   /// Member-wise copy used by `clone_as`; the `sheet_copy` members apply their
   /// own copy rule. Caller must hold `spill_mutex_` of `other`.

@@ -856,6 +856,23 @@ TEST(StructuralRekeyEquivalence, SeededEditSequenceMatchesFreshRegistration) {
     SCOPED_TRACE("step " + std::to_string(step) + (edit.is_delete ? " delete " : " insert ") +
                  (edit.row_axis ? "rows " : "cols ") + std::to_string(edit.index) + "+" + std::to_string(edit.count) +
                  (edit.band ? " band" : ""));
+    // The sheet's formula index shifts with the edit instead of being rebuilt; it must list what a scan finds.
+    for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
+      std::vector<std::pair<std::uint32_t, std::uint32_t>> scanned;  // (col, row), the index's order
+      for (const auto& [row, cells] : wb.sheet(s).rows()) {
+        for (const auto& [col, cell] : cells) {
+          if (!cell.formula_text.empty()) {
+            scanned.emplace_back(static_cast<std::uint32_t>(col), row);
+          }
+        }
+      }
+      std::sort(scanned.begin(), scanned.end());
+      std::vector<std::pair<std::uint32_t, std::uint32_t>> indexed;
+      for (const CellAddress address : wb.sheet(s).all_formula_cells()) {
+        indexed.emplace_back(address.col, address.row);
+      }
+      EXPECT_EQ(indexed, scanned) << "sheet " << s;
+    }
     RecalcEngine fresh;
     for (const CellNodeId cell : FormulaCells(wb)) {
       Arena arena;

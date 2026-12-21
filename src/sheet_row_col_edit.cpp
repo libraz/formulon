@@ -3,11 +3,13 @@
 // coordinate remap of every sheet-attached structure that follows it.
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -1211,7 +1213,12 @@ void Sheet::shift_sheet_metadata(const StructuralEdit& edit) {
 
 void Sheet::finalize_structural_edit_locked(const StructuralEdit& edit) {
   clear_committed_spills_locked();
+  shift_formula_index_locked(edit);
+#ifndef NDEBUG
+  const std::set<std::uint64_t> shifted = formula_cells_;
   rebuild_formula_index_locked();
+  assert(formula_cells_ == shifted && "the formula index shifts by the cell rule the cells moved by");
+#endif
   shift_blocked_spills_locked(edit);
   shift_sheet_metadata(edit);
   if (!edit.is_delete) {
