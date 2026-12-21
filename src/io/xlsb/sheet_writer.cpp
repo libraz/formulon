@@ -291,16 +291,16 @@ Expected<void, Error> EmitFormattingAndValidation(std::vector<std::uint8_t>& bod
 }
 
 // The one shared formula shape Excel is measured writing as a BrtShrFmla: a relative cell of its own sheet times a
-// number, in that order.
+// number, in that order, with no parentheses.
 bool MeasuredSharedShape(const parser::AstNode& node) {
   if (node.kind() != parser::NodeKind::BinaryOp || node.as_binary_arity() != 2U ||
-      node.as_binary_op(0) != parser::BinOp::Mul) {
+      node.as_binary_op(0) != parser::BinOp::Mul || node.paren_depth() != 0U) {
     return false;
   }
   const parser::AstNode& cell = node.as_binary_operand(0);
   const parser::AstNode& factor = node.as_binary_operand(1);
   if (cell.kind() != parser::NodeKind::Ref || factor.kind() != parser::NodeKind::Literal ||
-      !factor.as_literal().is_number()) {
+      !factor.as_literal().is_number() || cell.paren_depth() != 0U || factor.paren_depth() != 0U) {
     return false;
   }
   const parser::Reference& ref = cell.as_ref();

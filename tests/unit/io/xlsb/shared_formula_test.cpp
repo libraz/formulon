@@ -301,10 +301,10 @@ TEST(XlsbSharedFormula, GroupsBelowTheMeasuredSizeAreWrittenCellByCell) {
 
 TEST(XlsbSharedFormula, ShapesBeyondTheMeasuredOneAreWrittenCellByCell) {
   // Only a relative cell times a number is measured; a call, a bare or absolute reference, a chain,
-  // another operator, a prefix operator and a constant keep the individual form.
+  // another operator, parentheses, a prefix operator and a constant keep the individual form.
   const MergeRange ref{1, 3, 6, 3};
-  for (const char* pattern :
-       {"=SUM(@,1)", "=@", "=$A$2*10", "=@*10+1", "=@*10*2", "=@+10", "=@&\"x\"", "=10*@", "=-@", "=5"}) {
+  for (const char* pattern : {"=SUM(@,1)", "=@", "=$A$2*10", "=@*10+1", "=@*10*2", "=@+10", "=@&\"x\"", "=10*@",
+                              "=(@*10)", "=(@)*10", "=-@", "=5"}) {
     SCOPED_TRACE(pattern);
     ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr);
   }
