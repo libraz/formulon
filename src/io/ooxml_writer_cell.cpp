@@ -318,16 +318,32 @@ bool SharableMember(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
   return cell != nullptr && cell->shared_formula_member && SharableFormulaCell(sheet, row, col, cell);
 }
 
-// The group's master: its first sharable member in row order, or nullopt when none is left.
-std::optional<CellAddress> GroupMaster(const Sheet& sheet, const MergeRange& ref) {
-  for (std::uint32_t row = ref.first_row; row <= ref.last_row; ++row) {
-    for (std::uint32_t col = ref.first_col; col <= ref.last_col; ++col) {
-      if (SharableMember(sheet, row, col)) {
-        return CellAddress{row, col};
-      }
+// Formula cells a save may revisit across overlapping groups beyond twice the distinct ones it has seen; the groups
+// past it are written individually, so the walk stays linear in the sheet's formula cells.
+constexpr std::size_t kSharedRevisitSlack = 65536U;
+
+// The sharable members of the group over `ref` that no earlier group covered, in row order; the first is the
+// master. The walk visits the formula cells inside `ref`, never its whole area, adding them to `seen` and their
+// count to `*visited`.
+std::vector<CellAddress> GroupMembers(const Sheet& sheet, const MergeRange& ref,
+                                      std::unordered_set<std::uint64_t>& seen, std::size_t* visited) {
+  std::vector<CellAddress> members;
+  const std::vector<CellAddress> cells =
+      sheet.formula_cells_in(ref.first_row, ref.first_col, ref.last_row, ref.last_col);
+  *visited += cells.size();
+  for (const CellAddress& at : cells) {
+    if (seen.insert(dynamic_array_cell_key(at.row, at.col)).second && SharableMember(sheet, at.row, at.col)) {
+      members.push_back(at);
     }
   }
-  return std::nullopt;
+  const auto by_row = [&members](std::uint32_t lhs, std::uint32_t rhs) {
+    return members[lhs].row != members[rhs].row ? members[lhs].row < members[rhs].row
+                                                : members[lhs].col < members[rhs].col;
+  };
+  std::vector<std::uint32_t> order;
+  sorted_index_order(order, static_cast<std::uint32_t>(members.size()), make_index_less(by_row));
+  apply_index_order(members, order);
+  return members;
 }
 
 // The role of each cell of the sheet's shared-formula groups, verified now:
@@ -335,19 +351,25 @@ std::optional<CellAddress> GroupMaster(const Sheet& sheet, const MergeRange& ref
 // function, is written individually; a member is shared only when its
 // formula is the master's moved to its cell, as text, and every cell that is
 // no member is written on its own. The group keeps its `ref`. `si` counts
-// from 0 over the groups written; a cell keeps the first group claiming it.
+// from 0 over the groups written; a cell belongs to the first group whose `ref` covers it.
 SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host) {
   SharedRoles roles;
   std::uint32_t next_si = 0;
   Arena master_arena;
   Arena member_arena;
   Arena shift_arena;
+  std::unordered_set<std::uint64_t> seen;
+  std::size_t visited = 0;
   for (const SharedFormulaGroup& group : sheet.shared_formula_groups()) {
+    if (visited > 2U * seen.size() + kSharedRevisitSlack) {
+      break;
+    }
     const MergeRange& ref = group.ref;
-    const std::optional<CellAddress> at = GroupMaster(sheet, ref);
-    if (!at || roles.count(dynamic_array_cell_key(at->row, at->col)) != 0U) {
+    const std::vector<CellAddress> members = GroupMembers(sheet, ref, seen, &visited);
+    if (members.empty()) {
       continue;
     }
+    const CellAddress* at = &members.front();
     const Cell* master = sheet.cell_at(at->row, at->col);
     const parser::AstNode* root = CellFormulaRoot(*master, master_arena);
     if (root == nullptr || xlsb::formula_recalc_flags(*root, name_shapes, host).calls_registered_host) {
@@ -355,20 +377,17 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
     }
     const std::uint32_t si = next_si++;
     roles.emplace(dynamic_array_cell_key(at->row, at->col), SharedRole{si, true, ref});
-    for (std::uint32_t row = ref.first_row; row <= ref.last_row; ++row) {
-      for (std::uint32_t col = ref.first_col; col <= ref.last_col; ++col) {
-        if (!SharableMember(sheet, row, col) || roles.count(dynamic_array_cell_key(row, col)) != 0U) {
-          continue;
-        }
-        const Cell* cell = sheet.cell_at(row, col);
-        const parser::AstNode* own = CellFormulaRoot(*cell, member_arena);
-        shift_arena.reset();
-        const parser::AstNode* moved = parser::shift_relative_refs(
-            *root, shift_arena, static_cast<std::int32_t>(row) - static_cast<std::int32_t>(at->row),
-            static_cast<std::int32_t>(col) - static_cast<std::int32_t>(at->col));
-        if (own != nullptr && moved != nullptr && parser::format_formula(*own) == parser::format_formula(*moved)) {
-          roles.emplace(dynamic_array_cell_key(row, col), SharedRole{si, false, ref});
-        }
+    for (std::size_t i = 1; i < members.size(); ++i) {
+      const std::uint32_t row = members[i].row;
+      const std::uint32_t col = members[i].col;
+      const Cell* cell = sheet.cell_at(row, col);
+      const parser::AstNode* own = CellFormulaRoot(*cell, member_arena);
+      shift_arena.reset();
+      const parser::AstNode* moved = parser::shift_relative_refs(
+          *root, shift_arena, static_cast<std::int32_t>(row) - static_cast<std::int32_t>(at->row),
+          static_cast<std::int32_t>(col) - static_cast<std::int32_t>(at->col));
+      if (own != nullptr && moved != nullptr && parser::format_formula(*own) == parser::format_formula(*moved)) {
+        roles.emplace(dynamic_array_cell_key(row, col), SharedRole{si, false, ref});
       }
     }
   }

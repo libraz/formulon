@@ -1222,8 +1222,8 @@ class Sheet {
   /// the tables non-overlapping.
   std::vector<DataTable>& mutable_data_tables() noexcept { return data_tables_; }
 
-  /// The shared-formula groups a calculated-column fill registered, in
-  /// registration order; their `ref`s move with row and column edits, and
+  /// The shared-formula groups a calculated-column fill or an `.xlsx` load
+  /// registered, in registration order; their `ref`s move with row and column edits, and
   /// their members are the cells marked `Cell::shared_formula_member`.
   const std::vector<SharedFormulaGroup>& shared_formula_groups() const noexcept { return shared_formula_groups_; }
   std::vector<SharedFormulaGroup>& mutable_shared_formula_groups() noexcept { return shared_formula_groups_; }
@@ -1794,7 +1794,7 @@ class Sheet {
   sheet_copy::GuardedCount rich_value_count_;
   // What-If data tables (`<f t="dataTable">`), shifted with row/column edits.
   std::vector<DataTable> data_tables_;
-  // See `shared_formula_groups()`; not read from files.
+  // See `shared_formula_groups()`.
   std::vector<SharedFormulaGroup> shared_formula_groups_;
   // Hyperlinks from `<hyperlinks>` plus the sheet's rels file. Empty by default.
   std::vector<Hyperlink> hyperlinks_;

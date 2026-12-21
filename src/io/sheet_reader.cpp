@@ -83,6 +83,8 @@ struct SharedFormulaMaster {
   std::uint32_t col = 0;
   std::unique_ptr<Parsed> parsed;
   bool parse_failed = false;
+  /// The master's `ref`, its own cell when `ref` is absent or does not parse.
+  MergeRange ref;
 };
 
 /// Error for a follower `<f t="shared">` whose `si` has no registered master.
@@ -186,7 +188,33 @@ std::string ShiftSharedFormulaText(SharedFormulaMaster& master, std::uint32_t ta
   if (shifted == nullptr) {
     return master.text;
   }
-  return parser::format_formula(*shifted);
+  // A shift can invert an area whose corners mix relative and absolute parts; each cell is stored top-left first.
+  return parser::order_area_corners(parser::format_formula(*shifted));
+}
+
+/// Registers the shared-formula master `(row, col)` with body `body` and group range `ref` under `si`.
+const SharedFormulaMaster& RegisterSharedMaster(std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared,
+                                                std::uint32_t si, std::string body, std::uint32_t row,
+                                                std::uint32_t col, std::string_view ref) {
+  SharedFormulaMaster& master = shared[si];
+  master = SharedFormulaMaster{std::move(body), row, col, nullptr, false, MergeRange{row, col, row, col}};
+  MergeRange stored;
+  if (parse_a1_range(ref, &stored)) {
+    master.ref = stored;
+  }
+  return master;
+}
+
+/// Puts the shared-formula cell `(row, col)` of `master`'s group into the sheet's groups, as Excel keeps a loaded
+/// group: the master registers the group's `ref`, and a cell inside `ref` with a formula is a member.
+void JoinSharedGroup(Sheet& sheet, const SharedFormulaMaster& master, std::uint32_t row, std::uint32_t col) {
+  if (row == master.row && col == master.col) {
+    sheet.mutable_shared_formula_groups().push_back(SharedFormulaGroup{master.ref});
+  }
+  const MergeRange& ref = master.ref;
+  if (row >= ref.first_row && row <= ref.last_row && col >= ref.first_col && col <= ref.last_col) {
+    sheet.set_cell_shared_formula_member(row, col);
+  }
 }
 
 /// Records a dynamic-array anchor for a `<f t="array" ref="...">`. The
@@ -269,7 +297,9 @@ std::string LoadedFormulaBody(std::string_view body) {
 ///     so `formula_out` comes out empty and the cell keeps its cached `<v>`.
 Expected<void, Error> ResolveFormula(const pugi::xml_node& c_node,
                                      std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared, std::uint32_t row,
-                                     std::uint32_t col, std::string& formula_out) {
+                                     std::uint32_t col, std::string& formula_out,
+                                     const SharedFormulaMaster** group_out) {
+  *group_out = nullptr;
   pugi::xml_node f_node = c_node.child("f");
   if (!f_node) {
     formula_out.clear();
@@ -300,8 +330,8 @@ Expected<void, Error> ResolveFormula(const pugi::xml_node& c_node,
   if (!body.empty()) {
     // Master occurrence: register and use as formula text.
     body = LoadedFormulaBody(body);
-    shared[si] = SharedFormulaMaster{body, row, col, nullptr, false};
-    formula_out = std::move(body);
+    formula_out = body;
+    *group_out = &RegisterSharedMaster(shared, si, std::move(body), row, col, f_node.attribute("ref").value());
     return Expected<void, Error>::Ok();
   }
   // Slave occurrence: look up master.
@@ -310,6 +340,7 @@ Expected<void, Error> ResolveFormula(const pugi::xml_node& c_node,
     return UnknownSharedSi("sheet_reader", si);
   }
   formula_out = ShiftSharedFormulaText(it->second, row, col);
+  *group_out = &it->second;
   return Expected<void, Error>::Ok();
 }
 
@@ -491,8 +522,9 @@ Expected<void, Error> read_sheet_data(const pugi::xml_document& sheet_doc, std::
 
       // Resolve formula text (handling shared-formula reuse).
       std::string formula_text;
+      const SharedFormulaMaster* shared_group = nullptr;
       if (!ctx.cached_values_only) {
-        auto resolved = ResolveFormula(c, shared_formulas, parsed.row, parsed.col, formula_text);
+        auto resolved = ResolveFormula(c, shared_formulas, parsed.row, parsed.col, formula_text, &shared_group);
         if (!resolved) {
           return std::move(resolved.error());
         }
@@ -507,6 +539,9 @@ Expected<void, Error> read_sheet_data(const pugi::xml_document& sheet_doc, std::
 
       if (ctx.cached_values_only) {
         continue;
+      }
+      if (shared_group != nullptr) {
+        JoinSharedGroup(workbook.sheet(sheet_index), *shared_group, parsed.row, parsed.col);
       }
       // Record a dynamic-array anchor so its cached spill targets do not
       // read back as blocking literals (see `RegisterArraySpills`).
@@ -583,7 +618,9 @@ struct SaxApplyState {
 /// no text), so the diagnostics side-effect lives in `ApplyCellRecord`
 /// where `rec.f_t` is still available for the check.
 Expected<std::string, Error> ResolveSharedFromRecord(const CellRecord& rec,
-                                                     std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared) {
+                                                     std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared,
+                                                     const SharedFormulaMaster** group_out) {
+  *group_out = nullptr;
   if (rec.f_t != "shared") {
     return LoadedFormulaBody(rec.formula);
   }
@@ -595,7 +632,7 @@ Expected<std::string, Error> ResolveSharedFromRecord(const CellRecord& rec,
   std::string body = LoadedFormulaBody(rec.formula);
   if (!body.empty()) {
     // Master occurrence: register and use its body.
-    shared[si] = SharedFormulaMaster{body, rec.row, rec.col, nullptr, false};
+    *group_out = &RegisterSharedMaster(shared, si, body, rec.row, rec.col, rec.f_ref);
     return body;
   }
   // Follower occurrence: shift the registered master into this cell.
@@ -603,6 +640,7 @@ Expected<std::string, Error> ResolveSharedFromRecord(const CellRecord& rec,
   if (it == shared.end()) {
     return UnknownSharedSi("sheet_reader_sax", si);
   }
+  *group_out = &it->second;
   return ShiftSharedFormulaText(it->second, rec.row, rec.col);
 }
 
@@ -639,7 +677,8 @@ Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_i
     xf = 0;
   }
   // Resolve shared-formula groups (plain formulas pass straight through).
-  ASSIGN_OR_RETURN(auto formula, ResolveSharedFromRecord(rec, shared));
+  const SharedFormulaMaster* shared_group = nullptr;
+  ASSIGN_OR_RETURN(auto formula, ResolveSharedFromRecord(rec, shared, &shared_group));
   const std::string& formula_text = formula;
 
   // Inline-string cells with <rPh> annotations carry their kana on the
@@ -650,6 +689,9 @@ Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_i
                                  cell_budget, "context=sheet_reader_sax");
   if (!applied) {
     return std::move(applied.error());
+  }
+  if (shared_group != nullptr && !ctx.cached_values_only) {
+    JoinSharedGroup(workbook.sheet(sheet_index), *shared_group, rec.row, rec.col);
   }
   // Record a dynamic-array anchor so its cached spill targets do not read
   // back as blocking literals (see `RegisterArraySpills`).

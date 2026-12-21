@@ -277,16 +277,17 @@ TEST(FormulonCApiTableEntryFill, AnyWriteToAFilledCellEndsItsGroupMembership) {
   ASSERT_EQ(Groups(batch).size(), 1U);
   EXPECT_EQ(Groups(batch)[0].ref, (formulon::MergeRange{1, 2, 4, 2}));
 
-  // A loaded book has no groups, so none of its cells is a member.
+  // A loaded book keeps the group the save wrote, with every filled cell a member.
   WorkbookGuard saved_from;
   filled(saved_from);
   BufferGuard saved;
   ASSERT_EQ(fm_workbook_save(saved_from.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
   WorkbookGuard loaded;
   ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0) << fm_get_last_error_message();
-  EXPECT_TRUE(Groups(loaded).empty());
+  ASSERT_EQ(Groups(loaded).size(), 1U);
+  EXPECT_EQ(Groups(loaded)[0].ref, (formulon::MergeRange{1, 2, 4, 2}));
   for (std::uint32_t row = 1; row <= 4U; ++row) {
-    EXPECT_FALSE(IsMember(loaded, row, 2)) << row;
+    EXPECT_TRUE(IsMember(loaded, row, 2)) << row;
   }
 }
 

@@ -1,0 +1,272 @@
+// Loaded `.xlsx` shared-formula groups: the reader keeps each group and its members, so a save writes the group
+// back shared with its stored `ref`, and a cell written after load leaves the group as it does in Excel.
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "cell.h"
+#include "gtest/gtest.h"
+#include "io/ooxml_reader.h"
+#include "io/sheet_reader.h"
+#include "sheet.h"
+#include "support/ooxml_package_fixture.h"
+#include "support/roundtrip_symmetry.h"
+#include "value.h"
+#include "workbook.h"
+
+namespace formulon {
+namespace {
+
+std::string SheetXml(std::string_view rows) {
+  std::string xml("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+  xml.append(rows);
+  xml.append("</sheetData></worksheet>");
+  return xml;
+}
+
+/// A2:A5 = 1..4; C2 shares A2*2 over `ref` with followers C3:C5.
+std::string ColumnGroup(std::string_view ref) {
+  std::string rows;
+  for (int r = 2; r <= 5; ++r) {
+    const std::string n = std::to_string(r);
+    rows += "<row r=\"" + n + "\"><c r=\"A" + n + "\"><v>" + std::to_string(r - 1) + "</v></c><c r=\"C" + n + "\">";
+    if (r == 2) {
+      rows += "<f t=\"shared\" ref=\"" + std::string(ref) + "\" si=\"0\">A2*2</f>";
+    } else {
+      rows += "<f t=\"shared\" si=\"0\"/>";
+    }
+    rows += "<v>" + std::to_string(2 * (r - 1)) + "</v></c></row>";
+  }
+  return SheetXml(rows);
+}
+
+/// The two read paths: DOM (no streaming threshold) and SAX (every sheet streamed).
+std::vector<std::size_t> Thresholds() {
+  std::vector<std::size_t> out{static_cast<std::size_t>(-1)};
+  if (io::kSaxThresholdBytes != static_cast<std::size_t>(-1)) {
+    out.push_back(0U);
+  }
+  return out;
+}
+
+Workbook Load(const std::string& sheet_xml, std::size_t threshold) {
+  const std::vector<std::uint8_t> pkg =
+      test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml);
+  auto read = io::internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(pkg), threshold);
+  EXPECT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  return read ? std::move(read.value().workbook) : Workbook::create();
+}
+
+std::string SavedSheet(const Workbook& wb) {
+  auto saved = wb.save();
+  EXPECT_TRUE(static_cast<bool>(saved)) << (saved ? "" : saved.error().message);
+  std::string sheet;
+  if (saved) {
+    EXPECT_TRUE(
+        static_cast<bool>(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet)));
+  }
+  return sheet;
+}
+
+/// The `<f ...>` element of cell `addr` in `sheet`, "" when the cell has none.
+std::string FormulaOf(const std::string& sheet, std::string_view addr) {
+  const std::string key = "<c r=\"" + std::string(addr) + "\"";
+  const std::size_t at = sheet.find(key);
+  if (at == std::string::npos) {
+    return {};
+  }
+  const std::size_t end = sheet.find("</c>", at);
+  const std::size_t f = sheet.find("<f", at);
+  if (f == std::string::npos || f > end) {
+    return {};
+  }
+  const std::size_t tag_end = sheet.find('>', f);
+  const std::size_t stop = sheet[tag_end - 1] == '/' ? tag_end + 1U : sheet.find("</f>", f) + 4U;
+  return sheet.substr(f, stop - f);
+}
+
+bool Member(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
+  const Cell* cell = wb.sheet(0).cell_at(row, col);
+  return cell != nullptr && cell->shared_formula_member;
+}
+
+TEST(XlsxSharedFormulaGroup, LoadedGroupIsKeptWithItsMembers) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const Workbook wb = Load(ColumnGroup("C2:C5"), threshold);
+    ASSERT_EQ(wb.sheet(0).shared_formula_groups().size(), 1U);
+    EXPECT_EQ(wb.sheet(0).shared_formula_groups()[0].ref, (MergeRange{1, 2, 4, 2}));
+    for (std::uint32_t row = 1; row <= 4U; ++row) {
+      EXPECT_TRUE(Member(wb, row, 2)) << row;
+    }
+  }
+}
+
+TEST(XlsxSharedFormulaGroup, UnchangedGroupSavesShared) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const std::string sheet = SavedSheet(Load(ColumnGroup("C2:C5"), threshold));
+    EXPECT_EQ(FormulaOf(sheet, "C2"), "<f t=\"shared\" ref=\"C2:C5\" si=\"0\">A2*2</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C3"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C5"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+// Excel keeps `ref` when a cell leaves the group and moves the master to the first remaining member.
+TEST(XlsxSharedFormulaGroup, ValueOverTheMasterMovesTheMasterAndKeepsTheRef) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    Workbook wb = Load(ColumnGroup("C2:C5"), threshold);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 1, 2, Value::number(7.0))));
+    const std::string sheet = SavedSheet(wb);
+    EXPECT_EQ(FormulaOf(sheet, "C2"), "") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C3"), "<f t=\"shared\" ref=\"C2:C5\" si=\"0\">A3*2</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C4"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+TEST(XlsxSharedFormulaGroup, OtherFormulaOverAMemberIsWrittenOnItsOwn) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    Workbook wb = Load(ColumnGroup("C2:C5"), threshold);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 3, 2, "=A4+1")));
+    const std::string sheet = SavedSheet(wb);
+    EXPECT_EQ(FormulaOf(sheet, "C2"), "<f t=\"shared\" ref=\"C2:C5\" si=\"0\">A2*2</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C3"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C4"), "<f>A4+1</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C5"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+TEST(XlsxSharedFormulaGroup, SameFormulaEnteredOverAMemberIsWrittenOnItsOwn) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    Workbook wb = Load(ColumnGroup("C2:C5"), threshold);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 3, 2, "=A4*2")));
+    const std::string sheet = SavedSheet(wb);
+    EXPECT_EQ(FormulaOf(sheet, "C4"), "<f>A4*2</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C5"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+TEST(XlsxSharedFormulaGroup, FollowerOutsideTheRefIsNoMember) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const Workbook wb = Load(ColumnGroup("C2:C4"), threshold);
+    EXPECT_TRUE(Member(wb, 3, 2));
+    EXPECT_FALSE(Member(wb, 4, 2));
+    EXPECT_EQ(wb.sheet(0).cell_at(4, 2)->formula_text, "=A5*2");
+    const std::string sheet = SavedSheet(wb);
+    EXPECT_EQ(FormulaOf(sheet, "C4"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C5"), "<f>A5*2</f>") << sheet;
+  }
+}
+
+TEST(XlsxSharedFormulaGroup, MasterWithoutARefIsAGroupOfItsOwnCell) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const std::string xml = SheetXml(
+        "<row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"0\">B1+1</f></c></row>"
+        "<row r=\"2\"><c r=\"A2\"><f t=\"shared\" si=\"0\"/></c></row>");
+    const Workbook wb = Load(xml, threshold);
+    ASSERT_EQ(wb.sheet(0).shared_formula_groups().size(), 1U);
+    EXPECT_EQ(wb.sheet(0).shared_formula_groups()[0].ref, (MergeRange{0, 0, 0, 0}));
+    EXPECT_TRUE(Member(wb, 0, 0));
+    EXPECT_FALSE(Member(wb, 1, 0));
+    EXPECT_EQ(wb.sheet(0).cell_at(1, 0)->formula_text, "=B2+1");
+  }
+}
+
+// A stored `ref` over the whole grid costs the save only the formula cells inside it.
+TEST(XlsxSharedFormulaGroup, WholeGridRefSavesTheMembersShared) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const std::string sheet = SavedSheet(Load(ColumnGroup("A1:XFD1048576"), threshold));
+    EXPECT_EQ(FormulaOf(sheet, "C2"), "<f t=\"shared\" ref=\"A1:XFD1048576\" si=\"0\">A2*2</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C5"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+// A follower whose shift inverts an area mixing a relative and an absolute row is stored top-left corner first,
+// as Excel stores each cell of such a fill; it is then no longer the master moved and is written on its own.
+TEST(XlsxSharedFormulaGroup, FollowerWithAnInvertedAreaIsStoredTopLeftFirst) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const std::string xml = SheetXml(
+        "<row r=\"2\"><c r=\"C2\"><f t=\"shared\" ref=\"C2:C4\" si=\"0\">SUM(E2:G$3)</f></c></row>"
+        "<row r=\"3\"><c r=\"C3\"><f t=\"shared\" si=\"0\"/></c></row>"
+        "<row r=\"4\"><c r=\"C4\"><f t=\"shared\" si=\"0\"/></c></row>");
+    const Workbook wb = Load(xml, threshold);
+    EXPECT_EQ(wb.sheet(0).cell_at(1, 2)->formula_text, "=SUM(E2:G$3)");
+    EXPECT_EQ(wb.sheet(0).cell_at(2, 2)->formula_text, "=SUM(E3:G$3)");
+    EXPECT_EQ(wb.sheet(0).cell_at(3, 2)->formula_text, "=SUM(E$3:G4)");
+    const std::string sheet = SavedSheet(wb);
+    EXPECT_EQ(FormulaOf(sheet, "C3"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C4"), "<f>SUM(E$3:G4)</f>") << sheet;
+  }
+}
+
+TEST(XlsxSharedFormulaGroup, RefThatDoesNotParseIsTheMastersOwnCell) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const Workbook wb = Load(ColumnGroup("C:C"), threshold);
+    ASSERT_EQ(wb.sheet(0).shared_formula_groups().size(), 1U);
+    EXPECT_EQ(wb.sheet(0).shared_formula_groups()[0].ref, (MergeRange{1, 2, 1, 2}));
+    EXPECT_FALSE(Member(wb, 2, 2));
+  }
+}
+
+TEST(XlsxSharedFormulaGroup, ReusedSiStartsAnotherGroup) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const std::string xml = SheetXml(
+        "<row r=\"2\"><c r=\"C2\"><f t=\"shared\" ref=\"C2:C3\" si=\"0\">A2*2</f></c>"
+        "<c r=\"E2\"><f t=\"shared\" ref=\"E2:E3\" si=\"0\">A2+5</f></c></row>"
+        "<row r=\"3\"><c r=\"E3\"><f t=\"shared\" si=\"0\"/></c></row>");
+    const Workbook wb = Load(xml, threshold);
+    EXPECT_EQ(wb.sheet(0).shared_formula_groups().size(), 2U);
+    EXPECT_EQ(wb.sheet(0).cell_at(2, 4)->formula_text, "=A3+5");
+    const std::string sheet = SavedSheet(wb);
+    EXPECT_EQ(FormulaOf(sheet, "C2"), "<f t=\"shared\" ref=\"C2:C3\" si=\"0\">A2*2</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "E2"), "<f t=\"shared\" ref=\"E2:E3\" si=\"1\">A2+5</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "E3"), "<f t=\"shared\" si=\"1\"/>") << sheet;
+  }
+}
+
+// Groups whose refs all cover the whole grid: a cell belongs to the first, and the save stays linear in the
+// sheet's formula cells however many such groups the file holds.
+TEST(XlsxSharedFormulaGroup, OverlappingWholeGridGroupsSaveEachCellOnce) {
+  constexpr int kRows = 80;
+  std::string rows;
+  for (int row = 0; row < kRows; ++row) {
+    rows += "<row r=\"" + std::to_string(row + 1) + "\">";
+    for (int col = 0; col < 26; ++col) {
+      const int si = row * 26 + col;
+      rows += "<c r=\"" + std::string(1, static_cast<char>('A' + col)) + std::to_string(row + 1) + "\">";
+      rows += "<f t=\"shared\" ref=\"A1:XFD1048576\" si=\"" + std::to_string(si) + "\">1+" + std::to_string(si) +
+              "</f></c>";
+    }
+    rows += "</row>";
+  }
+  const Workbook wb = Load(SheetXml(rows), static_cast<std::size_t>(-1));
+  const std::string sheet = SavedSheet(wb);
+  EXPECT_EQ(FormulaOf(sheet, "A1"), "<f t=\"shared\" ref=\"A1:XFD1048576\" si=\"0\">1+0</f>");
+  EXPECT_EQ(FormulaOf(sheet, "B1"), "<f>1+1</f>");
+}
+
+TEST(XlsxSharedFormulaGroup, RowInsertAboveMovesTheLoadedGroup) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    Workbook wb = Load(ColumnGroup("C2:C5"), threshold);
+    ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 0, 1)));
+    const std::string sheet = SavedSheet(wb);
+    EXPECT_EQ(FormulaOf(sheet, "C3"), "<f t=\"shared\" ref=\"C3:C6\" si=\"0\">A3*2</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C6"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+}  // namespace
+}  // namespace formulon
