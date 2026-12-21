@@ -790,5 +790,99 @@ TEST(StructuralEditCaller, SpillOnAnotherSheetSurvivesNameRewrite) {
   EXPECT_EQ(Number(wb, 1U, "C1"), 24.0);
 }
 
+// The engine's digest without run-time edges (learned reads, spill footprints), which a fresh registration lacks.
+std::string RegisteredDigest(const RecalcEngine& engine) {
+  const std::string digest = engine.structural_digest_for_testing();
+  std::string out;
+  std::size_t at = 0U;
+  while (at < digest.size()) {
+    const std::size_t end = digest.find('\n', at);
+    std::string line = digest.substr(at, end - at);
+    at = end + 1U;
+    if (line.rfind("edge ", 0U) == 0U) {
+      for (const char* runtime : {" learned", " footprint"}) {
+        const std::size_t pos = line.find(runtime);
+        if (pos != std::string::npos) {
+          line.erase(pos, std::string(runtime).size());
+        }
+      }
+      if (line.find(" authored") == std::string::npos) {
+        continue;
+      }
+    }
+    out += line;
+    out += '\n';
+  }
+  return out;
+}
+
+// After a seeded sequence of row/column inserts and deletes, whole and banded, on a book with cross-sheet readers,
+// names, a table, spills, spill-bounded boxes and learned reads, each edit leaves the registered graph equal to a
+// fresh registration of the edited book, and the next incremental recalc equals a full one.
+TEST(StructuralRekeyEquivalence, SeededEditSequenceMatchesFreshRegistration) {
+  Workbook wb = Build(Features{});
+  // Spill-bounded boxes own learned reads; P8 moves and reads Sheet2, Sheet2!E4 reads a Sheet1 cell that moves.
+  for (const auto& [sheet, cell, text] :
+       {std::make_tuple(0U, "P5", "=SUM(N5#:O5)"), std::make_tuple(0U, "P6", "=LET(s,N5#,SUM(s:C9))"),
+        std::make_tuple(0U, "P7", "=SUM(INDEX(L5#,2):E12)"), std::make_tuple(0U, "P8", "=Sheet2!B5*2"),
+        std::make_tuple(1U, "E4", "=Sheet1!P8+Sheet1!D20")}) {
+    std::uint32_t row = 0;
+    std::uint32_t col = 0;
+    ASSERT_TRUE(a1::parse_a1_ref(cell, &row, &col));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, row, col, text))) << text;
+  }
+  SeedValues(wb);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  std::uint32_t state = 20261221U;
+  const auto next = [&state](std::uint32_t bound) {
+    state = state * 1664525U + 1013904223U;
+    return (state >> 8U) % bound;
+  };
+  std::size_t applied = 0U;
+  for (int step = 0; step < 40; ++step) {
+    StructuralEdit edit;
+    edit.row_axis = next(2U) == 0U;
+    edit.is_delete = next(2U) == 0U;
+    edit.index = next(edit.row_axis ? 30U : 14U);
+    edit.count = 1U + next(3U);
+    if (next(3U) == 0U) {
+      const std::uint32_t first = next(edit.row_axis ? 10U : 20U);
+      edit.band = Band{first, first + next(6U)};
+    }
+    if (!Apply(wb, edit)) {
+      continue;
+    }
+    ++applied;
+    SCOPED_TRACE("step " + std::to_string(step) + (edit.is_delete ? " delete " : " insert ") +
+                 (edit.row_axis ? "rows " : "cols ") + std::to_string(edit.index) + "+" + std::to_string(edit.count) +
+                 (edit.band ? " band" : ""));
+    RecalcEngine fresh;
+    for (const CellNodeId cell : FormulaCells(wb)) {
+      Arena arena;
+      const parser::AstNode* ast = FormulaAst(wb, cell, arena);
+      if (ast != nullptr) {
+        fresh.register_formula(cell, *ast, wb);
+      }
+    }
+    EXPECT_EQ(RegisteredDigest(wb.recalc_engine()), RegisteredDigest(fresh));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    std::vector<std::tuple<std::size_t, std::uint32_t, std::uint32_t, Value>> incremental;
+    for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
+      for (const auto& [row, cells] : wb.sheet(s).rows()) {
+        for (const auto& [col, cell] : cells) {
+          incremental.emplace_back(s, row, static_cast<std::uint32_t>(col), cell.cached_value);
+        }
+      }
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(default_registry())));
+    for (const auto& [s, row, col, value] : incremental) {
+      const Cell* cell = wb.sheet(s).cell_at(row, col);
+      ASSERT_NE(cell, nullptr);
+      EXPECT_TRUE(cell->cached_value == value) << "sheet " << s << " row " << row << " col " << col;
+    }
+  }
+  EXPECT_GE(applied, 20U) << "most edits must reach the engine";
+}
+
 }  // namespace
 }  // namespace formulon::eval

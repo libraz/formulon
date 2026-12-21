@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <initializer_list>
 #include <set>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -566,7 +565,13 @@ void DepGraph::remove_node(CellNodeId node) {
 
 void DepGraph::rekey_cells(const CellRelocation& relocation) {
   relocate_formula_members(relocation);
-  std::unordered_map<CellNodeId, CellNodeId, CellNodeIdHash> moved;
+  // The relocation is arithmetic, so a node's new key is computed where it is needed rather than looked up.
+  const auto map = [&](CellNodeId node) {
+    CellNodeId to = node;
+    return relocation.relocate(to) ? to : node;
+  };
+  const auto is_moved = [&](CellNodeId node) { return map(node) != node; };
+  std::vector<Edge> moved;
   for (const auto& entry : nodes_) {
     const CellNodeId node = entry.first;
     if (node.sheet_id != relocation.sheet_id) {
@@ -577,18 +582,13 @@ void DepGraph::rekey_cells(const CellRelocation& relocation) {
     assert(kept && "a removed cell must be detached before the re-key");
     (void)kept;
     if (to != node) {
-      moved.emplace(node, to);
+      moved.emplace_back(node, to);
     }
   }
   if (moved.empty()) {
     return;
   }
   begin_revision_batch();
-  const auto is_moved = [&](CellNodeId node) { return moved.count(node) != 0U; };
-  const auto map = [&](CellNodeId node) {
-    const auto it = moved.find(node);
-    return it == moved.end() ? node : it->second;
-  };
 
   // A learned edge with a moved endpoint is dropped; its reader relearns it when it next runs.
   std::vector<Edge> learned;
@@ -620,21 +620,23 @@ void DepGraph::rekey_cells(const CellRelocation& relocation) {
     (void)inserted;
   }
 
-  // Rewrite neighbour lists in place, which keeps their order, then move the records themselves.
-  std::unordered_set<CellNodeId, CellNodeIdHash> touched;
-  for (const auto& entry : moved) {
+  // Rewrite neighbour lists in place, which keeps their order, then move the records themselves. Each record a moved
+  // node or one of its neighbours owns is rewritten once: mapping a list twice would move it twice.
+  std::vector<CellNodeId> touched;
+  for (const Edge& entry : moved) {
     const auto pos = nodes_.find(entry.first);
     if (pos == nodes_.end()) {
       continue;
     }
-    touched.insert(entry.first);
+    touched.push_back(entry.first);
     for (const OutEdge& edge : pos->second.out) {
-      touched.insert(edge.node);
+      touched.push_back(edge.node);
     }
     for (const CellNodeId reader : pos->second.in) {
-      touched.insert(reader);
+      touched.push_back(reader);
     }
   }
+  sort_unique_cell_ids(touched);
   for (const CellNodeId key : touched) {
     NodeEdges& record = nodes_.find(key)->second;
     for (OutEdge& edge : record.out) {
@@ -645,7 +647,7 @@ void DepGraph::rekey_cells(const CellRelocation& relocation) {
     }
   }
   std::vector<NodeMap::node_type> detached;
-  for (const auto& entry : moved) {
+  for (const Edge& entry : moved) {
     NodeMap::node_type record = nodes_.extract(entry.first);
     if (!record.empty()) {
       record.key() = entry.second;
