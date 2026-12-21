@@ -194,6 +194,20 @@ TEST(FormulonCApiTableAutoExpand, DiagonalCellAloneDoesNotGrow) {
   EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
 }
 
+TEST(FormulonCApiTableAutoExpand, BlockOverTheAddedRowAndTheCornerDoesNotGrow) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(Block(wb.handle, {4, 1, 4, 3}, {N(1), N(2), N(3)}), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
+}
+
+TEST(FormulonCApiTableAutoExpand, BlockOverTheAddedColumnAndTheCornerDoesNotGrow) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(Block(wb.handle, {3, 3, 4, 3}, {N(1), N(2)}), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
+}
+
 TEST(FormulonCApiTableAutoExpand, BlockReachingPastTheAddedBandDoesNotGrow) {
   WorkbookGuard wb;
   BuildTable(wb);
