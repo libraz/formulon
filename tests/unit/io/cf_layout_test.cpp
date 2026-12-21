@@ -267,9 +267,31 @@ TEST(CfSavedLayoutKey, MultiAreaBlockIsKeyedByItsFirstArea) {
             (std::vector<Block>{{"I1", {2}}, {"J1:J3 H5", {1}}}));
 }
 
-TEST(CfSavedLayoutKey, EqualKeysKeepModelOrder) {
-  EXPECT_EQ(Layout({MakeBlock("H1:H3 K1", {5}), MakeBlock("H1:H3 A1", {1})}),
-            (std::vector<Block>{{"H1:H3 K1", {5}}, {"H1:H3 A1", {1}}}));
+TEST(CfSavedLayoutKey, LaterAreasBreakAFirstAreaTie) {
+  EXPECT_EQ(Layout({MakeBlock("H1:H3 K1", {1}), MakeBlock("H1:H3 A1", {5})}),
+            (std::vector<Block>{{"H1:H3 A1", {5}}, {"H1:H3 K1", {1}}}));
+}
+
+TEST(CfSavedLayoutKey, ALongerSqrefGoesBeforeOneThatIsItsPrefix) {
+  EXPECT_EQ(Layout({MakeBlock("H1:H3", {1}), MakeBlock("H1:H3 A1", {5})}),
+            (std::vector<Block>{{"H1:H3 A1", {5}}, {"H1:H3", {1}}}));
+  EXPECT_EQ(Layout({MakeBlock("H1 J1", {1}), MakeBlock("H1 J1 K1", {3}), MakeBlock("H1", {2})}),
+            (std::vector<Block>{{"H1 J1 K1", {3}}, {"H1 J1", {1}}, {"H1", {2}}}));
+}
+
+TEST(CfSavedLayoutKey, AnEarlierAreaWinsOverALongerSqref) {
+  const std::vector<cf::ConditionalFormat> formats = {MakeBlock("K1 A1", {1}), MakeBlock("H1", {2})};
+  const std::vector<CfBlockView> views = cf_saved_layout(formats);
+  ASSERT_EQ(views.size(), 2U);
+  EXPECT_EQ(SqrefText(*views[0].sqref), "H1");
+  EXPECT_EQ(SqrefText(*views[1].sqref), "K1 A1");
+}
+
+TEST(CfSavedLayoutKey, EqualSqrefsThatStayApartGoByLowestPriority) {
+  std::vector<cf::ConditionalFormat> formats = {MakeBlock("H1", {4}), MakeBlock("H1", {2})};
+  formats[0].ext_lst_raw = "<extLst/>";
+  formats[1].ext_lst_raw = "<extLst/>";
+  EXPECT_EQ(Layout(formats), (std::vector<Block>{{"H1", {2}}, {"H1", {4}}}));
 }
 
 TEST(CfSavedLayoutKey, BlocksOfOneSqrefCombineWithRulesByPriority) {

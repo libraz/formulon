@@ -29,13 +29,31 @@ std::string GroupKey(const cf::ConditionalFormat& block) {
   return key;
 }
 
-auto OrderKey(const CfBlockView& view) {
-  if (view.sqref->empty()) {
-    return std::make_tuple(0U, 0U, 0U, 0U);
-  }
-  const cf::CFCellRange& r = view.sqref->front();
+auto PieceKey(const cf::CFCellRange& r) {
   return std::make_tuple(static_cast<std::uint32_t>(r.first.col), static_cast<std::uint32_t>(r.first.row),
                          static_cast<std::uint32_t>(r.last.col), static_cast<std::uint32_t>(r.last.row));
+}
+
+std::int32_t LowestPriority(const CfBlockView& view) {
+  return view.rules.empty() ? 0 : view.rules.front()->priority;
+}
+
+/// Saved block order: sqref pieces compared in turn; a list that is a prefix
+/// of the other goes after it; equal lists by their lowest rule priority.
+bool SavedBefore(const CfBlockView& a, const CfBlockView& b) {
+  const std::vector<cf::CFCellRange>& x = *a.sqref;
+  const std::vector<cf::CFCellRange>& y = *b.sqref;
+  for (std::size_t i = 0; i < x.size() && i < y.size(); ++i) {
+    const auto kx = PieceKey(x[i]);
+    const auto ky = PieceKey(y[i]);
+    if (kx != ky) {
+      return kx < ky;
+    }
+  }
+  if (x.size() != y.size()) {
+    return x.size() > y.size();
+  }
+  return LowestPriority(a) < LowestPriority(b);
 }
 
 }  // namespace
@@ -66,7 +84,7 @@ std::vector<CfBlockView> cf_saved_layout(const std::vector<cf::ConditionalFormat
   for (CfBlockView& view : views) {
     sort_by_index(view.rules, [](const cf::CFRule* a, const cf::CFRule* b) { return a->priority < b->priority; });
   }
-  sort_by_index(views, [](const CfBlockView& a, const CfBlockView& b) { return OrderKey(a) < OrderKey(b); });
+  sort_by_index(views, SavedBefore);
   return views;
 }
 
