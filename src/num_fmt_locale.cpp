@@ -234,6 +234,8 @@ constexpr const char* kCodes[] = {
     /* 208 */ "[ช]:นน:ทท",
     /* 209 */ "นน:ทท.0",
     /* 210 */ "m/d/bb",
+    /* 211 */ "#,##0_);(#,##0)",
+    /* 212 */ "#,##0_);[Red](#,##0)",
 };
 
 struct Override {
@@ -246,8 +248,8 @@ constexpr Override kJaJP[] = {{5, 0},   {6, 1},   {7, 2},   {8, 3},   {14, 4},  
                               {33, 15}, {34, 16}, {35, 17}, {36, 10}, {37, 18}, {38, 19}, {39, 20}, {40, 21},
                               {41, 22}, {42, 23}, {43, 24}, {44, 25}, {47, 26}, {50, 10}, {51, 11}, {52, 16},
                               {53, 17}, {54, 11}, {55, 16}, {56, 17}, {57, 10}, {58, 11}};
-constexpr Override kEnUS[] = {{5, 27},  {6, 28},  {7, 29},  {8, 30},  {14, 12}, {39, 31},
-                              {40, 32}, {41, 33}, {42, 34}, {43, 35}, {44, 36}, {47, 26}};
+constexpr Override kEnUS[] = {{5, 27},  {6, 28},  {7, 29},  {8, 30},  {14, 12}, {37, 211}, {38, 212},
+                              {39, 31}, {40, 32}, {41, 33}, {42, 34}, {43, 35}, {44, 36},  {47, 26}};
 constexpr Override kDeDE[] = {{5, 37},  {6, 38},  {7, 39},  {8, 40},  {14, 41}, {15, 42}, {16, 43},
                               {17, 44}, {20, 45}, {21, 46}, {22, 47}, {37, 18}, {38, 19}, {39, 20},
                               {40, 21}, {41, 48}, {42, 49}, {43, 50}, {44, 51}, {47, 26}};
@@ -461,6 +463,11 @@ std::string cached_builtin_num_fmt(std::uint16_t id, ExcelProfile profile) {
     }
   }
   return out;
+}
+
+std::uint16_t shown_builtin_num_fmt_id(std::uint16_t id, ExcelProfile profile) noexcept {
+  const LocaleTable& table = kTables[static_cast<std::size_t>(profile.locale)];
+  return shown_id(id, table.latin_cjk_ids, table.latin_thai_ids);
 }
 
 bool is_builtin_num_fmt_id(std::uint16_t id) noexcept {

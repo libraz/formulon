@@ -10,16 +10,14 @@
 // saved on id 5.
 //
 // A record read from a file is rewritten as Excel's load and save rewrite it:
-// a code equal to the locale's rendering of a built-in moves its xfs to that
-// id; a built-in id with another code becomes a custom; customs are renumbered
-// from the locale's base in load order, equal codes sharing one id, literals
-// escaped, and one no xf uses takes its id but is not saved. Cell and
-// named-style xfs follow the moved ids alike, and cell xfs that then write
-// alike merge (`moved_ids` feeds the cell-style plan). A dxf's number format
-// read from a file joins the same table: a custom's code takes its id, any
-// other code the next id after the customs.
-// A record the API added keeps its id and code, and a book whose pivots or
-// retained parts may name a format id keeps every record.
+// a code equal to the locale's rendering of built-ins moves its xfs to one
+// such id (under ja-JP the highest it shows as its own, elsewhere the lowest); a built-in id with another code becomes
+// a custom; customs are renumbered from the locale's base in load order, equal codes sharing one id, literals escaped,
+// and one no xf uses takes its id but is not saved. Cell and named-style xfs follow the moved ids alike, and cell xfs
+// that then write alike merge (`moved_ids` feeds the cell-style plan). A dxf's number format read from a file joins the
+// same table: a code equal to an entry of the locale's format list (ja-JP, en-US) is written on that entry's position
+// with its own code, a custom's code takes its id, any other code the next id after the customs. A record the API added
+// keeps its id and code, and a book whose pivots or retained parts may name a format id keeps every record.
 //
 // The ids are planned on construction; `declare_records` then lists the
 // records the written xfs use.
@@ -48,11 +46,16 @@ struct StylesTable;
 namespace io {
 
 /// `code` with each literal Excel's save escapes prefixed with `\`, outside
-/// quoted text, brackets and the character after `\`, `!`, `_` or `*`: `-`, `+`
-/// (not after an exponent's `E`), space, `(`, `)`, `$` and `~` in any section,
-/// `.` in a date or time section, and a letter other than `E` / `e`, `£`, `¥`
-/// or `€` in a number section. An escaped code is returned unchanged.
-std::string escape_num_fmt_literals(std::string_view code);
+/// quoted text, brackets and the character after `\`, `_` or `*`: `-`, `+`
+/// (not after an exponent's `E`), space, `(`, `)`, `$`, `~` and `!` in any
+/// section, `.` in a date or time section other than the point before
+/// fractional seconds (`ss.0`), and a letter other than `E` / `e`
+/// or a currency sign (`¢ £ ¥ ₩ € ₹ ＄ ￥`) in a number section. Other bare
+/// non-ASCII characters (any non-ASCII in a date or time section), except Thai
+/// letters and the CJK AM/PM tokens, follow `locale`: ja-JP quotes each one,
+/// en-US escapes each character, any other locale leaves them bare. An escaped
+/// code is returned unchanged.
+std::string escape_num_fmt_literals(std::string_view code, ExcelLocale locale);
 
 class NumFmtSavePlan {
  public:

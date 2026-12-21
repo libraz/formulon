@@ -24,6 +24,11 @@ std::string_view localized_builtin_num_fmt(std::uint16_t id, ExcelProfile profil
 /// True when `id` is a built-in format with a code in at least one locale.
 bool is_builtin_num_fmt_id(std::uint16_t id) noexcept;
 
+/// The id whose code `profile` shows for built-in `id`: `id` itself, or the
+/// Latin counterpart of an East Asian date id or Thai-digit id the locale
+/// does not have.
+std::uint16_t shown_builtin_num_fmt_id(std::uint16_t id, ExcelProfile profile) noexcept;
+
 /// Code a chart cache stores for built-in `id` under `profile`, whatever
 /// record the file carries for the id: the en-US code with literals escaped and
 /// the locale's currency symbol quoted, East Asian date ids and th-TH's

@@ -374,30 +374,31 @@ TEST(BuiltinNumFmtSave, LoadOrderRenumberingPerLocale) {
 }
 
 TEST(BuiltinNumFmtSave, EscapesTheLiteralsExcelEscapes) {
-  EXPECT_EQ(escape_num_fmt_literals("yyyy-mm-dd"), "yyyy\\-mm\\-dd");
-  EXPECT_EQ(escape_num_fmt_literals("ge.m.d"), "ge\\.m\\.d");
-  EXPECT_EQ(escape_num_fmt_literals("#,##0 ;(#,##0)"), "#,##0\\ ;\\(#,##0\\)");
-  EXPECT_EQ(escape_num_fmt_literals("0_);(0)"), "0_);\\(0\\)");
-  EXPECT_EQ(escape_num_fmt_literals("#,##0.00 \"円\""), "#,##0.00\\ \"円\"");
-  EXPECT_EQ(escape_num_fmt_literals("yyyy/m/d h:mm"), "yyyy/m/d\\ h:mm");
-  EXPECT_EQ(escape_num_fmt_literals("0.0\"kg\""), "0.0\"kg\"");
-  EXPECT_EQ(escape_num_fmt_literals("0.000"), "0.000");
-  EXPECT_EQ(escape_num_fmt_literals("0.00E-00"), "0.00E-00");
-  EXPECT_EQ(escape_num_fmt_literals("[Red](0)"), "[Red]\\(0\\)");
-  EXPECT_EQ(escape_num_fmt_literals("$#,##0"), "\\$#,##0");
-  EXPECT_EQ(escape_num_fmt_literals("+0.0;-0.0"), "\\+0.0;\\-0.0");
-  EXPECT_EQ(escape_num_fmt_literals("€#,##0.00"), "\\€#,##0.00");
-  EXPECT_EQ(escape_num_fmt_literals("0.00E+00"), "0.00E+00");
-  EXPECT_EQ(escape_num_fmt_literals("£#,##0"), "\\£#,##0");
-  EXPECT_EQ(escape_num_fmt_literals("¥#,##0"), "\\¥#,##0");
-  EXPECT_EQ(escape_num_fmt_literals("~0.0"), "\\~0.0");
-  EXPECT_EQ(escape_num_fmt_literals("%0.0"), "%0.0");
-  EXPECT_EQ(escape_num_fmt_literals("0.0 %"), "0.0\\ %");
-  EXPECT_EQ(escape_num_fmt_literals("0.0x"), "0.0\\x");
-  EXPECT_EQ(escape_num_fmt_literals("0.000E+00"), "0.000E+00");
+  EXPECT_EQ(escape_num_fmt_literals("yyyy-mm-dd", ExcelLocale::kEnUS), "yyyy\\-mm\\-dd");
+  EXPECT_EQ(escape_num_fmt_literals("ge.m.d", ExcelLocale::kEnUS), "ge\\.m\\.d");
+  EXPECT_EQ(escape_num_fmt_literals("mm:ss.0", ExcelLocale::kEnUS), "mm:ss.0");
+  EXPECT_EQ(escape_num_fmt_literals("#,##0 ;(#,##0)", ExcelLocale::kEnUS), "#,##0\\ ;\\(#,##0\\)");
+  EXPECT_EQ(escape_num_fmt_literals("0_);(0)", ExcelLocale::kEnUS), "0_);\\(0\\)");
+  EXPECT_EQ(escape_num_fmt_literals("#,##0.00 \"円\"", ExcelLocale::kEnUS), "#,##0.00\\ \"円\"");
+  EXPECT_EQ(escape_num_fmt_literals("yyyy/m/d h:mm", ExcelLocale::kEnUS), "yyyy/m/d\\ h:mm");
+  EXPECT_EQ(escape_num_fmt_literals("0.0\"kg\"", ExcelLocale::kEnUS), "0.0\"kg\"");
+  EXPECT_EQ(escape_num_fmt_literals("0.000", ExcelLocale::kEnUS), "0.000");
+  EXPECT_EQ(escape_num_fmt_literals("0.00E-00", ExcelLocale::kEnUS), "0.00E-00");
+  EXPECT_EQ(escape_num_fmt_literals("[Red](0)", ExcelLocale::kEnUS), "[Red]\\(0\\)");
+  EXPECT_EQ(escape_num_fmt_literals("$#,##0", ExcelLocale::kEnUS), "\\$#,##0");
+  EXPECT_EQ(escape_num_fmt_literals("+0.0;-0.0", ExcelLocale::kEnUS), "\\+0.0;\\-0.0");
+  EXPECT_EQ(escape_num_fmt_literals("€#,##0.00", ExcelLocale::kEnUS), "\\€#,##0.00");
+  EXPECT_EQ(escape_num_fmt_literals("0.00E+00", ExcelLocale::kEnUS), "0.00E+00");
+  EXPECT_EQ(escape_num_fmt_literals("£#,##0", ExcelLocale::kEnUS), "\\£#,##0");
+  EXPECT_EQ(escape_num_fmt_literals("¥#,##0", ExcelLocale::kEnUS), "\\¥#,##0");
+  EXPECT_EQ(escape_num_fmt_literals("~0.0", ExcelLocale::kEnUS), "\\~0.0");
+  EXPECT_EQ(escape_num_fmt_literals("%0.0", ExcelLocale::kEnUS), "%0.0");
+  EXPECT_EQ(escape_num_fmt_literals("0.0 %", ExcelLocale::kEnUS), "0.0\\ %");
+  EXPECT_EQ(escape_num_fmt_literals("0.0x", ExcelLocale::kEnUS), "0.0\\x");
+  EXPECT_EQ(escape_num_fmt_literals("0.000E+00", ExcelLocale::kEnUS), "0.000E+00");
   for (const char* escaped : {"yyyy\\-mm\\-dd", "#,##0\\ ;\\(#,##0\\)", "_ * #,##0_ ;_ * \\-#,##0_ ;_ * \"-\"_ ;_ @_ ",
                               "\"$\"#,##0_);\\(\"$\"#,##0\\)"}) {
-    EXPECT_EQ(escape_num_fmt_literals(escaped), escaped);
+    EXPECT_EQ(escape_num_fmt_literals(escaped, ExcelLocale::kEnUS), escaped);
   }
 }
 
@@ -515,6 +516,120 @@ TEST(BuiltinNumFmtSave, DxfFormatsTakeIdsAfterTheCustoms) {
   ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
   EXPECT_EQ(DxfFormatsOf(ReadJa(xlsx.value(), false)), excel);
   EXPECT_EQ(DxfFormatsOf(ReadJa(xlsb.value(), true)), excel);
+}
+
+using SavedDxfs = std::vector<std::pair<std::uint32_t, std::string>>;
+
+/// The id and code each dxf number format, read from a file with `codes`, is saved with under `profile`.
+SavedDxfs SaveDxfCodes(ExcelProfile profile, const std::vector<std::string>& codes) {
+  Workbook wb = Workbook::create_for_profile(profile);
+  StylesTable& styles = wb.mutable_styles();
+  std::uint16_t id = 240U;
+  for (const std::string& code : codes) {
+    DifferentialFormat dxf;
+    dxf.has_num_fmt = true;
+    dxf.num_fmt_loaded = true;
+    dxf.num_fmt_id = id++;
+    dxf.num_fmt_code = code;
+    styles.dxfs.push_back(dxf);
+  }
+  NumFmtSavePlan plan(wb);
+  plan.declare_records(wb, nullptr);
+  SavedDxfs saved;
+  for (std::size_t d = 0; d < styles.dxfs.size(); ++d) {
+    const NumFmtSavePlan::Record record = plan.dxf_num_fmt(d, styles.dxfs[d]);
+    saved.emplace_back(record.id, record.code);
+  }
+  return saved;
+}
+
+// A dxf code read from a file that equals an entry of the format list is saved on that entry's position with its code
+// escaped, as Excel's ja-JP and en-US saves do; the list is shared and each entry reads the locale's code.
+TEST(BuiltinNumFmtSave, DxfCodeOnTheFormatListTakesItsPosition) {
+  EXPECT_EQ(SaveDxfCodes(mac_365_ja_jp_profile(), {"0.00", "0%", "#,##0", "yyyy/m/d", "General", "d-mmm-yy", "mm:ss.0",
+                                                   "\\$#,##0_);\\(\\$#,##0\\)", "m/d/yy", "[$-411]ge.m.d", "0.0\\x"}),
+            (SavedDxfs{{2U, "0.00"},
+                       {13U, "0%"},
+                       {3U, "#,##0"},
+                       {19U, "yyyy/m/d"},
+                       {0U, "General"},
+                       {20U, "d\\-mmm\\-yy"},
+                       {29U, "mm:ss.0"},
+                       {36U, "\\$#,##0_);\\(\\$#,##0\\)"},
+                       {40U, "m/d/yy"},
+                       {44U, "[$-411]ge\\.m\\.d"},
+                       {176U, "0.0\\x"}}));
+  EXPECT_EQ(
+      SaveDxfCodes(mac_365_en_us_profile(), {"#,##0_);(#,##0)", "h:mm AM/PM", "mm:ss.0", "\\$#,##0_);\\(\\$#,##0\\)"}),
+      (SavedDxfs{
+          {5U, "#,##0_);\\(#,##0\\)"}, {23U, "h:mm\\ AM/PM"}, {29U, "mm:ss.0"}, {164U, "\\$#,##0_);\\(\\$#,##0\\)"}}));
+}
+
+// A custom read from a file whose code ja-JP renders for several built-in ids is saved on the highest of them, as
+// Excel's ja-JP save does.
+TEST(BuiltinNumFmtSave, CustomEqualToSeveralBuiltInsFoldsToTheHighest) {
+  Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  StylesTable& styles = wb.mutable_styles();
+  const std::vector<std::pair<std::uint16_t, std::string>> codes{{200U, "[$-411]ggge\"年\"m\"月\"d\"日\""},
+                                                                 {201U, "yyyy\"年\"m\"月\""},
+                                                                 {202U, "m\"月\"d\"日\""},
+                                                                 {203U, "h\"時\"mm\"分\""},
+                                                                 {204U, "yyyy\\年m\\月"}};
+  std::uint32_t row = 0;
+  for (const auto& [custom, code] : codes) {
+    styles.num_fmt_strings.push_back(code);
+    styles.num_fmts.push_back(
+        NumFmtRecord{custom, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U), true});
+    CellXf xf;
+    xf.num_fmt_id = custom;
+    xf.apply_number_format = true;
+    ASSERT_TRUE(wb.set_cell_value(0, row, 0, Value::number(1.0)).has_value());
+    ASSERT_TRUE(wb.set_cell_xf_index(0, row, 0, intern_cell_xf(styles, xf)).has_value());
+    ++row;
+  }
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  EXPECT_EQ(ColumnAFormatIds(ReadJa(xlsx.value(), false), 5U), (std::vector<std::uint32_t>{58U, 55U, 56U, 32U, 55U}));
+}
+
+// A custom read from a file whose code en-US renders for built-in 37 or 38 is saved on that id, as Excel's en-US save
+// does.
+TEST(BuiltinNumFmtSave, EnUsCustomEqualToABuiltInFolds) {
+  Workbook wb = Workbook::create_for_profile(mac_365_en_us_profile());
+  StylesTable& styles = wb.mutable_styles();
+  std::uint32_t row = 0;
+  for (const char* code : {"#,##0_);(#,##0)", "#,##0_);[Red](#,##0)"}) {
+    styles.num_fmt_strings.emplace_back(code);
+    const auto custom = static_cast<std::uint16_t>(200U + row);
+    styles.num_fmts.push_back(
+        NumFmtRecord{custom, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U), true});
+    CellXf xf;
+    xf.num_fmt_id = custom;
+    xf.apply_number_format = true;
+    ASSERT_TRUE(wb.set_cell_value(0, row, 0, Value::number(1.0)).has_value());
+    ASSERT_TRUE(wb.set_cell_xf_index(0, row, 0, intern_cell_xf(styles, xf)).has_value());
+    ++row;
+  }
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  EXPECT_EQ(ColumnAFormatIds(ReadAs(xlsx.value(), false, mac_365_en_us_profile()), 2U),
+            (std::vector<std::uint32_t>{37U, 38U}));
+}
+
+// A bare non-ASCII literal is quoted one character at a time under ja-JP, a quoted run kept whole, and escaped one
+// character at a time under en-US; another locale leaves it bare.
+TEST(BuiltinNumFmtSave, BareNonAsciiLiteralFollowsTheLocale) {
+  EXPECT_EQ(escape_num_fmt_literals("d日", ExcelLocale::kJaJP), "d\"日\"");
+  EXPECT_EQ(escape_num_fmt_literals("yyyy年m月d日 h時mm分", ExcelLocale::kJaJP),
+            "yyyy\"年\"m\"月\"d\"日\"\\ h\"時\"mm\"分\"");
+  EXPECT_EQ(escape_num_fmt_literals("yyyy年度", ExcelLocale::kJaJP), "yyyy\"年\"\"度\"");
+  EXPECT_EQ(escape_num_fmt_literals("0円です", ExcelLocale::kJaJP), "0\"円\"\"で\"\"す\"");
+  EXPECT_EQ(escape_num_fmt_literals("yyyy\"年度\"", ExcelLocale::kJaJP), "yyyy\"年度\"");
+  EXPECT_EQ(escape_num_fmt_literals("0!0", ExcelLocale::kJaJP), "0\\!0");
+  EXPECT_EQ(escape_num_fmt_literals("yyyy年m月d日", ExcelLocale::kEnUS), "yyyy\\年m\\月d\\日");
+  EXPECT_EQ(escape_num_fmt_literals("h時mm分", ExcelLocale::kEnUS), "h\\時mm\\分");
+  EXPECT_EQ(escape_num_fmt_literals("0円", ExcelLocale::kEnUS), "0\\円");
+  EXPECT_EQ(escape_num_fmt_literals("yyyy年", ExcelLocale::kFrFR), "yyyy年");
 }
 
 }  // namespace

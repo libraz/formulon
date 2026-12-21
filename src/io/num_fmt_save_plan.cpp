@@ -28,6 +28,8 @@ constexpr std::uint32_t kEastAsianOrder[] = {5, 6, 7, 8, 42, 41, 44, 43, 23, 24,
 constexpr std::uint32_t kThaiOrder[] = {5, 6, 7, 8, 42, 41, 44, 43, 63, 64, 65, 66};
 constexpr std::uint32_t kNoFold = 0xFFFFFFFFU;
 
+enum class LiteralStyle { kBare, kQuoteEach, kEscapeEach };
+
 bool EastAsian(ExcelLocale locale) {
   return locale == ExcelLocale::kJaJP || locale == ExcelLocale::kKoKR || locale == ExcelLocale::kZhCN ||
          locale == ExcelLocale::kZhTW;
@@ -48,6 +50,28 @@ IdList TableOrder(ExcelLocale locale) {
     return {std::begin(kThaiOrder), std::end(kThaiOrder)};
   }
   return {std::begin(kSharedOrder), std::end(kSharedOrder)};
+}
+
+// The built-in ids of the format list a dxf code is saved against, by position, shared by Mac ja-JP and en-US; each
+// id stands for its code in the locale. kNoFold marks a position no measured id holds.
+constexpr std::uint32_t kDxfList[] = {0,  1,  2,  3,  4,  37,      38,      39,      40, 5,  6,  7,  8,  9,  10, 11,
+                                      48, 12, 13, 14, 15, 16,      17,      18,      19, 20, 21, 22, 45, 47, 49, 46,
+                                      42, 41, 44, 43, 23, kNoFold, kNoFold, kNoFold, 30, 31, 32, 33, 27, 28, 34, 35};
+
+IdList DxfList(ExcelLocale locale) {
+  if (locale == ExcelLocale::kJaJP || locale == ExcelLocale::kEnUS) {
+    return {std::begin(kDxfList), std::end(kDxfList)};
+  }
+  return {nullptr, nullptr};
+}
+
+// How a locale's save writes a bare non-ASCII literal: ja-JP quotes each character, en-US escapes each; elsewhere it
+// stays bare.
+LiteralStyle LiteralStyleOf(ExcelLocale locale) {
+  if (locale == ExcelLocale::kJaJP) {
+    return LiteralStyle::kQuoteEach;
+  }
+  return locale == ExcelLocale::kEnUS ? LiteralStyle::kEscapeEach : LiteralStyle::kBare;
 }
 
 // The first id Excel gives a custom code, per locale.
@@ -125,9 +149,30 @@ std::size_t SequenceLength(unsigned char lead) {
   return lead >= 0xC0U ? 2U : 1U;
 }
 
-// The non-ASCII currency signs Excel's save escapes in a number section.
+// The non-ASCII currency signs Excel's save escapes in a number section: ¢ £ ¥ ₩ € ₹ ＄ ￥.
 bool CurrencySign(std::string_view character) {
-  return character == "\xC2\xA3" || character == "\xC2\xA5" || character == "\xE2\x82\xAC";
+  return character == "\xC2\xA2" || character == "\xC2\xA3" || character == "\xC2\xA5" || character == "\xE2\x82\xA9" ||
+         character == "\xE2\x82\xAC" || character == "\xE2\x82\xB9" || character == "\xEF\xBC\x84" ||
+         character == "\xEF\xBF\xA5";
+}
+
+// Whether `character` is a bare literal the save quotes: non-ASCII, not a currency sign in a number section, and not
+// Thai, whose letters are date tokens under th-TH.
+bool QuotedLiteral(std::string_view character, bool date_time) {
+  const bool thai =
+      character.size() == 3U && character[0] == '\xE0' && (character[1] == '\xB8' || character[1] == '\xB9');
+  return character.size() > 1U && !thai && (date_time || !CurrencySign(character));
+}
+
+// The length of the AM/PM token starting at `i`, or 0.
+std::size_t AmPmTokenAt(std::string_view section, std::size_t i) {
+  for (const std::string_view token :
+       {std::string_view("上午/下午"), std::string_view("午前/午後"), std::string_view("오전/오후")}) {
+    if (section.substr(i, token.size()) == token) {
+      return token.size();
+    }
+  }
+  return 0U;
 }
 
 bool AsciiLetter(char c) {
@@ -159,7 +204,7 @@ bool SectionIsDateTime(std::string_view section) {
     } else if (c == '[') {
       const std::size_t close = section.find(']', i + 1U);
       i = close == std::string_view::npos ? section.size() : close;
-    } else if (c == '\\' || c == '!' || c == '_' || c == '*') {
+    } else if (c == '\\' || c == '_' || c == '*') {
       ++i;
     } else if (GeneralAt(section, i)) {
       i += 6U;
@@ -172,7 +217,7 @@ bool SectionIsDateTime(std::string_view section) {
   return false;
 }
 
-void EscapeSection(std::string_view section, std::string& out) {
+void EscapeSection(std::string_view section, LiteralStyle style, std::string& out) {
   const bool date_time = SectionIsDateTime(section);
   // The character at `at`, whole: one byte or a UTF-8 sequence.
   const auto character = [section](std::size_t at) {
@@ -186,7 +231,7 @@ void EscapeSection(std::string_view section, std::string& out) {
       const std::size_t end = close == std::string_view::npos ? section.size() : close + 1U;
       out.append(section.substr(i, end - i));
       i = end - 1U;
-    } else if (c == '\\' || c == '!' || c == '_' || c == '*') {
+    } else if (c == '\\' || c == '_' || c == '*') {
       const std::string_view next = character(i + 1U);
       out.push_back(c);
       out.append(next);
@@ -194,13 +239,25 @@ void EscapeSection(std::string_view section, std::string& out) {
     } else if (!date_time && GeneralAt(section, i)) {
       out.append(section.substr(i, 7U));
       i += 6U;
+    } else if (const std::size_t token = AmPmTokenAt(section, i); token != 0U) {
+      out.append(section.substr(i, token));
+      i += token - 1U;
+    } else if (const std::string_view whole = character(i);
+               style == LiteralStyle::kQuoteEach && QuotedLiteral(whole, date_time)) {
+      out.push_back('"');
+      out.append(whole);
+      out.push_back('"');
+      i += whole.size() - 1U;
     } else {
-      const std::string_view whole = character(i);
       const bool after_exponent = i > 0U && (section[i - 1U] == 'E' || section[i - 1U] == 'e');
       const bool sign = (c == '-' || c == '+') && !after_exponent;
       const bool number_literal = !date_time && ((AsciiLetter(c) && c != 'E' && c != 'e') || CurrencySign(whole));
-      if (sign || c == ' ' || c == '(' || c == ')' || c == '$' || c == '~' || (c == '.' && date_time) ||
-          number_literal) {
+      const bool escaped_literal = style == LiteralStyle::kEscapeEach && QuotedLiteral(whole, date_time);
+      // A `.` between seconds and a `0` is the decimal point of fractional seconds.
+      const bool fraction = i > 0U && (section[i - 1U] == 's' || section[i - 1U] == 'S') && i + 1U < section.size() &&
+                            section[i + 1U] == '0';
+      if (sign || c == ' ' || c == '(' || c == ')' || c == '$' || c == '~' || c == '!' ||
+          (c == '.' && date_time && !fraction) || number_literal || escaped_literal) {
         out.push_back('\\');
       }
       out.append(whole);
@@ -209,26 +266,78 @@ void EscapeSection(std::string_view section, std::string& out) {
   }
 }
 
-// The built-in id whose code, as the locale renders it, a code equals once escaped; kNoFold when none does.
+// `escaped` as a fold compares it: under ja-JP a non-ASCII character after `\` reads as that character quoted.
+std::string FoldKey(std::string_view escaped, ExcelLocale locale) {
+  std::string out;
+  if (locale != ExcelLocale::kJaJP) {
+    return out.assign(escaped);
+  }
+  out.reserve(escaped.size() + 8U);
+  for (std::size_t i = 0; i < escaped.size(); ++i) {
+    const char c = escaped[i];
+    const auto lead = static_cast<unsigned char>(i + 1U < escaped.size() ? escaped[i + 1U] : '\0');
+    if (c == '"' || c == '[') {
+      const std::size_t close = escaped.find(c == '"' ? '"' : ']', i + 1U);
+      const std::size_t end = close == std::string_view::npos ? escaped.size() : close + 1U;
+      out.append(escaped.substr(i, end - i));
+      i = end - 1U;
+    } else if (c == '\\' && lead >= 0x80U) {
+      const std::size_t size = SequenceLength(lead);
+      out.push_back('"');
+      out.append(escaped.substr(i + 1U, size));
+      out.push_back('"');
+      i += size;
+    } else if (c == '\\' || c == '_' || c == '*') {
+      out.append(escaped.substr(i, 2U));
+      ++i;
+    } else {
+      out.push_back(c);
+    }
+  }
+  return out;
+}
+
+// The built-in id of the locale whose code, as the locale renders it, a code equals once escaped; kNoFold when none
+// does. ja-JP takes the highest such id among those it shows as their own code; other locales take the lowest.
 std::uint32_t FoldTarget(std::string_view escaped, ExcelProfile profile) {
-  for (std::uint16_t id = 0; id < kFirstCustomNumFmtId; ++id) {
+  const std::string key = FoldKey(escaped, profile.locale);
+  const bool highest = profile.locale == ExcelLocale::kJaJP;
+  for (std::uint16_t step = 0; step < kFirstCustomNumFmtId; ++step) {
+    const auto id = static_cast<std::uint16_t>(highest ? kFirstCustomNumFmtId - 1U - step : step);
     const std::string_view localized = localized_builtin_num_fmt(id, profile);
-    if (!localized.empty() && escape_num_fmt_literals(localized) == escaped) {
+    if (!localized.empty() && (!highest || shown_builtin_num_fmt_id(id, profile) == id) &&
+        FoldKey(escape_num_fmt_literals(localized, profile.locale), profile.locale) == key) {
       return id;
     }
   }
   return kNoFold;
 }
 
+// The position in the locale's format list of the entry a dxf code equals once escaped; kNoFold when none does.
+std::uint32_t DxfListPosition(std::string_view escaped, ExcelProfile profile) {
+  const std::string key = FoldKey(escaped, profile.locale);
+  std::uint32_t position = 0;
+  for (const std::uint32_t id : DxfList(profile.locale)) {
+    const std::string_view localized =
+        id == kNoFold ? std::string_view() : localized_builtin_num_fmt(static_cast<std::uint16_t>(id), profile);
+    if (!localized.empty() && FoldKey(escape_num_fmt_literals(localized, profile.locale), profile.locale) == key) {
+      return position;
+    }
+    ++position;
+  }
+  return kNoFold;
+}
+
 }  // namespace
 
-std::string escape_num_fmt_literals(std::string_view code) {
+std::string escape_num_fmt_literals(std::string_view code, ExcelLocale locale) {
+  const LiteralStyle style = LiteralStyleOf(locale);
   std::string out;
   out.reserve(code.size() + 8U);
   std::size_t start = 0;
   for (std::size_t i = 0; i <= code.size(); ++i) {
     if (i == code.size() || code[i] == ';') {
-      EscapeSection(code.substr(start, i - start), out);
+      EscapeSection(code.substr(start, i - start), style, out);
       if (i < code.size()) {
         out.push_back(';');
       }
@@ -239,7 +348,7 @@ std::string escape_num_fmt_literals(std::string_view code) {
     } else if (code[i] == '[') {
       const std::size_t close = code.find(']', i + 1U);
       i = close == std::string_view::npos ? code.size() - 1U : close;
-    } else if (code[i] == '\\' || code[i] == '!' || code[i] == '_' || code[i] == '*') {
+    } else if (code[i] == '\\' || code[i] == '_' || code[i] == '*') {
       ++i;
     }
   }
@@ -270,7 +379,8 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook)
     if (!rewritten(i) || LocaleCode(table, record, profile)) {
       continue;
     }
-    const std::uint32_t target = FoldTarget(escape_num_fmt_literals(LoadedCode(table, record)), profile);
+    const std::uint32_t target =
+        FoldTarget(escape_num_fmt_literals(LoadedCode(table, record), profile.locale), profile);
     if (target == kNoFold) {
       custom_order.push_back(i);
     } else if (target != record.id) {
@@ -295,7 +405,7 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook)
     return next++;
   };
   for (const std::size_t i : custom_order) {
-    std::string code = escape_num_fmt_literals(LoadedCode(table, table.num_fmts[i]));
+    std::string code = escape_num_fmt_literals(LoadedCode(table, table.num_fmts[i]), profile.locale);
     std::uint32_t id = 0;
     if (const auto it = by_code.find(code); it != by_code.end()) {
       id = it->second;
@@ -324,16 +434,20 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook)
     }
     if (const auto record = first.find(dxf.num_fmt_id); record != first.end()) {
       if (LoadedCode(table, table.num_fmts[record->second]) == dxf.num_fmt_code) {
-        dxf_num_fmts_[d] =
-            Record{xf_num_fmt_id(dxf.num_fmt_id),
-                   rewritten(record->second) ? escape_num_fmt_literals(dxf.num_fmt_code) : dxf.num_fmt_code};
+        dxf_num_fmts_[d] = Record{
+            xf_num_fmt_id(dxf.num_fmt_id),
+            rewritten(record->second) ? escape_num_fmt_literals(dxf.num_fmt_code, profile.locale) : dxf.num_fmt_code};
         continue;
       }
     }
     if (!dxf.num_fmt_loaded) {
       continue;
     }
-    std::string code = escape_num_fmt_literals(dxf.num_fmt_code);
+    std::string code = escape_num_fmt_literals(dxf.num_fmt_code, profile.locale);
+    if (const std::uint32_t position = DxfListPosition(code, profile); position != kNoFold) {
+      dxf_num_fmts_[d] = Record{static_cast<std::uint16_t>(position), std::move(code)};
+      continue;
+    }
     const auto [it, added] = by_code.emplace(std::move(code), 0U);
     if (added) {
       it->second = next_free();
