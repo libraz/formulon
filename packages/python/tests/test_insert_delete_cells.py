@@ -121,6 +121,8 @@ class InsertDeleteCellsTests(unittest.TestCase):
         table = self.ws.add_table(TableInput(range="A1:B3", name="Sales"))
         table.update(columns=[TableColumnPatch(), TableColumnPatch(totals_row_function=TableTotalsRowFunction.SUM)])
         self.ws.set_value("B4", 5)
+        # The entry grows the table; take that back as a host undo does.
+        table.update(range="A1:B3")
         table.update(totals_row=True)
         self.assertEqual(table.get_properties().range.rect, CellRect(0, 0, 3, 1))
         self.assertEqual(self.ws.get_value("B5"), 5.0)

@@ -92,6 +92,8 @@ class TableTotalsRowTests(unittest.TestCase):
 
     def test_an_occupied_row_below_shifts_down_within_the_table_columns(self) -> None:
         self.ws.set_value("B4", 99)
+        # The entry grows the table; take that back as a host undo does.
+        self.table.update(range="A1:B3")
         self.table.update(totals_row=True)
         self.assertEqual(self._rect(), CellRect(0, 0, 3, 1))
         self.assertTrue(self.table.get_properties().totals_row)

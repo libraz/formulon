@@ -47,8 +47,10 @@ test('insertRows with no argument appends one row and moves only the table colum
   await withWorkbook((wb) => {
     const ws = wb.sheet(0);
     const table = salesTable(ws);
-    ws.setValue('A4', 99);
     ws.setValue('D4', 77);
+    ws.setValue('A4', 99);
+    // The entry grows the table; take that back as a host undo does.
+    table.update({ range: 'A1:C3' });
     assert.equal(table.insertRows(), undefined);
     assert.equal(lastRow(table), 3);
     assert.equal(ws.getValue('A4'), null);

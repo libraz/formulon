@@ -87,6 +87,22 @@
  * `FM_STATUS_PRECONDITION_FAILED` (9) after its argument checks and changes
  * nothing. Destroying the workbook discards an open batch without calculating.
  *
+ * Table growth: a value or formula that an entry whose documentation says
+ * `Table growth` writes into the column right of a table, within its header
+ * and data rows, or into the row directly below it, within its columns,
+ * grows the table by that column or row, as Excel's table AutoExpand does.
+ * An added column takes the header text written there as its name, else the
+ * next default name (as `fm_sheet_insert_table_columns` names one); an added
+ * row takes each calculated column's formula. Only a table with a header row
+ * and no totals row grows, and it does not when another cell of the added
+ * column or row holds a value, a formula or spill output, when the write also
+ * meets another table's added column or row, when the grown range would
+ * overlap a merged range, table, PivotTable, array formula or data table, or
+ * on a protected sheet. Blank writes never grow a table and clearing never
+ * shrinks one. A write next to a table can therefore change the table's range
+ * and columns: a host that snapshots a write for undo reads the table too
+ * (`fm_sheet_get_table_at`) and restores it with `fm_sheet_update_table`.
+ *
  * Absence: a read keyed by a name, id or cell takes `int32_t* out_present`
  * before its result and succeeds with `*out_present == 0` when nothing
  * matches; an optional string reads `NULL`, with `out_present` beside it
@@ -1510,6 +1526,7 @@ FM_API fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_index, 
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules.
+ * Table growth: see "Table growth" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -1527,6 +1544,7 @@ FM_API fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index, ui
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules.
+ * Table growth: see "Table growth" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`.
@@ -1545,6 +1563,7 @@ FM_API fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, uint
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules.
+ * Table growth: see "Table growth" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
@@ -1562,6 +1581,7 @@ FM_API fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index, uin
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules.
+ * Table growth: see "Table growth" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
@@ -1585,6 +1605,7 @@ FM_API fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, uint
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules.
+ * Table growth: see "Table growth" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure, or what the
  *         dispatched setter returns;
@@ -1883,6 +1904,7 @@ FM_API fm_status_t fm_sheet_set_blank(fm_workbook_t* wb, size_t sheet_index, uin
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules.
+ * Table growth: see "Table growth" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
@@ -1950,6 +1972,7 @@ typedef struct {
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules; the block is one edit.
+ * Table growth: see "Table growth" under Status rules.
  *
  * @param wb          The workbook.
  * @param sheet_index The worksheet index.

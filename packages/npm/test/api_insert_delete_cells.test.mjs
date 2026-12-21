@@ -221,6 +221,8 @@ test('totals row on shifts an occupied row below the table', async () => {
     ]);
     const table = ws.addTable({ name: 'Sales', range: 'A1:B3' });
     ws.setValue('B4', 5);
+    // The entry grows the table; take that back as a host undo does.
+    table.update({ range: 'A1:B3' });
     table.update({ totalsRow: true });
     assert.equal(table.getProperties().totalsRow, true);
     assert.equal(ws.getValue('B5'), 5);

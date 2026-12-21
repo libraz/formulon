@@ -800,6 +800,7 @@ REFERENCE_EPOCH_MOVES = {
     "set_defined_name": "respells or retargets every use of the name",
     "set_defined_name_scoped": "respells or retargets every use of the name",
     "resize_table": "changes the cells the table's references name; no text is rewritten",
+    "grow_table": "grows the table under an entry; no text is rewritten",
     "move_cells": "moves cells without rewriting references to them, as Excel does",
     "add_pivot": "places a report over cells other parts may name; no text is rewritten",
     "move_pivot": "moves a report's cells; no text is rewritten",

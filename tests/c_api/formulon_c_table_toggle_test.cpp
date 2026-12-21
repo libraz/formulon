@@ -201,6 +201,8 @@ TEST(FormulonCApiTableToggleOrder, HeaderOffThenTotalsOnShiftsOnlyForTheTotalsRo
   WorkbookGuard wb;
   Create(wb);
   ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 5, 1, "x"), 0);
+  const fm_cell_rect_t created{2, 1, 4, 2};
+  ASSERT_EQ(Update(wb.handle, Patch(-1, -1, &created)), 0) << "takes back the growth, as a host undo does";
   ASSERT_EQ(Update(wb.handle, Patch(0, 1)), 0) << fm_get_last_error_message();
   ExpectRange(wb.handle, fm_cell_rect_t{3, 1, 5, 2});
   EXPECT_EQ(Text(wb.handle, 2, 1), "") << "the header cells are deleted";

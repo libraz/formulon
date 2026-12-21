@@ -195,6 +195,8 @@ test('a totals row over an occupied row below shifts that row down within the ta
     const ws = wb.sheet(0);
     const table = salesTable(ws);
     ws.setValue('B4', 'keep');
+    // The entry grows the table; take that back as a host undo does.
+    table.update({ range: 'A1:B3' });
     table.update({ totalsRow: true });
     assert.deepEqual(rectOf(table), rect(0, 0, 3, 1));
     assert.equal(table.getProperties().totalsRow, true);

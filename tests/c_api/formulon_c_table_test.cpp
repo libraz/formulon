@@ -101,6 +101,16 @@ fm_table_patch_t TablePatch() {
   return FM_STRUCT_INIT(fm_table_patch_t);
 }
 
+/// Writes `text` next to table 0 and takes back the growth the entry gives it, as a host undo does.
+void SetTextBesideTable(fm_workbook_t* wb, std::uint32_t row, std::uint32_t col, const char* text) {
+  const fm_cell_rect_t before = Info(wb).range;
+  ASSERT_EQ(fm_sheet_set_text(wb, 0, row, col, text), 0);
+  fm_table_patch_t patch = TablePatch();
+  patch.range_op = FM_PATCH_OP_SET;
+  patch.range = before;
+  ASSERT_EQ(fm_sheet_update_table(wb, 0, 0, &patch), 0) << fm_get_last_error_message();
+}
+
 /// Sets the table's style name, leaving its toggles.
 fm_status_t SetTableStyleName(fm_workbook_t* wb, std::size_t index, const char* style_name) {
   fm_table_style_options_patch_t patch = FM_STRUCT_INIT(fm_table_style_options_patch_t);
@@ -1427,7 +1437,7 @@ TEST(FormulonCApiTable, TotalsRowOffShrinksTheRangeAndClearsTheRow) {
 TEST(FormulonCApiTable, TotalsRowOnShiftsAnOccupiedRowBelowAndAppliesThePatch) {
   WorkbookGuard wb;
   CreateSalesTable(wb);
-  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 3, 0, "x"), 0);
+  SetTextBesideTable(wb.handle, 3, 0, "x");
   fm_table_patch_t patch = TablePatch();
   patch.header_row_op = FM_PATCH_OP_SET;
   patch.header_row = 0;
@@ -1448,7 +1458,7 @@ TEST(FormulonCApiTable, TotalsRowOnShiftsAnOccupiedRowBelowAndAppliesThePatch) {
 TEST(FormulonCApiTable, TotalsRowOnRefusesAnOccupiedRowAboveAStraddlingMergeAndChangesNothing) {
   WorkbookGuard wb;
   CreateSalesTable(wb);
-  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 3, 0, "x"), 0);
+  SetTextBesideTable(wb.handle, 3, 0, "x");
   const fm_cell_rect_t merge{4, 1, 4, 2};  // B5:C5 straddles the table's columns A:B.
   ASSERT_EQ(fm_sheet_add_merge(wb.handle, 0, &merge, nullptr), 0);
   fm_table_patch_t patch = TablePatch();

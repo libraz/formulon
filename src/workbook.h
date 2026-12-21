@@ -142,6 +142,13 @@ struct TableShape {
   bool totals_row = false;
 };
 
+/// The growth `Workbook::plan_table_growth` finds for an entry: table
+/// `table` takes the range `grown`, one column wider, one row taller, or both.
+struct TableGrowth {
+  std::size_t table = 0;
+  MergeRange grown{};
+};
+
 /// An Insert / Delete Cells shift a pre-check takes as already applied, as
 /// `insert_cells` / `delete_cells` would make it (`kDown` / `kRight` insert,
 /// `kUp` / `kLeft` delete).
@@ -1388,6 +1395,22 @@ class Workbook {
   /// its text stays the caller's to rewrite. Errors as
   /// `check_table_resize`, leaving the table as it was.
   Expected<void, Error> resize_table(std::size_t index, const MergeRange& rect);
+
+  /// The growth Excel's table auto-expand gives a value or formula entry over
+  /// `rect` on `sheet_index`, or nullopt. A table with a header row and no
+  /// totals row grows by the column to its right when `rect` meets that column
+  /// within the header and data rows, by the row below when `rect` meets that
+  /// row within its columns, or both. It grows only when `rect` stays inside
+  /// the grown range, no other cell of an added column or row holds a value, a
+  /// formula or a spill, and `check_table_resize` accepts the grown range. An
+  /// entry meeting two tables, or on a protected sheet, grows nothing.
+  std::optional<TableGrowth> plan_table_growth(std::size_t sheet_index, const MergeRange& rect) const;
+
+  /// Applies `growth`, planned by `plan_table_growth` on the unchanged
+  /// workbook. A new column is named as `insert_table_columns` names one, a
+  /// new row takes each calculated column's formula, and the formulas reading
+  /// the table are re-indexed.
+  void grow_table(const TableGrowth& growth);
 
   /// Shows or hides the totals row of table `index`. Showing it inserts one
   /// row of cells below the table within its columns (`insert_cells`,

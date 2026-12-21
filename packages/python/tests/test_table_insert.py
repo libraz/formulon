@@ -50,8 +50,10 @@ class InsertRowsTests(unittest.TestCase):
         with Workbook.create_default() as wb:
             ws = wb.sheet(0)
             table = sales_table(wb)
-            ws.set_number("A4", 99)
             ws.set_number("D4", 77)
+            ws.set_number("A4", 99)
+            # The entry grows the table; take that back as a host undo does.
+            table.update(range="A1:C3")
             self.assertIsNone(table.insert_rows())
             self.assertEqual(last_row(table), 3)
             self.assertIsNone(ws.get_value("A4"))

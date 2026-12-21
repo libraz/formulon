@@ -493,6 +493,94 @@ void Workbook::add_resized_table_columns_locked(std::size_t index, std::uint32_t
 
 namespace {
 
+// Whether no cell of `band` outside `rect` holds a value, a formula or a spill.
+bool table_growth_band_free(const Sheet& sheet, const MergeRange& band, const MergeRange& rect) {
+  for (std::uint32_t row = band.first_row; row <= band.last_row; ++row) {
+    for (std::uint32_t col = band.first_col; col <= band.last_col; ++col) {
+      const bool written =
+          row >= rect.first_row && row <= rect.last_row && col >= rect.first_col && col <= rect.last_col;
+      if (!written && detail::cell_is_occupied(sheet, row, col)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+bool rects_meet(const MergeRange& a, const MergeRange& b) {
+  return a.first_row <= b.last_row && b.first_row <= a.last_row && a.first_col <= b.last_col &&
+         b.first_col <= a.last_col;
+}
+
+bool rect_inside(const MergeRange& inner, const MergeRange& outer) {
+  return inner.first_row >= outer.first_row && inner.last_row <= outer.last_row && inner.first_col >= outer.first_col &&
+         inner.last_col <= outer.last_col;
+}
+
+}  // namespace
+
+std::optional<TableGrowth> Workbook::plan_table_growth(std::size_t sheet_index, const MergeRange& rect) const {
+  if (sheet_index >= sheets_.size() || sheets_[sheet_index].protection().enabled) {
+    return std::nullopt;
+  }
+  const Sheet& sheet = sheets_[sheet_index];
+  bool met = false;
+  std::optional<TableGrowth> found;
+  for (std::size_t i = 0; i < tables_.size(); ++i) {
+    const TableMetadata& table = tables_[i];
+    const std::optional<MergeRange> extent = parse_a1_rectangle(table.ref);
+    if (table.sheet_index != sheet_index || !extent) {
+      continue;
+    }
+    const bool has_right = extent->last_col + 1U < Sheet::kMaxCols;
+    const bool has_below = extent->last_row + 1U < Sheet::kMaxRows;
+    const MergeRange right{extent->first_row, extent->last_col + 1U, extent->last_row, extent->last_col + 1U};
+    const MergeRange below{extent->last_row + 1U, extent->first_col, extent->last_row + 1U, extent->last_col};
+    const bool grows_right = has_right && rects_meet(rect, right);
+    const bool grows_down = has_below && rects_meet(rect, below);
+    if (!grows_right && !grows_down) {
+      continue;
+    }
+    // An entry meeting two tables grows neither.
+    if (met) {
+      return std::nullopt;
+    }
+    met = true;
+    MergeRange grown = *extent;
+    grown.last_col += grows_right ? 1U : 0U;
+    grown.last_row += grows_down ? 1U : 0U;
+    if (!table.header_row || table.totals_row || !rect_inside(rect, grown) ||
+        (grows_right && !table_growth_band_free(sheet, right, rect)) ||
+        (grows_down && !table_growth_band_free(sheet, below, rect)) || !check_table_resize(i, grown)) {
+      continue;
+    }
+    found = TableGrowth{i, grown};
+  }
+  return found;
+}
+
+void Workbook::grow_table(const TableGrowth& growth) {
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  TableMetadata& table = tables_[growth.table];
+  const MergeRange before = parse_a1_rectangle(table.ref).value();
+  Sheet& sheet = sheets_[table.sheet_index];
+  table.ref.clear();
+  append_a1_rectangle(table.ref, growth.grown);
+  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  if (growth.grown.last_col > before.last_col) {
+    detail::add_table_columns_locked(table, table.columns.size(), 1U, growth.grown, sheet, table.sheet_index, mutator,
+                                     new_workbook_defaults(excel_profile_.locale).column_word);
+  }
+  if (growth.grown.last_row > before.last_row) {
+    detail::fill_calculated_columns_locked(*this, sheet, mutator, table, growth.grown.last_row, growth.grown.last_row,
+                                           0U, table.columns.size() - 1U);
+  }
+  detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, growth.table);
+  bump_reference_epoch();
+}
+
+namespace {
+
 // The parsed calculated-column formula of `column` in `arena`, or nullptr when it does not parse.
 const parser::AstNode* parse_calculated_column(const TableColumn& column, Arena& arena) {
   const std::string text =

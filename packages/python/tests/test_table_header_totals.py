@@ -222,5 +222,19 @@ class RangeWidthTests(unittest.TestCase):
             self.assertEqual(ws.get_formula("E1"), "=SUM(#REF!)")
 
 
+class AutoExpandTests(unittest.TestCase):
+    def test_an_entry_next_to_the_table_grows_it_by_that_row_or_column(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            ws.set_value("A4", "z")
+            self.assertEqual(rect_of(table), (0, 0, 3, 1))
+            ws.set_values("C2", [[1], [2]])
+            self.assertEqual(rect_of(table), (0, 0, 3, 2))
+            self.assertEqual([c.name for c in table.get_properties().columns], ["Product", "Amount", "Column1"])
+            table.update(range="A1:B3")
+            self.assertEqual(rect_of(table), (0, 0, 2, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

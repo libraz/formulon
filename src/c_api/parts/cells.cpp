@@ -429,15 +429,18 @@ fm_status_t take_entry_number_format(fm_workbook_t* wb, size_t sheet_index, uint
 }
 
 // The cells a formula entered at (`row`, `col`) may write: the column's data cells when the cell is a table data
-// cell, which a calculated-column fill may take, else the cell alone.
-formulon::MergeRange entry_reach(const formulon::Workbook& book, size_t sheet_index, uint32_t row, uint32_t col) {
+// cell, which a calculated-column fill may take, else the cell alone. A `growth` the entry makes counts as done.
+formulon::MergeRange entry_reach(const formulon::Workbook& book, size_t sheet_index, uint32_t row, uint32_t col,
+                                 const std::optional<formulon::TableGrowth>& growth = std::nullopt) {
   const formulon::MergeRange cell{row, col, row, col};
-  const std::optional<std::size_t> table = book.table_containing(sheet_index, row, col);
+  const std::optional<std::size_t> table =
+      growth ? std::optional<std::size_t>(growth->table) : book.table_containing(sheet_index, row, col);
   if (!table) {
     return cell;
   }
   const formulon::TableMetadata& meta = book.tables()[*table];
-  const std::optional<formulon::MergeRange> rect = formulon::parse_a1_rectangle(meta.ref);
+  const std::optional<formulon::MergeRange> rect =
+      growth ? std::optional<formulon::MergeRange>(growth->grown) : formulon::parse_a1_rectangle(meta.ref);
   if (!rect) {
     return cell;
   }
@@ -497,6 +500,14 @@ fm_status_t apply_set_array_formula(fm_workbook_t* wb, std::size_t sheet_index, 
   return 0;
 }
 
+// Grows the table an entry over `rect` extends, as Excel's table AutoExpand does; the edit gate has passed.
+void grow_table_for_entry(fm_workbook_t* wb, size_t sheet_index, const formulon::MergeRange& rect) {
+  formulon::Workbook& book = wb->workbook();
+  if (const std::optional<formulon::TableGrowth> growth = book.plan_table_growth(sheet_index, rect)) {
+    book.grow_table(*growth);
+  }
+}
+
 }  // namespace
 
 extern "C" fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
@@ -511,6 +522,7 @@ extern "C" fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index
   if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
+  grow_table_for_entry(wb, sheet_index, formulon::MergeRange{row, col, row, col});
   const fm_status_t applied = apply_set_number(wb, sheet_index, row, col, value);
   return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, false});
 }
@@ -527,6 +539,7 @@ extern "C" fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, 
   if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
+  grow_table_for_entry(wb, sheet_index, formulon::MergeRange{row, col, row, col});
   const fm_status_t applied = apply_set_bool(wb, sheet_index, row, col, value);
   return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, false});
 }
@@ -543,6 +556,7 @@ extern "C" fm_status_t fm_sheet_set_error(fm_workbook_t* wb, size_t sheet_index,
   if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
+  grow_table_for_entry(wb, sheet_index, formulon::MergeRange{row, col, row, col});
   const fm_status_t applied = apply_set_error(wb, sheet_index, row, col, error);
   return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, false});
 }
@@ -565,6 +579,7 @@ extern "C" fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, 
   if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
+  grow_table_for_entry(wb, sheet_index, formulon::MergeRange{row, col, row, col});
   const fm_status_t applied = apply_set_text(wb, sheet_index, row, col, utf8);
   return formulon::c_api::parts::finish_cell_edit(wb, applied, formulon::EditPasses{1U, false});
 }
@@ -604,6 +619,9 @@ extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index,
   if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
+  if (value->kind != FM_VALUE_KIND_BLANK) {
+    grow_table_for_entry(wb, sheet_index, formulon::MergeRange{row, col, row, col});
+  }
   const fm_status_t applied = apply_set_value(wb, sheet_index, row, col, value);
   return formulon::c_api::parts::finish_cell_edit(wb, applied, passes);
 }
@@ -632,12 +650,16 @@ extern "C" fm_status_t fm_sheet_set_formula(fm_workbook_t* wb, size_t sheet_inde
   // One prepared form serves the closure check and the write; it depends only on the book's file name.
   formulon::PreparedFormula prepared = wb->workbook_before_refresh_on_load().prepare_formula(
       std::move(bound), formulon::Workbook::FormulaSource::kEntered, &parsed);
-  const formulon::MergeRange reach = entry_reach(wb->workbook_before_refresh_on_load(), sheet_index, row, col);
+  const formulon::Workbook& before = wb->workbook_before_refresh_on_load();
+  const formulon::MergeRange cell{row, col, row, col};
+  const formulon::MergeRange reach =
+      entry_reach(before, sheet_index, row, col, before.plan_table_growth(sheet_index, cell));
   const formulon::EditSettle settle = formulon::c_api::parts::formula_edit_settle(
       wb, sheet_index, reach.first_row, reach.first_col, reach.last_row, reach.last_col, prepared);
   if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, settle); gate != 0) {
     return gate;
   }
+  grow_table_for_entry(wb, sheet_index, cell);
   formulon::MergeRange written{row, col, row, col};
   const fm_status_t applied = apply_set_formula(wb, sheet_index, row, col, std::move(prepared), true, &written);
   return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index, written);
@@ -815,6 +837,7 @@ extern "C" fm_status_t fm_sheet_set_cell_block(fm_workbook_t* wb, size_t sheet_i
   }
   std::vector<BlockFormula> formulas;
   bool all_pictures = true;
+  bool any_entry = false;
   std::size_t index = 0;
   for (std::uint32_t row = rect->first_row; row <= rect->last_row; ++row) {
     for (std::uint32_t col = rect->first_col; col <= rect->last_col; ++col) {
@@ -824,6 +847,7 @@ extern "C" fm_status_t fm_sheet_set_cell_block(fm_workbook_t* wb, size_t sheet_i
         return rc;
       }
       all_pictures = all_pictures && entry.formula == nullptr && entry.value.kind == FM_VALUE_KIND_PICTURE;
+      any_entry = any_entry || entry.formula != nullptr || entry.value.kind != FM_VALUE_KIND_BLANK;
     }
   }
   // The first formula that may close a cycle settles pending cells first.
@@ -854,6 +878,9 @@ extern "C" fm_status_t fm_sheet_set_cell_block(fm_workbook_t* wb, size_t sheet_i
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, settle); gate != 0) {
     return gate;
+  }
+  if (any_entry) {
+    grow_table_for_entry(wb, sheet_index, block);
   }
   const fm_status_t applied = apply_cell_block(wb, sheet_index, *rect, cells, formulas);
   if (!formulas.empty()) {

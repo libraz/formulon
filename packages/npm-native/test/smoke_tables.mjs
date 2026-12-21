@@ -799,3 +799,24 @@ test('a range of another width adds columns named from the header row and drops 
     release(wb);
   }
 });
+
+test('an entry next to a table grows it by that row or column, as Excel does', async () => {
+  const mod = await getModule();
+  const wb = salesWorkbook(mod);
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    ws.setValue('A4', 'Gizmo');
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+    ws.setValues('C2', [[1], [2]]);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 2));
+    assert.deepEqual(
+      table.getProperties().columns.map((c) => c.name),
+      ['Product', 'Amount', 'Column1'],
+    );
+    table.update({ range: 'A1:B3' });
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 1));
+  } finally {
+    release(wb);
+  }
+});
