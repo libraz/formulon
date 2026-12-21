@@ -592,8 +592,8 @@ TEST(XlsbPtgCodec, RelativeTokensNeedABaseCell) {
 }
 
 // ROW, COLUMN and TRANSPOSE over a multi-cell reference make the formula an array formula, wherever the call stands,
-// except as the direct argument of a forced-array parameter (SUMPRODUCT, CORREL) and, for ROW and COLUMN, of an array
-// parameter (ROWS, TOCOL, AGGREGATE's array form). Excel's bytes.
+// except ROW and COLUMN as the direct argument of a forced-array parameter (SUMPRODUCT, CORREL) or an array parameter
+// (ROWS, TOCOL, AGGREGATE's array form); TRANSPOSE marks there too. Excel's bytes.
 TEST(XlsbPtgCodec, RowColumnTransposeOverAnAreaMarkTheFormula) {
   auto hex = [](const std::vector<std::uint8_t>& bytes) {
     std::string out;
@@ -656,6 +656,10 @@ TEST(XlsbPtgCodec, RowColumnTransposeOverAnAreaMarkTheFormula) {
            {"LET(a,P3:Q4,SUM(ROW(a)))", true},
            {"SUM(ROW(OFFSET(P3,0,0,Z1,1)))", true},
            {"ROWS(TRANSPOSE({1,2;3,4}))", false},
+           {"SUMPRODUCT(TRANSPOSE(P3:P4))", true},
+           {"MDETERM(TRANSPOSE(P3:Q4))", true},
+           {"CORREL(TRANSPOSE(P3:Q3),P3:P4)", true},
+           {"SUM(MINVERSE(TRANSPOSE(P3:Q4)))", true},
            {"SUM(TOCOL(COLUMN(P3:Q3)))", false},
            {"AGGREGATE(14,6,ROW(P3:P4),1)", false},
        }) {

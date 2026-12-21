@@ -70,11 +70,11 @@ bool MarksDynamic(Shapes& shapes, const parser::AstNode& node, Slot slot, bool r
       const std::string_view name = node.as_call_name();
       const bool builtin = !shapes.calls_binding(node.as_call_name()) && IsBuiltin(name);
       // ROW, COLUMN and TRANSPOSE over a multi-cell reference mark the formula (`SUM(ROW(INDEX(A1:B2,0,1)))`), except
-      // as the direct argument of a forced-array parameter (`SUMPRODUCT(ROW(A1:A2))`), and ROW and COLUMN also of an
-      // array parameter (`ROWS(ROW(A1:A2))`); over an array they do not.
+      // ROW and COLUMN as the direct argument of a forced-array or array parameter (`SUMPRODUCT(ROW(A1:A2))`,
+      // `ROWS(ROW(A1:A2))`); TRANSPOSE marks there too (`SUMPRODUCT(TRANSPOSE(A1:A2))`). Over an array they do not.
       const bool transpose = strings::case_insensitive_eq(name, "TRANSPOSE");
       if (builtin && node.as_call_arity() != 0U && (transpose || IsOneOf(name, {"ROW", "COLUMN"})) &&
-          slot.letter != 'F' && (transpose || slot.letter != 'X') &&
+          (transpose || (slot.letter != 'F' && slot.letter != 'X')) &&
           shapes.of(node.as_call_arg(0)) == Shape::kReference) {
         return true;
       }
