@@ -607,6 +607,10 @@ class EvalContext {
   /// only the shape or position of the resolved reference.
   EvalContext without_dynamic_read_callback() const noexcept { return with_dynamic_read_callback(nullptr, nullptr); }
 
+  /// The installed read observer and its user data, for a caller that forwards to it.
+  DynamicReadCallback dynamic_read_callback() const noexcept { return dynamic_read_callback_; }
+  void* dynamic_read_user_data() const noexcept { return dynamic_read_user_data_; }
+
   /// Returns a copy whose scalar and range reads shadow the one cell described
   /// by `overlay`. The caller owns both the descriptor and its `Value`.
   EvalContext with_cell_value_overlay(const CellValueOverlay* overlay) const noexcept {

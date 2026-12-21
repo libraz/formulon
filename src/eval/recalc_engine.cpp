@@ -1439,6 +1439,9 @@ void RecalcEngine::drop_cell_registrations_locked(CellNodeId cell) {
   if (!observers_.empty()) {
     (void)observers_.erase_owner(cell);
   }
+  if (!learned_ranges_.empty()) {
+    (void)learned_ranges_.erase_owner(cell);
+  }
   if (three_d_span_owners_.erase(cell) != 0U) {
     three_d_span_dependencies_.erase(
         std::remove_if(three_d_span_dependencies_.begin(), three_d_span_dependencies_.end(),
@@ -1468,12 +1471,19 @@ void RecalcEngine::mark_dirty_locked(CellNodeId cell) {
 }
 
 void RecalcEngine::mark_range_dependents_dirty_locked(CellNodeId cell) {
-  range_dependencies_.for_each_new_owner_covering(cell, dirty_.generation(),
-                                                  [this](CellNodeId owner) { dirty_.mark(owner); });
+  const auto mark = [this](CellNodeId owner) { dirty_.mark(owner); };
+  range_dependencies_.for_each_new_owner_covering(cell, dirty_.generation(), mark);
+  if (!learned_ranges_.empty()) {
+    learned_ranges_.for_each_new_owner_covering(cell, dirty_.generation(), mark);
+  }
 }
 
 void RecalcEngine::mark_range_dependents_dirty_locked(const CellRangeDependency& range) {
-  range_dependencies_.for_each_owner_intersecting(range, [this](CellNodeId owner) { dirty_.mark(owner); });
+  const auto mark = [this](CellNodeId owner) { dirty_.mark(owner); };
+  range_dependencies_.for_each_owner_intersecting(range, mark);
+  if (!learned_ranges_.empty()) {
+    learned_ranges_.for_each_owner_intersecting(range, mark);
+  }
 }
 
 void RecalcEngine::mark_observers_dirty_locked(CellNodeId cell, const Sheet* sheet) {
@@ -1580,6 +1590,7 @@ void RecalcEngine::reset_graph_locked() {
   graph_.clear();
   range_dependencies_.clear();
   observers_.clear();
+  learned_ranges_.clear();
   referenced_cells_.clear();
   three_d_span_dependencies_.clear();
   three_d_span_owners_.clear();

@@ -200,6 +200,8 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
     if (!first_wave) {
       desired = graph_.dependencies_of_source(reader, DepGraph::DependencySource::kDynamicReference);
       seen.insert(desired.begin(), desired.end());
+    } else if (!learned_ranges_.empty()) {
+      (void)learned_ranges_.erase_owner(reader);
     }
   }
   std::vector<CellNodeId> stale;
@@ -225,6 +227,18 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
     }
     const CellRangeDependency range{target_sheet, read.rect.row_first, read.rect.row_last, read.rect.col_first,
                                     read.rect.col_last};
+    // A volatile reader runs every pass; a rectangle inside the reader's own static range is already watched.
+    if (!volatiles_.contains(read.reader)) {
+      bool watched = false;
+      range_dependencies_.for_each_range_of_owner(read.reader, [&](const CellRangeDependency& owned) {
+        watched = watched || (owned.sheet_id == range.sheet_id && owned.row_first <= range.row_first &&
+                              owned.row_last >= range.row_last && owned.col_first <= range.col_first &&
+                              owned.col_last >= range.col_last);
+      });
+      if (!watched) {
+        (void)learned_ranges_.add(read.reader, range);
+      }
+    }
     for (const SpillFootprint& footprint : footprints[sheet_id]) {
       if (spill_intersects_range(footprint, range)) {
         targets.push_back(CellNodeId{target_sheet, footprint.anchor_row, footprint.anchor_col});

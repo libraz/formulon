@@ -213,6 +213,7 @@ std::vector<CellNodeId> RecalcEngine::dependents_of_tables_locked(const std::vec
 
 void RecalcEngine::LockedMutator::drop_learned_dependencies() const {
   engine_.graph_.clear_all_dynamic_dependencies();
+  engine_.learned_ranges_.clear();
 }
 
 std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint16_t sheet_id,
@@ -231,6 +232,7 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   }
   for (const CellNodeId cell : rewritten) {
     graph_.clear_dynamic_dependencies_of(cell);
+    (void)learned_ranges_.erase_owner(cell);
   }
   // A removed cell wakes its readers and range watchers, as an unregistration does.
   for (const CellNodeId cell : graph_.cells_removed_by(relocation)) {
@@ -275,6 +277,18 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
       });
   observers_.move_ranges(moves);
   observers_.rekey_owners(relocation);
+  // A learned rectangle moves with its cells until its reader runs again and replaces it.
+  moves.clear();
+  learned_ranges_.for_each_distinct_range(
+      [&](std::uint32_t range_id, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
+        (void)owners;
+        CellRangeDependency moved;
+        if (range.sheet_id == sheet_id && classify_range(range, edit, &moved) == RangeFate::kTranslated) {
+          moves.emplace_back(range_id, moved);
+        }
+      });
+  learned_ranges_.move_ranges(moves);
+  learned_ranges_.rekey_owners(relocation);
   graph_.rekey_cells(relocation);
 
   referenced_cells_.rekey(relocation);

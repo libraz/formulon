@@ -795,11 +795,8 @@ namespace {
 // line so the folds' temporaries stay off `eval_node_ref`'s frame.
 [[gnu::noinline]] Value fold_reference_operator(const parser::AstNode& node, Arena& arena,
                                                 const FunctionRegistry& registry, const EvalContext& ctx) {
-  // A spill operand of `:` or ` ` bounds a box that follows the spill's current shape: the result is dynamic.
-  const auto box_operand = [&](const parser::AstNode& operand) {
-    const Value ref = eval_node_ref(operand, arena, registry, ctx);
-    return operand.kind() == parser::NodeKind::SpillRef && ref.is_ref() ? ref.with_ref_dynamic() : ref;
-  };
+  // A spill operand of `:` or ` ` is dynamic, so the box it bounds is too, however the spill reached the operand.
+  const auto box_operand = [&](const parser::AstNode& operand) { return eval_node_ref(operand, arena, registry, ctx); };
   switch (node.kind()) {
     case parser::NodeKind::RangeOp: {
       Value acc = box_operand(node.as_range_operand(0));
@@ -825,7 +822,7 @@ namespace {
   }
 }
 
-// `X#` as the reference to the spill region anchored at X; over a computed anchor the reference is dynamic.
+// `X#` as the reference to the spill region anchored at X, dynamic: the region follows the anchor's current result.
 [[gnu::noinline]] Value spill_region_ref(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                          const EvalContext& ctx) {
   std::string_view sheet;
@@ -842,7 +839,7 @@ namespace {
   }
   const DeclaredRect rect{row, row + region->rows - 1U, col, col + region->cols - 1U};
   const Value ref = make_rect_ref(sheet, rect, sheet.empty() ? RefOrigin::kImplicit : RefOrigin::kSpelled, arena, ctx);
-  return node.as_spill_ref_anchor_expr() != nullptr && ref.is_ref() ? ref.with_ref_dynamic() : ref;
+  return ref.is_ref() ? ref.with_ref_dynamic() : ref;
 }
 
 // A name as the reference it denotes: a LET / LAMBDA binding of a reference, or a defined name whose body

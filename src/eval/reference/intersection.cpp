@@ -237,30 +237,17 @@ bool resolve_name_endpoint(const parser::AstNode& node, Arena& arena, const Func
   return non_reference_operand(*body, ErrorCode::Value, arena, registry, body_ctx, fault);
 }
 
-// True for an endpoint that names a spill box: `F1#`, or a defined name whose body is one.
-bool names_spill_box(const parser::AstNode& node, Arena& arena, const EvalContext& ctx) {
-  if (node.kind() == parser::NodeKind::SpillRef) {
-    return true;
-  }
-  const Workbook* wb = ctx.workbook();
-  if (wb == nullptr) {
-    return false;
-  }
-  const DefinedName* def = nullptr;
-  if (parser::is_self_book_name_ref(node)) {
-    def = find_self_book_defined_name(*wb, node.as_external_ref_name());
-  } else if (node.kind() != parser::NodeKind::NameRef) {
-    return false;
-  } else if (const std::string_view sheet = node.as_name_sheet(); !sheet.empty()) {
-    def = find_sheet_defined_name(*wb, sheet, node.as_name());
-  } else if (ctx.name_env() == nullptr || ctx.name_env()->lookup(node.as_name()) == nullptr) {
-    def = find_defined_name(ctx, node.as_name());
-  }
-  DefinedNameFrame frame;
-  EvalContext body_ctx = ctx;
-  ErrorCode err = ErrorCode::Name;
-  const parser::AstNode* body = prepare_defined_name_body(def, arena, ctx, &frame, &body_ctx, &err);
-  return body != nullptr && names_spill_box(*body, arena, body_ctx);
+// Forwards a read to the observer it wraps and records that one happened.
+struct ReadTap {
+  DynamicReadCallback next = nullptr;
+  void* next_data = nullptr;
+  bool hit = false;
+};
+
+void tap_read(void* user_data, std::string_view sheet, const DeclaredRect& rect) {
+  auto* tap = static_cast<ReadTap*>(user_data);
+  tap->hit = true;
+  tap->next(tap->next_data, sheet, rect);
 }
 
 }  // namespace
@@ -455,6 +442,9 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
   std::uint32_t left = 0;
   std::uint32_t bottom = 0;
   std::uint32_t right = 0;
+  // An endpoint that noted a dynamic read makes the whole box one.
+  ReadTap tap{ctx.dynamic_read_callback(), ctx.dynamic_read_user_data()};
+  const EvalContext operand_ctx = tap.next != nullptr ? ctx.with_dynamic_read_callback(&tap_read, &tap) : ctx;
   for (std::uint32_t i = 0; i < range.as_range_arity(); ++i) {
     const parser::AstNode& operand = range.as_range_operand(i);
     std::string_view op_sheet;
@@ -466,11 +456,11 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
     bool resolved = false;
     if (books_differ && operand.kind() == parser::NodeKind::ExternalRef) {
       const Value name =
-          operand.as_external_ref_name().empty() ? Value::blank() : eval_node(operand, arena, registry, ctx);
+          operand.as_external_ref_name().empty() ? Value::blank() : eval_node(operand, arena, registry, operand_ctx);
       op_fault = OperandFault::of(name, ErrorCode::Value);
     } else {
-      resolved = resolve_endpoint(operand, arena, registry, ctx, &op_sheet, &op_top, &op_left, &op_bottom, &op_right,
-                                  &op_fault, read);
+      resolved = resolve_endpoint(operand, arena, registry, operand_ctx, &op_sheet, &op_top, &op_left, &op_bottom,
+                                  &op_right, &op_fault, read);
     }
     if (!resolved) {
       if (op_fault.own || read == EndpointRead::kKindOnly) {
@@ -506,12 +496,8 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
     *fault = *kind;
     return false;
   }
-  // The box a spill endpoint bounds depends on the spill's current shape.
-  for (std::uint32_t i = 0; i < range.as_range_arity(); ++i) {
-    if (names_spill_box(range.as_range_operand(i), arena, ctx)) {
-      ctx.note_dynamic_read(sheet, DeclaredRect{top, bottom, left, right});
-      break;
-    }
+  if (tap.hit) {
+    ctx.note_dynamic_read(sheet, DeclaredRect{top, bottom, left, right});
   }
   *out_sheet = sheet;
   *out_top_row = top;

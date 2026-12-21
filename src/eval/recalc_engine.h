@@ -966,6 +966,9 @@ class RecalcEngine {
   // Rectangles ISFORMULA / FORMULATEXT read for their formulas, owned by the
   // reader. No graph edge: a formula edit inside one marks its owners dirty.
   RangeDepIndex observers_;
+  // Rectangles a non-volatile reader's run-time reads resolved to at its last evaluation, owned by the reader and
+  // replaced each time it runs. No graph edge (dynamic-reference edges order it); a write inside one marks it dirty.
+  RangeDepIndex learned_ranges_;
   /// The single cells formulas read, per sheet, each with the number of
   /// formula edges naming it. Spill reconciliation looks up the ones inside
   /// a committed spill to link each spilled cell to its anchor. Maintained

@@ -363,6 +363,29 @@ TEST(FormulonCApiTableAutoExpand, ReadersFollowWithoutARecalc) {
   EXPECT_EQ(values(), (std::vector<double>{7.0, 3.0, 7.0, 7.0}));
 }
 
+// Readers whose box is bounded at run time by a spill (H1 = SEQUENCE(2)) or by a call over a table column follow
+// an entry that grows the table inside their box.
+TEST(FormulonCApiTableAutoExpand, BoxReadersFollowAGrowthWithoutARecalc) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 7, "=SEQUENCE(2)"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 9, "=SUM(H1#:B5)"), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 9, "=SUM(INDEX(T[a],1):B9)"), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 9, "=LET(s,H1#,SUM(s:B5))"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Number(wb.handle, 0, 0, 9), 36.0);
+  EXPECT_EQ(Number(wb.handle, 0, 1, 9), 3.0);
+  EXPECT_EQ(Number(wb.handle, 0, 2, 9), 36.0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 4, 1, 4.0), 0);
+  ASSERT_TRUE(RangeIs(wb.handle, {1, 1, 4, 2}));
+  EXPECT_EQ(Number(wb.handle, 0, 0, 9), 40.0);
+  EXPECT_EQ(Number(wb.handle, 0, 1, 9), 7.0);
+  EXPECT_EQ(Number(wb.handle, 0, 2, 9), 40.0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 2, 3, 5.0), 0);
+  ASSERT_TRUE(RangeIs(wb.handle, {1, 1, 4, 3}));
+  EXPECT_EQ(Number(wb.handle, 0, 0, 9), 45.0);
+  EXPECT_EQ(Number(wb.handle, 0, 2, 9), 45.0);
+}
+
 TEST(FormulonCApiTableAutoExpand, GrowthInsideAnEditBatch) {
   WorkbookGuard wb;
   BuildTable(wb);

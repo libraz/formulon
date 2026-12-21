@@ -229,6 +229,51 @@ TEST(RecalcEdgeCoverage, WholeAxisCriteriaReaderInsideIsStableAcrossFullRecalcs)
   }
 }
 
+// The same reader inside its part stays put across incremental recalcs: its own result does not wake it.
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaReaderInsideIsStableAcrossIncrementalRecalcs) {
+  for (const char* formula : {"=SUMIF(A:A,\"x\",B1)", "=AVERAGEIF(A:A,\"x\",B1)"}) {
+    Workbook wb = Workbook::create();
+    for (std::uint32_t r = 0; r < 10U; ++r) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, kA, Value::text("x"))));
+      if (r != 4U) {
+        ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(1.0))));
+      }
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 4U, 1U, formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+    const Value first = wb.sheet(0).resolve_cell_value(4U, 1U);
+    for (int pass = 1; pass <= 2; ++pass) {
+      ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+      const Value got = wb.sheet(0).resolve_cell_value(4U, 1U);
+      ASSERT_TRUE(first.is_number() && got.is_number()) << Describe(first) << " / " << Describe(got);
+      EXPECT_EQ(got.as_number(), first.as_number()) << formula << " pass " << pass;
+    }
+  }
+}
+
+// A1:A10 = "x", B1:B10 = 1 and a reader in C1 whose value range B1 resizes to the whole-column criteria: a write
+// inside the resized part reaches the reader through one incremental recalc.
+TEST(RecalcEdgeCoverage, WholeAxisCriteriaResizedPartFollowsAValueWrite) {
+  const struct {
+    const char* formula;
+    double after;
+  } rows[] = {{"=SUMIF(A:A,\"x\",B1)", 14.0}, {"=AVERAGEIF(A:A,\"x\",B1)", 1.4}};
+  for (const auto& row : rows) {
+    Workbook wb = Workbook::create();
+    for (std::uint32_t r = 0; r < 10U; ++r) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, kA, Value::text("x"))));
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, r, 1U, Value::number(1.0))));
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kC, row.formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 1U, Value::number(5.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    const Value got = wb.sheet(0).resolve_cell_value(0U, kC);
+    ASSERT_TRUE(got.is_number()) << row.formula << ": " << Describe(got);
+    EXPECT_DOUBLE_EQ(got.as_number(), row.after) << row.formula;
+  }
+}
+
 // A1:A10 = "x", B1:B10 = 1 except the reader's own cell, and the reader `formula` in B(row + 1), recalculated fully.
 ColumnReaderResult FixedCriteriaWholeColumnReaderAt(std::uint32_t row, const char* formula) {
   Workbook wb = Workbook::create();
@@ -477,6 +522,134 @@ TEST(RecalcEdgeCoverage, SpillOperandReaderBesideItsSpill) {
     ASSERT_TRUE(static_cast<bool>(stats)) << row.reader;
     EXPECT_EQ(stats.value().cycle_cells > 0U, row.circular) << row.reader;
     EXPECT_EQ(NumberAt(wb, 4U, kK), row.want) << row.reader;
+  }
+}
+
+// F1 = SEQUENCE(3) and a reader in H1 whose `:` box D1:F3 is bounded by a spill, written directly, reached through a
+// LET binding, a LAMBDA parameter or a call's result, or intersected with D2:F2. A write inside the box but off the
+// spill reaches the reader without a full recalc, serial and parallel.
+TEST(RecalcEdgeCoverage, SpillBoxFollowsAWriteInsideTheBox) {
+  constexpr std::uint32_t kH = 7U;
+  const struct {
+    const char* reader;
+    double before;
+    double after;
+  } rows[] = {{"=SUM(F1#:D3)", 6.0, 106.0},
+              {"=LET(s,F1#,SUM(s:D3))", 6.0, 106.0},
+              {"=LAMBDA(s,SUM(s:D3))(F1#)", 6.0, 106.0},
+              {"=SUM(INDEX(F1#,1,1):D3)", 6.0, 106.0},
+              {"=SUM(F1#:D3 D2:F2)", 2.0, 102.0}};
+  for (const bool parallel : {false, true}) {
+    for (const auto& row : rows) {
+      Workbook wb = Workbook::create();
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kF, "=SEQUENCE(3)")));
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kH, row.reader))) << row.reader;
+      ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry()))) << row.reader;
+      ASSERT_EQ(NumberAt(wb, 0U, kH), row.before) << row.reader;
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, kD, Value::number(100.0)))) << row.reader;
+      if (parallel) {
+        eval::SchedulerConfig cfg;
+        cfg.num_threads = 2U;
+        ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr))) << row.reader;
+      } else {
+        ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry()))) << row.reader;
+      }
+      EXPECT_EQ(NumberAt(wb, 0U, kH), row.after) << row.reader << (parallel ? " parallel" : " serial");
+    }
+  }
+}
+
+// One recalc, serial or on two threads; the number of cells it evaluated.
+std::uint32_t RecalcOnce(Workbook& wb, bool parallel) {
+  if (parallel) {
+    eval::SchedulerConfig cfg;
+    cfg.num_threads = 2U;
+    eval::SchedulerStats stats;
+    EXPECT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, &stats)));
+    return static_cast<std::uint32_t>(stats.cells_evaluated);
+  }
+  const auto stats = wb.recalc(eval::default_registry());
+  EXPECT_TRUE(static_cast<bool>(stats));
+  return stats ? stats.value().cells_evaluated : 0U;
+}
+
+// H1 = SUM(F1#:D3) over F1 = SEQUENCE(3): a value already in the box changes and is then cleared.
+TEST(RecalcEdgeCoverage, SpillBoxFollowsAChangeAndAClearInsideTheBox) {
+  constexpr std::uint32_t kH = 7U;
+  for (const bool parallel : {false, true}) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, kD, Value::number(100.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kF, "=SEQUENCE(3)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kH, "=SUM(F1#:D3)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    ASSERT_EQ(NumberAt(wb, 0U, kH), 106.0);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, kD, Value::number(5.0))));
+    (void)RecalcOnce(wb, parallel);
+    EXPECT_EQ(NumberAt(wb, 0U, kH), 11.0) << (parallel ? "parallel" : "serial");
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, kD, Value::blank())));
+    (void)RecalcOnce(wb, parallel);
+    EXPECT_EQ(NumberAt(wb, 0U, kH), 6.0) << (parallel ? "parallel" : "serial");
+  }
+}
+
+// H1 = SUM(F1#:D3) over F1 = SEQUENCE(3): a write just left of or just below the box D1:F3 evaluates nothing.
+TEST(RecalcEdgeCoverage, SpillBoxIgnoresAWriteOutsideTheBox) {
+  constexpr std::uint32_t kH = 7U;
+  for (const bool parallel : {false, true}) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kF, "=SEQUENCE(3)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kH, "=SUM(F1#:D3)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    ASSERT_EQ(NumberAt(wb, 0U, kH), 6.0);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, kC, Value::number(100.0))));
+    EXPECT_EQ(RecalcOnce(wb, parallel), 0U) << (parallel ? "parallel" : "serial");
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 3U, kD, Value::number(100.0))));
+    EXPECT_EQ(RecalcOnce(wb, parallel), 0U) << (parallel ? "parallel" : "serial");
+    EXPECT_EQ(NumberAt(wb, 0U, kH), 6.0) << (parallel ? "parallel" : "serial");
+  }
+}
+
+// H1 = SUM(F1#) over F1 = SEQUENCE(3): a write beside the spill evaluates nothing.
+TEST(RecalcEdgeCoverage, SpillReaderIgnoresAWriteBesideTheSpill) {
+  constexpr std::uint32_t kH = 7U;
+  for (const bool parallel : {false, true}) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kF, "=SEQUENCE(3)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kH, "=SUM(F1#)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    ASSERT_EQ(NumberAt(wb, 0U, kH), 6.0);
+    for (int pass = 0; pass < 2; ++pass) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, kG, Value::number(100.0 + pass))));
+      EXPECT_EQ(RecalcOnce(wb, parallel), 0U) << (parallel ? "parallel" : "serial") << " pass " << pass;
+    }
+    EXPECT_EQ(NumberAt(wb, 0U, kH), 6.0) << (parallel ? "parallel" : "serial");
+  }
+}
+
+// H1 = SUM(F1#:G1) over F1 = SEQUENCE(Z1): the box shrinks from F1:G3 to F1:G1, so a write to G3 evaluates
+// nothing and a write to G1 reaches the reader; growing back takes G3 in again.
+TEST(RecalcEdgeCoverage, SpillBoxFollowsTheSpillShrinkingAndGrowing) {
+  constexpr std::uint32_t kH = 7U;
+  for (const bool parallel : {false, true}) {
+    const char* mode = parallel ? "parallel" : "serial";
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(3.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kF, "=SEQUENCE(Z1)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kH, "=SUM(F1#:G1)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    ASSERT_EQ(NumberAt(wb, 0U, kH), 6.0);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(1.0))));
+    (void)RecalcOnce(wb, parallel);
+    ASSERT_EQ(NumberAt(wb, 0U, kH), 1.0) << mode;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, kG, Value::number(100.0))));
+    EXPECT_EQ(RecalcOnce(wb, parallel), 0U) << mode;
+    EXPECT_EQ(NumberAt(wb, 0U, kH), 1.0) << mode;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kG, Value::number(100.0))));
+    (void)RecalcOnce(wb, parallel);
+    EXPECT_EQ(NumberAt(wb, 0U, kH), 101.0) << mode;
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kZ, Value::number(3.0))));
+    (void)RecalcOnce(wb, parallel);
+    EXPECT_EQ(NumberAt(wb, 0U, kH), 206.0) << mode;
   }
 }
 
