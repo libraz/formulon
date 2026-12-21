@@ -629,7 +629,42 @@ TEST(BuiltinNumFmtSave, BareNonAsciiLiteralFollowsTheLocale) {
   EXPECT_EQ(escape_num_fmt_literals("yyyy年m月d日", ExcelLocale::kEnUS), "yyyy\\年m\\月d\\日");
   EXPECT_EQ(escape_num_fmt_literals("h時mm分", ExcelLocale::kEnUS), "h\\時mm\\分");
   EXPECT_EQ(escape_num_fmt_literals("0円", ExcelLocale::kEnUS), "0\\円");
-  EXPECT_EQ(escape_num_fmt_literals("yyyy年", ExcelLocale::kFrFR), "yyyy年");
+  EXPECT_EQ(escape_num_fmt_literals("yyyy年", ExcelLocale::kFrFR), "yyyy\\年");
+}
+
+// Each measured character takes its locale's saved form: quoted, escaped or bare.
+TEST(BuiltinNumFmtSave, MeasuredLiteralTakesItsLocalesForm) {
+  struct Row {
+    ExcelLocale locale;
+    const char* code;
+    const char* saved;
+  };
+  const Row rows[] = {
+      {ExcelLocale::kJaJP, "0α", "0\\α"},         {ExcelLocale::kJaJP, "0あ", "0\"あ\""},
+      {ExcelLocale::kJaJP, "0ｱ", "0\\ｱ"},         {ExcelLocale::kJaJP, "0￠", "0\\￠"},
+      {ExcelLocale::kJaJP, "0年α", "0\"年\"\\α"}, {ExcelLocale::kZhCN, "0、", "0\"、\""},
+      {ExcelLocale::kZhCN, "0―", "0\\―"},         {ExcelLocale::kKoKR, "0ㅏ", "0\"ㅏ\""},
+      {ExcelLocale::kKoKR, "0‘", "0\\‘"},         {ExcelLocale::kZhTW, "0α", "0\\α"},
+      {ExcelLocale::kDeDE, "0α", "0\\α"},         {ExcelLocale::kDeDE, "0ㅏ", "0\\ㅏ"},
+      {ExcelLocale::kRuRU, "0年", "0\\年"},       {ExcelLocale::kEnUS, "0％", "0％"},
+      {ExcelLocale::kEsMX, "0％", "0％"},         {ExcelLocale::kThTH, "0t", "0t"},
+      {ExcelLocale::kThTH, "0α", "0\\α"},         {ExcelLocale::kJaJP, "0฿", "0\\฿"},
+      {ExcelLocale::kEnUS, "0t", "0\\t"},
+  };
+  for (const Row& row : rows) {
+    EXPECT_EQ(escape_num_fmt_literals(row.code, row.locale), row.saved) << row.code;
+  }
+}
+
+// A character no measurement covers keeps the previous form: quoted under ja-JP, escaped under en-US, bare elsewhere.
+TEST(BuiltinNumFmtSave, UnmeasuredLiteralKeepsThePreviousForm) {
+  EXPECT_EQ(escape_num_fmt_literals("0丁", ExcelLocale::kJaJP), "0\"丁\"");
+  EXPECT_EQ(escape_num_fmt_literals("0丁", ExcelLocale::kEnUS), "0\\丁");
+  EXPECT_EQ(escape_num_fmt_literals("0丁", ExcelLocale::kZhCN), "0丁");
+  EXPECT_EQ(escape_num_fmt_literals("0ب", ExcelLocale::kDeDE), "0ب");
+  EXPECT_EQ(escape_num_fmt_literals("0、", ExcelLocale::kJaJP), "0\"、\"");
+  EXPECT_EQ(escape_num_fmt_literals("0‘", ExcelLocale::kZhTW), "0‘");
+  EXPECT_EQ(escape_num_fmt_literals("0’", ExcelLocale::kThTH), "0’");
 }
 
 }  // namespace

@@ -52,9 +52,11 @@ namespace io {
 /// fractional seconds (`ss.0`), and a letter other than `E` / `e`
 /// or a currency sign (`¢ £ ¥ ₩ € ₹ ＄ ￥`) in a number section. Other bare
 /// non-ASCII characters (any non-ASCII in a date or time section), except Thai
-/// letters and the CJK AM/PM tokens, follow `locale`: ja-JP quotes each one,
-/// en-US escapes each character, any other locale leaves them bare. An escaped
-/// code is returned unchanged.
+/// letters (not the baht sign) and the CJK AM/PM tokens, take the form `locale`'s save gives each
+/// one, quoted or escaped on its own or left bare, as measured per locale; a
+/// character not measured there is quoted under ja-JP, escaped under en-US and
+/// left bare elsewhere. th-TH also keeps `t` bare in a number section. An
+/// escaped code is returned unchanged.
 std::string escape_num_fmt_literals(std::string_view code, ExcelLocale locale);
 
 class NumFmtSavePlan {

@@ -1,5 +1,6 @@
 #include "io/num_fmt_save_plan.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -17,6 +18,7 @@
 #include "passthrough_part.h"
 #include "sheet.h"
 #include "styles.h"
+#include "utils/text_ops.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -27,8 +29,6 @@ constexpr std::uint32_t kSharedOrder[] = {5, 6, 7, 8, 42, 41, 44, 43};
 constexpr std::uint32_t kEastAsianOrder[] = {5, 6, 7, 8, 42, 41, 44, 43, 23, 24, 25, 26};
 constexpr std::uint32_t kThaiOrder[] = {5, 6, 7, 8, 42, 41, 44, 43, 63, 64, 65, 66};
 constexpr std::uint32_t kNoFold = 0xFFFFFFFFU;
-
-enum class LiteralStyle { kBare, kQuoteEach, kEscapeEach };
 
 bool EastAsian(ExcelLocale locale) {
   return locale == ExcelLocale::kJaJP || locale == ExcelLocale::kKoKR || locale == ExcelLocale::kZhCN ||
@@ -65,13 +65,93 @@ IdList DxfList(ExcelLocale locale) {
   return {nullptr, nullptr};
 }
 
-// How a locale's save writes a bare non-ASCII literal: ja-JP quotes each character, en-US escapes each; elsewhere it
-// stays bare.
-LiteralStyle LiteralStyleOf(ExcelLocale locale) {
-  if (locale == ExcelLocale::kJaJP) {
-    return LiteralStyle::kQuoteEach;
+enum class LiteralForm : std::uint8_t { kUnmeasured, kBare, kQuoted, kEscaped };
+
+// A run of code points `first`..`first + span` that saves alike. `forms` holds a LiteralForm per locale column, two
+// bits each from the low end: ja-JP, zh_CN and ko_KR, zh_TW, en-US and the other Latin-script locales with th-TH.
+struct LiteralFormRun {
+  std::uint16_t first;
+  std::uint8_t span;
+  std::uint8_t forms;
+};
+
+// Measured on Mac Excel 365: each character entered as a literal, then saved.
+constexpr LiteralFormRun kLiteralForms[] = {
+    {0x00A0, 39, 0xFF}, {0x00CC, 3, 0xFF},  {0x00D2, 10, 0xFF}, {0x00DE, 9, 0xFF},  {0x00EC, 3, 0xFF},
+    {0x00F2, 10, 0xFF}, {0x00FE, 0, 0xFF},  {0x0100, 13, 0xFF}, {0x0128, 26, 0xFF}, {0x0149, 10, 0xFF},
+    {0x0154, 1, 0xCC},  {0x0156, 1, 0xC0},  {0x0158, 0, 0xCC},  {0x0159, 0, 0xC0},  {0x0162, 19, 0xFF},
+    {0x0179, 5, 0xFF},  {0x0192, 0, 0xFF},  {0x0301, 0, 0xFF},  {0x0370, 7, 0xFF},  {0x037A, 3, 0xFF},
+    {0x037F, 0, 0xFF},  {0x0384, 6, 0xFF},  {0x038C, 0, 0xFF},  {0x038E, 19, 0xFF}, {0x03A3, 188, 0xFF},
+    {0x05D0, 0, 0xFF},  {0x060B, 0, 0xFF},  {0x0915, 0, 0xFF},  {0x0E3F, 0, 0xFF},  {0x1100, 0, 0xEA},
+    {0x1120, 0, 0xEA},  {0x1140, 0, 0xEA},  {0x1160, 0, 0xFF},  {0x1180, 0, 0xFF},  {0x11A0, 0, 0xFF},
+    {0x11C0, 0, 0xFF},  {0x11E0, 0, 0xFF},  {0x2000, 20, 0xFF}, {0x2015, 0, 0xFC},  {0x2016, 1, 0xFF},
+    {0x2018, 1, 0xCC},  {0x201A, 1, 0xFF},  {0x2020, 3, 0xFF},  {0x2025, 63, 0xFF}, {0x2066, 9, 0xFF},
+    {0x20A0, 32, 0xFF}, {0x2100, 9, 0xFF},  {0x2110, 4, 0xFF},  {0x2116, 4, 0xFF},  {0x211B, 0, 0xCC},
+    {0x211C, 1, 0xC0},  {0x211E, 13, 0xFF}, {0x212D, 1, 0xFF},  {0x2131, 1, 0xFF},  {0x2134, 16, 0xFF},
+    {0x2148, 7, 0xFF},  {0x2190, 0, 0xFF},  {0x2192, 0, 0xFF},  {0x2198, 0, 0xFF},  {0x21A0, 0, 0xFF},
+    {0x21A8, 0, 0xFF},  {0x21B0, 0, 0xFF},  {0x21B8, 0, 0xFF},  {0x21C0, 0, 0xFF},  {0x21C8, 0, 0xFF},
+    {0x21D0, 0, 0xFF},  {0x21D8, 0, 0xFF},  {0x21E0, 0, 0xFF},  {0x21E8, 0, 0xFF},  {0x21F0, 0, 0xFF},
+    {0x21F8, 0, 0xFF},  {0x2200, 0, 0xFF},  {0x2208, 0, 0xFF},  {0x2210, 0, 0xFF},  {0x2212, 0, 0xFF},
+    {0x2218, 0, 0xFF},  {0x221A, 0, 0xFF},  {0x221E, 0, 0xFF},  {0x2220, 0, 0xFF},  {0x2228, 0, 0xFF},
+    {0x2230, 0, 0xFF},  {0x2238, 0, 0xFF},  {0x2240, 0, 0xFF},  {0x2248, 0, 0xFF},  {0x2250, 0, 0xFF},
+    {0x2258, 0, 0xFF},  {0x2260, 0, 0xFF},  {0x2268, 0, 0xFF},  {0x2270, 0, 0xFF},  {0x2278, 0, 0xFF},
+    {0x2280, 0, 0xFF},  {0x2288, 0, 0xFF},  {0x2290, 0, 0xFF},  {0x2298, 0, 0xFF},  {0x22A0, 0, 0xFF},
+    {0x22A8, 0, 0xFF},  {0x22B0, 0, 0xFF},  {0x22B8, 0, 0xFF},  {0x22C0, 0, 0xFF},  {0x22C8, 0, 0xFF},
+    {0x22D0, 0, 0xFF},  {0x22D8, 0, 0xFF},  {0x22E0, 0, 0xFF},  {0x22E8, 0, 0xFF},  {0x22F0, 0, 0xFF},
+    {0x22F8, 0, 0xFF},  {0x25A0, 0, 0xFF},  {0x2605, 0, 0xFF},  {0x266A, 0, 0xFF},  {0x3000, 0, 0xC0},
+    {0x3001, 1, 0xE8},  {0x3003, 3, 0xEA},  {0x3008, 20, 0xEA}, {0x3020, 31, 0xEA}, {0x3042, 0, 0xEA},
+    {0x3083, 0, 0xEA},  {0x3093, 0, 0xEA},  {0x3099, 0, 0xEA},  {0x30A2, 0, 0xEA},  {0x30F4, 0, 0xEA},
+    {0x30FB, 1, 0xEA},  {0x3131, 0, 0xEA},  {0x3135, 0, 0xEA},  {0x3139, 0, 0xEA},  {0x313D, 0, 0xEA},
+    {0x3141, 0, 0xEA},  {0x3145, 0, 0xEA},  {0x3149, 0, 0xEA},  {0x314D, 0, 0xEA},  {0x314F, 0, 0xE8},
+    {0x3151, 0, 0xEA},  {0x3155, 0, 0xEA},  {0x3159, 0, 0xEA},  {0x315D, 0, 0xEA},  {0x3161, 0, 0xEA},
+    {0x3165, 0, 0xEA},  {0x3169, 0, 0xEA},  {0x316D, 0, 0xEA},  {0x3171, 0, 0xEA},  {0x3175, 0, 0xEA},
+    {0x3179, 0, 0xEA},  {0x317D, 0, 0xEA},  {0x3181, 0, 0xEA},  {0x3185, 0, 0xEA},  {0x3189, 0, 0xEA},
+    {0x318D, 0, 0xEA},  {0x3231, 0, 0xEA},  {0x337F, 0, 0xEA},  {0x5143, 0, 0xEA},  {0x5186, 0, 0xEA},
+    {0x5713, 0, 0xEA},  {0x5E74, 0, 0xEA},  {0x65E5, 0, 0xEA},  {0x6708, 0, 0xEA},  {0x6F22, 0, 0xEA},
+    {0xAC00, 0, 0xEA},  {0xB144, 0, 0xE8},  {0xC6D0, 0, 0xEA},  {0xC6D4, 0, 0xE8},  {0xC77C, 0, 0xE8},
+    {0xFDFC, 0, 0xFF},  {0xFF01, 0, 0xEA},  {0xFF05, 0, 0x40},  {0xFF06, 1, 0xEA},  {0xFF08, 1, 0xC0},
+    {0xFF0B, 0, 0xC0},  {0xFF0D, 0, 0xC0},  {0xFF11, 9, 0xC0},  {0xFF1C, 2, 0xEA},  {0xFF21, 0, 0xEA},
+    {0xFF23, 0, 0xEA},  {0xFF26, 0, 0xEA},  {0xFF29, 3, 0xEA},  {0xFF2F, 2, 0xEA},  {0xFF32, 0, 0xC8},
+    {0xFF34, 4, 0xEA},  {0xFF3A, 0, 0xEA},  {0xFF3D, 0, 0xC0},  {0xFF3E, 0, 0xEA},  {0xFF40, 1, 0xEA},
+    {0xFF43, 0, 0xEA},  {0xFF46, 0, 0xEA},  {0xFF49, 3, 0xEA},  {0xFF4F, 2, 0xEA},  {0xFF52, 0, 0xC8},
+    {0xFF54, 0, 0xC0},  {0xFF55, 3, 0xEA},  {0xFF5A, 4, 0xEA},  {0xFF61, 62, 0xFF}, {0xFFE0, 4, 0xFF},
+    {0xFFE5, 0, 0xFC},  {0xFFE6, 0, 0xFF},  {0xFFE8, 6, 0xFF},  {0xFFFD, 0, 0xFF},
+};
+
+unsigned LiteralColumn(ExcelLocale locale) {
+  switch (locale) {
+    case ExcelLocale::kJaJP:
+      return 0U;
+    case ExcelLocale::kZhCN:
+    case ExcelLocale::kKoKR:
+      return 1U;
+    case ExcelLocale::kZhTW:
+      return 2U;
+    default:
+      return 3U;
   }
-  return locale == ExcelLocale::kEnUS ? LiteralStyle::kEscapeEach : LiteralStyle::kBare;
+}
+
+// How a locale's save writes the bare non-ASCII literal `cp`: the measured form, else ja-JP quotes it, en-US escapes
+// it and another locale leaves it bare.
+LiteralForm LiteralFormOf(std::uint32_t cp, ExcelLocale locale) {
+  LiteralForm form = LiteralForm::kUnmeasured;
+  // th-TH narrows ’ on entry, so its saved form is not measured there.
+  if (cp <= 0xFFFFU && !(locale == ExcelLocale::kThTH && cp == 0x2019U)) {
+    const LiteralFormRun* run =
+        std::upper_bound(std::begin(kLiteralForms), std::end(kLiteralForms), cp,
+                         [](std::uint32_t value, const LiteralFormRun& entry) { return value < entry.first; });
+    if (run != std::begin(kLiteralForms) && cp <= static_cast<std::uint32_t>((run - 1)->first) + (run - 1)->span) {
+      form = static_cast<LiteralForm>(((run - 1)->forms >> (2U * LiteralColumn(locale))) & 3U);
+    }
+  }
+  if (form != LiteralForm::kUnmeasured) {
+    return form;
+  }
+  if (locale == ExcelLocale::kJaJP) {
+    return LiteralForm::kQuoted;
+  }
+  return locale == ExcelLocale::kEnUS ? LiteralForm::kEscaped : LiteralForm::kBare;
 }
 
 // The first id Excel gives a custom code, per locale.
@@ -157,10 +237,10 @@ bool CurrencySign(std::string_view character) {
 }
 
 // Whether `character` is a bare literal the save quotes: non-ASCII, not a currency sign in a number section, and not
-// Thai, whose letters are date tokens under th-TH.
+// a Thai letter, a date token under th-TH (the baht sign is not one).
 bool QuotedLiteral(std::string_view character, bool date_time) {
-  const bool thai =
-      character.size() == 3U && character[0] == '\xE0' && (character[1] == '\xB8' || character[1] == '\xB9');
+  const bool thai = character.size() == 3U && character[0] == '\xE0' &&
+                    (character[1] == '\xB8' || character[1] == '\xB9') && character != "\xE0\xB8\xBF";
   return character.size() > 1U && !thai && (date_time || !CurrencySign(character));
 }
 
@@ -217,7 +297,7 @@ bool SectionIsDateTime(std::string_view section) {
   return false;
 }
 
-void EscapeSection(std::string_view section, LiteralStyle style, std::string& out) {
+void EscapeSection(std::string_view section, ExcelLocale locale, std::string& out) {
   const bool date_time = SectionIsDateTime(section);
   // The character at `at`, whole: one byte or a UTF-8 sequence.
   const auto character = [section](std::size_t at) {
@@ -226,6 +306,11 @@ void EscapeSection(std::string_view section, LiteralStyle style, std::string& ou
   };
   for (std::size_t i = 0; i < section.size(); ++i) {
     const char c = section[i];
+    const std::string_view whole = character(i);
+    std::size_t bytes = 0;
+    const LiteralForm form = QuotedLiteral(whole, date_time)
+                                 ? LiteralFormOf(decode_utf8_step(whole, 0U, &bytes), locale)
+                                 : LiteralForm::kBare;
     if (c == '"' || c == '[') {
       const std::size_t close = section.find(c == '"' ? '"' : ']', i + 1U);
       const std::size_t end = close == std::string_view::npos ? section.size() : close + 1U;
@@ -242,8 +327,7 @@ void EscapeSection(std::string_view section, LiteralStyle style, std::string& ou
     } else if (const std::size_t token = AmPmTokenAt(section, i); token != 0U) {
       out.append(section.substr(i, token));
       i += token - 1U;
-    } else if (const std::string_view whole = character(i);
-               style == LiteralStyle::kQuoteEach && QuotedLiteral(whole, date_time)) {
+    } else if (form == LiteralForm::kQuoted) {
       out.push_back('"');
       out.append(whole);
       out.push_back('"');
@@ -251,13 +335,14 @@ void EscapeSection(std::string_view section, LiteralStyle style, std::string& ou
     } else {
       const bool after_exponent = i > 0U && (section[i - 1U] == 'E' || section[i - 1U] == 'e');
       const bool sign = (c == '-' || c == '+') && !after_exponent;
-      const bool number_literal = !date_time && ((AsciiLetter(c) && c != 'E' && c != 'e') || CurrencySign(whole));
-      const bool escaped_literal = style == LiteralStyle::kEscapeEach && QuotedLiteral(whole, date_time);
+      // th-TH keeps `t` bare in a number section.
+      const bool letter = AsciiLetter(c) && c != 'E' && c != 'e' && !(c == 't' && locale == ExcelLocale::kThTH);
+      const bool number_literal = !date_time && (letter || CurrencySign(whole));
       // A `.` between seconds and a `0` is the decimal point of fractional seconds.
       const bool fraction = i > 0U && (section[i - 1U] == 's' || section[i - 1U] == 'S') && i + 1U < section.size() &&
                             section[i + 1U] == '0';
       if (sign || c == ' ' || c == '(' || c == ')' || c == '$' || c == '~' || c == '!' ||
-          (c == '.' && date_time && !fraction) || number_literal || escaped_literal) {
+          (c == '.' && date_time && !fraction) || number_literal || form == LiteralForm::kEscaped) {
         out.push_back('\\');
       }
       out.append(whole);
@@ -331,13 +416,12 @@ std::uint32_t DxfListPosition(std::string_view escaped, ExcelProfile profile) {
 }  // namespace
 
 std::string escape_num_fmt_literals(std::string_view code, ExcelLocale locale) {
-  const LiteralStyle style = LiteralStyleOf(locale);
   std::string out;
   out.reserve(code.size() + 8U);
   std::size_t start = 0;
   for (std::size_t i = 0; i <= code.size(); ++i) {
     if (i == code.size() || code[i] == ';') {
-      EscapeSection(code.substr(start, i - start), style, out);
+      EscapeSection(code.substr(start, i - start), locale, out);
       if (i < code.size()) {
         out.push_back(';');
       }
