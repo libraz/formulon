@@ -187,12 +187,13 @@ TEST(XlsxSharedFormulaGroup, MasterWithoutARefIsAGroupOfItsOwnCell) {
   }
 }
 
-// A stored `ref` over the whole grid costs the save only the formula cells inside it.
+// A stored `ref` over the whole grid costs the load and the save only the formula cells inside it, and opening
+// shrinks it to the members' bounding box.
 TEST(XlsxSharedFormulaGroup, WholeGridRefSavesTheMembersShared) {
   for (const std::size_t threshold : Thresholds()) {
     SCOPED_TRACE(threshold);
     const std::string sheet = SavedSheet(Load(ColumnGroup("A1:XFD1048576"), threshold));
-    EXPECT_EQ(FormulaOf(sheet, "C2"), "<f t=\"shared\" ref=\"A1:XFD1048576\" si=\"0\">A2*2</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C2"), "<f t=\"shared\" ref=\"C2:C5\" si=\"0\">A2*2</f>") << sheet;
     EXPECT_EQ(FormulaOf(sheet, "C5"), "<f t=\"shared\" si=\"0\"/>") << sheet;
   }
 }
@@ -280,7 +281,8 @@ TEST(XlsxSharedFormulaGroup, ReusedSiStartsAnotherGroup) {
     EXPECT_EQ(wb.sheet(0).shared_formula_groups().size(), 2U);
     EXPECT_EQ(wb.sheet(0).cell_at(2, 4)->formula_text, "=A3+5");
     const std::string sheet = SavedSheet(wb);
-    EXPECT_EQ(FormulaOf(sheet, "C2"), "<f t=\"shared\" ref=\"C2:C3\" si=\"0\">A2*2</f>") << sheet;
+    // Opening shrinks C2:C3, whose C3 is empty, to its one member.
+    EXPECT_EQ(FormulaOf(sheet, "C2"), "<f t=\"shared\" ref=\"C2\" si=\"0\">A2*2</f>") << sheet;
     EXPECT_EQ(FormulaOf(sheet, "E2"), "<f t=\"shared\" ref=\"E2:E3\" si=\"1\">A2+5</f>") << sheet;
     EXPECT_EQ(FormulaOf(sheet, "E3"), "<f t=\"shared\" si=\"1\"/>") << sheet;
   }
@@ -334,7 +336,8 @@ std::vector<std::pair<std::string, std::string>> Formulas(const std::string& she
 
 // An Excel-saved book: a range entry, a fill-down, separate entries, a block, a value / other formula / clear over a
 // follower, a value over the master, a calculated column and a fill whose areas would invert. Saving it unchanged
-// writes every cell's formula element as Excel wrote it.
+// writes every cell's formula element as Excel wrote it, except that opening shrinks the group whose master cell
+// holds a value (sheet8) to its members.
 TEST(XlsxSharedFormulaGroup, ExcelSavedGroupsSaveUnchanged) {
   const std::vector<std::uint8_t> bytes =
       test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/shared_formula_groups_excel_saved.xlsx");
@@ -352,7 +355,16 @@ TEST(XlsxSharedFormulaGroup, ExcelSavedGroupsSaveUnchanged) {
       std::string ours;
       ASSERT_TRUE(static_cast<bool>(test::extract_part(test::span_of(bytes), part, &excel)));
       ASSERT_TRUE(static_cast<bool>(test::extract_part(test::span_of(saved.value()), part, &ours)));
-      EXPECT_EQ(Formulas(ours), Formulas(excel));
+      auto want = Formulas(excel);
+      if (n == 8) {
+        for (auto& [addr, f] : want) {
+          const std::string stored = "ref=\"C2:C5\"";
+          if (addr == "C3" && f.find(stored) != std::string::npos) {
+            f.replace(f.find(stored), stored.size(), "ref=\"C3:C5\"");
+          }
+        }
+      }
+      EXPECT_EQ(Formulas(ours), want);
     }
   }
 }

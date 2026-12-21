@@ -254,6 +254,7 @@ set(FORMULON_CORE_SOURCES
   src/io/rich_values.cpp
   src/io/format_detect.cpp
   src/io/sax_xml_reader.cpp
+  src/io/shared_formula_groups.cpp
   src/io/sheet_layout_reader.cpp
   src/io/sheet_view_xml.cpp
   src/io/sheet_overlay_reader.cpp

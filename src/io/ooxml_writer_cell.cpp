@@ -42,6 +42,7 @@
 #include "io/ooxml/external_link_writer.h"
 #include "io/ooxml/shared_strings_writer.h"
 #include "io/phonetic_pr.h"
+#include "io/shared_formula_groups.h"
 #include "io/stored_cell_error.h"
 #include "io/xlsb/ptg_writer.h"
 #include "io/xml_escape.h"
@@ -288,14 +289,6 @@ void AppendPhantomCellXml(std::string& out, std::uint32_t row, std::uint32_t col
 // Shared formulas
 // ---------------------------------------------------------------------------
 
-// Whether the cell at `(row, col)` may sit in a shared formula: a formula
-// that is no CSE block, dynamic-array formula or spill anchor.
-bool SharableFormulaCell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell* cell) {
-  return cell != nullptr && !cell->formula_text.empty() && cell->array_block_rows == 0U &&
-         !is_dynamic_array_formula(*cell) && sheet.spill_region_at_anchor(row, col) == nullptr &&
-         sheet.data_table_anchored_at(row, col) == nullptr;
-}
-
 // `formula_root_for_save` of `cell` with `arena` cleared first; a parse lives until the next call on `arena`.
 const parser::AstNode* CellFormulaRoot(const Cell& cell, Arena& arena) {
   arena.reset();
@@ -305,12 +298,8 @@ const parser::AstNode* CellFormulaRoot(const Cell& cell, Arena& arena) {
 // Whether `(row, col)` holds a member of a shared-formula group that may sit in a shared formula.
 bool SharableMember(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
   const Cell* cell = sheet.cell_at(row, col);
-  return cell != nullptr && cell->shared_formula_member && SharableFormulaCell(sheet, row, col, cell);
+  return cell != nullptr && cell->shared_formula_member && sharable_formula_cell(sheet, row, col, cell);
 }
-
-// Formula cells a save may revisit across overlapping groups beyond twice the distinct ones it has seen; the groups
-// past it are written individually, so the walk stays linear in the sheet's formula cells.
-constexpr std::size_t kSharedRevisitSlack = 65536U;
 
 // The sharable members of the group over `ref` that no earlier group covered, in row order; the first is the
 // master. The walk visits the formula cells inside `ref`, never its whole area, adding them to `seen` and their

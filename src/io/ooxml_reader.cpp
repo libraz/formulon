@@ -58,6 +58,7 @@
 #include "io/rich_value_errors.h"
 #include "io/rich_values.h"
 #include "io/sax_xml_reader.h"
+#include "io/shared_formula_groups.h"
 #include "io/sheet_overlay_reader.h"
 #include "io/sheet_phonetic.h"
 #include "io/sheet_reader.h"
@@ -1207,6 +1208,11 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   // the XLDAPR entry of `xl/metadata.xml`; any other (a legacy CSE block, an
   // implicit-intersection formula) keeps its legacy meaning.
   MarkLoadedDynamicArrays(zip, wb, sheet_contexts);
+
+  // 6d. Group the formulas as Excel does on open, now that spills and dynamic-array marks are known.
+  for (std::size_t i = 0; i < sheet_contexts.size(); ++i) {
+    regroup_loaded_shared_formulas(wb.sheet(i));
+  }
 
   // 8. Tables — already accumulated in the per-sheet loop above. Move
   // the workbook-scope vector onto the workbook for round-trip.

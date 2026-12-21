@@ -43,6 +43,7 @@
 #include "io/pivot_table_reader.h"
 #include "io/rich_value_errors.h"
 #include "io/rich_values.h"
+#include "io/shared_formula_groups.h"
 #include "io/sheet_phonetic.h"
 #include "io/threaded_comments_io.h"
 #include "io/xlsb/chartsheet_records.h"
@@ -994,6 +995,7 @@ Expected<void, Error> DecodeSheets(
     skipped_feature_count += state_or.skipped_features;
     recalc_marked[i] = std::move(state_or.recalc_marked);
     mark_sheet_dynamic_arrays(wb, i, dynamic_array_ifmd, state_or.cell_metadata);
+    regroup_loaded_shared_formulas(wb.sheet(i));
     consumed_parts.insert(sheet_path);
 
     RETURN_IF_ERROR(LoadSheetRels(zip, sheet_path, wb.sheet(i), consumed_parts));

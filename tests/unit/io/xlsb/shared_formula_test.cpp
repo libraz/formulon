@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -244,9 +245,11 @@ constexpr const char* kTimesTenFromD = "4c00000000fdff1e0a0005";
 
 // Writes `wb`, checks the layout of its first sheet against `want_shared` and the cells' kinds (`exp` names the
 // master every listed cell's PtgExp names, or none for individual formulas), then that a load of the save gives
-// every cell its formula back, keeps the group and saves to the same records.
+// every cell its formula back. With `reopened` unset the load keeps the saved groups and saves to the same records;
+// otherwise it holds the groups Excel makes when it opens the save, and a second load and save changes nothing.
 void ExpectSaved(const Workbook& wb, const std::vector<std::pair<std::uint32_t, std::uint32_t>>& cells,
-                 const std::vector<std::string>& want_shared, const char* exp) {
+                 const std::vector<std::string>& want_shared, const char* exp,
+                 const std::optional<std::vector<MergeRange>>& reopened = std::nullopt) {
   auto saved = write_xlsb(wb);
   ASSERT_TRUE(static_cast<bool>(saved));
   const Layout layout = ReadLayout(saved.value(), 0);
@@ -261,14 +264,36 @@ void ExpectSaved(const Workbook& wb, const std::vector<std::pair<std::uint32_t, 
   for (const auto& [row, col] : cells) {
     ASSERT_NE(back.cell_at(row, col), nullptr);
     EXPECT_EQ(back.cell_at(row, col)->formula_text, wb.sheet(0).cell_at(row, col)->formula_text);
-    EXPECT_EQ(back.cell_at(row, col)->shared_formula_member, exp != nullptr);
+    bool member = exp != nullptr;
+    if (reopened.has_value()) {
+      member = false;
+      for (const MergeRange& ref : *reopened) {
+        member = member || (row >= ref.first_row && row <= ref.last_row && col >= ref.first_col && col <= ref.last_col);
+      }
+    }
+    EXPECT_EQ(back.cell_at(row, col)->shared_formula_member, member) << row << "," << col;
   }
-  EXPECT_EQ(back.shared_formula_groups().size(), want_shared.size());
   auto again = write_xlsb(loaded.value().workbook);
   ASSERT_TRUE(static_cast<bool>(again));
   const Layout second = ReadLayout(again.value(), 0);
-  EXPECT_EQ(second.cells, layout.cells);
-  EXPECT_EQ(second.shared, layout.shared);
+  if (!reopened.has_value()) {
+    EXPECT_EQ(back.shared_formula_groups().size(), want_shared.size());
+    EXPECT_EQ(second.cells, layout.cells);
+    EXPECT_EQ(second.shared, layout.shared);
+    return;
+  }
+  std::vector<MergeRange> refs;
+  for (const SharedFormulaGroup& group : back.shared_formula_groups()) {
+    refs.push_back(group.ref);
+  }
+  EXPECT_EQ(refs, *reopened);
+  auto reloaded = read_xlsb(test::span_of(again.value()));
+  ASSERT_TRUE(static_cast<bool>(reloaded));
+  auto third = write_xlsb(reloaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(third));
+  const Layout last = ReadLayout(third.value(), 0);
+  EXPECT_EQ(last.cells, second.cells);
+  EXPECT_EQ(last.shared, second.shared);
 }
 
 TEST(XlsbSharedFormula, SixCellColumnIsOneRecordAfterItsMaster) {
@@ -283,9 +308,11 @@ TEST(XlsbSharedFormula, SixCellRowIsOneRecord) {
 
 TEST(XlsbSharedFormula, OverwrittenFirstRowMovesTheRecordToTheNextMember) {
   // D2:E4 with D2 and E2 overwritten: the master is D3, which the members' PtgExp name and the record follows.
+  // Opening the save shrinks the group to D3:E4, too small for a record.
   const MergeRange ref{1, 3, 3, 4};
   const std::vector<std::pair<std::uint32_t, std::uint32_t>> cells = {{2, 3}, {2, 4}, {3, 3}, {3, 4}};
-  ExpectSaved(GroupBook(cells, &ref), cells, {std::string("1,3:3,4 after 2,3: ") + kTimesTenFromD}, "E2,3");
+  ExpectSaved(GroupBook(cells, &ref), cells, {std::string("1,3:3,4 after 2,3: ") + kTimesTenFromD}, "E2,3",
+              std::vector<MergeRange>{{2, 3, 3, 4}});
 }
 
 TEST(XlsbSharedFormula, GroupsBelowTheMeasuredSizeAreWrittenCellByCell) {
@@ -319,12 +346,15 @@ TEST(XlsbSharedFormula, GroupsWithHalfTheirRefRoundedDownStillSharedAreOneRecord
 
 TEST(XlsbSharedFormula, ShapesBeyondTheMeasuredOneAreWrittenCellByCell) {
   // Only a relative cell times a number is measured; a call, a bare or absolute reference, a chain,
-  // another operator, parentheses, a prefix operator and a constant keep the individual form.
+  // another operator, parentheses, a prefix operator and a constant keep the individual form. Opening the save
+  // groups the six cells of each shape with a reference again; the constant joins none.
   const MergeRange ref{1, 3, 6, 3};
   for (const char* pattern : {"=SUM(@,1)", "=@", "=$A$2*10", "=@*10+1", "=@*10*2", "=@+10", "=@&\"x\"", "=10*@",
                               "=(@*10)", "=(@)*10", "=-@", "=5"}) {
     SCOPED_TRACE(pattern);
-    ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr);
+    const bool constant = std::string(pattern) == "=5";
+    ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr,
+                constant ? std::vector<MergeRange>{} : std::vector<MergeRange>{ref});
   }
 }
 
@@ -459,7 +489,8 @@ TEST(XlsbSharedFormula, MembersOfAMovedMasterResolveByTheCellTheyName) {
   EXPECT_EQ(sheet.cell_at(2, 2)->formula_text, "=A3*10");
   EXPECT_EQ(sheet.cell_at(2, 3)->formula_text, "=B3*10");
   ASSERT_EQ(sheet.shared_formula_groups().size(), 1U);
-  EXPECT_EQ(sheet.shared_formula_groups()[0].ref, (MergeRange{0, 2, 2, 3}));
+  // Opening shrinks the stored C1:D3 to its members' bounding box.
+  EXPECT_EQ(sheet.shared_formula_groups()[0].ref, (MergeRange{1, 2, 2, 3}));
   EXPECT_TRUE(sheet.cell_at(2, 2)->shared_formula_member);
   EXPECT_TRUE(sheet.cell_at(1, 2)->formula_text.empty());
 }
