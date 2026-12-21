@@ -715,6 +715,40 @@ TEST(XlsbPtgCodec, ReferenceClassCallStopsTheArrayEvaluationAtItsArguments) {
   }
 }
 
+// INDEX keeps its row, column and area numbers at value class at any class of its own, and INDIRECT at reference
+// class stops an enclosing array evaluation like OFFSET. Excel's bytes, with the unused bytes of PtgArray and
+// PtgMemArea zeroed.
+TEST(XlsbPtgCodec, IndexNumbersAndIndirectArgumentsStayAtValueClass) {
+  const struct {
+    const char* formula;
+    bool dynamic;
+    const char* rgce;
+  } cases[] = {
+      {"SUMPRODUCT(INDEX(P3:Q4,Z1,0))", false, "2502000000030000000fc010c0440000000019c01e000062031d004201e400"},
+      {"MMULT(INDEX(P3:Q4,Z1,0),{1;1})", true,
+       "2502000000030000000fc010c0440000000019c01e000062031d0060000001000000000000000000000041a500"},
+      {"TRANSPOSE(INDEX(P3:Q4,Z1:Z2,0))", true,
+       "2502000000030000000fc010c045000000000100000019c019c01e000062031d00415300"},
+      {"TRANSPOSE(INDEX((P3:Q4,P6:Q7),1,0,Z2))", true,
+       "26000000001b002502000000030000000fc010c02505000000060000000fc010c010151e01001e0000440100000019c062041d0041530"
+       "0"},
+      {"TRANSPOSE(INDEX(P3:Q4,Z1+0,0))", true, "2502000000030000000fc010c0440000000019c01e0000031e000062031d00415300"},
+      {"TRANSPOSE(INDEX(P3:Q4,Z1,0))", true, "2502000000030000000fc010c0440000000019c01e000062031d00415300"},
+      {"SUM(ROW(INDIRECT(Z3)))", true, "19010000440200000019c0220194006201080019100000"},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    EXPECT_EQ(formula_is_dynamic_array(*root, NameShapes()), c.dynamic) << c.formula;
+    auto encoded = encode_ptgs(*root, {}, {}, {}, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
+                               c.dynamic ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

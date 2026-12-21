@@ -65,11 +65,12 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
                       std::string(kCtx) + std::string(" fn=") + std::string(name));
   }
   const std::uint8_t token_class = reference_result ? kPtgReferenceClass : result_class;
-  // An enclosing array evaluation stops at the arguments of OFFSET or INDEX written at reference class
+  // An enclosing array evaluation stops at the arguments of OFFSET, INDIRECT or INDEX written at reference class
   // (`SUM(ROW(OFFSET(P3,0,0,Z1,1)))` keeps Z1 at value class); a call passing an argument through (IF) carries it.
+  const bool is_index = strings::case_insensitive_eq(name, "INDEX");
   const bool stops_array_context =
       measured_calls_ && reference_result &&
-      (strings::case_insensitive_eq(name, "OFFSET") || strings::case_insensitive_eq(name, "INDEX"));
+      (is_index || strings::case_insensitive_eq(name, "OFFSET") || strings::case_insensitive_eq(name, "INDIRECT"));
   const FlagScope scope(
       in_array_operand_,
       !stops_array_context && (in_array_operand_ || (measured_calls_ && token_class == kPtgArrayClass)));
@@ -105,6 +106,9 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
     gotos.push_back(emit_attr(PtgAttrKind::Goto));
   } else {
     for (std::uint32_t i = 0; i < arity; ++i) {
+      // INDEX takes its row, column and area numbers at value class at any class of its own
+      // (`TRANSPOSE(INDEX(P3:Q4,Z1,0))` keeps Z1 at 0x44).
+      const FlagScope numbers(in_array_operand_, in_array_operand_ && !(measured_calls_ && is_index && i > 0U));
       RETURN_IF_ERROR(emit_call_arg(node, name, i));
     }
   }
