@@ -30,6 +30,16 @@ namespace io {
 namespace xlsb {
 namespace {
 using namespace ptg_codec_test_support;
+
+/// Bytes from a hex string as captured from a saved book.
+std::vector<std::uint8_t> HexBytes(std::string_view hex) {
+  std::vector<std::uint8_t> out;
+  for (std::size_t i = 0; i + 1 < hex.size(); i += 2) {
+    out.push_back(static_cast<std::uint8_t>(std::stoul(std::string(hex.substr(i, 2)), nullptr, 16)));
+  }
+  return out;
+}
+
 TEST(XlsbPtgCodec, VolatileFormulasOpenWithAttrSemi) {
   struct Case {
     const char* formula;
@@ -151,6 +161,43 @@ TEST(XlsbPtgCodec, WholeArrayParametersTakeASpillUnmarked) {
         "TEXTAFTER(\"a,b\",B1#)", "TEXTAFTER(\"a,b\",SEQUENCE(2))", "TYPE(B1#)", "TYPE(SEQUENCE(2))", "TYPE({1,2})",
         "TEXTBEFORE(\"a,b\",B1#,1)", "TEXTJOIN(B1#,TRUE,\"a\",\"b\")"}) {
     EXPECT_FALSE(marks(formula)) << formula;
+  }
+}
+
+// Unmarked in Excel 365: an array constant at CHOOSE's index under a call that takes the array whole, and XLOOKUP over
+// a one-element array constant (a longer one is still marked). Excel's bytes, with PtgArray's unused field zeroed.
+TEST(XlsbPtgCodec, ArrayConstantsExcelKeepsUnmarked) {
+  const NameTable names = {{"_xlfn.XLOOKUP", 10U}};
+  const struct {
+    const char* formula;
+    const char* rgce;
+  } cases[] = {
+      {"XLOOKUP(1,{1},E2)", "230a0000001e0100600000000000000000000000000000240100000004c04204ff00"},
+      {"SUM(CHOOSE({1;2},A1,A2))",
+       "6000000100000000000000000000001904020006001100"
+       "1c00240000000000c019080e00240100000000c0190803002203640019100000"},
+      {"NPV(0.1,CHOOSE({1;2},A1:A2,H1:H2))",
+       "1f9a9999999999b93f600000010000000000000000000000190402000600170028"
+       "0025000000000100000000c000c01908140025000000000100000007c007c0190803002203640042020b00"},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    ASSERT_FALSE(formula_is_dynamic_array(*root, NameShapes())) << c.formula;
+    auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host, std::nullopt,
+                               PtgEvaluation::kLegacy);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
+  }
+  // Where the array reaches the root or a value parameter, the formula is still marked.
+  for (const char* formula : {"CHOOSE({1;2},1,2)", "ABS(CHOOSE({1;2},-1,2))", "XLOOKUP(1,{1;2},E2:E3)"}) {
+    Arena arena;
+    parser::Parser p(formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << formula;
+    EXPECT_TRUE(formula_is_dynamic_array(*root, NameShapes())) << formula;
   }
 }
 

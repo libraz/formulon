@@ -33,6 +33,8 @@ using detail::Shapes;
 using detail::Slot;
 using detail::SlotClass;
 
+bool IsConstantArray(const parser::AstNode& node);
+
 /// Walker behind `formula_is_dynamic_array`: true when `node`, at `slot`
 /// (`root` for the formula's own node), is multi-valued where Excel would
 /// otherwise take one value: the root, an operator's operand, or an argument
@@ -70,7 +72,10 @@ bool MarksDynamic(Shapes& shapes, const parser::AstNode& node, Slot slot, bool r
         // A LAMBDA's arguments are bound whole; a built-in's argument itself is judged here, its parts below.
         const parser::AstNode& arg = node.as_call_arg(i);
         const char letter = parser::xlsb_parameter_class(name, i);
-        if ((builtin && (Shapes::lifts_argument(name, i, letter, arg, shapes.of(arg)) ||
+        // An array constant is an array at an `I` parameter in any formula (`SUM(CHOOSE({1;2},A1,A2))`): the call's
+        // result is judged where it is used.
+        const bool constant_array_slot = letter == 'I' && IsConstantArray(arg);
+        if ((builtin && ((!constant_array_slot && Shapes::lifts_argument(name, i, letter, arg, shapes.of(arg))) ||
                          shapes.lifts_computed_name(letter, arg))) ||
             MarksDynamic(shapes, arg, Slot{}, false)) {
           return true;

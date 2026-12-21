@@ -254,6 +254,12 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> Shapes::extent(const pars
   switch (node.kind()) {
     case parser::NodeKind::Ref:
       return one(node.as_ref());
+    case parser::NodeKind::ArrayLiteral:
+      // A one-element array constant spans one cell; a longer one is not read as an area (`XLOOKUP(1,{1;2},E2:E3)`).
+      if (node.as_array_rows() != 1U || node.as_array_cols() != 1U) {
+        return std::nullopt;
+      }
+      return std::make_pair(1U, 1U);
     case parser::NodeKind::RangeOp: {
       if (node.as_range_arity() != 2U) {
         return std::nullopt;
