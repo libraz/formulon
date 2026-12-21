@@ -73,6 +73,8 @@ export interface Sheet {
   /** Stores a numeric literal. NaN and infinity are rejected with `StatusCode.InvalidArgument`. A subnormal
    *  (nonzero, with a magnitude below 2.2250738585072014e-308) is stored as 0, as Excel does.
    *
+   *  A write into the column right of a table or the row below it can grow the table; see `setValue`.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
@@ -80,6 +82,8 @@ export interface Sheet {
   /** `setNumber` at the A1 address `a1`. */
   setNumber(a1: string, value: number): void;
   /** Stores a boolean literal.
+   *
+   *  A write into the column right of a table or the row below it can grow the table; see `setValue`.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -91,6 +95,8 @@ export interface Sheet {
    *  `setNumber`/`setBool`/`setText`, an omitted `error` has no sane zero-value default, so it is rejected
    *  rather than silently writing error code 0 (`#NULL!`).
    *
+   *  A write into the column right of a table or the row below it can grow the table; see `setValue`.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
@@ -98,6 +104,8 @@ export interface Sheet {
   /** `setError` at the A1 address `a1`. */
   setError(a1: string, error: ErrorCode | ExcelError): void;
   /** Stores a text literal. Text above 32,767 UTF-16 units fails with `StatusCode.InvalidArgument`.
+   *
+   *  A write into the column right of a table or the row below it can grow the table; see `setValue`.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -175,7 +183,8 @@ export interface Sheet {
    *  formula entered into the placeholder row of a table with no data makes it a data row. A text-formatted cell
    *  takes text and never fills. In manual calculation the entered cell and each filled cell are evaluated once, in
    *  row order; inside an edit batch each entry fills in order. A formula naming a column its table lacks fails with
-   *  `StatusCode.ParserInvalidStructRef`, as Excel does not store such a formula.
+   *  `StatusCode.ParserInvalidStructRef`, as Excel does not store such a formula. A formula written into the column
+   *  right of a table or the row below it can grow the table; see `setValue`.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -202,6 +211,12 @@ export interface Sheet {
    *  a symbol, an array, any other object, and an `ArrayValue` / `RefValue` / `LambdaValue` throw
    *  `TypeError`. Store untrusted text with `setText`, which never reads it as a formula.
    *
+   *  A value or formula written into the column right of a table, within its header and data rows, or into the row
+   *  directly below it, within its columns, grows the table by that column or row, as Excel's table AutoExpand does.
+   *  An added column takes the header text written there as its name, else the next default name; an added row
+   *  takes each calculated column's formula. `null` never grows a table. `Table.update` lists when a table does not
+   *  grow and how a host undoes a growth.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`).
@@ -223,7 +238,11 @@ export interface Sheet {
    *  data table) or a formula that does not parse leaves the sheet unchanged, and the error's `context` names that
    *  cell's `row=` / `col=`. A formula naming a column its table lacks is refused (Excel does not store such a
    *  formula). An empty `values` or empty rows write nothing. `getTypedValues` reads a block back
-   *  so that it stores unchanged, except that a subnormal number is stored as 0.
+   *  so that it stores unchanged, except that a subnormal number is stored as 0. A block that meets the column right
+   *  of a table within its header and data rows, or the row directly below it within its columns, grows the table
+   *  by that column, that row or both as `setValue` does, when every cell of the block outside the table lies in
+   *  the column or row it meets, or in the corner cell they share when it meets both; any other block leaves the
+   *  table as it is.
    *
    *  A nonempty `values` requires a worksheet, and its cells are written as one edit. In an automatic mode nothing
    *  calculates until the last cell is written; then a workbook with circular-reference state calculates once. In

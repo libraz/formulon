@@ -820,3 +820,53 @@ test('an entry next to a table grows it by that row or column, as Excel does', a
     release(wb);
   }
 });
+
+test('a formula entered next to a table grows it, and a grown row takes the calculated column', async () => {
+  const mod = await getModule();
+  const wb = salesWorkbook(mod);
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    ws.setFormula('C2', '=B2*2');
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 2));
+    assert.equal(ws.getFormula('C3'), '=B3*2');
+    ws.setValue('A4', 'Gizmo');
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 2));
+    assert.equal(ws.getFormula('C4'), '=B4*2');
+  } finally {
+    release(wb);
+  }
+});
+
+test('a block over one added band and the corner cell alone leaves the table as it is', async () => {
+  const mod = await getModule();
+  const wb = salesWorkbook(mod);
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    ws.setValues('A4', [['Gizmo', 30, 1]]);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 1));
+    ws.setValues('C3', [[1], [2]]);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 1));
+  } finally {
+    release(wb);
+  }
+});
+
+test('a table with a totals row does not grow, and a range that misses the table is refused', async () => {
+  const mod = await getModule();
+  const wb = salesWorkbook(mod);
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    table.update({ totalsRow: true });
+    ws.setValue('C2', 1);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+    ws.setValue('A5', 'Gizmo');
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+    assert.throws(() => table.update({ range: 'D1:E3' }), failsWith(mod.StatusCode.InvalidArgument));
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+  } finally {
+    release(wb);
+  }
+});

@@ -1855,6 +1855,9 @@ class Sheet(_NoCopy):
         ``row`` and ``col`` are 0-based. A subnormal ``value`` (nonzero, with a
         magnitude below ``sys.float_info.min``) is stored as 0, as Excel does.
 
+        A write into the column right of a table or the row below it can
+        grow the table; see :meth:`set_value`.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -1884,6 +1887,9 @@ class Sheet(_NoCopy):
         """Store the boolean ``value`` at ``(row, col)``.
 
         ``row`` and ``col`` are 0-based.
+
+        A write into the column right of a table or the row below it can
+        grow the table; see :meth:`set_value`.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -1917,6 +1923,9 @@ class Sheet(_NoCopy):
         member, not a display literal, or an :class:`ExcelError` as the cell
         reads return it; the same member comes back out through
         :attr:`Value.error_code`.
+
+        A write into the column right of a table or the row below it can
+        grow the table; see :meth:`set_value`.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -1952,6 +1961,9 @@ class Sheet(_NoCopy):
         verbatim; a leading ``=`` does not make it a formula (use
         :meth:`set_formula`). Text longer than 32,767 UTF-16 code units is
         rejected with ``InvalidArgumentError``.
+
+        A write into the column right of a table or the row below it can
+        grow the table; see :meth:`set_value`.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2059,6 +2071,9 @@ class Sheet(_NoCopy):
         fails with ``StatusCode.PARSER_INVALID_STRUCT_REF``, as Excel does not
         store such a formula.
 
+        A formula written into the column right of a table or the row below
+        it can grow the table; see :meth:`set_value`.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -2126,6 +2141,15 @@ class Sheet(_NoCopy):
         the cell a built-in format: the date format (id 14, shown ``m/d/yy``
         under en-US and ``yyyy/m/d`` under ja-JP), id 22 with a time of day,
         or ``h:mm:ss`` for a ``time``.
+
+        A value or formula written into the column right of a table, within
+        its header and data rows, or into the row directly below it, within
+        its columns, grows the table by that column or row, as Excel's table
+        AutoExpand does. An added column takes the header text written there
+        as its name, else the next default name; an added row takes each
+        calculated column's formula. ``None`` never grows a table.
+        :meth:`Table.update` lists when a table does not grow and how a host
+        undoes a growth.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2752,7 +2776,12 @@ class Sheet(_NoCopy):
         ``col=``. A formula naming a column its table lacks is refused, as
         Excel does not store such a formula. :meth:`get_typed_values` reads a
         block back so that it stores unchanged, except that a subnormal number
-        is stored as 0.
+        is stored as 0. A grid that meets the column right of a table within
+        its header and data rows, or the row directly below it within its
+        columns, grows the table by that column, that row or both as
+        :meth:`set_value` does, when every cell of the grid outside the table
+        lies in the column or row it meets, or in the corner cell they share
+        when it meets both; any other grid leaves the table as it is.
 
         A nonempty grid requires a worksheet, and its cells are written as
         one edit. In an automatic mode nothing calculates until the last cell

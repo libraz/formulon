@@ -235,6 +235,39 @@ class AutoExpandTests(unittest.TestCase):
             table.update(range="A1:B3")
             self.assertEqual(rect_of(table), (0, 0, 2, 1))
 
+    def test_a_formula_entered_next_to_the_table_grows_it_and_a_grown_row_takes_the_calculated_column(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            ws.set_formula("C2", "=B2*2")
+            self.assertEqual(rect_of(table), (0, 0, 2, 2))
+            self.assertEqual(ws.get_formula("C3"), "=B3*2")
+            ws.set_value("A4", "z")
+            self.assertEqual(rect_of(table), (0, 0, 3, 2))
+            self.assertEqual(ws.get_formula("C4"), "=B4*2")
+
+    def test_a_block_over_one_added_band_and_the_corner_cell_alone_leaves_the_table_as_it_is(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            ws.set_values("A4", [["z", 30, 1]])
+            self.assertEqual(rect_of(table), (0, 0, 2, 1))
+            ws.set_values("C3", [[1], [2]])
+            self.assertEqual(rect_of(table), (0, 0, 2, 1))
+
+    def test_a_table_with_a_totals_row_does_not_grow_and_a_range_missing_the_table_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            table.update(totals_row=True)
+            ws.set_value("C2", 1)
+            self.assertEqual(rect_of(table), (0, 0, 3, 1))
+            ws.set_value("A5", "z")
+            self.assertEqual(rect_of(table), (0, 0, 3, 1))
+            with self.assertRaises(InvalidArgumentError):
+                table.update(range="D1:E3")
+            self.assertEqual(rect_of(table), (0, 0, 3, 1))
+
 
 if __name__ == "__main__":
     unittest.main()

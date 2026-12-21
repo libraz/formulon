@@ -1967,8 +1967,11 @@ typedef struct {
  * the mark of the one formula (in R1C1 terms) all its cells hold, and loses its mark otherwise; a
  * column the block covers in part keeps its mark. Header cells are written last, so a column
  * renamed by the block rewrites the block's own formulas that name it, which bind against the
- * table as it was before the block. A block reaching outside a table leaves the table's range as
- * it is.
+ * table as it was before the block. A block that meets the column right of a table within its
+ * header and data rows, or the row directly below it within its columns, grows the table by that
+ * column, that row or both as "Table growth" describes, when every cell of the block outside the
+ * table lies in the column or row it meets, or in the corner cell they share when it meets both;
+ * any other block leaves the table's range as it is.
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules; the block is one edit.
