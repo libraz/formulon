@@ -86,6 +86,17 @@ std::string Show(const WorkbookGuard& wb, std::size_t sheet, std::uint32_t row, 
   return value.is_text() ? std::string(value.as_text()) : std::string("<other>");
 }
 
+/// Writes `value` below or beside table 0 of sheet 0 and takes back the growth the entry gives it, as a host undo
+/// does.
+void SetNumberBesideTable(const WorkbookGuard& wb, std::uint32_t row, std::uint32_t col, double value) {
+  const fm_cell_rect_t before = Info(wb, 0, 0).range;
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, row, col, value), 0);
+  fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
+  patch.range_op = FM_PATCH_OP_SET;
+  patch.range = before;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+}
+
 std::string FormulaAt(const WorkbookGuard& wb, std::uint32_t row, std::uint32_t col) {
   const formulon::Cell* cell = wb.handle->workbook().sheet(0).cell_at(row, col);
   return cell != nullptr ? cell->formula_text : "";
@@ -94,8 +105,8 @@ std::string FormulaAt(const WorkbookGuard& wb, std::uint32_t row, std::uint32_t 
 TEST(CApiTableInsert, AppendRowGrowsTheTableAndMovesOnlyItsColumns) {
   WorkbookGuard wb;
   BuildSales(wb);
-  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 3, 0, 99), 0);
   ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 3, 3, 77), 0);
+  SetNumberBesideTable(wb, 3, 0, 99);
   ASSERT_EQ(fm_sheet_insert_table_rows(wb.handle, 0, 0, 2, 2), 0) << fm_get_last_error_message();
   EXPECT_EQ(Info(wb, 0, 0).range.last_row, 3U);
   EXPECT_EQ(Show(wb, 0, 3, 0), "");
@@ -159,7 +170,7 @@ TEST(CApiTableInsert, AppendColumnTakesTheNumberAfterItsLeftNeighbour) {
 TEST(CApiTableInsert, ColumnInsertLeavesCellsOfOtherRowsInPlace) {
   WorkbookGuard wb;
   BuildSales(wb);
-  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 3, 1, 55), 0);
+  SetNumberBesideTable(wb, 3, 1, 55);
   ASSERT_EQ(fm_sheet_insert_table_columns(wb.handle, 0, 0, 1, 1), 0) << fm_get_last_error_message();
   EXPECT_EQ(Show(wb, 0, 3, 1), "55");
   EXPECT_EQ(Show(wb, 0, 1, 2), "10");
