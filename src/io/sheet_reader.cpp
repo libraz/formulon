@@ -188,8 +188,8 @@ std::string ShiftSharedFormulaText(SharedFormulaMaster& master, std::uint32_t ta
   if (shifted == nullptr) {
     return master.text;
   }
-  // A shift can invert an area whose corners mix relative and absolute parts; each cell is stored top-left first.
-  return parser::order_area_corners(parser::format_formula(*shifted));
+  // The ordered master shifted as it is: a mixed-`$` area may come out corner-reversed, as Excel reads the follower.
+  return parser::format_formula(*shifted);
 }
 
 /// Registers the shared-formula master `(row, col)` with body `body` and group range `ref` under `si`.

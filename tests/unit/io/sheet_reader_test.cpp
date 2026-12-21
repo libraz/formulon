@@ -61,7 +61,8 @@ TEST(SheetReader, EmptySheetDataNoCells) {
   EXPECT_EQ(ctx.pending_sst_cells.size(), 0U);
 }
 
-// Excel's open stores a cell formula's area tokens top-left corner first, a shared master's included.
+// Excel's open stores a cell formula's area tokens top-left corner first, a shared master's included; a follower is
+// the ordered master shifted, even where that reverses a mixed-`$` area.
 TEST(SheetReader, LoadedAreaTokensAreStoredTopLeftFirst) {
   const char* xml =
       "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
@@ -81,6 +82,7 @@ TEST(SheetReader, LoadedAreaTokensAreStoredTopLeftFirst) {
   EXPECT_EQ(sheet.cell_at(0U, 4U)->formula_text, "=SUM(D1:F3)");
   EXPECT_EQ(sheet.cell_at(0U, 1U)->formula_text, "=SUM(D1:F$2)");
   EXPECT_EQ(sheet.cell_at(1U, 1U)->formula_text, "=SUM(D2:F$2)");
+  EXPECT_EQ(sheet.cell_at(2U, 1U)->formula_text, "=SUM(D3:F$2)");
 }
 
 TEST(SheetReader, SimpleLiteralsAndFormulaRecalc) {

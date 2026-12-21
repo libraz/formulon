@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "cell.h"
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/sheet_reader.h"
@@ -197,7 +199,9 @@ TEST(XlsxSharedFormulaGroup, WholeGridRefSavesTheMembersShared) {
 
 // A follower whose shift inverts an area mixing a relative and an absolute row is stored top-left corner first,
 // as Excel stores each cell of such a fill; it is then no longer the master moved and is written on its own.
-TEST(XlsxSharedFormulaGroup, FollowerWithAnInvertedAreaIsStoredTopLeftFirst) {
+// A follower is the ordered master shifted, so a mixed-`$` area can come out corner-reversed; Excel reads it so and
+// keeps the cell in the group on save.
+TEST(XlsxSharedFormulaGroup, FollowerWithAReversedAreaStaysAMember) {
   for (const std::size_t threshold : Thresholds()) {
     SCOPED_TRACE(threshold);
     const std::string xml = SheetXml(
@@ -207,10 +211,53 @@ TEST(XlsxSharedFormulaGroup, FollowerWithAnInvertedAreaIsStoredTopLeftFirst) {
     const Workbook wb = Load(xml, threshold);
     EXPECT_EQ(wb.sheet(0).cell_at(1, 2)->formula_text, "=SUM(E2:G$3)");
     EXPECT_EQ(wb.sheet(0).cell_at(2, 2)->formula_text, "=SUM(E3:G$3)");
-    EXPECT_EQ(wb.sheet(0).cell_at(3, 2)->formula_text, "=SUM(E$3:G4)");
+    EXPECT_EQ(wb.sheet(0).cell_at(3, 2)->formula_text, "=SUM(E4:G$3)");
+    EXPECT_TRUE(Member(wb, 3, 2));
     const std::string sheet = SavedSheet(wb);
     EXPECT_EQ(FormulaOf(sheet, "C3"), "<f t=\"shared\" si=\"0\"/>") << sheet;
-    EXPECT_EQ(FormulaOf(sheet, "C4"), "<f>SUM(E$3:G4)</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "C4"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+// A master stored corner-reversed is read ordered, and its followers are that ordered text shifted.
+TEST(XlsxSharedFormulaGroup, ReversedMasterIsOrderedAndItsFollowersShiftFromIt) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const std::string xml = SheetXml(
+        "<row r=\"1\"><c r=\"B1\"><f t=\"shared\" ref=\"B1:B3\" si=\"0\">SUM(D$2:F1)</f></c>"
+        "<c r=\"D1\"><v>1</v></c><c r=\"E1\"><v>2</v></c><c r=\"F1\"><v>4</v></c></row>"
+        "<row r=\"2\"><c r=\"B2\"><f t=\"shared\" si=\"0\"/></c>"
+        "<c r=\"D2\"><v>8</v></c><c r=\"E2\"><v>16</v></c><c r=\"F2\"><v>32</v></c></row>"
+        "<row r=\"3\"><c r=\"B3\"><f t=\"shared\" si=\"0\"/></c>"
+        "<c r=\"D3\"><v>64</v></c><c r=\"E3\"><v>128</v></c><c r=\"F3\"><v>256</v></c></row>");
+    Workbook wb = Load(xml, threshold);
+    EXPECT_EQ(wb.sheet(0).cell_at(0, 1)->formula_text, "=SUM(D1:F$2)");
+    EXPECT_EQ(wb.sheet(0).cell_at(2, 1)->formula_text, "=SUM(D3:F$2)");
+    ASSERT_EQ(wb.sheet(0).shared_formula_groups().size(), 1U);
+    EXPECT_TRUE(Member(wb, 1, 1));
+    EXPECT_TRUE(Member(wb, 2, 1));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    EXPECT_EQ(wb.sheet(0).cell_at(2, 1)->cached_value.as_number(), 504.0);
+    const std::string sheet = SavedSheet(wb);
+    EXPECT_EQ(FormulaOf(sheet, "B1"), "<f t=\"shared\" ref=\"B1:B3\" si=\"0\">SUM(D1:F$2)</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "B2"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "B3"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+// The relative corner can pass the absolute one on both axes at once.
+TEST(XlsxSharedFormulaGroup, FollowerReversedOnBothAxesStaysAMember) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const std::string xml = SheetXml(
+        "<row r=\"4\"><c r=\"E4\"><f t=\"shared\" ref=\"E4:G6\" si=\"0\">SUM(B4:$C$5)</f></c></row>"
+        "<row r=\"6\"><c r=\"G6\"><f t=\"shared\" si=\"0\"/></c></row>");
+    const Workbook wb = Load(xml, threshold);
+    EXPECT_EQ(wb.sheet(0).cell_at(5, 6)->formula_text, "=SUM(D6:$C$5)");
+    EXPECT_TRUE(Member(wb, 5, 6));
+    const std::string sheet = SavedSheet(wb);
+    EXPECT_EQ(FormulaOf(sheet, "E4"), "<f t=\"shared\" ref=\"E4:G6\" si=\"0\">SUM(B4:$C$5)</f>") << sheet;
+    EXPECT_EQ(FormulaOf(sheet, "G6"), "<f t=\"shared\" si=\"0\"/>") << sheet;
   }
 }
 
