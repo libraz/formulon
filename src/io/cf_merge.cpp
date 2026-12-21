@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -425,9 +426,10 @@ bool IsLeadTradingRule(const cf::CFRule& rule) {
   return !rule.ext_lst_raw.has_value() && (rule.type == cf::RuleType::DataBar || rule.type == cf::RuleType::ColorScale);
 }
 
-/// Joins tiling pieces of every plain block's sqref and orders the pieces by
-/// top row (stable); in a block of one data bar or colour scale rule, a
-/// single-cell first piece trades places with the second.
+/// Joins the pieces of every plain block's sqref as Excel saves them and
+/// orders them by top row, bottom row, then left column; in a block of one
+/// data bar or colour scale rule, a single-cell first piece trades places
+/// with the second.
 void NormalizePieces(Sheet& sheet) {
   for (cf::ConditionalFormat& block : sheet.mutable_conditional_formats()) {
     if (!block.pivot_scope && !block.ext_lst_raw.has_value() && block.rules.size() == 1U &&
@@ -441,9 +443,11 @@ void NormalizePieces(Sheet& sheet) {
         })) {
       continue;
     }
-    cf::join_tiling_ranges(block.sqref);
-    sort_by_index(block.sqref,
-                  [](const cf::CFCellRange& a, const cf::CFCellRange& b) { return a.first.row < b.first.row; });
+    cf::join_cover_ranges(block.sqref);
+    sort_by_index(block.sqref, [](const cf::CFCellRange& a, const cf::CFCellRange& b) {
+      return std::make_tuple(a.first.row, a.last.row, a.first.col) <
+             std::make_tuple(b.first.row, b.last.row, b.first.col);
+    });
   }
 }
 

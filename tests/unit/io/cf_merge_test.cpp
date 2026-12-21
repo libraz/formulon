@@ -647,9 +647,10 @@ TEST(CfMergeModel, NonCandidatesStay) {
 }
 
 // ---------------------------------------------------------------------------
-// Block sqref rewrite: pieces that tile one rectangle are joined, then the
-// pieces are stably sorted by top row. Applies to expression, cellIs, text,
-// blanks, errors and timePeriod blocks, also on a sheet with a single rule.
+// Block sqref rewrite: pieces over the same rows whose columns overlap or touch
+// are joined, likewise over the same columns, then the pieces are sorted by top
+// row, bottom row and left column. Applies to expression, cellIs, text, blanks,
+// errors and timePeriod blocks, also on a sheet with a single rule.
 
 enum class JoinKind { CellIs, Expression, ContainsText, ContainsBlanks, ContainsErrors, TimePeriod };
 
@@ -697,7 +698,7 @@ constexpr JoinShape kTileColumnsReversed = {"D5:D7 C5:C7", "C5:D7"};
 constexpr JoinShape kSortOnly = {"H9 D2:D3 B2:B4", "D2:D3 B2:B4 H9"};
 constexpr JoinShape kPartialJoin = {"C5 A1 A2", "A1:A2 C5"};
 constexpr JoinShape kOverlapNotJoined = {"B2:C4 A1:B3", "A1:B3 B2:C4"};
-constexpr JoinShape kDuplicateNotJoined = {"A1:A3 A1:A3", "A1:A3 A1:A3"};
+constexpr JoinShape kDuplicateJoined = {"A1:A3 A1:A3", "A1:A3"};
 
 struct JoinCase {
   JoinKind kind;
@@ -734,23 +735,23 @@ TEST(CfSqrefJoin, KindShapeLayoutCombinations) {
   using K = JoinKind;
   using L = JoinLayout;
   const std::vector<JoinCase> cases = {
-      {K::ContainsBlanks, kDuplicateNotJoined, L::SoleRule},
+      {K::ContainsBlanks, kDuplicateJoined, L::SoleRule},
       {K::ContainsText, kPartialJoin, L::TwoRulesOneBlock},
       {K::TimePeriod, kTileColumnsReversed, L::SoleRule},
       {K::TimePeriod, kOverlapNotJoined, L::ExtraBlock},
-      {K::Expression, kDuplicateNotJoined, L::ExtraBlock},
+      {K::Expression, kDuplicateJoined, L::ExtraBlock},
       {K::ContainsErrors, kOverlapNotJoined, L::SoleRule},
       {K::ContainsBlanks, kTileRows, L::ExtraBlock},
       {K::ContainsText, kTileColumnsReversed, L::ExtraBlock},
       {K::ContainsBlanks, kSortOnly, L::TwoRulesOneBlock},
-      {K::ContainsErrors, kDuplicateNotJoined, L::TwoRulesOneBlock},
+      {K::ContainsErrors, kDuplicateJoined, L::TwoRulesOneBlock},
       {K::Expression, kSortOnly, L::SoleRule},
       {K::Expression, kOverlapNotJoined, L::TwoRulesOneBlock},
       {K::CellIs, kPartialJoin, L::ExtraBlock},
       {K::CellIs, kTileRows, L::SoleRule},
       {K::ContainsErrors, kSortOnly, L::ExtraBlock},
       {K::ContainsBlanks, kPartialJoin, L::SoleRule},
-      {K::ContainsText, kDuplicateNotJoined, L::ExtraBlock},
+      {K::ContainsText, kDuplicateJoined, L::ExtraBlock},
       {K::CellIs, kTileColumnsReversed, L::TwoRulesOneBlock},
       {K::TimePeriod, kTileRows, L::TwoRulesOneBlock},
       {K::CellIs, kOverlapNotJoined, L::TwoRulesOneBlock},
@@ -766,13 +767,78 @@ TEST(CfSqrefJoin, KindShapeLayoutCombinations) {
       {K::ContainsBlanks, kTileColumnsReversed, L::ExtraBlock},
       {K::CellIs, kSortOnly, L::SoleRule},
       {K::TimePeriod, kSortOnly, L::TwoRulesOneBlock},
-      {K::CellIs, kDuplicateNotJoined, L::ExtraBlock},
+      {K::CellIs, kDuplicateJoined, L::ExtraBlock},
       {K::ContainsText, kTileRows, L::SoleRule},
       {K::ContainsText, kOverlapNotJoined, L::ExtraBlock},
-      {K::TimePeriod, kDuplicateNotJoined, L::TwoRulesOneBlock},
+      {K::TimePeriod, kDuplicateJoined, L::TwoRulesOneBlock},
   };
   for (std::size_t i = 0; i < cases.size(); ++i) {
     EXPECT_EQ(JoinedSummary(cases[i]), JoinExpected(cases[i])) << "case " << i << " input " << cases[i].shape.input;
+  }
+}
+
+// Each authored expression sqref against the sqref Excel saved for it.
+TEST(CfSqrefJoin, ExcelSavedCovers) {
+  const std::vector<std::pair<const char*, const char*>> cases = {
+      {"B2 C2 B3", "C2 B2:B3"},
+      {"B2:B5 C2:C3", "C2:C3 B2:B5"},
+      {"C2:C3 B2:B5", "C2:C3 B2:B5"},
+      {"B3:B4 C2:C5", "C2:C5 B3:B4"},
+      {"B2:B3 C2:E2", "C2:E2 B2:B3"},
+      {"B2:B4 C2:D3", "C2:D3 B2:B4"},
+      {"B2:D2 C3", "B2:D2 C3"},
+      {"B2:C3 B4", "B2:C3 B4"},
+      {"B2 C2 D2 C3 D3", "B2 C2:D3"},
+      {"B2:B3 C3:C4", "B2:B3 C3:C4"},
+      {"B2 C2 D2 B3 D3 B4 C4 D4", "C2 B2:B4 D2:D4 C4"},
+      {"B2:B3 D2:D3", "B2:B3 D2:D3"},
+      {"D2:D3 B2:B3", "B2:B3 D2:D3"},
+      {"D4 C3 B2", "B2 C3 D4"},
+      {"D2 C2 B2", "B2:D2"},
+      {"E2 B2:C3", "E2 B2:C3"},
+      {"B2 C2 D2 C3", "B2 D2 C2:C3"},
+      {"B2 C2 B3 C3 B4", "C2:C3 B2:B4"},
+      {"C3 B2:D2", "B2:D2 C3"},
+      {"B4 B2:C3", "B2:C3 B4"},
+      {"B2 C2 B3:C3", "B2:C3"},
+      {"B3:C3 C2 B2", "B2:C3"},
+      {"B2 B3 C2:C3", "B2:C3"},
+      {"B2 B3 C2:C3 B4:C4", "B2:C4"},
+      {"B2:C2 B2:B3 C3", "B2:C2 B2:B3 C3"},
+      {"B2:C3 C3:D4", "B2:C3 C3:D4"},
+      {"B2 B2 C2", "B2:C2"},
+      {"B2:B3 C4:C5", "B2:B3 C4:C5"},
+      {"C3 B2", "B2 C3"},
+      {"C2:D2 B2 B3:D3", "B2:D3"},
+      {"C2 B3 C3 D3 C4", "C2:C4 B3 D3"},
+      {"B2 C2 B3 C3", "B2:C3"},
+      {"B2 B3 C3 B4 C4 D4", "B2:B4 C3:C4 D4"},
+      {"D2 D3 E2", "E2 D2:D3"},
+      {"D5 E5 D6:E6", "D5:E6"},
+      {"B2:C3 B2:B3", "B2:C3"},
+      {"B2:B3 B2:C3", "B2:C3"},
+      {"B2:C3 C3", "B2:C3 C3"},
+      {"B2 C2 D2 B3 D3", "C2 B2:B3 D2:D3"},
+      {"B2:D2 C2:E2", "B2:E2"},
+      {"B2:B4 B3:B6", "B2:B6"},
+      {"B2:D3 C2", "C2 B2:D3"},
+      {"B2:D2 C2", "B2:D2"},
+      {"B2:B4 B3", "B2:B4"},
+      {"B2:C2 C2:D3", "B2:C2 C2:D3"},
+      {"B2:C3 B4:C5 B3:C4", "B2:C5"},
+      {"B2 B2", "B2"},
+      {"B2:C2 D2:E2 C2:D2", "B2:E2"},
+      {"C2:D2 B2:C2 B3:D3", "B2:D3"},
+      {"B2:B3 B2:C2", "B2:C2 B2:B3"},
+      {"B1:B1048576 C1:C1048576 D2", "B1:C1048576 D2"},
+      {"A2:XFD2 A3:XFD3 B4", "A2:XFD3 B4"},
+      {"C1:C1048576 B1:B1048576", "B1:C1048576"},
+      {"B1:B1048576 B2:B5", "B1:B1048576"},
+  };
+  for (const auto& [authored, saved] : cases) {
+    Workbook wb = Book();
+    AddBlock(wb, authored, {JoinRule(JoinKind::Expression, 1)});
+    EXPECT_EQ(Merged(wb), (Rules{std::string("p1 ") + saved})) << authored;
   }
 }
 
@@ -794,20 +860,18 @@ TEST(CfSqrefJoin, EveryJoiningKindOnASingleRuleSheet) {
   }
 }
 
-TEST(CfSqrefJoin, JoinedPieceTakesTheEarlierPiecesPosition) {
-  Workbook wb = Book();
-  AddBlock(wb, "H5 A1 H1 A2", {Rule(1)});
-  EXPECT_EQ(Merged(wb), (Rules{"p1 A1:A2 H1 H5"}));
-
-  Workbook later = Book();
-  AddBlock(later, "H5 H1 A1 A2", {Rule(1)});
-  EXPECT_EQ(Merged(later), (Rules{"p1 H1 A1:A2 H5"}));
+TEST(CfSqrefJoin, JoinedPieceSortsByItsTopThenBottomRow) {
+  for (const char* authored : {"H5 A1 H1 A2", "H5 H1 A1 A2"}) {
+    Workbook wb = Book();
+    AddBlock(wb, authored, {Rule(1)});
+    EXPECT_EQ(Merged(wb), (Rules{"p1 H1 A1:A2 H5"})) << authored;
+  }
 }
 
-TEST(CfSqrefJoin, SortIsStableAndByTopRowOnly) {
+TEST(CfSqrefJoin, SortIsByTopRowThenBottomRowThenLeftColumn) {
   Workbook wb = Book();
   AddBlock(wb, "E2 C2 A1 G1", {Rule(1)});
-  EXPECT_EQ(Merged(wb), (Rules{"p1 A1 G1 E2 C2"}));
+  EXPECT_EQ(Merged(wb), (Rules{"p1 A1 G1 C2 E2"}));
 }
 
 TEST(CfSqrefJoin, PiecesJoinPairwiseUntilNoneTile) {

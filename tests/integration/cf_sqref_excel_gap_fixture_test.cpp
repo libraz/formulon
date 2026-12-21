@@ -320,13 +320,11 @@ std::string LoadedSqref(const std::string& fixture) {
   return wb.sheet_count() == 0U ? std::string() : SqrefOf(wb.sheet(0));
 }
 
-// A single-rule merging block joins pieces that tile a rectangle. Excel joins a
-// same-columns pair before a same-rows pair and orders the pieces by top row,
-// bottom row, left column ("C2 E2 B2:B3", "C2 B2:B3"); the engine joins the
-// same-rows pair, which covers the same cells.
-TEST(CfSqrefExcelGapFixture, OpenJoinsSameRowsPairWhereExcelJoinsSameColumnsPair) {
-  EXPECT_EQ(LoadedSqref("heldout_merge_A.xlsx"), "B2:C2 E2 B3");  // authored "C2 B3 B2 E2"
-  EXPECT_EQ(LoadedSqref("heldout_merge_B.xlsx"), "B2:C2 B3");     // authored "B2 C2 B3"
+// A single-rule merging block joins a same-columns pair before a same-rows pair
+// and orders the pieces by top row, bottom row, left column, as Excel saves them.
+TEST(CfSqrefExcelGapFixture, OpenJoinsSameColumnsPairFirstAsExcelDoes) {
+  EXPECT_EQ(LoadedSqref("heldout_merge_A.xlsx"), "C2 E2 B2:B3");  // authored "C2 B3 B2 E2"
+  EXPECT_EQ(LoadedSqref("heldout_merge_B.xlsx"), "C2 B2:B3");     // authored "B2 C2 B3"
 }
 
 // A block holding two data bars keeps its stored piece order on open.

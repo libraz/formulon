@@ -205,7 +205,8 @@ inline constexpr std::uint32_t kCfMaxCols = a1::kMaxCols;
 /// recover the classification from that extent (matching Excel, which
 /// treats `A:A` and `A1:A1048576` as identical); range-aware evaluation
 /// clamps the unbounded axis to the sheet's used range, and the writer
-/// re-emits the compact `A:A` / `1:1` form. This keeps the struct layout
+/// re-emits the compact `A:A` / `1:1` form in x14 `xm:sqref` only (the legacy
+/// attribute is spelled by corners, as Excel saves it). This keeps the struct layout
 /// (and its C-ABI mirror `fm_cell_rect_t`) unchanged.
 struct CFCellRange {
   CellAddress first{};
@@ -239,10 +240,15 @@ inline CellAddress sqref_anchor(const std::vector<CFCellRange>& sqref) noexcept 
   return anchor;
 }
 
-/// Repeatedly replaces a pair of ranges that tile one rectangle (edge-adjacent
-/// over the same rows or the same columns) by their union, at the earlier
-/// range's position.
-inline void join_tiling_ranges(std::vector<CFCellRange>& ranges) {
+/// Which ranges a join pass unites: stacked ones over the same columns
+/// (`kDown`) or side-by-side ones over the same rows (`kAcross`).
+enum class JoinDirection { kDown, kAcross };
+
+/// Repeatedly replaces two ranges that overlap or touch in `direction` over
+/// the same span by their union, at the earlier range's position. True when
+/// anything joined.
+inline bool join_same_span_ranges(std::vector<CFCellRange>& ranges, JoinDirection direction) {
+  bool any = false;
   bool joined = true;
   while (joined) {
     joined = false;
@@ -250,18 +256,30 @@ inline void join_tiling_ranges(std::vector<CFCellRange>& ranges) {
       for (std::size_t j = i + 1U; j < ranges.size() && !joined; ++j) {
         const CFCellRange& a = ranges[i];
         const CFCellRange& b = ranges[j];
-        const bool same_rows = a.first.row == b.first.row && a.last.row == b.last.row;
-        const bool same_cols = a.first.col == b.first.col && a.last.col == b.last.col;
-        if ((same_rows && (a.last.col + 1U == b.first.col || b.last.col + 1U == a.first.col)) ||
-            (same_cols && (a.last.row + 1U == b.first.row || b.last.row + 1U == a.first.row))) {
+        const bool joins = direction == JoinDirection::kDown
+                               ? a.first.col == b.first.col && a.last.col == b.last.col &&
+                                     a.first.row <= b.last.row + 1U && b.first.row <= a.last.row + 1U
+                               : a.first.row == b.first.row && a.last.row == b.last.row &&
+                                     a.first.col <= b.last.col + 1U && b.first.col <= a.last.col + 1U;
+        if (joins) {
           ranges[i] = CFCellRange{{std::min(a.first.row, b.first.row), std::min(a.first.col, b.first.col)},
                                   {std::max(a.last.row, b.last.row), std::max(a.last.col, b.last.col)}};
           ranges.erase(ranges.begin() + static_cast<std::ptrdiff_t>(j));
           joined = true;
+          any = true;
         }
       }
     }
   }
+  return any;
+}
+
+/// The pieces Excel saves for a block's sqref: a downward join pass, then an
+/// across one, repeated until the across pass joins nothing.
+inline void join_cover_ranges(std::vector<CFCellRange>& ranges) {
+  do {
+    join_same_span_ranges(ranges, JoinDirection::kDown);
+  } while (join_same_span_ranges(ranges, JoinDirection::kAcross));
 }
 
 /// Swaps the first two ranges when the first is a single cell.

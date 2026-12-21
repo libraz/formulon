@@ -125,7 +125,7 @@ TEST(CFWriter, SqrefSingleCellEmitsShortForm) {
   EXPECT_EQ(out[0].sqref[1], cf::CFCellRange({{4, 3}, {14, 3}}));
 }
 
-TEST(CFWriter, FullColumnSqrefEmitsCompactFormAndRoundTrips) {
+TEST(CFWriter, FullColumnSqrefIsSpelledByItsCornersAndRoundTrips) {
   cf::ConditionalFormat cf{};
   // Whole column A (full row extent), and whole columns B:C.
   cf.sqref.push_back({{0, 0}, {cf::kCfMaxRows - 1U, 0}});
@@ -137,7 +137,7 @@ TEST(CFWriter, FullColumnSqrefEmitsCompactFormAndRoundTrips) {
   cf.rules.push_back(std::move(r));
 
   std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
-  EXPECT_NE(xml.find("sqref=\"A:A B:C\""), std::string::npos) << xml;
+  EXPECT_NE(xml.find("sqref=\"A1:A1048576 B1:C1048576\""), std::string::npos) << xml;
 
   auto out = RoundTrip({cf});
   ASSERT_EQ(out[0].sqref.size(), 2u);
@@ -146,7 +146,7 @@ TEST(CFWriter, FullColumnSqrefEmitsCompactFormAndRoundTrips) {
   EXPECT_EQ(out[0].sqref[1], cf.sqref[1]);
 }
 
-TEST(CFWriter, FullRowSqrefEmitsCompactFormAndRoundTrips) {
+TEST(CFWriter, FullRowSqrefIsSpelledByItsCornersAndRoundTrips) {
   cf::ConditionalFormat cf{};
   // Whole row 3 (full column extent).
   cf.sqref.push_back({{2, 0}, {2, cf::kCfMaxCols - 1U}});
@@ -157,7 +157,7 @@ TEST(CFWriter, FullRowSqrefEmitsCompactFormAndRoundTrips) {
   cf.rules.push_back(std::move(r));
 
   std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
-  EXPECT_NE(xml.find("sqref=\"3:3\""), std::string::npos) << xml;
+  EXPECT_NE(xml.find("sqref=\"A3:XFD3\""), std::string::npos) << xml;
 
   auto out = RoundTrip({cf});
   ASSERT_EQ(out[0].sqref.size(), 1u);
