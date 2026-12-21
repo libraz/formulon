@@ -143,7 +143,7 @@ struct TableShape {
 };
 
 /// The growth `Workbook::plan_table_growth` finds for an entry: table
-/// `table` takes the range `grown`, one column wider, one row taller, or both.
+/// `table` takes the range `grown`, wider, taller, or both, to the entry's far edge.
 struct TableGrowth {
   std::size_t table = 0;
   MergeRange grown{};
@@ -1397,13 +1397,14 @@ class Workbook {
   Expected<void, Error> resize_table(std::size_t index, const MergeRange& rect);
 
   /// The growth Excel's table auto-expand gives a value or formula entry over
-  /// `rect` on `sheet_index`, or nullopt. A table with a header row and no
-  /// totals row grows by the column to its right when `rect` meets that column
-  /// within the header and data rows, by the row below when `rect` meets that
-  /// row within its columns, or both. It grows only when `rect` stays inside
-  /// the grown range, no other cell of an added column or row holds a value, a
-  /// formula or a spill, and `check_table_resize` accepts the grown range. An
-  /// entry meeting two tables, or on a protected sheet, grows nothing.
+  /// `rect` on `sheet_index`, or nullopt. A table with a header row grows
+  /// right to `rect`'s last column when `rect` meets the column to its right
+  /// within its rows, and down to `rect`'s last row when `rect` meets the row
+  /// below within its columns (not with a totals row), or both. It grows only
+  /// when `rect` stays inside the grown range, no cell the grown range newly
+  /// covers outside `rect` holds a value, a formula or a spill, and
+  /// `check_table_resize` accepts the grown range. An entry meeting two
+  /// tables, or on a protected sheet, grows nothing.
   std::optional<TableGrowth> plan_table_growth(std::size_t sheet_index, const MergeRange& rect) const;
 
   /// Applies `growth`, planned by `plan_table_growth` on the unchanged

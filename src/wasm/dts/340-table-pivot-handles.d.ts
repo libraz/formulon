@@ -24,12 +24,12 @@ export interface Table {
    *  dropped column becomes `#REF!`. A range that adds columns on the left fails with `StatusCode.InvalidArgument`,
    *  one that adds a column over spill output with `StatusCode.PreconditionFailed`.
    *
-   *  A cell write beside the table can also grow it by a column or row (see `Sheet.setValue`). Only a table with a
-   *  header row and no totals row grows, and it does not when another cell of the added column or row holds a value,
-   *  a formula or spill output, when the write also meets another table's added column or row, when the grown range
-   *  would overlap a merged range, table, PivotTable, array formula or data table, or on a protected sheet. Blank
-   *  writes never grow a table and clearing never shrinks one. A host that snapshots a write for undo reads the
-   *  table's range too (`getProperties()`) and restores it with `update({ range })`.
+   *  A cell write beside the table can also grow it (see `Sheet.setValue` and `Sheet.setValues`). Only a table with a
+   *  header row grows; one with a totals row grows only by columns. It does not grow when a cell the grown range newly
+   *  covers outside the write holds a value, a formula or spill output, when the write also meets another table's added
+   *  column or row, when the grown range would overlap a merged range, table, PivotTable, array formula or data table,
+   *  or on a protected sheet. Blank writes never grow a table and clearing never shrinks one. A host that snapshots a
+   *  write for undo reads the table's range too (`getProperties()`) and restores it with `update({ range })`.
    *
    *  Header row off: the header cells are deleted, the range shrinks by its top row, the AutoFilter is dropped with its
    *  criteria, the rows they hid are shown again, and the column names are kept; while it is off `[#Headers]` references evaluate to `#REF!`. Off on a table without data

@@ -208,10 +208,34 @@ TEST(FormulonCApiTableAutoExpand, BlockOverTheAddedColumnAndTheCornerDoesNotGrow
   EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
 }
 
-TEST(FormulonCApiTableAutoExpand, BlockReachingPastTheAddedBandDoesNotGrow) {
+TEST(FormulonCApiTableAutoExpand, BlockReachingPastTheAddedRowGrowsToItsLastRow) {
   WorkbookGuard wb;
   BuildTable(wb);
   ASSERT_EQ(Block(wb.handle, {4, 1, 5, 1}, {N(1), N(2)}), 0);
+  EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 5, 2}));
+}
+
+TEST(FormulonCApiTableAutoExpand, BlockReachingPastTheAddedColumnGrowsToItsLastColumn) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(Block(wb.handle, {1, 3, 3, 5}, {N(1), N(2), N(3), N(4), N(5), N(6), N(7), N(8), N(9)}), 0)
+      << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 3, 5}));
+}
+
+TEST(FormulonCApiTableAutoExpand, DataRowBlockPastTheAddedColumnAddsDefaultNamedColumns) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(Block(wb.handle, {2, 3, 2, 5}, {N(1), N(2), N(3)}), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 3, 5}));
+  EXPECT_EQ(ColumnNames(wb.handle), (std::vector<std::string>{"a", "b", "Column1", "Column2", "Column3"}));
+}
+
+TEST(FormulonCApiTableAutoExpand, BlockStartingPastTheAddedBandDoesNotGrow) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(Block(wb.handle, {2, 4, 2, 5}, {N(1), N(2)}), 0);
+  ASSERT_EQ(Block(wb.handle, {5, 1, 5, 2}, {N(1), N(2)}), 0);
   EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
 }
 
@@ -279,6 +303,42 @@ TEST(FormulonCApiTableAutoExpand, EntryMeetingTwoTablesGrowsNeither) {
   EXPECT_TRUE(RangeIs(wb.handle, {4, 0, 5, 0}, index));
 }
 
+// A grown range that reaches past the added column or row blocks on any cell it newly covers outside the block.
+TEST(FormulonCApiTableAutoExpand, ContentNewlyCoveredOutsideTheBlockBlocks) {
+  const std::vector<BlockedCase> cases = {
+      {"number in the far column", [](fm_workbook_t* wb) { ASSERT_EQ(fm_sheet_set_number(wb, 0, 3, 4, 9.0), 0); }},
+      {"header text in the far column", [](fm_workbook_t* wb) { ASSERT_EQ(fm_sheet_set_text(wb, 0, 1, 4, "x"), 0); }},
+      {"empty-string formula", [](fm_workbook_t* wb) { ASSERT_EQ(fm_sheet_set_formula(wb, 0, 3, 3, "=\"\""), 0); }},
+      {"merge",
+       [](fm_workbook_t* wb) {
+         const fm_cell_rect_t merge{3, 3, 3, 4};
+         fm_cell_rect_t out{};
+         ASSERT_EQ(fm_sheet_add_merge(wb, 0, &merge, &out), 0);
+       }},
+  };
+  for (const BlockedCase& c : cases) {
+    WorkbookGuard wb;
+    BuildTable(wb, c.prepare);
+    ASSERT_EQ(Block(wb.handle, {2, 3, 2, 4}, {N(1), N(2)}), 0) << c.label;
+    EXPECT_TRUE(RangeIs(wb.handle, kOriginal)) << c.label;
+  }
+  WorkbookGuard below;
+  BuildTable(below, [](fm_workbook_t* wb) { ASSERT_EQ(fm_sheet_set_number(wb, 0, 5, 2, 9.0), 0); });
+  ASSERT_EQ(Block(below.handle, {4, 1, 6, 1}, {N(1), N(2), N(3)}), 0);
+  EXPECT_TRUE(RangeIs(below.handle, kOriginal));
+}
+
+TEST(FormulonCApiTableAutoExpand, ContentOutsideTheGrownRangeDoesNotBlockABlock) {
+  WorkbookGuard wb;
+  BuildTable(wb, [](fm_workbook_t* book) {
+    ASSERT_EQ(fm_sheet_set_number(book, 0, 4, 4, 9.0), 0);  // below the grown range
+    ASSERT_EQ(fm_sheet_set_number(book, 0, 5, 3, 9.0), 0);
+  });
+  ASSERT_EQ(fm_sheet_set_row_hidden(wb.handle, 0, 3, 3, 1), 0);
+  ASSERT_EQ(Block(wb.handle, {2, 3, 2, 4}, {N(1), N(2)}), 0);
+  EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 3, 4}));
+}
+
 TEST(FormulonCApiTableAutoExpand, ContentOutsideTheBandAndHiddenRowsDoNotBlock) {
   WorkbookGuard wb;
   BuildTable(wb, [](fm_workbook_t* book) {
@@ -300,13 +360,17 @@ TEST(FormulonCApiTableAutoExpand, TableWithoutAHeaderRowDoesNotGrow) {
   EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 2, 2}));
 }
 
-TEST(FormulonCApiTableAutoExpand, TableWithATotalsRowDoesNotGrow) {
+TEST(FormulonCApiTableAutoExpand, TableWithATotalsRowGrowsOnlyByColumns) {
   WorkbookGuard wb;
   BuildTable(wb, nullptr, 1, /*totals_row=*/1);
   const fm_cell_rect_t before = Range(wb.handle);
-  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 2, before.last_col + 1U, 3.0), 0);
   ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, before.last_row + 1U, 1, 3.0), 0);
   EXPECT_TRUE(RangeIs(wb.handle, before));
+  // Beside the totals row too.
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, before.last_row, before.last_col + 1U, 3.0), 0);
+  EXPECT_TRUE(RangeIs(wb.handle, {before.first_row, before.first_col, before.last_row, before.last_col + 1U}));
+  ASSERT_EQ(Block(wb.handle, {1, before.last_col + 2U, 2, before.last_col + 2U}, {N(1), N(2)}), 0);
+  EXPECT_TRUE(RangeIs(wb.handle, {before.first_row, before.first_col, before.last_row, before.last_col + 2U}));
 }
 
 TEST(FormulonCApiTableAutoExpand, ProtectedSheetDoesNotGrow) {

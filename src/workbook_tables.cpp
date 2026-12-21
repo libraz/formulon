@@ -493,13 +493,18 @@ void Workbook::add_resized_table_columns_locked(std::size_t index, std::uint32_t
 
 namespace {
 
-// Whether no cell of `band` outside `rect` holds a value, a formula or a spill.
-bool table_growth_band_free(const Sheet& sheet, const MergeRange& band, const MergeRange& rect) {
-  for (std::uint32_t row = band.first_row; row <= band.last_row; ++row) {
-    for (std::uint32_t col = band.first_col; col <= band.last_col; ++col) {
-      const bool written =
-          row >= rect.first_row && row <= rect.last_row && col >= rect.first_col && col <= rect.last_col;
-      if (!written && detail::cell_is_occupied(sheet, row, col)) {
+bool rect_contains(const MergeRange& r, std::uint32_t row, std::uint32_t col) {
+  return row >= r.first_row && row <= r.last_row && col >= r.first_col && col <= r.last_col;
+}
+
+// Whether no cell `grown` newly covers beyond `extent`, outside the written `rect`, holds a value, a formula or a
+// spill.
+bool table_growth_band_free(const Sheet& sheet, const MergeRange& extent, const MergeRange& grown,
+                            const MergeRange& rect) {
+  for (std::uint32_t row = grown.first_row; row <= grown.last_row; ++row) {
+    for (std::uint32_t col = grown.first_col; col <= grown.last_col; ++col) {
+      if (!rect_contains(extent, row, col) && !rect_contains(rect, row, col) &&
+          detail::cell_is_occupied(sheet, row, col)) {
         return false;
       }
     }
@@ -546,12 +551,12 @@ std::optional<TableGrowth> Workbook::plan_table_growth(std::size_t sheet_index, 
       return std::nullopt;
     }
     met = true;
+    // The table grows to the entry's far edge; a totals row stays its last row.
     MergeRange grown = *extent;
-    grown.last_col += grows_right ? 1U : 0U;
-    grown.last_row += grows_down ? 1U : 0U;
-    if (!table.header_row || table.totals_row || !rect_inside(rect, grown) ||
-        (grows_right && !table_growth_band_free(sheet, right, rect)) ||
-        (grows_down && !table_growth_band_free(sheet, below, rect)) || !check_table_resize(i, grown)) {
+    grown.last_col = grows_right ? std::max(extent->last_col + 1U, rect.last_col) : extent->last_col;
+    grown.last_row = grows_down ? std::max(extent->last_row + 1U, rect.last_row) : extent->last_row;
+    if (!table.header_row || (table.totals_row && grows_down) || !rect_inside(rect, grown) ||
+        !table_growth_band_free(sheet, *extent, grown, rect) || !check_table_resize(i, grown)) {
       continue;
     }
     found = TableGrowth{i, grown};
@@ -568,11 +573,12 @@ void Workbook::grow_table(const TableGrowth& growth) {
   append_a1_rectangle(table.ref, growth.grown);
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   if (growth.grown.last_col > before.last_col) {
-    detail::add_table_columns_locked(table, table.columns.size(), 1U, growth.grown, sheet, table.sheet_index, mutator,
+    detail::add_table_columns_locked(table, table.columns.size(), growth.grown.last_col - before.last_col, growth.grown,
+                                     sheet, table.sheet_index, mutator,
                                      new_workbook_defaults(excel_profile_.locale).column_word);
   }
   if (growth.grown.last_row > before.last_row) {
-    detail::fill_calculated_columns_locked(*this, sheet, mutator, table, growth.grown.last_row, growth.grown.last_row,
+    detail::fill_calculated_columns_locked(*this, sheet, mutator, table, before.last_row + 1U, growth.grown.last_row,
                                            0U, table.columns.size() - 1U);
   }
   detail::finish_table_extent_change_locked(*this, sheets_, mutator, defined_names_, growth.table);

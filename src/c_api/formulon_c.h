@@ -88,20 +88,21 @@
  * nothing. Destroying the workbook discards an open batch without calculating.
  *
  * Table growth: a value or formula that an entry whose documentation says
- * `Table growth` writes into the column right of a table, within its header
- * and data rows, or into the row directly below it, within its columns,
- * grows the table by that column or row, as Excel's table AutoExpand does.
- * An added column takes the header text written there as its name, else the
- * next default name (as `fm_sheet_insert_table_columns` names one); an added
- * row takes each calculated column's formula. Only a table with a header row
- * and no totals row grows, and it does not when another cell of the added
- * column or row holds a value, a formula or spill output, when the write also
- * meets another table's added column or row, when the grown range would
- * overlap a merged range, table, PivotTable, array formula or data table, or
- * on a protected sheet. Blank writes never grow a table and clearing never
- * shrinks one. A write next to a table can therefore change the table's range
- * and columns: a host that snapshots a write for undo reads the table too
- * (`fm_sheet_get_table_at`) and restores it with `fm_sheet_update_table`.
+ * `Table growth` writes into the column right of a table, within its rows, or
+ * into the row directly below it, within its columns, grows the table by that
+ * column or row, as Excel's table AutoExpand does. An added column takes the
+ * header text written there as its name, else the next default name (as
+ * `fm_sheet_insert_table_columns` names one); an added row takes each
+ * calculated column's formula. Only a table with a header row grows; one with
+ * a totals row grows only by columns. It does not grow when a cell the grown
+ * range newly covers outside the write holds a value, a formula or spill
+ * output, when the write also meets another table's added column or row, when
+ * the grown range would overlap a merged range, table, PivotTable, array
+ * formula or data table, or on a protected sheet. Blank writes never grow a
+ * table and clearing never shrinks one. A write next to a table can therefore
+ * change the table's range and columns: a host that snapshots a write for undo
+ * reads the table too (`fm_sheet_get_table_at`) and restores it with
+ * `fm_sheet_update_table`.
  *
  * Absence: a read keyed by a name, id or cell takes `int32_t* out_present`
  * before its result and succeeds with `*out_present == 0` when nothing
@@ -1968,10 +1969,9 @@ typedef struct {
  * column the block covers in part keeps its mark. Header cells are written last, so a column
  * renamed by the block rewrites the block's own formulas that name it, which bind against the
  * table as it was before the block. A block that meets the column right of a table within its
- * header and data rows, or the row directly below it within its columns, grows the table by that
- * column, that row or both as "Table growth" describes, when every cell of the block outside the
- * table lies in the column or row it meets, or in the corner cell they share when it meets both;
- * any other block leaves the table's range as it is.
+ * rows, or the row directly below it within its columns, grows the table to the block's last
+ * column, to its last row or to both as "Table growth" describes, when the grown range holds the
+ * whole block; any other block leaves the table's range as it is.
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules; the block is one edit.

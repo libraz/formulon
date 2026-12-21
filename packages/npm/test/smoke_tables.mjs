@@ -851,19 +851,19 @@ test('a block over one added band and the corner cell alone leaves the table as 
   }
 });
 
-test('a table with a totals row does not grow, and a range that misses the table is refused', async () => {
+test('a table with a totals row grows only by columns, and a range that misses the table is refused', async () => {
   const mod = await getModule();
   const wb = salesWorkbook(mod);
   try {
     const ws = wb.sheet(0);
     const table = ws.table(0);
     table.update({ totalsRow: true });
-    ws.setValue('C2', 1);
-    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
     ws.setValue('A5', 'Gizmo');
     assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+    ws.setValue('C2', 1);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 2));
     assert.throws(() => table.update({ range: 'D1:E3' }), failsWith(mod.StatusCode.InvalidArgument));
-    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 2));
   } finally {
     release(wb);
   }

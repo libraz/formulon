@@ -211,10 +211,10 @@ export interface Sheet {
    *  a symbol, an array, any other object, and an `ArrayValue` / `RefValue` / `LambdaValue` throw
    *  `TypeError`. Store untrusted text with `setText`, which never reads it as a formula.
    *
-   *  A value or formula written into the column right of a table, within its header and data rows, or into the row
-   *  directly below it, within its columns, grows the table by that column or row, as Excel's table AutoExpand does.
-   *  An added column takes the header text written there as its name, else the next default name; an added row
-   *  takes each calculated column's formula. `null` never grows a table. `Table.update` lists when a table does not
+   *  A value or formula written into the column right of a table, within its rows, or into the row directly below
+   *  it, within its columns, grows the table by that column or row, as Excel's table AutoExpand does. An added
+   *  column takes the header text written there as its name, else the next default name; an added row takes each
+   *  calculated column's formula. `null` never grows a table. `Table.update` lists when a table does not
    *  grow and how a host undoes a growth.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
@@ -239,10 +239,9 @@ export interface Sheet {
    *  cell's `row=` / `col=`. A formula naming a column its table lacks is refused (Excel does not store such a
    *  formula). An empty `values` or empty rows write nothing. `getTypedValues` reads a block back
    *  so that it stores unchanged, except that a subnormal number is stored as 0. A block that meets the column right
-   *  of a table within its header and data rows, or the row directly below it within its columns, grows the table
-   *  by that column, that row or both as `setValue` does, when every cell of the block outside the table lies in
-   *  the column or row it meets, or in the corner cell they share when it meets both; any other block leaves the
-   *  table as it is.
+   *  of a table within its rows, or the row directly below it within its columns, grows the table to the block's
+   *  last column, to its last row or to both as `setValue` does, when the grown range holds the whole block; any
+   *  other block leaves the table as it is.
    *
    *  A nonempty `values` requires a worksheet, and its cells are written as one edit. In an automatic mode nothing
    *  calculates until the last cell is written; then a workbook with circular-reference state calculates once. In

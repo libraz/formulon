@@ -203,17 +203,17 @@ TEST(FormulonCApiCellBlock, TheTotalsRowDoesNotCountAgainstTheSpan) {
   EXPECT_EQ(ColumnC(wb), "=A2*10|=A3*10|=A4*10|=A5*10");
 }
 
-TEST(FormulonCApiCellBlock, ABlockReachingOutsideTheTableLeavesTheRangeAndDecidesTheCoveredColumn) {
+TEST(FormulonCApiCellBlock, ABlockReachingPastTheTableGrowsItAndDecidesTheCoveredColumn) {
   WorkbookGuard wb;
   BuildTable(wb);
-  // Two columns past the table: wider than the one column an entry may grow it by.
+  // Over the table's last column and two columns past it: the table grows to the block's last column.
   const fm_cell_rect_t beside{1, 2, 4, 4};
   ASSERT_EQ(Block(wb, beside,
                   {F("=A2*10"), N(1.0), N(5.0), F("=A3*10"), N(2.0), N(6.0), F("=A4*10"), N(3.0), N(7.0), F("=A5*10"),
                    N(4.0), N(8.0)}),
             0)
       << fm_get_last_error_message();
-  EXPECT_EQ(wb.handle->workbook().tables()[0].ref, "A1:C5");
+  EXPECT_EQ(wb.handle->workbook().tables()[0].ref, "A1:E5");
   EXPECT_EQ(Mark(wb), "A2*10");
   EXPECT_EQ(NumberAt(wb, 3, 3), 3.0);
 }

@@ -204,16 +204,17 @@ class Table(_NoCopy):
         all-or-nothing. Rename with :meth:`rename` and
         change the style with :meth:`update_style_options`.
 
-        A cell write beside the table can also grow it by a column or row
-        (see :meth:`Sheet.set_value`). Only a table with a header row and no
-        totals row grows, and it does not when another cell of the added
-        column or row holds a value, a formula or spill output, when the
-        write also meets another table's added column or row, when the grown
-        range would overlap a merged range, table, PivotTable, array formula
-        or data table, or on a protected sheet. Blank writes never grow a
-        table and clearing never shrinks one. A host that snapshots a write
-        for undo reads the table's range too (:meth:`get_properties`) and
-        restores it with ``update(range=...)``.
+        A cell write beside the table can also grow it (see
+        :meth:`Sheet.set_value` and :meth:`Sheet.set_values`). Only a table
+        with a header row grows; one with a totals row grows only by columns.
+        It does not grow when a cell the grown range newly covers outside the
+        write holds a value, a formula or spill output, when the write also
+        meets another table's added column or row, when the grown range would
+        overlap a merged range, table, PivotTable, array formula or data table,
+        or on a protected sheet. Blank writes never grow a table and clearing
+        never shrinks one. A host that snapshots a write for undo reads the
+        table's range too (:meth:`get_properties`) and restores it with
+        ``update(range=...)``.
 
         Turning ``header_row`` off deletes the header cells, shrinks the range by its top row, drops the AutoFilter
         with its criteria, shows the rows they hid and keeps the column names; while it is off a ``[#Headers]`` reference evaluates to ``#REF!``. Turning it

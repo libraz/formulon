@@ -255,18 +255,18 @@ class AutoExpandTests(unittest.TestCase):
             ws.set_values("C3", [[1], [2]])
             self.assertEqual(rect_of(table), (0, 0, 2, 1))
 
-    def test_a_table_with_a_totals_row_does_not_grow_and_a_range_missing_the_table_is_refused(self) -> None:
+    def test_a_table_with_a_totals_row_grows_only_by_columns_and_a_range_missing_the_table_is_refused(self) -> None:
         with Workbook.create_default() as wb:
             ws = wb.sheet(0)
             table = sales_sheet(wb)
             table.update(totals_row=True)
-            ws.set_value("C2", 1)
-            self.assertEqual(rect_of(table), (0, 0, 3, 1))
             ws.set_value("A5", "z")
             self.assertEqual(rect_of(table), (0, 0, 3, 1))
+            ws.set_value("C2", 1)
+            self.assertEqual(rect_of(table), (0, 0, 3, 2))
             with self.assertRaises(InvalidArgumentError):
                 table.update(range="D1:E3")
-            self.assertEqual(rect_of(table), (0, 0, 3, 1))
+            self.assertEqual(rect_of(table), (0, 0, 3, 2))
 
 
 if __name__ == "__main__":
