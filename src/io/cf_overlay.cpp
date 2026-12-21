@@ -128,6 +128,22 @@ bool SameX14BarSettings(const cf::DataBarSpec& a, const cf::DataBarSpec& b) {
          a.negative_fill == b.negative_fill && a.border == b.border && a.negative_border == b.negative_border;
 }
 
+/// Spells a captured block's `xm:sqref` as the writer spells one, whole
+/// columns and rows by their corners, as Excel saves every x14 sqref.
+bool SpellSqrefByCorners(const pugi::xml_node& block) {
+  pugi::xml_node node = block.child("xm:sqref");
+  std::vector<MergeRange> ranges;
+  if (!node || !parse_sqref_text(node.text().get(), ranges) || ranges.empty()) {
+    return false;
+  }
+  const std::string text = format_sqref_text(ranges);
+  if (text == node.text().get()) {
+    return false;
+  }
+  node.text().set(text.c_str());
+  return true;
+}
+
 /// Rewrites the model-owned attributes and colours of a captured
 /// `<x14:dataBar>` from `bar`, keeping its thresholds and any
 /// child this engine does not model.
@@ -260,7 +276,8 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
       }
     }
   }
-  if (entries.empty() && (ext_lst_xml.empty() || (model_bars.empty() && model_icon_sets.empty()))) {
+  if (entries.empty() && (ext_lst_xml.empty() || (model_bars.empty() && model_icon_sets.empty() &&
+                                                  ext_lst_xml.find("xm:sqref") == std::string::npos))) {
     return ext_lst_xml;
   }
 
@@ -276,6 +293,7 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
   // rewritten from the model: the model is the source of truth after load.
   bool changed = false;
   ForEachX14Block(ext_lst, [&](const pugi::xml_node& block) {
+    changed |= SpellSqrefByCorners(block);
     for (pugi::xml_node rule = block.child("x14:cfRule"); rule; rule = rule.next_sibling("x14:cfRule")) {
       if (const auto icons = model_icon_sets.find(rule.attribute("id").value()); icons != model_icon_sets.end()) {
         changed |= PatchX14IconSet(rule, *icons->second, host, indexer);

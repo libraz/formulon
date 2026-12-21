@@ -791,6 +791,28 @@ TEST(CFWriter, LoadedOverlayMatchingTheModelStaysByteIdentical) {
   EXPECT_EQ(merge_x14_cf_entries(loaded, {input}, default_excel_profile().host), loaded);
 }
 
+TEST(CFWriter, LoadedOverlaySpellsWholeColumnsAndRowsByTheirCorners) {
+  auto input = DataBarWithExtensionSettings("{5A9D8B1C-3E4F-4A2B-9C1D-1234567890AB}");
+  cf::DataBarSpec& d = *input.rules[0].data_bar;
+  d.border.reset();
+  d.negative_border.reset();
+  d.negative_fill = d.fill;
+  d.axis_position = cf::DataBarAxisPosition::Automatic;
+  d.axis_color = cf::Color{0, 0, 0, 255};
+  d.gradient = true;
+  const std::string loaded =
+      "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" "
+      "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">"
+      "<x14:conditionalFormattings><x14:conditionalFormatting>"
+      "<x14:cfRule type=\"dataBar\" id=\"{5A9D8B1C-3E4F-4A2B-9C1D-1234567890AB}\">"
+      "<x14:dataBar minLength=\"0\" maxLength=\"100\"><x14:cfvo type=\"autoMin\"/>"
+      "<x14:cfvo type=\"autoMax\"/></x14:dataBar></x14:cfRule>"
+      "<xm:sqref>B:B 2:3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>";
+  const std::string merged = merge_x14_cf_entries(loaded, {input}, default_excel_profile().host);
+  EXPECT_NE(merged.find("<xm:sqref>B1:B1048576 A2:XFD3</xm:sqref>"), std::string::npos) << merged;
+  EXPECT_EQ(merge_x14_cf_entries(merged, {input}, default_excel_profile().host), merged);
+}
+
 TEST(CFWriter, RebuiltEntryJoinsAnOverlayThatBelongsToAnotherRule) {
   const auto input = DataBarWithExtensionSettings("{FC000000-0000-0000-0000-000000000001}");
   const std::string loaded =
