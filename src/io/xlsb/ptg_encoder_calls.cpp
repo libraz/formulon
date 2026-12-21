@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -171,11 +172,27 @@ Expected<void, Error> Encoder::patch_u16(std::size_t at, std::size_t value, cons
 
 Expected<void, Error> Encoder::emit_future_function_call(const parser::AstNode& node, std::string_view name,
                                                          std::uint8_t cls) {
+  const std::size_t callee_at = out_.size();
   RETURN_IF_ERROR(emit_hidden_callee(name));
+  const std::size_t args_at = out_.size();
   const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && cls == kPtgArrayClass));
   const std::uint32_t arity = node.as_call_arity();
+  std::size_t first_end = args_at;
+  std::uint32_t union_errors = 0;
+  bool union_first = false;
   for (std::uint32_t i = 0; i < arity; ++i) {
+    const std::size_t arg_at = out_.size();
     RETURN_IF_ERROR(emit_call_arg(node, name, i));
+    if (i == 0U) {
+      first_end = out_.size();
+    }
+    if (node.as_call_arg(i).kind() == parser::NodeKind::UnionOp && mem_err_at_ == arg_at) {
+      ++union_errors;
+      union_first = i == 0U;
+    }
+  }
+  if (union_errors == 1U) {
+    RETURN_IF_ERROR(place_callee_after_first_token(callee_at, args_at, first_end, union_first));
   }
   if (arity == 0U) {
     emit_space(node, parser::WhitespaceSlot::kBeforeClose);
@@ -192,6 +209,29 @@ Expected<void, Error> Encoder::emit_hidden_callee(std::string_view name) {
                       std::string(kCtx) + std::string(" fn=") + std::string(name));
   }
   emit_name_ptg(kPtgName, it->second);  // PtgName (reference-class): the callee name-ref
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Encoder::place_callee_after_first_token(std::size_t callee_at, std::size_t args_at,
+                                                              std::size_t first_end, bool union_first) {
+  std::size_t to = first_end;
+  if (union_first) {
+    constexpr std::size_t kMemErrHeader = 7U;  // ptg, err, three unused bytes, cce
+    constexpr std::size_t kCceOffset = 5U;
+    to = args_at + kMemErrHeader;
+    const std::size_t cce = load_u16(out_.data() + args_at + kCceOffset) + (args_at - callee_at);
+    RETURN_IF_ERROR(patch_u16(args_at + kCceOffset, cce, "memory token (cce>65535)"));
+  } else {
+    constexpr std::size_t kPtgIntBytes = 3U;
+    constexpr std::size_t kPtgNumBytes = 9U;
+    const std::size_t len = first_end - args_at;
+    const std::uint8_t first = out_[args_at];
+    if (!((first == kPtgInt && len == kPtgIntBytes) || (first == kPtgNum && len == kPtgNumBytes))) {
+      return Expected<void, Error>::Ok();
+    }
+  }
+  std::rotate(out_.begin() + static_cast<std::ptrdiff_t>(callee_at),
+              out_.begin() + static_cast<std::ptrdiff_t>(args_at), out_.begin() + static_cast<std::ptrdiff_t>(to));
   return Expected<void, Error>::Ok();
 }
 

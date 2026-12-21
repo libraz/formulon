@@ -305,6 +305,12 @@ class Encoder {
   /// Emits `PtgName` for the hidden `_xlfn.` name of the callee `name`.
   Expected<void, Error> emit_hidden_callee(std::string_view name);
 
+  /// Moves the hidden name at `callee_at` (ending at `args_at`) after the call's first token, as Excel stores it
+  /// when one argument is a union behind `PtgMemErr`: inside that span when the union is the first argument
+  /// (`union_first`), after a lone number literal ending at `first_end` otherwise; other shapes keep it first.
+  Expected<void, Error> place_callee_after_first_token(std::size_t callee_at, std::size_t args_at,
+                                                       std::size_t first_end, bool union_first);
+
   /// Encodes the postfix `#` spill operator as a call to the hidden
   /// `_xlfn.ANCHORARRAY` name -- Excel's own file-format spelling (see
   /// `eval/dynamic_array/anchor.h` and the matching OOXML storage form in
@@ -338,6 +344,8 @@ class Encoder {
   parser::ParenCounts parens_;
   /// True while emitting the operation a memory token covers.
   bool in_memory_token_ = false;
+  /// Where the last `PtgMemErr` a union or intersection took starts in `out_`.
+  std::optional<std::size_t> mem_err_at_;
   /// Where the next node `emit_node` starts sits; set by its parent.
   Slot next_slot_;
   /// Base cell of `PtgRefN` / `PtgAreaN` offsets, when the formula has one.

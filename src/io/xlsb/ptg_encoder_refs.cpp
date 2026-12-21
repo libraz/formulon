@@ -535,6 +535,7 @@ Expected<void, Error> Encoder::emit_reference_operation(const parser::AstNode& n
   // A formula with a base cell (CF / DV) is evaluated per cell, so it has no single result to cache.
   if (promote_root_ && !base_ && StaticRects(node, rects)) {
     if (value_taken && rects.size() != 1U) {
+      mem_err_at_ = out_.size();
       emit_u8(out_, ValueClassPtg(kPtgMemErr));  // PtgMemErr
       emit_u8(out_, error_wire_code(rects.empty() ? ErrorCode::Null : ErrorCode::Value));
       emit_u8(out_, 0);
