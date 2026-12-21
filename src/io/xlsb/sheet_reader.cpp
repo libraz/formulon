@@ -393,21 +393,27 @@ struct SheetDecodeInputs {
 
 /// Gives each `PtgExp` cell the formula of the `BrtShrFmla` whose range covers it and starts on the row the
 /// `PtgExp` names, decoded at the cell. A cell inside an array formula's range is that formula's (its
-/// `BrtArrFmla` already set it); a cell no shared record covers keeps its cached value and no formula.
+/// `BrtArrFmla` already set it); a cell no shared record covers keeps its cached value and no formula. A record that
+/// gives any cell its formula becomes one of the sheet's shared-formula groups over its range, those cells its
+/// members, as a loaded `.xlsx` group does.
 Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_index, const SheetDecodeState& state,
                                             const SheetDecodeInputs& in) {
-  // A PtgExp names its owner's first row: owners are kept per first row, ordered by first column, and a cell's
-  // owner is the last one there starting at or left of it, when its range covers the cell.
-  using Owners = std::unordered_map<std::uint32_t, std::vector<std::pair<MergeRange, std::size_t>>>;
+  // A PtgExp names its owner's master: owners are kept per master row, ordered by master column. A cell's owner is
+  // the one whose master is the named cell, or, when the PtgExp names no column, the last one there whose master
+  // is at or left of the cell; either way its range must cover the cell.
+  struct Owner {
+    MergeRange ref;
+    std::uint32_t master_col = 0;
+    std::size_t index = 0;
+  };
+  using Owners = std::unordered_map<std::uint32_t, std::vector<Owner>>;
   const auto index = [](Owners& owners) {
     for (auto& entry : owners) {
-      std::vector<std::pair<MergeRange, std::size_t>>& list = entry.second;
-      const auto by_col = [&list](std::uint32_t a, std::uint32_t b) {
-        return list[a].first.first_col < list[b].first.first_col;
-      };
+      std::vector<Owner>& list = entry.second;
+      const auto by_col = [&list](std::uint32_t a, std::uint32_t b) { return list[a].master_col < list[b].master_col; };
       std::vector<std::uint32_t> order;
       sorted_index_order(order, static_cast<std::uint32_t>(list.size()), make_index_less(by_col));
-      std::vector<std::pair<MergeRange, std::size_t>> sorted;
+      std::vector<Owner> sorted;
       sorted.reserve(list.size());
       for (const std::uint32_t i : order) {
         sorted.push_back(list[i]);
@@ -420,24 +426,30 @@ Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_inde
     if (row == owners.end()) {
       return nullptr;
     }
-    const auto after = std::upper_bound(row->second.begin(), row->second.end(), c.col,
-                                        [](std::uint32_t col, const auto& o) { return col < o.first.first_col; });
-    if (after == row->second.begin()) {
+    const std::uint32_t at = c.exp_col.value_or(c.col);
+    const auto after = std::upper_bound(row->second.begin(), row->second.end(), at,
+                                        [](std::uint32_t col, const Owner& o) { return col < o.master_col; });
+    if (after == row->second.begin() || (c.exp_col.has_value() && std::prev(after)->master_col != at)) {
       return nullptr;
     }
-    const MergeRange& r = std::prev(after)->first;
-    return c.row <= r.last_row && c.col <= r.last_col ? &std::prev(after)->second : nullptr;
+    const MergeRange& r = std::prev(after)->ref;
+    return c.row >= r.first_row && c.row <= r.last_row && c.col >= r.first_col && c.col <= r.last_col
+               ? &std::prev(after)->index
+               : nullptr;
   };
   Owners arrays;
   for (const ArrayAnchor& a : state.array_anchors) {
-    arrays[a.row].emplace_back(MergeRange{a.row, a.col, a.last_row, a.last_col}, 0U);
+    arrays[a.row].push_back(Owner{MergeRange{a.row, a.col, a.last_row, a.last_col}, a.col, 0U});
   }
   Owners groups;
   for (std::size_t i = 0; i < state.shared_formulas.size(); ++i) {
-    groups[state.shared_formulas[i].ref.first_row].emplace_back(state.shared_formulas[i].ref, i);
+    const SheetDecodeState::SharedFormula& f = state.shared_formulas[i];
+    groups[f.master_row].push_back(Owner{f.ref, f.master_col, i});
   }
   index(arrays);
   index(groups);
+  std::vector<bool> resolved(state.shared_formulas.size(), false);
+  Sheet& sheet = wb.sheet(sheet_index);
   for (const SheetDecodeState::ExpCell& cell : state.exp_cells) {
     const std::size_t* group = owner(groups, cell);
     if (group == nullptr || owner(arrays, cell) != nullptr) {
@@ -451,7 +463,7 @@ Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_inde
     if (formula_text.empty()) {
       continue;
     }
-    const Cell* shell = wb.sheet(sheet_index).cell_at(cell.row, cell.col);
+    const Cell* shell = sheet.cell_at(cell.row, cell.col);
     Value cached = shell != nullptr ? shell->cached_value : Value::blank();
     const std::string cached_text = cached.is_text() ? std::string(cached.as_text()) : std::string();
     RETURN_IF_ERROR(wb.set_loaded_cell_formula(
@@ -460,7 +472,14 @@ Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_inde
     if (cached.is_text()) {
       cached = Value::text(cached_text);  // the cell's own copy went with the shell
     }
-    wb.sheet(sheet_index).set_cell_cached_value(cell.row, cell.col, cached);
+    sheet.set_cell_cached_value(cell.row, cell.col, cached);
+    sheet.set_cell_shared_formula_member(cell.row, cell.col);
+    resolved[*group] = true;
+  }
+  for (std::size_t i = 0; i < state.shared_formulas.size(); ++i) {
+    if (resolved[i]) {
+      sheet.mutable_shared_formula_groups().push_back(SharedFormulaGroup{state.shared_formulas[i].ref});
+    }
   }
   return Expected<void, Error>::Ok();
 }
@@ -743,7 +762,9 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       ByteSpan rgcb;
       RETURN_IF_ERROR(ReadCellParsedFormula(p, "formula", &rgce, &rgcb));
       if (rgce.size == 5U && rgce.data[0] == 0x01U) {
-        state.exp_cells.push_back(SheetDecodeState::ExpCell{state.current_row, col.col, load_u32(rgce.data + 1)});
+        state.exp_cells.push_back(SheetDecodeState::ExpCell{
+            state.current_row, col.col, load_u32(rgce.data + 1),
+            rgcb.size == 4U ? std::optional<std::uint32_t>(load_u32(rgcb.data)) : std::nullopt, state.cells_decoded});
       }
       const std::string formula_text = DecodeFormulaText(
           rgce, rgcb, in.sheet_names, in.name_table, in.host_local_names, in.sheet_ranges, in.external_books,
@@ -873,9 +894,22 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       ByteSpan rgce;
       ByteSpan rgcb;
       RETURN_IF_ERROR(ReadCellParsedFormula(p, "BrtShrFmla", &rgce, &rgcb));
-      state.shared_formulas.push_back(
-          SheetDecodeState::SharedFormula{ref, std::vector<std::uint8_t>(rgce.data, rgce.data + rgce.size),
-                                          std::vector<std::uint8_t>(rgcb.data, rgcb.data + rgcb.size)});
+      // Excel writes the record right after its master, whose PtgExp names itself; the group's first row and
+      // column may have been overwritten.
+      std::uint32_t master_row = ref.first_row;
+      std::uint32_t master_col = ref.first_col;
+      if (!state.exp_cells.empty()) {
+        const SheetDecodeState::ExpCell& last = state.exp_cells.back();
+        if (last.seq + 1U == state.cells_decoded && last.exp_row == last.row &&
+            last.exp_col.value_or(last.col) == last.col && last.row >= ref.first_row && last.row <= ref.last_row &&
+            last.col >= ref.first_col && last.col <= ref.last_col) {
+          master_row = last.row;
+          master_col = last.col;
+        }
+      }
+      state.shared_formulas.push_back(SheetDecodeState::SharedFormula{
+          ref, std::vector<std::uint8_t>(rgce.data, rgce.data + rgce.size),
+          std::vector<std::uint8_t>(rgcb.data, rgcb.data + rgcb.size), master_row, master_col});
       return RecordDisposition::kModelled;
     }
     case XlsbRecordType::BrtTable: {

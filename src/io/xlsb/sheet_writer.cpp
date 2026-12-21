@@ -47,10 +47,13 @@
 #include "io/xlsb/sst_writer.h"
 #include "io/xlsb/table_records.h"
 #include "io/xlsb/view_records.h"
+#include "parser/ast.h"
+#include "parser/reference.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
 #include "style_resolve.h"
 #include "utils/a1_ref.h"
+#include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/index_sort.h"
@@ -287,6 +290,59 @@ Expected<void, Error> EmitFormattingAndValidation(std::vector<std::uint8_t>& bod
   return Expected<void, Error>::Ok();
 }
 
+// The one shared formula shape Excel is measured writing as a BrtShrFmla: a relative cell of its own sheet times a
+// number, in that order.
+bool MeasuredSharedShape(const parser::AstNode& node) {
+  if (node.kind() != parser::NodeKind::BinaryOp || node.as_binary_arity() != 2U ||
+      node.as_binary_op(0) != parser::BinOp::Mul) {
+    return false;
+  }
+  const parser::AstNode& cell = node.as_binary_operand(0);
+  const parser::AstNode& factor = node.as_binary_operand(1);
+  if (cell.kind() != parser::NodeKind::Ref || factor.kind() != parser::NodeKind::Literal ||
+      !factor.as_literal().is_number()) {
+    return false;
+  }
+  const parser::Reference& ref = cell.as_ref();
+  return ref.sheet.empty() && !ref.is_full_col && !ref.is_full_row && !ref.col_abs && !ref.row_abs;
+}
+
+// Groups of at least this many cells in their `ref` with at least `kSharedRecordMembers` shared cells left are
+// written as one BrtShrFmla, as Excel writes them; smaller groups are written cell by cell.
+constexpr std::uint64_t kSharedRecordRefCells = 6U;
+constexpr std::uint32_t kSharedRecordMembers = 4U;
+
+// The BrtShrFmla tokens of each shared group the save writes as one record, keyed by its master's cell key. A group
+// whose master does not encode is written cell by cell.
+std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet& sheet, const SharedRoles& roles,
+                                                                     const std::vector<std::string>& sheet_names,
+                                                                     const SheetRangeTable& sheet_ranges,
+                                                                     const NameTable& name_table, ExcelHost excel_host,
+                                                                     const NameShapes& name_shapes,
+                                                                     std::int32_t host_itab) {
+  std::unordered_map<std::uint64_t, EncodedFormula> tokens;
+  Arena arena;
+  for (const auto& [key, role] : roles) {
+    const std::uint64_t ref_cells = (std::uint64_t{role.ref.last_row} - role.ref.first_row + 1U) *
+                                    (std::uint64_t{role.ref.last_col} - role.ref.first_col + 1U);
+    if (!role.master || ref_cells < kSharedRecordRefCells || role.members < kSharedRecordMembers) {
+      continue;
+    }
+    const Cell* master = sheet.cell_at(role.master_row, role.master_col);
+    arena.reset();
+    const parser::AstNode* root = formula_root_for_save(*master, arena);
+    if (root == nullptr || !MeasuredSharedShape(*root)) {
+      continue;
+    }
+    auto encoded = encode_shared_formula(*master, role.master_row, role.master_col, sheet_names, sheet_ranges,
+                                         name_table, excel_host, name_shapes, host_itab);
+    if (encoded) {
+      tokens.emplace(key, std::move(encoded.value()));
+    }
+  }
+  return tokens;
+}
+
 }  // namespace
 
 std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet) {
@@ -377,6 +433,10 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   RETURN_IF_ERROR(EmitWorksheetViewsAndFormatting(body, view, format_defaults, own_index));
   EmitColumnInfos(body, sheet.layout(), style_plan, unsized_column_width);
   emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheetData), ByteSpan{});
+
+  const SharedRoles shared_roles = CollectSharedRoles(sheet, name_shapes, host);
+  const std::unordered_map<std::uint64_t, EncodedFormula> shared_tokens = SharedRecordTokens(
+      sheet, shared_roles, sheet_names, sheet_ranges, name_table, excel_host, name_shapes, host_itab);
 
   // Spilled dynamic-array formulas need special treatment: Excel stores
   // every cell of the spill footprint (the anchor and its phantoms) as a
@@ -619,6 +679,14 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
         } else if (const DataTable* table = sheet.data_table_anchored_at(row, col);
                    table != nullptr && cell->formula_text.empty()) {
           emit_data_table_anchor(body, cell_payload, *cell, col, xf, *table, sst);
+        } else if (const auto role = shared_roles.find(dynamic_array_cell_key(row, col));
+                   role != shared_roles.end() && shared_tokens.count(dynamic_array_cell_key(
+                                                     role->second.master_row, role->second.master_col)) != 0U) {
+          const SharedRole& shared = role->second;
+          emit_value_meta(row, col, cell->cached_value);
+          emit_shared_formula_cell(body, cell_payload, *cell, col, xf, recalc.calculate_on_open, shared.master_row,
+                                   shared.master_col, shared.ref,
+                                   shared.master ? &shared_tokens.at(role->first) : nullptr);
         } else {
           emit_value_meta(row, col, cell->cached_value);
           RETURN_IF_ERROR(emit_cell(body, cell_payload, *cell, row, col, xf, recalc.calculate_on_open, sst, sheet_names,

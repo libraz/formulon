@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -108,11 +109,13 @@ StoredScalar StoreScalar(const Value& v) {
 /// token set. The caller surfaces that error through `write_xlsb` rather
 /// than silently dropping the formula. `array_formula` marks the tokens of
 /// an array block's `BrtArrFmla`. The body's whitespace is stored where
-/// Excel stores it (see `encode_ptgs`).
+/// Excel stores it (see `encode_ptgs`). `base` encodes the relative references
+/// as offsets from that cell, as a `BrtShrFmla` holds them.
 Expected<EncodedFormula, Error> EncodeCellFormula(const Cell& cell, const std::vector<std::string>& sheet_names,
                                                   const SheetRangeTable& sheet_ranges, const NameTable& name_table,
                                                   ExcelHost host, bool array_formula, const NameShapes& name_shapes,
-                                                  std::int32_t host_itab) {
+                                                  std::int32_t host_itab,
+                                                  std::optional<PtgBaseCell> base = std::nullopt) {
   const std::string_view body = strip_formula_prefix(cell.formula_text);
   Arena arena;  // holds the parse when the cell keeps no tree, through the encode
   const parser::AstNode* root = formula_root_for_save(cell, arena);
@@ -121,7 +124,7 @@ Expected<EncodedFormula, Error> EncodeCellFormula(const Cell& cell, const std::v
                       std::string("context=xlsb_cell_writer formula=") + cell.formula_text);
   }
   // Cell formulas: a bare reference/range as the whole formula promotes.
-  return encode_ptgs(*root, sheet_names, sheet_ranges, name_table, PtgRootClass::kValue, host, std::nullopt,
+  return encode_ptgs(*root, sheet_names, sheet_ranges, name_table, PtgRootClass::kValue, host, base,
                      cell.dynamic_array ? PtgEvaluation::kDynamicArray
                      : array_formula    ? PtgEvaluation::kLegacyArray
                                         : PtgEvaluation::kLegacy,
@@ -306,6 +309,31 @@ Expected<void, Error> emit_cell(std::vector<std::uint8_t>& dst, std::vector<std:
   EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), cell.cached_value, cell.phonetic_runs,
                         cell.phonetic_props, sst);
   return Expected<void, Error>::Ok();
+}
+
+Expected<EncodedFormula, Error> encode_shared_formula(const Cell& master, std::uint32_t row, std::uint32_t col,
+                                                      const std::vector<std::string>& sheet_names,
+                                                      const SheetRangeTable& sheet_ranges, const NameTable& name_table,
+                                                      ExcelHost host, const NameShapes& name_shapes,
+                                                      std::int32_t host_itab) {
+  return EncodeCellFormula(master, sheet_names, sheet_ranges, name_table, host, false, name_shapes, host_itab,
+                           PtgBaseCell{row, col});
+}
+
+void emit_shared_formula_cell(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, const Cell& cell,
+                              std::uint32_t col, std::uint32_t xf_index, bool always_calculates,
+                              std::uint32_t master_row, std::uint32_t master_col, const MergeRange& ref,
+                              const EncodedFormula* tokens) {
+  EmitFormulaCellRecord(dst, scratch, col, StyleWord(cell, xf_index), cell.cached_value,
+                        MakePtgExpShell(master_row, master_col), always_calculates);
+  if (tokens == nullptr) {
+    return;
+  }
+  // BrtShrFmla: RfX + CellParsedFormula, no flag byte.
+  scratch.clear();
+  emit_rfx(scratch, ref);
+  emit_cell_parsed_formula(scratch, tokens->rgce, tokens->rgcb);
+  emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtShrFmla), scratch);
 }
 
 Expected<void, Error> emit_array_anchor(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch,

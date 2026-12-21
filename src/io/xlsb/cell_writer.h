@@ -82,6 +82,25 @@ Expected<void, Error> emit_cell(std::vector<std::uint8_t>& dst, std::vector<std:
 void emit_blank(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, std::uint32_t col,
                 std::uint32_t xf_index);
 
+/// Encodes the formula of `master`, the master of a shared formula at
+/// `(row, col)`, as the group's `BrtShrFmla` holds it: relative references as
+/// offsets from the master (`PtgRefN`).
+Expected<EncodedFormula, Error> encode_shared_formula(const Cell& master, std::uint32_t row, std::uint32_t col,
+                                                      const std::vector<std::string>& sheet_names,
+                                                      const SheetRangeTable& sheet_ranges, const NameTable& name_table,
+                                                      ExcelHost host, const NameShapes& name_shapes,
+                                                      std::int32_t host_itab);
+
+/// Emits a cell of a shared formula as Excel writes one: a `BrtFmla*` record
+/// typed by the cell's cached value whose tokens are a lone `PtgExp` naming
+/// the master `(master_row, master_col)`. On the master (`tokens` non-null) a
+/// `BrtShrFmla` over the group's `ref` carrying `tokens` follows the record.
+/// `always_calculates` sets the cell record's fAlwaysCalc.
+void emit_shared_formula_cell(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, const Cell& cell,
+                              std::uint32_t col, std::uint32_t xf_index, bool always_calculates,
+                              std::uint32_t master_row, std::uint32_t master_col, const MergeRange& ref,
+                              const EncodedFormula* tokens);
+
 /// Emits the anchor cell of a spilled dynamic-array formula, matching how
 /// Excel structures one: a `BrtFmla*` "shell" record (typed by
 /// `anchor_value`) whose `CellParsedFormula` is a lone `PtgExp` token

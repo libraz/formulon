@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 #include "cell.h"
 #include "io/rich_value_errors.h"
@@ -67,6 +68,29 @@ struct SheetDimension {
 /// anything. With `style_plan`, an xf the plan collapses into xf 0 counts as
 /// xf 0, so a row or column carrying only such a style is not counted.
 std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyleSavePlan* style_plan = nullptr);
+
+/// A cell's part in a shared-formula group a save writes: the master holds the
+/// tokens and the group's `ref`, a member names the master. `members` counts
+/// the group's shared cells, the master included, on the master's role.
+struct SharedRole {
+  std::uint32_t si = 0;
+  bool master = false;
+  MergeRange ref;
+  std::uint32_t master_row = 0;
+  std::uint32_t master_col = 0;
+  std::uint32_t members = 0;
+};
+
+/// Each shared cell's role, keyed by `dynamic_array_cell_key(row, col)`.
+using SharedRoles = std::unordered_map<std::uint64_t, SharedRole>;
+
+/// The role of each cell of the sheet's shared-formula groups, verified now:
+/// a group with no sharable member, or whose master calls a registered host
+/// function, is written individually; a member is shared only when its
+/// formula is the master's moved to its cell, as text, and every cell that is
+/// no member is written on its own. The group keeps its `ref`. `si` counts
+/// from 0 over the groups written; a cell belongs to the first group whose `ref` covers it.
+SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host);
 
 /// Appends the <sheetData>...</sheetData> markup for a single sheet to `out`.
 /// The caller wraps it in <worksheet>. Pure function: no I/O.

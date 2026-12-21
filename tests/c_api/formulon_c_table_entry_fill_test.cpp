@@ -487,4 +487,33 @@ TEST(FormulonCApiTableEntryFill, AColumnNamedOnlyByAHeaderRenameInTheSameBlockIs
   EXPECT_EQ(wb.handle->workbook().tables()[0].columns[2].name, "c");
 }
 
+// A one-row block over blank columns fills each column, one shared group per column over the data rows, as Excel
+// groups a one-row range write inside a table.
+TEST(FormulonCApiTableEntryFill, AOneRowBlockFillsEachColumnAsItsOwnGroup) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const char* columns[] = {"a", "b", "c", "d"};
+  for (std::uint32_t c = 0; c < 4U; ++c) {
+    ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, c, columns[c]), 0);
+  }
+  for (std::uint32_t row = 1; row <= 3U; ++row) {
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, row, 0, static_cast<double>(row)), 0);
+  }
+  const fm_cell_rect_t table{0, 0, 3, 3};
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0, &table, "Tbl", columns, 4, "", 1, 0, &index), 0) << fm_get_last_error_message();
+  fm_cell_entry_t cells[3] = {};
+  cells[0].formula = "=A3*10";
+  cells[1].formula = "=B3*10";
+  cells[2].formula = "=C3*10";
+  const fm_cell_rect_t rect{2, 1, 2, 3};
+  ASSERT_EQ(fm_sheet_set_cell_block(wb.handle, 0, &rect, cells, 3), 0) << fm_get_last_error_message();
+  EXPECT_EQ(FormulaAt(wb, 1, 1), "=A2*10");
+  EXPECT_EQ(FormulaAt(wb, 3, 3), "=C4*10");
+  ASSERT_EQ(Groups(wb).size(), 3U);
+  for (std::uint32_t col = 1; col <= 3U; ++col) {
+    EXPECT_EQ(Groups(wb)[col - 1U].ref, (formulon::MergeRange{1, col, 3, col})) << col;
+  }
+}
+
 }  // namespace

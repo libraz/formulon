@@ -64,18 +64,25 @@ struct SheetDecodeState {
   /// has been decoded (see `RegisterArraySpills`'s doc comment for why
   /// this cannot happen inline).
   std::vector<ArrayAnchor> array_anchors;
-  /// A decoded `BrtShrFmla`: the group's range and its tokens.
+  /// A decoded `BrtShrFmla`: the group's range, its tokens and its master, the cell record right before it when
+  /// that cell's `PtgExp` names itself, else the range's top-left cell.
   struct SharedFormula {
     MergeRange ref;
     std::vector<std::uint8_t> rgce;
     std::vector<std::uint8_t> rgcb;
+    std::uint32_t master_row = 0;
+    std::uint32_t master_col = 0;
   };
   std::vector<SharedFormula> shared_formulas;
-  /// A formula cell whose tokens are a lone `PtgExp`, and the row it names.
+  /// A formula cell whose tokens are a lone `PtgExp`, and the cell it names: the row, and the column when the
+  /// formula's `rgcb` carries one.
   struct ExpCell {
     std::uint32_t row = 0;
     std::uint32_t col = 0;
     std::uint32_t exp_row = 0;
+    std::optional<std::uint32_t> exp_col;
+    /// `cells_decoded` before this cell's record.
+    std::uint32_t seq = 0;
   };
   /// Resolved through `shared_formulas` once the sheet is read, since the
   /// master's `PtgExp` cell precedes its `BrtShrFmla`.

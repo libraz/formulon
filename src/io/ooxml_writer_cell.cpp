@@ -288,16 +288,6 @@ void AppendPhantomCellXml(std::string& out, std::uint32_t row, std::uint32_t col
 // Shared formulas
 // ---------------------------------------------------------------------------
 
-// A cell's part in a shared-formula group the save writes: the master holds
-// the text and the group's `ref`, a member only the group's `si`.
-struct SharedRole {
-  std::uint32_t si = 0;
-  bool master = false;
-  MergeRange ref;
-};
-
-using SharedRoles = std::unordered_map<std::uint64_t, SharedRole>;
-
 // Whether the cell at `(row, col)` may sit in a shared formula: a formula
 // that is no CSE block, dynamic-array formula or spill anchor.
 bool SharableFormulaCell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell* cell) {
@@ -346,12 +336,8 @@ std::vector<CellAddress> GroupMembers(const Sheet& sheet, const MergeRange& ref,
   return members;
 }
 
-// The role of each cell of the sheet's shared-formula groups, verified now:
-// a group with no sharable member, or whose master calls a registered host
-// function, is written individually; a member is shared only when its
-// formula is the master's moved to its cell, as text, and every cell that is
-// no member is written on its own. The group keeps its `ref`. `si` counts
-// from 0 over the groups written; a cell belongs to the first group whose `ref` covers it.
+}  // namespace
+
 SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host) {
   SharedRoles roles;
   std::uint32_t next_si = 0;
@@ -376,7 +362,9 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
       continue;
     }
     const std::uint32_t si = next_si++;
-    roles.emplace(dynamic_array_cell_key(at->row, at->col), SharedRole{si, true, ref});
+    SharedRole& master_role =
+        roles.emplace(dynamic_array_cell_key(at->row, at->col), SharedRole{si, true, ref, at->row, at->col, 1U})
+            .first->second;
     for (std::size_t i = 1; i < members.size(); ++i) {
       const std::uint32_t row = members[i].row;
       const std::uint32_t col = members[i].col;
@@ -387,12 +375,15 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
           *root, shift_arena, static_cast<std::int32_t>(row) - static_cast<std::int32_t>(at->row),
           static_cast<std::int32_t>(col) - static_cast<std::int32_t>(at->col));
       if (own != nullptr && moved != nullptr && parser::format_formula(*own) == parser::format_formula(*moved)) {
-        roles.emplace(dynamic_array_cell_key(row, col), SharedRole{si, false, ref});
+        roles.emplace(dynamic_array_cell_key(row, col), SharedRole{si, false, ref, at->row, at->col, 0U});
+        ++master_role.members;
       }
     }
   }
   return roles;
 }
+
+namespace {
 
 // Emits the <c> element for `(row, col)` into `out`. Returns true when a
 // cell was written, false when the cell was suppressed (blank literal,

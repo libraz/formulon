@@ -3,8 +3,11 @@
 // way of making a group; Excel writes `BrtShrFmla` for the 2-D block on sheet `blk` and individual formulas for
 // the single-column groups) and against synthetic sheets for the record orders Excel does not produce.
 
+#include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "cell.h"
@@ -14,7 +17,10 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
+#include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
+#include "io/zip_reader.h"
+#include "merge_range.h"
 #include "reader_test_helpers.h"
 #include "sheet.h"
 #include "support/roundtrip_symmetry.h"
@@ -113,6 +119,197 @@ TEST(XlsbSharedFormula, BlockMembersSurviveAResave) {
   ExpectBlock(opened.value().workbook, /*values=*/true);
 }
 
+// A written sheet as its records lay it out: each cell's kind by "row,col" ("V" a value, "F" its own tokens,
+// "E<row>,<col>" a lone PtgExp naming that cell), and each BrtShrFmla as "<ref> after <cell>: <rgce hex>".
+struct Layout {
+  std::map<std::string, std::string> cells;
+  std::vector<std::string> shared;
+};
+
+std::string Hex(ByteSpan bytes) {
+  static const char kDigits[] = "0123456789abcdef";
+  std::string out;
+  for (std::size_t i = 0; i < bytes.size; ++i) {
+    out += kDigits[bytes.data[i] >> 4U];
+    out += kDigits[bytes.data[i] & 0xFU];
+  }
+  return out;
+}
+
+std::uint32_t U32At(ByteSpan p, std::size_t at) {
+  return static_cast<std::uint32_t>(p.data[at]) | static_cast<std::uint32_t>(p.data[at + 1U]) << 8U |
+         static_cast<std::uint32_t>(p.data[at + 2U]) << 16U | static_cast<std::uint32_t>(p.data[at + 3U]) << 24U;
+}
+
+Layout ReadLayout(const std::vector<std::uint8_t>& package, std::size_t sheet) {
+  Layout out;
+  ZipReader zip;
+  EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
+  auto part = zip.read_entry("xl/worksheets/sheet" + std::to_string(sheet + 1U) + ".bin");
+  EXPECT_TRUE(static_cast<bool>(part));
+  if (!part) {
+    return out;
+  }
+  ByteSpan cursor = SpanOf(part.value());
+  std::uint32_t row = 0;
+  std::string last;
+  while (cursor.size > 0U) {
+    auto record = read_record(cursor);
+    if (!record) {
+      ADD_FAILURE() << "unreadable record";
+      return out;
+    }
+    const ByteSpan p = record.value().payload;
+    const std::uint16_t type = record.value().type;
+    if (type == 0U) {  // BrtRowHdr
+      row = U32At(p, 0);
+    } else if (type >= 1U && type <= 11U) {
+      last = std::to_string(row) + "," + std::to_string(U32At(p, 0));
+      if (type < 8U) {
+        out.cells[last] = "V";
+        continue;
+      }
+      // BrtFmlaString / Num / Bool / Error: the value, grbitFlags, then cce + rgce + cb + rgcb.
+      std::size_t at = type == 8U ? 12U + 2U * U32At(p, 8) : type == 9U ? 16U : 9U;
+      at += 2U;
+      const std::uint32_t cce = U32At(p, at);
+      const ByteSpan rgce{p.data + at + 4U, cce};
+      out.cells[last] = cce == 5U && rgce.data[0] == 0x01U
+                            ? "E" + std::to_string(U32At(rgce, 1)) + "," + std::to_string(U32At(p, at + 4U + cce + 4U))
+                            : "F";
+    } else if (type == 427U) {  // BrtShrFmla
+      const std::uint32_t cce = U32At(p, 16);
+      out.shared.push_back(std::to_string(U32At(p, 0)) + "," + std::to_string(U32At(p, 8)) + ":" +
+                           std::to_string(U32At(p, 4)) + "," + std::to_string(U32At(p, 12)) + " after " + last + ": " +
+                           Hex(ByteSpan{p.data + 20U, cce}));
+    }
+  }
+  return out;
+}
+
+TEST(XlsbSharedFormula, ResaveWritesEveryGroupAsExcelWroteIt) {
+  const std::vector<std::uint8_t> excel =
+      ReadFixtureFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_shared_formula_groups.xlsb");
+  const Workbook wb = LoadFixture();
+  auto saved = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(saved));
+  for (std::size_t sheet = 0; sheet < wb.sheet_count(); ++sheet) {
+    SCOPED_TRACE(wb.sheet(sheet).name());
+    const Layout want = ReadLayout(excel, sheet);
+    const Layout got = ReadLayout(saved.value(), sheet);
+    EXPECT_EQ(got.cells, want.cells);
+    EXPECT_EQ(got.shared, want.shared);
+  }
+}
+
+// A sheet with 1..8 in A2:A9 and B2:B9, the formula `pattern` with `@` standing for the cell three columns left
+// moved to each cell of `cells` (0-based {row, col}) and, with `group`, those cells a shared group over it.
+Workbook GroupBook(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& cells, const MergeRange* group,
+                   const std::string& pattern = "=@*10") {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  for (std::uint32_t row = 1; row <= 8U; ++row) {
+    sheet.set_cell_value(row, 0, Value::number(row));
+    sheet.set_cell_value(row, 1, Value::number(row + 10U));
+  }
+  for (const auto& [row, col] : cells) {
+    const std::string at = std::string(1, static_cast<char>('A' + col - 3U)) + std::to_string(row + 1U);
+    std::string text = pattern;
+    for (std::size_t i = text.find('@'); i != std::string::npos; i = text.find('@', i + at.size())) {
+      text.replace(i, 1U, at);
+    }
+    sheet.set_cell_formula(row, col, text);
+  }
+  if (group != nullptr) {
+    sheet.mutable_shared_formula_groups().push_back(SharedFormulaGroup{*group});
+    for (const auto& [row, col] : cells) {
+      sheet.set_cell_shared_formula_member(row, col);
+    }
+  }
+  return wb;
+}
+
+std::vector<std::pair<std::uint32_t, std::uint32_t>> Cells(const MergeRange& r) {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
+  for (std::uint32_t row = r.first_row; row <= r.last_row; ++row) {
+    for (std::uint32_t col = r.first_col; col <= r.last_col; ++col) {
+      out.emplace_back(row, col);
+    }
+  }
+  return out;
+}
+
+// `PtgRefN` (value class) three columns left of the member, `PtgInt 10`, `PtgMul`, as Excel writes =A2*10 at D2.
+constexpr const char* kTimesTenFromD = "4c00000000fdff1e0a0005";
+
+// Writes `wb`, checks the layout of its first sheet against `want_shared` and the cells' kinds (`exp` names the
+// master every listed cell's PtgExp names, or none for individual formulas), then that a load of the save gives
+// every cell its formula back, keeps the group and saves to the same records.
+void ExpectSaved(const Workbook& wb, const std::vector<std::pair<std::uint32_t, std::uint32_t>>& cells,
+                 const std::vector<std::string>& want_shared, const char* exp) {
+  auto saved = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(saved));
+  const Layout layout = ReadLayout(saved.value(), 0);
+  EXPECT_EQ(layout.shared, want_shared);
+  for (const auto& [row, col] : cells) {
+    EXPECT_EQ(layout.cells.at(std::to_string(row) + "," + std::to_string(col)), exp != nullptr ? exp : "F")
+        << row << "," << col;
+  }
+  auto loaded = read_xlsb(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(loaded));
+  const Sheet& back = loaded.value().workbook.sheet(0);
+  for (const auto& [row, col] : cells) {
+    ASSERT_NE(back.cell_at(row, col), nullptr);
+    EXPECT_EQ(back.cell_at(row, col)->formula_text, wb.sheet(0).cell_at(row, col)->formula_text);
+    EXPECT_EQ(back.cell_at(row, col)->shared_formula_member, exp != nullptr);
+  }
+  EXPECT_EQ(back.shared_formula_groups().size(), want_shared.size());
+  auto again = write_xlsb(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(again));
+  const Layout second = ReadLayout(again.value(), 0);
+  EXPECT_EQ(second.cells, layout.cells);
+  EXPECT_EQ(second.shared, layout.shared);
+}
+
+TEST(XlsbSharedFormula, SixCellColumnIsOneRecordAfterItsMaster) {
+  const MergeRange ref{1, 3, 6, 3};
+  ExpectSaved(GroupBook(Cells(ref), &ref), Cells(ref), {std::string("1,3:6,3 after 1,3: ") + kTimesTenFromD}, "E1,3");
+}
+
+TEST(XlsbSharedFormula, SixCellRowIsOneRecord) {
+  const MergeRange ref{1, 3, 1, 8};
+  ExpectSaved(GroupBook(Cells(ref), &ref), Cells(ref), {std::string("1,3:1,8 after 1,3: ") + kTimesTenFromD}, "E1,3");
+}
+
+TEST(XlsbSharedFormula, OverwrittenFirstRowMovesTheRecordToTheNextMember) {
+  // D2:E4 with D2 and E2 overwritten: the master is D3, which the members' PtgExp name and the record follows.
+  const MergeRange ref{1, 3, 3, 4};
+  const std::vector<std::pair<std::uint32_t, std::uint32_t>> cells = {{2, 3}, {2, 4}, {3, 3}, {3, 4}};
+  ExpectSaved(GroupBook(cells, &ref), cells, {std::string("1,3:3,4 after 2,3: ") + kTimesTenFromD}, "E2,3");
+}
+
+TEST(XlsbSharedFormula, GroupsBelowTheMeasuredSizeAreWrittenCellByCell) {
+  const MergeRange five{1, 3, 5, 3};
+  ExpectSaved(GroupBook(Cells(five), &five), Cells(five), {}, nullptr);
+  // A six-cell ref with three members left, and with one.
+  const MergeRange six{1, 3, 6, 3};
+  const std::vector<std::pair<std::uint32_t, std::uint32_t>> three = {{1, 3}, {4, 3}, {6, 3}};
+  ExpectSaved(GroupBook(three, &six), three, {}, nullptr);
+  const std::vector<std::pair<std::uint32_t, std::uint32_t>> one = {{1, 3}};
+  ExpectSaved(GroupBook(one, &six), one, {}, nullptr);
+}
+
+TEST(XlsbSharedFormula, ShapesBeyondTheMeasuredOneAreWrittenCellByCell) {
+  // Only a relative cell times a number is measured; a call, a bare or absolute reference, a chain,
+  // another operator, a prefix operator and a constant keep the individual form.
+  const MergeRange ref{1, 3, 6, 3};
+  for (const char* pattern :
+       {"=SUM(@,1)", "=@", "=$A$2*10", "=@*10+1", "=@*10*2", "=@+10", "=@&\"x\"", "=10*@", "=-@", "=5"}) {
+    SCOPED_TRACE(pattern);
+    ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr);
+  }
+}
+
 // Synthetic sheets: records in the order given, each FmlaNum cell under the row header before it.
 std::vector<std::uint8_t> Exp(std::uint32_t row) {
   std::vector<std::uint8_t> rgce{0x01};
@@ -129,7 +326,8 @@ void RowHdr(std::vector<std::uint8_t>& body, std::uint32_t row) {
   AppendRecord(body, 0, p);
 }
 
-void FmlaNum(std::vector<std::uint8_t>& body, std::uint32_t col, double cached, const std::vector<std::uint8_t>& rgce) {
+void FmlaNum(std::vector<std::uint8_t>& body, std::uint32_t col, double cached, const std::vector<std::uint8_t>& rgce,
+             const std::vector<std::uint8_t>& rgcb = {}) {
   std::vector<std::uint8_t> p;
   AppendU32(p, col);
   AppendU32(p, 0);  // iStyleRef + fPhShow
@@ -138,7 +336,8 @@ void FmlaNum(std::vector<std::uint8_t>& body, std::uint32_t col, double cached, 
   p.push_back(0);  // grbitFlags
   AppendU32(p, static_cast<std::uint32_t>(rgce.size()));
   p.insert(p.end(), rgce.begin(), rgce.end());
-  AppendU32(p, 0);  // cb
+  AppendU32(p, static_cast<std::uint32_t>(rgcb.size()));
+  p.insert(p.end(), rgcb.begin(), rgcb.end());
   AppendRecord(body, 9, p);
 }
 
@@ -219,6 +418,32 @@ TEST(XlsbSharedFormula, MemberWithoutItsRecordKeepsTheCachedValue) {
     EXPECT_TRUE(cell->formula_text.empty());
     EXPECT_EQ(cell->cached_value.as_number(), 10.0 * (row + 1));
   }
+}
+
+TEST(XlsbSharedFormula, MembersOfAMovedMasterResolveByTheCellTheyName) {
+  // C1:D3 with C1, D1 and C2 overwritten: the master is D2, which the record follows, and C3 lies left of it.
+  std::vector<std::uint8_t> at_d2;
+  AppendU32(at_d2, 3);
+  std::vector<std::uint8_t> d;
+  RowHdr(d, 0);
+  Real(d, 2, 5.0);
+  Real(d, 3, 5.0);
+  RowHdr(d, 1);
+  Real(d, 2, 5.0);
+  FmlaNum(d, 3, 0.0, Exp(1), at_d2);
+  RangeFormula(d, false, 0, 2, 2, 3, kTimesTen);
+  RowHdr(d, 2);
+  FmlaNum(d, 2, 0.0, Exp(1), at_d2);
+  FmlaNum(d, 3, 0.0, Exp(1), at_d2);
+  const Workbook wb = LoadSheet(d);
+  const Sheet& sheet = wb.sheet(0);
+  EXPECT_EQ(sheet.cell_at(1, 3)->formula_text, "=B2*10");
+  EXPECT_EQ(sheet.cell_at(2, 2)->formula_text, "=A3*10");
+  EXPECT_EQ(sheet.cell_at(2, 3)->formula_text, "=B3*10");
+  ASSERT_EQ(sheet.shared_formula_groups().size(), 1U);
+  EXPECT_EQ(sheet.shared_formula_groups()[0].ref, (MergeRange{0, 2, 2, 3}));
+  EXPECT_TRUE(sheet.cell_at(2, 2)->shared_formula_member);
+  EXPECT_TRUE(sheet.cell_at(1, 2)->formula_text.empty());
 }
 
 TEST(XlsbSharedFormula, PtgExpNamingAnotherRowIsNotResolved) {
