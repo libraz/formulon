@@ -1594,8 +1594,9 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
 }
 
 // Validations a whole-line edit cuts as it cuts a rule, without a draw: the
-// pieces keeping the original form stay the validation, and each changed form
-// becomes a new validation after the others.
+// pieces keeping the original form stay the validation, uncut ranges first, and
+// each changed form becomes a new validation. A validation with changed pieces
+// moves after the untouched ones, its new validations after it.
 DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit, const parser::RefTransform& transform) {
   DvPieceEdit plan;
   if (edit.band.has_value() || edit.count != 1U) {
@@ -1631,13 +1632,20 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit, const p
       return out;
     };
     if (!groups.kept.empty()) {
-      plan.kept.back() = validation_over(cf_joined_ranges(groups.kept, row_axis), *groups.kept.front());
-      if (plan.kept.back().has_value()) {
-        plan.kept.back()->runtime_id.assign(dv.runtime_id.value());
+      std::optional<DataValidation> kept =
+          validation_over(cf_joined_ranges(uncut_first(groups), row_axis), *groups.kept.front());
+      if (kept.has_value()) {
+        kept->runtime_id.assign(dv.runtime_id.value());
+        if (groups.changed.empty()) {
+          plan.kept.back() = std::move(kept);
+        } else {
+          plan.added.push_back(std::move(*kept));
+        }
       }
     }
     for (const auto& group : groups.changed) {
-      // Pieces stay unjoined until a measured row decides whether Excel joins a changed validation's pieces.
+      // Changed pieces of one form become one validation; their ranges are not joined further, as no measured row
+      // needs it yet.
       std::vector<cf::CFCellRange> group_ranges;
       for (const CfPiece* piece : group.second) {
         group_ranges.push_back(cf_piece_range(*piece, row_axis));

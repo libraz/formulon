@@ -175,6 +175,24 @@ TEST(CollectionIdentity, ACutValidationKeepsItsIdOnTheKeptPieces) {
   EXPECT_NE(split, id);
 }
 
+TEST(CollectionIdentity, ACutValidationKeepsItsIdAfterTheUntouchedOnes) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).mutable_validations().push_back(ColumnValidation(7, "A1>0"));
+  DataValidation above = ColumnValidation(7, "A1>1");
+  above.ranges[0] = MergeRange{1, 5, 1, 5};
+  wb.sheet(0).mutable_validations().push_back(above);
+  const std::uint32_t cut = wb.validation_runtime_id(0, 0);
+  const std::uint32_t untouched = wb.validation_runtime_id(0, 1);
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 2, 1)));
+  const std::vector<DataValidation>& dvs = wb.sheet(0).validations();
+  ASSERT_EQ(dvs.size(), 3U);
+  EXPECT_EQ(dvs[0].formula1, "A1>1");
+  EXPECT_EQ(dvs[1].formula1, "A1>0");
+  EXPECT_EQ(dvs[2].formula1, "#REF!>0");
+  EXPECT_EQ(wb.find_validation(0, untouched), std::optional<std::size_t>(0));
+  EXPECT_EQ(wb.find_validation(0, cut), std::optional<std::size_t>(1));
+}
+
 TEST(CollectionIdentity, AValidationWithoutReferencesStaysOneThroughACut) {
   for (const auto& [type, formula] : {std::pair<std::uint8_t, const char*>{3, "\"a,b,c\""}, {1, "0"}, {2, "1.5"}}) {
     SCOPED_TRACE(formula);

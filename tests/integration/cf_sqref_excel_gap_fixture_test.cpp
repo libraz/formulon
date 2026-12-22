@@ -753,6 +753,19 @@ TEST(CfSqrefExcelGapFixture, ValidationsAreCutAsRulesAre) {
                  {});
 }
 
+// A validation with changed pieces moves after the untouched ones, its kept
+// pieces with uncut ranges first and its new validations after it; changed
+// pieces with one formula become one validation.
+TEST(CfSqrefExcelGapFixture, ACutValidationMovesAfterTheUntouchedOnes) {
+  CheckPieceBook("dvplace",
+                 {{"o01", true, true, 2U},
+                  {"o02", true, true, 2U},
+                  {"o03", true, true, 4U},
+                  {"o04", true, true, 2U},
+                  {"o05", true, true, 2U}},
+                 {});
+}
+
 // A rule over several ranges joins its pieces across them by form; when it
 // splits, the ranges the edit does not cut lead the ones it kept from cut ones.
 TEST(CfSqrefExcelGapFixture, ARuleKeepsItsUncutRangesAheadOfItsCutPieces) {
