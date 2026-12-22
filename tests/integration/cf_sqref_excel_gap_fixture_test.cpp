@@ -579,6 +579,35 @@ std::vector<std::string> RuleText(const std::string& xml) {
   return out;
 }
 
+// Every validation in file order: its sqref, then its formulas.
+std::vector<std::string> ValidationForms(const std::string& xml) {
+  std::vector<std::string> out;
+  for (std::size_t at = xml.find("<dataValidation "); at != std::string::npos;
+       at = xml.find("<dataValidation ", at + 1U)) {
+    const std::string dv = xml.substr(at, xml.find("</dataValidation>", at) - at);
+    const std::size_t sq = dv.find("sqref=\"") + 7U;
+    std::string text = "dv " + dv.substr(sq, dv.find('"', sq) - sq);
+    for (const char* tag : {"<formula1>", "<formula2>"}) {
+      const std::size_t f = dv.find(tag);
+      if (f != std::string::npos) {
+        const std::size_t first = f + 10U;
+        text += " {" + dv.substr(first, dv.find("</formula", first) - first) + "}";
+      }
+    }
+    out.push_back(std::move(text));
+  }
+  return out;
+}
+
+// A sheet's legacy blocks, then its validations.
+std::vector<std::string> SheetText(const std::string& xml) {
+  std::vector<std::string> out = RuleText(xml);
+  for (std::string& dv : ValidationForms(xml)) {
+    out.push_back(std::move(dv));
+  }
+  return out;
+}
+
 constexpr std::uint32_t kNoEdit = 0xFFFFFFFFU;
 
 // Applies `edits` in sheet order to `<stem>_authored.xlsx` and compares every
@@ -605,9 +634,9 @@ void CheckPieceBook(const std::string& stem, const std::vector<WholeAxisEdit>& e
       continue;
     }
     SCOPED_TRACE(edits[i].sheet);
-    const std::vector<std::string> excel = RuleText(ZipEntry(after, SheetPart(i)));
+    const std::vector<std::string> excel = SheetText(ZipEntry(after, SheetPart(i)));
     ASSERT_FALSE(excel.empty());
-    EXPECT_EQ(RuleText(ZipEntry(saved, SheetPart(i))), excel);
+    EXPECT_EQ(SheetText(ZipEntry(saved, SheetPart(i))), excel);
   }
 }
 
@@ -667,8 +696,7 @@ TEST(CfSqrefExcelGapFixture, ReferenceShapesReAdjustPerPiece) {
 }
 
 // Each edit counts up from the book's highest priority, one draw per piece in
-// document order. Not yet matched: d05, where Excel splits a multi-cell
-// validation.
+// document order; a validation beside a split rule splits too, with no draw.
 TEST(CfSqrefExcelGapFixture, SplitRulesDrawPrioritiesAboveTheBooksHighest) {
   CheckPieceBook("splt",
                  {{"s00", true, false, kNoEdit},
@@ -686,7 +714,7 @@ TEST(CfSqrefExcelGapFixture, SplitRulesDrawPrioritiesAboveTheBooksHighest) {
                   {"d03", true, true, 2U},
                   {"d04", true, true, 2U},
                   {"d05", true, true, 2U}},
-                 {"d05"});
+                 {});
 }
 
 // Excel orders a sheet's blocks by position when it opens the book and keeps
@@ -704,6 +732,24 @@ TEST(CfSqrefExcelGapFixture, BlocksKeepTheirOpenOrderThroughAnEdit) {
                   {"s09", true, true, 2U},
                   {"s10", true, true, 2U},
                   {"s11", true, true, 2U}},
+                 {});
+}
+
+// A validation is cut as a rule is: the pieces keeping its form stay the
+// validation, a changed form becomes a new validation after the others, and an
+// absolute reference along the edit keeps the whole-line handling.
+TEST(CfSqrefExcelGapFixture, ValidationsAreCutAsRulesAre) {
+  CheckPieceBook("dvsplit",
+                 {{"v01", true, true, 2U},
+                  {"v02", true, false, 2U},
+                  {"v03", true, true, 2U},
+                  {"v04", true, true, 2U},
+                  {"v05", true, true, 0U},
+                  {"v06", true, true, 2U},
+                  {"v07", true, true, 2U},
+                  {"v08", true, true, 2U},
+                  {"v09", false, true, 2U},
+                  {"v10", true, true, 2U}},
                  {});
 }
 

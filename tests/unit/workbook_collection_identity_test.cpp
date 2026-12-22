@@ -152,6 +152,45 @@ TEST(CollectionIdentity, ValidationIdsAreAssignedOnRequestAndFreshOnACopy) {
   EXPECT_EQ(wb.find_validation(0, id), std::optional<std::size_t>(0));
 }
 
+DataValidation ColumnValidation(std::uint8_t type, const char* formula1) {
+  DataValidation dv;
+  dv.type = type;
+  dv.formula1 = formula1;
+  dv.ranges.push_back(MergeRange{1, 3, 4, 3});
+  return dv;
+}
+
+TEST(CollectionIdentity, ACutValidationKeepsItsIdOnTheKeptPieces) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).mutable_validations().push_back(ColumnValidation(7, "A1>0"));
+  const std::uint32_t id = wb.validation_runtime_id(0, 0);
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 2, 1)));
+  const std::vector<DataValidation>& dvs = wb.sheet(0).validations();
+  ASSERT_EQ(dvs.size(), 2U);
+  EXPECT_EQ(dvs[0].formula1, "A1>0");
+  EXPECT_EQ(dvs[1].formula1, "#REF!>0");
+  EXPECT_EQ(wb.find_validation(0, id), std::optional<std::size_t>(0));
+  const std::uint32_t split = wb.validation_runtime_id(0, 1);
+  EXPECT_NE(split, 0U);
+  EXPECT_NE(split, id);
+}
+
+TEST(CollectionIdentity, AValidationWithoutReferencesStaysOneThroughACut) {
+  for (const auto& [type, formula] : {std::pair<std::uint8_t, const char*>{3, "\"a,b,c\""}, {1, "0"}, {2, "1.5"}}) {
+    SCOPED_TRACE(formula);
+    Workbook wb = Workbook::create();
+    wb.sheet(0).mutable_validations().push_back(ColumnValidation(type, formula));
+    const std::uint32_t id = wb.validation_runtime_id(0, 0);
+    ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 2, 1)));
+    const std::vector<DataValidation>& dvs = wb.sheet(0).validations();
+    ASSERT_EQ(dvs.size(), 1U);
+    EXPECT_EQ(dvs[0].formula1, formula);
+    ASSERT_EQ(dvs[0].ranges.size(), 1U);
+    EXPECT_EQ(dvs[0].ranges[0].last_row, 3U);
+    EXPECT_EQ(wb.find_validation(0, id), std::optional<std::size_t>(0));
+  }
+}
+
 // --- Sparkline-group ids ---
 
 TEST(CollectionIdentity, SparklineGroupIdsFollowTheirGroups) {
