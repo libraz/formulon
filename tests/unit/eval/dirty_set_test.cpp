@@ -105,5 +105,117 @@ TEST(DirtySet, CrossSheetCellsAreDistinct) {
   EXPECT_EQ(d.size(), 2u);
 }
 
+// Moves rows at or below `from` down by one and removes row `removed`.
+struct RowEdit {
+  std::uint32_t removed;
+  std::uint32_t from;
+};
+
+bool ApplyRowEdit(const void* context, std::uint32_t& row, std::uint32_t& /*col*/) noexcept {
+  const RowEdit& edit = *static_cast<const RowEdit*>(context);
+  if (row == edit.removed) {
+    return false;
+  }
+  if (row >= edit.from) {
+    ++row;
+  }
+  return true;
+}
+
+std::vector<CellNodeId> Visited(const DirtySet& d) {
+  std::vector<CellNodeId> cells;
+  d.for_each([&](CellNodeId c) { cells.push_back(c); });
+  return cells;
+}
+
+TEST(DirtySet, SeedMarkBecomesAChangeOnlyOnce) {
+  DirtySet d;
+  const CellNodeId a = Make(0, 4, 2);
+  d.mark_seed(a);
+  EXPECT_TRUE(d.seed_only(a));
+  EXPECT_EQ(d.size(), 1u);
+  EXPECT_TRUE(d.mark(a));
+  EXPECT_FALSE(d.seed_only(a));
+  EXPECT_FALSE(d.mark(a));
+  d.mark_seed(a);
+  EXPECT_FALSE(d.seed_only(a));
+  EXPECT_EQ(d.size(), 1u);
+}
+
+TEST(DirtySet, LeavingAdvancesTheGenerationAndRemarkingCountsAgain) {
+  DirtySet d;
+  const CellNodeId a = Make(0, 1, 1);
+  const std::uint64_t start = d.generation();
+  d.mark(a);
+  EXPECT_EQ(d.generation(), start);
+  d.unmark(Make(0, 9, 9));
+  EXPECT_EQ(d.generation(), start);
+  d.unmark(a);
+  EXPECT_GT(d.generation(), start);
+  EXPECT_FALSE(d.contains(a));
+  EXPECT_TRUE(d.empty());
+  EXPECT_TRUE(d.mark(a));
+  EXPECT_EQ(d.size(), 1u);
+  EXPECT_EQ(Visited(d), (std::vector<CellNodeId>{a}));
+}
+
+TEST(DirtySet, ForEachFollowsFirstMarkOrder) {
+  DirtySet d;
+  const std::vector<CellNodeId> cells{Make(1, 7, 0), Make(0, 0, 3), Make(0, 9, 1), Make(2, 0, 0)};
+  for (const CellNodeId c : cells) {
+    d.mark(c);
+  }
+  d.mark(cells[1]);
+  EXPECT_EQ(Visited(d), cells);
+}
+
+TEST(DirtySet, RekeyMovesAndDropsMarks) {
+  DirtySet d;
+  const CellNodeId kept = Make(0, 2, 0);
+  const CellNodeId moved = Make(0, 8, 1);
+  const CellNodeId removed = Make(0, 5, 0);
+  const CellNodeId other_sheet = Make(1, 8, 1);
+  d.mark(kept);
+  d.mark_seed(moved);
+  d.mark(removed);
+  d.mark(other_sheet);
+  const std::uint64_t before = d.generation();
+  const RowEdit edit{5U, 6U};
+  d.rekey(CellRelocation{0, &ApplyRowEdit, &edit});
+  EXPECT_GT(d.generation(), before);
+  EXPECT_EQ(d.size(), 3u);
+  EXPECT_TRUE(d.contains(kept));
+  EXPECT_FALSE(d.contains(removed));
+  EXPECT_FALSE(d.contains(moved));
+  EXPECT_TRUE(d.seed_only(Make(0, 9, 1)));
+  EXPECT_TRUE(d.contains(other_sheet));
+}
+
+TEST(DirtySet, RekeyThatMovesNothingKeepsTheGeneration) {
+  DirtySet d;
+  d.mark(Make(0, 1, 0));
+  const std::uint64_t before = d.generation();
+  const RowEdit edit{100U, 200U};
+  d.rekey(CellRelocation{0, &ApplyRowEdit, &edit});
+  EXPECT_EQ(d.generation(), before);
+  EXPECT_TRUE(d.contains(Make(0, 1, 0)));
+}
+
+TEST(DirtySet, ClearAfterALargePassLeavesNoMarkBehind) {
+  DirtySet d;
+  for (std::uint32_t row = 0; row < 5000U; ++row) {
+    d.mark(Make(0, row, row % 7U));
+  }
+  d.clear();
+  d.mark(Make(0, 1, 1));
+  d.clear();
+  for (std::uint32_t row = 0; row < 5000U; ++row) {
+    ASSERT_FALSE(d.contains(Make(0, row, row % 7U))) << row;
+  }
+  EXPECT_TRUE(d.empty());
+  EXPECT_TRUE(d.mark(Make(0, 3, 3)));
+  EXPECT_EQ(Visited(d), (std::vector<CellNodeId>{Make(0, 3, 3)}));
+}
+
 }  // namespace
 }  // namespace formulon::eval

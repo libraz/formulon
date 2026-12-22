@@ -39,6 +39,8 @@
 #include <utility>
 #include <vector>
 
+#include "utils/a1_ref.h"
+
 namespace formulon::eval {
 
 class RangeDepIndex;
@@ -72,6 +74,21 @@ inline constexpr CellNodeId range_node(std::uint32_t range_id) noexcept {
 /// Whether `node` is a virtual range node rather than a cell.
 inline constexpr bool is_range_node(CellNodeId node) noexcept {
   return node.sheet_id == kRangeNodeSheetId;
+}
+
+static_assert(a1::kMaxCols <= 0x10000U, "a cell node key holds the column in 16 bits");
+
+/// A node as one integer, sheet / column / row from the high bits down, so vertically adjacent cells differ only in
+/// the low bits. A cell's column fits 16 bits and a range node's is 0.
+inline std::uint64_t cell_node_key(CellNodeId node) noexcept {
+  assert(node.col <= 0xFFFFU);
+  return (static_cast<std::uint64_t>(node.sheet_id) << 48U) | (static_cast<std::uint64_t>(node.col) << 32U) | node.row;
+}
+
+/// The node `cell_node_key` packed.
+inline constexpr CellNodeId cell_node_from_key(std::uint64_t key) noexcept {
+  return CellNodeId{static_cast<std::uint16_t>(key >> 48U), static_cast<std::uint32_t>(key),
+                    static_cast<std::uint32_t>((key >> 32U) & 0xFFFFU)};
 }
 
 /// Orders cells by sheet, then row, then column — Excel's top-left-first

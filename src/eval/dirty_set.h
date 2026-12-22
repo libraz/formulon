@@ -1,29 +1,30 @@
 //
-// Tiny set-of-cells helper used by the recalc engine to hold the dirty
-// closure of a recalculation pass. The recalc loop expands the cells whose
-// inputs changed by following `DepGraph::dependents_of` edges in BFS order,
-// then adds the volatile and marked cells as seed-only marks, which are
-// evaluated without dirtying their readers.
+// Set-of-cells helper used by the recalc engine to hold the dirty closure of
+// a recalculation pass. The recalc loop expands the cells whose inputs
+// changed by following `DepGraph::dependents_of` edges in BFS order, then
+// adds the volatile and marked cells as seed-only marks, which are evaluated
+// without dirtying their readers.
 //
-// The design is deliberately minimal: the dirty set is rebuilt from
-// scratch each recalc pass (via `clear()`) and never persists across
-// passes, so a plain `unordered_set` is sufficient. Adding atomic-friendly
-// or sharded variants is reserved for the multi-threaded scheduler that
-// lands later.
+// Cells are numbered by a `DenseKeyIndex` over `cell_node_key` with one
+// state byte per number, so a mark allocates no node. A cell that leaves the
+// set keeps its number, marked absent, until `clear()` or `rekey()`.
 
 #ifndef FORMULON_EVAL_DIRTY_SET_H_
 #define FORMULON_EVAL_DIRTY_SET_H_
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include "eval/dep_graph.h"
+#include "utils/dense_key_index.h"
 
 namespace formulon::eval {
 
-/// Unordered set of `CellNodeId`s, used as a recalc-pass-scoped buffer of
-/// cells that need to be re-evaluated. Not thread-safe.
+/// Set of `CellNodeId`s, used as a recalc-pass-scoped buffer of cells that
+/// need to be re-evaluated. Not thread-safe.
 class DirtySet {
  public:
   DirtySet() = default;
@@ -37,46 +38,89 @@ class DirtySet {
 
   /// Marks `cell` as changed. Returns whether it was newly added or was a seed-only mark until now.
   bool mark(CellNodeId cell) {
-    if (!seed_only_.empty() && seed_only_.erase(cell) != 0U) {
-      return true;
+    State& state = state_of(intern(cell));
+    if (state == State::kChanged) {
+      return false;
     }
-    return cells_.insert(cell).second;
+    if (state == State::kSeedOnly) {
+      --seeds_;
+    } else {
+      ++live_;
+    }
+    state = State::kChanged;
+    return true;
   }
 
   /// Marks `cell` for evaluation without its readers, unless it is already marked.
   void mark_seed(CellNodeId cell) {
-    if (cells_.insert(cell).second) {
-      seed_only_.insert(cell);
+    State& state = state_of(intern(cell));
+    if (state == State::kAbsent) {
+      state = State::kSeedOnly;
+      ++live_;
+      ++seeds_;
     }
   }
 
   /// Whether `cell` is marked only as a seed: evaluated, but its readers are not dirtied by it.
-  bool seed_only(CellNodeId cell) const { return !seed_only_.empty() && seed_only_.count(cell) != 0U; }
+  bool seed_only(CellNodeId cell) const { return seeds_ != 0U && state(cell) == State::kSeedOnly; }
 
   /// Whether `cell` has been marked dirty.
-  bool contains(CellNodeId cell) const { return cells_.find(cell) != cells_.end(); }
+  bool contains(CellNodeId cell) const { return state(cell) != State::kAbsent; }
 
   /// Removes `cell` from the set; no-op when absent.
   void unmark(CellNodeId cell) {
-    seed_only_.erase(cell);
-    if (cells_.erase(cell) != 0U) {
-      ++generation_;
+    const std::uint32_t id = index_.find(cell_node_key(cell));
+    if (id == DenseKeyIndex::kAbsent || state_[id] == State::kAbsent) {
+      return;
     }
+    if (state_[id] == State::kSeedOnly) {
+      --seeds_;
+    }
+    state_[id] = State::kAbsent;
+    --live_;
+    ++generation_;
   }
 
   /// Moves the marks `relocation` relocates and drops those it removes. A mark leaving its old key counts as
   /// leaving the set, so the generation advances.
   void rekey(const CellRelocation& relocation) {
-    relocate_keys(seed_only_, relocation);
-    if (relocate_keys(cells_, relocation)) {
-      ++generation_;
+    std::vector<std::pair<CellNodeId, State>> kept;
+    kept.reserve(live_);
+    bool left = false;
+    for (std::uint32_t id = 0; id < state_.size(); ++id) {
+      if (state_[id] == State::kAbsent) {
+        continue;
+      }
+      const CellNodeId cell = cell_node_from_key(index_.key(id));
+      CellNodeId to = cell;
+      if (!relocation.relocate(to)) {
+        left = true;
+        continue;
+      }
+      left = left || to != cell;
+      kept.emplace_back(to, state_[id]);
     }
+    if (!left) {
+      return;
+    }
+    index_.clear();
+    state_.clear();
+    live_ = kept.size();
+    seeds_ = 0U;
+    for (const auto& [cell, state] : kept) {
+      state_of(intern(cell)) = state;
+      seeds_ += state == State::kSeedOnly ? 1U : 0U;
+    }
+    assert(index_.size() == kept.size() && "a relocation must be injective on the keys it keeps");
+    ++generation_;
   }
 
   /// Empties the set.
-  void clear() noexcept {
-    cells_.clear();
-    seed_only_.clear();
+  void clear() {
+    index_.clear();
+    state_.clear();
+    live_ = 0U;
+    seeds_ = 0U;
     ++generation_;
   }
 
@@ -85,24 +129,43 @@ class DirtySet {
   std::uint64_t generation() const noexcept { return generation_; }
 
   /// Number of cells currently marked dirty.
-  std::size_t size() const noexcept { return cells_.size(); }
+  std::size_t size() const noexcept { return live_; }
 
   /// Whether the set is empty.
-  bool empty() const noexcept { return cells_.empty(); }
+  bool empty() const noexcept { return live_ == 0U; }
 
-  /// Invokes `fn(CellNodeId)` for every marked cell. Iteration order is
-  /// unspecified. `fn` must not mutate the set during iteration.
+  /// Invokes `fn(CellNodeId)` for every marked cell, in the order the cells were
+  /// first marked since the last `clear()` or `rekey()`. `fn` must not mutate
+  /// the set during iteration.
   template <typename Fn>
   void for_each(Fn&& visitor) const {
-    for (CellNodeId cell : cells_) {
-      visitor(cell);
+    for (std::uint32_t id = 0; id < state_.size(); ++id) {
+      if (state_[id] != State::kAbsent) {
+        visitor(cell_node_from_key(index_.key(id)));
+      }
     }
   }
 
  private:
-  std::unordered_set<CellNodeId, CellNodeIdHash> cells_;
-  // Subset of `cells_` marked by `mark_seed` and not marked as changed since.
-  std::unordered_set<CellNodeId, CellNodeIdHash> seed_only_;
+  enum class State : std::uint8_t { kAbsent, kChanged, kSeedOnly };
+
+  std::uint32_t intern(CellNodeId cell) {
+    const std::uint32_t id = index_.intern(cell_node_key(cell));
+    if (id == state_.size()) {
+      state_.push_back(State::kAbsent);
+    }
+    return id;
+  }
+  State& state_of(std::uint32_t id) { return state_[id]; }
+  State state(CellNodeId cell) const {
+    const std::uint32_t id = index_.find(cell_node_key(cell));
+    return id == DenseKeyIndex::kAbsent ? State::kAbsent : state_[id];
+  }
+
+  DenseKeyIndex index_;
+  std::vector<State> state_;  // per index id
+  std::size_t live_ = 0U;     // ids not kAbsent
+  std::size_t seeds_ = 0U;    // ids kSeedOnly
   // Starts above the zero that marks a never-visited range entry.
   std::uint64_t generation_ = 1U;
 };

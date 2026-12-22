@@ -51,6 +51,22 @@ class DenseKeyIndex {
   std::uint64_t key(std::uint32_t id) const { return keys_[id]; }
   std::size_t size() const noexcept { return keys_.size(); }
 
+  /// Forgets every key, keeping the table's capacity; a sparse table costs its keys, not its capacity.
+  void clear() {
+    if (4U * keys_.size() >= slots_.size()) {
+      slots_.assign(slots_.size(), Slot{0U, kAbsent});
+    } else {
+      // Every slot is located before any is emptied: an emptied slot would cut a later key's probe run.
+      for (std::uint64_t& key : keys_) {
+        key = Probe(key);
+      }
+      for (const std::uint64_t slot : keys_) {
+        slots_[static_cast<std::size_t>(slot)].id = kAbsent;
+      }
+    }
+    keys_.clear();
+  }
+
  private:
   struct Slot {
     std::uint64_t key;

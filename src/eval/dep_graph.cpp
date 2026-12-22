@@ -97,7 +97,7 @@ void sort_by_order_key(std::vector<CellNodeId>& cells, bool unique) {
 }
 
 // Numbers a graph walk's nodes 0..size()-1 in insertion order, so per-node walk state lives in flat vectors.
-// A cell node keys as sheet, column, row from the high bits down, so vertically adjacent cells share a block.
+// Nodes key by `cell_node_key`, so vertically adjacent cells share a block.
 class DenseNodeIndex {
  public:
   static constexpr std::uint32_t kAbsent = DenseKeyIndex::kAbsent;
@@ -105,26 +105,15 @@ class DenseNodeIndex {
   explicit DenseNodeIndex(std::size_t max_nodes) : index_(max_nodes) {}
 
   /// The id of `node`, numbering it next when new.
-  std::uint32_t intern(CellNodeId node) { return index_.intern(Key(node)); }
+  std::uint32_t intern(CellNodeId node) { return index_.intern(cell_node_key(node)); }
 
   /// The id of `node`, or `kAbsent`.
-  std::uint32_t find(CellNodeId node) const { return index_.find(Key(node)); }
+  std::uint32_t find(CellNodeId node) const { return index_.find(cell_node_key(node)); }
 
-  CellNodeId node(std::uint32_t id) const {
-    const std::uint64_t key = index_.key(id);
-    return CellNodeId{static_cast<std::uint16_t>(key >> 48U), static_cast<std::uint32_t>(key),
-                      static_cast<std::uint32_t>((key >> 32U) & 0xFFFFU)};
-  }
+  CellNodeId node(std::uint32_t id) const { return cell_node_from_key(index_.key(id)); }
   std::size_t size() const noexcept { return index_.size(); }
 
  private:
-  // A cell's column fits 16 bits and a range node's is 0.
-  static std::uint64_t Key(CellNodeId node) noexcept {
-    assert(node.col <= 0xFFFFU);
-    return (static_cast<std::uint64_t>(node.sheet_id) << 48U) | (static_cast<std::uint64_t>(node.col) << 32U) |
-           node.row;
-  }
-
   DenseKeyIndex index_;
 };
 
@@ -1406,17 +1395,17 @@ ComponentList DepGraph::canonical_component_order(const ComponentList& sccs, con
   // its lowest address; a range node sorts after every cell.
   // Fronts of different components are different nodes, so the order is total.
   // Each front's rank among all fronts, from one integer sort of their order keys; a layer then sorts ranks.
-  std::vector<std::uint64_t> sorted_fronts(count);
+  std::vector<std::uint64_t> front_keys(count);
   for (std::size_t i = 0; i < count; ++i) {
-    sorted_fronts[i] = order_key(sccs[i].front());
+    front_keys[i] = order_key(sccs[i].front());
   }
+  std::vector<std::uint64_t> sorted_fronts(front_keys);
   sort_ascending(sorted_fronts);
   std::vector<std::uint32_t> rank(count);
   std::vector<std::uint32_t> component_at(count);
   for (std::size_t i = 0; i < count; ++i) {
     const auto at = static_cast<std::uint32_t>(
-        std::lower_bound(sorted_fronts.begin(), sorted_fronts.end(), order_key(sccs[i].front())) -
-        sorted_fronts.begin());
+        std::lower_bound(sorted_fronts.begin(), sorted_fronts.end(), front_keys[i]) - sorted_fronts.begin());
     rank[i] = at;
     component_at[at] = static_cast<std::uint32_t>(i);
   }
