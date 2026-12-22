@@ -16,9 +16,11 @@
 #include "io/ooxml_reader.h"
 #include "io/sheet_reader.h"
 #include "merge_range.h"
+#include "parser/parser.h"
 #include "sheet.h"
 #include "support/ooxml_package_fixture.h"
 #include "support/roundtrip_symmetry.h"
+#include "utils/arena.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -243,6 +245,33 @@ TEST(SharedFormulaGroups, ShapesExcelNeverSharesStaySingle) {
   }
   for (const char* pattern : {"=SUM($A:{c})", "=SUM({c}:{c+1})+SUM($A:{c})"}) {
     EXPECT_TRUE(GroupsOf(Rect(1, 3, 1, 8), pattern).empty()) << pattern;
+  }
+}
+
+// One reference predicate at three sites (measured): Excel groups none of these on open, keeps a declared group over
+// a mixed-anchor area as one xlsb shared record, and refuses to open an xlsx whose declared group holds a
+// sheet-qualified or structured reference, while its xlsx save keeps a union, intersection or chained range shared.
+TEST(SharedFormulaGroups, UnsharedReferenceBySite) {
+  const struct {
+    const char* formula;
+    bool formation;
+    bool xlsb;
+    bool xlsx;
+  } cases[] = {
+      {"dat!A2*10", true, true, true},         {"T[@a]*10", true, true, true},
+      {"SUM((A2,dat!B2))", true, true, true},  {"SUM((A2,B2))", true, true, false},
+      {"SUM(A2:B3 B2:C3)", true, true, false}, {"SUM(A2:B2:C2)", true, true, false},
+      {"SUM($A:A)", true, false, false},       {"SUM(A$2:B2)", true, false, false},
+      {"A2*10", false, false, false},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    EXPECT_EQ(unshared_reference(*root, SharedGroupSite::kFormation), c.formation) << c.formula;
+    EXPECT_EQ(unshared_reference(*root, SharedGroupSite::kXlsbSave), c.xlsb) << c.formula;
+    EXPECT_EQ(unshared_reference(*root, SharedGroupSite::kXlsxSave), c.xlsx) << c.formula;
   }
 }
 

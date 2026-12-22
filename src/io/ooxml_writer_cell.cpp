@@ -379,7 +379,9 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
     }
     const CellAddress* at = &members.front().at;
     const parser::AstNode* root = CellFormulaRoot(*members.front().cell, master_arena);
-    if (root == nullptr || xlsb::formula_recalc_flags(*root, name_shapes, host).calls_registered_host) {
+    // A group Excel would refuse to open is written cell by cell.
+    if (root == nullptr || xlsb::formula_recalc_flags(*root, name_shapes, host).calls_registered_host ||
+        unshared_reference(*root, SharedGroupSite::kXlsxSave)) {
       continue;
     }
     const std::uint32_t si = next_si++;

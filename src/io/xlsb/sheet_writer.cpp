@@ -338,7 +338,7 @@ std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet
     const Cell* master = sheet.cell_at(role.master_row, role.master_col);
     arena.reset();
     const parser::AstNode* root = formula_root_for_save(*master, arena);
-    if (root == nullptr || unshared_reference(*root, MixedAnchorArea::kShared)) {
+    if (root == nullptr || unshared_reference(*root, SharedGroupSite::kXlsbSave)) {
       continue;
     }
     auto encoded = encode_shared_formula(*master, role.master_row, role.master_col, sheet_names, sheet_ranges,

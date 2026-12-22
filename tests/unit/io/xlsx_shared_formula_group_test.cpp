@@ -34,14 +34,14 @@ std::string SheetXml(std::string_view rows) {
   return xml;
 }
 
-/// A2:A5 = 1..4; C2 shares A2*2 over `ref` with followers C3:C5.
-std::string ColumnGroup(std::string_view ref) {
+/// A2:A5 = 1..4; C2 shares `master` over `ref` with followers C3:C5.
+std::string ColumnGroup(std::string_view ref, std::string_view master = "A2*2") {
   std::string rows;
   for (int r = 2; r <= 5; ++r) {
     const std::string n = std::to_string(r);
     rows += "<row r=\"" + n + "\"><c r=\"A" + n + "\"><v>" + std::to_string(r - 1) + "</v></c><c r=\"C" + n + "\">";
     if (r == 2) {
-      rows += "<f t=\"shared\" ref=\"" + std::string(ref) + "\" si=\"0\">A2*2</f>";
+      rows += "<f t=\"shared\" ref=\"" + std::string(ref) + "\" si=\"0\">" + std::string(master) + "</f>";
     } else {
       rows += "<f t=\"shared\" si=\"0\"/>";
     }
@@ -119,6 +119,20 @@ TEST(XlsxSharedFormulaGroup, UnchangedGroupSavesShared) {
     EXPECT_EQ(FormulaOf(sheet, "C2"), "<f t=\"shared\" ref=\"C2:C5\" si=\"0\">A2*2</f>") << sheet;
     EXPECT_EQ(FormulaOf(sheet, "C3"), "<f t=\"shared\" si=\"0\"/>") << sheet;
     EXPECT_EQ(FormulaOf(sheet, "C5"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  }
+}
+
+// Excel refuses to open an xlsx whose declared group holds a sheet-qualified reference (measured): the save writes
+// such a group cell by cell. A union stays shared, as Excel's own xlsx save keeps it.
+TEST(XlsxSharedFormulaGroup, GroupExcelRefusesToOpenSavesCellByCell) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const std::string qualified = SavedSheet(Load(ColumnGroup("C2:C5", "Sheet1!A2*2"), threshold));
+    EXPECT_EQ(qualified.find("t=\"shared\""), std::string::npos) << qualified;
+    EXPECT_EQ(FormulaOf(qualified, "C2"), "<f>Sheet1!A2*2</f>") << qualified;
+    EXPECT_EQ(FormulaOf(qualified, "C5"), "<f>Sheet1!A5*2</f>") << qualified;
+    const std::string uni = SavedSheet(Load(ColumnGroup("C2:C5", "SUM((A2,A3))"), threshold));
+    EXPECT_EQ(FormulaOf(uni, "C2"), "<f t=\"shared\" ref=\"C2:C5\" si=\"0\">SUM((A2,A3))</f>") << uni;
   }
 }
 

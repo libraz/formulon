@@ -32,17 +32,27 @@ bool sharable_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t 
          sheet.data_table_anchored_at(row, col) == nullptr;
 }
 
-bool unshared_reference(const parser::AstNode& node, MixedAnchorArea mixed) {
+bool unshared_reference(const parser::AstNode& node, SharedGroupSite site) {
+  const auto any_child = [&node, site] {
+    return parser::any_child_node(node,
+                                  [site](const parser::AstNode& child) { return unshared_reference(child, site); });
+  };
+  const bool xlsx = site == SharedGroupSite::kXlsxSave;
   switch (node.kind()) {
     case parser::NodeKind::Ref:
       return !node.as_ref().sheet.empty();
     case parser::NodeKind::Ref3D:
-    case parser::NodeKind::ExternalRef:
     case parser::NodeKind::StructuredRef:
+      return true;
+    case parser::NodeKind::ExternalRef:
+      return !xlsx;
     case parser::NodeKind::UnionOp:
     case parser::NodeKind::IntersectOp:
-      return true;
+      return !xlsx || any_child();
     case parser::NodeKind::RangeOp: {
+      if (xlsx) {
+        return any_child();
+      }
       if (node.as_range_arity() != 2U || parser::range_token_width(node, 0) != 2U) {
         return true;
       }
@@ -54,11 +64,10 @@ bool unshared_reference(const parser::AstNode& node, MixedAnchorArea mixed) {
       const parser::Reference& a = first.as_ref();
       const parser::Reference& b = last.as_ref();
       return !a.sheet.empty() || !b.sheet.empty() ||
-             (mixed == MixedAnchorArea::kUnshared && (a.col_abs != b.col_abs || a.row_abs != b.row_abs));
+             (site == SharedGroupSite::kFormation && (a.col_abs != b.col_abs || a.row_abs != b.row_abs));
     }
     default:
-      return parser::any_child_node(node,
-                                    [mixed](const parser::AstNode& child) { return unshared_reference(child, mixed); });
+      return any_child();
   }
 }
 
@@ -96,14 +105,6 @@ bool LoneUngroupedToken(const parser::AstNode& root, bool leading_space) {
     default:
       return false;
   }
-}
-
-// Whether Excel groups cells of the formula `root`, stored as `formula_text`, when it opens a book (measured): every
-// formula but one holding an `unshared_reference`, or one `LoneUngroupedToken`.
-bool ExcelGroupsFormula(const parser::AstNode& root, std::string_view formula_text) {
-  const std::string_view body = strip_formula_prefix(formula_text);
-  const bool leading_space = !body.empty() && (body.front() == ' ' || body.front() == '\n' || body.front() == '\r');
-  return !unshared_reference(root, MixedAnchorArea::kUnshared) && !LoneUngroupedToken(root, leading_space);
 }
 
 using parser::Token;
@@ -516,6 +517,12 @@ void ShrinkDeclaredGroups(Sheet& sheet, const FormulaGrid& grid) {
 
 }  // namespace
 
+bool excel_groups_formula(const parser::AstNode& root, std::string_view formula_text) {
+  const std::string_view body = strip_formula_prefix(formula_text);
+  const bool leading_space = !body.empty() && (body.front() == ' ' || body.front() == '\n' || body.front() == '\r');
+  return !unshared_reference(root, SharedGroupSite::kFormation) && !LoneUngroupedToken(root, leading_space);
+}
+
 void regroup_loaded_shared_formulas(Sheet& sheet) {
   const FormulaGrid grid(sheet);
   const std::vector<FormulaCell>& cells = grid.cells();
@@ -588,7 +595,7 @@ void regroup_loaded_shared_formulas(Sheet& sheet) {
       arena.reset();
       const std::string_view body = strip_formula_prefix(text);
       const parser::AstNode* root = body.empty() ? nullptr : parser::parse_strict(body, arena);
-      shares = root != nullptr && ExcelGroupsFormula(*root, text);
+      shares = root != nullptr && excel_groups_formula(*root, text);
       shares_text = text;
       shares_known = true;
     }

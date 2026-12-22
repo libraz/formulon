@@ -272,6 +272,19 @@ TEST(TableCalcColumnSet, FillsEveryDataCellAndMarksTheFirstRowSpelling) {
   EXPECT_EQ(wb.sheet(0U).shared_formula_groups().size(), 1U);
 }
 
+TEST(TableCalcColumnSet, FillExcelDoesNotGroupIsNoSharedGroup) {
+  // Filled like any other, but a formula Excel does not group when it forms one stays cell by cell (a group over a
+  // sheet-qualified reference is one Excel refuses to open from an xlsx).
+  for (const char* formula : {"=dat!A3*10", "=SUM((A3,B3))", "=SUM($A$3:A3)"}) {
+    Workbook wb = PatternBook("cccc");
+    wb.add_sheet("dat");
+    AddTable(wb, "A2:C6");
+    ASSERT_TRUE(wb.set_table_calculated_column(0U, 0U, 2U, formula).has_value()) << formula;
+    EXPECT_NE(FormulaAt(wb, "C6"), "") << formula;
+    EXPECT_TRUE(wb.sheet(0U).shared_formula_groups().empty()) << formula;
+  }
+}
+
 TEST(TableCalcColumnSet, TotalsRowIsNotFilled) {
   Workbook wb = PatternBook("cccc");
   SetText(wb, "C7", "Total");

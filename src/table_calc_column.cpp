@@ -25,6 +25,7 @@
 #include "eval/builtin_names.h"
 #include "eval/recalc_engine.h"
 #include "io/dynamic_array_formula.h"
+#include "io/shared_formula_groups.h"
 #include "io/styles_writer.h"
 #include "merge_range.h"
 #include "parser/ast.h"
@@ -89,11 +90,6 @@ std::optional<std::string> moved_text(const parser::AstNode& root, std::int32_t 
   return parser::format_formula(*moved);
 }
 
-bool contains_structured_ref(const parser::AstNode& node) {
-  return node.kind() == parser::NodeKind::StructuredRef ||
-         parser::any_child_node(node, [](const parser::AstNode& child) { return contains_structured_ref(child); });
-}
-
 /// `table_rect`, refusing a `column` the table does not have.
 Expected<MergeRange, Error> table_column_rect(const Workbook& wb, std::size_t sheet_index, std::size_t table_index,
                                               std::size_t column) {
@@ -140,14 +136,15 @@ Expected<const parser::AstNode*, Error> parse_calculated_formula(const Workbook&
 }
 
 /// Replaces the shared-formula groups over a column's data `cells` with one group of `root` filled down them, every
-/// cell a member, when that fill may be written shared: no structured reference and not `array` (one array formula
-/// per cell).
+/// cell a member, when Excel groups the fill: a formula it groups (`excel_groups_formula`), not `array` (one array
+/// formula per cell).
 void regroup_calculated_column(Sheet& sheet, const MergeRange& cells, const parser::AstNode& root, bool array) {
   std::vector<SharedFormulaGroup>& groups = sheet.mutable_shared_formula_groups();
   groups.erase(std::remove_if(groups.begin(), groups.end(),
                               [&cells](const SharedFormulaGroup& group) { return intersects(group.ref, cells); }),
                groups.end());
-  if (array || contains_structured_ref(root)) {
+  const Cell* first = sheet.cell_at(cells.first_row, cells.first_col);
+  if (array || first == nullptr || !io::excel_groups_formula(root, first->formula_text)) {
     return;
   }
   groups.push_back(SharedFormulaGroup{cells});

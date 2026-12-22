@@ -26,15 +26,23 @@ inline constexpr std::size_t kSharedRevisitSlack = 65536U;
 /// that is no CSE block, dynamic-array formula, spill anchor or data table.
 bool sharable_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell* cell);
 
-/// Whether an area whose ends differ in `$` flags (a cell area, whole rows or whole columns) is an unshared reference:
-/// Excel's open never groups one, while its save keeps a declared group of one as a shared record (measured).
-enum class MixedAnchorArea { kUnshared, kShared };
+/// Where a formula's references are judged against a shared group (measured):
+/// - `kFormation`: Excel's open or a calculated-column fill forms a group;
+/// - `kXlsbSave`: the xlsb save writes a declared group as one BrtShrFmla, which it does over an area whose ends
+///   differ in `$` flags too;
+/// - `kXlsxSave`: the xlsx save writes a declared group as `t="shared"`, which Excel refuses to open only when the
+///   formula holds a sheet-qualified or structured reference.
+enum class SharedGroupSite { kFormation, kXlsbSave, kXlsxSave };
 
-/// Whether `node` holds a reference that keeps its formula out of a shared group: a sheet-qualified or external
-/// reference, a structured reference, a union, an intersection, a chained range, or an area whose ends differ in `$`
-/// flags when `mixed` is `kUnshared`. Beyond the mixed areas, the list is the reference kinds not yet seen in a shared
-/// record.
-bool unshared_reference(const parser::AstNode& node, MixedAnchorArea mixed);
+/// Whether `node` holds a reference that keeps its formula out of a shared group at `site`: a sheet-qualified or
+/// structured reference anywhere; outside `kXlsxSave`, also an external reference, a union, an intersection or a
+/// chained range; at `kFormation`, also an area whose ends differ in `$` flags. Beyond the mixed areas, the
+/// `kXlsbSave` list is the reference kinds not yet seen in a shared record.
+bool unshared_reference(const parser::AstNode& node, SharedGroupSite site);
+
+/// Whether Excel groups cells of the formula `root`, stored as `formula_text`, when it forms a group (measured):
+/// every formula but one holding an `unshared_reference` at `kFormation`, or one lone ungrouped token.
+bool excel_groups_formula(const parser::AstNode& root, std::string_view formula_text);
 
 /// Groups a loaded sheet's formulas as Excel does on open, after its cells,
 /// declared groups, spills and dynamic-array marks are read:
