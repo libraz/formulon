@@ -1059,7 +1059,8 @@ export interface Sheet {
    *  anything is written; the sheet changes in one step at the end, but an engine failure on the way can leave
    *  unused style records behind (`Workbook.ooxml.listCellXfs()`). Fails with `StatusCode.InvalidArgument` for an empty
    *  `numberFormat`, an enum value outside its table, `indent` outside 0..255, or `textRotation` outside 0..180 and
-   *  255 unless every cell of the range holds it.
+   *  255 unless every cell of the range holds it, and with `StatusCode.PreconditionFailed` for a number format
+   *  `Workbook.ooxml.addNumberFormat` refuses.
    *
    *  @example
    *  ```ts

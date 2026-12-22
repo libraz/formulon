@@ -12765,6 +12765,10 @@ class WorkbookOoxml(_NoCopy):
         becomes its ASCII or half-width form (under ja-JP ``0、`` reads as ``0,`` and
         ``0％`` as id 9). A built-in id whose profile code equals that reading wins (``m/d/yy`` is 14 under en-US);
         the ECMA-376 spelling ``mm-dd-yy`` becomes a custom format.
+
+        Raises:
+          FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when the workbook already holds 206 custom
+            formats, as many as Excel takes, and the code is neither built-in nor registered.
         """
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -12834,6 +12838,8 @@ class WorkbookOoxml(_NoCopy):
 
         Raises:
           SecurityError: when its fill has more than 1024 gradient stops.
+          FormulonError: with ``StatusCode.PRECONDITION_FAILED`` for a ``number_format``
+            :meth:`add_number_format` refuses.
         """
         if not isinstance(input, (DxfInput, Dxf)):
             raise TypeError(_argument_message("input", "must be a DxfInput"))
@@ -12848,7 +12854,12 @@ class WorkbookOoxml(_NoCopy):
     def set_dxf(self, dxf_index: int, input: Union[DxfInput, Dxf]) -> None:  # noqa: A002 -- named after the declaration
         """Overwrite an existing differential format in place, as :meth:`set_font` does for a font: every
         conditional format naming ``dxf_index`` restyles at once. Accepts what :meth:`add_dxf` accepts, and
-        raises ``SecurityError`` for a fill with more than 1024 gradient stops."""
+        raises ``SecurityError`` for a fill with more than 1024 gradient stops.
+
+        Raises:
+          FormulonError: with ``StatusCode.PRECONDITION_FAILED`` for a ``number_format``
+            :meth:`add_number_format` refuses.
+        """
         if not isinstance(input, (DxfInput, Dxf)):
             raise TypeError(_argument_message("input", "must be a DxfInput"))
         h = self._workbook._require()

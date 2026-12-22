@@ -54,7 +54,9 @@ export interface WorkbookOoxml {
    *  or half-width form (under ja-JP `0、` reads as `0,` and `0％` as id 9). A built-in id whose profile code
    *  equals that reading (lowest id first) wins, then an existing custom record, else a custom code is appended
    *  at `max(existing_custom_id, 163) + 1`. Under en-US `m/d/yy` is id 14; the ECMA-376 spelling `mm-dd-yy` is
-   *  a custom format. `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character. */
+   *  a custom format. `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character.
+   *  A workbook already holding 206 custom formats, as many as Excel takes, refuses a new one with
+   *  `StatusCode.PreconditionFailed`; a built-in or registered code still resolves. */
   addNumberFormat(numberFormat: string): number;
   /** Adds an `<xf>` record (deduplicating against existing entries).
    *  A font / fill / border index past its table fails with `StatusCode.IndexOutOfRange` and an unregistered
@@ -67,11 +69,11 @@ export interface WorkbookOoxml {
   setCellXf(xfIndex: number, record: CellXfInput): void;
   /** Adds a `<dxf> differential-format record for conditional formats and returns its `dxfIndex`. More than 1024 gradient stops in its
    *  fill fail with `StatusCode.SecurityResourceLimit`. A dxf no reference uses is not saved; indices are stable only
-   *  within the live workbook. */
+   *  within the live workbook. A number format `addNumberFormat` refuses fails here the same way. */
   addDxf(input: DxfInput): number;
   /** Overwrites the `<dxf>` at `dxfIndex` in place; the {@link Dxf} `getDxf` returns passes as is. An index past the
    *  end fails with `StatusCode.IndexOutOfRange`, more than 1024 gradient stops in its fill with
-   *  `StatusCode.SecurityResourceLimit`. */
+   *  `StatusCode.SecurityResourceLimit`. A number format `addNumberFormat` refuses fails here the same way. */
   setDxf(dxfIndex: number, input: DxfInput): void;
 
   /** Lists the font records; a record's position is its font index. */

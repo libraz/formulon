@@ -737,6 +737,12 @@ std::uint32_t largest_num_fmt_id_in_use(const formulon::Workbook& wb, const form
 
 fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::string& code, std::uint32_t& next_id,
                                   std::uint16_t* out_id) {
+  const auto customs =
+      std::count_if(styles.num_fmts.begin(), styles.num_fmts.end(),
+                    [](const formulon::NumFmtRecord& r) { return r.id >= formulon::kFirstCustomNumFmtId; });
+  if (static_cast<std::size_t>(customs) >= formulon::kMaxCustomNumFmts) {
+    return precondition_failed("the workbook already holds 206 custom number formats");
+  }
   if (next_id >= std::numeric_limits<std::uint16_t>::max()) {
     return precondition_failed("custom numFmtId space exhausted",
                                "max_num_fmt_id=" + std::to_string(std::numeric_limits<std::uint16_t>::max()));

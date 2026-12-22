@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -211,6 +212,10 @@ struct NumFmtRecord {
 /// Largest number-format id an `<xf>` can carry: the id is stored in 16 bits.
 // @limit: format
 inline constexpr std::uint32_t kMaxNumFmtId = 0xFFFFU;
+
+/// Most custom number formats a workbook takes; Excel refuses a new code past it.
+// @limit: excel
+inline constexpr std::size_t kMaxCustomNumFmts = 206U;
 
 /// One `<xf>` entry inside `<cellXfs>`. Indexes into the parallel
 /// `fonts` / `fills` / `borders` vectors (`0` for the default record).

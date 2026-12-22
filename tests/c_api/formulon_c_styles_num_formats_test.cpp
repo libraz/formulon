@@ -423,6 +423,132 @@ TEST(FormulonCApiStyles, AddBatchNumFmtExhaustionIsTransactional) {
 
 namespace {
 
+constexpr fm_status_t kPrecondition = FM_STATUS_PRECONDITION_FAILED;
+
+// Registers `count` distinct custom codes: `0,` first, then `0"c<n>"`.
+void FillCustomNumFmts(fm_workbook_t* wb, std::size_t count) {
+  for (std::size_t i = 0; i < count; ++i) {
+    const std::string code = i == 0 ? std::string("0,") : "0\"c" + std::to_string(i) + "\"";
+    uint32_t id = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb, code.c_str(), &id), 0) << code;
+  }
+}
+
+// A minimal styles part declaring `num_fmts`.
+std::string StylesWithNumFmts(const std::string& num_fmts) {
+  return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+         "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts>" +
+         num_fmts +
+         "</numFmts><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>"
+         "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill>"
+         "<fill><patternFill patternType=\"gray125\"/></fill></fills>"
+         "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+         "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellXfs></styleSheet>";
+}
+
+}  // namespace
+
+// Excel takes 206 custom number formats per workbook and refuses a new one past them.
+TEST(FormulonCApiStyles, AddNumFmtRefusesANewCodePastTheCustomCap) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(FillCustomNumFmts(wb.handle, formulon::kMaxCustomNumFmts));
+  const auto& styles = wb.handle->workbook().styles();
+  ASSERT_EQ(styles.num_fmts.size(), formulon::kMaxCustomNumFmts);
+  uint32_t out = 0xBEEFU;
+  EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0\"new\"", &out), kPrecondition);
+  EXPECT_EQ(out, 0xBEEFU);
+  EXPECT_EQ(styles.num_fmts.size(), formulon::kMaxCustomNumFmts);
+  // A registered code and a built-in still resolve.
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0\"c1\"", &out), 0);
+  EXPECT_GE(out, 164U);
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0.00", &out), 0);
+  EXPECT_EQ(out, 2U);
+  // A code typed in the profile's locale that reads as a registered one resolves too.
+  uint32_t comma = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0,", &comma), 0);
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, kJaComma, &out), 0);
+  EXPECT_EQ(out, comma);
+  EXPECT_EQ(styles.num_fmts.size(), formulon::kMaxCustomNumFmts);
+}
+
+TEST(FormulonCApiStyles, AddBatchNumFmtAtTheCustomCapIsTransactional) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(FillCustomNumFmts(wb.handle, formulon::kMaxCustomNumFmts - 1U));
+  const std::string before_xml = formulon::io::write_styles(wb.handle->workbook().styles());
+  // The first code takes the last place; the second is refused, so neither lands.
+  const char* codes[] = {"0\"b1\"", "0\"b2\""};
+  uint32_t ids[] = {0xAAAAU, 0xBBBBU};
+  fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+  batch.num_fmt_codes = codes;
+  batch.num_fmt_count = 2U;
+  batch.num_fmt_ids = ids;
+  EXPECT_EQ(fm_workbook_add_batch(wb.handle, &batch), kPrecondition);
+  EXPECT_EQ(ids[0], 0xAAAAU);
+  EXPECT_EQ(ids[1], 0xBBBBU);
+  EXPECT_EQ(formulon::io::write_styles(wb.handle->workbook().styles()), before_xml);
+}
+
+TEST(FormulonCApiStyles, EverySetterRefusesANewNumFmtPastTheCustomCap) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(FillCustomNumFmts(wb.handle, formulon::kMaxCustomNumFmts));
+  fm_dxf_t dxf{};
+  dxf.number_format = "0\"dxf\"";
+  uint32_t dxf_index = 0xFFFFFFFFU;
+  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &dxf_index), kPrecondition);
+  EXPECT_EQ(dxf_index, 0xFFFFFFFFU);
+  EXPECT_TRUE(wb.handle->workbook().styles().dxfs.empty());
+
+  fm_cell_rect_t rect{0, 0, 0, 0};
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = "0\"cell\"";
+  const std::size_t xfs_before = wb.handle->workbook().styles().cell_xfs.size();
+  EXPECT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &rect, &patch), kPrecondition);
+  EXPECT_EQ(wb.handle->workbook().styles().cell_xfs.size(), xfs_before);
+  EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), formulon::kMaxCustomNumFmts);
+}
+
+// A loaded book over the cap keeps every code; only a new append is refused.
+TEST(FormulonCApiStyles, LoadedBookOverTheCustomCapKeepsItsCodes) {
+  std::string num_fmts;
+  constexpr std::size_t kLoaded = formulon::kMaxCustomNumFmts + 4U;
+  for (std::size_t i = 0; i < kLoaded; ++i) {
+    num_fmts += "<numFmt numFmtId=\"" + std::to_string(164U + i) + "\" formatCode=\"0&quot;f" + std::to_string(i) +
+                "&quot;\"/>";
+  }
+  const std::string xml = StylesWithNumFmts(num_fmts);
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(LoadParsedStyles(wb.handle, xml.c_str()));
+  EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), kLoaded);
+  EXPECT_EQ(NumFmtCode(wb.handle, 164U + kLoaded - 1U), "0\"f" + std::to_string(kLoaded - 1U) + "\"");
+  uint32_t out = 0xBEEFU;
+  EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0\"new\"", &out), kPrecondition);
+  EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), kLoaded);
+}
+
+// A stored override of a built-in id is not a custom format and leaves the cap to the custom codes.
+TEST(FormulonCApiStyles, BuiltinOverrideDoesNotCountTowardTheCustomCap) {
+  const std::string xml = StylesWithNumFmts("<numFmt numFmtId=\"5\" formatCode=\"0.0&quot;o&quot;\"/>");
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(LoadParsedStyles(wb.handle, xml.c_str()));
+  for (std::size_t i = 0; i < formulon::kMaxCustomNumFmts; ++i) {
+    const std::string code = "0\"c" + std::to_string(i) + "\"";
+    uint32_t id = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, code.c_str(), &id), 0) << code;
+  }
+  uint32_t out = 0xBEEFU;
+  EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0\"new\"", &out), kPrecondition);
+  EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), formulon::kMaxCustomNumFmts + 1U);
+}
+
+namespace {
+
 // Where a test plants a number-format id that no record declares.
 enum class NumFmtReferent { kCellXf, kCellStyleXf, kDxf, kPivotField, kPivotDataField, kPivotCacheField };
 

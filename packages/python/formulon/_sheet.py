@@ -8099,6 +8099,8 @@ class Sheet(_NoCopy):
             outside its table, a font size outside 1..409, ``indent`` above
             255, or ``text_rotation`` outside 0..180 and 255 unless every
             cell of the range holds it.
+          FormulonError: with ``StatusCode.PRECONDITION_FAILED`` for a
+            ``number_format`` :meth:`WorkbookOoxml.add_number_format` refuses.
 
         Example::
 

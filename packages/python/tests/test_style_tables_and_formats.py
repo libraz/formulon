@@ -70,6 +70,19 @@ class StyleTableTests(_Base):
         self.assertEqual(self.ws.get_cell_format("A1").number_format, "0.")
         self.assertEqual(ooxml.get_dxf(ooxml.add_dxf(formulon.DxfInput(number_format="0\uff05"))).number_format, "0%")
 
+    def test_add_number_format_refuses_a_new_code_past_the_custom_cap(self) -> None:
+        ooxml = self.wb.ooxml
+        for i in range(206):
+            ooxml.add_number_format(f'0"c{i}"')
+        with self.assertRaises(formulon.FormulonError) as err:
+            ooxml.add_number_format('0"new"')
+        self.assertEqual(err.exception.code, formulon.StatusCode.PRECONDITION_FAILED)
+        with self.assertRaises(formulon.FormulonError) as err:
+            ooxml.add_dxf(formulon.DxfInput(number_format='0"new"'))
+        self.assertEqual(err.exception.code, formulon.StatusCode.PRECONDITION_FAILED)
+        self.assertGreaterEqual(ooxml.add_number_format('0"c0"'), 164)
+        self.assertEqual(ooxml.add_number_format("0.00"), 2)
+
 
 class CellStyleTests(_Base):
     def test_cell_style_name_only_defaults(self) -> None:

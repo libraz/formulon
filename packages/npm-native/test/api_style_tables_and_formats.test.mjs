@@ -64,6 +64,18 @@ test('ooxml.addNumberFormat reads the code as typed in the profile locale', asyn
   });
 });
 
+test('ooxml.addNumberFormat refuses a new code past the custom cap', async () => {
+  await withWorkbook((wb, f) => {
+    const { ooxml } = wb;
+    for (let i = 0; i < 206; i += 1) ooxml.addNumberFormat(`0"c${i}"`);
+    const refused = (e) => e.name === 'FormulonError' && e.code === f.StatusCode.PreconditionFailed;
+    assert.throws(() => ooxml.addNumberFormat('0"new"'), refused);
+    assert.throws(() => ooxml.addDxf({ numberFormat: '0"new"' }), refused);
+    assert.ok(ooxml.addNumberFormat('0"c0"') >= 164);
+    assert.equal(ooxml.addNumberFormat('0.00'), 2);
+  });
+});
+
 test('setCellStyle takes outlineLevel and defaults styleXfIndex', async () => {
   await withWorkbook((wb) => {
     // Only the RowLevel_n / ColLevel_n built-ins (builtinId 1 and 2) carry an outline level.

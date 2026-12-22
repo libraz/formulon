@@ -499,6 +499,32 @@ TEST(FormulonCApiPivot, NumberFormatCodeIsReadAsTypedInTheProfileLocale) {
   EXPECT_EQ(DataFieldNumberFormat(wb.handle, pivot_index, 0), "0,");
 }
 
+TEST(FormulonCApiPivot, NumberFormatPastTheCustomCapIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  const std::size_t base = wb.handle->workbook().styles().num_fmts.size();
+  for (std::size_t i = base; i < formulon::kMaxCustomNumFmts; ++i) {
+    const std::string code = "0\"c" + std::to_string(i) + "\"";
+    std::uint32_t id = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, code.c_str(), &id), 0) << code;
+  }
+  constexpr fm_status_t kPrecondition = FM_STATUS_PRECONDITION_FAILED;
+  EXPECT_EQ(SetPivotFieldNumberFormat(wb.handle, 0, pivot_index, 1, "0\"field\""), kPrecondition);
+  EXPECT_EQ(FieldNumberFormat(wb.handle, pivot_index, 1), "<null>");
+  fm_pivot_data_field_t spec = SumOfAmount("0\"data\"");
+  spec.name = "Capped";
+  std::size_t df_index = 99;
+  EXPECT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, pivot_index, &spec, &df_index), kPrecondition);
+  EXPECT_EQ(df_index, 99U);
+  std::size_t df_count = 0;
+  ASSERT_EQ(fm_sheet_get_pivot_data_field_count(wb.handle, 0, pivot_index, &df_count), 0);
+  EXPECT_EQ(df_count, 1U);
+  EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), formulon::kMaxCustomNumFmts);
+}
+
 TEST(FormulonCApiPivot, NumberFormatRejectsMalformedUtf8OnEveryInput) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

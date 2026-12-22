@@ -10440,7 +10440,9 @@ typedef struct {
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range, `CLEAR` hits a field that does not accept it, a
  *           flag is not 0 / 1, `sort_order` is not an `fm_pivot_sort_order_t`, `MANUAL`
  *           meets a by-field key, `SET` carries a `NULL` string, or `custom_name` is longer
- *           than 255 UTF-16 code units.
+ *           than 255 UTF-16 code units;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when a `SET` `number_format` would append a custom number
+ *           format that `fm_workbook_add_number_format` refuses.
  */
 FM_API fm_status_t fm_sheet_update_pivot_field(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                size_t field_index, const fm_pivot_field_patch_t* patch);
@@ -10804,7 +10806,9 @@ FM_API fm_status_t fm_sheet_get_pivot_data_field_count(const fm_workbook_t* wb, 
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->aggregation` / `spec->show_as`
  *           names no declared enumerator;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when the cache has calculated items and
- *           `spec->aggregation` is Average, StdDev, StdDevP, Var or VarP;
+ *           `spec->aggregation` is Average, StdDev, StdDevP, Var or VarP, or when
+ *           `spec->number_format` would append a custom number format that
+ *           `fm_workbook_add_number_format` refuses;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when a non-NULL `spec->name` is another
  *           data field's name, an empty or blank one included, or a field's name.
  */
@@ -14399,7 +14403,9 @@ typedef struct {
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a string is not valid UTF-8;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the rectangle covers more than 134,217,728 cells and is
  *         not a whole row or column selection, or a gradient has more than 1024 stops (the engine's own ceilings,
- *         not Excel limits). Nothing changes on failure.
+ *         not Excel limits);
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when `patch->number_format` would append a custom number format
+ *           that `fm_workbook_add_number_format` refuses. Nothing changes on failure.
  */
 FM_API fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                                const fm_cell_format_patch_t* patch);
@@ -14756,7 +14762,9 @@ FM_API fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
  *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
  *           present alignment states a value outside its range;
- *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops.
+ *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when `number_format` would append a custom number format
+ *           that `fm_workbook_add_number_format` refuses.
  */
 FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record, uint32_t* out_dxf_index);
 
@@ -14774,7 +14782,9 @@ FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record
  *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
  *           present alignment states a value outside its range;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops;
- *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `dxf_index` is not below the dxf count.
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `dxf_index` is not below the dxf count;
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when `number_format` would append a custom number format
+ *           that `fm_workbook_add_number_format` refuses.
  */
 FM_API fm_status_t fm_workbook_set_dxf(fm_workbook_t* wb, uint32_t dxf_index, const fm_dxf_t* record);
 
@@ -15251,9 +15261,11 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  *      their code are searched; the first match returns its registered id.
  *   3. Otherwise a new custom entry is appended with id
  *      `max(existing_custom_id, 163) + 1`, and the new id is returned.
- *      When the 16-bit OOXML id space is exhausted, the function returns
- *      `FM_STATUS_PRECONDITION_FAILED` (9) and leaves both the table and `*out_num_fmt_id`
- *      unchanged.
+ *      When the workbook already holds 206 custom number formats, as Excel
+ *      refuses one more, or the 16-bit OOXML id space is exhausted, the function
+ *      returns `FM_STATUS_PRECONDITION_FAILED` (9) and leaves both the table and
+ *      `*out_num_fmt_id` unchanged. Steps 1 and 2 still resolve at that count, and
+ *      a loaded book holding more keeps them all.
  *
  * `number_format` must be a NUL-terminated UTF-8 pointer; passing `NULL`
  * is treated as the empty string.
@@ -15261,7 +15273,8 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `out_num_fmt_id` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `number_format` is malformed UTF-8;
- *         `FM_STATUS_PRECONDITION_FAILED` (9) when no custom OOXML id remains.
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when the workbook already holds 206 custom number formats or no
+ *           custom OOXML id remains.
  */
 FM_API fm_status_t fm_workbook_add_number_format(fm_workbook_t* wb, const char* number_format,
                                                  uint32_t* out_num_fmt_id);
@@ -15419,7 +15432,8 @@ FM_API fm_status_t fm_workbook_remove_cell_style(fm_workbook_t* wb, const char* 
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when an xf's font, fill, border or style xf index
  *           is past its table (counting the batch's own records);
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when a fill has more than 1024 gradient stops;
- *         `FM_STATUS_PRECONDITION_FAILED` (9) when custom number-format ids are exhausted.
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) when a new code would append a custom number format that
+ *           `fm_workbook_add_number_format` refuses (a full table or no id left).
  */
 FM_API fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_batch_spec_t* batch);
 

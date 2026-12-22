@@ -845,7 +845,8 @@ class Pivot(_NoCopy):
         Raises:
           TypeError: when a flag is not a ``bool`` (``None`` included) or a
             string argument is neither a ``str`` nor ``None``.
-          FormulonError: if calculation fails, or with
+          FormulonError: if calculation fails, with ``StatusCode.PRECONDITION_FAILED`` for a
+            ``number_format`` :meth:`WorkbookOoxml.add_number_format` refuses, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         patch = {
@@ -1507,7 +1508,8 @@ class Pivot(_NoCopy):
           AlreadyExistsError: when a given ``spec.name`` is another data field's
             name, an empty or blank one included, or a field's name; nothing changes.
             ``set_data_field`` lets an entry keep the caption it already shows.
-          FormulonError: if calculation fails, or with
+          FormulonError: if calculation fails, with ``StatusCode.PRECONDITION_FAILED`` for a
+            ``spec.number_format`` :meth:`WorkbookOoxml.add_number_format` refuses, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         field_index = self._field_index(spec.field_index)
@@ -1535,8 +1537,7 @@ class Pivot(_NoCopy):
 
         Raises:
           AlreadyExistsError: as in :meth:`add_data_field`.
-          FormulonError: if calculation fails, or with
-            ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
+          FormulonError: as in :meth:`add_data_field`.
         """
         field_index = self._field_index(spec.field_index)
         h, sheet, pivot_index = self._locate()
