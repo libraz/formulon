@@ -772,13 +772,10 @@ fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, s
 
   formulon::StylesTable& styles = wb.mutable_styles();
 
-  // Step 2: existing custom entry whose id still resolves to its code. This
-  // skips shadowed duplicate ids and invalid string indexes, and a record read
-  // from a file, which a save renumbers.
+  // Step 2: existing custom entry whose id still resolves to its code, a record
+  // read from a file included (a save maps every use of its id). This skips
+  // shadowed duplicate ids and invalid string indexes.
   for (const formulon::NumFmtRecord& n : styles.num_fmts) {
-    if (n.loaded) {
-      continue;
-    }
     const std::optional<std::string_view> resolved = effective_num_fmt(styles, n.id);
     if (resolved.has_value() && code == *resolved) {
       *out_id = n.id;

@@ -56,7 +56,8 @@ export interface WorkbookOoxml {
    *  at `max(existing_custom_id, 163) + 1`. Under en-US `m/d/yy` is id 14; the ECMA-376 spelling `mm-dd-yy` is
    *  a custom format. `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character.
    *  A workbook already holding 206 custom formats, as many as Excel takes, refuses a new one with
-   *  `StatusCode.PreconditionFailed`; a built-in or registered code still resolves. */
+   *  `StatusCode.PreconditionFailed`; a built-in or registered code still resolves. The id is valid for the life
+   *  of the workbook; a save may renumber the custom formats a file supplied, and every record using one follows. */
   addNumberFormat(numberFormat: string): number;
   /** Adds an `<xf>` record (deduplicating against existing entries).
    *  A font / fill / border index past its table fails with `StatusCode.IndexOutOfRange` and an unregistered

@@ -12764,7 +12764,8 @@ class WorkbookOoxml(_NoCopy):
         The code is read as Excel reads one typed in the workbook's locale: each bare literal Excel narrows there
         becomes its ASCII or half-width form (under ja-JP ``0、`` reads as ``0,`` and
         ``0％`` as id 9). A built-in id whose profile code equals that reading wins (``m/d/yy`` is 14 under en-US);
-        the ECMA-376 spelling ``mm-dd-yy`` becomes a custom format.
+        the ECMA-376 spelling ``mm-dd-yy`` becomes a custom format. The id is valid for the life of the workbook; a
+        save may renumber the custom formats a file supplied, and every record using one follows.
 
         Raises:
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when the workbook already holds 206 custom

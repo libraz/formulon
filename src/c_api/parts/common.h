@@ -542,7 +542,8 @@ std::uint32_t largest_num_fmt_id_in_use(const formulon::Workbook& wb, const form
 
 // Appends `code` to `styles` as a new custom number format whose id is `next_id + 1`, advancing `next_id` to it
 // and writing it to `*out_id`. `next_id` is `largest_num_fmt_id_in_use` or an id advanced from it.
-// kPreconditionFailed, with `styles`, `next_id` and `*out_id` untouched, when the 16-bit id space is exhausted.
+// kPreconditionFailed, with `styles`, `next_id` and `*out_id` untouched, when the 16-bit id space is exhausted or
+// the table already holds `kMaxCustomNumFmts` custom formats.
 fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::string& code, std::uint32_t& next_id,
                                   std::uint16_t* out_id);
 

@@ -355,8 +355,8 @@ TEST(FormulonCApiStyles, AddNumFmtCustomDedup) {
   EXPECT_EQ(a, b);
 }
 
-// A record read from a file is renumbered by a save, so the setter adds its own record rather than reusing it.
-TEST(FormulonCApiStyles, AddNumFmtDoesNotReuseALoadedCustom) {
+// A record read from a file resolves like an added one; a save maps every use of its id.
+TEST(FormulonCApiStyles, AddNumFmtReusesALoadedCustom) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   ASSERT_NO_FATAL_FAILURE(LoadParsedStyles(
@@ -374,9 +374,29 @@ TEST(FormulonCApiStyles, AddNumFmtDoesNotReuseALoadedCustom) {
   uint32_t a = 0;
   uint32_t b = 0;
   ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0.000", &a), 0);
-  EXPECT_NE(a, 200U);
+  EXPECT_EQ(a, 200U);
   ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0.000", &b), 0);
   EXPECT_EQ(b, a);
+  EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), 1U);
+
+  // A cell formatted through the setter holds the loaded id, which a save renumbers with the record.
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 1.5), 0);
+  fm_cell_rect_t rect{0, 0, 0, 0};
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = "0.000";
+  ASSERT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &rect, &patch), 0);
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  WorkbookGuard reloaded;
+  ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &reloaded.handle), 0);
+  std::uint32_t xf = 0;
+  ASSERT_EQ(GetCellXfIndex(reloaded.handle, 0, 0, 0, &xf), 0);
+  const formulon::StylesTable& styles = reloaded.handle->workbook().styles();
+  ASSERT_LT(xf, styles.cell_xfs.size());
+  EXPECT_EQ(styles.cell_xfs[xf].num_fmt_id, 164U);
+  EXPECT_EQ(NumFmtCode(reloaded.handle, 164U), "0.000");
+  EXPECT_EQ(styles.num_fmts.size(), 1U);
 }
 
 TEST(FormulonCApiStyles, AddNumFmtExhaustionReturnsPreconditionWithoutMutation) {
@@ -529,6 +549,36 @@ TEST(FormulonCApiStyles, LoadedBookOverTheCustomCapKeepsItsCodes) {
   uint32_t out = 0xBEEFU;
   EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0\"new\"", &out), kPrecondition);
   EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), kLoaded);
+}
+
+// A loaded code handed back to a setter past the cap resolves to its record: the workbook already holds it.
+TEST(FormulonCApiStyles, LoadedCodePassedBackPastTheCustomCapIsTaken) {
+  std::string num_fmts;
+  for (std::size_t i = 0; i < formulon::kMaxCustomNumFmts; ++i) {
+    num_fmts += "<numFmt numFmtId=\"" + std::to_string(164U + i) + "\" formatCode=\"0&quot;f" + std::to_string(i) +
+                "&quot;\"/>";
+  }
+  const std::string xml = StylesWithNumFmts(num_fmts);
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(LoadParsedStyles(wb.handle, xml.c_str()));
+  uint32_t out = 0xBEEFU;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0\"f3\"", &out), 0);
+  EXPECT_EQ(out, 167U);
+
+  fm_dxf_t dxf{};
+  dxf.number_format = "0\"f4\"";
+  uint32_t dxf_index = 0xFFFFFFFFU;
+  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &dxf_index), 0);
+
+  fm_cell_rect_t rect{0, 0, 0, 0};
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = "0\"f5\"";
+  EXPECT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &rect, &patch), 0);
+  EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), formulon::kMaxCustomNumFmts);
+
+  EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0\"new\"", &out), kPrecondition);
 }
 
 // A stored override of a built-in id is not a custom format and leaves the cap to the custom codes.

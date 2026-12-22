@@ -15257,8 +15257,9 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  *      that mapping (lowest id first), the id is returned and nothing is
  *      appended to the table. `m/d/yy` is id 14 under en-US; the ECMA-376
  *      spelling `mm-dd-yy` is not, and becomes a custom format.
- *   2. Otherwise existing custom entries whose ids effectively resolve to
- *      their code are searched; the first match returns its registered id.
+ *   2. Otherwise existing custom entries, those read from a file included,
+ *      whose ids effectively resolve to their code are searched; the first
+ *      match returns its registered id.
  *   3. Otherwise a new custom entry is appended with id
  *      `max(existing_custom_id, 163) + 1`, and the new id is returned.
  *      When the workbook already holds 206 custom number formats, as Excel
@@ -15266,6 +15267,9 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  *      returns `FM_STATUS_PRECONDITION_FAILED` (9) and leaves both the table and
  *      `*out_num_fmt_id` unchanged. Steps 1 and 2 still resolve at that count, and
  *      a loaded book holding more keeps them all.
+ *
+ * The id is valid for the life of the workbook; a save may renumber the custom
+ * formats a file supplied, and every record using one follows.
  *
  * `number_format` must be a NUL-terminated UTF-8 pointer; passing `NULL`
  * is treated as the empty string.
