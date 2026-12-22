@@ -118,7 +118,9 @@ void ingest_feature_formulas(Workbook& wb, Workbook::FormulaSource source);
 /// legacy `<dataBar>`: the settings only the extension carries (negative
 /// fill and border, border, axis position and colour, gradient, bar
 /// lengths). Attributes and colours the element omits leave `out`
-/// unchanged.
+/// unchanged, except the lengths: those become the element's own, an absent
+/// one 10/90 (`cf::settle_data_bar_lengths` weighs them against the legacy
+/// element's).
 void apply_x14_data_bar_overlay(const pugi::xml_node& x14_bar, cf::DataBarSpec* out);
 
 /// The per-level `<x14:cfIcon>` children of an `<x14:iconSet>` element, in

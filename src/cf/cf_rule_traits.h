@@ -5,8 +5,10 @@
 #ifndef FORMULON_CF_CF_RULE_TRAITS_H_
 #define FORMULON_CF_CF_RULE_TRAITS_H_
 
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cf/cf_types.h"
@@ -37,6 +39,17 @@ bool far_edge_edit_splits_type(RuleType type);
 
 /// True when a threshold of `type` splits a rule on such an edit: min, max, percent, autoMin or autoMax.
 bool far_edge_edit_splits_threshold(CfvoType type);
+
+/// Settles the lengths of a data bar read with both elements, as Excel keeps them: `bar` holds the x14 element's
+/// (absent attributes 10/90), `legacy_min` / `legacy_max` the legacy element's. The legacy pair wins unless it is
+/// 10/90; then 0/100 is kept only when the x14 element states exactly that, and any other x14 pair reads as 10/90.
+void settle_data_bar_lengths(DataBarSpec& bar, std::uint8_t legacy_min, std::uint8_t legacy_max);
+
+/// True when `bar`'s lengths need the x14 element, as Excel saves them: a length of 0 or 100.
+bool data_bar_lengths_need_x14(const DataBarSpec& bar);
+
+/// The lengths `bar`'s legacy element carries: 10/90 for 0/100, which only the x14 element states, else its own.
+std::pair<std::uint8_t, std::uint8_t> legacy_data_bar_lengths(const DataBarSpec& bar);
 
 }  // namespace formulon::cf
 

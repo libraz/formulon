@@ -136,18 +136,25 @@ void AppendColorScale(std::string& out, const cf::ColorScaleSpec& s, ExcelHost h
   out.append("</colorScale>");
 }
 
-/// `linked`: the bar has an x14 counterpart, which carries its lengths.
-/// Excel then leaves the legacy lengths at the pre-2010 defaults (10/90,
-/// omitted), and so does this writer. Excel also saves an unlinked bar at
-/// the default lengths with neither attribute.
-void AppendDataBar(std::string& out, const cf::DataBarSpec& d, bool linked, ExcelHost host,
+/// Writes `minLength` / `maxLength` each when it differs from 10/90, as
+/// Excel does; omitted, each reads as its default.
+void AppendBarLengths(std::string& out, std::uint8_t min_length, std::uint8_t max_length) {
+  if (min_length != cf::kDefaultDataBarMinLengthPct) {
+    append_xml_attr_uint(out, "minLength", min_length);
+  }
+  if (max_length != cf::kDefaultDataBarMaxLengthPct) {
+    append_xml_attr_uint(out, "maxLength", max_length);
+  }
+}
+
+/// The legacy element carries the bar's lengths whether or not an x14
+/// counterpart restates them, except 0/100, which Excel leaves to the x14
+/// element alone.
+void AppendDataBar(std::string& out, const cf::DataBarSpec& d, ExcelHost host,
                    const parser::ExternalBookIndexer* indexer) {
   out.append("<dataBar");
-  if (!linked &&
-      (d.min_length_pct != cf::kDefaultDataBarMinLengthPct || d.max_length_pct != cf::kDefaultDataBarMaxLengthPct)) {
-    append_xml_attr_uint(out, "minLength", d.min_length_pct);
-    append_xml_attr_uint(out, "maxLength", d.max_length_pct);
-  }
+  const auto [min_length, max_length] = cf::legacy_data_bar_lengths(d);
+  AppendBarLengths(out, min_length, max_length);
   if (!d.show_value) {
     out.append(" showValue=\"0\"");
   }
@@ -211,13 +218,13 @@ constexpr std::string_view kX14CfRuleExtUri = "{B025F937-C7B1-47D3-B67F-A62EFF66
 constexpr cf::Color kDefaultAxisColor{0, 0, 0, 255};
 
 /// True when `d` renders differently from a legacy `<dataBar>` (no axis,
-/// one fill colour, gradient), so the rule needs an x14 counterpart to
-/// survive a save. False for a legacy-shaped bar, which keeps a
-/// legacy-only file legacy-only across a round trip.
+/// one fill colour, gradient) or has a length of 0 or 100, so the rule
+/// needs an x14 counterpart, as Excel saves it. False for a legacy-shaped
+/// bar, which keeps a legacy-only file legacy-only across a round trip.
 bool NeedsX14DataBarPayload(const cf::DataBarSpec& d) {
   return d.border.has_value() || d.negative_border.has_value() || d.negative_fill != d.fill ||
          d.axis_position != cf::DataBarAxisPosition::None || !d.gradient || d.axis_color != kDefaultAxisColor ||
-         d.direction != cf::DataBarDirection::Context;
+         d.direction != cf::DataBarDirection::Context || cf::data_bar_lengths_need_x14(d);
 }
 
 /// True when the rule both needs an x14 counterpart and has an id to
@@ -311,15 +318,13 @@ void AppendX14Cfvo(std::string& out, const cf::CfValueObject& v, bool icon, Exce
   out.append("</xm:f></x14:cfvo>");
 }
 
-/// Emits `d`'s `<x14:dataBar>` element. The bar lengths are always
-/// stated here: the legacy element of a linked bar leaves them at the
-/// pre-2010 defaults, as Excel does. A `standalone` bar has no legacy
-/// element, so its `showValue` and fill colour are stated here too.
+/// Emits `d`'s `<x14:dataBar>` element, its lengths as the legacy
+/// element's (each omitted at its default). A `standalone` bar has no
+/// legacy element, so its `showValue` and fill colour are stated here too.
 void AppendX14DataBar(std::string& out, const cf::DataBarSpec& d, ExcelHost host,
                       const parser::ExternalBookIndexer* indexer, bool standalone) {
   out.append("<x14:dataBar");
-  append_xml_attr_uint(out, "minLength", d.min_length_pct);
-  append_xml_attr_uint(out, "maxLength", d.max_length_pct);
+  AppendBarLengths(out, d.min_length_pct, d.max_length_pct);
   if (standalone && !d.show_value) {
     out.append(" showValue=\"0\"");
   }
@@ -606,7 +611,7 @@ void AppendCfRule(std::string& out, const cf::CFRule& r, std::size_t dxf_count, 
     AppendColorScale(out, r.color_scale.value(), host, indexer);
   }
   if (r.data_bar.has_value()) {
-    AppendDataBar(out, r.data_bar.value(), RuleNeedsX14Payload(r) || HasCapturedX14Link(r), host, indexer);
+    AppendDataBar(out, r.data_bar.value(), host, indexer);
   }
   if (r.icon_set.has_value()) {
     AppendIconSet(out, r.icon_set.value(), host, indexer);
@@ -693,6 +698,27 @@ std::string storage_feature_formula(std::string_view formula, ExcelHost host,
 
 bool data_bar_needs_x14(const cf::DataBarSpec& bar) {
   return NeedsX14DataBarPayload(bar);
+}
+
+void assign_x14_data_bar_ids(std::vector<cf::ConditionalFormat>& formats, std::size_t sheet_index,
+                             const std::unordered_set<std::string>& reserved) {
+  std::unordered_set<std::string> used = reserved;
+  for (const cf::ConditionalFormat& block : formats) {
+    for (const cf::CFRule& rule : block.rules) {
+      if (!rule.id.empty()) {
+        used.insert(rule.id);
+      }
+    }
+  }
+  for (cf::ConditionalFormat& block : formats) {
+    for (cf::CFRule& rule : block.rules) {
+      if (rule.id.empty() && rule.data_bar.has_value() && cf::data_bar_lengths_need_x14(*rule.data_bar)) {
+        const std::uint32_t ordinal = rule.priority > 0 ? static_cast<std::uint32_t>(rule.priority) : 0U;
+        rule.id = cf::x14_rule_id(sheet_index, ordinal, used);
+        used.insert(rule.id);
+      }
+    }
+  }
 }
 
 std::string build_x14_data_bar_element(const cf::DataBarSpec& bar, ExcelHost host) {

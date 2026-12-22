@@ -502,7 +502,7 @@ std::optional<EncodedFeatureFormula> TimePeriodFormula(const cf::CFRule& rule, c
 }
 
 Expected<void, Error> EmitRule(std::vector<std::uint8_t>& dst, const cf::CFRule& rule, const MergeRange& base,
-                               const FeatureFormulaWriteContext& ctx, bool linked, bool has_payload) {
+                               const FeatureFormulaWriteContext& ctx, bool has_payload) {
   ASSIGN_OR_RETURN(const auto fields, encode_cf_rule_fields(rule));
   std::array<std::uint8_t, kGuidBytes> guid{};
   if (!rule.id.empty() && !ParseGuid(rule.id, guid)) {
@@ -567,10 +567,8 @@ Expected<void, Error> EmitRule(std::vector<std::uint8_t>& dst, const cf::CFRule&
       return refuse_write("XLSB data bar rule has no data bar");
     }
     const cf::DataBarSpec& bar = *rule.data_bar;
-    // A linked bar's lengths live in its x14 record; Excel leaves the
-    // legacy ones at the pre-2010 10/90.
-    const std::vector<std::uint8_t> head = {linked ? cf::kDefaultDataBarMinLengthPct : bar.min_length_pct,
-                                            linked ? cf::kDefaultDataBarMaxLengthPct : bar.max_length_pct,
+    const auto [min_length, max_length] = cf::legacy_data_bar_lengths(bar);
+    const std::vector<std::uint8_t> head = {min_length, max_length,
                                             static_cast<std::uint8_t>(bar.show_value ? 1U : 0U)};
     emit_record(dst, kBrtBeginDataBar, head);
     for (const cf::CfValueObject* v : {&bar.min, &bar.max}) {
@@ -833,7 +831,7 @@ Expected<void, Error> emit_cf_block(std::vector<std::uint8_t>& dst, const CfBloc
     }
     const bool is_linked = !rule.id.empty() && linked.count(rule.id) != 0U;
     const bool has_payload = is_linked || (!rule.id.empty() && payload_ids.count(rule.id) != 0U);
-    if (auto s = EmitRule(body, rule, base, ctx, is_linked, has_payload); !s) {
+    if (auto s = EmitRule(body, rule, base, ctx, has_payload); !s) {
       return s;
     }
   }

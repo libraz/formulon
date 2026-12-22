@@ -30,6 +30,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "cf/cf_types.h"
@@ -119,6 +120,10 @@ std::string separate_shared_x14_links(std::vector<cf::ConditionalFormat>& format
 /// 0 when there is none. Nothing when the XML does not parse as one `<extLst>`
 /// or a priority is not an integer.
 std::optional<std::int32_t> max_x14_cf_priority(const std::string& ext_lst_xml);
+
+/// Every id an `<x14:cfRule>` of `ext_lst_xml` claims, at any depth; empty
+/// for an empty or unparseable list.
+std::unordered_set<std::string> x14_cf_rule_ids(const std::string& ext_lst_xml);
 
 /// Returns `ext_lst_xml` with every `<x14:cfRule>` priority >= `from` raised by
 /// one. Returns the input byte-for-byte when nothing shifts, and nothing when

@@ -391,6 +391,16 @@ bool ReadX14Priority(const pugi::xml_attribute& attr, std::int32_t* out) {
 
 }  // namespace
 
+std::unordered_set<std::string> x14_cf_rule_ids(const std::string& ext_lst_xml) {
+  std::unordered_set<std::string> ids;
+  pugi::xml_document doc;
+  if (!ext_lst_xml.empty() && doc.load_string(ext_lst_xml.c_str())) {
+    std::unordered_set<std::string> payloads;
+    CollectClaimedRuleIds(doc, &ids, &payloads);
+  }
+  return ids;
+}
+
 std::optional<std::int32_t> max_x14_cf_priority(const std::string& ext_lst_xml) {
   if (ext_lst_xml.empty()) {
     return 0;

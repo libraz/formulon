@@ -3,10 +3,12 @@
 
 #include "cf/cf_rule_traits.h"
 
+#include <cstdint>
 #include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cf/cf_types.h"
@@ -111,6 +113,26 @@ bool far_edge_edit_splits_rule(const CFRule& rule) {
     }
   }
   return false;
+}
+
+void settle_data_bar_lengths(DataBarSpec& bar, std::uint8_t legacy_min, std::uint8_t legacy_max) {
+  const bool legacy_default = legacy_min == kDefaultDataBarMinLengthPct && legacy_max == kDefaultDataBarMaxLengthPct;
+  if (legacy_default && bar.min_length_pct == 0U && bar.max_length_pct == 100U) {
+    return;
+  }
+  bar.min_length_pct = legacy_min;
+  bar.max_length_pct = legacy_max;
+}
+
+bool data_bar_lengths_need_x14(const DataBarSpec& bar) {
+  return bar.min_length_pct == 0U || bar.max_length_pct == 100U;
+}
+
+std::pair<std::uint8_t, std::uint8_t> legacy_data_bar_lengths(const DataBarSpec& bar) {
+  if (bar.min_length_pct == 0U && bar.max_length_pct == 100U) {
+    return {kDefaultDataBarMinLengthPct, kDefaultDataBarMaxLengthPct};
+  }
+  return {bar.min_length_pct, bar.max_length_pct};
 }
 
 }  // namespace formulon::cf

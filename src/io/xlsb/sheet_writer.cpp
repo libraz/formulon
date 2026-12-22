@@ -21,6 +21,7 @@
 #include "hyperlink_address.h"
 #include "io/cf_layout.h"
 #include "io/cf_merge.h"
+#include "io/cf_writer.h"
 #include "io/dv_overlay.h"
 #include "io/dynamic_array_formula.h"
 #include "io/ooxml_writer_cell.h"
@@ -406,7 +407,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     const std::vector<DifferentialFormat>* dxfs) {
   std::vector<std::uint8_t> body;
   // Every part of the save reads one view of the sheet's conditional formats.
-  const std::vector<cf::ConditionalFormat> cf_formats =
+  std::vector<cf::ConditionalFormat> cf_formats =
       dxfs != nullptr ? saved_conditional_formats(sheet, *dxfs) : sheet.conditional_formats();
   const std::int32_t host_itab = resolve_ixti(sheet_names, sheet.name());
 
@@ -725,6 +726,12 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     tail.before_merges.insert(tail.before_merges.end(), custom_views->begin(), custom_views->end());
   }
   const FeatureFormulaWriteContext frt_ctx{sheet_names, sheet_ranges, name_table, excel_host};
+  std::unordered_set<std::string> retained14_ids;
+  for (const std::vector<std::uint8_t>* slot :
+       {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
+    collect_x14_rule_ids(*slot, retained14_ids);
+  }
+  assign_x14_data_bar_ids(cf_formats, own_index, retained14_ids);
   std::unordered_set<std::string> x14_linked;
   for (std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
@@ -739,7 +746,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     RETURN_IF_ERROR(reconcile_x14_rules(*slot, cf_formats, frt_ctx, sheet.name(), tail.extern_sheets, rules14_linked));
   }
-  std::unordered_set<std::string> retained14_ids;
+  retained14_ids.clear();
   for (const std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     collect_x14_rule_ids(*slot, retained14_ids);

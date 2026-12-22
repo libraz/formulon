@@ -241,19 +241,14 @@ void ApplyX14DataBarOverlay(const pugi::xml_node& x14_bar, cf::DataBarSpec* out)
   if (read_xsd_bool(x14_bar, "negativeBarColorSameAsPositive", false)) {
     out->negative_fill = out->fill;
   }
-  // Bar-length bounds are restated here and win over the legacy element.
-  // Excel writes a legacy `<dataBar>` with no minLength/maxLength -- which
-  // means the pre-2010 defaults 10/90 -- while stating 0/100 in the
-  // extension, and renders 0/100. Taking the legacy defaults would report
-  // a bar length Excel does not draw.
-  if (const std::optional<std::uint32_t> parsed = parse_xml_u32_attr_strict(x14_bar.attribute("minLength"));
-      parsed && *parsed <= 100U) {
-    out->min_length_pct = static_cast<std::uint8_t>(*parsed);
-  }
-  if (const std::optional<std::uint32_t> parsed = parse_xml_u32_attr_strict(x14_bar.attribute("maxLength"));
-      parsed && *parsed <= 100U) {
-    out->max_length_pct = static_cast<std::uint8_t>(*parsed);
-  }
+  // The element's own lengths; an absent or malformed one is the default 10/90. A linked bar settles them against
+  // its legacy element (`cf::settle_data_bar_lengths`).
+  const auto length = [&x14_bar](const char* name, std::uint8_t fallback) {
+    const std::optional<std::uint32_t> parsed = parse_xml_u32_attr_strict(x14_bar.attribute(name));
+    return parsed && *parsed <= 100U ? static_cast<std::uint8_t>(*parsed) : fallback;
+  };
+  out->min_length_pct = length("minLength", cf::kDefaultDataBarMinLengthPct);
+  out->max_length_pct = length("maxLength", cf::kDefaultDataBarMaxLengthPct);
 }
 
 /// Returns the x14 rule id a legacy `<cfRule>` points at, or an empty
@@ -678,7 +673,10 @@ Expected<std::vector<cf::ConditionalFormat>, Error> read_conditional_formats(con
         if (const auto it = x14_rules.find(parsed.id); it != x14_rules.end()) {
           if (parsed.type == cf::RuleType::DataBar && parsed.data_bar.has_value()) {
             if (const pugi::xml_node bar = it->second.child("x14:dataBar"); bar) {
+              const std::uint8_t legacy_min = parsed.data_bar->min_length_pct;
+              const std::uint8_t legacy_max = parsed.data_bar->max_length_pct;
               ApplyX14DataBarOverlay(bar, &*parsed.data_bar);
+              cf::settle_data_bar_lengths(*parsed.data_bar, legacy_min, legacy_max);
             }
           } else if (parsed.type == cf::RuleType::IconSet && parsed.icon_set.has_value()) {
             parsed.icon_set->custom_icons = read_x14_icon_set_icons(it->second.child("x14:iconSet"));

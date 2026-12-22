@@ -545,7 +545,8 @@ std::string BuildWorksheetXml(const Sheet& sheet, xlsb::HostFunctionRecalc host,
   // wrapper.
   // Rules naming another sheet go to the x14 extension instead.
   const CfSheetContext cf_sheet{sheet.name(), sheet_index, &dxfs, sheet_names};
-  const std::vector<cf::ConditionalFormat> cf_formats = saved_conditional_formats(sheet, dxfs);
+  std::vector<cf::ConditionalFormat> cf_formats = saved_conditional_formats(sheet, dxfs);
+  assign_x14_data_bar_ids(cf_formats, sheet_index, x14_cf_rule_ids(sheet.ext_lst_xml()));
   const std::string cf_xml = write_conditional_formattings(cf_formats, dxfs.size(), excel_host, indexer, cf_sheet);
   // Data-bar settings with no legacy attribute live in the worksheet
   // `<extLst>`, which is emitted much further down; build them here so

@@ -21,6 +21,10 @@
 // Whole axis: a whole column or row in a conditional format or validation
 // stays whole through a row or column edit across it.
 //
+// Data-bar lengths (`tests/fixtures/excel/data_bar_lengths/`): authored bars
+// whose legacy and x14 lengths disagree save with the lengths Excel keeps, in
+// the .xlsx attributes and the .xlsb records alike.
+//
 // Each differing case pins the engine's current text and fails once the
 // engine produces Excel's; rows where the two already agree must keep
 // agreeing.
@@ -38,6 +42,8 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/record.h"
+#include "io/xlsb/writer.h"
 #include "miniz.h"
 #include "sheet.h"
 #include "workbook.h"
@@ -419,6 +425,74 @@ TEST(CfSqrefExcelGapFixture, AWholeAxisStaysWholeThroughAnEditAcrossIt) {
     ASSERT_FALSE(BlockText(excel_xml).empty() && ValidationText(excel_xml).empty());
     EXPECT_EQ(BlockText(engine_xml), BlockText(excel_xml));
     EXPECT_EQ(ValidationText(engine_xml), ValidationText(excel_xml));
+  }
+}
+
+// The data bar's length attributes per element, `-` where one is absent:
+// `legacy[min,max] x14[min,max,gradient]`, the x14 part only when present.
+std::string BarLengthText(const std::string& xml) {
+  const auto attr = [](std::string_view tag, std::string_view name) {
+    const std::string key = " " + std::string(name) + "=\"";
+    const std::size_t at = tag.find(key);
+    if (at == std::string_view::npos) {
+      return std::string("-");
+    }
+    const std::size_t first = at + key.size();
+    return std::string(tag.substr(first, tag.find('"', first) - first));
+  };
+  std::string out;
+  const std::string_view text(xml);
+  if (const std::size_t at = text.find("<dataBar"); at != std::string_view::npos) {
+    const std::string_view tag = text.substr(at, text.find('>', at) - at);
+    out += "legacy[" + attr(tag, "minLength") + "," + attr(tag, "maxLength") + "]";
+  }
+  if (const std::size_t at = text.find("<x14:dataBar"); at != std::string_view::npos) {
+    const std::string_view tag = text.substr(at, text.find('>', at) - at);
+    out += " x14[" + attr(tag, "minLength") + "," + attr(tag, "maxLength") + "," + attr(tag, "gradient") + "]";
+  }
+  return out;
+}
+
+// The lengths of the legacy (BrtBeginDataBar) and x14 (BrtBeginDataBar14) records of an .xlsb sheet part.
+std::string XlsbBarLengthText(const std::string& part) {
+  std::string out;
+  io::ByteSpan cursor{reinterpret_cast<const std::uint8_t*>(part.data()), part.size()};
+  while (cursor.size != 0U) {
+    auto rec = io::xlsb::read_record(cursor);
+    if (!rec) {
+      ADD_FAILURE() << "record walk failed";
+      break;
+    }
+    const io::ByteSpan p = rec.value().payload;
+    if (rec.value().type == 467U && p.size >= 2U) {
+      out += "legacy[" + std::to_string(p.data[0]) + "," + std::to_string(p.data[1]) + "]";
+    } else if (rec.value().type == 1051U && p.size >= 6U) {
+      out += " x14[" + std::to_string(p.data[4]) + "," + std::to_string(p.data[5]) + "]";
+    }
+  }
+  return out;
+}
+
+// Each sheet holds one data bar whose authored legacy and x14 lengths differ
+// in a different way; Excel keeps the legacy pair unless it is 10/90, then
+// 0/100 only when the x14 element states exactly that, and adds an x14 part
+// for a length of 0 or 100.
+TEST(CfSqrefExcelGapFixture, DataBarLengthsSaveAsExcelKeepsThem) {
+  const std::string dir = "data_bar_lengths/";
+  const std::vector<std::uint8_t> excel_xlsx = ReadFixture(dir + "bars_excel_saved.xlsx");
+  const std::vector<std::uint8_t> excel_xlsb = ReadFixture(dir + "bars_excel_saved.xlsb");
+  const Workbook wb = Load(ReadFixture(dir + "bars_authored.xlsx"));
+  ASSERT_EQ(wb.sheet_count(), 12U);
+  const std::vector<std::uint8_t> saved_xlsx = Save(wb);
+  auto saved_xlsb = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(saved_xlsb)) << saved_xlsb.error().message;
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    SCOPED_TRACE(wb.sheet(i).name());
+    const std::string excel_text = BarLengthText(ZipEntry(excel_xlsx, SheetPart(i)));
+    ASSERT_FALSE(excel_text.empty());
+    EXPECT_EQ(BarLengthText(ZipEntry(saved_xlsx, SheetPart(i))), excel_text);
+    const std::string bin = "xl/worksheets/sheet" + std::to_string(i + 1U) + ".bin";
+    EXPECT_EQ(XlsbBarLengthText(ZipEntry(saved_xlsb.value(), bin)), XlsbBarLengthText(ZipEntry(excel_xlsb, bin)));
   }
 }
 

@@ -220,8 +220,8 @@ TEST(CFWriter, DataBarRoundTrips) {
   d.min = {cf::CfvoType::Min, "", true};
   d.max = {cf::CfvoType::Max, "", true};
   d.fill = {0x63, 0x8E, 0xC6, 255};
-  d.min_length_pct = 0;
-  d.max_length_pct = 100;
+  d.min_length_pct = 20;
+  d.max_length_pct = 80;
   d.show_value = false;
   r.data_bar = std::move(d);
   cf.rules.push_back(std::move(r));
@@ -229,8 +229,8 @@ TEST(CFWriter, DataBarRoundTrips) {
   auto out = RoundTrip({cf});
   ASSERT_TRUE(out[0].rules[0].data_bar.has_value());
   EXPECT_EQ(out[0].rules[0].data_bar->fill, cf::Color({0x63, 0x8E, 0xC6, 255}));
-  EXPECT_EQ(out[0].rules[0].data_bar->min_length_pct, 0u);
-  EXPECT_EQ(out[0].rules[0].data_bar->max_length_pct, 100u);
+  EXPECT_EQ(out[0].rules[0].data_bar->min_length_pct, 20u);
+  EXPECT_EQ(out[0].rules[0].data_bar->max_length_pct, 80u);
   EXPECT_FALSE(out[0].rules[0].data_bar->show_value);
 }
 
@@ -710,11 +710,16 @@ TEST(CFWriter, DataBarAtTheDefaultLengthsWritesNoLengths) {
   EXPECT_EQ(out[0].rules[0].data_bar->max_length_pct, cf::kDefaultDataBarMaxLengthPct);
 }
 
-TEST(CFWriter, DataBarAtOtherLengthsWritesBothLengths) {
+TEST(CFWriter, DataBarWritesEachLengthOffItsDefault) {
   cf::ConditionalFormat cf = LegacyShapedDataBar();
   cf.rules[0].data_bar->min_length_pct = 0;
-  const std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
-  EXPECT_NE(xml.find("<dataBar minLength=\"0\" maxLength=\"90\">"), std::string::npos) << xml;
+  std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
+  EXPECT_NE(xml.find("<dataBar minLength=\"0\">"), std::string::npos) << xml;
+  // The pair 0/100 lives only in the x14 counterpart; the legacy element stays bare.
+  cf.rules[0].data_bar->max_length_pct = 100;
+  xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
+  EXPECT_NE(xml.find("<dataBar>"), std::string::npos) << xml;
+  EXPECT_EQ(xml.find("Length="), std::string::npos) << xml;
 }
 
 TEST(CFWriter, AutomaticAxisDataBarNeedsTheExtension) {
