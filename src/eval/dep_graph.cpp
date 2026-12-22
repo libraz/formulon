@@ -667,8 +667,9 @@ void DepGraph::rekey_cells(const CellRelocation& relocation, const std::vector<E
       rewrite(nodes_.find(key)->second);
     }
     for (const Edge& entry : moved) {
-      NodeMap::node_type record = nodes_.extract(entry.first);
-      if (!record.empty()) {
+      const auto pos = nodes_.find(entry.first);
+      if (pos != nodes_.end()) {
+        NodeMap::node_type record = nodes_.extract(pos);
         record.key() = entry.second;
         detached.push_back(std::move(record));
       }
