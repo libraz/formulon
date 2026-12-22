@@ -135,17 +135,17 @@ TEST(XlsbWriteReadSymmetry, NamesSharingTextAcrossScopesKeepTheirOwnOrdinals) {
   ASSERT_TRUE(static_cast<bool>(reloaded)) << "read_xlsb failed: " << reloaded.error().message;
   Workbook after = std::move(reloaded.value().workbook);
 
-  // All three names survive, in declaration order, with their scopes.
+  // All three names survive with their scopes, in Excel's record order: by text, the workbook's last.
   const std::vector<DefinedName>& names = after.defined_names();
   ASSERT_EQ(names.size(), 3U);
-  EXPECT_EQ(names[0].name, "Foo");
-  EXPECT_EQ(names[0].formula, "Sheet1!$A$1");
+  EXPECT_EQ(names[0].name, "Bar");
+  EXPECT_EQ(names[0].formula, "Sheet1!$C$1");
   EXPECT_EQ(names[0].local_sheet_id, -1);
   EXPECT_EQ(names[1].name, "Foo");
   EXPECT_EQ(names[1].formula, "Sheet1!$B$1");
   EXPECT_EQ(names[1].local_sheet_id, 0);
-  EXPECT_EQ(names[2].name, "Bar");
-  EXPECT_EQ(names[2].formula, "Sheet1!$C$1");
+  EXPECT_EQ(names[2].name, "Foo");
+  EXPECT_EQ(names[2].formula, "Sheet1!$A$1");
   EXPECT_EQ(names[2].local_sheet_id, -1);
 
   // The referencing formula still names `Bar`, and recalculating it on
@@ -282,8 +282,8 @@ TEST(XlsbWriteReadSymmetry, ExcelLambdaNameFixture) {
   EXPECT_NE(workbook_bin.find(fn_header), std::string::npos);
   std::string sheet1;
   ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.bin", &sheet1));
-  // A1: PtgName(Fn, ilbl 1), PtgInt 3, PtgFuncVar(cparams 2, iftab 255).
-  const std::string fn_call("\x23\x01\x00\x00\x00\x1e\x03\x00\x42\x02\xff\x00", 12);
+  // A1: PtgName(Fn, ilbl 9 as in Excel's file), PtgInt 3, PtgFuncVar(cparams 2, iftab 255).
+  const std::string fn_call("\x23\x09\x00\x00\x00\x1e\x03\x00\x42\x02\xff\x00", 12);
   EXPECT_NE(sheet1.find(fn_call), std::string::npos);
 
   auto reloaded = io::xlsb::read_xlsb(test::span_of(saved.value()));
@@ -316,8 +316,8 @@ TEST(XlsbWriteReadSymmetry, LambdaNamesAndCallsRoundTrip) {
   EXPECT_EQ(after.sheet(0).cell_at(0U, 3U)->formula_text, "=LET(sq,LAMBDA(n,n*n),sq(5)+Twice(1))");
   EXPECT_EQ(after.sheet(1).cell_at(1U, 0U)->formula_text, "=Local(2)");
   ASSERT_EQ(after.defined_names().size(), 2U);
-  EXPECT_EQ(after.defined_names()[1].formula, "LAMBDA(x,Twice(x)+Sheet2!$A$1)");
-  EXPECT_EQ(after.defined_names()[1].local_sheet_id, 1);
+  EXPECT_EQ(after.defined_names()[0].formula, "LAMBDA(x,Twice(x)+Sheet2!$A$1)");
+  EXPECT_EQ(after.defined_names()[0].local_sheet_id, 1);
 
   ASSERT_TRUE(static_cast<bool>(after.recalc(eval::default_registry())));
   EXPECT_EQ(after.sheet(0).resolve_cell_value(0U, 0U).as_number(), 6.0);

@@ -2657,7 +2657,7 @@ FM_API fm_status_t fm_workbook_format_value(const fm_workbook_t* wb, const fm_va
  *        `*out_count`.
  *
  * Defined names round-trip through OOXML even when not yet evaluated.
- * Counts every `<definedName>` entry in declaration order.
+ * Counts every `<definedName>` entry, workbook- and sheet-scoped alike.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `out_count` is NULL.

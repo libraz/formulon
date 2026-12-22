@@ -365,18 +365,19 @@ TEST(XlsbWorkbookFidelity, LegacyVerifierBesideModernHashIsReported) {
 
 TEST(XlsbWorkbookFidelity, DefinedNameHiddenFlagAndCommentSurviveBothPaths) {
   Workbook wb = Workbook::create();
+  // Declared in the order xlsb records them, so both paths compare by index.
   std::vector<DefinedName> names(3);
-  names[0].name = "Rate";
-  names[0].formula = "Sheet1!$A$1";
-  names[0].comment = "Interest rate";
-  names[1].name = "Secret";
-  names[1].formula = "Sheet1!$B$2:$C$3";
-  names[1].hidden = true;
-  names[2].name = "Local";
-  names[2].formula = "42";
-  names[2].local_sheet_id = 0;
+  names[0].name = "Local";
+  names[0].formula = "42";
+  names[0].local_sheet_id = 0;
+  names[0].hidden = true;
+  names[0].comment = "Sheet-scoped";
+  names[1].name = "Rate";
+  names[1].formula = "Sheet1!$A$1";
+  names[1].comment = "Interest rate";
+  names[2].name = "Secret";
+  names[2].formula = "Sheet1!$B$2:$C$3";
   names[2].hidden = true;
-  names[2].comment = "Sheet-scoped";
   wb.set_defined_names(names);
   const Workbook source = ThroughXlsx(wb);
   ASSERT_EQ(source.defined_names().size(), 3U);

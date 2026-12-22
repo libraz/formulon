@@ -188,17 +188,29 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
   }
 }
 
+/// The text a name's `BrtName` record stores: a built-in drops `_xlnm.`.
+std::string_view RecordNameText(std::string_view name) {
+  if (strings::case_insensitive_starts_with(name, parser::kNamePrefix) &&
+      !builtin_name_english(name.substr(parser::kNamePrefix.size())).empty()) {
+    name.remove_prefix(parser::kNamePrefix.size());
+  }
+  return name;
+}
+
 }  // namespace
 
-/// Builds the workbook's `BrtName` record order: every genuine defined
-/// name (`Workbook::defined_names()`, in declaration order) occupies the
-/// leading slots, followed by hidden future-function / parameter names and
-/// ordinary name references in first-encounter order, a workbook-scope
-/// placeholder for each name referenced where none of its definitions is
-/// visible, an empty stub scoped to `S` for each `S!Name` that neither `S`
-/// nor the workbook defines, and finally one ordinary stub per unknown
-/// function-name fold class in sorted order. Slot `i` is the record a
-/// `PtgName` reaches with `ilbl == i + 1`.
+/// Builds the workbook's `BrtName` records: every genuine defined name
+/// (`Workbook::defined_names()`), the hidden future-function / parameter
+/// names and ordinary name references, a workbook-scope placeholder for each
+/// name referenced where none of its definitions is visible, an empty stub
+/// scoped to `S` for each `S!Name` that neither `S` nor the workbook defines,
+/// and one ordinary stub per unknown function-name fold class. They are
+/// ordered as Excel orders them (measured on Mac in two UI locales): by the
+/// record text under the workbook profile's comparison collation, equal text
+/// by scope, sheet-local names by sheet name and the workbook's last. A
+/// Windows profile takes the same model under its own collation (unmeasured
+/// on Windows). Slot `i` is the record a `PtgName` reaches with
+/// `ilbl == i + 1`.
 ///
 /// Unknown function names are collected from cell formulas first, so a
 /// cell's spelling governs its fold class. A definition suppresses the stub
@@ -210,9 +222,7 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
 /// Defined names take one slot each, duplicate name text included:
 /// `Workbook::set_defined_name_scoped` deliberately admits a
 /// workbook-scoped and a sheet-local name spelling the same text, and
-/// each needs its own `BrtName` record for the emission pass (which
-/// walks `wb.defined_names()` by the same index) to stay aligned with
-/// the `ilbl` values encoded into formulas.
+/// each slot names its entry by `defined_index`.
 void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
                        std::vector<OrderedName>& ordered_names) {
   std::vector<std::string> names;
@@ -317,10 +327,14 @@ void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
     if (i >= defined_count && find_wide_name_key(defined_scopes, names[i]) != defined_scopes.end()) {
       continue;
     }
-    ordered_names.push_back(OrderedName{std::move(names[i]), -1});
+    if (i < defined_count) {
+      ordered_names.push_back(OrderedName{std::move(names[i]), wb.defined_names()[i].local_sheet_id, false, i});
+    } else {
+      ordered_names.push_back(OrderedName{std::move(names[i]), -1, false, std::nullopt});
+    }
   }
   for (std::string& text : invisible) {
-    ordered_names.push_back(OrderedName{std::move(text), -1});
+    ordered_names.push_back(OrderedName{std::move(text), -1, false, std::nullopt});
   }
   for (auto& [sheet, name] : qualified) {
     const std::size_t itab = wb.sheet_index_by_name(sheet);
@@ -336,15 +350,41 @@ void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
       continue;
     }
     if (scoped_keys.count(book_key) == 0 && scoped_keys.insert(local_key).second) {
-      ordered_names.push_back(OrderedName{std::move(name), scope});
+      ordered_names.push_back(OrderedName{std::move(name), scope, false, std::nullopt});
     }
   }
   SortNamesByFold(user_function_stubs);
   for (std::string& name : user_function_stubs) {
     if (!name.empty()) {
-      ordered_names.push_back(OrderedName{std::move(name), -1, true});
+      ordered_names.push_back(OrderedName{std::move(name), -1, true, std::nullopt});
     }
   }
+  std::vector<std::string> keys;
+  std::vector<std::string> scope_keys;
+  keys.reserve(ordered_names.size());
+  scope_keys.reserve(ordered_names.size());
+  for (const OrderedName& slot : ordered_names) {
+    keys.push_back(sheet_names::order_key(RecordNameText(slot.name), wb.excel_profile()));
+    scope_keys.push_back(slot.itab < 0 ? std::string()
+                                       : sheet_names::order_key(wb.sheet(static_cast<std::size_t>(slot.itab)).name(),
+                                                                wb.excel_profile()));
+  }
+  const auto slot_less = [&](std::uint32_t lhs, std::uint32_t rhs) {
+    if (keys[lhs] != keys[rhs]) {
+      return keys[lhs] < keys[rhs];
+    }
+    const bool lhs_book = ordered_names[lhs].itab < 0;
+    if (lhs_book != (ordered_names[rhs].itab < 0)) {
+      return !lhs_book;
+    }
+    if (scope_keys[lhs] != scope_keys[rhs]) {
+      return scope_keys[lhs] < scope_keys[rhs];
+    }
+    return ordered_names[lhs].itab < ordered_names[rhs].itab;
+  };
+  std::vector<std::uint32_t> order;
+  sorted_index_order(order, static_cast<std::uint32_t>(ordered_names.size()), make_index_less(slot_less));
+  apply_index_order(ordered_names, order);
 }
 
 void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_names) {
@@ -379,30 +419,39 @@ void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_nam
 NameTable BuildNameTableForScope(const Workbook& wb, const std::vector<OrderedName>& ordered_names,
                                  std::int32_t scope_sheet_id) {
   const std::vector<DefinedName>& defined = wb.defined_names();
-  const std::size_t defined_count = std::min(defined.size(), ordered_names.size());
+  // The `ilbl` of each defined name's record, in definition order.
+  std::vector<std::uint32_t> defined_ilbl(defined.size(), 0U);
+  for (std::size_t i = 0; i < ordered_names.size(); ++i) {
+    if (ordered_names[i].defined_index.has_value()) {
+      defined_ilbl[*ordered_names[i].defined_index] = static_cast<std::uint32_t>(i + 1);
+    }
+  }
   NameTable name_table;
   name_table.reserve(ordered_names.size());
   if (scope_sheet_id >= 0) {
-    for (std::size_t i = 0; i < defined_count; ++i) {
-      if (defined[i].local_sheet_id == scope_sheet_id) {
-        name_table.emplace(defined[i].name, static_cast<std::uint32_t>(i + 1));
+    for (std::size_t k = 0; k < defined.size(); ++k) {
+      if (defined[k].local_sheet_id == scope_sheet_id) {
+        name_table.emplace(defined[k].name, defined_ilbl[k]);
       }
     }
     // A stub scoped to this sheet is its local name too: Excel resolves a
     // bare `NOSUCH(1)` on Sheet1 to the stub `Sheet1!NOSUCH` created there.
-    for (std::size_t i = defined_count; i < ordered_names.size(); ++i) {
-      if (ordered_names[i].itab == scope_sheet_id) {
+    for (std::size_t i = 0; i < ordered_names.size(); ++i) {
+      if (!ordered_names[i].defined_index.has_value() && ordered_names[i].itab == scope_sheet_id) {
         name_table.emplace(ordered_names[i].name, static_cast<std::uint32_t>(i + 1));
       }
     }
   }
-  for (std::size_t i = 0; i < defined_count; ++i) {
-    if (defined[i].local_sheet_id < 0) {
-      name_table.emplace(defined[i].name, static_cast<std::uint32_t>(i + 1));
+  for (std::size_t k = 0; k < defined.size(); ++k) {
+    if (defined[k].local_sheet_id < 0) {
+      name_table.emplace(defined[k].name, defined_ilbl[k]);
     }
   }
-  for (std::size_t i = defined_count; i < ordered_names.size(); ++i) {
+  for (std::size_t i = 0; i < ordered_names.size(); ++i) {
     const OrderedName& slot = ordered_names[i];
+    if (slot.defined_index.has_value()) {
+      continue;
+    }
     // A defined name visible here under the wide fold wins over a user-function stub.
     if (slot.user_function_stub && std::any_of(defined.begin(), defined.end(), [&](const DefinedName& dn) {
           return (dn.local_sheet_id < 0 || dn.local_sheet_id == scope_sheet_id) &&
@@ -414,19 +463,18 @@ NameTable BuildNameTableForScope(const Workbook& wb, const std::vector<OrderedNa
     name_table.emplace(slot.itab < 0 ? slot.name : sheet_scoped_name_key(slot.itab, slot.name),
                        static_cast<std::uint32_t>(i + 1));
   }
-  for (std::size_t i = 0; i < defined_count; ++i) {
-    const auto resolved = find_name_key(name_table, ordered_names[i].name);
+  for (std::size_t k = 0; k < defined.size(); ++k) {
+    const auto resolved = find_name_key(name_table, defined[k].name);
     if (resolved != name_table.end() && resolved->second != 0U && resolved->second <= ordered_names.size() &&
         ordered_names[resolved->second - 1U].user_function_stub) {
       // A defined name's key never replaces the user-function stub chosen for this scope.
       continue;
     }
-    name_table.emplace(ordered_names[i].name, static_cast<std::uint32_t>(i + 1));
+    name_table.emplace(defined[k].name, defined_ilbl[k]);
   }
   // Scope-independent keys for sheet-qualified references (`Sheet2!Local`).
-  for (std::size_t i = 0; i < defined_count; ++i) {
-    name_table.emplace(sheet_scoped_name_key(defined[i].local_sheet_id, defined[i].name),
-                       static_cast<std::uint32_t>(i + 1));
+  for (std::size_t k = 0; k < defined.size(); ++k) {
+    name_table.emplace(sheet_scoped_name_key(defined[k].local_sheet_id, defined[k].name), defined_ilbl[k]);
   }
   return name_table;
 }
@@ -789,9 +837,8 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
       flags |= macro_future_function ? 0x00020000U : 0U;                   // fFutureFunction
     }
     // A built-in is stored as its English name with fBuiltin, without the `_xlnm.` prefix.
-    if (strings::case_insensitive_starts_with(name, parser::kNamePrefix) &&
-        !builtin_name_english(text.substr(parser::kNamePrefix.size())).empty()) {
-      text.remove_prefix(parser::kNamePrefix.size());
+    text = RecordNameText(name);
+    if (text.size() != name.size()) {
       flags |= 0x00000020U;  // fBuiltin
     }
   }
@@ -950,16 +997,15 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
   // wasn't already a defined name (the `_xlfn.` / `_xlpm.` records
   // hidden, a stub for an undefined name not). `ordered_names` is built once by `BuildOrderedNames`
   // and shared with every sheet's cell encoder so `ilbl` assignments
-  // stay consistent workbook-wide. The leading `defined_count` slots are
-  // `wb.defined_names()` element-for-element, so every defined name
-  // emits exactly one record at the `ilbl` the encoder assigned it.
+  // stay consistent workbook-wide. A defined name's slot names its entry
+  // by `defined_index`, so every defined name emits exactly one record at
+  // the `ilbl` the encoder assigned it.
   //
   // A name's own formula resolves other names from the scope the name
   // itself lives in, the same rule a cell formula follows, so each entry
   // encodes against a table built for its `local_sheet_id`. The tables
   // are memoized per scope: workbooks routinely carry many names in the
   // same scope and each table is a full pass over the name list.
-  const std::size_t defined_count = wb.defined_names().size();
   std::unordered_map<std::int32_t, NameTable> scoped_tables;
   auto table_for_scope = [&](std::int32_t scope_sheet_id) -> const NameTable& {
     auto it = scoped_tables.find(scope_sheet_id);
@@ -969,9 +1015,9 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
     return it->second;
   };
   for (std::size_t i = 0; i < ordered_names.size(); ++i) {
-    if (i < defined_count) {
-      const DefinedName& dn = wb.defined_names()[i];
-      RETURN_IF_ERROR(EmitName(body, dn.name, dn.formula, dn.local_sheet_id, dn.hidden, shapes[i].calc_exp,
+    if (const std::optional<std::size_t> k = ordered_names[i].defined_index; k.has_value()) {
+      const DefinedName& dn = wb.defined_names()[*k];
+      RETURN_IF_ERROR(EmitName(body, dn.name, dn.formula, dn.local_sheet_id, dn.hidden, shapes[*k].calc_exp,
                                dn.macro_kind, dn.macro_future_function, dn.function_group, dn.comment, sheet_names,
                                sheet_ranges, table_for_scope(dn.local_sheet_id), wb.excel_profile().host));
     } else {

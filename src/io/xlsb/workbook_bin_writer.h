@@ -8,7 +8,9 @@
 #ifndef FORMULON_IO_XLSB_WORKBOOK_BIN_WRITER_H_
 #define FORMULON_IO_XLSB_WORKBOOK_BIN_WRITER_H_
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,17 +24,19 @@ namespace io {
 namespace xlsb {
 
 /// One `BrtName` slot: the record's name and scope (`-1`: workbook, else
-/// the 0-based sheet a stub is scoped to). Defined-name slots carry their
-/// text only; their scope is read from `Workbook::defined_names()`.
+/// the 0-based sheet it is scoped to).
 struct OrderedName {
   std::string name;
   std::int32_t itab = -1;
-  /// True for a workbook-scope unknown-function stub appended in fold order.
+  /// True for a workbook-scope unknown-function stub.
   bool user_function_stub = false;
+  /// The slot's entry in `Workbook::defined_names()`; empty for a placeholder or stub.
+  std::optional<std::size_t> defined_index;
 };
 
-/// Builds the workbook's `BrtName` record order (defined names first, then
-/// placeholders and stubs).
+/// Builds the workbook's `BrtName` records in Excel's order: by the record
+/// text under the profile's collation, equal text by scope (sheets by name,
+/// the workbook last). Slot `i` is the record `ilbl == i + 1` reaches.
 void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_names);
 
 /// As above with `shapes`, the save's `defined_name_shapes(wb)`.

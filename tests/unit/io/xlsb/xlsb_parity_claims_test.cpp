@@ -13,6 +13,7 @@
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/workbook_bin_reader.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "sheet.h"
@@ -430,6 +431,39 @@ TEST(XlsbParityClaims, IndexedAndAutomaticTabColorsMatchExcel) {
     ASSERT_EQ(prop.size(), 1U);
     ASSERT_GE(prop[0].size(), kColorAt + 8U);
     EXPECT_EQ(std::vector<std::uint8_t>(prop[0].begin() + kColorAt, prop[0].begin() + kColorAt + 8), twin.excel);
+  }
+}
+
+// BrtName records follow the UI locale's collation, equal text by itab with the workbook's last: a save of Excel's
+// own book under the profile it was saved in lists them as Excel did (tests/fixtures/excel/xlsb_parity/name_order).
+TEST(XlsbParityClaims, NameRecordsAreOrderedLikeExcel) {
+  const auto names = [](const std::vector<std::uint8_t>& package) {
+    std::vector<std::pair<std::int32_t, std::string>> out;
+    auto decoded = DecodeWorkbookNames(Part(package, "xl/workbook.bin"));
+    EXPECT_TRUE(static_cast<bool>(decoded));
+    if (decoded) {
+      for (const XlsbName& name : decoded.value()) {
+        out.emplace_back(name.itab, name.name);
+      }
+    }
+    return out;
+  };
+  // auto_filter_kinds orders its per-sheet `_FilterDatabase` built-ins by sheet name, not sheet index.
+  for (const auto& [file, profile] :
+       {std::pair<const char*, ExcelProfile>{"xlsb_parity/name_order/nmb_ja_JP.xlsb", mac_365_ja_jp_profile()},
+        {"xlsb_parity/name_order/nmb_en_US.xlsb", mac_365_en_us_profile()},
+        {"auto_filter_kinds.xlsb", mac_365_ja_jp_profile()}}) {
+    SCOPED_TRACE(file);
+    const std::vector<std::uint8_t> excel = ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/" + file);
+    auto loaded = read_xlsb(SpanOf(excel));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    Workbook& wb = loaded.value().workbook;
+    wb.set_excel_profile(profile);
+    auto written = write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    const auto want = names(excel);
+    ASSERT_FALSE(want.empty());
+    EXPECT_EQ(names(written.value().bytes), want);
   }
 }
 

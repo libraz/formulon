@@ -744,11 +744,11 @@ TEST(PtgCodecUdfCall, DefinedNameSelfXtiAndBothUdfFormsKeepTheirOrder) {
   ASSERT_GE(addin_call.size(), 7U);
   EXPECT_EQ(self_ref[0] & 0x1FU, 0x19U);  // PtgNameX, root-class bits removed.
   EXPECT_EQ(load_u16(self_ref.data() + 1U), 0U);
-  EXPECT_EQ(load_u32(self_ref.data() + 3U), 1U);  // first BrtName is Ordinary
+  EXPECT_EQ(load_u32(self_ref.data() + 3U), 2U);  // Ordinary sorts after MYUDF
   const auto& bare_call = cells.at(CellKey{1U, 0U}).rgce;
   ASSERT_GE(bare_call.size(), 5U);
   EXPECT_EQ(bare_call[0] & 0x1FU, 0x03U);                // PtgName, root-class bits removed.
-  EXPECT_EQ(load_u32(bare_call.data() + 1U), 2U);        // MYUDF follows Ordinary.
+  EXPECT_EQ(load_u32(bare_call.data() + 1U), 1U);        // MYUDF is the first BrtName.
   EXPECT_EQ(cells.at(CellKey{2U, 0U}).rgce, bare_call);  // `_xludf.` writes as the same bare UDF.
   EXPECT_EQ(addin_call[0] & 0x1FU, 0x19U);
   EXPECT_EQ(load_u16(addin_call.data() + 1U), 1U);  // add-in XTI follows the self XTI

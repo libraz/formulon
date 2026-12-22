@@ -406,12 +406,12 @@ TEST(XlsbDefinedNames, HiddenNamesSurviveARoundTrip) {
 
   const std::vector<DefinedName>& out = reread.value().workbook.defined_names();
   ASSERT_EQ(out.size(), 2U);
-  EXPECT_EQ(out[0].name, "Vis");
-  EXPECT_EQ(out[0].formula, "Sheet1!$A$1");
-  EXPECT_FALSE(out[0].hidden);
-  EXPECT_EQ(out[1].name, "Hid");
-  EXPECT_EQ(out[1].formula, "Sheet1!$B$1");
-  EXPECT_TRUE(out[1].hidden);
+  EXPECT_EQ(out[0].name, "Hid");
+  EXPECT_EQ(out[0].formula, "Sheet1!$B$1");
+  EXPECT_TRUE(out[0].hidden);
+  EXPECT_EQ(out[1].name, "Vis");
+  EXPECT_EQ(out[1].formula, "Sheet1!$A$1");
+  EXPECT_FALSE(out[1].hidden);
   EXPECT_EQ(reread.value().undecoded_defined_name_count, 0U);
 }
 

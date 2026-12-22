@@ -168,6 +168,10 @@ std::optional<std::string> wide_key(std::string_view name) {
   return eval::collation_key(name, kNameIdentityProfile, eval::CollationStrength::kCompare);
 }
 
+std::string order_key(std::string_view name, ExcelProfile profile) {
+  return eval::collation_key(name, profile, eval::CollationStrength::kCompare);
+}
+
 bool write_collides(std::string_view existing, std::string_view candidate) noexcept {
   return same(existing, candidate, Fold::kNarrow) || wide_equal(existing, candidate);
 }

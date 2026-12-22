@@ -10714,7 +10714,7 @@ class Workbook(_NoCopy):
             )
 
     def list_defined_names(self) -> List[DefinedName]:
-        """Return every defined name in declaration order."""
+        """Return every defined name, workbook- and sheet-scoped alike, in file order."""
         h = self._require()
         n = _read_count(LIB.fm_workbook_get_defined_name_count, h)
         # Scratch is hoisted out of the loop: each

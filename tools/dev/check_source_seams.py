@@ -309,7 +309,7 @@ LAYER_BASELINE: dict[tuple[str, str], str] = {
     ("io/xlsb/ptg_operand_class.cpp", "eval/tree_walker_lazy_table.h"): (
         "A formula is marked dynamic-array exactly where evaluation takes an argument element by element."
     ),
-    ("sheet_name.cpp", "eval/collation.h"): "Name identity is the measured Mac '=' text collation equality.",
+    ("sheet_name.cpp", "eval/collation.h"): "Name identity and name order are the measured Mac text collation.",
     ("cell_style_save_plan.cpp", "eval/collation.h"): "Saved cell styles merge and sort under the profile collation.",
 }
 

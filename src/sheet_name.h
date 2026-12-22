@@ -26,6 +26,8 @@
 #include <utility>
 #include <vector>
 
+#include "excel_profile.h"
+
 namespace formulon {
 namespace sheet_names {
 
@@ -166,6 +168,10 @@ NameList table_name_list(const std::vector<Table>& tables) {
 /// Hash key with `wide_equal(a, b) == (*wide_key(a) == *wide_key(b))` for
 /// well-formed names; nullopt for malformed UTF-8.
 std::optional<std::string> wide_key(std::string_view name);
+
+/// Key ordering names as Excel orders a workbook's `BrtName` records (measured on Mac in two UI locales): the
+/// `profile`'s text collation at compare strength. Keys compare bytewise, as `std::string` does.
+std::string order_key(std::string_view name, ExcelProfile profile);
 
 /// Returns true when writing `candidate` collides with `existing`: the wide
 /// fold, plus the narrow fold a file reader rejects.
