@@ -180,11 +180,10 @@ TEST(SharedFormulaGroups, DeclaredGroupsNeverMerge) {
 
 TEST(SharedFormulaGroups, EachRelativePartOfAReferenceMovesOnItsOwn) {
   // Mixed anchors, an area stored with reversed corners, whole rows and whole columns, down a column and along a row.
-  for (const char* pattern :
-       {"=A$1+$A{r}+$B$2", "=SUM(B{r+1}:A{r})", "=SUM({r}:{r+1})+SUM($1:{r})", "=SUM(A:A)+SUM($B:B)"}) {
+  for (const char* pattern : {"=A$1+$A{r}+$B$2", "=SUM(B{r+1}:A{r})", "=SUM({r}:{r+1})+SUM($1:$2)"}) {
     EXPECT_EQ(GroupsOf(Rect(1, 3, 6, 3), pattern), (std::vector<MergeRange>{{1, 3, 6, 3}})) << pattern;
   }
-  for (const char* pattern : {"={c}$1+$A2+{c}2", "=SUM({c+1}1:{c}2)", "=SUM({c}:{c+1})+SUM($A:{c})"}) {
+  for (const char* pattern : {"={c}$1+$A2+{c}2", "=SUM({c+1}1:{c}2)", "=SUM({c}:{c+1})+SUM($A:$B)"}) {
     EXPECT_EQ(GroupsOf(Rect(1, 3, 1, 8), pattern), (std::vector<MergeRange>{{1, 3, 1, 8}})) << pattern;
   }
   // The same text down a column is no move of a relative row, nor along a row of a relative column.
@@ -235,11 +234,15 @@ TEST(SharedFormulaGroups, OnlyAsciiLettersOfACallNameFold) {
 }
 
 TEST(SharedFormulaGroups, ShapesExcelNeverSharesStaySingle) {
-  // Areas with mixed corner flags, an intersection, a union, sheet-qualified references (measured).
-  for (const char* pattern :
-       {"=SUM($A$2:A{r})", "=SUM(A$2:$B{r})", "=SUM(A{r}:B{r+1} A{r}:A{r+1})", "=SUM((A{r},B{r}))", "=Sheet1!A{r}*10",
-        "=SUM(Sheet1!A{r}:B{r})", "=Sheet1!A{r}+'Sheet1'!$A$1"}) {
+  // Areas with mixed corner flags, whole rows and columns included, an intersection, a union, sheet-qualified
+  // references (measured).
+  for (const char* pattern : {"=SUM($A$2:A{r})", "=SUM(A$2:$B{r})", "=SUM($1:{r})", "=SUM({r}:{r+1})+SUM($1:{r})",
+                              "=SUM($B:B)", "=SUM(A{r}:B{r+1} A{r}:A{r+1})", "=SUM((A{r},B{r}))", "=Sheet1!A{r}*10",
+                              "=SUM(Sheet1!A{r}:B{r})", "=Sheet1!A{r}+'Sheet1'!$A$1"}) {
     EXPECT_TRUE(GroupsOf(Rect(1, 3, 6, 3), pattern).empty()) << pattern;
+  }
+  for (const char* pattern : {"=SUM($A:{c})", "=SUM({c}:{c+1})+SUM($A:{c})"}) {
+    EXPECT_TRUE(GroupsOf(Rect(1, 3, 1, 8), pattern).empty()) << pattern;
   }
 }
 

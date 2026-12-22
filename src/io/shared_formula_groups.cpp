@@ -32,7 +32,7 @@ bool sharable_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t 
          sheet.data_table_anchored_at(row, col) == nullptr;
 }
 
-bool unshared_reference(const parser::AstNode& node, WholeAxisFlags whole_axis) {
+bool unshared_reference(const parser::AstNode& node, MixedAnchorArea mixed) {
   switch (node.kind()) {
     case parser::NodeKind::Ref:
       return !node.as_ref().sheet.empty();
@@ -53,13 +53,14 @@ bool unshared_reference(const parser::AstNode& node, WholeAxisFlags whole_axis) 
       }
       const parser::Reference& a = first.as_ref();
       const parser::Reference& b = last.as_ref();
-      const bool exempt =
-          whole_axis == WholeAxisFlags::kExempt && (a.is_full_col || a.is_full_row || b.is_full_col || b.is_full_row);
-      return !a.sheet.empty() || !b.sheet.empty() || (!exempt && (a.col_abs != b.col_abs || a.row_abs != b.row_abs));
+      const bool whole_axis = a.is_full_col || a.is_full_row || b.is_full_col || b.is_full_row;
+      return !a.sheet.empty() || !b.sheet.empty() ||
+             ((mixed == MixedAnchorArea::kUnshared || whole_axis) &&
+              (a.col_abs != b.col_abs || a.row_abs != b.row_abs));
     }
     default:
-      return parser::any_child_node(
-          node, [whole_axis](const parser::AstNode& child) { return unshared_reference(child, whole_axis); });
+      return parser::any_child_node(node,
+                                    [mixed](const parser::AstNode& child) { return unshared_reference(child, mixed); });
   }
 }
 
@@ -104,7 +105,7 @@ bool LoneUngroupedToken(const parser::AstNode& root, bool leading_space) {
 bool ExcelGroupsFormula(const parser::AstNode& root, std::string_view formula_text) {
   const std::string_view body = strip_formula_prefix(formula_text);
   const bool leading_space = !body.empty() && (body.front() == ' ' || body.front() == '\n' || body.front() == '\r');
-  return !unshared_reference(root, WholeAxisFlags::kExempt) && !LoneUngroupedToken(root, leading_space);
+  return !unshared_reference(root, MixedAnchorArea::kUnshared) && !LoneUngroupedToken(root, leading_space);
 }
 
 using parser::Token;

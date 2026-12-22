@@ -475,14 +475,43 @@ TEST(XlsbSharedFormula, EveryMeasuredShapeIsOneRecord) {
 }
 
 TEST(XlsbSharedFormula, ShapesExcelNeverSharesAreWrittenCellByCell) {
-  // Area corners with different relative / absolute flags, an intersection or a union (PtgMemArea), a sheet-qualified
-  // reference (Ref3d / Area3d), and a lone argument-less function, PtgInt, PtgBool or PtgErr. Opening the save groups
-  // none of them, as Excel opens them.
+  // An intersection or a union (PtgMemArea), a sheet-qualified reference (Ref3d / Area3d), and a lone argument-less
+  // function, PtgInt, PtgBool or PtgErr. Opening the save groups none of them, as Excel opens them. A whole-row pair
+  // with mixed `$` flags is not yet seen in a shared record either.
   const MergeRange ref{1, 3, 6, 3};
-  for (const char* pattern : {"=SUM($A$2:@)", "=SUM(A$2:$~)", "=SUM(@:~ @)", "=SUM((@,~))", "=Sheet1!@*10",
-                              "=SUM(Sheet1!@:~)", "=PI()", "=5", "=TRUE", "=#N/A"}) {
+  for (const char* pattern :
+       {"=SUM(@:~ @)", "=SUM((@,~))", "=Sheet1!@*10", "=SUM(Sheet1!@:~)", "=PI()", "=5", "=TRUE", "=#N/A"}) {
     SCOPED_TRACE(pattern);
     ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr, std::vector<MergeRange>{});
+  }
+  ExpectSaved(GroupBookOf(Cells(ref), &ref,
+                          [](std::uint32_t row, std::uint32_t) { return "=SUM($1:" + std::to_string(row + 1U) + ")"; }),
+              Cells(ref), {}, nullptr, std::vector<MergeRange>{});
+}
+
+TEST(XlsbSharedFormula, HeldGroupsOverMixedAnchorCellAreasStayShared) {
+  // Excel's save keeps a declared group of =SUM(A$2:B2) over E2:E7 as one BrtShrFmla, though its open never groups
+  // such cells (measured).
+  const MergeRange measured{1, 4, 6, 4};
+  ExpectSaved(
+      GroupBookOf(Cells(measured), &measured,
+                  [](std::uint32_t row, std::uint32_t) { return "=SUM(A$2:B" + std::to_string(row + 1U) + ")"; }),
+      Cells(measured), {"1,4:6,4 after 1,4: 2d0100000000000000fc7ffdff19100000"}, "E1,4");
+  // Other cell areas whose corners differ in relative / absolute flags.
+  const MergeRange ref{1, 3, 6, 3};
+  const std::function<std::string(std::uint32_t, std::uint32_t)> shapes[] = {
+      [](std::uint32_t row, std::uint32_t) { return "=SUM($A$2:A" + std::to_string(row + 1U) + ")"; },
+      [](std::uint32_t row, std::uint32_t) { return "=SUM(A$2:$B" + std::to_string(row + 1U) + ")"; },
+  };
+  for (std::size_t i = 0; i < std::size(shapes); ++i) {
+    SCOPED_TRACE(i);
+    const Workbook wb = GroupBookOf(Cells(ref), &ref, shapes[i]);
+    auto saved = write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(saved));
+    const Layout layout = ReadLayout(saved.value(), 0);
+    ASSERT_EQ(layout.shared.size(), 1U);
+    EXPECT_EQ(layout.shared.front().rfind("1,3:6,3 after 1,3: ", 0), 0U);
+    ExpectSaved(wb, Cells(ref), layout.shared, "E1,3");
   }
 }
 

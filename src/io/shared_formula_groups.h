@@ -26,14 +26,15 @@ inline constexpr std::size_t kSharedRevisitSlack = 65536U;
 /// that is no CSE block, dynamic-array formula, spill anchor or data table.
 bool sharable_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell* cell);
 
-/// Whether a whole-row or whole-column pair whose ends differ in `$` flags counts as an unshared reference. Excel is
-/// measured on cell areas only: the open pass keeps such pairs grouping as before, the xlsb save gate judges them.
-enum class WholeAxisFlags { kExempt, kJudged };
+/// Whether a two-corner cell area whose ends differ in `$` flags is an unshared reference: Excel's open never groups
+/// one, while its save keeps a declared group of one as a shared record (measured).
+enum class MixedAnchorArea { kUnshared, kShared };
 
-/// Whether `node` holds a reference that keeps Excel from forming a shared group of its formula (measured): a
-/// sheet-qualified or external reference, a structured reference, a union, an intersection, or a range other than one
-/// two-corner area whose corners carry the same relative and absolute flags.
-bool unshared_reference(const parser::AstNode& node, WholeAxisFlags whole_axis);
+/// Whether `node` holds a reference that keeps its formula out of a shared group: a sheet-qualified or external
+/// reference, a structured reference, a union, an intersection, a chained range, a whole-row or whole-column pair
+/// whose ends differ in `$` flags, or a mixed cell area when `mixed` is `kUnshared`. Beyond the mixed cell areas, the
+/// list is the reference kinds not yet seen in a shared record.
+bool unshared_reference(const parser::AstNode& node, MixedAnchorArea mixed);
 
 /// Groups a loaded sheet's formulas as Excel does on open, after its cells,
 /// declared groups, spills and dynamic-array marks are read:
