@@ -449,7 +449,7 @@ test('a formula entered beside a value fills nothing, and a value in a marked co
   });
 });
 
-test("array and plain formulas rewrite each other's marked column, and a 1 x 1 array formula changes only its own cell", async () => {
+test("array and plain formulas rewrite each other's marked column, and a 1 x 1 array formula fills a blank column", async () => {
   await withWorkbook((wb) => {
     const { ws, table } = calcTable(wb);
     table.update({ columns: calc(2, '=A3*10') });
@@ -469,9 +469,13 @@ test("array and plain formulas rewrite each other's marked column, and a 1 x 1 a
   await withWorkbook((wb) => {
     const { ws, table } = calcTable(wb);
     ws.setArrayFormula({ range: 'C4', formula: '=A4*10' });
-    assert.equal(column(table, 2).calculatedFormula, null);
-    assert.equal(ws.getFormula('C3'), null);
-    assert.equal(ws.getFormula('C5'), null);
+    assert.equal(column(table, 2).calculatedFormula, '=A3*10');
+    assert.deepEqual(
+      ['C3', 'C4', 'C5'].map((a1) => ws.getFormula(a1)),
+      ['=A3*10', '=A4*10', '=A5*10'],
+    );
+    assert.notEqual(ws.getArrayFormula('C3'), null);
+    assert.notEqual(ws.getArrayFormula('C5'), null);
   });
 });
 

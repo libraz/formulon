@@ -1542,12 +1542,13 @@ class Workbook {
   /// and in a marked column whose other data cells all hold the mark when a
   /// different formula is entered, the column takes the entered formula as
   /// its mark and every other data cell takes it moved to its row, as an
-  /// entry there would store it (a dynamic-array formula stays one per cell
-  /// and the mark is an array mark; anything else is registered as a shared
-  /// group as `set_table_calculated_column` does) and shows the entered
-  /// cell's number format. A dynamic-array formula entered into a marked
-  /// column, and any entry into a column whose mark is an array mark, write
-  /// the entered cell alone. Returns `kInvalidArgument` for a missing sheet.
+  /// entry there would store it (a dynamic-array formula stays one per cell,
+  /// a 1 x 1 legacy array fills 1 x 1 legacy arrays, and either makes the
+  /// mark an array mark; anything else is registered as a shared group as
+  /// `set_table_calculated_column` does) and shows the entered
+  /// cell's number format. A dynamic-array formula or a 1 x 1 legacy array
+  /// entered into a marked column, and any entry into a column whose mark is
+  /// an array mark, write the entered cell alone. Returns `kInvalidArgument` for a missing sheet.
   Expected<MergeRange, Error> follow_entered_table_formula(std::size_t sheet_index, std::uint32_t row,
                                                            std::uint32_t col);
 

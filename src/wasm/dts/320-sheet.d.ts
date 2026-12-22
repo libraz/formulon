@@ -1311,11 +1311,15 @@ export interface Sheet {
    *  or, for more than one cell, a table. Writing a value, blank or formula to a block's top-left
    *  cell replaces the whole block, which is how a block is cleared; a write to any other cell of
    *  a block is refused. A block of more than 10,000,000 cells fails with `StatusCode.SecurityResourceLimit`.
-   *  Unlike `setFormula`, it never sets a number format, and a 1 x 1 block in a table's data cell never fills the
-   *  column or marks it. The top-left cell of the range decides for the whole
-   *  range: when its number format is a text format (see `setFormula`), every cell receives the formula as text,
-   *  with a leading `=` and unparsed, and no array formula is entered (text above 32,767 UTF-16 units fails with
-   *  `StatusCode.InvalidArgument`); otherwise an array formula is entered, even over text-formatted cells.
+   *  Unlike `setFormula`, it never sets a number format. A 1 x 1 block grows a table as `setValue` does. Entered into a
+   *  table's data cell, one in a column the growth adds included, whose column has no calculated formula and whose
+   *  other data cells are all blank, it fills the column: the formula, moved to the first data row, becomes the
+   *  column's calculated formula (`TableColumn.calculatedFormula`), kept as an array formula, and every other data cell
+   *  takes it moved to its row as a 1 x 1 block. Otherwise only its cell changes. A larger block never grows a table.
+   *  The top-left cell of the range decides for the whole range: when its number format is a text format (see
+   *  `setFormula`), every cell receives the formula as text, with a leading `=` and unparsed, and no array formula is
+   *  entered (text above 32,767 UTF-16 units fails with `StatusCode.InvalidArgument`); otherwise an array formula is
+   *  entered, even over text-formatted cells.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

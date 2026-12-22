@@ -486,8 +486,12 @@ fm_status_t apply_set_formula(fm_workbook_t* wb, size_t sheet_index, uint32_t ro
   return 0;
 }
 
+// Writes `bound` as a legacy array over `range`; a one-cell array then fills its table column as an entry does, and
+// `*written` receives the formula cells written.
 fm_status_t apply_set_array_formula(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t& range,
-                                    std::uint32_t rows, std::uint32_t cols, std::string bound) {
+                                    std::uint32_t rows, std::uint32_t cols, std::string bound,
+                                    formulon::MergeRange* written) {
+  *written = formulon::MergeRange{range.first_row, range.first_col, range.first_row, range.first_col};
   if (auto rc = enter_cell(wb, sheet_index, range.first_row, range.first_col,
                            [&](formulon::Workbook& book) {
                              return book.set_array_formula(sheet_index, range.first_row, range.first_col, rows, cols,
@@ -497,6 +501,14 @@ fm_status_t apply_set_array_formula(fm_workbook_t* wb, std::size_t sheet_index, 
     return rc;
   }
   follow_table_totals_cells(wb, sheet_index, range);
+  if (rows != 1U || cols != 1U) {
+    return 0;
+  }
+  auto filled = wb->workbook().follow_entered_table_formula(sheet_index, range.first_row, range.first_col);
+  if (!filled) {
+    return set_last_error(filled.error());
+  }
+  *written = filled.value();
   return 0;
 }
 
@@ -1224,14 +1236,26 @@ extern "C" fm_status_t fm_sheet_set_array_formula(fm_workbook_t* wb, std::size_t
       rc != 0) {
     return rc;
   }
+  // A one-cell array grows a table it meets and fills its column as an entry does; a larger block does neither
+  // (measured).
+  const formulon::Workbook& before = wb->workbook_before_refresh_on_load();
+  const bool one_cell = rows == 1U && cols == 1U;
+  const formulon::MergeRange cell{row, col, row, col};
+  const std::optional<formulon::TableGrowth> growth =
+      one_cell ? before.plan_table_growth(sheet_index, cell) : std::nullopt;
+  const formulon::MergeRange reach = one_cell ? entry_reach(before, sheet_index, row, col, growth)
+                                              : formulon::MergeRange{row, col, range->last_row, range->last_col};
   const formulon::EditSettle settle = formulon::c_api::parts::formula_edit_settle(
-      wb, sheet_index, range->first_row, range->first_col, range->last_row, range->last_col, bound);
+      wb, sheet_index, reach.first_row, reach.first_col, reach.last_row, reach.last_col, bound);
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
     return gate;
   }
-  const fm_status_t applied = apply_set_array_formula(wb, sheet_index, *range, rows, cols, std::move(bound));
-  return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index,
-                                                      formulon::MergeRange{row, col, row, col});
+  if (growth) {
+    wb->workbook().grow_table(*growth);
+  }
+  formulon::MergeRange written = cell;
+  const fm_status_t applied = apply_set_array_formula(wb, sheet_index, *range, rows, cols, std::move(bound), &written);
+  return formulon::c_api::parts::finish_formula_entry(wb, applied, sheet_index, written);
 }
 
 // ---------------------------------------------------------------------------

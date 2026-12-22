@@ -431,7 +431,7 @@ class CellWriteRuleTests(unittest.TestCase):
         self.assertEqual(_col(table, 2).calculated_formula, "=A3*10")
         self.assertEqual([ws.get_formula(a1) for a1 in ("C3", "C4", "C5")], ["=A3*10", "=B4+1", None])
 
-    def test_array_and_plain_formulas_rewrite_each_other_and_a_1x1_array_formula_changes_only_its_cell(self) -> None:
+    def test_array_and_plain_formulas_rewrite_each_other_and_a_1x1_array_formula_fills_a_blank_column(self) -> None:
         ws, table = _calc_table(self.wb)
         table.update(columns=_calc(2, "=A3*10"))
         ws.set_formula("C4", "=SEQUENCE(1)")
@@ -443,9 +443,10 @@ class CellWriteRuleTests(unittest.TestCase):
         with Workbook.create_default() as other:
             ws2, table2 = _calc_table(other)
             ws2.set_array_formula(ArrayFormula(range="C4", formula="=A4*10"))
-            self.assertIsNone(_col(table2, 2).calculated_formula)
-            self.assertIsNone(ws2.get_formula("C3"))
-            self.assertIsNone(ws2.get_formula("C5"))
+            self.assertEqual(_col(table2, 2).calculated_formula, "=A3*10")
+            self.assertEqual([ws2.get_formula(a1) for a1 in ("C3", "C4", "C5")], ["=A3*10", "=A4*10", "=A5*10"])
+            self.assertIsNotNone(ws2.get_array_formula("C3"))
+            self.assertIsNotNone(ws2.get_array_formula("C5"))
 
     def test_blanking_the_last_non_blank_cell_removes_the_mark(self) -> None:
         ws, table = _calc_table(self.wb)

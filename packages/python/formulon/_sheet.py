@@ -8511,8 +8511,15 @@ class Sheet(_NoCopy):
         rectangle partially overlaps another array, or intersects a merged
         area, a data table, a PivotTable or (for more than one cell) a table.
         Writing to the top-left cell of a block replaces the whole block.
-        Unlike :meth:`set_formula`, it never sets a number format, and a
-        1 x 1 block in a table's data cell never fills the column or marks it.
+        Unlike :meth:`set_formula`, it never sets a number format. A 1 x 1
+        block grows a table as :meth:`set_value` does. Entered into a table's
+        data cell, one in a column the growth adds included, whose column has
+        no calculated formula and whose other data cells are all blank, it
+        fills the column: the formula, moved to the first data row, becomes
+        the column's calculated formula (``TableColumn.calculated_formula``),
+        kept as an array formula, and every other data cell takes it moved to
+        its row as a 1 x 1 block. Otherwise only its cell changes. A larger
+        block never grows a table.
 
         The top-left cell of the range decides for the whole range: when its
         number format is a text format (see :meth:`set_formula`), every cell

@@ -274,8 +274,10 @@ Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t s
   const DataRows rows = data_rows_of(tables_[*table_index], rect);
   Sheet& sheet = sheets_[sheet_index];
   const Cell* cell = sheet.cell_at(row, col);
+  // A one-cell legacy array fills as one-cell arrays (measured).
+  const bool one_cell_array = cell != nullptr && cell->array_block_rows == 1U && cell->array_block_cols == 1U;
   if (rows.count == 0U || row < rows.first || row > rows.last() || cell == nullptr || cell->formula_text.empty() ||
-      cell->array_block_rows != 0U) {
+      (cell->array_block_rows != 0U && !one_cell_array)) {
     return entered;
   }
   Arena entered_arena;
@@ -296,7 +298,11 @@ Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t s
   }
   const std::string& mark = moved.front();
   const bool dynamic = cell->dynamic_array;
+  const bool array = dynamic || one_cell_array;
   TableColumn& column = tables_[*table_index].columns[col - rect.first_col];
+  if (one_cell_array && !column.calculated_column_formula.empty()) {
+    return entered;
+  }
   if (column.calculated_column_formula.empty()) {
     // An unmarked column fills only when every other data cell is blank.
     if (!other_data_cells_all(sheet, rows, col, row,
@@ -330,7 +336,7 @@ Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t s
   }
 
   column.calculated_column_formula = mark;
-  column.calculated_column_formula_array = dynamic;
+  column.calculated_column_formula_array = array;
   const std::uint32_t entered_xf = select_effective_xf(sheet, row, col).xf_index;
   const std::uint16_t num_fmt_id = entered_xf < styles_.cell_xfs.size() ? styles_.cell_xfs[entered_xf].num_fmt_id : 0U;
   // The column's differential format carries the entered cell's number format, in the locale's code.
@@ -343,8 +349,9 @@ Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t s
     if (r == row) {
       continue;
     }
+    const std::uint32_t block = one_cell_array ? 1U : 0U;
     put_cell_formula_locked(sheet_index, r, col, prepare_formula("=" + moved[r - rows.first], FormulaSource::kRendered),
-                            0U, 0U);
+                            block, block);
     // The filled cell shows the entered cell's number format, whatever it showed before.
     const std::uint32_t shown = select_effective_xf(sheet, r, col).xf_index;
     CellXf xf = shown < styles_.cell_xfs.size() ? styles_.cell_xfs[shown] : CellXf{};
@@ -355,7 +362,7 @@ Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t s
     }
   }
   const MergeRange cells{rows.first, col, rows.last(), col};
-  regroup_calculated_column(sheet, cells, *root, dynamic);
+  regroup_calculated_column(sheet, cells, *root, array);
   const TableMetadata& table = tables_[*table_index];
   reindex_formulas_referencing_table(sheets_, engine_->locked_mutator(), *this, {table.name, table.display_name});
   return cells;

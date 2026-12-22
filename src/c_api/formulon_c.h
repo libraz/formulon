@@ -11369,8 +11369,18 @@ FM_API fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, size_t sh
  * whole block, which is how a block is cleared; a write to any other cell
  * of a block is refused. Structured references are bound at the
  * top-left cell as `fm_sheet_set_formula` binds them. Unlike
- * `fm_sheet_set_formula`, it never sets a number format, and a 1 x 1
- * array formula in a table's data cell never fills the column or marks it.
+ * `fm_sheet_set_formula`, it never sets a number format.
+ *
+ * A 1 x 1 array formula grows a table as "Table growth" describes. Entered
+ * into a table's data cell, one in a column the growth adds included, whose
+ * column has no calculated formula and whose other data cells are all blank,
+ * it fills the column: the formula, moved to the first data row, becomes the
+ * column's calculated formula (`fm_table_column_info_t.calculated_formula`),
+ * kept as an array formula, and every other data cell takes it moved to its
+ * row as a 1 x 1 array formula. Otherwise only its cell changes. A larger
+ * rectangle never grows a table.
+ *
+ * Table growth: see "Table growth" under Status rules.
  *
  * The top-left cell of `range` decides for the whole rectangle. When its
  * number format (own, else row's, else column's) is a text format, as

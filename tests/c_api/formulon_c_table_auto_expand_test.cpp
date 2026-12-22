@@ -10,6 +10,7 @@
 
 #include "c_api/formulon_c.h"
 #include "formulon_c_out_index.h"
+#include "formulon_c_record_arg.h"
 #include "formulon_c_setters.h"
 #include "formulon_c_test_helpers.h"
 #include "gtest/gtest.h"
@@ -402,6 +403,49 @@ TEST(FormulonCApiTableAutoExpand, FormulaInTheAddedColumnMarksItCalculated) {
   EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 3, 3}));
   EXPECT_EQ(CalculatedFormula(wb.handle, 2), "=[@a]+1");
   EXPECT_EQ(Number(wb.handle, 0, 3, 3), 3.0);
+}
+
+// The legacy array block at (`row`, `col`), as "<rect> <formula>", or "" when the cell holds none.
+std::string ArrayAt(fm_workbook_t* wb, std::uint32_t row, std::uint32_t col) {
+  std::int32_t present = 0;
+  fm_array_formula_info_t info = FM_STRUCT_INIT(fm_array_formula_info_t);
+  EXPECT_EQ(fm_sheet_get_array_formula(wb, 0, row, col, &present, &info), 0);
+  if (present == 0) {
+    return "";
+  }
+  return std::to_string(info.rect.first_row) + "," + std::to_string(info.rect.first_col) + ":" +
+         std::to_string(info.rect.last_row) + "," + std::to_string(info.rect.last_col) + " " + info.formula;
+}
+
+TEST(FormulonCApiTableAutoExpand, OneCellArrayRightOfATableAddsAColumnFilledWithOneCellArrays) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, record_arg(fm_cell_rect_t{2, 3, 2, 3}), "=B3*2"), 0)
+      << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 3, 3}));
+  EXPECT_EQ(ColumnNames(wb.handle), (std::vector<std::string>{"a", "b", "Column1"}));
+  EXPECT_EQ(CalculatedFormula(wb.handle, 2), "=B3*2");
+  EXPECT_EQ(ArrayAt(wb.handle, 2, 3), "2,3:2,3 =B3*2");
+  EXPECT_EQ(ArrayAt(wb.handle, 3, 3), "3,3:3,3 =B4*2");
+  EXPECT_EQ(Number(wb.handle, 0, 3, 3), 4.0);
+}
+
+TEST(FormulonCApiTableAutoExpand, OneCellArrayBelowATableAddsARow) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, record_arg(fm_cell_rect_t{4, 1, 4, 1}), "=1+1"), 0)
+      << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 4, 2}));
+  EXPECT_EQ(ArrayAt(wb.handle, 4, 1), "4,1:4,1 =1+1");
+  EXPECT_EQ(CalculatedFormula(wb.handle, 0), "");
+}
+
+TEST(FormulonCApiTableAutoExpand, LargerArrayBlockDoesNotGrow) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, record_arg(fm_cell_rect_t{2, 3, 3, 3}), "=B3:B4*2"), 0)
+      << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
 }
 
 TEST(FormulonCApiTableAutoExpand, SpillEnteredIntoTheAddedColumnIsBlocked) {
