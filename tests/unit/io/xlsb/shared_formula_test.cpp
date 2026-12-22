@@ -351,6 +351,13 @@ TEST(XlsbSharedFormula, AbsoluteCellTimesANumberIsOneRecord) {
   ExpectSaved(wb, Cells(ref), {"1,3:3,4 after 1,3: 440100000000001e0a0005"}, "E1,3");
 }
 
+TEST(XlsbSharedFormula, AbsOfACellTimesANumberIsOneRecord) {
+  // =ABS(A2)*10 over D2:D7, as Excel writes it: PtgRefN, PtgFunc ABS, PtgInt 10, PtgMul.
+  const MergeRange ref{1, 3, 6, 3};
+  ExpectSaved(GroupBook(Cells(ref), &ref, "=ABS(@)*10"), Cells(ref),
+              {"1,3:6,3 after 1,3: 4c00000000fdff4118001e0a0005"}, "E1,3");
+}
+
 TEST(XlsbSharedFormula, OverwrittenFirstRowMovesTheRecordToTheNextMember) {
   // D2:E4 with D2 and E2 overwritten: the master is D3, which the members' PtgExp name and the record follows.
   // Opening the save shrinks the group to D3:E4, too small for a record.
@@ -390,12 +397,12 @@ TEST(XlsbSharedFormula, GroupsWithHalfTheirRefRoundedDownStillSharedAreOneRecord
 }
 
 TEST(XlsbSharedFormula, ShapesBeyondTheMeasuredOneAreWrittenCellByCell) {
-  // Only a cell times a number is measured; a call, a bare reference, a chain, another operator, parentheses, a
-  // prefix operator and a constant keep the individual form. Opening the save groups the six cells of each shape
-  // with a reference again; the constant joins none.
+  // Only a cell or ABS of one times a number is measured; another call, a bare reference, a chain, another operator,
+  // parentheses, a prefix operator and a constant keep the individual form. Opening the save groups the six cells of
+  // each shape with a reference again; the constant joins none.
   const MergeRange ref{1, 3, 6, 3};
-  for (const char* pattern :
-       {"=SUM(@,1)", "=@", "=@*10+1", "=@*10*2", "=@+10", "=@&\"x\"", "=10*@", "=(@*10)", "=(@)*10", "=-@", "=5"}) {
+  for (const char* pattern : {"=SUM(@,1)", "=SIGN(@)*10", "=ABS((@))*10", "=(ABS(@))*10", "=@", "=@*10+1", "=@*10*2",
+                              "=@+10", "=@&\"x\"", "=10*@", "=(@*10)", "=(@)*10", "=-@", "=5"}) {
     SCOPED_TRACE(pattern);
     const bool constant = std::string(pattern) == "=5";
     ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr,

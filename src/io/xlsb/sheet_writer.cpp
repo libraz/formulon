@@ -59,6 +59,7 @@
 #include "utils/expected.h"
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
+#include "utils/strings.h"
 #include "value.h"
 
 namespace formulon {
@@ -291,21 +292,32 @@ Expected<void, Error> EmitFormattingAndValidation(std::vector<std::uint8_t>& bod
   return Expected<void, Error>::Ok();
 }
 
-// The one shared formula shape Excel is measured writing as a BrtShrFmla: a cell of its own sheet, each axis
-// relative or absolute, times a number, in that order, with no parentheses.
+// A cell of its own sheet, each axis relative or absolute, with no parentheses.
+bool OwnSheetCell(const parser::AstNode& node) {
+  if (node.kind() != parser::NodeKind::Ref || node.paren_depth() != 0U) {
+    return false;
+  }
+  const parser::Reference& ref = node.as_ref();
+  return ref.sheet.empty() && !ref.is_full_col && !ref.is_full_row;
+}
+
+// The shared formula shapes Excel is measured writing as a BrtShrFmla: such a cell, or ABS of one, times a number,
+// in that order, with no parentheses.
 bool MeasuredSharedShape(const parser::AstNode& node) {
   if (node.kind() != parser::NodeKind::BinaryOp || node.as_binary_arity() != 2U ||
       node.as_binary_op(0) != parser::BinOp::Mul || node.paren_depth() != 0U) {
     return false;
   }
-  const parser::AstNode& cell = node.as_binary_operand(0);
+  const parser::AstNode& operand = node.as_binary_operand(0);
   const parser::AstNode& factor = node.as_binary_operand(1);
-  if (cell.kind() != parser::NodeKind::Ref || factor.kind() != parser::NodeKind::Literal ||
-      !factor.as_literal().is_number() || cell.paren_depth() != 0U || factor.paren_depth() != 0U) {
+  if (factor.kind() != parser::NodeKind::Literal || !factor.as_literal().is_number() || factor.paren_depth() != 0U) {
     return false;
   }
-  const parser::Reference& ref = cell.as_ref();
-  return ref.sheet.empty() && !ref.is_full_col && !ref.is_full_row;
+  if (operand.kind() == parser::NodeKind::Call) {
+    return operand.paren_depth() == 0U && operand.as_call_arity() == 1U &&
+           strings::case_insensitive_eq(operand.as_call_name(), "ABS") && OwnSheetCell(operand.as_call_arg(0));
+  }
+  return OwnSheetCell(operand);
 }
 
 // Groups of at least this many cells in their `ref` with at least half of them, rounded down, still shared are
