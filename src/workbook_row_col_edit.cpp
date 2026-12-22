@@ -981,7 +981,9 @@ struct PreEditSnapshot {
 // highest, in document order; kept pieces stay in the rule and burn their draw,
 // and changed pieces with one formula form one new rule. A reference with an
 // absolute column and a relative row cuts per cell under a row edit; under a
-// column edit every piece is cut at the edit line only.
+// column edit every piece is cut at the edit line only; the per-cell runs are
+// found from the reference offsets, not by visiting cells. A format the edit
+// cannot touch keeps the whole-line handling, which gives the same text.
 // Not yet covered, kept as before: a rule with any reference absolute along the
 // edit axis (Excel renumbers some of those, which also raises later draws), a
 // multi-line or band edit, a single-cell rule, a range reaching the sheet's far
@@ -997,8 +999,11 @@ class CfRefScan final : public parser::RefTransform {
       covered_ = false;
       return ref;
     }
-    const std::uint32_t along = row_axis_ ? ref.row : ref.col;
-    reach_ = std::max(reach_, along > anchor_along_ ? along - anchor_along_ : anchor_along_ - along);
+    const std::int64_t offset =
+        static_cast<std::int64_t>(row_axis_ ? ref.row : ref.col) - static_cast<std::int64_t>(anchor_along_);
+    if (std::find(offsets_.begin(), offsets_.end(), offset) == offsets_.end()) {
+      offsets_.push_back(offset);
+    }
     per_cell_ = per_cell_ || (row_axis_ && ref.col_abs);
     return ref;
   }
@@ -1022,56 +1027,79 @@ class CfRefScan final : public parser::RefTransform {
 
   bool covered() const noexcept { return covered_; }
   bool per_cell() const noexcept { return per_cell_; }
-  std::uint32_t reach() const noexcept { return reach_; }
+  // Each distinct reference's offset from the anchor along the edit axis.
+  const std::vector<std::int64_t>& offsets() const noexcept { return offsets_; }
 
  private:
   bool row_axis_;
   std::uint32_t anchor_along_;
   mutable bool covered_ = true;
   mutable bool per_cell_ = false;
-  mutable std::uint32_t reach_ = 0U;
+  mutable std::vector<std::int64_t> offsets_;
 };
 
-// The rule's formulas, formula1 then formula2 when present.
-std::vector<std::string> cf_rule_formulas(const cf::CFRule& rule) {
-  std::vector<std::string> out;
+// One of a rule's formulas, parsed once; a re-adjusted text keeps the written
+// spelling while no reference in it moves.
+struct CfFormula {
+  std::string_view written;  // the rule's own text, which outlives the parse
+  bool equals = false;
+  const parser::AstNode* root = nullptr;
+};
+
+// The rule's formulas, formula1 then formula2 when present, parsed into `arena`; nothing when one does not parse.
+std::optional<std::vector<CfFormula>> cf_rule_formulas(const cf::CFRule& rule, Arena& arena) {
+  std::vector<CfFormula> out;
   for (const std::optional<std::string>* f : {&rule.formula1, &rule.formula2}) {
-    if (f->has_value()) {
-      out.push_back(**f);
+    if (!f->has_value()) {
+      continue;
     }
+    CfFormula formula;
+    formula.written = **f;
+    const std::string_view body = strip_formula_prefix(formula.written);
+    formula.equals = body.size() != formula.written.size();
+    formula.root = body.empty() ? nullptr : parser::parse_strict(body, arena);
+    if (formula.root == nullptr) {
+      return std::nullopt;
+    }
+    out.push_back(formula);
   }
   return out;
 }
 
-// `formulas` written at `from` as written at `to`; nothing when one does not parse.
-std::optional<std::vector<std::string>> cf_formulas_moved(const std::vector<std::string>& formulas, CellAddress from,
-                                                          CellAddress to) {
+// `trees` moved from `from` to `to`, as a copy moves relative references; nothing when a shift fails.
+std::optional<std::vector<const parser::AstNode*>> cf_trees_moved(const std::vector<const parser::AstNode*>& trees,
+                                                                  CellAddress from, CellAddress to, Arena& arena) {
   const parser::CopyTransform copy(static_cast<std::int32_t>(to.row) - static_cast<std::int32_t>(from.row),
                                    static_cast<std::int32_t>(to.col) - static_cast<std::int32_t>(from.col));
-  std::vector<std::string> out;
-  for (const std::string& f : formulas) {
-    parser::FormulaRewriteResult moved = parser::rewrite_formula(f, copy);
-    if (moved.error) {
+  std::vector<const parser::AstNode*> out;
+  for (const parser::AstNode* tree : trees) {
+    const parser::AstNode* moved = parser::shift_refs(*tree, arena, copy);
+    if (moved == nullptr) {
       return std::nullopt;
     }
-    out.push_back(std::move(moved.text));
+    out.push_back(moved);
   }
   return out;
 }
 
-// The relative form of `formulas` written at `at`, comparable across cells.
-std::optional<std::string> cf_formulas_form(const std::vector<std::string>& formulas, CellAddress at) {
+// The relative form of `trees` written at `at`, comparable across cells.
+std::string cf_trees_form(const std::vector<const parser::AstNode*>& trees, CellAddress at) {
   std::string key;
-  for (const std::string& f : formulas) {
-    Arena arena;
-    const parser::AstNode* root = parser::parse_strict(f, arena);
-    if (root == nullptr) {
-      return std::nullopt;
-    }
-    key += parser::format_formula_r1c1(*root, at.row, at.col);
+  for (const parser::AstNode* tree : trees) {
+    key += parser::format_formula_r1c1(*tree, at.row, at.col);
     key.push_back('\x1f');
   }
   return key;
+}
+
+// The text of `tree`, a re-adjustment of `formula`: its spelling while nothing moved.
+std::string cf_formula_text(const CfFormula& formula, const parser::AstNode* tree) {
+  if (tree == formula.root) {
+    return std::string(formula.written);
+  }
+  std::string text = formula.equals ? "=" : "";
+  text += parser::format_formula(*tree);
+  return text;
 }
 
 struct CfPiece {
@@ -1079,7 +1107,7 @@ struct CfPiece {
   std::uint32_t along_last;
   std::uint32_t cross_first;
   std::uint32_t cross_last;
-  std::vector<std::string> formulas;  // as written at the piece's first cell
+  std::vector<const parser::AstNode*> trees;  // after the edit, as written at the piece's first cell
   std::string form;
 };
 
@@ -1108,9 +1136,17 @@ std::vector<cf::CFCellRange> cf_joined_ranges(const std::vector<const CfPiece*>&
   return out;
 }
 
-// The pieces of `format` after `edit`, in sqref order; nothing when the format is not covered (see above).
-std::optional<std::vector<CfPiece>> cf_format_pieces(const cf::ConditionalFormat& format, const StructuralEdit& edit,
-                                                     const parser::RefTransform& transform, std::string& orig_form) {
+// A covered format's formulas, its form at the anchor, and its pieces after the edit in sqref order.
+struct CfFormatPieces {
+  std::vector<CfFormula> formulas;
+  std::string form;
+  std::vector<CfPiece> pieces;
+};
+
+// The pieces of `format` after `edit`, parsed into `arena`; nothing when the format is not covered (see above) or
+// the edit cannot touch it, which the whole-line handling then keeps.
+std::optional<CfFormatPieces> cf_format_pieces(const cf::ConditionalFormat& format, const StructuralEdit& edit,
+                                               const parser::RefTransform& transform, Arena& arena) {
   if (format.rules.size() != 1U || format.pivot_scope || format.ext_lst_raw.has_value() || format.sqref.empty() ||
       (format.sqref.size() == 1U && format.sqref.front().first == format.sqref.front().last)) {
     return std::nullopt;
@@ -1132,49 +1168,57 @@ std::optional<std::vector<CfPiece>> cf_format_pieces(const cf::ConditionalFormat
     return std::nullopt;
   }
   const CellAddress anchor = cf::sqref_anchor(format.sqref);
-  const std::vector<std::string> formulas = cf_rule_formulas(rule);
-  CfRefScan scan(row_axis, along(anchor));
-  for (const std::string& f : formulas) {
-    Arena arena;
-    const parser::AstNode* root = parser::parse_strict(f, arena);
-    if (root == nullptr || parser::shift_refs(*root, arena, scan) == nullptr) {
-      return std::nullopt;
-    }
-  }
-  std::optional<std::string> form = cf_formulas_form(formulas, anchor);
-  if (!scan.covered() || !form.has_value()) {
+  std::optional<std::vector<CfFormula>> formulas = cf_rule_formulas(rule, arena);
+  if (!formulas.has_value()) {
     return std::nullopt;
   }
-  orig_form = std::move(*form);
+  std::vector<const parser::AstNode*> roots;
+  CfRefScan scan(row_axis, along(anchor));
+  for (const CfFormula& f : *formulas) {
+    if (parser::shift_refs(*f.root, arena, scan) == nullptr) {
+      return std::nullopt;
+    }
+    roots.push_back(f.root);
+  }
+  if (!scan.covered()) {
+    return std::nullopt;
+  }
   const std::uint32_t idx = edit.index;
+  const std::int64_t line = idx;
+  // A cell at `a` reads `a + d` for each offset `d`; the edit touches neither when both sit on one side of the line.
+  const std::vector<std::int64_t>& offsets = scan.offsets();
+  const std::int64_t low =
+      std::min<std::int64_t>(0, offsets.empty() ? 0 : *std::min_element(offsets.begin(), offsets.end()));
+  const std::int64_t high =
+      std::max<std::int64_t>(0, offsets.empty() ? 0 : *std::max_element(offsets.begin(), offsets.end()));
+  if (std::all_of(format.sqref.begin(), format.sqref.end(), [&](const cf::CFCellRange& range) {
+        const std::int64_t a1 = along(range.first);
+        const std::int64_t a2 = along(range.last);
+        return a2 + high < line || (edit.is_delete ? a1 + low > line : a1 + low >= line && a2 + high + 1 < bound);
+      })) {
+    return std::nullopt;
+  }
+  CfFormatPieces out;
+  out.form = cf_trees_form(roots, anchor);
   const auto moved = [&](std::uint32_t old) {
     return edit.is_delete ? old - (old > idx ? 1U : 0U) : old + (old >= idx ? 1U : 0U);
   };
   // The rule's formulas as the old cell `at` sees them after the edit, and their form there.
   const auto seen_from = [&](CellAddress at, CfPiece& piece) {
-    std::optional<std::vector<std::string>> copied = cf_formulas_moved(formulas, anchor, at);
-    if (!copied.has_value()) {
+    std::optional<std::vector<const parser::AstNode*>> copied = cf_trees_moved(roots, anchor, at, arena);
+    if (!copied.has_value() || moved(along(at)) >= bound) {
       return false;
     }
-    for (std::string& f : *copied) {
-      parser::FormulaRewriteResult edited = parser::rewrite_formula(f, transform);
-      if (edited.error) {
+    for (const parser::AstNode*& tree : *copied) {
+      tree = parser::shift_refs(*tree, arena, transform);
+      if (tree == nullptr) {
         return false;
       }
-      f = std::move(edited.text);
     }
-    if (moved(along(at)) >= bound) {
-      return false;
-    }
-    std::optional<std::string> at_form = cf_formulas_form(*copied, cell(moved(along(at)), cross(at)));
-    if (!at_form.has_value()) {
-      return false;
-    }
-    piece.formulas = std::move(*copied);
-    piece.form = std::move(*at_form);
+    piece.form = cf_trees_form(*copied, cell(moved(along(at)), cross(at)));
+    piece.trees = std::move(*copied);
     return true;
   };
-  std::vector<CfPiece> pieces;
   for (const cf::CFCellRange& range : format.sqref) {
     const std::uint32_t a1 = along(range.first);
     const std::uint32_t a2 = along(range.last);
@@ -1193,27 +1237,24 @@ std::optional<std::vector<CfPiece>> cf_format_pieces(const cf::ConditionalFormat
       spans.emplace_back(a1, a2);
     }
     for (const auto& [s, e] : spans) {
-      // Old intervals whose cells share a form: the span whole, or under a per-cell cut its cells near the line.
-      std::vector<std::pair<std::uint32_t, std::uint32_t>> units;
-      // Beyond `reach` of the line no reference crosses it, so those cells keep the rule's own form.
-      const std::uint32_t lo = std::max(s, idx > scan.reach() ? idx - scan.reach() : 0U);
-      const std::uint32_t hi =
-          static_cast<std::uint32_t>(std::min<std::uint64_t>(e, static_cast<std::uint64_t>(idx) + scan.reach()));
-      if (!row_axis || !scan.per_cell() || lo > hi) {
-        units.emplace_back(s, e);
-      } else {
-        if (s < lo) {
-          units.emplace_back(s, lo - 1U);
+      // First old cells of runs sharing a form: the span whole, or under a per-cell cut, also each cell where one
+      // reference crosses the line or leaves the sheet.
+      std::vector<std::uint32_t> starts{s};
+      if (row_axis && scan.per_cell()) {
+        for (const std::int64_t d : offsets) {
+          for (const std::int64_t c : {line - d, line - d + 1, std::int64_t{bound} - d - 1, std::int64_t{bound} - d}) {
+            if (c > s && c <= e) {
+              starts.push_back(static_cast<std::uint32_t>(c));
+            }
+          }
         }
-        for (std::uint32_t at = lo; at <= hi; ++at) {
-          units.emplace_back(at, at);
-        }
-        if (hi < e) {
-          units.emplace_back(hi + 1U, e);
-        }
+        std::sort(starts.begin(), starts.end());
+        starts.erase(std::unique(starts.begin(), starts.end()), starts.end());
       }
-      const std::size_t span_begin = pieces.size();
-      for (const auto& [u1, u2] : units) {
+      const std::size_t span_begin = out.pieces.size();
+      for (std::size_t u = 0; u < starts.size(); ++u) {
+        const std::uint32_t u1 = starts[u];
+        const std::uint32_t u2 = u + 1U < starts.size() ? starts[u + 1U] - 1U : e;
         CfPiece piece{moved(u1), moved(u2), cross(range.first), cross(range.last), {}, {}};
         if (!seen_from(cell(u1, cross(range.first)), piece)) {
           return std::nullopt;
@@ -1222,15 +1263,16 @@ std::optional<std::vector<CfPiece>> cf_format_pieces(const cf::ConditionalFormat
           piece.along_last = idx;
         }
         piece.along_last = std::min(piece.along_last, bound - 1U);
-        if (pieces.size() > span_begin && pieces.back().form == piece.form) {
-          pieces.back().along_last = piece.along_last;
+        if (out.pieces.size() > span_begin && out.pieces.back().form == piece.form) {
+          out.pieces.back().along_last = piece.along_last;
         } else {
-          pieces.push_back(std::move(piece));
+          out.pieces.push_back(std::move(piece));
         }
       }
     }
   }
-  return pieces;
+  out.formulas = std::move(*formulas);
+  return out;
 }
 
 // The edited sheet's conditional formats this path re-adjusts, taken out of
@@ -1248,20 +1290,25 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
   if (edit.band.has_value() || edit.count != 1U) {
     return plan;
   }
-  std::int32_t next = 0;
-  for (const Sheet& sheet : sheets) {
-    for (const cf::ConditionalFormat& format : sheet.conditional_formats()) {
-      for (const cf::CFRule& rule : format.rules) {
-        next = std::max(next, rule.priority);
+  // The book's highest priority, read when the first draw is made.
+  std::optional<std::int32_t> next;
+  const auto book_highest = [&sheets] {
+    std::int32_t highest = 0;
+    for (const Sheet& sheet : sheets) {
+      for (const cf::ConditionalFormat& format : sheet.conditional_formats()) {
+        for (const cf::CFRule& rule : format.rules) {
+          highest = std::max(highest, rule.priority);
+        }
       }
     }
-  }
+    return highest;
+  };
   std::vector<cf::ConditionalFormat>& formats = sheets[sheet_index].mutable_conditional_formats();
   const bool row_axis = edit.row_axis;
   for (cf::ConditionalFormat& format : formats) {
-    std::string orig_form;
-    std::optional<std::vector<CfPiece>> pieces = cf_format_pieces(format, edit, transform, orig_form);
-    if (!pieces.has_value()) {
+    Arena arena;
+    std::optional<CfFormatPieces> found = cf_format_pieces(format, edit, transform, arena);
+    if (!found.has_value()) {
       const bool gone = edit.is_delete && std::all_of(format.sqref.begin(), format.sqref.end(), [&](const auto& r) {
                           return (row_axis ? r.first.row : r.first.col) == edit.index &&
                                  (row_axis ? r.last.row : r.last.col) == edit.index;
@@ -1274,18 +1321,24 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
     plan.taken.push_back(true);
     plan.survives.push_back(false);
     plan.kept.emplace_back();
-    if (pieces->empty()) {
+    const std::vector<CfPiece>& pieces = found->pieces;
+    const std::string& orig_form = found->form;
+    if (pieces.empty()) {
       continue;
     }
     const bool changed =
-        std::any_of(pieces->begin(), pieces->end(), [&](const CfPiece& p) { return p.form != orig_form; });
-    std::int32_t draw = next;
+        std::any_of(pieces.begin(), pieces.end(), [&](const CfPiece& p) { return p.form != orig_form; });
+    std::int32_t draw = 0;
     if (changed) {
-      next += static_cast<std::int32_t>(pieces->size());
+      if (!next.has_value()) {
+        next = book_highest();
+      }
+      draw = *next;
+      *next += static_cast<std::int32_t>(pieces.size());
     }
     std::vector<const CfPiece*> kept;
     std::vector<std::pair<std::int32_t, std::vector<const CfPiece*>>> groups;
-    for (const CfPiece& piece : *pieces) {
+    for (const CfPiece& piece : pieces) {
       ++draw;
       if (!changed || piece.form == orig_form) {
         kept.push_back(&piece);
@@ -1303,8 +1356,9 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
     const auto rule_over = [&](const std::vector<cf::CFCellRange>& ranges, const CfPiece& first,
                                std::int32_t priority) -> std::optional<cf::ConditionalFormat> {
       const CellAddress at = cf_piece_range(first, row_axis).first;
-      std::optional<std::vector<std::string>> texts = cf_formulas_moved(first.formulas, at, cf::sqref_anchor(ranges));
-      if (!texts.has_value()) {
+      std::optional<std::vector<const parser::AstNode*>> trees =
+          cf_trees_moved(first.trees, at, cf::sqref_anchor(ranges), arena);
+      if (!trees.has_value()) {
         return std::nullopt;
       }
       cf::ConditionalFormat out;
@@ -1312,9 +1366,9 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
       out.rules.push_back(format.rules.front());
       cf::CFRule& rule = out.rules.front();
       rule.priority = priority;
-      rule.formula1 = (*texts)[0];
-      if (rule.formula2.has_value() && texts->size() > 1U) {
-        rule.formula2 = (*texts)[1];
+      rule.formula1 = cf_formula_text(found->formulas[0], (*trees)[0]);
+      if (rule.formula2.has_value() && trees->size() > 1U) {
+        rule.formula2 = cf_formula_text(found->formulas[1], (*trees)[1]);
       }
       return out;
     };

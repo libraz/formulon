@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -46,6 +47,8 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "miniz.h"
+#include "parser/ast_shift.h"
+#include "parser/ref_transforms.h"
 #include "sheet.h"
 #include "workbook.h"
 
@@ -685,6 +688,89 @@ TEST(CfSqrefExcelGapFixture, SplitRulesDrawPrioritiesAboveTheBooksHighest) {
                   {"d04", true, true, 2U},
                   {"d05", true, true, 2U}},
                  {"d05"});
+}
+
+// A format an edit cannot touch keeps the whole-line handling it had: its
+// formulas rewritten through the edit and its ranges shifted. Each fixture
+// sheet is edited wholly past its formats and wholly before them.
+void CheckUntouchedFormats(const std::string& stem) {
+  for (const bool row_axis : {true, false}) {
+    for (const bool before_all : {false, true}) {
+      Workbook wb = Load(ReadFixture("cf_piece_edit/" + stem + "_authored.xlsx"));
+      const std::uint32_t index = before_all ? 0U : (row_axis ? 60000U : 10000U);
+      const std::uint32_t bound = row_axis ? Sheet::kMaxRows : Sheet::kMaxCols;
+      for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+        SCOPED_TRACE(stem + " " + wb.sheet(i).name() + (row_axis ? " row " : " col ") + std::to_string(index));
+        const std::vector<cf::ConditionalFormat> was = wb.sheet(i).conditional_formats();
+        ASSERT_TRUE(static_cast<bool>(row_axis ? wb.insert_rows(i, index, 1U) : wb.insert_cols(i, index, 1U)));
+        const std::vector<cf::ConditionalFormat>& now = wb.sheet(i).conditional_formats();
+        ASSERT_EQ(now.size(), was.size());
+        const parser::RowColShiftTransform shift(wb.sheet(i).name(),
+                                                 row_axis ? parser::RowColAxis::kRow : parser::RowColAxis::kCol,
+                                                 parser::RowColEdit::kInsert, index, 1U, /*local_means_target=*/true);
+        const auto along = [row_axis](CellAddress at) { return row_axis ? at.row : at.col; };
+        for (std::size_t k = 0; k < was.size(); ++k) {
+          const bool far_edge = std::any_of(was[k].sqref.begin(), was[k].sqref.end(),
+                                            [&](const cf::CFCellRange& r) { return along(r.last) == bound - 1U; });
+          if (!far_edge) {
+            ASSERT_EQ(now[k].sqref.size(), was[k].sqref.size());
+            for (std::size_t r = 0; r < was[k].sqref.size(); ++r) {
+              const std::uint32_t first = along(was[k].sqref[r].first);
+              const std::uint32_t last = along(was[k].sqref[r].last);
+              EXPECT_EQ(along(now[k].sqref[r].first), first + (first >= index ? 1U : 0U));
+              EXPECT_EQ(along(now[k].sqref[r].last), last + (last >= index ? 1U : 0U));
+            }
+          }
+          ASSERT_EQ(now[k].rules.size(), was[k].rules.size());
+          for (std::size_t r = 0; r < was[k].rules.size(); ++r) {
+            EXPECT_EQ(now[k].rules[r].priority, was[k].rules[r].priority);
+            for (const auto field : {&cf::CFRule::formula1, &cf::CFRule::formula2}) {
+              const std::optional<std::string>& f = was[k].rules[r].*field;
+              ASSERT_EQ((now[k].rules[r].*field).has_value(), f.has_value());
+              if (f.has_value()) {
+                EXPECT_EQ(*(now[k].rules[r].*field), parser::rewrite_formula(*f, shift).text);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST(CfSqrefExcelGapFixture, AFormatTheEditCannotTouchKeepsItsText) {
+  for (const char* stem : {"asym1", "asym2", "dord", "splt", "refb", "refc"}) {
+    CheckUntouchedFormats(stem);
+  }
+}
+
+// A reference far from the anchor cuts the range only where it crosses the
+// edit line, however far it reaches.
+TEST(CfSqrefExcelGapFixture, ALongReachRuleIsCutWhereItsReferencesCross) {
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back(cf::CFCellRange{CellAddress{0U, 0U}, CellAddress{199999U, 0U}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::Expression;
+  rule.priority = 1;
+  rule.formula1 = "$A1>$A100001";
+  format.rules.push_back(rule);
+  wb.sheet(0).mutable_conditional_formats().push_back(format);
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 150000U, 1U)));
+  const std::vector<cf::ConditionalFormat>& now = wb.sheet(0).conditional_formats();
+  ASSERT_EQ(now.size(), 2U);
+  ASSERT_EQ(now[0].sqref.size(), 2U);
+  EXPECT_EQ(now[0].sqref[0].first.row, 0U);
+  EXPECT_EQ(now[0].sqref[0].last.row, 49999U);
+  EXPECT_EQ(now[0].sqref[1].first.row, 150001U);
+  EXPECT_EQ(now[0].sqref[1].last.row, 200000U);
+  EXPECT_EQ(now[0].rules.front().priority, 1);
+  EXPECT_EQ(now[0].rules.front().formula1, std::optional<std::string>("$A1>$A100001"));
+  ASSERT_EQ(now[1].sqref.size(), 1U);
+  EXPECT_EQ(now[1].sqref[0].first.row, 50000U);
+  EXPECT_EQ(now[1].sqref[0].last.row, 150000U);
+  EXPECT_EQ(now[1].rules.front().priority, 3);
+  EXPECT_EQ(now[1].rules.front().formula1, std::optional<std::string>("$A50001>$A150002"));
 }
 
 }  // namespace
