@@ -74,12 +74,7 @@ std::optional<Occupant> data_table_in(const Sheet& sheet, const MergeRange& targ
 }
 
 std::optional<Occupant> array_in(const Sheet& sheet, const MergeRange& target) {
-  for (const CellAddress address : sheet.formula_cells_in(0U, 0U, target.last_row, target.last_col)) {
-    const std::optional<MergeRange> found = detail::array_block_rect(sheet, address);
-    if (!found.has_value()) {
-      continue;
-    }
-    const MergeRange& block = *found;
+  for (const MergeRange& block : sheet.array_blocks_in(target.last_row, target.last_col)) {
     if (intersects(block, target)) {
       return occupant_at(Occupant::Kind::kArray, block, target);
     }
@@ -193,10 +188,8 @@ SpillCause detail::report_blocker_cause(const Workbook& wb, std::size_t sheet_in
   for (const DataTable& table : sheet.data_tables()) {
     consider_rect(normalized(table.ref));
   }
-  for (const CellAddress address : sheet.formula_cells_in(0U, 0U, target.last_row, target.last_col)) {
-    if (const std::optional<MergeRange> block = detail::array_block_rect(sheet, address); block.has_value()) {
-      consider_rect(*block);
-    }
+  for (const MergeRange& block : sheet.array_blocks_in(target.last_row, target.last_col)) {
+    consider_rect(block);
   }
   for (const MergeRange& merge : sheet.merges()) {
     if (!contains(own, normalized(merge))) {
@@ -357,12 +350,7 @@ Expected<void, Error> Workbook::move_pivot(std::size_t sheet_index, std::size_t 
     return refuse("The report would overlap another PivotTable");
   }
   // An array block or data table wholly inside is pasted over; one crossing the destination's edge refuses.
-  for (const CellAddress address : sheet.formula_cells_in(0U, 0U, dest.last_row, dest.last_col)) {
-    const std::optional<MergeRange> found = detail::array_block_rect(sheet, address);
-    if (!found.has_value()) {
-      continue;
-    }
-    const MergeRange& block = *found;
+  for (const MergeRange& block : sheet.array_blocks_in(dest.last_row, dest.last_col)) {
     if (intersects(block, dest) && !contains(dest, block)) {
       return refuse("The report would overlap an array formula");
     }

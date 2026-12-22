@@ -598,9 +598,8 @@ Expected<void, Error> CheckSheetObjects(const Workbook& wb, std::size_t sheet_in
       return Touching(op, "a dynamic-array spill");
     }
   }
-  for (const CellAddress at : sheet.all_formula_cells()) {
-    const std::optional<MergeRange> block = detail::array_block_rect(sheet, at);
-    if (block.has_value() && Hits(*block, m)) {
+  for (const MergeRange& block : sheet.array_blocks()) {
+    if (Hits(block, m)) {
       return Touching(op, "an array formula");
     }
   }

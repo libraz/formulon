@@ -69,19 +69,33 @@ const char* insert_pushes_content_off(const Sheet& sheet, const StylesTable& sty
                                         : MergeRange{across_first, first_lost, across_last, bound - 1U};
   const auto in_lost = [&lost](std::uint32_t row, std::uint32_t col) { return contains(lost, row, col); };
   bool formatted = false;
-  for (const auto& [row, cells] : sheet.rows()) {
-    if (row < lost.first_row || row > lost.last_row) {
-      continue;
-    }
+  // Whether the row's lost cells hold a value or formula; notes whether they draw anything.
+  const auto holds_content = [&](const RowCells& cells) {
     for (const RowCells::Entry& entry : cells.entries_in(lost.first_col, lost.last_col + 1ULL)) {
       if (!entry.cell.formula_text.empty() || !entry.cell.cached_value.is_blank()) {
-        return "a value or formula";
+        return true;
       }
       formatted = formatted || xf_is_visible(styles, entry.cell.xf_index);
     }
     const auto [run_lo, run_hi] = cells.runs_in(lost.first_col, lost.last_col + 1ULL);
     for (const StyleRun* run = run_lo; run != run_hi; ++run) {
       formatted = formatted || xf_is_visible(styles, run->xf);
+    }
+    return false;
+  };
+  // A strip shorter than the stored rows is looked up row by row rather than found by a walk of every row.
+  if (lost.last_row - lost.first_row + 1ULL < sheet.rows().size()) {
+    for (std::uint32_t row = lost.first_row; row <= lost.last_row; ++row) {
+      const auto found = sheet.rows().find(row);
+      if (found != sheet.rows().end() && holds_content(found->second)) {
+        return "a value or formula";
+      }
+    }
+  } else {
+    for (const auto& [row, cells] : sheet.rows()) {
+      if (row >= lost.first_row && row <= lost.last_row && holds_content(cells)) {
+        return "a value or formula";
+      }
     }
   }
   for (const CellComment& comment : sheet.comments()) {
@@ -185,12 +199,7 @@ Expected<void, Error> check_structure_edit(const Workbook& wb, std::size_t sheet
       return refuse(cut, "a data table");
     }
   }
-  for (const CellAddress address : sheet.all_formula_cells()) {
-    const std::optional<MergeRange> found = detail::array_block_rect(sheet, address);
-    if (!found.has_value()) {
-      continue;
-    }
-    const MergeRange& block = *found;
+  for (const MergeRange& block : sheet.array_blocks()) {
     const BandFit fit = fit_of(block);
     if (fit == BandFit::kStraddles) {
       return refuse(StructureEditCut::kSplits, "an array");

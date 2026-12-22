@@ -361,6 +361,32 @@ TEST(PivotBlocked, FieldlessReportIsTheBorderedPlaceholder) {
   EXPECT_EQ(distinct, 9U);
 }
 
+TEST(PivotBlocked, CreationOverALegacyArrayIsRefusedAheadOfAnEarlierCell) {
+  const auto create = [](Workbook& wb) -> std::string {
+    auto table = std::make_unique<PivotTable>();
+    table->set_name("Empty");
+    table->set_pivot_cache_id(kCacheId);
+    table->set_anchor(2U, 6U, 1U, 1U);
+    const Expected<std::size_t, Error> added = wb.add_pivot(kPivotSheet, std::move(table));
+    if (!added) {
+      return added.error().message;
+    }
+    const Expected<void, Error> projected = wb.project_pivot(kPivotSheet, added.value(), ReportPlacement::kRefuse);
+    return projected ? std::string() : projected.error().message;
+  };
+  {
+    Workbook wb = Book();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(kPivotSheet, 4U, 6U, "taken")));  // G5, ahead of the array
+    ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(kPivotSheet, 18U, 7U, 2U, 1U, "={1;2}")));  // H19:H20
+    EXPECT_EQ(create(wb), "The report would overlap an array formula");
+  }
+  {
+    Workbook wb = Book();
+    ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(kPivotSheet, 0U, 7U, 3U, 1U, "={1;2;3}")));  // H1:H3, from above
+    EXPECT_EQ(create(wb), "The report would overlap an array formula");
+  }
+}
+
 TEST(PivotBlocked, CreationOverAnOccupantIsRefused) {
   Workbook wb = Book();
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(kPivotSheet, 19U, 8U, "taken")));  // I20, the frame's last cell
@@ -685,6 +711,23 @@ TEST(PivotBlocked, MoveIsRefusedOntoAPivotAStraddlingArrayOrDataTableOrPastTheEd
   EXPECT_TRUE(wb.array_formula_at(kPivotSheet, 22U, 2U).has_value());
 }
 
+TEST(PivotBlocked, MoveOverAStraddlingArrayIsRefusedAheadOfAStraddlingDataTable) {
+  for (const bool from_above : {false, true}) {
+    SCOPED_TRACE(from_above);
+    Workbook wb = Book();
+    if (from_above) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(kPivotSheet, 18U, 0U, 3U, 1U, "={1;2;3}")));  // A19:A21
+    } else {
+      ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(kPivotSheet, 22U, 1U, 1U, 2U, "={1,2}")));  // B23:C23
+    }
+    ASSERT_TRUE(static_cast<bool>(
+        wb.add_data_table(kPivotSheet, MergeRange{23U, 1U, 23U, 2U}, DataTableInput{}, InputAt(0U, 20U))));
+    const Expected<void, Error> moved = wb.move_pivot(kPivotSheet, 0U, 20U, 0U);
+    ASSERT_FALSE(static_cast<bool>(moved));
+    EXPECT_EQ(moved.error().message, "The report would overlap an array formula");
+  }
+}
+
 TEST(PivotBlocked, MovingABlockedReportCarriesOnlyItsAnchor) {
   const PivotRect control = ControlExtent();
   Workbook wb = Book();
@@ -899,6 +942,19 @@ TEST(PivotBlocked, CauseIsTheFirstBlockerInRowMajorOrder) {
          ASSERT_TRUE(
              static_cast<bool>(wb.add_merge(kPivotSheet, MergeRange{at.row0 + 1U, at.col1, at.row0 + 2U, at.col1})));
          ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(kPivotSheet, at.row1, at.col1, "v")));
+       },
+       SpillCause::kMerged},
+      {"array from above before a merge",
+       [](Workbook& wb, const PivotRect& at) {
+         ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(kPivotSheet, at.row0 - 1U, at.col1, 3U, 1U, "={1;2;3}")));
+         ASSERT_TRUE(static_cast<bool>(wb.add_merge(kPivotSheet, MergeRange{at.row1 - 1U, at.col1, at.row1, at.col1})));
+       },
+       SpillCause::kOccupied},
+      {"merge before an array",
+       [](Workbook& wb, const PivotRect& at) {
+         ASSERT_TRUE(
+             static_cast<bool>(wb.add_merge(kPivotSheet, MergeRange{at.row0 + 1U, at.col1, at.row0 + 2U, at.col1})));
+         ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(kPivotSheet, at.row1, at.col1, 2U, 1U, "={1;2}")));
        },
        SpillCause::kMerged},
   };

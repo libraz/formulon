@@ -1184,6 +1184,20 @@ TEST(InsertDeleteCells, AnArrayFormulaStraddlingTheBandRefusesTheEdit) {
   }
 }
 
+TEST(InsertDeleteCells, AnArrayFormulaRefusalNamesTheCut) {
+  Workbook straddled = Workbook::create();
+  AddArray(straddled, "A6:B7");
+  const auto split = Edit(straddled, "B3:C4", CellShift::kDown);
+  ExpectRefused(split);
+  EXPECT_EQ(split.error().message, "Cannot change part of an array");
+  Workbook pushed = Workbook::create();
+  AddArray(pushed, "A1048575:A1048576");
+  const auto off = Edit(pushed, "A3:A4", CellShift::kDown);
+  ExpectRefused(off);
+  EXPECT_EQ(off.error().message, "Cannot shift an array off the sheet");
+  EXPECT_EQ(ArrayAt(pushed, "A1048575"), "A1048575:A1048576");
+}
+
 TEST(InsertDeleteCells, AnArrayFormulaInsideTheBandMoves) {
   const std::pair<CellShift, const char*> cases[] = {
       {CellShift::kDown, "B8"},

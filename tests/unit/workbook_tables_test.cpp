@@ -261,6 +261,16 @@ TEST(WorkbookTables, AddTableRefusesWhatExcelKeepsATableOffAndUnmergesTheRest) {
   EXPECT_EQ(wb.sheet(0).merges()[0].first_row, 20U);
 }
 
+TEST(WorkbookTables, AddTableSkipsOneCellArraysAndRefusesALaterMultiCellBlock) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_array_formula(0, 1U, 0U, 1U, 1U, "=1").has_value());  // A2
+  ASSERT_TRUE(wb.set_array_formula(0, 2U, 2U, 2U, 1U, "=1").has_value());  // C3:C4
+  const auto refused = wb.add_table(make_table("Wide", "A1:C5", 3));
+  ASSERT_FALSE(refused.has_value());
+  EXPECT_EQ(refused.error().message, "range must not hold a multi-cell array formula");
+  EXPECT_TRUE(wb.add_table(make_table("Narrow", "A1:B5", 2)).has_value());
+}
+
 TEST(WorkbookTables, ResizeChecksWhatExcelsResizeRefuses) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(wb.add_table(make_table("One", "A1:B4", 2)).has_value());
@@ -576,6 +586,22 @@ TEST(WorkbookTableTotalsRow, AStraddlingObjectOnTheRowBelowIsRefusedAndNothingCh
     ExpectTotalsRowRefused(wb, "A1:B3");
     EXPECT_EQ(wb.tables()[1].ref, "B4:C6");
   }
+}
+
+TEST(WorkbookTableTotalsRow, AStraddlingArrayBelowKeepsTheRowsFromShiftingInBothDirections) {
+  Workbook wb = Workbook::create();
+  AddRegions(wb);
+  ASSERT_TRUE(wb.set_array_formula(0, 4U, 1U, 2U, 2U, "=1").has_value());  // B5:C6 straddles A:B; row 4 is free
+  ASSERT_TRUE(wb.set_table_totals_row(0, true).has_value());
+  EXPECT_EQ(wb.tables()[0].ref, "A1:B4");
+  const auto shown = wb.array_formula_at(0, 4U, 1U);
+  ASSERT_TRUE(shown.has_value());
+  EXPECT_EQ(shown->anchor_row, 4U);
+  ASSERT_TRUE(wb.set_table_totals_row(0, false).has_value());
+  EXPECT_EQ(wb.tables()[0].ref, "A1:B3");
+  const auto hidden = wb.array_formula_at(0, 4U, 1U);
+  ASSERT_TRUE(hidden.has_value());
+  EXPECT_EQ(hidden->anchor_row, 4U);
 }
 
 TEST(WorkbookTableTotalsRow, ASpillCrossingTheNewTotalsRowIsBlocked) {

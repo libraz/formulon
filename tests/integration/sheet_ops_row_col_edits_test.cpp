@@ -868,6 +868,58 @@ TEST(WorkbookRowColEdits, EditCuttingIntoAnArrayBlockIsRefusedAndChangesNothing)
   EXPECT_EQ(s.cell_at(3, 0)->cached_value.as_number(), 999.0);
 }
 
+std::string RefusalMessage(const Expected<void, Error>& result) {
+  ExpectPreconditionFailed(result);
+  return result.has_value() ? std::string() : result.error().message;
+}
+
+TEST(WorkbookRowColEdits, ArrayBlockRefusalNamesTheCut) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_array_formula(0, 0, 0, 3, 1, "=1").has_value());
+  EXPECT_EQ(RefusalMessage(wb.insert_rows(0, 1, 1)), "Cannot change part of an array");
+  EXPECT_EQ(RefusalMessage(wb.delete_rows(0, 1, 1)), "Cannot change part of an array");
+  EXPECT_EQ(RefusalMessage(wb.insert_rows(0, 0, Sheet::kMaxRows - 2U)), "Cannot shift an array off the sheet");
+}
+
+TEST(WorkbookRowColEdits, ColumnEditPushingAnArrayBlockOffTheGridIsRefused) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_array_formula(0, 0, 0, 1, 2, "=1").has_value());
+  EXPECT_EQ(RefusalMessage(wb.insert_cols(0, 0, Sheet::kMaxCols - 1U)), "Cannot shift an array off the sheet");
+  EXPECT_EQ(RefusalMessage(wb.insert_cols(0, 1, 1)), "Cannot change part of an array");
+}
+
+TEST(WorkbookRowColEdits, TheFirstArrayBlockInColumnMajorOrderDecidesTheRefusal) {
+  const std::uint32_t bottom = Sheet::kMaxRows - 2U;
+  {
+    // A2:A3 is split by the insert at row 3; D1048575:D1048576 is pushed off, but sits in a later column.
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(wb.set_array_formula(0, 1, 0, 2, 1, "=1").has_value());
+    ASSERT_TRUE(wb.set_array_formula(0, bottom, 3, 2, 1, "=1").has_value());
+    EXPECT_EQ(RefusalMessage(wb.insert_rows(0, 2, 1)), "Cannot change part of an array");
+  }
+  {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(wb.set_array_formula(0, bottom, 0, 2, 1, "=1").has_value());
+    ASSERT_TRUE(wb.set_array_formula(0, 1, 3, 2, 1, "=1").has_value());
+    EXPECT_EQ(RefusalMessage(wb.insert_rows(0, 2, 1)), "Cannot shift an array off the sheet");
+  }
+}
+
+TEST(WorkbookRowColEdits, AnInsertSeesOnlyTheRowsItPushesOffTheGrid) {
+  // More stored rows than the insert pushes off, so the lost rows are looked up one by one.
+  Workbook wb = Workbook::create();
+  for (std::uint32_t row = 0; row < 8U; ++row) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, row, 0, Value::number(static_cast<double>(row)))));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, Sheet::kMaxRows - 3U, 1, Value::number(7.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 0, 2)));
+  ASSERT_NE(wb.sheet(0).cell_at(Sheet::kMaxRows - 1U, 1), nullptr);
+  EXPECT_EQ(RefusalMessage(wb.insert_rows(0, 0, 1)), "Cannot shift a value or formula off the sheet");
+  EXPECT_EQ(RefusalMessage(wb.insert_rows(0, Sheet::kMaxRows - 1U, 1)),
+            "Cannot shift a value or formula off the sheet");
+  EXPECT_EQ(wb.sheet(0).cell_at(Sheet::kMaxRows - 1U, 1)->cached_value.as_number(), 7.0);
+}
+
 TEST(WorkbookRowColEdits, ArrayBlockMovesWholeAndGoesWithAWholeDelete) {
   Workbook wb = ArrayBlockWorkbook();
   // An insert at the anchor row moves the block whole.

@@ -215,14 +215,13 @@ Expected<void, Error> check_table_range_free(const Workbook& wb, std::size_t she
     }
   }
   // A shift can bring a block from below the range into it.
-  const std::vector<CellAddress> formulas =
-      pending.empty() ? sheet.formula_cells_in(0U, 0U, rect.last_row, rect.last_col) : sheet.all_formula_cells();
-  for (const CellAddress address : formulas) {
-    const std::optional<MergeRange> block = detail::array_block_rect(sheet, address);
-    if (!block.has_value() || (block->last_row == block->first_row && block->last_col == block->first_col)) {
+  const std::vector<MergeRange> blocks =
+      pending.empty() ? sheet.array_blocks_in(rect.last_row, rect.last_col) : sheet.array_blocks();
+  for (const MergeRange& block : blocks) {
+    if (block.last_row == block.first_row && block.last_col == block.first_col) {
       continue;
     }
-    if (meets(*block)) {
+    if (meets(block)) {
       return refuse("range must not hold a multi-cell array formula");
     }
   }

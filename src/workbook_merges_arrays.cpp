@@ -45,12 +45,7 @@ Expected<void, Error> check_array_target_free(const Workbook& wb, std::size_t sh
     return make_error(FormulonErrorCode::kPreconditionFailed, what,
                       "row=" + std::to_string(target.first_row) + " col=" + std::to_string(target.first_col));
   };
-  for (const CellAddress address : sheet.all_formula_cells()) {
-    const std::optional<MergeRange> found = detail::array_block_rect(sheet, address);
-    if (!found.has_value()) {
-      continue;
-    }
-    const MergeRange& block = *found;
+  for (const MergeRange& block : sheet.array_blocks()) {
     if (intersects(block, target) && !contains(target, block)) {
       return refuse("range overlaps part of an array formula");
     }
@@ -121,12 +116,7 @@ Expected<void, Error> check_merge_target_free(const Workbook& wb, std::size_t sh
       return refuse("merge overlaps part of a PivotTable");
     }
   }
-  for (const CellAddress address : sheet.formula_cells_in(0U, 0U, merge.last_row, merge.last_col)) {
-    const std::optional<MergeRange> found = detail::array_block_rect(sheet, address);
-    if (!found.has_value()) {
-      continue;
-    }
-    const MergeRange& block = *found;
+  for (const MergeRange& block : sheet.array_blocks_in(merge.last_row, merge.last_col)) {
     if (intersects(block, merge)) {
       return refuse("array formulas are not valid in merged cells");
     }

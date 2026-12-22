@@ -112,9 +112,8 @@ bool band_meets_straddler(const Workbook& wb, std::size_t sheet_index, const Str
       return true;
     }
   }
-  for (const CellAddress address : sheet.all_formula_cells()) {
-    const std::optional<MergeRange> block = array_block_rect(sheet, address);
-    if (block.has_value() && straddles(*block, false)) {
+  for (const MergeRange& block : sheet.array_blocks()) {
+    if (straddles(block, false)) {
       return true;
     }
   }

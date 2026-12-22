@@ -579,6 +579,34 @@ TEST(RangeMove, AnArrayFormulaBlockOverTheSourceRefuses) {
   ExpectMoveRefused(wb, "A1:B2", "E5");
 }
 
+TEST(RangeMove, AnArrayFormulaBlockReachingTheSourceOrDestinationIsNamedInTheRefusal) {
+  struct Case {
+    const char* array;
+    const char* src;
+    const char* dst;
+  };
+  // The first block is anchored outside the source; the second lies over the destination.
+  for (const Case c : {Case{"A1:B2", "B2:C3", "F6"}, Case{"E6:F7", "A1:B2", "D5"}}) {
+    SCOPED_TRACE(c.array);
+    Workbook wb = Workbook::create();
+    SetNumber(wb, "C3", 1.0);
+    const MergeRange block = Rect(c.array);
+    ASSERT_TRUE(wb.set_array_formula(0U, block.first_row, block.first_col, block.last_row - block.first_row + 1U,
+                                     block.last_col - block.first_col + 1U, "=1")
+                    .has_value());
+    const CellAddress to = Addr(c.dst);
+    const auto moved = wb.move_cells(0U, Rect(c.src), to.row, to.col);
+    ASSERT_FALSE(moved.has_value());
+    EXPECT_EQ(moved.error().code, FormulonErrorCode::kNotImplemented);
+    EXPECT_EQ(moved.error().message, "moving cells touching an array formula is not supported");
+  }
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_array_formula(0U, 5U, 0U, 2U, 1U, "=1").has_value());  // A6:A7 under the destination A5:B6
+  const auto copied = wb.copy_cells(0U, Rect("A1:B2"), 4U, 0U);
+  ASSERT_FALSE(copied.has_value());
+  EXPECT_EQ(copied.error().message, "copying cells touching an array formula is not supported");
+}
+
 // ---------------------------------------------------------------------------
 // Refused copies
 // ---------------------------------------------------------------------------

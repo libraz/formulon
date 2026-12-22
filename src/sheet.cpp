@@ -960,6 +960,56 @@ std::vector<CellAddress> Sheet::formula_cells_in(std::uint32_t first_row, std::u
   return out;
 }
 
+std::vector<MergeRange> Sheet::array_blocks_in(std::uint32_t last_row, std::uint32_t last_col) const {
+  std::vector<MergeRange> out;
+  if (!rect_in_grid(0U, 0U, last_row, last_col)) {
+    return out;
+  }
+  const auto block_at = [&out](std::uint32_t row, std::uint32_t col, const Cell& anchor) {
+    if (anchor.array_block_rows != 0U) {
+      out.push_back(MergeRange{row, col, row + anchor.array_block_rows - 1U, col + anchor.array_block_cols - 1U});
+    }
+  };
+  {
+    const ReadLock guard(*this);
+    // A sheet with fewer formulas than stored rows is read through the formula index, already in order; a denser one
+    // by one walk of its rows, which spares a row lookup per formula.
+    if (formula_cells_.size() < rows_.size()) {
+      auto it = formula_cells_.begin();
+      while (it != formula_cells_.end()) {
+        const auto col = static_cast<std::uint32_t>(*it >> 32U);
+        const auto row = static_cast<std::uint32_t>(*it & 0xFFFFFFFFU);
+        if (col > last_col) {
+          break;
+        }
+        if (row > last_row) {
+          it = formula_cells_.lower_bound(formula_cell_key(0U, col + 1U));
+          continue;
+        }
+        if (const Cell* anchor = cell_at_locked(row, col); anchor != nullptr) {
+          block_at(row, col, *anchor);
+        }
+        ++it;
+      }
+      return out;
+    }
+    for (const auto& [row, cells] : rows_) {
+      if (row > last_row) {
+        continue;
+      }
+      for (const RowCells::Entry& entry : cells.entries_in(0U, last_col + 1ULL)) {
+        if (!entry.cell.formula_text.empty()) {
+          block_at(row, entry.col, entry.cell);
+        }
+      }
+    }
+  }
+  sort_by_index(out, [](const MergeRange& lhs, const MergeRange& rhs) {
+    return lhs.first_col != rhs.first_col ? lhs.first_col < rhs.first_col : lhs.first_row < rhs.first_row;
+  });
+  return out;
+}
+
 void Sheet::index_formula_cell_locked(std::uint32_t row, std::uint32_t col, bool has_formula) {
   if (has_formula) {
     formula_cells_.insert(formula_cell_key(row, col));

@@ -154,16 +154,6 @@ inline std::optional<MergeRange> table_rect_on_sheet(const TableMetadata& table,
   return table.sheet_index == sheet_index ? parse_a1_rectangle(table.ref) : std::nullopt;
 }
 
-/// The rectangle of the legacy array block anchored at `address`, else nullopt.
-inline std::optional<MergeRange> array_block_rect(const Sheet& sheet, const CellAddress& address) {
-  const Cell* cell = sheet.cell_at(address.row, address.col);
-  if (cell == nullptr || cell->array_block_rows == 0U) {
-    return std::nullopt;
-  }
-  return MergeRange{address.row, address.col, address.row + cell->array_block_rows - 1U,
-                    address.col + cell->array_block_cols - 1U};
-}
-
 /// Index of the cache with `cache_id` in `caches`, or `caches.size()` when none has it.
 std::size_t pivot_cache_slot(const std::vector<std::unique_ptr<pivot::PivotCache>>& caches, std::uint32_t cache_id);
 

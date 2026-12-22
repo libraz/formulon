@@ -1015,6 +1015,22 @@ TEST(WorkbookTableChecks, TheResizeCheckReadsStructuresWhereAPendingShiftMovesTh
              FormulonErrorCode::kInvalidArgument);
 }
 
+TEST(WorkbookTableChecks, TheResizeCheckSeesAMultiCellArrayABlockPendingShiftBringsIn) {
+  const std::vector<PendingShift> pending{PendingShift{0U, Rect("A4:B4"), CellShift::kUp}};
+  Workbook wb = Book();
+  AddTable(wb, MakeTable("Sales", "A1:B3", {"P", "Q"}));
+  ASSERT_TRUE(wb.set_array_formula(0, 5U, 0U, 2U, 1U, "=1").has_value());  // A6:A7 moves up to A5:A6
+  EXPECT_TRUE(wb.check_table_resize(0, Rect("A1:B5"), ShapeOf(wb, 0), {}).has_value());
+  const auto refused = wb.check_table_resize(0, Rect("A1:B5"), ShapeOf(wb, 0), pending);
+  ASSERT_FALSE(refused.has_value());
+  EXPECT_EQ(refused.error().message, "range must not hold a multi-cell array formula");
+
+  Workbook single = Book();
+  AddTable(single, MakeTable("Sales", "A1:B3", {"P", "Q"}));
+  ASSERT_TRUE(single.set_array_formula(0, 5U, 1U, 1U, 1U, "=1").has_value());  // B6 moves up to B5
+  EXPECT_TRUE(single.check_table_resize(0, Rect("A1:B5"), ShapeOf(single, 0), pending).has_value());
+}
+
 TEST(WorkbookTableChecks, TheTotalsRowCheckReadsCellsWhereAPendingShiftMovesThem) {
   Workbook wb = Book();
   AddTable(wb, MakeTable("Sales", "A1:B3", {"P", "Q"}));

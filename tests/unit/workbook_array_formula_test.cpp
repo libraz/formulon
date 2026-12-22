@@ -306,5 +306,47 @@ TEST(WorkbookArrayFormula, BlockSurvivesAnXlsxRoundTrip) {
   EXPECT_EQ(dst.sheet(0).resolve_cell_value(2, 2), Value::number(6.0));
 }
 
+TEST(WorkbookArrayFormula, AWhollyInsideBlockIsSkippedAndALaterPartialOverlapStillRefuses) {
+  Workbook wb = OneSheet();
+  ASSERT_TRUE(wb.set_array_formula(0, 1, 1, 1, 1, "=1"));  // B2, inside A1:E3
+  ASSERT_TRUE(wb.set_array_formula(0, 2, 4, 2, 1, "=1"));  // E3:E4, cut by A1:E3
+  const auto refused = wb.set_array_formula(0, 0, 0, 3, 5, "=1");
+  ASSERT_FALSE(static_cast<bool>(refused));
+  EXPECT_EQ(refused.error().message, "range overlaps part of an array formula");
+  EXPECT_TRUE(wb.array_formula_at(0, 1, 1).has_value());
+}
+
+TEST(WorkbookArrayFormula, APartialOverlapIsReportedBeforeAMergeInTheRectangle) {
+  Workbook wb = OneSheet();
+  ASSERT_TRUE(wb.set_array_formula(0, 4, 4, 2, 1, "=1"));  // E5:E6
+  ASSERT_TRUE(wb.add_merge(0, MergeRange{0, 1, 0, 2}));    // B1:C1
+  const auto refused = wb.set_array_formula(0, 0, 0, 5, 5, "=1");
+  ASSERT_FALSE(static_cast<bool>(refused));
+  EXPECT_EQ(refused.error().message, "range overlaps part of an array formula");
+  // Without the partly covered block in reach, the merge is what refuses.
+  const auto merged = wb.set_array_formula(0, 0, 0, 4, 5, "=1");  // A1:E4
+  ASSERT_FALSE(static_cast<bool>(merged));
+  EXPECT_EQ(merged.error().message, "array formulas are not valid in merged cells");
+}
+
+TEST(WorkbookArrayFormula, AMergeOverABlockIsRefusedAheadOfADataTableAndForABlockAnchoredAboveIt) {
+  Workbook wb = OneSheet();
+  ASSERT_TRUE(wb.set_cell_formula(0, 0, 3, "=A1*2"));
+  DataTableInput input;
+  input.present = true;
+  input.row = 0;
+  input.col = 0;
+  ASSERT_TRUE(wb.add_data_table(0, MergeRange{1, 3, 3, 3}, DataTableInput{}, input));  // D2:D4
+  ASSERT_TRUE(wb.set_array_formula(0, 2, 1, 3, 1, "=1"));                              // B3:B5
+  ASSERT_TRUE(wb.set_array_formula(0, 9, 1, 3, 1, "=1"));                              // B10:B12
+  for (const MergeRange merge : {MergeRange{1, 1, 2, 3}, MergeRange{10, 0, 10, 1}}) {  // B2:D3, A11:B11
+    const auto refused = wb.add_merge(0, merge);
+    ASSERT_FALSE(static_cast<bool>(refused)) << merge.first_row;
+    EXPECT_EQ(refused.error().code, FormulonErrorCode::kPreconditionFailed);
+    EXPECT_EQ(refused.error().message, "array formulas are not valid in merged cells");
+  }
+  EXPECT_TRUE(wb.sheet(0).merges().empty());
+}
+
 }  // namespace
 }  // namespace formulon

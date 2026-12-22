@@ -686,6 +686,14 @@ class Sheet {
   /// Every formula cell of the sheet, in the order `formula_cells_in` returns.
   std::vector<CellAddress> all_formula_cells() const { return formula_cells_in(0U, 0U, kMaxRows - 1U, kMaxCols - 1U); }
 
+  /// The legacy array formula (CSE) blocks anchored inside `[0..last_row] x [0..last_col]`, each as the rectangle
+  /// its anchor's extent covers, anchors in the order `formula_cells_in` returns them. One read under
+  /// `spill_mutex_`.
+  std::vector<MergeRange> array_blocks_in(std::uint32_t last_row, std::uint32_t last_col) const;
+
+  /// Every legacy array formula block of the sheet, as `array_blocks_in` returns them.
+  std::vector<MergeRange> array_blocks() const { return array_blocks_in(kMaxRows - 1U, kMaxCols - 1U); }
+
   /// One populated coordinate handed to a `cells_in_range` visitor.
   struct RangeCell {
     std::uint32_t row = 0;
