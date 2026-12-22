@@ -1433,7 +1433,7 @@ ComponentList DepGraph::canonical_component_order(const ComponentList& sccs, con
     sort_ascending(frontier);
     next_frontier.clear();
     for (const std::uint64_t at : frontier) {
-      const std::uint32_t current = component_at[at];
+      const std::uint32_t current = component_at[static_cast<std::size_t>(at)];
       for (std::size_t k = first[current]; k < first[current + 1U]; ++k) {
         const std::uint32_t successor = successors[k];
         if (--in_degree[successor] == 0U) {
