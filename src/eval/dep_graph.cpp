@@ -15,6 +15,7 @@
 
 #include "eval/dep_extractor.h"
 #include "eval/range_dep_index.h"
+#include "utils/dense_key_index.h"
 #include "utils/index_sort.h"
 
 namespace formulon::eval {
@@ -69,65 +70,35 @@ constexpr std::uint64_t member_key(std::uint32_t row, std::uint32_t col) noexcep
 }
 
 // Numbers a graph walk's nodes 0..size()-1 in insertion order, so per-node walk state lives in flat vectors.
-// Open addressing over a table fixed at construction: one allocation, no per-node node or bucket.
+// A cell node keys as sheet, column, row from the high bits down, so vertically adjacent cells share a block.
 class DenseNodeIndex {
  public:
-  static constexpr std::uint32_t kAbsent = UINT32_MAX;
+  static constexpr std::uint32_t kAbsent = DenseKeyIndex::kAbsent;
 
-  explicit DenseNodeIndex(std::size_t max_nodes) {
-    unsigned bits = 4U;
-    while ((std::size_t{1} << bits) < max_nodes * 2U) {
-      ++bits;
-    }
-    shift_ = 64U - bits;
-    mask_ = (std::size_t{1} << bits) - 1U;
-    slots_.assign(mask_ + 1U, Slot{CellNodeId{}, kAbsent});
-    nodes_.reserve(max_nodes);
-  }
+  explicit DenseNodeIndex(std::size_t max_nodes) : index_(max_nodes) {}
 
-  /// The id of `node`, numbering it next when new. At most `max_nodes` distinct nodes.
-  std::uint32_t intern(CellNodeId node) {
-    Slot& slot = slots_[probe(node)];
-    if (slot.id == kAbsent) {
-      assert(nodes_.size() < nodes_.capacity());
-      slot = Slot{node, static_cast<std::uint32_t>(nodes_.size())};
-      nodes_.push_back(node);
-    }
-    return slot.id;
-  }
+  /// The id of `node`, numbering it next when new.
+  std::uint32_t intern(CellNodeId node) { return index_.intern(Key(node)); }
 
   /// The id of `node`, or `kAbsent`.
-  std::uint32_t find(CellNodeId node) const { return slots_[probe(node)].id; }
+  std::uint32_t find(CellNodeId node) const { return index_.find(Key(node)); }
 
-  CellNodeId node(std::uint32_t id) const { return nodes_[id]; }
-  std::size_t size() const noexcept { return nodes_.size(); }
+  CellNodeId node(std::uint32_t id) const {
+    const std::uint64_t key = index_.key(id);
+    return CellNodeId{static_cast<std::uint16_t>(key >> 48U), static_cast<std::uint32_t>(key),
+                      static_cast<std::uint32_t>((key >> 32U) & 0xFFFFU)};
+  }
+  std::size_t size() const noexcept { return index_.size(); }
 
  private:
-  struct Slot {
-    CellNodeId key;
-    std::uint32_t id;
-  };
-  static constexpr unsigned kBlockBits = 4U;
-  static constexpr std::size_t kBlockMask = (std::size_t{1} << kBlockBits) - 1U;
-
-  std::size_t probe(CellNodeId node) const {
-    // Sixteen vertically adjacent cells share a block, so a chain's next lookup stays in cache; blocks are
-    // scattered by Fibonacci hashing, which keeps a wide row from clustering under the mask.
-    const std::uint64_t block = static_cast<std::uint64_t>(node.row >> kBlockBits) |
-                                (static_cast<std::uint64_t>(node.col) << 16U) |
-                                (static_cast<std::uint64_t>(node.sheet_id) << 30U);
-    std::size_t slot =
-        (static_cast<std::size_t>((block * 0x9E3779B97F4A7C15ULL) >> shift_) & ~kBlockMask) | (node.row & kBlockMask);
-    while (slots_[slot].id != kAbsent && slots_[slot].key != node) {
-      slot = (slot + 1U) & mask_;
-    }
-    return slot;
+  // A cell's column fits 16 bits and a range node's is 0.
+  static std::uint64_t Key(CellNodeId node) noexcept {
+    assert(node.col <= 0xFFFFU);
+    return (static_cast<std::uint64_t>(node.sheet_id) << 48U) | (static_cast<std::uint64_t>(node.col) << 32U) |
+           node.row;
   }
 
-  std::vector<Slot> slots_;
-  std::vector<CellNodeId> nodes_;
-  unsigned shift_ = 0U;
-  std::size_t mask_ = 0U;
+  DenseKeyIndex index_;
 };
 
 }  // namespace

@@ -57,6 +57,7 @@
 #include "style_resolve.h"
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
+#include "utils/dense_key_index.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
@@ -297,55 +298,11 @@ const parser::AstNode* CellFormulaRoot(const Cell& cell, Arena& arena) {
   return formula_root_for_save(cell, arena);
 }
 
-// A set of cell keys in one open-addressing table, so marking a cell visited allocates nothing per cell.
-class CellKeySet {
- public:
-  /// Adds `key`; true when it was not present.
-  bool insert(std::uint64_t key) {
-    assert(key != kEmpty);
-    if (2U * (size_ + 1U) > slots_.size()) {
-      Grow();
-    }
-    const std::size_t mask = slots_.size() - 1U;
-    for (std::size_t i = Slot(key);; i = (i + 1U) & mask) {
-      if (slots_[i] == key) {
-        return false;
-      }
-      if (slots_[i] == kEmpty) {
-        slots_[i] = key;
-        ++size_;
-        return true;
-      }
-    }
-  }
-  std::size_t size() const noexcept { return size_; }
-
- private:
-  // No cell key: a row index never reaches 2^32 - 1.
-  static constexpr std::uint64_t kEmpty = ~std::uint64_t{0};
-
-  std::size_t Slot(std::uint64_t key) const noexcept {
-    return static_cast<std::size_t>((key * 0x9E3779B97F4A7C15ULL) >> shift_);
-  }
-  void Grow() {
-    std::vector<std::uint64_t> old(slots_.size() < 64U ? 64U : 2U * slots_.size(), kEmpty);
-    old.swap(slots_);
-    shift_ = 64U;
-    for (std::size_t n = slots_.size(); n > 1U; n >>= 1U) {
-      --shift_;
-    }
-    size_ = 0;
-    for (const std::uint64_t key : old) {
-      if (key != kEmpty) {
-        insert(key);
-      }
-    }
-  }
-
-  std::vector<std::uint64_t> slots_;
-  std::size_t size_ = 0;
-  unsigned shift_ = 64U;
-};
+// A visited-cell key, column above row as the sheet's formula-cell index orders them, so the column-major walk
+// probes within one block of the key table.
+constexpr std::uint64_t VisitedKey(CellAddress at) noexcept {
+  return (static_cast<std::uint64_t>(at.col) << 32U) | at.row;
+}
 
 // A formula cell of a shared-formula group.
 struct GroupCell {
@@ -356,13 +313,14 @@ struct GroupCell {
 // The sharable members of the group over `ref` that no earlier group covered, in row order; the first is the
 // master. The walk visits the formula cells inside `ref`, never its whole area, adding them to `seen` and their
 // count to `*visited`.
-std::vector<GroupCell> GroupMembers(const Sheet& sheet, const MergeRange& ref, CellKeySet& seen, std::size_t* visited) {
+std::vector<GroupCell> GroupMembers(const Sheet& sheet, const MergeRange& ref, DenseKeyIndex& seen,
+                                    std::size_t* visited) {
   std::vector<GroupCell> members;
   const std::vector<CellAddress> cells =
       sheet.formula_cells_in(ref.first_row, ref.first_col, ref.last_row, ref.last_col);
   *visited += cells.size();
   for (const CellAddress& at : cells) {
-    if (!seen.insert(dynamic_array_cell_key(at.row, at.col))) {
+    if (!seen.insert(VisitedKey(at))) {
       continue;
     }
     const Cell* cell = sheet.cell_at(at.row, at.col);
@@ -408,7 +366,7 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
   Arena master_arena;
   Arena member_arena;
   Arena shift_arena;
-  CellKeySet seen;
+  DenseKeyIndex seen;
   std::size_t visited = 0;
   for (const SharedFormulaGroup& group : sheet.shared_formula_groups()) {
     if (visited > 2U * seen.size() + kSharedRevisitSlack) {
