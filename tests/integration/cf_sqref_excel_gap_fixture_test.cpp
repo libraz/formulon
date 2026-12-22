@@ -905,6 +905,151 @@ TEST(CfSqrefExcelGapFixture, AFormatTheEditCannotTouchKeepsItsText) {
   }
 }
 
+// A range absolute along the edit at both ends over several lines: a one-line
+// delete that neither cuts nor moves the rule's ranges gives the rule a new
+// priority only at the range's first or last line, or under a row edit at the
+// line before the last; a delete that cuts the ranges does for any change.
+TEST(CfSqrefExcelGapFixture, AnAbsoluteRangeDrawsAtItsEndLines) {
+  CheckPieceBook("spnl7",
+                 {{"l701", true, true, 19U},
+                  {"l702", true, true, 20U},
+                  {"l703", true, true, 21U},
+                  {"l704", true, true, 22U},
+                  {"l705", true, true, 23U},
+                  {"l706", true, true, 24U},
+                  {"l707", true, true, 25U}},
+                 {});
+  CheckPieceBook("spnl8",
+                 {{"l801", true, true, 19U},
+                  {"l802", true, true, 20U},
+                  {"l803", true, true, 21U},
+                  {"l804", true, true, 22U},
+                  {"l805", true, true, 23U},
+                  {"l806", true, true, 24U},
+                  {"l807", true, true, 25U},
+                  {"l808", true, true, 26U}},
+                 {});
+  CheckPieceBook("spnw2",
+                 {{"w201", true, true, 19U},
+                  {"w202", true, true, 20U},
+                  {"w203", true, true, 21U},
+                  {"w204", true, true, 22U},
+                  {"w205", true, true, 23U}},
+                 {});
+  CheckPieceBook("spnw3",
+                 {{"w301", true, true, 19U},
+                  {"w302", true, true, 20U},
+                  {"w303", true, true, 21U},
+                  {"w304", true, true, 22U},
+                  {"w305", true, true, 23U}},
+                 {});
+  CheckPieceBook("spnh2",
+                 {{"h201", false, true, 4U},
+                  {"h202", false, true, 5U},
+                  {"h203", false, true, 6U},
+                  {"h204", false, true, 7U},
+                  {"h205", false, true, 8U}},
+                 {});
+  CheckPieceBook("spnh3",
+                 {{"h301", false, true, 4U},
+                  {"h302", false, true, 5U},
+                  {"h303", false, true, 6U},
+                  {"h304", false, true, 7U},
+                  {"h305", false, true, 8U}},
+                 {});
+  CheckPieceBook("spnc7",
+                 {{"c701", false, true, 4U},
+                  {"c702", false, true, 5U},
+                  {"c703", false, true, 6U},
+                  {"c704", false, true, 7U},
+                  {"c705", false, true, 8U},
+                  {"c706", false, true, 9U},
+                  {"c707", false, true, 10U}},
+                 {});
+  CheckPieceBook("spnpl",
+                 {{"pl01", true, true, 22U},
+                  {"pl02", true, true, 22U},
+                  {"pl03", true, true, 22U},
+                  {"pl04", false, true, 7U},
+                  {"pl05", false, true, 7U},
+                  {"pl06", false, true, 7U}},
+                 {"pl06"});
+  CheckPieceBook(
+      "spntw",
+      {{"tw01", true, true, 21U}, {"tw02", true, true, 22U}, {"tw03", true, true, 23U}, {"tw04", true, true, 24U}}, {});
+  CheckPieceBook("spncx",
+                 {{"cx01", true, true, 19U},
+                  {"cx02", true, true, 20U},
+                  {"cx03", true, true, 21U},
+                  {"cx04", true, true, 22U},
+                  {"cx05", true, true, 23U}},
+                 {});
+  CheckPieceBook("spncu",
+                 {{"cu01", true, true, 19U},
+                  {"cu02", true, true, 21U},
+                  {"cu03", true, true, 20U},
+                  {"cu04", true, true, 23U},
+                  {"cu05", true, true, 19U},
+                  {"cu06", true, true, 20U},
+                  {"cu07", true, true, 22U},
+                  {"cu08", true, true, 23U},
+                  {"cu09", false, true, 5U},
+                  {"cu10", false, true, 6U},
+                  {"cu11", false, true, 7U}},
+                 {});
+  CheckPieceBook("spnr5",
+                 {{"r501", true, true, 19U},
+                  {"r502", true, true, 20U},
+                  {"r503", true, true, 21U},
+                  {"r504", true, true, 22U},
+                  {"r505", true, true, 23U},
+                  {"r506", true, true, 19U},
+                  {"r507", true, true, 20U},
+                  {"r508", true, true, 21U},
+                  {"r509", true, true, 22U},
+                  {"r510", true, true, 23U},
+                  {"r511", true, true, 19U},
+                  {"r512", true, true, 20U},
+                  {"r513", true, true, 21U},
+                  {"r514", true, true, 22U},
+                  {"r515", true, true, 23U}},
+                 {});
+  CheckPieceBook("spnr6",
+                 {{"r601", true, true, 19U},
+                  {"r602", true, true, 20U},
+                  {"r603", true, true, 21U},
+                  {"r604", true, true, 22U},
+                  {"r605", true, true, 23U},
+                  {"r606", true, true, 24U},
+                  {"r607", true, true, 19U},
+                  {"r608", true, true, 20U},
+                  {"r609", true, true, 21U},
+                  {"r610", true, true, 22U},
+                  {"r611", true, true, 23U},
+                  {"r612", true, true, 24U}},
+                 {});
+  CheckPieceBook("spncl",
+                 {{"cl01", false, true, 4U},
+                  {"cl02", false, true, 5U},
+                  {"cl03", false, true, 6U},
+                  {"cl04", false, true, 7U},
+                  {"cl05", false, true, 8U},
+                  {"cl06", false, true, 4U},
+                  {"cl07", false, true, 5U},
+                  {"cl08", false, true, 6U},
+                  {"cl09", false, true, 7U},
+                  {"cl10", false, true, 8U}},
+                 {});
+  CheckPieceBook("spnma",
+                 {{"ma01", true, true, 19U},
+                  {"ma02", true, true, 20U},
+                  {"ma03", true, true, 21U},
+                  {"ma04", true, true, 22U},
+                  {"ma05", true, true, 23U},
+                  {"ma06", true, true, 24U}},
+                 {});
+}
+
 // A reference far from the anchor cuts the range only where it crosses the
 // edit line, however far it reaches.
 TEST(CfSqrefExcelGapFixture, ALongReachRuleIsCutWhereItsReferencesCross) {

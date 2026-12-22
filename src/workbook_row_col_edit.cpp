@@ -984,11 +984,11 @@ struct PreEditSnapshot {
 // found from the reference offsets, not by visiting cells. A format the edit
 // cannot touch keeps the whole-line handling, which gives the same text.
 // Validations are cut the same way and take no draw.
-// Not yet covered, kept as before: a rule with any reference absolute along the
-// edit axis (Excel renumbers some of those, which also raises later draws), a
-// multi-line or band edit, a single-cell rule, a range reaching the sheet's far
-// edge, a block of several rules or with x14 data, names, other-sheet,
-// whole-line or structured references.
+// Not yet covered, kept as before: a multi-line or band edit, a single-cell rule
+// other than one with a range absolute along the edit axis over several lines
+// under a delete, a range reaching the sheet's far edge, a block of several
+// rules or with x14 data, names, other-sheet, whole-line or structured
+// references.
 class CfRefScan final : public parser::RefTransform {
  public:
   CfRefScan(bool row_axis, std::uint32_t anchor_along, bool takes_absolute) noexcept
@@ -1012,14 +1012,25 @@ class CfRefScan final : public parser::RefTransform {
     per_cell_ = per_cell_ || (row_axis_ && ref.col_abs);
     return ref;
   }
-  // A range absolute along the edit is taken only as one line: a mixed or multi-line one keeps the whole-line
-  // handling, as no measured row decides how its change counts.
+  // A range absolute along the edit at both ends and several lines long is kept as its span; one absolute at a
+  // single end keeps the whole-line handling, as no measured row decides how its change counts.
   std::optional<std::pair<parser::Reference, parser::Reference>> apply_range(
       const parser::Reference& lhs, const parser::Reference& rhs) const override {
     const bool lhs_abs = row_axis_ ? lhs.row_abs : lhs.col_abs;
     const bool rhs_abs = row_axis_ ? rhs.row_abs : rhs.col_abs;
-    if ((lhs_abs || rhs_abs) && (lhs_abs != rhs_abs || (row_axis_ ? lhs.row != rhs.row : lhs.col != rhs.col))) {
+    const std::uint32_t lhs_at = row_axis_ ? lhs.row : lhs.col;
+    const std::uint32_t rhs_at = row_axis_ ? rhs.row : rhs.col;
+    if (lhs_abs != rhs_abs || (lhs_abs && lhs_at != rhs_at && !takes_absolute_)) {
       covered_ = false;
+      return std::make_pair(lhs, rhs);
+    }
+    if (lhs_abs && lhs_at != rhs_at) {
+      if (!lhs.sheet.empty() || !rhs.sheet.empty() || lhs.is_full_col || lhs.is_full_row || rhs.is_full_col ||
+          rhs.is_full_row) {
+        covered_ = false;
+      } else {
+        spans_.emplace_back(std::min(lhs_at, rhs_at), std::max(lhs_at, rhs_at));
+      }
       return std::make_pair(lhs, rhs);
     }
     return parser::RefTransform::apply_range(lhs, rhs);
@@ -1048,12 +1059,15 @@ class CfRefScan final : public parser::RefTransform {
   const std::vector<std::int64_t>& offsets() const noexcept { return offsets_; }
   // The targets along the edit axis of the references absolute along it.
   const std::vector<std::uint32_t>& absolute() const noexcept { return absolute_; }
+  // The first and last lines of the ranges absolute along the edit axis at both ends and several lines long.
+  const std::vector<std::pair<std::uint32_t, std::uint32_t>>& spans() const noexcept { return spans_; }
 
  private:
   bool row_axis_;
   std::uint32_t anchor_along_;
   bool takes_absolute_;
   mutable std::vector<std::uint32_t> absolute_;
+  mutable std::vector<std::pair<std::uint32_t, std::uint32_t>> spans_;
   mutable bool covered_ = true;
   mutable bool per_cell_ = false;
   mutable std::vector<std::int64_t> offsets_;
@@ -1221,10 +1235,15 @@ struct CfFormatPieces {
   std::vector<CfPiece> pieces;
 };
 
-// Whether `edit` may cut `sqref` into pieces: it holds more than one cell and stays clear of the sheet's far edge
-// along the edit, checked before any formula is parsed.
-bool pieces_may_apply(const std::vector<cf::CFCellRange>& sqref, const StructuralEdit& edit) {
-  if (sqref.empty() || (sqref.size() == 1U && sqref.front().first == sqref.front().last)) {
+// Whether `sqref` is one cell.
+bool one_cell(const std::vector<cf::CFCellRange>& sqref) {
+  return sqref.size() == 1U && sqref.front().first == sqref.front().last;
+}
+
+// Whether `edit` may cut `sqref` into pieces: it holds more than one cell, or one when `takes_one_cell`, and stays
+// clear of the sheet's far edge along the edit, checked before any formula is parsed.
+bool pieces_may_apply(const std::vector<cf::CFCellRange>& sqref, const StructuralEdit& edit, bool takes_one_cell) {
+  if (sqref.empty() || (!takes_one_cell && one_cell(sqref))) {
     return false;
   }
   const std::uint32_t bound = edit.row_axis ? Sheet::kMaxRows : Sheet::kMaxCols;
@@ -1258,7 +1277,11 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
     }
     roots.push_back(f.root);
   }
-  if (!scan.covered()) {
+  // A span is taken alone and under a delete only, and a single cell only for a span; other mixes keep the
+  // whole-line handling.
+  const std::vector<std::pair<std::uint32_t, std::uint32_t>>& abs_spans = scan.spans();
+  if (!scan.covered() || (abs_spans.empty() && one_cell(sqref)) ||
+      (!abs_spans.empty() && (!edit.is_delete || !scan.absolute().empty() || !scan.offsets().empty()))) {
     return std::nullopt;
   }
   const std::uint32_t idx = edit.index;
@@ -1270,19 +1293,31 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
   const std::int64_t high =
       std::max<std::int64_t>(0, offsets.empty() ? 0 : *std::max_element(offsets.begin(), offsets.end()));
   // An insert never counts a change to an absolute target; a delete counts any when it cuts a range, else a lost
-  // target when the ranges stay or a reference is relative along the edit.
+  // target when the ranges stay or a reference is relative along the edit. A delete that neither cuts nor moves the
+  // ranges counts a span's change only at its first or last line, or under a row edit the line before the last.
   AbsoluteChange counts = AbsoluteChange::kNone;
-  if (edit.is_delete && !scan.absolute().empty()) {
+  bool draws = false;
+  if (edit.is_delete && (!scan.absolute().empty() || !abs_spans.empty())) {
     const bool cut = std::any_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) {
       return along(range.first) <= idx && idx <= along(range.last);
     });
     const bool moves =
         std::any_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) { return along(range.first) > idx; });
-    counts = cut ? AbsoluteChange::kAny : (!moves || !offsets.empty() ? AbsoluteChange::kLost : AbsoluteChange::kNone);
+    if (cut) {
+      counts = AbsoluteChange::kAny;
+    } else if (!abs_spans.empty()) {
+      draws = !moves &&
+              std::any_of(abs_spans.begin(), abs_spans.end(), [&](const std::pair<std::uint32_t, std::uint32_t>& s) {
+                return idx == s.first || idx == s.second || (row_axis && idx + 1U == s.second);
+              });
+      counts = draws ? AbsoluteChange::kAny : AbsoluteChange::kNone;
+    } else {
+      counts = !moves || !offsets.empty() ? AbsoluteChange::kLost : AbsoluteChange::kNone;
+      draws = counts == AbsoluteChange::kLost &&
+              std::find(scan.absolute().begin(), scan.absolute().end(), idx) != scan.absolute().end();
+    }
   }
-  const bool loses = counts == AbsoluteChange::kLost &&
-                     std::find(scan.absolute().begin(), scan.absolute().end(), idx) != scan.absolute().end();
-  if (!loses && std::all_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) {
+  if (!draws && std::all_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) {
         const std::int64_t a1 = along(range.first);
         const std::int64_t a2 = along(range.last);
         return a2 + high < line || (edit.is_delete ? a1 + low > line : a1 + low >= line && a2 + high + 1 < bound);
@@ -1393,7 +1428,12 @@ std::optional<CfFormatPieces> cf_format_pieces(const cf::ConditionalFormat& form
       rule.ext_lst_raw.has_value() || !rule.formula1.has_value()) {
     return std::nullopt;
   }
-  if (!pieces_may_apply(format.sqref, edit)) {
+  // A single cell is taken only for a span under a delete, and a span needs a formula holding both ':' and '$'.
+  const auto may_hold_span = [](const std::optional<std::string>& f) {
+    return f.has_value() && f->find(':') != std::string::npos && f->find('$') != std::string::npos;
+  };
+  const bool takes_one_cell = edit.is_delete && (may_hold_span(rule.formula1) || may_hold_span(rule.formula2));
+  if (!pieces_may_apply(format.sqref, edit, takes_one_cell)) {
     return std::nullopt;
   }
   return edit_pieces(format.sqref, cf_rule_formulas(rule, arena), edit, transform, true, arena);
@@ -1419,7 +1459,7 @@ std::vector<MergeRange> merge_ranges_of(const std::vector<cf::CFCellRange>& rang
 std::optional<CfFormatPieces> dv_pieces(const DataValidation& dv, const std::vector<cf::CFCellRange>& ranges,
                                         const StructuralEdit& edit, const parser::RefTransform& transform,
                                         Arena& arena) {
-  if (dv.formula1.empty() || !pieces_may_apply(ranges, edit)) {
+  if (dv.formula1.empty() || !pieces_may_apply(ranges, edit, false)) {
     return std::nullopt;
   }
   return edit_pieces(ranges, dv_formulas(dv, arena), edit, transform, false, arena);
