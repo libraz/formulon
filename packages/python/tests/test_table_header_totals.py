@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unittest
-from typing import Tuple
+from typing import Callable, Tuple
 
 from formulon import (
     ErrorCode,
@@ -221,8 +221,53 @@ class RangeWidthTests(unittest.TestCase):
             self.assertEqual(ws.get_value("B1"), "Amount")
             self.assertEqual(ws.get_formula("E1"), "=SUM(#REF!)")
 
+    def assert_refused(self, code: StatusCode, call: Callable[[], object]) -> None:
+        with self.assertRaises(FormulonError) as caught:
+            call()
+        self.assertEqual(caught.exception.code, code)
+
+    def test_a_range_adding_columns_on_the_left_or_over_spill_output_or_miscounting_columns_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            three = [TableColumnPatch(), TableColumnPatch(), TableColumnPatch()]
+            self.assert_refused(StatusCode.INDEX_OUT_OF_RANGE, lambda: table.update(columns=three))
+            added_formula = [TableColumnPatch(), TableColumnPatch(), TableColumnPatch(calculated_formula="=[@Amount]")]
+            self.assert_refused(StatusCode.INVALID_ARGUMENT, lambda: table.update(range="A1:C3", columns=added_formula))
+            self.assertEqual(rect_of(table), (0, 0, 2, 1))
+            ws.set_formula("D2", "=SEQUENCE(2)")
+            wb.recalc()
+            self.assert_refused(StatusCode.PRECONDITION_FAILED, lambda: table.update(range="A1:D3"))
+            self.assertEqual(rect_of(table), (0, 0, 2, 1))
+            table.update(range="B1:B3")
+            self.assert_refused(StatusCode.INVALID_ARGUMENT, lambda: table.update(range="A1:B3"))
+            self.assertEqual(rect_of(table), (0, 1, 2, 1))
+
 
 class AutoExpandTests(unittest.TestCase):
+    def test_every_typed_setter_grows_a_table_beside_it(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            ws.set_number("C2", 1)
+            self.assertEqual(rect_of(table), (0, 0, 2, 2))
+            ws.set_text("A4", "z")
+            self.assertEqual(rect_of(table), (0, 0, 3, 2))
+            ws.set_bool("D2", True)
+            self.assertEqual(rect_of(table), (0, 0, 3, 3))
+            ws.set_error("A5", ErrorCode.DIV0)
+            self.assertEqual(rect_of(table), (0, 0, 4, 3))
+
+    def test_a_formula_naming_a_column_the_table_lacks_is_refused_and_writes_nothing(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            with self.assertRaises(FormulonError) as caught:
+                ws.set_formula("D2", "=Sales[@zzz]*2")
+            self.assertEqual(caught.exception.code, StatusCode.PARSER_INVALID_STRUCT_REF)
+            self.assertIsNone(ws.get_formula("D2"))
+            self.assertEqual(rect_of(table), (0, 0, 2, 1))
+
     def test_an_entry_next_to_the_table_grows_it_by_that_row_or_column(self) -> None:
         with Workbook.create_default() as wb:
             ws = wb.sheet(0)

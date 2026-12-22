@@ -870,3 +870,64 @@ test('a table with a totals row grows only by columns, and a range that misses t
     release(wb);
   }
 });
+
+test('every typed setter grows a table beside it', async () => {
+  const mod = await getModule();
+  const wb = salesWorkbook(mod);
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    ws.setNumber('C2', 1);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 2));
+    ws.setText('A4', 'Gizmo');
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 2));
+    ws.setBool('D2', true);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 3));
+    ws.setError('A5', mod.ErrorCode.Div0);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 4, 3));
+  } finally {
+    release(wb);
+  }
+});
+
+test('a formula naming a column the table lacks is refused and writes nothing', async () => {
+  const mod = await getModule();
+  const wb = salesWorkbook(mod);
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    const refused = failsWith(mod.StatusCode.ParserInvalidStructRef);
+    assert.throws(() => ws.setFormula('D2', '=Sales[@zzz]*2'), refused);
+    assert.equal(ws.getFormula('D2'), null);
+    assert.throws(() => ws.setValues('E2', [[1, '=Sales[zzz]']]), refused);
+    assert.equal(ws.getValue('E2'), null);
+    assert.equal(ws.getFormula('F2'), null);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 1));
+  } finally {
+    release(wb);
+  }
+});
+
+test('a new range that adds columns on the left or over spill output, or miscounts the columns, is refused', async () => {
+  const mod = await getModule();
+  const wb = salesWorkbook(mod);
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    assert.throws(() => table.update({ columns: [{}, {}, {}] }), failsWith(mod.StatusCode.IndexOutOfRange));
+    assert.throws(
+      () => table.update({ range: 'A1:C3', columns: [{}, {}, { calculatedFormula: '=[@Amount]' }] }),
+      failsWith(mod.StatusCode.InvalidArgument),
+    );
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 1));
+    ws.setFormula('D2', '=SEQUENCE(2)');
+    wb.recalc();
+    assert.throws(() => table.update({ range: 'A1:D3' }), failsWith(mod.StatusCode.PreconditionFailed));
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 1));
+    table.update({ range: 'B1:B3' });
+    assert.throws(() => table.update({ range: 'A1:B3' }), failsWith(mod.StatusCode.InvalidArgument));
+    assert.deepEqual(rectOf(table), rectLike(0, 1, 2, 1));
+  } finally {
+    release(wb);
+  }
+});

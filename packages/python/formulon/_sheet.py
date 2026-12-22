@@ -1094,8 +1094,6 @@ def _range_cell(row: int, col: int, formula: Optional[str], value: Value) -> Ran
     return RangeCell(row=row, col=col, formula=formula, value=to_native(value), kind=value.kind)
 
 
-_CELL_ENTRY_PACK = struct.Struct("<I4xi4x8si4x")  # formula ptr, value kind, value payload, date format
-
 # ``fm_cell_date_format_t`` of each en-US date format code ``date_serial`` returns.
 _CELL_DATE_FORMATS = {"m/d/yyyy": 1, "m/d/yyyy h:mm": 2, "h:mm:ss": 3}
 
@@ -1122,7 +1120,11 @@ def _pack_cell_entry(setter: str, payload: Tuple[Any, ...], scope: _ArgScope, *,
         kind, data = ValueKind.ERROR, struct.pack("<i4x", _sint(payload[0], "error"))
     elif setter == "_set_picture":
         kind, data = ValueKind.PICTURE, struct.pack("<I4x", _uint(payload[0], "picture_id", role="quantity"))
-    return _CELL_ENTRY_PACK.pack(formula, int(kind), data, date_format)
+    raw = S.CELL_ENTRY.blank()
+    S.CELL_ENTRY.pack_into(raw, 0, {"formula": formula, "date_format": date_format})
+    value_at = S.CELL_ENTRY.offsets["value"][1]
+    raw[value_at : value_at + fm_value_t_size] = struct.pack("<i4x8s", kind, data)
+    return bytes(raw)
 
 
 def _with_cell_context(exc: FormulonError, row: int, col: int) -> FormulonError:
