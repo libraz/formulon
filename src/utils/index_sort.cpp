@@ -35,4 +35,8 @@ void sort_ascending(std::vector<std::uint32_t>& values) {
                    IndexLess{nullptr, [](const void*, std::uint32_t lhs, std::uint32_t rhs) { return lhs < rhs; }});
 }
 
+void sort_ascending(std::vector<std::uint64_t>& values) {
+  std::sort(values.begin(), values.end());
+}
+
 }  // namespace formulon

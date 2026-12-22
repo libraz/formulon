@@ -69,6 +69,33 @@ constexpr std::uint64_t member_key(std::uint32_t row, std::uint32_t col) noexcep
   return (static_cast<std::uint64_t>(col) << 32U) | row;
 }
 
+// A node as one integer ordered as CellNodeIdOrder orders nodes: a cell's column fits 16 bits, a range node's is 0.
+std::uint64_t order_key(CellNodeId node) noexcept {
+  assert(node.col <= 0xFFFFU);
+  return (static_cast<std::uint64_t>(node.sheet_id) << 48U) | (static_cast<std::uint64_t>(node.row) << 16U) | node.col;
+}
+
+// Sorts `cells` into CellNodeIdOrder through their order keys; `unique` also drops repeated cells.
+void sort_by_order_key(std::vector<CellNodeId>& cells, bool unique) {
+  // Most components are one cell; skip the key buffer for them.
+  if (cells.size() < 2U) {
+    return;
+  }
+  std::vector<std::uint64_t> keys(cells.size());
+  for (std::size_t i = 0; i < cells.size(); ++i) {
+    keys[i] = order_key(cells[i]);
+  }
+  sort_ascending(keys);
+  if (unique) {
+    keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  }
+  cells.resize(keys.size());
+  for (std::size_t i = 0; i < keys.size(); ++i) {
+    cells[i] = CellNodeId{static_cast<std::uint16_t>(keys[i] >> 48U), static_cast<std::uint32_t>(keys[i] >> 16U),
+                          static_cast<std::uint32_t>(keys[i] & 0xFFFFU)};
+  }
+}
+
 // Numbers a graph walk's nodes 0..size()-1 in insertion order, so per-node walk state lives in flat vectors.
 // A cell node keys as sheet, column, row from the high bits down, so vertically adjacent cells share a block.
 class DenseNodeIndex {
@@ -872,13 +899,12 @@ void DepGraph::relocate_formula_members(const CellRelocation& relocation) {
 }
 
 void sort_cell_ids(std::vector<CellNodeId>& cells) {
-  // A direct sort: the recalc paths sort large dirty sets, and equal ids are identical, so stability is moot.
-  std::sort(cells.begin(), cells.end(), CellNodeIdOrder{});
+  // An integer sort: the recalc paths sort large dirty sets, and equal ids are identical, so stability is moot.
+  sort_by_order_key(cells, false);
 }
 
 void sort_unique_cell_ids(std::vector<CellNodeId>& cells) {
-  sort_cell_ids(cells);
-  cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
+  sort_by_order_key(cells, true);
 }
 
 bool sorted_cells_contain(const std::vector<CellNodeId>& cells, CellNodeId cell) {
@@ -1379,36 +1405,39 @@ ComponentList DepGraph::canonical_component_order(const ComponentList& sccs, con
   // driver settles a layer in. Members are sorted, so a component's front is
   // its lowest address; a range node sorts after every cell.
   // Fronts of different components are different nodes, so the order is total.
-  // Each front packs into one key in CellNodeIdOrder: a cell's column fits 16 bits, a range node's is 0.
-  std::vector<std::uint64_t> front_keys(count);
+  // Each front's rank among all fronts, from one integer sort of their order keys; a layer then sorts ranks.
+  std::vector<std::uint64_t> sorted_fronts(count);
   for (std::size_t i = 0; i < count; ++i) {
-    const CellNodeId front = sccs[i].front();
-    assert(front.col <= 0xFFFFU);
-    front_keys[i] = (static_cast<std::uint64_t>(front.sheet_id) << 48U) |
-                    (static_cast<std::uint64_t>(front.row) << 16U) | front.col;
+    sorted_fronts[i] = order_key(sccs[i].front());
   }
-  const auto earlier = [&front_keys, &sccs](std::uint32_t lhs, std::uint32_t rhs) {
-    assert((front_keys[lhs] < front_keys[rhs]) == CellNodeIdOrder{}(sccs[lhs].front(), sccs[rhs].front()));
-    (void)sccs;
-    return front_keys[lhs] < front_keys[rhs];
-  };
-  std::vector<std::uint32_t> frontier;
+  sort_ascending(sorted_fronts);
+  std::vector<std::uint32_t> rank(count);
+  std::vector<std::uint32_t> component_at(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto at = static_cast<std::uint32_t>(
+        std::lower_bound(sorted_fronts.begin(), sorted_fronts.end(), order_key(sccs[i].front())) -
+        sorted_fronts.begin());
+    rank[i] = at;
+    component_at[at] = static_cast<std::uint32_t>(i);
+  }
+  std::vector<std::uint64_t> frontier;
   for (std::size_t i = 0; i < count; ++i) {
     if (in_degree[i] == 0U) {
-      frontier.push_back(static_cast<std::uint32_t>(i));
+      frontier.push_back(rank[i]);
     }
   }
   ComponentList ordered;
   ordered.reserve(count, sccs.member_count());
-  std::vector<std::uint32_t> next_frontier;
+  std::vector<std::uint64_t> next_frontier;
   while (!frontier.empty()) {
-    sort_index_order(frontier, make_index_less(earlier));
+    sort_ascending(frontier);
     next_frontier.clear();
-    for (const std::uint32_t current : frontier) {
+    for (const std::uint64_t at : frontier) {
+      const std::uint32_t current = component_at[at];
       for (std::size_t k = first[current]; k < first[current + 1U]; ++k) {
         const std::uint32_t successor = successors[k];
         if (--in_degree[successor] == 0U) {
-          next_frontier.push_back(successor);
+          next_frontier.push_back(rank[successor]);
         }
       }
       ordered.push_back(sccs[current]);

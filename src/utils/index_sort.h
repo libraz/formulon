@@ -16,6 +16,9 @@
 // shared comparator falls back to the index. That is a stronger guarantee
 // than `std::sort` gives, and it costs one extra comparator call per
 // comparison plus the index vector -- the trade this file exists to make.
+//
+// A caller whose order packs into one `uint64_t` sorts the integers instead,
+// through the one plain integer sort here: no comparator call, no index.
 
 #ifndef FORMULON_UTILS_INDEX_SORT_H_
 #define FORMULON_UTILS_INDEX_SORT_H_
@@ -60,6 +63,10 @@ void sorted_index_order(std::vector<std::uint32_t>& order, std::uint32_t count, 
 /// Sorts plain `uint32_t` values ascending through the shared sort body, so a
 /// row-key sort does not carry its own `std::sort` instantiation.
 void sort_ascending(std::vector<std::uint32_t>& values);
+
+/// Sorts plain `uint64_t` values ascending. The one direct integer sort: a caller packs its order into a key
+/// (a cell id, a rank) and sorts the keys, with no comparator call per comparison.
+void sort_ascending(std::vector<std::uint64_t>& values);
 
 /// Rearranges `values` into `order`, moving each element exactly once.
 template <typename T>
