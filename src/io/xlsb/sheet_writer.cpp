@@ -291,8 +291,8 @@ Expected<void, Error> EmitFormattingAndValidation(std::vector<std::uint8_t>& bod
   return Expected<void, Error>::Ok();
 }
 
-// The one shared formula shape Excel is measured writing as a BrtShrFmla: a cell of its own sheet with a relative
-// row and a relative or absolute column, times a number, in that order, with no parentheses.
+// The one shared formula shape Excel is measured writing as a BrtShrFmla: a cell of its own sheet, each axis
+// relative or absolute, times a number, in that order, with no parentheses.
 bool MeasuredSharedShape(const parser::AstNode& node) {
   if (node.kind() != parser::NodeKind::BinaryOp || node.as_binary_arity() != 2U ||
       node.as_binary_op(0) != parser::BinOp::Mul || node.paren_depth() != 0U) {
@@ -305,7 +305,7 @@ bool MeasuredSharedShape(const parser::AstNode& node) {
     return false;
   }
   const parser::Reference& ref = cell.as_ref();
-  return ref.sheet.empty() && !ref.is_full_col && !ref.is_full_row && !ref.row_abs;
+  return ref.sheet.empty() && !ref.is_full_col && !ref.is_full_row;
 }
 
 // Groups of at least this many cells in their `ref` with at least half of them, rounded down, still shared are

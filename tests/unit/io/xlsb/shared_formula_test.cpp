@@ -321,6 +321,36 @@ TEST(XlsbSharedFormula, ColumnAbsoluteCellTimesANumberIsOneRecord) {
   ExpectSaved(wb, Cells(ref), {"5,4:7,5 after 5,4: 4c0000000000801e0a0005"}, "E5,4");
 }
 
+TEST(XlsbSharedFormula, RowAbsoluteCellTimesANumberIsOneRecord) {
+  // =A$2*10 at D2 over D2:E4, as Excel writes it: PtgRefN with row 2 kept absolute and a column offset of -3.
+  const MergeRange ref{1, 3, 3, 4};
+  Workbook wb = GroupBook({}, nullptr);
+  Sheet& sheet = wb.sheet(0);
+  for (const auto& [row, col] : Cells(ref)) {
+    sheet.set_cell_formula(row, col, std::string("=") + static_cast<char>('A' + (col - 3U)) + "$2*10");
+  }
+  sheet.mutable_shared_formula_groups().push_back(SharedFormulaGroup{ref});
+  for (const auto& [row, col] : Cells(ref)) {
+    sheet.set_cell_shared_formula_member(row, col);
+  }
+  ExpectSaved(wb, Cells(ref), {"1,3:3,4 after 1,3: 4c01000000fd7f1e0a0005"}, "E1,3");
+}
+
+TEST(XlsbSharedFormula, AbsoluteCellTimesANumberIsOneRecord) {
+  // =$A$2*10 over D2:E4, as Excel writes it: a plain PtgRef.
+  const MergeRange ref{1, 3, 3, 4};
+  Workbook wb = GroupBook({}, nullptr);
+  Sheet& sheet = wb.sheet(0);
+  for (const auto& [row, col] : Cells(ref)) {
+    sheet.set_cell_formula(row, col, "=$A$2*10");
+  }
+  sheet.mutable_shared_formula_groups().push_back(SharedFormulaGroup{ref});
+  for (const auto& [row, col] : Cells(ref)) {
+    sheet.set_cell_shared_formula_member(row, col);
+  }
+  ExpectSaved(wb, Cells(ref), {"1,3:3,4 after 1,3: 440100000000001e0a0005"}, "E1,3");
+}
+
 TEST(XlsbSharedFormula, OverwrittenFirstRowMovesTheRecordToTheNextMember) {
   // D2:E4 with D2 and E2 overwritten: the master is D3, which the members' PtgExp name and the record follows.
   // Opening the save shrinks the group to D3:E4, too small for a record.
@@ -360,12 +390,12 @@ TEST(XlsbSharedFormula, GroupsWithHalfTheirRefRoundedDownStillSharedAreOneRecord
 }
 
 TEST(XlsbSharedFormula, ShapesBeyondTheMeasuredOneAreWrittenCellByCell) {
-  // Only a cell with a relative row times a number is measured; a call, a bare or row-absolute reference, a chain,
-  // another operator, parentheses, a prefix operator and a constant keep the individual form. Opening the save
-  // groups the six cells of each shape with a reference again; the constant joins none.
+  // Only a cell times a number is measured; a call, a bare reference, a chain, another operator, parentheses, a
+  // prefix operator and a constant keep the individual form. Opening the save groups the six cells of each shape
+  // with a reference again; the constant joins none.
   const MergeRange ref{1, 3, 6, 3};
-  for (const char* pattern : {"=SUM(@,1)", "=@", "=$A$2*10", "=A$2*10", "=@*10+1", "=@*10*2", "=@+10", "=@&\"x\"",
-                              "=10*@", "=(@*10)", "=(@)*10", "=-@", "=5"}) {
+  for (const char* pattern :
+       {"=SUM(@,1)", "=@", "=@*10+1", "=@*10*2", "=@+10", "=@&\"x\"", "=10*@", "=(@*10)", "=(@)*10", "=-@", "=5"}) {
     SCOPED_TRACE(pattern);
     const bool constant = std::string(pattern) == "=5";
     ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr,
