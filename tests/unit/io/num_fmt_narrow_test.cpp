@@ -83,16 +83,21 @@ TEST(NumFmtNarrow, OpenNarrowsOnlyTheRowsMeasuredOnOpen) {
   EXPECT_EQ(Load("0＃，．０；？（１", ExcelLocale::kJaJP), "0＃，．０；？（１");
 }
 
-TEST(NumFmtNarrow, OnlyNumberSectionsNarrow) {
-  for (const NumFmtReading reading : {NumFmtReading::kEntry, NumFmtReading::kLoad}) {
-    const auto narrow = [reading](std::string_view code) {
-      return narrow_num_fmt_literals(code, ExcelLocale::kJaJP, reading);
-    };
-    EXPECT_EQ(narrow("0、;0％;0。"), "0,;0%;0.");
-    EXPECT_EQ(narrow("yyyy、m。d;0％"), "yyyy、m。d;0%");
-    EXPECT_EQ(narrow("0％;h\xE3\x80\x80mm"), "0%;h\xE3\x80\x80mm");
-    EXPECT_EQ(narrow("\"y\"0％"), "\"y\"0%");
-  }
+TEST(NumFmtNarrow, EntryNarrowsEverySectionAndLoadKeepsDateSections) {
+  const auto entry = [](std::string_view code, ExcelLocale locale) {
+    return narrow_num_fmt_literals(code, locale, NumFmtReading::kEntry);
+  };
+  const auto load = [](std::string_view code) {
+    return narrow_num_fmt_literals(code, ExcelLocale::kJaJP, NumFmtReading::kLoad);
+  };
+  EXPECT_EQ(entry("yyyy、m", ExcelLocale::kJaJP), "yyyy,m");
+  EXPECT_EQ(entry("m―d", ExcelLocale::kJaJP), "mｰd");
+  EXPECT_EQ(entry("h\xE3\x80\x80mm", ExcelLocale::kZhCN), "h mm");
+  EXPECT_EQ(entry("yyyy，m", ExcelLocale::kZhCN), "yyyy,m");
+  EXPECT_EQ(load("0、;0％;0。"), "0,;0%;0.");
+  EXPECT_EQ(load("yyyy、m。d;0％"), "yyyy、m。d;0%");
+  EXPECT_EQ(load("0％;h\xE3\x80\x80mm"), "0%;h\xE3\x80\x80mm");
+  EXPECT_EQ(load("\"y\"0％"), "\"y\"0%");
 }
 
 TEST(NumFmtNarrow, QuotedBracketedAndEscapedCharactersStay) {

@@ -632,6 +632,11 @@ class PivotNumberFormatTests(unittest.TestCase):
             self.assertGreaterEqual(int(custom.group(1)), 164, "a custom code gets an id from 164")
             self.assertEqual(pivot.list_fields()[amount].number_format, '0.0000"x"')
 
+            # The code is read as typed in the profile's locale: 0％ is built-in id 9.
+            pivot.update_field(amount, number_format="0\uff05")
+            self.assertRegex(_pivot_part(wb), r'<pivotField [^>]*numFmtId="9"')
+            self.assertEqual(pivot.list_fields()[amount].number_format, "0%")
+
             # "" and None mean no format.
             for none in ("", None):
                 with self.subTest(number_format=none):

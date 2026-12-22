@@ -24,6 +24,7 @@
 #include "eval/formula_entry.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_reentry.h"
+#include "io/num_fmt_narrow.h"
 #include "num_fmt_locale.h"
 #include "parser/formula_prefix.h"
 #include "parser/parse_status.h"
@@ -750,7 +751,12 @@ fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::stri
   return 0;
 }
 
-fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& code, std::uint32_t* out_id) {
+std::string typed_num_fmt_code(const formulon::Workbook& wb, std::string_view code) {
+  return formulon::io::narrow_num_fmt_literals(code, wb.excel_profile().locale, formulon::io::NumFmtReading::kEntry);
+}
+
+fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id) {
+  const std::string code = typed_num_fmt_code(wb, given);
   // Step 1: a built-in slot whose profile-rendered code is `code`. A custom
   // record may override the built-in.
   if (const std::optional<std::uint16_t> builtin = builtin_num_fmt_id_for_code(wb.styles(), wb.excel_profile(), code)) {

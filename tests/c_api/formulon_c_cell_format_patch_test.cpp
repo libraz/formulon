@@ -561,6 +561,17 @@ TEST(FormulonCApiCellFormatPatch, NumberFormatSetsAnIdAndGeneralSelectsIdZero) {
   EXPECT_EQ(XfOf(wb.handle, 0, 0).num_fmt_id, 0U);
 }
 
+TEST(FormulonCApiCellFormatPatch, NumberFormatIsReadAsTypedInTheProfileLocale) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
+  fm_cell_format_patch_t patch = NewPatch();
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = "0\xEF\xBC\x85";  // 0％
+  ASSERT_EQ(Update(wb.handle, Cell(0, 0), patch), 0);
+  EXPECT_EQ(XfOf(wb.handle, 0, 0).num_fmt_id, 9U);
+}
+
 // ---- apply flags and no-ops ---------------------------------------------------------------------------------------
 
 TEST(FormulonCApiCellFormatPatch, AllKeepSubPatchSetsNoApplyFlagAndAnAllKeepPatchChangesNothing) {

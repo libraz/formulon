@@ -626,6 +626,11 @@ test('pivot numberFormat is a format code and the builtin id 27 survives a round
     assert.ok(custom && Number(custom[1]) >= 164, 'a custom code gets an id from 164');
     assert.equal(pivot.listFields()[amount].numberFormat, '0.0000"x"');
 
+    // The code is read as typed in the profile's locale: 0％ is built-in id 9.
+    pivot.updateField(amount, { numberFormat: '0\uFF05' });
+    assert.match(pivotPart(wb), /<pivotField [^>]*numFmtId="9"/);
+    assert.equal(pivot.listFields()[amount].numberFormat, '0%');
+
     // "" and null mean no format.
     for (const none of ['', null]) {
       pivot.updateField(amount, { numberFormat: '#,##0' });

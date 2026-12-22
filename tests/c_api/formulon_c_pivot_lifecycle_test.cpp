@@ -484,6 +484,21 @@ TEST(FormulonCApiPivot, NumberFormatCodeRoundTripsThroughEveryInput) {
   EXPECT_EQ(DataFieldNumberFormat(wb.handle, pivot_index, 0), "<null>");
 }
 
+TEST(FormulonCApiPivot, NumberFormatCodeIsReadAsTypedInTheProfileLocale) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
+  // 0％ and 0、 as UTF-8: the field patch and the data field narrow them as cell entry does.
+  ASSERT_EQ(SetPivotFieldNumberFormat(wb.handle, 0, pivot_index, 1, "0\xEF\xBC\x85"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(FieldNumberFormat(wb.handle, pivot_index, 1), "0%");
+  const fm_pivot_data_field_t comma = SumOfAmount("0\xE3\x80\x81");
+  ASSERT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, pivot_index, 0, &comma), 0) << fm_get_last_error_message();
+  EXPECT_EQ(DataFieldNumberFormat(wb.handle, pivot_index, 0), "0,");
+}
+
 TEST(FormulonCApiPivot, NumberFormatRejectsMalformedUtf8OnEveryInput) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

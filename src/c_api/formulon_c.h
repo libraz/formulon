@@ -10366,8 +10366,9 @@ typedef struct {
   /** How `number_format` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it, `FM_PATCH_OP_CLEAR`
    *  clears it. */
   fm_patch_op_t number_format_op;
-  /** The number format code to write, in the workbook profile's vocabulary; a string of digits is a format code, not an
-   *  id. `FM_PATCH_OP_CLEAR` removes the format, and so does an empty string, since Excel drops an empty format code
+  /** The number format code to write, in the workbook profile's vocabulary and read as
+   *  `fm_workbook_add_number_format` reads it; a string of digits is a format code, not an id.
+   *  `FM_PATCH_OP_CLEAR` removes the format, and so does an empty string, since Excel drops an empty format code
    * (api-conventions §5 rule 30). Read when `number_format_op` is `FM_PATCH_OP_SET`. */
   const char* number_format;
   /** How `default_subtotal` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
@@ -14328,6 +14329,8 @@ typedef struct {
  *        following the header's patch rules (Patches, above).
  *
  * `number_format` is a format code; it cannot be cleared and `""` is refused.
+ * A code a file holds with a character Excel narrows on entry but keeps on
+ * open reads back as stored, and is narrowed when passed back here.
  * Each nested sub-patch carries its own operations. Initialise the record with
  * `FM_STRUCT_INIT(fm_cell_format_patch_t)`, which leaves every operation `KEEP`.
  */
@@ -14335,8 +14338,8 @@ typedef struct {
   uint32_t struct_size;
   /** Operation on `number_format`; it cannot be cleared. */
   fm_patch_op_t number_format_op;
-  /** The number-format code to set, UTF-8 (`"General"` selects the General format); `NULL` or `""` with `SET` is
-   *  `FM_STATUS_INVALID_ARGUMENT` (2). */
+  /** The number-format code to set, UTF-8 (`"General"` selects the General format), read as
+   *  `fm_workbook_add_number_format` reads it; `NULL` or `""` with `SET` is `FM_STATUS_INVALID_ARGUMENT` (2). */
   const char* number_format;
   /** The update of the font. */
   fm_font_patch_t font;
@@ -14440,7 +14443,7 @@ typedef struct {
   uint32_t cell_xf_count;
   /** The output array that receives the index of each cell format, one per entry of `cell_xfs`. */
   uint32_t* cell_xf_indices;
-  /** The number format codes to insert, as UTF-8 strings. */
+  /** The number format codes to insert, as UTF-8 strings, each read as `fm_workbook_add_number_format` reads it. */
   const char* const* num_fmt_codes;
   /** The number of entries in `num_fmt_codes`. */
   uint32_t num_fmt_count;
@@ -14739,7 +14742,9 @@ FM_API fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_
  * Unlike `<xf>`, a dxf carries inline optional style fragments. Only
  * fields whose `has_*` flag is non-zero are copied. A non-`NULL`
  * `number_format` is registered as `fm_workbook_add_number_format` does and
- * becomes the dxf's `<numFmt>`; `NULL` stores none. A present `alignment` and a present `protection` are stored as
+ * becomes the dxf's `<numFmt>`; `NULL` stores none. A code a file holds with a
+ * character Excel narrows on entry but keeps on open reads back as stored, and
+ * is narrowed when passed back here. A present `alignment` and a present `protection` are stored as
  * their attributes state them.
  *
  * A dxf no reference uses is not saved; indices are stable only within the live workbook.
@@ -15229,8 +15234,12 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  *        deduplicating against existing entries. Returns the resolved
  *        OOXML `numFmtId`.
  *
- * `number_format` is in the vocabulary of the workbook's Excel profile, so
- * `fm_workbook_get_number_format(add(x))` returns `x`. An id's effective
+ * `number_format` is read as Excel reads a code typed in the workbook's
+ * locale: each bare literal Excel narrows there becomes its ASCII or half-width form (under ja-JP `0、` reads as `0,`
+ * and `0％` as id 9), so a code typed two ways returns one id. The code is
+ * otherwise in the vocabulary of the workbook's Excel profile, and
+ * `fm_workbook_get_number_format(add(x))` returns `x` for a code with no such
+ * character. An id's effective
  * mapping is the first valid custom `<numFmt>` record for that id in document
  * order, falling back to the code the profile renders for the built-in id.
  * The steps are:

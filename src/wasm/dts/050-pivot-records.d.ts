@@ -517,7 +517,9 @@ export interface PivotField {
   readonly subtotalFunctions: readonly PivotAggregation[];
 }
 
-/** Argument of `Pivot.updateField`. `customName` and `numberFormat` (a number format code) clear with `null`
+/** Argument of `Pivot.updateField`. `numberFormat` is a number format code, read as `addNumberFormat`
+ *  reads it; a code a file holds with a character Excel narrows on entry but keeps on open reads back as stored,
+ *  and is narrowed when passed back. `customName` and `numberFormat` clear with `null`
  *  or `""`, since Excel reverts an empty name to the source name and drops an empty format code
  *  (api-conventions §5 rule 30); `sortByField: null` sorts by label; the flags and `sortOrder` have no cleared form.
  *  `PivotSortOrder.Manual` with a `sortByField` fails with `StatusCode.InvalidArgument`. An empty patch

@@ -6420,7 +6420,8 @@ class DxfInput:
     fill: Optional[Fill] = None
     #: The border part; omitted or ``None`` is not set.
     border: Optional[Border] = None
-    #: A number format code; omitted or ``None`` is not set. The format's id is assigned on save.
+    #: A number format code, read as :meth:`WorkbookOoxml.add_number_format` reads it; omitted or ``None`` is not
+    #: set. The format's id is assigned on save.
     number_format: Optional[str] = None
     #: The alignment part; omitted or ``None`` writes no ``<alignment>`` element, ``Alignment()`` an empty one.
     alignment: Optional[Alignment] = None
@@ -12760,8 +12761,10 @@ class WorkbookOoxml(_NoCopy):
     def add_number_format(self, number_format: str) -> int:
         """Add (dedup) a number-format code in the workbook profile's vocabulary; return its resolved id.
 
-        A built-in id whose profile code equals ``number_format`` wins (``m/d/yy`` is 14 under en-US); the ECMA-376
-        spelling ``mm-dd-yy`` becomes a custom format.
+        The code is read as Excel reads one typed in the workbook's locale: each bare literal Excel narrows there
+        becomes its ASCII or half-width form (under ja-JP ``0、`` reads as ``0,`` and
+        ``0％`` as id 9). A built-in id whose profile code equals that reading wins (``m/d/yy`` is 14 under en-US);
+        the ECMA-376 spelling ``mm-dd-yy`` becomes a custom format.
         """
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -12825,8 +12828,9 @@ class WorkbookOoxml(_NoCopy):
         """Add (dedup) a differential format and return its index.
 
         Accepts a :class:`DxfInput` or the :class:`Dxf` :meth:`get_dxf` returns.
-        A ``number_format`` is registered as :meth:`add_number_format` does. A differential format no reference
-        uses is not saved; indices are stable only within the live workbook.
+        A ``number_format`` is registered as :meth:`add_number_format` does; a code a file holds with a character
+        Excel narrows on entry but keeps on open reads back as stored, and is narrowed when passed back. A
+        differential format no reference uses is not saved; indices are stable only within the live workbook.
 
         Raises:
           SecurityError: when its fill has more than 1024 gradient stops.

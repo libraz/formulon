@@ -8079,7 +8079,10 @@ class Sheet(_NoCopy):
         A whole-column, whole-row or whole-sheet ``range`` (``"B:B"``,
         ``"3:3"``, ``"A:XFD"``) formats the column, row or sheet, so cells
         entered there later take the format too. Equal formats share one
-        style record.
+        style record. ``number_format`` is read as
+        :meth:`WorkbookOoxml.add_number_format` reads it; ``"General"`` resets
+        it. A code a file holds with a character Excel narrows on entry but
+        keeps on open reads back as stored, and is narrowed when passed back.
 
         Every argument is checked before anything is written, and the engine
         applies the whole patch in one step; a group whose keys are all

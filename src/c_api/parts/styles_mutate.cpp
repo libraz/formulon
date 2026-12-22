@@ -58,6 +58,7 @@ using formulon::c_api::parts::num_fmt_id_known;
 using formulon::c_api::parts::protection_from_c;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::text_or_empty;
+using formulon::c_api::parts::typed_num_fmt_code;
 using formulon::c_api::parts::validate;
 
 namespace formulon {
@@ -818,7 +819,7 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
     }
   }
   for (size_t i = 0; i < batch->num_fmt_count; ++i) {
-    const std::string code = text_or_empty(batch->num_fmt_codes[i]);
+    const std::string code = typed_num_fmt_code(wb->workbook(), text_or_empty(batch->num_fmt_codes[i]));
     if (const std::optional<std::uint16_t> builtin =
             formulon::c_api::parts::builtin_num_fmt_id_for_code(staged, wb->workbook().excel_profile(), code)) {
       staged_num_fmt_ids[i] = *builtin;
@@ -936,7 +937,7 @@ fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, form
   // An empty code is no code: Excel drops it from a differential format.
   candidate.has_num_fmt = record->number_format != nullptr && record->number_format[0] != '\0';
   if (candidate.has_num_fmt) {
-    candidate.num_fmt_code = record->number_format;
+    candidate.num_fmt_code = typed_num_fmt_code(workbook, record->number_format);
     std::uint32_t num_fmt_id = 0;
     if (fm_status_t rc = add_num_fmt_code(workbook, candidate.num_fmt_code, &num_fmt_id); rc != 0) {
       return rc;

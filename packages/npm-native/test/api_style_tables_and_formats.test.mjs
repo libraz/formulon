@@ -50,6 +50,20 @@ test('ooxml.listNumberFormats lists declared formats in id order', async () => {
   });
 });
 
+test('ooxml.addNumberFormat reads the code as typed in the profile locale', async () => {
+  await withWorkbook((wb) => {
+    wb.setProfileId('mac-365-ja_JP');
+    const comma = wb.ooxml.addNumberFormat('0\u3001');
+    assert.equal(wb.ooxml.getNumberFormat(comma), '0,');
+    assert.equal(wb.ooxml.addNumberFormat('0,'), comma);
+    assert.equal(wb.ooxml.addNumberFormat('0\uFF05'), 9);
+    const ws = wb.sheet(0);
+    ws.updateCellFormat('A1', { numberFormat: '0\u3002' });
+    assert.equal(ws.getCellFormat('A1').numberFormat, '0.');
+    assert.equal(wb.ooxml.getDxf(wb.ooxml.addDxf({ numberFormat: '0\uFF05' })).numberFormat, '0%');
+  });
+});
+
 test('setCellStyle takes outlineLevel and defaults styleXfIndex', async () => {
   await withWorkbook((wb) => {
     // Only the RowLevel_n / ColLevel_n built-ins (builtinId 1 and 2) carry an outline level.

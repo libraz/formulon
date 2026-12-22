@@ -1,6 +1,7 @@
 // Stable C ABI number-format tests.
 
 #include <memory>
+#include <string>
 
 #include "formulon_c_styles_test_helpers.h"
 #include "pivot/pivot_cache.h"
@@ -247,6 +248,75 @@ TEST(FormulonCApiStyles, UnknownNumFmtIdIsAbsent) {
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 5, &present, &s), 0);
   EXPECT_EQ(present, 1);
   EXPECT_STREQ(s, "\"$\"#,##0_);\\(\"$\"#,##0\\)");
+}
+
+namespace {
+
+// 0、 0。 0％ and a date code ending in 、, as UTF-8.
+constexpr char kJaComma[] = "0\xE3\x80\x81";
+constexpr char kJaStop[] = "0\xE3\x80\x82";
+constexpr char kFullPercent[] = "0\xEF\xBC\x85";
+constexpr char kDateWithJaComma[] = "yyyy/mm/dd\xE3\x80\x81";
+
+std::string NumFmtCode(fm_workbook_t* wb, uint32_t id) {
+  int32_t present = 0;
+  const char* code = nullptr;
+  EXPECT_EQ(fm_workbook_get_number_format(wb, id, &present, &code), 0);
+  return present == 1 && code != nullptr ? std::string(code) : std::string();
+}
+
+}  // namespace
+
+TEST(FormulonCApiStyles, AddNumFmtReadsTheCodeAsTypedInTheProfileLocale) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
+  uint32_t id = 0xFFFFU;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, kJaComma, &id), 0);
+  EXPECT_EQ(NumFmtCode(wb.handle, id), "0,");
+  uint32_t ascii = 0xFFFFU;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0,", &ascii), 0);
+  EXPECT_EQ(ascii, id);
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, kFullPercent, &id), 0);
+  EXPECT_EQ(id, 9U);
+  // A date section narrows too.
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, kDateWithJaComma, &id), 0);
+  EXPECT_EQ(NumFmtCode(wb.handle, id), "yyyy/mm/dd,");
+
+  // en-US narrows neither.
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-en_US"), 0);
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, kFullPercent, &id), 0);
+  EXPECT_EQ(NumFmtCode(wb.handle, id), kFullPercent);
+}
+
+TEST(FormulonCApiStyles, AddBatchNumFmtReadsTheCodeAsTyped) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
+  const char* const codes[] = {kFullPercent, kJaStop, "0."};
+  uint32_t ids[] = {0xFFFFU, 0xFFFFU, 0xFFFFU};
+  fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+  batch.num_fmt_codes = codes;
+  batch.num_fmt_count = 3U;
+  batch.num_fmt_ids = ids;
+  ASSERT_EQ(fm_workbook_add_batch(wb.handle, &batch), 0);
+  EXPECT_EQ(ids[0], 9U);
+  EXPECT_EQ(NumFmtCode(wb.handle, ids[1]), "0.");
+  EXPECT_EQ(ids[2], ids[1]);
+}
+
+TEST(FormulonCApiStyles, DxfNumFmtReadsTheCodeAsTyped) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
+  fm_dxf_t dxf{};
+  dxf.number_format = kFullPercent;
+  uint32_t dxf_index = 0xFFFFFFFFU;
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &dxf_index), 0);
+  fm_dxf_t got{};
+  ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, dxf_index, &got), 0);
+  ASSERT_NE(got.number_format, nullptr);
+  EXPECT_STREQ(got.number_format, "0%");
 }
 
 TEST(FormulonCApiStyles, AddNumFmtBuiltinReturnsBuiltinId) {

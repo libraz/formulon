@@ -59,6 +59,17 @@ class StyleTableTests(_Base):
         self.assertEqual(by_id[first], '0.000" kg"')
         self.assertEqual(by_id[second], '0.0" m"')
 
+    def test_add_number_format_reads_the_code_as_typed(self) -> None:
+        self.wb.set_profile_id("mac-365-ja_JP")
+        ooxml = self.wb.ooxml
+        comma = ooxml.add_number_format("0\u3001")
+        self.assertEqual(ooxml.get_number_format(comma), "0,")
+        self.assertEqual(ooxml.add_number_format("0,"), comma)
+        self.assertEqual(ooxml.add_number_format("0\uff05"), 9)
+        self.ws.update_cell_format("A1", number_format="0\u3002")
+        self.assertEqual(self.ws.get_cell_format("A1").number_format, "0.")
+        self.assertEqual(ooxml.get_dxf(ooxml.add_dxf(formulon.DxfInput(number_format="0\uff05"))).number_format, "0%")
+
 
 class CellStyleTests(_Base):
     def test_cell_style_name_only_defaults(self) -> None:

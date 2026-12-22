@@ -822,8 +822,11 @@ class Pivot(_NoCopy):
         ``custom_name`` renames the field in the report; ``None`` or ``""``
         restores its source name (api-conventions §5 rule 30). It may be the field's own source name, not another
         field's source or custom name or a data field's name.
-        ``number_format`` is the number format code of the field's items;
-        ``None`` or ``""`` clears it. ``default_subtotal`` turns the automatic subtotal
+        ``number_format`` is the number format code of the field's items, read
+        as :meth:`WorkbookOoxml.add_number_format` reads it (a code a file
+        holds with a character Excel narrows on entry but keeps on open reads
+        back as stored, and is narrowed when passed back); ``None`` or
+        ``""`` clears it. ``default_subtotal`` turns the automatic subtotal
         on or off (custom subtotal functions replace it either way);
         ``insert_blank_row`` adds a blank row after each item block;
         ``fill_down_labels`` repeats item labels on every row of a block;

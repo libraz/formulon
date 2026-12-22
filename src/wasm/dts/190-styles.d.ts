@@ -653,9 +653,11 @@ export interface CellProtectionPatch {
  *  (`Font.sizePt`, `Font.bold`, `Font.family`, `Alignment.horizontal`, `CellProtection.locked`, ...), which then reads back `null`; on any other key it throws
  *  `TypeError`. A group also takes the matching record `getCellFormat` returns, so
  *  `updateCellFormat(range, ws.getCellFormat(cell))` copies a format (`source` is ignored); any
- *  other key throws `TypeError`. A group whose keys are all omitted (`font: {}`) changes nothing. */
+ *  other key throws `TypeError`. A group whose keys are all omitted (`font: {}`) changes nothing. A code a file
+ *  holds with a character Excel narrows on entry but keeps on open reads back as stored, and is narrowed when
+ *  passed back. */
 export interface CellFormatPatch {
-  /** A number format code; `General` resets it. */
+  /** A number format code, read as `addNumberFormat` reads it; `General` resets it. */
   readonly numberFormat?: string;
   /** Changes to the font. */
   readonly font?: FontPatch;
@@ -738,7 +740,8 @@ export interface Dxf {
 }
 
 /** Argument of `Workbook.ooxml.addDxf`: the parts of a differential format, each optional; each is optional. The {@link
- *  Dxf} record `getDxf` returns is accepted as is. */
+ *  Dxf} record `getDxf` returns is accepted as is; a code a file holds with a character Excel narrows on entry but
+ *  keeps on open reads back as stored, and is narrowed when passed back. */
 export interface DxfInput {
   /** The font part; omitted or `null` is not set. */
   readonly font?: FontInput | null;
@@ -746,7 +749,8 @@ export interface DxfInput {
   readonly fill?: FillInput | null;
   /** The border part; omitted or `null` is not set. */
   readonly border?: BorderInput | null;
-  /** A number format code; omitted or `null` is not set. The format's id is assigned on save. */
+  /** A number format code, read as `addNumberFormat` reads it; omitted or `null` is not set. The
+   *  format's id is assigned on save. */
   readonly numberFormat?: string | null;
   /** The alignment part; omitted or `null` is not set. */
   readonly alignment?: AlignmentInput | null;

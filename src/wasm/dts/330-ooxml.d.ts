@@ -49,10 +49,12 @@ export interface WorkbookOoxml {
   /** Overwrites the border at `borderIndex` in place, restyling every `<xf>` that names it; the {@link Border}
    *  `getBorder` returns passes as is. An index past the end fails with `StatusCode.IndexOutOfRange`. */
   setBorder(borderIndex: number, record: BorderInput): void;
-  /** Adds a number format code in the workbook profile's vocabulary and returns its id. A built-in id
-   *  whose profile code equals `numberFormat` (lowest id first) wins, then an existing custom record,
-   *  else a custom code is appended at `max(existing_custom_id, 163) + 1`. Under en-US `m/d/yy` is id 14;
-   *  the ECMA-376 spelling `mm-dd-yy` is a custom format. `getNumberFormat(addNumberFormat(x))` returns `x`. */
+  /** Adds a number format code in the workbook profile's vocabulary and returns its id. The code is read as
+   *  Excel reads one typed in the workbook's locale: each bare literal Excel narrows there becomes its ASCII
+   *  or half-width form (under ja-JP `0、` reads as `0,` and `0％` as id 9). A built-in id whose profile code
+   *  equals that reading (lowest id first) wins, then an existing custom record, else a custom code is appended
+   *  at `max(existing_custom_id, 163) + 1`. Under en-US `m/d/yy` is id 14; the ECMA-376 spelling `mm-dd-yy` is
+   *  a custom format. `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character. */
   addNumberFormat(numberFormat: string): number;
   /** Adds an `<xf>` record (deduplicating against existing entries).
    *  A font / fill / border index past its table fails with `StatusCode.IndexOutOfRange` and an unregistered

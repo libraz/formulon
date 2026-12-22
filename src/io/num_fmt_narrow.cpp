@@ -87,9 +87,9 @@ const NarrowRow* RowFor(std::uint32_t cp, ExcelLocale locale, NumFmtReading read
   return (locales & Bit(locale)) != 0U ? row : nullptr;
 }
 
-// Every measured row narrows a number section; a date or time section keeps its characters until measured.
+// Entry narrows every section; a load keeps a date or time section, a stored form Excel refuses to open.
 void NarrowSection(std::string_view section, ExcelLocale locale, NumFmtReading reading, std::string& out) {
-  if (num_fmt_section_is_date_time(section)) {
+  if (reading == NumFmtReading::kLoad && num_fmt_section_is_date_time(section)) {
     out.append(section);
     return;
   }
