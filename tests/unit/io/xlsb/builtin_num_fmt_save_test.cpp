@@ -396,6 +396,9 @@ TEST(BuiltinNumFmtSave, EscapesTheLiteralsExcelEscapes) {
   EXPECT_EQ(escape_num_fmt_literals("0.0 %", ExcelLocale::kEnUS), "0.0\\ %");
   EXPECT_EQ(escape_num_fmt_literals("0.0x", ExcelLocale::kEnUS), "0.0\\x");
   EXPECT_EQ(escape_num_fmt_literals("0.000E+00", ExcelLocale::kEnUS), "0.000E+00");
+  // A code ending in an escape character keeps its last section.
+  EXPECT_EQ(escape_num_fmt_literals("0\\", ExcelLocale::kEnUS), "0\\");
+  EXPECT_EQ(escape_num_fmt_literals("0;0_", ExcelLocale::kEnUS), "0;0_");
   for (const char* escaped : {"yyyy\\-mm\\-dd", "#,##0\\ ;\\(#,##0\\)", "_ * #,##0_ ;_ * \\-#,##0_ ;_ * \"-\"_ ;_ @_ ",
                               "\"$\"#,##0_);\\(\"$\"#,##0\\)"}) {
     EXPECT_EQ(escape_num_fmt_literals(escaped, ExcelLocale::kEnUS), escaped);

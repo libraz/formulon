@@ -59,6 +59,9 @@ namespace io {
 /// escaped code is returned unchanged.
 std::string escape_num_fmt_literals(std::string_view code, ExcelLocale locale);
 
+/// Whether one section of a code holds a date or time token outside quoted text, brackets and escaped pairs.
+bool num_fmt_section_is_date_time(std::string_view section);
+
 class NumFmtSavePlan {
  public:
   /// One declared record: the id and the code it is written with.

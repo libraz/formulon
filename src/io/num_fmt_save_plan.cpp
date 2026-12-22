@@ -300,31 +300,8 @@ bool GeneralAt(std::string_view section, std::size_t i) {
   return true;
 }
 
-// Whether `section` holds a date or time token outside quoted text, brackets and escaped pairs.
-bool SectionIsDateTime(std::string_view section) {
-  for (std::size_t i = 0; i < section.size(); ++i) {
-    const char c = section[i];
-    if (c == '"') {
-      const std::size_t close = section.find('"', i + 1U);
-      i = close == std::string_view::npos ? section.size() : close;
-    } else if (c == '[') {
-      const std::size_t close = section.find(']', i + 1U);
-      i = close == std::string_view::npos ? section.size() : close;
-    } else if (c == '\\' || c == '_' || c == '*') {
-      ++i;
-    } else if (GeneralAt(section, i)) {
-      i += 6U;
-    } else if (std::string_view("yYmMdDhHsSgG").find(c) != std::string_view::npos) {
-      return true;
-    } else if (c == 'e' && (i + 1U >= section.size() || (section[i + 1U] != '+' && section[i + 1U] != '-'))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 void EscapeSection(std::string_view section, ExcelLocale locale, std::string& out) {
-  const bool date_time = SectionIsDateTime(section);
+  const bool date_time = num_fmt_section_is_date_time(section);
   // The character at `at`, whole: one byte or a UTF-8 sequence.
   const auto character = [section](std::size_t at) {
     return at >= section.size() ? std::string_view{}
@@ -441,6 +418,28 @@ std::uint32_t DxfListPosition(std::string_view escaped, ExcelProfile profile) {
 
 }  // namespace
 
+bool num_fmt_section_is_date_time(std::string_view section) {
+  for (std::size_t i = 0; i < section.size(); ++i) {
+    const char c = section[i];
+    if (c == '"') {
+      const std::size_t close = section.find('"', i + 1U);
+      i = close == std::string_view::npos ? section.size() : close;
+    } else if (c == '[') {
+      const std::size_t close = section.find(']', i + 1U);
+      i = close == std::string_view::npos ? section.size() : close;
+    } else if (c == '\\' || c == '_' || c == '*') {
+      ++i;
+    } else if (GeneralAt(section, i)) {
+      i += 6U;
+    } else if (std::string_view("yYmMdDhHsSgG").find(c) != std::string_view::npos) {
+      return true;
+    } else if (c == 'e' && (i + 1U >= section.size() || (section[i + 1U] != '+' && section[i + 1U] != '-'))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 std::string escape_num_fmt_literals(std::string_view code, ExcelLocale locale) {
   std::string out;
   out.reserve(code.size() + 8U);
@@ -458,7 +457,7 @@ std::string escape_num_fmt_literals(std::string_view code, ExcelLocale locale) {
     } else if (code[i] == '[') {
       const std::size_t close = code.find(']', i + 1U);
       i = close == std::string_view::npos ? code.size() - 1U : close;
-    } else if (code[i] == '\\' || code[i] == '_' || code[i] == '*') {
+    } else if ((code[i] == '\\' || code[i] == '_' || code[i] == '*') && i + 1U < code.size()) {
       ++i;
     }
   }
