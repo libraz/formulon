@@ -1,0 +1,215 @@
+"""A new number format code Excel refuses when it is typed into a cell, through every setter that registers a code."""
+
+from __future__ import annotations
+
+import io
+import re
+import unittest
+import zipfile
+from typing import Callable, Optional, Tuple
+
+import formulon
+from formulon import DxfInput, PivotAggregation, PivotAxis, PivotDataFieldInput, Workbook, WorkbookFormat
+
+# Each kind's code and the locales whose entry takes it, as Mac Excel 365 reads a code set through
+# Range.NumberFormat. Every kind is used under ja-JP and en-US; lower_exponent also under zh-TW and zh-CN.
+CODES = {
+    "mixed_date": "0d",
+    "lower_exponent": "0e+0",
+    "upper_r": "0R",
+    "literal": '0"x"',
+}
+TAKEN = {
+    "mixed_date": (),
+    "lower_exponent": ("ja_JP", "zh_TW"),
+    "upper_r": ("en_US",),
+    "literal": ("ja_JP", "en_US"),
+}
+# Pairwise over setter x locale x code x book state, three-wise over locale x code x state, with every pivot setter
+# and set_dxf given a refused code on a fresh and on a loaded book.
+ROWS = (
+    ("set_dxf", "ja_JP", "mixed_date", "fresh"),
+    ("pivot_add_data_field", "en_US", "mixed_date", "fresh"),
+    ("pivot_set_data_field", "ja_JP", "mixed_date", "fresh"),
+    ("pivot_update_field", "en_US", "mixed_date", "fresh"),
+    ("pivot_add_data_field", "ja_JP", "mixed_date", "loaded"),
+    ("pivot_set_data_field", "en_US", "mixed_date", "loaded"),
+    ("pivot_update_field", "ja_JP", "mixed_date", "loaded"),
+    ("set_dxf", "en_US", "mixed_date", "loaded"),
+    ("update_cell_format", "ja_JP", "upper_r", "loaded"),
+    ("update_cell_format", "en_US", "mixed_date", "fresh"),
+    ("pivot_set_data_field", "en_US", "upper_r", "fresh"),
+    ("add_number_format", "ja_JP", "lower_exponent", "loaded"),
+    ("pivot_update_field", "en_US", "upper_r", "loaded"),
+    ("pivot_set_data_field", "zh_TW", "lower_exponent", "loaded"),
+    ("add_dxf", "zh_CN", "lower_exponent", "fresh"),
+    ("pivot_update_field", "zh_CN", "lower_exponent", "loaded"),
+    ("pivot_update_field", "zh_TW", "lower_exponent", "fresh"),
+    ("add_dxf", "ja_JP", "literal", "loaded"),
+    ("set_dxf", "en_US", "lower_exponent", "loaded"),
+    ("add_number_format", "zh_TW", "lower_exponent", "fresh"),
+    ("pivot_add_data_field", "zh_CN", "lower_exponent", "fresh"),
+    ("pivot_add_data_field", "en_US", "literal", "fresh"),
+    ("set_dxf", "zh_CN", "lower_exponent", "loaded"),
+    ("update_cell_format", "zh_CN", "lower_exponent", "loaded"),
+    ("set_dxf", "zh_TW", "lower_exponent", "fresh"),
+    ("pivot_add_data_field", "zh_TW", "lower_exponent", "loaded"),
+    ("pivot_set_data_field", "en_US", "literal", "loaded"),
+    ("add_dxf", "ja_JP", "mixed_date", "loaded"),
+    ("add_number_format", "en_US", "mixed_date", "fresh"),
+    ("update_cell_format", "zh_TW", "lower_exponent", "fresh"),
+    ("add_number_format", "ja_JP", "literal", "loaded"),
+    ("update_cell_format", "en_US", "literal", "loaded"),
+    ("add_dxf", "zh_TW", "lower_exponent", "loaded"),
+    ("add_dxf", "en_US", "mixed_date", "fresh"),
+    ("set_dxf", "en_US", "literal", "loaded"),
+    ("pivot_update_field", "en_US", "literal", "loaded"),
+    ("pivot_add_data_field", "ja_JP", "literal", "fresh"),
+    ("pivot_add_data_field", "ja_JP", "upper_r", "fresh"),
+    ("set_dxf", "en_US", "upper_r", "loaded"),
+    ("pivot_set_data_field", "ja_JP", "lower_exponent", "fresh"),
+    ("add_number_format", "en_US", "upper_r", "fresh"),
+    ("add_number_format", "zh_CN", "lower_exponent", "fresh"),
+    ("add_dxf", "en_US", "lower_exponent", "fresh"),
+    ("add_dxf", "en_US", "upper_r", "fresh"),
+    ("pivot_set_data_field", "zh_CN", "lower_exponent", "fresh"),
+)
+
+
+def _custom_count(wb: Workbook) -> int:
+    return sum(1 for n in wb.ooxml.list_number_formats() if n.num_fmt_id >= 164)
+
+
+def _data_field(name: str, code: Optional[str]) -> PivotDataFieldInput:
+    return PivotDataFieldInput(name=name, field_index=1, aggregation=PivotAggregation.SUM, number_format=code)
+
+
+def _book_with_pivot(locale: str) -> Workbook:
+    """A book of the locale with a pivot over A1:B2 whose data field is Sum of Amount."""
+    wb = Workbook.create_default()
+    wb.set_profile_id(f"mac-365-{locale}")
+    ws = wb.sheet(0)
+    ws.set_text(0, 0, "Region")
+    ws.set_text(0, 1, "Amount")
+    ws.set_text(1, 0, "East")
+    ws.set_number(1, 1, 10)
+    cache = wb.add_pivot_cache()
+    cache.set_worksheet_source(formulon.PivotWorksheetSourceInput(range="A1:B2", sheet="Sheet1"))
+    cache.add_field("Region")
+    cache.add_field("Amount")
+    record = cache.add_record()
+    cache.set_record_value(record, 0, "East")
+    cache.set_record_value(record, 1, 10)
+    pivot = ws.add_pivot(formulon.PivotInput(name="P1", cache_id=cache.cache_id, anchor=formulon.CellAddress(0, 4)))
+    pivot.set_field_axis("Region", PivotAxis.ROW)
+    pivot.set_field_axis("Amount", PivotAxis.VALUE)
+    pivot.add_data_field(_data_field("Sum of Amount", None))
+    return wb
+
+
+def _with_styles(saved: bytes, edit: Callable[[str], str]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(saved)) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            data = src.read(info.filename)
+            if info.filename == "xl/styles.xml":
+                data = edit(data.decode("utf-8")).encode("utf-8")
+            dst.writestr(info, data)
+    return out.getvalue()
+
+
+def _book_in_state(locale: str, state: str, code: str) -> Workbook:
+    """A fresh book, or one loaded from a file whose styles already hold `code` as custom format 164."""
+    wb = _book_with_pivot(locale)
+    if state == "fresh":
+        return wb
+    num_fmt = f'<numFmt numFmtId="164" formatCode="{code.replace(chr(34), "&quot;")}"/>'
+
+    def edit(xml: str) -> str:
+        xml = re.sub(r"<numFmts[^>]*/>|<numFmts[^>]*>.*?</numFmts>", "", xml, count=1, flags=re.S)
+        return xml.replace("<fonts", f'<numFmts count="1">{num_fmt}</numFmts><fonts', 1)
+
+    saved = wb.save(format=WorkbookFormat.XLSX)
+    wb.close()
+    loaded = Workbook.load(_with_styles(saved, edit))
+    loaded.set_profile_id(f"mac-365-{locale}")
+    assert _custom_count(loaded) == 1
+    return loaded
+
+
+def _setter(wb: Workbook, name: str) -> Tuple[Callable[[str], object], Callable[[], object]]:
+    """The setter as (apply the code and read what it now holds, a snapshot a refusal leaves unchanged)."""
+    ooxml = wb.ooxml
+    ws = wb.sheet(0)
+    pivot = ws.pivot(0)
+
+    if name == "add_number_format":
+        return lambda c: ooxml.get_number_format(ooxml.add_number_format(c)), lambda: _custom_count(wb)
+    if name == "add_dxf":
+        return (
+            lambda c: ooxml.get_dxf(ooxml.add_dxf(DxfInput(number_format=c))).number_format,
+            lambda: len(ooxml.list_dxfs()),
+        )
+    if name == "set_dxf":
+        index = ooxml.add_dxf(DxfInput(number_format="0.00"))
+
+        def overwrite(c: str) -> object:
+            ooxml.set_dxf(index, DxfInput(number_format=c))
+            return ooxml.get_dxf(index).number_format
+
+        return overwrite, lambda: ooxml.get_dxf(index).number_format
+    if name == "update_cell_format":
+
+        def cell(c: str) -> object:
+            ws.update_cell_format("A10", number_format=c)
+            return ws.get_cell_format("A10").number_format
+
+        return cell, lambda: ws.get_cell_format("A10").number_format
+    if name == "pivot_update_field":
+
+        def field(c: str) -> object:
+            pivot.update_field(1, number_format=c)
+            return pivot.list_fields()[1].number_format
+
+        return field, lambda: pivot.list_fields()[1].number_format
+    if name == "pivot_add_data_field":
+
+        def add(c: str) -> object:
+            pivot.add_data_field(_data_field("Formatted", c))
+            return pivot.list_data_fields()[-1].number_format
+
+        return add, lambda: len(pivot.list_data_fields())
+    assert name == "pivot_set_data_field"
+
+    def replace(c: str) -> object:
+        pivot.set_data_field(0, _data_field("Sum of Amount", c))
+        return pivot.list_data_fields()[0].number_format
+
+    return replace, lambda: pivot.list_data_fields()[0].number_format
+
+
+class NumberFormatEntryRefusalTests(unittest.TestCase):
+    def test_a_new_code_excel_refuses_is_refused_by_every_setter(self) -> None:
+        for name, locale, kind, state in ROWS:
+            refused = state == "fresh" and locale not in TAKEN[kind]
+            code = CODES[kind]
+            with (
+                self.subTest(setter=name, locale=locale, code=kind, state=state),
+                _book_in_state(locale, state, code) as wb,
+            ):
+                apply, snapshot = _setter(wb, name)
+                count = _custom_count(wb)
+                if refused:
+                    before = snapshot()
+                    with self.assertRaises(formulon.InvalidArgumentError):
+                        apply(code)
+                    self.assertEqual(snapshot(), before)
+                    self.assertEqual(_custom_count(wb), count)
+                else:
+                    # A held code resolves to its record; a new one Excel takes is appended.
+                    self.assertEqual(apply(code), code)
+                    self.assertEqual(_custom_count(wb), count + 1 if state == "fresh" else count)
+
+
+if __name__ == "__main__":
+    unittest.main()
