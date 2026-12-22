@@ -66,6 +66,9 @@ struct SheetReadContext {
   /// Every formula cell whose `<f>` carries `ca="1"`, which Excel opens as
   /// stale (`Workbook::apply_loaded_recalc_marks`).
   std::vector<CellAddress> recalc_marked;
+  /// Every array formula anchor whose `<f>` carries no `aca="1"`: its `ca` mark is a stale calculated cell, not one
+  /// uncalculated since entry (`mark_loaded_uncalculated`).
+  std::vector<CellAddress> arrays_without_aca;
   /// Store each cell's `<v>` value only, ignoring `<f>`, array anchors and `vm=`/`cm=` metadata.
   bool cached_values_only = false;
 };

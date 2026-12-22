@@ -846,6 +846,9 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
         return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtArrFmla flag truncated",
                           kReadXlsbContext);
       }
+      if ((p.data[0] & kArrFmlaAlwaysCalc) == 0U) {
+        state.arrays_without_aca.push_back(CellAddress{rw_first, col_first});
+      }
       p.data += 1;
       p.size -= 1;
       ByteSpan rgce;

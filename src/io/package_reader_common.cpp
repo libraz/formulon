@@ -14,6 +14,7 @@
 #include "io/ooxml_defs.h"
 #include "io/sheet_phonetic.h"
 #include "io/theme_part.h"
+#include "row_cells.h"
 #include "sheet_layout_edit.h"
 
 namespace formulon {
@@ -107,7 +108,8 @@ void clear_default_column_widths(Workbook& wb) {
 }  // namespace
 
 void finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
-                            const std::vector<std::vector<CellAddress>>& recalc_marked) {
+                            const std::vector<std::vector<CellAddress>>& recalc_marked,
+                            const std::vector<std::vector<CellAddress>>& arrays_without_aca) {
   wb.apply_legacy_implicit_intersections();
   clamp_sheet_phonetic_fonts(wb);
   wb.request_pivot_refresh_on_load();
@@ -117,6 +119,15 @@ void finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
   resolve_scheme_font_names(wb);
   clear_default_column_widths(wb);
   wb.apply_loaded_recalc_marks(recalc_marked);
+  for (std::size_t sheet_idx = 0; sheet_idx < recalc_marked.size(); ++sheet_idx) {
+    const std::unordered_set<CellAddress, CellAddressHash> calculated(arrays_without_aca[sheet_idx].begin(),
+                                                                      arrays_without_aca[sheet_idx].end());
+    for (const CellAddress& at : recalc_marked[sheet_idx]) {
+      if (calculated.count(at) == 0U) {
+        wb.sheet(sheet_idx).set_cell_uncalculated_since_entry(at.row, at.col, true);
+      }
+    }
+  }
 }
 
 }  // namespace io

@@ -547,6 +547,9 @@ Expected<void, Error> read_sheet_data(const pugi::xml_document& sheet_doc, std::
       // read back as blocking literals (see `RegisterArraySpills`).
       if (pugi::xml_node f = c.child("f"); f && std::string_view(f.attribute("t").value()) == "array") {
         RecordArrayAnchor(ctx, f.attribute("ref").value(), parsed.row, parsed.col);
+        if (!parse_xsd_bool(f.attribute("aca").value(), false)) {
+          ctx.arrays_without_aca.push_back(CellAddress{parsed.row, parsed.col});
+        }
       }
       if (!formula_text.empty() && parse_xsd_bool(c.child("f").attribute("ca").value(), false)) {
         ctx.recalc_marked.push_back(CellAddress{parsed.row, parsed.col});
@@ -697,6 +700,9 @@ Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_i
   // back as blocking literals (see `RegisterArraySpills`).
   if (rec.f_t == "array" && !rec.f_ref.empty()) {
     RecordArrayAnchor(ctx, rec.f_ref, rec.row, rec.col);
+  }
+  if (rec.f_t == "array" && !parse_xsd_bool(rec.f_aca, false)) {
+    ctx.arrays_without_aca.push_back(CellAddress{rec.row, rec.col});
   }
   if (!formula_text.empty() && parse_xsd_bool(rec.f_ca, false)) {
     ctx.recalc_marked.push_back(CellAddress{rec.row, rec.col});

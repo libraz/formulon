@@ -148,6 +148,9 @@ struct SheetDecodeState {
   /// Every formula cell whose record sets fAlwaysCalc, the `ca="1"` of
   /// `.xlsx` (`Workbook::apply_loaded_recalc_marks`).
   std::vector<CellAddress> recalc_marked;
+  /// Every `BrtArrFmla` anchor without the always-calculate flag, the `aca` of `.xlsx`: its fAlwaysCalc mark is a
+  /// stale calculated cell, not one uncalculated since entry (`mark_loaded_uncalculated`).
+  std::vector<CellAddress> arrays_without_aca;
 };
 
 /// The workbook's `BrtExternSheet` table as the entries a retained tail

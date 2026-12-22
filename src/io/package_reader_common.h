@@ -39,9 +39,11 @@ void complete_loaded_fonts(StylesTable& styles, const Workbook& wb, const ReadOp
 
 /// Final steps of a package read, once every part is in the workbook: legacy implicit intersections,
 /// phonetic fonts, pivot refresh, the requested profile, the scheme font names (the theme is in place by now), the
-/// column widths that are only the sheet default, then the recalc marks.
+/// column widths that are only the sheet default, then the recalc marks. A marked formula opens uncalculated since
+/// entry unless it anchors an array formula saved without `aca` (`arrays_without_aca`), as Excel reads it.
 void finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
-                            const std::vector<std::vector<CellAddress>>& recalc_marked);
+                            const std::vector<std::vector<CellAddress>>& recalc_marked,
+                            const std::vector<std::vector<CellAddress>>& arrays_without_aca);
 
 }  // namespace io
 }  // namespace formulon

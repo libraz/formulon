@@ -1119,8 +1119,8 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
         record->f_dtr = DecodeAttr(f_attrs[7], &scratch->f_attr_dt[3]);
         record->f_del1 = DecodeAttr(f_attrs[8], &scratch->f_attr_dt[4]);
         record->f_del2 = DecodeAttr(f_attrs[9], &scratch->f_attr_dt[5]);
-        record->f_aca = DecodeAttr(f_attrs[10], &scratch->f_attr_dt[7]);
       }
+      record->f_aca = DecodeAttr(f_attrs[10], &scratch->f_attr_dt[7]);
       if (child.self_closing) {
         continue;
       }

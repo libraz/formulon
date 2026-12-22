@@ -1272,10 +1272,12 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
 
   // Last, once nothing else dirties formulas: the stale set Excel opens with follows `ca="1"`.
   std::vector<std::vector<CellAddress>> recalc_marked(sheet_contexts.size());
+  std::vector<std::vector<CellAddress>> arrays_without_aca(sheet_contexts.size());
   for (std::size_t i = 0; i < sheet_contexts.size(); ++i) {
     recalc_marked[i] = std::move(sheet_contexts[i].recalc_marked);
+    arrays_without_aca[i] = std::move(sheet_contexts[i].arrays_without_aca);
   }
-  finish_loaded_workbook(wb, options, recalc_marked);
+  finish_loaded_workbook(wb, options, recalc_marked, arrays_without_aca);
   // An .xlsx stores no XTI table; the loaded order would be load traversal, not Excel's.
   wb.set_xti_order({});
   io::renumber_external_links_by_first_use(wb);

@@ -969,8 +969,9 @@ Expected<void, Error> DecodeSheets(
     const std::vector<XlsbSheetRange>& sheet_ranges, const XlsbExternalBooks& external_books,
     std::uint32_t dynamic_array_ifmd, const RichValueConsumption& rich_consumption, RichValueSet& rich_values,
     std::vector<DeferredSpillAnchor>& deferred_spill_anchors, std::unordered_set<std::string>& consumed_parts,
-    std::vector<std::vector<CellAddress>>& recalc_marked, std::uint32_t& cells_read,
-    std::uint32_t& dropped_record_count, std::uint32_t& undecoded_formula_count, std::uint32_t& skipped_feature_count) {
+    std::vector<std::vector<CellAddress>>& recalc_marked, std::vector<std::vector<CellAddress>>& arrays_without_aca,
+    std::uint32_t& cells_read, std::uint32_t& dropped_record_count, std::uint32_t& undecoded_formula_count,
+    std::uint32_t& skipped_feature_count) {
   for (std::size_t i = 0; i < sheet_part_paths.size(); ++i) {
     const std::string& sheet_path = sheet_part_paths[i];
     if (wb.sheet(i).kind() == SheetKind::kChartsheet && zip.has_entry(sheet_path)) {
@@ -994,6 +995,7 @@ Expected<void, Error> DecodeSheets(
     dropped_record_count += state_or.dropped_records;
     skipped_feature_count += state_or.skipped_features;
     recalc_marked[i] = std::move(state_or.recalc_marked);
+    arrays_without_aca[i] = std::move(state_or.arrays_without_aca);
     mark_sheet_dynamic_arrays(wb, i, dynamic_array_ifmd, state_or.cell_metadata);
     regroup_loaded_shared_formulas(wb.sheet(i));
     consumed_parts.insert(sheet_path);
@@ -1202,6 +1204,7 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   RichValueSet rich_values;
   std::vector<DeferredSpillAnchor> deferred_spill_anchors;
   std::vector<std::vector<CellAddress>> recalc_marked(sheet_part_paths.size());
+  std::vector<std::vector<CellAddress>> arrays_without_aca(sheet_part_paths.size());
   const RichValueConsumption rich_consumption =
       ConsumeRichValueParts(zip, &rich_values, consumed_parts, wb_rels_or.unknown_rels);
   rich_values.zip = &zip;
@@ -1209,7 +1212,8 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   RETURN_IF_ERROR(DecodeSheets(zip, wb, sheet_part_paths, sst_entries, sst_phonetic, sst_phonetic_props, text_storage,
                                sheet_names, name_table, sheet_ranges, external_books, dynamic_array_ifmd,
                                rich_consumption, rich_values, deferred_spill_anchors, consumed_parts, recalc_marked,
-                               cells_read, dropped_record_count, undecoded_formula_count, skipped_feature_count));
+                               arrays_without_aca, cells_read, dropped_record_count, undecoded_formula_count,
+                               skipped_feature_count));
 
   std::unordered_map<std::string, std::vector<std::uint8_t>> retained_table_bytes;
   ASSIGN_OR_RETURN(
@@ -1256,7 +1260,7 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   RemoveDroppedTableOrphans(zip, wb, dropped_tables);
 
   // Last, once nothing else dirties formulas: the stale set Excel opens with follows fAlwaysCalc.
-  finish_loaded_workbook(wb, options, recalc_marked);
+  finish_loaded_workbook(wb, options, recalc_marked, arrays_without_aca);
   if (!sheet_ranges.empty()) {
     wb.set_xti_order(ToExternSheetEntries(sheet_ranges, sheet_names, external_books, /*retain_addins=*/false));
   }

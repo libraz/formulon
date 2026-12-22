@@ -1793,4 +1793,91 @@ TEST(CalculatedColumnCa, ASelfReadingFormulaIsMarkedByExcelAndTheEngine) {
   EXPECT_EQ(marks.engine, marks.excel);
 }
 
+namespace {
+
+// Under manual calculation, a legacy array formula (F6) and a plain one (F8) entered and not calculated since.
+Workbook UncalculatedEntries() {
+  Workbook wb = Workbook::create();
+  wb.set_calc_mode(CalcMode::kManual);
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 25U, Value::number(3.0))));
+  EXPECT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 5U, 5U, 1U, 1U, "=SUM(Z1*{1,1})")));
+  Enter(wb, 7U, 5U, "=Z1+1");
+  return wb;
+}
+
+void ExpectUncalculated(const Workbook& wb, bool uncalculated) {
+  for (const std::uint32_t row : {5U, 7U}) {
+    const Cell* cell = wb.sheet(0U).cell_at(row, 5U);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_EQ(cell->uncalculated_since_entry, uncalculated) << row;
+  }
+}
+
+// Under manual calculation Excel saves an array formula entered and not calculated since with aca and ca, and every
+// such formula with ca; a load of that save keeps the state.
+void ExpectUncalculatedEntriesRoundTrip(SaveFormat format) {
+  const Workbook wb = UncalculatedEntries();
+  ExpectUncalculated(wb, true);
+  const SavedMarks marks(wb, format);
+  EXPECT_TRUE(marks.aca(5U, 5U));
+  EXPECT_TRUE(marks.ca(5U, 5U));
+  EXPECT_TRUE(marks.ca(7U, 5U));
+  std::vector<Workbook> loaded;
+  if (format == SaveFormat::kXlsx) {
+    const std::vector<std::uint8_t> bytes = Save(wb);
+    loaded.push_back(Load(bytes));
+    loaded.push_back(Load(bytes, true));
+  } else {
+    loaded.push_back(LoadXlsb(SaveXlsb(wb)));
+  }
+  for (const Workbook& book : loaded) {
+    ExpectUncalculated(book, true);
+    const SavedMarks again(book, format);
+    EXPECT_TRUE(again.aca(5U, 5U));
+    EXPECT_TRUE(again.ca(5U, 5U));
+    EXPECT_TRUE(again.ca(7U, 5U));
+  }
+}
+
+}  // namespace
+
+TEST(UncalculatedSaveMarks, LegacyArrayEnteredUnderManualCarriesAcaXlsx) {
+  ExpectUncalculatedEntriesRoundTrip(SaveFormat::kXlsx);
+}
+
+TEST(UncalculatedSaveMarks, LegacyArrayEnteredUnderManualCarriesAcaXlsb) {
+  ExpectUncalculatedEntriesRoundTrip(SaveFormat::kXlsb);
+}
+
+// A calculation clears the state; the formulas then save unmarked.
+TEST(UncalculatedSaveMarks, CalculationClearsTheMarks) {
+  Workbook wb = UncalculatedEntries();
+  Recalc(wb);
+  ExpectUncalculated(wb, false);
+  for (const SaveFormat format : {SaveFormat::kXlsx, SaveFormat::kXlsb}) {
+    SCOPED_TRACE(format == SaveFormat::kXlsx ? "xlsx" : "xlsb");
+    const SavedMarks marks(wb, format);
+    EXPECT_FALSE(marks.aca(5U, 5U));
+    EXPECT_FALSE(marks.ca(5U, 5U));
+    EXPECT_FALSE(marks.ca(7U, 5U));
+  }
+}
+
+// A stale legacy array anchor saved with ca and no aca loads as calculated, so its next save keeps aca off.
+TEST(UncalculatedSaveMarks, StaleLegacyArrayLoadsCalculated) {
+  const Workbook wb = StaleArrayAnchors();
+  std::vector<Workbook> books;
+  books.push_back(Load(Save(wb)));
+  books.push_back(Load(Save(wb), true));
+  books.push_back(LoadXlsb(SaveXlsb(wb)));
+  for (const Workbook& loaded : books) {
+    const Cell* anchor = loaded.sheet(0U).cell_at(4U, 5U);
+    ASSERT_NE(anchor, nullptr);
+    EXPECT_FALSE(anchor->uncalculated_since_entry);
+    const Cell* plain = loaded.sheet(0U).cell_at(8U, 5U);
+    ASSERT_NE(plain, nullptr);
+    EXPECT_TRUE(plain->uncalculated_since_entry);
+  }
+}
+
 }  // namespace formulon

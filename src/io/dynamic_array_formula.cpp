@@ -334,8 +334,10 @@ CellRecalcFlags formula_cell_recalc_flags(const Sheet& sheet, std::uint32_t row,
   const bool cycle = mark == RecalcMark::kCycle;
   const bool reads_volatile = mark == RecalcMark::kVolatile && !formula.calls_registered_host;
   const bool stale = mark == RecalcMark::kStale && !formula.calls_registered_host;
+  // A stale legacy array anchor takes aca only when it was entered and not calculated since.
+  const bool uncalculated_array = stale && cell.uncalculated_since_entry && cell.array_block_rows != 0U;
   const bool always = formula.always_calculates ||
-                      ((cycle || reads_volatile || stale) && is_dynamic_array_formula(cell)) ||
+                      ((cycle || reads_volatile || stale) && is_dynamic_array_formula(cell)) || uncalculated_array ||
                       is_blocked_spill_anchor(sheet, row, col, cell);
   return {always, always || cycle || reads_volatile || stale};
 }
