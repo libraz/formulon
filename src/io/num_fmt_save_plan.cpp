@@ -132,30 +132,48 @@ unsigned LiteralColumn(ExcelLocale locale) {
   }
 }
 
-// How a locale's save writes the bare non-ASCII literal `cp`: the measured form, else ja-JP quotes it, en-US escapes
-// it and another locale leaves it bare.
+// The blocks whose characters the ja-JP, zh_CN, ko_KR and zh_TW saves quote; they escape any other character. Ext-A
+// (U+3400..U+4DBF) and U+4DC0 are escaped.
+constexpr std::uint32_t kQuotedBlocks[][2] = {{0x1100, 0x115F}, {0x3000, 0x303F}, {0x3040, 0x30FF},
+                                              {0x3130, 0x318F}, {0x3200, 0x33FF}, {0x4E00, 0x9FFF},
+                                              {0xF900, 0xFAFF}, {0xAC00, 0xD7A3}, {0xFF01, 0xFF5E}};
+
+// How a locale's save writes the bare non-ASCII literal `cp`: the measured form; for a character the locale narrows
+// on entry, the previous form (ja-JP quotes, en-US escapes, others bare); else the ja-like locales quote it inside
+// kQuotedBlocks and every locale escapes the rest, astral characters included.
 LiteralForm LiteralFormOf(std::uint32_t cp, ExcelLocale locale) {
   LiteralForm form = LiteralForm::kUnmeasured;
-  // th-TH narrows ’ on entry, so its saved form is not measured there.
-  if (cp <= 0xFFFFU && !(locale == ExcelLocale::kThTH && cp == 0x2019U)) {
+  bool listed = false;
+  if (cp <= 0xFFFFU) {
     const LiteralFormRun* run =
         std::upper_bound(std::begin(kLiteralForms), std::end(kLiteralForms), cp,
                          [](std::uint32_t value, const LiteralFormRun& entry) { return value < entry.first; });
     if (run != std::begin(kLiteralForms) && cp <= static_cast<std::uint32_t>((run - 1)->first) + (run - 1)->span) {
+      listed = true;
       form = static_cast<LiteralForm>(((run - 1)->forms >> (2U * LiteralColumn(locale))) & 3U);
     }
   }
-  // ja-JP and en-US escape an astral character (the writers put the backslash before each unit).
-  if (cp > 0xFFFFU && (locale == ExcelLocale::kJaJP || locale == ExcelLocale::kEnUS)) {
-    form = LiteralForm::kEscaped;
+  // th-TH narrows ’ on entry, so its saved form is not measured there.
+  if (locale == ExcelLocale::kThTH && cp == 0x2019U) {
+    form = LiteralForm::kUnmeasured;
   }
   if (form != LiteralForm::kUnmeasured) {
     return form;
   }
-  if (locale == ExcelLocale::kJaJP) {
-    return LiteralForm::kQuoted;
+  if (listed) {
+    if (locale == ExcelLocale::kJaJP) {
+      return LiteralForm::kQuoted;
+    }
+    return locale == ExcelLocale::kEnUS ? LiteralForm::kEscaped : LiteralForm::kBare;
   }
-  return locale == ExcelLocale::kEnUS ? LiteralForm::kEscaped : LiteralForm::kBare;
+  if (LiteralColumn(locale) != 3U) {
+    for (const auto& block : kQuotedBlocks) {
+      if (cp >= block[0] && cp <= block[1]) {
+        return LiteralForm::kQuoted;
+      }
+    }
+  }
+  return LiteralForm::kEscaped;
 }
 
 // The first id Excel gives a custom code, per locale.
@@ -233,8 +251,12 @@ std::size_t SequenceLength(unsigned char lead) {
   return lead >= 0xC0U ? 2U : 1U;
 }
 
-// The non-ASCII currency signs Excel's save escapes in a number section: ¢ £ ¥ ₩ € ₹ ＄ ￥.
-bool CurrencySign(std::string_view character) {
+// The non-ASCII currency signs Excel's save escapes in a number section: ¢ £ ¥ ₩ € ₹ ＄ ￥. The ja-like locales quote
+// ＄ as a full-width form instead.
+bool CurrencySign(std::string_view character, ExcelLocale locale) {
+  if (character == "\xEF\xBC\x84" && LiteralColumn(locale) != 3U) {
+    return false;
+  }
   return character == "\xC2\xA2" || character == "\xC2\xA3" || character == "\xC2\xA5" || character == "\xE2\x82\xA9" ||
          character == "\xE2\x82\xAC" || character == "\xE2\x82\xB9" || character == "\xEF\xBC\x84" ||
          character == "\xEF\xBF\xA5";
@@ -242,10 +264,10 @@ bool CurrencySign(std::string_view character) {
 
 // Whether `character` is a bare literal the save quotes: non-ASCII, not a currency sign in a number section, and not
 // a Thai letter, a date token under th-TH (the baht sign is not one).
-bool QuotedLiteral(std::string_view character, bool date_time) {
+bool QuotedLiteral(std::string_view character, bool date_time, ExcelLocale locale) {
   const bool thai = character.size() == 3U && character[0] == '\xE0' &&
                     (character[1] == '\xB8' || character[1] == '\xB9') && character != "\xE0\xB8\xBF";
-  return character.size() > 1U && !thai && (date_time || !CurrencySign(character));
+  return character.size() > 1U && !thai && (date_time || !CurrencySign(character, locale));
 }
 
 // The length of the AM/PM token starting at `i`, or 0.
@@ -312,7 +334,7 @@ void EscapeSection(std::string_view section, ExcelLocale locale, std::string& ou
     const char c = section[i];
     const std::string_view whole = character(i);
     std::size_t bytes = 0;
-    const LiteralForm form = QuotedLiteral(whole, date_time)
+    const LiteralForm form = QuotedLiteral(whole, date_time, locale)
                                  ? LiteralFormOf(decode_utf8_step(whole, 0U, &bytes), locale)
                                  : LiteralForm::kBare;
     if (c == '"' || c == '[') {
@@ -341,7 +363,7 @@ void EscapeSection(std::string_view section, ExcelLocale locale, std::string& ou
       const bool sign = (c == '-' || c == '+') && !after_exponent;
       // th-TH keeps `t` bare in a number section.
       const bool letter = AsciiLetter(c) && c != 'E' && c != 'e' && !(c == 't' && locale == ExcelLocale::kThTH);
-      const bool number_literal = !date_time && (letter || CurrencySign(whole));
+      const bool number_literal = !date_time && (letter || CurrencySign(whole, locale));
       // A `.` between seconds and a `0` is the decimal point of fractional seconds.
       const bool fraction = i > 0U && (section[i - 1U] == 's' || section[i - 1U] == 'S') && i + 1U < section.size() &&
                             section[i + 1U] == '0';

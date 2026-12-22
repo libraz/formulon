@@ -617,7 +617,7 @@ TEST(BuiltinNumFmtSave, EnUsCustomEqualToABuiltInFolds) {
 }
 
 // A bare non-ASCII literal is quoted one character at a time under ja-JP, a quoted run kept whole, and escaped one
-// character at a time under en-US; another locale leaves it bare.
+// character at a time under en-US and the other non-ja-like locales.
 TEST(BuiltinNumFmtSave, BareNonAsciiLiteralFollowsTheLocale) {
   EXPECT_EQ(escape_num_fmt_literals("d日", ExcelLocale::kJaJP), "d\"日\"");
   EXPECT_EQ(escape_num_fmt_literals("yyyy年m月d日 h時mm分", ExcelLocale::kJaJP),
@@ -656,15 +656,47 @@ TEST(BuiltinNumFmtSave, MeasuredLiteralTakesItsLocalesForm) {
   }
 }
 
-// A character no measurement covers keeps the previous form: quoted under ja-JP, escaped under en-US, bare elsewhere.
-TEST(BuiltinNumFmtSave, UnmeasuredLiteralKeepsThePreviousForm) {
-  EXPECT_EQ(escape_num_fmt_literals("0丁", ExcelLocale::kJaJP), "0\"丁\"");
-  EXPECT_EQ(escape_num_fmt_literals("0丁", ExcelLocale::kEnUS), "0\\丁");
-  EXPECT_EQ(escape_num_fmt_literals("0丁", ExcelLocale::kZhCN), "0丁");
-  EXPECT_EQ(escape_num_fmt_literals("0ب", ExcelLocale::kDeDE), "0ب");
+// A character a locale narrows on entry keeps the previous form: quoted under ja-JP, escaped under en-US, bare
+// elsewhere.
+TEST(BuiltinNumFmtSave, NarrowedLiteralKeepsThePreviousForm) {
   EXPECT_EQ(escape_num_fmt_literals("0、", ExcelLocale::kJaJP), "0\"、\"");
   EXPECT_EQ(escape_num_fmt_literals("0‘", ExcelLocale::kZhTW), "0‘");
   EXPECT_EQ(escape_num_fmt_literals("0’", ExcelLocale::kThTH), "0’");
+}
+
+// Any other character: the ja-like locales quote it inside the ideograph, kana, hangul and full-width blocks and
+// escape it elsewhere (Ext-A included), ＄ among the full-width forms; every other locale escapes it, as Excel saves
+// it.
+TEST(BuiltinNumFmtSave, UnlistedLiteralTakesItsBlocksForm) {
+  struct Row {
+    ExcelLocale locale;
+    const char* code;
+    const char* saved;
+  };
+  const Row rows[] = {
+      {ExcelLocale::kJaJP, "0丁", "0\"丁\""},
+      {ExcelLocale::kZhCN, "0丁", "0\"丁\""},
+      {ExcelLocale::kKoKR, "0鿿", "0\"鿿\""},
+      {ExcelLocale::kZhTW, "0豈", "0\"豈\""},
+      {ExcelLocale::kJaJP, "0カ", "0\"カ\""},
+      {ExcelLocale::kKoKR, "0각", "0\"각\""},
+      {ExcelLocale::kJaJP, "0㐀", "0\\㐀"},
+      {ExcelLocale::kZhTW, "0䷀", "0\\䷀"},
+      {ExcelLocale::kJaJP, "0ب", "0\\ب"},
+      {ExcelLocale::kZhCN, "0ה", "0\\ה"},
+      {ExcelLocale::kEnUS, "0丁", "0\\丁"},
+      {ExcelLocale::kDeDE, "0ب", "0\\ب"},
+      {ExcelLocale::kFrFR, "0각", "0\\각"},
+      {ExcelLocale::kThTH, "0ख", "0\\ख"},
+      {ExcelLocale::kZhCN, "0\xF0\x9F\x98\x80", "0\\\xF0\x9F\x98\x80"},
+      {ExcelLocale::kJaJP, "0＄", "0\"＄\""},
+      {ExcelLocale::kZhCN, "0＄", "0\"＄\""},
+      {ExcelLocale::kEnUS, "0＄", "0\\＄"},
+      {ExcelLocale::kDeDE, "0＄", "0\\＄"},
+  };
+  for (const Row& row : rows) {
+    EXPECT_EQ(escape_num_fmt_literals(row.code, row.locale), row.saved) << row.code;
+  }
 }
 
 // An escaped astral literal is one character in the model; both saves write a backslash before each UTF-16 unit, as
