@@ -334,7 +334,8 @@ std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet
                                                                      std::int32_t host_itab) {
   std::unordered_map<std::uint64_t, EncodedFormula> tokens;
   Arena arena;
-  for (const auto& [key, role] : roles) {
+  for (const SharedRoles::Entry& entry : roles.entries()) {
+    const SharedRole& role = entry.role;
     const std::uint64_t ref_cells = (std::uint64_t{role.ref.last_row} - role.ref.first_row + 1U) *
                                     (std::uint64_t{role.ref.last_col} - role.ref.first_col + 1U);
     if (!role.master || ref_cells < kSharedRecordRefCells || role.members < ref_cells / 2U) {
@@ -349,7 +350,7 @@ std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet
     auto encoded = encode_shared_formula(*master, role.master_row, role.master_col, sheet_names, sheet_ranges,
                                          name_table, excel_host, name_shapes, host_itab);
     if (encoded) {
-      tokens.emplace(key, std::move(encoded.value()));
+      tokens.emplace(entry.key, std::move(encoded.value()));
     }
   }
   return tokens;
@@ -691,14 +692,13 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
         } else if (const DataTable* table = sheet.data_table_anchored_at(row, col);
                    table != nullptr && cell->formula_text.empty()) {
           emit_data_table_anchor(body, cell_payload, *cell, col, xf, *table, sst);
-        } else if (const auto role = shared_roles.find(dynamic_array_cell_key(row, col));
-                   role != shared_roles.end() && shared_tokens.count(dynamic_array_cell_key(
-                                                     role->second.master_row, role->second.master_col)) != 0U) {
-          const SharedRole& shared = role->second;
+        } else if (const SharedRole* shared = shared_roles.find(row, col);
+                   shared != nullptr &&
+                   shared_tokens.count(dynamic_array_cell_key(shared->master_row, shared->master_col)) != 0U) {
           emit_value_meta(row, col, cell->cached_value);
-          emit_shared_formula_cell(body, cell_payload, *cell, col, xf, recalc.calculate_on_open, shared.master_row,
-                                   shared.master_col, shared.ref,
-                                   shared.master ? &shared_tokens.at(role->first) : nullptr);
+          emit_shared_formula_cell(body, cell_payload, *cell, col, xf, recalc.calculate_on_open, shared->master_row,
+                                   shared->master_col, shared->ref,
+                                   shared->master ? &shared_tokens.at(dynamic_array_cell_key(row, col)) : nullptr);
         } else {
           emit_value_meta(row, col, cell->cached_value);
           RETURN_IF_ERROR(emit_cell(body, cell_payload, *cell, row, col, xf, recalc.calculate_on_open, sst, sheet_names,

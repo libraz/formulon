@@ -296,29 +296,83 @@ const parser::AstNode* CellFormulaRoot(const Cell& cell, Arena& arena) {
   return formula_root_for_save(cell, arena);
 }
 
-// Whether `(row, col)` holds a member of a shared-formula group that may sit in a shared formula.
-bool SharableMember(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
-  const Cell* cell = sheet.cell_at(row, col);
-  return cell != nullptr && cell->shared_formula_member && sharable_formula_cell(sheet, row, col, cell);
-}
+// A set of cell keys in one open-addressing table, so marking a cell visited allocates nothing per cell.
+class CellKeySet {
+ public:
+  /// Adds `key`; true when it was not present.
+  bool insert(std::uint64_t key) {
+    assert(key != kEmpty);
+    if (2U * (size_ + 1U) > slots_.size()) {
+      Grow();
+    }
+    const std::size_t mask = slots_.size() - 1U;
+    for (std::size_t i = Slot(key);; i = (i + 1U) & mask) {
+      if (slots_[i] == key) {
+        return false;
+      }
+      if (slots_[i] == kEmpty) {
+        slots_[i] = key;
+        ++size_;
+        return true;
+      }
+    }
+  }
+  std::size_t size() const noexcept { return size_; }
+
+ private:
+  // No cell key: a row index never reaches 2^32 - 1.
+  static constexpr std::uint64_t kEmpty = ~std::uint64_t{0};
+
+  std::size_t Slot(std::uint64_t key) const noexcept {
+    return static_cast<std::size_t>((key * 0x9E3779B97F4A7C15ULL) >> shift_);
+  }
+  void Grow() {
+    std::vector<std::uint64_t> old(slots_.size() < 64U ? 64U : 2U * slots_.size(), kEmpty);
+    old.swap(slots_);
+    shift_ = 64U;
+    for (std::size_t n = slots_.size(); n > 1U; n >>= 1U) {
+      --shift_;
+    }
+    size_ = 0;
+    for (const std::uint64_t key : old) {
+      if (key != kEmpty) {
+        insert(key);
+      }
+    }
+  }
+
+  std::vector<std::uint64_t> slots_;
+  std::size_t size_ = 0;
+  unsigned shift_ = 64U;
+};
+
+// A formula cell of a shared-formula group.
+struct GroupCell {
+  CellAddress at;
+  const Cell* cell;
+};
 
 // The sharable members of the group over `ref` that no earlier group covered, in row order; the first is the
 // master. The walk visits the formula cells inside `ref`, never its whole area, adding them to `seen` and their
 // count to `*visited`.
-std::vector<CellAddress> GroupMembers(const Sheet& sheet, const MergeRange& ref,
-                                      std::unordered_set<std::uint64_t>& seen, std::size_t* visited) {
-  std::vector<CellAddress> members;
+std::vector<GroupCell> GroupMembers(const Sheet& sheet, const MergeRange& ref, CellKeySet& seen, std::size_t* visited) {
+  std::vector<GroupCell> members;
   const std::vector<CellAddress> cells =
       sheet.formula_cells_in(ref.first_row, ref.first_col, ref.last_row, ref.last_col);
   *visited += cells.size();
   for (const CellAddress& at : cells) {
-    if (seen.insert(dynamic_array_cell_key(at.row, at.col)).second && SharableMember(sheet, at.row, at.col)) {
-      members.push_back(at);
+    if (!seen.insert(dynamic_array_cell_key(at.row, at.col))) {
+      continue;
+    }
+    const Cell* cell = sheet.cell_at(at.row, at.col);
+    if (cell != nullptr && cell->shared_formula_member && sharable_formula_cell(sheet, at.row, at.col, cell)) {
+      members.push_back(GroupCell{at, cell});
     }
   }
   const auto by_row = [&members](std::uint32_t lhs, std::uint32_t rhs) {
-    return members[lhs].row != members[rhs].row ? members[lhs].row < members[rhs].row
-                                                : members[lhs].col < members[rhs].col;
+    const CellAddress& a = members[lhs].at;
+    const CellAddress& b = members[rhs].at;
+    return a.row != b.row ? a.row < b.row : a.col < b.col;
   };
   std::vector<std::uint32_t> order;
   sorted_index_order(order, static_cast<std::uint32_t>(members.size()), make_index_less(by_row));
@@ -337,48 +391,55 @@ bool SameFormulaText(const parser::AstNode& own, const parser::AstNode& moved) {
 
 }  // namespace
 
+const SharedRole* SharedRoles::find(std::uint32_t row, std::uint32_t col) const {
+  const std::uint64_t key = dynamic_array_cell_key(row, col);
+  const auto it = std::lower_bound(entries_.begin(), entries_.end(), key,
+                                   [](const Entry& entry, std::uint64_t k) { return entry.key < k; });
+  return it != entries_.end() && it->key == key ? &it->role : nullptr;
+}
+
 SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host) {
   SharedRoles roles;
+  std::vector<SharedRoles::Entry>& entries = roles.entries_;
   std::uint32_t next_si = 0;
   Arena master_arena;
   Arena member_arena;
   Arena shift_arena;
-  std::unordered_set<std::uint64_t> seen;
+  CellKeySet seen;
   std::size_t visited = 0;
   for (const SharedFormulaGroup& group : sheet.shared_formula_groups()) {
     if (visited > 2U * seen.size() + kSharedRevisitSlack) {
       break;
     }
     const MergeRange& ref = group.ref;
-    const std::vector<CellAddress> members = GroupMembers(sheet, ref, seen, &visited);
+    const std::vector<GroupCell> members = GroupMembers(sheet, ref, seen, &visited);
     if (members.empty()) {
       continue;
     }
-    const CellAddress* at = &members.front();
-    const Cell* master = sheet.cell_at(at->row, at->col);
-    const parser::AstNode* root = CellFormulaRoot(*master, master_arena);
+    const CellAddress* at = &members.front().at;
+    const parser::AstNode* root = CellFormulaRoot(*members.front().cell, master_arena);
     if (root == nullptr || xlsb::formula_recalc_flags(*root, name_shapes, host).calls_registered_host) {
       continue;
     }
     const std::uint32_t si = next_si++;
-    SharedRole& master_role =
-        roles.emplace(dynamic_array_cell_key(at->row, at->col), SharedRole{si, true, ref, at->row, at->col, 1U})
-            .first->second;
+    const std::size_t master_entry = entries.size();
+    entries.push_back({dynamic_array_cell_key(at->row, at->col), SharedRole{si, true, ref, at->row, at->col, 1U}});
     for (std::size_t i = 1; i < members.size(); ++i) {
-      const std::uint32_t row = members[i].row;
-      const std::uint32_t col = members[i].col;
-      const Cell* cell = sheet.cell_at(row, col);
-      const parser::AstNode* own = CellFormulaRoot(*cell, member_arena);
+      const std::uint32_t row = members[i].at.row;
+      const std::uint32_t col = members[i].at.col;
+      const parser::AstNode* own = CellFormulaRoot(*members[i].cell, member_arena);
       shift_arena.reset();
       const parser::AstNode* moved = parser::shift_relative_refs(
           *root, shift_arena, static_cast<std::int32_t>(row) - static_cast<std::int32_t>(at->row),
           static_cast<std::int32_t>(col) - static_cast<std::int32_t>(at->col));
       if (own != nullptr && moved != nullptr && SameFormulaText(*own, *moved)) {
-        roles.emplace(dynamic_array_cell_key(row, col), SharedRole{si, false, ref, at->row, at->col, 0U});
-        ++master_role.members;
+        entries.push_back({dynamic_array_cell_key(row, col), SharedRole{si, false, ref, at->row, at->col, 0U}});
+        ++entries[master_entry].role.members;
       }
     }
   }
+  sort_by_index(entries,
+                [](const SharedRoles::Entry& lhs, const SharedRoles::Entry& rhs) { return lhs.key < rhs.key; });
   return roles;
 }
 
@@ -716,11 +777,9 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
       continue;
     }
     const RowCells::Entry e = *entry;
-    const auto role = shared_roles.find(dynamic_array_cell_key(row, e.col));
     (void)AppendCellXml(out, sheet, row, e.col, e.cell, shared_strings, dynamic_array_cm_index, name_shapes, host,
-                        excel_host, indexer, role != shared_roles.end() ? &role->second : nullptr,
-                        VmAt(rich_error_vm, row, e.col), style_plan, merged_cells.covers(row, e.col),
-                        recalc_mark_at(recalc_marks, row, e.col));
+                        excel_host, indexer, shared_roles.find(row, e.col), VmAt(rich_error_vm, row, e.col), style_plan,
+                        merged_cells.covers(row, e.col), recalc_mark_at(recalc_marks, row, e.col));
     ++entry;
   }
   if (out.size() == body_start) {

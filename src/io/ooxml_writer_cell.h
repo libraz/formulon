@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <unordered_map>
+#include <vector>
 
 #include "cell.h"
 #include "io/rich_value_errors.h"
@@ -81,8 +81,24 @@ struct SharedRole {
   std::uint32_t members = 0;
 };
 
-/// Each shared cell's role, keyed by `dynamic_array_cell_key(row, col)`.
-using SharedRoles = std::unordered_map<std::uint64_t, SharedRole>;
+/// Each shared cell's role, held in ascending `dynamic_array_cell_key` order.
+class SharedRoles {
+ public:
+  struct Entry {
+    std::uint64_t key;  // dynamic_array_cell_key(row, col)
+    SharedRole role;
+  };
+
+  /// The role of the cell at `(row, col)`, or null when the cell is written on its own.
+  const SharedRole* find(std::uint32_t row, std::uint32_t col) const;
+  /// Every shared cell, masters included, ascending by key.
+  const std::vector<Entry>& entries() const noexcept { return entries_; }
+
+ private:
+  friend SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes,
+                                        xlsb::HostFunctionRecalc host);
+  std::vector<Entry> entries_;
+};
 
 /// The role of each cell of the sheet's shared-formula groups, verified now:
 /// a group with no sharable member, or whose master calls a registered host
