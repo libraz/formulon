@@ -1303,6 +1303,63 @@ TEST(CfSqrefExcelGapFixture, RulesAreCutAndJoinedAsExcelDoes) {
                  {"q804", "q805", "q808"});
 }
 
+// Rules with ranges kept, moved and cut by one row or column edit, rows and columns, deletes and inserts, one or two
+// rules on a sheet. Not compared: where a range joined back into its rule is placed in the rule's list, which the
+// engine does not reproduce (ordtwo r601 and r603 differ by that alone); two rules equal in type, format and formula
+// that Excel saves as one rule after the edit (ordtwo r602).
+TEST(CfSqrefExcelGapFixture, KeptMovedAndCutRangesAreSavedAsExcelDoes) {
+  CheckPieceBook("ordrow",
+                 {{"r101", true, true, 12U},
+                  {"r102", true, true, 12U},
+                  {"r103", true, true, 12U},
+                  {"r104", true, true, 12U},
+                  {"r105", true, true, 12U},
+                  {"r106", true, true, 12U},
+                  {"r107", true, true, 12U}},
+                 {"r102", "r103", "r104", "r106"});
+  CheckPieceBook("ordcol",
+                 {{"r201", false, true, 9U},
+                  {"r202", false, true, 9U},
+                  {"r203", false, true, 9U},
+                  {"r204", false, true, 9U},
+                  {"r205", false, true, 9U},
+                  {"r206", false, true, 9U},
+                  {"r207", false, true, 9U}},
+                 {"r204"});
+  CheckPieceBook(
+      "ordinsrow",
+      {{"r301", true, false, 12U}, {"r302", true, false, 12U}, {"r303", true, false, 12U}, {"r304", true, false, 12U}},
+      {});
+  CheckPieceBook(
+      "ordinscol",
+      {{"r401", false, false, 9U}, {"r402", false, false, 9U}, {"r403", false, false, 9U}, {"r404", false, false, 9U}},
+      {});
+  CheckPieceBook("ordrel",
+                 {{"r501", true, true, 9U},
+                  {"r502", true, true, 9U},
+                  {"r503", true, true, 9U},
+                  {"r504", false, true, 6U},
+                  {"r505", false, true, 6U},
+                  {"r506", true, true, 9U}},
+                 {});
+  CheckPieceBook("ordtwo", {{"r601", true, true, 12U}, {"r602", true, true, 12U}, {"r603", true, true, 9U}},
+                 {"r601", "r602", "r603"});
+  CheckPieceBook("ordmany",
+                 {{"r701", true, true, 12U},
+                  {"r702", true, true, 12U},
+                  {"r703", true, true, 3U},
+                  {"r704", true, true, 12U},
+                  {"r705", true, true, 12U}},
+                 {"r701", "r702"});
+  CheckPieceBook("ordends",
+                 {{"r801", true, true, 12U},
+                  {"r802", true, true, 12U},
+                  {"r803", true, true, 12U},
+                  {"r804", true, true, 12U},
+                  {"r805", true, true, 12U}},
+                 {"r801", "r802", "r804", "r805"});
+}
+
 struct LostReferenceCase {
   const char* written;
   std::uint32_t first_row;
