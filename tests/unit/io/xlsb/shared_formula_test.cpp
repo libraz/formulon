@@ -476,17 +476,13 @@ TEST(XlsbSharedFormula, EveryMeasuredShapeIsOneRecord) {
 
 TEST(XlsbSharedFormula, ShapesExcelNeverSharesAreWrittenCellByCell) {
   // An intersection or a union (PtgMemArea), a sheet-qualified reference (Ref3d / Area3d), and a lone argument-less
-  // function, PtgInt, PtgBool or PtgErr. Opening the save groups none of them, as Excel opens them. A whole-row pair
-  // with mixed `$` flags is not yet seen in a shared record either.
+  // function, PtgInt, PtgBool or PtgErr. Opening the save groups none of them, as Excel opens them.
   const MergeRange ref{1, 3, 6, 3};
   for (const char* pattern :
        {"=SUM(@:~ @)", "=SUM((@,~))", "=Sheet1!@*10", "=SUM(Sheet1!@:~)", "=PI()", "=5", "=TRUE", "=#N/A"}) {
     SCOPED_TRACE(pattern);
     ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr, std::vector<MergeRange>{});
   }
-  ExpectSaved(GroupBookOf(Cells(ref), &ref,
-                          [](std::uint32_t row, std::uint32_t) { return "=SUM($1:" + std::to_string(row + 1U) + ")"; }),
-              Cells(ref), {}, nullptr, std::vector<MergeRange>{});
 }
 
 TEST(XlsbSharedFormula, HeldGroupsOverMixedAnchorCellAreasStayShared) {
@@ -497,6 +493,13 @@ TEST(XlsbSharedFormula, HeldGroupsOverMixedAnchorCellAreasStayShared) {
       GroupBookOf(Cells(measured), &measured,
                   [](std::uint32_t row, std::uint32_t) { return "=SUM(A$2:B" + std::to_string(row + 1U) + ")"; }),
       Cells(measured), {"1,4:6,4 after 1,4: 2d0100000000000000fc7ffdff19100000"}, "E1,4");
+  // Its save keeps declared groups of =SUM($A:A) and =SUM($1:2) over D2:D7 the same way (measured).
+  const MergeRange whole_axis{1, 3, 6, 3};
+  ExpectSaved(GroupBookOf(Cells(whole_axis), &whole_axis, [](std::uint32_t, std::uint32_t) { return "=SUM($A:A)"; }),
+              Cells(whole_axis), {"1,3:6,3 after 1,3: 2d00000000ffff0f000000fd7f19100000"}, "E1,3");
+  ExpectSaved(GroupBookOf(Cells(whole_axis), &whole_axis,
+                          [](std::uint32_t row, std::uint32_t) { return "=SUM($1:" + std::to_string(row + 1U) + ")"; }),
+              Cells(whole_axis), {"1,3:6,3 after 1,3: 2d00000000000000000000ffbf19100000"}, "E1,3");
   // Other cell areas whose corners differ in relative / absolute flags.
   const MergeRange ref{1, 3, 6, 3};
   const std::function<std::string(std::uint32_t, std::uint32_t)> shapes[] = {

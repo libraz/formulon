@@ -53,10 +53,8 @@ bool unshared_reference(const parser::AstNode& node, MixedAnchorArea mixed) {
       }
       const parser::Reference& a = first.as_ref();
       const parser::Reference& b = last.as_ref();
-      const bool whole_axis = a.is_full_col || a.is_full_row || b.is_full_col || b.is_full_row;
       return !a.sheet.empty() || !b.sheet.empty() ||
-             ((mixed == MixedAnchorArea::kUnshared || whole_axis) &&
-              (a.col_abs != b.col_abs || a.row_abs != b.row_abs));
+             (mixed == MixedAnchorArea::kUnshared && (a.col_abs != b.col_abs || a.row_abs != b.row_abs));
     }
     default:
       return parser::any_child_node(node,
