@@ -1,0 +1,72 @@
+// A number-format code passed to a setter reads as typed in the profile's locale; a code a file holds reads as stored.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { getModule } from './smoke_support.mjs';
+
+async function withWorkbook(fn) {
+  const f = await getModule();
+  const wb = f.Workbook.createDefault();
+  try {
+    return await fn(wb, f);
+  } finally {
+    if (!wb.disposed) wb.dispose();
+  }
+}
+
+// yyyy/mm/dd followed by an ideographic comma.
+const DATE_JA_COMMA = 'yyyy/mm/dd\u3001';
+
+test('a date section narrows as typed under ja-JP, and en-US narrows neither', async () => {
+  await withWorkbook((wb) => {
+    wb.setProfileId('mac-365-ja_JP');
+    assert.equal(wb.ooxml.getNumberFormat(wb.ooxml.addNumberFormat(DATE_JA_COMMA)), 'yyyy/mm/dd,');
+    wb.setProfileId('mac-365-en_US');
+    assert.equal(wb.ooxml.getNumberFormat(wb.ooxml.addNumberFormat('0\uFF05')), '0\uFF05');
+    assert.equal(wb.ooxml.getNumberFormat(wb.ooxml.addNumberFormat(DATE_JA_COMMA)), DATE_JA_COMMA);
+  });
+});
+
+test('a code a file holds reads back as stored and narrows when passed back to a setter', async () => {
+  await withWorkbook((wb, f) => {
+    wb.setProfileId('mac-365-en_US');
+    wb.sheet(0).updateCellFormat('A1', { numberFormat: DATE_JA_COMMA });
+    const back = f.Workbook.load(wb.save(f.WorkbookFormat.Xlsx));
+    try {
+      back.setProfileId('mac-365-ja_JP');
+      const ws = back.sheet(0);
+      const stored = ws.getCellFormat('A1').numberFormat;
+      assert.equal(stored, DATE_JA_COMMA);
+      ws.updateCellFormat('A2', { numberFormat: stored });
+      assert.equal(ws.getCellFormat('A2').numberFormat, 'yyyy/mm/dd,');
+    } finally {
+      back.dispose();
+    }
+  });
+});
+
+test('a pivot data-field number format reads as typed in the profile locale', async () => {
+  await withWorkbook((wb, f) => {
+    wb.setProfileId('mac-365-ja_JP');
+    const ws = wb.sheet(0);
+    ws.setText(0, 0, 'Region');
+    ws.setText(0, 1, 'Amount');
+    ws.setText(1, 0, 'East');
+    ws.setNumber(1, 1, 10);
+    const cache = wb.addPivotCache();
+    cache.setWorksheetSource({ range: 'A1:B2', sheet: 'Sheet1' });
+    cache.addField('Region');
+    cache.addField('Amount');
+    const rec = cache.addRecord();
+    cache.setRecordValue(rec, 0, 'East');
+    cache.setRecordValue(rec, 1, 10);
+    const pivot = ws.addPivot({ name: 'P1', cacheId: cache.cacheId, anchor: { row: 0, col: 4 } });
+    pivot.setFieldAxis('Region', f.PivotAxis.Row);
+    pivot.setFieldAxis('Amount', f.PivotAxis.Value);
+    pivot.addDataField({ name: 'Sum of Amount', fieldIndex: 1, aggregation: 0, numberFormat: '0\u3001' });
+    assert.equal(pivot.listDataFields()[0].numberFormat, '0,');
+    pivot.setDataField(0, { name: 'Sum of Amount', fieldIndex: 1, aggregation: 0, numberFormat: '0\uFF05' });
+    assert.equal(pivot.listDataFields()[0].numberFormat, '0%');
+  });
+});
