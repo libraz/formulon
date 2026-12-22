@@ -765,6 +765,79 @@ TEST(CfSqrefExcelGapFixture, ARuleKeepsItsUncutRangesAheadOfItsCutPieces) {
                  {});
 }
 
+// A reference absolute along the edit: an insert never gives the rule a new
+// priority for its change; a delete does for any change when it cuts the
+// rule's ranges, else only for a lost target, and then not when the ranges move
+// up and no reference is relative along the edit.
+TEST(CfSqrefExcelGapFixture, AnAbsoluteReferenceDrawsOnlyWhereExcelDoes) {
+  CheckPieceBook("abs",
+                 {{"x01", true, false, 2U},
+                  {"x02", true, false, 2U},
+                  {"x03", true, false, 6U},
+                  {"x04", true, false, 6U},
+                  {"x05", true, true, 2U},
+                  {"x06", true, true, 2U},
+                  {"x07", true, true, 6U},
+                  {"x08", true, true, 8U},
+                  {"x09", true, true, 0U},
+                  {"x10", true, false, 0U},
+                  {"x11", true, true, 0U},
+                  {"x12", true, false, 6U},
+                  {"x13", true, false, 6U},
+                  {"x14", true, false, 2U}},
+                 {});
+  CheckPieceBook("ren",
+                 {{"r01", true, true, 2U},
+                  {"r02", true, true, 2U},
+                  {"r03", true, true, 3U},
+                  {"r04", true, true, 2U},
+                  {"r05", false, true, 3U},
+                  {"r06", true, true, 2U}},
+                 {});
+  CheckPieceBook("zabs",
+                 {{"a01", true, true, 4U},
+                  {"a02", true, true, 4U},
+                  {"a03", true, true, 4U},
+                  {"a04", true, true, 4U},
+                  {"a05", true, true, 1U},
+                  {"a06", true, true, 1U},
+                  {"a07", true, true, 1U},
+                  {"a08", true, true, 1U},
+                  {"a09", true, true, 8U},
+                  {"a10", true, true, 8U},
+                  {"a11", true, true, 8U},
+                  {"a12", true, true, 8U}},
+                 {});
+  CheckPieceBook("zmix",
+                 {{"m01", true, true, 4U},
+                  {"m02", true, true, 4U},
+                  {"m03", true, true, 4U},
+                  {"m04", true, true, 4U},
+                  {"m05", true, true, 1U},
+                  {"m06", true, true, 1U},
+                  {"m07", true, true, 1U},
+                  {"m08", true, true, 1U},
+                  {"m09", true, true, 8U},
+                  {"m10", true, true, 8U},
+                  {"m11", true, true, 8U},
+                  {"m12", true, true, 8U}},
+                 {});
+  CheckPieceBook("zrel",
+                 {{"r01", true, true, 4U},
+                  {"r02", true, true, 4U},
+                  {"r03", true, true, 4U},
+                  {"r04", true, true, 4U},
+                  {"r05", true, true, 1U},
+                  {"r06", true, true, 1U},
+                  {"r07", true, true, 1U},
+                  {"r08", true, true, 1U},
+                  {"r09", true, true, 8U},
+                  {"r10", true, true, 8U},
+                  {"r11", true, true, 8U},
+                  {"r12", true, true, 8U}},
+                 {});
+}
+
 // A format an edit cannot touch keeps the whole-line handling it had: its
 // formulas rewritten through the edit and its ranges shifted. Each fixture
 // sheet is edited wholly past its formats and wholly before them.

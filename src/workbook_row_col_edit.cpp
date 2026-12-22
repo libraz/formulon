@@ -991,12 +991,17 @@ struct PreEditSnapshot {
 // whole-line or structured references.
 class CfRefScan final : public parser::RefTransform {
  public:
-  CfRefScan(bool row_axis, std::uint32_t anchor_along) noexcept : row_axis_(row_axis), anchor_along_(anchor_along) {}
+  CfRefScan(bool row_axis, std::uint32_t anchor_along, bool takes_absolute) noexcept
+      : row_axis_(row_axis), anchor_along_(anchor_along), takes_absolute_(takes_absolute) {}
 
   std::optional<parser::Reference> apply(const parser::Reference& ref) const override {
     const bool along_abs = row_axis_ ? ref.row_abs : ref.col_abs;
-    if (!ref.sheet.empty() || ref.is_full_col || ref.is_full_row || along_abs) {
+    if (!ref.sheet.empty() || ref.is_full_col || ref.is_full_row || (along_abs && !takes_absolute_)) {
       covered_ = false;
+      return ref;
+    }
+    if (along_abs) {
+      absolute_.push_back(row_axis_ ? ref.row : ref.col);
       return ref;
     }
     const std::int64_t offset =
@@ -1006,6 +1011,18 @@ class CfRefScan final : public parser::RefTransform {
     }
     per_cell_ = per_cell_ || (row_axis_ && ref.col_abs);
     return ref;
+  }
+  // A range absolute along the edit is taken only as one line: a mixed or multi-line one keeps the whole-line
+  // handling, as no measured row decides how its change counts.
+  std::optional<std::pair<parser::Reference, parser::Reference>> apply_range(
+      const parser::Reference& lhs, const parser::Reference& rhs) const override {
+    const bool lhs_abs = row_axis_ ? lhs.row_abs : lhs.col_abs;
+    const bool rhs_abs = row_axis_ ? rhs.row_abs : rhs.col_abs;
+    if ((lhs_abs || rhs_abs) && (lhs_abs != rhs_abs || (row_axis_ ? lhs.row != rhs.row : lhs.col != rhs.col))) {
+      covered_ = false;
+      return std::make_pair(lhs, rhs);
+    }
+    return parser::RefTransform::apply_range(lhs, rhs);
   }
   std::optional<Ref3DSheetSpan> apply_ref3d_span(std::string_view begin, std::string_view end) const override {
     covered_ = false;
@@ -1029,13 +1046,56 @@ class CfRefScan final : public parser::RefTransform {
   bool per_cell() const noexcept { return per_cell_; }
   // Each distinct reference's offset from the anchor along the edit axis.
   const std::vector<std::int64_t>& offsets() const noexcept { return offsets_; }
+  // The targets along the edit axis of the references absolute along it.
+  const std::vector<std::uint32_t>& absolute() const noexcept { return absolute_; }
 
  private:
   bool row_axis_;
   std::uint32_t anchor_along_;
+  bool takes_absolute_;
+  mutable std::vector<std::uint32_t> absolute_;
   mutable bool covered_ = true;
   mutable bool per_cell_ = false;
   mutable std::vector<std::int64_t> offsets_;
+};
+
+// Which changes to a reference absolute along the edit axis make a piece differ from the rule's form.
+enum class AbsoluteChange : std::uint8_t { kNone, kLost, kAny };
+
+// The edit's transform as a piece's form sees it: a reference absolute along the edit axis keeps its target unless
+// the change counts.
+class CfFormTransform final : public parser::RefTransform {
+ public:
+  CfFormTransform(const parser::RefTransform& edit, bool row_axis, AbsoluteChange counts) noexcept
+      : edit_(edit), row_axis_(row_axis), counts_(counts) {}
+
+  std::optional<parser::Reference> apply(const parser::Reference& ref) const override {
+    if (!along_abs(ref) || counts_ == AbsoluteChange::kAny) {
+      return edit_.apply(ref);
+    }
+    if (counts_ == AbsoluteChange::kLost && !edit_.apply(ref).has_value()) {
+      return std::nullopt;
+    }
+    return ref;
+  }
+  std::optional<std::pair<parser::Reference, parser::Reference>> apply_range(
+      const parser::Reference& lhs, const parser::Reference& rhs) const override {
+    if (!along_abs(lhs) || !along_abs(rhs) || counts_ == AbsoluteChange::kAny) {
+      return edit_.apply_range(lhs, rhs);
+    }
+    if (counts_ == AbsoluteChange::kLost && !edit_.apply_range(lhs, rhs).has_value()) {
+      return std::nullopt;
+    }
+    return std::make_pair(lhs, rhs);
+  }
+  parser::RefCollapse collapse_form() const noexcept override { return edit_.collapse_form(); }
+
+ private:
+  bool along_abs(const parser::Reference& ref) const noexcept { return row_axis_ ? ref.row_abs : ref.col_abs; }
+
+  const parser::RefTransform& edit_;
+  bool row_axis_;
+  AbsoluteChange counts_;
 };
 
 // One of a rule's formulas, parsed once; a re-adjusted text keeps the written
@@ -1178,7 +1238,7 @@ bool pieces_may_apply(const std::vector<cf::CFCellRange>& sqref, const Structura
 // checked `pieces_may_apply`.
 std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sqref,
                                           std::optional<std::vector<CfFormula>> formulas, const StructuralEdit& edit,
-                                          const parser::RefTransform& transform, Arena& arena) {
+                                          const parser::RefTransform& transform, bool takes_absolute, Arena& arena) {
   if (!formulas.has_value()) {
     return std::nullopt;
   }
@@ -1191,7 +1251,7 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
   const std::uint32_t bound = row_axis ? Sheet::kMaxRows : Sheet::kMaxCols;
   const CellAddress anchor = cf::sqref_anchor(sqref);
   std::vector<const parser::AstNode*> roots;
-  CfRefScan scan(row_axis, along(anchor));
+  CfRefScan scan(row_axis, along(anchor), takes_absolute);
   for (const CfFormula& f : *formulas) {
     if (parser::shift_refs(*f.root, arena, scan) == nullptr) {
       return std::nullopt;
@@ -1209,13 +1269,27 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
       std::min<std::int64_t>(0, offsets.empty() ? 0 : *std::min_element(offsets.begin(), offsets.end()));
   const std::int64_t high =
       std::max<std::int64_t>(0, offsets.empty() ? 0 : *std::max_element(offsets.begin(), offsets.end()));
-  if (std::all_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) {
+  // An insert never counts a change to an absolute target; a delete counts any when it cuts a range, else a lost
+  // target when the ranges stay or a reference is relative along the edit.
+  AbsoluteChange counts = AbsoluteChange::kNone;
+  if (edit.is_delete && !scan.absolute().empty()) {
+    const bool cut = std::any_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) {
+      return along(range.first) <= idx && idx <= along(range.last);
+    });
+    const bool moves =
+        std::any_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) { return along(range.first) > idx; });
+    counts = cut ? AbsoluteChange::kAny : (!moves || !offsets.empty() ? AbsoluteChange::kLost : AbsoluteChange::kNone);
+  }
+  const bool loses = counts == AbsoluteChange::kLost &&
+                     std::find(scan.absolute().begin(), scan.absolute().end(), idx) != scan.absolute().end();
+  if (!loses && std::all_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) {
         const std::int64_t a1 = along(range.first);
         const std::int64_t a2 = along(range.last);
         return a2 + high < line || (edit.is_delete ? a1 + low > line : a1 + low >= line && a2 + high + 1 < bound);
       })) {
     return std::nullopt;
   }
+  const CfFormTransform form_transform(transform, row_axis, counts);
   CfFormatPieces out;
   out.form = cf_trees_form(roots, anchor);
   const auto moved = [&](std::uint32_t old) {
@@ -1227,13 +1301,23 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
     if (!copied.has_value() || moved(along(at)) >= bound) {
       return false;
     }
+    // The form key; it differs from the text's trees only when an absolute-along change does not count.
+    std::vector<const parser::AstNode*> form_trees;
+    if (!scan.absolute().empty()) {
+      for (const parser::AstNode* tree : *copied) {
+        form_trees.push_back(parser::shift_refs(*tree, arena, form_transform));
+        if (form_trees.back() == nullptr) {
+          return false;
+        }
+      }
+    }
     for (const parser::AstNode*& tree : *copied) {
       tree = parser::shift_refs(*tree, arena, transform);
       if (tree == nullptr) {
         return false;
       }
     }
-    piece.form = cf_trees_form(*copied, cell(moved(along(at)), cross(at)));
+    piece.form = cf_trees_form(form_trees.empty() ? *copied : form_trees, cell(moved(along(at)), cross(at)));
     piece.trees = std::move(*copied);
     return true;
   };
@@ -1312,7 +1396,7 @@ std::optional<CfFormatPieces> cf_format_pieces(const cf::ConditionalFormat& form
   if (!pieces_may_apply(format.sqref, edit)) {
     return std::nullopt;
   }
-  return edit_pieces(format.sqref, cf_rule_formulas(rule, arena), edit, transform, arena);
+  return edit_pieces(format.sqref, cf_rule_formulas(rule, arena), edit, transform, true, arena);
 }
 
 std::vector<cf::CFCellRange> cf_ranges_of(const std::vector<MergeRange>& ranges) {
@@ -1338,7 +1422,7 @@ std::optional<CfFormatPieces> dv_pieces(const DataValidation& dv, const std::vec
   if (dv.formula1.empty() || !pieces_may_apply(ranges, edit)) {
     return std::nullopt;
   }
-  return edit_pieces(ranges, dv_formulas(dv, arena), edit, transform, arena);
+  return edit_pieces(ranges, dv_formulas(dv, arena), edit, transform, false, arena);
 }
 
 // The texts of `found`'s formulas for a piece group over `ranges` led by `first`, written at the group's anchor.
@@ -1496,11 +1580,8 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
                                    format.rules.front().priority);
     }
     for (const auto& [priority, members] : groups.changed) {
-      std::vector<cf::CFCellRange> ranges;
-      for (const CfPiece* piece : members) {
-        ranges.push_back(cf_piece_range(*piece, row_axis));
-      }
-      if (std::optional<cf::ConditionalFormat> added = rule_over(ranges, *members.front(), priority)) {
+      if (std::optional<cf::ConditionalFormat> added =
+              rule_over(cf_joined_ranges(members, row_axis), *members.front(), priority)) {
         plan.added.push_back(std::move(*added));
       }
     }
@@ -1556,6 +1637,7 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit, const p
       }
     }
     for (const auto& group : groups.changed) {
+      // Pieces stay unjoined until a measured row decides whether Excel joins a changed validation's pieces.
       std::vector<cf::CFCellRange> group_ranges;
       for (const CfPiece* piece : group.second) {
         group_ranges.push_back(cf_piece_range(*piece, row_axis));
