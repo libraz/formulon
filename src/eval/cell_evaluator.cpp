@@ -226,7 +226,7 @@ CellResult classify_cell_result(const Sheet& sheet, std::uint32_t row, std::uint
 }
 
 void commit_cell_result(Sheet& sheet, std::uint32_t row, std::uint32_t col, const CellResult& result) {
-  sheet.set_cell_cached_value(row, col, result.value);
+  sheet.set_cell_calculated_value(row, col, result.value);
   if (result.detail.has_value()) {
     sheet.set_error_detail(row, col, *result.detail);
   } else if (result.clear) {

@@ -104,6 +104,7 @@ void clone_cell(const Cell& src, Cell& dst) {
   dst.show_phonetic = src.show_phonetic;
   dst.phonetic_present = src.phonetic_present;
   dst.shared_formula_member = src.shared_formula_member;
+  dst.uncalculated_since_entry = src.uncalculated_since_entry;
   dst.array_block_cols = src.array_block_cols;
   dst.array_block_rows = src.array_block_rows;
 }
@@ -351,6 +352,7 @@ Cell& Sheet::ensure_overwritten_cell_locked(std::uint32_t row, std::uint32_t col
   clear_rich_value_locked(row, col);
   Cell& slot = rows_[row].ensure(col);
   slot.shared_formula_member = false;
+  slot.uncalculated_since_entry = false;
   return slot;
 }
 
@@ -429,6 +431,13 @@ void Sheet::set_cell_shared_formula_member(std::uint32_t row, std::uint32_t col)
   }
 }
 
+void Sheet::set_cell_uncalculated_since_entry(std::uint32_t row, std::uint32_t col, bool uncalculated) {
+  const WriteLock guard(*this);
+  if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr) {
+    cell->uncalculated_since_entry = uncalculated;
+  }
+}
+
 void Sheet::set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::string formula,
                                   std::unique_ptr<FormulaTree> tree) {
   const WriteLock guard(*this);
@@ -467,6 +476,14 @@ void Sheet::set_cell_cached_value_locked(Cell& slot, Value v) {
 }
 
 void Sheet::set_cell_cached_value(std::uint32_t row, std::uint32_t col, Value v) {
+  write_cached_value(row, col, std::move(v), false);
+}
+
+void Sheet::set_cell_calculated_value(std::uint32_t row, std::uint32_t col, Value v) {
+  write_cached_value(row, col, std::move(v), true);
+}
+
+void Sheet::write_cached_value(std::uint32_t row, std::uint32_t col, Value v, bool calculated) {
   // Bounds checks are advisory: callers above this layer (parser, OOXML
   // reader, recalc engine) own coordinate validation. A debug assert
   // catches programming errors without imposing a release-mode branch.
@@ -488,6 +505,9 @@ void Sheet::set_cell_cached_value(std::uint32_t row, std::uint32_t col, Value v)
   RowCells& row_cells = rows_[row];
   Cell& slot = row_cells.ensure(col);
   set_cell_cached_value_locked(slot, std::move(v));
+  if (calculated && slot.uncalculated_since_entry) {
+    slot.uncalculated_since_entry = false;
+  }
   cell_enumeration_revision_.bump();
   if (blank) {
     demote_locked(row, col);

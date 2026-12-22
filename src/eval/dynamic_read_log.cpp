@@ -200,7 +200,7 @@ void DynamicReadLog::restore_frozen(Workbook& workbook, CellNodeId cell, SpillRe
   const bool uncomputed = prior == nullptr || prior->absent || prior->value.is_blank();
   const Value value = !uncomputed ? prior->value : keep_blank ? Value::blank() : Value::number(0.0);
   SpillCommitter committer(&sheet, cell.row, cell.col, release_callback, release_user_data);
-  sheet.set_cell_cached_value(cell.row, cell.col, committer.commit(value));
+  sheet.set_cell_calculated_value(cell.row, cell.col, committer.commit(value));
   if (prior != nullptr && prior->error_detail.has_value()) {
     sheet.set_error_detail(cell.row, cell.col, *prior->error_detail);
   } else {
@@ -241,7 +241,7 @@ void DynamicReadLog::restore_frozen_cells(Workbook& workbook, const std::vector<
       }
     }
     sheet.clear_spill(cell.row, cell.col);
-    sheet.set_cell_cached_value(cell.row, cell.col, Value::number(0.0));
+    sheet.set_cell_calculated_value(cell.row, cell.col, Value::number(0.0));
     sheet.clear_error_detail(cell.row, cell.col);
   }
   for (const CellNodeId cell : ordered) {
@@ -257,7 +257,7 @@ void DynamicReadLog::restore_prior_values(Workbook& workbook, const std::vector<
     if (const PriorValue* kept = find_prior(c); kept != nullptr) {
       const Value& prior = kept->value;
       Sheet& sheet = workbook.sheet(c.sheet_id);
-      sheet.set_cell_cached_value(c.row, c.col, prior.is_blank() ? Value::number(0.0) : prior);
+      sheet.set_cell_calculated_value(c.row, c.col, prior.is_blank() ? Value::number(0.0) : prior);
       sheet.clear_error_detail(c.row, c.col);
     }
   }

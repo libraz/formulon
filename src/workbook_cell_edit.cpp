@@ -462,6 +462,8 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
       note_sheet_awaiting_dynamic_array_marks(sheet_index);
     }
     sheets_[sheet_index].set_cell_array_block(row, col, block_rows, block_cols);
+    // A file's formula arrives calculated, or marked otherwise by its reader; an edit enters it uncalculated.
+    sheets_[sheet_index].set_cell_uncalculated_since_entry(row, col, !reader_marks);
 
     if (root != nullptr) {
       if (may_name_external_book) {

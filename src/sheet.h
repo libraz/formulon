@@ -442,6 +442,10 @@ class Sheet {
   /// no formula.
   void set_cell_shared_formula_member(std::uint32_t row, std::uint32_t col);
 
+  /// Sets or clears `Cell::uncalculated_since_entry` on the formula at `(row, col)`. No-op for a cell that holds no
+  /// formula.
+  void set_cell_uncalculated_since_entry(std::uint32_t row, std::uint32_t col, bool uncalculated);
+
   /// Replaces the text of the formula at `(row, col)` with an equivalent
   /// spelling or a reference-shift rewrite, keeping its cached value and
   /// marks until the next recalculation. No-op for a cell that holds no
@@ -475,6 +479,10 @@ class Sheet {
   /// commits any new spill before reaching this method via
   /// `EvalContext::dispatch_array_result`.
   void set_cell_cached_value(std::uint32_t row, std::uint32_t col, Value v);
+
+  /// `set_cell_cached_value` for a result the evaluator committed: the cell counts as calculated from here on, so
+  /// its `Cell::uncalculated_since_entry` clears.
+  void set_cell_calculated_value(std::uint32_t row, std::uint32_t col, Value v);
 
   /// Updates a cached value without copying Text bytes. The caller must
   /// provide Text storage that outlives this Sheet and must not pass a view
@@ -1653,6 +1661,9 @@ class Sheet {
   /// Writes a cached value and its owned Text backing to a stored Cell.
   /// Caller must hold `spill_mutex_`.
   void set_cell_cached_value_locked(Cell& slot, Value v);
+
+  /// The body of `set_cell_cached_value`; `calculated` also clears `Cell::uncalculated_since_entry`.
+  void write_cached_value(std::uint32_t row, std::uint32_t col, Value v, bool calculated);
 
   /// `cell_at` body; assumes `spill_mutex_` is held.
   const Cell* cell_at_locked(std::uint32_t row, std::uint32_t col) const noexcept;

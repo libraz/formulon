@@ -87,6 +87,8 @@ struct SourceCell {
   std::optional<OpaqueRichValue> rich;
   // A formula's error detail, which moves with its cached value.
   std::optional<CellErrorDetail> error_detail;
+  // A formula's `Cell::uncalculated_since_entry`, which a move carries.
+  bool uncalculated_since_entry = false;
 };
 
 // The references a formula may hold: when `inside` is set (move), unqualified
@@ -671,6 +673,7 @@ Expected<std::vector<SourceCell>, Error> ReadSource(const Sheet& sheet, const Me
       if (!cell.formula_text.empty()) {
         out.is_formula = true;
         out.text = cell.formula_text;
+        out.uncalculated_since_entry = cell.uncalculated_since_entry;
         const Value& cached = cell.cached_value;
         if (cached.is_text()) {
           out.value = Value::text(std::string_view());
@@ -816,6 +819,7 @@ Expected<void, Error> Workbook::move_cells(std::size_t sheet_index, const MergeR
       if (cell.error_detail) {
         sheet.set_error_detail(cell.dest_row, cell.dest_col, *cell.error_detail);
       }
+      sheet.set_cell_uncalculated_since_entry(cell.dest_row, cell.dest_col, cell.uncalculated_since_entry);
     } else if (cell.is_text) {
       put_cell_text_locked(sheet_index, cell.dest_row, cell.dest_col, cell.text);
     } else {

@@ -16,6 +16,9 @@
 #include "eval/scheduler.h"
 #include "eval/volatile_tracker.h"
 #include "gtest/gtest.h"
+#include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
+#include "merge_range.h"
 #include "sheet.h"
 #include "value.h"
 #include "workbook.h"
@@ -780,6 +783,78 @@ TEST(RecalcEdgeCoverage, SpillBoxesAnEditReshapesFollowLaterWrites) {
             << label << " reader " << i;
       }
     }
+  }
+}
+
+// Whether the formula at (`row`, `col`) of the first sheet is marked entered and not calculated since.
+bool Uncalculated(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
+  const formulon::Cell* cell = wb.sheet(0U).cell_at(row, col);
+  return cell != nullptr && cell->uncalculated_since_entry;
+}
+
+// Entry marks a formula uncalculated, and every way the evaluator commits a result clears the mark: a plain
+// formula, a legacy array anchor, a spill anchor, a cycle, and a cycle closing through a dynamic read.
+TEST(RecalcEdgeCoverage, EnteredFormulasStayUncalculatedUntilTheirResultIsCommitted) {
+  struct Entry {
+    std::uint32_t row;
+    std::uint32_t col;
+    const char* formula;
+    std::uint32_t array_cols;
+  };
+  const std::vector<Entry> entries = {
+      {0U, kD, "=A1+1", 0U}, {1U, kD, "=A1*{1,2}", 2U},         {2U, kD, "=SEQUENCE(2)", 0U}, {5U, kD, "=E6", 0U},
+      {5U, kE, "=D6", 0U},   {7U, kD, "=INDIRECT(\"E8\")", 0U}, {7U, kE, "=D8", 0U}};
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel ? "parallel" : "serial");
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kA, Value::number(1.0))));
+    for (const Entry& e : entries) {
+      if (e.array_cols != 0U) {
+        ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(0U, e.row, e.col, 1U, e.array_cols, e.formula)));
+      } else {
+        ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, e.row, e.col, e.formula))) << e.formula;
+      }
+      EXPECT_TRUE(Uncalculated(wb, e.row, e.col)) << e.formula;
+    }
+    if (parallel) {
+      eval::SchedulerConfig cfg;
+      cfg.num_threads = 2U;
+      EXPECT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
+    } else {
+      EXPECT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    }
+    for (const Entry& e : entries) {
+      EXPECT_FALSE(Uncalculated(wb, e.row, e.col)) << e.formula;
+    }
+    // A precedent edit dirties a formula without making it uncalculated; entering it again does.
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kA, Value::number(2.0))));
+    EXPECT_FALSE(Uncalculated(wb, 0U, kD));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kD, "=A1+1")));
+    EXPECT_TRUE(Uncalculated(wb, 0U, kD));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kD, Value::number(5.0))));
+    EXPECT_FALSE(Uncalculated(wb, 0U, kD));
+  }
+}
+
+// A move carries the mark with the formula, a paste enters the formula afresh, and a loaded formula is calculated.
+TEST(RecalcEdgeCoverage, UncalculatedMarkFollowsMovesAndCopies) {
+  Workbook wb = Workbook::create();
+  // A move takes only formulas whose references stay inside the moved cells.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kC, "=1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.move_cells(0U, MergeRange{0U, kC, 0U, kC}, 2U, kC)));
+  EXPECT_TRUE(Uncalculated(wb, 2U, kC));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.move_cells(0U, MergeRange{2U, kC, 2U, kC}, 3U, kC)));
+  EXPECT_FALSE(Uncalculated(wb, 3U, kC));
+  ASSERT_TRUE(static_cast<bool>(wb.copy_cells(0U, MergeRange{3U, kC, 3U, kC}, 4U, kC)));
+  EXPECT_TRUE(Uncalculated(wb, 4U, kC));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  auto bytes = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes));
+  auto loaded = io::read_ooxml(io::ByteSpan{bytes.value().data(), bytes.value().size()});
+  ASSERT_TRUE(static_cast<bool>(loaded));
+  for (const std::uint32_t row : {3U, 4U}) {
+    EXPECT_FALSE(Uncalculated(loaded.value().workbook, row, kC)) << row;
   }
 }
 
