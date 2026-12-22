@@ -251,6 +251,7 @@ set(FORMULON_CORE_SOURCES
   src/io/rich_value_errors.cpp
   src/io/metadata_xml.cpp
   src/io/num_fmt_astral.cpp
+  src/io/num_fmt_narrow.cpp
   src/io/num_fmt_save_plan.cpp
   src/io/rich_values.cpp
   src/io/format_detect.cpp

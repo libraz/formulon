@@ -10,6 +10,7 @@
 #include "external_link.h"
 #include "font_completion.h"
 #include "io/dynamic_array_formula.h"
+#include "io/num_fmt_narrow.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml_defs.h"
 #include "io/sheet_phonetic.h"
@@ -69,10 +70,16 @@ ExcelLocale load_locale(const Workbook& wb, const ReadOptions& options) {
   return options.profile.value_or(wb.excel_profile()).locale;
 }
 
-void complete_loaded_fonts(StylesTable& styles, const Workbook& wb, const ReadOptions& options) {
+void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadOptions& options) {
   const ExcelLocale locale = load_locale(wb, options);
   for (FontRecord& font : styles.fonts) {
     complete_font_from_face(font, locale);
+  }
+  for (const NumFmtRecord& record : styles.num_fmts) {
+    if (record.loaded && record.format_string_index < styles.num_fmt_strings.size()) {
+      std::string& code = styles.num_fmt_strings[record.format_string_index];
+      code = narrow_num_fmt_literals(code, locale, NumFmtReading::kLoad);
+    }
   }
 }
 

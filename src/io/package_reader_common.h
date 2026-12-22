@@ -33,9 +33,9 @@ void mark_model_derived_parts(const Workbook& wb, std::vector<PassthroughPart>& 
 /// The locale of the profile a package read assigns: the one in `options`, else the workbook's.
 ExcelLocale load_locale(const Workbook& wb, const ReadOptions& options);
 
-/// Completes the cell fonts of the styles just read from a package, under the profile the load assigns
-/// (`load_locale`), before anything fingerprints them.
-void complete_loaded_fonts(StylesTable& styles, const Workbook& wb, const ReadOptions& options);
+/// Completes the styles just read from a package under the profile the load assigns (`load_locale`), before anything
+/// fingerprints them: the cell fonts, and the characters Excel narrows in each number-format code read from the file.
+void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadOptions& options);
 
 /// Final steps of a package read, once every part is in the workbook: legacy implicit intersections,
 /// phonetic fonts, pivot refresh, the requested profile, the scheme font names (the theme is in place by now), the

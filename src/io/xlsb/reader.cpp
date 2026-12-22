@@ -952,7 +952,7 @@ Expected<void, Error> LoadStylesPart(const ZipReader& zip, const WorkbookRels& w
     const std::vector<std::uint8_t>& styles_bytes = styles_bytes_or;
     ByteSpan styles_span{styles_bytes.data(), styles_bytes.size()};
     ASSIGN_OR_RETURN(auto styles, read_styles_bin(styles_span));
-    complete_loaded_fonts(styles, wb, options);
+    complete_loaded_styles(styles, wb, options);
     retained_part_origins.set(wb_rels.styles_path,
                               RetainedPartOriginTag{PassthroughPart::RetainedOrigin::kStyles, 0, 0, 0});
     wb.set_styles(std::move(styles));

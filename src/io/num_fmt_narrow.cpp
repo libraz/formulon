@@ -1,0 +1,142 @@
+#include "io/num_fmt_narrow.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+
+#include "io/num_fmt_save_plan.h"
+#include "utils/text_ops.h"
+
+namespace formulon::io {
+namespace {
+
+constexpr std::uint16_t Bit(ExcelLocale locale) {
+  return static_cast<std::uint16_t>(1U << static_cast<unsigned>(locale));
+}
+
+constexpr std::uint16_t kJa = Bit(ExcelLocale::kJaJP);
+constexpr std::uint16_t kZhCN = Bit(ExcelLocale::kZhCN);
+constexpr std::uint16_t kEastAsian = kJa | kZhCN | Bit(ExcelLocale::kKoKR) | Bit(ExcelLocale::kZhTW);
+constexpr std::uint16_t kAll = 0x3FFF;
+
+// A character a locale narrows: the locales that narrow it on entry and, of those, the ones measured to narrow it on
+// open; a locale outside `load` keeps the character as the file holds it.
+struct NarrowRow {
+  std::uint16_t cp;
+  std::uint16_t entry;
+  std::uint16_t load;
+  std::string_view to;
+};
+
+// Measured on Mac Excel 365: each character entered after a `0`, and opened from a saved code, per locale. The
+// full-width digits 3 to 8 are measured in ja-JP and en-US only.
+constexpr NarrowRow kNarrowRows[] = {
+    {0x037E, kAll, 0, ";"},
+    {0x2015, kJa, kJa, "\xEF\xBD\xB0"},
+    {0x2018, kJa | Bit(ExcelLocale::kZhTW), 0, "`"},
+    {0x2019, kJa | Bit(ExcelLocale::kZhTW) | Bit(ExcelLocale::kThTH), 0, "'"},
+    {0x2024, kAll, 0, "."},
+    {0x3000, kEastAsian, kJa | kZhCN, " "},
+    {0x3001, kJa, kJa, ","},
+    {0x3002, kJa, kJa, "."},
+    {0x3007, kAll, 0, "0"},
+    {0xFF03, kAll, 0, "#"},
+    {0xFF05, kEastAsian, kJa | kZhCN, "%"},
+    {0xFF08, kEastAsian, 0, "("},
+    {0xFF09, kEastAsian, 0, ")"},
+    {0xFF0B, kEastAsian, 0, "+"},
+    {0xFF0C, kAll, 0, ","},
+    {0xFF0D, kEastAsian, 0, "-"},
+    {0xFF0E, kAll, 0, "."},
+    {0xFF10, kAll, 0, "0"},
+    {0xFF11, kEastAsian, 0, "1"},
+    {0xFF12, kEastAsian, 0, "2"},
+    {0xFF13, kJa, 0, "3"},
+    {0xFF14, kJa, 0, "4"},
+    {0xFF15, kJa, 0, "5"},
+    {0xFF16, kJa, 0, "6"},
+    {0xFF17, kJa, 0, "7"},
+    {0xFF18, kJa, 0, "8"},
+    {0xFF19, kEastAsian, 0, "9"},
+    {0xFF1A, kEastAsian, 0, "\\:"},
+    {0xFF1B, kAll, 0, ";"},
+    {0xFF1F, kAll, 0, "?"},
+    {0xFF3D, kEastAsian, 0, "\\]"},
+    {0xFF54, kEastAsian, 0, "t"},
+};
+
+constexpr bool RowsSorted() {
+  for (std::size_t i = 1; i < std::size(kNarrowRows); ++i) {
+    if (kNarrowRows[i - 1U].cp >= kNarrowRows[i].cp) {
+      return false;
+    }
+  }
+  return true;
+}
+static_assert(RowsSorted(), "kNarrowRows must ascend by code point for lower_bound");
+
+// The row narrowing `cp` under `locale` on `reading`, or null.
+const NarrowRow* RowFor(std::uint32_t cp, ExcelLocale locale, NumFmtReading reading) {
+  const NarrowRow* row = std::lower_bound(std::begin(kNarrowRows), std::end(kNarrowRows), cp,
+                                          [](const NarrowRow& entry, std::uint32_t value) { return entry.cp < value; });
+  if (row == std::end(kNarrowRows) || row->cp != cp) {
+    return nullptr;
+  }
+  const std::uint16_t locales = reading == NumFmtReading::kLoad ? row->load : row->entry;
+  return (locales & Bit(locale)) != 0U ? row : nullptr;
+}
+
+// Every measured row narrows a number section; a date or time section keeps its characters until measured.
+void NarrowSection(std::string_view section, ExcelLocale locale, NumFmtReading reading, std::string& out) {
+  if (num_fmt_section_is_date_time(section)) {
+    out.append(section);
+    return;
+  }
+  for (std::size_t i = 0; i < section.size();) {
+    const char c = section[i];
+    if (c == '"' || c == '[') {
+      const std::size_t close = section.find(c == '"' ? '"' : ']', i + 1U);
+      const std::size_t end = close == std::string_view::npos ? section.size() : close + 1U;
+      out.append(section.substr(i, end - i));
+      i = end;
+      continue;
+    }
+    std::size_t bytes = 0;
+    if (c == '\\' || c == '_' || c == '*') {
+      decode_utf8_step(section, i + 1U, &bytes);
+      out.append(section.substr(i, 1U + bytes));
+      i += 1U + bytes;
+      continue;
+    }
+    const std::uint32_t cp = decode_utf8_step(section, i, &bytes);
+    const NarrowRow* row = static_cast<unsigned char>(c) >= 0x80U ? RowFor(cp, locale, reading) : nullptr;
+    out.append(row != nullptr ? row->to : section.substr(i, bytes));
+    i += bytes;
+  }
+}
+
+}  // namespace
+
+std::string narrow_num_fmt_literals(std::string_view code, ExcelLocale locale, NumFmtReading reading) {
+  std::string out;
+  out.reserve(code.size());
+  std::size_t start = 0;
+  for (std::size_t i = 0; i <= code.size(); ++i) {
+    if (i == code.size() || code[i] == ';') {
+      NarrowSection(code.substr(start, i - start), locale, reading, out);
+      if (i < code.size()) {
+        out.push_back(';');
+      }
+      start = i + 1U;
+    } else if (code[i] == '"' || code[i] == '[') {
+      const std::size_t close = code.find(code[i] == '"' ? '"' : ']', i + 1U);
+      i = close == std::string_view::npos ? code.size() - 1U : close;
+    } else if ((code[i] == '\\' || code[i] == '_' || code[i] == '*') && i + 1U < code.size()) {
+      ++i;
+    }
+  }
+  return out;
+}
+
+}  // namespace formulon::io
