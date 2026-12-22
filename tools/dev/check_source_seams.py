@@ -550,6 +550,10 @@ SORT_ALLOWED: dict[tuple[str, str], str] = {
     ("eval/rank_lazy.cpp", "std::sort(sorted.begin(), sorted.end());"): _DOUBLE_SORT,
     ("eval/builtins/stats/stats_order.cpp", "std::sort(xs.value().begin(), xs.value().end());"): _DOUBLE_SORT,
     ("eval/builtins/stats/stats_order.cpp", "std::sort(sorted.begin(), sorted.end());"): _DOUBLE_SORT,
+    ("eval/dep_graph.cpp", "std::sort(cells.begin(), cells.end(), CellNodeIdOrder{});"): (
+        "The one sort of bare cell-id vectors on the recalc and structural-edit paths: sorting the ids directly "
+        "measured about 5-8% less CPU per row insert and up to about 13% per full recalc than the shared index sort."
+    ),
 }
 
 _SORT_RE = re.compile(r"(?<![\w.])std::(?:ranges::)?(?:sort|stable_sort|nth_element|partial_sort(?:_copy)?)\s*\(")

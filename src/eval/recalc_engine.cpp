@@ -1347,7 +1347,7 @@ std::vector<CellNodeId> RecalcEngine::unresolved_cycle_cells(std::uint32_t sheet
       out.push_back(c);
     }
   }
-  sort_by_index(out, CellNodeIdOrder{});
+  sort_cell_ids(out);
   return out;
 }
 
@@ -1365,7 +1365,7 @@ void RecalcEngine::cycle_mark_cells(std::uint32_t sheet_id, std::vector<CellNode
       cells.push_back(reader.first);
     }
   }
-  sort_by_index(cells, CellNodeIdOrder{});
+  sort_cell_ids(cells);
   out->insert(out->end(), cells.begin(), cells.end());
 }
 

@@ -657,7 +657,7 @@ class DepGraph {
   const RangeDepIndex* range_index_ = nullptr;
 };
 
-/// Sorts `cells` into `CellNodeIdOrder` through the shared index sort.
+/// Sorts `cells` into `CellNodeIdOrder`. The one sort of bare cell-id vectors; equal ids are identical.
 void sort_cell_ids(std::vector<CellNodeId>& cells);
 
 /// `sort_cell_ids`, then drops repeated cells.

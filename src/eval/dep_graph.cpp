@@ -901,7 +901,8 @@ void DepGraph::relocate_formula_members(const CellRelocation& relocation) {
 }
 
 void sort_cell_ids(std::vector<CellNodeId>& cells) {
-  sort_by_index(cells, CellNodeIdOrder{});
+  // A direct sort: the recalc paths sort large dirty sets, and equal ids are identical, so stability is moot.
+  std::sort(cells.begin(), cells.end(), CellNodeIdOrder{});
 }
 
 void sort_unique_cell_ids(std::vector<CellNodeId>& cells) {
