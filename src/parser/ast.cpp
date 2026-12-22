@@ -255,25 +255,25 @@ bool SameNodeFields(const AstNode& a, const AstNode& b, CallNameFold call_names)
   return false;
 }
 
-struct NodePair {
-  const AstNode* a;
-  const AstNode* b;
-};
-
 }  // namespace
 
 bool ast_identical(const AstNode& a, const AstNode& b, CallNameFold call_names) {
-  detail::InlineStack<NodePair> stack;
-  stack.push_back(NodePair{&a, &b});
+  // Pending pairs as two consecutive entries, `a`'s node below `b`'s, on the stack shape the other walks share.
+  detail::InlineStack<const AstNode*> stack;
+  stack.push_back(&a);
+  stack.push_back(&b);
   while (!stack.empty()) {
-    const NodePair pair = stack.back();
+    const AstNode& rhs = *stack.back();
     stack.pop_back();
-    if (!SameNodeFields(*pair.a, *pair.b, call_names)) {
+    const AstNode& lhs = *stack.back();
+    stack.pop_back();
+    if (!SameNodeFields(lhs, rhs, call_names)) {
       return false;
     }
-    const std::uint64_t children = ChildCount(*pair.a);
+    const std::uint64_t children = ChildCount(lhs);
     for (std::uint64_t i = 0; i < children; ++i) {
-      stack.push_back(NodePair{&ChildAt(*pair.a, i), &ChildAt(*pair.b, i)});
+      stack.push_back(&ChildAt(lhs, i));
+      stack.push_back(&ChildAt(rhs, i));
     }
   }
   return true;
