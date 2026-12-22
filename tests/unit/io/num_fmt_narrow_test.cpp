@@ -1,5 +1,5 @@
 //
-// Characters Excel narrows in a number-format code, per locale: the table as entry reads it, the rows measured on
+// Characters Excel narrows in a number-format code, per locale: the table as entry reads it, the same set read on
 // open, and a loaded code read and saved under the profile the load assigns.
 
 #include "io/num_fmt_narrow.h"
@@ -55,32 +55,41 @@ TEST(NumFmtNarrow, EveryLocaleNarrowsTheCommonCharactersOnEntry) {
 
 TEST(NumFmtNarrow, EastAsianLocalesNarrowFullWidthFormsOnEntry) {
   for (const ExcelLocale locale : kEveryLocale) {
-    const std::string code = "0（）＋－１２９：］ｔ\xE3\x80\x80％";
-    EXPECT_EQ(Entry(code, locale), EastAsian(locale) ? "0()+-129\\:\\]t %" : code);
+    const std::string code = "0（）＋－１２３４５６７８９：］ｔ\xE3\x80\x80％";
+    EXPECT_EQ(Entry(code, locale), EastAsian(locale) ? "0()+-123456789\\:\\]t %" : code);
   }
 }
 
 TEST(NumFmtNarrow, JaJpNarrowsItsOwnPunctuationOnEntry) {
-  EXPECT_EQ(Entry("0、。―３４５６７８", ExcelLocale::kJaJP),
-            "0,.\xEF\xBD\xB0"
-            "345678");
+  EXPECT_EQ(Entry("0、。―", ExcelLocale::kJaJP), "0,.\xEF\xBD\xB0");
   EXPECT_EQ(Entry("0‘’", ExcelLocale::kJaJP), "0`'");
   EXPECT_EQ(Entry("0‘’", ExcelLocale::kZhTW), "0`'");
   EXPECT_EQ(Entry("0‘’", ExcelLocale::kThTH), "0‘'");
   for (const ExcelLocale locale : {ExcelLocale::kZhCN, ExcelLocale::kKoKR, ExcelLocale::kEnUS}) {
     EXPECT_EQ(Entry("0、。―‘’", locale), "0、。―‘’");
   }
-  // The full-width digits 3 to 8 are measured outside ja-JP in en-US only.
-  EXPECT_EQ(Entry("0３", ExcelLocale::kZhCN), "0３");
 }
 
-TEST(NumFmtNarrow, OpenNarrowsOnlyTheRowsMeasuredOnOpen) {
-  EXPECT_EQ(Load("0、。―％\xE3\x80\x80", ExcelLocale::kJaJP), "0,.\xEF\xBD\xB0% ");
-  EXPECT_EQ(Load("0、。―％\xE3\x80\x80", ExcelLocale::kZhCN), "0、。―% ");
-  for (const ExcelLocale locale : {ExcelLocale::kEnUS, ExcelLocale::kDeDE}) {
-    EXPECT_EQ(Load("0、。―％\xE3\x80\x80", locale), "0、。―％\xE3\x80\x80");
+// Each measured locale, opening a book that holds every narrowable character after a `0`.
+TEST(NumFmtNarrow, OpenNarrowsWhatEntryNarrows) {
+  const std::string code =
+      "0\xCD\xBE\xE2\x80\x95‘’\xE2\x80\xA4\xE3\x80\x80、。\xE3\x80\x87＃％（）＋，－．０１２３４５６７８９：？］ｔ";
+  const struct {
+    ExcelLocale locale;
+    std::string_view read;
+  } cases[] = {
+      {ExcelLocale::kJaJP, "0;\xEF\xBD\xB0`'. ,.0#%()+,-.0123456789\\:?\\]t"},
+      {ExcelLocale::kZhCN, "0;\xE2\x80\x95‘’. 、。0#%()+,-.0123456789\\:?\\]t"},
+      {ExcelLocale::kKoKR, "0;\xE2\x80\x95‘’. 、。0#%()+,-.0123456789\\:?\\]t"},
+      {ExcelLocale::kZhTW, "0;\xE2\x80\x95`'. 、。0#%()+,-.0123456789\\:?\\]t"},
+      {ExcelLocale::kThTH, "0;\xE2\x80\x95‘'.\xE3\x80\x80、。0#％（）＋,－.0１２３４５６７８９：?］ｔ"},
+      {ExcelLocale::kEnUS, "0;\xE2\x80\x95‘’.\xE3\x80\x80、。0#％（）＋,－.0１２３４５６７８９：?］ｔ"},
+      {ExcelLocale::kDeDE, "0;\xE2\x80\x95‘’.\xE3\x80\x80、。0#％（）＋,－.0１２３４５６７８９：?］ｔ"},
+  };
+  for (const auto& c : cases) {
+    EXPECT_EQ(Load(code, c.locale), c.read) << static_cast<int>(c.locale);
+    EXPECT_EQ(Entry(code, c.locale), c.read) << static_cast<int>(c.locale);
   }
-  EXPECT_EQ(Load("0＃，．０；？（１", ExcelLocale::kJaJP), "0＃，．０；？（１");
 }
 
 TEST(NumFmtNarrow, EntryNarrowsEverySectionAndLoadKeepsDateSections) {

@@ -19,8 +19,8 @@ namespace formulon::io {
 /// When Excel reads the code: as entered, or from a file it opens.
 enum class NumFmtReading : unsigned char { kEntry, kLoad };
 
-/// `code` with each bare literal `locale` narrows on `reading` replaced by what
-/// Excel reads it as; on load a date or time section is kept.
+/// `code` with each bare literal `locale` narrows replaced by what Excel reads
+/// it as; on load a date or time section is kept.
 std::string narrow_num_fmt_literals(std::string_view code, ExcelLocale locale, NumFmtReading reading);
 
 }  // namespace formulon::io
