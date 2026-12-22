@@ -271,6 +271,25 @@ test('priorities set by setCfRulePriority survive a save and reload', async () =
   });
 });
 
+test('a rule set to its own priority shifts only the rules at or above it, each time it is set', async () => {
+  const f = await getModule();
+  const wb = f.Workbook.createDefault();
+  try {
+    const ws = wb.sheet(0);
+    for (const [i, ranges] of ['A1', 'B1', 'C1'].entries()) {
+      ws.addCfRule({ type: f.CfRuleType.Expression, ranges, formula1: `${i}=${i}` });
+    }
+    assert.deepEqual(priorities(ws), [1, 2, 3]);
+    ws.setCfRulePriority(1, 2);
+    assert.deepEqual(priorities(ws), [1, 2, 4]);
+    // No renumber: a second set widens the gap again.
+    ws.setCfRulePriority(1, 2);
+    assert.deepEqual(priorities(ws), [1, 2, 5]);
+  } finally {
+    wb.dispose();
+  }
+});
+
 test('an automatic priority is one past the highest on the sheet', async () => {
   await withShared((ws, f) => {
     const id = ws.addCfRule(expression(f));

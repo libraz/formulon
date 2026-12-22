@@ -205,6 +205,18 @@ class SetPriorityTests(_Base):
                     self.ws.set_cf_rule_priority(0, target)
         self.assertEqual(_view(self.ws), before)
 
+    def test_a_rule_set_to_its_own_priority_shifts_only_the_rules_above_it_each_time(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            for i, ranges in enumerate(("A1", "B1", "C1")):
+                ws.add_cf_rule(CfExpressionRuleInput(ranges=ranges, formula1=f"{i}={i}"))
+            self.assertEqual(_priorities(ws), [1, 2, 3])
+            ws.set_cf_rule_priority(1, 2)
+            self.assertEqual(_priorities(ws), [1, 2, 4])
+            # No renumber: a second set widens the gap again.
+            ws.set_cf_rule_priority(1, 2)
+            self.assertEqual(_priorities(ws), [1, 2, 5])
+
     def test_priorities_survive_save_and_reload(self) -> None:
         self.ws.set_cf_rule_priority(1, 1)
         with Workbook.load(self.wb.save()) as reloaded:
