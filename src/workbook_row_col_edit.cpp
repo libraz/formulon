@@ -1038,10 +1038,6 @@ struct CfRefPart {
   std::int64_t value = 0;
 };
 
-bool operator==(const CfRefPart& a, const CfRefPart& b) noexcept {
-  return a.absolute == b.absolute && a.value == b.value;
-}
-
 // A reference of a rule's formula, free of the cell it is read at. A reference whose target the edit deletes is
 // written #REF!; in a cut piece that changes the formula, in a kept range it does not.
 struct CfRef {
@@ -1051,21 +1047,10 @@ struct CfRef {
   bool lost = false;     // written #REF!, the formula still counting as unchanged
 };
 
-bool operator==(const CfRef& a, const CfRef& b) noexcept {
-  for (int k = 0; k < 2; ++k) {
-    for (int x = 0; x < 2; ++x) {
-      if (!(a.part[k][x] == b.part[k][x])) {
-        return false;
-      }
-    }
-  }
-  return a.area == b.area && a.deleted == b.deleted;
-}
-
 using CfShape = std::vector<CfRef>;     // one formula's references in written order
 using CfShapes = std::vector<CfShape>;  // a rule list's formulas in order
 
-// A total order on rule lists' references, zero exactly when they compare equal.
+// A total order on rule lists' references, zero exactly when they are the same form (`lost` is not compared).
 int cf_shapes_compare(const CfShapes& a, const CfShapes& b) noexcept {
   const auto three_way = [](auto x, auto y) { return x < y ? -1 : y < x ? 1 : 0; };
   if (const int c = three_way(a.size(), b.size())) {
@@ -1561,23 +1546,15 @@ CfGroup cf_without_lines(const CfGroup& group, CfSpan lines, int axis) {
 // Moves lines `lines` of group `index` into a new group after the others; false when they are none or all of it.
 bool cf_split_off(std::vector<CfGroup>& groups, std::size_t index, CfSpan lines, int axis) {
   CfGroup inside;
-  CfGroup rest;
   for (const cf::CFCellRange& t : groups[index]) {
     const CfSpan s = cf_along(t, axis);
     const std::int64_t lo = std::max(s.first, lines.first);
     const std::int64_t hi = std::min(s.second, lines.second);
-    if (lo > hi) {
-      rest.push_back(t);
-      continue;
-    }
-    inside.push_back(cf_with_along(t, axis, lo, hi));
-    if (s.first < lo) {
-      rest.push_back(cf_with_along(t, axis, s.first, lo - 1));
-    }
-    if (hi < s.second) {
-      rest.push_back(cf_with_along(t, axis, hi + 1, s.second));
+    if (lo <= hi) {
+      inside.push_back(cf_with_along(t, axis, lo, hi));
     }
   }
+  CfGroup rest = cf_without_lines(groups[index], lines, axis);
   if (inside.empty() || rest.empty()) {
     return false;
   }
@@ -2084,13 +2061,13 @@ void cf_rule_outcomes(std::size_t source, const CfTakenFormat& read, const CfLin
       continue;
     }
     const CfShapes adjusted = cf_reexpressed(shapes, range.first, after->first, e, false);
-    if (!second_shapes.has_value() && !(adjusted == shapes)) {
+    if (!second_shapes.has_value() && cf_shapes_compare(adjusted, shapes) != 0) {
       second_shapes = adjusted;
       second.push_back(grown);
-    } else if (second_shapes.has_value() && adjusted == *second_shapes) {
+    } else if (second_shapes.has_value() && cf_shapes_compare(adjusted, *second_shapes) == 0) {
       cf_take_lost(*second_shapes, adjusted);
       second.push_back(grown);
-    } else if (adjusted == shapes) {
+    } else if (cf_shapes_compare(adjusted, shapes) == 0) {
       cf_take_lost(kept_shapes, adjusted);
       kept.push_back(grown);
     } else {
@@ -2289,7 +2266,7 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit) {
     while (next < outcomes.size() && outcomes[next].source == own.source) {
       ++next;
     }
-    const bool same_form = own.shapes == taken[own.source]->shapes;
+    const bool same_form = cf_shapes_compare(own.shapes, taken[own.source]->shapes) == 0;
     const bool changed = !same_form || std::any_of(outcomes.begin() + static_cast<std::ptrdiff_t>(first),
                                                    outcomes.begin() + static_cast<std::ptrdiff_t>(next),
                                                    [](const CfRuleOutcome& r) { return !r.ranges.empty(); });
