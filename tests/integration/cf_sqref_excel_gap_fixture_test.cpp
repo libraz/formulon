@@ -1451,6 +1451,81 @@ TEST(CfSqrefExcelGapFixture, EqualRulesOpenedAndSavedAsExcelDoes) {
                  {"o401", "o402", "o403", "o405", "o407", "o408"});
 }
 
+// Equal validations, opened and saved with no edit: adjacent ones that differ in formula or in showing the error
+// message stay apart. Not compared: sheets where Excel joins equal validations on open (see
+// validation_equal_joined_on_open); every dvoverlap and dvsame sheet shows it, so those books are evidence only.
+TEST(CfSqrefExcelGapFixture, EqualValidationsOpenedAndSavedAsExcelDoes) {
+  CheckPieceBook("dvopen",
+                 {{"p01", true, true, kNoEdit},
+                  {"p02", true, true, kNoEdit},
+                  {"p03", true, true, kNoEdit},
+                  {"p04", true, true, kNoEdit},
+                  {"p05", true, true, kNoEdit},
+                  {"p06", true, true, kNoEdit},
+                  {"p07", true, true, kNoEdit},
+                  {"p08", true, true, kNoEdit},
+                  {"p09", true, true, kNoEdit},
+                  {"p10", true, true, kNoEdit},
+                  {"p11", true, true, kNoEdit},
+                  {"p12", true, true, kNoEdit},
+                  {"p13", true, true, kNoEdit}},
+                 {"p01", "p02", "p03", "p04", "p05", "p06", "p09", "p10", "p11", "p12", "p13"});
+  CheckPieceBook("dvoverlap", {{"q01", true, true, kNoEdit}}, {"q01"});
+  CheckPieceBook("dvsame", {{"q02", true, true, kNoEdit}}, {"q02"});
+}
+
+struct BandEdit {
+  const char* sheet;
+  const char* range;
+  CellShift shift;
+};
+
+// Applies one Delete Cells or Insert Cells per sheet to `<stem>_authored.xlsx` and compares every sheet but `open`
+// with the book Excel saved after the same edits.
+void CheckBandBook(const std::string& stem, const std::vector<BandEdit>& edits, const std::vector<std::string>& open) {
+  const std::string dir = "cf_piece_edit/";
+  const std::vector<std::uint8_t> after = ReadFixture(dir + stem + "_excel_saved.xlsx");
+  Workbook wb = Load(ReadFixture(dir + stem + "_authored.xlsx"));
+  ASSERT_EQ(wb.sheet_count(), edits.size());
+  for (std::size_t i = 0; i < edits.size(); ++i) {
+    const BandEdit& e = edits[i];
+    ASSERT_EQ(wb.sheet(i).name(), e.sheet);
+    const bool removes = e.shift == CellShift::kUp || e.shift == CellShift::kLeft;
+    const auto done = removes ? wb.delete_cells(i, Rect(e.range), e.shift) : wb.insert_cells(i, Rect(e.range), e.shift);
+    ASSERT_TRUE(static_cast<bool>(done)) << e.sheet;
+  }
+  const std::vector<std::uint8_t> saved = Save(wb);
+  for (std::size_t i = 0; i < edits.size(); ++i) {
+    if (std::find(open.begin(), open.end(), edits[i].sheet) != open.end()) {
+      continue;
+    }
+    SCOPED_TRACE(edits[i].sheet);
+    const std::vector<std::string> excel = SheetText(ZipEntry(after, SheetPart(i)));
+    ASSERT_FALSE(excel.empty());
+    EXPECT_EQ(SheetText(ZipEntry(saved, SheetPart(i))), excel);
+  }
+}
+
+// Validations and their conditional-format twins under a Delete Cells or Insert Cells band across them. Compared: an
+// absolute reference, whose formula the band leaves as it was. Not compared: relative references, which Excel
+// re-adjusts per piece (see validation_cf_band_edit_per_piece).
+TEST(CfSqrefExcelGapFixture, ABandEditAcrossValidationsAndRulesIsSavedAsExcelDoes) {
+  CheckBandBook("dvband",
+                {{"b01", "D3:D4", CellShift::kUp},
+                 {"tb01", "D3:D4", CellShift::kUp},
+                 {"b02", "C3:D4", CellShift::kUp},
+                 {"tb02", "C3:D4", CellShift::kUp},
+                 {"b03", "D3:D4", CellShift::kUp},
+                 {"tb03", "D3:D4", CellShift::kUp},
+                 {"b04", "D3:D4", CellShift::kDown},
+                 {"tb04", "D3:D4", CellShift::kDown},
+                 {"b05", "C4:D4", CellShift::kLeft},
+                 {"tb05", "C4:D4", CellShift::kLeft},
+                 {"b06", "D3:D4", CellShift::kUp},
+                 {"tb06", "D3:D4", CellShift::kUp}},
+                {"b01", "tb01", "b02", "tb02", "b03", "tb03", "b04", "tb04", "b05", "tb05"});
+}
+
 struct LostReferenceCase {
   const char* written;
   std::uint32_t first_row;

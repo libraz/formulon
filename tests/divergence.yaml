@@ -1293,6 +1293,26 @@ entries:
     prefer: mac-excel-365
     first_noted: 2026-12-23
     last_verified_excel_version: "16.118"
+  - id: validation_cf_band_edit_per_piece
+    applies_to: all
+    cause: engine-gap
+    mode: skip-oracle
+    scope: fixture
+    evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/dvband_excel_saved.xlsx]
+    reason: "Under a Delete Cells or Insert Cells band across a data validation or a conditional-format rule whose formula holds a relative reference, Excel re-adjusts the range piece by piece as it does for a row or column edit: the cells the band moves become their own validation or rule, its formula rewritten so each moved cell reads the cell it read before, or #REF! where the cell read from the piece's top-left cell was deleted with the band, and the cells left in place, with any cells an insert band adds joined to them, keep the original. Formulon moves the cells and keeps one validation or rule with its formula unchanged, so the moved cells read other cells than before. In that case the two kinds also part differently in Excel: a validation writes the cells left in place cut at the band's edges, where a rule keeps those ranges whole. With an absolute reference Excel keeps one validation or rule with its formula unchanged, and both kinds write the same ranges. The fixture sheets that show it are left out of the comparison."
+    prefer: mac-excel-365
+    first_noted: 2026-12-23
+    last_verified_excel_version: "16.118"
+  - id: validation_equal_joined_on_open
+    applies_to: all
+    cause: engine-gap
+    mode: skip-oracle
+    scope: fixture
+    evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/dvopen_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/dvoverlap_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/dvsame_excel_saved.xlsx]
+    reason: "When Excel opens a workbook it joins data validations equal in type, formula and settings into one validation holding all their cells, whether their ranges meet, touch at a corner, lie apart, overlap or are the same, joining ranges that meet into rectangles; a relative formula counts as equal when it reads the same cells from each validation's own top-left cell. Validations that differ in formula or in showing the error message stay apart. Formulon keeps validations as stored, so a file not saved by Excel that holds equal validations keeps more validations than Excel holds after opening it. The fixture sheets that show it are left out of the comparison."
+    prefer: mac-excel-365
+    first_noted: 2026-12-23
+    last_verified_excel_version: "16.118"
 
 # -- How to add ------------------------------------------------------------
 # 1. Run `make oracle-gen` on a Mac. If a case fails the verifier, inspect
