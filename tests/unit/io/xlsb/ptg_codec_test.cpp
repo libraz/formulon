@@ -581,6 +581,56 @@ TEST(XlsbPtgCodec, Relative3dReferencesAgainstABaseCellMatchExcelBytes) {
     EXPECT_EQ(parser::format_formula(*decoded.value()), c.formula);
   }
 }
+TEST(XlsbPtgCodec, WholeAxisAgainstABaseCellMatchesExcelBytes) {
+  // Custom data validations and CF expression rules Excel saved: the relative axis of a whole column or row is an
+  // offset from the base cell, a row offset in 20 bits.
+  struct Case {
+    const char* formula;
+    PtgBaseCell base;
+    PtgEvaluation evaluation;
+    std::vector<std::uint8_t> rgce;
+  };
+  const Case cases[] = {
+      // DV sqref "D1:D10": column A is three columns left of the base.
+      {"COUNTIF(A:A,D1)<2", PtgBaseCell{0U, 3U}, PtgEvaluation::kLegacy, {0x2D, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF,
+                                                                          0x0F, 0x00, 0xFD, 0x7F, 0xFD, 0x7F, 0x4C,
+                                                                          0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x41,
+                                                                          0x5A, 0x01, 0x1E, 0x02, 0x00, 0x09}},
+      // DV sqref "E2:E10": row 1 is one row above the base.
+      {"COUNTIF(1:1,E2)<2", PtgBaseCell{1U, 4U}, PtgEvaluation::kLegacy, {0x2D, 0xFF, 0xFF, 0x0F, 0x00, 0xFF, 0xFF,
+                                                                          0x0F, 0x00, 0x00, 0x80, 0xFF, 0xBF, 0x4C,
+                                                                          0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x41,
+                                                                          0x5A, 0x01, 0x1E, 0x02, 0x00, 0x09}},
+      // CF sqref "B1:B10": column A is one column left of the base.
+      {"COUNTIF(A:A,A1)>1",
+       PtgBaseCell{0U, 1U},
+       PtgEvaluation::kConditionalFormat,
+       {0x2D, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x0F, 0x00, 0xFF, 0x7F, 0xFF, 0x7F, 0x4C,
+        0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x41, 0x5A, 0x01, 0x1E, 0x01, 0x00, 0x0D}},
+      // CF sqref "C2:C10": row 1 is one row above the base.
+      {"COUNTIF(1:1,C2)>1",
+       PtgBaseCell{1U, 2U},
+       PtgEvaluation::kConditionalFormat,
+       {0x2D, 0xFF, 0xFF, 0x0F, 0x00, 0xFF, 0xFF, 0x0F, 0x00, 0x00, 0x80, 0xFF, 0xBF, 0x4C,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x41, 0x5A, 0x01, 0x1E, 0x01, 0x00, 0x0D}},
+  };
+  for (const Case& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    auto encoded = encode_ptgs(*root, {}, SheetRangeTable{}, {}, PtgRootClass::kValue, default_excel_profile().host,
+                               c.base, c.evaluation);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << (encoded ? "" : encoded.error().message);
+    EXPECT_EQ(encoded.value().rgce, c.rgce) << c.formula;
+
+    Arena dec_arena;
+    auto decoded = decode_ptgs(ByteSpan{c.rgce.data(), c.rgce.size()}, {}, dec_arena, {}, {}, {}, {}, -1, c.base);
+    ASSERT_TRUE(static_cast<bool>(decoded)) << c.formula << " | " << (decoded ? "" : decoded.error().message);
+    EXPECT_EQ(parser::format_formula(*decoded.value()), c.formula);
+  }
+}
+
 TEST(XlsbPtgCodec, RelativeTokensNeedABaseCell) {
   EXPECT_EQ(EncodeOnSheet1("A1", PtgRootClass::kValue).rgce,
             (std::vector<std::uint8_t>{0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0}));

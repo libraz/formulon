@@ -77,6 +77,7 @@ Encoder::Encoder(const parser::AstNode& root, const std::vector<std::string>& sh
       name_table_(name_table),
       base_(base),
       evaluation_(evaluation),
+      offset_whole_axes_(evaluation == PtgEvaluation::kLegacy || evaluation == PtgEvaluation::kConditionalFormat),
       shapes_(names),
       promote_root_(root_class == PtgRootClass::kValue),
       name_body_(root_class == PtgRootClass::kReference && !base),

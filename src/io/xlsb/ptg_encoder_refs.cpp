@@ -203,6 +203,12 @@ Expected<void, Error> Encoder::emit_ref(const parser::Reference& ref, std::uint8
 
 Expected<void, Error> Encoder::emit_area_ref(const parser::Reference& first, const parser::Reference& last,
                                              std::string_view sheet, std::uint8_t cls) {
+  // A shared, data-validation or CF formula stores a relative axis of a whole column or row as an offset (measured).
+  if (sheet.empty() && base_ && offset_whole_axes_ && (IsRelative(first) || IsRelative(last))) {
+    emit_u8(out_, ClassedPtg(kPtgAreaN, cls));  // PtgAreaN
+    emit_area(out_, OffsetFrom(first, *base_), OffsetFrom(last, *base_));
+    return Expected<void, Error>::Ok();
+  }
   if (sheet.empty()) {
     emit_u8(out_, ClassedPtg(kPtgArea, cls));  // PtgArea
     emit_area(out_, first, last);

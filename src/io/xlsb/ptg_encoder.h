@@ -166,7 +166,8 @@ class Encoder {
   /// `SlotClass`); a cell formula's entire body is value class.
   Expected<void, Error> emit_ref(const parser::Reference& ref, std::uint8_t cls);
 
-  /// `PtgArea` for the rectangle `first`:`last`, or `PtgArea3d` on `sheet`.
+  /// `PtgArea` for the rectangle `first`:`last`, `PtgAreaN` for a relative one against the base cell (see
+  /// `offset_whole_axes_`), or `PtgArea3d` on `sheet`.
   Expected<void, Error> emit_area_ref(const parser::Reference& first, const parser::Reference& last,
                                       std::string_view sheet, std::uint8_t cls);
 
@@ -353,6 +354,9 @@ class Encoder {
   /// See `PtgEvaluation`; a legacy formula with nothing to intersect is
   /// encoded as a dynamic-array one.
   PtgEvaluation evaluation_;
+  /// Handed in as `kLegacy` or `kConditionalFormat` (a cell, data-validation or CF formula), before the
+  /// dynamic-array normalisation: a relative whole column or row against the base cell is `PtgAreaN`.
+  const bool offset_whole_axes_;
   Shapes shapes_;
   /// The formula's built-ins named as values (`function_value_refs`).
   std::vector<const parser::AstNode*> function_values_;

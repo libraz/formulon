@@ -163,6 +163,19 @@ entries:
     prefer: formulon
     first_noted: 2026-09-30
     last_verified_excel_version: "16.113.4"
+  # -- calcId of a book the engine creates -----------------------------------
+  # Mac Excel stamps calcId 181029 on a new book's first save and 191029 on a
+  # book it opened from a file. Formulon writes 191029 for every book.
+  - id: new_workbook_calc_id_181029
+    applies_to: [mac]
+    cause: accepted-divergence
+    mode: skip-oracle
+    scope: api-contract
+    evidence: [tests/unit/io/calc_properties_io_test.cpp]
+    reason: "A new book saved by Mac Excel carries calcId 181029 (xlsx calcPr, xlsb BrtCalcProp recalcID); Formulon writes 191029, because Excel recalculates a 181029 cache at open under automatic calculation and shows a 191029 one."
+    prefer: formulon
+    first_noted: 2026-12-22
+    last_verified_excel_version: "16.118"
   # -- ftp hyperlink target with a space -------------------------------------
   # Mac Excel saves the relationship Target of an ftp link whose path holds a
   # space as the literal `NULL`, which loses the link. Formulon writes the
