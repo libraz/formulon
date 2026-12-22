@@ -1408,8 +1408,18 @@ ComponentList DepGraph::canonical_component_order(const ComponentList& sccs, con
   // driver settles a layer in. Members are sorted, so a component's front is
   // its lowest address; a range node sorts after every cell.
   // Fronts of different components are different nodes, so the order is total.
-  const auto earlier = [&sccs](std::uint32_t lhs, std::uint32_t rhs) {
-    return CellNodeIdOrder{}(sccs[lhs].front(), sccs[rhs].front());
+  // Each front packs into one key in CellNodeIdOrder: a cell's column fits 16 bits, a range node's is 0.
+  std::vector<std::uint64_t> front_keys(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    const CellNodeId front = sccs[i].front();
+    assert(front.col <= 0xFFFFU);
+    front_keys[i] = (static_cast<std::uint64_t>(front.sheet_id) << 48U) |
+                    (static_cast<std::uint64_t>(front.row) << 16U) | front.col;
+  }
+  const auto earlier = [&front_keys, &sccs](std::uint32_t lhs, std::uint32_t rhs) {
+    assert((front_keys[lhs] < front_keys[rhs]) == CellNodeIdOrder{}(sccs[lhs].front(), sccs[rhs].front()));
+    (void)sccs;
+    return front_keys[lhs] < front_keys[rhs];
   };
   std::vector<std::uint32_t> frontier;
   for (std::size_t i = 0; i < count; ++i) {
