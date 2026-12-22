@@ -22,6 +22,7 @@
 #include "io/ooxml_writer_cell.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -325,6 +326,15 @@ std::vector<CellAddress> GroupMembers(const Sheet& sheet, const MergeRange& ref,
   return members;
 }
 
+// Whether `own` and `moved` format to the same text; an identical tree answers without formatting either.
+bool SameFormulaText(const parser::AstNode& own, const parser::AstNode& moved) {
+  if (parser::ast_identical(own, moved)) {
+    assert(parser::format_formula(own) == parser::format_formula(moved));
+    return true;
+  }
+  return parser::format_formula(own) == parser::format_formula(moved);
+}
+
 }  // namespace
 
 SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host) {
@@ -363,7 +373,7 @@ SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_
       const parser::AstNode* moved = parser::shift_relative_refs(
           *root, shift_arena, static_cast<std::int32_t>(row) - static_cast<std::int32_t>(at->row),
           static_cast<std::int32_t>(col) - static_cast<std::int32_t>(at->col));
-      if (own != nullptr && moved != nullptr && parser::format_formula(*own) == parser::format_formula(*moved)) {
+      if (own != nullptr && moved != nullptr && SameFormulaText(*own, *moved)) {
         roles.emplace(dynamic_array_cell_key(row, col), SharedRole{si, false, ref, at->row, at->col, 0U});
         ++master_role.members;
       }

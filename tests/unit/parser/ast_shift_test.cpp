@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -1107,6 +1108,89 @@ TEST(ShiftRefsRefErrorSite, DeadSheetAddressNeverMoves) {
   const AstNode* shifted = shift_relative_refs(*mixed, mixed_arena, 4, 5);
   ASSERT_NE(shifted, nullptr);
   EXPECT_EQ(format_formula(*shifted), "SUM(#REF!A1:B2)+G5");
+}
+
+// ---------------------------------------------------------------------------
+// ast_identical
+// ---------------------------------------------------------------------------
+
+TEST(AstIdentical, SameTextTwiceIsIdenticalAndFormatsEqually) {
+  for (const std::string_view src :
+       {"1+2*3-A1", "SUM(A1:B2,$C$3)", "(A1)", "{1,2;3,4}", "Sheet2:Sheet3!A1:B2", "'My Sheet'!A1", "A1#",
+        "LET(x,1,x+A1)", "LAMBDA(a,[b],a+b)(1,2)", "Table1[[#Data],[Col]]", "my_name", "A1:B2 B1:C3", "(A1,B2)",
+        "@A1:A3", "#N/A", "\"t\"&TRUE", "-0.5%", "A:A", "1:1"}) {
+    Arena left;
+    Arena right;
+    const AstNode* a = ParseOrNull(src, left);
+    const AstNode* b = ParseOrNull(src, right);
+    ASSERT_NE(a, nullptr) << src;
+    ASSERT_NE(b, nullptr) << src;
+    EXPECT_TRUE(ast_identical(*a, *b)) << src;
+    EXPECT_EQ(format_formula(*a), format_formula(*b)) << src;
+  }
+}
+
+TEST(AstIdentical, DifferenceInAnyFormattedFieldIsNotIdentical) {
+  const std::pair<std::string_view, std::string_view> pairs[] = {
+      {"1+2", "1-2"},
+      {"A1", "$A1"},
+      {"A1", "A$1"},
+      {"SUM(A1)", "sum(A1)"},
+      {"{1,2}", "{1;2}"},
+      {"(A1)", "A1"},
+      {"Sheet1!A1", "Sheet2!A1"},
+      {"1", "1.5"},
+      {"\"a\"", "\"A\""},
+      {"A1:B2", "A1:B3"},
+      {"SUM(A1)", "SUM(A1,)"},
+      {"LET(x,1,x)", "LET(y,1,y)"},
+      {"Table1[Col]", "Table1[Other]"},
+      {"#N/A", "#DIV/0!"},
+      {"TRUE", "FALSE"},
+  };
+  for (const auto& [lhs, rhs] : pairs) {
+    Arena left;
+    Arena right;
+    const AstNode* a = ParseOrNull(lhs, left);
+    const AstNode* b = ParseOrNull(rhs, right);
+    ASSERT_NE(a, nullptr) << lhs;
+    ASSERT_NE(b, nullptr) << rhs;
+    EXPECT_FALSE(ast_identical(*a, *b)) << lhs << " vs " << rhs;
+  }
+}
+
+TEST(AstIdentical, NumbersCompareByBits) {
+  Arena arena;
+  const AstNode* zero = make_literal(arena, Value::number(0.0));
+  const AstNode* negative_zero = make_literal(arena, Value::number(-0.0));
+  EXPECT_TRUE(ast_identical(*zero, *zero));
+  EXPECT_FALSE(ast_identical(*zero, *negative_zero));
+}
+
+TEST(AstIdentical, ShiftedMasterMatchesTheMemberItWasMovedTo) {
+  Arena arena;
+  const AstNode* master = ParseOrNull("A1+$B$1+SUM(C1:C3)", arena);
+  const AstNode* member = ParseOrNull("B3+$B$1+SUM(D3:D5)", arena);
+  ASSERT_NE(master, nullptr);
+  ASSERT_NE(member, nullptr);
+  const AstNode* moved = shift_relative_refs(*master, arena, 2, 1);
+  ASSERT_NE(moved, nullptr);
+  EXPECT_TRUE(ast_identical(*moved, *member));
+  EXPECT_FALSE(ast_identical(*master, *member));
+}
+
+TEST(AstIdentical, ExternalReferencesAreNeverShownIdentical) {
+  Arena arena;
+  const AstNode* ext = ParseOrNull("[Book.xlsx]Sheet1!A1", arena);
+  ASSERT_NE(ext, nullptr);
+  ASSERT_EQ(ext->kind(), NodeKind::ExternalRef);
+  EXPECT_FALSE(ast_identical(*ext, *ext));
+}
+
+TEST(AstIdentical, DeepTreeIsWalkedWithoutRecursion) {
+  Arena arena;
+  const AstNode* deep = MakeTooDeepAst(arena);
+  EXPECT_TRUE(ast_identical(*deep, *deep));
 }
 
 }  // namespace

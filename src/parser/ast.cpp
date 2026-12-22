@@ -5,6 +5,7 @@
 #include "parser/ast.h"
 
 #include <cstddef>
+#include <cstring>
 #include <string_view>
 
 #include "parser/parser_detail.h"
@@ -144,6 +145,134 @@ bool ast_depth_within_limit(const AstNode& root, std::uint32_t max_depth) {
       return false;
     }
     stack.push_back(WalkFrame{&child, 0, ChildCount(child), 0, 0});
+  }
+  return true;
+}
+
+namespace {
+
+bool SameReference(const Reference& a, const Reference& b) noexcept {
+  return a.sheet == b.sheet && a.sheet_quoted == b.sheet_quoted && a.col == b.col && a.row == b.row &&
+         a.col_abs == b.col_abs && a.row_abs == b.row_abs && a.is_full_col == b.is_full_col &&
+         a.is_full_row == b.is_full_row;
+}
+
+// Whether two literals hold the same value, numbers by bit pattern; false for value kinds not compared here.
+bool SameLiteral(const Value& a, const Value& b) {
+  if (a.is_number() && b.is_number()) {
+    const double x = a.as_number();
+    const double y = b.as_number();
+    return std::memcmp(&x, &y, sizeof(double)) == 0;
+  }
+  if (a.is_text() && b.is_text()) {
+    return a.as_text() == b.as_text();
+  }
+  if (a.is_boolean() && b.is_boolean()) {
+    return a.as_boolean() == b.as_boolean();
+  }
+  if (a.is_error() && b.is_error()) {
+    return a.as_error() == b.as_error();
+  }
+  return a.is_blank() && b.is_blank();
+}
+
+// Whether the fields of `a` and `b` other than their children are the same, child counts included.
+bool SameNodeFields(const AstNode& a, const AstNode& b) {
+  if (a.kind() != b.kind() || a.paren_depth() != b.paren_depth() || ChildCount(a) != ChildCount(b)) {
+    return false;
+  }
+  switch (a.kind()) {
+    case NodeKind::Literal:
+      return SameLiteral(a.as_literal(), b.as_literal());
+    case NodeKind::Ref:
+      return SameReference(a.as_ref(), b.as_ref());
+    case NodeKind::SpillRef:
+      // A computed anchor is its child; only a written-out one has a reference to compare.
+      return a.as_spill_ref_anchor_expr() != nullptr || SameReference(a.as_spill_ref(), b.as_spill_ref());
+    case NodeKind::Ref3D:
+      return a.as_ref3d_sheet_begin() == b.as_ref3d_sheet_begin() && a.as_ref3d_sheet_end() == b.as_ref3d_sheet_end() &&
+             a.as_ref3d_is_range() == b.as_ref3d_is_range() && SameReference(a.as_ref3d_cell(), b.as_ref3d_cell()) &&
+             SameReference(a.as_ref3d_cell_end(), b.as_ref3d_cell_end());
+    case NodeKind::StructuredRef:
+      return a.as_structured_ref_table() == b.as_structured_ref_table() &&
+             a.as_structured_ref_column() == b.as_structured_ref_column() &&
+             a.as_structured_ref_modifier() == b.as_structured_ref_modifier();
+    case NodeKind::NameRef:
+      return a.as_name() == b.as_name() && a.as_name_sheet() == b.as_name_sheet() &&
+             a.as_name_sheet_quoted() == b.as_name_sheet_quoted();
+    case NodeKind::UnaryOp:
+      return a.as_unary_op() == b.as_unary_op();
+    case NodeKind::BinaryOp:
+      for (std::uint32_t i = 0; i + 1U < a.as_binary_arity(); ++i) {
+        if (a.as_binary_op(i) != b.as_binary_op(i)) {
+          return false;
+        }
+      }
+      return true;
+    case NodeKind::RangeOp:
+      for (std::uint32_t i = 0; i + 1U < a.as_range_arity(); ++i) {
+        if (a.as_range_spliced(i) != b.as_range_spliced(i)) {
+          return false;
+        }
+      }
+      return true;
+    case NodeKind::Call:
+      return a.as_call_name() == b.as_call_name();
+    case NodeKind::ArrayLiteral:
+      return a.as_array_rows() == b.as_array_rows();
+    case NodeKind::Lambda:
+      if (a.as_lambda_param_count() != b.as_lambda_param_count() ||
+          a.as_lambda_optional_count() != b.as_lambda_optional_count()) {
+        return false;
+      }
+      for (std::uint32_t i = 0; i < a.as_lambda_param_count(); ++i) {
+        if (a.as_lambda_param(i) != b.as_lambda_param(i)) {
+          return false;
+        }
+      }
+      return true;
+    case NodeKind::LetBinding:
+      for (std::uint32_t i = 0; i < a.as_let_binding_count(); ++i) {
+        if (a.as_let_binding_name(i) != b.as_let_binding_name(i)) {
+          return false;
+        }
+      }
+      return true;
+    case NodeKind::ErrorLiteral:
+      return a.as_ref_error_site() == nullptr && b.as_ref_error_site() == nullptr &&
+             a.as_error_literal() == b.as_error_literal();
+    case NodeKind::UnionOp:
+    case NodeKind::IntersectOp:
+    case NodeKind::ImplicitIntersection:
+    case NodeKind::LambdaCall:
+    case NodeKind::ErrorPlaceholder:
+      return true;
+    case NodeKind::ExternalRef:
+      return false;
+  }
+  return false;
+}
+
+struct NodePair {
+  const AstNode* a;
+  const AstNode* b;
+};
+
+}  // namespace
+
+bool ast_identical(const AstNode& a, const AstNode& b) {
+  detail::InlineStack<NodePair> stack;
+  stack.push_back(NodePair{&a, &b});
+  while (!stack.empty()) {
+    const NodePair pair = stack.back();
+    stack.pop_back();
+    if (!SameNodeFields(*pair.a, *pair.b)) {
+      return false;
+    }
+    const std::uint64_t children = ChildCount(*pair.a);
+    for (std::uint64_t i = 0; i < children; ++i) {
+      stack.push_back(NodePair{&ChildAt(*pair.a, i), &ChildAt(*pair.b, i)});
+    }
   }
   return true;
 }

@@ -570,6 +570,12 @@ bool ast_depth_within_limit(const AstNode& root, std::uint32_t max_depth);
 /// iterative.
 const AstNode* first_node_past_excel_nesting(const AstNode& root);
 
+/// Whether `a` and `b` are the same tree in every field a formatter reads (source ranges aside), so formatting
+/// them without a whitespace table gives equal texts. Names compare byte-exact. False means not shown equal: an
+/// external reference, a `#REF!` naming its lost target, or a literal other than a number, text, boolean, error
+/// or blank is never compared. Iterative.
+bool ast_identical(const AstNode& a, const AstNode& b);
+
 static_assert(std::is_trivially_destructible_v<AstNode>, "AstNode must be trivially destructible to live in an Arena");
 
 // Size budget: this asserts our payload layout stays compact enough that the
