@@ -103,7 +103,7 @@ std::vector<Shard> ComputeShards() {
     if (!entry.is_regular_file() || !IsCorpusFile(entry.path())) {
       continue;
     }
-    const std::string rel = fs::relative(entry.path(), CorpusRoot()).generic_string();
+    const std::string rel = entry.path().lexically_relative(CorpusRoot()).generic_string();
     const std::size_t slash = rel.find('/');
     by_group[slash == std::string::npos ? std::string() : rel.substr(0, slash)].push_back(rel);
   }
