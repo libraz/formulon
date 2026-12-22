@@ -1045,23 +1045,13 @@ bool DepGraph::has_cycle(std::uint64_t* visited) const {
   return cyclic;
 }
 
-ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) const {
-  // Iterative Tarjan to avoid blowing the WASM stack on deep dependency
-  // chains. Algorithm summary:
-  //
-  //   index    — DFS discovery index of the node.
-  //   lowlink  — smallest index reachable from the node through tree or back
-  //              edges that are still on the explicit `dfs_component_stack`.
-  //   on_stack — whether the node is currently on `dfs_component_stack`.
-  //
-  // When a node finishes (we have visited every neighbor) and
-  // `lowlink == index`, pop everything down to that node from
-  // `dfs_component_stack` to form an SCC.
-  //
-  // The classic recursive version uses C++ recursion for the DFS. Here we
-  // use a `Frame` stack that records the "neighbor iterator position" so
-  // we can resume after a recursive descent without using the C++ stack.
+#ifndef NDEBUG
+namespace {
 
+// The per-edge-probe Tarjan the dense-adjacency walk replaced; Debug builds check that both give the same
+// components in the same order with the same condensation edges, before canonical ordering.
+void ReferenceComponents(const DepGraph& graph, const std::vector<CellNodeId>& nodes, ComponentList* out,
+                         std::vector<std::pair<std::uint32_t, std::uint32_t>>* out_edges) {
   // Every subset node is numbered up front, so one probe per edge answers both
   // "in the subset" and "already visited".
   DenseNodeIndex index(nodes.size());
@@ -1093,13 +1083,13 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
 
   ComponentList sccs;
   sccs.reserve(nodes.size(), nodes.size());
-  std::vector<ComponentEdge> component_edges;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> component_edges;
   std::vector<CellNodeId> component;
   std::vector<std::uint32_t> closing;
   std::uint32_t next_index = 0U;
   const auto discover = [&](std::uint32_t id) {
     Visit& visit = visits[id];
-    visit = Visit{next_index, next_index, 0U, true, dependencies(index.node(id))};
+    visit = Visit{next_index, next_index, 0U, true, graph.dependencies(index.node(id))};
     ++next_index;
     dfs_component_stack.push_back(id);
     frames.push_back(Frame{id, visit.adjacency.begin()});
@@ -1183,11 +1173,213 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
     }
   }
 
-  // Tarjan emits SCCs in reverse-topological order, but which of several
-  // valid orders depends on hash enumeration and adjacency insertion history.
-  // The order decides which of two overlapping spill producers with no edge
-  // between them commits first, so it is re-derived from the edge set and
-  // the addresses alone.
+  *out = std::move(sccs);
+  *out_edges = std::move(component_edges);
+}
+
+bool SameComponents(const ComponentList& a, const ComponentList& b) {
+  if (a.size() != b.size() || a.member_count() != b.member_count()) {
+    return false;
+  }
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    const ComponentCells x = a[i];
+    const ComponentCells y = b[i];
+    if (x.size() != y.size() || !std::equal(x.begin(), x.end(), y.begin())) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
+#endif
+
+ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) const {
+  // Iterative Tarjan, so deep dependency chains do not blow the WASM stack. A node's index is its DFS
+  // discovery order, its lowlink the smallest index it reaches through tree edges and back edges into nodes
+  // still on `dfs_component_stack`; a finished node whose lowlink equals its index closes an SCC, popped
+  // down to that node. `frames` stands in for the recursion, each holding the next edge position to resume.
+
+  // Every subset node is numbered up front, then each cell node's stored dependencies are resolved to dense
+  // ids once: cell `id` reads targets[first[id] .. first[id + 1]), in adjacency order, edges leaving the
+  // subset dropped, so the arrays never outgrow the stored edges. A range node's edges are the formula
+  // members of its rectangle, generated rather than stored, so they stay a walk probed edge by edge, and
+  // overlapping rectangles are never expanded.
+  DenseNodeIndex index(nodes.size());
+  for (const CellNodeId node : nodes) {
+    index.intern(node);
+  }
+  const auto count = static_cast<std::uint32_t>(index.size());
+  std::vector<std::uint32_t> first(count + 1U, 0U);
+  std::vector<std::uint32_t> targets;
+  targets.reserve(count);
+  for (std::uint32_t id = 0U; id < count; ++id) {
+    if (is_range_node(index.node(id))) {
+      first[id + 1U] = static_cast<std::uint32_t>(targets.size());
+      continue;
+    }
+    for (const OutEdge edge : dependencies(index.node(id))) {
+      const std::uint32_t dep = index.find(edge.node);
+      if (dep != DenseNodeIndex::kAbsent) {
+        targets.push_back(dep);
+      }
+    }
+    first[id + 1U] = static_cast<std::uint32_t>(targets.size());
+  }
+
+  constexpr std::uint32_t kUnvisited = UINT32_MAX;
+  struct Visit {
+    std::uint32_t index = kUnvisited;
+    std::uint32_t lowlink = 0U;
+    std::uint32_t component = 0U;
+    bool on_stack = false;
+  };
+  std::vector<Visit> visits(count);
+
+  // Tarjan's S, by dense id.
+  std::vector<std::uint32_t> dfs_component_stack;
+  dfs_component_stack.reserve(count);
+
+  // A node's dense id and the position of its next unvisited edge in `targets`. A range node's frame takes
+  // the innermost of `range_cursors` instead.
+  struct Frame {
+    std::uint32_t id;
+    std::uint32_t next;
+  };
+  struct RangeCursor {
+    DependencyList::iterator next;
+    DependencyList::iterator end;
+  };
+  std::vector<Frame> frames;
+  frames.reserve(count);
+  std::vector<RangeCursor> range_cursors;
+
+  ComponentList sccs;
+  sccs.reserve(count, count);
+  std::vector<ComponentEdge> component_edges;
+  std::vector<CellNodeId> component;
+  std::vector<std::uint32_t> closing;
+  std::uint32_t next_index = 0U;
+  const auto discover = [&](std::uint32_t id) {
+    visits[id] = Visit{next_index, next_index, 0U, true};
+    ++next_index;
+    dfs_component_stack.push_back(id);
+    frames.push_back(Frame{id, first[id]});
+    if (is_range_node(index.node(id))) {
+      const DependencyList members = dependencies(index.node(id));
+      range_cursors.push_back(RangeCursor{members.begin(), members.end()});
+    }
+  };
+  // The next subset dependency of the innermost frame, or kAbsent when its edges are exhausted.
+  const auto advance = [&](Frame& top) {
+    if (!is_range_node(index.node(top.id))) {
+      return top.next != first[top.id + 1U] ? targets[top.next++] : DenseNodeIndex::kAbsent;
+    }
+    RangeCursor& cursor = range_cursors.back();
+    while (cursor.next != cursor.end) {
+      const std::uint32_t dep = index.find((*cursor.next).node);
+      ++cursor.next;
+      if (dep != DenseNodeIndex::kAbsent) {
+        return dep;
+      }
+    }
+    return DenseNodeIndex::kAbsent;
+  };
+
+  for (std::uint32_t root = 0U; root < count; ++root) {
+    if (visits[root].index != kUnvisited) {
+      continue;
+    }
+    discover(root);
+
+    while (!frames.empty()) {
+      Frame& top = frames.back();
+      Visit& top_visit = visits[top.id];
+      const std::uint32_t neighbor = advance(top);
+      if (neighbor != DenseNodeIndex::kAbsent) {
+        const Visit& seen = visits[neighbor];
+        if (seen.index != kUnvisited) {
+          // A back edge into a node still on the component stack tightens the lowlink; one into a closed SCC
+          // is ignored.
+          if (seen.on_stack && seen.index < top_visit.lowlink) {
+            top_visit.lowlink = seen.index;
+          }
+        } else {
+          // Tree edge: descend. `top` is not used past this push.
+          discover(neighbor);
+        }
+        continue;
+      }
+      // Every edge is processed: close the SCC rooted here if this is its root, then pass the lowlink up.
+      const std::uint32_t finished = top.id;
+      const Visit finished_visit = top_visit;
+      frames.pop_back();
+      if (is_range_node(index.node(finished))) {
+        range_cursors.pop_back();
+      }
+
+      if (finished_visit.lowlink == finished_visit.index) {
+        const auto component_index = static_cast<std::uint32_t>(sccs.size());
+        component.clear();
+        closing.clear();
+        while (true) {
+          const std::uint32_t popped = dfs_component_stack.back();
+          dfs_component_stack.pop_back();
+          visits[popped].on_stack = false;
+          visits[popped].component = component_index;
+          component.push_back(index.node(popped));
+          closing.push_back(popped);
+          if (popped == finished) {
+            break;
+          }
+        }
+        // Every subset dependency of a closing member is already visited and, unless in this component, closed.
+        const auto add_edge = [&](std::uint32_t dep) {
+          if (visits[dep].component != component_index) {
+            component_edges.emplace_back(visits[dep].component, component_index);
+          }
+        };
+        for (const std::uint32_t member : closing) {
+          if (is_range_node(index.node(member))) {
+            for (const OutEdge edge : dependencies(index.node(member))) {
+              const std::uint32_t dep = index.find(edge.node);
+              if (dep != DenseNodeIndex::kAbsent) {
+                add_edge(dep);
+              }
+            }
+            continue;
+          }
+          for (std::uint32_t k = first[member]; k < first[member + 1U]; ++k) {
+            add_edge(targets[k]);
+          }
+        }
+        // Pop order follows the DFS, which starts from whatever order the hash containers enumerated the
+        // graph in, and that differs between standard libraries. The Gauss-Seidel solver commits a cyclic
+        // component's members in this order, and a tautological cycle (`A1=B1+1`, `B1=A1-1`) settles on a
+        // different pair depending on which goes first, so members take address order, which is also
+        // Excel's top-left-first calculation chain.
+        sort_cell_ids(component);
+        sccs.push_back(component);
+      }
+
+      if (!frames.empty() && finished_visit.lowlink < visits[frames.back().id].lowlink) {
+        visits[frames.back().id].lowlink = finished_visit.lowlink;
+      }
+    }
+  }
+
+#ifndef NDEBUG
+  {
+    ComponentList reference;
+    std::vector<ComponentEdge> reference_edges;
+    ReferenceComponents(*this, nodes, &reference, &reference_edges);
+    assert(SameComponents(sccs, reference) && reference_edges == component_edges);
+  }
+#endif
+
+  // Tarjan emits SCCs in reverse-topological order, but which of several valid orders depends on hash
+  // enumeration and adjacency insertion history. The order decides which of two overlapping spill producers
+  // with no edge between them commits first, so it is re-derived from the edge set and the addresses alone.
   return canonical_component_order(sccs, component_edges);
 }
 
