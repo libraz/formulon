@@ -218,17 +218,15 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
 }
 
 // Writes the rewritten texts at their pre-edit coordinates; the physical move carries them. A rewritten text is
-// parsed once and its tree stays with the cell.
+// parsed once and its tree stays with the cell, within the kept-tree budget.
 void apply_row_col_texts(std::vector<FormulaUpdate>& updates, const Workbook& workbook) {
   const FormulaTree::Ledger& ledger = workbook.kept_tree_ledger();
   for (FormulaUpdate& update : updates) {
     if (update.dropped || !update.text_changed) {
       continue;
     }
-    PreparedFormula prepared = prepare_stored_formula(std::move(update.formula));
-    std::unique_ptr<FormulaTree> tree = keep_formula_tree(prepared, ledger);
-    update.sheet->set_cell_formula_text(update.old_node.row, update.old_node.col, std::move(prepared.text),
-                                        std::move(tree));
+    rewrite_cell_formula_text(*update.sheet, update.old_node.row, update.old_node.col, std::move(update.formula),
+                              ledger);
   }
 }
 

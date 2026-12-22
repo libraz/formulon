@@ -65,12 +65,17 @@ const parser::AstNode* cell_formula_root(const Cell& cell, Arena& arena) {
   return cell.tree != nullptr ? &cell.tree->root() : parse_stored_formula(cell.formula_text, arena);
 }
 
+namespace {
+
+// Stored formula `text` (already in its stored spelling) with its parse.
 PreparedFormula prepare_stored_formula(std::string text) {
   PreparedFormula prepared(std::move(text));
   const std::string_view body = strip_formula_prefix(prepared.text);
   prepared.root = body.empty() ? nullptr : parse_indexable_formula(body, prepared.arena);
   return prepared;
 }
+
+}  // namespace
 
 std::unique_ptr<FormulaTree> keep_formula_tree(PreparedFormula& formula, const FormulaTree::Ledger& ledger) {
   return FormulaTree::keep(std::move(formula.arena), formula.root, ledger, Workbook::kKeptTreeBudget);

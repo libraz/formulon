@@ -44,8 +44,6 @@ eval::CellNodeId make_node(std::size_t sheet_index, std::uint32_t row, std::uint
 
 /// The parse of `cell`'s formula: its kept tree, else `parse_stored_formula` into `arena`.
 const parser::AstNode* cell_formula_root(const Cell& cell, Arena& arena);
-/// Stored formula `text` (already in its stored spelling) with its parse.
-PreparedFormula prepare_stored_formula(std::string text);
 /// `formula`'s parse kept against `ledger` within `Workbook::kKeptTreeBudget`, or
 /// null; the arena moves only when the tree is kept, so `formula.root` stays valid.
 std::unique_ptr<FormulaTree> keep_formula_tree(PreparedFormula& formula, const FormulaTree::Ledger& ledger);
