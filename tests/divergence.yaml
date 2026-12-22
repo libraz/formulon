@@ -1278,8 +1278,8 @@ entries:
     cause: engine-gap
     mode: skip-oracle
     scope: fixture
-    evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/ordtwo_excel_saved.xlsx]
-    reason: "Two conditional-format rules on one sheet, equal in type, format and formula, each with ranges the row delete keeps, moves and cuts, come back from the edit as one rule covering both rules' ranges at the earlier priority. Formulon keeps them as two rules with their own ranges and priorities. In the fixture the cells and the formatting drawn are the same; the saved rule count and the later rule's priority differ, so the fixture sheet that shows it is left out of the comparison."
+    evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/ordtwo_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/eqdelrow_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/eqdelcol_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/eqinsrow_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/eqinscol_excel_saved.xlsx]
+    reason: "Conditional-format rules on one sheet that are equal in type, format and formula exchange ranges when Excel saves them after a row or column delete or insert: a range of the later rule that joins edge to edge with a range of the earlier-priority rule moves into that rule, a piece a delete cuts from either rule joins the earlier one, and a rule left with no ranges is dropped. Formulon joins two such rules only as a whole, when their cells together form one rectangle or are the same, and otherwise keeps them apart, so where the rules hold more ranges the saved rule count, ranges and priorities differ. In the fixtures the cells and the formatting drawn are the same, and the fixture sheets that show it are left out of the comparison."
     prefer: mac-excel-365
     first_noted: 2026-12-23
     last_verified_excel_version: "16.118"

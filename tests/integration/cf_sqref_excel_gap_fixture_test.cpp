@@ -1360,6 +1360,60 @@ TEST(CfSqrefExcelGapFixture, KeptMovedAndCutRangesAreSavedAsExcelDoes) {
                  {"r801", "r802", "r804", "r805"});
 }
 
+// Two rules equal in type, format and formula on one sheet, saved with no edit and after one row or column delete or
+// insert that cuts, moves or leaves their ranges. Not compared: sheets where Excel moves ranges between the two rules
+// in a way the engine does not (see cf_equal_rules_joined_after_edit).
+TEST(CfSqrefExcelGapFixture, EqualRulesAroundALineEditAreSavedAsExcelDoes) {
+  CheckPieceBook("eqdelrow",
+                 {{"e101", true, true, kNoEdit},
+                  {"e102", true, true, 12U},
+                  {"e103", true, true, 12U},
+                  {"e104", true, true, 12U},
+                  {"e105", true, true, 12U},
+                  {"e106", true, true, 12U},
+                  {"e107", true, true, 12U},
+                  {"e108", true, true, 12U},
+                  {"e109", true, true, 12U},
+                  {"e110", true, true, 12U},
+                  {"e111", true, true, 12U},
+                  {"e112", true, true, 12U},
+                  {"e113", true, true, 12U}},
+                 {"e102", "e103", "e104", "e106", "e107", "e109", "e110", "e111", "e113"});
+  CheckPieceBook("eqdelcol",
+                 {{"e201", false, true, 9U},
+                  {"e202", false, true, 9U},
+                  {"e203", false, true, 9U},
+                  {"e204", false, true, 9U},
+                  {"e205", false, true, 9U},
+                  {"e206", false, true, 9U},
+                  {"e207", false, true, 9U},
+                  {"e208", false, true, 9U},
+                  {"e209", false, true, 9U},
+                  {"e210", false, true, 9U},
+                  {"e211", false, true, 9U}},
+                 {"e201", "e202", "e203", "e205", "e206", "e208", "e209", "e210"});
+  CheckPieceBook("eqinsrow",
+                 {{"e301", true, false, 12U},
+                  {"e302", true, false, 12U},
+                  {"e303", true, false, 12U},
+                  {"e304", true, false, 12U},
+                  {"e305", true, false, 12U},
+                  {"e306", true, false, 12U},
+                  {"e307", true, false, 12U},
+                  {"e308", true, false, 12U}},
+                 {"e301", "e302", "e303", "e305", "e306"});
+  CheckPieceBook("eqinscol",
+                 {{"e401", false, false, 9U},
+                  {"e402", false, false, 9U},
+                  {"e403", false, false, 9U},
+                  {"e404", false, false, 9U},
+                  {"e405", false, false, 9U},
+                  {"e406", false, false, 9U},
+                  {"e407", false, false, 9U},
+                  {"e408", false, false, 9U}},
+                 {"e401", "e402", "e403", "e405", "e406"});
+}
+
 struct LostReferenceCase {
   const char* written;
   std::uint32_t first_row;
