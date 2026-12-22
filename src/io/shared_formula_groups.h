@@ -27,11 +27,12 @@ inline constexpr std::size_t kSharedRevisitSlack = 65536U;
 bool sharable_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell* cell);
 
 /// Where a formula's references are judged against a shared group (measured):
-/// - `kFormation`: Excel's open or a calculated-column fill forms a group;
+/// - `kFormation`: Excel's open forms a group;
 /// - `kXlsbSave`: the xlsb save writes a declared group as one BrtShrFmla, which it does over an area whose ends
 ///   differ in `$` flags too;
 /// - `kXlsxSave`: the xlsx save writes a declared group as `t="shared"`, which Excel refuses to open only when the
-///   formula holds a sheet-qualified or structured reference.
+///   formula holds a sheet-qualified or structured reference; a table calculated-column fill is grouped on the same
+///   test.
 enum class SharedGroupSite { kFormation, kXlsbSave, kXlsxSave };
 
 /// Whether `node` holds a reference that keeps its formula out of a shared group at `site`: a sheet-qualified or
@@ -39,10 +40,6 @@ enum class SharedGroupSite { kFormation, kXlsbSave, kXlsxSave };
 /// chained range; at `kFormation`, also an area whose ends differ in `$` flags. Beyond the mixed areas, the
 /// `kXlsbSave` list is the reference kinds not yet seen in a shared record.
 bool unshared_reference(const parser::AstNode& node, SharedGroupSite site);
-
-/// Whether Excel groups cells of the formula `root`, stored as `formula_text`, when it forms a group (measured):
-/// every formula but one holding an `unshared_reference` at `kFormation`, or one lone ungrouped token.
-bool excel_groups_formula(const parser::AstNode& root, std::string_view formula_text);
 
 /// Groups a loaded sheet's formulas as Excel does on open, after its cells,
 /// declared groups, spills and dynamic-array marks are read:

@@ -272,17 +272,15 @@ TEST(TableCalcColumnSet, FillsEveryDataCellAndMarksTheFirstRowSpelling) {
   EXPECT_EQ(wb.sheet(0U).shared_formula_groups().size(), 1U);
 }
 
-TEST(TableCalcColumnSet, FillExcelDoesNotGroupIsNoSharedGroup) {
-  // Filled like any other, but a formula Excel does not group when it forms one stays cell by cell (a group over a
-  // sheet-qualified reference is one Excel refuses to open from an xlsx).
-  for (const char* formula : {"=dat!A3*10", "=SUM((A3,B3))", "=SUM($A$3:A3)"}) {
-    Workbook wb = PatternBook("cccc");
-    wb.add_sheet("dat");
-    AddTable(wb, "A2:C6");
-    ASSERT_TRUE(wb.set_table_calculated_column(0U, 0U, 2U, formula).has_value()) << formula;
-    EXPECT_NE(FormulaAt(wb, "C6"), "") << formula;
-    EXPECT_TRUE(wb.sheet(0U).shared_formula_groups().empty()) << formula;
-  }
+TEST(TableCalcColumnSet, SheetQualifiedFillIsNoSharedGroup) {
+  // Filled like any other, but a formula holding a sheet-qualified reference stays cell by cell: Excel refuses to
+  // open a saved shared group over one.
+  Workbook wb = PatternBook("cccc");
+  wb.add_sheet("dat");
+  AddTable(wb, "A2:C6");
+  ASSERT_TRUE(wb.set_table_calculated_column(0U, 0U, 2U, "=dat!A3*10").has_value());
+  EXPECT_EQ(FormulaAt(wb, "C6"), "=dat!A6*10");
+  EXPECT_TRUE(wb.sheet(0U).shared_formula_groups().empty());
 }
 
 TEST(TableCalcColumnSet, TotalsRowIsNotFilled) {

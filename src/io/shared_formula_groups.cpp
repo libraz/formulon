@@ -107,6 +107,14 @@ bool LoneUngroupedToken(const parser::AstNode& root, bool leading_space) {
   }
 }
 
+// Whether Excel groups cells of the formula `root`, stored as `formula_text`, when it opens a book (measured): every
+// formula but one holding an `unshared_reference`, or one `LoneUngroupedToken`.
+bool ExcelGroupsFormula(const parser::AstNode& root, std::string_view formula_text) {
+  const std::string_view body = strip_formula_prefix(formula_text);
+  const bool leading_space = !body.empty() && (body.front() == ' ' || body.front() == '\n' || body.front() == '\r');
+  return !unshared_reference(root, SharedGroupSite::kFormation) && !LoneUngroupedToken(root, leading_space);
+}
+
 using parser::Token;
 using parser::TokenKind;
 
@@ -517,12 +525,6 @@ void ShrinkDeclaredGroups(Sheet& sheet, const FormulaGrid& grid) {
 
 }  // namespace
 
-bool excel_groups_formula(const parser::AstNode& root, std::string_view formula_text) {
-  const std::string_view body = strip_formula_prefix(formula_text);
-  const bool leading_space = !body.empty() && (body.front() == ' ' || body.front() == '\n' || body.front() == '\r');
-  return !unshared_reference(root, SharedGroupSite::kFormation) && !LoneUngroupedToken(root, leading_space);
-}
-
 void regroup_loaded_shared_formulas(Sheet& sheet) {
   const FormulaGrid grid(sheet);
   const std::vector<FormulaCell>& cells = grid.cells();
@@ -595,7 +597,7 @@ void regroup_loaded_shared_formulas(Sheet& sheet) {
       arena.reset();
       const std::string_view body = strip_formula_prefix(text);
       const parser::AstNode* root = body.empty() ? nullptr : parser::parse_strict(body, arena);
-      shares = root != nullptr && excel_groups_formula(*root, text);
+      shares = root != nullptr && ExcelGroupsFormula(*root, text);
       shares_text = text;
       shares_known = true;
     }
