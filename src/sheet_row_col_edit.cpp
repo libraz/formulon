@@ -907,6 +907,7 @@ void EditSqrefRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit
       // An insert moves each range whole; the inserted cells a range inherits follow it.
       std::vector<MergeRange> out;
       std::vector<std::size_t> ends;
+      std::vector<bool> kept;
       for (MergeRange range : ranges) {
         bool drop = false;
         ShiftAxisRange(range, edit.index, edit.count, false, edit.row_axis, &drop);
@@ -914,11 +915,22 @@ void EditSqrefRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit
           out.push_back(range);
         }
         ends.push_back(out.size());
+        kept.push_back(!drop);
       }
       const Band whole{0U, (edit.row_axis ? Sheet::kMaxCols : Sheet::kMaxRows) - 1U};
       const std::vector<std::vector<MergeRange>> inherited = InheritedCells(ranges, edit, whole, {&out});
       for (std::size_t i = ranges.size(); i-- > 0U;) {
-        out.insert(out.begin() + static_cast<std::ptrdiff_t>(ends[i]), inherited[i].begin(), inherited[i].end());
+        // An inherited line that extends its source range into a rectangle joins it, as Excel saves it.
+        std::vector<MergeRange> rest;
+        for (const MergeRange& cell : inherited[i]) {
+          MergeRange& source = out[ends[i] - 1U];
+          if (kept[i] && JoinsAsRectangle(source, cell)) {
+            source = BoundingBox(source, cell);
+          } else {
+            rest.push_back(cell);
+          }
+        }
+        out.insert(out.begin() + static_cast<std::ptrdiff_t>(ends[i]), rest.begin(), rest.end());
       }
       ranges = std::move(out);
     } else {

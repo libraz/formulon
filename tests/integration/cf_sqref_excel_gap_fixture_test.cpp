@@ -496,5 +496,61 @@ TEST(CfSqrefExcelGapFixture, DataBarLengthsSaveAsExcelKeepsThem) {
   }
 }
 
+// The sqref of the conditionalFormatting block whose rule has `formula` (XML-escaped), "" when none does.
+std::string FormulaBlockSqref(const std::string& xml, const std::string& formula) {
+  const std::size_t hit = xml.find("<formula>" + formula + "</formula>");
+  if (hit == std::string::npos) {
+    return "";
+  }
+  const std::size_t at = xml.rfind("<conditionalFormatting ", hit);
+  const std::size_t first = xml.find("sqref=\"", at) + 7U;
+  return xml.substr(first, xml.find('"', first) - first);
+}
+
+// An inserted row takes the row above it and an inserted column the column to
+// its left; the inherited line extends its source range, in conditional
+// formats and validations, while pieces the book holds apart stay apart.
+TEST(CfSqrefExcelGapFixture, AnInheritedLineExtendsItsSourceRange) {
+  constexpr WholeAxisEdit kEdits[] = {
+      {"i01", true, false, 2U},  {"i02", true, false, 1U}, {"i03", true, false, 3U},
+      {"i04", false, false, 6U}, {"i05", true, false, 5U}, {"i06", true, false, 1U},
+      {"i07", true, false, 2U},  {"i08", true, false, 2U}, {"i09", true, false, 2U},
+  };
+  const std::string dir = "insert_inherit/";
+  const std::vector<std::uint8_t> after = ReadFixture(dir + "insr_excel_saved.xlsx");
+  Workbook wb = Load(ReadFixture(dir + "insr_authored.xlsx"));
+  ASSERT_EQ(wb.sheet_count(), std::size(kEdits));
+  for (std::size_t i = 0; i < std::size(kEdits); ++i) {
+    const WholeAxisEdit& e = kEdits[i];
+    ASSERT_EQ(wb.sheet(i).name(), e.sheet);
+    const auto done = e.row_axis ? wb.insert_rows(i, e.index, 1U) : wb.insert_cols(i, e.index, 1U);
+    ASSERT_TRUE(static_cast<bool>(done)) << e.sheet;
+  }
+  const std::vector<std::uint8_t> saved = Save(wb);
+  for (std::size_t i = 0; i < std::size(kEdits); ++i) {
+    SCOPED_TRACE(kEdits[i].sheet);
+    const std::string excel_xml = ZipEntry(after, SheetPart(i));
+    const std::string engine_xml = ZipEntry(saved, SheetPart(i));
+    ASSERT_FALSE(BlockText(excel_xml).empty() && ValidationText(excel_xml).empty());
+    EXPECT_EQ(BlockText(engine_xml), BlockText(excel_xml));
+    EXPECT_EQ(ValidationText(engine_xml), ValidationText(excel_xml));
+  }
+}
+
+// A single-cell rule beside a row inserted inside another rule takes the
+// inserted cell below it as one range (F2 -> F2:F3).
+TEST(CfSqrefExcelGapFixture, ASingleCellRuleTakesTheInsertedCellBelowIt) {
+  constexpr std::size_t kSheet = 5U;
+  const std::string dir = "insert_inherit/";
+  const std::vector<std::uint8_t> after = ReadFixture(dir + "prio_excel_saved.xlsx");
+  Workbook wb = Load(ReadFixture(dir + "prio_authored.xlsx"));
+  ASSERT_EQ(wb.sheet(kSheet).name(), "p05");
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(kSheet, 2U, 1U)));
+  const std::vector<std::uint8_t> saved = Save(wb);
+  const std::string excel_sqref = FormulaBlockSqref(ZipEntry(after, SheetPart(kSheet)), "A1&gt;1");
+  ASSERT_EQ(excel_sqref, "F2:F3");
+  EXPECT_EQ(FormulaBlockSqref(ZipEntry(saved, SheetPart(kSheet)), "A1&gt;1"), excel_sqref);
+}
+
 }  // namespace
 }  // namespace formulon
