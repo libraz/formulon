@@ -1263,6 +1263,16 @@ entries:
     prefer: excel
     first_noted: 2026-12-21
     last_verified_excel_version: "16.118"
+  - id: cf_rejoined_range_list_position
+    applies_to: all
+    cause: engine-gap
+    mode: skip-oracle
+    scope: fixture
+    evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/joinrow_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/joincol_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/equalrule_excel_saved.xlsx]
+    reason: "When a row or column edit cuts a conditional-format range into pieces and a piece is re-created with a formula equal to its rule's, Excel joins the piece back into that rule. Formulon joins it too, with the same range and priority, but appends it at the end of the rule's range list, where Excel places it after one of the rule's own ranges depending on where those ranges lie against the edit line. The cells the rule covers and the formatting drawn are the same; only the order of the ranges in the saved list differs, so the fixture sheets that show it are left out of the comparison."
+    prefer: mac-excel-365
+    first_noted: 2026-12-23
+    last_verified_excel_version: "16.118"
 
 # -- How to add ------------------------------------------------------------
 # 1. Run `make oracle-gen` on a Mac. If a case fails the verifier, inspect

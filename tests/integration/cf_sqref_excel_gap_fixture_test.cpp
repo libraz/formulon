@@ -1086,11 +1086,10 @@ TEST(CfSqrefExcelGapFixture, ADeleteAtARangesLastLineDoesNotCutIt) {
                   {"mr04", true, true, 9U},
                   {"mr05", true, true, 10U},
                   {"mr06", true, true, 11U}},
-                 {"mr01", "mr02", "mr04", "mr05"});
+                 {});
   CheckPieceBook(
       "cutmc",
-      {{"mc01", false, true, 1U}, {"mc02", false, true, 3U}, {"mc03", false, true, 5U}, {"mc04", false, true, 7U}},
-      {"mc01", "mc03"});
+      {{"mc01", false, true, 1U}, {"mc02", false, true, 3U}, {"mc03", false, true, 5U}, {"mc04", false, true, 7U}}, {});
   CheckPieceBook("cutsl",
                  {{"sl01", true, true, 4U},
                   {"sl02", true, true, 5U},
@@ -1111,7 +1110,8 @@ TEST(CfSqrefExcelGapFixture, ADeleteAtARangesLastLineDoesNotCutIt) {
 }
 
 // A reference far from the anchor cuts the range only where it crosses the
-// edit line, however far it reaches.
+// edit line, however far it reaches. The re-created rule takes the third new
+// priority, as Excel gives it (`insrow` sheet q306 below).
 TEST(CfSqrefExcelGapFixture, ALongReachRuleIsCutWhereItsReferencesCross) {
   Workbook wb = Workbook::create();
   cf::ConditionalFormat format;
@@ -1135,8 +1135,253 @@ TEST(CfSqrefExcelGapFixture, ALongReachRuleIsCutWhereItsReferencesCross) {
   ASSERT_EQ(now[1].sqref.size(), 1U);
   EXPECT_EQ(now[1].sqref[0].first.row, 50000U);
   EXPECT_EQ(now[1].sqref[0].last.row, 150000U);
-  EXPECT_EQ(now[1].rules.front().priority, 3);
+  EXPECT_EQ(now[1].rules.front().priority, 4);
   EXPECT_EQ(now[1].rules.front().formula1, std::optional<std::string>("$A50001>$A150002"));
+}
+
+// Span ends, one-line areas, spans with relative references beside them, inserts at span ends and multi-range cuts
+// under a one-line edit, against Excel's saves of the same books.
+TEST(CfSqrefExcelGapFixture, SpansAndRangeListsAreRedrawnAsExcelDoes) {
+  CheckPieceBook("spanrel",
+                 {{"p101", true, true, 19U},
+                  {"p102", true, true, 25U},
+                  {"p103", true, true, 24U},
+                  {"p104", true, true, 22U},
+                  {"p105", true, true, 19U},
+                  {"p106", true, true, 25U},
+                  {"p107", true, true, 19U}},
+                 {});
+  CheckPieceBook("oneline",
+                 {{"p201", true, true, 19U},
+                  {"p202", true, true, 19U},
+                  {"p203", false, true, 12U},
+                  {"p204", false, true, 12U},
+                  {"p205", true, true, 20U},
+                  {"p206", true, true, 19U}},
+                 {});
+  CheckPieceBook("spancol",
+                 {{"p301", false, true, 12U},
+                  {"p302", false, true, 15U},
+                  {"p303", false, true, 14U},
+                  {"p304", false, true, 13U},
+                  {"p305", false, true, 13U},
+                  {"p306", false, true, 1U},
+                  {"p307", false, true, 2U}},
+                 {});
+  CheckPieceBook("spanrow",
+                 {{"p401", true, true, 19U},
+                  {"p402", true, true, 20U},
+                  {"p403", true, true, 20U},
+                  {"p404", true, true, 25U},
+                  {"p405", true, true, 19U},
+                  {"p406", true, true, 24U}},
+                 {});
+  CheckPieceBook("spanins",
+                 {{"p501", true, false, 19U},
+                  {"p502", true, false, 25U},
+                  {"p503", true, false, 26U},
+                  {"p504", true, false, 20U},
+                  {"p505", false, false, 12U},
+                  {"p506", false, false, 15U},
+                  {"p507", true, false, 6U},
+                  {"p508", true, false, 6U}},
+                 {});
+  CheckPieceBook("relacross",
+                 {{"p601", true, true, 7U},
+                  {"p602", true, true, 7U},
+                  {"p603", true, true, 7U},
+                  {"p604", true, true, 7U},
+                  {"p605", true, true, 2U},
+                  {"p606", true, true, 7U},
+                  {"p607", true, true, 7U}},
+                 {});
+  CheckPieceBook("relspan",
+                 {{"p701", true, true, 10U},
+                  {"p702", true, true, 8U},
+                  {"p703", true, true, 14U},
+                  {"p704", false, true, 10U},
+                  {"p705", false, true, 13U},
+                  {"p706", false, true, 10U}},
+                 {});
+  CheckPieceBook("threerng",
+                 {{"p801", true, true, 5U},
+                  {"p802", true, true, 15U},
+                  {"p803", true, true, 10U},
+                  {"p804", true, true, 15U},
+                  {"p805", true, false, 10U},
+                  {"p806", true, false, 5U}},
+                 {});
+  CheckPieceBook("tworins",
+                 {{"p901", true, false, 5U},
+                  {"p902", true, false, 10U},
+                  {"p903", true, false, 10U},
+                  {"p904", true, false, 29U},
+                  {"p905", true, true, 29U}},
+                 {});
+  CheckPieceBook("tworcut",
+                 {{"p1001", true, true, 5U},
+                  {"p1002", true, true, 5U},
+                  {"p1003", true, true, 10U},
+                  {"p1004", true, true, 19U},
+                  {"p1005", true, true, 25U},
+                  {"p1006", true, true, 24U},
+                  {"p1007", true, true, 22U},
+                  {"p1008", true, true, 22U}},
+                 {});
+}
+
+// Inserts cutting a rule whose reference sits a distance away, references on both sides of the cell, a re-created
+// rule equal to another rule, touching ranges, and shapes with two areas, another sheet or a defined name. Not
+// compared: where a range joined back into its rule is placed in the rule's list, which the engine does not
+// reproduce; a rule reading another sheet, saved in x14, which this comparison does not read; a sheet with no rule.
+TEST(CfSqrefExcelGapFixture, RulesAreCutAndJoinedAsExcelDoes) {
+  CheckPieceBook("joinrow",
+                 {{"q101", true, true, 10U},
+                  {"q102", true, true, 10U},
+                  {"q103", true, true, 11U},
+                  {"q104", true, true, 10U},
+                  {"q105", true, true, 15U},
+                  {"q106", true, true, 10U}},
+                 {"q103", "q104", "q106"});
+  CheckPieceBook("joincol",
+                 {{"q201", false, true, 6U},
+                  {"q202", false, true, 6U},
+                  {"q203", false, true, 6U},
+                  {"q204", false, true, 6U},
+                  {"q205", false, true, 6U}},
+                 {"q203", "q204", "q205"});
+  CheckPieceBook("insrow",
+                 {{"q301", true, false, 5U},
+                  {"q302", true, false, 10U},
+                  {"q303", true, false, 7U},
+                  {"q304", true, false, 5U},
+                  {"q305", true, false, 6U},
+                  {"q306", true, false, 15U},
+                  {"q307", true, false, 5U}},
+                 {});
+  CheckPieceBook("inscol",
+                 {{"q401", false, false, 2U},
+                  {"q402", false, false, 8U},
+                  {"q403", false, false, 5U},
+                  {"q404", false, false, 3U},
+                  {"q405", false, false, 3U}},
+                 {});
+  CheckPieceBook("bothsides",
+                 {{"q501", true, true, 5U},
+                  {"q502", true, true, 5U},
+                  {"q503", true, false, 5U},
+                  {"q504", false, true, 3U},
+                  {"q505", false, false, 3U},
+                  {"q506", false, true, 3U},
+                  {"q507", true, true, 5U}},
+                 {});
+  CheckPieceBook("equalrule",
+                 {{"q601", true, false, 5U},
+                  {"q602", true, false, 5U},
+                  {"q603", true, false, 5U},
+                  {"q604", true, false, 5U},
+                  {"q605", true, true, 10U}},
+                 {"q605"});
+  CheckPieceBook("touching",
+                 {{"q701", true, true, 0U},
+                  {"q702", true, true, 39U},
+                  {"q703", true, true, 7U},
+                  {"q704", false, true, 0U},
+                  {"q705", true, true, 0U},
+                  {"q706", true, true, 0U},
+                  {"q707", true, true, 1U}},
+                 {});
+  CheckPieceBook("farshape",
+                 {{"q801", true, true, 20U},
+                  {"q802", true, true, 24U},
+                  {"q803", true, true, 5U},
+                  {"q804", true, true, 5U},
+                  {"q805", true, true, 19U},
+                  {"q806", true, true, 5U},
+                  {"q807", true, true, 19U},
+                  {"q808", true, true, kNoEdit}},
+                 {"q804", "q805", "q808"});
+}
+
+struct LostReferenceCase {
+  const char* written;
+  std::uint32_t first_row;
+  std::uint32_t first_col;
+  std::uint32_t last_row;
+  std::uint32_t last_col;
+  bool by_column;
+  std::uint32_t at;
+  std::uint32_t count;
+  std::uint32_t kept_first_row;
+  std::uint32_t kept_first_col;
+};
+
+// A rule whose range survives an edit that deletes the one cell it reads keeps its priority and range, and
+// its formula reads #REF!, as in Excel's saved books.
+TEST(CfSqrefExcelGapFixture, AKeptRuleReadsRefWhereItsOnlyCellIsDeleted) {
+  const LostReferenceCase cases[] = {
+      {"A$1>0", 1U, 1U, 4U, 1U, false, 0U, 1U, 0U, 1U},  {"$A$1>0", 1U, 1U, 4U, 1U, false, 0U, 1U, 0U, 1U},
+      {"$A1>0", 1U, 1U, 1U, 4U, true, 0U, 1U, 1U, 0U},   {"$A$1>0", 1U, 1U, 1U, 4U, true, 0U, 1U, 1U, 0U},
+      {"$A$2>0", 3U, 1U, 6U, 1U, false, 1U, 1U, 2U, 1U}, {"A$2>0", 3U, 1U, 6U, 1U, false, 1U, 1U, 2U, 1U},
+  };
+  for (const LostReferenceCase& c : cases) {
+    SCOPED_TRACE(c.written);
+    Workbook wb = Workbook::create();
+    cf::ConditionalFormat format;
+    format.sqref.push_back(cf::CFCellRange{CellAddress{c.first_row, c.first_col}, CellAddress{c.last_row, c.last_col}});
+    cf::CFRule rule;
+    rule.type = cf::RuleType::Expression;
+    rule.priority = 1;
+    rule.formula1 = std::string(c.written);
+    format.rules.push_back(rule);
+    wb.sheet(0).mutable_conditional_formats().push_back(format);
+    if (c.by_column) {
+      ASSERT_TRUE(static_cast<bool>(wb.delete_cols(0, c.at, c.count)));
+    } else {
+      ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, c.at, c.count)));
+    }
+    const std::vector<cf::ConditionalFormat>& now = wb.sheet(0).conditional_formats();
+    ASSERT_EQ(now.size(), 1U);
+    ASSERT_EQ(now[0].sqref.size(), 1U);
+    EXPECT_EQ(now[0].sqref[0].first.row, c.kept_first_row);
+    EXPECT_EQ(now[0].sqref[0].first.col, c.kept_first_col);
+    EXPECT_EQ(now[0].rules.front().priority, 1);
+    EXPECT_EQ(now[0].rules.front().formula1, std::optional<std::string>("#REF!>0"));
+  }
+}
+
+// An insert above a range or a reference reaching the sheet's last row moves its first row and keeps the last row
+// there, as the row shift does for every other range.
+TEST(CfSqrefExcelGapFixture, AnInsertKeepsARangeReachingTheLastRow) {
+  const std::uint32_t last = Sheet::kMaxRows - 1U;
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat to_end;
+  to_end.sqref.push_back(cf::CFCellRange{CellAddress{9U, 0U}, CellAddress{last, 0U}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::Expression;
+  rule.priority = 1;
+  rule.formula1 = "A10>0";
+  to_end.rules.push_back(rule);
+  wb.sheet(0).mutable_conditional_formats().push_back(to_end);
+  cf::ConditionalFormat reads_to_end;
+  reads_to_end.sqref.push_back(cf::CFCellRange{CellAddress{9U, 1U}, CellAddress{19U, 1U}});
+  rule.priority = 2;
+  rule.formula1 = "SUM($A$10:$A$1048576)>0";
+  reads_to_end.rules.push_back(rule);
+  wb.sheet(0).mutable_conditional_formats().push_back(reads_to_end);
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 4U, 1U)));
+  const std::vector<cf::ConditionalFormat>& now = wb.sheet(0).conditional_formats();
+  ASSERT_EQ(now.size(), 2U);
+  ASSERT_EQ(now[0].sqref.size(), 1U);
+  EXPECT_EQ(now[0].sqref[0].first.row, 10U);
+  EXPECT_EQ(now[0].sqref[0].last.row, last);
+  EXPECT_EQ(now[0].rules.front().priority, 1);
+  EXPECT_EQ(now[0].rules.front().formula1, std::optional<std::string>("A11>0"));
+  ASSERT_EQ(now[1].sqref.size(), 1U);
+  EXPECT_EQ(now[1].sqref[0].first.row, 10U);
+  EXPECT_EQ(now[1].sqref[0].last.row, 20U);
+  EXPECT_EQ(now[1].rules.front().priority, 2);
+  EXPECT_EQ(now[1].rules.front().formula1, std::optional<std::string>("SUM($A$11:$A$1048576)>0"));
 }
 
 }  // namespace
