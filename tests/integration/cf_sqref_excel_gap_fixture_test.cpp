@@ -973,7 +973,7 @@ TEST(CfSqrefExcelGapFixture, AnAbsoluteRangeDrawsAtItsEndLines) {
                   {"pl04", false, true, 7U},
                   {"pl05", false, true, 7U},
                   {"pl06", false, true, 7U}},
-                 {"pl06"});
+                 {});
   CheckPieceBook(
       "spntw",
       {{"tw01", true, true, 21U}, {"tw02", true, true, 22U}, {"tw03", true, true, 23U}, {"tw04", true, true, 24U}}, {});
@@ -1047,6 +1047,66 @@ TEST(CfSqrefExcelGapFixture, AnAbsoluteRangeDrawsAtItsEndLines) {
                   {"ma04", true, true, 22U},
                   {"ma05", true, true, 23U},
                   {"ma06", true, true, 24U}},
+                 {});
+}
+
+// A delete at the last line of a rule's range does not cut it: the rule then
+// takes a new priority as under a delete that leaves its ranges whole. A delete
+// at the range's first or an inner line cuts it, and gives a new priority for
+// any change to an absolute reference.
+TEST(CfSqrefExcelGapFixture, ADeleteAtARangesLastLineDoesNotCutIt) {
+  CheckPieceBook("cutrr",
+                 {{"rr01", true, true, 21U},
+                  {"rr02", true, true, 21U},
+                  {"rr03", true, true, 21U},
+                  {"rr04", true, true, 21U},
+                  {"rr05", true, true, 21U}},
+                 {});
+  CheckPieceBook("cutrs",
+                 {{"rs01", true, true, 4U},
+                  {"rs02", true, true, 5U},
+                  {"rs03", true, true, 6U},
+                  {"rs04", true, true, 4U},
+                  {"rs05", true, true, 6U},
+                  {"rs06", true, true, 8U}},
+                 {});
+  CheckPieceBook("cutrn", {{"rn01", true, true, 4U}, {"rn02", true, true, 5U}, {"rn03", true, true, 6U}}, {});
+  CheckPieceBook("cutcr",
+                 {{"cr01", false, true, 5U},
+                  {"cr02", false, true, 6U},
+                  {"cr03", false, true, 7U},
+                  {"cr04", false, true, 6U},
+                  {"cr05", false, true, 6U}},
+                 {});
+  CheckPieceBook("cutcs", {{"cs01", false, true, 1U}, {"cs02", false, true, 2U}, {"cs03", false, true, 3U}}, {});
+  CheckPieceBook("cutmr",
+                 {{"mr01", true, true, 4U},
+                  {"mr02", true, true, 5U},
+                  {"mr03", true, true, 6U},
+                  {"mr04", true, true, 9U},
+                  {"mr05", true, true, 10U},
+                  {"mr06", true, true, 11U}},
+                 {"mr01", "mr02", "mr04", "mr05"});
+  CheckPieceBook(
+      "cutmc",
+      {{"mc01", false, true, 1U}, {"mc02", false, true, 3U}, {"mc03", false, true, 5U}, {"mc04", false, true, 7U}},
+      {"mc01", "mc03"});
+  CheckPieceBook("cutsl",
+                 {{"sl01", true, true, 4U},
+                  {"sl02", true, true, 5U},
+                  {"sl03", true, true, 6U},
+                  {"sl04", false, true, 1U},
+                  {"sl05", false, true, 3U}},
+                 {});
+  CheckPieceBook("cutrh",
+                 {{"rh01", true, true, 19U},
+                  {"rh02", true, true, 20U},
+                  {"rh03", true, true, 24U},
+                  {"rh04", true, true, 25U},
+                  {"rh05", false, true, 4U},
+                  {"rh06", false, true, 5U},
+                  {"rh07", false, true, 9U},
+                  {"rh08", false, true, 10U}},
                  {});
 }
 

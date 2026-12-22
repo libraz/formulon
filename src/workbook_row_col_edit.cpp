@@ -1298,8 +1298,9 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
   AbsoluteChange counts = AbsoluteChange::kNone;
   bool draws = false;
   if (edit.is_delete && (!scan.absolute().empty() || !abs_spans.empty())) {
+    // A delete at a range's last line does not count as cutting it.
     const bool cut = std::any_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) {
-      return along(range.first) <= idx && idx <= along(range.last);
+      return along(range.first) <= idx && (idx < along(range.last) || idx == along(range.first));
     });
     const bool moves =
         std::any_of(sqref.begin(), sqref.end(), [&](const cf::CFCellRange& range) { return along(range.first) > idx; });
@@ -1338,7 +1339,7 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
     }
     // The form key; it differs from the text's trees only when an absolute-along change does not count.
     std::vector<const parser::AstNode*> form_trees;
-    if (!scan.absolute().empty()) {
+    if (!scan.absolute().empty() || !abs_spans.empty()) {
       for (const parser::AstNode* tree : *copied) {
         form_trees.push_back(parser::shift_refs(*tree, arena, form_transform));
         if (form_trees.back() == nullptr) {
