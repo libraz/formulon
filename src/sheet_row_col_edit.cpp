@@ -1052,6 +1052,35 @@ void EditSqrefRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit
   ranges.assign(1U, joined);
 }
 
+// Applies `shift` to `ranges` for a whole-row or whole-column edit, except that
+// a range over every line of the edit's axis (a whole column under a row edit)
+// stays as it is, as Excel keeps it.
+template <typename Shift>
+void ShiftKeepingWholeAxis(std::vector<MergeRange>& ranges, const StructuralEdit& edit, const Shift& shift) {
+  const auto whole = [&edit](const MergeRange& r) {
+    return edit.row_axis ? r.first_row == 0U && r.last_row == Sheet::kMaxRows - 1U
+                         : r.first_col == 0U && r.last_col == Sheet::kMaxCols - 1U;
+  };
+  if (edit.band.has_value() || std::none_of(ranges.begin(), ranges.end(), whole)) {
+    shift(ranges);
+    return;
+  }
+  std::vector<std::pair<std::size_t, MergeRange>> kept;
+  std::vector<MergeRange> moved;
+  for (std::size_t i = 0; i < ranges.size(); ++i) {
+    if (whole(ranges[i])) {
+      kept.emplace_back(i, ranges[i]);
+    } else {
+      moved.push_back(ranges[i]);
+    }
+  }
+  shift(moved);
+  for (const auto& [at, range] : kept) {
+    moved.insert(moved.begin() + static_cast<std::ptrdiff_t>(std::min(at, moved.size())), range);
+  }
+  ranges = std::move(moved);
+}
+
 }  // namespace
 
 void cut_sqref_ranges(std::vector<MergeRange>& ranges, std::uint32_t index, std::uint32_t count, bool is_delete,
@@ -1070,11 +1099,15 @@ void shift_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit& e
 
 void shift_cf_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit& edit, SqrefOrder order,
                            bool far_edge_whole) {
-  EditSqrefRanges(ranges, edit, SqrefMode::kCf, order, /*grow=*/true, far_edge_whole);
+  ShiftKeepingWholeAxis(ranges, edit, [&edit, order, far_edge_whole](std::vector<MergeRange>& moved) {
+    EditSqrefRanges(moved, edit, SqrefMode::kCf, order, /*grow=*/true, far_edge_whole);
+  });
 }
 
 void shift_validation_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit& edit) {
-  EditSqrefRanges(ranges, edit, SqrefMode::kShift, SqrefOrder::kValidation, /*grow=*/true);
+  ShiftKeepingWholeAxis(ranges, edit, [&edit](std::vector<MergeRange>& moved) {
+    EditSqrefRanges(moved, edit, SqrefMode::kShift, SqrefOrder::kValidation, /*grow=*/true);
+  });
 }
 
 SqrefOrder cf_sqref_order(const cf::ConditionalFormat& format, std::string_view own_sheet,
@@ -1190,7 +1223,9 @@ void Sheet::shift_sheet_metadata(const StructuralEdit& edit) {
     if (edit.band.has_value() || !is_delete) {
       shift_validation_sqref_ranges(dv.ranges, edit);
     } else {
-      ShiftRangeList(dv.ranges, index, count, is_delete, row_axis);
+      ShiftKeepingWholeAxis(dv.ranges, edit, [index, count, is_delete, row_axis](std::vector<MergeRange>& moved) {
+        ShiftRangeList(moved, index, count, is_delete, row_axis);
+      });
     }
   }
   validations_.erase(std::remove_if(validations_.begin(), validations_.end(),

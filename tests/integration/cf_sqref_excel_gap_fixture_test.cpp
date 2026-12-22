@@ -2,7 +2,8 @@
 // Tracks two places where the engine's conditional-format sqref output is
 // known to differ from Excel's, against Excel-saved packages
 // (`tests/fixtures/excel/cf_mixed_part_split/`,
-// `tests/fixtures/excel/cf_far_edge_keep_whole/`).
+// `tests/fixtures/excel/cf_far_edge_keep_whole/`), and pins one where they
+// agree (`tests/fixtures/excel/whole_axis_edit/`).
 //
 // Mixed part: Excel splits one `<conditionalFormatting>` holding a merging
 // rule (expression / cellIs) and another kind into two blocks on save; the
@@ -17,6 +18,9 @@
 // packages are Excel's save of the authored books, `_after` its save after
 // the edit.
 //
+// Whole axis: a whole column or row in a conditional format or validation
+// stays whole through a row or column edit across it.
+//
 // Each differing case pins the engine's current text and fails once the
 // engine produces Excel's; rows where the two already agree must keep
 // agreeing.
@@ -24,6 +28,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -361,6 +366,60 @@ TEST(CfSqrefExcelGapFixture, OpenKeepsFirstPieceOfMultiRuleVisualBlock) {
   EXPECT_EQ(LoadedSqref("first_piece_trade_v02.xlsx"), "F7 B2:B3");
   // Excel saves "B2:C2 F7".
   EXPECT_EQ(LoadedSqref("first_piece_trade_v07.xlsx"), "F7 B2:C2");
+}
+
+// Every validation's sqref in file order, legacy then x14, joined by " || ".
+std::string ValidationText(const std::string& xml) {
+  std::string out;
+  for (std::size_t at = xml.find("<dataValidation "); at != std::string::npos;
+       at = xml.find("<dataValidation ", at + 1U)) {
+    const std::size_t end = xml.find('>', at);
+    const std::size_t attr = xml.find("sqref=\"", at);
+    if (attr == std::string::npos || attr > end) {
+      continue;
+    }
+    const std::size_t first = attr + 7U;
+    out += (out.empty() ? "" : " || ") + xml.substr(first, xml.find('"', first) - first);
+  }
+  return out;
+}
+
+struct WholeAxisEdit {
+  const char* sheet;
+  bool row_axis;
+  bool is_delete;
+  std::uint32_t index;
+};
+
+// B:B, 2:3 and B:C under one-line row and column edits, in conditional
+// formats (expression, and a data bar with its x14 part) and validations;
+// the authored book carries the whole axes in their compact spelling.
+TEST(CfSqrefExcelGapFixture, AWholeAxisStaysWholeThroughAnEditAcrossIt) {
+  constexpr WholeAxisEdit kEdits[] = {
+      {"o01", true, true, 4U},  {"o02", false, true, 0U},  {"o03", true, true, 1U},  {"o04", false, true, 2U},
+      {"o05", true, false, 0U}, {"o06", false, false, 0U}, {"o07", false, true, 1U}, {"o08", true, true, 4U},
+      {"o09", true, true, 2U},  {"o10", true, true, 4U},
+  };
+  const std::string dir = "whole_axis_edit/";
+  const std::vector<std::uint8_t> after = ReadFixture(dir + "ops_excel_after.xlsx");
+  Workbook wb = Load(ReadFixture(dir + "ops_authored.xlsx"));
+  ASSERT_EQ(wb.sheet_count(), std::size(kEdits));
+  for (std::size_t i = 0; i < std::size(kEdits); ++i) {
+    const WholeAxisEdit& e = kEdits[i];
+    ASSERT_EQ(wb.sheet(i).name(), e.sheet);
+    const auto done = e.row_axis ? (e.is_delete ? wb.delete_rows(i, e.index, 1U) : wb.insert_rows(i, e.index, 1U))
+                                 : (e.is_delete ? wb.delete_cols(i, e.index, 1U) : wb.insert_cols(i, e.index, 1U));
+    ASSERT_TRUE(static_cast<bool>(done)) << e.sheet;
+  }
+  const std::vector<std::uint8_t> saved = Save(wb);
+  for (std::size_t i = 0; i < std::size(kEdits); ++i) {
+    SCOPED_TRACE(kEdits[i].sheet);
+    const std::string excel_xml = ZipEntry(after, SheetPart(i));
+    const std::string engine_xml = ZipEntry(saved, SheetPart(i));
+    ASSERT_FALSE(BlockText(excel_xml).empty() && ValidationText(excel_xml).empty());
+    EXPECT_EQ(BlockText(engine_xml), BlockText(excel_xml));
+    EXPECT_EQ(ValidationText(engine_xml), ValidationText(excel_xml));
+  }
 }
 
 }  // namespace
