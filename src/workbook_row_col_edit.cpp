@@ -1248,7 +1248,7 @@ std::optional<CfFormatPieces> cf_format_pieces(const cf::ConditionalFormat& form
             }
           }
         }
-        std::sort(starts.begin(), starts.end());
+        sort_ascending(starts);
         starts.erase(std::unique(starts.begin(), starts.end()), starts.end());
       }
       const std::size_t span_begin = out.pieces.size();
