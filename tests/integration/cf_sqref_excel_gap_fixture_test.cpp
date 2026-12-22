@@ -29,6 +29,7 @@
 // engine produces Excel's; rows where the two already agree must keep
 // agreeing.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -550,6 +551,140 @@ TEST(CfSqrefExcelGapFixture, ASingleCellRuleTakesTheInsertedCellBelowIt) {
   const std::string excel_sqref = FormulaBlockSqref(ZipEntry(after, SheetPart(kSheet)), "A1&gt;1");
   ASSERT_EQ(excel_sqref, "F2:F3");
   EXPECT_EQ(FormulaBlockSqref(ZipEntry(saved, SheetPart(kSheet)), "A1&gt;1"), excel_sqref);
+}
+
+// Every legacy block: its sqref, then each rule's priority and formulas,
+// sorted, since the block order on save is not asserted yet.
+std::vector<std::string> RuleText(const std::string& xml) {
+  std::vector<std::string> out;
+  for (std::size_t at = xml.find("<conditionalFormatting "); at != std::string::npos;
+       at = xml.find("<conditionalFormatting ", at + 1U)) {
+    const std::string block = xml.substr(at, xml.find("</conditionalFormatting>", at) - at);
+    const std::size_t sq = block.find("sqref=\"") + 7U;
+    std::string text = block.substr(sq, block.find('"', sq) - sq);
+    for (std::size_t r = block.find("<cfRule "); r != std::string::npos; r = block.find("<cfRule ", r + 1U)) {
+      const std::size_t p = block.find("priority=\"", r) + 10U;
+      text += " p" + block.substr(p, block.find('"', p) - p);
+      const std::size_t rule_end = block.find("</cfRule>", r);
+      for (std::size_t f = block.find("<formula>", r); f < rule_end; f = block.find("<formula>", f + 1U)) {
+        const std::size_t first = f + 9U;
+        text += " {" + block.substr(first, block.find("</formula>", first) - first) + "}";
+      }
+    }
+    out.push_back(std::move(text));
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+constexpr std::uint32_t kNoEdit = 0xFFFFFFFFU;
+
+// Applies `edits` in sheet order to `<stem>_authored.xlsx` and compares every
+// sheet but `open` with the book Excel saved after the same edits.
+void CheckPieceBook(const std::string& stem, const std::vector<WholeAxisEdit>& edits,
+                    const std::vector<std::string>& open) {
+  const std::string dir = "cf_piece_edit/";
+  const std::vector<std::uint8_t> after = ReadFixture(dir + stem + "_excel_saved.xlsx");
+  Workbook wb = Load(ReadFixture(dir + stem + "_authored.xlsx"));
+  ASSERT_EQ(wb.sheet_count(), edits.size());
+  for (std::size_t i = 0; i < edits.size(); ++i) {
+    const WholeAxisEdit& e = edits[i];
+    ASSERT_EQ(wb.sheet(i).name(), e.sheet);
+    if (e.index == kNoEdit) {
+      continue;
+    }
+    const auto done = e.row_axis ? (e.is_delete ? wb.delete_rows(i, e.index, 1U) : wb.insert_rows(i, e.index, 1U))
+                                 : (e.is_delete ? wb.delete_cols(i, e.index, 1U) : wb.insert_cols(i, e.index, 1U));
+    ASSERT_TRUE(static_cast<bool>(done)) << e.sheet;
+  }
+  const std::vector<std::uint8_t> saved = Save(wb);
+  for (std::size_t i = 0; i < edits.size(); ++i) {
+    if (std::find(open.begin(), open.end(), edits[i].sheet) != open.end()) {
+      continue;
+    }
+    SCOPED_TRACE(edits[i].sheet);
+    const std::vector<std::string> excel = RuleText(ZipEntry(after, SheetPart(i)));
+    ASSERT_FALSE(excel.empty());
+    EXPECT_EQ(RuleText(ZipEntry(saved, SheetPart(i))), excel);
+  }
+}
+
+// A column-absolute, row-relative reference cuts per cell under a row edit and
+// at the edit line under a column edit; the other shapes cut at the line.
+TEST(CfSqrefExcelGapFixture, ARuleIsReAdjustedPerPieceAfterALineEdit) {
+  CheckPieceBook("asym1",
+                 {{"a01", true, true, 4U},
+                  {"a02", true, false, 4U},
+                  {"a03", true, true, 4U},
+                  {"a04", true, false, 4U},
+                  {"a05", true, true, 4U},
+                  {"a06", true, false, 4U},
+                  {"a07", false, true, 4U},
+                  {"a08", false, false, 4U},
+                  {"a09", false, true, 4U},
+                  {"a10", false, false, 4U},
+                  {"a11", false, true, 4U},
+                  {"a12", false, false, 4U}},
+                 {});
+  CheckPieceBook("asym2",
+                 {{"q01", false, true, 5U},
+                  {"q02", false, false, 5U},
+                  {"q03", false, true, 5U},
+                  {"q04", false, false, 5U},
+                  {"q05", false, true, 5U},
+                  {"q06", false, false, 5U},
+                  {"q07", true, true, 5U},
+                  {"q08", true, false, 5U},
+                  {"q09", true, true, 5U},
+                  {"q10", true, false, 5U},
+                  {"q11", true, true, 5U},
+                  {"q12", true, false, 5U}},
+                 {});
+}
+
+TEST(CfSqrefExcelGapFixture, ReferenceShapesReAdjustPerPiece) {
+  CheckPieceBook(
+      "refb", {{"b01", true, true, 2U},  {"b02", true, true, 0U},  {"b03", true, false, 2U}, {"b04", true, false, 1U},
+               {"b05", true, false, 5U}, {"b06", true, true, 2U},  {"b07", true, true, 0U},  {"b08", true, false, 2U},
+               {"b09", true, false, 1U}, {"b10", true, false, 5U}, {"b11", true, true, 2U},  {"b12", true, true, 0U},
+               {"b13", true, false, 2U}, {"b14", true, false, 1U}, {"b15", true, false, 5U}, {"b16", true, true, 2U},
+               {"b17", true, true, 0U},  {"b18", true, false, 2U}, {"b19", true, false, 1U}, {"b20", true, false, 5U},
+               {"b21", true, true, 2U},  {"b22", true, false, 2U}, {"b23", true, true, 2U},  {"b24", true, false, 2U},
+               {"b25", true, true, 2U},  {"b26", true, false, 2U}},
+      {});
+  CheckPieceBook(
+      "refc",
+      {{"c01", false, true, 2U},  {"c02", false, true, 0U},  {"c03", false, false, 2U}, {"c04", false, false, 1U},
+       {"c05", false, false, 5U}, {"c06", false, true, 2U},  {"c07", false, true, 0U},  {"c08", false, false, 2U},
+       {"c09", false, false, 1U}, {"c10", false, false, 5U}, {"c11", false, true, 2U},  {"c12", false, true, 0U},
+       {"c13", false, false, 2U}, {"c14", false, false, 1U}, {"c15", false, false, 5U}, {"c16", false, true, 2U},
+       {"c17", false, true, 0U},  {"c18", false, false, 2U}, {"c19", false, false, 1U}, {"c20", false, false, 5U},
+       {"c21", false, true, 2U},  {"c22", false, false, 2U}, {"c23", false, true, 2U},  {"c24", false, false, 2U},
+       {"c25", false, true, 2U},  {"c26", false, false, 2U}},
+      {});
+}
+
+// Each edit counts up from the book's highest priority, one draw per piece in
+// document order. Not yet matched: d05, where Excel splits a multi-cell
+// validation.
+TEST(CfSqrefExcelGapFixture, SplitRulesDrawPrioritiesAboveTheBooksHighest) {
+  CheckPieceBook("splt",
+                 {{"s00", true, false, kNoEdit},
+                  {"s01", true, true, 1U},
+                  {"s02", true, true, 1U},
+                  {"s03", true, true, 2U},
+                  {"s04", true, true, 2U},
+                  {"s05", true, true, 2U},
+                  {"s06", true, false, 2U},
+                  {"s07", true, true, 1U}},
+                 {});
+  CheckPieceBook("dord",
+                 {{"d01", true, true, 2U},
+                  {"d02", true, true, 0U},
+                  {"d03", true, true, 2U},
+                  {"d04", true, true, 2U},
+                  {"d05", true, true, 2U}},
+                 {"d05"});
 }
 
 }  // namespace

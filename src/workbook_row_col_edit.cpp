@@ -39,7 +39,9 @@
 #include "new_workbook_defaults.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
+#include "parser/ast_format_r1c1.h"
 #include "parser/ast_shift.h"
+#include "parser/parser.h"
 #include "parser/ref_transforms.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_source.h"
@@ -972,6 +974,404 @@ struct PreEditSnapshot {
   restore_pending_spill_state(mutator, target, sheet_index, edit, blocked_before, details_before);
 }
 
+// Conditional formats a whole-line edit re-adjusts per piece, as Excel saves
+// them. The edit line cuts each range into pieces; a piece's formula is the
+// rule's formula as the piece's first cell sees it after the edit. A rule with
+// a changed piece draws one priority per piece, counting up from the book's
+// highest, in document order; kept pieces stay in the rule and burn their draw,
+// and changed pieces with one formula form one new rule. A reference with an
+// absolute column and a relative row cuts per cell under a row edit; under a
+// column edit every piece is cut at the edit line only.
+// Not yet covered, kept as before: a rule with any reference absolute along the
+// edit axis (Excel renumbers some of those, which also raises later draws), a
+// multi-line or band edit, a single-cell rule, a range reaching the sheet's far
+// edge, a block of several rules or with x14 data, names, other-sheet,
+// whole-line or structured references, and the block order on save.
+class CfRefScan final : public parser::RefTransform {
+ public:
+  CfRefScan(bool row_axis, std::uint32_t anchor_along) noexcept : row_axis_(row_axis), anchor_along_(anchor_along) {}
+
+  std::optional<parser::Reference> apply(const parser::Reference& ref) const override {
+    const bool along_abs = row_axis_ ? ref.row_abs : ref.col_abs;
+    if (!ref.sheet.empty() || ref.is_full_col || ref.is_full_row || along_abs) {
+      covered_ = false;
+      return ref;
+    }
+    const std::uint32_t along = row_axis_ ? ref.row : ref.col;
+    reach_ = std::max(reach_, along > anchor_along_ ? along - anchor_along_ : anchor_along_ - along);
+    per_cell_ = per_cell_ || (row_axis_ && ref.col_abs);
+    return ref;
+  }
+  std::optional<Ref3DSheetSpan> apply_ref3d_span(std::string_view begin, std::string_view end) const override {
+    covered_ = false;
+    return Ref3DSheetSpan{begin, end};
+  }
+  std::optional<parser::StructuredRefTarget> apply_structured_ref(std::string_view table,
+                                                                  std::string_view /*column*/) const override {
+    covered_ = false;
+    return parser::StructuredRefTarget{table, {}};
+  }
+  const parser::AstNode* apply_external_ref(const parser::AstNode& node, Arena& /*arena*/) const override {
+    covered_ = false;
+    return &node;
+  }
+  std::optional<NameRespell> apply_name(std::string_view /*sheet*/, std::string_view /*name*/) const override {
+    covered_ = false;
+    return std::nullopt;
+  }
+
+  bool covered() const noexcept { return covered_; }
+  bool per_cell() const noexcept { return per_cell_; }
+  std::uint32_t reach() const noexcept { return reach_; }
+
+ private:
+  bool row_axis_;
+  std::uint32_t anchor_along_;
+  mutable bool covered_ = true;
+  mutable bool per_cell_ = false;
+  mutable std::uint32_t reach_ = 0U;
+};
+
+// The rule's formulas, formula1 then formula2 when present.
+std::vector<std::string> cf_rule_formulas(const cf::CFRule& rule) {
+  std::vector<std::string> out;
+  for (const std::optional<std::string>* f : {&rule.formula1, &rule.formula2}) {
+    if (f->has_value()) {
+      out.push_back(**f);
+    }
+  }
+  return out;
+}
+
+// `formulas` written at `from` as written at `to`; nothing when one does not parse.
+std::optional<std::vector<std::string>> cf_formulas_moved(const std::vector<std::string>& formulas, CellAddress from,
+                                                          CellAddress to) {
+  const parser::CopyTransform copy(static_cast<std::int32_t>(to.row) - static_cast<std::int32_t>(from.row),
+                                   static_cast<std::int32_t>(to.col) - static_cast<std::int32_t>(from.col));
+  std::vector<std::string> out;
+  for (const std::string& f : formulas) {
+    parser::FormulaRewriteResult moved = parser::rewrite_formula(f, copy);
+    if (moved.error) {
+      return std::nullopt;
+    }
+    out.push_back(std::move(moved.text));
+  }
+  return out;
+}
+
+// The relative form of `formulas` written at `at`, comparable across cells.
+std::optional<std::string> cf_formulas_form(const std::vector<std::string>& formulas, CellAddress at) {
+  std::string key;
+  for (const std::string& f : formulas) {
+    Arena arena;
+    const parser::AstNode* root = parser::parse_strict(f, arena);
+    if (root == nullptr) {
+      return std::nullopt;
+    }
+    key += parser::format_formula_r1c1(*root, at.row, at.col);
+    key.push_back('\x1f');
+  }
+  return key;
+}
+
+struct CfPiece {
+  std::uint32_t along_first;  // after the edit
+  std::uint32_t along_last;
+  std::uint32_t cross_first;
+  std::uint32_t cross_last;
+  std::vector<std::string> formulas;  // as written at the piece's first cell
+  std::string form;
+};
+
+cf::CFCellRange cf_piece_range(const CfPiece& piece, bool row_axis) {
+  return row_axis ? cf::CFCellRange{CellAddress{piece.along_first, piece.cross_first},
+                                    CellAddress{piece.along_last, piece.cross_last}}
+                  : cf::CFCellRange{CellAddress{piece.cross_first, piece.along_first},
+                                    CellAddress{piece.cross_last, piece.along_last}};
+}
+
+// Adjacent ranges along the edit axis with one perpendicular extent join.
+std::vector<cf::CFCellRange> cf_joined_ranges(const std::vector<const CfPiece*>& pieces, bool row_axis) {
+  std::vector<CfPiece> joined;
+  for (const CfPiece* piece : pieces) {
+    if (!joined.empty() && joined.back().cross_first == piece->cross_first &&
+        joined.back().cross_last == piece->cross_last && joined.back().along_last + 1U == piece->along_first) {
+      joined.back().along_last = piece->along_last;
+    } else {
+      joined.push_back(*piece);
+    }
+  }
+  std::vector<cf::CFCellRange> out;
+  for (const CfPiece& piece : joined) {
+    out.push_back(cf_piece_range(piece, row_axis));
+  }
+  return out;
+}
+
+// The pieces of `format` after `edit`, in sqref order; nothing when the format is not covered (see above).
+std::optional<std::vector<CfPiece>> cf_format_pieces(const cf::ConditionalFormat& format, const StructuralEdit& edit,
+                                                     const parser::RefTransform& transform, std::string& orig_form) {
+  if (format.rules.size() != 1U || format.pivot_scope || format.ext_lst_raw.has_value() || format.sqref.empty() ||
+      (format.sqref.size() == 1U && format.sqref.front().first == format.sqref.front().last)) {
+    return std::nullopt;
+  }
+  const cf::CFRule& rule = format.rules.front();
+  if ((rule.type != cf::RuleType::Expression && rule.type != cf::RuleType::CellIs) || !rule.id.empty() ||
+      rule.ext_lst_raw.has_value() || !rule.formula1.has_value()) {
+    return std::nullopt;
+  }
+  const bool row_axis = edit.row_axis;
+  const auto along = [row_axis](CellAddress at) { return row_axis ? at.row : at.col; };
+  const auto cross = [row_axis](CellAddress at) { return row_axis ? at.col : at.row; };
+  const auto cell = [row_axis](std::uint32_t a, std::uint32_t c) {
+    return row_axis ? CellAddress{a, c} : CellAddress{c, a};
+  };
+  const std::uint32_t bound = row_axis ? Sheet::kMaxRows : Sheet::kMaxCols;
+  if (std::any_of(format.sqref.begin(), format.sqref.end(),
+                  [&](const cf::CFCellRange& range) { return along(range.last) == bound - 1U; })) {
+    return std::nullopt;
+  }
+  const CellAddress anchor = cf::sqref_anchor(format.sqref);
+  const std::vector<std::string> formulas = cf_rule_formulas(rule);
+  CfRefScan scan(row_axis, along(anchor));
+  for (const std::string& f : formulas) {
+    Arena arena;
+    const parser::AstNode* root = parser::parse_strict(f, arena);
+    if (root == nullptr || parser::shift_refs(*root, arena, scan) == nullptr) {
+      return std::nullopt;
+    }
+  }
+  std::optional<std::string> form = cf_formulas_form(formulas, anchor);
+  if (!scan.covered() || !form.has_value()) {
+    return std::nullopt;
+  }
+  orig_form = std::move(*form);
+  const std::uint32_t idx = edit.index;
+  const auto moved = [&](std::uint32_t old) {
+    return edit.is_delete ? old - (old > idx ? 1U : 0U) : old + (old >= idx ? 1U : 0U);
+  };
+  // The rule's formulas as the old cell `at` sees them after the edit, and their form there.
+  const auto seen_from = [&](CellAddress at, CfPiece& piece) {
+    std::optional<std::vector<std::string>> copied = cf_formulas_moved(formulas, anchor, at);
+    if (!copied.has_value()) {
+      return false;
+    }
+    for (std::string& f : *copied) {
+      parser::FormulaRewriteResult edited = parser::rewrite_formula(f, transform);
+      if (edited.error) {
+        return false;
+      }
+      f = std::move(edited.text);
+    }
+    if (moved(along(at)) >= bound) {
+      return false;
+    }
+    std::optional<std::string> at_form = cf_formulas_form(*copied, cell(moved(along(at)), cross(at)));
+    if (!at_form.has_value()) {
+      return false;
+    }
+    piece.formulas = std::move(*copied);
+    piece.form = std::move(*at_form);
+    return true;
+  };
+  std::vector<CfPiece> pieces;
+  for (const cf::CFCellRange& range : format.sqref) {
+    const std::uint32_t a1 = along(range.first);
+    const std::uint32_t a2 = along(range.last);
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> spans;
+    if (edit.is_delete) {
+      if (idx > a1) {
+        spans.emplace_back(a1, std::min(a2, idx - 1U));
+      }
+      if (a2 > idx) {
+        spans.emplace_back(std::max(a1, idx + 1U), a2);
+      }
+    } else if (a1 < idx && idx <= a2) {
+      spans.emplace_back(a1, idx - 1U);
+      spans.emplace_back(idx, a2);
+    } else {
+      spans.emplace_back(a1, a2);
+    }
+    for (const auto& [s, e] : spans) {
+      // Old intervals whose cells share a form: the span whole, or under a per-cell cut its cells near the line.
+      std::vector<std::pair<std::uint32_t, std::uint32_t>> units;
+      // Beyond `reach` of the line no reference crosses it, so those cells keep the rule's own form.
+      const std::uint32_t lo = std::max(s, idx > scan.reach() ? idx - scan.reach() : 0U);
+      const std::uint32_t hi =
+          static_cast<std::uint32_t>(std::min<std::uint64_t>(e, static_cast<std::uint64_t>(idx) + scan.reach()));
+      if (!row_axis || !scan.per_cell() || lo > hi) {
+        units.emplace_back(s, e);
+      } else {
+        if (s < lo) {
+          units.emplace_back(s, lo - 1U);
+        }
+        for (std::uint32_t at = lo; at <= hi; ++at) {
+          units.emplace_back(at, at);
+        }
+        if (hi < e) {
+          units.emplace_back(hi + 1U, e);
+        }
+      }
+      const std::size_t span_begin = pieces.size();
+      for (const auto& [u1, u2] : units) {
+        CfPiece piece{moved(u1), moved(u2), cross(range.first), cross(range.last), {}, {}};
+        if (!seen_from(cell(u1, cross(range.first)), piece)) {
+          return std::nullopt;
+        }
+        if (!edit.is_delete && u2 + 1U == idx) {
+          piece.along_last = idx;
+        }
+        piece.along_last = std::min(piece.along_last, bound - 1U);
+        if (pieces.size() > span_begin && pieces.back().form == piece.form) {
+          pieces.back().along_last = piece.along_last;
+        } else {
+          pieces.push_back(std::move(piece));
+        }
+      }
+    }
+  }
+  return pieces;
+}
+
+// The edited sheet's conditional formats this path re-adjusts, taken out of
+// the sheet before the edit and put back after it.
+struct CfPieceEdit {
+  std::vector<bool> taken;     // per format, document order
+  std::vector<bool> survives;  // per format left to the sheet's own edit
+  std::vector<std::optional<cf::ConditionalFormat>> kept;
+  std::vector<cf::ConditionalFormat> added;  // draw order
+};
+
+CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_index, const StructuralEdit& edit,
+                               const parser::RefTransform& transform) {
+  CfPieceEdit plan;
+  if (edit.band.has_value() || edit.count != 1U) {
+    return plan;
+  }
+  std::int32_t next = 0;
+  for (const Sheet& sheet : sheets) {
+    for (const cf::ConditionalFormat& format : sheet.conditional_formats()) {
+      for (const cf::CFRule& rule : format.rules) {
+        next = std::max(next, rule.priority);
+      }
+    }
+  }
+  std::vector<cf::ConditionalFormat>& formats = sheets[sheet_index].mutable_conditional_formats();
+  const bool row_axis = edit.row_axis;
+  for (cf::ConditionalFormat& format : formats) {
+    std::string orig_form;
+    std::optional<std::vector<CfPiece>> pieces = cf_format_pieces(format, edit, transform, orig_form);
+    if (!pieces.has_value()) {
+      const bool gone = edit.is_delete && std::all_of(format.sqref.begin(), format.sqref.end(), [&](const auto& r) {
+                          return (row_axis ? r.first.row : r.first.col) == edit.index &&
+                                 (row_axis ? r.last.row : r.last.col) == edit.index;
+                        });
+      plan.taken.push_back(false);
+      plan.survives.push_back(!format.sqref.empty() && !gone);
+      plan.kept.emplace_back();
+      continue;
+    }
+    plan.taken.push_back(true);
+    plan.survives.push_back(false);
+    plan.kept.emplace_back();
+    if (pieces->empty()) {
+      continue;
+    }
+    const bool changed =
+        std::any_of(pieces->begin(), pieces->end(), [&](const CfPiece& p) { return p.form != orig_form; });
+    std::int32_t draw = next;
+    if (changed) {
+      next += static_cast<std::int32_t>(pieces->size());
+    }
+    std::vector<const CfPiece*> kept;
+    std::vector<std::pair<std::int32_t, std::vector<const CfPiece*>>> groups;
+    for (const CfPiece& piece : *pieces) {
+      ++draw;
+      if (!changed || piece.form == orig_form) {
+        kept.push_back(&piece);
+        continue;
+      }
+      auto group = std::find_if(groups.begin(), groups.end(),
+                                [&](const auto& g) { return g.second.front()->form == piece.form; });
+      if (group == groups.end()) {
+        groups.emplace_back(draw, std::vector<const CfPiece*>{&piece});
+      } else {
+        group->second.push_back(&piece);
+      }
+    }
+    // A rule over `ranges` whose formulas are `first`'s, written at the new anchor.
+    const auto rule_over = [&](const std::vector<cf::CFCellRange>& ranges, const CfPiece& first,
+                               std::int32_t priority) -> std::optional<cf::ConditionalFormat> {
+      const CellAddress at = cf_piece_range(first, row_axis).first;
+      std::optional<std::vector<std::string>> texts = cf_formulas_moved(first.formulas, at, cf::sqref_anchor(ranges));
+      if (!texts.has_value()) {
+        return std::nullopt;
+      }
+      cf::ConditionalFormat out;
+      out.sqref = ranges;
+      out.rules.push_back(format.rules.front());
+      cf::CFRule& rule = out.rules.front();
+      rule.priority = priority;
+      rule.formula1 = (*texts)[0];
+      if (rule.formula2.has_value() && texts->size() > 1U) {
+        rule.formula2 = (*texts)[1];
+      }
+      return out;
+    };
+    if (!kept.empty()) {
+      plan.kept.back() = rule_over(cf_joined_ranges(kept, row_axis), *kept.front(), format.rules.front().priority);
+    }
+    for (const auto& [priority, members] : groups) {
+      std::vector<cf::CFCellRange> ranges;
+      for (const CfPiece* piece : members) {
+        ranges.push_back(cf_piece_range(*piece, row_axis));
+      }
+      if (std::optional<cf::ConditionalFormat> added = rule_over(ranges, *members.front(), priority)) {
+        plan.added.push_back(std::move(*added));
+      }
+    }
+  }
+  if (std::find(plan.taken.begin(), plan.taken.end(), true) == plan.taken.end()) {
+    return CfPieceEdit{};
+  }
+  std::vector<cf::ConditionalFormat> rest;
+  for (std::size_t i = 0; i < formats.size(); ++i) {
+    if (!plan.taken[i]) {
+      rest.push_back(std::move(formats[i]));
+    }
+  }
+  formats = std::move(rest);
+  return plan;
+}
+
+// Puts the re-adjusted formats back after the sheet's own edit: kept ones at
+// their document position, new rules after every other block.
+void put_cf_piece_edit(Sheet& target, CfPieceEdit&& plan) {
+  if (plan.taken.empty()) {
+    return;
+  }
+  std::vector<cf::ConditionalFormat>& formats = target.mutable_conditional_formats();
+  std::vector<cf::ConditionalFormat> out;
+  std::size_t next = 0;
+  for (std::size_t i = 0; i < plan.taken.size(); ++i) {
+    if (plan.taken[i]) {
+      if (plan.kept[i].has_value()) {
+        out.push_back(std::move(*plan.kept[i]));
+      }
+    } else if (plan.survives[i] && next < formats.size()) {
+      out.push_back(std::move(formats[next++]));
+    }
+  }
+  assert(next == formats.size());
+  for (; next < formats.size(); ++next) {
+    out.push_back(std::move(formats[next]));
+  }
+  for (cf::ConditionalFormat& added : plan.added) {
+    out.push_back(std::move(added));
+  }
+  formats = std::move(out);
+}
+
 // Precondition: caller holds the engine mutex for the lifetime of the `LockedMutator&`. The compound edit (the
 // engine re-key plus the eventual `Sheet::insert_rows` / `delete_rows` / `insert_cols` / `delete_cols`) runs in
 // that one critical section, so a concurrent `recalc_parallel` sees the pre-edit state or the patched one, never a
@@ -1100,12 +1500,14 @@ struct PreEditSnapshot {
   // The text is rewritten against pre-edit coordinates, like the cells above
   // and unlike the sqref/anchor rectangles, which `Sheet::insert_rows` and
   // friends move afterwards.
+  CfPieceEdit cf_pieces = take_cf_piece_edit(sheets, sheet_index, edit, local_rewrite);
   rewrite_sheet_metadata_formulas(wb, sheets, per_sheet_transforms, wb.mutable_tables(), wb.mutable_pivot_caches(), {},
                                   {}, {}, name_rewrite);
   for (pivot::PivotCache* cache : edited_sources) {
     cache->set_source_clean(false);
   }
   apply_physical_move(wb, target, defined_names, sheet_index, edit, names_changed);
+  put_cf_piece_edit(target, std::move(cf_pieces));
   finish_row_col_edit(wb, sheets, mutator, defined_names, sheet_index, edit, names_changed, local_rewrite, snapshot);
   const auto shift_cycle_anchors = [&](auto& entries) {
     move_and_compact(entries, [&](auto& entry) {
