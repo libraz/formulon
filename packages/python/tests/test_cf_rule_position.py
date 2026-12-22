@@ -173,11 +173,15 @@ class SetPriorityTests(_Base):
         self.assertEqual(_by_col(self.ws, 0)[1], 10)
         self.assertEqual(_by_col(self.ws, 1)[1], 2)
 
-    def test_the_current_priority_is_a_no_op(self) -> None:
+    def test_the_current_priority_still_shifts_the_rules_at_or_above_it(self) -> None:
+        self.ws.set_cf_rule_priority(0, 1)
+        self.assertEqual(_by_col(self.ws, 0)[1], 1)
+        self.assertEqual(_by_col(self.ws, 1)[1], 3)
+
+    def test_the_highest_rule_at_its_own_priority_shifts_nothing(self) -> None:
         before = _view(self.ws)
-        for position, view in enumerate(before):
-            self.ws.set_cf_rule_priority(position, view[1])
-            self.assertEqual(_view(self.ws), before)
+        self.ws.set_cf_rule_priority(1, 2)
+        self.assertEqual(_view(self.ws), before)
 
     def test_an_id_acts_on_the_first_rule_sharing_it(self) -> None:
         self.ws.set_cf_rule_priority(SHARED_ID, 5)

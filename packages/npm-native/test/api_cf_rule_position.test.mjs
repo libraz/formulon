@@ -207,13 +207,19 @@ test('setCfRulePriority above the maximum shifts nothing', async () => {
   });
 });
 
-test('setCfRulePriority to the current priority is a no-op', async () => {
+test('setCfRulePriority to the current priority still shifts the rules at or above it', async () => {
+  await withShared((ws) => {
+    ws.setCfRulePriority(0, 1);
+    assert.equal(byCol(ws, 0).priority, 1);
+    assert.equal(byCol(ws, 1).priority, 3);
+  });
+});
+
+test('setCfRulePriority of the highest rule to its own priority shifts nothing', async () => {
   await withShared((ws) => {
     const before = view(ws);
-    for (const [i, rule] of before.entries()) {
-      ws.setCfRulePriority(i, rule.priority);
-      assert.deepEqual(view(ws), before);
-    }
+    ws.setCfRulePriority(1, 2);
+    assert.deepEqual(view(ws), before);
   });
 });
 

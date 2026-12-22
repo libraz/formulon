@@ -8405,8 +8405,9 @@ FM_API fm_status_t fm_sheet_remove_cf_rule_at(fm_workbook_t* wb, size_t sheet_in
  *        the model included, moves up by one.
  *
  * Rules that tie at or above `priority` shift together and keep their order, so the call never creates or
- * removes a tie. A rule already at `priority` is left as it is. The rule's old priority is not renumbered, and a
- * `priority` above the current maximum shifts nothing. After `fm_sheet_add_cf_rule` with `rule.priority <= 0`,
+ * removes a tie. The rule takes `priority` even when it already held it, and every other rule at or above `priority`
+ * still moves up by one. The rule's old priority is not renumbered, and a `priority` above the current maximum
+ * shifts nothing. After `fm_sheet_add_cf_rule` with `rule.priority <= 0`,
  * `priority` 1 puts the new rule first, as Excel's Manage Rules dialog does. Nothing changes on a refusal.
  *
  * @return `FM_STATUS_OK` (0) on success;

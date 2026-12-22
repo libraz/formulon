@@ -7732,8 +7732,9 @@ class Sheet(_NoCopy):
 
         Every other rule whose priority is ``priority`` or more, one a loaded file keeps outside the model
         included, moves up by one. Rules that tie at or above ``priority`` shift together and keep their order;
-        a rule already at ``priority`` is left as it is, its old priority is not renumbered, and a ``priority``
-        above the current maximum shifts nothing. After :meth:`add_cf_rule`, ``priority`` 1 puts the new rule
+        the rule takes ``priority`` even when it already held it, and the other rules at or above ``priority``
+        still move up by one. Its old priority is not renumbered, and a ``priority`` above the current maximum
+        shifts nothing. After :meth:`add_cf_rule`, ``priority`` 1 puts the new rule
         first, as Excel's Manage Rules dialog does. Nothing changes on a failure.
 
         A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position.

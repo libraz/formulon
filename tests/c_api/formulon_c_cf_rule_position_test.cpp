@@ -465,15 +465,28 @@ TEST(CfRulePosition, SetPriorityLeavesRulesBelowItAndDoesNotRenumberTheOldSlot) 
   EXPECT_EQ(ByColumn(wb.handle, 1).priority, 3);
 }
 
-TEST(CfRulePosition, SetPriorityToTheCurrentValueChangesNothing) {
+TEST(CfRulePosition, SetPriorityToTheCurrentValueStillShiftsTheRulesAtOrAboveIt) {
+  WorkbookGuard wb = LoadSharedIdFixture();
+  RetainX14Rules(wb.handle, StarsRule("4") + BoxesRule("1"));
+
+  ASSERT_EQ(fm_sheet_set_cf_rule_priority_at(wb.handle, 0, 0, 1), 0) << fm_get_last_error_message();
+
+  EXPECT_EQ(ByColumn(wb.handle, 0).priority, 1);
+  EXPECT_EQ(ByColumn(wb.handle, 1).priority, 3);
+  const std::string& xml = wb.handle->workbook().sheet(0).ext_lst_xml();
+  EXPECT_TRUE(HasPriority(X14StartTag(xml, kStarsId), "5")) << xml;
+  EXPECT_TRUE(HasPriority(X14StartTag(xml, kBoxesId), "2")) << xml;
+}
+
+TEST(CfRulePosition, SetPriorityOfTheHighestRuleToItsOwnValueShiftsNothing) {
   WorkbookGuard wb = LoadSharedIdFixture();
   const std::vector<RuleView> before = ListRules(wb.handle);
   const std::string ext_before = wb.handle->workbook().sheet(0).ext_lst_xml();
+  ASSERT_EQ(Priorities(wb.handle), (std::vector<std::int32_t>{1, 2}));
 
-  for (std::size_t i = 0; i < before.size(); ++i) {
-    ASSERT_EQ(fm_sheet_set_cf_rule_priority_at(wb.handle, 0, i, before[i].priority), 0);
-    EXPECT_EQ(ListRules(wb.handle), before);
-  }
+  ASSERT_EQ(fm_sheet_set_cf_rule_priority_at(wb.handle, 0, 1, 2), 0);
+
+  EXPECT_EQ(ListRules(wb.handle), before);
   EXPECT_EQ(wb.handle->workbook().sheet(0).ext_lst_xml(), ext_before);
 }
 
@@ -651,4 +664,9 @@ TEST(CfRulePosition, UnadoptableXlsbRecordStillBlocksSetPriority) {
 
   EXPECT_EQ(fm_sheet_set_cf_rule_priority_at(wb.handle, 0, 0, record_priority), FM_STATUS_PRECONDITION_FAILED);
   EXPECT_EQ(ById(wb.handle, added).priority, record_priority + 1);
+
+  // A rule given the priority it already holds still shifts the record, so the record refuses that too.
+  ASSERT_EQ(SetPriority(wb.handle, 0, record_priority), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_set_cf_rule_priority_at(wb.handle, 0, 0, record_priority), FM_STATUS_PRECONDITION_FAILED);
+  EXPECT_EQ(ById(wb.handle, added).priority, record_priority);
 }

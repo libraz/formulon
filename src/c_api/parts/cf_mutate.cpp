@@ -1331,9 +1331,6 @@ extern "C" fm_status_t fm_sheet_set_cf_rule_priority_at(fm_workbook_t* wb, std::
     return invalid_argument("priority must be at least 1", "priority=" + std::to_string(priority));
   }
   const formulon::cf::CFRule* target = &sheet.conditional_formats()[block_index].rules[rule_pos];
-  if (target->priority == priority) {
-    return 0;
-  }
   // Every check runs before the first write.
   constexpr std::int32_t kMaxPriority = std::numeric_limits<std::int32_t>::max();
   for (const auto& block : sheet.conditional_formats()) {
