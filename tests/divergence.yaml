@@ -1273,6 +1273,16 @@ entries:
     prefer: mac-excel-365
     first_noted: 2026-12-23
     last_verified_excel_version: "16.118"
+  - id: cf_equal_rules_joined_on_open
+    applies_to: all
+    cause: engine-gap
+    mode: skip-oracle
+    scope: fixture
+    evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/ompair_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/omthree_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/omctl_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ompaircol_excel_saved.xlsx]
+    reason: "When Excel opens a workbook it joins conditional-format rules equal in type, format, formula and stopIfTrue range by range: a range of the later rule moves to the earlier-priority equal rule when it joins one of that rule's ranges into one rectangle, whatever lies between them in priority, a rule left with no ranges is dropped, and a relative formula, equal when read from each rule's own top-left cell, is rewritten for the new top-left of a rule that loses ranges. Formulon joins only whole rules whose cells together form one rectangle or are the same, so a file not saved by Excel, with equal rules of several ranges of which only some join, keeps more rules and ranges than Excel holds after opening it. The fixture sheets that show it are left out of the comparison."
+    prefer: mac-excel-365
+    first_noted: 2026-12-23
+    last_verified_excel_version: "16.118"
   - id: cf_equal_rules_joined_after_edit
     applies_to: all
     cause: engine-gap

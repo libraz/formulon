@@ -1414,6 +1414,43 @@ TEST(CfSqrefExcelGapFixture, EqualRulesAroundALineEditAreSavedAsExcelDoes) {
                  {"e401", "e402", "e403", "e405", "e406"});
 }
 
+// Rules equal in type, format and formula on one sheet, opened and saved with no edit: ranges touching only at a
+// corner or overlapping without forming a rectangle, and rules that differ in format or stopIfTrue. Not compared:
+// sheets where Excel moves single ranges between equal rules on open (see cf_equal_rules_joined_on_open); every
+// omthree sheet shows it, so that book is evidence only.
+TEST(CfSqrefExcelGapFixture, EqualRulesOpenedAndSavedAsExcelDoes) {
+  CheckPieceBook("ompair",
+                 {{"o101", true, true, kNoEdit},
+                  {"o102", true, true, kNoEdit},
+                  {"o103", true, true, kNoEdit},
+                  {"o104", true, true, kNoEdit},
+                  {"o105", true, true, kNoEdit},
+                  {"o106", true, true, kNoEdit},
+                  {"o107", true, true, kNoEdit},
+                  {"o108", true, true, kNoEdit}},
+                 {"o101", "o102", "o103", "o105", "o107", "o108"});
+  CheckPieceBook("omthree",
+                 {{"o201", true, true, kNoEdit},
+                  {"o202", true, true, kNoEdit},
+                  {"o203", true, true, kNoEdit},
+                  {"o204", true, true, kNoEdit},
+                  {"o205", true, true, kNoEdit},
+                  {"o206", true, true, kNoEdit}},
+                 {"o201", "o202", "o203", "o204", "o205", "o206"});
+  CheckPieceBook("omctl", {{"o301", true, true, kNoEdit}, {"o302", true, true, kNoEdit}, {"o303", true, true, kNoEdit}},
+                 {"o303"});
+  CheckPieceBook("ompaircol",
+                 {{"o401", true, true, kNoEdit},
+                  {"o402", true, true, kNoEdit},
+                  {"o403", true, true, kNoEdit},
+                  {"o404", true, true, kNoEdit},
+                  {"o405", true, true, kNoEdit},
+                  {"o406", true, true, kNoEdit},
+                  {"o407", true, true, kNoEdit},
+                  {"o408", true, true, kNoEdit}},
+                 {"o401", "o402", "o403", "o405", "o407", "o408"});
+}
+
 struct LostReferenceCase {
   const char* written;
   std::uint32_t first_row;
