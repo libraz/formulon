@@ -399,6 +399,7 @@ struct WholeAxisEdit {
   bool row_axis;
   bool is_delete;
   std::uint32_t index;
+  std::uint32_t count = 1U;
 };
 
 // B:B, 2:3 and B:C under one-line row and column edits, in conditional
@@ -624,8 +625,9 @@ void CheckPieceBook(const std::string& stem, const std::vector<WholeAxisEdit>& e
     if (e.index == kNoEdit) {
       continue;
     }
-    const auto done = e.row_axis ? (e.is_delete ? wb.delete_rows(i, e.index, 1U) : wb.insert_rows(i, e.index, 1U))
-                                 : (e.is_delete ? wb.delete_cols(i, e.index, 1U) : wb.insert_cols(i, e.index, 1U));
+    const auto done = e.row_axis
+                          ? (e.is_delete ? wb.delete_rows(i, e.index, e.count) : wb.insert_rows(i, e.index, e.count))
+                          : (e.is_delete ? wb.delete_cols(i, e.index, e.count) : wb.insert_cols(i, e.index, e.count));
     ASSERT_TRUE(static_cast<bool>(done)) << e.sheet;
   }
   const std::vector<std::uint8_t> saved = Save(wb);
@@ -1524,6 +1526,58 @@ TEST(CfSqrefExcelGapFixture, ABandEditAcrossValidationsAndRulesIsSavedAsExcelDoe
                  {"b06", "D3:D4", CellShift::kUp},
                  {"tb06", "D3:D4", CellShift::kUp}},
                 {"b01", "tb01", "b02", "tb02", "b03", "tb03", "b04", "tb04", "b05", "tb05"});
+}
+
+// Validations and their conditional-format twins under a two-line delete or insert, rows and columns. Not compared:
+// sheets where the first piece changes form while a later one keeps it, which Excel writes first for a validation
+// (see validation_piece_order_first_piece_changed); the rule twins of those sheets are compared.
+TEST(CfSqrefExcelGapFixture, ValidationsAreCutOverSeveralLinesAsRulesAre) {
+  CheckPieceBook("dvlinesrow",
+                 {{"m01", true, true, 2U, 2U},
+                  {"tm01", true, true, 2U, 2U},
+                  {"m02", true, false, 2U, 2U},
+                  {"tm02", true, false, 2U, 2U},
+                  {"m03", true, true, 2U, 2U},
+                  {"tm03", true, true, 2U, 2U},
+                  {"m04", true, true, 2U, 2U},
+                  {"tm04", true, true, 2U, 2U},
+                  {"m05", true, true, 0U, 2U},
+                  {"tm05", true, true, 0U, 2U},
+                  {"m06", true, true, 2U, 2U},
+                  {"tm06", true, true, 2U, 2U},
+                  {"m07", true, true, 2U, 2U},
+                  {"tm07", true, true, 2U, 2U},
+                  {"m08", true, true, 2U, 2U},
+                  {"tm08", true, true, 2U, 2U}},
+                 {"m06"});
+  CheckPieceBook("dvlinescol",
+                 {{"n01", false, true, 2U, 2U},
+                  {"tn01", false, true, 2U, 2U},
+                  {"n02", false, false, 2U, 2U},
+                  {"tn02", false, false, 2U, 2U},
+                  {"n03", false, true, 2U, 2U},
+                  {"tn03", false, true, 2U, 2U},
+                  {"n04", false, true, 2U, 2U},
+                  {"tn04", false, true, 2U, 2U},
+                  {"n05", false, true, 0U, 2U},
+                  {"tn05", false, true, 0U, 2U},
+                  {"n06", false, true, 2U, 2U},
+                  {"tn06", false, true, 2U, 2U}},
+                 {"n06"});
+}
+
+// A validation over several ranges, one or two of them cut by a one-line edit: its kept ranges join and keep their
+// order as a rule's do. Not compared: k02, where two cut ranges join back (see cf_rejoined_range_list_position).
+TEST(CfSqrefExcelGapFixture, AValidationKeepsItsRangesAsARuleDoes) {
+  CheckPieceBook("dvkept",
+                 {{"k01", true, true, 2U},
+                  {"k02", true, true, 2U},
+                  {"k03", true, true, 2U},
+                  {"k04", true, true, 2U},
+                  {"k05", true, false, 3U},
+                  {"k06", false, true, 2U},
+                  {"k07", false, true, 2U}},
+                 {"k02"});
 }
 
 struct LostReferenceCase {

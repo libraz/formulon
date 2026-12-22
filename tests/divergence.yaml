@@ -1268,8 +1268,8 @@ entries:
     cause: engine-gap
     mode: skip-oracle
     scope: fixture
-    evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/joinrow_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/joincol_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/equalrule_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordrow_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordcol_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordtwo_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordmany_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordends_excel_saved.xlsx]
-    reason: "When a row or column edit cuts a conditional-format range into pieces and a piece is re-created with a formula equal to its rule's, Excel joins the piece back into that rule. Formulon joins it too, with the same range and priority, but appends it at the end of the rule's range list, where Excel places it elsewhere in the list depending on how the rule's ranges lie against the edit line. The cells the rule covers and the formatting drawn are the same; only the order of the ranges in the saved list differs, so the fixture sheets that show it are left out of the comparison."
+    evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/joinrow_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/joincol_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/equalrule_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordrow_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordcol_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordtwo_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordmany_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/ordends_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/dvkept_excel_saved.xlsx]
+    reason: "When a row or column edit cuts a conditional-format range into pieces and a piece is re-created with a formula equal to its rule's, Excel joins the piece back into that rule. Formulon joins it too, with the same range and priority, but appends it at the end of the rule's range list, where Excel places it elsewhere in the list depending on how the rule's ranges lie against the edit line. A validation cut the same way joins its pieces as a rule does and shows the same difference. The cells covered and the formatting drawn are the same; only the order of the ranges in the saved list differs, so the fixture sheets that show it are left out of the comparison."
     prefer: mac-excel-365
     first_noted: 2026-12-23
     last_verified_excel_version: "16.118"
@@ -1310,6 +1310,16 @@ entries:
     scope: fixture
     evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/dvopen_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/dvoverlap_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/dvsame_excel_saved.xlsx]
     reason: "When Excel opens a workbook it joins data validations equal in type, formula and settings into one validation holding all their cells, whether their ranges meet, touch at a corner, lie apart, overlap or are the same, joining ranges that meet into rectangles; a relative formula counts as equal when it reads the same cells from each validation's own top-left cell. Validations that differ in formula or in showing the error message stay apart. Formulon keeps validations as stored, so a file not saved by Excel that holds equal validations keeps more validations than Excel holds after opening it. The fixture sheets that show it are left out of the comparison."
+    prefer: mac-excel-365
+    first_noted: 2026-12-23
+    last_verified_excel_version: "16.118"
+  - id: validation_piece_order_first_piece_changed
+    applies_to: all
+    cause: engine-gap
+    mode: skip-oracle
+    scope: fixture
+    evidence: [tests/integration/cf_sqref_excel_gap_fixture_test.cpp, tests/fixtures/excel/cf_piece_edit/dvlinesrow_excel_saved.xlsx, tests/fixtures/excel/cf_piece_edit/dvlinescol_excel_saved.xlsx]
+    reason: "When a row or column edit cuts a data validation into pieces and the first piece's formula changes (here to #REF!) while a later piece keeps the validation's formula, Excel writes the changed first piece before the kept one. Formulon writes the pieces keeping the formula first, then each changed formula as a new validation, which is also the order Excel gives a conditional-format rule cut the same way. This shape is measured for two-line edits only; a one-line edit of the same shape is unmeasured, as is the order of a changed formula on a range the edit moves without cutting against the pieces of an earlier cut range, which Formulon writes after those pieces. The cells covered and the formulas are the same; only the order of the validations in the saved sheet differs, so the fixture sheets that show it are left out of the comparison."
     prefer: mac-excel-365
     first_noted: 2026-12-23
     last_verified_excel_version: "16.118"
