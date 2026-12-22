@@ -15,6 +15,7 @@
 #include "parser/token.h"
 #include "parser/tokenizer.h"
 #include "row_cells.h"
+#include "sheet_name.h"
 #include "utils/a1_ref.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
@@ -149,6 +150,12 @@ std::string_view FunctionName(std::string_view lexeme) {
   return strings::case_insensitive_starts_with(lexeme, kFuture) ? lexeme.substr(kFuture.size()) : lexeme;
 }
 
+// Appends a call head folded as the name lookup folds it, so `abs(` and `ABS(` give one key, as Excel groups them
+// (measured).
+void AppendCallName(std::string& key, std::string_view name) {
+  AppendLiteral(key, sheet_names::wide_key(name).value_or(std::string(name)));
+}
+
 // Builds the shift template of `formula`: placed at a cell, each relative row or column of a reference becomes its
 // offset from the cell and every other byte is kept, so two cells have one key exactly when one's formula is the
 // other's moved to its cell. False for a text whose references the key does not model (a lexer
@@ -196,7 +203,7 @@ bool BuildShiftTemplate(parser::Tokenizer& tokenizer, std::string_view formula, 
         // A cell-shaped function name (`LOG10(`) stays a name, as the parser reads it.
         if (kind_at(next) == TokenKind::LParen && previous != TokenKind::Bang &&
             (next == i + 1U || previous != TokenKind::Colon) && parser::is_cellref_shaped_function_name(token.lexeme)) {
-          AppendLiteral(tmpl.literals, token.lexeme);
+          AppendCallName(tmpl.literals, token.lexeme);
           break;
         }
         std::string_view letters;
@@ -217,6 +224,10 @@ bool BuildShiftTemplate(parser::Tokenizer& tokenizer, std::string_view formula, 
             (strings::case_insensitive_eq(FunctionName(token.lexeme), "LET") ||
              strings::case_insensitive_eq(FunctionName(token.lexeme), "LAMBDA"))) {
           return false;
+        }
+        if (ident && kind_at(next) == TokenKind::LParen) {
+          AppendCallName(tmpl.literals, token.lexeme);
+          break;
         }
         const std::size_t far = kind_at(next) == TokenKind::Colon ? next_solid(next) : next;
         if (far != next && kind_at(far) == token.kind) {

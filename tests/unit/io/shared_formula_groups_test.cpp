@@ -206,6 +206,20 @@ TEST(SharedFormulaGroups, NamesSpelledLikeReferencesStayNames) {
   EXPECT_TRUE(GroupsOf(Rect(1, 3, 6, 3), "=SUM(A1:LOG10 (B{r}))").empty());
 }
 
+TEST(SharedFormulaGroups, FunctionNamesGroupWhateverTheirCase) {
+  // D2:D4 spelled one way and D5:D7 another are one formula, as Excel groups them on open (measured).
+  for (const auto& [upper, lower] : {std::pair<const char*, const char*>{"=ABS(A{r})*10", "=abs(A{r})*10"},
+                                     {"=LOG10(A{r})", "=log10(A{r})"},
+                                     {"=_xlfn.XLOOKUP(A{r},B:B,C:C)", "=_xlfn.xlookup(A{r},B:B,C:C)"}}) {
+    Workbook wb = Workbook::create_empty();
+    Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+    Enter(sheet, Rect(1, 3, 3, 3), upper);
+    Enter(sheet, Rect(4, 3, 6, 3), lower);
+    regroup_loaded_shared_formulas(sheet);
+    EXPECT_EQ(Refs(sheet), (std::vector<MergeRange>{{1, 3, 6, 3}})) << upper;
+  }
+}
+
 TEST(SharedFormulaGroups, FormulasTheKeyDoesNotModelStaySingle) {
   for (const char* pattern : {"=LET(x,A{r},x)", "=_xlfn.LAMBDA(x,x)(A{r})", "=T[@a]+A{r}", "=[1]Sheet1!A{r}",
                               "=Sheet1:Sheet2!A{r}", "=#REF!A{r}"}) {
