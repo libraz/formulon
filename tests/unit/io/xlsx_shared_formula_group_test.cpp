@@ -122,23 +122,34 @@ TEST(XlsxSharedFormulaGroup, UnchangedGroupSavesShared) {
   }
 }
 
-// D1:D3 calls ABS and D4:D6 abs: one group on open and one shared formula in the save, as Excel saves them.
+// D1:D3 calls a function in one case and D4:D6 in another: one group on open and one shared formula in the save, as
+// Excel saves them (measured on a built-in and on an unknown function).
 TEST(XlsxSharedFormulaGroup, FunctionNamesOfAnyCaseGroupAndSaveShared) {
-  std::string rows;
-  for (int r = 1; r <= 6; ++r) {
-    const std::string n = std::to_string(r);
-    rows += "<row r=\"" + n + "\"><c r=\"A" + n + "\"><v>" + n + "</v></c><c r=\"D" + n + "\"><f>" +
-            (r <= 3 ? "ABS(A" : "abs(A") + n + ")*10</f><v>" + std::to_string(10 * r) + "</v></c></row>";
-  }
-  for (const std::size_t threshold : Thresholds()) {
-    SCOPED_TRACE(threshold);
-    const Workbook wb = Load(SheetXml(rows), threshold);
-    ASSERT_EQ(wb.sheet(0).shared_formula_groups().size(), 1U);
-    EXPECT_EQ(wb.sheet(0).shared_formula_groups()[0].ref, (MergeRange{0, 3, 5, 3}));
-    const std::string sheet = SavedSheet(wb);
-    EXPECT_EQ(FormulaOf(sheet, "D1"), "<f t=\"shared\" ref=\"D1:D6\" si=\"0\">ABS(A1)*10</f>") << sheet;
-    EXPECT_EQ(FormulaOf(sheet, "D4"), "<f t=\"shared\" si=\"0\"/>") << sheet;
-    EXPECT_EQ(FormulaOf(sheet, "D6"), "<f t=\"shared\" si=\"0\"/>") << sheet;
+  // An unknown function's cells are recalculated every time, so they carry `ca`.
+  const struct {
+    std::string first;
+    std::string second;
+    std::string ca;
+  } cases[] = {{"ABS", "abs", ""}, {"myudf", "MYUDF", " ca=\"1\""}};
+  for (const auto& [first, second, ca] : cases) {
+    SCOPED_TRACE(first);
+    std::string rows;
+    for (int r = 1; r <= 6; ++r) {
+      const std::string n = std::to_string(r);
+      rows += "<row r=\"" + n + "\"><c r=\"A" + n + "\"><v>" + n + "</v></c><c r=\"D" + n + "\"><f>" +
+              (r <= 3 ? first : second) + "(A" + n + ")*10</f><v>" + std::to_string(10 * r) + "</v></c></row>";
+    }
+    for (const std::size_t threshold : Thresholds()) {
+      SCOPED_TRACE(threshold);
+      const Workbook wb = Load(SheetXml(rows), threshold);
+      ASSERT_EQ(wb.sheet(0).shared_formula_groups().size(), 1U);
+      EXPECT_EQ(wb.sheet(0).shared_formula_groups()[0].ref, (MergeRange{0, 3, 5, 3}));
+      const std::string sheet = SavedSheet(wb);
+      EXPECT_EQ(FormulaOf(sheet, "D1"), "<f t=\"shared\" ref=\"D1:D6\"" + ca + " si=\"0\">" + first + "(A1)*10</f>")
+          << sheet;
+      EXPECT_EQ(FormulaOf(sheet, "D4"), "<f t=\"shared\"" + ca + " si=\"0\"/>") << sheet;
+      EXPECT_EQ(FormulaOf(sheet, "D6"), "<f t=\"shared\"" + ca + " si=\"0\"/>") << sheet;
+    }
   }
 }
 

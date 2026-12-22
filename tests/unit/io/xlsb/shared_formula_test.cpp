@@ -477,14 +477,12 @@ TEST(XlsbSharedFormula, EveryMeasuredShapeIsOneRecord) {
 TEST(XlsbSharedFormula, ShapesExcelNeverSharesAreWrittenCellByCell) {
   // Area corners with different relative / absolute flags, an intersection or a union (PtgMemArea), a sheet-qualified
   // reference (Ref3d / Area3d), and a lone argument-less function, PtgInt, PtgBool or PtgErr. Opening the save groups
-  // the six cells of each shape with a reference again; the others join none.
+  // none of them, as Excel opens them.
   const MergeRange ref{1, 3, 6, 3};
   for (const char* pattern : {"=SUM($A$2:@)", "=SUM(A$2:$~)", "=SUM(@:~ @)", "=SUM((@,~))", "=Sheet1!@*10",
                               "=SUM(Sheet1!@:~)", "=PI()", "=5", "=TRUE", "=#N/A"}) {
     SCOPED_TRACE(pattern);
-    const bool constant = std::string(pattern).find_first_of("@~") == std::string::npos;
-    ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr,
-                constant ? std::vector<MergeRange>{} : std::vector<MergeRange>{ref});
+    ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr, std::vector<MergeRange>{});
   }
 }
 

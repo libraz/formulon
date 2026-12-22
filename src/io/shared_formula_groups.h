@@ -11,6 +11,7 @@
 #include <cstdint>
 
 #include "cell.h"
+#include "parser/ast.h"
 #include "sheet.h"
 
 namespace formulon {
@@ -24,6 +25,15 @@ inline constexpr std::size_t kSharedRevisitSlack = 65536U;
 /// Whether the cell at `(row, col)` may sit in a shared formula: a formula
 /// that is no CSE block, dynamic-array formula, spill anchor or data table.
 bool sharable_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell* cell);
+
+/// Whether a whole-row or whole-column pair whose ends differ in `$` flags counts as an unshared reference. Excel is
+/// measured on cell areas only: the open pass keeps such pairs grouping as before, the xlsb save gate judges them.
+enum class WholeAxisFlags { kExempt, kJudged };
+
+/// Whether `node` holds a reference that keeps Excel from forming a shared group of its formula (measured): a
+/// sheet-qualified or external reference, a structured reference, a union, an intersection, or a range other than one
+/// two-corner area whose corners carry the same relative and absolute flags.
+bool unshared_reference(const parser::AstNode& node, WholeAxisFlags whole_axis);
 
 /// Groups a loaded sheet's formulas as Excel does on open, after its cells,
 /// declared groups, spills and dynamic-array marks are read:

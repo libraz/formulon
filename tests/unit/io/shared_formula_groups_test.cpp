@@ -180,8 +180,8 @@ TEST(SharedFormulaGroups, DeclaredGroupsNeverMerge) {
 
 TEST(SharedFormulaGroups, EachRelativePartOfAReferenceMovesOnItsOwn) {
   // Mixed anchors, an area stored with reversed corners, whole rows and whole columns, down a column and along a row.
-  for (const char* pattern : {"=A$1+$A{r}+$B$2", "=SUM(B{r+1}:A{r})", "=SUM({r}:{r+1})+SUM($1:{r})",
-                              "=SUM(A:A)+SUM($B:B)", "=Sheet1!A{r}+'Sheet1'!$A$1"}) {
+  for (const char* pattern :
+       {"=A$1+$A{r}+$B$2", "=SUM(B{r+1}:A{r})", "=SUM({r}:{r+1})+SUM($1:{r})", "=SUM(A:A)+SUM($B:B)"}) {
     EXPECT_EQ(GroupsOf(Rect(1, 3, 6, 3), pattern), (std::vector<MergeRange>{{1, 3, 6, 3}})) << pattern;
   }
   for (const char* pattern : {"={c}$1+$A2+{c}2", "=SUM({c+1}1:{c}2)", "=SUM({c}:{c+1})+SUM($A:{c})"}) {
@@ -210,13 +210,36 @@ TEST(SharedFormulaGroups, FunctionNamesGroupWhateverTheirCase) {
   // D2:D4 spelled one way and D5:D7 another are one formula, as Excel groups them on open (measured).
   for (const auto& [upper, lower] : {std::pair<const char*, const char*>{"=ABS(A{r})*10", "=abs(A{r})*10"},
                                      {"=LOG10(A{r})", "=log10(A{r})"},
-                                     {"=_xlfn.XLOOKUP(A{r},B:B,C:C)", "=_xlfn.xlookup(A{r},B:B,C:C)"}}) {
+                                     {"=_xlfn.XLOOKUP(A{r},B:B,C:C)", "=_xlfn.xlookup(A{r},B:B,C:C)"},
+                                     {"=myudf(A{r})*10", "=MYUDF(A{r})*10"}}) {
     Workbook wb = Workbook::create_empty();
     Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
     Enter(sheet, Rect(1, 3, 3, 3), upper);
     Enter(sheet, Rect(4, 3, 6, 3), lower);
     regroup_loaded_shared_formulas(sheet);
     EXPECT_EQ(Refs(sheet), (std::vector<MergeRange>{{1, 3, 6, 3}})) << upper;
+  }
+}
+
+TEST(SharedFormulaGroups, OnlyAsciiLettersOfACallNameFold) {
+  // A non-ASCII letter's case and a full-width spelling make another formula, as Excel keys them (measured).
+  for (const auto& [first, second] : {std::pair<const char*, const char*>{"=\u00e4fn(A{r})", "=\u00c4fn(A{r})"},
+                                      {"=fn(A{r})", "=\uff46\uff4e(A{r})"}}) {
+    Workbook wb = Workbook::create_empty();
+    Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+    Enter(sheet, Rect(1, 3, 3, 3), first);
+    Enter(sheet, Rect(4, 3, 6, 3), second);
+    regroup_loaded_shared_formulas(sheet);
+    EXPECT_TRUE(Refs(sheet).empty()) << first;
+  }
+}
+
+TEST(SharedFormulaGroups, ShapesExcelNeverSharesStaySingle) {
+  // Areas with mixed corner flags, an intersection, a union, sheet-qualified references (measured).
+  for (const char* pattern :
+       {"=SUM($A$2:A{r})", "=SUM(A$2:$B{r})", "=SUM(A{r}:B{r+1} A{r}:A{r+1})", "=SUM((A{r},B{r}))", "=Sheet1!A{r}*10",
+        "=SUM(Sheet1!A{r}:B{r})", "=Sheet1!A{r}+'Sheet1'!$A$1"}) {
+    EXPECT_TRUE(GroupsOf(Rect(1, 3, 6, 3), pattern).empty()) << pattern;
   }
 }
 
@@ -227,8 +250,13 @@ TEST(SharedFormulaGroups, FormulasTheKeyDoesNotModelStaySingle) {
   }
 }
 
-TEST(SharedFormulaGroups, FormulasWithoutAReferenceStaySingle) {
-  for (const char* pattern : {"=5", "=NOW()", "=\"\x01\"&1", "=SUM(1,2)"}) {
+TEST(SharedFormulaGroups, FormulasWithoutAReferenceGroupUnlessOneUnsharedToken) {
+  // `=1+2` groups; a lone integer or argument-less call does not (measured).
+  for (const char* pattern : {"=1+2", "=\"\x01\"&1", "=SUM(1,2)", "=1.5", "= 5"}) {
+    EXPECT_EQ(GroupsOf(Rect(1, 3, 6, 3), pattern), (std::vector<MergeRange>{{1, 3, 6, 3}})) << pattern;
+  }
+  // Only a leading space before a lone integer is measured to group; other spaced lone tokens stay single.
+  for (const char* pattern : {"=5", "=PI()", "=NOW()", "=TRUE", "=#N/A", "= TRUE", "= #N/A", "=PI( )"}) {
     EXPECT_TRUE(GroupsOf(Rect(1, 3, 6, 3), pattern).empty()) << pattern;
   }
 }

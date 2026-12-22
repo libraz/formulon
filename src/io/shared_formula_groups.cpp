@@ -11,12 +11,15 @@
 #include "io/dynamic_array_formula.h"
 #include "merge_range.h"
 #include "parser/ast.h"
+#include "parser/func_id_table.h"
+#include "parser/parser.h"
 #include "parser/parser_detail.h"
 #include "parser/token.h"
 #include "parser/tokenizer.h"
 #include "row_cells.h"
-#include "sheet_name.h"
 #include "utils/a1_ref.h"
+#include "utils/arena.h"
+#include "utils/formula_text.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
 
@@ -29,7 +32,80 @@ bool sharable_formula_cell(const Sheet& sheet, std::uint32_t row, std::uint32_t 
          sheet.data_table_anchored_at(row, col) == nullptr;
 }
 
+bool unshared_reference(const parser::AstNode& node, WholeAxisFlags whole_axis) {
+  switch (node.kind()) {
+    case parser::NodeKind::Ref:
+      return !node.as_ref().sheet.empty();
+    case parser::NodeKind::Ref3D:
+    case parser::NodeKind::ExternalRef:
+    case parser::NodeKind::StructuredRef:
+    case parser::NodeKind::UnionOp:
+    case parser::NodeKind::IntersectOp:
+      return true;
+    case parser::NodeKind::RangeOp: {
+      if (node.as_range_arity() != 2U || parser::range_token_width(node, 0) != 2U) {
+        return true;
+      }
+      const parser::AstNode& first = node.as_range_operand(0);
+      const parser::AstNode& last = node.as_range_operand(1);
+      if (first.kind() != parser::NodeKind::Ref || last.kind() != parser::NodeKind::Ref) {
+        return true;
+      }
+      const parser::Reference& a = first.as_ref();
+      const parser::Reference& b = last.as_ref();
+      const bool exempt =
+          whole_axis == WholeAxisFlags::kExempt && (a.is_full_col || a.is_full_row || b.is_full_col || b.is_full_row);
+      return !a.sheet.empty() || !b.sheet.empty() || (!exempt && (a.col_abs != b.col_abs || a.row_abs != b.row_abs));
+    }
+    default:
+      return parser::any_child_node(
+          node, [whole_axis](const parser::AstNode& child) { return unshared_reference(child, whole_axis); });
+  }
+}
+
 namespace {
+
+// Whether `root` is one token Excel never groups on open: an integer PtgInt holds (0..65535) unless `leading_space`
+// precedes it, a boolean, an error, or a call of an argument-less fixed-arity built-in (PtgFunc). The xlsb save gate
+// judges the same tokens on the encoded rgce (`LoneUnsharedToken` in xlsb/sheet_writer.cpp).
+bool LoneUngroupedToken(const parser::AstNode& root, bool leading_space) {
+  if (root.paren_depth() != 0U) {
+    return false;
+  }
+  switch (root.kind()) {
+    case parser::NodeKind::Literal: {
+      const Value& v = root.as_literal();
+      if (v.is_boolean()) {
+        return true;
+      }
+      if (!v.is_number()) {
+        return false;
+      }
+      constexpr double kPtgIntMax = 65535.0;
+      const double d = v.as_number();
+      return !leading_space && d >= 0.0 && d <= kPtgIntMax && d == static_cast<double>(static_cast<std::uint16_t>(d));
+    }
+    case parser::NodeKind::ErrorLiteral:
+      return root.as_ref_error_site() == nullptr;
+    case parser::NodeKind::Call: {
+      if (root.as_call_arity() != 0U) {
+        return false;
+      }
+      const parser::XlsbFuncEntry* entry = parser::lookup_func_by_name(root.as_call_name());
+      return entry != nullptr && !entry->variadic && entry->arg_min == 0U && entry->arg_max == 0U;
+    }
+    default:
+      return false;
+  }
+}
+
+// Whether Excel groups cells of the formula `root`, stored as `formula_text`, when it opens a book (measured): every
+// formula but one holding an `unshared_reference`, or one `LoneUngroupedToken`.
+bool ExcelGroupsFormula(const parser::AstNode& root, std::string_view formula_text) {
+  const std::string_view body = strip_formula_prefix(formula_text);
+  const bool leading_space = !body.empty() && (body.front() == ' ' || body.front() == '\n' || body.front() == '\r');
+  return !unshared_reference(root, WholeAxisFlags::kExempt) && !LoneUngroupedToken(root, leading_space);
+}
 
 using parser::Token;
 using parser::TokenKind;
@@ -150,18 +226,21 @@ std::string_view FunctionName(std::string_view lexeme) {
   return strings::case_insensitive_starts_with(lexeme, kFuture) ? lexeme.substr(kFuture.size()) : lexeme;
 }
 
-// Appends a call head folded as the name lookup folds it, so `abs(` and `ABS(` give one key, as Excel groups them
-// (measured).
+// Appends a call head with ASCII `A`-`Z` folded, so `abs(` and `ABS(` give one key while `äfn(` and `Äfn(`, or a
+// full-width spelling, do not, as Excel groups them (measured).
 void AppendCallName(std::string& key, std::string_view name) {
-  AppendLiteral(key, sheet_names::wide_key(name).value_or(std::string(name)));
+  const std::size_t from = key.size();
+  AppendLiteral(key, name);
+  for (std::size_t i = from; i < key.size(); ++i) {
+    key[i] = strings::ascii_to_lower(key[i]);
+  }
 }
 
 // Builds the shift template of `formula`: placed at a cell, each relative row or column of a reference becomes its
 // offset from the cell and every other byte is kept, so two cells have one key exactly when one's formula is the
 // other's moved to its cell. False for a text whose references the key does not model (a lexer
 // error, a structured or external reference, a sheet span, a `#REF!` with a glued address, a LET or LAMBDA, whose
-// names may read as columns), and for one with no cell, column or row reference, which Excel never shares (measured
-// on a constant); such a cell joins no group.
+// names may read as columns); such a cell joins no group.
 bool BuildShiftTemplate(parser::Tokenizer& tokenizer, std::string_view formula, ShiftTemplate& tmpl) {
   tmpl.literals.clear();
   tmpl.endpoints.clear();
@@ -182,7 +261,7 @@ bool BuildShiftTemplate(parser::Tokenizer& tokenizer, std::string_view formula, 
     const std::size_t next = next_solid(i);
     switch (token.kind) {
       case TokenKind::Eof:
-        return !tmpl.endpoints.empty();
+        return true;
       case TokenKind::Invalid:
       case TokenKind::LBracket:
       case TokenKind::RBracket:
@@ -266,7 +345,7 @@ bool BuildShiftTemplate(parser::Tokenizer& tokenizer, std::string_view formula, 
     }
     previous = token.kind;
   }
-  return !tmpl.endpoints.empty();
+  return true;
 }
 
 // A formula cell. The pointer stays valid for the whole pass: it inserts and erases no cell.
@@ -500,6 +579,23 @@ void regroup_loaded_shared_formulas(Sheet& sheet) {
     return at != kNoCell && !taken[at] && same_key(first, at);
   };
 
+  // Whether Excel shares a group with the formula `text`, parsed once per run of groups with one text.
+  Arena arena;
+  std::string_view shares_text;
+  bool shares_known = false;
+  bool shares = false;
+  const auto excel_shares = [&](std::string_view text) {
+    if (!shares_known || text != shares_text) {
+      arena.reset();
+      const std::string_view body = strip_formula_prefix(text);
+      const parser::AstNode* root = body.empty() ? nullptr : parser::parse_strict(body, arena);
+      shares = root != nullptr && ExcelGroupsFormula(*root, text);
+      shares_text = text;
+      shares_known = true;
+    }
+    return shares;
+  };
+
   std::vector<SharedFormulaGroup>& groups = sheet.mutable_shared_formula_groups();
   for (std::uint32_t i = 0; i < cells.size(); ++i) {
     if (taken[i]) {
@@ -524,14 +620,15 @@ void regroup_loaded_shared_formulas(Sheet& sheet) {
       row_start = next;
     }
     const std::uint64_t area = static_cast<std::uint64_t>(height) * width;
-    if (area >= kOpenGroupCells) {
+    const bool grouped = area >= kOpenGroupCells && excel_shares(cells[i].cell->formula_text);
+    if (grouped) {
       groups.push_back(SharedFormulaGroup{
           MergeRange{cells[i].row, cells[i].col, cells[i].row + height - 1U, cells[i].col + width - 1U}});
     }
     for (std::uint32_t r = 0, row_start = i; r < height; ++r, row_start = grid.below(row_start)) {
       for (std::uint32_t k = 0, at = row_start; k < width; ++k, at = grid.right(at)) {
         taken[at] = true;
-        if (area >= kOpenGroupCells) {
+        if (grouped) {
           sheet.set_cell_shared_formula_member(cells[at].row, cells[at].col);
         }
       }

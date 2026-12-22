@@ -12,6 +12,7 @@
 #include "parser/reference.h"
 #include "parser/token.h"
 #include "utils/expected.h"  // FM_CHECK
+#include "utils/strings.h"
 #include "value.h"
 
 namespace formulon {
@@ -177,7 +178,7 @@ bool SameLiteral(const Value& a, const Value& b) {
 }
 
 // Whether the fields of `a` and `b` other than their children are the same, child counts included.
-bool SameNodeFields(const AstNode& a, const AstNode& b) {
+bool SameNodeFields(const AstNode& a, const AstNode& b, CallNameFold call_names) {
   if (a.kind() != b.kind() || a.paren_depth() != b.paren_depth() || ChildCount(a) != ChildCount(b)) {
     return false;
   }
@@ -217,7 +218,8 @@ bool SameNodeFields(const AstNode& a, const AstNode& b) {
       }
       return true;
     case NodeKind::Call:
-      return a.as_call_name() == b.as_call_name();
+      return call_names == CallNameFold::kAscii ? strings::case_insensitive_eq(a.as_call_name(), b.as_call_name())
+                                                : a.as_call_name() == b.as_call_name();
     case NodeKind::ArrayLiteral:
       return a.as_array_rows() == b.as_array_rows();
     case NodeKind::Lambda:
@@ -260,13 +262,13 @@ struct NodePair {
 
 }  // namespace
 
-bool ast_identical(const AstNode& a, const AstNode& b) {
+bool ast_identical(const AstNode& a, const AstNode& b, CallNameFold call_names) {
   detail::InlineStack<NodePair> stack;
   stack.push_back(NodePair{&a, &b});
   while (!stack.empty()) {
     const NodePair pair = stack.back();
     stack.pop_back();
-    if (!SameNodeFields(*pair.a, *pair.b)) {
+    if (!SameNodeFields(*pair.a, *pair.b, call_names)) {
       return false;
     }
     const std::uint64_t children = ChildCount(*pair.a);

@@ -59,6 +59,7 @@
 #include "utils/arena.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
+#include "utils/strings.h"
 #include "utils/xsd_bool.h"
 #include "value.h"
 
@@ -380,10 +381,12 @@ std::vector<GroupCell> GroupMembers(const Sheet& sheet, const MergeRange& ref, C
   return members;
 }
 
-// Whether `own` and `moved` format to the same text; an identical tree answers without formatting either.
+// Whether `own` and `moved` format to the same text, call names compared with ASCII case folded as Excel groups
+// them (measured); an identical tree answers without formatting either.
 bool SameFormulaText(const parser::AstNode& own, const parser::AstNode& moved) {
-  if (parser::ast_identical(own, moved)) {
-    assert(parser::format_formula(own) == parser::format_formula(moved));
+  if (parser::ast_identical(own, moved, parser::CallNameFold::kAscii)) {
+    assert(strings::to_ascii_lower(parser::format_formula(own)) ==
+           strings::to_ascii_lower(parser::format_formula(moved)));
     return true;
   }
   return parser::format_formula(own) == parser::format_formula(moved);

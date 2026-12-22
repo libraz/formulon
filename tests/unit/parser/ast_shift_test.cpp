@@ -1179,6 +1179,21 @@ TEST(AstIdentical, ShiftedMasterMatchesTheMemberItWasMovedTo) {
   EXPECT_FALSE(ast_identical(*master, *member));
 }
 
+TEST(AstIdentical, AsciiFoldComparesCallNamesWithAsciiCaseFolded) {
+  Arena arena;
+  const AstNode* lower = ParseOrNull("myudf(A1)*10", arena);
+  const AstNode* upper = ParseOrNull("MYUDF(A1)*10", arena);
+  const AstNode* accented = ParseOrNull("\u00e4fn(A1)", arena);
+  const AstNode* accented_upper = ParseOrNull("\u00c4fn(A1)", arena);
+  ASSERT_NE(lower, nullptr);
+  ASSERT_NE(upper, nullptr);
+  ASSERT_NE(accented, nullptr);
+  ASSERT_NE(accented_upper, nullptr);
+  EXPECT_FALSE(ast_identical(*lower, *upper));
+  EXPECT_TRUE(ast_identical(*lower, *upper, CallNameFold::kAscii));
+  EXPECT_FALSE(ast_identical(*accented, *accented_upper, CallNameFold::kAscii));
+}
+
 TEST(AstIdentical, ExternalReferencesAreNeverShownIdentical) {
   Arena arena;
   const AstNode* ext = ParseOrNull("[Book.xlsx]Sheet1!A1", arena);
