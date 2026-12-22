@@ -709,6 +709,99 @@ TEST(XlsbPtgCodec, SpillInAReferenceSlotOfARuleOrValidationIsReferenceClass) {
   }
 }
 
+// A LET parameter used in a shared or validation body takes the class its slot gives it, as in a cell formula: value
+// class under an operator or a value parameter, reference class as LET's result, under a paren or in a reference
+// parameter. Excel's bytes for a body loaded from xlsx and saved as xlsb.
+TEST(XlsbPtgCodec, LetParameterUseInASharedOrValidationBodyTakesItsSlotClass) {
+  const struct {
+    const char* formula;
+    const char* rgce;
+  } cases[] = {
+      {"LET(x,A2,x>0)", "230200000023040000002c00000000fdff43040000001e00000d4204ff00"},
+      {"LET(x,A2,x*2)", "230200000023040000002c00000000fdff43040000001e0200054204ff00"},
+      {"LET(x,A2,x)", "230200000023040000002c00000000fdff23040000004204ff00"},
+      {"LET(x,A2,ABS(x))", "230200000023040000002c00000000fdff43040000004118004204ff00"},
+      {"LET(x,A2:B2,SUM(x))>0", "230200000023040000002d0000000000000000fdfffeff2304000000191000004204ff001e00000d"},
+      {"LET(x,A2,x)+0", "230200000023040000002c00000000fdff23040000004204ff001e000003"},
+      {"LET(x,A2,(x))>0", "230200000023040000002c00000000fdff2304000000154204ff001e00000d"},
+      {"SUM(LET(x,A2:B2,x))>0", "230200000023040000002d0000000000000000fdfffeff23040000002204ff00191000001e00000d"},
+  };
+  const NameTable names = {{"_xlfn.LAMBDA", 1U}, {"_xlfn.LET", 2U}, {"_xlpm.r", 3U}, {"_xlpm.x", 4U}};
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host,
+                               PtgBaseCell{1U, 3U}, PtgEvaluation::kLegacy);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+    EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
+  }
+  // The validation body =LET(x,A2,x>0) over E2:E7, as Excel writes it after loading the book from xlsx.
+  Arena arena;
+  parser::Parser p("LET(x,A2,x>0)", arena);
+  const parser::AstNode* root = p.parse();
+  ASSERT_NE(root, nullptr);
+  auto encoded = encode_ptgs(*root, {}, {}, {{"_xlfn.LET", 4U}, {"_xlpm.x", 7U}}, PtgRootClass::kValue,
+                             default_excel_profile().host, PtgBaseCell{1U, 4U}, PtgEvaluation::kLegacy);
+  ASSERT_TRUE(static_cast<bool>(encoded)) << encoded.error().message;
+  EXPECT_EQ(encoded.value().rgce, HexBytes("230400000023070000002c00000000fcff43070000001e00000d4204ff00"));
+}
+
+// The same uses as Excel writes them in a shared body over D2:D7 (and, one column right, a validation over E2:E7 holds
+// the same bytes) and in a rule over E2:E7, where a value slot takes array class.
+TEST(XlsbPtgCodec, LetParameterUseInARuleTakesArrayClassInAValueSlot) {
+  const struct {
+    const char* formula;
+    const char* shared;
+    const char* rule;
+  } cases[] = {
+      {"LET(x,A2,-x)", "230100000023020000002c00000000fdff4302000000134204ff00",
+       "230100000023020000002c00000000fcff6302000000134204ff00"},
+      {"LET(x,A2,x%)", "230100000023020000002c00000000fdff4302000000144204ff00",
+       "230100000023020000002c00000000fcff6302000000144204ff00"},
+      {"LET(x,A2,x&\"a\")", "230100000023020000002c00000000fdff43020000001701006100084204ff00",
+       "230100000023020000002c00000000fcff63020000001701006100084204ff00"},
+      {"LET(x,A2,0<x)", "230100000023020000002c00000000fdff1e00004302000000094204ff00",
+       "230100000023020000002c00000000fcff1e00006302000000094204ff00"},
+      {"LET(x,A2,IF(TRUE,x,0))",
+       "230100000023020000002c00000000fdff1d0119020900230200000019080a001e000019080300220301004204ff00",
+       "230100000023020000002c00000000fcff1d0119020900230200000019080a001e000019080300220301004204ff00"},
+      {"LET(x,A2,IF(FALSE,0,x))",
+       "230100000023020000002c00000000fdff1d00190207001e000019080c00230200000019080300220301004204ff00",
+       "230100000023020000002c00000000fcff1d00190207001e000019080c00230200000019080300220301004204ff00"},
+      {"LET(x,A2,ROUND(x,0))", "230100000023020000002c00000000fdff43020000001e0000411b004204ff00",
+       "230100000023020000002c00000000fcff63020000001e0000611b004204ff00"},
+      {"LET(x,A2,ROW(x))", "230100000023020000002c00000000fdff2302000000420108004204ff00",
+       "230100000023020000002c00000000fcff2302000000620108004204ff00"},
+      {"LET(x,A2,INDEX(x,1))", "230100000023020000002c00000000fdff23020000001e010022021d004204ff00",
+       "230100000023020000002c00000000fcff23020000001e010022021d004204ff00"},
+      {"LET(x,A2,ABS((x)))", "230100000023020000002c00000000fdff4302000000154118004204ff00",
+       "230100000023020000002c00000000fcff6302000000156118004204ff00"},
+      {"LET(x,A2,LET(y,x,y>0))",
+       "230100000023020000002c00000000fdff23010000002303000000230200000043030000001e00000d2204ff004204ff00",
+       "230100000023020000002c00000000fcff23010000002303000000230200000063030000001e00000d2204ff004204ff00"},
+      {"LET(x,A2,IF(x>0,1,0))",
+       "230100000023020000002c00000000fdff43020000001e00000d190207001e010019080a001e000019080300220301004204ff00",
+       "230100000023020000002c00000000fcff63020000001e00000d190207001e010019080a001e000019080300220301004204ff00"},
+  };
+  const NameTable names = {{"_xlfn.LET", 1U}, {"_xlpm.x", 2U}, {"_xlpm.y", 3U}};
+  for (const auto& c : cases) {
+    Arena arena;
+    parser::Parser p(c.formula, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    auto shared = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host,
+                              PtgBaseCell{1U, 3U}, PtgEvaluation::kLegacy);
+    ASSERT_TRUE(static_cast<bool>(shared)) << c.formula << " | " << shared.error().message;
+    EXPECT_EQ(shared.value().rgce, HexBytes(c.shared)) << c.formula;
+    auto rule = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host,
+                            PtgBaseCell{1U, 4U}, PtgEvaluation::kConditionalFormat);
+    ASSERT_TRUE(static_cast<bool>(rule)) << c.formula << " | " << rule.error().message;
+    EXPECT_EQ(rule.value().rgce, HexBytes(c.rule)) << c.formula;
+  }
+}
+
 // Inside a marked formula, a reference-returning call written at reference class takes its value parameters at value
 // class; CHOOSE's index is an I parameter and takes array class. Excel's bytes.
 TEST(XlsbPtgCodec, ReferenceClassCallStopsTheArrayEvaluationAtItsArguments) {

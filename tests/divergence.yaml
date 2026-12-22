@@ -176,6 +176,19 @@ entries:
     prefer: formulon
     first_noted: 2026-12-22
     last_verified_excel_version: "16.118"
+  # -- LET parameter class in an xlsb validation formula -----------------------
+  # Excel's byte follows the route that produced the formula; Formulon keeps
+  # no route per formula.
+  - id: xlsb_validation_let_parameter_class_by_route
+    applies_to: [mac]
+    cause: accepted-divergence
+    mode: skip-oracle
+    scope: api-contract
+    evidence: [tests/unit/io/xlsb/ptg_codec_function_classes_test.cpp]
+    reason: "Excel stores a LET parameter used in a value slot of a validation formula at the class of the route that produced the formula: array class (PtgName 0x63) when entered in Excel, value class (0x43) when read from an .xlsx, and the class the file held when read from an .xlsb. Formulon reads every validation formula to text and writes value class, the form Excel itself writes for one read from an .xlsx."
+    prefer: formulon
+    first_noted: 2026-12-22
+    last_verified_excel_version: "16.118"
   # -- ftp hyperlink target with a space -------------------------------------
   # Mac Excel saves the relationship Target of an ftp link whose path holds a
   # space as the literal `NULL`, which loses the link. Formulon writes the

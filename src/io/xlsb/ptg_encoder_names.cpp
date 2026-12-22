@@ -49,7 +49,7 @@ Expected<void, Error> Encoder::emit_name_ref(std::string_view name, std::uint8_t
   // different case than its binding is still that parameter.
   for (auto it = let_scope_.rbegin(); it != let_scope_.rend(); ++it) {
     if (!ScopeName(name).empty() && strings::case_insensitive_eq(it->first, ScopeName(name))) {
-      emit_name_ptg(measured_calls_ ? ClassedPtg(kPtgName, cls) : kPtgName, it->second);  // PtgName
+      emit_name_ptg(ClassedPtg(kPtgName, cls), it->second);  // PtgName
       return Expected<void, Error>::Ok();
     }
   }
@@ -224,7 +224,9 @@ Expected<void, Error> Encoder::emit_let(const parser::AstNode& node, std::uint8_
     return unsupported_node("LetBinding(_xlfn.LET not registered)");
   }
   emit_name_ptg(kPtgName, it_let->second);  // PtgName (reference-class): the LET name-ref
-  const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && cls == kPtgArrayClass));
+  // A rule evaluates LET's bindings and body as an array.
+  const FlagScope scope(in_array_operand_, in_array_operand_ || evaluation_ == PtgEvaluation::kConditionalFormat ||
+                                               (measured_calls_ && cls == kPtgArrayClass));
   // Bindings and the body take their argument the way an `S` parameter does.
   const Slot slot = measured_calls_ ? Slot{'S', false} : Slot{};
   const std::uint32_t n = node.as_let_binding_count();
