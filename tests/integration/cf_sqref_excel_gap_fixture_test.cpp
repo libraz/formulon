@@ -753,6 +753,18 @@ TEST(CfSqrefExcelGapFixture, ValidationsAreCutAsRulesAre) {
                  {});
 }
 
+// A rule over several ranges joins its pieces across them by form; when it
+// splits, the ranges the edit does not cut lead the ones it kept from cut ones.
+TEST(CfSqrefExcelGapFixture, ARuleKeepsItsUncutRangesAheadOfItsCutPieces) {
+  CheckPieceBook("join",
+                 {{"j01", true, true, 2U},
+                  {"j02", true, false, 2U},
+                  {"j03", true, true, 2U},
+                  {"j04", true, true, 2U},
+                  {"j05", false, true, 2U}},
+                 {});
+}
+
 // A format an edit cannot touch keeps the whole-line handling it had: its
 // formulas rewritten through the edit and its ranges shifted. Each fixture
 // sheet is edited wholly past its formats and wholly before them.

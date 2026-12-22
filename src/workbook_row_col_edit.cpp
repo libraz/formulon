@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -1125,6 +1126,7 @@ struct CfPiece {
   std::uint32_t cross_last;
   std::vector<const parser::AstNode*> trees;  // after the edit, as written at the piece's first cell
   std::string form;
+  bool whole = false;  // the whole of a range the edit does not cut
 };
 
 cf::CFCellRange cf_piece_range(const CfPiece& piece, bool row_axis) {
@@ -1238,6 +1240,7 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
   for (const cf::CFCellRange& range : sqref) {
     const std::uint32_t a1 = along(range.first);
     const std::uint32_t a2 = along(range.last);
+    const std::size_t range_begin = out.pieces.size();
     std::vector<std::pair<std::uint32_t, std::uint32_t>> spans;
     if (edit.is_delete) {
       if (idx > a1) {
@@ -1271,7 +1274,7 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
       for (std::size_t u = 0; u < starts.size(); ++u) {
         const std::uint32_t u1 = starts[u];
         const std::uint32_t u2 = u + 1U < starts.size() ? starts[u + 1U] - 1U : e;
-        CfPiece piece{moved(u1), moved(u2), cross(range.first), cross(range.last), {}, {}};
+        CfPiece piece{moved(u1), moved(u2), cross(range.first), cross(range.last), {}, {}, false};
         if (!seen_from(cell(u1, cross(range.first)), piece)) {
           return std::nullopt;
         }
@@ -1285,6 +1288,10 @@ std::optional<CfFormatPieces> edit_pieces(const std::vector<cf::CFCellRange>& sq
           out.pieces.push_back(std::move(piece));
         }
       }
+    }
+    const bool cut = edit.is_delete ? a1 <= idx && idx <= a2 : a1 < idx && idx <= a2;
+    if (!cut && out.pieces.size() == range_begin + 1U) {
+      out.pieces.back().whole = true;
     }
   }
   out.formulas = std::move(*formulas);
@@ -1376,6 +1383,20 @@ PieceGroups group_pieces(const CfFormatPieces& found, std::int32_t draw) {
     }
   }
   return out;
+}
+
+// A split rule's kept pieces with the ranges the edit did not cut first, in their place, then the kept pieces of cut
+// ranges.
+std::vector<const CfPiece*> uncut_first(const PieceGroups& groups) {
+  if (groups.changed.empty()) {
+    return groups.kept;
+  }
+  std::vector<const CfPiece*> kept;
+  for (const bool whole : {true, false}) {
+    std::copy_if(groups.kept.begin(), groups.kept.end(), std::back_inserter(kept),
+                 [whole](const CfPiece* piece) { return piece->whole == whole; });
+  }
+  return kept;
 }
 
 // The edited sheet's conditional formats or validations this path re-adjusts,
@@ -1471,8 +1492,8 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
       return out;
     };
     if (!groups.kept.empty()) {
-      plan.kept.back() =
-          rule_over(cf_joined_ranges(groups.kept, row_axis), *groups.kept.front(), format.rules.front().priority);
+      plan.kept.back() = rule_over(cf_joined_ranges(uncut_first(groups), row_axis), *groups.kept.front(),
+                                   format.rules.front().priority);
     }
     for (const auto& [priority, members] : groups.changed) {
       std::vector<cf::CFCellRange> ranges;
