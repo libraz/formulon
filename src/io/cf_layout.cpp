@@ -5,6 +5,7 @@
 
 #include "io/cf_layout.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -34,15 +35,22 @@ auto PieceKey(const cf::CFCellRange& r) {
                          static_cast<std::uint32_t>(r.last.col), static_cast<std::uint32_t>(r.last.row));
 }
 
-std::int32_t LowestPriority(const CfBlockView& view) {
-  return view.rules.empty() ? 0 : view.rules.front()->priority;
+std::int32_t LowestPriority(const cf::ConditionalFormat& block) {
+  if (block.rules.empty()) {
+    return 0;
+  }
+  std::int32_t lowest = block.rules.front().priority;
+  for (const cf::CFRule& rule : block.rules) {
+    lowest = std::min(lowest, rule.priority);
+  }
+  return lowest;
 }
 
-/// Saved block order: sqref pieces compared in turn; a list that is a prefix
-/// of the other goes after it; equal lists by their lowest rule priority.
-bool SavedBefore(const CfBlockView& a, const CfBlockView& b) {
-  const std::vector<cf::CFCellRange>& x = *a.sqref;
-  const std::vector<cf::CFCellRange>& y = *b.sqref;
+/// Open-time block order: sqref pieces compared in turn; a list that is a
+/// prefix of the other goes after it; equal lists by their lowest rule priority.
+bool OpenedBefore(const cf::ConditionalFormat& a, const cf::ConditionalFormat& b) {
+  const std::vector<cf::CFCellRange>& x = a.sqref;
+  const std::vector<cf::CFCellRange>& y = b.sqref;
   for (std::size_t i = 0; i < x.size() && i < y.size(); ++i) {
     const auto kx = PieceKey(x[i]);
     const auto ky = PieceKey(y[i]);
@@ -84,8 +92,11 @@ std::vector<CfBlockView> cf_saved_layout(const std::vector<cf::ConditionalFormat
   for (CfBlockView& view : views) {
     sort_by_index(view.rules, [](const cf::CFRule* a, const cf::CFRule* b) { return a->priority < b->priority; });
   }
-  sort_by_index(views, SavedBefore);
   return views;
+}
+
+void order_cf_blocks_as_opened(std::vector<cf::ConditionalFormat>& formats) {
+  sort_by_index(formats, OpenedBefore);
 }
 
 }  // namespace formulon::io

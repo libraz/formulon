@@ -7977,8 +7977,11 @@ typedef struct {
  * @brief Returns the total number of CF rules on `sheet_index`.
  *
  * The count flattens across all `<conditionalFormatting>` blocks: a
- * sheet with two blocks of two rules each reports `4`. Indexing into
- * the flattened sequence is stable until the next mutation.
+ * sheet with two blocks of two rules each reports `4`. The sequence is the
+ * sheet's blocks in model order, each block's rules in turn; a load leaves the
+ * blocks in the order Excel gives them on open, by position, and a save writes
+ * that order. Indexing into the flattened sequence is stable until the next
+ * mutation.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
@@ -8025,7 +8028,7 @@ FM_API fm_status_t fm_sheet_get_cf_rule_at(const fm_workbook_t* wb, size_t sheet
  *        `sheet_index`. `*out_present` is `1` and `*out` filled the way
  *        `fm_sheet_get_cf_rule_at` fills it when there is one, else `0` and
  *        `*out` zeroed (still `FM_STATUS_OK` (0)). A file can hold rules that share one id; an id names the
- *        first of them, and a later one is addressed by its position.
+ *        first of them in list order, and a later one is addressed by its position.
  *
  * The pointers in `*out` share the handle-owned storage of
  * `fm_sheet_get_cf_rule_at`: either getter's next successful call releases
@@ -8339,7 +8342,7 @@ typedef struct {
  * @brief Merges `patch` into the CF rule whose id is `id` (hex digits in
  *        either case). The whole patch is checked before anything changes;
  *        the rule keeps its id, type and position. A file can hold rules that share one id; an id names the
- *        first of them, and a later one is addressed by its position.
+ *        first of them in list order, and a later one is addressed by its position.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `wb`, `id` or `patch` is `NULL`, or a `SET` array is
@@ -8374,8 +8377,8 @@ FM_API fm_status_t fm_sheet_update_cf_rule_at(fm_workbook_t* wb, size_t sheet_in
 /**
  * @brief Removes the CF rule whose id is `id` (hex digits in either case).
  *        When the containing block becomes empty it is removed too. A file can hold rules that share one id; an
- *        id names the first of them, and a later one is addressed by its position. The other rules keep their ids
- *        and priorities.
+ *        id names the first of them in list order, and a later one is addressed by its position. The other rules keep
+ *        their ids and priorities.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `wb` or `id` is `NULL`;

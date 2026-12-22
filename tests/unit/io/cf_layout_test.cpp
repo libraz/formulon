@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <string_view>
@@ -37,6 +38,10 @@ constexpr std::size_t kCfSheet = 2;
 
 /// One saved block: its sqref text and the priorities of its rules in order.
 struct Block {
+  // From a list: GCC 14 -Werror=stringop-overflow misjudges a vector built from a one-element braced list.
+  Block(std::string block_sqref, std::initializer_list<std::int32_t> block_priorities)
+      : sqref(std::move(block_sqref)), priorities(block_priorities.begin(), block_priorities.end()) {}
+
   std::string sqref;
   std::vector<std::int32_t> priorities;
 
@@ -222,7 +227,7 @@ TEST(CfSavedLayout, XlsbSaveReloadsInExcelsBlockSequence) {
 // ---------------------------------------------------------------------------
 // The layout function on models built in memory.
 
-cf::ConditionalFormat MakeBlock(std::string_view sqref, std::vector<std::int32_t> priorities) {
+cf::ConditionalFormat MakeBlock(std::string_view sqref, std::initializer_list<std::int32_t> priorities) {
   cf::ConditionalFormat block;
   block.sqref = ParseSqref(sqref);
   for (const std::int32_t priority : priorities) {
@@ -247,41 +252,69 @@ std::vector<Block> Layout(const std::vector<cf::ConditionalFormat>& formats) {
   return out;
 }
 
+// `formats` in the order a load leaves them.
+std::vector<cf::ConditionalFormat> Opened(std::vector<cf::ConditionalFormat> formats) {
+  order_cf_blocks_as_opened(formats);
+  return formats;
+}
+
+TEST(CfSavedLayout, SaveKeepsModelOrder) {
+  EXPECT_EQ(Layout({MakeBlock("H10", {1}), MakeBlock("H9", {2}), MakeBlock("A1", {3})}),
+            (std::vector<Block>{{"H10", {1}}, {"H9", {2}}, {"A1", {3}}}));
+}
+
+TEST(CfSavedLayout, CombinedBlocksTakeTheFirstOnesPlace) {
+  EXPECT_EQ(Layout({MakeBlock("J1", {3}), MakeBlock("H1:H3", {2}), MakeBlock("A1", {4}), MakeBlock("H1:H3", {1})}),
+            (std::vector<Block>{{"J1", {3}}, {"H1:H3", {1, 2}}, {"A1", {4}}}));
+}
+
+TEST(CfOpenedOrder, LowestPriorityOfABlockBreaksAnSqrefTie) {
+  const std::vector<cf::ConditionalFormat> formats = Opened({MakeBlock("H1", {3}), MakeBlock("H1", {6, 2})});
+  ASSERT_EQ(formats.size(), 2U);
+  ASSERT_EQ(formats[0].rules.size(), 2U);
+  EXPECT_EQ(formats[0].rules[1].priority, 2);
+  ASSERT_EQ(formats[1].rules.size(), 1U);
+  EXPECT_EQ(formats[1].rules[0].priority, 3);
+}
+
 TEST(CfSavedLayoutKey, ColumnFirstThenRow) {
-  EXPECT_EQ(Layout({MakeBlock("H10", {1}), MakeBlock("H9", {2})}), (std::vector<Block>{{"H9", {2}}, {"H10", {1}}}));
+  EXPECT_EQ(Layout(Opened({MakeBlock("H10", {1}), MakeBlock("H9", {2})})),
+            (std::vector<Block>{{"H9", {2}}, {"H10", {1}}}));
 }
 
 TEST(CfSavedLayoutKey, ColumnOrderIsNumericNotAlphabetic) {
-  EXPECT_EQ(Layout({MakeBlock("AA1", {1}), MakeBlock("B1", {2})}), (std::vector<Block>{{"B1", {2}}, {"AA1", {1}}}));
+  EXPECT_EQ(Layout(Opened({MakeBlock("AA1", {1}), MakeBlock("B1", {2})})),
+            (std::vector<Block>{{"B1", {2}}, {"AA1", {1}}}));
 }
 
 TEST(CfSavedLayoutKey, EqualFirstCellOrdersByLastColumnThenLastRow) {
-  EXPECT_EQ(Layout({MakeBlock("H1:J1", {1}), MakeBlock("H1:H3", {2})}),
+  EXPECT_EQ(Layout(Opened({MakeBlock("H1:J1", {1}), MakeBlock("H1:H3", {2})})),
             (std::vector<Block>{{"H1:H3", {2}}, {"H1:J1", {1}}}));
-  EXPECT_EQ(Layout({MakeBlock("H1:I1", {1}), MakeBlock("H1:H5", {2})}),
+  EXPECT_EQ(Layout(Opened({MakeBlock("H1:I1", {1}), MakeBlock("H1:H5", {2})})),
             (std::vector<Block>{{"H1:H5", {2}}, {"H1:I1", {1}}}));
 }
 
 TEST(CfSavedLayoutKey, MultiAreaBlockIsKeyedByItsFirstArea) {
-  EXPECT_EQ(Layout({MakeBlock("J1:J3 H5", {1}), MakeBlock("I1", {2})}),
+  EXPECT_EQ(Layout(Opened({MakeBlock("J1:J3 H5", {1}), MakeBlock("I1", {2})})),
             (std::vector<Block>{{"I1", {2}}, {"J1:J3 H5", {1}}}));
 }
 
 TEST(CfSavedLayoutKey, LaterAreasBreakAFirstAreaTie) {
-  EXPECT_EQ(Layout({MakeBlock("H1:H3 K1", {1}), MakeBlock("H1:H3 A1", {5})}),
+  EXPECT_EQ(Layout(Opened({MakeBlock("H1:H3 K1", {1}), MakeBlock("H1:H3 A1", {5})})),
             (std::vector<Block>{{"H1:H3 A1", {5}}, {"H1:H3 K1", {1}}}));
 }
 
 TEST(CfSavedLayoutKey, ALongerSqrefGoesBeforeOneThatIsItsPrefix) {
-  EXPECT_EQ(Layout({MakeBlock("H1:H3", {1}), MakeBlock("H1:H3 A1", {5})}),
+  EXPECT_EQ(Layout(Opened({MakeBlock("H1:H3", {1}), MakeBlock("H1:H3 A1", {5})})),
             (std::vector<Block>{{"H1:H3 A1", {5}}, {"H1:H3", {1}}}));
-  EXPECT_EQ(Layout({MakeBlock("H1 J1", {1}), MakeBlock("H1 J1 K1", {3}), MakeBlock("H1", {2})}),
+  EXPECT_EQ(Layout(Opened({MakeBlock("H1 J1", {1}), MakeBlock("H1 J1 K1", {3}), MakeBlock("H1", {2})})),
             (std::vector<Block>{{"H1 J1 K1", {3}}, {"H1 J1", {1}}, {"H1", {2}}}));
 }
 
 TEST(CfSavedLayoutKey, AnEarlierAreaWinsOverALongerSqref) {
   const std::vector<cf::ConditionalFormat> formats = {MakeBlock("K1 A1", {1}), MakeBlock("H1", {2})};
-  const std::vector<CfBlockView> views = cf_saved_layout(formats);
+  const std::vector<cf::ConditionalFormat> opened = Opened(formats);
+  const std::vector<CfBlockView> views = cf_saved_layout(opened);
   ASSERT_EQ(views.size(), 2U);
   EXPECT_EQ(SqrefText(*views[0].sqref), "H1");
   EXPECT_EQ(SqrefText(*views[1].sqref), "K1 A1");
@@ -291,11 +324,11 @@ TEST(CfSavedLayoutKey, EqualSqrefsThatStayApartGoByLowestPriority) {
   std::vector<cf::ConditionalFormat> formats = {MakeBlock("H1", {4}), MakeBlock("H1", {2})};
   formats[0].ext_lst_raw = "<extLst/>";
   formats[1].ext_lst_raw = "<extLst/>";
-  EXPECT_EQ(Layout(formats), (std::vector<Block>{{"H1", {2}}, {"H1", {4}}}));
+  EXPECT_EQ(Layout(Opened(formats)), (std::vector<Block>{{"H1", {2}}, {"H1", {4}}}));
 }
 
 TEST(CfSavedLayoutKey, BlocksOfOneSqrefCombineWithRulesByPriority) {
-  EXPECT_EQ(Layout({MakeBlock("H1:H3", {2, 5}), MakeBlock("J1", {3}), MakeBlock("H1:H3", {1, 5})}),
+  EXPECT_EQ(Layout(Opened({MakeBlock("H1:H3", {2, 5}), MakeBlock("J1", {3}), MakeBlock("H1:H3", {1, 5})})),
             (std::vector<Block>{{"H1:H3", {1, 2, 5, 5}}, {"J1", {3}}}));
 }
 
@@ -303,7 +336,8 @@ TEST(CfSavedLayoutKey, EqualPrioritiesKeepModelOrderAcrossCombinedBlocks) {
   std::vector<cf::ConditionalFormat> formats = {MakeBlock("H1", {4}), MakeBlock("H1", {4})};
   formats[0].rules[0].formula1 = "first";
   formats[1].rules[0].formula1 = "second";
-  const std::vector<CfBlockView> views = cf_saved_layout(formats);
+  const std::vector<cf::ConditionalFormat> opened = Opened(formats);
+  const std::vector<CfBlockView> views = cf_saved_layout(opened);
   ASSERT_EQ(views.size(), 1U);
   ASSERT_EQ(views[0].rules.size(), 2U);
   EXPECT_EQ(*views[0].rules[0]->formula1, "first");
@@ -311,14 +345,15 @@ TEST(CfSavedLayoutKey, EqualPrioritiesKeepModelOrderAcrossCombinedBlocks) {
 }
 
 TEST(CfSavedLayoutKey, SameAreasInADifferentOrderDoNotCombine) {
-  EXPECT_EQ(Layout({MakeBlock("H1 J1", {1}), MakeBlock("J1 H1", {2})}),
+  EXPECT_EQ(Layout(Opened({MakeBlock("H1 J1", {1}), MakeBlock("J1 H1", {2})})),
             (std::vector<Block>{{"H1 J1", {1}}, {"J1 H1", {2}}}));
 }
 
 TEST(CfSavedLayoutKey, PivotScopedBlocksCombineOnlyWithPivotScopedBlocks) {
   std::vector<cf::ConditionalFormat> formats = {MakeBlock("H1", {1}), MakeBlock("H1", {2}), MakeBlock("H1", {3})};
   formats[1].pivot_scope = true;
-  const std::vector<CfBlockView> views = cf_saved_layout(formats);
+  const std::vector<cf::ConditionalFormat> opened = Opened(formats);
+  const std::vector<CfBlockView> views = cf_saved_layout(opened);
   ASSERT_EQ(views.size(), 2U);
   EXPECT_FALSE(views[0].pivot_scope);
   EXPECT_EQ(views[0].rules.size(), 2U);
@@ -331,9 +366,10 @@ TEST(CfSavedLayoutKey, BlocksWithExtLstStayApart) {
                                                 MakeBlock("H1", {4})};
   formats[1].ext_lst_raw = "<extLst/>";
   formats[3].ext_lst_raw = "<extLst/>";
-  const std::vector<CfBlockView> views = cf_saved_layout(formats);
+  const std::vector<cf::ConditionalFormat> opened = Opened(formats);
+  const std::vector<CfBlockView> views = cf_saved_layout(opened);
   ASSERT_EQ(views.size(), 3U);
-  EXPECT_EQ(Layout(formats), (std::vector<Block>{{"H1", {1, 3}}, {"H1", {2}}, {"H1", {4}}}));
+  EXPECT_EQ(Layout(Opened(formats)), (std::vector<Block>{{"H1", {1, 3}}, {"H1", {2}}, {"H1", {4}}}));
   EXPECT_FALSE(views[0].ext_lst_raw->has_value());
   EXPECT_TRUE(views[1].ext_lst_raw->has_value());
 }

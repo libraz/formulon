@@ -1,15 +1,18 @@
 // Conditional-format rules added through the C ABI, as a save writes them.
 //
 // Each case adds the rules of an authored book one by one (each add appends a
-// block of its own), saves, and compares the written blocks, sqref text, rule
-// types, priorities and dxf fills with Excel's own re-save of that book
-// (tests/fixtures/excel/cf_add_merge/<row>_sit.xlsx). The model keeps the rules
-// as added; only the written form is merged.
+// block of its own), saves, loads and saves again, as Excel opened and re-saved
+// that book (tests/fixtures/excel/cf_add_merge/<row>_sit.xlsx), and compares the
+// written blocks, sqref text, rule types, priorities and dxf fills. The model
+// keeps the rules as added; only the written form is merged, in model order,
+// and a load orders the blocks by position.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <regex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -36,6 +39,7 @@ struct Add {
   const char* sqref;  // One column, "H1:H3".
   std::int32_t priority;
   std::uint32_t dxf;
+  const char* formula = "TRUE";
 };
 
 struct Row {
@@ -75,31 +79,51 @@ fm_cell_rect_t RectOf(const std::string& a1) {
   return fm_cell_rect_t{first, col, last, col};
 }
 
-// A workbook holding the row's rules, added through the C ABI in order.
-WorkbookGuard Build(const Row& row) {
+void AddRule(fm_workbook_t* handle, const Add& add) {
+  fm_cell_rect_t range = RectOf(add.sqref);
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  rule.type = FM_CF_RULE_TYPE_EXPRESSION;
+  rule.formula1 = add.formula;
+  rule.priority = add.priority;
+  rule.has_dxf_index = 1;
+  rule.dxf_index = add.dxf;
+  rule.ranges = &range;
+  rule.range_count = 1;
+  const char* id = nullptr;
+  EXPECT_EQ(fm_sheet_add_cf_rule(handle, 0, &rule, &id), 0) << fm_get_last_error_message();
+}
+
+// A workbook holding the rules of `adds`, added through the C ABI in order.
+WorkbookGuard Build(const std::vector<Add>& adds) {
   WorkbookGuard wb;
   EXPECT_EQ(fm_workbook_create_default(&wb.handle), 0);
   wb.handle->workbook().mutable_styles().dxfs = {SolidDxf(0xCC2222U), SolidDxf(0x22CC22U)};
-  for (const Add& add : row.adds) {
-    fm_cell_rect_t range = RectOf(add.sqref);
-    fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
-    rule.type = FM_CF_RULE_TYPE_EXPRESSION;
-    rule.formula1 = "TRUE";
-    rule.priority = add.priority;
-    rule.has_dxf_index = 1;
-    rule.dxf_index = add.dxf;
-    rule.ranges = &range;
-    rule.range_count = 1;
-    const char* id = nullptr;
-    EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &id), 0) << fm_get_last_error_message();
+  for (const Add& add : adds) {
+    AddRule(wb.handle, add);
   }
   return wb;
+}
+
+WorkbookGuard Build(const Row& row) {
+  return Build(row.adds);
 }
 
 std::vector<std::uint8_t> Save(fm_workbook_t* handle, int32_t format) {
   BufferGuard buf;
   EXPECT_EQ(fm_workbook_save(handle, format, &buf.data, &buf.len), 0) << fm_get_last_error_message();
   return buf.data == nullptr ? std::vector<std::uint8_t>() : std::vector<std::uint8_t>(buf.data, buf.data + buf.len);
+}
+
+WorkbookGuard Load(const std::vector<std::uint8_t>& bytes) {
+  WorkbookGuard loaded;
+  EXPECT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &loaded.handle), 0) << fm_get_last_error_message();
+  return loaded;
+}
+
+// `handle` saved, loaded and saved again in `format`.
+std::vector<std::uint8_t> Reopened(fm_workbook_t* handle, int32_t format) {
+  const WorkbookGuard loaded = Load(Save(handle, format));
+  return loaded.handle == nullptr ? std::vector<std::uint8_t>() : Save(loaded.handle, format);
 }
 
 std::string ColumnText(std::uint32_t col) {
@@ -185,6 +209,17 @@ std::string XlsxStructure(const std::vector<std::uint8_t>& bytes) {
   return out.text;
 }
 
+// The blocks of a structure text, whatever their order.
+std::multiset<std::string> Blocks(const std::string& text) {
+  std::multiset<std::string> out;
+  for (std::size_t at = 0; at <= text.size();) {
+    const std::size_t bar = std::min(text.find('|', at), text.size());
+    out.insert(text.substr(at, bar - at));
+    at = bar + 1U;
+  }
+  return out;
+}
+
 const char* TypeName(formulon::cf::RuleType type) {
   return type == formulon::cf::RuleType::Expression ? "expression" : "other";
 }
@@ -259,7 +294,8 @@ TEST_P(CfAddMerge, XlsxSaveHoldsExcelsBlocks) {
   const WorkbookGuard wb = Build(row);
   const std::string excel = XlsxStructure(Fixture(std::string("cfa_") + row.name + "_sit"));
   ASSERT_FALSE(excel.empty());
-  EXPECT_EQ(XlsxStructure(Save(wb.handle, FM_WORKBOOK_FORMAT_XLSX)), excel) << row.name;
+  EXPECT_EQ(XlsxStructure(Reopened(wb.handle, FM_WORKBOOK_FORMAT_XLSX)), excel) << row.name;
+  EXPECT_EQ(Blocks(XlsxStructure(Save(wb.handle, FM_WORKBOOK_FORMAT_XLSX))), Blocks(excel)) << row.name;
   ExpectModelAsAdded(wb, row);
 }
 
@@ -268,16 +304,17 @@ TEST_P(CfAddMerge, XlsbSaveHoldsExcelsBlocks) {
   const WorkbookGuard wb = Build(row);
   const std::string excel = XlsxStructure(Fixture(std::string("cfa_") + row.name + "_sit"));
   ASSERT_FALSE(excel.empty());
-  EXPECT_EQ(XlsbStructure(Save(wb.handle, FM_WORKBOOK_FORMAT_XLSB)), excel) << row.name;
+  EXPECT_EQ(XlsbStructure(Reopened(wb.handle, FM_WORKBOOK_FORMAT_XLSB)), excel) << row.name;
+  EXPECT_EQ(Blocks(XlsbStructure(Save(wb.handle, FM_WORKBOOK_FORMAT_XLSB))), Blocks(excel)) << row.name;
   ExpectModelAsAdded(wb, row);
 }
 
-// A loaded workbook saved again writes the same blocks.
+// A loaded workbook saved, loaded and saved again writes the same blocks.
 TEST_P(CfAddMerge, SavingALoadedSaveChangesNothing) {
   const Row& row = GetParam();
   const WorkbookGuard wb = Build(row);
   for (const int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
-    const std::vector<std::uint8_t> first = Save(wb.handle, format);
+    const std::vector<std::uint8_t> first = Reopened(wb.handle, format);
     WorkbookGuard loaded;
     ASSERT_EQ(fm_workbook_load(first.data(), first.size(), nullptr, &loaded.handle), 0) << fm_get_last_error_message();
     const std::vector<std::uint8_t> second = Save(loaded.handle, format);
@@ -307,5 +344,31 @@ std::string RowName(const ::testing::TestParamInfo<Row>& info) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Rows, CfAddMerge, ::testing::ValuesIn(Rows()), RowName);
+
+// A save writes the blocks in the order the rules were added; a load orders them by position.
+TEST(CfAddOrder, ASaveWritesAddOrderAndALoadOrdersByPosition) {
+  const WorkbookGuard wb = Build(std::vector<Add>{{"J1:J3", 1, kRed}, {"B1:B3", 2, kGreen}});
+  const std::string added = "J1:J3{p1 expression CC2222}|B1:B3{p2 expression 22CC22}";
+  const std::string opened = "B1:B3{p2 expression 22CC22}|J1:J3{p1 expression CC2222}";
+  EXPECT_EQ(XlsxStructure(Save(wb.handle, FM_WORKBOOK_FORMAT_XLSX)), added);
+  EXPECT_EQ(XlsbStructure(Save(wb.handle, FM_WORKBOOK_FORMAT_XLSB)), added);
+  EXPECT_EQ(XlsxStructure(Reopened(wb.handle, FM_WORKBOOK_FORMAT_XLSX)), opened);
+  EXPECT_EQ(XlsbStructure(Reopened(wb.handle, FM_WORKBOOK_FORMAT_XLSB)), opened);
+}
+
+// A rule added to a loaded book that the save merges into a loaded block leaves
+// every block in model order.
+TEST(CfAddOrder, ARuleMergedAtSaveLeavesTheBlocksInModelOrder) {
+  const WorkbookGuard built = Build(std::vector<Add>{{"B1:B3", 1, kGreen}, {"J1:J3", 2, kRed}});
+  for (const int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    const WorkbookGuard wb = Load(Save(built.handle, format));
+    ASSERT_NE(wb.handle, nullptr);
+    AddRule(wb.handle, {"A1:A3", 3, kRed, "FALSE"});
+    AddRule(wb.handle, {"K1:K3", 4, kRed});
+    const std::vector<std::uint8_t> saved = Save(wb.handle, format);
+    EXPECT_EQ(format == FM_WORKBOOK_FORMAT_XLSX ? XlsxStructure(saved) : XlsbStructure(saved),
+              "B1:B3{p1 expression 22CC22}|J1:K3{p2 expression CC2222}|A1:A3{p3 expression CC2222}");
+  }
+}
 
 }  // namespace

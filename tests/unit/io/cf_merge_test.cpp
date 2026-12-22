@@ -1287,6 +1287,47 @@ TEST(CfMergeApi, SavedFormatsAreAFixedPoint) {
 // Cost: 2,000 single-cell rules down one column, odd rows taking the low
 // priorities, so every merge has the whole interleaved run between its pair.
 
+/// Sheet 0's blocks in model order, as their sqref text.
+std::vector<std::string> BlockOrder(const Workbook& wb) {
+  std::vector<std::string> out;
+  for (const cf::ConditionalFormat& block : wb.sheet(0).conditional_formats()) {
+    out.push_back(SqrefText(block.sqref));
+  }
+  return out;
+}
+
+TEST(CfOpenOrder, BlocksTakeThePositionOrderAtLoad) {
+  Workbook wb = Book();
+  AddBlock(wb, "H10", {Rule(1, kRed, "A1>1")});
+  AddBlock(wb, "H9", {Rule(2, kRed, "A1>2")});
+  AddBlock(wb, "C4 D9", {Rule(3, kRed, "A1>3")});
+  AddBlock(wb, "C4", {Rule(4, kRed, "A1>4")});
+  merge_cf_rules_on_load(wb);
+  EXPECT_EQ(BlockOrder(wb), (std::vector<std::string>{"C4 D9", "C4", "H9", "H10"}));
+}
+
+TEST(CfOpenOrder, AMergedBlockIsOrderedByItsMergedArea) {
+  Workbook wb = Book();
+  AddBlock(wb, "D1:D3", {Rule(1)});
+  AddBlock(wb, "C5", {Rule(3, kRed, "A1>3")});
+  AddBlock(wb, "B1:C3", {Rule(2)});
+  merge_cf_rules_on_load(wb);
+  EXPECT_EQ(BlockOrder(wb), (std::vector<std::string>{"B1:D3", "C5"}));
+}
+
+TEST(CfOpenOrder, LoadOrderIsAFixedPoint) {
+  Workbook wb = Book();
+  AddBlock(wb, "H1", {Rule(2, kRed, "A1>2")});
+  AddBlock(wb, "B2", {Rule(1, kRed, "A1>1")});
+  AddBlock(wb, "B2", {Rule(3, kRed, "A1>3")});
+  merge_cf_rules_on_load(wb);
+  const std::vector<std::string> once = BlockOrder(wb);
+  merge_cf_rules_on_load(wb);
+  EXPECT_EQ(BlockOrder(wb), once);
+  EXPECT_EQ(once, (std::vector<std::string>{"B2", "B2", "H1"}));
+  EXPECT_EQ(wb.sheet(0).conditional_formats()[0].rules.front().priority, 1);
+}
+
 TEST(CfMergePerf, InterleavedSingleCellsMergeToOneRule) {
   constexpr std::uint32_t kRows = 2000;
   Workbook wb = Book();

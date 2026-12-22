@@ -1237,10 +1237,11 @@ export interface Sheet {
   removeValidation(validation: ValidationRef): void;
   /** Drops every validation rule on the sheet. */
   clearValidations(): void;
-  /** Lists the sheet's conditional-format rules in flattened order; a rule's position, or its id, is the `cfRule`
-   *  argument of `removeCfRule`. */
+  /** Lists the sheet's conditional-format rules in flattened order: its blocks in model order, each block's rules
+   *  in turn. A load leaves the blocks in the order Excel gives them on open, by position, and a save writes that
+   *  order. A rule's position, or its id, is the `cfRule` argument of `removeCfRule`. */
   listCfRules(): readonly ConditionalFormat[];
-  /** Reads the CF rule `cfRule`; `null` when the sheet has none. A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position. */
+  /** Reads the CF rule `cfRule`; `null` when the sheet has none. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position. */
   getCfRule(cfRule: CfRuleRef): ConditionalFormat | null;
   /** Appends a new single-rule `<conditionalFormatting>` block to
    *  the sheet, including visual rules when their payload object is supplied.
@@ -1256,9 +1257,9 @@ export interface Sheet {
    *  sheet refuses its held id with `StatusCode.AlreadyExists`). More than 16384 ranges fail with
    *  `StatusCode.SecurityResourceLimit`. */
   addCfRule(rule: ConditionalFormat): CfRuleId;
-  /** Updates the CF rule `cfRule` with the keys `patch` names; see {@link ConditionalFormatPatch}. More than 16384 ranges fail with `StatusCode.SecurityResourceLimit`. A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position. */
+  /** Updates the CF rule `cfRule` with the keys `patch` names; see {@link ConditionalFormatPatch}. More than 16384 ranges fail with `StatusCode.SecurityResourceLimit`. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position. */
   updateCfRule(cfRule: CfRuleRef, patch: ConditionalFormatPatch): void;
-  /** Removes the CF rule `cfRule`. When the containing block becomes empty it is removed too. A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position. */
+  /** Removes the CF rule `cfRule`. When the containing block becomes empty it is removed too. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position. */
   removeCfRule(cfRule: CfRuleRef): void;
   /** Gives the CF rule `cfRule` the priority `priority`; every other rule whose priority is `priority` or more,
    *  one a loaded file keeps outside the model included, moves up by one. Rules that tie at or above `priority`

@@ -38,13 +38,16 @@ namespace formulon::io {
 /// only those kinds are joined where two tile one rectangle, then stably
 /// ordered by top row. A block of one data bar or colour scale rule has a
 /// single-cell first piece trade places with the second; other kinds, and a
-/// block of several such rules, keep their pieces as stored.
+/// block of several such rules, keep their pieces as stored. Last, every
+/// sheet's blocks take the order Excel gives them on open
+/// (`order_cf_blocks_as_opened`), which a save then keeps.
 void merge_cf_rules_on_load(Workbook& wb);
 
 /// The conditional formats a save of `sheet` writes: a copy of the model's
 /// blocks with the rule merge of `merge_cf_rules_on_load` applied (without the
 /// sqref piece normalization, which is not idempotent for data bars and colour
-/// scales). The model is untouched, so rules added through the API keep their
+/// scales), in model order: a merged block stands at its first member's place.
+/// The model is untouched, so rules added through the API keep their
 /// own blocks in memory. Rules the merge keeps out (extension content, x14
 /// links, a sheet whose retained extension holds an unmodelled rule) are
 /// written as held, and formats already merged come back unchanged. Every

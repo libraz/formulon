@@ -7389,7 +7389,10 @@ class Sheet(_NoCopy):
                     LIB.fm_cf_results_destroy(results)
 
     def list_cf_rules(self) -> List[ConditionalFormat]:
-        """Every conditional-format rule of the sheet, in priority order."""
+        """Every conditional-format rule of the sheet: its blocks in model order, each block's rules in turn.
+
+        A load leaves the blocks in the order Excel gives them on open, by position, and a save writes that order.
+        """
         return [self._cf_rule_at(i) for i in range(self._cf_rule_count())]
 
     def _cf_rule_count(self) -> int:
@@ -7431,7 +7434,7 @@ class Sheet(_NoCopy):
     def get_cf_rule(self, cf_rule: CfRuleRef) -> Optional[ConditionalFormat]:
         """Return ``cf_rule`` (an id or a position in :meth:`list_cf_rules`), or ``None`` when absent.
 
-        A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position.
+        A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position.
 
         Raises:
           IndexOutOfRangeError: when ``cf_rule`` is a position past the last rule.
@@ -7733,7 +7736,7 @@ class Sheet(_NoCopy):
         above the current maximum shifts nothing. After :meth:`add_cf_rule`, ``priority`` 1 puts the new rule
         first, as Excel's Manage Rules dialog does. Nothing changes on a failure.
 
-        A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position.
+        A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position.
 
         Raises:
           NotFoundError: when no rule has the id ``cf_rule``.
@@ -7786,7 +7789,7 @@ class Sheet(_NoCopy):
         icon_set: Union[CfIconSetPatch, CfIconSet, Unchanged] = UNCHANGED,
     ) -> None:
         """Update ``cf_rule``, an index in :meth:`list_cf_rules` order or a rule's ``id``; an omitted argument
-        keeps its value. A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position.
+        keeps its value. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position.
 
         The arguments are the fields of the rule's own input dataclass, except ``type`` and ``id``: a rule keeps
         its type, id and position. ``None`` clears ``dxf_index``, ``formula1`` and ``formula2``; an argument passed
@@ -8008,7 +8011,7 @@ class Sheet(_NoCopy):
                 _check(LIB.fm_sheet_update_cf_rule_at(h, sheet_arg, _uint(ref, "cf_rule_index", role="position"), ptr))
 
     def remove_cf_rule(self, cf_rule: CfRuleRef) -> None:
-        """Remove ``cf_rule``, an index in :meth:`list_cf_rules` order or a rule's ``id``. A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position.
+        """Remove ``cf_rule``, an index in :meth:`list_cf_rules` order or a rule's ``id``. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position.
 
         Raises:
           NotFoundError: when no rule has the id ``cf_rule``.

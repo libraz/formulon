@@ -556,8 +556,8 @@ TEST(CfSqrefExcelGapFixture, ASingleCellRuleTakesTheInsertedCellBelowIt) {
   EXPECT_EQ(FormulaBlockSqref(ZipEntry(saved, SheetPart(kSheet)), "A1&gt;1"), excel_sqref);
 }
 
-// Every legacy block: its sqref, then each rule's priority and formulas,
-// sorted, since the block order on save is not asserted yet.
+// Every legacy block in file order: its sqref, then each rule's priority and
+// formulas.
 std::vector<std::string> RuleText(const std::string& xml) {
   std::vector<std::string> out;
   for (std::size_t at = xml.find("<conditionalFormatting "); at != std::string::npos;
@@ -576,7 +576,6 @@ std::vector<std::string> RuleText(const std::string& xml) {
     }
     out.push_back(std::move(text));
   }
-  std::sort(out.begin(), out.end());
   return out;
 }
 
@@ -688,6 +687,24 @@ TEST(CfSqrefExcelGapFixture, SplitRulesDrawPrioritiesAboveTheBooksHighest) {
                   {"d04", true, true, 2U},
                   {"d05", true, true, 2U}},
                  {"d05"});
+}
+
+// Excel orders a sheet's blocks by position when it opens the book and keeps
+// that order through an edit, appending the rules an edit splits off.
+TEST(CfSqrefExcelGapFixture, BlocksKeepTheirOpenOrderThroughAnEdit) {
+  CheckPieceBook("sort",
+                 {{"s01", true, false, kNoEdit},
+                  {"s02", true, false, kNoEdit},
+                  {"s03", true, false, kNoEdit},
+                  {"s04", true, false, kNoEdit},
+                  {"s05", true, false, kNoEdit},
+                  {"s06", true, false, kNoEdit},
+                  {"s07", true, true, 2U},
+                  {"s08", false, true, 2U},
+                  {"s09", true, true, 2U},
+                  {"s10", true, true, 2U},
+                  {"s11", true, true, 2U}},
+                 {});
 }
 
 // A format an edit cannot touch keeps the whole-line handling it had: its

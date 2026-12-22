@@ -216,11 +216,11 @@ export type PivotCacheRef = number | PivotCache;
  *  field fails with `StatusCode.IndexOutOfRange`, a name no field has with `StatusCode.NotFound`. */
 export type PivotFieldRef = number | string;
 /** The id of a conditional-format rule, as `ConditionalFormat.id` reads it and `Sheet.addCfRule` returns it: a
- *  brace-wrapped GUID. A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position. */
+ *  brace-wrapped GUID. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position. */
 export type CfRuleId = string;
 /** A conditional-format rule passed by its flattened position (in `listCfRules()`) or its {@link CfRuleId}; a
  *  string is always an id. A position past the end fails with `StatusCode.IndexOutOfRange`, an id no rule of the
- *  sheet has with `StatusCode.NotFound`. A file can hold rules that share one id; an id names the first of them, and a later one is addressed by its position. */
+ *  sheet has with `StatusCode.NotFound`. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position. */
 export type CfRuleRef = number | CfRuleId;
 /** The opaque id of a data-validation rule, as `DataValidation.id` reads it and `Sheet.addValidation` returns it:
  *  a session handle issued by the workbook, valid only in it; an `id` from a read record is ignored on add. */

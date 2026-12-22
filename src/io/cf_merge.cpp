@@ -19,6 +19,7 @@
 
 #include "cell.h"
 #include "cf/cf_types.h"
+#include "io/cf_layout.h"
 #include "io/styles_writer.h"
 #include "io/xlsb/cf_records.h"
 #include "parser/ast_format_r1c1.h"
@@ -467,6 +468,7 @@ void merge_cf_rules_on_load(Workbook& wb) {
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     MergeSheet(wb.sheet(i), dxfs, arena);
     NormalizePieces(wb.sheet(i));
+    order_cf_blocks_as_opened(wb.sheet(i).mutable_conditional_formats());
   }
 }
 
