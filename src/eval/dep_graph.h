@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <type_traits>
 #include <unordered_map>
@@ -123,13 +124,14 @@ struct CellRelocation {
   }
 };
 
-/// Moves every key of `keys`, an unordered set or map keyed by `CellNodeId`, that `relocation` relocates, and
-/// erases every key it removes. Moving keys are all detached before any lands, so a key may take another's old
-/// slot. Returns whether any key changed.
-template <typename Keyed>
-bool relocate_keys(Keyed& keys, const CellRelocation& relocation) {
-  constexpr bool kIsSet = std::is_same<typename Keyed::key_type, typename Keyed::value_type>::value;
-  const auto key_of = [](const typename Keyed::value_type& value) -> CellNodeId {
+/// Re-keys `keys`, any standard set or map: `map_key(key)` returns the key's new value, or no value to erase it.
+/// Moving keys are all detached before any lands, so a key may take another's old slot. `map_key` must be injective on
+/// the keys it keeps. Returns whether any key changed.
+template <typename Keyed, typename MapKey>
+bool map_keys(Keyed& keys, MapKey&& map_key) {
+  using Key = typename Keyed::key_type;
+  constexpr bool kIsSet = std::is_same<Key, typename Keyed::value_type>::value;
+  const auto key_of = [](const typename Keyed::value_type& value) -> const Key& {
     if constexpr (kIsSet) {
       return value;
     } else {
@@ -139,21 +141,21 @@ bool relocate_keys(Keyed& keys, const CellRelocation& relocation) {
   bool changed = false;
   std::vector<typename Keyed::node_type> moved;
   for (auto it = keys.begin(); it != keys.end();) {
-    CellNodeId to = key_of(*it);
-    if (!relocation.relocate(to)) {
+    const std::optional<Key> to = map_key(key_of(*it));
+    if (!to) {
       it = keys.erase(it);
       changed = true;
       continue;
     }
-    if (to == key_of(*it)) {
+    if (*to == key_of(*it)) {
       ++it;
       continue;
     }
     typename Keyed::node_type node = keys.extract(it++);
     if constexpr (kIsSet) {
-      node.value() = to;
+      node.value() = *to;
     } else {
-      node.key() = to;
+      node.key() = *to;
     }
     moved.push_back(std::move(node));
   }
@@ -163,6 +165,17 @@ bool relocate_keys(Keyed& keys, const CellRelocation& relocation) {
     (void)inserted;
   }
   return changed || !moved.empty();
+}
+
+/// `map_keys` over a container keyed by `CellNodeId`, moving and erasing keys as `relocation` does.
+template <typename Keyed>
+bool relocate_keys(Keyed& keys, const CellRelocation& relocation) {
+  return map_keys(keys, [&](CellNodeId node) -> std::optional<CellNodeId> {
+    if (!relocation.relocate(node)) {
+      return std::nullopt;
+    }
+    return node;
+  });
 }
 
 /// Hash for `CellNodeId` suitable for `std::unordered_map` /

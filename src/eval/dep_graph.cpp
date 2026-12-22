@@ -8,6 +8,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <iterator>
+#include <map>
+#include <optional>
 #include <set>
 #include <unordered_set>
 #include <utility>
@@ -571,6 +574,18 @@ void DepGraph::rekey_cells(const CellRelocation& relocation, const std::vector<E
       assert((to == entry.first || listed.count(entry.first) != 0U) && "the scan lists every moved record");
       (void)kept;
     }
+    // Every stored edge is listed on both ends, so the records naming a moved node are its own and its neighbours'.
+    std::map<std::pair<std::uint64_t, std::uint64_t>, long> balance;
+    for (const auto& entry : nodes_) {
+      for (const OutEdge& edge : entry.second.out) {
+        ++balance[{cell_node_key(entry.first), cell_node_key(edge.node)}];
+      }
+      for (const CellNodeId reader : entry.second.in) {
+        --balance[{cell_node_key(reader), cell_node_key(entry.first)}];
+      }
+    }
+    assert(std::all_of(balance.begin(), balance.end(), [](const auto& edge) { return edge.second == 0; }) &&
+           "every out-edge has its in-edge and back");
   }
 #endif
   if (moved.empty()) {
@@ -609,37 +624,54 @@ void DepGraph::rekey_cells(const CellRelocation& relocation, const std::vector<E
   }
 
   // Rewrite neighbour lists in place, which keeps their order, then move the records themselves. Each record a moved
-  // node or one of its neighbours owns is rewritten once: mapping a list twice would move it twice.
-  std::vector<CellNodeId> touched;
-  for (const Edge& entry : moved) {
-    const auto pos = nodes_.find(entry.first);
-    if (pos == nodes_.end()) {
-      continue;
-    }
-    touched.push_back(entry.first);
-    for (const OutEdge& edge : pos->second.out) {
-      touched.push_back(edge.node);
-    }
-    for (const CellNodeId reader : pos->second.in) {
-      touched.push_back(reader);
-    }
-  }
-  sort_unique_cell_ids(touched);
-  for (const CellNodeId key : touched) {
-    NodeEdges& record = nodes_.find(key)->second;
+  // node or one of its neighbours owns is rewritten once: mapping a list twice would move it twice. When the moved
+  // records are a large share of the graph, one pass over every record beats gathering the neighbours.
+  const auto rewrite = [&](NodeEdges& record) {
     for (OutEdge& edge : record.out) {
       edge.node = map(edge.node);
     }
     for (CellNodeId& reader : record.in) {
       reader = map(reader);
     }
-  }
+  };
   std::vector<NodeMap::node_type> detached;
-  for (const Edge& entry : moved) {
-    NodeMap::node_type record = nodes_.extract(entry.first);
-    if (!record.empty()) {
-      record.key() = entry.second;
-      detached.push_back(std::move(record));
+  if (moved.size() * 4U >= nodes_.size()) {
+    for (auto it = nodes_.begin(); it != nodes_.end();) {
+      const auto next = std::next(it);
+      rewrite(it->second);
+      const CellNodeId to = map(it->first);
+      if (to != it->first) {
+        NodeMap::node_type record = nodes_.extract(it);
+        record.key() = to;
+        detached.push_back(std::move(record));
+      }
+      it = next;
+    }
+  } else {
+    std::vector<CellNodeId> touched;
+    for (const Edge& entry : moved) {
+      const auto pos = nodes_.find(entry.first);
+      if (pos == nodes_.end()) {
+        continue;
+      }
+      touched.push_back(entry.first);
+      for (const OutEdge& edge : pos->second.out) {
+        touched.push_back(edge.node);
+      }
+      for (const CellNodeId reader : pos->second.in) {
+        touched.push_back(reader);
+      }
+    }
+    sort_unique_cell_ids(touched);
+    for (const CellNodeId key : touched) {
+      rewrite(nodes_.find(key)->second);
+    }
+    for (const Edge& entry : moved) {
+      NodeMap::node_type record = nodes_.extract(entry.first);
+      if (!record.empty()) {
+        record.key() = entry.second;
+        detached.push_back(std::move(record));
+      }
     }
   }
   for (NodeMap::node_type& record : detached) {
@@ -864,26 +896,16 @@ void DepGraph::relocate_formula_members(const CellRelocation& relocation) {
   if (!tracks_formula_members(relocation.sheet_id)) {
     return;
   }
-  std::set<std::uint64_t>& cells = formula_members_[relocation.sheet_id].cells;
-  std::vector<std::uint64_t> moved;
-  for (auto it = cells.begin(); it != cells.end();) {
-    CellNodeId cell{relocation.sheet_id, static_cast<std::uint32_t>(*it & 0xFFFFFFFFULL),
-                    static_cast<std::uint32_t>(*it >> 32U)};
-    const bool kept = relocation.relocate(cell);
-    if (kept && member_key(cell.row, cell.col) == *it) {
-      ++it;
-      continue;
+  const auto map_member = [&](std::uint64_t key) -> std::optional<std::uint64_t> {
+    CellNodeId cell{relocation.sheet_id, static_cast<std::uint32_t>(key & 0xFFFFFFFFULL),
+                    static_cast<std::uint32_t>(key >> 32U)};
+    if (!relocation.relocate(cell)) {
+      return std::nullopt;
     }
-    if (kept) {
-      moved.push_back(member_key(cell.row, cell.col));
-    }
-    it = cells.erase(it);
+    return member_key(cell.row, cell.col);
+  };
+  if (map_keys(formula_members_[relocation.sheet_id].cells, map_member)) {
     note_revision_change();
-  }
-  for (const std::uint64_t key : moved) {
-    const bool inserted = cells.insert(key).second;
-    assert(inserted && "a relocation must be injective on the cells it keeps");
-    (void)inserted;
   }
 }
 
