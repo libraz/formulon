@@ -38,6 +38,7 @@
 #include "io/xlsb/ignored_error_records.h"
 #include "io/xlsb/print_records.h"
 #include "io/xlsb/protection_records.h"
+#include "io/xlsb/ptg.h"
 #include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
@@ -59,7 +60,6 @@
 #include "utils/expected.h"
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
-#include "utils/strings.h"
 #include "value.h"
 
 namespace formulon {
@@ -292,32 +292,55 @@ Expected<void, Error> EmitFormattingAndValidation(std::vector<std::uint8_t>& bod
   return Expected<void, Error>::Ok();
 }
 
-// A cell of its own sheet, each axis relative or absolute, with no parentheses.
-bool OwnSheetCell(const parser::AstNode& node) {
-  if (node.kind() != parser::NodeKind::Ref || node.paren_depth() != 0U) {
-    return false;
+// A reference Excel never writes in a BrtShrFmla (measured): one naming a sheet or another book, a structured
+// reference, a union or an intersection, or a range other than one area whose corners carry the same relative and
+// absolute flags.
+bool UnsharedReference(const parser::AstNode& node) {
+  switch (node.kind()) {
+    case parser::NodeKind::Ref:
+      return !node.as_ref().sheet.empty();
+    case parser::NodeKind::Ref3D:
+    case parser::NodeKind::ExternalRef:
+    case parser::NodeKind::StructuredRef:
+    case parser::NodeKind::UnionOp:
+    case parser::NodeKind::IntersectOp:
+      return true;
+    case parser::NodeKind::RangeOp: {
+      if (node.as_range_arity() != 2U || parser::range_token_width(node, 0) != 2U) {
+        return true;
+      }
+      const parser::AstNode& first = node.as_range_operand(0);
+      const parser::AstNode& last = node.as_range_operand(1);
+      if (first.kind() != parser::NodeKind::Ref || last.kind() != parser::NodeKind::Ref) {
+        return true;
+      }
+      const parser::Reference& a = first.as_ref();
+      const parser::Reference& b = last.as_ref();
+      return !a.sheet.empty() || !b.sheet.empty() || a.col_abs != b.col_abs || a.row_abs != b.row_abs;
+    }
+    default:
+      return parser::any_child_node(node, UnsharedReference);
   }
-  const parser::Reference& ref = node.as_ref();
-  return ref.sheet.empty() && !ref.is_full_col && !ref.is_full_row;
 }
 
-// The shared formula shapes Excel is measured writing as a BrtShrFmla: such a cell, or ABS of one, times a number,
-// in that order, with no parentheses.
-bool MeasuredSharedShape(const parser::AstNode& node) {
-  if (node.kind() != parser::NodeKind::BinaryOp || node.as_binary_arity() != 2U ||
-      node.as_binary_op(0) != parser::BinOp::Mul || node.paren_depth() != 0U) {
+// A BrtShrFmla body Excel never writes (measured): a lone PtgInt, PtgBool or PtgErr, or a lone argument-less PtgFunc.
+bool LoneUnsharedToken(const std::vector<std::uint8_t>& rgce) {
+  constexpr std::size_t kByteOperandToken = 2U;  // PtgBool, PtgErr: the token byte and a u8
+  constexpr std::size_t kWordOperandToken = 3U;  // PtgInt, PtgFunc: the token byte and a u16
+  const PtgInfo* info = rgce.empty() ? nullptr : lookup_ptg_from_wire(rgce[0]);
+  if (info == nullptr) {
     return false;
   }
-  const parser::AstNode& operand = node.as_binary_operand(0);
-  const parser::AstNode& factor = node.as_binary_operand(1);
-  if (factor.kind() != parser::NodeKind::Literal || !factor.as_literal().is_number() || factor.paren_depth() != 0U) {
-    return false;
+  switch (info->kind) {
+    case PtgKind::Bool:
+    case PtgKind::Err:
+      return rgce.size() == kByteOperandToken;
+    case PtgKind::Int:
+    case PtgKind::Func:
+      return rgce.size() == kWordOperandToken;
+    default:
+      return false;
   }
-  if (operand.kind() == parser::NodeKind::Call) {
-    return operand.paren_depth() == 0U && operand.as_call_arity() == 1U &&
-           strings::case_insensitive_eq(operand.as_call_name(), "ABS") && OwnSheetCell(operand.as_call_arg(0));
-  }
-  return OwnSheetCell(operand);
 }
 
 // Groups of at least this many cells in their `ref` with at least half of them, rounded down, still shared are
@@ -344,12 +367,12 @@ std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet
     const Cell* master = sheet.cell_at(role.master_row, role.master_col);
     arena.reset();
     const parser::AstNode* root = formula_root_for_save(*master, arena);
-    if (root == nullptr || !MeasuredSharedShape(*root)) {
+    if (root == nullptr || UnsharedReference(*root)) {
       continue;
     }
     auto encoded = encode_shared_formula(*master, role.master_row, role.master_col, sheet_names, sheet_ranges,
                                          name_table, excel_host, name_shapes, host_itab);
-    if (encoded) {
+    if (encoded && !LoneUnsharedToken(encoded.value().rgce)) {
       tokens.emplace(entry.key, std::move(encoded.value()));
     }
   }

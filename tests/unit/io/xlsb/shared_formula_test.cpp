@@ -5,6 +5,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -25,6 +27,7 @@
 #include "reader_test_helpers.h"
 #include "sheet.h"
 #include "support/roundtrip_symmetry.h"
+#include "table.h"
 #include "value.h"
 #include "workbook.h"
 #include "zip_repack_helpers.h"
@@ -203,10 +206,10 @@ TEST(XlsbSharedFormula, ResaveWritesEveryGroupAsExcelWroteIt) {
   }
 }
 
-// A sheet with 1..8 in A2:A9 and B2:B9, the formula `pattern` with `@` standing for the cell three columns left
-// moved to each cell of `cells` (0-based {row, col}) and, with `group`, those cells a shared group over it.
-Workbook GroupBook(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& cells, const MergeRange* group,
-                   const std::string& pattern = "=@*10") {
+// A sheet with 1..8 in A2:A9 and B2:B9, `formula_at(row, col)` written to each cell of `cells` (0-based) and, with
+// `group`, those cells a shared group over it.
+Workbook GroupBookOf(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& cells, const MergeRange* group,
+                     const std::function<std::string(std::uint32_t, std::uint32_t)>& formula_at) {
   Workbook wb = Workbook::create_empty();
   Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
   for (std::uint32_t row = 1; row <= 8U; ++row) {
@@ -214,12 +217,7 @@ Workbook GroupBook(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& c
     sheet.set_cell_value(row, 1, Value::number(row + 10U));
   }
   for (const auto& [row, col] : cells) {
-    const std::string at = std::string(1, static_cast<char>('A' + col - 3U)) + std::to_string(row + 1U);
-    std::string text = pattern;
-    for (std::size_t i = text.find('@'); i != std::string::npos; i = text.find('@', i + at.size())) {
-      text.replace(i, 1U, at);
-    }
-    sheet.set_cell_formula(row, col, text);
+    sheet.set_cell_formula(row, col, formula_at(row, col));
   }
   if (group != nullptr) {
     sheet.mutable_shared_formula_groups().push_back(SharedFormulaGroup{*group});
@@ -228,6 +226,22 @@ Workbook GroupBook(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& c
     }
   }
   return wb;
+}
+
+// GroupBookOf with the formula `pattern`, `@` standing for the cell three columns left and `~` for the one two
+// columns left.
+Workbook GroupBook(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& cells, const MergeRange* group,
+                   const std::string& pattern = "=@*10") {
+  return GroupBookOf(cells, group, [&pattern](std::uint32_t row, std::uint32_t col) {
+    std::string text = pattern;
+    for (const auto& [mark, back] : {std::pair<char, std::uint32_t>{'@', 3U}, {'~', 2U}}) {
+      const std::string at = std::string(1, static_cast<char>('A' + col - back)) + std::to_string(row + 1U);
+      for (std::size_t i = text.find(mark); i != std::string::npos; i = text.find(mark, i + at.size())) {
+        text.replace(i, 1U, at);
+      }
+    }
+    return text;
+  });
 }
 
 std::vector<std::pair<std::uint32_t, std::uint32_t>> Cells(const MergeRange& r) {
@@ -396,17 +410,171 @@ TEST(XlsbSharedFormula, GroupsWithHalfTheirRefRoundedDownStillSharedAreOneRecord
   ExpectSaved(GroupBook(four_of_ten, &ten), four_of_ten, {}, nullptr);
 }
 
-TEST(XlsbSharedFormula, ShapesBeyondTheMeasuredOneAreWrittenCellByCell) {
-  // Only a cell or ABS of one times a number is measured; another call, a bare reference, a chain, another operator,
-  // parentheses, a prefix operator and a constant keep the individual form. Opening the save groups the six cells of
-  // each shape with a reference again; the constant joins none.
+TEST(XlsbSharedFormula, EveryMeasuredShapeIsOneRecord) {
+  // Each formula over D2:D7 with the BrtShrFmla tokens Excel wrote for it: relative axes as offsets from the master,
+  // areas, PtgAttr jumps, PtgParen, strings, booleans and constants alike.
   const MergeRange ref{1, 3, 6, 3};
-  for (const char* pattern : {"=SUM(@,1)", "=SIGN(@)*10", "=ABS((@))*10", "=(ABS(@))*10", "=@", "=@*10+1", "=@*10*2",
-                              "=@+10", "=@&\"x\"", "=10*@", "=(@*10)", "=(@)*10", "=-@", "=5"}) {
+  const std::pair<const char*, const char*> shapes[] = {
+      {"=SUM(@:~)", "2d0000000000000000fdfffeff19100000"},
+      {"=SUM(@,~,1,2)", "2c00000000fdff2c00000000feff1e01001e020042040400"},
+      {"=MAX(@,~)", "2c00000000fdff2c00000000feff42020700"},
+      {"=ROUND(@/3,1)", "4c00000000fdff1e0300061e0100411b00"},
+      {"=ABS(@)", "4c00000000fdff411800"},
+      {"=SQRT(ABS(@))", "4c00000000fdff411800411400"},
+      {"=PI()*@", "4113004c00000000fdff05"},
+      {"=LEN(\"abc\")+@", "1703006100620063004120004c00000000fdff03"},
+      {"=SUM(A:A)-@", "2d00000000ffff0f00fd7ffd7f191000004c00000000fdff04"},
+      {"=INDEX(@:~,1,1)", "2d0000000000000000fdfffeff1e01001e010042031d00"},
+      {"=OFFSET(@,0,1)", "190100002c00000000fdff1e00001e010042034e00"},
+      {"=COUNTIF($A$2:$A$11,@)", "25010000000a000000000000004c00000000fdff415a01"},
+      {"=VLOOKUP(@,$A$2:$B$11,2,FALSE)", "4c00000000fdff25010000000a000000000001001e02001d0042046600"},
+      {"=TEXT(@,\"0.0\")", "4c00000000fdff17030030002e003000413000"},
+      {"=IF(@>5,~,@)", "4c00000000fdff1e05000d19020b002c00000000feff19080e002c00000000fdff1908030042030100"},
+      {"=IF(@>5,\"big\",\"small\")",
+       "4c00000000fdff1e05000d19020d001703006200690067001908140017050073006d0061006c006c001908030042030100"},
+      {"=CHOOSE(1,@,~)", "1e010019040200060011001c002c00000000fdff19080e002c00000000feff1908030042036400"},
+      {"=IFERROR(1/(@-1),#N/A)", "1e01004c00000000fdff1e0100041506198002001c2a1908020041e001"},
+      {"=@*TRUE", "4c00000000fdff1d0105"},
+      {"=@%", "4c00000000fdff14"},
+      {"=+@", "4c00000000fdff12"},
+      {"=@*1.5", "4c00000000fdff1f000000000000f83f05"},
+      {"=@*100000", "4c00000000fdff1f00000000006af84005"},
+      {"=@&~", "4c00000000fdff4c00000000feff08"},
+      {"=@=~", "4c00000000fdff4c00000000feff0b"},
+      {"=(@*10)", "4c00000000fdff1e0a000515"},
+      {"=1+2", "1e01001e020003"},
+      {"=\"x\"", "1701007800"},
+      {"=@", "4c00000000fdff"},
+      {"=-@", "4c00000000fdff13"},
+      {"=10*@", "1e0a004c00000000fdff05"},
+      {"=@+10", "4c00000000fdff1e0a0003"},
+      {"=@*10+1", "4c00000000fdff1e0a00051e010003"},
+      {"=@*10*2", "4c00000000fdff1e0a00051e020005"},
+      {"=(@)*10", "4c00000000fdff151e0a0005"},
+      {"=ABS((@))*10", "4c00000000fdff154118001e0a0005"},
+      {"=(ABS(@))*10", "4c00000000fdff411800151e0a0005"},
+      {"=SIGN(@)*10", "4c00000000fdff411a001e0a0005"},
+      {"=SUM(@,1)", "2c00000000fdff1e010042020400"},
+      {"=@&\"x\"", "4c00000000fdff170100780008"},
+      {"=@^2", "4c00000000fdff1e020007"},
+      {"=$B$2*@", "440100000001004c00000000fdff05"},
+      {"=$@*10", "4c0000000000801e0a0005"},
+      {"=A$2+@", "4c01000000fd7f4c00000000fdff03"},
+      {"= @*10", "194000014c00000000fdff1e0a0005"},
+      {"=@ * 10", "4c00000000fdff194000011e0a001940000105"},
+      {"= 5", "194000011e0500"},
+      {"=1.5", "1f000000000000f83f"},
+      {"=RAND()*@", "19010000413f004c00000000fdff05"},
+      {"=NOW()+@", "19010000414a004c00000000fdff03"},
+      {"=IF(@>5,,@)", "4c00000000fdff1e05000d190205001619080e002c00000000fdff1908030042030100"},
+  };
+  for (const auto& [pattern, rgce] : shapes) {
     SCOPED_TRACE(pattern);
-    const bool constant = std::string(pattern) == "=5";
+    ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {std::string("1,3:6,3 after 1,3: ") + rgce}, "E1,3");
+  }
+}
+
+TEST(XlsbSharedFormula, ShapesExcelNeverSharesAreWrittenCellByCell) {
+  // Area corners with different relative / absolute flags, an intersection or a union (PtgMemArea), a sheet-qualified
+  // reference (Ref3d / Area3d), and a lone argument-less function, PtgInt, PtgBool or PtgErr. Opening the save groups
+  // the six cells of each shape with a reference again; the others join none.
+  const MergeRange ref{1, 3, 6, 3};
+  for (const char* pattern : {"=SUM($A$2:@)", "=SUM(A$2:$~)", "=SUM(@:~ @)", "=SUM((@,~))", "=Sheet1!@*10",
+                              "=SUM(Sheet1!@:~)", "=PI()", "=5", "=TRUE", "=#N/A"}) {
+    SCOPED_TRACE(pattern);
+    const bool constant = std::string(pattern).find_first_of("@~") == std::string::npos;
     ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr,
                 constant ? std::vector<MergeRange>{} : std::vector<MergeRange>{ref});
+  }
+}
+
+TEST(XlsbSharedFormula, ChainedRangeStructuredReferenceAndArrayValuedShapesAreWrittenCellByCell) {
+  // A range chained over three cells, a structured reference, and formulas Excel stores as single-cell arrays
+  // (INDIRECT, an inline LAMBDA call, an array constant), which reach the writer marked dynamic-array: no BrtShrFmla.
+  const MergeRange ref{1, 3, 6, 3};
+  const auto row_text = [](const char* head, std::uint32_t row, const char* tail) {
+    return std::string(head) + std::to_string(row + 1U) + tail;
+  };
+  constexpr std::size_t kFirstArrayValued = 2U;
+  const std::function<std::string(std::uint32_t, std::uint32_t)> shapes[] = {
+      [&](std::uint32_t row, std::uint32_t) {
+        const std::string r = std::to_string(row + 1U);
+        return "=SUM(A" + r + ":B" + r + ":C" + r + ")";
+      },
+      [](std::uint32_t, std::uint32_t) { return std::string("=T[@a]*10"); },
+      [&](std::uint32_t row, std::uint32_t) {
+        return row_text("=INDIRECT(\"B\"&ROW(A", row, "))+A") + std::to_string(row + 1U);
+      },
+      [&](std::uint32_t row, std::uint32_t) { return row_text("=LAMBDA(x,x*2)(A", row, ")"); },
+      [&](std::uint32_t row, std::uint32_t) { return row_text("=INDEX({1,2},1)+A", row, ""); },
+  };
+  for (std::size_t i = 0; i < std::size(shapes); ++i) {
+    SCOPED_TRACE(i);
+    Workbook wb = GroupBookOf(Cells(ref), &ref, shapes[i]);
+    wb.set_cell_value(0, 0, 0, Value::text("a"));
+    wb.set_cell_value(0, 0, 1, Value::text("b"));
+    TableMetadata table;
+    table.name = "T";
+    table.display_name = "T";
+    table.ref = "A1:B9";
+    table.columns = {TableColumn{}, TableColumn{}};
+    table.columns[0].name = "a";
+    table.columns[1].name = "b";
+    ASSERT_TRUE(wb.add_table(table).has_value());
+    for (const auto& [row, col] : Cells(ref)) {
+      wb.sheet(0).set_cell_dynamic_array(row, col, i >= kFirstArrayValued);
+    }
+    if (i >= kFirstArrayValued) {
+      // Entered in a cell of its own, the formula takes the dynamic-array mark.
+      constexpr std::uint32_t kEntryRow = 10U;
+      ASSERT_TRUE(wb.set_cell_formula(0, kEntryRow, ref.first_col, shapes[i](kEntryRow, ref.first_col)).has_value());
+      EXPECT_TRUE(wb.sheet(0).cell_at(kEntryRow, ref.first_col)->dynamic_array);
+    }
+    auto saved = write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(saved));
+    EXPECT_TRUE(ReadLayout(saved.value(), 0).shared.empty());
+  }
+}
+
+TEST(XlsbSharedFormula, ImplicitIntersectionOfAnAreaIsOneRecord) {
+  const MergeRange ref{1, 3, 6, 3};
+  ExpectSaved(GroupBookOf(Cells(ref), &ref,
+                          [](std::uint32_t row, std::uint32_t) {
+                            const std::string r = std::to_string(row + 1U);
+                            return "=@A" + r + ":B" + r + "*10";
+                          }),
+              Cells(ref), {"1,3:6,3 after 1,3: 4d0000000000000000fdfffeff1e0a0005"}, "E1,3");
+}
+
+TEST(XlsbSharedFormula, NameAndSpillReferenceShapesAreOneRecord) {
+  // Excel's tokens with the PtgName index left out: it follows the book's name table. The spill row compares the
+  // PtgName token alone: its ANCHORARRAY call takes value class in a shared body where Excel writes reference class.
+  const MergeRange ref{1, 3, 6, 3};
+  const struct {
+    const char* pattern;
+    const char* before_index;
+    const char* after_index;
+  } shapes[] = {
+      {"=nm", "43", ""},
+      {"=nm+1", "43", "1e010003"},
+      {"=SUM($H$2#)+@", "23", nullptr},
+  };
+  for (const auto& shape : shapes) {
+    SCOPED_TRACE(shape.pattern);
+    Workbook wb = GroupBook(Cells(ref), &ref, shape.pattern);
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("nm", "=5")));
+    wb.sheet(0).set_cell_formula(1, 7, "=SEQUENCE(3)");
+    auto saved = write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(saved));
+    const std::vector<std::string> shared = ReadLayout(saved.value(), 0).shared;
+    ASSERT_EQ(shared.size(), 1U);
+    const std::string head = std::string("1,3:6,3 after 1,3: ") + shape.before_index;
+    constexpr std::size_t kNameIndexHex = 8U;
+    EXPECT_EQ(shared[0].substr(0, head.size()), head);
+    if (shape.after_index != nullptr) {
+      ASSERT_EQ(shared[0].size(), head.size() + kNameIndexHex + std::string(shape.after_index).size());
+      EXPECT_EQ(shared[0].substr(head.size() + kNameIndexHex), shape.after_index);
+    }
   }
 }
 

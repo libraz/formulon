@@ -248,6 +248,7 @@ constexpr Field kFields[] = {
     DataOnly(387, "BrtEndPivotCacheID"),
     DataOnly(390, "BrtBeginColInfos"),
     DataOnly(391, "BrtEndColInfos"),
+    DataOnly(427, "BrtShrFmla: RfX and formula"),
     DataOnly(462, "BrtEndConditionalFormatting"),
     DataOnly(464, "BrtEndCFRule"),
     DataOnly(466, "BrtEndIconSet"),
