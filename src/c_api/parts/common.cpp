@@ -21,9 +21,11 @@
 #include "cf/cf_types.h"
 #include "drawing/drawing_xml.h"
 #include "eval/coerce.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/formula_entry.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_reentry.h"
+#include "eval/text_format/number_format.h"
 #include "io/num_fmt_narrow.h"
 #include "num_fmt_locale.h"
 #include "parser/formula_prefix.h"
@@ -757,6 +759,11 @@ fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::stri
   return 0;
 }
 
+bool entry_accepts_num_fmt(const formulon::Workbook& wb, const std::string& code) {
+  const formulon::eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
+  return formulon::text_format::entry_accepts_format(code);
+}
+
 std::string typed_num_fmt_code(const formulon::Workbook& wb, std::string_view code) {
   return formulon::io::narrow_num_fmt_literals(code, wb.excel_profile().locale, formulon::io::NumFmtReading::kEntry);
 }
@@ -784,6 +791,9 @@ fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, s
   }
 
   // Step 3: append a new custom entry one past every id in use.
+  if (!entry_accepts_num_fmt(wb, code)) {
+    return invalid_argument("number_format is not a number format code Excel accepts", "field=number_format");
+  }
   std::uint32_t next_id = largest_num_fmt_id_in_use(wb, styles);
   std::uint16_t id = 0;
   if (auto rc = append_custom_num_fmt(styles, code, next_id, &id); rc != 0) {

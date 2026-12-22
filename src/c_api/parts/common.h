@@ -530,6 +530,9 @@ std::optional<std::uint16_t> builtin_num_fmt_id_for_code(const formulon::StylesT
 // `code` as Excel reads a number format typed in the workbook's locale: each bare literal it narrows replaced.
 std::string typed_num_fmt_code(const formulon::Workbook& wb, std::string_view code);
 
+// Whether Excel takes `code`, read as `typed_num_fmt_code` returns it, typed into a cell of `wb`'s profile.
+bool entry_accepts_num_fmt(const formulon::Workbook& wb, const std::string& code);
+
 // The `fm_workbook_add_number_format` lookup on `typed_num_fmt_code(wb, given)`: a built-in id whose code in the
 // workbook's profile is that reading, then a registered custom id, else a newly appended custom id.
 fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id);

@@ -1,0 +1,210 @@
+// Number-format codes Excel refuses when typed into a cell, through every setter that registers one.
+
+#include <cstdint>
+#include <string>
+
+#include "formulon_c_styles_test_helpers.h"
+
+namespace {
+
+enum Verdict { kTake, kRefuse, kUnmeasured };
+
+struct EntryRow {
+  const char* code;
+  Verdict ja_jp;
+  Verdict en_us;
+};
+
+// Mac Excel 365 ja-JP and en-US, the code set through Range.NumberFormat.
+constexpr EntryRow kEntryRows[] = {
+    {"0d", kRefuse, kRefuse},
+    {"d0", kRefuse, kRefuse},
+    {"0 d", kRefuse, kRefuse},
+    {"#d", kRefuse, kRefuse},
+    {"?d", kRefuse, kRefuse},
+    {"0.0d", kRefuse, kRefuse},
+    {"00d", kRefuse, kRefuse},
+    {"d00", kRefuse, kRefuse},
+    {"dd0", kRefuse, kRefuse},
+    {"0dd", kRefuse, kRefuse},
+    {"0m", kRefuse, kRefuse},
+    {"m0", kRefuse, kRefuse},
+    {"0s", kRefuse, kRefuse},
+    {"s0", kRefuse, kRefuse},
+    {"0y", kRefuse, kRefuse},
+    {"y0", kRefuse, kRefuse},
+    {"0h", kRefuse, kRefuse},
+    {"h0", kRefuse, kRefuse},
+    {"yyyy0", kRefuse, kRefuse},
+    {"0yyyy", kRefuse, kRefuse},
+    {"0 yyyy", kRefuse, kRefuse},
+    {"yyyy 0", kRefuse, kRefuse},
+    {"[h]0", kRefuse, kRefuse},
+    {"0.0s", kRefuse, kRefuse},
+    {"s.0", kTake, kTake},
+    {"ss.00", kTake, kTake},
+    {"mm:ss.0", kTake, kTake},
+    {"0:00", kRefuse, kRefuse},
+    {"0/d", kRefuse, kRefuse},
+    {"d/0", kRefuse, kRefuse},
+    {"#,##0 d", kRefuse, kRefuse},
+    {"0%d", kRefuse, kRefuse},
+    {"d0%", kRefuse, kRefuse},
+    {"[Red]d0", kRefuse, kRefuse},
+    {"0_d", kTake, kTake},
+    {"0*d", kTake, kTake},
+    {"0\"d\"", kTake, kTake},
+    {"0\\d", kTake, kTake},
+    {"0 \"x\" d", kRefuse, kRefuse},
+    {"d%", kRefuse, kRefuse},
+    {"m1d", kRefuse, kRefuse},
+    {"0E", kRefuse, kRefuse},
+    {"0E+", kRefuse, kRefuse},
+    {"0E+0", kTake, kTake},
+    {"0E-0", kTake, kTake},
+    {"0e+0", kTake, kRefuse},
+    {"0e-0", kTake, kRefuse},
+    {"0E0", kRefuse, kRefuse},
+    {"E+00", kRefuse, kRefuse},
+    {"0E+00d", kRefuse, kRefuse},
+    {"0.0E+00", kTake, kTake},
+    {"e", kTake, kTake},
+    {"0e", kRefuse, kRefuse},
+    {"0G", kRefuse, kRefuse},
+    {"General0", kRefuse, kRefuse},
+    {"0General", kRefuse, kRefuse},
+    {"General 0", kRefuse, kRefuse},
+    {"0N", kRefuse, kRefuse},
+    {"0B", kRefuse, kRefuse},
+    {"B1yyyy", kTake, kTake},
+    {"B2yyyy", kTake, kTake},
+    {"B1d", kTake, kTake},
+    {"0R", kRefuse, kTake},
+    {"ge", kTake, kTake},
+    {"0g", kRefuse, kRefuse},
+    {"ggge", kTake, kTake},
+    {"[$-411]ggge", kTake, kTake},
+    {"AM/PM", kTake, kTake},
+    {"0AM/PM", kTake, kTake},
+    {"0A/P", kTake, kTake},
+    {"h AM/PM", kTake, kTake},
+    {"aaa", kTake, kTake},
+    {"0aaa", kRefuse, kRefuse},
+    {"0ddd", kRefuse, kRefuse},
+    {"d;0", kTake, kTake},
+    {"0;d", kTake, kTake},
+    {"0;;d", kTake, kTake},
+    {"0;0;0;d", kRefuse, kRefuse},
+    {"@d", kRefuse, kRefuse},
+    {"d@", kRefuse, kRefuse},
+    {"0@", kRefuse, kRefuse},
+    {"@0", kRefuse, kRefuse},
+    {"0;\"x\"@", kTake, kTake},
+    {"yyyy", kTake, kTake},
+    {"d", kTake, kTake},
+    {"0.00", kTake, kTake},
+    {"#,##0", kTake, kTake},
+    {"h:mm", kTake, kTake},
+    {"0a", kTake, kTake},
+    {"d\xEF\xBC\x85", kRefuse, kRefuse},
+    {"m\xEF\xBC\x91"
+     "d",
+     kRefuse, kTake},
+    {"yyyy\xE3\x80\x81m", kTake, kTake},
+    {".d", kRefuse, kRefuse},
+    {".h:mm", kRefuse, kRefuse},
+    {"d.", kTake, kTake},
+    {"yyyy.m", kTake, kTake},
+    {",d", kTake, kTake},
+    {":d", kTake, kTake},
+    {"0;0;0;0", kRefuse, kRefuse},
+    {"0;0;0;#", kRefuse, kRefuse},
+    {"0;0;0;%", kRefuse, kRefuse},
+    {"0;0;0;0E+0", kRefuse, kRefuse},
+    {"0;0;0;General", kTake, kTake},
+    {"0;0;0;\"x\"@", kTake, kTake},
+    {"General d", kTake, kTake},
+    {"d General", kTake, kTake},
+    {"dGeneral", kTake, kTake},
+    {"General@", kRefuse, kRefuse},
+    {"General%", kTake, kTake},
+    {"General.d", kRefuse, kRefuse},
+    {"Generald", kTake, kTake},
+    {"0;0;0;.", kRefuse, kRefuse},
+    {"0;0;0;,", kTake, kTake},
+    {"0;0;0;/", kRefuse, kRefuse},
+    {"0!d", kRefuse, kRefuse},
+    {"0!0", kTake, kTake},
+    {"!d", kTake, kTake},
+    {"d!", kTake, kTake},
+    {"0\\!d", kRefuse, kRefuse},
+};
+
+struct JaCharRow {
+  const char* code;
+  bool taken;
+};
+
+// Mac Excel 365 ja-JP, `0` followed by one ASCII character.
+constexpr JaCharRow kJaCharRows[] = {
+    {"0\"", false}, {"0*", false}, {"0/", false}, {"0@", false}, {"0[", false}, {"0\\", false}, {"0_", false},
+    {"0B", false},  {"0D", false}, {"0E", false}, {"0G", false}, {"0H", false}, {"0M", false},  {"0N", false},
+    {"0R", false},  {"0S", false}, {"0Y", false}, {"0b", false}, {"0d", false}, {"0e", false},  {"0g", false},
+    {"0h", false},  {"0m", false}, {"0n", false}, {"0r", false}, {"0s", false}, {"0y", false},  {"0#", true},
+    {"0,", true},   {"0.", true},  {"0;", true},  {"0?", true},  {"0 ", true},  {"0!", true},   {"0&", true},
+    {"0'", true},   {"0(", true},  {"0)", true},  {"0+", true},  {"0-", true},  {"0:", true},   {"0<", true},
+    {"0=", true},   {"0>", true},  {"0]", true},  {"0^", true},  {"0`", true},  {"0{", true},   {"0|", true},
+    {"0}", true},   {"0~", true},  {"01", true},  {"02", true},  {"03", true},  {"04", true},   {"05", true},
+    {"06", true},   {"07", true},  {"08", true},  {"09", true},  {"0a", true},  {"0c", true},   {"0f", true},
+    {"0i", true},   {"0j", true},  {"0k", true},  {"0l", true},  {"0o", true},  {"0q", true},   {"0t", true},
+    {"0u", true},   {"0v", true},  {"0w", true},  {"0x", true},  {"0z", true},  {"0A", true},   {"0C", true},
+    {"0F", true},   {"0I", true},  {"0J", true},  {"0K", true},  {"0L", true},  {"0O", true},   {"0Q", true},
+    {"0T", true},   {"0U", true},  {"0V", true},  {"0W", true},  {"0X", true},  {"0Z", true},
+};
+
+// The status `fm_workbook_add_number_format` returns for `code` in a fresh book of `profile`.
+fm_status_t AddIn(const char* profile, const char* code) {
+  WorkbookGuard wb;
+  EXPECT_EQ(fm_workbook_create_for_profile(profile, &wb.handle), 0);
+  uint32_t id = 0;
+  return fm_workbook_add_number_format(wb.handle, code, &id);
+}
+
+void ExpectVerdict(const char* profile, const char* code, Verdict verdict) {
+  if (verdict == kUnmeasured) {
+    return;
+  }
+  const fm_status_t want = verdict == kTake ? 0 : FM_STATUS_INVALID_ARGUMENT;
+  EXPECT_EQ(AddIn(profile, code), want) << profile << " " << code;
+}
+
+}  // namespace
+
+TEST(FormulonCApiNumFmtEntry, CodesFollowExcelsEntryGrammar) {
+  for (const EntryRow& row : kEntryRows) {
+    ExpectVerdict("mac-365-ja_JP", row.code, row.ja_jp);
+    ExpectVerdict("mac-365-en_US", row.code, row.en_us);
+  }
+}
+
+// A lower-case exponent is taken where `r` is a date letter: Mac Excel 365 zh-TW takes it, zh-CN and ko-KR refuse it.
+TEST(FormulonCApiNumFmtEntry, LowerCaseExponentFollowsTheLocale) {
+  for (const char* code : {"0e+0", "0e-0", "0.0e+00", "#e+#"}) {
+    ExpectVerdict("mac-365-zh_TW", code, kTake);
+    ExpectVerdict("mac-365-zh_CN", code, kRefuse);
+    ExpectVerdict("mac-365-ko_KR", code, kRefuse);
+  }
+}
+
+// it-IT's `x`, a date letter TEXT renders as nothing, is text at entry: Mac Excel 365 it-IT takes `0X` and `0x`.
+TEST(FormulonCApiNumFmtEntry, ItalianBlankDateLetterIsTextAtEntry) {
+  for (const char* code : {"0X", "0x"}) {
+    ExpectVerdict("mac-365-it_IT", code, kTake);
+  }
+}
+
+TEST(FormulonCApiNumFmtEntry, JaZeroAndOneAsciiCharacter) {
+  for (const JaCharRow& row : kJaCharRows) {
+    ExpectVerdict("mac-365-ja_JP", row.code, row.taken ? kTake : kRefuse);
+  }
+}

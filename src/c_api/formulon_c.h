@@ -10439,10 +10439,11 @@ typedef struct {
  *           name or a data field's name (rules above);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range, `CLEAR` hits a field that does not accept it, a
  *           flag is not 0 / 1, `sort_order` is not an `fm_pivot_sort_order_t`, `MANUAL`
- *           meets a by-field key, `SET` carries a `NULL` string, or `custom_name` is longer
- *           than 255 UTF-16 code units;
+ *           meets a by-field key, `SET` carries a `NULL` string, `custom_name` is longer
+ *           than 255 UTF-16 code units, or a `SET` `number_format` is a new code Excel refuses
+ *           (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when a `SET` `number_format` would append a custom number
- *           format that `fm_workbook_add_number_format` refuses.
+ *           format that `fm_workbook_add_number_format` refuses (a full table or no id left).
  */
 FM_API fm_status_t fm_sheet_update_pivot_field(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                size_t field_index, const fm_pivot_field_patch_t* patch);
@@ -10804,11 +10805,12 @@ FM_API fm_status_t fm_sheet_get_pivot_data_field_count(const fm_workbook_t* wb, 
  *           `spec->show_as_base_field` is not an index into the pivot's fields
  *           (the pivot is left unchanged);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->aggregation` / `spec->show_as`
- *           names no declared enumerator;
+ *           names no declared enumerator, or `spec->number_format` is a new code Excel refuses
+ *           (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when the cache has calculated items and
  *           `spec->aggregation` is Average, StdDev, StdDevP, Var or VarP, or when
  *           `spec->number_format` would append a custom number format that
- *           `fm_workbook_add_number_format` refuses;
+ *           `fm_workbook_add_number_format` refuses (a full table or no id left);
  *         `FM_STATUS_ALREADY_EXISTS` (7) when a non-NULL `spec->name` is another
  *           data field's name, an empty or blank one included, or a field's name.
  */
@@ -14399,13 +14401,15 @@ typedef struct {
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `range` or `patch` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `patch->struct_size` is below the v1 size, the rect is out of
- *         range, or a patch value is refused as above;
+ *         range, a patch value is refused as above, or `patch->number_format` is a new code Excel refuses
+ *         (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a string is not valid UTF-8;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the rectangle covers more than 134,217,728 cells and is
  *         not a whole row or column selection, or a gradient has more than 1024 stops (the engine's own ceilings,
  *         not Excel limits);
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `patch->number_format` would append a custom number format
- *           that `fm_workbook_add_number_format` refuses. Nothing changes on failure.
+ *           that `fm_workbook_add_number_format` refuses (a full table or no id left). Nothing changes on
+ *           failure.
  */
 FM_API fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                                const fm_cell_format_patch_t* patch);
@@ -14761,10 +14765,11 @@ FM_API fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_
  *           or `number_format` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
  *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
- *           present alignment states a value outside its range;
+ *           present alignment states a value outside its range, or `number_format` is a new code Excel
+ *           refuses (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `number_format` would append a custom number format
- *           that `fm_workbook_add_number_format` refuses.
+ *           that `fm_workbook_add_number_format` refuses (a full table or no id left).
  */
 FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record, uint32_t* out_dxf_index);
 
@@ -14780,11 +14785,12 @@ FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record
  *           or `number_format` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
  *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
- *           present alignment states a value outside its range;
+ *           present alignment states a value outside its range, or `number_format` is a new code Excel
+ *           refuses (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `dxf_index` is not below the dxf count;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `number_format` would append a custom number format
- *           that `fm_workbook_add_number_format` refuses.
+ *           that `fm_workbook_add_number_format` refuses (a full table or no id left).
  */
 FM_API fm_status_t fm_workbook_set_dxf(fm_workbook_t* wb, uint32_t dxf_index, const fm_dxf_t* record);
 
@@ -15260,7 +15266,11 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  *   2. Otherwise existing custom entries, those read from a file included,
  *      whose ids effectively resolve to their code are searched; the first
  *      match returns its registered id.
- *   3. Otherwise a new custom entry is appended with id
+ *   3. Otherwise a code Excel refuses when typed into a cell in the workbook's
+ *      profile, such as a section that mixes a date or time token with a
+ *      number token, returns `FM_STATUS_INVALID_ARGUMENT` (2) and changes
+ *      nothing; a code the workbook already holds still resolves at step 2.
+ *      Any other code is appended as a new custom entry with id
  *      `max(existing_custom_id, 163) + 1`, and the new id is returned.
  *      When the workbook already holds 206 custom number formats, as Excel
  *      refuses one more, or the 16-bit OOXML id space is exhausted, the function
@@ -15269,7 +15279,9 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  *      a loaded book holding more keeps them all.
  *
  * The id is valid for the life of the workbook; a save may renumber the custom
- * formats a file supplied, and every record using one follows.
+ * formats a file supplied, and every record using one follows. A code a file
+ * holds is kept, even one this call refuses as new; Excel itself asks to repair
+ * a workbook that holds such a code when it opens it.
  *
  * `number_format` must be a NUL-terminated UTF-8 pointer; passing `NULL`
  * is treated as the empty string.
@@ -15277,6 +15289,7 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `out_num_fmt_id` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `number_format` is malformed UTF-8;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when Excel refuses `number_format` as a new code (step 3);
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when the workbook already holds 206 custom number formats or no
  *           custom OOXML id remains.
  */
@@ -15432,7 +15445,8 @@ FM_API fm_status_t fm_workbook_remove_cell_style(fm_workbook_t* wb, const char* 
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a font name or format code is
  *           malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `batch->struct_size` is wrong, a font size is
- *           outside `1..409`, a font charset outside `0..255`, or an xf is invalid;
+ *           outside `1..409`, a font charset outside `0..255`, an xf is invalid, or a format code is a new
+ *           code Excel refuses (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when an xf's font, fill, border or style xf index
  *           is past its table (counting the batch's own records);
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when a fill has more than 1024 gradient stops;

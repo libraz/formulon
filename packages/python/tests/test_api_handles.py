@@ -637,6 +637,11 @@ class PivotNumberFormatTests(unittest.TestCase):
             self.assertRegex(_pivot_part(wb), r'<pivotField [^>]*numFmtId="9"')
             self.assertEqual(pivot.list_fields()[amount].number_format, "0%")
 
+            # A new code Excel does not accept is refused and the field keeps its format.
+            with self.assertRaises(formulon.InvalidArgumentError):
+                pivot.update_field(amount, number_format="0d")
+            self.assertEqual(pivot.list_fields()[amount].number_format, "0%")
+
             # "" and None mean no format.
             for none in ("", None):
                 with self.subTest(number_format=none):

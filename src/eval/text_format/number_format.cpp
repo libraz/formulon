@@ -23,6 +23,7 @@
 
 #include "eval/eval_profile_scope.h"
 #include "eval/text_format/format_localize.h"
+#include "eval/text_format/number_format_scanner.h"
 #include "eval/text_format/number_format_types.h"
 #include "eval/text_format/render_date.h"
 #include "eval/text_format/render_numeric.h"
@@ -140,7 +141,8 @@ bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
   }
   for (std::size_t i = 0; i < parsed.sections.size(); ++i) {
     const Section& section = parsed.sections[i];
-    if (section.has_invalid_bracket || (section.has_wide_fill && dialect == FormatDialect::kLocalized) ||
+    if (section.has_invalid_bracket || section.mixes_date_and_digits ||
+        (section.has_wide_fill && dialect == FormatDialect::kLocalized) ||
         (i >= 2U && section.cond_op != CondOp::kNone)) {
       return false;
     }
@@ -474,6 +476,151 @@ bool shows_calendar_date(std::string_view format, FormatDialect dialect) {
   }
   const std::vector<Token>& tokens = held->sections[0].tokens;
   return std::any_of(tokens.begin(), tokens.end(), [](const Token& t) { return is_calendar_tok(t.kind); });
+}
+
+namespace {
+
+// The bare byte an unprotected one-byte literal holds, else '\0'.
+char bare_byte(const Token& tk, std::string_view raw) noexcept {
+  if (tk.kind != Tok::Literal || tk.protected_literal || tk.lit_end != tk.lit_begin + 1U ||
+      tk.lit_begin >= raw.size()) {
+    return '\0';
+  }
+  return raw[tk.lit_begin];
+}
+
+// Whether Excel's entry takes one section; `index` is its position, `raw` its text.
+bool entry_accepts_section(const Section& section, std::string_view raw, std::size_t index, const LocaleFacts& facts) {
+  const std::vector<Token>& toks = section.tokens;
+  bool date = false;
+  bool number = false;
+  bool general = false;
+  bool at = false;
+  bool slash = false;
+  bool percent = false;
+  bool point = false;
+  bool point_before_date = false;
+  for (std::size_t k = 0; k < toks.size(); ++k) {
+    const Tok kind = toks[k].kind;
+    if (kind == Tok::Point) {
+      point = true;
+      point_before_date = point_before_date || !date;
+    }
+    if (kind == Tok::SciPlus || kind == Tok::SciMinus) {
+      // A lower-case `e+` is an exponent where `r` is a date letter (ja-JP, zh-TW); elsewhere it is the year letter.
+      if (raw[toks[k].lit_begin] == 'e' && facts.r_letter == RLetter::kLiteral) {
+        date = true;
+        continue;
+      }
+      const auto placeholder = [](const Token& t) { return number_format_detail::is_digit_placeholder(t.kind); };
+      if (std::none_of(toks.begin(), toks.begin() + static_cast<std::ptrdiff_t>(k), placeholder) ||
+          std::none_of(toks.begin() + static_cast<std::ptrdiff_t>(k) + 1, toks.end(), placeholder)) {
+        return false;
+      }
+      number = true;
+    } else if (number_format_detail::is_digit_placeholder(kind)) {
+      number = true;
+    } else if (kind == Tok::Percent) {
+      percent = true;
+    } else if (kind == Tok::GeneralNumber) {
+      general = true;
+    } else if (kind == Tok::At) {
+      at = true;
+    } else if (kind == Tok::AmPm || kind == Tok::AP || kind == Tok::AmPmChinese || kind == Tok::DateBlank) {
+      continue;
+    } else if (kind == Tok::FracSecDigits || number_format_detail::is_date_tok(kind)) {
+      date = true;
+    } else if (const char c = bare_byte(toks[k], raw); c != '\0') {
+      if (c == 'B' && k + 1 < toks.size() &&
+          (bare_byte(toks[k + 1], raw) == '1' || bare_byte(toks[k + 1], raw) == '2')) {
+        ++k;  // `B1` / `B2` calendar switch.
+      } else if (c == 'B' || c == 'N' || (c == 'R' && facts.r_letter != RLetter::kLiteral)) {
+        return false;
+      } else if (c >= '1' && c <= '9') {
+        number = true;
+      } else if (c == '/' && toks[k].fraction_slash_candidate) {
+        slash = true;
+      }
+    }
+  }
+  // A `%` beside General is literal text; elsewhere it scales a number.
+  number = number || (percent && !general);
+  // A bare `.` ahead of a section's first date or time token, or in the text section, reads as a decimal point.
+  if ((general && number) || (date && point_before_date) || (index == 3U && point)) {
+    return false;
+  }
+  if ((date && number) || (at && (date || number || general)) || (index == 3U && (date || number))) {
+    return false;
+  }
+  return !(slash && number && !section.is_fraction);
+}
+
+constexpr std::string_view kGeneralWord = "General";
+
+// Whether `General`, in any case, starts at `i` with a letter right after it.
+bool general_prefix_at(std::string_view format, std::size_t i) {
+  return i + kGeneralWord.size() < format.size() &&
+         strings::case_insensitive_starts_with(format.substr(i), kGeneralWord) &&
+         strings::is_ascii_alpha(format[i + kGeneralWord.size()]);
+}
+
+// `format` as entry reads it: a full-width form the entry kept, other than `％`, and every `!` are literal text, where
+// TEXT() would fold the one to its ASCII syntax and read the other as an escape of the next character.
+std::string entry_reading(std::string_view format) {
+  using number_format_detail::past_closer;
+  using number_format_detail::utf8_scalar_width;
+  std::string out;
+  out.reserve(format.size() + 8U);
+  std::size_t i = 0;
+  while (i < format.size()) {
+    const char c = format[i];
+    std::size_t end = i + 1U;
+    if (c == '"' || c == '[') {
+      end = past_closer(format, i, c == '"' ? '"' : ']');
+    } else if ((c == '\\' || c == '_' || c == '*') && i + 1U < format.size()) {
+      end = i + 1U + utf8_scalar_width(format, i + 1U);
+    } else if (c == '!') {
+      out.push_back('\\');
+    } else if (general_prefix_at(format, i)) {
+      // Entry reads `General` as the keyword even when a letter follows it.
+      out.append(format.substr(i, kGeneralWord.size()));
+      out.append("\"\"");
+      i += kGeneralWord.size();
+      continue;
+    } else if (static_cast<unsigned char>(c) >= 0x80U) {
+      end = i + utf8_scalar_width(format, i);
+      const std::string_view scalar = format.substr(i, end - i);
+      // U+FF01..U+FF5E, the full-width forms of printable ASCII.
+      const bool fullwidth_ascii = scalar.size() == 3U && scalar[0] == '\xEF' &&
+                                   ((scalar[1] == '\xBC' && static_cast<unsigned char>(scalar[2]) >= 0x81U) ||
+                                    (scalar[1] == '\xBD' && static_cast<unsigned char>(scalar[2]) <= 0x9EU));
+      if (fullwidth_ascii && scalar != number_format_detail::kFullwidthPercent) {
+        out.push_back('\\');
+      }
+    }
+    out.append(format.substr(i, end - i));
+    i = end;
+  }
+  return out;
+}
+
+}  // namespace
+
+bool entry_accepts_format(std::string_view format) {
+  const std::shared_ptr<const ParsedFormat> held = parse_format_cached(entry_reading(format), FormatDialect::kStored);
+  const ParsedFormat& parsed = *held;
+  if (!parsed.spelling_valid || parsed.sections.size() > 4U) {
+    return false;
+  }
+  const LocaleFacts& facts = locale_facts(eval::current_eval_profile());
+  for (std::size_t i = 0; i < parsed.sections.size(); ++i) {
+    const Section& section = parsed.sections[i];
+    if (section.has_invalid_bracket || (i >= 2U && section.cond_op != CondOp::kNone) ||
+        !entry_accepts_section(section, parsed.raw[i], i, facts)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 }  // namespace text_format

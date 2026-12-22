@@ -611,7 +611,12 @@ TokenStep rule_scientific(TokenizeCursor& cur, char c) {
   // follow a digit token; we still emit the token and let the classifier
   // require the sign.
   if ((c == 'E' || c == 'e') && i + 1 < fmt.size() && (fmt[i + 1] == '+' || fmt[i + 1] == '-')) {
-    push_plain_token(toks, fmt[i + 1] == '+' ? Tok::SciPlus : Tok::SciMinus);
+    // The span covers the marker so a reader can tell `e+` from `E+`.
+    Token t;
+    t.kind = fmt[i + 1] == '+' ? Tok::SciPlus : Tok::SciMinus;
+    t.lit_begin = i;
+    t.lit_end = i + 2;
+    toks.push_back(t);
     i += 2;
     return TokenStep::kTaken;
   }

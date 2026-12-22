@@ -95,8 +95,8 @@ struct Token {
   // the fractional-digit count. Keep this wide enough for a user-supplied
   // fractional-second run; the renderer caps arithmetic precision separately.
   std::size_t width = 0;
-  // Byte range inside the format string (Literal only). `lit_begin <=
-  // lit_end`; empty slices are legal and simply contribute no output.
+  // Byte range inside the section text (Literal, Percent, SciPlus and
+  // SciMinus). `lit_begin <= lit_end`; empty slices contribute no output.
   std::size_t lit_begin = 0;
   std::size_t lit_end = 0;
   // A literal copied from a quoted or escaped payload cannot introduce a
@@ -155,6 +155,9 @@ struct Section {
   // have rendered.
   bool has_invalid_bracket = false;
 
+  // Set when a date or time token, AM/PM included, shares the section with a digit placeholder. TEXT() and cell
+  // display reject such a section; a code typed into a cell is judged by its own grammar.
+  bool mixes_date_and_digits = false;
   // Set when an `*X` fill uses a wide character. TEXT() rejects such a format; cell display ignores it.
   bool has_wide_fill = false;
 

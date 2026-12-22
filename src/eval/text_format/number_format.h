@@ -105,6 +105,15 @@ bool is_text_format(std::string_view format, FormatDialect dialect);
 /// month, day, weekday or era token.
 bool shows_calendar_date(std::string_view format, FormatDialect dialect);
 
+/// True when Excel takes the stored-dialect `format` as a code typed in the
+/// evaluation profile's locale. Excel refuses a section that mixes a date or
+/// time token with a number token, an exponent missing a digit placeholder on
+/// either side, `General` beside a digit, `@` beside either, a bare `.` ahead
+/// of a section's first date or time token or in the text section, a date or
+/// number token in the text section, and a format letter that forms no token.
+/// A code no measured row decides is taken.
+bool entry_accepts_format(std::string_view format);
+
 }  // namespace text_format
 }  // namespace formulon
 

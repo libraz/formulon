@@ -56,8 +56,12 @@ export interface WorkbookOoxml {
    *  at `max(existing_custom_id, 163) + 1`. Under en-US `m/d/yy` is id 14; the ECMA-376 spelling `mm-dd-yy` is
    *  a custom format. `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character.
    *  A workbook already holding 206 custom formats, as many as Excel takes, refuses a new one with
-   *  `StatusCode.PreconditionFailed`; a built-in or registered code still resolves. The id is valid for the life
-   *  of the workbook; a save may renumber the custom formats a file supplied, and every record using one follows. */
+   *  `StatusCode.PreconditionFailed`; a built-in or registered code still resolves. A new code Excel does not accept
+   *  when typed into a cell in the workbook's profile, such as a section mixing a date or time token with a number
+   *  token, fails with `StatusCode.InvalidArgument`; a code the workbook already holds still resolves. The id is
+   *  valid for the life of the workbook; a save may renumber the custom formats a file supplied, and every record
+   *  using one follows. A code a file holds is kept, even one this call refuses as new; Excel itself asks to repair a
+   *  workbook that holds such a code when it opens it. */
   addNumberFormat(numberFormat: string): number;
   /** Adds an `<xf>` record (deduplicating against existing entries).
    *  A font / fill / border index past its table fails with `StatusCode.IndexOutOfRange` and an unregistered

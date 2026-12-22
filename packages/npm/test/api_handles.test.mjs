@@ -631,6 +631,10 @@ test('pivot numberFormat is a format code and the builtin id 27 survives a round
     assert.match(pivotPart(wb), /<pivotField [^>]*numFmtId="9"/);
     assert.equal(pivot.listFields()[amount].numberFormat, '0%');
 
+    // A new code Excel does not accept is refused and the field keeps its format.
+    expectCode(() => pivot.updateField(amount, { numberFormat: '0d' }), formulon.StatusCode.InvalidArgument);
+    assert.equal(pivot.listFields()[amount].numberFormat, '0%');
+
     // "" and null mean no format.
     for (const none of ['', null]) {
       pivot.updateField(amount, { numberFormat: '#,##0' });

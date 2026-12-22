@@ -12765,9 +12765,13 @@ class WorkbookOoxml(_NoCopy):
         becomes its ASCII or half-width form (under ja-JP ``0、`` reads as ``0,`` and
         ``0％`` as id 9). A built-in id whose profile code equals that reading wins (``m/d/yy`` is 14 under en-US);
         the ECMA-376 spelling ``mm-dd-yy`` becomes a custom format. The id is valid for the life of the workbook; a
-        save may renumber the custom formats a file supplied, and every record using one follows.
+        save may renumber the custom formats a file supplied, and every record using one follows. A code a file holds is
+        kept, even one this method refuses as new; Excel itself asks to repair a workbook that holds such a code when it
+        opens it.
 
         Raises:
+          InvalidArgumentError: when the code is new and Excel does not accept it typed into a cell in the workbook's
+            profile, such as a section mixing a date or time token with a number token.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when the workbook already holds 206 custom
             formats, as many as Excel takes, and the code is neither built-in nor registered.
         """
@@ -12839,8 +12843,9 @@ class WorkbookOoxml(_NoCopy):
 
         Raises:
           SecurityError: when its fill has more than 1024 gradient stops.
+          InvalidArgumentError: for a new ``number_format`` Excel does not accept (see :meth:`add_number_format`).
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` for a ``number_format``
-            :meth:`add_number_format` refuses.
+            :meth:`add_number_format` refuses at a full table.
         """
         if not isinstance(input, (DxfInput, Dxf)):
             raise TypeError(_argument_message("input", "must be a DxfInput"))
@@ -12858,8 +12863,9 @@ class WorkbookOoxml(_NoCopy):
         raises ``SecurityError`` for a fill with more than 1024 gradient stops.
 
         Raises:
+          InvalidArgumentError: for a new ``number_format`` Excel does not accept (see :meth:`add_number_format`).
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` for a ``number_format``
-            :meth:`add_number_format` refuses.
+            :meth:`add_number_format` refuses at a full table.
         """
         if not isinstance(input, (DxfInput, Dxf)):
             raise TypeError(_argument_message("input", "must be a DxfInput"))

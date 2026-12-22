@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import datetime
+import io
 import unittest
+import zipfile
 
 import formulon
 from formulon import (
@@ -25,6 +27,23 @@ def _xf(num_fmt_id: int) -> formulon.CellXfInput:
         border_index=0,
         num_fmt_id=num_fmt_id,
     )
+
+
+def _part(package: bytes, name: str) -> bytes:
+    with zipfile.ZipFile(io.BytesIO(package)) as z:
+        return z.read(name)
+
+
+def _replace_in_part(package: bytes, name: str, old: bytes, new: bytes) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package)) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            data = src.read(info.filename)
+            if info.filename == name:
+                assert data.count(old) == 1, name
+                data = data.replace(old, new)
+            dst.writestr(info, data)
+    return out.getvalue()
 
 
 class _Base(unittest.TestCase):
@@ -82,6 +101,46 @@ class StyleTableTests(_Base):
         self.assertEqual(err.exception.code, formulon.StatusCode.PRECONDITION_FAILED)
         self.assertGreaterEqual(ooxml.add_number_format('0"c0"'), 164)
         self.assertEqual(ooxml.add_number_format("0.00"), 2)
+
+    def test_a_new_code_excel_refuses_raises_invalid_argument_from_every_setter(self) -> None:
+        ooxml = self.wb.ooxml
+        with self.assertRaises(formulon.InvalidArgumentError):
+            ooxml.add_number_format("0d")
+        with self.assertRaises(formulon.InvalidArgumentError):
+            ooxml.add_dxf(formulon.DxfInput(number_format="General0"))
+        with self.assertRaises(formulon.InvalidArgumentError):
+            self.ws.update_cell_format("A1", number_format="@0")
+        self.assertEqual(ooxml.add_number_format('0"x"'), 164)
+
+    def test_a_loaded_code_excel_refuses_is_kept_and_saved(self) -> None:
+        # The setters refuse such a code; one read from a file is kept. The save writes a code with no literal as it
+        # is. The .xlsx save escapes the literal `.` of `0.00d` as it escapes literals beside a date token, where the
+        # .xlsb save writes it as read; this pins the current text until the save-time escaping of loaded codes is
+        # settled for both formats.
+        cases = (
+            ("#0#", "#0d", {formulon.WorkbookFormat.XLSX: "#0d", formulon.WorkbookFormat.XLSB: "#0d"}),
+            ("0.000", "0.00d", {formulon.WorkbookFormat.XLSX: "0\\.00d", formulon.WorkbookFormat.XLSB: "0.00d"}),
+        )
+        for stored, refused, written in cases:
+            with self.assertRaises(formulon.InvalidArgumentError):
+                self.wb.ooxml.add_number_format(refused)
+            for fmt, part, enc in (
+                (formulon.WorkbookFormat.XLSX, "xl/styles.xml", "utf-8"),
+                (formulon.WorkbookFormat.XLSB, "xl/styles.bin", "utf-16-le"),
+            ):
+                with self.subTest(code=refused, fmt=fmt):
+                    src = Workbook.create_default()
+                    self.addCleanup(src.close)
+                    # A cell uses the record: a loaded record no xf uses is not saved.
+                    src.sheet(0).set_number("A1", 45356)
+                    src.sheet(0).update_cell_format("A1", number_format=stored)
+                    package = _replace_in_part(src.save(format=fmt), part, stored.encode(enc), refused.encode(enc))
+                    loaded = Workbook.load(package)
+                    self.addCleanup(loaded.close)
+                    self.assertEqual(loaded.sheet(0).get_cell_format("A1").number_format, refused)
+                    saved = _part(loaded.save(format=fmt), part)
+                    self.assertEqual(saved.count(written[fmt].encode(enc)), 1)
+                    self.assertNotIn(stored.encode(enc), saved)
 
 
 class CellStyleTests(_Base):

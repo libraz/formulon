@@ -845,8 +845,10 @@ class Pivot(_NoCopy):
         Raises:
           TypeError: when a flag is not a ``bool`` (``None`` included) or a
             string argument is neither a ``str`` nor ``None``.
+          InvalidArgumentError: for a new ``number_format`` Excel does not accept
+            (see :meth:`WorkbookOoxml.add_number_format`).
           FormulonError: if calculation fails, with ``StatusCode.PRECONDITION_FAILED`` for a
-            ``number_format`` :meth:`WorkbookOoxml.add_number_format` refuses, or with
+            ``number_format`` :meth:`WorkbookOoxml.add_number_format` refuses at a full table, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         patch = {
@@ -1508,8 +1510,10 @@ class Pivot(_NoCopy):
           AlreadyExistsError: when a given ``spec.name`` is another data field's
             name, an empty or blank one included, or a field's name; nothing changes.
             ``set_data_field`` lets an entry keep the caption it already shows.
+          InvalidArgumentError: for a new ``spec.number_format`` Excel does not accept
+            (see :meth:`WorkbookOoxml.add_number_format`).
           FormulonError: if calculation fails, with ``StatusCode.PRECONDITION_FAILED`` for a
-            ``spec.number_format`` :meth:`WorkbookOoxml.add_number_format` refuses, or with
+            ``spec.number_format`` :meth:`WorkbookOoxml.add_number_format` refuses at a full table, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         field_index = self._field_index(spec.field_index)

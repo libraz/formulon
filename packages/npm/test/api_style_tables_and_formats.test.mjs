@@ -76,6 +76,17 @@ test('ooxml.addNumberFormat refuses a new code past the custom cap', async () =>
   });
 });
 
+test('a new number format code Excel refuses fails with InvalidArgument from every setter', async () => {
+  await withWorkbook((wb, f) => {
+    const { ooxml } = wb;
+    const refused = (e) => e.name === 'FormulonError' && e.code === f.StatusCode.InvalidArgument;
+    assert.throws(() => ooxml.addNumberFormat('0d'), refused);
+    assert.throws(() => ooxml.addDxf({ numberFormat: 'General0' }), refused);
+    assert.throws(() => wb.sheet(0).updateCellFormat('A1', { numberFormat: '@0' }), refused);
+    assert.equal(ooxml.addNumberFormat('0"x"'), 164);
+  });
+});
+
 test('setCellStyle takes outlineLevel and defaults styleXfIndex', async () => {
   await withWorkbook((wb) => {
     // Only the RowLevel_n / ColLevel_n built-ins (builtinId 1 and 2) carry an outline level.

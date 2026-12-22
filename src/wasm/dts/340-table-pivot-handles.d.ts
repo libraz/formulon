@@ -289,7 +289,8 @@ export interface Pivot {
   /** Updates pivot field `fieldIndex` with the keys `patch` names. A `customName` may be the field's own source
    *  name, not another field's source or custom name or a data field's name. The whole patch is checked first
    *  and applied atomically: when any key is rejected, nothing changes. An empty patch changes nothing. A
-   *  `numberFormat` `Workbook.ooxml.addNumberFormat` refuses fails with `StatusCode.PreconditionFailed`.
+   *  `numberFormat` `Workbook.ooxml.addNumberFormat` refuses fails as it does there: `StatusCode.InvalidArgument`
+   *  for a new code Excel does not accept, `StatusCode.PreconditionFailed` at a full table.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -458,7 +459,8 @@ export interface Pivot {
   /** Appends a new data-field entry. An omitted or `null` `spec.name` is derived from the Excel profile, `""` is an
    *  empty caption; see {@link PivotDataFieldInput}. A given name that another data field or a field already holds
    *  fails with `StatusCode.AlreadyExists` and changes nothing. A `spec.numberFormat` `Workbook.ooxml.addNumberFormat`
-   *  refuses fails with `StatusCode.PreconditionFailed`.
+   *  refuses fails as it does there: `StatusCode.InvalidArgument` for a new code Excel does not accept,
+   *  `StatusCode.PreconditionFailed` at a full table.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -466,7 +468,9 @@ export interface Pivot {
   addDataField(spec: PivotDataFieldInput): number;
   /** Replaces the data-field entry at `dataFieldIndex` in place. An omitted or `null` `spec.name` is derived as in
    *  `addDataField`, and a given one is checked as there; the entry may keep the caption it already shows. A
-   *  `spec.numberFormat` `Workbook.ooxml.addNumberFormat` refuses fails with `StatusCode.PreconditionFailed`.
+   *  `spec.numberFormat` `Workbook.ooxml.addNumberFormat` refuses fails as it does there:
+   *  `StatusCode.InvalidArgument` for a new code Excel does not accept, `StatusCode.PreconditionFailed` at a full
+   *  table.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

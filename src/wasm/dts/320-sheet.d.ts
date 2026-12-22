@@ -1058,9 +1058,10 @@ export interface Sheet {
    *  there later take the format too. Equal formats share one style record. Every argument is checked before
    *  anything is written; the sheet changes in one step at the end, but an engine failure on the way can leave
    *  unused style records behind (`Workbook.ooxml.listCellXfs()`). Fails with `StatusCode.InvalidArgument` for an empty
-   *  `numberFormat`, an enum value outside its table, `indent` outside 0..255, or `textRotation` outside 0..180 and
-   *  255 unless every cell of the range holds it, and with `StatusCode.PreconditionFailed` for a number format
-   *  `Workbook.ooxml.addNumberFormat` refuses.
+   *  `numberFormat`, a new `numberFormat` Excel does not accept (see `Workbook.ooxml.addNumberFormat`), an enum
+   *  value outside its table, `indent` outside 0..255, or `textRotation` outside 0..180 and 255 unless every cell of
+   *  the range holds it, and with `StatusCode.PreconditionFailed` for a number format
+   *  `Workbook.ooxml.addNumberFormat` refuses at a full table.
    *
    *  @example
    *  ```ts

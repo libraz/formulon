@@ -411,7 +411,7 @@ TEST(FormulonCApiStyles, AddNumFmtExhaustionReturnsPreconditionWithoutMutation) 
   const std::size_t strings_before = styles.num_fmt_strings.size();
   const std::size_t records_before = styles.num_fmts.size();
   uint32_t out = 0xBEEFU;
-  EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "new-format", &out),
+  EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0\"new\"", &out),
             static_cast<fm_status_t>(formulon::FormulonErrorCode::kPreconditionFailed));
   EXPECT_EQ(out, 0xBEEFU);
   EXPECT_EQ(styles.num_fmt_strings.size(), strings_before);
@@ -579,6 +579,57 @@ TEST(FormulonCApiStyles, LoadedCodePassedBackPastTheCustomCapIsTaken) {
   EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), formulon::kMaxCustomNumFmts);
 
   EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0\"new\"", &out), kPrecondition);
+}
+
+TEST(FormulonCApiStyles, AddBatchNumFmtRefusedCodeIsTransactional) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const std::string before_xml = formulon::io::write_styles(wb.handle->workbook().styles());
+  const char* codes[] = {"0\"b1\"", "0d"};
+  uint32_t ids[] = {0xAAAAU, 0xBBBBU};
+  fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+  batch.num_fmt_codes = codes;
+  batch.num_fmt_count = 2U;
+  batch.num_fmt_ids = ids;
+  EXPECT_EQ(fm_workbook_add_batch(wb.handle, &batch), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ids[0], 0xAAAAU);
+  EXPECT_EQ(ids[1], 0xBBBBU);
+  EXPECT_EQ(formulon::io::write_styles(wb.handle->workbook().styles()), before_xml);
+}
+
+// The entry grammar judges a code before the table's count does.
+TEST(FormulonCApiStyles, ARefusedCodeAtTheCustomCapIsInvalidArgument) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(FillCustomNumFmts(wb.handle, formulon::kMaxCustomNumFmts));
+  uint32_t out = 0xBEEFU;
+  EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0d", &out), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(out, 0xBEEFU);
+}
+
+// A code Excel's entry refuses, read from a file, resolves to its record from every setter.
+TEST(FormulonCApiStyles, LoadedCodeTheEntryRefusesResolvesToItsRecord) {
+  const std::string xml = StylesWithNumFmts("<numFmt numFmtId=\"164\" formatCode=\"0d\"/>");
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(LoadParsedStyles(wb.handle, xml.c_str()));
+  uint32_t out = 0xBEEFU;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0d", &out), 0);
+  EXPECT_EQ(out, 164U);
+
+  fm_dxf_t dxf{};
+  dxf.number_format = "0d";
+  uint32_t dxf_index = 0xFFFFFFFFU;
+  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &dxf_index), 0);
+
+  fm_cell_rect_t rect{0, 0, 0, 0};
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = "0d";
+  EXPECT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &rect, &patch), 0);
+  EXPECT_EQ(wb.handle->workbook().styles().num_fmts.size(), 1U);
+
+  EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "d0", &out), FM_STATUS_INVALID_ARGUMENT);
 }
 
 // A stored override of a built-in id is not a custom format and leaves the cap to the custom codes.
