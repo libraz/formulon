@@ -685,6 +685,30 @@ TEST(XlsbPtgCodec, ParenthesisedSpillAsRightColonOperandMatchesExcelBytes) {
   EXPECT_EQ(DecodeWithAnchorName(want), "SUM(D3:(F1#))");
 }
 
+// A spill under a reference parameter of a validation or a rule over E2:E7 keeps reference class, as in a cell.
+// Excel's bytes for both.
+TEST(XlsbPtgCodec, SpillInAReferenceSlotOfARuleOrValidationIsReferenceClass) {
+  const struct {
+    const char* formula;
+    const char* rgce;
+  } cases[] = {
+      {"SUM($H$2#)>A2", "2301000000240100000007002202ff00191000004c00000000fcff0d"},
+      {"ROWS($H$2#)>A2", "2301000000240100000007002202ff00414c004c00000000fcff0d"},
+  };
+  for (const auto& c : cases) {
+    for (const PtgEvaluation evaluation : {PtgEvaluation::kLegacy, PtgEvaluation::kConditionalFormat}) {
+      Arena arena;
+      parser::Parser p(c.formula, arena);
+      const parser::AstNode* root = p.parse();
+      ASSERT_NE(root, nullptr) << c.formula;
+      auto encoded = encode_ptgs(*root, {}, {}, {{"_xlfn.ANCHORARRAY", 1U}}, PtgRootClass::kValue,
+                                 default_excel_profile().host, PtgBaseCell{1U, 4U}, evaluation);
+      ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+      EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
+    }
+  }
+}
+
 // Inside a marked formula, a reference-returning call written at reference class takes its value parameters at value
 // class; CHOOSE's index is an I parameter and takes array class. Excel's bytes.
 TEST(XlsbPtgCodec, ReferenceClassCallStopsTheArrayEvaluationAtItsArguments) {

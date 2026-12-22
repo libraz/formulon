@@ -303,7 +303,8 @@ std::uint8_t Encoder::CallClass(const parser::AstNode& node, Slot slot, bool pro
 
 std::uint8_t Encoder::HiddenCallClass(const parser::AstNode& node, Slot slot, bool promote, bool reference_slot) {
   if (!measured_calls_) {
-    return kPtgValueClass;
+    // A cell-relative body (shared formula, rule, validation) keeps reference class where its slot takes one.
+    return base_ && reference_slot ? kPtgReferenceClass : kPtgValueClass;
   }
   return reference_slot ? kPtgReferenceClass : CallClass(node, slot, promote);
 }

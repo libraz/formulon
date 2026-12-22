@@ -82,7 +82,8 @@ class Encoder {
 
   /// Class of a `LET`, `#` or LAMBDA call token: as a built-in's in a cell
   /// formula or a defined name (reference class where the slot takes one
-  /// and `reference_slot` says the token may return one), else value.
+  /// and `reference_slot` says the token may return one); in another
+  /// cell-relative body, reference class in a reference slot; else value.
   std::uint8_t HiddenCallClass(const parser::AstNode& node, Slot slot, bool promote, bool reference_slot);
 
   Expected<void, Error> emit_literal(const Value& v);
