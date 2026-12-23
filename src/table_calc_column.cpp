@@ -137,14 +137,16 @@ Expected<const parser::AstNode*, Error> parse_calculated_formula(const Workbook&
 
 /// Replaces the shared-formula groups over a column's data `cells` with one group of `root`, stored as `text`, filled
 /// down them, every cell a member, when Excel groups that fill (`io::excel_groups_formula` for a calculated-column
-/// fill) and it is not `array` (one array formula per cell).
+/// fill), it is not `array` (one array formula per cell) and it covers more than one cell (Excel saves a one-row
+/// column's formula plain).
 void regroup_calculated_column(Sheet& sheet, const MergeRange& cells, const parser::AstNode& root,
                                std::string_view text, bool array) {
   std::vector<SharedFormulaGroup>& groups = sheet.mutable_shared_formula_groups();
   groups.erase(std::remove_if(groups.begin(), groups.end(),
                               [&cells](const SharedFormulaGroup& group) { return intersects(group.ref, cells); }),
                groups.end());
-  if (array || !io::excel_groups_formula(root, text, io::SharedGroupSource::kCalculatedColumnFill)) {
+  if (array || cells.first_row == cells.last_row ||
+      !io::excel_groups_formula(root, text, io::SharedGroupSource::kCalculatedColumnFill)) {
     return;
   }
   groups.push_back(SharedFormulaGroup{cells});

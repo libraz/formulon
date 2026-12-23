@@ -260,6 +260,70 @@ TEST(FormulonCApiTableEntryFill, IntersectionAndLoneConstantFillsAreSavedCellByC
   }
 }
 
+/// The BrtShrFmla records in an xlsb package's first sheet part.
+std::size_t SharedRecords(const BufferGuard& xlsb) {
+  const std::string part =
+      ExtractZipEntry(std::vector<std::uint8_t>(xlsb.data, xlsb.data + xlsb.len), "xl/worksheets/sheet1.bin");
+  const auto varint = [&part](std::size_t& at, std::size_t width) {
+    std::uint32_t value = 0;
+    for (std::size_t i = 0; i < width && at < part.size(); ++i) {
+      const auto byte = static_cast<std::uint8_t>(part[at++]);
+      value |= static_cast<std::uint32_t>(byte & 0x7FU) << (7U * i);
+      if ((byte & 0x80U) == 0U) {
+        break;
+      }
+    }
+    return value;
+  };
+  std::size_t records = 0;
+  for (std::size_t at = 0; at < part.size();) {
+    const std::uint32_t type = varint(at, 2U);
+    at += varint(at, 4U);
+    records += type == 427U ? 1U : 0U;
+  }
+  return records;
+}
+
+// =A2*10 entered into the first data cell of a blank column over one to six data rows, as measured: one row is a plain
+// formula; two rows and more are one xlsx shared group; the xlsb save writes one BrtShrFmla only at six cells.
+TEST(FormulonCApiTableEntryFill, AFillIsGroupedFromTwoRowsAndIsOneXlsbRecordFromSix) {
+  const char* columns[] = {"a", "b", "c", "d"};
+  for (std::uint32_t rows = 1; rows <= 6U; ++rows) {
+    SCOPED_TRACE(rows);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    for (std::uint32_t c = 0; c < 4U; ++c) {
+      ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, c, columns[c]), 0);
+    }
+    for (std::uint32_t i = 1; i <= rows; ++i) {
+      ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, i, 0, static_cast<double>(i)), 0);
+      ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, i, 1, static_cast<double>(10U * i)), 0);
+    }
+    const fm_cell_rect_t rect{0, 0, rows, 3};
+    std::size_t index = 0;
+    ASSERT_EQ(AddTable(wb.handle, 0, &rect, "Tbl", columns, 4, "", 1, 0, &index), 0) << fm_get_last_error_message();
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 3, "=A2*10"), 0) << fm_get_last_error_message();
+    EXPECT_EQ(FormulaAt(wb, rows, 3), "=A" + std::to_string(rows + 1U) + "*10");
+    if (rows == 1U) {
+      EXPECT_TRUE(Groups(wb).empty());
+    } else {
+      ASSERT_EQ(Groups(wb).size(), 1U);
+      EXPECT_EQ(Groups(wb)[0].ref, (formulon::MergeRange{1, 3, rows, 3}));
+    }
+    BufferGuard xlsx;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &xlsx.data, &xlsx.len), 0);
+    const std::string sheet_xml =
+        ExtractZipEntry(std::vector<std::uint8_t>(xlsx.data, xlsx.data + xlsx.len), "xl/worksheets/sheet1.xml");
+    const std::string head =
+        rows == 1U ? "<f>" : "<f t=\"shared\" ref=\"D2:D" + std::to_string(rows + 1U) + "\" si=\"0\">";
+    EXPECT_NE(sheet_xml.find(head + "A2*10</f>"), std::string::npos) << sheet_xml;
+    EXPECT_EQ(sheet_xml.find("t=\"shared\"") != std::string::npos, rows > 1U) << sheet_xml;
+    BufferGuard xlsb;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSB, &xlsb.data, &xlsb.len), 0);
+    EXPECT_EQ(SharedRecords(xlsb), rows == 6U ? 1U : 0U);
+  }
+}
+
 // A fill naming another sheet keeps its mark and is saved cell by cell; Excel opens the file clean (measured).
 TEST(FormulonCApiTableEntryFill, ACrossSheetFillIsSavedCellByCellUnderItsMark) {
   WorkbookGuard wb;
