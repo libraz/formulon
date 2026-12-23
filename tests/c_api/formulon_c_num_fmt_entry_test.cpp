@@ -208,3 +208,75 @@ TEST(FormulonCApiNumFmtEntry, JaZeroAndOneAsciiCharacter) {
     ExpectVerdict("mac-365-ja_JP", row.code, row.taken ? kTake : kRefuse);
   }
 }
+
+// A bare glyph entry reads as ASCII is judged as that character, per Mac Excel 365 entry rows of `0` plus the glyph.
+TEST(FormulonCApiNumFmtEntry, GlyphsEntryReadsAsAscii) {
+  for (const char* profile : {"mac-365-ja_JP", "mac-365-en_US"}) {
+    for (const char* code : {"0＂", "0＊", "0／", "0＠", "0［", "0＼", "0＿", "0Ｄ", "0ｅ", "0ℋ", "0ⅆ", "0è", "0Ð",
+                             "0ħ", "0ſ", "0“", "0〝"}) {
+      ExpectVerdict(profile, code, kRefuse);
+    }
+    for (const char* code : {"0Ａ", "0ａ"}) {
+      ExpectVerdict(profile, code, kTake);
+    }
+  }
+  for (const char* profile : {"mac-365-ja_JP", "mac-365-en_US", "mac-365-de_DE", "mac-365-fr_FR", "mac-365-th_TH",
+                              "mac-365-zh_CN", "mac-365-ko_KR"}) {
+    ExpectVerdict(profile, "0é", kRefuse);
+  }
+  for (const char* code : {"0À", "0ß", "0Æ", "0Ç"}) {
+    ExpectVerdict("mac-365-ja_JP", code, kTake);
+  }
+  ExpectVerdict("mac-365-ru_RU", "0Д", kTake);
+}
+
+// Each glyph class reads as ASCII in every locale.
+TEST(FormulonCApiNumFmtEntry, GlyphsReadAsAsciiInEveryLocale) {
+  for (const char* profile :
+       {"mac-365-de_DE", "mac-365-fr_FR", "mac-365-zh_CN", "mac-365-ko_KR", "mac-365-th_TH", "mac-365-ru_RU",
+        "mac-365-zh_TW", "mac-365-it_IT", "mac-365-nl_NL", "mac-365-es_ES", "mac-365-es_MX", "mac-365-pt_BR"}) {
+    for (const char* code : {"0Ð", "0Ñ", "0è", "0„", "0ℋ", "0ⅆ", "0〞", "0／", "0＠", "0Ｄ", "0ｙ"}) {
+      ExpectVerdict(profile, code, kRefuse);
+    }
+  }
+  for (const char* profile : {"mac-365-ja_JP", "mac-365-en_US"}) {
+    for (const char* code : {"0ป", "0ว", "0ด", "0ช", "0น", "0ท"}) {
+      ExpectVerdict(profile, code, kRefuse);
+    }
+  }
+}
+
+// `R` letterforms follow the locale's `R`, and `￥` is the backslash only under ja-JP.
+TEST(FormulonCApiNumFmtEntry, GlyphVerdictsFollowTheLocale) {
+  for (const char* profile : {"mac-365-ja_JP", "mac-365-zh_TW"}) {
+    ExpectVerdict(profile, "0Ŕ", kRefuse);
+  }
+  for (const char* profile : {"mac-365-de_DE", "mac-365-zh_CN", "mac-365-ko_KR"}) {
+    ExpectVerdict(profile, "0Ŕ", kTake);
+  }
+  ExpectVerdict("mac-365-ja_JP", "0ℜ", kRefuse);
+  ExpectVerdict("mac-365-en_US", "0ℜ", kTake);
+  ExpectVerdict("mac-365-ja_JP", "0￥", kRefuse);
+  for (const char* profile : {"mac-365-en_US", "mac-365-zh_TW", "mac-365-zh_CN", "mac-365-ko_KR"}) {
+    ExpectVerdict(profile, "0￥", kTake);
+  }
+  for (const char* code : {"0ป", "0ว", "0ด", "0ช", "0น", "0ท"}) {
+    ExpectVerdict("mac-365-th_TH", code, kRefuse);
+  }
+}
+
+// An escaped or quoted glyph is text, as an escaped or quoted ASCII letter is.
+TEST(FormulonCApiNumFmtEntry, EscapedOrQuotedGlyphIsText) {
+  for (const char* code : {"0\\é", "0\"é\"", "0\\Ｄ", "0\"“\""}) {
+    ExpectVerdict("mac-365-en_US", code, kTake);
+    ExpectVerdict("mac-365-ja_JP", code, kTake);
+  }
+}
+
+TEST(FormulonCApiNumFmtEntry, QuoteGlyphPairKeepsItsOwnReading) {
+  for (const char* code : {"0“a”", "0〝a〝", "0＂a＂", "0“a\""}) {
+    ExpectVerdict("mac-365-en_US", code, kTake);
+    ExpectVerdict("mac-365-ja_JP", code, kTake);
+  }
+  ExpectVerdict("mac-365-ja_JP", "0“a", kRefuse);
+}

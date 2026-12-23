@@ -12,6 +12,7 @@
 #include "eval/text_format/number_format.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +31,7 @@
 #include "excel_locale.h"
 #include "utils/strings.h"
 #include "utils/subnormal_flush.h"
+#include "utils/text_ops.h"
 
 namespace formulon {
 namespace text_format {
@@ -604,15 +606,198 @@ std::string entry_reading(std::string_view format) {
   return out;
 }
 
+// A glyph Excel's entry reads as the ASCII character beside it, in every locale, sorted by code point: the full-width
+// forms of refused ASCII syntax and letters, letters whose compatibility base is a refused format letter, the
+// double-quote family and the Thai date letters. A glyph no entry refused keeps its own reading.
+struct EntryFold {
+  std::uint32_t code_point;
+  char ascii;
+};
+constexpr std::array<EntryFold, 122> kEntryFolds{{
+    {0x00C8U, 'E'},   // È
+    {0x00C9U, 'E'},   // É
+    {0x00CAU, 'E'},   // Ê
+    {0x00CBU, 'E'},   // Ë
+    {0x00D0U, 'D'},   // Ð
+    {0x00D1U, 'N'},   // Ñ
+    {0x00DDU, 'Y'},   // Ý
+    {0x00E8U, 'e'},   // è
+    {0x00E9U, 'e'},   // é
+    {0x00EAU, 'e'},   // ê
+    {0x00EBU, 'e'},   // ë
+    {0x00F0U, 'd'},   // ð
+    {0x00F1U, 'n'},   // ñ
+    {0x00FDU, 'y'},   // ý
+    {0x00FFU, 'y'},   // ÿ
+    {0x010EU, 'D'},   // Ď
+    {0x010FU, 'd'},   // ď
+    {0x0110U, 'D'},   // Đ
+    {0x0111U, 'd'},   // đ
+    {0x0112U, 'E'},   // Ē
+    {0x0113U, 'e'},   // ē
+    {0x0114U, 'E'},   // Ĕ
+    {0x0115U, 'e'},   // ĕ
+    {0x0116U, 'E'},   // Ė
+    {0x0117U, 'e'},   // ė
+    {0x0118U, 'E'},   // Ę
+    {0x0119U, 'e'},   // ę
+    {0x011AU, 'E'},   // Ě
+    {0x011BU, 'e'},   // ě
+    {0x011CU, 'G'},   // Ĝ
+    {0x011DU, 'g'},   // ĝ
+    {0x011EU, 'G'},   // Ğ
+    {0x011FU, 'g'},   // ğ
+    {0x0120U, 'G'},   // Ġ
+    {0x0121U, 'g'},   // ġ
+    {0x0122U, 'G'},   // Ģ
+    {0x0123U, 'g'},   // ģ
+    {0x0124U, 'H'},   // Ĥ
+    {0x0125U, 'h'},   // ĥ
+    {0x0126U, 'H'},   // Ħ
+    {0x0127U, 'h'},   // ħ
+    {0x0143U, 'N'},   // Ń
+    {0x0144U, 'n'},   // ń
+    {0x0145U, 'N'},   // Ņ
+    {0x0146U, 'n'},   // ņ
+    {0x0147U, 'N'},   // Ň
+    {0x0148U, 'n'},   // ň
+    {0x0154U, 'R'},   // Ŕ
+    {0x0155U, 'r'},   // ŕ
+    {0x0156U, 'R'},   // Ŗ
+    {0x0157U, 'r'},   // ŗ
+    {0x0158U, 'R'},   // Ř
+    {0x0159U, 'r'},   // ř
+    {0x015AU, 'S'},   // Ś
+    {0x015BU, 's'},   // ś
+    {0x015CU, 'S'},   // Ŝ
+    {0x015DU, 's'},   // ŝ
+    {0x015EU, 'S'},   // Ş
+    {0x015FU, 's'},   // ş
+    {0x0160U, 'S'},   // Š
+    {0x0161U, 's'},   // š
+    {0x0176U, 'Y'},   // Ŷ
+    {0x0177U, 'y'},   // ŷ
+    {0x0178U, 'Y'},   // Ÿ
+    {0x017FU, 's'},   // ſ
+    {0x0E0AU, 'h'},   // ช
+    {0x0E14U, 'm'},   // ด
+    {0x0E17U, 's'},   // ท
+    {0x0E19U, 'm'},   // น
+    {0x0E1BU, 'y'},   // ป
+    {0x0E27U, 'd'},   // ว
+    {0x201CU, '"'},   // “
+    {0x201DU, '"'},   // ”
+    {0x201EU, '"'},   // „
+    {0x201FU, '"'},   // ‟
+    {0x210AU, 'g'},   // ℊ
+    {0x210BU, 'H'},   // ℋ
+    {0x210CU, 'H'},   // ℌ
+    {0x210DU, 'H'},   // ℍ
+    {0x210EU, 'h'},   // ℎ
+    {0x210FU, 'h'},   // ℏ
+    {0x2115U, 'N'},   // ℕ
+    {0x211BU, 'R'},   // ℛ
+    {0x211CU, 'R'},   // ℜ
+    {0x211DU, 'R'},   // ℝ
+    {0x212CU, 'B'},   // ℬ
+    {0x212FU, 'e'},   // ℯ
+    {0x2130U, 'E'},   // ℰ
+    {0x2133U, 'M'},   // ℳ
+    {0x2145U, 'D'},   // ⅅ
+    {0x2146U, 'd'},   // ⅆ
+    {0x2147U, 'e'},   // ⅇ
+    {0x301DU, '"'},   // 〝
+    {0x301EU, '"'},   // 〞
+    {0x301FU, '"'},   // 〟
+    {0xFF02U, '"'},   // ＂
+    {0xFF0AU, '*'},   // ＊
+    {0xFF0FU, '/'},   // ／
+    {0xFF20U, '@'},   // ＠
+    {0xFF22U, 'B'},   // Ｂ
+    {0xFF24U, 'D'},   // Ｄ
+    {0xFF25U, 'E'},   // Ｅ
+    {0xFF27U, 'G'},   // Ｇ
+    {0xFF28U, 'H'},   // Ｈ
+    {0xFF2DU, 'M'},   // Ｍ
+    {0xFF2EU, 'N'},   // Ｎ
+    {0xFF32U, 'R'},   // Ｒ
+    {0xFF33U, 'S'},   // Ｓ
+    {0xFF39U, 'Y'},   // Ｙ
+    {0xFF3BU, '['},   // ［
+    {0xFF3CU, '\\'},  // ＼
+    {0xFF3FU, '_'},   // ＿
+    {0xFF42U, 'b'},   // ｂ
+    {0xFF44U, 'd'},   // ｄ
+    {0xFF45U, 'e'},   // ｅ
+    {0xFF47U, 'g'},   // ｇ
+    {0xFF48U, 'h'},   // ｈ
+    {0xFF4DU, 'm'},   // ｍ
+    {0xFF4EU, 'n'},   // ｎ
+    {0xFF52U, 'r'},   // ｒ
+    {0xFF53U, 's'},   // ｓ
+    {0xFF59U, 'y'},   // ｙ
+}};
+
+// The ASCII character entry reads `cp` as under `locale`, else '\0'. `￥` reads as the backslash under ja-JP only.
+char entry_fold(std::uint32_t cp, ExcelLocale locale) {
+  if (cp == 0xFFE5U) {
+    return locale == ExcelLocale::kJaJP ? '\\' : '\0';
+  }
+  const auto it = std::lower_bound(kEntryFolds.begin(), kEntryFolds.end(), cp,
+                                   [](const EntryFold& f, std::uint32_t v) { return f.code_point < v; });
+  return it != kEntryFolds.end() && it->code_point == cp ? it->ascii : '\0';
+}
+
+// `format` with each glyph outside quotes, brackets and escapes replaced by the ASCII character entry reads it as.
+// The quote glyphs fold only when the code holds one of them: a pair keeps its own reading.
+std::string entry_folded(std::string_view format, ExcelLocale locale) {
+  std::size_t quote_glyphs = 0;
+  for (std::size_t i = 0; i < format.size();) {
+    std::size_t width = 0;
+    quote_glyphs += entry_fold(decode_utf8_step(format, i, &width), locale) == '"' ? 1U : 0U;
+    i += width;
+  }
+  std::string out;
+  out.reserve(format.size());
+  char closer = '\0';
+  bool escaped = false;
+  std::size_t i = 0;
+  while (i < format.size()) {
+    std::size_t width = 0;
+    const std::uint32_t cp = decode_utf8_step(format, i, &width);
+    char folded = closer == '\0' && !escaped && cp >= 0x80U ? entry_fold(cp, locale) : '\0';
+    folded = folded == '"' && quote_glyphs > 1U ? '\0' : folded;
+    const char c = folded != '\0' ? folded : format[i];
+    if (folded != '\0') {
+      out.push_back(folded);
+    } else {
+      out.append(format.substr(i, width));
+    }
+    i += width;
+    if (escaped) {
+      escaped = false;
+    } else if (closer != '\0') {
+      closer = c == closer ? '\0' : closer;
+    } else if (c == '"' || c == '[') {
+      closer = c == '"' ? '"' : ']';
+    } else {
+      escaped = c == '\\' || c == '_' || c == '*';
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 bool entry_accepts_format(std::string_view format) {
-  const std::shared_ptr<const ParsedFormat> held = parse_format_cached(entry_reading(format), FormatDialect::kStored);
+  const ExcelProfile profile = eval::current_eval_profile();
+  const std::shared_ptr<const ParsedFormat> held =
+      parse_format_cached(entry_reading(entry_folded(format, profile.locale)), FormatDialect::kStored);
   const ParsedFormat& parsed = *held;
   if (!parsed.spelling_valid || parsed.sections.size() > 4U) {
     return false;
   }
-  const LocaleFacts& facts = locale_facts(eval::current_eval_profile());
+  const LocaleFacts& facts = locale_facts(profile);
   for (std::size_t i = 0; i < parsed.sections.size(); ++i) {
     const Section& section = parsed.sections[i];
     if (section.has_invalid_bracket || (i >= 2U && section.cond_op != CondOp::kNone) ||
