@@ -7,18 +7,40 @@ import { getModule } from './smoke_support.mjs';
 import { rewritePackage } from './zip_rewrite.mjs';
 
 // Each kind's code and the locales whose entry takes it, as Mac Excel 365 reads a code set through
-// Range.NumberFormat. Every kind is used under ja-JP and en-US; lowerExponent also under zh-TW and zh-CN.
+// Range.NumberFormat. Every kind is used under ja-JP and en-US except rLetterform; lowerExponent and the
+// fullWidthLetter, accentedLetter and letterlikeLetter glyphs also under zh-TW and zh-CN, rLetterform under ja-JP,
+// zh-TW and zh-CN. cornerQuotePair is used on a fresh book only; entry reads its quotes as `"`.
 const CODES = {
   mixedDate: '0d',
   lowerExponent: '0e+0',
   upperR: '0R',
   literal: '0"x"',
+  fullWidthLetter: '0\uff24',
+  accentedLetter: '0\u00e8',
+  letterlikeLetter: '0\u210b',
+  loneCurlyQuote: '0\u201c',
+  thaiDateLetter: '0\u0e1b',
+  yenSign: '0\uffe5',
+  quotePair: '0\u201ca\u201d',
+  rLetterform: '0\u0154',
+  cornerQuotePair: '0\u301da\u301d',
 };
+// The code a taken kind reads back as, where entry rewrites it.
+const READ_BACK = { cornerQuotePair: '0"a"' };
 const TAKEN = {
   mixedDate: [],
   lowerExponent: ['ja_JP', 'zh_TW'],
   upperR: ['en_US'],
   literal: ['ja_JP', 'en_US'],
+  fullWidthLetter: [],
+  accentedLetter: [],
+  letterlikeLetter: [],
+  loneCurlyQuote: [],
+  thaiDateLetter: [],
+  yenSign: ['en_US'],
+  quotePair: [],
+  rLetterform: ['zh_CN'],
+  cornerQuotePair: ['ja_JP', 'en_US'],
 };
 const customCount = (wb) => wb.ooxml.listNumberFormats().filter((n) => n.numFmtId >= 164).length;
 
@@ -169,6 +191,76 @@ const ROWS = [
   ['addDxf', 'en_US', 'lowerExponent', 'fresh'],
   ['addDxf', 'en_US', 'upperR', 'fresh'],
   ['pivotSetDataField', 'zh_CN', 'lowerExponent', 'fresh'],
+  ['pivotUpdateField', 'ja_JP', 'loneCurlyQuote', 'fresh'],
+  ['setDxf', 'zh_TW', 'accentedLetter', 'fresh'],
+  ['pivotAddDataField', 'en_US', 'fullWidthLetter', 'fresh'],
+  ['pivotUpdateField', 'en_US', 'thaiDateLetter', 'fresh'],
+  ['addDxf', 'ja_JP', 'yenSign', 'fresh'],
+  ['pivotAddDataField', 'en_US', 'accentedLetter', 'loaded'],
+  ['pivotAddDataField', 'zh_TW', 'rLetterform', 'loaded'],
+  ['pivotSetDataField', 'zh_TW', 'fullWidthLetter', 'loaded'],
+  ['pivotAddDataField', 'en_US', 'loneCurlyQuote', 'loaded'],
+  ['updateCellFormat', 'zh_TW', 'letterlikeLetter', 'loaded'],
+  ['pivotSetDataField', 'ja_JP', 'thaiDateLetter', 'loaded'],
+  ['pivotSetDataField', 'zh_TW', 'rLetterform', 'fresh'],
+  ['pivotUpdateField', 'en_US', 'yenSign', 'loaded'],
+  ['addDxf', 'ja_JP', 'fullWidthLetter', 'fresh'],
+  ['pivotAddDataField', 'en_US', 'letterlikeLetter', 'fresh'],
+  ['addNumberFormat', 'zh_CN', 'fullWidthLetter', 'loaded'],
+  ['pivotAddDataField', 'ja_JP', 'quotePair', 'loaded'],
+  ['updateCellFormat', 'zh_CN', 'rLetterform', 'fresh'],
+  ['pivotUpdateField', 'zh_CN', 'accentedLetter', 'loaded'],
+  ['updateCellFormat', 'en_US', 'fullWidthLetter', 'loaded'],
+  ['pivotAddDataField', 'ja_JP', 'thaiDateLetter', 'fresh'],
+  ['pivotUpdateField', 'en_US', 'quotePair', 'loaded'],
+  ['pivotSetDataField', 'ja_JP', 'loneCurlyQuote', 'loaded'],
+  ['addNumberFormat', 'ja_JP', 'rLetterform', 'loaded'],
+  ['updateCellFormat', 'en_US', 'quotePair', 'fresh'],
+  ['pivotUpdateField', 'zh_TW', 'fullWidthLetter', 'fresh'],
+  ['pivotSetDataField', 'zh_TW', 'letterlikeLetter', 'fresh'],
+  ['pivotSetDataField', 'ja_JP', 'accentedLetter', 'fresh'],
+  ['addDxf', 'ja_JP', 'quotePair', 'loaded'],
+  ['setDxf', 'zh_CN', 'letterlikeLetter', 'fresh'],
+  ['addDxf', 'en_US', 'accentedLetter', 'fresh'],
+  ['updateCellFormat', 'zh_CN', 'rLetterform', 'loaded'],
+  ['addDxf', 'ja_JP', 'loneCurlyQuote', 'loaded'],
+  ['pivotAddDataField', 'zh_TW', 'accentedLetter', 'loaded'],
+  ['addNumberFormat', 'en_US', 'thaiDateLetter', 'loaded'],
+  ['updateCellFormat', 'ja_JP', 'accentedLetter', 'loaded'],
+  ['updateCellFormat', 'zh_CN', 'letterlikeLetter', 'loaded'],
+  ['updateCellFormat', 'en_US', 'loneCurlyQuote', 'fresh'],
+  ['updateCellFormat', 'en_US', 'yenSign', 'fresh'],
+  ['setDxf', 'en_US', 'quotePair', 'loaded'],
+  ['setDxf', 'zh_CN', 'fullWidthLetter', 'loaded'],
+  ['addNumberFormat', 'zh_TW', 'accentedLetter', 'loaded'],
+  ['setDxf', 'ja_JP', 'thaiDateLetter', 'loaded'],
+  ['pivotUpdateField', 'ja_JP', 'letterlikeLetter', 'fresh'],
+  ['setDxf', 'zh_CN', 'rLetterform', 'loaded'],
+  ['addNumberFormat', 'en_US', 'letterlikeLetter', 'loaded'],
+  ['addNumberFormat', 'ja_JP', 'quotePair', 'fresh'],
+  ['pivotUpdateField', 'ja_JP', 'rLetterform', 'fresh'],
+  ['pivotAddDataField', 'ja_JP', 'fullWidthLetter', 'loaded'],
+  ['setDxf', 'ja_JP', 'loneCurlyQuote', 'fresh'],
+  ['pivotAddDataField', 'ja_JP', 'yenSign', 'loaded'],
+  ['updateCellFormat', 'en_US', 'thaiDateLetter', 'fresh'],
+  ['addNumberFormat', 'en_US', 'yenSign', 'fresh'],
+  ['pivotSetDataField', 'ja_JP', 'quotePair', 'loaded'],
+  ['addDxf', 'zh_TW', 'letterlikeLetter', 'loaded'],
+  ['addDxf', 'zh_CN', 'fullWidthLetter', 'fresh'],
+  ['pivotSetDataField', 'ja_JP', 'yenSign', 'fresh'],
+  ['setDxf', 'zh_CN', 'accentedLetter', 'fresh'],
+  ['addNumberFormat', 'ja_JP', 'loneCurlyQuote', 'loaded'],
+  ['setDxf', 'en_US', 'yenSign', 'fresh'],
+  ['pivotUpdateField', 'ja_JP', 'letterlikeLetter', 'loaded'],
+  ['addDxf', 'ja_JP', 'rLetterform', 'fresh'],
+  ['addDxf', 'en_US', 'thaiDateLetter', 'fresh'],
+  ['pivotUpdateField', 'en_US', 'cornerQuotePair', 'fresh'],
+  ['addDxf', 'en_US', 'cornerQuotePair', 'fresh'],
+  ['addNumberFormat', 'ja_JP', 'cornerQuotePair', 'fresh'],
+  ['updateCellFormat', 'en_US', 'cornerQuotePair', 'fresh'],
+  ['pivotSetDataField', 'ja_JP', 'cornerQuotePair', 'fresh'],
+  ['setDxf', 'en_US', 'cornerQuotePair', 'fresh'],
+  ['pivotAddDataField', 'en_US', 'cornerQuotePair', 'fresh'],
 ];
 
 for (const [name, locale, kind, state] of ROWS) {
@@ -190,7 +282,7 @@ for (const [name, locale, kind, state] of ROWS) {
         assert.equal(customCount(wb), count);
       } else {
         // A held code resolves to its record; a new one Excel takes is appended.
-        assert.equal(apply(code), code);
+        assert.equal(apply(code), READ_BACK[kind] ?? code);
         assert.equal(customCount(wb), state === 'fresh' ? count + 1 : count);
       }
     } finally {

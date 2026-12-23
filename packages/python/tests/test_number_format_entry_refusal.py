@@ -12,18 +12,40 @@ import formulon
 from formulon import DxfInput, PivotAggregation, PivotAxis, PivotDataFieldInput, Workbook, WorkbookFormat
 
 # Each kind's code and the locales whose entry takes it, as Mac Excel 365 reads a code set through
-# Range.NumberFormat. Every kind is used under ja-JP and en-US; lower_exponent also under zh-TW and zh-CN.
+# Range.NumberFormat. Every kind is used under ja-JP and en-US except r_letterform; lower_exponent and the
+# full_width_letter, accented_letter and letterlike_letter glyphs also under zh-TW and zh-CN, r_letterform under
+# ja-JP, zh-TW and zh-CN. corner_quote_pair is used on a fresh book only; entry reads its quotes as `"`.
 CODES = {
     "mixed_date": "0d",
     "lower_exponent": "0e+0",
     "upper_r": "0R",
     "literal": '0"x"',
+    "full_width_letter": "0\uff24",
+    "accented_letter": "0\u00e8",
+    "letterlike_letter": "0\u210b",
+    "lone_curly_quote": "0\u201c",
+    "thai_date_letter": "0\u0e1b",
+    "yen_sign": "0\uffe5",
+    "quote_pair": "0\u201ca\u201d",
+    "r_letterform": "0\u0154",
+    "corner_quote_pair": "0\u301da\u301d",
 }
+# The code a taken kind reads back as, where entry rewrites it.
+READ_BACK = {"corner_quote_pair": '0"a"'}
 TAKEN = {
     "mixed_date": (),
     "lower_exponent": ("ja_JP", "zh_TW"),
     "upper_r": ("en_US",),
     "literal": ("ja_JP", "en_US"),
+    "full_width_letter": (),
+    "accented_letter": (),
+    "letterlike_letter": (),
+    "lone_curly_quote": (),
+    "thai_date_letter": (),
+    "yen_sign": ("en_US",),
+    "quote_pair": (),
+    "r_letterform": ("zh_CN",),
+    "corner_quote_pair": ("ja_JP", "en_US"),
 }
 # Pairwise over setter x locale x code x book state, three-wise over locale x code x state, with every pivot setter
 # and set_dxf given a refused code on a fresh and on a loaded book.
@@ -73,6 +95,76 @@ ROWS = (
     ("add_dxf", "en_US", "lower_exponent", "fresh"),
     ("add_dxf", "en_US", "upper_r", "fresh"),
     ("pivot_set_data_field", "zh_CN", "lower_exponent", "fresh"),
+    ("pivot_update_field", "ja_JP", "lone_curly_quote", "fresh"),
+    ("set_dxf", "zh_TW", "accented_letter", "fresh"),
+    ("pivot_add_data_field", "en_US", "full_width_letter", "fresh"),
+    ("pivot_update_field", "en_US", "thai_date_letter", "fresh"),
+    ("add_dxf", "ja_JP", "yen_sign", "fresh"),
+    ("pivot_add_data_field", "en_US", "accented_letter", "loaded"),
+    ("pivot_add_data_field", "zh_TW", "r_letterform", "loaded"),
+    ("pivot_set_data_field", "zh_TW", "full_width_letter", "loaded"),
+    ("pivot_add_data_field", "en_US", "lone_curly_quote", "loaded"),
+    ("update_cell_format", "zh_TW", "letterlike_letter", "loaded"),
+    ("pivot_set_data_field", "ja_JP", "thai_date_letter", "loaded"),
+    ("pivot_set_data_field", "zh_TW", "r_letterform", "fresh"),
+    ("pivot_update_field", "en_US", "yen_sign", "loaded"),
+    ("add_dxf", "ja_JP", "full_width_letter", "fresh"),
+    ("pivot_add_data_field", "en_US", "letterlike_letter", "fresh"),
+    ("add_number_format", "zh_CN", "full_width_letter", "loaded"),
+    ("pivot_add_data_field", "ja_JP", "quote_pair", "loaded"),
+    ("update_cell_format", "zh_CN", "r_letterform", "fresh"),
+    ("pivot_update_field", "zh_CN", "accented_letter", "loaded"),
+    ("update_cell_format", "en_US", "full_width_letter", "loaded"),
+    ("pivot_add_data_field", "ja_JP", "thai_date_letter", "fresh"),
+    ("pivot_update_field", "en_US", "quote_pair", "loaded"),
+    ("pivot_set_data_field", "ja_JP", "lone_curly_quote", "loaded"),
+    ("add_number_format", "ja_JP", "r_letterform", "loaded"),
+    ("update_cell_format", "en_US", "quote_pair", "fresh"),
+    ("pivot_update_field", "zh_TW", "full_width_letter", "fresh"),
+    ("pivot_set_data_field", "zh_TW", "letterlike_letter", "fresh"),
+    ("pivot_set_data_field", "ja_JP", "accented_letter", "fresh"),
+    ("add_dxf", "ja_JP", "quote_pair", "loaded"),
+    ("set_dxf", "zh_CN", "letterlike_letter", "fresh"),
+    ("add_dxf", "en_US", "accented_letter", "fresh"),
+    ("update_cell_format", "zh_CN", "r_letterform", "loaded"),
+    ("add_dxf", "ja_JP", "lone_curly_quote", "loaded"),
+    ("pivot_add_data_field", "zh_TW", "accented_letter", "loaded"),
+    ("add_number_format", "en_US", "thai_date_letter", "loaded"),
+    ("update_cell_format", "ja_JP", "accented_letter", "loaded"),
+    ("update_cell_format", "zh_CN", "letterlike_letter", "loaded"),
+    ("update_cell_format", "en_US", "lone_curly_quote", "fresh"),
+    ("update_cell_format", "en_US", "yen_sign", "fresh"),
+    ("set_dxf", "en_US", "quote_pair", "loaded"),
+    ("set_dxf", "zh_CN", "full_width_letter", "loaded"),
+    ("add_number_format", "zh_TW", "accented_letter", "loaded"),
+    ("set_dxf", "ja_JP", "thai_date_letter", "loaded"),
+    ("pivot_update_field", "ja_JP", "letterlike_letter", "fresh"),
+    ("set_dxf", "zh_CN", "r_letterform", "loaded"),
+    ("add_number_format", "en_US", "letterlike_letter", "loaded"),
+    ("add_number_format", "ja_JP", "quote_pair", "fresh"),
+    ("pivot_update_field", "ja_JP", "r_letterform", "fresh"),
+    ("pivot_add_data_field", "ja_JP", "full_width_letter", "loaded"),
+    ("set_dxf", "ja_JP", "lone_curly_quote", "fresh"),
+    ("pivot_add_data_field", "ja_JP", "yen_sign", "loaded"),
+    ("update_cell_format", "en_US", "thai_date_letter", "fresh"),
+    ("add_number_format", "en_US", "yen_sign", "fresh"),
+    ("pivot_set_data_field", "ja_JP", "quote_pair", "loaded"),
+    ("add_dxf", "zh_TW", "letterlike_letter", "loaded"),
+    ("add_dxf", "zh_CN", "full_width_letter", "fresh"),
+    ("pivot_set_data_field", "ja_JP", "yen_sign", "fresh"),
+    ("set_dxf", "zh_CN", "accented_letter", "fresh"),
+    ("add_number_format", "ja_JP", "lone_curly_quote", "loaded"),
+    ("set_dxf", "en_US", "yen_sign", "fresh"),
+    ("pivot_update_field", "ja_JP", "letterlike_letter", "loaded"),
+    ("add_dxf", "ja_JP", "r_letterform", "fresh"),
+    ("add_dxf", "en_US", "thai_date_letter", "fresh"),
+    ("pivot_update_field", "en_US", "corner_quote_pair", "fresh"),
+    ("add_dxf", "en_US", "corner_quote_pair", "fresh"),
+    ("add_number_format", "ja_JP", "corner_quote_pair", "fresh"),
+    ("update_cell_format", "en_US", "corner_quote_pair", "fresh"),
+    ("pivot_set_data_field", "ja_JP", "corner_quote_pair", "fresh"),
+    ("set_dxf", "en_US", "corner_quote_pair", "fresh"),
+    ("pivot_add_data_field", "en_US", "corner_quote_pair", "fresh"),
 )
 
 
@@ -207,7 +299,7 @@ class NumberFormatEntryRefusalTests(unittest.TestCase):
                     self.assertEqual(_custom_count(wb), count)
                 else:
                     # A held code resolves to its record; a new one Excel takes is appended.
-                    self.assertEqual(apply(code), code)
+                    self.assertEqual(apply(code), READ_BACK.get(kind, code))
                     self.assertEqual(_custom_count(wb), count + 1 if state == "fresh" else count)
 
 
