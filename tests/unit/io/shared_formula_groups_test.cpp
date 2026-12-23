@@ -277,10 +277,19 @@ TEST(SharedFormulaGroups, UnsharedReferenceBySite) {
 }
 
 TEST(SharedFormulaGroups, FormulasTheKeyDoesNotModelStaySingle) {
-  for (const char* pattern : {"=LET(x,A{r},x)", "=_xlfn.LAMBDA(x,x)(A{r})", "=T[@a]+A{r}", "=[1]Sheet1!A{r}",
-                              "=Sheet1:Sheet2!A{r}", "=#REF!A{r}"}) {
+  for (const char* pattern :
+       {"=_xlfn.LAMBDA(x,x)(A{r})", "=T[@a]+A{r}", "=[1]Sheet1!A{r}", "=Sheet1:Sheet2!A{r}", "=#REF!A{r}"}) {
     EXPECT_TRUE(GroupsOf(Rect(1, 3, 6, 3), pattern).empty()) << pattern;
   }
+}
+
+TEST(SharedFormulaGroups, LetCellsGroupWithTheirBoundNamesKeptAsText) {
+  // Excel groups free LET cells on open (measured); a bound name is text in the key.
+  for (const char* pattern : {"=LET(x,A{r},x)", "=_xlfn.LET(_xlpm.x,A{r},_xlpm.x*2)", "=LET(_xlpm.a1,A{r},_xlpm.a1)"}) {
+    EXPECT_EQ(GroupsOf(Rect(1, 3, 6, 3), pattern), (std::vector<MergeRange>{{1, 3, 6, 3}})) << pattern;
+  }
+  // A range between bound names is shared by no group, as between other names.
+  EXPECT_TRUE(GroupsOf(Rect(1, 3, 1, 8), "=LET(x,{c}1,y,{c}2,SUM(x:y))").empty());
 }
 
 TEST(SharedFormulaGroups, FormulasWithoutAReferenceGroupUnlessOneUnsharedToken) {

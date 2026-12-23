@@ -239,8 +239,8 @@ void AppendCallName(std::string& key, std::string_view name) {
 // Builds the shift template of `formula`: placed at a cell, each relative row or column of a reference becomes its
 // offset from the cell and every other byte is kept, so two cells have one key exactly when one's formula is the
 // other's moved to its cell. False for a text whose references the key does not model (a lexer
-// error, a structured or external reference, a sheet span, a `#REF!` with a glued address, a LET or LAMBDA, whose
-// names may read as columns); such a cell joins no group.
+// error, a structured or external reference, a sheet span, a `#REF!` with a glued address, a LAMBDA); such a cell
+// joins no group. A name a LET binds is kept as text: a pair of them is a range no group shares.
 bool BuildShiftTemplate(parser::Tokenizer& tokenizer, std::string_view formula, ShiftTemplate& tmpl) {
   tmpl.literals.clear();
   tmpl.endpoints.clear();
@@ -300,8 +300,7 @@ bool BuildShiftTemplate(parser::Tokenizer& tokenizer, std::string_view formula, 
       case TokenKind::Number: {
         const bool ident = token.kind == TokenKind::Ident;
         if (ident && kind_at(next) == TokenKind::LParen &&
-            (strings::case_insensitive_eq(FunctionName(token.lexeme), "LET") ||
-             strings::case_insensitive_eq(FunctionName(token.lexeme), "LAMBDA"))) {
+            strings::case_insensitive_eq(FunctionName(token.lexeme), "LAMBDA")) {
           return false;
         }
         if (ident && kind_at(next) == TokenKind::LParen) {
