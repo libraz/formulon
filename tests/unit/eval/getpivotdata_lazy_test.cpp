@@ -18,12 +18,14 @@
 
 #include "eval/getpivotdata_lazy.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
@@ -351,6 +353,65 @@ Workbook BuildMultiDataWorkbook() {
   count_amount.field_index = 1U;
   count_amount.aggregation = pivot::Aggregation::Count;
   table->mutable_data_fields().push_back(std::move(count_amount));
+  wb.sheet(0).add_pivot_table(std::move(table));
+  return wb;
+}
+
+// Region / Product / Amt / Qty over twelve records, Sum of Amt and Sum of Qty, with `rows` and `cols` as
+// the axis field orders (0 = Region, 1 = Product). East totals Amt 220 and Qty 10; Apple totals Amt 300.
+Workbook BuildRegionProductWorkbook(std::vector<std::uint32_t> rows, std::vector<std::uint32_t> cols) {
+  auto cache = std::make_unique<pivot::PivotCache>();
+  cache->set_cache_id(1U);
+  for (const char* name : {"Region", "Product", "Amt", "Qty"}) {
+    pivot::PivotCacheField field;
+    field.name = name;
+    cache->mutable_fields().push_back(std::move(field));
+  }
+  auto add = [&](const char* region, const char* product, double amt, double qty) {
+    pivot::PivotCacheRecord record;
+    record.cells = {owned_text(*cache, region), owned_text(*cache, product), Value::number(amt), Value::number(qty)};
+    cache->mutable_records().push_back(std::move(record));
+  };
+  add("East", "Apple", 10.0, 1.0);
+  add("West", "Apple", 20.0, 2.0);
+  add("North", "Apple", 30.0, 3.0);
+  add("East", "Pear", 40.0, 4.0);
+  add("West", "Pear", 50.0, 1.0);
+  add("North", "Pear", 60.0, 2.0);
+  add("East", "Apple", 70.0, 3.0);
+  add("West", "Apple", 80.0, 4.0);
+  add("North", "Apple", 90.0, 1.0);
+  add("East", "Pear", 100.0, 2.0);
+  add("West", "Pear", 110.0, 3.0);
+  add("North", "Pear", 120.0, 4.0);
+
+  auto table = std::make_unique<pivot::PivotTable>();
+  table->set_name("PivotTable1");
+  table->set_pivot_cache_id(1U);
+  for (std::uint32_t i = 0; i < 4U; ++i) {
+    pivot::PivotField field;
+    field.source_name = cache->fields()[i].name;
+    field.axis = pivot::PivotAxis::Row;
+    if (i >= 2U) {
+      field.axis = pivot::PivotAxis::Value;
+    } else if (std::find(cols.begin(), cols.end(), i) != cols.end()) {
+      field.axis = pivot::PivotAxis::Col;
+    }
+    table->mutable_fields().push_back(std::move(field));
+  }
+  for (const auto& [name, index] : {std::pair<const char*, std::uint32_t>{"Sum of Amt", 2U}, {"Sum of Qty", 3U}}) {
+    pivot::PivotDataField data;
+    data.name = name;
+    data.field_index = index;
+    data.aggregation = pivot::Aggregation::Sum;
+    table->mutable_data_fields().push_back(std::move(data));
+  }
+  table->mutable_row_field_order() = std::move(rows);
+  table->mutable_col_field_order() = std::move(cols);
+  table->set_anchor(2U, 0U, 20U, 10U);
+
+  Workbook wb = Workbook::create();
+  wb.add_pivot_cache(std::move(cache));
   wb.sheet(0).add_pivot_table(std::move(table));
   return wb;
 }
@@ -797,6 +858,39 @@ TEST(GetPivotDataLazy, FormattedDateItemMatchesItsLabelAndItsSerial) {
   const Value by_serial = EvalWith("=GETPIVOTDATA(\"Sum of Amount\", A3, \"Date\", DATE(2024,3,10))", ctx);
   ASSERT_TRUE(by_serial.is_number());
   EXPECT_EQ(by_serial.as_number(), 200.0);
+}
+
+TEST(GetPivotDataLazy, OuterRowFieldReadsItsDrawnSubtotal) {
+  Workbook wb = BuildRegionProductWorkbook({0U, 1U}, {});
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  const Value amt = EvalWith("=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\")", ctx);
+  const Value qty = EvalWith("=GETPIVOTDATA(\"Sum of Qty\", A3, \"Region\", \"East\")", ctx);
+  ASSERT_TRUE(amt.is_number());
+  ASSERT_TRUE(qty.is_number());
+  EXPECT_EQ(amt.as_number(), 220.0);
+  EXPECT_EQ(qty.as_number(), 10.0);
+}
+
+TEST(GetPivotDataLazy, InnerRowFieldWithoutItsOuterFieldIsRef) {
+  Workbook wb = BuildRegionProductWorkbook({0U, 1U}, {});
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  const Value v = EvalWith("=GETPIVOTDATA(\"Sum of Amt\", A3, \"Product\", \"Apple\")", ctx);
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Ref);
+}
+
+TEST(GetPivotDataLazy, OuterColumnFieldReadsItsDrawnSubtotal) {
+  Workbook wb = BuildRegionProductWorkbook({}, {1U, 0U});
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  const Value outer = EvalWith("=GETPIVOTDATA(\"Sum of Amt\", A3, \"Product\", \"Apple\")", ctx);
+  ASSERT_TRUE(outer.is_number());
+  EXPECT_EQ(outer.as_number(), 300.0);
+  const Value inner = EvalWith("=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\")", ctx);
+  ASSERT_TRUE(inner.is_error());
+  EXPECT_EQ(inner.as_error(), ErrorCode::Ref);
 }
 
 }  // namespace

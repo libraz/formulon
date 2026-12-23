@@ -26,15 +26,16 @@
 //        * Determine whether the field is on the row axis or the col
 //          axis; retain both the original typed item and its coerced label
 //          as a (depth, item) entry on the appropriate axis.
-//        * Walk the row hierarchy depth-first to find the leaf whose
+//        * Walk the row hierarchy depth-first to find the item whose
 //          ancestors match every recorded row-axis pair by typed identity
 //          first, then by a unique display label (in the order declared by
 //          `row_field_order`). Same for the col hierarchy; ambiguous labels
 //          return `#REF!`.
-//        * An axis is addressed all-or-nothing. Naming some of an
-//          axis's fields but not all of them is a partial path and
-//          surfaces `#REF!` -- the design corpus (§15.1.4) keeps this
-//          strict because Mac does the same.
+//        * Naming an axis's outer fields only addresses an item above the
+//          leaves and reads the subtotal the report draws for it (row
+//          subtotal, column subtotal, or their intersection). Where no
+//          subtotal is drawn, or only custom functions are, it is `#REF!`;
+//          so is naming an inner field while skipping an outer one.
 //        * Naming one axis in full and not mentioning the other at all
 //          is not a partial path: it asks for that leaf's total over
 //          the whole of the other axis, which is the Grand Total row or
@@ -92,7 +93,7 @@ namespace {
 constexpr std::size_t kNoIndex = static_cast<std::size_t>(-1);
 
 // Mac's GETPIVOTDATA returns `#REF!` for nearly every error path: bad
-// anchor, unknown data field, unknown item label, partial address. The
+// anchor, unknown data field, unknown item label, an item with no drawn subtotal. The
 // only exception is an error argument (which propagates) and a
 // non-coercible argument shape (which is reported as `#REF!` by the
 // design's MVP rules).
@@ -209,23 +210,32 @@ std::size_t axis_leaf_count(const pivot::AxisHierarchyNode& node) noexcept {
   return count;
 }
 
+// Where a path through an axis hierarchy ends.
+struct PathMatch {
+  /// The matched leaf's index, or `kNoIndex` when the path ends above the leaves.
+  std::size_t leaf_index = kNoIndex;
+  /// The matched items' labels from the root: the owner path of an item's subtotal.
+  std::vector<std::string> labels;
+};
+
 // Walks an axis hierarchy tree following `path`. Each `path[i]` retains the
 // original typed item and its display label. Typed identity is tried first;
 // a label, collated at the dynamic strength, is a fallback only when it
 // identifies one child uniquely. A renamed text item's label is its caption,
-// and its source text matches as a label too. Returns
-// the leaf index assigned to the matching leaf, or
-// `kNoIndex` on any mismatch or ambiguity.
+// and its source text matches as a label too. The path may end on a leaf or
+// on an item with children; it fails when it runs past a leaf or when any
+// level mismatches or is ambiguous.
 //
 // The leaf index is computed by counting leaves in document order,
 // matching the dense indexing used by `pivot::evaluate` in
 // `finalize_hierarchy`.
-std::size_t walk_hierarchy(const std::vector<pivot::AxisHierarchyNode>& roots,
-                           const std::vector<LookupItem>& path) noexcept {
+std::optional<PathMatch> walk_hierarchy(const std::vector<pivot::AxisHierarchyNode>& roots,
+                                        const std::vector<LookupItem>& path) {
   if (path.empty() || roots.empty()) {
-    return kNoIndex;
+    return std::nullopt;
   }
   assert(eval_profile_scope_active());
+  PathMatch out;
   std::size_t leaf_index = 0;
   const std::vector<pivot::AxisHierarchyNode>* level = &roots;
   for (std::size_t depth = 0; depth < path.size(); ++depth) {
@@ -254,15 +264,16 @@ std::size_t walk_hierarchy(const std::vector<pivot::AxisHierarchyNode>& roots,
     const pivot::AxisHierarchyNode* matched = nullptr;
     if (typed_matches != 0U) {
       if (typed_matches != 1U) {
-        return kNoIndex;
+        return std::nullopt;
       }
       matched = typed_match;
     } else {
       if (label_matches != 1U) {
-        return kNoIndex;
+        return std::nullopt;
       }
       matched = label_match;
     }
+    out.labels.push_back(matched->label);
 
     // Count only siblings before the selected node. Descending into the
     // selected subtree preserves its prefix and avoids repeatedly traversing
@@ -275,19 +286,78 @@ std::size_t walk_hierarchy(const std::vector<pivot::AxisHierarchyNode>& roots,
     }
 
     if (depth + 1 == path.size()) {
-      // Leaf level: this node must be a leaf for the path to be valid.
-      if (!matched->children.empty()) {
-        return kNoIndex;
+      if (matched->children.empty()) {
+        out.leaf_index = leaf_index;
       }
-      return leaf_index;
+      return out;
     }
     if (matched->children.empty()) {
       // Path expects to descend further, but we're already at a leaf.
-      return kNoIndex;
+      return std::nullopt;
     }
     level = &matched->children;
   }
-  return kNoIndex;
+  return std::nullopt;
+}
+
+// How a request addresses one axis.
+struct AxisAddress {
+  enum class Kind {
+    kOpen,      // none of the axis's fields named
+    kLeaf,      // every field named: one leaf
+    kSubtotal,  // the outer fields only: an item above the leaves
+  };
+  Kind kind = Kind::kOpen;
+  PathMatch match;
+};
+
+// Resolves the items a request names on one axis, `path[depth]` per field (unset when not named).
+// The named fields must be the axis's outermost ones; nullopt on a skipped field or an unmatched path.
+std::optional<AxisAddress> resolve_axis(const std::vector<pivot::AxisHierarchyNode>& roots,
+                                        const std::vector<std::optional<LookupItem>>& path) {
+  std::size_t named = 0;
+  while (named < path.size() && path[named].has_value()) {
+    ++named;
+  }
+  for (std::size_t depth = named; depth < path.size(); ++depth) {
+    if (path[depth].has_value()) {
+      return std::nullopt;
+    }
+  }
+  if (named == 0) {
+    return AxisAddress{};
+  }
+  std::vector<LookupItem> items;
+  items.reserve(named);
+  for (std::size_t depth = 0; depth < named; ++depth) {
+    items.push_back(*path[depth]);
+  }
+  std::optional<PathMatch> match = walk_hierarchy(roots, items);
+  if (!match.has_value()) {
+    return std::nullopt;
+  }
+  const bool at_leaf = match->leaf_index != kNoIndex;
+  if (at_leaf != (named == path.size())) {
+    return std::nullopt;
+  }
+  return AxisAddress{at_leaf ? AxisAddress::Kind::kLeaf : AxisAddress::Kind::kSubtotal, std::move(*match)};
+}
+
+// The index of the subtotal the report draws for the item path `labels`, or `kNoIndex` when it draws
+// none there or draws custom functions only (a request cannot choose among those).
+template <typename Subtotal>
+std::size_t drawn_subtotal_index(const std::vector<Subtotal>& subtotals, const std::vector<std::string>& labels) {
+  std::size_t found = kNoIndex;
+  for (std::size_t i = 0; i < subtotals.size(); ++i) {
+    if (subtotals[i].labels != labels) {
+      continue;
+    }
+    if (subtotals[i].aggregation.has_value() || found != kNoIndex) {
+      return kNoIndex;
+    }
+    found = i;
+  }
+  return found;
 }
 
 }  // namespace
@@ -414,11 +484,9 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
   // can sort them into row_field_order / col_field_order order.
   const std::size_t pair_count = (arity - 2U) / 2U;
   // Retain both the original typed item and its display label. Paths are
-  // filled by axis depth and rejected later if any depth is left unset.
+  // filled by axis depth; step 8 decides what the unset depths leave open.
   std::vector<std::optional<LookupItem>> row_path(table->row_field_order().size());
-  std::vector<bool> row_path_set(table->row_field_order().size(), false);
   std::vector<std::optional<LookupItem>> col_path(table->col_field_order().size());
-  std::vector<bool> col_path_set(table->col_field_order().size(), false);
 
   for (std::size_t p = 0; p < pair_count; ++p) {
     const parser::AstNode& field_node = call.as_call_arg(2U + 2U * static_cast<std::uint32_t>(p));
@@ -450,18 +518,16 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
     const std::size_t col_depth = depth_in_axis(table->col_field_order(), *fi);
     LookupItem lookup_item{iv, std::move(item_text.value())};
     if (row_depth != kNoIndex) {
-      if (row_path_set[row_depth]) {
+      if (row_path[row_depth].has_value()) {
         // Caller addressed the same field twice: ambiguous, refuse.
         return Value::error(kPivotRefError);
       }
       row_path[row_depth] = std::move(lookup_item);
-      row_path_set[row_depth] = true;
     } else if (col_depth != kNoIndex) {
-      if (col_path_set[col_depth]) {
+      if (col_path[col_depth].has_value()) {
         return Value::error(kPivotRefError);
       }
       col_path[col_depth] = std::move(lookup_item);
-      col_path_set[col_depth] = true;
     } else {
       // Field is on neither row nor col axis (or doesn't exist).
       // Page-axis / data-axis fields are not addressable by GETPIVOTDATA
@@ -499,87 +565,89 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return Value::error(kPivotRefError);
   }
 
-  // 8. Resolve the row / col leaf indices. An axis is either fully
-  // specified or not mentioned at all; a path that names some of an
-  // axis's fields but not all of them has no well-defined answer and is
-  // refused.
+  // 8. Resolve each axis. An axis is left open (none of its fields named), names a leaf (all of its
+  // fields), or names an item above the leaves (its outer fields only, outermost first): that
+  // request reads the subtotal the report draws for the item, and is refused where none is drawn.
+  // Naming fields that skip an outer one is refused.
   //
-  // Naming one axis in full and omitting the other is not a partial
-  // path: it asks for that leaf's total across the whole of the other
-  // axis, which is the "Grand Total" row or column the pivot renders.
-  // `=GETPIVOTDATA("Amt", $E$1, "Region", "North")` over a pivot with
-  // Qtr on the columns is that shape, and Excel answers with North's
-  // total across every quarter.
-  const auto axis_state = [](const std::vector<bool>& path_set) {
-    std::size_t filled = 0;
-    for (const bool is_set : path_set) {
-      filled += is_set ? 1U : 0U;
-    }
-    return filled;
-  };
+  // An open axis reads the total over the whole of it, the Grand Total row or column the pivot
+  // renders: `=GETPIVOTDATA("Amt", $E$1, "Region", "North")` over a pivot with Qtr on the columns
+  // answers North's total across every quarter.
+  const std::optional<AxisAddress> row_address = resolve_axis(pivot_result.rows, row_path);
+  const std::optional<AxisAddress> col_address = resolve_axis(pivot_result.cols, col_path);
+  if (!row_address.has_value() || !col_address.has_value()) {
+    return Value::error(kPivotRefError);
+  }
   const bool has_row_axis = !table->row_field_order().empty();
   const bool has_col_axis = !table->col_field_order().empty();
-  const std::size_t row_filled = axis_state(row_path_set);
-  const std::size_t col_filled = axis_state(col_path_set);
-  const bool row_complete = has_row_axis && row_filled == row_path_set.size();
-  const bool col_complete = has_col_axis && col_filled == col_path_set.size();
-  if (has_row_axis && row_filled != 0 && !row_complete) {
-    return Value::error(kPivotRefError);
-  }
-  if (has_col_axis && col_filled != 0 && !col_complete) {
-    return Value::error(kPivotRefError);
-  }
 
-  std::size_t row_leaf = 0;
-  if (row_complete) {
-    std::vector<LookupItem> resolved_row_path;
-    resolved_row_path.reserve(row_path.size());
-    for (const std::optional<LookupItem>& item : row_path) {
-      resolved_row_path.push_back(*item);
-    }
-    row_leaf = walk_hierarchy(pivot_result.rows, resolved_row_path);
-    if (row_leaf == kNoIndex) {
+  std::size_t row_subtotal = kNoIndex;
+  if (row_address->kind == AxisAddress::Kind::kSubtotal) {
+    row_subtotal = drawn_subtotal_index(pivot_result.row_subtotals, row_address->match.labels);
+    if (row_subtotal == kNoIndex) {
       return Value::error(kPivotRefError);
     }
   }
-  std::size_t col_leaf = 0;
-  if (col_complete) {
-    std::vector<LookupItem> resolved_col_path;
-    resolved_col_path.reserve(col_path.size());
-    for (const std::optional<LookupItem>& item : col_path) {
-      resolved_col_path.push_back(*item);
-    }
-    col_leaf = walk_hierarchy(pivot_result.cols, resolved_col_path);
-    if (col_leaf == kNoIndex) {
+  std::size_t col_subtotal = kNoIndex;
+  if (col_address->kind == AxisAddress::Kind::kSubtotal) {
+    col_subtotal = drawn_subtotal_index(pivot_result.col_subtotals, col_address->match.labels);
+    if (col_subtotal == kNoIndex) {
       return Value::error(kPivotRefError);
     }
+  }
+  const std::size_t row_leaf = row_address->kind == AxisAddress::Kind::kLeaf ? row_address->match.leaf_index : 0U;
+  const std::size_t col_leaf = col_address->kind == AxisAddress::Kind::kLeaf ? col_address->match.leaf_index : 0U;
+  // The data field's slot of `slots`, or #REF! when the result holds none.
+  const auto read_slot = [&](const std::vector<Value>& slots) {
+    if (df_idx >= slots.size()) {
+      return Value::error(kPivotRefError);
+    }
+    return adopt_text_into(arena, slots[df_idx]);
+  };
+  const auto read = [&](const std::vector<std::vector<Value>>& cells, std::size_t index) {
+    return index < cells.size() ? read_slot(cells[index]) : Value::error(kPivotRefError);
+  };
+
+  // A row item's subtotal row: across the open column axis, at a column leaf, or at a column subtotal.
+  if (row_subtotal != kNoIndex) {
+    const pivot::RowSubtotal& subtotal = pivot_result.row_subtotals[row_subtotal];
+    if (col_subtotal != kNoIndex) {
+      return read(subtotal.col_subtotal_values, col_subtotal);
+    }
+    if (col_address->kind == AxisAddress::Kind::kLeaf) {
+      return read(subtotal.col_values, col_leaf);
+    }
+    return read_slot(subtotal.values);
+  }
+  // A column item's subtotal column: at a row leaf, or its own total over the open row axis.
+  if (col_subtotal != kNoIndex) {
+    const pivot::ColSubtotal& subtotal = pivot_result.col_subtotals[col_subtotal];
+    if (row_address->kind == AxisAddress::Kind::kLeaf) {
+      return read(subtotal.values, row_leaf);
+    }
+    return read_slot(subtotal.total);
   }
 
   // One axis named, the other left open: read the leaf's own total. The
   // evaluator re-aggregates these from the source records rather than
   // summing the row's cells, which is what keeps a non-additive measure
   // (Average / Max / StdDev) correct here.
+  const bool row_complete = row_address->kind == AxisAddress::Kind::kLeaf;
+  const bool col_complete = col_address->kind == AxisAddress::Kind::kLeaf;
   if (row_complete && has_col_axis && !col_complete) {
-    if (row_leaf >= pivot_result.row_leaf_totals.size() || df_idx >= pivot_result.row_leaf_totals[row_leaf].size()) {
-      return Value::error(kPivotRefError);
-    }
-    return adopt_text_into(arena, pivot_result.row_leaf_totals[row_leaf][df_idx]);
+    return read(pivot_result.row_leaf_totals, row_leaf);
   }
   if (col_complete && has_row_axis && !row_complete) {
-    if (col_leaf >= pivot_result.col_leaf_totals.size() || df_idx >= pivot_result.col_leaf_totals[col_leaf].size()) {
-      return Value::error(kPivotRefError);
-    }
-    return adopt_text_into(arena, pivot_result.col_leaf_totals[col_leaf][df_idx]);
+    return read(pivot_result.col_leaf_totals, col_leaf);
   }
   if ((has_row_axis && !row_complete) || (has_col_axis && !col_complete)) {
     return Value::error(kPivotRefError);
   }
 
-  if (row_leaf >= pivot_result.values.size() || col_leaf >= pivot_result.values[row_leaf].size() ||
-      df_idx >= pivot_result.values[row_leaf][col_leaf].size()) {
+  if (row_leaf >= pivot_result.values.size()) {
     return Value::error(kPivotRefError);
   }
-  return adopt_text_into(arena, pivot_result.values[row_leaf][col_leaf][df_idx]);
+  return read(pivot_result.values[row_leaf], col_leaf);
 }
 
 }  // namespace eval
