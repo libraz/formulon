@@ -70,13 +70,6 @@ TEST(NumFmtNarrow, JaJpNarrowsItsOwnPunctuationOnEntry) {
   }
 }
 
-TEST(NumFmtNarrow, EveryLocaleEntersTheOpeningCornerQuoteAsDoubleQuote) {
-  for (const ExcelLocale locale : kEveryLocale) {
-    EXPECT_EQ(Entry("0〝a〝", locale), "0\"a\"");
-    EXPECT_EQ(Entry("0\"〝\"\\〝", locale), "0\"〝\"\\〝");
-  }
-}
-
 // Each measured locale, opening a book that holds every narrowable character after a `0`.
 TEST(NumFmtNarrow, OpenNarrowsWhatEntryNarrows) {
   const std::string code =

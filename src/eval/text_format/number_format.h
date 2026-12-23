@@ -39,6 +39,8 @@
 #include <string>
 #include <string_view>
 
+#include "excel_locale.h"
+
 namespace formulon {
 namespace text_format {
 
@@ -113,10 +115,18 @@ bool shows_calendar_date(std::string_view format, FormatDialect dialect);
 /// number token in the text section, and a format letter that forms no token.
 /// A bare glyph entry reads as ASCII is judged as that character: the
 /// full-width forms of refused syntax and letters, accented and letterlike
-/// forms of refused format letters, a lone `„` `‟` `〞` `〟` or `＂`, the Thai
-/// date letters, and `￥` under ja-JP. A bare `“` or `”` is refused. A code no
-/// measured row decides is taken.
+/// forms of refused format letters, the Thai date letters, and `￥` under
+/// ja-JP. A bare double-quote glyph is refused. A code no measured row decides
+/// is taken.
 bool entry_accepts_format(std::string_view format);
+
+/// `format` as entry reads its double-quote glyphs: each of “ ” „ ‟ 〝 〞 〟 ＂
+/// opens a quote only the same glyph closes, its text kept as typed and the
+/// quote written with `"`; a `"` in that text is held as `\"`. Under ja-JP and
+/// zh-TW `”` reads as `"` and `＂` opens a quote `"` or `”` closes; under
+/// zh-CN and ko-KR `＂` reads as `"`. A quote that never closes leaves
+/// `format` as typed, its glyph bare.
+std::string entry_quote_reading(std::string_view format, ExcelLocale locale);
 
 }  // namespace text_format
 }  // namespace formulon

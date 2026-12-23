@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -607,14 +608,51 @@ std::string entry_reading(std::string_view format) {
   return out;
 }
 
+// The double-quote glyphs “ ” „ ‟ 〝 〞 〟 ＂, by code point: entry reads each as a quote mark.
+constexpr std::array<std::uint32_t, 8> kQuoteGlyphs{
+    {0x201CU, 0x201DU, 0x201EU, 0x201FU, 0x301DU, 0x301EU, 0x301FU, 0xFF02U}};
+
+bool is_quote_glyph(std::uint32_t cp) {
+  return std::binary_search(kQuoteGlyphs.begin(), kQuoteGlyphs.end(), cp);
+}
+
+// How entry under one locale reads `”` and `＂`, measured with `0"a”`, `0”a"`, `0＂a＂`, `0"a＂` and `0＂a"` in each
+// locale: `”` as `"` both opening and closing a quote, or as its own pair; `＂` as `"`, as an opener that `"` (or a
+// `”` read as `"`) closes, or as its own pair.
+enum class FullwidthQuote : unsigned char { kOwnPair, kOpener, kAscii };
+struct QuoteGlyphReading {
+  bool right_curly_ascii;
+  FullwidthQuote fullwidth;
+};
+
+// Indexed by `ExcelLocale`.
+constexpr QuoteGlyphReading kQuoteGlyphReadings[] = {
+    {true, FullwidthQuote::kOpener},    // ja-JP
+    {false, FullwidthQuote::kOwnPair},  // en-US
+    {false, FullwidthQuote::kOwnPair},  // de-DE
+    {false, FullwidthQuote::kOwnPair},  // fr-FR
+    {false, FullwidthQuote::kAscii},    // zh-CN
+    {false, FullwidthQuote::kAscii},    // ko-KR
+    {false, FullwidthQuote::kOwnPair},  // th-TH
+    {false, FullwidthQuote::kOwnPair},  // es-ES
+    {false, FullwidthQuote::kOwnPair},  // es-MX
+    {false, FullwidthQuote::kOwnPair},  // pt-BR
+    {false, FullwidthQuote::kOwnPair},  // ru-RU
+    {true, FullwidthQuote::kOpener},    // zh-TW
+    {false, FullwidthQuote::kOwnPair},  // it-IT
+    {false, FullwidthQuote::kOwnPair},  // nl-NL
+};
+static_assert(std::size(kQuoteGlyphReadings) == static_cast<std::size_t>(ExcelLocale::kNlNL) + 1U,
+              "one quote glyph reading per ExcelLocale");
+
 // A glyph Excel's entry reads as the ASCII character beside it, in every locale, sorted by code point: the full-width
-// forms of refused ASCII syntax and letters, letters whose compatibility base is a refused format letter, the
-// double-quote glyphs „ ‟ 〞 〟 ＂ and the Thai date letters. A glyph no entry refused keeps its own reading.
+// forms of refused ASCII syntax and letters, letters whose compatibility base is a refused format letter and the Thai
+// date letters. A glyph no entry refused keeps its own reading.
 struct EntryFold {
   std::uint32_t code_point;
   char ascii;
 };
-constexpr std::array<EntryFold, 119> kEntryFolds{{
+constexpr std::array<EntryFold, 114> kEntryFolds{{
     {0x00C8U, 'E'},   // È
     {0x00C9U, 'E'},   // É
     {0x00CAU, 'E'},   // Ê
@@ -686,8 +724,6 @@ constexpr std::array<EntryFold, 119> kEntryFolds{{
     {0x0E19U, 'm'},   // น
     {0x0E1BU, 'y'},   // ป
     {0x0E27U, 'd'},   // ว
-    {0x201EU, '"'},   // „
-    {0x201FU, '"'},   // ‟
     {0x210AU, 'g'},   // ℊ
     {0x210BU, 'H'},   // ℋ
     {0x210CU, 'H'},   // ℌ
@@ -705,9 +741,6 @@ constexpr std::array<EntryFold, 119> kEntryFolds{{
     {0x2145U, 'D'},   // ⅅ
     {0x2146U, 'd'},   // ⅆ
     {0x2147U, 'e'},   // ⅇ
-    {0x301EU, '"'},   // 〞
-    {0x301FU, '"'},   // 〟
-    {0xFF02U, '"'},   // ＂
     {0xFF0AU, '*'},   // ＊
     {0xFF0FU, '/'},   // ／
     {0xFF20U, '@'},   // ＠
@@ -747,15 +780,8 @@ char entry_fold(std::uint32_t cp, ExcelLocale locale) {
 }
 
 // `format` with each glyph outside quotes, brackets and escapes replaced by the ASCII character entry reads it as, or
-// nullopt when such a glyph is a bare `“` or `”`, which entry refuses. The quote glyphs fold only when the code holds
-// one of them: a pair keeps its own reading.
+// nullopt when a double-quote glyph is left bare: entry_quote_reading leaves one only in a quote that never closes.
 std::optional<std::string> entry_folded(std::string_view format, ExcelLocale locale) {
-  std::size_t quote_glyphs = 0;
-  for (std::size_t i = 0; i < format.size();) {
-    std::size_t width = 0;
-    quote_glyphs += entry_fold(decode_utf8_step(format, i, &width), locale) == '"' ? 1U : 0U;
-    i += width;
-  }
   std::string out;
   out.reserve(format.size());
   char closer = '\0';
@@ -765,11 +791,10 @@ std::optional<std::string> entry_folded(std::string_view format, ExcelLocale loc
     std::size_t width = 0;
     const std::uint32_t cp = decode_utf8_step(format, i, &width);
     const bool bare = closer == '\0' && !escaped;
-    if (bare && (cp == 0x201CU || cp == 0x201DU)) {
+    if (bare && is_quote_glyph(cp)) {
       return std::nullopt;
     }
-    char folded = bare && cp >= 0x80U ? entry_fold(cp, locale) : '\0';
-    folded = folded == '"' && quote_glyphs > 1U ? '\0' : folded;
+    const char folded = bare && cp >= 0x80U ? entry_fold(cp, locale) : '\0';
     const char c = folded != '\0' ? folded : format[i];
     if (folded != '\0') {
       out.push_back(folded);
@@ -812,6 +837,77 @@ bool entry_accepts_format(std::string_view format) {
     }
   }
   return true;
+}
+
+std::string entry_quote_reading(std::string_view format, ExcelLocale locale) {
+  const QuoteGlyphReading reading = kQuoteGlyphReadings[static_cast<std::size_t>(locale)];
+  // Whether `cp` closes a quote `"` opened, and whether it opens one.
+  const auto closes_ascii = [&](std::uint32_t cp) {
+    return cp == '"' || (reading.right_curly_ascii && cp == 0x201DU) ||
+           (reading.fullwidth == FullwidthQuote::kAscii && cp == 0xFF02U);
+  };
+  const auto opens_ascii = [&](std::uint32_t cp) {
+    return closes_ascii(cp) || (reading.fullwidth == FullwidthQuote::kOpener && cp == 0xFF02U);
+  };
+  std::string out;
+  out.reserve(format.size());
+  std::size_t i = 0;
+  while (i < format.size()) {
+    const char c = format[i];
+    if (c == '\\' || c == '_' || c == '*') {
+      const std::size_t next = i + 1U < format.size() ? number_format_detail::utf8_scalar_width(format, i + 1U) : 0U;
+      out.append(format.substr(i, 1U + next));
+      i += 1U + next;
+      continue;
+    }
+    if (c == '[') {
+      const std::size_t close = format.find(']', i + 1U);
+      const std::size_t end = close == std::string_view::npos ? format.size() : close + 1U;
+      out.append(format.substr(i, end - i));
+      i = end;
+      continue;
+    }
+    std::size_t width = 0;
+    const std::uint32_t cp = decode_utf8_step(format, i, &width);
+    const bool ascii_quote = opens_ascii(cp);
+    if (!ascii_quote && !is_quote_glyph(cp)) {
+      out.append(format.substr(i, width));
+      i += width;
+      continue;
+    }
+    const std::size_t text = i + width;
+    std::size_t j = text;
+    std::size_t close_width = 0;
+    for (; j < format.size(); j += close_width) {
+      const std::uint32_t d = decode_utf8_step(format, j, &close_width);
+      if (ascii_quote ? closes_ascii(d) : d == cp) {
+        break;
+      }
+    }
+    if (j >= format.size()) {
+      return std::string(format);
+    }
+    // A `"` in a glyph quote's text is held escaped, the text around it quoted.
+    std::string_view rest = format.substr(text, j - text);
+    for (std::size_t q = rest.find('"');; q = rest.find('"')) {
+      const std::string_view run = rest.substr(0, q);
+      if (!run.empty()) {
+        out.push_back('"');
+        out.append(run);
+        out.push_back('"');
+      }
+      if (q == std::string_view::npos) {
+        break;
+      }
+      out.append("\\\"");
+      rest.remove_prefix(q + 1U);
+    }
+    if (j == text) {
+      out.append("\"\"");
+    }
+    i = j + close_width;
+  }
+  return out;
 }
 
 }  // namespace text_format

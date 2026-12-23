@@ -527,7 +527,8 @@ bool num_fmt_id_known(const formulon::StylesTable& styles, std::uint32_t id);
 std::optional<std::uint16_t> builtin_num_fmt_id_for_code(const formulon::StylesTable& styles,
                                                          formulon::ExcelProfile profile, std::string_view code);
 
-// `code` as Excel reads a number format typed in the workbook's locale: each bare literal it narrows replaced.
+// `code` as Excel reads a number format typed in the workbook's locale: its double-quote glyphs read as quotes and
+// each bare literal it narrows replaced.
 std::string typed_num_fmt_code(const formulon::Workbook& wb, std::string_view code);
 
 // Whether Excel takes `code`, read as `typed_num_fmt_code` returns it, typed into a cell of `wb`'s profile.

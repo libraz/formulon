@@ -766,7 +766,9 @@ bool entry_accepts_num_fmt(const formulon::Workbook& wb, const std::string& code
 }
 
 std::string typed_num_fmt_code(const formulon::Workbook& wb, std::string_view code) {
-  return formulon::io::narrow_num_fmt_literals(code, wb.excel_profile().locale, formulon::io::NumFmtReading::kEntry);
+  const formulon::ExcelLocale locale = wb.excel_profile().locale;
+  return formulon::io::narrow_num_fmt_literals(formulon::text_format::entry_quote_reading(code, locale), locale,
+                                               formulon::io::NumFmtReading::kEntry);
 }
 
 namespace {
