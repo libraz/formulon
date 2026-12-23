@@ -646,6 +646,9 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/chart/chart_structural_test.cpp
   unit/chart/chart_cache_test.cpp
   unit/chart/chart_edit_test.cpp
+  unit/chart/chart_series_format_edit_test.cpp
+  unit/chart/chart_source_edit_test.cpp
+  unit/chart/chart_type_change_test.cpp
   unit/chart/chart_patch_keys_test.cpp
   unit/chart/chart_save_test.cpp
   unit/registry_catalog_test.cpp
