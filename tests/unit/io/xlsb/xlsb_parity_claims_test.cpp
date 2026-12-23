@@ -115,9 +115,14 @@ TEST(XlsbParityClaims, LegacyCfRuleRecordsMatchExcel) {
   EXPECT_EQ(ours, excel);
 }
 
-// A legacy cell formula whose `@` stands where Excel's own intersection does is written without it, so the workbook
-// carries no hidden SINGLE name for it; Excel's names part has the defined name alone.
-TEST(XlsbParityClaims, ImpliedIntersectionDeclaresNoHiddenName) {
+// `[0]!LocalOnly` with no workbook-level LocalOnly reads another sheet's single-cell definition, so the legacy formula
+// takes no `@` and the workbook carries no hidden SINGLE name; Excel's names part has the defined name alone.
+TEST(XlsbParityClaims, SelfBookNameOfACellTakesNoImpliedIntersection) {
+  auto loaded = read_ooxml(SpanOf(ReadFile(Claim("name_scope_zero_src.xlsx"))));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Cell* cell = loaded.value().workbook.sheet(0).cell_at(0U, 0U);
+  ASSERT_NE(cell, nullptr);
+  EXPECT_EQ(cell->formula_text, "=[0]!LocalOnly");
   constexpr std::uint16_t kBrtName = 39;
   const auto names = [](const std::vector<std::uint8_t>& part) {
     std::vector<std::vector<std::uint8_t>> out;

@@ -74,13 +74,23 @@ std::string_view NameOf(const parser::AstNode& node) {
   }
 }
 
+// The entry the name `node` refers to from sheet scope `scope` (-1 for the workbook's); `[0]!Name` resolves as the
+// evaluator resolves it.
+std::size_t ResolveNodeName(const DefinedNameIndex& index, const parser::AstNode& node, std::int32_t scope,
+                            std::size_t sheet_count) {
+  if (parser::is_self_book_name_ref(node)) {
+    return index.resolve_self_book(NameOf(node), sheet_count);
+  }
+  return index.resolve_local_then_book(NameOf(node), scope);
+}
+
 // Index in `wb.defined_names()` of the name `node` refers to from sheet
 // `sheet_index`; `DefinedNameIndex::kNotFound` when undefined.
 std::size_t FindReferencedName(const Workbook& wb, std::size_t sheet_index, const parser::AstNode& node) {
   const std::string_view qualifier =
       node.kind() == parser::NodeKind::NameRef ? node.as_name_sheet() : std::string_view();
   const auto scope = static_cast<std::int32_t>(qualifier.empty() ? sheet_index : wb.sheet_index_by_name(qualifier));
-  return wb.defined_name_table().index().resolve_local_then_book(NameOf(node), scope);
+  return ResolveNodeName(wb.defined_name_table().index(), node, scope, wb.sheet_count());
 }
 
 // The shape `shapes` (in `wb.defined_names()` order) holds for the name `node`
@@ -149,6 +159,7 @@ class NameShapeResolver {
   explicit NameShapeResolver(const Workbook& wb)
       : table_(wb.defined_name_table()),
         names_(table_.entries()),
+        sheet_count_(wb.sheet_count()),
         host_(workbook_host_recalc(wb)),
         shapes_(names_.size()),
         state_(names_.size(), State::kPending) {}
@@ -159,7 +170,7 @@ class NameShapeResolver {
     }
     state_[i] = State::kResolving;
     const xlsb::NameShapes referenced = [this, i](const parser::AstNode& node) {
-      const std::size_t found = table_.index().resolve_local_then_book(NameOf(node), names_[i].local_sheet_id);
+      const std::size_t found = ResolveNodeName(table_.index(), node, names_[i].local_sheet_id, sheet_count_);
       if (found >= names_.size()) {
         return xlsb::NameShape{};
       }
@@ -200,6 +211,7 @@ class NameShapeResolver {
 
   const DefinedNameTable& table_;
   const std::vector<DefinedName>& names_;
+  std::size_t sheet_count_;
   xlsb::HostFunctionRecalc host_;
   std::vector<xlsb::NameShape> shapes_;
   std::vector<State> state_;
