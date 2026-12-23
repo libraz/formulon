@@ -129,14 +129,11 @@ bool HasUniqueWideKey(const NameSet& keys, std::string_view key) {
 /// workbook-scope record of its own rather than an ordinal borrowed from
 /// another sheet's definition, which would read back as that sheet's
 /// qualified name. Every sheet-qualified reference is appended to
-/// `qualified` as `(sheet, name)`. `legacy_shapes` is non-null for a cell
-/// formula encoded in the legacy form; the `@` nodes that form drops need no
-/// hidden SINGLE name.
+/// `qualified` as `(sheet, name)`.
 void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_id, const DefinedScopes& defined_scopes,
                              std::vector<std::string>& names, NameSet& seen, std::vector<std::string>& invisible,
                              NameSet& invisible_seen, std::vector<std::pair<std::string, std::string>>& qualified,
-                             const NameShapes* legacy_shapes, parser::ParserOptions opts,
-                             std::vector<UserFunctionCandidate>& user_function_names,
+                             parser::ParserOptions opts, std::vector<UserFunctionCandidate>& user_function_names,
                              const parser::AstNode* tree = nullptr) {
   formula = strip_formula_prefix(formula);
   Arena arena;
@@ -163,10 +160,8 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
     return shape;
   };
   const std::vector<const parser::AstNode*> function_values = function_value_refs(*root, visible_names);
-  const std::vector<const parser::AstNode*> implied =
-      legacy_shapes != nullptr ? legacy_intersections(*root, *legacy_shapes) : std::vector<const parser::AstNode*>{};
   std::vector<std::string> formula_user_function_names;
-  collect_ptg_names(*root, names, seen, &function_values, &implied, formula_user_function_names);
+  collect_ptg_names(*root, names, seen, &function_values, formula_user_function_names);
   for (std::string& name : formula_user_function_names) {
     user_function_names.push_back(UserFunctionCandidate{std::move(name), scope_sheet_id});
   }
@@ -213,15 +208,14 @@ void WalkSheetFormulas(const Workbook& wb, Collectors&... collectors) {
 }
 
 /// The `BrtName` slots of a save: defined names on construction, then each sheet formula, then the table formulas
-/// and the ordering in `finish`. `shapes` is `defined_name_shapes(wb)` and must outlive the collector.
+/// and the ordering in `finish`.
 struct NameCollector {
-  NameCollector(const Workbook& book, const std::vector<NameShape>& defined_shapes);
+  explicit NameCollector(const Workbook& book);
   void begin_sheet(std::size_t sheet_index);
   void visit(std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree);
   void finish(std::vector<OrderedName>& ordered_names);
 
   const Workbook& wb;
-  const std::vector<NameShape>& shapes;
   std::vector<std::string> names;
   NameSet seen;
   std::vector<UserFunctionCandidate> user_function_names;
@@ -231,12 +225,10 @@ struct NameCollector {
   std::vector<std::pair<std::string, std::string>> qualified;
   DefinedScopes defined_scopes;
   NameSet scoped_keys;
-  NameShapes legacy_shapes;
   std::int32_t sheet_scope = -1;
 };
 
-NameCollector::NameCollector(const Workbook& book, const std::vector<NameShape>& defined_shapes)
-    : wb(book), shapes(defined_shapes) {
+NameCollector::NameCollector(const Workbook& book) : wb(book) {
   for (const DefinedName& dn : wb.defined_names()) {
     names.push_back(dn.name);
     seen.insert(dn.name);
@@ -245,13 +237,12 @@ NameCollector::NameCollector(const Workbook& book, const std::vector<NameShape>&
   }
   for (const DefinedName& dn : wb.defined_names()) {
     CollectNamesFromFormula(dn.formula, dn.local_sheet_id, defined_scopes, names, seen, invisible, invisible_seen,
-                            qualified, /*legacy_shapes=*/nullptr, parser::name_body_options(), user_function_names);
+                            qualified, parser::name_body_options(), user_function_names);
   }
 }
 
 void NameCollector::begin_sheet(std::size_t sheet_index) {
   sheet_scope = static_cast<std::int32_t>(sheet_index);
-  legacy_shapes = name_shapes(wb, sheet_index, shapes);
 }
 
 void NameCollector::visit(std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree) {
@@ -261,15 +252,14 @@ void NameCollector::visit(std::string_view formula, SheetFormulaSite site, const
   std::vector<UserFunctionCandidate>& formula_user_function_names =
       site == SheetFormulaSite::kCell || site == SheetFormulaSite::kLegacyCell ? cell_user_function_names
                                                                                : user_function_names;
-  CollectNamesFromFormula(formula, sheet_scope, defined_scopes, names, seen, invisible, invisible_seen, qualified,
-                          site == SheetFormulaSite::kLegacyCell ? &legacy_shapes : nullptr, {},
+  CollectNamesFromFormula(formula, sheet_scope, defined_scopes, names, seen, invisible, invisible_seen, qualified, {},
                           formula_user_function_names, tree);
 }
 
 void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
   ForEachTableFormula(wb, [&](std::string_view formula, std::size_t sheet_index) {
     CollectNamesFromFormula(formula, static_cast<std::int32_t>(sheet_index), defined_scopes, names, seen, invisible,
-                            invisible_seen, qualified, nullptr, {}, user_function_names);
+                            invisible_seen, qualified, {}, user_function_names);
   });
   // Cell spellings come first; each candidate keeps its scope for the visibility test.
   const std::size_t defined_count = wb.defined_names().size();
@@ -423,8 +413,7 @@ void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
 /// workbook-scoped and a sheet-local name spelling the same text, and
 /// each slot names its entry by `defined_index`.
 void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_names) {
-  const std::vector<NameShape> shapes = defined_name_shapes(wb);
-  NameCollector names(wb, shapes);
+  NameCollector names(wb);
   WalkSheetFormulas(wb, names);
   names.finish(ordered_names);
 }
@@ -819,10 +808,10 @@ Expected<SheetRangeTable, Error> SheetRangeCollector::finish() {
 /// `sheet_range_for_ixti`), so single- and multi-sheet references
 /// cannot use two different numbering schemes in the same file.
 /// The `BrtName` slots are built over the same walk (see `BuildOrderedNames`).
-Expected<SheetRangeTable, Error> BuildNameAndSheetRangeTables(const Workbook& wb, const std::vector<NameShape>& shapes,
+Expected<SheetRangeTable, Error> BuildNameAndSheetRangeTables(const Workbook& wb,
                                                               const std::vector<std::string>& sheet_names,
                                                               std::vector<OrderedName>& ordered_names) {
-  NameCollector names(wb, shapes);
+  NameCollector names(wb);
   SheetRangeCollector ranges(wb, sheet_names);
   WalkSheetFormulas(wb, names, ranges);
   names.finish(ordered_names);

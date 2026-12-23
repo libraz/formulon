@@ -142,7 +142,6 @@ bool InParamScope(const std::vector<std::string_view>& scope, std::string_view n
 void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& names, NameSet& seen,
                         std::vector<std::string_view>& scope, NameCollectMode mode,
                         const std::vector<const parser::AstNode*>* values,
-                        const std::vector<const parser::AstNode*>* implied,
                         std::vector<std::string>* user_function_names) {
   // Hidden `_xlfn.*` / `_xlpm.*` records and unqualified names.
   auto add = [&](std::string_view name) {
@@ -196,40 +195,38 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
       }
       const std::uint32_t arity = node.as_call_arity();
       for (std::uint32_t i = 0; i < arity; ++i) {
-        CollectNamesScoped(node.as_call_arg(i), names, seen, scope, mode, values, implied, user_function_names);
+        CollectNamesScoped(node.as_call_arg(i), names, seen, scope, mode, values, user_function_names);
       }
       return;
     }
     case parser::NodeKind::UnaryOp:
-      CollectNamesScoped(node.as_unary_operand(), names, seen, scope, mode, values, implied, user_function_names);
+      CollectNamesScoped(node.as_unary_operand(), names, seen, scope, mode, values, user_function_names);
       return;
     case parser::NodeKind::BinaryOp:
       for (std::uint32_t i = 0; i < node.as_binary_arity(); ++i) {
-        CollectNamesScoped(node.as_binary_operand(i), names, seen, scope, mode, values, implied, user_function_names);
+        CollectNamesScoped(node.as_binary_operand(i), names, seen, scope, mode, values, user_function_names);
       }
       return;
     case parser::NodeKind::RangeOp:
       for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
-        CollectNamesScoped(node.as_range_operand(i), names, seen, scope, mode, values, implied, user_function_names);
+        CollectNamesScoped(node.as_range_operand(i), names, seen, scope, mode, values, user_function_names);
       }
       return;
     case parser::NodeKind::IntersectOp:
-      CollectNamesScoped(node.as_intersect_lhs(), names, seen, scope, mode, values, implied, user_function_names);
-      CollectNamesScoped(node.as_intersect_rhs(), names, seen, scope, mode, values, implied, user_function_names);
+      CollectNamesScoped(node.as_intersect_lhs(), names, seen, scope, mode, values, user_function_names);
+      CollectNamesScoped(node.as_intersect_rhs(), names, seen, scope, mode, values, user_function_names);
       return;
     case parser::NodeKind::UnionOp: {
       const std::uint32_t arity = node.as_union_arity();
       for (std::uint32_t i = 0; i < arity; ++i) {
-        CollectNamesScoped(node.as_union_child(i), names, seen, scope, mode, values, implied, user_function_names);
+        CollectNamesScoped(node.as_union_child(i), names, seen, scope, mode, values, user_function_names);
       }
       return;
     }
     case parser::NodeKind::ImplicitIntersection:
-      // An `@` standing where a legacy formula's own intersection does is written without SINGLE.
-      if (implied == nullptr || std::find(implied->begin(), implied->end(), &node) == implied->end()) {
-        add(xlsb_hidden_function_name("SINGLE"));
-      }
-      CollectNamesScoped(node.as_implicit_intersection_operand(), names, seen, scope, mode, values, implied,
+      // Excel declares SINGLE for a legacy formula's implied `@` too, though the encoder drops that `@`.
+      add(xlsb_hidden_function_name("SINGLE"));
+      CollectNamesScoped(node.as_implicit_intersection_operand(), names, seen, scope, mode, values,
                          user_function_names);
       return;
     case parser::NodeKind::ArrayLiteral: {
@@ -237,8 +234,7 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
       const std::uint32_t cols = node.as_array_cols();
       for (std::uint32_t r = 0; r < rows; ++r) {
         for (std::uint32_t c = 0; c < cols; ++c) {
-          CollectNamesScoped(node.as_array_element(r, c), names, seen, scope, mode, values, implied,
-                             user_function_names);
+          CollectNamesScoped(node.as_array_element(r, c), names, seen, scope, mode, values, user_function_names);
         }
       }
       return;
@@ -249,7 +245,7 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
       // registration any other future-function callee gets.
       add(xlsb_hidden_function_name("ANCHORARRAY"));
       if (const parser::AstNode* anchor = node.as_spill_ref_anchor_expr(); anchor != nullptr) {
-        CollectNamesScoped(*anchor, names, seen, scope, mode, values, implied, user_function_names);
+        CollectNamesScoped(*anchor, names, seen, scope, mode, values, user_function_names);
       }
       return;
     }
@@ -261,10 +257,10 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
       }
       return;
     case parser::NodeKind::LambdaCall: {
-      CollectNamesScoped(node.as_lambda_call_callee(), names, seen, scope, mode, values, implied, user_function_names);
+      CollectNamesScoped(node.as_lambda_call_callee(), names, seen, scope, mode, values, user_function_names);
       const std::uint32_t arity = node.as_lambda_call_arity();
       for (std::uint32_t i = 0; i < arity; ++i) {
-        CollectNamesScoped(node.as_lambda_call_arg(i), names, seen, scope, mode, values, implied, user_function_names);
+        CollectNamesScoped(node.as_lambda_call_arg(i), names, seen, scope, mode, values, user_function_names);
       }
       return;
     }
@@ -277,10 +273,10 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
         add(std::string(parser::kParamPrefix) + std::string(parser::param_name_unprefixed(bare)));
         // Excel LET binds sequentially: a value expression sees only the
         // earlier bindings, so collect it before pushing this parameter.
-        CollectNamesScoped(node.as_let_binding_expr(i), names, seen, scope, mode, values, implied, user_function_names);
+        CollectNamesScoped(node.as_let_binding_expr(i), names, seen, scope, mode, values, user_function_names);
         scope.push_back(bare);
       }
-      CollectNamesScoped(node.as_let_body(), names, seen, scope, mode, values, implied, user_function_names);
+      CollectNamesScoped(node.as_let_body(), names, seen, scope, mode, values, user_function_names);
       scope.resize(scope_base);
       return;
     }
@@ -298,7 +294,7 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
         add(std::string(parser::kParamPrefix) + std::string(parser::param_name_unprefixed(bare)));
         scope.push_back(bare);
       }
-      CollectNamesScoped(node.as_lambda_body(), names, seen, scope, mode, values, implied, user_function_names);
+      CollectNamesScoped(node.as_lambda_body(), names, seen, scope, mode, values, user_function_names);
       scope.resize(scope_base);
       return;
     }
@@ -351,16 +347,14 @@ std::string sheet_scoped_name_key(std::int32_t itab, std::string_view name) {
 
 void collect_ptg_names(const parser::AstNode& node, std::vector<std::string>& names, NameSet& seen,
                        const std::vector<const parser::AstNode*>* function_values,
-                       const std::vector<const parser::AstNode*>* implied_intersections,
                        std::vector<std::string>& user_function_names) {
   std::vector<std::string_view> scope;
-  CollectNamesScoped(node, names, seen, scope, NameCollectMode::kPtg, function_values, implied_intersections,
-                     &user_function_names);
+  CollectNamesScoped(node, names, seen, scope, NameCollectMode::kPtg, function_values, &user_function_names);
 }
 
 void collect_scope_resolved_names(const parser::AstNode& node, std::vector<std::string>& names, NameSet& seen) {
   std::vector<std::string_view> scope;
-  CollectNamesScoped(node, names, seen, scope, NameCollectMode::kScopeResolved, nullptr, nullptr, nullptr);
+  CollectNamesScoped(node, names, seen, scope, NameCollectMode::kScopeResolved, nullptr, nullptr);
 }
 
 void collect_sheet_qualified_names(const parser::AstNode& node,
@@ -368,7 +362,7 @@ void collect_sheet_qualified_names(const parser::AstNode& node,
   std::vector<std::string> keys;
   NameSet seen;
   std::vector<std::string_view> scope;
-  CollectNamesScoped(node, keys, seen, scope, NameCollectMode::kSheetQualified, nullptr, nullptr, nullptr);
+  CollectNamesScoped(node, keys, seen, scope, NameCollectMode::kSheetQualified, nullptr, nullptr);
   for (const std::string& key : keys) {
     const std::size_t split = key.find('\0');
     qualified.emplace_back(key.substr(0, split), key.substr(split + 1));

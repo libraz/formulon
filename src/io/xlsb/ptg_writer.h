@@ -283,14 +283,11 @@ struct EncodedFormula {
 /// callers can pre-seed `seen` with names that already have an assigned
 /// `ilbl`, e.g. from the workbook's existing defined-name table).
 ///
-/// `implied_intersections` (`legacy_intersections` of a legacy cell formula) lists the `@` nodes the encoder drops;
-/// they need no hidden SINGLE name.
 /// `user_function_names` receives unknown call names instead of adding them
 /// to `names`; the workbook writer appends those stubs after the existing
 /// hidden and ordinary name slots.
 void collect_ptg_names(const parser::AstNode& node, std::vector<std::string>& names, NameSet& seen,
                        const std::vector<const parser::AstNode*>* function_values,
-                       const std::vector<const parser::AstNode*>* implied_intersections,
                        std::vector<std::string>& user_function_names);
 
 /// Adds a name once per wide-fold class, preserving the first spelling.

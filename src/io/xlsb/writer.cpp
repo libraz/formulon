@@ -335,8 +335,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   // `ixti` for, built once so the assignment is shared between the
   // sheet bodies below and the `BrtExternSheet` record `BuildWorkbookBin`
   // emits into `xl/workbook.bin`. `ordered_names` is filled by the same walk of the sheet formulas.
-  ASSIGN_OR_RETURN(auto sheet_ranges_or,
-                   BuildNameAndSheetRangeTables(workbook, defined_shapes, sheet_names, ordered_names));
+  ASSIGN_OR_RETURN(auto sheet_ranges_or, BuildNameAndSheetRangeTables(workbook, sheet_names, ordered_names));
   const SheetRangeTable& sheet_ranges = sheet_ranges_or;
   const HostFunctionRecalc host = workbook_host_recalc(workbook);
 

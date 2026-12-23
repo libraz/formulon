@@ -1,9 +1,11 @@
 // Writer bytes that earlier rested on an unchecked belief about what Excel writes, each now held against an xlsb
 // Excel 16.115 saved from the same source (tests/fixtures/excel/xlsb_parity/claims and sibling directories).
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,6 +18,7 @@
 #include "io/xlsb/workbook_bin_reader.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
+#include "ptg_codec_udf_call_test_helpers.h"
 #include "sheet.h"
 #include "utils/error.h"
 #include "workbook.h"
@@ -439,20 +442,22 @@ TEST(XlsbParityClaims, IndexedAndAutomaticTabColorsMatchExcel) {
   }
 }
 
+/// The `BrtName` records of a package as (itab, name), in file order.
+std::vector<std::pair<std::int32_t, std::string>> NameList(const std::vector<std::uint8_t>& package) {
+  std::vector<std::pair<std::int32_t, std::string>> out;
+  auto decoded = DecodeWorkbookNames(Part(package, "xl/workbook.bin"));
+  EXPECT_TRUE(static_cast<bool>(decoded));
+  if (decoded) {
+    for (const XlsbName& name : decoded.value()) {
+      out.emplace_back(name.itab, name.name);
+    }
+  }
+  return out;
+}
+
 // BrtName records follow the UI locale's collation, equal text by itab with the workbook's last: a save of Excel's
 // own book under the profile it was saved in lists them as Excel did (tests/fixtures/excel/xlsb_parity/name_order).
 TEST(XlsbParityClaims, NameRecordsAreOrderedLikeExcel) {
-  const auto names = [](const std::vector<std::uint8_t>& package) {
-    std::vector<std::pair<std::int32_t, std::string>> out;
-    auto decoded = DecodeWorkbookNames(Part(package, "xl/workbook.bin"));
-    EXPECT_TRUE(static_cast<bool>(decoded));
-    if (decoded) {
-      for (const XlsbName& name : decoded.value()) {
-        out.emplace_back(name.itab, name.name);
-      }
-    }
-    return out;
-  };
   // auto_filter_kinds orders its per-sheet `_FilterDatabase` built-ins by sheet name, not sheet index.
   for (const auto& [file, profile] :
        {std::pair<const char*, ExcelProfile>{"xlsb_parity/name_order/nmb_ja_JP.xlsb", mac_365_ja_jp_profile()},
@@ -466,9 +471,71 @@ TEST(XlsbParityClaims, NameRecordsAreOrderedLikeExcel) {
     wb.set_excel_profile(profile);
     auto written = write_xlsb_with_result(wb);
     ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
-    const auto want = names(excel);
+    const auto want = NameList(excel);
     ASSERT_FALSE(want.empty());
-    EXPECT_EQ(names(written.value().bytes), want);
+    EXPECT_EQ(NameList(written.value().bytes), want);
+  }
+}
+
+/// Each formula cell's token stream, keyed by (row, column).
+std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<std::uint8_t>> CellRgces(
+    const std::vector<std::uint8_t>& sheet_bin) {
+  std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<std::uint8_t>> out;
+  for (auto& [cell, wire] : ptg_codec_udf_call_test_support::FormulaCells(sheet_bin, __LINE__)) {
+    out.emplace(cell, std::move(wire.rgce));
+  }
+  return out;
+}
+
+// Excel 16.118 declares `_xlfn.SINGLE` for a legacy cell formula whose `@` is implied, though the cell's tokens carry
+// no SINGLE call; it declares none where no `@` is shown, for an `@` only inside a defined name, a conditional-format
+// or a validation formula, or for a dynamic or CSE formula (tests/fixtures/excel/xlsb_parity/claims/single_*).
+TEST(XlsbParityClaims, ImpliedIntersectionNamesMatchExcel) {
+  struct Row {
+    const char* stem;
+    bool single;
+    bool array;
+  };
+  const Row rows[] = {
+      {"single_r1", true, false},  {"single_c1", true, false},  {"single_s2", true, false},
+      {"single_s5", true, false},  {"single_s6", true, false},  {"single_q1", true, false},
+      {"single_q2", true, false},  {"single_sc", true, false},  {"single_o1", true, false},
+      {"single_o2", true, false},  {"single_k1", true, true},   {"single_c2", false, false},
+      {"single_c3", false, false}, {"single_c4", false, false}, {"single_s1", false, false},
+      {"single_s3", false, false}, {"single_s4", false, false}, {"single_d1", false, true},
+      {"single_d2", false, true},  {"single_d3", false, true},
+  };
+  const std::pair<std::uint32_t, std::uint32_t> g2{1U, 6U};
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.stem);
+    auto loaded = read_ooxml(SpanOf(ReadFile(Claim(std::string(row.stem) + "_src.xlsx"))));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    Workbook& wb = loaded.value().workbook;
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    auto written = write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    const std::vector<std::uint8_t>& ours = written.value().bytes;
+    const std::vector<std::uint8_t> excel = ReadFile(Claim(std::string(row.stem) + ".xlsb"));
+    const auto want = NameList(excel);
+    EXPECT_EQ(NameList(ours), want);
+    EXPECT_EQ(std::count(want.begin(), want.end(), std::make_pair(-1, std::string("_xlfn.SINGLE"))),
+              row.single ? 1 : 0);
+    for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+      const std::string part = "xl/worksheets/sheet" + std::to_string(i + 1U) + ".bin";
+      SCOPED_TRACE(part);
+      if (!row.array) {
+        EXPECT_EQ(CellRgces(Part(ours, part)), CellRgces(Part(excel, part)));
+        continue;
+      }
+      // The sitting read no index from an array formula, so only the engine's own round trip is held.
+      auto back = read_xlsb(SpanOf(ours));
+      ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+      const Cell* saved = back.value().workbook.sheet(i).cell_at(g2.first, g2.second);
+      const Cell* source = wb.sheet(i).cell_at(g2.first, g2.second);
+      ASSERT_NE(saved, nullptr);
+      ASSERT_NE(source, nullptr);
+      EXPECT_EQ(saved->formula_text, source->formula_text);
+    }
   }
 }
 

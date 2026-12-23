@@ -46,9 +46,8 @@ NameTable BuildNameTableForScope(const Workbook& wb, const std::vector<OrderedNa
 
 /// Builds the `BrtExternSheet` table for the whole workbook, with the
 /// external links its entries can name, and fills `ordered_names` as
-/// `BuildOrderedNames` does, over one walk of the sheet formulas. `shapes` is
-/// `defined_name_shapes(wb)`.
-Expected<SheetRangeTable, Error> BuildNameAndSheetRangeTables(const Workbook& wb, const std::vector<NameShape>& shapes,
+/// `BuildOrderedNames` does, over one walk of the sheet formulas.
+Expected<SheetRangeTable, Error> BuildNameAndSheetRangeTables(const Workbook& wb,
                                                               const std::vector<std::string>& sheet_names,
                                                               std::vector<OrderedName>& ordered_names);
 
