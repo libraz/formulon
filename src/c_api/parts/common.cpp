@@ -27,6 +27,7 @@
 #include "eval/recalc_reentry.h"
 #include "eval/text_format/number_format.h"
 #include "io/num_fmt_narrow.h"
+#include "io/num_fmt_save_plan.h"
 #include "num_fmt_locale.h"
 #include "parser/formula_prefix.h"
 #include "parser/parse_status.h"
@@ -768,6 +769,38 @@ std::string typed_num_fmt_code(const formulon::Workbook& wb, std::string_view co
   return formulon::io::narrow_num_fmt_literals(code, wb.excel_profile().locale, formulon::io::NumFmtReading::kEntry);
 }
 
+namespace {
+
+// Whether two codes may save alike: a save only inserts `\` and `"` and drops a trailing `;General`, so codes that
+// differ once those are set aside never do. Rejects most records without escaping them.
+bool MaySaveAlike(std::string_view a, std::string_view b) {
+  constexpr std::string_view kGeneralSection = ";General";
+  for (std::string_view* code : {&a, &b}) {
+    if (code->size() >= kGeneralSection.size() &&
+        code->substr(code->size() - kGeneralSection.size()) == kGeneralSection) {
+      code->remove_suffix(kGeneralSection.size());
+    }
+  }
+  std::size_t i = 0;
+  std::size_t j = 0;
+  for (;;) {
+    while (i < a.size() && (a[i] == '\\' || a[i] == '"')) {
+      ++i;
+    }
+    while (j < b.size() && (b[j] == '\\' || b[j] == '"')) {
+      ++j;
+    }
+    if (i == a.size() || j == b.size()) {
+      return i == a.size() && j == b.size();
+    }
+    if (a[i++] != b[j++]) {
+      return false;
+    }
+  }
+}
+
+}  // namespace
+
 fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id) {
   const std::string code = typed_num_fmt_code(wb, given);
   // Step 1: a built-in slot whose profile-rendered code is `code`. A custom
@@ -779,12 +812,16 @@ fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, s
 
   formulon::StylesTable& styles = wb.mutable_styles();
 
-  // Step 2: existing custom entry whose id still resolves to its code, a record
-  // read from a file included (a save maps every use of its id). This skips
-  // shadowed duplicate ids and invalid string indexes.
+  // Step 2: existing custom entry whose id still resolves to a code saved alike,
+  // a record read from a file included (a save maps every use of its id). This
+  // skips shadowed duplicate ids and invalid string indexes.
+  const formulon::ExcelLocale locale = wb.excel_profile().locale;
+  const std::string saved = formulon::io::escape_num_fmt_literals(code, locale);
   for (const formulon::NumFmtRecord& n : styles.num_fmts) {
     const std::optional<std::string_view> resolved = effective_num_fmt(styles, n.id);
-    if (resolved.has_value() && code == *resolved) {
+    if (resolved.has_value() &&
+        (code == *resolved ||
+         (MaySaveAlike(code, *resolved) && saved == formulon::io::escape_num_fmt_literals(*resolved, locale)))) {
       *out_id = n.id;
       return 0;
     }

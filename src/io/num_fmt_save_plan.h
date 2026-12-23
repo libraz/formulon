@@ -17,7 +17,8 @@
 // that then write alike merge (`moved_ids` feeds the cell-style plan). A dxf's number format read from a file joins the
 // same table: a code equal to an entry of the locale's format list (ja-JP, en-US) is written on that entry's position
 // with its own code, a custom's code takes its id, any other code the next id after the customs. A record the API added
-// keeps its id and code, and a book whose pivots or retained parts may name a format id keeps every record.
+// keeps its id, and a book whose pivots or retained parts may name a format id keeps every record's id; a custom code
+// kept on its id, a dxf's included, is written with its literals escaped.
 //
 // The ids are planned on construction; `declare_records` then lists the
 // records the written xfs use.
@@ -50,7 +51,11 @@ namespace io {
 /// (not after an exponent's `E`), space, `(`, `)`, `$`, `~` and `!` in any
 /// section, `.` in a date or time section other than the point before
 /// fractional seconds (`ss.0`), and a letter other than `E` / `e`
-/// or a currency sign (`¢ £ ¥ ₩ € ₹ ＄ ￥`) in a number section. Other bare
+/// or a currency sign (`¢ £ ¥ ₩ € ₹ ＄ ￥`) in a number section; also `,` in a
+/// date, time or text section, `:` leading a date section before its token or
+/// in the text section, `%` after General, `x` after `!` in a date section
+/// (not under it-IT), and a digit 1-9 after a `0` in a number section of bare
+/// characters holding no `.`, `/` or exponent. A text section of General alone is dropped. Other bare
 /// non-ASCII characters (any non-ASCII in a date or time section), except Thai
 /// letters (not the baht sign) and the CJK AM/PM tokens, take the form `locale`'s save gives each
 /// one, quoted or escaped on its own or left bare, as measured per locale; a
@@ -59,7 +64,8 @@ namespace io {
 /// escaped code is returned unchanged.
 std::string escape_num_fmt_literals(std::string_view code, ExcelLocale locale);
 
-/// Whether one section of a code holds a date or time token outside quoted text, brackets and escaped pairs.
+/// Whether one section of a code holds a date or time token outside quoted text, brackets and escaped pairs; `A/P`
+/// and the weekday `aaa` count.
 bool num_fmt_section_is_date_time(std::string_view section);
 
 class NumFmtSavePlan {

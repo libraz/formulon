@@ -2,13 +2,29 @@
 
 from __future__ import annotations
 
+import io
 import unittest
+import zipfile
 
 import formulon
 from formulon import PivotAggregation, PivotAxis, PivotDataFieldInput, Workbook, WorkbookFormat
 
 # yyyy/mm/dd followed by an ideographic comma.
 _DATE_JA_COMMA = "yyyy/mm/dd\u3001"
+
+
+def _bare_comma(package: bytes) -> bytes:
+    """`package` with the en-US save's escaped comma written bare in its styles part."""
+    escaped, bare = "yyyy/mm/dd\\\u3001".encode(), _DATE_JA_COMMA.encode()
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package)) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            data = src.read(info.filename)
+            if info.filename == "xl/styles.xml":
+                assert data.count(escaped) == 1
+                data = data.replace(escaped, bare)
+            dst.writestr(info, data)
+    return out.getvalue()
 
 
 class NumberFormatEntryReadingTests(unittest.TestCase):
@@ -25,7 +41,7 @@ class NumberFormatEntryReadingTests(unittest.TestCase):
         with Workbook.create_default() as wb:
             wb.set_profile_id("mac-365-en_US")
             wb.sheet(0).update_cell_format("A1", number_format=_DATE_JA_COMMA)
-            with Workbook.load(wb.save(format=WorkbookFormat.XLSX)) as back:
+            with Workbook.load(_bare_comma(wb.save(format=WorkbookFormat.XLSX))) as back:
                 back.set_profile_id("mac-365-ja_JP")
                 ws = back.sheet(0)
                 stored = ws.get_cell_format("A1").number_format

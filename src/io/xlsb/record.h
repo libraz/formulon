@@ -303,6 +303,9 @@ bool read_utf16_units(ByteSpan& cursor, std::uint32_t units, std::string* out);
 /// what Excel emits in practice on round-trips of malformed inputs.
 Expected<std::string, Error> read_xlwidestring(ByteSpan& cursor);
 
+/// Reads a wide string with a u16 length, the BrtDXF flavour of `XLWideString`.
+Expected<std::string, Error> read_short_widestring(ByteSpan& cursor);
+
 /// Reads an `XLNullableWideString` ([MS-XLSB] §2.5.167): identical to
 /// `XLWideString` except the special length value `0xFFFFFFFF` denotes
 /// a null string and decodes to the empty string.

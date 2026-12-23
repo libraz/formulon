@@ -669,6 +669,103 @@ Expected<std::vector<std::uint8_t>, Error> compact_styles_bin(const std::vector<
   return out;
 }
 
+namespace {
+
+// A BrtDxf payload with the code of its custom number format escaped, every other property byte-equal; nullopt when
+// nothing changes or the payload does not read whole. A code the u16 property size cannot hold escaped is kept.
+std::optional<std::vector<std::uint8_t>> EscapedDxfPayload(ByteSpan payload, ExcelLocale locale) {
+  struct Prop {
+    std::uint16_t type;
+    ByteSpan data;
+  };
+  ByteSpan p = payload;
+  const Expected<std::uint16_t, Error> flags = read_u16(p);
+  const Expected<std::uint16_t, Error> reserved = flags.has_value() ? read_u16(p) : flags;
+  const Expected<std::uint16_t, Error> count = reserved.has_value() ? read_u16(p) : reserved;
+  if (!count.has_value()) {
+    return std::nullopt;
+  }
+  std::vector<Prop> props;
+  std::optional<std::uint16_t> id;
+  for (std::uint16_t i = 0; i < count.value(); ++i) {
+    const Expected<std::uint16_t, Error> type = read_u16(p);
+    const Expected<std::uint16_t, Error> size = type.has_value() ? read_u16(p) : type;
+    if (!size.has_value() || size.value() < 4U || size.value() - 4U > p.size) {
+      return std::nullopt;
+    }
+    const ByteSpan data{p.data, static_cast<std::size_t>(size.value()) - 4U};
+    p.data += data.size;
+    p.size -= data.size;
+    if (type.value() == kDxfPropNumFmtId && data.size >= 2U) {
+      ByteSpan d = data;
+      id = read_u16(d).value();
+    }
+    props.push_back(Prop{type.value(), data});
+  }
+  if (!id.has_value() || *id < kFirstCustomNumFmtId) {
+    return std::nullopt;
+  }
+  std::vector<std::uint8_t> out(payload.data, payload.data + 6U);
+  bool changed = false;
+  for (const Prop& prop : props) {
+    std::vector<std::uint8_t> data(prop.data.data, prop.data.data + prop.data.size);
+    if (prop.type == kDxfPropNumFmtCode) {
+      ByteSpan d = prop.data;
+      const Expected<std::string, Error> stored = read_short_widestring(d);
+      const std::string code = stored.has_value() ? join_escaped_astrals(stored.value()) : std::string();
+      const std::string escaped = escape_num_fmt_literals(code, locale);
+      std::vector<std::uint8_t> written = ShortWideString(split_escaped_astrals(escaped));
+      if (stored.has_value() && escaped != code && 4U + written.size() <= 0xFFFFU) {
+        data = std::move(written);
+        changed = true;
+      }
+    }
+    emit_u16(out, prop.type);
+    emit_u16(out, static_cast<std::uint16_t>(4U + data.size()));
+    out.insert(out.end(), data.begin(), data.end());
+  }
+  out.insert(out.end(), p.data, p.data + p.size);
+  return changed ? std::optional<std::vector<std::uint8_t>>(std::move(out)) : std::nullopt;
+}
+
+}  // namespace
+
+std::vector<std::uint8_t> escape_styles_bin_num_fmts(const std::vector<std::uint8_t>& raw, ExcelLocale locale) {
+  const std::vector<FramedRecord> recs = split_records(raw);
+  std::vector<std::uint8_t> out;
+  bool changed = false;
+  for (const FramedRecord& rec : recs) {
+    ByteSpan p = rec.payload;
+    const Expected<std::uint16_t, Error> id = rec.type == static_cast<std::uint16_t>(XlsbRecordType::BrtFmt)
+                                                  ? read_u16(p)
+                                                  : Expected<std::uint16_t, Error>(std::uint16_t{0});
+    if (id.has_value() && id.value() >= kFirstCustomNumFmtId) {
+      const Expected<std::string, Error> name = read_xlwidestring(p);
+      const std::string code = name.has_value() ? join_escaped_astrals(name.value()) : std::string();
+      const std::string escaped = escape_num_fmt_literals(code, locale);
+      if (name.has_value() && escaped != code) {
+        std::vector<std::uint8_t> payload;
+        emit_u16(payload, id.value());
+        emit_xlwidestring(payload, split_escaped_astrals(escaped));
+        // Any bytes after the code follow it unchanged.
+        payload.insert(payload.end(), p.data, p.data + p.size);
+        emit_record(out, rec.type, payload);
+        changed = true;
+        continue;
+      }
+    }
+    if (rec.type == kBrtDxf) {
+      if (std::optional<std::vector<std::uint8_t>> escaped = EscapedDxfPayload(rec.payload, locale)) {
+        emit_record(out, kBrtDxf, *escaped);
+        changed = true;
+        continue;
+      }
+    }
+    append_record(out, raw, rec);
+  }
+  return changed ? out : raw;
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

@@ -113,14 +113,10 @@ class StyleTableTests(_Base):
         self.assertEqual(ooxml.add_number_format('0"x"'), 164)
 
     def test_a_loaded_code_excel_refuses_is_kept_and_saved(self) -> None:
-        # The setters refuse such a code; one read from a file is kept. The save writes a code with no literal as it
-        # is. The .xlsx save escapes the literal `.` of `0.00d` as it escapes literals beside a date token, where the
-        # .xlsb save writes it as read; this pins the current text until the save-time escaping of loaded codes is
-        # settled for both formats.
-        cases = (
-            ("#0#", "#0d", {formulon.WorkbookFormat.XLSX: "#0d", formulon.WorkbookFormat.XLSB: "#0d"}),
-            ("0.000", "0.00d", {formulon.WorkbookFormat.XLSX: "0\\.00d", formulon.WorkbookFormat.XLSB: "0.00d"}),
-        )
+        # The setters refuse such a code; one read from a file is kept, and both saves write it with its literals
+        # escaped, rendering every value as before.
+        cases = (("#0#", "#0d", "#0d"), ("0.000", "0.00d", "0\\.00d"))
+        values = (45356, -1.5, 0, 0.25)
         for stored, refused, written in cases:
             with self.assertRaises(formulon.InvalidArgumentError):
                 self.wb.ooxml.add_number_format(refused)
@@ -132,15 +128,41 @@ class StyleTableTests(_Base):
                     src = Workbook.create_default()
                     self.addCleanup(src.close)
                     # A cell uses the record: a loaded record no xf uses is not saved.
-                    src.sheet(0).set_number("A1", 45356)
-                    src.sheet(0).update_cell_format("A1", number_format=stored)
+                    for row, value in enumerate(values, start=1):
+                        src.sheet(0).set_number("A%d" % row, value)
+                        src.sheet(0).update_cell_format("A%d" % row, number_format=stored)
                     package = _replace_in_part(src.save(format=fmt), part, stored.encode(enc), refused.encode(enc))
                     loaded = Workbook.load(package)
                     self.addCleanup(loaded.close)
                     self.assertEqual(loaded.sheet(0).get_cell_format("A1").number_format, refused)
-                    saved = _part(loaded.save(format=fmt), part)
-                    self.assertEqual(saved.count(written[fmt].encode(enc)), 1)
+                    shown = [loaded.sheet(0).get_display_text("A%d" % row).text for row in range(1, len(values) + 1)]
+                    package = loaded.save(format=fmt)
+                    saved = _part(package, part)
+                    self.assertEqual(saved.count(written.encode(enc)), 1)
                     self.assertNotIn(stored.encode(enc), saved)
+                    again = Workbook.load(package)
+                    self.addCleanup(again.close)
+                    self.assertEqual(again.sheet(0).get_cell_format("A1").number_format, written)
+                    self.assertEqual(
+                        [again.sheet(0).get_display_text("A%d" % row).text for row in range(1, len(values) + 1)], shown
+                    )
+
+    def test_an_added_code_is_saved_with_its_literals_escaped(self) -> None:
+        # The getter returns the code as entered until a save; the reloaded book holds the code as saved.
+        rows = (("d,", "d\\,"), (":d", "\\:d"), ("General%", "General\\%"), ("0;0;0;General", "0;0;0"))
+        for code, written in rows:
+            for fmt in (formulon.WorkbookFormat.XLSX, formulon.WorkbookFormat.XLSB):
+                with self.subTest(code=code, fmt=fmt):
+                    src = Workbook.create_default()
+                    self.addCleanup(src.close)
+                    src.sheet(0).set_number("A1", 45356.25)
+                    src.sheet(0).update_cell_format("A1", number_format=code)
+                    self.assertEqual(src.sheet(0).get_cell_format("A1").number_format, code)
+                    shown = src.sheet(0).get_display_text("A1").text
+                    again = Workbook.load(src.save(format=fmt))
+                    self.addCleanup(again.close)
+                    self.assertEqual(again.sheet(0).get_cell_format("A1").number_format, written)
+                    self.assertEqual(again.sheet(0).get_display_text("A1").text, shown)
 
 
 class CellStyleTests(_Base):

@@ -163,6 +163,16 @@ Expected<std::string, Error> read_xlwidestring(ByteSpan& cursor) {
   return out;
 }
 
+Expected<std::string, Error> read_short_widestring(ByteSpan& cursor) {
+  ASSIGN_OR_RETURN(const std::uint16_t len, read_u16(cursor));
+  std::string out;
+  if (!read_utf16_units(cursor, len, &out)) {
+    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtDXF string truncated",
+                      "context=xlsb.record what=ShortWideString");
+  }
+  return out;
+}
+
 Expected<std::string, Error> read_xlnullablewidestring(ByteSpan& cursor) {
   if (cursor.size < 4) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb nullable-wide-string len truncated",

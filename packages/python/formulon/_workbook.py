@@ -6244,7 +6244,7 @@ class CellFormat:
 
     #: Which layer (cell, row, column or default) the effective XF came from.
     source: EffectiveStyleSource
-    #: The number format code; ``General`` for General.
+    #: The number format code, as ``get_number_format`` reads it. ``General`` for General.
     number_format: str
     #: The cell's font.
     font: Font
@@ -12642,6 +12642,9 @@ class WorkbookOoxml(_NoCopy):
         """Return the effective format code for ``num_fmt_id`` in the workbook profile's vocabulary.
 
         Built-in id 14 is ``m/d/yy`` under en-US and ``yyyy/m/d`` under ja-JP. ``None`` when no format maps to it.
+        A code entered through the API reads back as entered until a save, and a code a file holds reads back as the
+        file stores it. After a save and reload every code reads as stored, with its literals escaped as Excel writes
+        them (``d,`` is ``d\\,``).
         """
         h = self._workbook._require()
         return _read_optional_cstr_out(

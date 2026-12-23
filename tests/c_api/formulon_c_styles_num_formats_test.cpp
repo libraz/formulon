@@ -355,6 +355,17 @@ TEST(FormulonCApiStyles, AddNumFmtCustomDedup) {
   EXPECT_EQ(a, b);
 }
 
+// Codes a save writes alike share one record: `d,` is saved as `d\,`.
+TEST(FormulonCApiStyles, AddNumFmtReusesACodeSavedAlike) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  uint32_t a = 0;
+  uint32_t b = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "d\\,", &a), 0);
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "d,", &b), 0);
+  EXPECT_EQ(a, b);
+}
+
 // A record read from a file resolves like an added one; a save maps every use of its id.
 TEST(FormulonCApiStyles, AddNumFmtReusesALoadedCustom) {
   WorkbookGuard wb;

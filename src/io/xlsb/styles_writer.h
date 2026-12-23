@@ -11,6 +11,7 @@
 #include <optional>
 #include <vector>
 
+#include "excel_profile.h"
 #include "io/dxf_save_plan.h"
 #include "styles.h"
 #include "utils/error.h"
@@ -67,6 +68,12 @@ std::optional<std::size_t> styles_bin_dxf_count(const std::vector<std::uint8_t>&
 /// rejects or a dxf slot that cannot be located.
 Expected<std::vector<std::uint8_t>, Error> compact_styles_bin(const std::vector<std::uint8_t>& raw,
                                                               const DxfSavePlan& plan);
+
+/// The source styles part `raw` with each custom number-format code, a BrtFmt's
+/// or a BrtDXF's, written as `escape_num_fmt_literals` gives it under `locale`
+/// on its own id; every other record and property is byte-equal. `raw` itself when no code changes or the part does
+/// not frame whole.
+std::vector<std::uint8_t> escape_styles_bin_num_fmts(const std::vector<std::uint8_t>& raw, ExcelLocale locale);
 
 }  // namespace xlsb
 }  // namespace io

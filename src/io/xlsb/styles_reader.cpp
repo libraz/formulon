@@ -490,22 +490,6 @@ Expected<void, Error> DecodeDxfBorderSide(ByteSpan& d, BorderSide& side) {
   return Expected<void, Error>::Ok();
 }
 
-/// Reads a wide string with a u16 length (the BrtDXF flavour of XLWideString).
-Expected<std::string, Error> ReadShortWideString(ByteSpan& d) {
-  ASSIGN_OR_RETURN(const std::uint16_t cch, read_u16(d));
-  const std::size_t bytes = static_cast<std::size_t>(cch) * 2U;
-  if (d.size < bytes) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtDXF string truncated",
-                      "context=xlsb_styles_reader");
-  }
-  // Re-frame with a u32 length to reuse the XLWideString UTF-16 decoder.
-  std::vector<std::uint8_t> framed = {static_cast<std::uint8_t>(cch & 0xFFU), static_cast<std::uint8_t>(cch >> 8U), 0U,
-                                      0U};
-  framed.insert(framed.end(), d.data, d.data + bytes);
-  ByteSpan wide{framed.data(), framed.size()};
-  return read_xlwidestring(wide);
-}
-
 /// Applies one BrtDXF property to `dxf`; `d` is the property data. A type
 /// outside the known table is skipped, as an undecoded record is.
 Expected<void, Error> ApplyDxfProp(std::uint16_t type, ByteSpan d, DifferentialFormat& dxf) {
@@ -570,7 +554,7 @@ Expected<void, Error> ApplyDxfProp(std::uint16_t type, ByteSpan d, DifferentialF
       break;
     }
     case kDxfPropFontName: {
-      ASSIGN_OR_RETURN(auto name, ReadShortWideString(d));
+      ASSIGN_OR_RETURN(auto name, read_short_widestring(d));
       dxf.has_font = true;
       font.name = std::move(name);
       break;
@@ -637,7 +621,7 @@ Expected<void, Error> ApplyDxfProp(std::uint16_t type, ByteSpan d, DifferentialF
       break;
     }
     case kDxfPropNumFmtCode: {
-      ASSIGN_OR_RETURN(auto code, ReadShortWideString(d));
+      ASSIGN_OR_RETURN(auto code, read_short_widestring(d));
       dxf.has_num_fmt = true;
       dxf.num_fmt_code = join_escaped_astrals(code);
       dxf.num_fmt_loaded = true;

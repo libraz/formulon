@@ -20,7 +20,9 @@ export interface WorkbookOoxml {
   /** Returns the border record at `borderIndex`, including its Color selectors. */
   getBorder(borderIndex: number): Border;
   /** Returns the effective number format code for `numFmtId` in the workbook profile's vocabulary (id 14 is
-   *  `m/d/yy` under en-US, `yyyy/m/d` under ja-JP); `null` when no format maps to it. */
+   *  `m/d/yy` under en-US, `yyyy/m/d` under ja-JP); `null` when no format maps to it. A code entered through the
+   *  API reads back as entered until a save, and a code a file holds reads back as the file stores it. After a save
+   *  and reload every code reads as stored, with its literals escaped as Excel writes them (`d,` is `d\,`). */
   getNumberFormat(numFmtId: number): string | null;
   /** Lists the workbook's declared `<numFmts>` entries (custom ids and stored overrides) in ascending `numFmtId`;
    *  a built-in id without a stored code is not listed. */
@@ -54,7 +56,8 @@ export interface WorkbookOoxml {
    *  or half-width form (under ja-JP `0、` reads as `0,` and `0％` as id 9). A built-in id whose profile code
    *  equals that reading (lowest id first) wins, then an existing custom record, else a custom code is appended
    *  at `max(existing_custom_id, 163) + 1`. Under en-US `m/d/yy` is id 14; the ECMA-376 spelling `mm-dd-yy` is
-   *  a custom format. `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character.
+   *  a custom format. `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character,
+   *  unless the workbook holds a code that saves alike; its record is returned, and it reads as it stands.
    *  A workbook already holding 206 custom formats, as many as Excel takes, refuses a new one with
    *  `StatusCode.PreconditionFailed`; a built-in or registered code still resolves. A new code Excel does not accept
    *  when typed into a cell in the workbook's profile, such as a section mixing a date or time token with a number

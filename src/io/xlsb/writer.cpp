@@ -275,7 +275,7 @@ XlsbEmission DxfStreams(const Workbook& wb, std::vector<std::vector<std::uint8_t
         (strings::starts_with(part->path, "xl/pivotTables/") && strings::ends_with(part->path, ".bin"))) {
       emission.retained_pivot = true;
     } else if (part->path == kStylesBinPath) {
-      emission.raw_styles = &(copies[part->path] = part->bytes);
+      emission.raw_styles = &(copies[part->path] = escape_styles_bin_num_fmts(part->bytes, wb.excel_profile().locale));
     } else if (strings::starts_with(part->path, "xl/tables/") && strings::ends_with(part->path, ".bin")) {
       std::vector<std::uint8_t>& copy = copies[part->path];
       if (std::optional<std::vector<std::uint8_t>> reencoded =

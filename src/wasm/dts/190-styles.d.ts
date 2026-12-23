@@ -447,7 +447,7 @@ export interface CellXfInput {
 export interface CellFormat {
   /** Which layer (cell, row, column or default) the effective XF came from. */
   readonly source: EffectiveStyleSource;
-  /** The number format code; `General` for General. */
+  /** The number format code, as `getNumberFormat` reads it. `General` for General. */
   readonly numberFormat: string;
   /** The cell's font. */
   readonly font: Font;

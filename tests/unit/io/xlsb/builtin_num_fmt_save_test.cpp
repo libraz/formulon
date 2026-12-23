@@ -18,8 +18,10 @@
 #include "io/ooxml_writer.h"
 #include "io/read_options.h"
 #include "io/styles_writer.h"
+#include "io/xlsb/dxf_props.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/record_writer.h"
 #include "io/xlsb/styles_writer.h"
 #include "io/xlsb/writer.h"
 #include "pugixml.hpp"
@@ -405,6 +407,101 @@ TEST(BuiltinNumFmtSave, EscapesTheLiteralsExcelEscapes) {
   }
 }
 
+// Forms Excel's save adds to a code as typed, each on its measured rows: `,` in a date or text section, `:` leading a
+// date section or in the text section, `%` after General, `x` after `!` in a date section, a digit after a `0`, and a
+// text section of General alone dropped. `A/P` and `aaa` make a date section, so their letters stay bare.
+TEST(BuiltinNumFmtSave, EscapesTheFormsExcelAddsToATypedCode) {
+  const std::vector<std::pair<std::string, std::string>> rows = {{"d,", "d\\,"},
+                                                                 {",d", "\\,d"},
+                                                                 {"m,d", "m\\,d"},
+                                                                 {"yyyy,", "yyyy\\,"},
+                                                                 {"s,", "s\\,"},
+                                                                 {":d", "\\:d"},
+                                                                 {"d:", "d:"},
+                                                                 {"0;0;0;,", "0;0;0;\\,"},
+                                                                 {"0;0;0;:", "0;0;0;\\:"},
+                                                                 {"General%", "General\\%"},
+                                                                 {"0;0;0;General", "0;0;0"},
+                                                                 {"d!x", "d\\!\\x"},
+                                                                 {"0!x", "0\\!\\x"},
+                                                                 {"0A/P", "0A/P"},
+                                                                 {"aaa", "aaa"},
+                                                                 {"0AM/PM", "0AM/PM"},
+                                                                 {"d;d;d;@", "d;d;d;@"},
+                                                                 {"General;d", "General;d"},
+                                                                 {"h:mm:ss.00", "h:mm:ss.00"},
+                                                                 {"0\\d", "0\\d"}};
+  for (const ExcelLocale locale : {ExcelLocale::kEnUS, ExcelLocale::kJaJP}) {
+    for (const auto& [typed, saved] : rows) {
+      EXPECT_EQ(escape_num_fmt_literals(typed, locale), saved) << typed;
+      EXPECT_EQ(escape_num_fmt_literals(saved, locale), saved) << saved;
+    }
+  }
+  // A full-width digit after `0` narrows on entry under ja-JP and is then escaped; en-US keeps it, escaped.
+  EXPECT_EQ(escape_num_fmt_literals("01", ExcelLocale::kJaJP), "0\\1");
+  EXPECT_EQ(escape_num_fmt_literals("09", ExcelLocale::kZhCN), "0\\9");
+  EXPECT_EQ(escape_num_fmt_literals("0\xEF\xBC\x91", ExcelLocale::kEnUS), "0\\\xEF\xBC\x91");
+  // Digits elsewhere stay as they are.
+  for (const char* code : {"?/10", "0.00E+01", "0.01", "00", "[Red]01", "[Black]01", "\"x\"01", "0\\e1"}) {
+    EXPECT_EQ(escape_num_fmt_literals(code, ExcelLocale::kEnUS), code);
+  }
+}
+
+// A retained styles part keeps every record but a custom BrtFmt whose code the save escapes; that one is rewritten on
+// its own id.
+TEST(BuiltinNumFmtSave, RetainedStylesPartEscapesItsCustomCodesInPlace) {
+  const auto fmt = [](std::uint16_t id, std::string_view code) {
+    std::vector<std::uint8_t> payload;
+    emit_u16(payload, id);
+    emit_xlwidestring(payload, code);
+    std::vector<std::uint8_t> out;
+    emit_record(out, kBrtFmt, payload);
+    return out;
+  };
+  std::vector<std::uint8_t> unknown;
+  emit_record(unknown, 0x0FA0U, std::vector<std::uint8_t>{1U, 2U, 3U});
+  const auto join = [](std::initializer_list<std::vector<std::uint8_t>> parts) {
+    std::vector<std::uint8_t> out;
+    for (const std::vector<std::uint8_t>& part : parts) {
+      out.insert(out.end(), part.begin(), part.end());
+    }
+    return out;
+  };
+  const std::vector<std::uint8_t> raw =
+      join({fmt(164U, "0.00d"), fmt(5U, "#,##0 ;(#,##0)"), unknown, fmt(165U, "0.000")});
+  EXPECT_EQ(escape_styles_bin_num_fmts(raw, ExcelLocale::kEnUS),
+            join({fmt(164U, "0\\.00d"), fmt(5U, "#,##0 ;(#,##0)"), unknown, fmt(165U, "0.000")}));
+  const std::vector<std::uint8_t> kept = join({fmt(164U, "0\\.00d"), unknown});
+  EXPECT_EQ(escape_styles_bin_num_fmts(kept, ExcelLocale::kEnUS), kept);
+
+  // A dxf's code on a custom id is escaped with its property re-sized; its other properties and a dxf on a built-in
+  // id are kept.
+  const auto dxf = [](std::uint16_t id, std::string_view code) {
+    std::vector<std::uint8_t> payload;
+    emit_u16(payload, 0U);
+    emit_u16(payload, 0U);
+    emit_u16(payload, 3U);
+    emit_u16(payload, kDxfPropFontSize);
+    emit_u16(payload, 8U);
+    emit_u32(payload, 220U);
+    emit_u16(payload, kDxfPropNumFmtId);
+    emit_u16(payload, 6U);
+    emit_u16(payload, id);
+    emit_u16(payload, kDxfPropNumFmtCode);
+    emit_u16(payload, static_cast<std::uint16_t>(6U + 2U * code.size()));
+    emit_u16(payload, static_cast<std::uint16_t>(code.size()));
+    for (const char c : code) {
+      emit_u16(payload, static_cast<std::uint16_t>(c));
+    }
+    std::vector<std::uint8_t> out;
+    emit_record(out, kBrtDxf, payload);
+    return out;
+  };
+  const std::vector<std::uint8_t> with_dxfs = join({fmt(164U, "0.00d"), dxf(164U, "0.00d"), dxf(5U, "0.00d")});
+  EXPECT_EQ(escape_styles_bin_num_fmts(with_dxfs, ExcelLocale::kEnUS),
+            join({fmt(164U, "0\\.00d"), dxf(164U, "0\\.00d"), dxf(5U, "0.00d")}));
+}
+
 // Record, cell-xf and cell orders all differ; unused customs come first and last; a code ja-JP renders as built-in 22
 // sits between customs; three codes equal once escaped are apart; one custom only named style S1 uses. Excel
 // renumbers that one in load order like the others and its named-style xf follows it.
@@ -423,8 +520,8 @@ TEST(BuiltinNumFmtSave, DistinctOrdersSaveAsExcelSavesThem) {
   EXPECT_EQ(NamedStyleFormatId(ReadJa(xlsb.value(), true), "S1"), excel_id);
 }
 
-// A record the API added keeps its id and code: only a record read from a file is folded or renumbered.
-TEST(BuiltinNumFmtSave, ApiAddedCustomKeepsItsIdAndCode) {
+// A record the API added keeps its id, its literals escaped: only a record read from a file is folded or renumbered.
+TEST(BuiltinNumFmtSave, ApiAddedCustomKeepsItsIdWithItsLiteralsEscaped) {
   Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
   StylesTable& styles = wb.mutable_styles();
   styles.num_fmt_strings.emplace_back("yyyy/m/d h:mm");
@@ -434,7 +531,40 @@ TEST(BuiltinNumFmtSave, ApiAddedCustomKeepsItsIdAndCode) {
   xf.apply_number_format = true;
   ASSERT_TRUE(wb.set_cell_value(0, 0, 0, Value::number(1.0)).has_value());
   ASSERT_TRUE(wb.set_cell_xf_index(0, 0, 0, intern_cell_xf(styles, xf)).has_value());
-  ExpectBothFormats(wb, {{200U, "yyyy/m/d h:mm"}});
+  ExpectBothFormats(wb, {{200U, "yyyy/m/d\\ h:mm"}});
+}
+
+// A book whose pivots may name a format id keeps every record's id, a loaded custom's code escaped on it, and a dxf's.
+TEST(BuiltinNumFmtSave, BookKeepingEveryIdEscapesCodesOnTheirIds) {
+  Workbook wb = Workbook::create_for_profile(mac_365_en_us_profile());
+  wb.set_passthrough_parts({PassthroughPart("xl/pivotCache/pivotCacheDefinition1.xml", "application/xml", {})});
+  StylesTable& styles = wb.mutable_styles();
+  styles.num_fmt_strings.emplace_back("d,");
+  styles.num_fmts.push_back(NumFmtRecord{200U, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U), true});
+  CellXf xf;
+  xf.num_fmt_id = 200U;
+  xf.apply_number_format = true;
+  ASSERT_TRUE(wb.set_cell_value(0, 0, 0, Value::number(1.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_xf_index(0, 0, 0, intern_cell_xf(styles, xf)).has_value());
+  DifferentialFormat dxf;
+  dxf.has_num_fmt = true;
+  dxf.num_fmt_loaded = true;
+  dxf.num_fmt_id = 240U;
+  dxf.num_fmt_code = "General%";
+  styles.dxfs.push_back(dxf);
+  NumFmtSavePlan plan(wb);
+  plan.declare_records(wb, nullptr);
+  bool found = false;
+  for (const NumFmtSavePlan::Record& record : plan.records()) {
+    if (record.id == 200U) {
+      EXPECT_EQ(record.code, "d\\,");
+      found = true;
+    }
+  }
+  EXPECT_TRUE(found);
+  const NumFmtSavePlan::Record saved = plan.dxf_num_fmt(0U, styles.dxfs[0]);
+  EXPECT_EQ(saved.id, 240U);
+  EXPECT_EQ(saved.code, "General\\%");
 }
 
 // Customs whose codes differ only by escaping are saved as one.

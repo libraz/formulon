@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { getModule } from './smoke_support.mjs';
+import { rewritePackage } from './zip_rewrite.mjs';
 
 async function withWorkbook(fn) {
   const f = await getModule();
@@ -32,7 +33,14 @@ test('a code a file holds reads back as stored and narrows when passed back to a
   await withWorkbook((wb, f) => {
     wb.setProfileId('mac-365-en_US');
     wb.sheet(0).updateCellFormat('A1', { numberFormat: DATE_JA_COMMA });
-    const back = f.Workbook.load(wb.save(f.WorkbookFormat.Xlsx));
+    // The en-US save escapes the comma; the file is made to hold it bare.
+    const saved = rewritePackage(wb.save(f.WorkbookFormat.Xlsx), {
+      'xl/styles.xml': (text) => {
+        assert.equal(text.split('yyyy/mm/dd\\\u3001').length, 2);
+        return text.replace('yyyy/mm/dd\\\u3001', DATE_JA_COMMA);
+      },
+    });
+    const back = f.Workbook.load(saved);
     try {
       back.setProfileId('mac-365-ja_JP');
       const ws = back.sheet(0);

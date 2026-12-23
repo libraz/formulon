@@ -14652,6 +14652,10 @@ FM_API fm_status_t fm_workbook_get_font_at(const fm_workbook_t* wb, uint32_t fon
  * model-backed view into the custom record's format string (valid until the
  * next mutation of the numFmt list, `fm_workbook_add_number_format`, or until
  * handle destruction), or a static built-in view with program lifetime.
+ * A code entered through the API reads back as entered until a save, and a
+ * code a file holds reads back as the file stores it. After a save and reload
+ * every code reads as stored, with its literals escaped as Excel writes them
+ * (`d,` is `d\,`).
  * Save keeps custom records with ids >= 164 and records for the built-in
  * ids Excel itself declares (5-8, 23-26, 41-44, 63-66); any other below-164
  * override is not promised to survive save/load. `*out_present` is `0` and `*out` `NULL`
@@ -15255,7 +15259,8 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  * and `0％` as id 9), so a code typed two ways returns one id. The code is
  * otherwise in the vocabulary of the workbook's Excel profile, and
  * `fm_workbook_get_number_format(add(x))` returns `x` for a code with no such
- * character. An id's effective
+ * character, unless the workbook already holds a code that saves alike, whose
+ * record is returned and which reads back as it stands. An id's effective
  * mapping is the first valid custom `<numFmt>` record for that id in document
  * order, falling back to the code the profile renders for the built-in id.
  * The steps are:
@@ -15264,7 +15269,8 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  *      appended to the table. `m/d/yy` is id 14 under en-US; the ECMA-376
  *      spelling `mm-dd-yy` is not, and becomes a custom format.
  *   2. Otherwise existing custom entries, those read from a file included,
- *      whose ids effectively resolve to their code are searched; the first
+ *      whose ids effectively resolve to their code, or to a code a save writes
+ *      alike, are searched; the first
  *      match returns its registered id.
  *   3. Otherwise a code Excel refuses when typed into a cell in the workbook's
  *      profile, such as a section that mixes a date or time token with a
@@ -15565,7 +15571,7 @@ typedef struct {
   int32_t locked;
   /** 1 when the cell formula is hidden; 0 when it is not. */
   int32_t hidden;
-  /** The number format code, a read-scratch-backed view. */
+  /** The number format code, a read-scratch-backed view, as `fm_workbook_get_number_format` reads it. */
   const char* number_format;
 } fm_effective_style_info_t;
 

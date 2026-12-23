@@ -300,8 +300,18 @@ bool GeneralAt(std::string_view section, std::size_t i) {
   return true;
 }
 
-void EscapeSection(std::string_view section, ExcelLocale locale, std::string& out) {
+// Whether a number section's character at `i`, a digit 1-9 right after a `0`, is a literal Excel's save escapes:
+// measured in a section of bare characters holding no `.`, `/` or exponent.
+bool EscapedDigit(std::string_view section, std::size_t i) {
+  const char c = section[i];
+  return c >= '1' && c <= '9' && i > 0U && section[i - 1U] == '0' &&
+         section.find_first_of("./Ee[\"\\_*") == std::string_view::npos;
+}
+
+// `index` is the section's position in the code; the fourth is the text section.
+void EscapeSection(std::string_view section, std::size_t index, ExcelLocale locale, std::string& out) {
   const bool date_time = num_fmt_section_is_date_time(section);
+  const bool text = index == 3U;
   // The character at `at`, whole: one byte or a UTF-8 sequence.
   const auto character = [section](std::size_t at) {
     return at >= section.size() ? std::string_view{}
@@ -340,12 +350,21 @@ void EscapeSection(std::string_view section, ExcelLocale locale, std::string& ou
       const bool sign = (c == '-' || c == '+') && !after_exponent;
       // th-TH keeps `t` bare in a number section.
       const bool letter = AsciiLetter(c) && c != 'E' && c != 'e' && !(c == 't' && locale == ExcelLocale::kThTH);
-      const bool number_literal = !date_time && (letter || CurrencySign(whole, locale));
+      const bool number_literal = !date_time && (letter || CurrencySign(whole, locale) || EscapedDigit(section, i));
+      // `,` in a date or text section; `:` leading a date section or in a text section; `%` after General; `x` after
+      // `!` in a date section (it-IT reads `x` as a date token).
+      const bool separator =
+          (c == ',' && (date_time || text)) ||
+          (c == ':' && (text || (date_time && i == 0U && section.size() > 1U &&
+                                 std::string_view("yYmMdDhHsS").find(section[1]) != std::string_view::npos)));
+      const bool after_general = c == '%' && !date_time && i >= 7U && GeneralAt(section, i - 7U);
+      const bool bang_x = c == 'x' && date_time && i > 0U && section[i - 1U] == '!' && locale != ExcelLocale::kItIT;
       // A `.` between seconds and a `0` is the decimal point of fractional seconds.
       const bool fraction = i > 0U && (section[i - 1U] == 's' || section[i - 1U] == 'S') && i + 1U < section.size() &&
                             section[i + 1U] == '0';
       if (sign || c == ' ' || c == '(' || c == ')' || c == '$' || c == '~' || c == '!' ||
-          (c == '.' && date_time && !fraction) || number_literal || form == LiteralForm::kEscaped) {
+          (c == '.' && date_time && !fraction) || number_literal || separator || after_general || bang_x ||
+          form == LiteralForm::kEscaped) {
         out.push_back('\\');
       }
       out.append(whole);
@@ -431,7 +450,8 @@ bool num_fmt_section_is_date_time(std::string_view section) {
       ++i;
     } else if (GeneralAt(section, i)) {
       i += 6U;
-    } else if (std::string_view("yYmMdDhHsSgG").find(c) != std::string_view::npos) {
+    } else if (std::string_view("yYmMdDhHsSgG").find(c) != std::string_view::npos || section.substr(i, 3U) == "A/P" ||
+               section.substr(i, 3U) == "aaa") {
       return true;
     } else if (c == 'e' && (i + 1U >= section.size() || (section[i + 1U] != '+' && section[i + 1U] != '-'))) {
       return true;
@@ -444,9 +464,13 @@ std::string escape_num_fmt_literals(std::string_view code, ExcelLocale locale) {
   std::string out;
   out.reserve(code.size() + 8U);
   std::size_t start = 0;
+  std::size_t index = 0;
   for (std::size_t i = 0; i <= code.size(); ++i) {
-    if (i == code.size() || code[i] == ';') {
-      EscapeSection(code.substr(start, i - start), locale, out);
+    if (i == code.size() && index == 3U && code.substr(start) == "General") {
+      // A text section of General alone is dropped with its separator.
+      out.pop_back();
+    } else if (i == code.size() || code[i] == ';') {
+      EscapeSection(code.substr(start, i - start), index++, locale, out);
       if (i < code.size()) {
         out.push_back(';');
       }
@@ -543,9 +567,8 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook)
     }
     if (const auto record = first.find(dxf.num_fmt_id); record != first.end()) {
       if (LoadedCode(table, table.num_fmts[record->second]) == dxf.num_fmt_code) {
-        dxf_num_fmts_[d] = Record{
-            xf_num_fmt_id(dxf.num_fmt_id),
-            rewritten(record->second) ? escape_num_fmt_literals(dxf.num_fmt_code, profile.locale) : dxf.num_fmt_code};
+        dxf_num_fmts_[d] =
+            Record{xf_num_fmt_id(dxf.num_fmt_id), escape_num_fmt_literals(dxf.num_fmt_code, profile.locale)};
         continue;
       }
     }
@@ -617,13 +640,14 @@ void NumFmtSavePlan::declare_records(const Workbook& workbook, const CellStyleSa
       records_.push_back({record.id, std::string(LoadedCode(table, record))});
     }
   }
-  // Custom codes: in load order when nothing is renumbered, else by id.
+  // Custom codes, escaped on their own ids: in load order when nothing is renumbered, else by id.
   for (std::size_t i = 0; i < table.num_fmts.size(); ++i) {
     if (!rewritten(i) && table.num_fmts[i].id >= kFirstCustomNumFmtId) {
+      std::string code = escape_num_fmt_literals(LoadedCode(table, table.num_fmts[i]), profile.locale);
       if (keep_all_) {
-        records_.push_back({table.num_fmts[i].id, std::string(LoadedCode(table, table.num_fmts[i]))});
+        records_.push_back({table.num_fmts[i].id, std::move(code)});
       } else {
-        customs.emplace(table.num_fmts[i].id, std::string(LoadedCode(table, table.num_fmts[i])));
+        customs.emplace(table.num_fmts[i].id, std::move(code));
       }
     }
   }
@@ -635,6 +659,9 @@ void NumFmtSavePlan::declare_records(const Workbook& workbook, const CellStyleSa
 NumFmtSavePlan::Record NumFmtSavePlan::dxf_num_fmt(std::size_t index, const DifferentialFormat& dxf) const {
   if (index < dxf_num_fmts_.size() && dxf_num_fmts_[index].has_value()) {
     return *dxf_num_fmts_[index];
+  }
+  if (profile_.has_value() && dxf.num_fmt_id >= kFirstCustomNumFmtId) {
+    return Record{dxf.num_fmt_id, escape_num_fmt_literals(dxf.num_fmt_code, profile_->locale)};
   }
   return Record{dxf.num_fmt_id, dxf.num_fmt_code};
 }
