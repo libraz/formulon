@@ -1,7 +1,9 @@
 // Stable C ABI number-format tests.
 
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "formulon_c_styles_test_helpers.h"
 #include "pivot/pivot_cache.h"
@@ -804,4 +806,218 @@ TEST(FormulonCApiNumberFormatList, ListsDeclaredFormatsInIdOrder) {
   EXPECT_TRUE(saw_second);
   fm_number_format_info_t past = FM_STRUCT_INIT(fm_number_format_info_t);
   EXPECT_EQ(fm_workbook_get_number_format_at(wb.handle, count, &past), FM_STATUS_INDEX_OUT_OF_RANGE);
+}
+
+namespace {
+
+// Formats A1 of a fresh `profile` book, holding 5, with `code` through the cell setter.
+void FormatA1(WorkbookGuard& wb, const char* profile, const char* code) {
+  ASSERT_EQ(fm_workbook_create_for_profile(profile, &wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 5.0), 0);
+  fm_cell_rect_t rect{0, 0, 0, 0};
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.number_format_op = FM_PATCH_OP_SET;
+  patch.number_format = code;
+  ASSERT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &rect, &patch), 0) << fm_get_last_error_message();
+}
+
+// The code A1's format reads as once `wb` is saved as xlsx and loaded again.
+std::string SavedA1Code(fm_workbook_t* wb) {
+  BufferGuard saved;
+  EXPECT_EQ(fm_workbook_save(wb, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  WorkbookGuard reloaded;
+  EXPECT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &reloaded.handle), 0);
+  std::uint32_t xf = 0;
+  EXPECT_EQ(GetCellXfIndex(reloaded.handle, 0, 0, 0, &xf), 0);
+  const formulon::StylesTable& styles = reloaded.handle->workbook().styles();
+  return xf < styles.cell_xfs.size() ? NumFmtCode(reloaded.handle, styles.cell_xfs[xf].num_fmt_id) : std::string();
+}
+
+}  // namespace
+
+// A bare `$` or `＄`, or a quote holding only one, is the locale currency: it reads back as `$` and renders and
+// saves as the quoted locale symbol, as Excel does.
+TEST(FormulonCApiStyles, CurrencySignReadsBackAsEnteredAndSavesTheLocaleSymbol) {
+  WorkbookGuard wb;
+  ASSERT_NO_FATAL_FAILURE(FormatA1(wb, "mac-365-ja_JP", "$0"));
+  std::uint32_t id = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "$0", &id), 0);
+  EXPECT_EQ(NumFmtCode(wb.handle, id), "$0");
+  for (const char* typed : {"\"$\"0", "＄0", "\"＄\"0"}) {
+    std::uint32_t again = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, typed, &again), 0) << typed;
+    EXPECT_EQ(again, id) << typed;
+  }
+  const char* text = nullptr;
+  int32_t status = 0;
+  ASSERT_EQ(fm_sheet_get_display_text(wb.handle, 0, 0, 0, &text, &status), 0);
+  EXPECT_STREQ(text, "¥5");
+  fm_effective_style_info_t style = FM_STRUCT_INIT(fm_effective_style_info_t);
+  ASSERT_EQ(fm_sheet_get_effective_style(wb.handle, 0, 0, 0, &style), 0);
+  EXPECT_STREQ(style.number_format, "$0");
+  EXPECT_EQ(SavedA1Code(wb.handle), "\"¥\"0");
+  // A save leaves the read-back view as entered.
+  EXPECT_EQ(NumFmtCode(wb.handle, id), "$0");
+}
+
+TEST(FormulonCApiStyles, CurrencySignSavesEachLocalesSymbol) {
+  const std::pair<const char*, const char*> rows[] = {
+      {"mac-365-ja_JP", "\"¥\"0"}, {"mac-365-en_US", "\"$\"0"},  {"mac-365-de_DE", "\"€\"0"},
+      {"mac-365-fr_FR", "\"€\"0"}, {"mac-365-zh_CN", "\"¥\"0"},  {"mac-365-ko_KR", "\"₩\"0"},
+      {"mac-365-th_TH", "\"฿\"0"}, {"mac-365-ru_RU", "\"₽\"0"},  {"mac-365-zh_TW", "\"$\"0"},
+      {"mac-365-it_IT", "\"€\"0"}, {"mac-365-es_ES", "\"€\"0"},  {"mac-365-nl_NL", "\"€\"0"},
+      {"mac-365-es_MX", "\"$\"0"}, {"mac-365-pt_BR", "\"R$\"0"},
+  };
+  for (const auto& [profile, saved] : rows) {
+    WorkbookGuard wb;
+    ASSERT_NO_FATAL_FAILURE(FormatA1(wb, profile, "$0"));
+    EXPECT_EQ(SavedA1Code(wb.handle), saved) << profile;
+  }
+}
+
+// Each currency sign is read on its own; the rest of the code saves as it would without one.
+TEST(FormulonCApiStyles, EachCurrencySignSavesTheSymbol) {
+  const std::pair<const char*, const char*> rows[] = {
+      {"$$0", "\"¥\"\"¥\"0"},
+      {"$0;-$0", "\"¥\"0;\\-\"¥\"0"},
+  };
+  for (const auto& [typed, saved] : rows) {
+    WorkbookGuard wb;
+    ASSERT_NO_FATAL_FAILURE(FormatA1(wb, "mac-365-ja_JP", typed));
+    EXPECT_EQ(SavedA1Code(wb.handle), saved) << typed;
+  }
+}
+
+// A `$` escaped, after `_` or `*`, bracketed or in longer quoted text is not the currency.
+TEST(FormulonCApiStyles, CurrencySignInOtherTokensIsKeptAsTyped) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  std::uint32_t currency = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "$0", &currency), 0);
+  for (const char* typed : {"\"US$\"0", "\"$ \"0", "\"$$\"0", "_$0", "*$0", "\\$0", "[$$-409]0"}) {
+    std::uint32_t id = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, typed, &id), 0) << typed;
+    EXPECT_NE(id, currency) << typed;
+    EXPECT_EQ(NumFmtCode(wb.handle, id), typed) << typed;
+  }
+}
+
+// An unclosed quote is no currency sign: the code is refused as typed, a held symbol code notwithstanding.
+TEST(FormulonCApiStyles, UnclosedQuoteHoldingTheSignIsRefused) {
+  for (const bool held : {false, true}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+    std::uint32_t literal = 0;
+    if (held) {
+      ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0\"¥\"", &literal), 0);
+    }
+    std::uint32_t out = 0xBEEFU;
+    EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0\"$x", &out), FM_STATUS_INVALID_ARGUMENT) << held;
+    EXPECT_EQ(out, 0xBEEFU) << held;
+  }
+}
+
+// The currency `$0` and a held literal `"¥"0` are two codes, in either order, as Excel keeps them.
+TEST(FormulonCApiStyles, CurrencyCodeAndTheSymbolLiteralAreTwoIds) {
+  for (const bool literal_first : {true, false}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+    std::uint32_t literal = 0;
+    std::uint32_t currency = 0;
+    if (literal_first) {
+      ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "\"¥\"0", &literal), 0);
+    }
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "$0", &currency), 0);
+    if (!literal_first) {
+      ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "\"¥\"0", &literal), 0);
+    }
+    EXPECT_NE(literal, currency) << literal_first;
+    EXPECT_EQ(NumFmtCode(wb.handle, literal), "\"¥\"0");
+    EXPECT_EQ(NumFmtCode(wb.handle, currency), "$0");
+  }
+}
+
+// ja-JP entry reads `￥` as `\`, which escapes the character after it.
+TEST(FormulonCApiStyles, JaEntryReadsFullwidthYenAsBackslash) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  std::uint32_t yen = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "￥$0", &yen), 0);
+  EXPECT_EQ(NumFmtCode(wb.handle, yen), "\\$0");
+  std::uint32_t escaped = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "\\$0", &escaped), 0);
+  EXPECT_EQ(escaped, yen);
+}
+
+// Under ja-JP a typed `0￥` reads as `0\`, an escape with nothing after it, and is refused also when the book holds
+// a file-written `0￥`.
+TEST(FormulonCApiStyles, JaTypedTrailingYenIsRefusedOverAHeldOne) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  ASSERT_NO_FATAL_FAILURE(
+      LoadParsedStyles(wb.handle, StylesWithNumFmts("<numFmt numFmtId=\"164\" formatCode=\"0￥\"/>").c_str()));
+  ASSERT_EQ(NumFmtCode(wb.handle, 164U), "0￥");
+  std::uint32_t out = 0xBEEFU;
+  EXPECT_EQ(fm_workbook_add_number_format(wb.handle, "0￥", &out), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(out, 0xBEEFU);
+}
+
+// A code whose currency reading is a built-in's profile code takes that id and reads as its code.
+TEST(FormulonCApiStyles, CurrencyCodeTakesTheBuiltinItsReadingMatches) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  std::uint32_t id = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "$#,##0;$\\-#,##0", &id), 0);
+  EXPECT_EQ(id, 5U);
+  EXPECT_EQ(NumFmtCode(wb.handle, id), "\"¥\"#,##0;\"¥\"\\-#,##0");
+}
+
+// A differential format set with a currency code reads it back as entered and holds the symbol it renders with.
+TEST(FormulonCApiStyles, DxfCurrencyCodeReadsBackAsEntered) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  fm_dxf_t dxf{};
+  dxf.number_format = "$0";
+  uint32_t dxf_index = 0xFFFFFFFFU;
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &dxf_index), 0);
+  fm_dxf_t got{};
+  ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, dxf_index, &got), 0);
+  ASSERT_NE(got.number_format, nullptr);
+  EXPECT_STREQ(got.number_format, "$0");
+  const formulon::StylesTable& styles = wb.handle->workbook().styles();
+  ASSERT_LT(dxf_index, styles.dxfs.size());
+  EXPECT_EQ(styles.dxfs[dxf_index].num_fmt_code, "\"¥\"0");
+}
+
+// A batch reuses a held code a save writes alike, and a code it added itself, as the single add does.
+TEST(FormulonCApiStyles, AddBatchNumFmtReusesACodeSavedAlike) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t held = 0;
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "d,", &held), 0);
+  const char* const codes[] = {"d\\,", "h,", "h\\,", "$0", "\"$\"0"};
+  uint32_t ids[] = {0xFFFFU, 0xFFFFU, 0xFFFFU, 0xFFFFU, 0xFFFFU};
+  fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+  batch.num_fmt_codes = codes;
+  batch.num_fmt_count = 5U;
+  batch.num_fmt_ids = ids;
+  ASSERT_EQ(fm_workbook_add_batch(wb.handle, &batch), 0);
+  EXPECT_EQ(ids[0], held);
+  EXPECT_EQ(ids[2], ids[1]);
+  EXPECT_EQ(ids[4], ids[3]);
+  EXPECT_EQ(NumFmtCode(wb.handle, ids[3]), "$0");
+}
+
+// Excel's id 37 is `#,##0_);(#,##0)` in these locales, so reading it back and adding it selects 37.
+TEST(FormulonCApiStyles, Id37ReadsTheCodeThatSelectsIt) {
+  for (const char* profile :
+       {"mac-365-fr_FR", "mac-365-zh_CN", "mac-365-ko_KR", "mac-365-th_TH", "mac-365-zh_TW", "mac-365-nl_NL"}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_for_profile(profile, &wb.handle), 0);
+    const std::string code = NumFmtCode(wb.handle, 37U);
+    EXPECT_EQ(code, "#,##0_);(#,##0)") << profile;
+    std::uint32_t id = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, code.c_str(), &id), 0) << profile;
+    EXPECT_EQ(id, 37U) << profile;
+  }
 }

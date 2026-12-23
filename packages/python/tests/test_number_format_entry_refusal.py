@@ -79,6 +79,8 @@ TAKEN = {
     "mixed_low_quotes": (),
     "unclosed_curly_quote": (),
 }
+# The locales whose entry refuses a kind even over a held code, which entry reads as `0\` under ja-JP.
+REFUSED_WHEN_HELD = {"yen_sign": ("ja_JP",)}
 # Pairwise over setter x locale x code x book state, three-wise over locale x code x state, with every pivot setter
 # and set_dxf given a refused code on a fresh and on a loaded book.
 ROWS = (
@@ -382,7 +384,7 @@ def _setter(wb: Workbook, name: str) -> Tuple[Callable[[str], object], Callable[
 class NumberFormatEntryRefusalTests(unittest.TestCase):
     def test_a_new_code_excel_refuses_is_refused_by_every_setter(self) -> None:
         for name, locale, kind, state in ROWS:
-            refused = state == "fresh" and locale not in TAKEN[kind]
+            refused = locale not in TAKEN[kind] and (state == "fresh" or locale in REFUSED_WHEN_HELD.get(kind, ()))
             code = CODES[kind]
             with (
                 self.subTest(setter=name, locale=locale, code=kind, state=state),

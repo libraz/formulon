@@ -769,11 +769,8 @@ constexpr std::array<EntryFold, 114> kEntryFolds{{
     {0xFF59U, 'y'},   // ｙ
 }};
 
-// The ASCII character entry reads `cp` as under `locale`, else '\0'. `￥` reads as the backslash under ja-JP only.
-char entry_fold(std::uint32_t cp, ExcelLocale locale) {
-  if (cp == 0xFFE5U) {
-    return locale == ExcelLocale::kJaJP ? '\\' : '\0';
-  }
+// The ASCII character entry reads `cp` as, else '\0'.
+char entry_fold(std::uint32_t cp) {
   const auto it = std::lower_bound(kEntryFolds.begin(), kEntryFolds.end(), cp,
                                    [](const EntryFold& f, std::uint32_t v) { return f.code_point < v; });
   return it != kEntryFolds.end() && it->code_point == cp ? it->ascii : '\0';
@@ -781,7 +778,7 @@ char entry_fold(std::uint32_t cp, ExcelLocale locale) {
 
 // `format` with each glyph outside quotes, brackets and escapes replaced by the ASCII character entry reads it as, or
 // nullopt when a double-quote glyph is left bare: entry_quote_reading leaves one only in a quote that never closes.
-std::optional<std::string> entry_folded(std::string_view format, ExcelLocale locale) {
+std::optional<std::string> entry_folded(std::string_view format) {
   std::string out;
   out.reserve(format.size());
   char closer = '\0';
@@ -794,7 +791,7 @@ std::optional<std::string> entry_folded(std::string_view format, ExcelLocale loc
     if (bare && is_quote_glyph(cp)) {
       return std::nullopt;
     }
-    const char folded = bare && cp >= 0x80U ? entry_fold(cp, locale) : '\0';
+    const char folded = bare && cp >= 0x80U ? entry_fold(cp) : '\0';
     const char c = folded != '\0' ? folded : format[i];
     if (folded != '\0') {
       out.push_back(folded);
@@ -819,7 +816,7 @@ std::optional<std::string> entry_folded(std::string_view format, ExcelLocale loc
 
 bool entry_accepts_format(std::string_view format) {
   const ExcelProfile profile = eval::current_eval_profile();
-  const std::optional<std::string> folded = entry_folded(format, profile.locale);
+  const std::optional<std::string> folded = entry_folded(format);
   if (!folded.has_value()) {
     return false;
   }
@@ -906,6 +903,56 @@ std::string entry_quote_reading(std::string_view format, ExcelLocale locale) {
       out.append("\"\"");
     }
     i = j + close_width;
+  }
+  return out;
+}
+
+EntryCurrencyReading entry_currency_reading(std::string_view format, ExcelProfile profile) {
+  constexpr std::string_view kFullwidthDollar = "\xEF\xBC\x84";  // ＄
+  const std::string_view symbol = locale_facts(profile).currency.symbol;
+  EntryCurrencyReading out;
+  out.entered.reserve(format.size());
+  out.effective.reserve(format.size() + 8U);
+  const auto kept = [&out](std::string_view text) {
+    out.entered.append(text);
+    out.effective.append(text);
+  };
+  const auto currency = [&out, symbol] {
+    out.entered.push_back('$');
+    out.effective.push_back('"');
+    out.effective.append(symbol);
+    out.effective.push_back('"');
+  };
+  std::size_t i = 0;
+  while (i < format.size()) {
+    const char c = format[i];
+    if (c == '\\' || c == '_' || c == '*') {
+      const std::size_t next = i + 1U < format.size() ? number_format_detail::utf8_scalar_width(format, i + 1U) : 0U;
+      kept(format.substr(i, 1U + next));
+      i += 1U + next;
+    } else if (c == '"' || c == '[') {
+      const std::size_t close = format.find(c == '"' ? '"' : ']', i + 1U);
+      const std::size_t end = close == std::string_view::npos ? format.size() : close + 1U;
+      const std::string_view token = format.substr(i, end - i);
+      const std::string_view inner =
+          c == '"' && close != std::string_view::npos ? token.substr(1U, token.size() - 2U) : "";
+      if (inner == "$" || inner == kFullwidthDollar) {
+        currency();
+      } else {
+        kept(token);
+      }
+      i = end;
+    } else if (c == '$') {
+      currency();
+      ++i;
+    } else if (format.substr(i, kFullwidthDollar.size()) == kFullwidthDollar) {
+      currency();
+      i += kFullwidthDollar.size();
+    } else {
+      const std::size_t width = number_format_detail::utf8_scalar_width(format, i);
+      kept(format.substr(i, width));
+      i += width;
+    }
   }
   return out;
 }

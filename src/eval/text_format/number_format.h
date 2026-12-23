@@ -115,9 +115,8 @@ bool shows_calendar_date(std::string_view format, FormatDialect dialect);
 /// number token in the text section, and a format letter that forms no token.
 /// A bare glyph entry reads as ASCII is judged as that character: the
 /// full-width forms of refused syntax and letters, accented and letterlike
-/// forms of refused format letters, the Thai date letters, and `￥` under
-/// ja-JP. A bare double-quote glyph is refused. A code no measured row decides
-/// is taken.
+/// forms of refused format letters and the Thai date letters. A bare
+/// double-quote glyph is refused. A code no measured row decides is taken.
 bool entry_accepts_format(std::string_view format);
 
 /// `format` as entry reads its double-quote glyphs: each of “ ” „ ‟ 〝 〞 〟 ＂
@@ -127,6 +126,22 @@ bool entry_accepts_format(std::string_view format);
 /// zh-CN and ko-KR `＂` reads as `"`. A quote that never closes leaves
 /// `format` as typed, its glyph bare.
 std::string entry_quote_reading(std::string_view format, ExcelLocale locale);
+
+/// A code entered under a profile, in its two views once its currency signs
+/// are read.
+struct EntryCurrencyReading {
+  /// What the code reads back as: each currency sign a bare `$`.
+  std::string entered;
+  /// What the code renders and saves as: each currency sign the profile's
+  /// currency symbol, quoted (`"¥"` under ja-JP).
+  std::string effective;
+};
+
+/// `format` with its currency signs read as entry reads them: a bare `$` or
+/// `＄`, or a quote holding exactly one of them, is the profile's currency.
+/// A sign escaped, after `_` or `*`, in brackets or in longer quoted text is
+/// kept as typed.
+EntryCurrencyReading entry_currency_reading(std::string_view format, ExcelProfile profile);
 
 }  // namespace text_format
 }  // namespace formulon

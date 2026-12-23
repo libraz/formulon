@@ -48,6 +48,7 @@ using formulon::c_api::parts::ensure_default_style_roots;
 using formulon::c_api::parts::entry_accepts_num_fmt;
 using formulon::c_api::parts::fill_from_c;
 using formulon::c_api::parts::fill_key;
+using formulon::c_api::parts::find_num_fmt_id;
 using formulon::c_api::parts::find_or_append_record;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
@@ -60,6 +61,7 @@ using formulon::c_api::parts::protection_from_c;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::typed_num_fmt_code;
+using formulon::c_api::parts::TypedNumFmtCode;
 using formulon::c_api::parts::validate;
 
 namespace formulon {
@@ -809,36 +811,20 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
       staged.borders.push_back(value);
     staged_border_indices[i] = it->second;
   }
-  std::unordered_map<std::string, uint16_t> num_fmts;
-  num_fmts.reserve(staged.num_fmts.size() + batch->num_fmt_count);
   std::uint32_t next_num_fmt_id = formulon::c_api::parts::largest_num_fmt_id_in_use(wb->workbook(), staged);
-  for (const formulon::NumFmtRecord& record : staged.num_fmts) {
-    const std::optional<std::string_view> resolved = effective_num_fmt(staged, record.id);
-    if (record.format_string_index < staged.num_fmt_strings.size() && resolved.has_value() &&
-        *resolved == staged.num_fmt_strings[record.format_string_index]) {
-      num_fmts.emplace(staged.num_fmt_strings[record.format_string_index], record.id);
-    }
-  }
   for (size_t i = 0; i < batch->num_fmt_count; ++i) {
-    const std::string code = typed_num_fmt_code(wb->workbook(), text_or_empty(batch->num_fmt_codes[i]));
-    if (const std::optional<std::uint16_t> builtin =
-            formulon::c_api::parts::builtin_num_fmt_id_for_code(staged, wb->workbook().excel_profile(), code)) {
-      staged_num_fmt_ids[i] = *builtin;
+    const TypedNumFmtCode code = typed_num_fmt_code(wb->workbook(), text_or_empty(batch->num_fmt_codes[i]));
+    if (const std::optional<std::uint16_t> found = find_num_fmt_id(wb->workbook(), staged, code)) {
+      staged_num_fmt_ids[i] = *found;
       continue;
     }
-    const auto existing = num_fmts.find(code);
-    if (existing != num_fmts.end()) {
-      staged_num_fmt_ids[i] = existing->second;
-      continue;
-    }
-    if (!entry_accepts_num_fmt(wb->workbook(), code)) {
+    if (!entry_accepts_num_fmt(wb->workbook(), code.entered)) {
       return invalid_argument("num_fmt_codes is not a number format code Excel accepts", "index=" + std::to_string(i));
     }
     std::uint16_t appended_id = 0;
     if (fm_status_t rc = append_custom_num_fmt(staged, code, next_num_fmt_id, &appended_id); rc != 0) {
       return rc;
     }
-    num_fmts.emplace(code, appended_id);
     staged_num_fmt_ids[i] = appended_id;
   }
   ensure_default_cell_xf(staged);
@@ -941,12 +927,13 @@ fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, form
   // An empty code is no code: Excel drops it from a differential format.
   candidate.has_num_fmt = record->number_format != nullptr && record->number_format[0] != '\0';
   if (candidate.has_num_fmt) {
-    candidate.num_fmt_code = typed_num_fmt_code(workbook, record->number_format);
     std::uint32_t num_fmt_id = 0;
-    if (fm_status_t rc = add_num_fmt_code(workbook, candidate.num_fmt_code, &num_fmt_id); rc != 0) {
+    if (fm_status_t rc = add_num_fmt_code(workbook, record->number_format, &num_fmt_id); rc != 0) {
       return rc;
     }
     candidate.num_fmt_id = static_cast<std::uint16_t>(num_fmt_id);
+    candidate.num_fmt_code =
+        std::string(effective_num_fmt(workbook.styles(), candidate.num_fmt_id, workbook.excel_profile()).value_or(""));
   }
   if (record->has_alignment != 0) {
     formulon::CellXf alignment;

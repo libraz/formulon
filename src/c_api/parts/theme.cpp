@@ -6,8 +6,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
-#include <utility>
+#include <string_view>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -39,6 +40,7 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
+using formulon::c_api::parts::resolve_num_fmt_code;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::store_cstr;
@@ -380,6 +382,10 @@ extern "C" fm_status_t fm_sheet_get_effective_style(const fm_workbook_t* wb, siz
   }
   out->locked = style.locked ? 1 : 0;
   out->hidden = style.hidden ? 1 : 0;
-  out->number_format = publish_scratch(wb, std::move(style.num_fmt_code));
+  // The code reads back as a cell's number format does; `style.num_fmt_code` is the one it renders with.
+  const formulon::StylesTable& styles = workbook.styles();
+  const std::optional<std::string_view> code =
+      resolve_num_fmt_code(workbook, styles.cell_xfs.empty() ? 0U : styles.cell_xfs[style.xf_index].num_fmt_id);
+  out->number_format = publish_scratch(wb, code.has_value() ? std::string(*code) : std::string("General"));
   return 0;
 }

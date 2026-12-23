@@ -6402,7 +6402,9 @@ class Dxf:
     fill: Optional[Fill] = None
     #: The border part; ``None`` when the format sets none.
     border: Optional[Border] = None
-    #: The number format code; ``None`` when the format sets none. The format's id is assigned on save.
+    #: The number format code; ``None`` when the format sets none. A code the API set reads as
+    #: :meth:`WorkbookOoxml.get_number_format` reads it, one a file holds as stored. The format's id is assigned on
+    #: save.
     number_format: Optional[str] = None
     #: The alignment part; ``None`` when the format has no ``<alignment>`` element.
     alignment: Optional[Alignment] = None
@@ -6677,7 +6679,7 @@ class NumberFormat:
 
     #: The number format id.
     num_fmt_id: int
-    #: The number format code.
+    #: The number format code, as :meth:`WorkbookOoxml.get_number_format` reads it.
     number_format: str
 
 
@@ -6811,7 +6813,7 @@ class EffectiveStyle:
     borders: EffectiveBorders
     #: The cell protection flags.
     protection: EffectiveProtection
-    #: The number format code.
+    #: The number format code, as :meth:`WorkbookOoxml.get_number_format` reads it.
     number_format: str
 
 
@@ -6864,7 +6866,8 @@ class PivotCell:
     depth: int
     #: The name of the source field the cell belongs to; ``None`` when the cell has no source field.
     field_name: Optional[str]
-    #: The data field's number format code of the cell; ``None`` when it has none.
+    #: The data field's number format code of the cell, as :meth:`WorkbookOoxml.get_number_format` reads it; ``None``
+    #: when it has none.
     number_format: Optional[str]
     #: The cell's expand / collapse button: ``COLLAPSED`` for a row or column item label whose inner-field items are
     #: hidden by ``show_detail``, ``EXPANDED`` when they are shown; ``None`` when the cell has no button (an
@@ -7080,8 +7083,8 @@ class PivotField:
     axis: Optional[PivotAxis]
     #: Whether subtotals show on the group's own heading row (true) or at the bottom (false).
     subtotal_top: bool
-    #: The number format code of the field in the workbook profile's vocabulary; ``None`` for none or an unregistered
-    #: id.
+    #: The number format code of the field in the workbook profile's vocabulary, as
+    #: :meth:`WorkbookOoxml.get_number_format` reads it; ``None`` for none or an unregistered id.
     number_format: Optional[str]
     #: The index of the bound pivot-cache field, ``None`` when the cache does not cover this field. Pivot field i binds
     #: to cache field i.
@@ -7330,7 +7333,8 @@ class PivotDataField:
     field_index: int
     #: The aggregation function applied to the source field.
     aggregation: PivotAggregation
-    #: The number format code of the data field's values; ``None`` for none.
+    #: The number format code of the data field's values, as :meth:`WorkbookOoxml.get_number_format` reads it; ``None``
+    #: for none.
     number_format: Optional[str]
     #: How the value is derived from the data: as is, or as a difference, percentage, running total or rank against a
     #: base.
@@ -11723,7 +11727,10 @@ class Workbook(_NoCopy):
             return out
 
     def format_value(self, value: "CellValueInput", number_format: str) -> DisplayText:
-        """Render ``value`` under the number format ``number_format`` (empty means General).
+        """Render ``value`` under the stored-form number format ``number_format`` (empty means General).
+
+        A code :meth:`WorkbookOoxml.get_number_format` returns is the entered form, not always the stored one (``$0``
+        entered under ja-JP is stored as ``"¥"0``).
 
         ``value`` is any cell input: a native number, ``str`` or ``bool``, a ``date`` / ``datetime`` (read as a
         serial under the workbook's date system), an :class:`ExcelError` or a :class:`Value`.
@@ -12639,12 +12646,16 @@ class WorkbookOoxml(_NoCopy):
             )
 
     def get_number_format(self, num_fmt_id: int) -> Optional[str]:
-        """Return the effective format code for ``num_fmt_id`` in the workbook profile's vocabulary.
+        """Return the number format code for ``num_fmt_id`` as a cell's number format reads back.
 
-        Built-in id 14 is ``m/d/yy`` under en-US and ``yyyy/m/d`` under ja-JP. ``None`` when no format maps to it.
-        A code entered through the API reads back as entered until a save, and a code a file holds reads back as the
-        file stores it. After a save and reload every code reads as stored, with its literals escaped as Excel writes
-        them (``d,`` is ``d\\,``).
+        Codes are in the workbook profile's vocabulary: built-in id 14 is ``m/d/yy`` under en-US and ``yyyy/m/d``
+        under ja-JP. ``None`` when no format maps to the id. A code entered through the API reads back as entered for
+        the life of the workbook, also where entry changes what renders and saves: a bare ``$`` or a quoted ``"$"`` is
+        the locale currency, so ``$0`` entered under ja-JP reads ``$0`` while it renders and saves as ``"¥"0``. An
+        entered code that takes a built-in id reads as that id's code. A save leaves this view unchanged; a code a
+        file holds reads as the file stores it, so after a reload every code reads as stored, with its literals
+        escaped as Excel writes them (``d,`` is ``d\\,``, ``$0`` is ``"¥"0`` under ja-JP). The code is not a render
+        input for :meth:`Workbook.format_value`, which takes the stored form.
         """
         h = self._workbook._require()
         return _read_optional_cstr_out(
@@ -12765,17 +12776,23 @@ class WorkbookOoxml(_NoCopy):
         """Add (dedup) a number-format code in the workbook profile's vocabulary; return its resolved id.
 
         The code is read as Excel reads one typed in the workbook's locale: each bare literal Excel narrows there
-        becomes its ASCII or half-width form (under ja-JP ``0、`` reads as ``0,`` and
-        ``0％`` as id 9). A built-in id whose profile code equals that reading wins (``m/d/yy`` is 14 under en-US);
-        the ECMA-376 spelling ``mm-dd-yy`` becomes a custom format. The id is valid for the life of the workbook; a
-        save may renumber the custom formats a file supplied, and every record using one follows. A code the workbook
-        already holds that saves alike resolves to that record, which reads as it stands. A code a file holds is kept,
-        even one this method refuses as new; Excel itself asks to repair a workbook that holds such a code when it opens
-        it.
+        becomes its ASCII or half-width form (under ja-JP ``0、`` reads as ``0,``, ``0％`` as id 9, and ``￥`` as
+        ``\\``), and a bare ``$`` or ``＄``, or a quoted ``"$"`` or ``"＄"``, is the locale currency, which reads back
+        as a bare ``$`` and renders and saves as the quoted locale symbol (``"¥"0`` under ja-JP). A built-in id whose
+        profile code equals that reading, with each currency sign as the locale symbol, wins (``m/d/yy`` is 14 under
+        en-US); the ECMA-376 spelling ``mm-dd-yy`` becomes a custom format. A code whose read-back and rendered forms
+        each equal, or save alike with, a held record's resolves to that record, which reads as it stands (under
+        ja-JP ``$0``, a held ``"¥"0`` and a held ``\\$0`` are three ids). ``get_number_format(add_number_format(x))``
+        returns ``x`` for a code with no narrowed character and no quoted or full-width currency sign, unless it
+        takes a built-in id, which reads as that id's code, or resolves to a held record as above. The id is valid
+        for the life of the workbook; a save may renumber the custom formats a file supplied, and every record using
+        one follows. A code a file holds is kept, even one this method refuses as new; Excel itself asks to repair a
+        workbook that holds such a code when it opens it.
 
         Raises:
-          InvalidArgumentError: when the code is new and Excel does not accept it typed into a cell in the workbook's
-            profile, such as a section mixing a date or time token with a number token.
+          InvalidArgumentError: when the code, as read, is new and Excel does not accept it typed into a cell in the
+            workbook's profile, such as a section mixing a date or time token with a number token; under ja-JP a typed
+            ``0￥`` reads as ``0\\`` and is refused even where the workbook holds a file-written ``0￥``.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when the workbook already holds 206 custom
             formats, as many as Excel takes, and the code is neither built-in nor registered.
         """

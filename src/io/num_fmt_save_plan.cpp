@@ -185,9 +185,7 @@ std::uint32_t CustomBase(ExcelLocale locale) {
 }
 
 std::string_view LoadedCode(const StylesTable& table, const NumFmtRecord& record) {
-  return record.format_string_index < table.num_fmt_strings.size()
-             ? std::string_view(table.num_fmt_strings[record.format_string_index])
-             : std::string_view{};
+  return num_fmt_record_code(table, record).value_or(std::string_view{});
 }
 
 bool Contains(const std::vector<std::uint8_t>& bytes, std::string_view needle) {

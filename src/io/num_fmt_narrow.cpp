@@ -74,6 +74,12 @@ constexpr bool RowsSorted() {
 }
 static_assert(RowsSorted(), "kNarrowRows must ascend by code point for lower_bound");
 
+// Whether entry under `locale` reads the character at `code[i]` as `\`: ja-JP reads `￥` so, escaping the next one.
+bool EntryBackslashAt(std::string_view code, std::size_t i, ExcelLocale locale, NumFmtReading reading) {
+  constexpr std::string_view kFullwidthYen = "\xEF\xBF\xA5";
+  return reading == NumFmtReading::kEntry && locale == ExcelLocale::kJaJP && code.substr(i, 3U) == kFullwidthYen;
+}
+
 // The row narrowing `cp` under `locale`, or null.
 const NarrowRow* RowFor(std::uint32_t cp, ExcelLocale locale) {
   const NarrowRow* row = std::lower_bound(std::begin(kNarrowRows), std::end(kNarrowRows), cp,
@@ -106,6 +112,16 @@ void NarrowSection(std::string_view section, ExcelLocale locale, NumFmtReading r
       i += 1U + bytes;
       continue;
     }
+    if (EntryBackslashAt(section, i, locale, reading)) {
+      i += 3U;
+      if (i < section.size()) {
+        decode_utf8_step(section, i, &bytes);
+      }
+      out.push_back('\\');
+      out.append(section.substr(i, bytes));
+      i += bytes;
+      continue;
+    }
     const std::uint32_t cp = decode_utf8_step(section, i, &bytes);
     const NarrowRow* row = static_cast<unsigned char>(c) >= 0x80U ? RowFor(cp, locale) : nullptr;
     out.append(row != nullptr ? row->to : section.substr(i, bytes));
@@ -131,6 +147,8 @@ std::string narrow_num_fmt_literals(std::string_view code, ExcelLocale locale, N
       i = close == std::string_view::npos ? code.size() - 1U : close;
     } else if ((code[i] == '\\' || code[i] == '_' || code[i] == '*') && i + 1U < code.size()) {
       ++i;
+    } else if (EntryBackslashAt(code, i, locale, reading) && i + 3U < code.size()) {
+      i += 3U;
     }
   }
   return out;

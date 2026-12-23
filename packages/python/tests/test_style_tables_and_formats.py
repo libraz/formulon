@@ -89,6 +89,26 @@ class StyleTableTests(_Base):
         self.assertEqual(self.ws.get_cell_format("A1").number_format, "0.")
         self.assertEqual(ooxml.get_dxf(ooxml.add_dxf(formulon.DxfInput(number_format="0\uff05"))).number_format, "0%")
 
+    def test_add_number_format_reads_a_currency_sign_as_the_locale_currency(self) -> None:
+        self.wb.set_profile_id("mac-365-ja_JP")
+        ooxml = self.wb.ooxml
+        currency = ooxml.add_number_format("$0")
+        self.assertEqual(ooxml.get_number_format(currency), "$0")
+        self.assertEqual(ooxml.add_number_format('"$"0'), currency)
+        self.assertEqual(ooxml.add_number_format("\uff040"), currency)
+        literal = ooxml.add_number_format('"\u00a5"0')
+        self.assertNotEqual(literal, currency)
+        self.ws.update_cell_format("A1", number_format="$0")
+        self.assertEqual(self.ws.get_cell_format("A1").number_format, "$0")
+        self.assertEqual(ooxml.get_dxf(ooxml.add_dxf(formulon.DxfInput(number_format="$0"))).number_format, "$0")
+
+    def test_add_number_format_reuses_a_code_saved_alike(self) -> None:
+        ooxml = self.wb.ooxml
+        held = ooxml.add_number_format("d,")
+        self.assertEqual(ooxml.add_number_format("d\\,"), held)
+        other = ooxml.add_number_format("h\\,")
+        self.assertEqual(ooxml.add_number_format("h,"), other)
+
     def test_add_number_format_refuses_a_new_code_past_the_custom_cap(self) -> None:
         ooxml = self.wb.ooxml
         for i in range(206):

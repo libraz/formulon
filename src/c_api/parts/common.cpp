@@ -738,7 +738,7 @@ std::uint32_t largest_num_fmt_id_in_use(const formulon::Workbook& wb, const form
   return largest;
 }
 
-fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::string& code, std::uint32_t& next_id,
+fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const TypedNumFmtCode& code, std::uint32_t& next_id,
                                   std::uint16_t* out_id) {
   const auto customs =
       std::count_if(styles.num_fmts.begin(), styles.num_fmts.end(),
@@ -751,10 +751,14 @@ fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::stri
                                "max_num_fmt_id=" + std::to_string(std::numeric_limits<std::uint16_t>::max()));
   }
   ++next_id;
-  styles.num_fmt_strings.push_back(code);
   formulon::NumFmtRecord rec;
   rec.id = static_cast<std::uint16_t>(next_id);
-  rec.format_string_index = static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1);
+  rec.format_string_index = static_cast<std::uint32_t>(styles.num_fmt_strings.size());
+  styles.num_fmt_strings.push_back(code.effective);
+  if (code.entered != code.effective) {
+    rec.entered_string_index = static_cast<std::uint32_t>(styles.num_fmt_strings.size());
+    styles.num_fmt_strings.push_back(code.entered);
+  }
   styles.num_fmts.push_back(rec);
   *out_id = rec.id;
   return 0;
@@ -765,10 +769,14 @@ bool entry_accepts_num_fmt(const formulon::Workbook& wb, const std::string& code
   return formulon::text_format::entry_accepts_format(code);
 }
 
-std::string typed_num_fmt_code(const formulon::Workbook& wb, std::string_view code) {
-  const formulon::ExcelLocale locale = wb.excel_profile().locale;
-  return formulon::io::narrow_num_fmt_literals(formulon::text_format::entry_quote_reading(code, locale), locale,
-                                               formulon::io::NumFmtReading::kEntry);
+TypedNumFmtCode typed_num_fmt_code(const formulon::Workbook& wb, std::string_view code) {
+  const formulon::ExcelProfile profile = wb.excel_profile();
+  const std::string narrowed =
+      formulon::io::narrow_num_fmt_literals(formulon::text_format::entry_quote_reading(code, profile.locale),
+                                            profile.locale, formulon::io::NumFmtReading::kEntry);
+  formulon::text_format::EntryCurrencyReading reading =
+      formulon::text_format::entry_currency_reading(narrowed, profile);
+  return TypedNumFmtCode{std::move(reading.entered), std::move(reading.effective)};
 }
 
 namespace {
@@ -801,38 +809,56 @@ bool MaySaveAlike(std::string_view a, std::string_view b) {
   }
 }
 
+// Whether `held` equals `typed` or saves alike with it, `saved` being `typed` as a save writes it.
+bool SavesAlike(std::string_view typed, const std::string& saved, std::string_view held, formulon::ExcelLocale locale) {
+  return typed == held || (MaySaveAlike(typed, held) && saved == formulon::io::escape_num_fmt_literals(held, locale));
+}
+
 }  // namespace
 
-fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id) {
-  const std::string code = typed_num_fmt_code(wb, given);
-  // Step 1: a built-in slot whose profile-rendered code is `code`. A custom
-  // record may override the built-in.
-  if (const std::optional<std::uint16_t> builtin = builtin_num_fmt_id_for_code(wb.styles(), wb.excel_profile(), code)) {
-    *out_id = *builtin;
-    return 0;
+std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const formulon::StylesTable& styles,
+                                             const TypedNumFmtCode& typed) {
+  const formulon::ExcelProfile profile = wb.excel_profile();
+  // A built-in slot whose profile-rendered code is the effective code; a custom record may override the built-in.
+  if (const std::optional<std::uint16_t> builtin = builtin_num_fmt_id_for_code(styles, profile, typed.effective)) {
+    return builtin;
   }
-
-  formulon::StylesTable& styles = wb.mutable_styles();
-
-  // Step 2: existing custom entry whose id still resolves to a code saved alike,
-  // a record read from a file included (a save maps every use of its id). This
-  // skips shadowed duplicate ids and invalid string indexes.
-  const formulon::ExcelLocale locale = wb.excel_profile().locale;
-  const std::string saved = formulon::io::escape_num_fmt_literals(code, locale);
+  // A held record, one read from a file included (a save maps every use of its id), that its id resolves to: a
+  // shadowed duplicate is skipped. Both views must agree: a currency `$0` and a held `"¥"0` or `\$0` are distinct.
+  const std::string entered_saved = formulon::io::escape_num_fmt_literals(typed.entered, profile.locale);
+  const std::string effective_saved = typed.effective == typed.entered
+                                          ? entered_saved
+                                          : formulon::io::escape_num_fmt_literals(typed.effective, profile.locale);
   for (const formulon::NumFmtRecord& n : styles.num_fmts) {
-    const std::optional<std::string_view> resolved = effective_num_fmt(styles, n.id);
-    if (resolved.has_value() &&
-        (code == *resolved ||
-         (MaySaveAlike(code, *resolved) && saved == formulon::io::escape_num_fmt_literals(*resolved, locale)))) {
-      *out_id = n.id;
-      return 0;
+    std::optional<std::string_view> effective = formulon::num_fmt_record_code(styles, n);
+    std::optional<std::string_view> read_back = formulon::num_fmt_record_read_back(styles, n);
+    const bool own_code = effective.has_value();
+    if (!own_code) {
+      // A record with no code resolves as its id does.
+      effective = effective_num_fmt(styles, n.id);
+      read_back = formulon::read_back_num_fmt(styles, n.id, profile);
+    }
+    if (effective.has_value() && read_back.has_value() &&
+        SavesAlike(typed.entered, entered_saved, *read_back, profile.locale) &&
+        SavesAlike(typed.effective, effective_saved, *effective, profile.locale) &&
+        (!own_code || formulon::custom_num_fmt_record(styles, n.id) == &n)) {
+      return n.id;
     }
   }
+  return std::nullopt;
+}
 
-  // Step 3: append a new custom entry one past every id in use.
-  if (!entry_accepts_num_fmt(wb, code)) {
+fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id) {
+  const TypedNumFmtCode code = typed_num_fmt_code(wb, given);
+  if (const std::optional<std::uint16_t> found = find_num_fmt_id(wb, wb.styles(), code)) {
+    *out_id = *found;
+    return 0;
+  }
+  // A new custom entry one past every id in use.
+  if (!entry_accepts_num_fmt(wb, code.entered)) {
     return invalid_argument("number_format is not a number format code Excel accepts", "field=number_format");
   }
+  formulon::StylesTable& styles = wb.mutable_styles();
   std::uint32_t next_id = largest_num_fmt_id_in_use(wb, styles);
   std::uint16_t id = 0;
   if (auto rc = append_custom_num_fmt(styles, code, next_id, &id); rc != 0) {
@@ -860,7 +886,7 @@ fm_status_t pivot_num_fmt_id_text(formulon::Workbook& wb, const char* code, std:
 }
 
 std::optional<std::string_view> resolve_num_fmt_code(const formulon::Workbook& wb, std::uint16_t id) {
-  return effective_num_fmt(wb.styles(), id, wb.excel_profile());
+  return formulon::read_back_num_fmt(wb.styles(), id, wb.excel_profile());
 }
 
 const char* pivot_num_fmt_code(const formulon::Workbook& wb, std::string_view id_text) {

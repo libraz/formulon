@@ -73,6 +73,8 @@ const TAKEN = {
   mixedLowQuotes: [],
   unclosedCurlyQuote: [],
 };
+// The locales whose entry refuses a kind even over a held code, which entry reads as `0\` under ja-JP.
+const REFUSED_WHEN_HELD = { yenSign: ['ja_JP'] };
 const customCount = (wb) => wb.ooxml.listNumberFormats().filter((n) => n.numFmtId >= 164).length;
 
 // A book of the locale with a pivot over A1:B2 whose data field is Sum of Amount.
@@ -362,7 +364,8 @@ const ROWS = [
 ];
 
 for (const [name, locale, kind, state] of ROWS) {
-  const refused = state === 'fresh' && !TAKEN[kind].includes(locale);
+  const refused =
+    !TAKEN[kind].includes(locale) && (state === 'fresh' || (REFUSED_WHEN_HELD[kind] ?? []).includes(locale));
   test(`${name} with ${kind} under ${locale} on a ${state} book: ${refused ? 'refused' : 'accepted'}`, async () => {
     const f = await getModule();
     const code = CODES[kind];

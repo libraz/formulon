@@ -731,7 +731,8 @@ export interface Dxf {
   readonly fill: Fill | null;
   /** The border part; `null` when the format sets none. */
   readonly border: Border | null;
-  /** The number format code; `null` when the format sets none. The format's id is assigned on save. */
+  /** The number format code; `null` when the format sets none. A code the API set reads as `getNumberFormat` reads
+   *  it, one a file holds as stored. The format's id is assigned on save. */
   readonly numberFormat: string | null;
   /** The alignment part; `null` when the format sets none. */
   readonly alignment: Alignment | null;

@@ -46,12 +46,9 @@ void copy_alignment(CellXf& to, const CellXf& from) {
   to.reading_order = from.reading_order;
 }
 
-/// The first valid custom record for `id`, in document order.
 std::optional<std::string_view> custom_num_fmt(const StylesTable& styles, std::uint16_t id) {
-  for (const NumFmtRecord& record : styles.num_fmts) {
-    if (record.id == id && record.format_string_index < styles.num_fmt_strings.size()) {
-      return styles.num_fmt_strings[record.format_string_index];
-    }
+  if (const NumFmtRecord* record = custom_num_fmt_record(styles, id)) {
+    return num_fmt_record_code(styles, *record);
   }
   return std::nullopt;
 }
@@ -327,6 +324,29 @@ Expected<void, Error> set_cell_style_xf(StylesTable& styles, std::uint32_t index
   return Expected<void, Error>::Ok();
 }
 
+const NumFmtRecord* custom_num_fmt_record(const StylesTable& styles, std::uint16_t id) {
+  for (const NumFmtRecord& record : styles.num_fmts) {
+    if (record.id == id && record.format_string_index < styles.num_fmt_strings.size()) {
+      return &record;
+    }
+  }
+  return nullptr;
+}
+
+std::optional<std::string_view> num_fmt_record_code(const StylesTable& styles, const NumFmtRecord& record) {
+  if (record.format_string_index >= styles.num_fmt_strings.size()) {
+    return std::nullopt;
+  }
+  return styles.num_fmt_strings[record.format_string_index];
+}
+
+std::optional<std::string_view> num_fmt_record_read_back(const StylesTable& styles, const NumFmtRecord& record) {
+  if (record.entered_string_index < styles.num_fmt_strings.size()) {
+    return styles.num_fmt_strings[record.entered_string_index];
+  }
+  return num_fmt_record_code(styles, record);
+}
+
 const char* builtin_num_fmt(std::uint16_t id) {
   if (id >= kBuiltinNumFmts.size()) {
     return "";
@@ -363,6 +383,14 @@ std::optional<std::string_view> effective_num_fmt(const formulon::StylesTable& s
     return std::nullopt;
   }
   return localized;
+}
+
+std::optional<std::string_view> read_back_num_fmt(const formulon::StylesTable& styles, std::uint16_t id,
+                                                  ExcelProfile profile) {
+  if (const NumFmtRecord* record = custom_num_fmt_record(styles, id)) {
+    return num_fmt_record_read_back(styles, *record);
+  }
+  return effective_num_fmt(styles, id, profile);
 }
 
 namespace {

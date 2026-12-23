@@ -78,3 +78,26 @@ test('a pivot data-field number format reads as typed in the profile locale', as
     assert.equal(pivot.listDataFields()[0].numberFormat, '0%');
   });
 });
+
+test('a currency sign reads back as entered and stays apart from the symbol literal under ja-JP', async () => {
+  await withWorkbook((wb) => {
+    wb.setProfileId('mac-365-ja_JP');
+    const currency = wb.ooxml.addNumberFormat('$0');
+    assert.equal(wb.ooxml.getNumberFormat(currency), '$0');
+    assert.equal(wb.ooxml.addNumberFormat('"$"0'), currency);
+    assert.equal(wb.ooxml.addNumberFormat('\uFF040'), currency);
+    assert.notEqual(wb.ooxml.addNumberFormat('"\u00A5"0'), currency);
+    wb.sheet(0).updateCellFormat('A1', { numberFormat: '$0' });
+    assert.equal(wb.sheet(0).getCellFormat('A1').numberFormat, '$0');
+    assert.equal(wb.ooxml.getDxf(wb.ooxml.addDxf({ numberFormat: '$0' })).numberFormat, '$0');
+  });
+});
+
+test('a code that saves alike with a held one takes its id', async () => {
+  await withWorkbook((wb) => {
+    const held = wb.ooxml.addNumberFormat('d,');
+    assert.equal(wb.ooxml.addNumberFormat('d\\,'), held);
+    const other = wb.ooxml.addNumberFormat('h\\,');
+    assert.equal(wb.ooxml.addNumberFormat('h,'), other);
+  });
+});

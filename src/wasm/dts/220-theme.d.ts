@@ -112,7 +112,7 @@ export interface EffectiveStyle {
   readonly borders: EffectiveBorders;
   /** The cell protection flags. */
   readonly protection: EffectiveProtection;
-  /** The number format code. */
+  /** The number format code, as `getNumberFormat` reads it. */
   readonly numberFormat: string;
 }
 

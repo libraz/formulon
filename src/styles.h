@@ -198,15 +198,22 @@ struct BorderRecord {
   std::string leading_children_xml;
 };
 
+/// `NumFmtRecord::entered_string_index` of a record whose code reads back as it renders.
+inline constexpr std::uint32_t kNoEnteredCode = 0xFFFFFFFFU;
+
 /// One `<numFmt>` entry inside `<numFmts>`. The format string itself is
 /// stored once in `StylesTable::num_fmt_strings`; this record only
-/// carries the id and an index into that vector.
+/// carries the id and indexes into that vector.
 struct NumFmtRecord {
   std::uint16_t id = 0;
+  /// The code that renders and saves (`"¥"0`).
   std::uint32_t format_string_index = 0;
   /// Read from a file. Excel renumbers and folds such a record when it loads
   /// the file, so a save rewrites it; a record the API adds keeps its id.
   bool loaded = false;
+  /// The code as entered through the API where entry read a currency sign as
+  /// the locale currency (`$0` beside `"¥"0`); `kNoEnteredCode` otherwise.
+  std::uint32_t entered_string_index = kNoEnteredCode;
 };
 
 /// Largest number-format id an `<xf>` can carry: the id is stored in 16 bits.
@@ -581,6 +588,17 @@ inline constexpr std::uint16_t kFirstCustomNumFmtId = 164U;
 /// and writer share a single definition.
 const char* builtin_num_fmt(std::uint16_t id);
 
+/// The custom record `id` resolves to: the first one in document order whose
+/// string index is valid; null when none is.
+const NumFmtRecord* custom_num_fmt_record(const formulon::StylesTable& styles, std::uint16_t id);
+
+/// The code `record` renders and saves; `std::nullopt` when its string index is invalid.
+std::optional<std::string_view> num_fmt_record_code(const formulon::StylesTable& styles, const NumFmtRecord& record);
+
+/// The code `record` reads back as: the entered code when it holds one, else `num_fmt_record_code`.
+std::optional<std::string_view> num_fmt_record_read_back(const formulon::StylesTable& styles,
+                                                         const NumFmtRecord& record);
+
 /// Resolves a number-format id using the effective OOXML mapping. A valid
 /// custom record wins over the built-in slot, and duplicate ids resolve to
 /// the first valid custom record in document order. `std::nullopt` means that
@@ -592,6 +610,12 @@ std::optional<std::string_view> effective_num_fmt(const formulon::StylesTable& s
 /// `builtin_num_fmt(id)`. The file keeps the id, so writers use the overload
 /// above.
 std::optional<std::string_view> effective_num_fmt(const formulon::StylesTable& styles, std::uint16_t id,
+                                                  ExcelProfile profile);
+
+/// `id` as a cell's number format reads back: the code entered through the
+/// API for a record that holds one, else `effective_num_fmt(styles, id, profile)`.
+/// Renderers and writers use `effective_num_fmt`.
+std::optional<std::string_view> read_back_num_fmt(const formulon::StylesTable& styles, std::uint16_t id,
                                                   ExcelProfile profile);
 
 }  // namespace formulon

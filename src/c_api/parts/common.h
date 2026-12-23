@@ -527,15 +527,29 @@ bool num_fmt_id_known(const formulon::StylesTable& styles, std::uint32_t id);
 std::optional<std::uint16_t> builtin_num_fmt_id_for_code(const formulon::StylesTable& styles,
                                                          formulon::ExcelProfile profile, std::string_view code);
 
-// `code` as Excel reads a number format typed in the workbook's locale: its double-quote glyphs read as quotes and
-// each bare literal it narrows replaced.
-std::string typed_num_fmt_code(const formulon::Workbook& wb, std::string_view code);
+// A number format code as Excel reads it typed in a workbook's locale, in the two views entry gives it.
+struct TypedNumFmtCode {
+  // What the code reads back as.
+  std::string entered;
+  // What the code renders and saves as; differs from `entered` only where a currency sign is the locale currency.
+  std::string effective;
+};
+
+// `code` as Excel reads a number format typed in the workbook's locale: its double-quote glyphs read as quotes, each
+// bare literal it narrows replaced and its currency signs read as the locale currency.
+TypedNumFmtCode typed_num_fmt_code(const formulon::Workbook& wb, std::string_view code);
 
 // Whether Excel takes `code`, read as `typed_num_fmt_code` returns it, typed into a cell of `wb`'s profile.
 bool entry_accepts_num_fmt(const formulon::Workbook& wb, const std::string& code);
 
-// The `fm_workbook_add_number_format` lookup on `typed_num_fmt_code(wb, given)`: a built-in id whose code in the
-// workbook's profile is that reading, then a registered custom id, else a newly appended custom id.
+// The id `typed` resolves to without a new record: a built-in id whose code in the workbook's profile is
+// `typed.effective`, else the first held record whose read-back and effective codes each equal or save alike with
+// `typed`'s. `styles` stands in for the workbook's own table (the batch path passes its staged copy).
+std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const formulon::StylesTable& styles,
+                                             const TypedNumFmtCode& typed);
+
+// The `fm_workbook_add_number_format` lookup on `typed_num_fmt_code(wb, given)`: `find_num_fmt_id`, else a newly
+// appended custom id.
 fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id);
 
 // Largest number-format id that a record or a referent of `wb` uses, at least `kLastBuiltinNumFmtId`. `styles`
@@ -545,10 +559,10 @@ fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, s
 std::uint32_t largest_num_fmt_id_in_use(const formulon::Workbook& wb, const formulon::StylesTable& styles);
 
 // Appends `code` to `styles` as a new custom number format whose id is `next_id + 1`, advancing `next_id` to it
-// and writing it to `*out_id`. `next_id` is `largest_num_fmt_id_in_use` or an id advanced from it.
-// kPreconditionFailed, with `styles`, `next_id` and `*out_id` untouched, when the 16-bit id space is exhausted or
-// the table already holds `kMaxCustomNumFmts` custom formats.
-fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const std::string& code, std::uint32_t& next_id,
+// and writing it to `*out_id`; the record keeps `code.entered` only where it differs from `code.effective`. `next_id`
+// is `largest_num_fmt_id_in_use` or an id advanced from it. kPreconditionFailed, with `styles`, `next_id` and `*out_id`
+// untouched, when the 16-bit id space is exhausted or the table already holds `kMaxCustomNumFmts` custom formats.
+fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const TypedNumFmtCode& code, std::uint32_t& next_id,
                                   std::uint16_t* out_id);
 
 // Converts a pivot `number_format` format code into the numFmtId text the
@@ -561,9 +575,9 @@ fm_status_t pivot_num_fmt_id_text(formulon::Workbook& wb, const char* code, std:
 // The view is static or styles-owned, valid until the next mutation.
 const char* pivot_num_fmt_code(const formulon::Workbook& wb, std::string_view id_text);
 
-// Code of number-format id `id` in the workbook's profile vocabulary: a valid
-// custom record, else the code the profile renders for the built-in id. Empty
-// optional when the id names no format.
+// Code of number-format id `id` as a cell's number format reads back, in the
+// workbook's profile vocabulary (`formulon::read_back_num_fmt`). Empty optional
+// when the id names no format.
 std::optional<std::string_view> resolve_num_fmt_code(const formulon::Workbook& wb, std::uint16_t id);
 
 // Validates a conditional-formatting rule record: sqref shape and every
