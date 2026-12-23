@@ -16,6 +16,7 @@
 #include "io/ooxml_reader.h"
 #include "io/sheet_reader.h"
 #include "merge_range.h"
+#include "parser/func_id_table.h"
 #include "parser/parser.h"
 #include "sheet.h"
 #include "support/ooxml_package_fixture.h"
@@ -290,6 +291,35 @@ TEST(SharedFormulaGroups, FormulasWithoutAReferenceGroupUnlessOneUnsharedToken) 
   // Only a leading space before a lone integer is measured to group; other spaced lone tokens stay single.
   for (const char* pattern : {"=5", "=PI()", "=NOW()", "=TRUE", "=#N/A", "= TRUE", "= #N/A", "=PI( )"}) {
     EXPECT_TRUE(GroupsOf(Rect(1, 3, 6, 3), pattern).empty()) << pattern;
+  }
+}
+
+TEST(SharedFormulaGroups, TheArgumentLessVolatileBuiltInsAreNowRandAndToday) {
+  // The calculated-column fill exception covers exactly these; a table change that widens the set fails here.
+  std::vector<std::string> names;
+  for (std::size_t i = 0; i < parser::kXlsbFuncEntryCount; ++i) {
+    const parser::XlsbFuncEntry& entry = parser::kXlsbFuncEntries[i];
+    if (entry.kind == parser::FuncTab::kFtab && !entry.macro_only && !entry.variadic && entry.arg_min == 0U &&
+        entry.arg_max == 0U && parser::is_volatile_function_name(entry.name)) {
+      names.emplace_back(entry.name);
+    }
+  }
+  EXPECT_EQ(names, (std::vector<std::string>{"RAND", "NOW", "TODAY"}));
+}
+
+TEST(SharedFormulaGroups, ACalculatedColumnFillAlsoGroupsALoneArgumentLessVolatileCall) {
+  // Measured: a fill of =NOW(), =TODAY() or =RAND() is one group, six free cells of them are not; =PI() is neither,
+  // and an always-calculating formula with a reference the open never groups stays single in a fill too.
+  for (const char* text : {"=NOW()", "=TODAY()", "=RAND()", "=PI()", "=SUM((A2,B2))+RAND()*0", "=A2*10", "=5"}) {
+    SCOPED_TRACE(text);
+    Arena arena;
+    const parser::AstNode* root = parser::parse_strict(std::string_view(text).substr(1U), arena);
+    ASSERT_NE(root, nullptr);
+    const std::string_view name(text);
+    const bool lone_volatile = name == "=NOW()" || name == "=TODAY()" || name == "=RAND()";
+    const bool groups = name == "=A2*10";
+    EXPECT_EQ(excel_groups_formula(*root, text, SharedGroupSource::kOpen), groups);
+    EXPECT_EQ(excel_groups_formula(*root, text, SharedGroupSource::kCalculatedColumnFill), groups || lone_volatile);
   }
 }
 

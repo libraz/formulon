@@ -39,7 +39,6 @@
 #include "io/xlsb/ignored_error_records.h"
 #include "io/xlsb/print_records.h"
 #include "io/xlsb/protection_records.h"
-#include "io/xlsb/ptg.h"
 #include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
@@ -293,27 +292,6 @@ Expected<void, Error> EmitFormattingAndValidation(std::vector<std::uint8_t>& bod
   return Expected<void, Error>::Ok();
 }
 
-// A BrtShrFmla body Excel never writes (measured): a lone PtgInt, PtgBool or PtgErr, or a lone argument-less PtgFunc.
-// The open pass judges the same tokens on the parsed formula (`LoneUngroupedToken` in shared_formula_groups.cpp).
-bool LoneUnsharedToken(const std::vector<std::uint8_t>& rgce) {
-  constexpr std::size_t kByteOperandToken = 2U;  // PtgBool, PtgErr: the token byte and a u8
-  constexpr std::size_t kWordOperandToken = 3U;  // PtgInt, PtgFunc: the token byte and a u16
-  const PtgInfo* info = rgce.empty() ? nullptr : lookup_ptg_from_wire(rgce[0]);
-  if (info == nullptr) {
-    return false;
-  }
-  switch (info->kind) {
-    case PtgKind::Bool:
-    case PtgKind::Err:
-      return rgce.size() == kByteOperandToken;
-    case PtgKind::Int:
-    case PtgKind::Func:
-      return rgce.size() == kWordOperandToken;
-    default:
-      return false;
-  }
-}
-
 // Groups of at least this many cells in their `ref` with at least half of them, rounded down, still shared are
 // written as one BrtShrFmla, as Excel writes them; other groups are written cell by cell.
 constexpr std::uint64_t kSharedRecordRefCells = 6U;
@@ -343,7 +321,7 @@ std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet
     }
     auto encoded = encode_shared_formula(*master, role.master_row, role.master_col, sheet_names, sheet_ranges,
                                          name_table, excel_host, name_shapes, host_itab);
-    if (encoded && !LoneUnsharedToken(encoded.value().rgce)) {
+    if (encoded) {
       tokens.emplace(entry.key, std::move(encoded.value()));
     }
   }

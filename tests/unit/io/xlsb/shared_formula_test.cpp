@@ -475,13 +475,57 @@ TEST(XlsbSharedFormula, EveryMeasuredShapeIsOneRecord) {
 }
 
 TEST(XlsbSharedFormula, ShapesExcelNeverSharesAreWrittenCellByCell) {
-  // An intersection or a union (PtgMemArea), a sheet-qualified reference (Ref3d / Area3d), and a lone argument-less
-  // function, PtgInt, PtgBool or PtgErr. Opening the save groups none of them, as Excel opens them.
+  // An intersection or a union (PtgMemArea) and a sheet-qualified reference (Ref3d / Area3d). Opening the save groups
+  // none of them, as Excel opens them.
   const MergeRange ref{1, 3, 6, 3};
-  for (const char* pattern :
-       {"=SUM(@:~ @)", "=SUM((@,~))", "=Sheet1!@*10", "=SUM(Sheet1!@:~)", "=PI()", "=5", "=TRUE", "=#N/A"}) {
+  for (const char* pattern : {"=SUM(@:~ @)", "=SUM((@,~))", "=Sheet1!@*10", "=SUM(Sheet1!@:~)"}) {
     SCOPED_TRACE(pattern);
     ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {}, nullptr, std::vector<MergeRange>{});
+  }
+}
+
+// A lone PtgInt, PtgBool, PtgErr or argument-less PtgFunc, with the BrtShrFmla body Excel writes for it.
+const std::pair<const char*, const char*> kLoneTokenShapes[] = {
+    {"=5", "1e0500"}, {"=TRUE", "1d01"}, {"=#N/A", "1c2a"}, {"=PI()", "411300"}};
+
+TEST(XlsbSharedFormula, DeclaredLoneTokenGroupsAreOneRecord) {
+  // Excel's save keeps a declared group whatever its body, a lone token included, as one BrtShrFmla (measured); its
+  // open never forms one from free cells, so a load of the save keeps the group it was given.
+  const MergeRange ref{1, 3, 6, 3};
+  for (const auto& [pattern, rgce] : kLoneTokenShapes) {
+    SCOPED_TRACE(pattern);
+    ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {std::string("1,3:6,3 after 1,3: ") + rgce}, "E1,3");
+  }
+}
+
+TEST(XlsbSharedFormula, DeclaredLoneTokenGroupsSurviveAnXlsxRoundTripIntoXlsb) {
+  // The xlsx save writes the declared group shared, its load keeps it, and the xlsb save of that load is one record.
+  const MergeRange ref{1, 3, 6, 3};
+  for (const auto& [pattern, rgce] : kLoneTokenShapes) {
+    SCOPED_TRACE(pattern);
+    auto xlsx = write_ooxml(GroupBook(Cells(ref), &ref, pattern));
+    ASSERT_TRUE(static_cast<bool>(xlsx));
+    auto opened = read_ooxml(test::span_of(xlsx.value()));
+    ASSERT_TRUE(static_cast<bool>(opened));
+    const Sheet& sheet = opened.value().workbook.sheet(0);
+    ASSERT_EQ(sheet.shared_formula_groups().size(), 1U);
+    EXPECT_EQ(sheet.shared_formula_groups()[0].ref, ref);
+    for (const auto& [row, col] : Cells(ref)) {
+      ASSERT_NE(sheet.cell_at(row, col), nullptr);
+      EXPECT_TRUE(sheet.cell_at(row, col)->shared_formula_member) << row;
+    }
+    auto saved = write_xlsb(opened.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(saved));
+    EXPECT_EQ(ReadLayout(saved.value(), 0).shared, std::vector<std::string>{std::string("1,3:6,3 after 1,3: ") + rgce});
+  }
+}
+
+TEST(XlsbSharedFormula, FreeLoneTokenCellsAreWrittenCellByCell) {
+  // Six free cells of one lone token form no group (Excel's open never forms one), so the save writes each cell.
+  const MergeRange ref{1, 3, 6, 3};
+  for (const auto& [pattern, rgce] : kLoneTokenShapes) {
+    SCOPED_TRACE(pattern);
+    ExpectSaved(GroupBook(Cells(ref), nullptr, pattern), Cells(ref), {}, nullptr);
   }
 }
 
@@ -516,6 +560,127 @@ TEST(XlsbSharedFormula, HeldGroupsOverMixedAnchorCellAreasStayShared) {
     EXPECT_EQ(layout.shared.front().rfind("1,3:6,3 after 1,3: ", 0), 0U);
     ExpectSaved(wb, Cells(ref), layout.shared, "E1,3");
   }
+}
+
+// A sheet with table T over A1:D7 (columns a..d, 1..6 in A2:A7, 5..10 in B2:B7, column d blank), and `formula`
+// entered in D2 with `fill` filling it down column d as a calculated-column entry, or with no table and `formula`
+// entered in each cell of D2:D7; calculated, so only an always-calculating formula is saved with `ca`.
+Workbook ColumnBook(const std::string& formula, bool fill) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  const char* const names[] = {"a", "b", "c", "d"};
+  for (std::uint32_t col = 0; col < 4U; ++col) {
+    sheet.set_cell_value(0, col, Value::text(names[col]));
+  }
+  for (std::uint32_t row = 1; row <= 6U; ++row) {
+    sheet.set_cell_value(row, 0, Value::number(row));
+    sheet.set_cell_value(row, 1, Value::number(row + 4U));
+  }
+  if (!fill) {
+    for (std::uint32_t row = 1; row <= 6U; ++row) {
+      EXPECT_TRUE(wb.set_cell_formula(0, row, 3, formula).has_value());
+    }
+    EXPECT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    return wb;
+  }
+  TableMetadata table;
+  table.name = "T";
+  table.display_name = "T";
+  table.ref = "A1:D7";
+  for (const char* name : names) {
+    table.columns.emplace_back();
+    table.columns.back().name = name;
+  }
+  EXPECT_TRUE(wb.add_table(table).has_value());
+  EXPECT_TRUE(wb.set_cell_formula(0, 1, 3, formula).has_value());
+  EXPECT_TRUE(wb.follow_entered_table_formula(0, 1, 3).has_value());
+  EXPECT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  return wb;
+}
+
+// The attributes of D2's <f> in the first sheet of an xlsx `package`, as written.
+std::string XlsxD2FormulaAttributes(const std::vector<std::uint8_t>& package) {
+  ZipReader zip;
+  EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
+  auto part = zip.read_entry("xl/worksheets/sheet1.xml");
+  if (!part) {
+    ADD_FAILURE() << "no sheet1.xml";
+    return "?";
+  }
+  const std::string xml(part.value().begin(), part.value().end());
+  const std::size_t cell = xml.find("<c r=\"D2\"");
+  const std::size_t f = cell == std::string::npos ? cell : xml.find("<f", cell);
+  const std::size_t end = f == std::string::npos ? f : xml.find('>', f);
+  return end == std::string::npos ? "?" : xml.substr(f + 2U, end - f - 2U);
+}
+
+// The refs of a layout's BrtShrFmla records.
+std::vector<std::string> SharedRefs(const Layout& layout) {
+  std::vector<std::string> refs;
+  for (const std::string& record : layout.shared) {
+    refs.push_back(record.substr(0, record.find(':', record.find(" after "))));
+  }
+  return refs;
+}
+
+struct ColumnRow {
+  const char* formula;
+  bool fill;
+  const char* xlsx_attributes;  // D2's <f> attributes in the xlsx save
+  bool grouped;                 // D2:D7 one group in both saves
+};
+
+// Measured: a calculated-column fill groups as Excel's open groups free cells (so an area whose ends differ in `$`
+// flags, a chained range and a range with a call operand stay single), and also groups one call of an argument-less
+// volatile built-in; free cells of that call stay single. Both containers give the same answer.
+const ColumnRow kColumnRows[] = {
+    {"=A2*10", true, " t=\"shared\" ref=\"D2:D7\" si=\"0\"", true},
+    {"=PI()", true, "", false},
+    {"=NOW()", true, " t=\"shared\" ref=\"D2:D7\" ca=\"1\" si=\"0\"", true},
+    {"=TODAY()", true, " t=\"shared\" ref=\"D2:D7\" ca=\"1\" si=\"0\"", true},
+    {"=RAND()", true, " t=\"shared\" ref=\"D2:D7\" ca=\"1\" si=\"0\"", true},
+    {"=SUM((A2,B2))+RAND()*0", true, " ca=\"1\"", false},
+    {"=SUM($A$2:A2)", true, "", false},
+    {"=SUM(A$2:A2)", true, "", false},
+    {"=SUM($A2:A2)", true, "", false},
+    {"=SUM(A2:B2:C2)", true, "", false},
+    {"=SUM(INDEX(A:A,2):A2)", true, "", false},
+    {"=TODAY()", false, " ca=\"1\"", false},
+};
+
+TEST(XlsbSharedFormula, CalculatedColumnFillsGroupAsExcelSavesThemInBothContainers) {
+  for (const ColumnRow& row : kColumnRows) {
+    SCOPED_TRACE(std::string(row.formula) + (row.fill ? " fill" : " free"));
+    const Workbook wb = ColumnBook(row.formula, row.fill);
+    for (std::uint32_t r = 1; r <= 6U; ++r) {
+      ASSERT_NE(wb.sheet(0).cell_at(r, 3), nullptr) << r;
+      EXPECT_EQ(wb.sheet(0).cell_at(r, 3)->shared_formula_member, row.grouped) << r;
+    }
+    auto xlsx = write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsx));
+    EXPECT_EQ(XlsxD2FormulaAttributes(xlsx.value()), row.xlsx_attributes);
+    auto xlsb = write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb));
+    EXPECT_EQ(SharedRefs(ReadLayout(xlsb.value(), 0)),
+              row.grouped ? std::vector<std::string>{"1,3:6,3 after 1,3"} : std::vector<std::string>{});
+  }
+}
+
+TEST(XlsbSharedFormula, ALoadedCalculatedColumnOfAVolatileCallKeepsItsGroupInBothContainers) {
+  // A file's declared column of =TODAY() is kept as it was declared by both saves of its load.
+  auto declared = write_ooxml(ColumnBook("=TODAY()", true));
+  ASSERT_TRUE(static_cast<bool>(declared));
+  auto opened = read_ooxml(test::span_of(declared.value()));
+  ASSERT_TRUE(static_cast<bool>(opened));
+  const Workbook& wb = opened.value().workbook;
+  ASSERT_EQ(wb.sheet(0).shared_formula_groups().size(), 1U);
+  EXPECT_EQ(wb.sheet(0).shared_formula_groups()[0].ref, (MergeRange{1, 3, 6, 3}));
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx));
+  EXPECT_EQ(XlsxD2FormulaAttributes(xlsx.value()), " t=\"shared\" ref=\"D2:D7\" ca=\"1\" si=\"0\"");
+  auto xlsb = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb));
+  EXPECT_EQ(SharedRefs(ReadLayout(xlsb.value(), 0)), std::vector<std::string>{"1,3:6,3 after 1,3"});
 }
 
 TEST(XlsbSharedFormula, ChainedRangeStructuredReferenceAndArrayValuedShapesAreWrittenCellByCell) {

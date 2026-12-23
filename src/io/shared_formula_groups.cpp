@@ -74,8 +74,8 @@ bool unshared_reference(const parser::AstNode& node, SharedGroupSite site) {
 namespace {
 
 // Whether `root` is one token Excel never groups on open: an integer PtgInt holds (0..65535) unless `leading_space`
-// precedes it, a boolean, an error, or a call of an argument-less fixed-arity built-in (PtgFunc). The xlsb save gate
-// judges the same tokens on the encoded rgce (`LoneUnsharedToken` in xlsb/sheet_writer.cpp).
+// precedes it, a boolean, an error, or a call of an argument-less fixed-arity built-in (PtgFunc). A group a file
+// declares over such a token is kept, as Excel keeps it.
 bool LoneUngroupedToken(const parser::AstNode& root, bool leading_space) {
   if (root.paren_depth() != 0U) {
     return false;
@@ -105,14 +105,6 @@ bool LoneUngroupedToken(const parser::AstNode& root, bool leading_space) {
     default:
       return false;
   }
-}
-
-// Whether Excel groups cells of the formula `root`, stored as `formula_text`, when it opens a book (measured): every
-// formula but one holding an `unshared_reference`, or one `LoneUngroupedToken`.
-bool ExcelGroupsFormula(const parser::AstNode& root, std::string_view formula_text) {
-  const std::string_view body = strip_formula_prefix(formula_text);
-  const bool leading_space = !body.empty() && (body.front() == ' ' || body.front() == '\n' || body.front() == '\r');
-  return !unshared_reference(root, SharedGroupSite::kFormation) && !LoneUngroupedToken(root, leading_space);
 }
 
 using parser::Token;
@@ -525,6 +517,19 @@ void ShrinkDeclaredGroups(Sheet& sheet, const FormulaGrid& grid) {
 
 }  // namespace
 
+bool excel_groups_formula(const parser::AstNode& root, std::string_view formula_text, SharedGroupSource source) {
+  if (unshared_reference(root, SharedGroupSite::kFormation)) {
+    return false;
+  }
+  const std::string_view body = strip_formula_prefix(formula_text);
+  const bool leading_space = !body.empty() && (body.front() == ' ' || body.front() == '\n' || body.front() == '\r');
+  if (!LoneUngroupedToken(root, leading_space)) {
+    return true;
+  }
+  return source == SharedGroupSource::kCalculatedColumnFill && root.kind() == parser::NodeKind::Call &&
+         parser::is_volatile_function_name(root.as_call_name());
+}
+
 void regroup_loaded_shared_formulas(Sheet& sheet) {
   if (!sheet.has_formula_cells() && sheet.shared_formula_groups().empty()) {
     return;
@@ -600,7 +605,7 @@ void regroup_loaded_shared_formulas(Sheet& sheet) {
       arena.reset();
       const std::string_view body = strip_formula_prefix(text);
       const parser::AstNode* root = body.empty() ? nullptr : parser::parse_strict(body, arena);
-      shares = root != nullptr && ExcelGroupsFormula(*root, text);
+      shares = root != nullptr && excel_groups_formula(*root, text, SharedGroupSource::kOpen);
       shares_text = text;
       shares_known = true;
     }

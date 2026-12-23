@@ -135,15 +135,16 @@ Expected<const parser::AstNode*, Error> parse_calculated_formula(const Workbook&
   return root;
 }
 
-/// Replaces the shared-formula groups over a column's data `cells` with one group of `root` filled down them, every
-/// cell a member, when that fill may be written shared: no reference a saved shared group refuses
-/// (`SharedGroupSite::kXlsxSave`) and not `array` (one array formula per cell).
-void regroup_calculated_column(Sheet& sheet, const MergeRange& cells, const parser::AstNode& root, bool array) {
+/// Replaces the shared-formula groups over a column's data `cells` with one group of `root`, stored as `text`, filled
+/// down them, every cell a member, when Excel groups that fill (`io::excel_groups_formula` for a calculated-column
+/// fill) and it is not `array` (one array formula per cell).
+void regroup_calculated_column(Sheet& sheet, const MergeRange& cells, const parser::AstNode& root,
+                               std::string_view text, bool array) {
   std::vector<SharedFormulaGroup>& groups = sheet.mutable_shared_formula_groups();
   groups.erase(std::remove_if(groups.begin(), groups.end(),
                               [&cells](const SharedFormulaGroup& group) { return intersects(group.ref, cells); }),
                groups.end());
-  if (array || io::unshared_reference(root, io::SharedGroupSite::kXlsxSave)) {
+  if (array || !io::excel_groups_formula(root, text, io::SharedGroupSource::kCalculatedColumnFill)) {
     return;
   }
   groups.push_back(SharedFormulaGroup{cells});
@@ -252,7 +253,7 @@ Expected<void, Error> Workbook::set_table_calculated_column(std::size_t sheet_in
   if (rows.count > 0U) {
     Sheet& sheet = sheets_[sheet_index];
     detail::fill_calculated_columns_locked(*this, sheet, mutator, table, rows.first, rows.last(), column, column);
-    regroup_calculated_column(sheet, MergeRange{rows.first, col, rows.last(), col}, *root, false);
+    regroup_calculated_column(sheet, MergeRange{rows.first, col, rows.last(), col}, *root, text, false);
   }
   reindex_formulas_referencing_table(sheets_, mutator, *this, {table.name, table.display_name});
   return Expected<void, Error>::Ok();
@@ -281,6 +282,7 @@ Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t s
   if (root == nullptr) {
     return entered;
   }
+  const std::string entered_text = cell->formula_text;
   // The formula moved to every data row; a move off the grid leaves the entry alone.
   std::vector<std::string> moved(rows.count);
   Arena shift_arena;
@@ -358,7 +360,7 @@ Expected<MergeRange, Error> Workbook::follow_entered_table_formula(std::size_t s
     }
   }
   const MergeRange cells{rows.first, col, rows.last(), col};
-  regroup_calculated_column(sheet, cells, *root, array);
+  regroup_calculated_column(sheet, cells, *root, entered_text, array);
   const TableMetadata& table = tables_[*table_index];
   reindex_formulas_referencing_table(sheets_, engine_->locked_mutator(), *this, {table.name, table.display_name});
   return cells;
