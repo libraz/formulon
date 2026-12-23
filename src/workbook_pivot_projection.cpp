@@ -560,13 +560,16 @@ Expected<void, Error> Workbook::check_pivot_slot(std::size_t sheet_index, std::s
 Expected<void, Error> Workbook::clear_pivot_projection(std::size_t sheet_index, std::size_t pivot_index) {
   RETURN_IF_ERROR(check_pivot_slot(sheet_index, pivot_index));
   pivot::PivotTable& table = *sheets_[sheet_index].mutable_pivot_tables()[pivot_index];
-  if (!table.projected_extent().has_value()) {
-    return Expected<void, Error>::Ok();
+  const MergeRange extent = detail::pivot_occupied_extent(table);
+  if (table.projected_extent().has_value()) {
+    for (const PivotRect& merge : table.projected_merges()) {
+      RETURN_IF_ERROR(remove_merges_intersecting(sheet_index, to_merge(merge)));
+    }
+  } else {
+    // A report read from a file and not drawn since: its merges are the sheet's; one crossing its edge goes whole.
+    RETURN_IF_ERROR(remove_merges_intersecting(sheet_index, extent));
   }
-  for (const PivotRect& merge : table.projected_merges()) {
-    RETURN_IF_ERROR(remove_merges_intersecting(sheet_index, to_merge(merge)));
-  }
-  erase_cells_in(sheet_index, to_merge(*table.projected_extent()));
+  erase_cells_in(sheet_index, extent);
   table.mutable_projected_merges().clear();
   table.set_projected_extent(std::nullopt);
   return Expected<void, Error>::Ok();

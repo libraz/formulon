@@ -2172,9 +2172,10 @@ class Workbook {
   /// pivot that cannot be projected stays pending.
   void project_pending_pivots();
 
-  /// Clears the cells and merges a pivot's last projection wrote, as deleting
-  /// the report does, and forgets them. Nothing happens for a pivot never
-  /// projected.
+  /// Clears the cells, styles and merges a pivot occupies, as deleting the
+  /// report does, and forgets its projection. The range is the last
+  /// projection's extent, or for a pivot never projected its file location
+  /// with the page fields above it.
   ///
   /// Errors: `kInvalidArgument` for an index out of range.
   Expected<void, Error> clear_pivot_projection(std::size_t sheet_index, std::size_t pivot_index);

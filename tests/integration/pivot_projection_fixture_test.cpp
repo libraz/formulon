@@ -27,6 +27,8 @@
 #include <utility>
 #include <vector>
 
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
@@ -465,6 +467,74 @@ TEST(PivotProjectionFixture, ClearingTheProjectionErasesItsCellsAndMerges) {
     }
   }
   EXPECT_FALSE(wb.sheet(s).pivot_tables()[0]->projected_extent().has_value());
+}
+
+TEST(PivotProjectionFixture, RemovingALoadedPivotErasesItsCellsStylesAndMerges) {
+  std::unique_ptr<io::OoxmlReadResult> read = ReadFixture("pivot_options/op_merge_tabular.xlsx");
+  ASSERT_NE(read, nullptr);
+  Workbook& wb = read->workbook;
+  const std::size_t s = PivotSheet(wb);
+  ASSERT_FALSE(wb.sheet(s).pivot_tables()[0]->projected_extent().has_value());
+  const MergeRange e = LoadedExtent(*wb.sheet(s).pivot_tables()[0]);
+  ASSERT_FALSE(wb.sheet(s).merges().empty());
+  ASSERT_TRUE(wb.sheet(s).has_cell_or_style(e.first_row, e.first_col));
+  ASSERT_TRUE(static_cast<bool>(wb.remove_pivot(s, 0)));
+  EXPECT_TRUE(wb.sheet(s).pivot_tables().empty());
+  // The fixture's merges all lie inside the report.
+  EXPECT_TRUE(wb.sheet(s).merges().empty());
+  for (std::uint32_t r = e.first_row; r <= e.last_row; ++r) {
+    for (std::uint32_t c = e.first_col; c <= e.last_col; ++c) {
+      EXPECT_FALSE(wb.sheet(s).has_cell_or_style(r, c)) << A1(r, c);
+    }
+  }
+}
+
+TEST(PivotProjectionFixture, RemovingALoadedPivotRecomputesWhatReadItsCells) {
+  std::unique_ptr<io::OoxmlReadResult> read = ReadFixture("pivot_options/op_merge_tabular.xlsx");
+  ASSERT_NE(read, nullptr);
+  Workbook& wb = read->workbook;
+  wb.set_excel_profile(FixtureProfile("pivot_options/op_merge_tabular.xlsx"));
+  const std::size_t s = PivotSheet(wb);
+  ASSERT_FALSE(wb.sheet(s).pivot_tables()[0]->projected_extent().has_value());
+  const MergeRange e = LoadedExtent(*wb.sheet(s).pivot_tables()[0]);
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> number;
+  for (std::uint32_t r = e.first_row; r <= e.last_row && !number.has_value(); ++r) {
+    for (std::uint32_t c = e.first_col; c <= e.last_col && !number.has_value(); ++c) {
+      const Cell* cell = wb.sheet(s).cell_at(r, c);
+      if (cell != nullptr && cell->cached_value.is_number() && cell->cached_value.as_number() != 0.0) {
+        number.emplace(r, c);
+      }
+    }
+  }
+  ASSERT_TRUE(number.has_value());
+  const std::string target = A1(number->first, number->second);
+  const std::string area = A1(e.first_row, e.first_col) + ":" + A1(e.last_row, e.last_col);
+  const std::uint32_t below = e.last_row + 2U;
+  const std::size_t other = wb.add_sheet("Readers");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(s, below, 0U, "=" + target)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(s, below, 1U, "=SUM(" + area + ")")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(other, 0U, 0U, "='" + wb.sheet(s).name() + "'!" + target)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const auto value_at = [&wb](std::size_t sheet, std::uint32_t row, std::uint32_t col) {
+    const Cell* cell = wb.sheet(sheet).cell_at(row, col);
+    return cell == nullptr ? Value::blank() : cell->cached_value;
+  };
+  ASSERT_TRUE(value_at(s, below, 0U).is_number());
+  ASSERT_NE(value_at(s, below, 0U).as_number(), 0.0);
+  ASSERT_TRUE(value_at(other, 0U, 0U).is_number());
+  ASSERT_NE(value_at(other, 0U, 0U).as_number(), 0.0);
+
+  // Workbook::remove_pivot marks no formula itself, so only the erase can wake these readers.
+  ASSERT_TRUE(static_cast<bool>(wb.remove_pivot(s, 0)));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  for (const auto& [sheet, col] : {std::pair<std::size_t, std::uint32_t>{s, 0U}, {s, 1U}}) {
+    const Value v = value_at(sheet, below, col);
+    ASSERT_TRUE(v.is_number()) << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 0.0) << A1(below, col);
+  }
+  const Value cross = value_at(other, 0U, 0U);
+  ASSERT_TRUE(cross.is_number()) << cross.debug_to_string();
+  EXPECT_EQ(cross.as_number(), 0.0);
 }
 
 }  // namespace
