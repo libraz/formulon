@@ -321,6 +321,27 @@ TEST(SharedFormulaGroups, LoadedFreeFormulasGroupOnBothReadPaths) {
   }
 }
 
+TEST(SharedFormulaGroups, AFormulaFreeSheetIsLeftAsItIsBesideOneThatGroups) {
+  Workbook wb = Workbook::create_empty();
+  const std::size_t formulas_index = wb.add_sheet("Formulas");
+  const std::size_t values_index = wb.add_sheet("Values");
+  Sheet& formulas = wb.sheet(formulas_index);
+  Sheet& values = wb.sheet(values_index);
+  Enter(formulas, Rect(1, 3, 6, 3), "=A{r}*10");
+  for (std::uint32_t row = 1; row <= 6U; ++row) {
+    values.set_cell_value(row, 3U, Value::number(static_cast<double>(row)));
+  }
+  regroup_loaded_shared_formulas(formulas);
+  regroup_loaded_shared_formulas(values);
+  EXPECT_EQ(Refs(formulas), (std::vector<MergeRange>{{1, 3, 6, 3}}));
+  EXPECT_TRUE(values.shared_formula_groups().empty());
+  for (std::uint32_t row = 1; row <= 6U; ++row) {
+    EXPECT_TRUE(Member(formulas, row, 3U)) << row;
+    EXPECT_FALSE(Member(values, row, 3U)) << row;
+    EXPECT_EQ(values.cell_at(row, 3U)->cached_value, Value::number(static_cast<double>(row))) << row;
+  }
+}
+
 }  // namespace
 }  // namespace io
 }  // namespace formulon

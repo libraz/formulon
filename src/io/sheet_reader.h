@@ -47,6 +47,8 @@ struct SheetReadContext {
   /// Bundle 2.3 will iterate this list and replace the placeholder
   /// `Text("")` cells with the resolved string from the SST.
   std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> pending_sst_cells;
+  /// Row reserve for the literal cells `Sheet::load_literal_cell` stores.
+  Sheet::LoadRowReserve row_reserve;
   /// Dynamic-array anchors (`<f t="array" ref=...>`) discovered while
   /// scanning cells. Neither `read_sheet_data` nor `read_sheet_data_sax`
   /// registers these itself -- the caller must resolve `pending_sst_cells`

@@ -526,6 +526,9 @@ void ShrinkDeclaredGroups(Sheet& sheet, const FormulaGrid& grid) {
 }  // namespace
 
 void regroup_loaded_shared_formulas(Sheet& sheet) {
+  if (!sheet.has_formula_cells() && sheet.shared_formula_groups().empty()) {
+    return;
+  }
   const FormulaGrid grid(sheet);
   const std::vector<FormulaCell>& cells = grid.cells();
   if (!sheet.shared_formula_groups().empty()) {

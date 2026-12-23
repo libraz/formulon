@@ -58,6 +58,7 @@ struct SheetDecodeState {
   std::uint32_t current_row = 0;
   bool row_seen = false;
   std::uint32_t cells_decoded = 0;
+  Sheet::LoadRowReserve row_reserve;
   std::vector<DecodedRowHeader> row_headers;
   /// Dynamic-array anchors recorded while walking `BrtArrFmla` records.
   /// Registered as spill regions in a second pass after the whole sheet

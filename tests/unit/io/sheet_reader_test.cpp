@@ -12,6 +12,7 @@
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include "cell.h"
 #include "eval/function_registry.h"
@@ -736,6 +737,69 @@ TEST(SheetReader, BareCellsFitTheBudgetAndLeaveNothingWithoutAnAxisFormat) {
   wb.sheet(0).apply_blank_slot_rule();
   EXPECT_EQ(wb.sheet(0).cell_count(), 0U);
   EXPECT_TRUE(wb.sheet(0).rows().empty());
+}
+
+/// The stored columns of `row`, ascending.
+std::vector<std::uint32_t> StoredColumns(const Sheet& sheet, std::uint32_t row) {
+  std::vector<std::uint32_t> cols;
+  if (const auto it = sheet.rows().find(row); it != sheet.rows().end()) {
+    for (const auto& [col, cell] : it->second) {
+      (void)cell;
+      cols.push_back(col);
+    }
+  }
+  return cols;
+}
+
+// Literals written straight into the row store keep every outcome of the general writes: a duplicate `<c>`, a
+// formatted blank over a literal, a literal over a style run, out-of-order cells and rows, and an explicit `s="0"`.
+TEST(SheetReader, LiteralCellsKeepColumnOrderStylesAndDuplicates) {
+  const std::string xml =
+      "<worksheet><sheetData><row r=\"1\">"
+      "<c r=\"C1\" s=\"1\"><v>3</v></c><c r=\"A1\"><v>1</v></c><c r=\"B1\" s=\"2\"><v>2</v></c>"
+      "<c r=\"A1\" s=\"3\"><v>9</v></c><c r=\"B1\"><v>8</v></c><c r=\"C1\" s=\"2\"/>"
+      "<c r=\"E1\" s=\"3\"/><c r=\"E1\"><v>5</v></c><c r=\"F1\" s=\"1\"/><c r=\"F1\" s=\"2\"><v>6</v></c>"
+      "<c r=\"G1\" s=\"0\"><v>7</v></c></row>"
+      "<row r=\"3\"><c r=\"B3\"><v>30</v></c><c r=\"A3\"><v>31</v></c></row>"
+      "<row r=\"2\"><c r=\"A2\" s=\"1\"><v>20</v></c></row>"
+      "</sheetData></worksheet>";
+  struct Expect {
+    std::uint32_t row;
+    std::uint32_t col;
+    double value;
+    std::uint32_t xf;
+    bool explicit_xf;
+  };
+  const Expect cells[] = {{0, 0, 9, 3, true},   {0, 1, 8, 2, true},   {0, 2, 3, 2, true},
+                          {0, 4, 5, 3, true},   {0, 5, 6, 2, true},   {0, 6, 7, 0, true},
+                          {2, 0, 31, 0, false}, {2, 1, 30, 0, false}, {1, 0, 20, 1, true}};
+  for (const bool sax : {false, true}) {
+    SCOPED_TRACE(sax ? "sax" : "dom");
+    Workbook wb = Workbook::create();
+    wb.mutable_styles().cell_xfs.resize(4U);
+    SheetReadContext ctx;
+    std::deque<std::string> text_storage;
+    if (sax) {
+      const ByteSpan span{reinterpret_cast<const std::uint8_t*>(xml.data()), xml.size()};
+      ASSERT_TRUE(static_cast<bool>(read_sheet_data_sax(span, 0U, wb, ctx, text_storage)));
+    } else {
+      pugi::xml_document doc;
+      ASSERT_TRUE(doc.load_string(xml.c_str()));
+      ASSERT_TRUE(static_cast<bool>(read_sheet_data(doc, 0U, wb, ctx, text_storage)));
+    }
+    const Sheet& sheet = wb.sheet(0);
+    EXPECT_EQ(StoredColumns(sheet, 0U), (std::vector<std::uint32_t>{0, 1, 2, 4, 5, 6}));
+    EXPECT_EQ(StoredColumns(sheet, 1U), (std::vector<std::uint32_t>{0}));
+    EXPECT_EQ(StoredColumns(sheet, 2U), (std::vector<std::uint32_t>{0, 1}));
+    for (const Expect& e : cells) {
+      const Cell* cell = sheet.cell_at(e.row, e.col);
+      ASSERT_NE(cell, nullptr) << e.row << "," << e.col;
+      EXPECT_EQ(cell->cached_value, Value::number(e.value)) << e.row << "," << e.col;
+      EXPECT_EQ(cell->xf_index, e.xf) << e.row << "," << e.col;
+      EXPECT_EQ(cell->has_explicit_xf, e.explicit_xf) << e.row << "," << e.col;
+    }
+    EXPECT_TRUE(sheet.rows().find(0U)->second.runs().empty());
+  }
 }
 
 }  // namespace

@@ -285,6 +285,21 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
     ++state.cells_decoded;
     return RecordDisposition::kModelled;
   }
+  const bool sst_guide =
+      type == XlsbRecordType::BrtCellIsst && sst_index < sst_phonetic.size() && !sst_phonetic[sst_index].empty();
+  if (!blank_record && !value.is_blank() && !col.show_phonetic && !sst_guide) {
+    // A plain literal onto an absent coordinate: value and xf in one write, charged once it is known to be new.
+    const std::uint32_t xf_index = ClampCellXf(wb, col.xf_index);
+    bool row_created = false;
+    if (sheet.load_literal_cell(state.current_row, col.col, value,
+                                xf_index != 0U ? std::optional<std::uint32_t>(xf_index) : std::nullopt,
+                                Sheet::LoadedLiteral::kCachedValue, state.row_reserve, &row_created)) {
+      RETURN_IF_ERROR(
+          ChargeLoad(state, sheet_index, kSheetLoadCellBytes + (row_created ? kSheetLoadRowBytes : 0U), col.col));
+      ++state.cells_decoded;
+      return RecordDisposition::kModelled;
+    }
+  }
   RETURN_IF_ERROR(ChargeLoad(
       state, sheet_index,
       sheet_load_write_bytes(sheet, state.current_row, col.col, !value.is_blank() || col.show_phonetic), col.col));
@@ -297,7 +312,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
   // value-mutating setter clears the annotation, so the order is
   // load-bearing. Skipped when the entry carries no guide so an
   // unannotated cell keeps its default-constructed run vector.
-  if (type == XlsbRecordType::BrtCellIsst && sst_index < sst_phonetic.size() && !sst_phonetic[sst_index].empty()) {
+  if (sst_guide) {
     sheet.set_cell_phonetic_runs(state.current_row, col.col, sst_phonetic[sst_index]);
     if (sst_index < sst_phonetic_props.size()) {
       sheet.set_cell_phonetic_props(state.current_row, col.col, sst_phonetic_props[sst_index]);

@@ -534,6 +534,56 @@ void Sheet::set_cell_cached_value_borrowed(std::uint32_t row, std::uint32_t col,
   }
 }
 
+bool Sheet::load_literal_cell(std::uint32_t row, std::uint32_t col, Value v, std::optional<std::uint32_t> xf,
+                              LoadedLiteral as, LoadRowReserve& reserve, bool* row_created) {
+  assert(row < kMaxRows && col < kMaxCols && !v.is_blank());
+  const WriteLock guard(*this);
+  bool had_row = false;
+  if (as == LoadedLiteral::kValue) {
+    v = contain_escape(v);
+    if (spill_table_ != nullptr) {
+      // The spill step runs before the row lookup below because clearing a region can erase rows.
+      const auto held = rows_.find(row);
+      if (held != rows_.end() && held->second.find(col) != nullptr) {
+        return false;
+      }
+      had_row = held != rows_.end();
+      if (const std::optional<CellAddress> anchor = spill_displaced_by_write(spill_table_.get(), row, col)) {
+        clear_spill_locked(anchor->row, anchor->col);
+      }
+    }
+  }
+  const auto [it, created] = rows_.try_emplace(row);
+  RowCells& cells = it->second;
+  if (!created && cells.find(col) != nullptr) {
+    return false;
+  }
+  *row_created = as == LoadedLiteral::kValue && spill_table_ != nullptr ? !had_row : created;
+  v = v.without_error_handle();
+  if (as == LoadedLiteral::kValue) {
+    clear_rich_value_locked(row, col);
+  } else {
+    clear_rich_value_for_cached_locked(row, col, v);
+  }
+  if (row != reserve.row) {
+    reserve.previous = reserve.in_row != 0U ? reserve.in_row : reserve.previous;
+    reserve.in_row = 0U;
+    reserve.row = row;
+  }
+  if (cells.stored_count() == 0U) {
+    cells.reserve(std::min<std::size_t>(reserve.previous, kMaxCols));
+  }
+  ++reserve.in_row;
+  Cell& slot = cells.ensure(col);
+  slot.cached_value = v;
+  if (xf.has_value()) {
+    slot.xf_index = *xf;
+    slot.has_explicit_xf = true;
+  }
+  cell_enumeration_revision_.bump();
+  return true;
+}
+
 void Sheet::set_cell_phonetic(std::uint32_t row, std::uint32_t col, std::string_view phonetic) {
   // Bounds checks are advisory: callers above this layer (OOXML reader)
   // own coordinate validation. A debug assert catches programming errors
@@ -879,6 +929,11 @@ void Sheet::erase_cell(std::uint32_t row, std::uint32_t col) {
 
 bool Sheet::has_cell(std::uint32_t row, std::uint32_t col) const noexcept {
   return cell_at(row, col) != nullptr;
+}
+
+bool Sheet::has_formula_cells() const {
+  const ReadLock guard(*this);
+  return !formula_cells_.empty();
 }
 
 std::size_t Sheet::cell_count() const noexcept {

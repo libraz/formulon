@@ -492,6 +492,25 @@ class Sheet {
   /// evaluator results must use `set_cell_cached_value` instead.
   void set_cell_cached_value_borrowed(std::uint32_t row, std::uint32_t col, Value v);
 
+  /// The setter `load_literal_cell` stands in for: `set_cell_cached_value_borrowed` (XLSB) or `set_cell_value`
+  /// (OOXML), each on a coordinate that holds no cell.
+  enum class LoadedLiteral : std::uint8_t { kCachedValue, kValue };
+
+  /// A reader's row reserve across `load_literal_cell` calls: a row with no stored column reserves as many columns
+  /// as the reader stored in the row it wrote before. Unused capacity stays at or below cells already charged.
+  struct LoadRowReserve {
+    std::uint32_t row = kMaxRows;
+    std::size_t in_row = 0;
+    std::size_t previous = 0;
+  };
+
+  /// Reader-only: stores the non-blank literal `v` at `(row, col)`, explicitly formatted with `*xf` when engaged,
+  /// under one lock and one row lookup, with the outcome of `as` followed by `set_cell_xf_index`. Returns false and
+  /// changes nothing when the coordinate already holds a cell; `*row_created` reports whether the write added the
+  /// row node.
+  bool load_literal_cell(std::uint32_t row, std::uint32_t col, Value v, std::optional<std::uint32_t> xf,
+                         LoadedLiteral as, LoadRowReserve& reserve, bool* row_created);
+
   /// Stores a whole-string phonetic-kana annotation on the cell at
   /// `(row, col)`.
   ///
@@ -632,6 +651,9 @@ class Sheet {
 
   /// Convenience predicate equivalent to `cell_at(row, col) != nullptr`.
   bool has_cell(std::uint32_t row, std::uint32_t col) const noexcept;
+
+  /// True when any cell of the sheet holds formula text.
+  bool has_formula_cells() const;
 
   /// Number of stored cells and style-run columns, plus spill phantoms on
   /// neither.

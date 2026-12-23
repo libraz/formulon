@@ -156,6 +156,12 @@ class RowCells {
   /// Number of columns held.
   std::size_t stored_count() const noexcept { return cols_.size(); }
 
+  /// Reserves room for `count` columns in the key and cell arrays.
+  void reserve(std::size_t count) {
+    cols_.reserve(count);
+    cells_.reserve(count);
+  }
+
   /// The cell stored at `col`, or `nullptr` when that column was never written.
   const Cell* find(std::uint32_t col) const noexcept {
     const std::size_t index = index_of(col);

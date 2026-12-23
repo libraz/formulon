@@ -22,6 +22,7 @@
 #include <deque>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -380,6 +381,18 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
     xf_index = 0U;
   }
   Sheet& target = workbook.sheet(sheet_index);
+  if (formula_text.empty() && !parsed.is_sst_index && !parsed.show_phonetic && !stored_value.is_blank() &&
+      (phonetic_runs == nullptr || phonetic_runs->empty())) {
+    // A plain literal onto an absent coordinate: value and xf in one write, charged once it is known to be new.
+    const bool styled = xf_index != 0U || parsed.has_explicit_xf;
+    bool row_created = false;
+    if (target.load_literal_cell(parsed.row, parsed.col, stored_value,
+                                 styled ? std::optional<std::uint32_t>(xf_index) : std::nullopt,
+                                 Sheet::LoadedLiteral::kValue, ctx.row_reserve, &row_created)) {
+      return charge_sheet_load(budget, kSheetLoadCellBytes + (row_created ? kSheetLoadRowBytes : 0U), context_prefix,
+                               parsed.row, parsed.col);
+    }
+  }
   const bool content = !formula_text.empty() || !stored_value.is_blank() || parsed.is_sst_index || parsed.show_phonetic;
   if (!content && !target.has_cell(parsed.row, parsed.col)) {
     RETURN_IF_ERROR(charge_sheet_load(budget, sheet_load_write_bytes(target, parsed.row, parsed.col, false),
