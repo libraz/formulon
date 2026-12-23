@@ -13576,7 +13576,7 @@ typedef enum {
   FM_PARSE_ERROR_CODE_STRUCTURED_REF_INVALID = 36,   /* a malformed structured reference */
   FM_PARSE_ERROR_CODE_ENTRY_ANCHOR_ARRAY_CALL = 37,  /* `ANCHORARRAY` typed as a call instead of the `#` operator */
   FM_PARSE_ERROR_CODE_ENTRY_MACRO_CALL = 38,         /* a macro-only function or command, or a dialog form */
-  FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE = 39      /* a LAMBDA in a conditional-format or validation rule */
+  FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE = 39      /* a LAMBDA in a CF or validation rule, or a CF threshold */
 } fm_parse_error_code_t;
 
 /**

@@ -199,9 +199,9 @@ fm_status_t check_cell_text_length(std::string_view text, const char* field);
 // (`Workbook::normalize_formula_text`, `kEntered`) without its one leading
 // '=', the spelling files carry and readers produce; a second leading '=' is
 // refused, and so is a table reference whose table name opens with an R1C1 reference
-// of `wb`'s profile locale, and a LAMBDA in a `kRule` formula. An empty `formula` yields "".
-fm_status_t check_stored_formula(const fm_workbook_t* wb, std::string_view formula,
-                                 formulon::eval::StoredFormulaRole role, std::string_view context, std::string* out);
+// of `wb`'s profile locale, and a LAMBDA. An empty `formula` yields "".
+fm_status_t check_stored_formula(const fm_workbook_t* wb, std::string_view formula, std::string_view context,
+                                 std::string* out);
 
 // `check_stored_formula` for a defined-name body, which may also be a bare
 // comma list of references (`Sheet1!$A$1,Sheet1!$B$1`).

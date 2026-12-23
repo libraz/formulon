@@ -78,7 +78,7 @@ enum class ParseErrorCode : std::uint16_t {
   StructuredRefInvalid,    // malformed structured-reference payload
   EntryAnchorArrayCall,    // `=ANCHORARRAY(B1)`: the spill operator typed as a call
   EntryMacroCall,          // `=GOTO(A1)`, `=ABS?(1)`: a macro-only call or a dialog form
-  EntryLambdaInRule,       // `=LAMBDA(r,r>0)(A2)` as a conditional-format or validation rule
+  EntryLambdaInRule,       // `=LAMBDA(r,r>0)(A2)` as a conditional-format or validation rule, or a CF threshold
 };
 
 /// Diagnostic severity. The parser currently emits only `Error`; `Warning`

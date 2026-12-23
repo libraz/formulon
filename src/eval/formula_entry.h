@@ -70,17 +70,13 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
                                std::uint32_t col, std::string_view formula, std::string* stored,
                                parser::ParseFailure* failure, PreparedFormula* parsed = nullptr);
 
-/// What a formula stored outside a cell is for: a conditional-format or
-/// validation rule's own formula, or a conditional-format threshold.
-enum class StoredFormulaRole : std::uint8_t { kRule, kThreshold };
-
 /// Entry of non-empty `formula` stored outside a cell (no structured-reference
 /// binding or R1C1 fallback; defined names looked up workbook-wide). On
-/// `kStored`, `*stored` is the text to store, with one leading '='. A rule
-/// (`kRule`) holding a LAMBDA is refused: Excel repairs a saved book whose rule
-/// text holds one, and keeps a rule that calls a defined name holding one.
+/// `kStored`, `*stored` is the text to store, with one leading '='. A formula
+/// holding a LAMBDA is refused: Excel repairs a saved book whose rule or
+/// threshold text holds one, and keeps one that calls a defined name holding it.
 EntryResult enter_stored_formula(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
-                                 StoredFormulaRole role, std::string* stored, parser::ParseFailure* failure);
+                                 std::string* stored, parser::ParseFailure* failure);
 
 /// `enter_stored_formula` for a defined-name body, which may also be a bare
 /// comma list of references (`Sheet1!$A$1,Sheet1!$B$1`).

@@ -186,7 +186,10 @@ export const ParseErrorCode: Readonly<{
   EntryAnchorArrayCall: 37;
   /** A macro-only function or command, or a dialog-form call such as `ABS?(1)`. */
   EntryMacroCall: 38;
-  /** A LAMBDA in a conditional-format or validation rule's formula; a call to a defined name holding one is accepted. */
+  /**
+   * A LAMBDA in a conditional-format or validation rule's formula, or in a conditional-format threshold's formula; a
+   * call to a defined name holding one is accepted.
+   */
   EntryLambdaInRule: 39;
 }>;
 /** Union of the {@link ParseErrorCode} ordinals. */

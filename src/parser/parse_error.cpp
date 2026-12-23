@@ -88,7 +88,7 @@ const char* default_message(ParseErrorCode code) noexcept {
     case ParseErrorCode::EntryMacroCall:
       return "an Excel 4.0 macro function, command or dialog form cannot be entered in a formula";
     case ParseErrorCode::EntryLambdaInRule:
-      return "a LAMBDA cannot appear in a rule formula; call a defined name that holds it";
+      return "a LAMBDA cannot appear in a rule or threshold formula; call a defined name that holds it";
   }
   return "parse error";
 }

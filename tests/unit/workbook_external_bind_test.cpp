@@ -66,9 +66,7 @@ std::string EnteredSpelling(const Workbook& wb, const std::string& formula) {
   eval::EnteredSpellings calls;
   std::string stored;
   parser::ParseFailure failure;
-  EXPECT_EQ(eval::enter_stored_formula(wb, calls, formula, eval::StoredFormulaRole::kRule, &stored, &failure),
-            eval::EntryResult::kStored)
-      << formula;
+  EXPECT_EQ(eval::enter_stored_formula(wb, calls, formula, &stored, &failure), eval::EntryResult::kStored) << formula;
   return stored;
 }
 

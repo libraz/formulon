@@ -799,9 +799,9 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
 }
 
 EntryResult enter_stored_formula(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
-                                 StoredFormulaRole role, std::string* stored, ParseFailure* failure) {
+                                 std::string* stored, ParseFailure* failure) {
   return enter_outside_cell(book, spellings, formula, stored, failure, &parse_formula_entry_with_diagnostics,
-                            role == StoredFormulaRole::kRule);
+                            /*refuse_lambda=*/true);
 }
 
 EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,

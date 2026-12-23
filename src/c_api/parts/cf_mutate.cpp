@@ -529,9 +529,7 @@ fm_status_t store_cfvo_formulas(fm_workbook_t* wb, const KeptFormulas& kept, for
       continue;
     }
     std::string stored;
-    if (auto rc =
-            check_stored_formula(wb, t.value->value, formulon::eval::StoredFormulaRole::kThreshold, t.context, &stored);
-        rc != 0) {
+    if (auto rc = check_stored_formula(wb, t.value->value, t.context, &stored); rc != 0) {
       return rc;
     }
     t.value->value = std::move(stored);
@@ -733,18 +731,14 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::v
   if (kept.formula1) {
     out_rule->formula1 = kept.rule->formula1;
   } else if (rule.formula1 != nullptr) {
-    if (auto rc = check_stored_formula(wb, rule.formula1, formulon::eval::StoredFormulaRole::kRule, "field=formula1",
-                                       &out_rule->formula1.emplace());
-        rc != 0) {
+    if (auto rc = check_stored_formula(wb, rule.formula1, "field=formula1", &out_rule->formula1.emplace()); rc != 0) {
       return rc;
     }
   }
   if (kept.formula2) {
     out_rule->formula2 = kept.rule->formula2;
   } else if (rule.formula2 != nullptr) {
-    if (auto rc = check_stored_formula(wb, rule.formula2, formulon::eval::StoredFormulaRole::kRule, "field=formula2",
-                                       &out_rule->formula2.emplace());
-        rc != 0) {
+    if (auto rc = check_stored_formula(wb, rule.formula2, "field=formula2", &out_rule->formula2.emplace()); rc != 0) {
       return rc;
     }
   }

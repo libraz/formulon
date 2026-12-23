@@ -570,6 +570,99 @@ TEST(FormulonCApiFormulaEntry, CfAddRuleAcceptsParseableFormulasAndRefusesEmptyO
   EXPECT_EQ(count, 2U);
 }
 
+constexpr std::int32_t kCfvoNumber = 0;
+constexpr std::int32_t kCfvoPercent = 1;
+constexpr std::int32_t kCfvoPercentile = 2;
+constexpr std::int32_t kCfvoFormula = 5;
+
+enum class ThresholdPayload : std::uint8_t { kColorScale2, kColorScale3, kDataBar, kIconSet };
+
+// A CF rule whose threshold at `slot` holds `text` as `type`; the other thresholds are min / max (a colour scale's
+// middle is percentile 50, an icon set's floor and thresholds percent 0 / 33 / 67).
+struct ThresholdRule {
+  fm_cfvo_t cfvos[3]{};
+  fm_color_t colors[3]{};
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+};
+
+void BuildThresholdRule(ThresholdRule* out, const fm_cell_rect_t* range, ThresholdPayload payload, std::size_t slot,
+                        std::int32_t type, const char* text) {
+  const bool three = payload == ThresholdPayload::kColorScale3 || payload == ThresholdPayload::kIconSet;
+  for (fm_cfvo_t& cfvo : out->cfvos) {
+    cfvo.gte = FM_TRISTATE_TRUE;
+  }
+  if (payload == ThresholdPayload::kIconSet) {
+    out->cfvos[0] = {1, FM_TRISTATE_TRUE, "0"};
+    out->cfvos[1] = {1, FM_TRISTATE_TRUE, "33"};
+    out->cfvos[2] = {1, FM_TRISTATE_TRUE, "67"};
+  } else {
+    out->cfvos[0].type = 3;  // Min
+    out->cfvos[1] = three ? fm_cfvo_t{2, FM_TRISTATE_TRUE, "50"} : fm_cfvo_t{4, FM_TRISTATE_TRUE, nullptr};
+    out->cfvos[2].type = 4;  // Max
+  }
+  out->cfvos[slot] = {type, FM_TRISTATE_TRUE, text};
+  for (fm_color_t& color : out->colors) {
+    color.kind = FM_COLOR_KIND_RGB;
+    color.argb = 0xFF63BE7BU;
+  }
+  fm_cf_rule_t& rule = out->rule;
+  rule.ranges = range;
+  rule.range_count = 1;
+  switch (payload) {
+    case ThresholdPayload::kColorScale2:
+    case ThresholdPayload::kColorScale3:
+      rule.type = 2;  // ColorScale
+      rule.color_scale_thresholds = out->cfvos;
+      rule.color_scale_colors = out->colors;
+      rule.color_scale_count = three ? 3U : 2U;
+      break;
+    case ThresholdPayload::kDataBar:
+      rule.type = 3;  // DataBar
+      rule.has_data_bar = 1;
+      rule.data_bar_fill.kind = FM_COLOR_KIND_RGB;
+      rule.data_bar_fill.argb = 0xFF638EC6U;
+      rule.data_bar_show_value = FM_TRISTATE_TRUE;
+      rule.data_bar_min = out->cfvos[0];
+      rule.data_bar_max = out->cfvos[1];
+      break;
+    case ThresholdPayload::kIconSet:
+      rule.type = 4;  // IconSet
+      rule.has_icon_set = 1;
+      rule.has_icon_set_floor = 1;
+      rule.icon_set_floor = out->cfvos[0];
+      rule.icon_set_thresholds = &out->cfvos[1];
+      rule.icon_set_threshold_count = 2;
+      rule.icon_set_show_value = FM_TRISTATE_TRUE;
+      rule.icon_set_percent = FM_TRISTATE_TRUE;
+      break;
+  }
+}
+
+// A patch setting every threshold of `from`'s payload.
+void SetThresholdPatch(const ThresholdRule& from, ThresholdPayload payload, fm_cf_rule_patch_t* patch) {
+  switch (payload) {
+    case ThresholdPayload::kColorScale2:
+    case ThresholdPayload::kColorScale3:
+      patch->color_scale.thresholds_op = FM_PATCH_OP_SET;
+      patch->color_scale.thresholds = from.cfvos;
+      patch->color_scale.thresholds_count = from.rule.color_scale_count;
+      break;
+    case ThresholdPayload::kDataBar:
+      patch->data_bar.min_op = FM_PATCH_OP_SET;
+      patch->data_bar.min = from.rule.data_bar_min;
+      patch->data_bar.max_op = FM_PATCH_OP_SET;
+      patch->data_bar.max = from.rule.data_bar_max;
+      break;
+    case ThresholdPayload::kIconSet:
+      patch->icon_set.floor_op = FM_PATCH_OP_SET;
+      patch->icon_set.floor = from.rule.icon_set_floor;
+      patch->icon_set.thresholds_op = FM_PATCH_OP_SET;
+      patch->icon_set.thresholds = from.rule.icon_set_thresholds;
+      patch->icon_set.thresholds_count = from.rule.icon_set_threshold_count;
+      break;
+  }
+}
+
 fm_data_validation_t MakeValidation(const fm_cell_rect_t* range, std::uint8_t type, const char* formula1,
                                     const char* formula2) {
   fm_data_validation_t v = FM_STRUCT_INIT(fm_data_validation_t);
@@ -659,8 +752,8 @@ TEST(FormulonCApiFormulaEntry, RuleFormulaHoldingALambdaIsRefused) {
   EXPECT_EQ(count, 0U);
 }
 
-// A defined name may hold a LAMBDA, a rule may call that name, and a threshold formula is not checked for one.
-TEST(FormulonCApiFormulaEntry, LambdaHeldByANameOrAThresholdIsAccepted) {
+// A defined name may hold a LAMBDA, and a rule or a threshold may call that name.
+TEST(FormulonCApiFormulaEntry, LambdaHeldByANameIsAccepted) {
   WorkbookGuard wb;
   MakeWorkbook(&wb);
   fm_defined_name_t name = FM_STRUCT_INIT(fm_defined_name_t);
@@ -675,23 +768,69 @@ TEST(FormulonCApiFormulaEntry, LambdaHeldByANameOrAThresholdIsAccepted) {
       fm_sheet_add_validation(wb.handle, 0, record_arg(MakeValidation(&range, 7, "wpos(A1)", nullptr)), ignored_id()),
       0)
       << fm_get_last_error_message();
-  fm_cf_rule_t icons = FM_STRUCT_INIT(fm_cf_rule_t);
-  icons.type = 4;  // IconSet
-  icons.ranges = &range;
-  icons.range_count = 1;
-  icons.has_icon_set = 1;
-  fm_cfvo_t thresholds[2]{};
-  thresholds[0].type = 1;  // Percent
-  thresholds[0].value = "33";
-  thresholds[0].gte = FM_TRISTATE_TRUE;
-  thresholds[1].type = 5;  // Formula
-  thresholds[1].value = "LAMBDA(r,r)(67)";
-  thresholds[1].gte = FM_TRISTATE_TRUE;
-  icons.icon_set_thresholds = thresholds;
-  icons.icon_set_threshold_count = 2;
-  icons.icon_set_show_value = FM_TRISTATE_TRUE;
-  icons.icon_set_percent = FM_TRISTATE_TRUE;
-  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &icons, ignored_id()), 0) << fm_get_last_error_message();
+  ThresholdRule icons;
+  BuildThresholdRule(&icons, &range, ThresholdPayload::kIconSet, 1, kCfvoFormula, "wpos(A1)");
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &icons.rule, ignored_id()), 0) << fm_get_last_error_message();
+}
+
+// Excel repairs a saved book whose threshold text holds a LAMBDA, of every threshold kind that holds a formula: a
+// formula threshold, or formula text under a number, percent or percentile one. The same text without a LAMBDA is
+// stored.
+TEST(FormulonCApiFormulaEntry, ThresholdFormulaHoldingALambdaIsRefused) {
+  const struct {
+    ThresholdPayload payload;
+    std::size_t slot;
+    std::int32_t type;
+    const char* field;
+  } kKinds[] = {
+      {ThresholdPayload::kColorScale2, 0, kCfvoFormula, "color_scale_threshold"},
+      {ThresholdPayload::kColorScale2, 1, kCfvoFormula, "color_scale_threshold"},
+      {ThresholdPayload::kColorScale3, 0, kCfvoFormula, "color_scale_threshold"},
+      {ThresholdPayload::kColorScale3, 1, kCfvoFormula, "color_scale_threshold"},
+      {ThresholdPayload::kColorScale3, 2, kCfvoFormula, "color_scale_threshold"},
+      {ThresholdPayload::kColorScale2, 1, kCfvoNumber, "color_scale_threshold"},
+      {ThresholdPayload::kColorScale2, 1, kCfvoPercent, "color_scale_threshold"},
+      {ThresholdPayload::kColorScale2, 1, kCfvoPercentile, "color_scale_threshold"},
+      {ThresholdPayload::kDataBar, 0, kCfvoFormula, "data_bar_min"},
+      {ThresholdPayload::kDataBar, 1, kCfvoFormula, "data_bar_max"},
+      {ThresholdPayload::kDataBar, 1, kCfvoNumber, "data_bar_max"},
+      {ThresholdPayload::kIconSet, 0, kCfvoFormula, "icon_floor"},
+      {ThresholdPayload::kIconSet, 1, kCfvoFormula, "icon_threshold"},
+      {ThresholdPayload::kIconSet, 1, kCfvoNumber, "icon_threshold"},
+  };
+  const std::string lambda = "LAMBDA(r,r)(3)";
+  for (const auto& kind : kKinds) {
+    SCOPED_TRACE(std::string(kind.field) + " slot " + std::to_string(kind.slot) + " type " + std::to_string(kind.type));
+    WorkbookGuard wb;
+    MakeWorkbook(&wb);
+    const fm_cell_rect_t range{0, 0, 9, 0};
+    ThresholdRule refused;
+    BuildThresholdRule(&refused, &range, kind.payload, kind.slot, kind.type, lambda.c_str());
+    ExpectParseRefusal(fm_sheet_add_cf_rule(wb.handle, 0, &refused.rule, ignored_id()), lambda);
+    fm_parse_error_info_t err = FM_STRUCT_INIT(fm_parse_error_info_t);
+    int32_t present = 0;
+    ASSERT_EQ(fm_get_last_parse_error(&present, &err), 0);
+    EXPECT_EQ(err.code, FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE);
+    EXPECT_NE(std::string(fm_get_last_error_context()).find(kind.field), std::string::npos);
+    std::size_t count = 0;
+    ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+    EXPECT_EQ(count, 0U);
+
+    ThresholdRule control;
+    BuildThresholdRule(&control, &range, kind.payload, kind.slot, kind.type, "ABS(3)");
+    const char* id = nullptr;
+    ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &control.rule, &id), 0) << fm_get_last_error_message();
+    const std::string control_id = id;
+
+    fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    SetThresholdPatch(refused, kind.payload, &patch);
+    ExpectParseRefusal(fm_sheet_update_cf_rule(wb.handle, 0, control_id.c_str(), &patch), lambda);
+    ASSERT_EQ(fm_get_last_parse_error(&present, &err), 0);
+    EXPECT_EQ(err.code, FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE);
+    EXPECT_NE(std::string(fm_get_last_error_context()).find(kind.field), std::string::npos);
+    ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+    EXPECT_EQ(count, 1U);
+  }
 }
 
 // An update checks the formulas it sets and none it keeps, on a conditional format and a validation alike: a loaded
@@ -724,6 +863,21 @@ TEST(FormulonCApiFormulaEntry, UpdateChecksOnlyTheFormulasItSets) {
     icons.icon_set->thresholds = {{formulon::cf::CfvoType::Percent, "33", true},
                                   {formulon::cf::CfvoType::Formula, row.stored, true}};
     block.rules.push_back(icons);
+    formulon::cf::CFRule scale;
+    scale.type = formulon::cf::RuleType::ColorScale;
+    scale.priority = 3;
+    scale.color_scale.emplace();
+    scale.color_scale->thresholds = {{formulon::cf::CfvoType::Min, "", true},
+                                     {formulon::cf::CfvoType::Formula, row.stored, true}};
+    scale.color_scale->colors = {{255, 0, 0, 255}, {0, 255, 0, 255}};
+    block.rules.push_back(scale);
+    formulon::cf::CFRule bar;
+    bar.type = formulon::cf::RuleType::DataBar;
+    bar.priority = 4;
+    bar.data_bar.emplace();
+    bar.data_bar->min = {formulon::cf::CfvoType::Formula, row.stored, true};
+    bar.data_bar->max = {formulon::cf::CfvoType::Max, "", true};
+    block.rules.push_back(bar);
     sheet.mutable_conditional_formats().push_back(block);
     formulon::DataValidation dv;
     dv.ranges.push_back(formulon::MergeRange{0, 1, 9, 1});
@@ -736,6 +890,10 @@ TEST(FormulonCApiFormulaEntry, UpdateChecksOnlyTheFormulasItSets) {
     const std::string cf_id = rule.id;
     ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 1, &rule), 0);
     const std::string icons_id = rule.id;
+    ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 2, &rule), 0);
+    const std::string scale_id = rule.id;
+    ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 3, &rule), 0);
+    const std::string bar_id = rule.id;
     fm_data_validation_t validation = FM_STRUCT_INIT(fm_data_validation_t);
     ASSERT_EQ(fm_sheet_get_validation_at(wb.handle, 0, 0, &validation), 0);
     const std::string dv_id = validation.id;
@@ -754,6 +912,11 @@ TEST(FormulonCApiFormulaEntry, UpdateChecksOnlyTheFormulasItSets) {
     show.icon_set.show_value_op = FM_PATCH_OP_SET;
     show.icon_set.show_value = 0;
     EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, icons_id.c_str(), &show), 0) << fm_get_last_error_message();
+    EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, scale_id.c_str(), &stop), 0) << fm_get_last_error_message();
+    fm_cf_rule_patch_t bar_show = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    bar_show.data_bar.show_value_op = FM_PATCH_OP_SET;
+    bar_show.data_bar.show_value = 0;
+    EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, bar_id.c_str(), &bar_show), 0) << fm_get_last_error_message();
     fm_data_validation_patch_t title = FM_STRUCT_INIT(fm_data_validation_patch_t);
     title.error_title_op = FM_PATCH_OP_SET;
     title.error_title = "t";
@@ -763,6 +926,12 @@ TEST(FormulonCApiFormulaEntry, UpdateChecksOnlyTheFormulasItSets) {
       for (const formulon::cf::CFRule& r : kept.rules) {
         if (r.type == formulon::cf::RuleType::Expression) {
           EXPECT_EQ(r.formula1, std::optional<std::string>(row.stored));
+        } else if (r.type == formulon::cf::RuleType::ColorScale) {
+          ASSERT_TRUE(r.color_scale.has_value());
+          EXPECT_EQ(r.color_scale->thresholds[1].value, row.stored);
+        } else if (r.type == formulon::cf::RuleType::DataBar) {
+          ASSERT_TRUE(r.data_bar.has_value());
+          EXPECT_EQ(r.data_bar->min.value, row.stored);
         } else {
           ASSERT_TRUE(r.icon_set.has_value());
           EXPECT_EQ(r.icon_set->thresholds[1].value, row.stored);

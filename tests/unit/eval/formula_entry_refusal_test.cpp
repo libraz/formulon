@@ -52,9 +52,8 @@ TEST(EntryRefusalCallee, ABuiltInThatCannotReturnAReferenceIsRefused) {
   }
   std::string stored;
   parser::ParseFailure failure;
-  EXPECT_EQ(
-      eval::enter_stored_formula(wb, spellings, "=IFERROR(A1,0)(1)", eval::StoredFormulaRole::kRule, &stored, &failure),
-      eval::EntryResult::kRefused);
+  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=IFERROR(A1,0)(1)", &stored, &failure),
+            eval::EntryResult::kRefused);
   EXPECT_EQ(failure.code, parser::ParseErrorCode::UnexpectedToken);
 }
 
@@ -135,8 +134,7 @@ TEST(EntryRefusalEndpoint, ABuiltInNameEndpointIsRefused) {
   parser::ParseFailure failure;
   EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, "=A1:ABS(1)", &stored, &failure),
             eval::EntryResult::kRefused);
-  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=A1:ABS", eval::StoredFormulaRole::kRule, &stored, &failure),
-            eval::EntryResult::kRefused);
+  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=A1:ABS", &stored, &failure), eval::EntryResult::kRefused);
   EXPECT_EQ(failure.code, parser::ParseErrorCode::InvalidRange);
 }
 
@@ -162,8 +160,7 @@ TEST(EntryRefusalEndpoint, ABoundOrDefinedNameEndpointIsStored) {
   }
   std::string stored;
   parser::ParseFailure failure;
-  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=A1:ABS", eval::StoredFormulaRole::kRule, &stored, &failure),
-            eval::EntryResult::kStored)
+  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=A1:ABS", &stored, &failure), eval::EntryResult::kStored)
       << failure.message;
 }
 

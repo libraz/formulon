@@ -1240,14 +1240,9 @@ fm_status_t check_stored_entry(const fm_workbook_t* wb, std::string_view formula
 
 }  // namespace
 
-fm_status_t check_stored_formula(const fm_workbook_t* wb, std::string_view formula,
-                                 formulon::eval::StoredFormulaRole role, std::string_view context, std::string* out) {
-  return check_stored_entry(
-      wb, formula, context, out,
-      [role](const formulon::Workbook& book, formulon::eval::EnteredSpellings& spellings, std::string_view text,
-             std::string* stored, formulon::parser::ParseFailure* failure) {
-        return formulon::eval::enter_stored_formula(book, spellings, text, role, stored, failure);
-      });
+fm_status_t check_stored_formula(const fm_workbook_t* wb, std::string_view formula, std::string_view context,
+                                 std::string* out) {
+  return check_stored_entry(wb, formula, context, out, &formulon::eval::enter_stored_formula);
 }
 
 fm_status_t check_stored_name_body(const fm_workbook_t* wb, std::string_view formula, std::string_view context,
