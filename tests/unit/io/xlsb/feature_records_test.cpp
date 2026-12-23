@@ -968,6 +968,37 @@ TEST(XlsbFeatureRecords, ValidationLetTokensMatchExcel) {
   }
 }
 
+// A list validation's source is a reference: a call at its root, LET included, takes reference class.
+TEST(XlsbFeatureRecords, ListValidationRootTakesReferenceClass) {
+  const std::pair<const char*, const char*> kRows[] = {
+      {"A2:B2", "2d0000000000000000fcfffdff"},
+      {"LET(x,A2:B2,x)", "230100000023020000002d0000000000000000fcfffdff23020000002204ff00"},
+      {"LET(x,1,A2:B2)", "230100000023020000001e01002d0000000000000000fcfffdff2204ff00"},
+      {"CHOOSE(1,A2:B2)", "1e010019040100040015002d0000000000000000fcfffdff1908030022026400"},
+      {"INDEX(A2:B2,1,0)", "2d0000000000000000fcfffdff1e01001e000022031d00"},
+      {"IF(TRUE,A2:B2)", "1d01190211002d0000000000000000fcfffdff1908030022020100"},
+      {"$A$2:$B$2", "25010000000100000000000100"},
+      // OFFSET's volatile mark is compared by kind alone: its data bytes are not a fixed value.
+      {"OFFSET(A2,0,0,1,2)", "2c00000000fcff1e00001e00001e01001e020022054e00"},
+  };
+  for (const auto& [formula, tokens] : kRows) {
+    SCOPED_TRACE(formula);
+    Workbook wb = Workbook::create_empty();
+    Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+    DataValidation dv;
+    dv.ranges.push_back(MergeRange{1, 4, 6, 4});
+    dv.type = 3;  // list
+    dv.formula1 = formula;
+    sheet.mutable_validations().push_back(dv);
+    auto xlsb = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    const std::vector<std::string> written = ValidationFormulaTokens(xlsb.value());
+    ASSERT_EQ(written.size(), 1U);
+    const std::string& got = written.front();
+    EXPECT_EQ(got.rfind("1901", 0) == 0 ? got.substr(8U) : got, tokens);
+  }
+}
+
 TEST(XlsbFeatureRecords, WorkbookProtectionMatchesExcelsXlsxElement) {
   const Workbook legacy = ReadXlsbBytes(ReadFileBytes(FixturePath("prot", "xlsb")));
   EXPECT_EQ(legacy.workbook_protection_xml(), "<workbookProtection lockStructure=\"1\"/>");

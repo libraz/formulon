@@ -78,7 +78,8 @@ Encoder::Encoder(const parser::AstNode& root, const std::vector<std::string>& sh
       base_(base),
       evaluation_(evaluation == PtgEvaluation::kValidation ? PtgEvaluation::kLegacy : evaluation),
       lets_as_array_(evaluation == PtgEvaluation::kConditionalFormat || evaluation == PtgEvaluation::kValidation),
-      offset_whole_axes_(evaluation_ == PtgEvaluation::kLegacy || evaluation == PtgEvaluation::kConditionalFormat),
+      offset_whole_axes_(evaluation == PtgEvaluation::kLegacy || evaluation == PtgEvaluation::kValidation ||
+                         evaluation == PtgEvaluation::kConditionalFormat),
       shapes_(names),
       promote_root_(root_class == PtgRootClass::kValue),
       name_body_(root_class == PtgRootClass::kReference && !base),
@@ -170,10 +171,14 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
     return in_array_operand_ && c == kPtgValueClass ? kPtgArrayClass : c;
   };
   // A call's token: reference class where its slot takes a reference, else
-  // the class its result takes there (`CallClass`).
+  // the class its result takes there (`CallClass`). A defined name's body
+  // takes a reference at its root, and so does a call (LET and LAMBDA calls
+  // included) at the root of a list validation's source.
+  const bool call_root = node.kind() == parser::NodeKind::Call || node.kind() == parser::NodeKind::LetBinding ||
+                         node.kind() == parser::NodeKind::LambdaCall;
   const bool reference_slot =
-      !promote &&
-      (root ? name_body_ : (promote_root_ || name_body_) && SlotClass(slot, true, evaluation_) == kPtgReferenceClass);
+      !promote && (root ? name_body_ || (!promote_root_ && call_root)
+                        : (promote_root_ || name_body_) && SlotClass(slot, true, evaluation_) == kPtgReferenceClass);
   switch (node.kind()) {
     case parser::NodeKind::Literal:
     case parser::NodeKind::ErrorLiteral:
