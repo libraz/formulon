@@ -1580,6 +1580,26 @@ TEST(CfSqrefExcelGapFixture, AValidationKeepsItsRangesAsARuleDoes) {
                  {"k02"});
 }
 
+// A one-line or two-line edit that changes a validation's first piece: from a two-piece source Excel writes the kept
+// list first, as Formulon does. Not compared: the one-piece sources, where Excel writes the changed piece first (see
+// validation_piece_order_first_piece_changed).
+TEST(CfSqrefExcelGapFixture, AValidationsKeptListGoesFirstFromATwoPieceSource) {
+  CheckPieceBook("dvorderrow",
+                 {{"o01", true, true, 2U},
+                  {"o02", true, true, 2U, 2U},
+                  {"o03", true, true, 2U},
+                  {"o04", true, true, 2U},
+                  {"o05", true, true, 2U, 2U}},
+                 {"o01", "o02", "o04", "o05"});
+  CheckPieceBook("dvordercol",
+                 {{"c01", false, true, 2U},
+                  {"c02", false, true, 2U, 2U},
+                  {"c03", false, true, 2U},
+                  {"c04", false, true, 2U},
+                  {"c05", false, true, 2U, 2U}},
+                 {"c01", "c02", "c04", "c05"});
+}
+
 struct LostReferenceCase {
   const char* written;
   std::uint32_t first_row;
