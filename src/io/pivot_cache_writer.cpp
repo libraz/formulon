@@ -9,6 +9,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -26,6 +28,7 @@
 #include "pivot/record_access.h"
 #include "pivot/shared_items_hints.h"
 #include "pivot/value_order.h"
+#include "utils/fnv1a.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
 #include "utils/xsd_bool.h"
@@ -34,60 +37,80 @@
 namespace formulon::io {
 namespace {
 
-/// Emits one of `<s>`, `<n>`, `<b>`, `<m/>`, `<e>` for the given value, or
-/// `<d>` for a number `as_date` marks as a valid date serial of the workbook's
-/// date system.
-/// Mirrors `DecodeTypedValue` in `pivot_cache_reader.cpp`. Anything other
-/// than the five recognised kinds falls through to a `<m/>` so a
-/// malformed cache cannot escape as malformed XML; this is a defensive
-/// fallback that should not fire on a well-formed `PivotCache`.
-void AppendInlineTypedValue(std::string& out, const Value& v, bool as_date, bool date1904) {
+/// The element a cache value is written as. The values are also the tags `pivot_cache_records_fingerprint` hashes.
+enum class PivotRecordCellKind : std::uint8_t {
+  kMissing,    ///< `<m/>`
+  kIndexText,  ///< `<x v="..."/>` in the spelling read
+  kIndexBare,  ///< `<x/>`, read without `v`
+  kIndexInt,   ///< `<x v="N"/>`
+  kDate,       ///< `<d>`
+  kText,       ///< `<s>`
+  kNumber,     ///< `<n>`
+  kBool,       ///< `<b>`
+  kError,      ///< `<e>`
+};
+
+/// The element an inline-typed value is written as: `<d>` for a number `as_date` marks as a valid date serial of the
+/// workbook's date system, else by the value's kind. Mirrors `DecodeTypedValue` in `pivot_cache_reader.cpp`; a blank
+/// and the kinds a well-formed cache never holds (array, reference, lambda) are `<m/>`.
+PivotRecordCellKind InlineKind(const Value& v, bool as_date, bool date1904) {
   if (as_date && v.is_number() && pivot::is_valid_date_serial(v.as_number(), date1904)) {
-    out.append("<d");
-    append_xml_attr(out, "v", pivot::group_date_iso(v.as_number(), date1904));
-    out.append("/>");
-    return;
+    return PivotRecordCellKind::kDate;
   }
   if (v.is_text()) {
-    out.append("<s");
-    append_xml_attr(out, "v", v.as_text());
-    out.append("/>");
-    return;
+    return PivotRecordCellKind::kText;
   }
   if (v.is_number()) {
-    out.append("<n");
-    // Shared with the sheet writer so a value is spelled the same way
-    // wherever it lands in the package. NaN / infinities never reach
-    // here: the reader rejects non-numeric `<n v=...>` payloads, and a
-    // caller wanting to keep such a payload has to encode it as an
-    // Error value upstream.
-    append_xml_attr_number(out, "v", v.as_number());
-    out.append("/>");
-    return;
+    return PivotRecordCellKind::kNumber;
   }
   if (v.is_boolean()) {
-    out.append("<b");
-    emit_xsd_bool_attr(out, "v", v.as_boolean());
-    out.append("/>");
-    return;
-  }
-  if (v.is_blank()) {
-    out.append("<m/>");
-    return;
+    return PivotRecordCellKind::kBool;
   }
   if (v.is_error()) {
-    out.append("<e");
-    // Error display names are static literals (see `display_name` in
-    // value.h); they contain no XML-critical characters but we still
-    // route through the escaper to keep the encoding rule uniform.
-    append_xml_attr(out, "v", display_name(v.as_error()));
-    out.append("/>");
-    return;
+    return PivotRecordCellKind::kError;
   }
-  // Array / Ref / Lambda variants should never appear in a cache; emit
-  // a blank placeholder rather than failing the writer (which has no
-  // error channel). A well-formed `PivotCache` never trips this path.
-  out.append("<m/>");
+  return PivotRecordCellKind::kMissing;
+}
+
+/// Emits `v` as the inline element `kind` names; `kind` is `InlineKind` of `v`.
+void AppendInlineKind(std::string& out, const Value& v, PivotRecordCellKind kind, bool date1904) {
+  switch (kind) {
+    case PivotRecordCellKind::kDate:
+      out.append("<d");
+      append_xml_attr(out, "v", pivot::group_date_iso(v.as_number(), date1904));
+      out.append("/>");
+      return;
+    case PivotRecordCellKind::kText:
+      out.append("<s");
+      append_xml_attr(out, "v", v.as_text());
+      out.append("/>");
+      return;
+    case PivotRecordCellKind::kNumber:
+      // Shared with the sheet writer so a value is spelled the same way wherever it lands in the package. NaN and
+      // infinities never reach here: the reader rejects non-numeric `<n v=...>` payloads.
+      out.append("<n");
+      append_xml_attr_number(out, "v", v.as_number());
+      out.append("/>");
+      return;
+    case PivotRecordCellKind::kBool:
+      out.append("<b");
+      emit_xsd_bool_attr(out, "v", v.as_boolean());
+      out.append("/>");
+      return;
+    case PivotRecordCellKind::kError:
+      out.append("<e");
+      append_xml_attr(out, "v", display_name(v.as_error()));
+      out.append("/>");
+      return;
+    default:
+      out.append("<m/>");
+      return;
+  }
+}
+
+/// Emits one of `<d>`, `<s>`, `<n>`, `<b>`, `<e>`, `<m/>` for the given value (see `InlineKind`).
+void AppendInlineTypedValue(std::string& out, const Value& v, bool as_date, bool date1904) {
+  AppendInlineKind(out, v, InlineKind(v, as_date, date1904), date1904);
 }
 
 /// `AppendInlineTypedValue` for a shared item, adding `u="1"` to one a
@@ -107,22 +130,81 @@ void AppendSharedItem(std::string& out, const Value& v, bool as_date, bool missi
   }
 }
 
-/// Emits `<x v="N"/>` for a shared-items index cell, in the spelling it was
-/// read with while the cell still holds what that spelling read as. A
-/// hand-built index that is negative or fractional writes its integral part,
-/// floored at zero, so the bytes stay well-formed.
-void AppendSharedIndex(std::string& out, const pivot::PivotCacheRecord& record, std::size_t field) {
-  out.append("<x");
-  if (const pivot::PivotIndexText* spelled = pivot::live_index_text(record, field); spelled != nullptr) {
-    if (spelled->text.has_value()) {
-      append_xml_attr(out, "v", *spelled->text);
-    }
-  } else {
-    const double raw = record.cells[field].as_number();
-    append_xml_attr_int(out, "v", raw < 0.0 ? 0 : static_cast<long long>(raw));
-  }
-  out.append("/>");
+/// A hand-built shared-items index that is negative or fractional writes its integral part, floored at zero, so the
+/// bytes stay well-formed.
+long long ClampedIndex(double raw) {
+  return raw < 0.0 ? 0 : static_cast<long long>(raw);
 }
+
+/// The element record cell `i` is written as; the one per-cell decision `write_pivot_cache_records` and
+/// `pivot_cache_records_fingerprint` share.
+PivotRecordCellKind ClassifyRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheRecord& record,
+                                       std::size_t i, bool as_date, bool date1904) {
+  // A missing trailing cell is `<m/>`, so every `<r>` has one child per database field; the reader pre-fills alike.
+  if (i >= record.cells.size()) {
+    return PivotRecordCellKind::kMissing;
+  }
+  if (pivot::cell_is_shared_index(record, cache.fields()[i], i)) {
+    if (const pivot::PivotIndexText* spelled = pivot::live_index_text(record, i); spelled != nullptr) {
+      return spelled->text.has_value() ? PivotRecordCellKind::kIndexText : PivotRecordCellKind::kIndexBare;
+    }
+    if (record.cells[i].is_number()) {
+      return PivotRecordCellKind::kIndexInt;
+    }
+  }
+  return InlineKind(record.cells[i], as_date, date1904);
+}
+
+/// Emits record cell `i` as the element `kind` names. A shared-items index cell keeps the spelling it was read with
+/// while the cell still holds what that spelling read as (`<x v="..."/>`, or `<x/>` when it was read without `v`).
+void AppendRecordCell(std::string& out, const pivot::PivotCacheRecord& record, std::size_t i, PivotRecordCellKind kind,
+                      bool date1904) {
+  switch (kind) {
+    case PivotRecordCellKind::kMissing:
+      out.append("<m/>");
+      return;
+    case PivotRecordCellKind::kIndexText:
+      out.append("<x");
+      append_xml_attr(out, "v", *pivot::live_index_text(record, i)->text);
+      out.append("/>");
+      return;
+    case PivotRecordCellKind::kIndexBare:
+      out.append("<x/>");
+      return;
+    case PivotRecordCellKind::kIndexInt:
+      out.append("<x");
+      append_xml_attr_int(out, "v", ClampedIndex(record.cells[i].as_number()));
+      out.append("/>");
+      return;
+    default:
+      AppendInlineKind(out, record.cells[i], kind, date1904);
+      return;
+  }
+}
+
+/// FNV-1a fed field by field; every variable-length payload is length-prefixed so adjacent entries cannot alias.
+class Fnv1a64Stream {
+ public:
+  void byte(std::uint8_t b) {
+    hash_ ^= b;
+    hash_ *= kFnv1a64Prime;
+  }
+  void u64(std::uint64_t v) {
+    for (int k = 0; k < 8; ++k) {
+      byte(static_cast<std::uint8_t>(v >> (8 * k)));
+    }
+  }
+  void text(std::string_view s) {
+    u64(s.size());
+    for (char c : s) {
+      byte(static_cast<std::uint8_t>(c));
+    }
+  }
+  std::uint64_t value() const { return hash_; }
+
+ private:
+  std::uint64_t hash_ = kFnv1a64OffsetBasis;
+};
 
 /// Emits the captured `<sharedItems>` content-hint / range attributes
 /// verbatim (present stays present with its value, absent stays absent).
@@ -709,28 +791,75 @@ std::string write_pivot_cache_records(const pivot::PivotCache& cache, const Pivo
         out.append("/>");
         continue;
       }
-      // Missing trailing cells become `<m/>` so every `<r>` has exactly one
-      // child per database field; the reader pre-fills symmetrically.
-      if (i >= record.cells.size()) {
-        out.append("<m/>");
-        continue;
-      }
-      const Value& cell = record.cells[i];
-      const bool emit_index = pivot::cell_is_shared_index(record, cache.fields()[i], i) &&
-                              (cell.is_number() || pivot::live_index_text(record, i) != nullptr);
       const bool as_date =
           FlagAt(record.cell_is_date, i) || (plan != nullptr && i < plan->fields.size() && plan->fields[i].dates);
-      if (emit_index) {
-        AppendSharedIndex(out, record, i);
-      } else {
-        AppendInlineTypedValue(out, cell, as_date, date1904);
-      }
+      AppendRecordCell(out, record, i, ClassifyRecordCell(cache, record, i, as_date, date1904), date1904);
     }
     out.append("</r>");
   }
 
   out.append("</pivotCacheRecords>");
   return out;
+}
+
+std::uint64_t pivot_cache_records_fingerprint(const pivot::PivotCache& cache) {
+  Fnv1a64Stream h;
+  if (!cache.unread_records_xml().empty()) {
+    h.byte('U');
+    h.text(cache.unread_records_xml());
+    return h.value();
+  }
+  // As `write_pivot_cache_records(cache)` with no plan: date1904 is false and a cell is a date by its own flag only.
+  constexpr bool kDate1904 = false;
+  h.byte('W');
+  h.u64(cache.records().size());
+  const std::size_t field_count = cache.fields().size();
+  for (const pivot::PivotCacheRecord& record : cache.records()) {
+    h.byte('r');
+    for (std::size_t i = 0; i < field_count; ++i) {
+      if (!cache.fields()[i].is_database_field) {
+        continue;
+      }
+      const PivotRecordCellKind kind = ClassifyRecordCell(cache, record, i, FlagAt(record.cell_is_date, i), kDate1904);
+      h.byte(static_cast<std::uint8_t>(kind));
+      switch (kind) {
+        case PivotRecordCellKind::kIndexText:
+          h.text(*pivot::live_index_text(record, i)->text);
+          break;
+        case PivotRecordCellKind::kIndexInt:
+          h.u64(static_cast<std::uint64_t>(ClampedIndex(record.cells[i].as_number())));
+          break;
+        case PivotRecordCellKind::kDate:
+          h.text(pivot::group_date_iso(record.cells[i].as_number(), kDate1904));
+          break;
+        case PivotRecordCellKind::kText:
+          h.text(record.cells[i].as_text());
+          break;
+        case PivotRecordCellKind::kNumber: {
+          // `append_xml_number` spells zero, subnormals and NaN alike as "0"; every other double has its own text.
+          const double v = record.cells[i].as_number();
+          if (!(std::fabs(v) >= std::numeric_limits<double>::min())) {
+            h.byte(0);
+          } else {
+            std::uint64_t bits = 0;
+            std::memcpy(&bits, &v, sizeof bits);
+            h.byte(1);
+            h.u64(bits);
+          }
+          break;
+        }
+        case PivotRecordCellKind::kBool:
+          h.byte(record.cells[i].as_boolean() ? 1 : 0);
+          break;
+        case PivotRecordCellKind::kError:
+          h.text(display_name(record.cells[i].as_error()));
+          break;
+        default:
+          break;
+      }
+    }
+  }
+  return h.value();
 }
 
 }  // namespace formulon::io

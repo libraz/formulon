@@ -163,6 +163,11 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
 /// index `<x v="plan.record_index[r]"/>`, whatever the model holds.
 std::string write_pivot_cache_records(const pivot::PivotCache& cache, const PivotCacheWritePlan* plan = nullptr);
 
+/// A fingerprint of `write_pivot_cache_records(cache)` that is equal for two caches exactly when that output is,
+/// computed without building the XML. It hashes the unread records part as read, else one tagged, length-prefixed
+/// entry per database-field cell of every record, from the same per-cell decision the writer makes.
+std::uint64_t pivot_cache_records_fingerprint(const pivot::PivotCache& cache);
+
 }  // namespace formulon::io
 
 #endif  // FORMULON_IO_PIVOT_CACHE_WRITER_H_

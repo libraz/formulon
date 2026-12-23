@@ -72,7 +72,7 @@ std::optional<std::uint64_t> current_retained_part_fingerprint(const Workbook& w
       if (cache == nullptr) {
         return std::nullopt;
       }
-      return fnv1a64(write_pivot_cache_records(*cache));
+      return pivot_cache_records_fingerprint(*cache);
     }
 
     case PassthroughPart::RetainedOrigin::kStyles: {

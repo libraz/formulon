@@ -13,9 +13,10 @@
 //
 // Each fingerprint hashes the same canonical serialisation the OOXML
 // writer already produces for that model type (`write_pivot_table_definition`,
-// `write_pivot_cache_definition` / `write_pivot_cache_records`,
-// `write_styles`): a model field this fingerprint would miss is also a
-// field the OOXML round trip already fails to preserve. The styles
+// `write_pivot_cache_definition`, `write_styles`), or for cache records a
+// stream that is equal exactly when `write_pivot_cache_records` output is
+// (`pivot_cache_records_fingerprint`): a model field this fingerprint would
+// miss is also a field the OOXML round trip already fails to preserve. The styles
 // fingerprint also covers the cell formats in use (`collect_used_cell_xfs`:
 // cells, runs, row and column styles, merged references), so a styles part
 // passes through only while both are unchanged since load.
