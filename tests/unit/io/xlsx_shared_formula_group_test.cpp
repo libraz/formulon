@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -13,7 +14,10 @@
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
+#include "io/ooxml_writer_cell.h"
 #include "io/sheet_reader.h"
+#include "io/xlsb/ptg_writer.h"
+#include "parser/ast.h"
 #include "sheet.h"
 #include "support/ooxml_package_fixture.h"
 #include "support/roundtrip_symmetry.h"
@@ -411,6 +415,94 @@ TEST(XlsxSharedFormulaGroup, ExcelSavedGroupsSaveUnchanged) {
       }
       EXPECT_EQ(Formulas(ours), want);
     }
+  }
+}
+
+// (row, col, si, master, members) of each shared role the save computes, in the order it holds them.
+using RoleRow = std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, bool, std::uint32_t>;
+
+std::vector<RoleRow> SavedRoles(const Workbook& wb) {
+  const io::xlsb::NameShapes names = [](const parser::AstNode&) { return io::xlsb::NameShape{}; };
+  const io::SharedRoles roles = io::CollectSharedRoles(wb.sheet(0), names, io::xlsb::HostFunctionRecalc{});
+  std::vector<RoleRow> out;
+  for (const io::SharedRoles::Entry& entry : roles.entries()) {
+    out.emplace_back(static_cast<std::uint32_t>(entry.key >> 32U), static_cast<std::uint32_t>(entry.key & 0xFFFFFFFFU),
+                     entry.role.si, entry.role.master, entry.role.members);
+  }
+  return out;
+}
+
+// A sheet whose row `r` holds A`r` = `r` followed by the given cell markup.
+std::string GroupSheet(const std::vector<std::pair<std::uint32_t, std::string>>& rows) {
+  std::string xml;
+  for (const auto& [row, cells] : rows) {
+    xml += "<row r=\"" + std::to_string(row) + "\"><c r=\"A" + std::to_string(row) + "\"><v>" + std::to_string(row) +
+           "</v></c>" + cells + "</row>";
+  }
+  return SheetXml(xml);
+}
+
+std::string Master(std::string_view addr, std::string_view ref, int si, std::string_view formula) {
+  return "<c r=\"" + std::string(addr) + "\"><f t=\"shared\" ref=\"" + std::string(ref) + "\" si=\"" +
+         std::to_string(si) + "\">" + std::string(formula) + "</f></c>";
+}
+
+std::string Follower(std::string_view addr, int si) {
+  return "<c r=\"" + std::string(addr) + "\"><f t=\"shared\" si=\"" + std::to_string(si) + "\"/></c>";
+}
+
+// Two column groups side by side interleave by row in the roles' key order.
+TEST(XlsxSharedFormulaGroup, SideBySideColumnGroupsHoldRolesInRowOrder) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const Workbook wb = Load(GroupSheet({{2, Master("B2", "B2:B4", 0, "A2*2") + Master("C2", "C2:C4", 1, "A2+1")},
+                                         {3, Follower("B3", 0) + Follower("C3", 1)},
+                                         {4, Follower("B4", 0) + Follower("C4", 1)}}),
+                             threshold);
+    const std::vector<RoleRow> want{{1, 1, 0, true, 3},  {1, 2, 1, true, 3},  {2, 1, 0, false, 0},
+                                    {2, 2, 1, false, 0}, {3, 1, 0, false, 0}, {3, 2, 1, false, 0}};
+    EXPECT_EQ(SavedRoles(wb), want);
+  }
+}
+
+// Groups stacked down one column already come out in key order.
+TEST(XlsxSharedFormulaGroup, StackedGroupsHoldRolesInRowOrder) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const Workbook wb = Load(GroupSheet({{2, Master("B2", "B2:B3", 0, "A2*2")},
+                                         {3, Follower("B3", 0)},
+                                         {4, Master("B4", "B4:B5", 1, "A4+1")},
+                                         {5, Follower("B5", 1)}}),
+                             threshold);
+    const std::vector<RoleRow> want{{1, 1, 0, true, 2}, {2, 1, 0, false, 0}, {3, 1, 1, true, 2}, {4, 1, 1, false, 0}};
+    EXPECT_EQ(SavedRoles(wb), want);
+  }
+}
+
+// A two-dimensional group's members, walked column by column, are held in row order.
+TEST(XlsxSharedFormulaGroup, BlockGroupHoldsRolesInRowOrder) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const Workbook wb = Load(GroupSheet({{2, Master("B2", "B2:C3", 0, "A2*2") + Follower("C2", 0)},
+                                         {3, Follower("B3", 0) + Follower("C3", 0)}}),
+                             threshold);
+    const std::vector<RoleRow> want{{1, 1, 0, true, 4}, {1, 2, 0, false, 0}, {2, 1, 0, false, 0}, {2, 2, 0, false, 0}};
+    EXPECT_EQ(SavedRoles(wb), want);
+  }
+}
+
+// A block group whose left column an earlier group claims keeps the rest, with its master off the ref's corner.
+TEST(XlsxSharedFormulaGroup, BlockGroupPartlyClaimedEarlierHoldsTheRestInRowOrder) {
+  for (const std::size_t threshold : Thresholds()) {
+    SCOPED_TRACE(threshold);
+    const Workbook wb =
+        Load(GroupSheet({{2, Master("B2", "B2:B4", 0, "A2*2") + Master("C2", "B2:D3", 1, "A2+1") + Follower("D2", 1)},
+                         {3, Follower("B3", 0) + Follower("C3", 1) + Follower("D3", 1)},
+                         {4, Follower("B4", 0)}}),
+             threshold);
+    const std::vector<RoleRow> want{{1, 1, 0, true, 3},  {1, 2, 1, true, 4},  {1, 3, 1, false, 0}, {2, 1, 0, false, 0},
+                                    {2, 2, 1, false, 0}, {2, 3, 1, false, 0}, {3, 1, 0, false, 0}};
+    EXPECT_EQ(SavedRoles(wb), want);
   }
 }
 

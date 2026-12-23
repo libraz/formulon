@@ -980,6 +980,34 @@ std::uint64_t formula_cell_key(std::uint32_t row, std::uint32_t col) noexcept {
   return (static_cast<std::uint64_t>(col) << 32U) | row;
 }
 
+// Hands `visit(row, col)` every key of `cells` inside the rectangle, column-major: one ordered interval per column,
+// seeking to `(col, first_row)`, taking rows up to `last_row`, then seeking straight to the next column.
+template <typename Visit>
+void walk_formula_cells(const std::set<std::uint64_t>& cells, std::uint32_t first_row, std::uint32_t first_col,
+                        std::uint32_t last_row, std::uint32_t last_col, Visit&& visit) {
+  auto it = cells.lower_bound(formula_cell_key(first_row, first_col));
+  while (it != cells.end()) {
+    const auto col = static_cast<std::uint32_t>(*it >> 32U);
+    const auto row = static_cast<std::uint32_t>(*it & 0xFFFFFFFFU);
+    if (col > last_col) {
+      break;
+    }
+    if (row < first_row) {
+      it = cells.lower_bound(formula_cell_key(first_row, col));
+      continue;
+    }
+    if (row > last_row) {
+      if (col == last_col) {
+        break;
+      }
+      it = cells.lower_bound(formula_cell_key(first_row, col + 1U));
+      continue;
+    }
+    visit(row, col);
+    ++it;
+  }
+}
+
 }  // namespace
 
 std::vector<CellAddress> Sheet::formula_cells_in(std::uint32_t first_row, std::uint32_t first_col,
@@ -989,29 +1017,22 @@ std::vector<CellAddress> Sheet::formula_cells_in(std::uint32_t first_row, std::u
     return out;
   }
   const ReadLock guard(*this);
-  // One ordered interval per column: seek to `(col, first_row)`, take rows up
-  // to `last_row`, then seek straight to the next column's `first_row`.
-  auto it = formula_cells_.lower_bound(formula_cell_key(first_row, first_col));
-  while (it != formula_cells_.end()) {
-    const auto col = static_cast<std::uint32_t>(*it >> 32U);
-    const auto row = static_cast<std::uint32_t>(*it & 0xFFFFFFFFU);
-    if (col > last_col) {
-      break;
-    }
-    if (row < first_row) {
-      it = formula_cells_.lower_bound(formula_cell_key(first_row, col));
-      continue;
-    }
-    if (row > last_row) {
-      if (col == last_col) {
-        break;
-      }
-      it = formula_cells_.lower_bound(formula_cell_key(first_row, col + 1U));
-      continue;
-    }
-    out.push_back(CellAddress{row, col});
-    ++it;
+  walk_formula_cells(formula_cells_, first_row, first_col, last_row, last_col,
+                     [&out](std::uint32_t row, std::uint32_t col) { out.push_back(CellAddress{row, col}); });
+  return out;
+}
+
+std::vector<Sheet::FormulaCellRef> Sheet::formula_cell_refs_in(std::uint32_t first_row, std::uint32_t first_col,
+                                                               std::uint32_t last_row, std::uint32_t last_col) const {
+  std::vector<FormulaCellRef> out;
+  if (!rect_in_grid(first_row, first_col, last_row, last_col)) {
+    return out;
   }
+  const ReadLock guard(*this);
+  walk_formula_cells(formula_cells_, first_row, first_col, last_row, last_col,
+                     [this, &out](std::uint32_t row, std::uint32_t col) {
+                       out.push_back(FormulaCellRef{CellAddress{row, col}, cell_at_locked(row, col)});
+                     });
   return out;
 }
 
