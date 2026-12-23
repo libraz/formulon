@@ -152,18 +152,12 @@ void merge_spans(std::vector<Span>& spans) {
   spans.resize(out);
 }
 
-// Whether a rule reads a referenced formula cell's stored value, the one the sheet shows, rather than evaluating it
-// again: when the workbook holds no pending cell. A context with no workbook has no dirty set to consult.
-bool reads_stored_values(const eval::EvalContext& ctx) {
-  const Workbook* const workbook = ctx.workbook();
-  return workbook != nullptr && !workbook->has_dirty_cells();
-}
-
-// `source` whose evaluation context drops its recursive state when rules read stored values.
+// `source` whose evaluation context drops its recursive state: a rule reads each formula cell it references at its
+// stored value, the one the sheet shows, rather than evaluating it again.
 class RuleReadHost {
  public:
   explicit RuleReadHost(const CFHost& source) : host_(source) {
-    if (host_.eval_ctx != nullptr && reads_stored_values(*host_.eval_ctx)) {
+    if (host_.eval_ctx != nullptr) {
       stored_ctx_.emplace(host_.eval_ctx->without_state());
       host_.eval_ctx = &*stored_ctx_;
     }

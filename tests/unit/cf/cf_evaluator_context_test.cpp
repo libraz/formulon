@@ -631,15 +631,31 @@ TEST(CFEvaluator, RuleReadsAVolatileCellsStoredValueOnACalculatedBook) {
   EXPECT_EQ(RuleVerdicts(wb, "$A$1=0.25"), "at=1 range=1");
 }
 
-// A workbook with pending cells keeps evaluating the cells a rule reads, so an uncalculated formula is not read
-// as its blank stored value; once calculated, the stored value agrees.
-TEST(CFEvaluator, RuleEvaluatesAPendingCellAndReadsItOnceCalculated) {
+// A rule reads a formula cell that has never been calculated as it is stored, blank, and the calculated value once
+// the workbook is calculated.
+TEST(CFEvaluator, RuleReadsAPendingCellAsStoredUntilCalculated) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 0U, "=2+3").has_value());
   ASSERT_TRUE(wb.has_dirty_cells());
-  EXPECT_EQ(RuleVerdicts(wb, "$A$1=5"), "at=1 range=1");
+  EXPECT_EQ(RuleVerdicts(wb, "$A$1=5"), "at=0 range=0");
+  EXPECT_EQ(RuleVerdicts(wb, "ISBLANK($A$1)"), "at=1 range=1");
   Recalc(wb);
   EXPECT_EQ(RuleVerdicts(wb, "$A$1=5"), "at=1 range=1");
+}
+
+// Under manual calculation a rule reads a formula cell whose precedent changed at its stale stored value, as the
+// sheet shows it, while the changed constant reads as entered.
+TEST(CFEvaluator, RuleReadsAStaleCellUnderManualCalculation) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 1U, "=A1*2").has_value());
+  Recalc(wb);
+  wb.set_calc_mode(CalcMode::kManual);
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 0U, Value::number(10.0)).has_value());
+  ASSERT_TRUE(wb.has_dirty_cells());
+  EXPECT_EQ(RuleVerdicts(wb, "$B$1>5"), "at=0 range=0");
+  EXPECT_EQ(RuleVerdicts(wb, "$B$1=2"), "at=1 range=1");
+  EXPECT_EQ(RuleVerdicts(wb, "$A$1=10"), "at=1 range=1");
 }
 
 // A rule reads an iterative cycle's member at its iterated value, a spill's anchor and member cells, and a cell of

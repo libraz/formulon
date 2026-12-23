@@ -449,12 +449,18 @@ TEST(CFEvaluator, RangeEvaluatorReportsShiftExhaustionEvenWhenRuleDoesNotMatch) 
   EXPECT_EQ(result.error().context.find("requested="), std::string::npos);
 }
 
-TEST(CFEvaluator, RecursiveComputedTextUsesPrivateMemoAcrossTargetsAndAnchors) {
+// A rule reads each formula cell at its stored value and never evaluates it in the caller's state: the caller's memo,
+// depth and allocation flag are as they were, across targets and anchors.
+TEST(CFEvaluator, StoredTextReadsLeaveTheCallerStateUntouchedAcrossTargetsAndAnchors) {
   CFEvalHarness harness;
   harness.sheet.set_cell_formula(0U, 0U, "=\"match\"");  // A1
   harness.sheet.set_cell_formula(1U, 0U, "=\"no\"");     // A2
   harness.sheet.set_cell_formula(0U, 1U, "=\"no\"");     // B1
   harness.sheet.set_cell_formula(1U, 1U, "=\"match\"");  // B2
+  harness.sheet.set_cell_cached_value(0U, 0U, Value::text("match"));
+  harness.sheet.set_cell_cached_value(1U, 0U, Value::text("no"));
+  harness.sheet.set_cell_cached_value(0U, 1U, Value::text("no"));
+  harness.sheet.set_cell_cached_value(1U, 1U, Value::text("match"));
 
   const auto make_expression = [](std::int32_t priority, std::string id) {
     CFRule rule = MakeRule(RuleType::Expression);
@@ -501,7 +507,8 @@ TEST(CFEvaluator, RecursiveComputedTextUsesPrivateMemoAcrossTargetsAndAnchors) {
   EXPECT_FALSE(caller_state.out_of_memory());
 }
 
-TEST(CFEvaluator, PreparedFormulaPreservesReadObserverCachedValuesAndDependencies) {
+// A prepared rule reads A1's cached value, not its formula, and records no read in the caller's observing state.
+TEST(CFEvaluator, PreparedFormulaReadsCachedValuesOutsideTheCallerObserver) {
   CFEvalHarness harness;
   harness.sheet.set_cell_formula(0U, 0U, "=1");
   harness.sheet.set_cell_cached_value(0U, 0U, Value::number(0.0));
@@ -525,9 +532,8 @@ TEST(CFEvaluator, PreparedFormulaPreservesReadObserverCachedValuesAndDependencie
   const auto result = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 1U, 0U, 1U), host);
 
   ASSERT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
-  EXPECT_TRUE(result.value().empty());  // A1's cached 0 is observed, not its formula text (=1).
-  ASSERT_EQ(observer.observed_reads().size(), 1U);
-  EXPECT_EQ(observer.observed_reads()[0], 42U);
+  EXPECT_TRUE(result.value().empty());  // A1's cached 0 is read, not its formula text (=1).
+  EXPECT_TRUE(observer.observed_reads().empty());
   EXPECT_EQ(observer.lookup_memo(&harness.sheet, 9U, 9U), caller_memo);
   EXPECT_EQ(observer.lookup_memo(&harness.sheet, 0U, 0U), nullptr);
   EXPECT_EQ(observer.depth(), 0U);
