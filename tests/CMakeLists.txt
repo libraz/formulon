@@ -630,6 +630,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/drawing/drawing_clone_test.cpp
   unit/drawing/connector_route_test.cpp
   unit/drawing/drawing_edit_test.cpp
+  unit/drawing/drawing_edit_placement_test.cpp
   unit/drawing/drawing_edit_kinds_test.cpp
   unit/drawing/drawing_names_test.cpp
   unit/drawing/drawing_snapshot_test.cpp
