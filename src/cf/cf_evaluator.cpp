@@ -152,6 +152,32 @@ void merge_spans(std::vector<Span>& spans) {
   spans.resize(out);
 }
 
+// Whether a rule reads a referenced formula cell's stored value, the one the sheet shows, rather than evaluating it
+// again: when the workbook holds no pending cell. A context with no workbook has no dirty set to consult.
+bool reads_stored_values(const eval::EvalContext& ctx) {
+  const Workbook* const workbook = ctx.workbook();
+  return workbook != nullptr && !workbook->has_dirty_cells();
+}
+
+// `source` whose evaluation context drops its recursive state when rules read stored values.
+class RuleReadHost {
+ public:
+  explicit RuleReadHost(const CFHost& source) : host_(source) {
+    if (host_.eval_ctx != nullptr && reads_stored_values(*host_.eval_ctx)) {
+      stored_ctx_.emplace(host_.eval_ctx->without_state());
+      host_.eval_ctx = &*stored_ctx_;
+    }
+  }
+  RuleReadHost(const RuleReadHost&) = delete;
+  RuleReadHost& operator=(const RuleReadHost&) = delete;
+
+  const CFHost& host() const noexcept { return host_; }
+
+ private:
+  CFHost host_;
+  std::optional<eval::EvalContext> stored_ctx_;
+};
+
 }  // namespace
 
 struct PreparedCfEvaluator::Impl {
@@ -309,7 +335,8 @@ Expected<std::vector<CFMatch>, Error> PreparedCfEvaluator::evaluate_checked(Cell
 std::vector<CFMatch> evaluate_cf_at(const Sheet& sheet, CellAddress target, const CFHost& host) {
   const eval::RecalcEngine::HostFailureLog::Scope host_failures(host.eval_ctx != nullptr ? host.eval_ctx->workbook()
                                                                                          : nullptr);
-  PreparedCfEvaluator prepared(sheet, host);
+  const RuleReadHost reads(host);
+  PreparedCfEvaluator prepared(sheet, reads.host());
   return prepared.evaluate(target);
 }
 
@@ -347,7 +374,8 @@ Expected<std::vector<CFRangeCellMatches>, Error> evaluate_cf_for_range(const She
   }
 
   // One priority plan and its per-block caches serve the whole viewport.
-  PreparedCfEvaluator prepared(sheet, host);
+  const RuleReadHost reads(host);
+  PreparedCfEvaluator prepared(sheet, reads.host());
 
   // Row-major sweep over the union of the clipped rectangles. Rows come
   // from their merged row spans (ascending, disjoint) and each row's

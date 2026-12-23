@@ -3,7 +3,9 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 
+#include "calc_settings.h"
 #include "cell.h"
 #include "cf/cf_evaluator.h"
 #include "cf/cf_helpers.h"
@@ -12,6 +14,7 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "utils/arena.h"
@@ -585,6 +588,80 @@ TEST(CFEvaluator, AgreeingTextRulesMatchTheMeasuredCells) {
 TEST(CFEvaluator, TextRuleWithoutFormulaStillMatchesByText) {
   EXPECT_EQ(TextRuleMatches(RuleType::ContainsText, "x", std::nullopt), "A1 A3 ");
   EXPECT_EQ(TextRuleMatches(RuleType::NotContainsText, "x", std::nullopt), "A2 A4 ");
+}
+
+// The rule `formula` on Sheet1!C1, judged through `evaluate_cf_at` and `evaluate_cf_for_range`: "at=<0|1>
+// range=<0|1>", 1 when the rule fires.
+std::string RuleVerdicts(Workbook& wb, const std::string& formula) {
+  Sheet& sheet = wb.sheet(0);
+  sheet.mutable_conditional_formats().clear();
+  ConditionalFormat block;
+  block.sqref.push_back(MakeRange(0U, 2U, 0U, 2U));
+  CFRule rule = MakeRule(RuleType::Expression);
+  rule.formula1 = formula;
+  block.rules.push_back(std::move(rule));
+  sheet.mutable_conditional_formats().push_back(std::move(block));
+  Arena arena;
+  eval::EvalState state;
+  state.hold_cycle_members();
+  const eval::EvalContext eval_ctx(wb, sheet, state);
+  CFHost host;
+  host.arena = &arena;
+  host.registry = &eval::default_registry();
+  host.eval_ctx = &eval_ctx;
+  const bool at = !evaluate_cf_at(sheet, At(0U, 2U), host).empty();
+  const auto range = evaluate_cf_for_range(sheet, MakeRange(0U, 2U, 0U, 2U), host);
+  EXPECT_TRUE(range.has_value());
+  const bool in_range = range.has_value() && !range.value().empty();
+  return std::string("at=") + (at ? "1" : "0") + " range=" + (in_range ? "1" : "0");
+}
+
+void Recalc(Workbook& wb) {
+  ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());
+  ASSERT_FALSE(wb.has_dirty_cells());
+}
+
+// On a calculated workbook a rule reads a volatile cell's stored value, the one the sheet shows, every time.
+TEST(CFEvaluator, RuleReadsAVolatileCellsStoredValueOnACalculatedBook) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 0U, "=RAND()").has_value());
+  Recalc(wb);
+  wb.sheet(0).set_cell_cached_value(0U, 0U, Value::number(0.25));
+  EXPECT_EQ(RuleVerdicts(wb, "$A$1=0.25"), "at=1 range=1");
+  EXPECT_EQ(RuleVerdicts(wb, "$A$1=0.25"), "at=1 range=1");
+}
+
+// A workbook with pending cells keeps evaluating the cells a rule reads, so an uncalculated formula is not read
+// as its blank stored value; once calculated, the stored value agrees.
+TEST(CFEvaluator, RuleEvaluatesAPendingCellAndReadsItOnceCalculated) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 0U, "=2+3").has_value());
+  ASSERT_TRUE(wb.has_dirty_cells());
+  EXPECT_EQ(RuleVerdicts(wb, "$A$1=5"), "at=1 range=1");
+  Recalc(wb);
+  EXPECT_EQ(RuleVerdicts(wb, "$A$1=5"), "at=1 range=1");
+}
+
+// A rule reads an iterative cycle's member at its iterated value, a spill's anchor and member cells, and a cell of
+// another sheet as calculated.
+TEST(CFEvaluator, RuleReadsCycleSpillAndOtherSheetCellsAsCalculated) {
+  Workbook wb = Workbook::create();
+  IterativeOptions options;
+  options.enabled = true;
+  options.max_iterations = 3U;
+  wb.set_iterative_options(options);
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 0U, "=A1+1").has_value());
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 3U, "=SEQUENCE(3)").has_value());
+  const std::size_t other = wb.add_sheet("Sheet2");
+  ASSERT_TRUE(wb.set_cell_formula(other, 0U, 0U, "=2*3").has_value());
+  Recalc(wb);
+  const Value iterated = wb.sheet(0).resolve_cell_value(0U, 0U);
+  ASSERT_TRUE(iterated.is_number());
+  ASSERT_GT(iterated.as_number(), 0.0);
+  EXPECT_EQ(RuleVerdicts(wb, "$A$1=" + std::to_string(static_cast<int>(iterated.as_number()))), "at=1 range=1");
+  EXPECT_EQ(RuleVerdicts(wb, "AND($D$1=1,$D$3=3)"), "at=1 range=1");
+  EXPECT_EQ(RuleVerdicts(wb, "SUM($D$1#)=6"), "at=1 range=1");
+  EXPECT_EQ(RuleVerdicts(wb, "Sheet2!$A$1=6"), "at=1 range=1");
 }
 
 }  // namespace

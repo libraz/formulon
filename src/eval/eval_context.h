@@ -469,6 +469,15 @@ class EvalContext {
     return copy;
   }
 
+  /// Returns a copy of `*this` with no recursive-evaluation state: a formula
+  /// cell it reads yields its stored value, as under `workbook_only`, and every
+  /// other setting is kept.
+  EvalContext without_state() const noexcept {
+    EvalContext copy = *this;
+    copy.state_ = nullptr;
+    return copy;
+  }
+
   /// Returns a copy of `*this` whose implicit intersection (`@`, `_xlfn.SINGLE`)
   /// reduces an area to its top-left cell instead of projecting the formula
   /// cell onto it; the formula cell still answers `ROW()` and the like. Excel
