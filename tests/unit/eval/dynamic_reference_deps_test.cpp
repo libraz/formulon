@@ -758,6 +758,31 @@ TEST(CycleFreeze, CellFirstDirtiedInALaterWaveKeepsItsPrior) {
   EXPECT_TRUE(HasCycleMark(marks, eval::CellNodeId{0U, 1U, kE}));
 }
 
+TEST(CycleFreeze, CycleClosedBySpillInALaterWaveHasNoPrior) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 7U, Value::boolean(true))));
+  // C1's spill blocks B2 until H1 turns false; B2's spill then covers C2, which A2 reads.
+  Formula(wb, {0U, kC}, "=IF(H1,SEQUENCE(3),0)");
+  Recalc(wb);
+  Formula(wb, {1U, kA}, "=C2+1");
+  Formula(wb, {1U, kB}, "=SEQUENCE(1,2)+A2*0");
+  Formula(wb, {1U, kD}, "=A2+10");
+  Recalc(wb);
+  ExpectNumberAt(wb, {1U, kA}, 3.0, "A2 before the cycle");
+  ExpectNumberAt(wb, {1U, kD}, 13.0, "D2 before the cycle");
+
+  // A2 and D2 commit in the first wave; the cycle through B2's spill closes in the wave that follows, so they
+  // have no value from before the recalc and freeze at 0.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 7U, Value::boolean(false))));
+  const eval::RecalcStats stats = Recalc(wb);
+  EXPECT_EQ(stats.cycle_cells, 2U);
+  ExpectNumberAt(wb, {1U, kA}, 0.0, "A2 frozen value");
+  ExpectNumberAt(wb, {1U, kB}, 0.0, "B2 frozen value");
+  ExpectNumberAt(wb, {1U, kD}, 0.0, "D2 frozen value");
+  EXPECT_TRUE(At_(wb, {1U, kC}).is_blank());
+  EXPECT_EQ(CycleMarks(wb), (std::vector<eval::CellNodeId>{{0U, 1U, kA}, {0U, 1U, kB}, {0U, 1U, kD}}));
+}
+
 TEST(CycleReaders, DynamicReaderEvaluatedBeforeTheClosureIsJudgedAgain) {
   Workbook wb = Workbook::create();
   Number(wb, {0U, 6U}, 6.0);

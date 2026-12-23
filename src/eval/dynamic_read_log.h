@@ -165,6 +165,9 @@ class DynamicReadLog {
   /// Visits formula cells reached by the dynamic-reader dependency walk.
   void walk_fed_by_readers(const std::vector<CellNodeId>& nodes);
 
+  /// Whether `cell` was committed earlier in this recalc; indexes the commits logged since the last call.
+  bool committed_in_recalc(CellNodeId cell);
+
   const Workbook& workbook_;
   const VolatileTracker& volatiles_;
   const DepGraph& graph_;
@@ -176,7 +179,10 @@ class DynamicReadLog {
   mutable CellIndex commits_;
   mutable bool commits_indexed_ = false;
   CellIndex iterative_members_;
-  std::unordered_set<CellNodeId, CellNodeIdHash> committed_in_recalc_;
+  // Every commit of the recalc under full capture, indexed only when a capture follows a commit.
+  std::vector<CellNodeId> committed_in_recalc_;
+  std::unordered_set<CellNodeId, CellNodeIdHash> committed_index_;
+  std::size_t committed_indexed_ = 0;
   Arena prior_arena_;
   std::unordered_map<CellNodeId, PriorValue, CellNodeIdHash> prior_values_;
   const DynamicReadLog* lent_ = nullptr;

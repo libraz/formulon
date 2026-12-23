@@ -65,7 +65,7 @@ void DynamicReadLog::note_commit(CellNodeId cell, std::uint64_t ordinal) {
   assert(!commits_indexed_);
   commit_log_.emplace_back(cell, ordinal);
   if (full_capture_) {
-    committed_in_recalc_.insert(cell);
+    committed_in_recalc_.push_back(cell);
   }
 }
 
@@ -142,6 +142,13 @@ void DynamicReadLog::walk_fed_by_readers(const std::vector<CellNodeId>& nodes) {
   }
 }
 
+bool DynamicReadLog::committed_in_recalc(CellNodeId cell) {
+  for (; committed_indexed_ < committed_in_recalc_.size(); ++committed_indexed_) {
+    committed_index_.insert(committed_in_recalc_[committed_indexed_]);
+  }
+  return committed_index_.count(cell) != 0U;
+}
+
 void DynamicReadLog::capture_prior(CellNodeId cell, const Sheet& sheet) {
   if (find_prior(cell) != nullptr) {
     return;
@@ -152,7 +159,7 @@ void DynamicReadLog::capture_prior(CellNodeId cell, const Sheet& sheet) {
     return;
   }
   PriorValue& prior = prior_values_.try_emplace(cell).first->second;
-  if (committed_in_recalc_.count(cell) != 0U) {
+  if (committed_in_recalc(cell)) {
     prior.absent = true;
     return;
   }
