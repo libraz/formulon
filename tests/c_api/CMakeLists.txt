@@ -75,6 +75,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_pivot_report_test.cpp
   formulon_c_pivot_save_shape_test.cpp
   formulon_c_pivot_blocked_test.cpp
+  formulon_c_pivot_recalc_scope_test.cpp
   formulon_c_pivot_shared_item_limit_test.cpp
   formulon_c_print_settings_test.cpp
   sheet_xml_empty_strings_test.cpp

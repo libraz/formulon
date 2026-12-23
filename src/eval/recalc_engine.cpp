@@ -207,6 +207,15 @@ std::vector<CellNodeId> RecalcEngine::LockedMutator::external_name_callers() con
   return cells;
 }
 
+void RecalcEngine::LockedMutator::mark_pivot_data_readers_dirty() const {
+  if (engine_.should_count_dirty_mark_locked()) {
+    ++engine_.dirty_mark_count_;
+  }
+  for (const CellNodeId cell : engine_.pivot_data_readers_) {
+    engine_.mark_dirty_locked(cell);
+  }
+}
+
 ExtractedDeps RecalcEngine::LockedMutator::registered_static_dependencies(CellNodeId cell) const {
   return engine_.registered_static_dependencies_locked(cell);
 }
@@ -1083,6 +1092,9 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   if (deps.calls_external_name) {
     external_name_callers_.insert(cell);
   }
+  if (deps.calls_getpivotdata) {
+    pivot_data_readers_.insert(cell);
+  }
   if (deps.host_thread_affine) {
     host_thread_affine_cells_.insert(cell);
   }
@@ -1439,6 +1451,7 @@ void RecalcEngine::drop_cell_registrations_locked(CellNodeId cell) {
   }
   volatiles_.unregister_cell(cell);
   external_name_callers_.erase(cell);
+  pivot_data_readers_.erase(cell);
   host_thread_affine_cells_.erase(cell);
   name_readers_.erase_reader(cell);
   table_readers_.erase_reader(cell);
@@ -1587,6 +1600,7 @@ void RecalcEngine::reset_graph_locked() {
   volatiles_.clear();
   volatile_reads_.clear();
   external_name_callers_.clear();
+  pivot_data_readers_.clear();
   host_thread_affine_cells_.clear();
   name_readers_.clear();
   table_readers_.clear();

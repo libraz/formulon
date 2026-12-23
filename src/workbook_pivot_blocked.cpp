@@ -294,9 +294,9 @@ std::size_t Workbook::settle_blocked_pivots() {
       }
     }
   }
-  // A recovered report's cells may be read through references that saw no cell write.
+  // A recovered report's cells are marked by their writes; GETPIVOTDATA reads the pivot itself.
   if (rendered) {
-    mark_all_formulas_dirty_locked(sheets_, engine_->locked_mutator());
+    engine_->locked_mutator().mark_pivot_data_readers_dirty();
   }
   return projected;
 }
@@ -398,7 +398,7 @@ Expected<void, Error> Workbook::move_pivot(std::size_t sheet_index, std::size_t 
   table.set_projected_extent(std::nullopt);
   table.set_anchor(row, col, 1U, 1U);
   pivot::clear_derived_state(table);
-  mark_all_formulas_dirty();
+  mark_pivot_data_readers_dirty();
   RETURN_IF_ERROR(project_pivot(sheet_index, pivot_index, ReportPlacement::kBlock));
   if (!table.blocked().has_value()) {
     pivot::drop_derived_location(table);

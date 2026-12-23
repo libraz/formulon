@@ -320,13 +320,13 @@ fm_status_t apply_add_pivot(fm_workbook_t* wb, std::size_t sheet_index, const fm
     return rc;
   }
   *out_pivot_index = pivot_index;
-  wb->workbook().mark_all_formulas_dirty();
+  wb->workbook().mark_pivot_data_readers_dirty();
   return 0;
 }
 
 fm_status_t apply_remove_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {
   RETURN_IF_ERROR_WITH(wb->workbook().remove_pivot(sheet_index, pivot_index), set_last_error);
-  wb->workbook().mark_all_formulas_dirty();
+  wb->workbook().mark_pivot_data_readers_dirty();
   return 0;
 }
 

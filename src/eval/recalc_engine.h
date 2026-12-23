@@ -286,6 +286,9 @@ class RecalcEngine {
     /// itself (`ExtractedDeps::calls_external_name`), in row-major order per
     /// sheet. Host function registration re-registers and dirties them.
     std::vector<CellNodeId> external_name_callers() const;
+    /// Records that a pivot's result changed: counts as one dirty mark and dirties every formula that calls
+    /// GETPIVOTDATA (`ExtractedDeps::calls_getpivotdata`), since those read the result rather than its cells.
+    void mark_pivot_data_readers_dirty() const;
     /// Applies a row/column edit on `sheet_id` to the engine's cell-keyed state in place, before the physical
     /// move. The caller has already unregistered every formula the edit removes. `reregister` (old keys) are
     /// the formulas whose dependencies do not move by the cell rule; their registrations are dropped here.
@@ -1035,6 +1038,8 @@ class RecalcEngine {
   VolatileReadIndex volatile_reads_;
   // Formula cells with `ExtractedDeps::calls_external_name`.
   std::unordered_set<CellNodeId, CellNodeIdHash> external_name_callers_;
+  // Formula cells with `ExtractedDeps::calls_getpivotdata`.
+  std::unordered_set<CellNodeId, CellNodeIdHash> pivot_data_readers_;
   // Formula cells with `ExtractedDeps::host_thread_affine`; the parallel
   // scheduler runs their components on the calling thread.
   std::unordered_set<CellNodeId, CellNodeIdHash> host_thread_affine_cells_;

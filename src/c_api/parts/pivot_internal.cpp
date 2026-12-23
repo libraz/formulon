@@ -160,7 +160,7 @@ bool pivot_spill_info(const formulon::pivot::PivotTable& table, fm_spill_info_t*
 
 void invalidate_pivot_result(formulon::Workbook& wb, formulon::pivot::PivotTable& table) {
   formulon::pivot::clear_derived_state(table);
-  wb.mark_all_formulas_dirty();
+  wb.mark_pivot_data_readers_dirty();
 }
 
 void invalidate_pivot_results_for_cache(formulon::Workbook& wb, std::uint32_t cache_id) {

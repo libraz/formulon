@@ -185,7 +185,7 @@ void mark_base_dates(PivotCache& cache, std::size_t base) {
 
 void invalidate_tables(Workbook& wb, std::uint32_t cache_id) {
   for_each_cache_table(wb, cache_id, clear_derived_state);
-  wb.mark_all_formulas_dirty();
+  wb.mark_pivot_data_readers_dirty();
 }
 
 // The pivot `(sheet, pivot)`, its cache and the base of its field `field`.

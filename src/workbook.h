@@ -187,6 +187,12 @@ enum class ReportPlacement : std::uint8_t {
   kRefuse,  ///< Creation: occupants or the sheet edge refuse it.
 };
 
+/// What ran a pivot cache refresh, which decides the formulas it marks dirty.
+enum class PivotRefreshTrigger : std::uint8_t {
+  kCommand,  ///< A refresh command: the report cells it writes, plus the GETPIVOTDATA readers.
+  kOpen,     ///< A refreshOnLoad cache at open: every formula, as the open path has no measured narrower rule.
+};
+
 /// The object kind a table style is applied to.
 enum class StyleKind : std::uint8_t {
   kTable,
@@ -1089,6 +1095,10 @@ class Workbook {
   /// other host-dependent branches) is too broad to scope the way a
   /// defined-name or table edit can.
   void mark_all_formulas_dirty();
+
+  /// Marks dirty every formula that calls GETPIVOTDATA. A pivot edit does this: GETPIVOTDATA reads a pivot's
+  /// result by identity, while readers of the report's cells are marked by the cell writes that draw it.
+  void mark_pivot_data_readers_dirty();
 
   /// Applies Excel's open-time stale rule to a workbook a reader just built,
   /// whose formulas registration left all dirty. A book Excel recalculates at
@@ -2899,6 +2909,9 @@ class Workbook {
   Expected<void, Error> recalc_data_tables_after_pass(bool evaluated_any, const eval::FunctionRegistry& registry);
   // `settle_pivot_refresh_on_load` once a refresh is pending.
   void refresh_pivot_caches_pending_on_load(const eval::FunctionRegistry& registry);
+  // `refresh_pivot_cache`, with what ran it.
+  Expected<void, Error> refresh_pivot_cache(std::uint32_t cache_id, const eval::FunctionRegistry& registry,
+                                            PivotRefreshTrigger trigger);
   Expected<void, Error> compute_data_tables(const eval::FunctionRegistry& registry);
 
   // `project_pivot` for a caller already holding the engine mutex.

@@ -105,6 +105,7 @@ struct WalkState {
   bool calls_external_name = false;
   bool host_thread_affine = false;
   bool host_recalc_always = false;
+  bool calls_getpivotdata = false;
   /// Set when a footprint walk meets a LAMBDA already open in it: that branch is the recursion, whose results are the
   /// other branches', so a union skips it instead of giving up.
   bool footprint_reentered = false;
@@ -1299,6 +1300,9 @@ void note_external_call(std::string_view written, WalkState& state) {
 // Records what builtin or host function `name` makes the formula: volatile, a run-time cell
 // reader, a host call. `call` is the call node, or null for the function taken as a value.
 void note_builtin_flags(std::string_view name, const parser::AstNode* call, WalkState& state) {
+  if (strings::case_insensitive_eq(strip_storage_prefix(name), "GETPIVOTDATA")) {
+    state.calls_getpivotdata = true;
+  }
   if (VolatileTracker::is_volatile_function(name)) {
     state.out->is_volatile = true;
     if (reads_cells_at_run_time(name, call)) {
@@ -1628,6 +1632,7 @@ ExtractedDeps extract_deps(const parser::AstNode& node, CellNodeId formula_cell,
   WalkState state{&deps, {}, formula_cell.sheet_id, formula_cell.row, formula_cell.sheet_id, &workbook, {}, {}, {}};
   walk(node, state);
   deps.calls_external_name = state.calls_external_name;
+  deps.calls_getpivotdata = state.calls_getpivotdata;
   deps.host_thread_affine = state.host_thread_affine;
   deps.is_volatile = deps.is_volatile || state.host_recalc_always;
   return deps;

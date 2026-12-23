@@ -136,6 +136,9 @@ std::string RecalcEngine::structural_digest_for_testing() const {
   for (const CellNodeId cell : external_name_callers_) {
     lines.push_back("external " + cell_text(cell));
   }
+  for (const CellNodeId cell : pivot_data_readers_) {
+    lines.push_back("pivotdata " + cell_text(cell));
+  }
   for (const CellNodeId cell : host_thread_affine_cells_) {
     lines.push_back("affine " + cell_text(cell));
   }
@@ -321,6 +324,7 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   volatiles_.rekey(relocation);
   volatile_reads_.rekey(relocation);
   (void)relocate_keys(external_name_callers_, relocation);
+  (void)relocate_keys(pivot_data_readers_, relocation);
   (void)relocate_keys(host_thread_affine_cells_, relocation);
   (void)relocate_keys(closure_candidates_, relocation);
   (void)relocate_keys(unresolved_cycle_cells_, relocation);

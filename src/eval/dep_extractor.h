@@ -172,6 +172,9 @@ struct ExtractedDeps {
   /// defined name, a lazy entry, a special form or a built-in of any
   /// profile, so registering or removing a host function can change it.
   bool calls_external_name = false;
+  /// True when a call to GETPIVOTDATA is reached, through names and LAMBDA bodies too. Such a formula reads a
+  /// pivot's result by identity, which no cell edge describes.
+  bool calls_getpivotdata = false;
   /// True when a call reaches a registered host function that is not
   /// thread-safe, so the formula must run on the calling thread.
   bool host_thread_affine = false;

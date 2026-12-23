@@ -422,7 +422,7 @@ void Workbook::invalidate_pivot_results(std::uint32_t cache_id) {
     table->set_projection_pending(true);
   }
   if (!tables.empty()) {
-    mark_all_formulas_dirty();
+    mark_pivot_data_readers_dirty();
   }
 }
 

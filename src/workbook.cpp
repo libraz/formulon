@@ -1007,6 +1007,11 @@ void Workbook::mark_all_formulas_dirty() {
   mark_all_formulas_dirty_locked(sheets_, engine_->locked_mutator());
 }
 
+void Workbook::mark_pivot_data_readers_dirty() {
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  engine_->locked_mutator().mark_pivot_data_readers_dirty();
+}
+
 void Workbook::respell_loaded_formulas(ExcelLocale locale, const std::vector<LoadedNameFold>& folds) {
   for (std::size_t i = 0; i < defined_names_.entries().size(); ++i) {
     std::string ordered =
