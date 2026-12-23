@@ -54,10 +54,11 @@ export interface WorkbookOoxml {
   /** Adds a number format code in the workbook profile's vocabulary and returns its id. The code is read as
    *  Excel reads one typed in the workbook's locale: each bare literal Excel narrows there becomes its ASCII
    *  or half-width form (under ja-JP `0、` reads as `0,` and `0％` as id 9). A built-in id whose profile code
-   *  equals that reading (lowest id first) wins, then an existing custom record, else a custom code is appended
-   *  at `max(existing_custom_id, 163) + 1`. Under en-US `m/d/yy` is id 14; the ECMA-376 spelling `mm-dd-yy` is
-   *  a custom format. `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character,
-   *  unless the workbook holds a code that saves alike; its record is returned, and it reads as it stands.
+   *  equals that reading (lowest id first) wins, then an existing custom record, or one that saves alike, else
+   *  a custom code is appended at `max(existing_custom_id, 163) + 1`. Under en-US `m/d/yy` is id 14; the
+   *  ECMA-376 spelling `mm-dd-yy` is a custom format. `getNumberFormat(addNumberFormat(x))` returns `x` for a
+   *  code with no narrowed character, unless the workbook holds a code that saves alike; its record is
+   *  returned, and it reads as it stands.
    *  A workbook already holding 206 custom formats, as many as Excel takes, refuses a new one with
    *  `StatusCode.PreconditionFailed`; a built-in or registered code still resolves. A new code Excel does not accept
    *  when typed into a cell in the workbook's profile, such as a section mixing a date or time token with a number

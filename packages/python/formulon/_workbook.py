@@ -12768,9 +12768,10 @@ class WorkbookOoxml(_NoCopy):
         becomes its ASCII or half-width form (under ja-JP ``0、`` reads as ``0,`` and
         ``0％`` as id 9). A built-in id whose profile code equals that reading wins (``m/d/yy`` is 14 under en-US);
         the ECMA-376 spelling ``mm-dd-yy`` becomes a custom format. The id is valid for the life of the workbook; a
-        save may renumber the custom formats a file supplied, and every record using one follows. A code a file holds is
-        kept, even one this method refuses as new; Excel itself asks to repair a workbook that holds such a code when it
-        opens it.
+        save may renumber the custom formats a file supplied, and every record using one follows. A code the workbook
+        already holds that saves alike resolves to that record, which reads as it stands. A code a file holds is kept,
+        even one this method refuses as new; Excel itself asks to repair a workbook that holds such a code when it opens
+        it.
 
         Raises:
           InvalidArgumentError: when the code is new and Excel does not accept it typed into a cell in the workbook's
