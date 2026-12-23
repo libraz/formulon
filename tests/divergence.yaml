@@ -1330,7 +1330,7 @@ entries:
     mode: skip-oracle
     scope: api-contract
     evidence: [tests/c_api/formulon_c_num_fmt_entry_test.cpp]
-    reason: "A number-format code entered with a quote glyph pair (U+201C, U+201E, U+301D) around text that holds a `\"` renders that text as Excel does (`0„\"„` shows 45356 as `45356\"`), but Excel stores and saves the pair as plain `\"` around the text with the inner `\"` left bare (`0\"\"\"`, `0\"\"\"\"`, `0\"a\"b\"`), a code that its own open then refuses with a content-repair prompt. Formulon stores and saves the inner `\"` escaped (`0\\\"`, `0\"a\"\\\"\"b\"`), which renders the same and reloads in Excel. Every locale, xlsx and xlsb alike."
+    reason: "A number-format code entered with a quote glyph pair (U+201C, U+201E, U+301D) around text that holds a `\"` renders that text as Excel does (`0„\"„` shows 45356 as `45356\"`), but Excel stores and saves the pair as plain `\"` around the text with the inner `\"` left bare (`0\"\"\"`, `0\"\"\"\"`, `0\"a\"b\"`); a file holding `0\"\"\"` draws Excel's content-repair prompt at open. Formulon stores and saves the inner `\"` escaped (`0\\\"`, `0\"a\"\\\"\"b\"`), which renders the same and reloads in Excel. Every locale, xlsx and xlsb alike."
     prefer: formulon
     first_noted: 2026-12-23
     last_verified_excel_version: "16.118"
