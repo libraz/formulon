@@ -76,8 +76,9 @@ Encoder::Encoder(const parser::AstNode& root, const std::vector<std::string>& sh
       sheet_ranges_(sheet_ranges),
       name_table_(name_table),
       base_(base),
-      evaluation_(evaluation),
-      offset_whole_axes_(evaluation == PtgEvaluation::kLegacy || evaluation == PtgEvaluation::kConditionalFormat),
+      evaluation_(evaluation == PtgEvaluation::kValidation ? PtgEvaluation::kLegacy : evaluation),
+      lets_as_array_(evaluation == PtgEvaluation::kConditionalFormat || evaluation == PtgEvaluation::kValidation),
+      offset_whole_axes_(evaluation_ == PtgEvaluation::kLegacy || evaluation == PtgEvaluation::kConditionalFormat),
       shapes_(names),
       promote_root_(root_class == PtgRootClass::kValue),
       name_body_(root_class == PtgRootClass::kReference && !base),
@@ -91,7 +92,7 @@ Encoder::Encoder(const parser::AstNode& root, const std::vector<std::string>& sh
     it = bare_negative ? parens_.erase(it) : std::next(it);
   }
   function_values_ = function_value_refs(root, names);
-  if (evaluation == PtgEvaluation::kLegacy) {
+  if (evaluation_ == PtgEvaluation::kLegacy) {
     implied_at_ = legacy_intersections(root, names);
     // With nothing to intersect, a legacy formula means what it means typed
     // into Excel 365, and is written the same way.

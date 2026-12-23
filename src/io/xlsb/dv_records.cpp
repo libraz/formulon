@@ -215,9 +215,11 @@ Expected<void, Error> EmitDVal14(std::vector<std::uint8_t>& dst, const DataValid
     if (sources[i]->empty()) {
       continue;
     }
-    // Excel stores a validation formula as a legacy one: an area under an operator is a single value.
-    ASSIGN_OR_RETURN(EncodedFeatureFormula f, encode_feature_formula(*sources[i], base.first_row, base.first_col,
-                                                                     RootClass(dv.type), ctx, PtgEvaluation::kLegacy));
+    // Excel stores a validation formula as a legacy one (an area under an operator is a single value) whose LET
+    // evaluates as an array.
+    ASSIGN_OR_RETURN(EncodedFeatureFormula f,
+                     encode_feature_formula(*sources[i], base.first_row, base.first_col, RootClass(dv.type), ctx,
+                                            PtgEvaluation::kValidation));
     emit_frt_formula(list, f);
     present |= bits[i];
     ++count;
@@ -405,7 +407,7 @@ Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::v
     const MergeRange base = sqref_base(dv->ranges);
     for (const std::string* f : {&dv->formula1, &dv->formula2}) {
       ASSIGN_OR_RETURN(auto encoded, encode_feature_formula(*f, base.first_row, base.first_col, RootClass(dv->type),
-                                                            ctx, PtgEvaluation::kLegacy));
+                                                            ctx, PtgEvaluation::kValidation));
       p.insert(p.end(), encoded.bytes.begin(), encoded.bytes.end());
     }
     emit_record(body, kBrtDVal, p);

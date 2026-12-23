@@ -355,7 +355,9 @@ class Encoder {
   /// See `PtgEvaluation`; a legacy formula with nothing to intersect is
   /// encoded as a dynamic-array one.
   PtgEvaluation evaluation_;
-  /// Handed in as `kLegacy` or `kConditionalFormat` (a cell, data-validation or CF formula), before the
+  /// A rule or validation formula: LET's bindings and body evaluate as an array (`emit_let`).
+  const bool lets_as_array_;
+  /// Handed in as `kLegacy`, `kValidation` or `kConditionalFormat` (a cell, data-validation or CF formula), before the
   /// dynamic-array normalisation: a relative whole column or row against the base cell is `PtgAreaN`.
   const bool offset_whole_axes_;
   Shapes shapes_;

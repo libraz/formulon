@@ -224,9 +224,9 @@ Expected<void, Error> Encoder::emit_let(const parser::AstNode& node, std::uint8_
     return unsupported_node("LetBinding(_xlfn.LET not registered)");
   }
   emit_name_ptg(kPtgName, it_let->second);  // PtgName (reference-class): the LET name-ref
-  // A rule evaluates LET's bindings and body as an array.
-  const FlagScope scope(in_array_operand_, in_array_operand_ || evaluation_ == PtgEvaluation::kConditionalFormat ||
-                                               (measured_calls_ && cls == kPtgArrayClass));
+  // A rule or a validation evaluates LET's bindings and body as an array.
+  const FlagScope scope(in_array_operand_,
+                        in_array_operand_ || lets_as_array_ || (measured_calls_ && cls == kPtgArrayClass));
   // Bindings and the body take their argument the way an `S` parameter does.
   const Slot slot = measured_calls_ ? Slot{'S', false} : Slot{};
   const std::uint32_t n = node.as_let_binding_count();

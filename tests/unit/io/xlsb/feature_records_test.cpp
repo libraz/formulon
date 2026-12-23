@@ -55,6 +55,7 @@
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/record_ids.h"
 #include "io/xlsb/styles_reader.h"
 #include "io/xlsb/styles_writer.h"
 #include "io/xlsb/writer.h"
@@ -898,6 +899,73 @@ TEST(XlsbFeatureRecords, CfAndDvFormulasAreCanonicalInTheModel) {
   auto again = io::write_ooxml(from_xlsb);
   ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
   ExpectStoredFeatureFormulas(again.value(), "xlsx -> xlsb -> xlsx");
+}
+
+// The formula1 token stream of each BrtDVal in the first sheet of an xlsb package.
+std::vector<std::string> ValidationFormulaTokens(const std::vector<std::uint8_t>& package) {
+  io::ZipReader zip;
+  EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
+  auto sheet = zip.read_entry("xl/worksheets/sheet1.bin");
+  EXPECT_TRUE(static_cast<bool>(sheet));
+  std::vector<std::string> out;
+  if (!sheet) {
+    return out;
+  }
+  const auto u32 = [](const std::uint8_t* p) {
+    return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8U) |
+           (static_cast<std::uint32_t>(p[2]) << 16U) | (static_cast<std::uint32_t>(p[3]) << 24U);
+  };
+  for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(sheet.value())) {
+    if (r.type != io::xlsb::kBrtDVal) {
+      continue;
+    }
+    const std::uint8_t* p = r.payload.data;
+    // Flags, the sqref (count then 16 bytes a range), four XLWideStrings, then formula1's cce and rgce.
+    std::size_t at = 8U + (16U * u32(p + 4));
+    for (int i = 0; i < 4; ++i) {
+      const std::uint32_t chars = u32(p + at);
+      at += 4U + (chars == 0xFFFFFFFFU ? 0U : 2U * chars);
+    }
+    const std::uint32_t cce = u32(p + at);
+    std::ostringstream hex;
+    for (std::uint32_t i = 0; i < cce; ++i) {
+      hex << "0123456789abcdef"[p[at + 4U + i] >> 4U] << "0123456789abcdef"[p[at + 4U + i] & 0xFU];
+    }
+    out.push_back(hex.str());
+  }
+  return out;
+}
+
+// A validation's LET evaluates its bindings and body as an array: a use of the name at an operator or call operand is
+// array class, and so are a call and a reference computed inside a binding, while a reference bound whole and the
+// name taken whole stay reference class. Tokens as Mac Excel 16.118 saves the same custom rule over E2:E7.
+TEST(XlsbFeatureRecords, ValidationLetTokensMatchExcel) {
+  const std::pair<const char*, const char*> kRows[] = {
+      {"LET(x,A2,x+1)>0", "230100000023020000002c00000000fcff63020000001e0100034204ff001e00000d"},
+      {"LET(x,A2,ABS(ROUND(x,0))>0)", "230100000023020000002c00000000fcff63020000001e0000611b006118001e00000d4204ff00"},
+      {"LET(x,INDEX(A2:B2,1),x>0)",
+       "230100000023020000002d0000000000000000fcfffdff1e010022021d0063020000001e00000d4204ff00"},
+      {"LET(x,A2+0,x>0)", "230100000023020000006c00000000fcff1e00000363020000001e00000d4204ff00"},
+      {"LET(x,ABS(A2),x>0)", "230100000023020000006c00000000fcff61180063020000001e00000d4204ff00"},
+      {"LET(x,A2,y,x*2,y>0)",
+       "230100000023020000002c00000000fcff230300000063020000001e02000563030000001e00000d4206ff00"},
+      {"LET(x,A2:B2,SUM(x*2))>0",
+       "230100000023020000002d0000000000000000fcfffdff63020000001e020005191000004204ff001e00000d"},
+      {"ISNUMBER(LET(x,A2,x))", "230100000023020000002c00000000fcff23020000004204ff00418000"},
+  };
+  for (const auto& [formula, tokens] : kRows) {
+    SCOPED_TRACE(formula);
+    Workbook wb = Workbook::create_empty();
+    Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+    DataValidation dv;
+    dv.ranges.push_back(MergeRange{1, 4, 6, 4});
+    dv.type = 7;  // custom
+    dv.formula1 = formula;
+    sheet.mutable_validations().push_back(dv);
+    auto xlsb = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    EXPECT_EQ(ValidationFormulaTokens(xlsb.value()), std::vector<std::string>{tokens});
+  }
 }
 
 TEST(XlsbFeatureRecords, WorkbookProtectionMatchesExcelsXlsxElement) {

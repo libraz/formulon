@@ -233,12 +233,15 @@ enum class PtgRootClass : std::uint8_t {
 /// (`kLegacyArray`) intersects nothing, so every written `@` is kept. A
 /// conditional-format formula (`kConditionalFormat`) gives any operand under a
 /// parameter other than a value one array class, a cell or a name included
-/// (`AND(H2>Lim)` -> 0x6C / 0x63).
+/// (`AND(H2>Lim)` -> 0x6C / 0x63). A data-validation formula
+/// (`kValidation`) is a legacy one whose LET bindings and body evaluate as an
+/// array, as a rule's do (`LET(x,A2,x>0)` stores x as 0x63).
 enum class PtgEvaluation : std::uint8_t {
   kDynamicArray,
   kLegacy,
   kLegacyArray,
   kConditionalFormat,
+  kValidation,
 };
 
 /// Maps a `NameRef` node to a `PtgSxName` index, or nullopt to resolve it as a defined name.
