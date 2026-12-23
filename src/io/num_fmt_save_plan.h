@@ -6,8 +6,9 @@
 // Excel's save declares, before the custom codes, the locale's code-carrying
 // built-in ids that a cell xf uses, in its own table order: 5 6 7 8 42 41 44 43,
 // then 23-26 under ja-JP, ko-KR, zh-CN and zh-TW and 63-66 under th-TH, each
-// with the code the locale renders it with. Under ja-JP a cell xf on id 63 is
-// saved on id 5.
+// with the code the locale renders it with. A cell xf on a built-in id no
+// record names is saved on the id Excel writes for it in the locale (under
+// ja-JP 27 on 57 and 63 on 5, under en-US 23 on 0 and 27 on 14).
 //
 // A record read from a file is rewritten as Excel's load and save rewrite it:
 // a code equal to the locale's rendering of built-ins moves its xfs to one

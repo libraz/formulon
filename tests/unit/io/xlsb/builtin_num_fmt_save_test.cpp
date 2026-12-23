@@ -375,6 +375,40 @@ TEST(BuiltinNumFmtSave, LoadOrderRenumberingPerLocale) {
   ExpectExcelsSave("load_order", "load_order_th_TH_excel", 12U, ExcelProfile{ExcelHost::kMac365, ExcelLocale::kThTH});
 }
 
+/// The number-format id of every cell xf of `wb`, in order.
+std::vector<std::uint32_t> CellXfFormatIds(const Workbook& wb) {
+  std::vector<std::uint32_t> out;
+  for (const CellXf& xf : wb.styles().cell_xfs) {
+    out.push_back(xf.num_fmt_id);
+  }
+  return out;
+}
+
+// A cell xf on a built-in id with no record is saved on the id Excel writes for it in the locale (ja-JP and zh-CN
+// apart on 52 and 53), and xfs that then write alike fold into the first one's slot, in both formats.
+TEST(BuiltinNumFmtSave, BuiltinAliasIdsSaveAsExcelSavesThem) {
+  const std::pair<const char*, ExcelProfile> cases[] = {
+      {"builtin_alias_ids_ja_JP_excel", mac_365_ja_jp_profile()},
+      {"builtin_alias_ids_zh_CN_excel", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kZhCN}},
+      {"builtin_alias_ids_en_US_excel", mac_365_en_us_profile()},
+      {"builtin_alias_ids_th_TH_excel", ExcelProfile{ExcelHost::kMac365, ExcelLocale::kThTH}},
+  };
+  for (const auto& [excel_stem, profile] : cases) {
+    SCOPED_TRACE(excel_stem);
+    ExpectExcelsSave("builtin_alias_ids", excel_stem, 82U, profile);
+    const Workbook wb = ReadAs(SaveFixture("builtin_alias_ids.xlsx"), false, profile);
+    auto xlsx = write_ooxml(wb);
+    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+    auto xlsb = write_xlsb(wb);
+    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
+    const std::string excel = std::string(excel_stem);
+    EXPECT_EQ(CellXfFormatIds(ReadAs(xlsx.value(), false, profile)),
+              CellXfFormatIds(ReadAs(SaveFixture(excel + ".xlsx"), false, profile)));
+    EXPECT_EQ(CellXfFormatIds(ReadAs(xlsb.value(), true, profile)),
+              CellXfFormatIds(ReadAs(SaveFixture(excel + ".xlsb"), true, profile)));
+  }
+}
+
 TEST(BuiltinNumFmtSave, EscapesTheLiteralsExcelEscapes) {
   EXPECT_EQ(escape_num_fmt_literals("yyyy-mm-dd", ExcelLocale::kEnUS), "yyyy\\-mm\\-dd");
   EXPECT_EQ(escape_num_fmt_literals("ge.m.d", ExcelLocale::kEnUS), "ge\\.m\\.d");

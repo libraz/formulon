@@ -31,6 +31,79 @@ constexpr std::uint32_t kEastAsianOrder[] = {5, 6, 7, 8, 42, 41, 44, 43, 23, 24,
 constexpr std::uint32_t kThaiOrder[] = {5, 6, 7, 8, 42, 41, 44, 43, 63, 64, 65, 66};
 constexpr std::uint32_t kNoFold = 0xFFFFFFFFU;
 
+// The id Excel's save writes a cell xf on a built-in id with no record as, by locale class: ja-JP / ko-KR / zh-TW,
+// zh-CN, th-TH, the others. kKeep: the id is written as it is.
+constexpr std::uint8_t kKeep = 0xFFU;
+struct AliasRow {
+  std::uint8_t id;
+  std::uint8_t to[4];
+};
+// clang-format off
+constexpr AliasRow kAliasIds[] = {
+  {23, {kKeep, kKeep, 0, 0}},
+  {24, {kKeep, kKeep, 0, 0}},
+  {25, {kKeep, kKeep, 0, 0}},
+  {26, {kKeep, kKeep, 0, 0}},
+  {27, {57, 57, 14, 14}},
+  {28, {58, 58, 14, 14}},
+  {29, {58, 58, 14, 14}},
+  {30, {kKeep, kKeep, 14, 14}},
+  {31, {kKeep, kKeep, 14, 14}},
+  {32, {kKeep, kKeep, 21, 21}},
+  {33, {kKeep, kKeep, 21, 21}},
+  {34, {55, 55, 21, 21}},
+  {35, {56, 56, 21, 21}},
+  {36, {57, 57, 14, 14}},
+  {50, {57, 57, 14, 14}},
+  {51, {58, 58, 14, 14}},
+  {52, {55, 57, 14, 14}},
+  {53, {56, 58, 14, 14}},
+  {54, {58, 58, 14, 14}},
+  {55, {kKeep, kKeep, 14, 14}},
+  {56, {kKeep, kKeep, 14, 14}},
+  {57, {kKeep, kKeep, 14, 14}},
+  {58, {kKeep, kKeep, 14, 14}},
+  {59, {1, 1, kKeep, 1}},
+  {60, {2, 2, kKeep, 2}},
+  {61, {3, 3, kKeep, 3}},
+  {62, {4, 4, kKeep, 4}},
+  {63, {5, 5, kKeep, 5}},
+  {64, {6, 6, kKeep, 6}},
+  {65, {7, 7, kKeep, 7}},
+  {66, {8, 8, kKeep, 8}},
+  {67, {9, 9, kKeep, 9}},
+  {68, {10, 10, kKeep, 10}},
+  {69, {12, 12, kKeep, 12}},
+  {70, {13, 13, kKeep, 13}},
+  {71, {14, 14, kKeep, 14}},
+  {72, {14, 14, kKeep, 14}},
+  {73, {15, 15, kKeep, 15}},
+  {74, {16, 16, kKeep, 16}},
+  {75, {17, 17, kKeep, 17}},
+  {76, {20, 20, kKeep, 20}},
+  {77, {21, 21, kKeep, 21}},
+  {78, {22, 22, kKeep, 22}},
+  {79, {45, 45, kKeep, 45}},
+  {80, {46, 46, kKeep, 46}},
+  {81, {47, 47, kKeep, 47}},
+};
+// clang-format on
+
+std::size_t AliasColumn(ExcelLocale locale) {
+  switch (locale) {
+    case ExcelLocale::kJaJP:
+    case ExcelLocale::kKoKR:
+    case ExcelLocale::kZhTW:
+      return 0U;
+    case ExcelLocale::kZhCN:
+      return 1U;
+    case ExcelLocale::kThTH:
+      return 2U;
+    default:
+      return 3U;
+  }
+}
+
 bool EastAsian(ExcelLocale locale) {
   return locale == ExcelLocale::kJaJP || locale == ExcelLocale::kKoKR || locale == ExcelLocale::kZhCN ||
          locale == ExcelLocale::kZhTW;
@@ -554,10 +627,15 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook)
       moved_.emplace(table.num_fmts[i].id, id);
     }
   }
-  // Measured under ja-JP only: the Thai-digit id 63 is saved as its Latin counterpart.
-  if (profile.locale == ExcelLocale::kJaJP) {
-    const auto five = moved_.find(5U);
-    moved_[63U] = five == moved_.end() ? 5U : five->second;
+  // A built-in id no record names is saved as the id Excel writes it as, following that id's own move.
+  const std::size_t column = AliasColumn(profile.locale);
+  for (const AliasRow& row : kAliasIds) {
+    const std::uint8_t to = row.to[column];
+    if (to == kKeep || first.count(row.id) != 0U) {
+      continue;
+    }
+    const auto target = moved_.find(to);
+    moved_.emplace(row.id, target == moved_.end() ? std::uint32_t{to} : target->second);
   }
 
   // A dxf number format on a record's id with that record's code follows the record. One read from a file joins the
