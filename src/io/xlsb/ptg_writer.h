@@ -337,7 +337,7 @@ void collect_ptg_sheet_ranges(const parser::AstNode& node, const std::vector<std
                               std::int32_t own_itab = -1);
 
 /// Adds the `(itab, itab)` entry, deduped through `seen`, at the point a
-/// sheet's own range joins Excel's table (see `BuildSheetRangeTable`).
+/// sheet's own range joins Excel's table (see `BuildNameAndSheetRangeTables`).
 void collect_own_sheet_range(std::int32_t itab, SheetRangeTable& ranges, std::unordered_set<std::uint64_t>& seen);
 
 /// `d` as the integer `PtgInt` stores for a literal (1..65535); 0 for any

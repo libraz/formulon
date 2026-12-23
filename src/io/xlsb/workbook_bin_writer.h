@@ -39,18 +39,18 @@ struct OrderedName {
 /// the workbook last). Slot `i` is the record `ilbl == i + 1` reaches.
 void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_names);
 
-/// As above with `shapes`, the save's `defined_name_shapes(wb)`.
-void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
-                       std::vector<OrderedName>& ordered_names);
-
 /// Builds the `name -> ilbl` map `encode_ptgs` consults for a formula that
 /// lives in `scope_sheet_id` (`-1` for a workbook-scoped defined name).
 NameTable BuildNameTableForScope(const Workbook& wb, const std::vector<OrderedName>& ordered_names,
                                  std::int32_t scope_sheet_id);
 
 /// Builds the `BrtExternSheet` table for the whole workbook, with the
-/// external links its entries can name.
-Expected<SheetRangeTable, Error> BuildSheetRangeTable(const Workbook& wb, const std::vector<std::string>& sheet_names);
+/// external links its entries can name, and fills `ordered_names` as
+/// `BuildOrderedNames` does, over one walk of the sheet formulas. `shapes` is
+/// `defined_name_shapes(wb)`.
+Expected<SheetRangeTable, Error> BuildNameAndSheetRangeTables(const Workbook& wb, const std::vector<NameShape>& shapes,
+                                                              const std::vector<std::string>& sheet_names,
+                                                              std::vector<OrderedName>& ordered_names);
 
 /// Emits the whole `xl/workbook.bin` record stream. `link_rel_ids` holds
 /// the workbook relationship id of each external link part, in

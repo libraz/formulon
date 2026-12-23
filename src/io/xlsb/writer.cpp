@@ -329,14 +329,14 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   // Sheet-independent, so computed once for the name table and every sheet.
   const std::vector<NameShape> defined_shapes = defined_name_shapes(workbook);
   std::vector<OrderedName> ordered_names;
-  BuildOrderedNames(workbook, defined_shapes, ordered_names);
 
   // ExternSheet table: every distinct sheet-qualified reference span
   // (single- or multi-sheet) any cell or defined-name formula needs an
   // `ixti` for, built once so the assignment is shared between the
   // sheet bodies below and the `BrtExternSheet` record `BuildWorkbookBin`
-  // emits into `xl/workbook.bin`.
-  ASSIGN_OR_RETURN(auto sheet_ranges_or, BuildSheetRangeTable(workbook, sheet_names));
+  // emits into `xl/workbook.bin`. `ordered_names` is filled by the same walk of the sheet formulas.
+  ASSIGN_OR_RETURN(auto sheet_ranges_or,
+                   BuildNameAndSheetRangeTables(workbook, defined_shapes, sheet_names, ordered_names));
   const SheetRangeTable& sheet_ranges = sheet_ranges_or;
   const HostFunctionRecalc host = workbook_host_recalc(workbook);
 

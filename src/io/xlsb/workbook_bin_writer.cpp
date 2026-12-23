@@ -199,32 +199,29 @@ std::string_view RecordNameText(std::string_view name) {
 
 }  // namespace
 
-/// Builds the workbook's `BrtName` records: every genuine defined name
-/// (`Workbook::defined_names()`), the hidden future-function / parameter
-/// names and ordinary name references, a workbook-scope placeholder for each
-/// name referenced where none of its definitions is visible, an empty stub
-/// scoped to `S` for each `S!Name` that neither `S` nor the workbook defines,
-/// and one ordinary stub per unknown function-name fold class. They are
-/// ordered as Excel orders them (measured on Mac in two UI locales): by the
-/// record text under the workbook profile's comparison collation, equal text
-/// by scope, sheet-local names by sheet name and the workbook's last. A
-/// Windows profile takes the same model under its own collation (unmeasured
-/// on Windows). Slot `i` is the record a `PtgName` reaches with
-/// `ilbl == i + 1`.
-///
-/// Unknown function names are collected from cell formulas first, so a
-/// cell's spelling governs its fold class. A definition suppresses the stub
-/// only where it is visible: a sheet-local one on its own sheet, while
-/// another sheet calling the same name still gets the workbook stub. A
-/// `NameRef` placeholder in a stub's fold class is the same unresolved
-/// record, so it leaves the placeholder slots and only the stub remains.
-///
-/// Defined names take one slot each, duplicate name text included:
-/// `Workbook::set_defined_name_scoped` deliberately admits a
-/// workbook-scoped and a sheet-local name spelling the same text, and
-/// each slot names its entry by `defined_index`.
-void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
-                       std::vector<OrderedName>& ordered_names) {
+namespace {
+
+/// Walks every sheet's formulas once, handing each visit to every collector in turn.
+template <typename... Collectors>
+void WalkSheetFormulas(const Workbook& wb, Collectors&... collectors) {
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    (collectors.begin_sheet(i), ...);
+    ForEachSheetFormula(wb.sheet(i), [&](std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree) {
+      (collectors.visit(formula, site, tree), ...);
+    });
+  }
+}
+
+/// The `BrtName` slots of a save: defined names on construction, then each sheet formula, then the table formulas
+/// and the ordering in `finish`. `shapes` is `defined_name_shapes(wb)` and must outlive the collector.
+struct NameCollector {
+  NameCollector(const Workbook& book, const std::vector<NameShape>& defined_shapes);
+  void begin_sheet(std::size_t sheet_index);
+  void visit(std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree);
+  void finish(std::vector<OrderedName>& ordered_names);
+
+  const Workbook& wb;
+  const std::vector<NameShape>& shapes;
   std::vector<std::string> names;
   NameSet seen;
   std::vector<UserFunctionCandidate> user_function_names;
@@ -234,6 +231,12 @@ void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
   std::vector<std::pair<std::string, std::string>> qualified;
   DefinedScopes defined_scopes;
   NameSet scoped_keys;
+  NameShapes legacy_shapes;
+  std::int32_t sheet_scope = -1;
+};
+
+NameCollector::NameCollector(const Workbook& book, const std::vector<NameShape>& defined_shapes)
+    : wb(book), shapes(defined_shapes) {
   for (const DefinedName& dn : wb.defined_names()) {
     names.push_back(dn.name);
     seen.insert(dn.name);
@@ -244,20 +247,26 @@ void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
     CollectNamesFromFormula(dn.formula, dn.local_sheet_id, defined_scopes, names, seen, invisible, invisible_seen,
                             qualified, /*legacy_shapes=*/nullptr, parser::name_body_options(), user_function_names);
   }
-  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    const NameShapes legacy_shapes = name_shapes(wb, i, shapes);
-    ForEachSheetFormula(wb.sheet(i), [&](std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree) {
-      if (site == SheetFormulaSite::kOwnRange) {
-        return;
-      }
-      std::vector<UserFunctionCandidate>& formula_user_function_names =
-          site == SheetFormulaSite::kCell || site == SheetFormulaSite::kLegacyCell ? cell_user_function_names
-                                                                                   : user_function_names;
-      CollectNamesFromFormula(
-          formula, static_cast<std::int32_t>(i), defined_scopes, names, seen, invisible, invisible_seen, qualified,
-          site == SheetFormulaSite::kLegacyCell ? &legacy_shapes : nullptr, {}, formula_user_function_names, tree);
-    });
+}
+
+void NameCollector::begin_sheet(std::size_t sheet_index) {
+  sheet_scope = static_cast<std::int32_t>(sheet_index);
+  legacy_shapes = name_shapes(wb, sheet_index, shapes);
+}
+
+void NameCollector::visit(std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree) {
+  if (site == SheetFormulaSite::kOwnRange) {
+    return;
   }
+  std::vector<UserFunctionCandidate>& formula_user_function_names =
+      site == SheetFormulaSite::kCell || site == SheetFormulaSite::kLegacyCell ? cell_user_function_names
+                                                                               : user_function_names;
+  CollectNamesFromFormula(formula, sheet_scope, defined_scopes, names, seen, invisible, invisible_seen, qualified,
+                          site == SheetFormulaSite::kLegacyCell ? &legacy_shapes : nullptr, {},
+                          formula_user_function_names, tree);
+}
+
+void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
   ForEachTableFormula(wb, [&](std::string_view formula, std::size_t sheet_index) {
     CollectNamesFromFormula(formula, static_cast<std::int32_t>(sheet_index), defined_scopes, names, seen, invisible,
                             invisible_seen, qualified, nullptr, {}, user_function_names);
@@ -266,7 +275,7 @@ void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
   const std::size_t defined_count = wb.defined_names().size();
   std::vector<std::string> user_function_stubs;
   // Any wide match counts, ambiguous included: each could capture a bare stub on load.
-  const auto has_definition = [&defined_scopes](std::string_view name) {
+  const auto has_definition = [this](std::string_view name) {
     return find_name_key(defined_scopes, name) != defined_scopes.end() ||
            std::any_of(defined_scopes.begin(), defined_scopes.end(),
                        [name](const auto& entry) { return sheet_names::wide_equal(entry.first, name); });
@@ -387,8 +396,37 @@ void BuildOrderedNames(const Workbook& wb, const std::vector<NameShape>& shapes,
   apply_index_order(ordered_names, order);
 }
 
+}  // namespace
+
+/// Builds the workbook's `BrtName` records: every genuine defined name
+/// (`Workbook::defined_names()`), the hidden future-function / parameter
+/// names and ordinary name references, a workbook-scope placeholder for each
+/// name referenced where none of its definitions is visible, an empty stub
+/// scoped to `S` for each `S!Name` that neither `S` nor the workbook defines,
+/// and one ordinary stub per unknown function-name fold class. They are
+/// ordered as Excel orders them (measured on Mac in two UI locales): by the
+/// record text under the workbook profile's comparison collation, equal text
+/// by scope, sheet-local names by sheet name and the workbook's last. A
+/// Windows profile takes the same model under its own collation (unmeasured
+/// on Windows). Slot `i` is the record a `PtgName` reaches with
+/// `ilbl == i + 1`.
+///
+/// Unknown function names are collected from cell formulas first, so a
+/// cell's spelling governs its fold class. A definition suppresses the stub
+/// only where it is visible: a sheet-local one on its own sheet, while
+/// another sheet calling the same name still gets the workbook stub. A
+/// `NameRef` placeholder in a stub's fold class is the same unresolved
+/// record, so it leaves the placeholder slots and only the stub remains.
+///
+/// Defined names take one slot each, duplicate name text included:
+/// `Workbook::set_defined_name_scoped` deliberately admits a
+/// workbook-scoped and a sheet-local name spelling the same text, and
+/// each slot names its entry by `defined_index`.
 void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_names) {
-  BuildOrderedNames(wb, defined_name_shapes(wb), ordered_names);
+  const std::vector<NameShape> shapes = defined_name_shapes(wb);
+  NameCollector names(wb, shapes);
+  WalkSheetFormulas(wb, names);
+  names.finish(ordered_names);
 }
 
 /// Builds the `name -> ilbl` map `encode_ptgs` consults for a formula
@@ -670,19 +708,25 @@ std::uint32_t SupBookOrdinal(const std::optional<std::size_t>& self_slot, std::u
 
 }  // namespace
 
-/// Builds the `BrtExternSheet` table for the whole workbook: every
-/// distinct sheet-qualified reference span (single-sheet `(itab, itab)`
-/// or a genuine 3-D range `(itabFirst, itabLast)`) any sheet formula (see
-/// `ForEachSheetFormula`) or defined-name formula needs, in first-encounter order. Every
-/// `PtgRef3d` / `PtgArea3d` token this writer emits -- single- or
-/// multi-sheet alike -- resolves its `ixti` through this one table:
-/// once the workbook emits any `BrtExternSheet` entry, the reader
-/// interprets *every* `ixti` as an index into it rather than a bare
-/// sheet index (see `ptg_reader.cpp`'s `sheet_for_ixti` /
-/// `sheet_range_for_ixti`), so single- and multi-sheet references
-/// cannot use two different numbering schemes in the same file.
-Expected<SheetRangeTable, Error> BuildSheetRangeTable(const Workbook& wb, const std::vector<std::string>& sheet_names) {
+namespace {
+
+/// The `BrtExternSheet` table of a save: links and defined names on construction, then each sheet formula, then
+/// the table formulas and the retained-tail merge in `finish`.
+struct SheetRangeCollector {
+  SheetRangeCollector(const Workbook& book, const std::vector<std::string>& names);
+  void begin_sheet(std::size_t sheet_index) { itab = static_cast<std::int32_t>(sheet_index); }
+  void visit(std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree);
+  Expected<SheetRangeTable, Error> finish();
+
+  const Workbook& wb;
+  const std::vector<std::string>& sheet_names;
   SheetRangeTable collected;
+  std::unordered_set<std::uint64_t> seen;
+  std::int32_t itab = -1;
+};
+
+SheetRangeCollector::SheetRangeCollector(const Workbook& book, const std::vector<std::string>& names)
+    : wb(book), sheet_names(names) {
   for (const ExternalLinkRecord* link : written_external_links(wb)) {
     XlsbLinkTables tables;
     tables.index = link->index;
@@ -700,22 +744,22 @@ Expected<SheetRangeTable, Error> BuildSheetRangeTable(const Workbook& wb, const 
     collected.tables = &wb.tables();
   }
   collected.retained_tables = xlsb_retained_tables(wb);
-  std::unordered_set<std::uint64_t> seen;
   for (const DefinedName& dn : wb.defined_names()) {
     CollectSheetRangesFromFormula(dn.formula, sheet_names, collected, seen, /*own_itab=*/-1,
                                   parser::name_body_options());
   }
-  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    const auto itab = static_cast<std::int32_t>(i);
-    ForEachSheetFormula(wb.sheet(i), [&](std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree) {
-      if (site == SheetFormulaSite::kOwnRange) {
-        collect_own_sheet_range(itab, collected, seen);
-      } else {
-        CollectSheetRangesFromFormula(formula, sheet_names, collected, seen,
-                                      site == SheetFormulaSite::kRule ? itab : -1, {}, tree);
-      }
-    });
+}
+
+void SheetRangeCollector::visit(std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree) {
+  if (site == SheetFormulaSite::kOwnRange) {
+    collect_own_sheet_range(itab, collected, seen);
+  } else {
+    CollectSheetRangesFromFormula(formula, sheet_names, collected, seen, site == SheetFormulaSite::kRule ? itab : -1,
+                                  {}, tree);
   }
+}
+
+Expected<SheetRangeTable, Error> SheetRangeCollector::finish() {
   // A table part's own formulas are encoded against the same tables.
   ForEachTableFormula(wb, [&](std::string_view formula, std::size_t) {
     CollectSheetRangesFromFormula(formula, sheet_names, collected, seen);
@@ -759,6 +803,30 @@ Expected<SheetRangeTable, Error> BuildSheetRangeTable(const Workbook& wb, const 
     ranges.value().reserved_table_ids.insert(table.id);
   }
   return ranges;
+}
+
+}  // namespace
+
+/// Builds the `BrtExternSheet` table for the whole workbook: every
+/// distinct sheet-qualified reference span (single-sheet `(itab, itab)`
+/// or a genuine 3-D range `(itabFirst, itabLast)`) any sheet formula (see
+/// `ForEachSheetFormula`) or defined-name formula needs, in first-encounter order. Every
+/// `PtgRef3d` / `PtgArea3d` token this writer emits -- single- or
+/// multi-sheet alike -- resolves its `ixti` through this one table:
+/// once the workbook emits any `BrtExternSheet` entry, the reader
+/// interprets *every* `ixti` as an index into it rather than a bare
+/// sheet index (see `ptg_reader.cpp`'s `sheet_for_ixti` /
+/// `sheet_range_for_ixti`), so single- and multi-sheet references
+/// cannot use two different numbering schemes in the same file.
+/// The `BrtName` slots are built over the same walk (see `BuildOrderedNames`).
+Expected<SheetRangeTable, Error> BuildNameAndSheetRangeTables(const Workbook& wb, const std::vector<NameShape>& shapes,
+                                                              const std::vector<std::string>& sheet_names,
+                                                              std::vector<OrderedName>& ordered_names) {
+  NameCollector names(wb, shapes);
+  SheetRangeCollector ranges(wb, sheet_names);
+  WalkSheetFormulas(wb, names, ranges);
+  names.finish(ordered_names);
+  return ranges.finish();
 }
 
 namespace {
@@ -948,7 +1016,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
 
   // BrtExternSheet: every distinct sheet-qualified reference span this
   // workbook's formulas need an `ixti` for (single- and multi-sheet
-  // alike; see `BuildSheetRangeTable`'s doc comment for why both share
+  // alike; see `BuildNameAndSheetRangeTables`'s doc comment for why both share
   // this one table). Omitted entirely when no formula uses a qualified
   // reference and there is no external link or add-in call, matching the fallback the
   // reader's `sheet_for_ixti` / `sheet_range_for_ixti` already implement
