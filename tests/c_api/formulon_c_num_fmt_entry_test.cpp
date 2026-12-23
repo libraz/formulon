@@ -273,10 +273,35 @@ TEST(FormulonCApiNumFmtEntry, EscapedOrQuotedGlyphIsText) {
   }
 }
 
-TEST(FormulonCApiNumFmtEntry, QuoteGlyphPairKeepsItsOwnReading) {
-  for (const char* code : {"0“a”", "0〝a〝", "0＂a＂", "0“a\""}) {
+// A bare `“` or `”` is refused, alone or beside another quote glyph; quoted, it is text.
+TEST(FormulonCApiNumFmtEntry, BareCurlyQuoteIsRefused) {
+  for (const char* profile : {"mac-365-ja_JP", "mac-365-en_US"}) {
+    for (const char* code : {"0“a”", "0\"a“", "0“a\"", "0\"“\"“", "0\\““", "0“a"}) {
+      ExpectVerdict(profile, code, kRefuse);
+    }
+    ExpectVerdict(profile, "0\"“\"", kTake);
+  }
+}
+
+// Entry reads `〝` as `"`: a pair is a quoted literal and is stored with ASCII quotes.
+TEST(FormulonCApiNumFmtEntry, OpeningCornerQuoteIsEnteredAsDoubleQuote) {
+  for (const char* profile : {"mac-365-ja_JP", "mac-365-en_US"}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_for_profile(profile, &wb.handle), 0);
+    uint32_t id = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "0〝a〝", &id), 0) << profile;
+    int32_t present = 0;
+    const char* code = nullptr;
+    ASSERT_EQ(fm_workbook_get_number_format(wb.handle, id, &present, &code), 0);
+    ASSERT_NE(code, nullptr);
+    EXPECT_STREQ(code, "0\"a\"") << profile;
+  }
+}
+
+// Two glyphs of `„ ‟ 〞 〟 ＂` keep their own reading; only their lone forms are measured.
+TEST(FormulonCApiNumFmtEntry, UnmeasuredQuoteGlyphPairIsTaken) {
+  for (const char* code : {"0＂a＂", "0〞a〞"}) {
     ExpectVerdict("mac-365-en_US", code, kTake);
     ExpectVerdict("mac-365-ja_JP", code, kTake);
   }
-  ExpectVerdict("mac-365-ja_JP", "0“a", kRefuse);
 }

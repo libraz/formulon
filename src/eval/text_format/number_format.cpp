@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -608,12 +609,12 @@ std::string entry_reading(std::string_view format) {
 
 // A glyph Excel's entry reads as the ASCII character beside it, in every locale, sorted by code point: the full-width
 // forms of refused ASCII syntax and letters, letters whose compatibility base is a refused format letter, the
-// double-quote family and the Thai date letters. A glyph no entry refused keeps its own reading.
+// double-quote glyphs „ ‟ 〞 〟 ＂ and the Thai date letters. A glyph no entry refused keeps its own reading.
 struct EntryFold {
   std::uint32_t code_point;
   char ascii;
 };
-constexpr std::array<EntryFold, 122> kEntryFolds{{
+constexpr std::array<EntryFold, 119> kEntryFolds{{
     {0x00C8U, 'E'},   // È
     {0x00C9U, 'E'},   // É
     {0x00CAU, 'E'},   // Ê
@@ -685,8 +686,6 @@ constexpr std::array<EntryFold, 122> kEntryFolds{{
     {0x0E19U, 'm'},   // น
     {0x0E1BU, 'y'},   // ป
     {0x0E27U, 'd'},   // ว
-    {0x201CU, '"'},   // “
-    {0x201DU, '"'},   // ”
     {0x201EU, '"'},   // „
     {0x201FU, '"'},   // ‟
     {0x210AU, 'g'},   // ℊ
@@ -706,7 +705,6 @@ constexpr std::array<EntryFold, 122> kEntryFolds{{
     {0x2145U, 'D'},   // ⅅ
     {0x2146U, 'd'},   // ⅆ
     {0x2147U, 'e'},   // ⅇ
-    {0x301DU, '"'},   // 〝
     {0x301EU, '"'},   // 〞
     {0x301FU, '"'},   // 〟
     {0xFF02U, '"'},   // ＂
@@ -748,9 +746,10 @@ char entry_fold(std::uint32_t cp, ExcelLocale locale) {
   return it != kEntryFolds.end() && it->code_point == cp ? it->ascii : '\0';
 }
 
-// `format` with each glyph outside quotes, brackets and escapes replaced by the ASCII character entry reads it as.
-// The quote glyphs fold only when the code holds one of them: a pair keeps its own reading.
-std::string entry_folded(std::string_view format, ExcelLocale locale) {
+// `format` with each glyph outside quotes, brackets and escapes replaced by the ASCII character entry reads it as, or
+// nullopt when such a glyph is a bare `“` or `”`, which entry refuses. The quote glyphs fold only when the code holds
+// one of them: a pair keeps its own reading.
+std::optional<std::string> entry_folded(std::string_view format, ExcelLocale locale) {
   std::size_t quote_glyphs = 0;
   for (std::size_t i = 0; i < format.size();) {
     std::size_t width = 0;
@@ -765,7 +764,11 @@ std::string entry_folded(std::string_view format, ExcelLocale locale) {
   while (i < format.size()) {
     std::size_t width = 0;
     const std::uint32_t cp = decode_utf8_step(format, i, &width);
-    char folded = closer == '\0' && !escaped && cp >= 0x80U ? entry_fold(cp, locale) : '\0';
+    const bool bare = closer == '\0' && !escaped;
+    if (bare && (cp == 0x201CU || cp == 0x201DU)) {
+      return std::nullopt;
+    }
+    char folded = bare && cp >= 0x80U ? entry_fold(cp, locale) : '\0';
     folded = folded == '"' && quote_glyphs > 1U ? '\0' : folded;
     const char c = folded != '\0' ? folded : format[i];
     if (folded != '\0') {
@@ -791,8 +794,11 @@ std::string entry_folded(std::string_view format, ExcelLocale locale) {
 
 bool entry_accepts_format(std::string_view format) {
   const ExcelProfile profile = eval::current_eval_profile();
-  const std::shared_ptr<const ParsedFormat> held =
-      parse_format_cached(entry_reading(entry_folded(format, profile.locale)), FormatDialect::kStored);
+  const std::optional<std::string> folded = entry_folded(format, profile.locale);
+  if (!folded.has_value()) {
+    return false;
+  }
+  const std::shared_ptr<const ParsedFormat> held = parse_format_cached(entry_reading(*folded), FormatDialect::kStored);
   const ParsedFormat& parsed = *held;
   if (!parsed.spelling_valid || parsed.sections.size() > 4U) {
     return false;

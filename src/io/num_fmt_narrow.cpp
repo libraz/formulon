@@ -20,15 +20,17 @@ constexpr std::uint16_t kZhCN = Bit(ExcelLocale::kZhCN);
 constexpr std::uint16_t kEastAsian = kJa | kZhCN | Bit(ExcelLocale::kKoKR) | Bit(ExcelLocale::kZhTW);
 constexpr std::uint16_t kAll = 0x3FFF;
 
-// A character and the locales that narrow it, on entry and on open alike.
+// A character and the locales that narrow it, on entry and, unless `entry_only`, on open.
 struct NarrowRow {
   std::uint16_t cp;
   std::uint16_t locales;
   std::string_view to;
+  bool entry_only = false;
 };
 
 // Measured on Mac Excel 365: each character entered after a `0`, and opened from a saved code in ja-JP, zh-CN, ko-KR,
-// zh-TW, th-TH, en-US and de-DE. The full-width digits 3 to 8 are measured on entry in ja-JP and en-US only.
+// zh-TW, th-TH, en-US and de-DE. The full-width digits 3 to 8 are measured on entry in ja-JP and en-US only. `〝` is
+// measured on entry only: alone it is refused in every locale, as a lone `"` is, and `0〝a〝` is stored as `0"a"`.
 constexpr NarrowRow kNarrowRows[] = {
     {0x037E, kAll, ";"},
     {0x2015, kJa, "\xEF\xBD\xB0"},
@@ -39,6 +41,7 @@ constexpr NarrowRow kNarrowRows[] = {
     {0x3001, kJa, ","},
     {0x3002, kJa, "."},
     {0x3007, kAll, "0"},
+    {0x301D, kAll, "\"", true},
     {0xFF03, kAll, "#"},
     {0xFF05, kEastAsian, "%"},
     {0xFF08, kEastAsian, "("},
@@ -74,14 +77,14 @@ constexpr bool RowsSorted() {
 }
 static_assert(RowsSorted(), "kNarrowRows must ascend by code point for lower_bound");
 
-// The row narrowing `cp` under `locale`, or null.
-const NarrowRow* RowFor(std::uint32_t cp, ExcelLocale locale) {
+// The row narrowing `cp` under `locale` in `reading`, or null.
+const NarrowRow* RowFor(std::uint32_t cp, ExcelLocale locale, NumFmtReading reading) {
   const NarrowRow* row = std::lower_bound(std::begin(kNarrowRows), std::end(kNarrowRows), cp,
                                           [](const NarrowRow& entry, std::uint32_t value) { return entry.cp < value; });
   if (row == std::end(kNarrowRows) || row->cp != cp) {
     return nullptr;
   }
-  return (row->locales & Bit(locale)) != 0U ? row : nullptr;
+  return (row->locales & Bit(locale)) != 0U && (reading == NumFmtReading::kEntry || !row->entry_only) ? row : nullptr;
 }
 
 // Entry narrows every section; a load keeps a date or time section, a stored form Excel refuses to open.
@@ -107,7 +110,7 @@ void NarrowSection(std::string_view section, ExcelLocale locale, NumFmtReading r
       continue;
     }
     const std::uint32_t cp = decode_utf8_step(section, i, &bytes);
-    const NarrowRow* row = static_cast<unsigned char>(c) >= 0x80U ? RowFor(cp, locale) : nullptr;
+    const NarrowRow* row = static_cast<unsigned char>(c) >= 0x80U ? RowFor(cp, locale, reading) : nullptr;
     out.append(row != nullptr ? row->to : section.substr(i, bytes));
     i += bytes;
   }

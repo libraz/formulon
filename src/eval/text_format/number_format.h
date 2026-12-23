@@ -113,9 +113,9 @@ bool shows_calendar_date(std::string_view format, FormatDialect dialect);
 /// number token in the text section, and a format letter that forms no token.
 /// A bare glyph entry reads as ASCII is judged as that character: the
 /// full-width forms of refused syntax and letters, accented and letterlike
-/// forms of refused format letters, a lone glyph of the double-quote family,
-/// the Thai date letters, and `￥` under ja-JP. A code no measured row decides
-/// is taken.
+/// forms of refused format letters, a lone `„` `‟` `〞` `〟` or `＂`, the Thai
+/// date letters, and `￥` under ja-JP. A bare `“` or `”` is refused. A code no
+/// measured row decides is taken.
 bool entry_accepts_format(std::string_view format);
 
 }  // namespace text_format
