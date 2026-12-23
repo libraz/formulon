@@ -527,7 +527,7 @@ TEST(XlsbParityClaims, ImpliedIntersectionNamesMatchExcel) {
         EXPECT_EQ(CellRgces(Part(ours, part)), CellRgces(Part(excel, part)));
         continue;
       }
-      // The sitting read no index from an array formula, so only the engine's own round trip is held.
+      // An array formula's name index in Excel's save is not compared here; the engine's own round trip is held.
       auto back = read_xlsb(SpanOf(ours));
       ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
       const Cell* saved = back.value().workbook.sheet(i).cell_at(g2.first, g2.second);
