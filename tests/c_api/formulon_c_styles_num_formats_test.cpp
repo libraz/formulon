@@ -1039,3 +1039,83 @@ TEST(FormulonCApiStyles, Id37ReadsTheCodeThatSelectsIt) {
     EXPECT_EQ(id, 37U) << profile;
   }
 }
+
+namespace {
+
+// A styles part holding the file-written codes `$0` (164), `"$"0` (165), `\$0` (166) and `#,##0$` (170), with cell
+// formats 1..4 on them in that order.
+constexpr char kHeldDollarStyles[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+    "<numFmts count=\"4\"><numFmt numFmtId=\"164\" formatCode=\"$0\"/>"
+    "<numFmt numFmtId=\"165\" formatCode=\"&quot;$&quot;0\"/><numFmt numFmtId=\"166\" formatCode=\"\\$0\"/>"
+    "<numFmt numFmtId=\"170\" formatCode=\"#,##0$\"/></numFmts>"
+    "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>"
+    "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill>"
+    "<fill><patternFill patternType=\"gray125\"/></fill></fills>"
+    "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+    "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+    "<cellXfs count=\"5\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+    "<xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>"
+    "<xf numFmtId=\"165\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>"
+    "<xf numFmtId=\"166\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>"
+    "<xf numFmtId=\"170\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs>"
+    "</styleSheet>";
+
+// The number-format id of the cell at `row` in column A of a loaded book.
+std::uint32_t LoadedCellNumFmtId(fm_workbook_t* wb, std::uint32_t row) {
+  std::uint32_t xf = 0;
+  EXPECT_EQ(GetCellXfIndex(wb, 0, row, 0, &xf), 0);
+  const formulon::StylesTable& styles = wb->workbook().styles();
+  return xf < styles.cell_xfs.size() ? styles.cell_xfs[xf].num_fmt_id : 0U;
+}
+
+}  // namespace
+
+// A file-written bare `$` is a literal `$` in every locale, as Excel reads it: `$0` shows `$45356` and saves as `\$0`,
+// sharing one record with a held `\$0` where both are held (measured outside ja-JP); a held `"$"0` keeps its own
+// record, and `#,##0$` saves as `#,##0\$`.
+TEST(FormulonCApiStyles, HeldBareDollarIsALiteralInEveryLocale) {
+  const std::pair<const char*, const char*> rows[] = {
+      {"mac-365-ja_JP", "45,356$"}, {"mac-365-en_US", "45,356$"}, {"mac-365-de_DE", "45.356$"},
+      {"mac-365-fr_FR", "45 356$"}, {"mac-365-zh_CN", "45,356$"}, {"mac-365-ko_KR", "45,356$"},
+      {"mac-365-th_TH", "45,356$"}, {"mac-365-ru_RU", "45 356$"}, {"mac-365-zh_TW", "45,356$"},
+      {"mac-365-it_IT", "45.356$"}, {"mac-365-es_ES", "45.356$"}, {"mac-365-nl_NL", "45.356$"},
+      {"mac-365-es_MX", "45,356$"}, {"mac-365-pt_BR", "45.356$"},
+  };
+  for (const auto& [profile, grouped] : rows) {
+    SCOPED_TRACE(profile);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_for_profile(profile, &wb.handle), 0);
+    ASSERT_NO_FATAL_FAILURE(LoadParsedStyles(wb.handle, kHeldDollarStyles));
+    for (std::uint32_t row = 0; row < 4U; ++row) {
+      ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, row, 0, 45356.0), 0);
+      ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, row, 0, row + 1U), 0);
+    }
+    const std::string shown[] = {"$45356", "$45356", "$45356", grouped};
+    for (std::uint32_t row = 0; row < 4U; ++row) {
+      const char* text = nullptr;
+      int32_t status = 0;
+      ASSERT_EQ(fm_sheet_get_display_text(wb.handle, 0, row, 0, &text, &status), 0);
+      EXPECT_EQ(std::string(text), shown[row]) << row;
+    }
+    for (const fm_workbook_format_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+      SCOPED_TRACE(format);
+      BufferGuard saved;
+      ASSERT_EQ(fm_workbook_save(wb.handle, format, &saved.data, &saved.len), 0);
+      WorkbookGuard reloaded;
+      ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &reloaded.handle), 0);
+      const std::uint32_t dollar = LoadedCellNumFmtId(reloaded.handle, 0);
+      const std::uint32_t quoted = LoadedCellNumFmtId(reloaded.handle, 1);
+      EXPECT_EQ(NumFmtCode(reloaded.handle, dollar), "\\$0");
+      EXPECT_EQ(NumFmtCode(reloaded.handle, LoadedCellNumFmtId(reloaded.handle, 2)), "\\$0");
+      EXPECT_NE(quoted, dollar);
+      EXPECT_EQ(NumFmtCode(reloaded.handle, quoted), "\"$\"0");
+      EXPECT_EQ(NumFmtCode(reloaded.handle, LoadedCellNumFmtId(reloaded.handle, 3)), "#,##0\\$");
+      if (std::string(profile) != "mac-365-ja_JP") {
+        EXPECT_EQ(LoadedCellNumFmtId(reloaded.handle, 2), dollar);
+        EXPECT_EQ(reloaded.handle->workbook().styles().num_fmts.size(), 3U);
+      }
+    }
+  }
+}
