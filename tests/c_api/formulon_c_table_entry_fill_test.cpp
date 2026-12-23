@@ -13,6 +13,7 @@
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
 #include "cell.h"
+#include "formulon_c_out_index.h"
 #include "formulon_c_pivot_test_helpers.h"
 #include "formulon_c_record_arg.h"
 #include "formulon_c_setters.h"
@@ -227,6 +228,61 @@ TEST(FormulonCApiTableEntryFill, AnAlwaysCalculatingFillIsSavedAsOneSharedGroup)
       ExtractZipEntry(std::vector<std::uint8_t>(saved.data, saved.data + saved.len), "xl/worksheets/sheet1.xml");
   EXPECT_NE(sheet_xml.find("<f t=\"shared\" ref=\"C2:C5\" ca=\"1\" si=\"0\">TODAY()</f>"), std::string::npos)
       << sheet_xml;
+}
+
+std::vector<formulon::SharedFormulaGroup> GroupsAfterReload(const BufferGuard& saved) {
+  WorkbookGuard loaded;
+  EXPECT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0) << fm_get_last_error_message();
+  return loaded.handle != nullptr ? Groups(loaded) : std::vector<formulon::SharedFormulaGroup>{};
+}
+
+// Over six data rows, as measured: an intersection and a lone constant fill every data row and are saved cell by cell
+// in both containers; =A2*10 is the grouped control.
+TEST(FormulonCApiTableEntryFill, IntersectionAndLoneConstantFillsAreSavedCellByCell) {
+  for (const char* text : {"=SUM(A3:B4 B3:B4)", "=5", "=TRUE", "=A2*10"}) {
+    SCOPED_TRACE(text);
+    const bool grouped = std::string(text) == "=A2*10";
+    WorkbookGuard wb;
+    BuildTable(wb);
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 5, 0, 5.0), 0);
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 6, 0, 6.0), 0);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, text), 0) << fm_get_last_error_message();
+    EXPECT_FALSE(FormulaAt(wb, 6, 2).empty());
+    EXPECT_EQ(Groups(wb).size(), grouped ? 1U : 0U);
+    BufferGuard xlsx;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &xlsx.data, &xlsx.len), 0);
+    const std::string sheet_xml =
+        ExtractZipEntry(std::vector<std::uint8_t>(xlsx.data, xlsx.data + xlsx.len), "xl/worksheets/sheet1.xml");
+    EXPECT_EQ(sheet_xml.find("t=\"shared\"") != std::string::npos, grouped) << sheet_xml;
+    BufferGuard xlsb;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSB, &xlsb.data, &xlsb.len), 0);
+    EXPECT_EQ(GroupsAfterReload(xlsb).size(), grouped ? 1U : 0U);
+  }
+}
+
+// A fill naming another sheet keeps its mark and is saved cell by cell; Excel opens the file clean (measured).
+TEST(FormulonCApiTableEntryFill, ACrossSheetFillIsSavedCellByCellUnderItsMark) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  std::size_t dat = 0;
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "dat", append_position(wb.handle), &dat), 0);
+  for (std::uint32_t i = 0; i < 4U; ++i) {
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, dat, 1U + i, 0, static_cast<double>(i + 1U)), 0);
+  }
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 2, "=dat!A2*10"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ColumnC(wb), "=dat!A2*10|=dat!A3*10|=dat!A4*10|=dat!A5*10");
+  EXPECT_EQ(Mark(wb), "dat!A2*10");
+  EXPECT_TRUE(Groups(wb).empty());
+  EXPECT_EQ(NumberAt(wb, 4, 2), 40.0);
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  const std::vector<std::uint8_t> bytes(saved.data, saved.data + saved.len);
+  const std::string sheet_xml = ExtractZipEntry(bytes, "xl/worksheets/sheet1.xml");
+  EXPECT_EQ(sheet_xml.find("t=\"shared\""), std::string::npos) << sheet_xml;
+  EXPECT_NE(sheet_xml.find("<f>dat!A5*10</f>"), std::string::npos) << sheet_xml;
+  const std::string table_xml = ExtractZipEntry(bytes, "xl/tables/table1.xml");
+  EXPECT_NE(table_xml.find("<calculatedColumnFormula>dat!A2*10</calculatedColumnFormula>"), std::string::npos)
+      << table_xml;
 }
 
 bool IsMember(const WorkbookGuard& wb, std::uint32_t row, std::uint32_t col) {

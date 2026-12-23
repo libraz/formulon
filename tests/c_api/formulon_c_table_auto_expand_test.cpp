@@ -19,10 +19,15 @@ namespace {
 
 using Prepare = std::function<void(fm_workbook_t*)>;
 
-/// Table T over B2:C4 (a = 1, 2; b = 10, 20); `prepare` runs before the table exists.
+/// Table T over B2:C4 (a = 1, 2; b = 10, 20); `prepare` runs before the table exists. A `profile` builds the book
+/// Excel creates for that profile.
 void BuildTable(WorkbookGuard& wb, const Prepare& prepare = nullptr, std::int32_t header_row = 1,
-                std::int32_t totals_row = 0) {
-  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+                std::int32_t totals_row = 0, const char* profile = nullptr) {
+  if (profile != nullptr) {
+    ASSERT_EQ(fm_workbook_create_for_profile(profile, &wb.handle), 0) << fm_get_last_error_message();
+  } else {
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  }
   if (prepare) {
     prepare(wb.handle);
   }
@@ -230,6 +235,21 @@ TEST(FormulonCApiTableAutoExpand, DataRowBlockPastTheAddedColumnAddsDefaultNamed
   ASSERT_EQ(Block(wb.handle, {2, 3, 2, 5}, {N(1), N(2), N(3)}), 0) << fm_get_last_error_message();
   EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 3, 5}));
   EXPECT_EQ(ColumnNames(wb.handle), (std::vector<std::string>{"a", "b", "Column1", "Column2", "Column3"}));
+}
+
+TEST(FormulonCApiTableAutoExpand, DataRowBlockPastTheAddedColumnNamesColumnsWithTheProfileWord) {
+  WorkbookGuard wb;
+  BuildTable(wb, nullptr, 1, 0, "mac-365-ja_JP");
+  ASSERT_EQ(Block(wb.handle, {2, 3, 2, 4}, {N(1), N(2)}), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, {1, 1, 3, 4}));
+  EXPECT_EQ(ColumnNames(wb.handle), (std::vector<std::string>{"a", "b", "列1", "列2"}));
+}
+
+TEST(FormulonCApiTableAutoExpand, BlockMeetingTheTableOnlyAtItsCornerDoesNotGrow) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(Block(wb.handle, {4, 3, 5, 4}, {N(1), N(2), N(3), N(4)}), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
 }
 
 TEST(FormulonCApiTableAutoExpand, BlockStartingPastTheAddedBandDoesNotGrow) {
