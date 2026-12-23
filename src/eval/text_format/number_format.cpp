@@ -331,7 +331,7 @@ bool renders_magnitude(const std::vector<Section>& sections, const SectionChoice
 }  // namespace
 
 FormatStatus apply_format(double value, std::string_view format, std::string& out, bool date1904, FormatDialect dialect,
-                          bool cap_decimals) {
+                          bool cap_decimals, bool builtin_time_meridiem) {
   if (format.empty()) {
     return FormatStatus::kOk;
   }
@@ -396,7 +396,8 @@ FormatStatus apply_format(double value, std::string_view format, std::string& ou
       out.push_back('-');
       render_value = -render_value;
     }
-    const FormatStatus status = number_format_detail::render_date(section, raw_fmt, render_value, out, date1904);
+    const FormatStatus status =
+        number_format_detail::render_date(section, raw_fmt, render_value, out, date1904, builtin_time_meridiem);
     if (status != FormatStatus::kOk) {
       out.resize(out_size);
     }

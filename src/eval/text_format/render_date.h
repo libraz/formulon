@@ -23,9 +23,9 @@ namespace number_format_detail {
 // workbook date epoch for the serial->calendar conversion (1462-day shift);
 // it is trailing + defaulted so pure-1900 callers need no change. Rounding
 // that carries past the final representable calendar day returns overflow
-// before appending any output.
+// before appending any output. `builtin_time_meridiem` writes the locale's names for the built-in time ids.
 FormatStatus render_date(const Section& section, std::string_view fmt, double serial, std::string& out,
-                         bool date1904 = false);
+                         bool date1904 = false, bool builtin_time_meridiem = false);
 
 }  // namespace number_format_detail
 }  // namespace text_format

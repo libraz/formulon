@@ -617,6 +617,7 @@ constexpr LocaleFacts kJapaneseFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {},
+    {},
     true,  // text_format.text_time_a_p
     DbcsCodepage::kJis0208,
     true,                   // code_char_jp_probes.char_halfwidth_kata_177
@@ -687,6 +688,7 @@ constexpr LocaleFacts kEnglishFacts{
     true,  // datevalue_timevalue.timevalue_space_dot
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
+    {},
     {},
     true,  // text_format.text_time_a_p
     DbcsCodepage::kNone,
@@ -762,6 +764,7 @@ constexpr LocaleFacts kGermanFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {},
+    {},
     true,                 // text_format.text_time_a_p
     DbcsCodepage::kNone,  // lenb_hangul
     false,
@@ -836,6 +839,7 @@ constexpr LocaleFacts kFrenchFacts{
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
     {},
+    {},
     true,                 // text_format.text_time_a_p
     DbcsCodepage::kNone,  // lenb_hangul
     false,
@@ -907,6 +911,7 @@ constexpr LocaleFacts kChineseFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {"上午", "下午"},
+    {},
     true,                   // text_format.text_time_a_p
     DbcsCodepage::kGb2312,  // lenb_kanji_not_in_gb2312
     false,                  // code_char_jp_probes.char_halfwidth_kata_177
@@ -977,6 +982,7 @@ constexpr LocaleFacts kKoreanFacts{
     true,   // datevalue_timevalue.timevalue_space_dot
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
+    {},
     {},
     true,                    // text_format.text_time_a_p
     DbcsCodepage::kKsX1001,  // code_hangul
@@ -1049,6 +1055,7 @@ constexpr LocaleFacts kThaiFacts{
     true,   // datevalue_timevalue.timevalue_space_dot
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
+    {},
     {},
     true,                 // text_format.text_time_a_p
     DbcsCodepage::kNone,  // lenb_hangul
@@ -1125,6 +1132,7 @@ constexpr LocaleFacts kRussianFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {},
+    {},
     true,                 // text_format.text_time_a_p
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177
@@ -1198,6 +1206,7 @@ constexpr LocaleFacts kTraditionalChineseFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {"上午", "下午"},
+    {},
     true,                             // text_format.text_time_a_p
     DbcsCodepage::kBig5,              // code_char_jp_probes (Big5, no ETEN rows), lenb_kanji_not_in_gb2312
     false,                            // code_char_jp_probes.char_halfwidth_kata_177
@@ -1273,6 +1282,7 @@ constexpr LocaleFacts kItalianFacts{
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
     {},
+    {},
     true,                 // text_format.text_time_a_p
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177
@@ -1346,6 +1356,7 @@ constexpr LocaleFacts kDutchFacts{
     false,  // datevalue_timevalue.timevalue_space_dot
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
+    {},
     {},
     true,                 // text_format.text_time_a_p
     DbcsCodepage::kNone,  // lenb_hangul
@@ -1428,6 +1439,7 @@ constexpr LocaleFacts kSpanishFacts{
     "a.\u202Fm.",  // text_format.text_time_am
     "p.\u202Fm.",  // text_format.text_time_pm
     {},
+    {},
     false,                // text_format.text_time_a_p
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177
@@ -1503,6 +1515,7 @@ constexpr LocaleFacts kMexicanSpanishFacts{
     "a.m.",  // text_format.text_time_am
     "p.m.",  // text_format.text_time_pm
     {},
+    {"am", "pm"},         // built-in 18 / 19
     false,                // text_format.text_time_a_p
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177
@@ -1577,6 +1590,7 @@ constexpr LocaleFacts kPortugueseFacts{
     false,  // datevalue_timevalue.timevalue_space_dot
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
+    {},
     {},
     true,                 // text_format.text_time_a_p
     DbcsCodepage::kNone,  // lenb_hangul

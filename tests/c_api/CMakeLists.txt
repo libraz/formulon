@@ -105,6 +105,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_styles_mutation_test.cpp
   formulon_c_styles_num_formats_test.cpp
   formulon_c_num_fmt_entry_test.cpp
+  formulon_c_builtin_time_meridiem_test.cpp
   formulon_c_table_test.cpp
   formulon_c_table_auto_expand_test.cpp
   formulon_c_table_resize_test.cpp

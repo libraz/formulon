@@ -70,6 +70,8 @@ struct DateNames {
   const Names7* weekday_short;
   std::string_view am;
   std::string_view pm;
+  // Names a built-in time id's marker writes; empty when it writes `am` / `pm`.
+  std::array<std::string_view, 2> builtin;
   // A tag language writes its AM/PM for every meridiem marker, A/P included.
   bool tag_meridiem;
 };
@@ -83,14 +85,26 @@ void use_tag_names(const TagLanguage& language, DateNames* names) noexcept {
   names->weekday_short = &language.day_short;
 }
 
-DateNames date_names(const FormatTag& tag, const LocaleFacts& facts, ExcelProfile profile) noexcept {
-  DateNames names{&facts.month_long, &facts.month_short,  &facts.day_long,
-                  &facts.day_short,  &facts.weekday_long, &facts.weekday_short,
-                  facts.am_name,     facts.pm_name,       false};
+DateNames date_names(const FormatTag& tag, const LocaleFacts& facts, ExcelProfile profile,
+                     bool builtin_time_meridiem) noexcept {
+  DateNames names{&facts.month_long,
+                  &facts.month_short,
+                  &facts.day_long,
+                  &facts.day_short,
+                  &facts.weekday_long,
+                  &facts.weekday_short,
+                  facts.am_name,
+                  facts.pm_name,
+                  {},
+                  false};
+  if (builtin_time_meridiem) {
+    names.builtin = facts.builtin_time_meridiem_names;
+  }
   if (tag.language != nullptr) {
     use_tag_names(*tag.language, &names);
     names.am = tag.language->am_name;
     names.pm = tag.language->pm_name;
+    names.builtin = {};
     names.tag_meridiem = true;
   }
   // A calendar brings its own month and day names; AM/PM stay the language's.
@@ -276,7 +290,8 @@ void append_date_literal(std::string& out, const Section& section, std::string_v
 
 }  // namespace
 
-FormatStatus render_date(const Section& section, std::string_view fmt, double serial, std::string& out, bool date1904) {
+FormatStatus render_date(const Section& section, std::string_view fmt, double serial, std::string& out, bool date1904,
+                         bool builtin_time_meridiem) {
   const double max_serial = date_time::max_date_serial(date1904);
   if (!std::isfinite(serial) || serial < 0.0 || serial >= max_serial + 1.0) {
     // Excel rejects out-of-range serials from TEXT.
@@ -302,7 +317,7 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
   const ExcelProfile profile = eval::current_eval_profile();
   const LocaleFacts& facts = locale_facts(profile);
   const FormatTag& tag = section.tag;
-  const DateNames names = date_names(tag, facts, profile);
+  const DateNames names = date_names(tag, facts, profile, builtin_time_meridiem);
   // `e`, `g` and `r` write the era under the Japanese calendar or a Japanese
   // language; any other tag language or calendar turns them into the year.
   const bool tag_era = tag.language_set ? tag.language != nullptr && tag.language->japanese_era : facts.japanese_era;
@@ -441,7 +456,11 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
         break;
       }
       case Tok::AmPm:
-        out.append(pm ? names.pm : names.am);
+        if (!names.builtin[0].empty()) {
+          out.append(names.builtin[pm ? 1U : 0U]);
+        } else {
+          out.append(pm ? names.pm : names.am);
+        }
         break;
       case Tok::AP:
         if (names.tag_meridiem) {
