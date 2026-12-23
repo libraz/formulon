@@ -632,9 +632,23 @@ const AstNode* parse_entered_formula(std::string_view caller, std::string_view f
   return root;
 }
 
-// Entry of `formula` stored outside a cell, parsed by `parse`.
+// The first LAMBDA under `node`, `node` included; nullptr when there is none.
+const AstNode* find_lambda(const AstNode& node) {
+  if (node.kind() == parser::NodeKind::Lambda) {
+    return &node;
+  }
+  const AstNode* hit = nullptr;
+  parser::any_child_node(node, [&](const AstNode& child) {
+    hit = find_lambda(child);
+    return hit != nullptr;
+  });
+  return hit;
+}
+
+// Entry of `formula` stored outside a cell, parsed by `parse`; with
+// `refuse_lambda`, a LAMBDA anywhere in it is refused at its first one.
 EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
-                               std::string* stored, ParseFailure* failure, EntryParse parse) {
+                               std::string* stored, ParseFailure* failure, EntryParse parse, bool refuse_lambda) {
   const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
   // The parser skips one '=' of its own, so a second one is refused here.
   PreparedFormula typed;
@@ -657,6 +671,11 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
   const std::string bound = parser::bind_quoted_span_names(formula);
   PreparedFormula parsed;
   if (parse_entered_formula(formula, bound, &parsed, failure, parse) == nullptr) {
+    return EntryResult::kRefused;
+  }
+  if (const AstNode* lambda = refuse_lambda && typed.root != nullptr ? find_lambda(*typed.root) : nullptr) {
+    *failure = shift_parse_failure(failure_at(ParseErrorCode::EntryLambdaInRule, lambda->range()),
+                                   prefix_units(formula, strip_formula_prefix(formula)));
     return EntryResult::kRefused;
   }
   *stored = parser::order_area_corners(spell_entered_names_in(book, spellings, Workbook::kNoSheet, parsed.text));
@@ -780,13 +799,15 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
 }
 
 EntryResult enter_stored_formula(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
-                                 std::string* stored, ParseFailure* failure) {
-  return enter_outside_cell(book, spellings, formula, stored, failure, &parse_formula_entry_with_diagnostics);
+                                 StoredFormulaRole role, std::string* stored, ParseFailure* failure) {
+  return enter_outside_cell(book, spellings, formula, stored, failure, &parse_formula_entry_with_diagnostics,
+                            role == StoredFormulaRole::kRule);
 }
 
 EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
                             std::string* stored, ParseFailure* failure) {
-  return enter_outside_cell(book, spellings, formula, stored, failure, &parse_name_body_with_diagnostics);
+  return enter_outside_cell(book, spellings, formula, stored, failure, &parse_name_body_with_diagnostics,
+                            /*refuse_lambda=*/false);
 }
 
 std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, ExcelLocale locale,

@@ -87,6 +87,8 @@ const char* default_message(ParseErrorCode code) noexcept {
       return "ANCHORARRAY is entered as the # spill operator, not as a call";
     case ParseErrorCode::EntryMacroCall:
       return "an Excel 4.0 macro function, command or dialog form cannot be entered in a formula";
+    case ParseErrorCode::EntryLambdaInRule:
+      return "a LAMBDA cannot appear in a rule formula; call a defined name that holds it";
   }
   return "parse error";
 }

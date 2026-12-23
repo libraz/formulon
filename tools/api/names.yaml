@@ -5826,6 +5826,7 @@ entries:
     js: updateTable
     py: update_table
     params: { header_row: bool, totals_row: bool, show_first_column: bool, show_last_column: bool, show_row_stripes: bool, show_column_stripes: bool }
+    note: "A totals-row formula set by the patch is refused as a cell entry is (a macro-only call); a formula the patch keeps is not checked again."
     patch: true
     patch_record: TableProperties
     surfaces: [c, wasm, native, py]
@@ -6368,6 +6369,7 @@ entries:
     surfaces: [c, wasm, native, py]
     was: { c: fm_sheet_add_validation, js: addValidation, py: add_validation }
     add_returns: key
+    note: "A validation read from a file keeps a formula entry refuses (a macro-only call, a LAMBDA), and passing such a validation back is refused; Excel repairs a saved book whose validation formula holds a LAMBDA."
   validation.remove:
     kind: op
     scope: sheet
@@ -7423,6 +7425,7 @@ entries:
     was: { c: fm_sheet_cf_add_rule, js: addConditionalFormat, py: add_conditional_format }
     facade: handwritten
     add_returns: key
+    note: "A rule read from a file keeps a formula entry refuses (a macro-only call, a LAMBDA in formula1 or formula2), and passing such a rule back is refused; Excel repairs a saved book whose rule formula holds a LAMBDA. Threshold formulas are not checked for a LAMBDA."
   cf_rule.remove:
     kind: op
     scope: sheet
@@ -9926,6 +9929,11 @@ entries:
   constant.fm_parse_error_entry_macro_call:
     kind: constant
     c: FM_PARSE_ERROR_CODE_ENTRY_MACRO_CALL
+    enum: enum.parse_error_code
+    surfaces: [c]
+  constant.fm_parse_error_entry_lambda_in_rule:
+    kind: constant
+    c: FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE
     enum: enum.parse_error_code
     surfaces: [c]
   status_name.get:
@@ -19840,6 +19848,7 @@ entries:
     patch_record: DataValidation
     surfaces: [c, wasm, native, py]
     facade: handwritten
+    note: "A formula set by the patch is refused as on add (a macro-only call, a LAMBDA); a formula the patch keeps is not checked again."
   cf_rule.update:
     kind: op
     scope: sheet
@@ -19853,6 +19862,7 @@ entries:
     patch_record: ConditionalFormat
     surfaces: [c, wasm, native, py]
     facade: handwritten
+    note: "A formula set by the patch is refused as on add (a macro-only call, a LAMBDA in formula1 or formula2; a threshold the patch sets is not checked for a LAMBDA); a formula or threshold the patch keeps is not checked again."
   cf_rule.update_at:
     kind: op
     scope: sheet
@@ -19863,6 +19873,7 @@ entries:
     patch_record: ConditionalFormat
     surfaces: [c]
     exception: "the bindings update by position through update<X>(index); only the C name carries `_at`"
+    note: "A formula set by the patch is refused as on add (a macro-only call, a LAMBDA in formula1 or formula2; a threshold the patch sets is not checked for a LAMBDA); a formula or threshold the patch keeps is not checked again."
   cf_rule.remove_at:
     kind: op
     scope: sheet

@@ -6,7 +6,7 @@ Checks `parse_error_cases.json`, `date_value_cases.json`, `roundtrip_cases.json`
 shape, so a malformed row fails here instead of in a suite that reads the tables:
 
 * parse errors: unique ids, a known entry, `formula` xor `formula_repeat`, every code a
-  `ParseErrorCode` member (src/parser/parse_error.h plus the entry codes 29..38), a status
+  `ParseErrorCode` member (src/parser/parse_error.h plus the entry codes 29..39), a status
   equal to the one the code maps to, start <= end, and line / column agreeing with start;
 * date values: unique ids, a known direction and input kind, an expectation per surface;
 * round trips: unique ids, ledger ops that exist, and pending rows naming a real row;
@@ -50,6 +50,7 @@ ENTRY_CODES = {
     "StructuredRefInvalid": 36,
     "EntryAnchorArrayCall": 37,
     "EntryMacroCall": 38,
+    "EntryLambdaInRule": 39,
 }
 # Code -> status. Every other code is 1000.
 STATUS_OF = {

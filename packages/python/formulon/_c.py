@@ -382,6 +382,8 @@ class ParseErrorCode(IntEnum):
     ENTRY_ANCHOR_ARRAY_CALL = 37
     #: A macro-only function or command, or a dialog-form call such as ``ABS?(1)``.
     ENTRY_MACRO_CALL = 38
+    #: A LAMBDA in a conditional-format or validation rule's formula; a call to a defined name holding one is accepted.
+    ENTRY_LAMBDA_IN_RULE = 39
 
 
 @dataclass(frozen=True)

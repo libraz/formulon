@@ -631,6 +631,163 @@ TEST(FormulonCApiFormulaEntry, AddValidationAcceptsEveryListAndScalarShape) {
   EXPECT_EQ(count, 7U);
 }
 
+// Excel repairs a saved book whose rule formula holds a LAMBDA, so a rule formula refuses one wherever it stands.
+TEST(FormulonCApiFormulaEntry, RuleFormulaHoldingALambdaIsRefused) {
+  WorkbookGuard wb;
+  MakeWorkbook(&wb);
+  const fm_cell_rect_t range{0, 0, 9, 0};
+  for (const std::string formula :
+       {"=LAMBDA(r,r>0)(A1)", "=LAMBDA(r,r>0)", "=LET(f,LAMBDA(r,r),A1>0)", "=SUM(MAP(A1:B1,LAMBDA(r,r)))>0"}) {
+    SCOPED_TRACE(formula);
+    ExpectParseRefusal(
+        fm_sheet_add_cf_rule(wb.handle, 0, record_arg(MakeCfRule(&range, formula.c_str(), nullptr)), ignored_id()),
+        formula);
+    fm_parse_error_info_t err = FM_STRUCT_INIT(fm_parse_error_info_t);
+    int32_t present = 0;
+    ASSERT_EQ(fm_get_last_parse_error(&present, &err), 0);
+    EXPECT_EQ(err.code, FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE);
+    ExpectParseRefusal(fm_sheet_add_validation(
+                           wb.handle, 0, record_arg(MakeValidation(&range, 7, formula.c_str(), nullptr)), ignored_id()),
+                       formula);
+    ASSERT_EQ(fm_get_last_parse_error(&present, &err), 0);
+    EXPECT_EQ(err.code, FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE);
+  }
+  std::size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+  EXPECT_EQ(count, 0U);
+  ASSERT_EQ(fm_sheet_get_validation_count(wb.handle, 0, &count), 0);
+  EXPECT_EQ(count, 0U);
+}
+
+// A defined name may hold a LAMBDA, a rule may call that name, and a threshold formula is not checked for one.
+TEST(FormulonCApiFormulaEntry, LambdaHeldByANameOrAThresholdIsAccepted) {
+  WorkbookGuard wb;
+  MakeWorkbook(&wb);
+  fm_defined_name_t name = FM_STRUCT_INIT(fm_defined_name_t);
+  name.name = "wpos";
+  name.formula = "=LAMBDA(r,r>0)";
+  name.local_sheet_id = FM_DEFINED_NAME_SCOPE_WORKBOOK;
+  ASSERT_EQ(fm_workbook_set_defined_name(wb.handle, &name), 0) << fm_get_last_error_message();
+  const fm_cell_rect_t range{0, 0, 9, 0};
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, record_arg(MakeCfRule(&range, "wpos(A1)", nullptr)), ignored_id()), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(
+      fm_sheet_add_validation(wb.handle, 0, record_arg(MakeValidation(&range, 7, "wpos(A1)", nullptr)), ignored_id()),
+      0)
+      << fm_get_last_error_message();
+  fm_cf_rule_t icons = FM_STRUCT_INIT(fm_cf_rule_t);
+  icons.type = 4;  // IconSet
+  icons.ranges = &range;
+  icons.range_count = 1;
+  icons.has_icon_set = 1;
+  fm_cfvo_t thresholds[2]{};
+  thresholds[0].type = 1;  // Percent
+  thresholds[0].value = "33";
+  thresholds[0].gte = FM_TRISTATE_TRUE;
+  thresholds[1].type = 5;  // Formula
+  thresholds[1].value = "LAMBDA(r,r)(67)";
+  thresholds[1].gte = FM_TRISTATE_TRUE;
+  icons.icon_set_thresholds = thresholds;
+  icons.icon_set_threshold_count = 2;
+  icons.icon_set_show_value = FM_TRISTATE_TRUE;
+  icons.icon_set_percent = FM_TRISTATE_TRUE;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &icons, ignored_id()), 0) << fm_get_last_error_message();
+}
+
+// An update checks the formulas it sets and none it keeps, on a conditional format and a validation alike: a loaded
+// rule holding a formula entry refuses stays editable in every other field.
+TEST(FormulonCApiFormulaEntry, UpdateChecksOnlyTheFormulasItSets) {
+  const struct {
+    const char* stored;
+    const char* entered;
+    std::int32_t code;
+  } kRows[] = {
+      {"_xlfn.LAMBDA(_xlpm.r,_xlpm.r>0)(A1)", "=LAMBDA(r,r>0)(A1)", FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE},
+      {"GOTO(A1)", "=GOTO(A1)", FM_PARSE_ERROR_CODE_ENTRY_MACRO_CALL},
+  };
+  for (const auto& row : kRows) {
+    SCOPED_TRACE(row.stored);
+    WorkbookGuard wb;
+    MakeWorkbook(&wb);
+    formulon::Sheet& sheet = wb.handle->workbook().sheet(0);
+    formulon::cf::ConditionalFormat block;
+    block.sqref = {formulon::cf::CFCellRange{formulon::CellAddress{0, 0}, formulon::CellAddress{9, 0}}};
+    formulon::cf::CFRule expression;
+    expression.type = formulon::cf::RuleType::Expression;
+    expression.priority = 1;
+    expression.formula1 = row.stored;
+    block.rules.push_back(expression);
+    formulon::cf::CFRule icons;
+    icons.type = formulon::cf::RuleType::IconSet;
+    icons.priority = 2;
+    icons.icon_set.emplace();
+    icons.icon_set->thresholds = {{formulon::cf::CfvoType::Percent, "33", true},
+                                  {formulon::cf::CfvoType::Formula, row.stored, true}};
+    block.rules.push_back(icons);
+    sheet.mutable_conditional_formats().push_back(block);
+    formulon::DataValidation dv;
+    dv.ranges.push_back(formulon::MergeRange{0, 1, 9, 1});
+    dv.type = 7;  // custom
+    dv.formula1 = row.stored;
+    sheet.mutable_validations().push_back(dv);
+
+    fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+    ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 0, &rule), 0);
+    const std::string cf_id = rule.id;
+    ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 1, &rule), 0);
+    const std::string icons_id = rule.id;
+    fm_data_validation_t validation = FM_STRUCT_INIT(fm_data_validation_t);
+    ASSERT_EQ(fm_sheet_get_validation_at(wb.handle, 0, 0, &validation), 0);
+    const std::string dv_id = validation.id;
+
+    fm_cf_rule_patch_t stop = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    stop.stop_if_true_op = FM_PATCH_OP_SET;
+    stop.stop_if_true = 1;
+    EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, cf_id.c_str(), &stop), 0) << fm_get_last_error_message();
+    const fm_cell_rect_t moved{0, 2, 9, 2};
+    fm_cf_rule_patch_t ranges = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    ranges.ranges_op = FM_PATCH_OP_SET;
+    ranges.ranges = &moved;
+    ranges.range_count = 1;
+    EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, cf_id.c_str(), &ranges), 0) << fm_get_last_error_message();
+    fm_cf_rule_patch_t show = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    show.icon_set.show_value_op = FM_PATCH_OP_SET;
+    show.icon_set.show_value = 0;
+    EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, icons_id.c_str(), &show), 0) << fm_get_last_error_message();
+    fm_data_validation_patch_t title = FM_STRUCT_INIT(fm_data_validation_patch_t);
+    title.error_title_op = FM_PATCH_OP_SET;
+    title.error_title = "t";
+    EXPECT_EQ(fm_sheet_update_validation(wb.handle, 0, dv_id.c_str(), &title), 0) << fm_get_last_error_message();
+
+    for (const formulon::cf::ConditionalFormat& kept : sheet.conditional_formats()) {
+      for (const formulon::cf::CFRule& r : kept.rules) {
+        if (r.type == formulon::cf::RuleType::Expression) {
+          EXPECT_EQ(r.formula1, std::optional<std::string>(row.stored));
+        } else {
+          ASSERT_TRUE(r.icon_set.has_value());
+          EXPECT_EQ(r.icon_set->thresholds[1].value, row.stored);
+        }
+      }
+    }
+    EXPECT_EQ(sheet.validations()[0].formula1, row.stored);
+
+    fm_cf_rule_patch_t set = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    set.formula1_op = FM_PATCH_OP_SET;
+    set.formula1 = row.entered;
+    ExpectParseRefusal(fm_sheet_update_cf_rule(wb.handle, 0, cf_id.c_str(), &set), row.entered);
+    fm_parse_error_info_t err = FM_STRUCT_INIT(fm_parse_error_info_t);
+    int32_t present = 0;
+    ASSERT_EQ(fm_get_last_parse_error(&present, &err), 0);
+    EXPECT_EQ(err.code, row.code);
+    fm_data_validation_patch_t dv_set = FM_STRUCT_INIT(fm_data_validation_patch_t);
+    dv_set.formula1_op = FM_PATCH_OP_SET;
+    dv_set.formula1 = row.entered;
+    ExpectParseRefusal(fm_sheet_update_validation(wb.handle, 0, dv_id.c_str(), &dv_set), row.entered);
+    ASSERT_EQ(fm_get_last_parse_error(&present, &err), 0);
+    EXPECT_EQ(err.code, row.code);
+  }
+}
+
 TEST(FormulonCApiFormulaEntry, EveryFormulaSetterStoresTheEnteredSpelling) {
   WorkbookGuard wb;
   MakeWorkbook(&wb);

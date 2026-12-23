@@ -475,39 +475,70 @@ bool copy_icon_set_payload(const fm_cf_rule_t& rule, formulon::cf::CFRule* out_r
   return true;
 }
 
+// The formulas an update keeps: each is carried over from `rule` as stored,
+// unchecked, as a loaded rule's are. An add keeps none.
+struct KeptFormulas {
+  const formulon::cf::CFRule* rule = nullptr;
+  bool formula1 = false;
+  bool formula2 = false;
+  bool color_scale_thresholds = false;
+  bool data_bar_min = false;
+  bool data_bar_max = false;
+  bool icon_floor = false;
+  bool icon_thresholds = false;
+};
+
 // Checks every threshold of `out_rule`'s visual payload that holds a formula, then
-// stores each the way files carry it (see `ingest_entered_formula`).
-fm_status_t store_cfvo_formulas(fm_workbook_t* wb, formulon::cf::CFRule* out_rule) {
-  // Each threshold with the `field=<name>` its parse failure reports.
-  std::vector<std::pair<formulon::cf::CfValueObject*, const char*>> cfvos;
+// stores each the way files carry it (see `ingest_entered_formula`). A kept
+// threshold takes its stored formula instead.
+fm_status_t store_cfvo_formulas(fm_workbook_t* wb, const KeptFormulas& kept, formulon::cf::CFRule* out_rule) {
+  struct Threshold {
+    formulon::cf::CfValueObject* value;
+    const char* context;  // the `field=<name>` its parse failure reports
+    const formulon::cf::CfValueObject* kept;
+  };
+  std::vector<Threshold> cfvos;
   if (out_rule->color_scale.has_value()) {
-    for (auto& v : out_rule->color_scale->thresholds) {
-      cfvos.emplace_back(&v, "field=color_scale_threshold");
+    auto& thresholds = out_rule->color_scale->thresholds;
+    for (std::size_t i = 0; i < thresholds.size(); ++i) {
+      cfvos.push_back({&thresholds[i], "field=color_scale_threshold",
+                       kept.color_scale_thresholds ? &kept.rule->color_scale->thresholds[i] : nullptr});
     }
   }
   if (out_rule->data_bar.has_value()) {
-    cfvos.emplace_back(&out_rule->data_bar->min, "field=data_bar_min");
-    cfvos.emplace_back(&out_rule->data_bar->max, "field=data_bar_max");
+    cfvos.push_back(
+        {&out_rule->data_bar->min, "field=data_bar_min", kept.data_bar_min ? &kept.rule->data_bar->min : nullptr});
+    cfvos.push_back(
+        {&out_rule->data_bar->max, "field=data_bar_max", kept.data_bar_max ? &kept.rule->data_bar->max : nullptr});
   }
   if (out_rule->icon_set.has_value()) {
-    cfvos.emplace_back(&out_rule->icon_set->floor, "field=icon_floor");
-    for (auto& v : out_rule->icon_set->thresholds) {
-      cfvos.emplace_back(&v, "field=icon_threshold");
+    cfvos.push_back(
+        {&out_rule->icon_set->floor, "field=icon_floor", kept.icon_floor ? &kept.rule->icon_set->floor : nullptr});
+    auto& thresholds = out_rule->icon_set->thresholds;
+    for (std::size_t i = 0; i < thresholds.size(); ++i) {
+      cfvos.push_back({&thresholds[i], "field=icon_threshold",
+                       kept.icon_thresholds ? &kept.rule->icon_set->thresholds[i] : nullptr});
     }
   }
-  for (const auto& [v, context] : cfvos) {
-    if (!formulon::cf::cfvo_holds_formula(*v)) {
+  for (const Threshold& t : cfvos) {
+    if (!formulon::cf::cfvo_holds_formula(*t.value)) {
+      continue;
+    }
+    if (t.kept != nullptr) {
+      t.value->value = t.kept->value;
       continue;
     }
     std::string stored;
-    if (auto rc = check_stored_formula(wb, v->value, context, &stored); rc != 0) {
+    if (auto rc =
+            check_stored_formula(wb, t.value->value, formulon::eval::StoredFormulaRole::kThreshold, t.context, &stored);
+        rc != 0) {
       return rc;
     }
-    v->value = std::move(stored);
+    t.value->value = std::move(stored);
   }
-  for (const auto& entry : cfvos) {
-    if (formulon::cf::cfvo_holds_formula(*entry.first)) {
-      entry.first->value = ingest_entered_formula(wb, entry.first->value);
+  for (const Threshold& t : cfvos) {
+    if (t.kept == nullptr && formulon::cf::cfvo_holds_formula(*t.value)) {
+      t.value->value = ingest_entered_formula(wb, t.value->value);
     }
   }
   return 0;
@@ -681,9 +712,10 @@ fm_status_t copy_payloads(const fm_cf_rule_t& rule, formulon::cf::CFRule* out) {
 }
 
 // Builds the model rule a validated record states, over `sqref`, except for
-// its id and priority, which the callers assign.
+// its id and priority, which the callers assign. The formulas `kept` names
+// come from its rule unchecked.
 fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::vector<formulon::cf::CFCellRange>& sqref,
-                       formulon::cf::CFRule* out_rule) {
+                       const KeptFormulas& kept, formulon::cf::CFRule* out_rule) {
   out_rule->type = static_cast<formulon::cf::RuleType>(rule.type);
   out_rule->stop_if_true = rule.stop_if_true != 0;
   if (rule.has_dxf_index != 0) {
@@ -698,13 +730,21 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::v
     }
     out_rule->dxf_id = rule.dxf_index;
   }
-  if (rule.formula1 != nullptr) {
-    if (auto rc = check_stored_formula(wb, rule.formula1, "field=formula1", &out_rule->formula1.emplace()); rc != 0) {
+  if (kept.formula1) {
+    out_rule->formula1 = kept.rule->formula1;
+  } else if (rule.formula1 != nullptr) {
+    if (auto rc = check_stored_formula(wb, rule.formula1, formulon::eval::StoredFormulaRole::kRule, "field=formula1",
+                                       &out_rule->formula1.emplace());
+        rc != 0) {
       return rc;
     }
   }
-  if (rule.formula2 != nullptr) {
-    if (auto rc = check_stored_formula(wb, rule.formula2, "field=formula2", &out_rule->formula2.emplace()); rc != 0) {
+  if (kept.formula2) {
+    out_rule->formula2 = kept.rule->formula2;
+  } else if (rule.formula2 != nullptr) {
+    if (auto rc = check_stored_formula(wb, rule.formula2, formulon::eval::StoredFormulaRole::kRule, "field=formula2",
+                                       &out_rule->formula2.emplace());
+        rc != 0) {
       return rc;
     }
   }
@@ -736,14 +776,14 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::v
   if (auto rc = copy_payloads(rule, out_rule); rc != 0) {
     return rc;
   }
-  if (auto rc = store_cfvo_formulas(wb, out_rule); rc != 0) {
+  if (auto rc = store_cfvo_formulas(wb, kept, out_rule); rc != 0) {
     return rc;
   }
   // Every check passed, so binding the books the formulas name commits nothing early.
-  if (rule.formula1 != nullptr && rule.formula1[0] != '\0') {
+  if (!kept.formula1 && rule.formula1 != nullptr && rule.formula1[0] != '\0') {
     out_rule->formula1 = ingest_entered_formula(wb, *out_rule->formula1);
   }
-  if (rule.formula2 != nullptr && rule.formula2[0] != '\0') {
+  if (!kept.formula2 && rule.formula2 != nullptr && rule.formula2[0] != '\0') {
     out_rule->formula2 = ingest_entered_formula(wb, *out_rule->formula2);
   }
   return 0;
@@ -792,7 +832,7 @@ extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet
   if (auto rc = assign_priority(*rule, wb->workbook(), sheet_index, &out_rule); rc != 0) {
     return rc;
   }
-  if (auto rc = build_rule(wb, *rule, new_block.sqref, &out_rule); rc != 0) {
+  if (auto rc = build_rule(wb, *rule, new_block.sqref, KeptFormulas{}, &out_rule); rc != 0) {
     return rc;
   }
   if (auto rc = assign_id(*rule, wb->workbook().sheet(sheet_index), sheet_index, &out_rule); rc != 0) {
@@ -1161,7 +1201,18 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   } else {
     updated.priority = current.priority;
   }
-  if (auto rc = build_rule(wb, merged, sqref, &updated); rc != 0) {
+  // A formula the patch does not set is carried over as stored: an update
+  // checks only what it writes, as the validation update does.
+  KeptFormulas kept;
+  kept.rule = &current;
+  kept.formula1 = patch->formula1_op == FM_PATCH_OP_KEEP && !has_derived_formula(type);
+  kept.formula2 = patch->formula2_op == FM_PATCH_OP_KEEP;
+  kept.color_scale_thresholds = current.color_scale.has_value() && cs.thresholds_op == FM_PATCH_OP_KEEP;
+  kept.data_bar_min = current.data_bar.has_value() && db.min_op == FM_PATCH_OP_KEEP;
+  kept.data_bar_max = current.data_bar.has_value() && db.max_op == FM_PATCH_OP_KEEP;
+  kept.icon_floor = current.icon_set.has_value() && is.floor_op == FM_PATCH_OP_KEEP;
+  kept.icon_thresholds = current.icon_set.has_value() && is.thresholds_op == FM_PATCH_OP_KEEP;
+  if (auto rc = build_rule(wb, merged, sqref, kept, &updated); rc != 0) {
     return rc;
   }
   updated.id = current.id;

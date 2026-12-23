@@ -85,6 +85,7 @@ constexpr FormulonErrorCode parse_error_status(ParseErrorCode code) noexcept {
     case ParseErrorCode::EntryDoubleEquals:
     case ParseErrorCode::EntryAnchorArrayCall:
     case ParseErrorCode::EntryMacroCall:
+    case ParseErrorCode::EntryLambdaInRule:
       return FormulonErrorCode::kParserUnexpectedToken;
   }
   return FormulonErrorCode::kParserUnexpectedToken;

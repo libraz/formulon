@@ -353,6 +353,7 @@ export const ParseErrorCode = Object.freeze({
   StructuredRefInvalid: 36,
   EntryAnchorArrayCall: 37,
   EntryMacroCall: 38,
+  EntryLambdaInRule: 39,
 });
 export const ErrorCode = Object.freeze({
   Null: 0,

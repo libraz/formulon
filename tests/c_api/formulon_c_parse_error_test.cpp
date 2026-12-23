@@ -70,6 +70,7 @@ const std::map<std::string, int32_t>& CodeValues() {
       {"StructuredRefInvalid", FM_PARSE_ERROR_CODE_STRUCTURED_REF_INVALID},
       {"EntryAnchorArrayCall", FM_PARSE_ERROR_CODE_ENTRY_ANCHOR_ARRAY_CALL},
       {"EntryMacroCall", FM_PARSE_ERROR_CODE_ENTRY_MACRO_CALL},
+      {"EntryLambdaInRule", FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE},
   };
   return kCodes;
 }

@@ -1210,9 +1210,6 @@ fm_status_t entry_status(formulon::eval::EntryResult result, std::string_view fo
 
 namespace {
 
-using StoredEntry = formulon::eval::EntryResult (*)(const formulon::Workbook&, formulon::eval::EnteredSpellings&,
-                                                    std::string_view, std::string*, formulon::parser::ParseFailure*);
-
 template <typename Check>
 formulon::eval::EntryResult check_entry_spelling(const fm_workbook_t* wb, Check check) {
   if (formulon::eval::detail::in_engine_reentry_scope()) {
@@ -1223,8 +1220,9 @@ formulon::eval::EntryResult check_entry_spelling(const fm_workbook_t* wb, Check 
   return check(wb->workbook(), wb->entered_spellings);
 }
 
+template <typename Enter>
 fm_status_t check_stored_entry(const fm_workbook_t* wb, std::string_view formula, std::string_view context,
-                               std::string* out, StoredEntry enter) {
+                               std::string* out, Enter enter) {
   if (formula.empty()) {
     out->clear();
     return 0;
@@ -1242,9 +1240,14 @@ fm_status_t check_stored_entry(const fm_workbook_t* wb, std::string_view formula
 
 }  // namespace
 
-fm_status_t check_stored_formula(const fm_workbook_t* wb, std::string_view formula, std::string_view context,
-                                 std::string* out) {
-  return check_stored_entry(wb, formula, context, out, &formulon::eval::enter_stored_formula);
+fm_status_t check_stored_formula(const fm_workbook_t* wb, std::string_view formula,
+                                 formulon::eval::StoredFormulaRole role, std::string_view context, std::string* out) {
+  return check_stored_entry(
+      wb, formula, context, out,
+      [role](const formulon::Workbook& book, formulon::eval::EnteredSpellings& spellings, std::string_view text,
+             std::string* stored, formulon::parser::ParseFailure* failure) {
+        return formulon::eval::enter_stored_formula(book, spellings, text, role, stored, failure);
+      });
 }
 
 fm_status_t check_stored_name_body(const fm_workbook_t* wb, std::string_view formula, std::string_view context,

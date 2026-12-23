@@ -773,8 +773,8 @@ extern "C" fm_status_t fm_sheet_add_validation(fm_workbook_t* wb, std::size_t sh
       if (formula_fields[i][0] == '\0') {
         return invalid_argument("formula must not be empty", i == 0 ? "field=formula1" : "field=formula2");
       }
-      if (auto rc = check_stored_formula(wb, formula_fields[i], i == 0 ? "field=formula1" : "field=formula2",
-                                         formula_slots[i]);
+      if (auto rc = check_stored_formula(wb, formula_fields[i], formulon::eval::StoredFormulaRole::kRule,
+                                         i == 0 ? "field=formula1" : "field=formula2", formula_slots[i]);
           rc != 0) {
         return rc;
       }
@@ -882,7 +882,8 @@ fm_status_t check_validation_patch(const fm_workbook_t* wb, const fm_data_valida
       if (t.text[0] == '\0') {
         return formulon::c_api::parts::invalid_argument("formula must not be empty", t.field);
       }
-      if (auto rc = check_stored_formula(wb, t.text, t.field, &t.stored); rc != 0) {
+      if (auto rc = check_stored_formula(wb, t.text, formulon::eval::StoredFormulaRole::kRule, t.field, &t.stored);
+          rc != 0) {
         return rc;
       }
     }

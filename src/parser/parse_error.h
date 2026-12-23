@@ -28,7 +28,7 @@ namespace parser {
 /// Error catalogue for the Pratt parser.
 ///
 /// Codes 0..7 mirror `LexerErrorCode` so callers see a single enum after
-/// promotion. Codes 8..28 are parser-level, 29..35 entry refusals. Numeric
+/// promotion. Codes 8..28 are parser-level, 29..39 entry refusals. Numeric
 /// values are stable and mirrored by the C ABI's `fm_parse_error_code_t`;
 /// do not reorder, append-only. `parse_status.h` maps each to a status.
 enum class ParseErrorCode : std::uint16_t {
@@ -66,7 +66,7 @@ enum class ParseErrorCode : std::uint16_t {
   LambdaInvalidParam,    // LAMBDA parameter slot is not a bare identifier, or has a cell-ref shape
   LambdaEmpty,           // LAMBDA was invoked with an empty argument list (the body is mandatory)
   LambdaDuplicateParam,  // Two LAMBDA parameters share the same name
-  // Entry refusals: formulas that parse but that Excel refuses at entry.
+  // Entry refusals: formulas that parse but that Excel refuses at entry, or that a saved file cannot hold.
   // Produced at the public formula-entry boundary, never by the Pratt parser.
   EntryWrongArity,         // `=ROWS()`: argument count the callee does not take
   EntryReferenceRequired,  // `=SUBTOTAL(9,1)`: reference-only parameter given a non-reference
@@ -78,6 +78,7 @@ enum class ParseErrorCode : std::uint16_t {
   StructuredRefInvalid,    // malformed structured-reference payload
   EntryAnchorArrayCall,    // `=ANCHORARRAY(B1)`: the spill operator typed as a call
   EntryMacroCall,          // `=GOTO(A1)`, `=ABS?(1)`: a macro-only call or a dialog form
+  EntryLambdaInRule,       // `=LAMBDA(r,r>0)(A2)` as a conditional-format or validation rule
 };
 
 /// Diagnostic severity. The parser currently emits only `Error`; `Warning`
