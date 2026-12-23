@@ -27,11 +27,13 @@
 #include <utility>
 #include <vector>
 
+#include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
+#include "io/pivot_projection.h"
 #include "merge_range.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
@@ -380,6 +382,36 @@ TEST(PivotProjectionFixture, ReprojectionAfterARowInsertClearsTheMovedReport) {
       EXPECT_EQ(got.format, want.format) << A1(r, c);
     }
   }
+}
+
+// A save evaluates a table only when a writer reads the result: not for a span read from the file.
+TEST(PivotProjectionFixture, ASaveProjectsOnlyATableWhoseReadSpanNoLongerHolds) {
+  std::unique_ptr<io::OoxmlReadResult> read = ReadFixture("pivot_layout/ja_c0_rows.xlsx");
+  ASSERT_NE(read, nullptr);
+  Workbook& wb = read->workbook;
+  const std::size_t s = PivotSheet(wb);
+  const pivot::PivotTable& table = *wb.sheet(s).pivot_tables()[0];
+  const auto project = [&] {
+    const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
+    return io::project_pivot(wb, table, nullptr);
+  };
+  ASSERT_TRUE(table.has_authored_span());
+  const io::ProjectedPivot as_read = project();
+  EXPECT_FALSE(as_read.needs_items);
+  EXPECT_FALSE(as_read.span.has_value());
+  EXPECT_FALSE(as_read.items.has_value());
+
+  // A row inserted above moves the report unchanged, so the read span still holds.
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(s, 0, 2)));
+  ASSERT_TRUE(table.has_authored_span());
+  EXPECT_FALSE(project().span.has_value());
+
+  // A new profile can change the report's shape, so the span is projected again.
+  wb.set_excel_profile(FixtureProfile("pivot_layout/ja_c0_rows.xlsx"));
+  ASSERT_FALSE(table.has_authored_span());
+  const io::ProjectedPivot reprojected = project();
+  EXPECT_FALSE(reprojected.needs_items);
+  EXPECT_TRUE(reprojected.span.has_value());
 }
 
 TEST(PivotProjectionFixture, PendingPivotsAreProjectedAndCleared) {

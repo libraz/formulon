@@ -15,6 +15,10 @@ ProjectedPivot project_pivot(const Workbook& wb, const pivot::PivotTable& table,
   ProjectedPivot out;
   // A table built in memory has no items read with it; an edited one has stale ones.
   out.needs_items = table.layout_dirty() || table.definition_source() == pivot::PivotDefinitionSource::kBuilt;
+  // Neither writer reads the span of a table that is blocked or still holds the span read from the file.
+  if (!out.needs_items && (table.has_authored_span() || table.blocked().has_value())) {
+    return out;
+  }
   const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(wb.excel_profile());
   const pivot::PivotCache* cache = wb.find_pivot_cache(table.pivot_cache_id());
   // Reuse the result a host evaluation left behind; otherwise evaluate

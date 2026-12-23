@@ -17,7 +17,7 @@ namespace formulon::io {
 
 /// What a save writes for one pivot table from its projected report.
 struct ProjectedPivot {
-  /// The grid the report occupies; nullopt when it cannot be established.
+  /// The grid the report occupies; nullopt when it cannot be established or no writer reads it.
   std::optional<PivotRenderedSpan> span;
   /// `<rowItems>` / `<colItems>` generated for an edited table.
   std::optional<PivotItemsXml> items;
@@ -46,6 +46,10 @@ struct ProjectedPivot {
 /// plan of the table's cache, whose items the lines address (null for a writer
 /// that saves each field's items as modelled), and the caller holds the
 /// workbook's `ScopedEvalProfile`.
+///
+/// The span is left unset, and nothing is evaluated, when no writer would read
+/// it: for a table without generated lines that is blocked or keeps the span
+/// it was read with.
 ///
 /// A failed evaluation or projection leaves the span and the lines unset:
 /// saving then falls back to the table's own span, and a workbook must not
