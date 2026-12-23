@@ -407,6 +407,30 @@ TEST(BuiltinNumFmtSave, EscapesTheLiteralsExcelEscapes) {
   }
 }
 
+// A comma that opens a number section or follows a quoted or escaped literal is saved `\,`; one after a digit
+// placeholder is saved bare, as Excel saves them.
+TEST(BuiltinNumFmtSave, EscapesALiteralComma) {
+  const std::vector<std::pair<std::string, std::string>> rows = {
+      {",0", "\\,0"},
+      {",##0", "\\,##0"},
+      {"\"x\",##0", "\"x\"\\,##0"},
+      {"\\#,##0", "\\#\\,##0"},
+      {"\"#\",##0", "\"#\"\\,##0"},
+      {"0;\"x\",##0", "0;\"x\"\\,##0"},
+      {"\\#,\"a\"", "\\#\\,\"a\""},
+      {"0\"x\",0", "0\"x\"\\,0"},
+      {"\\#,##0;\\-#,##0", "\\#\\,##0;\\-#,##0"},
+      {"#,##0", "#,##0"},
+      {"0,", "0,"},
+      {"0,,", "0,,"},
+  };
+  for (const ExcelLocale locale : {ExcelLocale::kJaJP, ExcelLocale::kEnUS}) {
+    for (const auto& [typed, saved] : rows) {
+      EXPECT_EQ(escape_num_fmt_literals(typed, locale), saved) << typed;
+    }
+  }
+}
+
 // Forms Excel's save adds to a code as typed, each on its measured rows: `,` in a date or text section, `:` leading a
 // date section or in the text section, `%` after General, `x` after `!` in a date section, a digit after a `0`, and a
 // text section of General alone dropped. `A/P` and `aaa` make a date section, so their letters stay bare.

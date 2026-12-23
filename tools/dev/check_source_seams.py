@@ -311,6 +311,9 @@ LAYER_BASELINE: dict[tuple[str, str], str] = {
     ("io/xlsb/ptg_operand_class.cpp", "eval/tree_walker_lazy_table.h"): (
         "A formula is marked dynamic-array exactly where evaluation takes an argument element by element."
     ),
+    ("io/num_fmt_save_plan.cpp", "eval/text_format/number_format.h"): (
+        "A saved code escapes a comma exactly where the renderer reads it as literal text."
+    ),
     ("sheet_name.cpp", "eval/collation.h"): "Name identity and name order are the measured Mac text collation.",
     ("cell_style_save_plan.cpp", "eval/collation.h"): "Saved cell styles merge and sort under the profile collation.",
 }

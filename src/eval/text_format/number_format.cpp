@@ -836,6 +836,20 @@ bool entry_accepts_format(std::string_view format) {
   return true;
 }
 
+std::vector<std::size_t> literal_comma_offsets(std::string_view section) {
+  Section parsed;
+  number_format_detail::tokenize_section(section, parsed, number_format_detail::kInvariantFormatLetters, nullptr);
+  number_format_detail::classify(parsed, section);
+  std::vector<std::size_t> offsets;
+  for (const Token& tk : parsed.tokens) {
+    if (tk.kind == Tok::Literal && !tk.protected_literal && tk.lit_end == tk.lit_begin + 1U &&
+        section[tk.lit_begin] == ',') {
+      offsets.push_back(tk.lit_begin);
+    }
+  }
+  return offsets;
+}
+
 std::string entry_quote_reading(std::string_view format, ExcelLocale locale) {
   const QuoteGlyphReading reading = kQuoteGlyphReadings[static_cast<std::size_t>(locale)];
   // Whether `cp` closes a quote `"` opened, and whether it opens one.

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "cell_style_save_plan.h"
+#include "eval/text_format/number_format.h"
 #include "io/styles_vocab.h"
 #include "num_fmt_locale.h"
 #include "passthrough_part.h"
@@ -310,6 +311,9 @@ bool EscapedDigit(std::string_view section, std::size_t i) {
 void EscapeSection(std::string_view section, std::size_t index, ExcelLocale locale, std::string& out) {
   const bool date_time = num_fmt_section_is_date_time(section);
   const bool text = index == 3U;
+  const std::vector<std::size_t> literal_commas = date_time || text || section.find(',') == std::string_view::npos
+                                                      ? std::vector<std::size_t>()
+                                                      : text_format::literal_comma_offsets(section);
   // The character at `at`, whole: one byte or a UTF-8 sequence.
   const auto character = [section](std::size_t at) {
     return at >= section.size() ? std::string_view{}
@@ -355,14 +359,15 @@ void EscapeSection(std::string_view section, std::size_t index, ExcelLocale loca
           (c == ',' && (date_time || text)) ||
           (c == ':' && (text || (date_time && i == 0U && section.size() > 1U &&
                                  std::string_view("yYmMdDhHsS").find(section[1]) != std::string_view::npos)));
+      const bool literal_comma = c == ',' && std::binary_search(literal_commas.begin(), literal_commas.end(), i);
       const bool after_general = c == '%' && !date_time && i >= 7U && GeneralAt(section, i - 7U);
       const bool bang_x = c == 'x' && date_time && i > 0U && section[i - 1U] == '!' && locale != ExcelLocale::kItIT;
       // A `.` between seconds and a `0` is the decimal point of fractional seconds.
       const bool fraction = i > 0U && (section[i - 1U] == 's' || section[i - 1U] == 'S') && i + 1U < section.size() &&
                             section[i + 1U] == '0';
       if (sign || c == ' ' || c == '(' || c == ')' || c == '$' || c == '~' || c == '!' ||
-          (c == '.' && date_time && !fraction) || number_literal || separator || after_general || bang_x ||
-          form == LiteralForm::kEscaped) {
+          (c == '.' && date_time && !fraction) || number_literal || separator || literal_comma || after_general ||
+          bang_x || form == LiteralForm::kEscaped) {
         out.push_back('\\');
       }
       out.append(whole);

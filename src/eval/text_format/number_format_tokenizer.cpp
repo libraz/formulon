@@ -736,7 +736,10 @@ TokenStep rule_numeric_specifier(TokenizeCursor& cur, char c) {
       return TokenStep::kTaken;
     }
     case ',': {
+      // The span lets `classify` turn a literal comma into a literal token.
       push_plain_token(toks, Tok::Comma);
+      toks.back().lit_begin = i;
+      toks.back().lit_end = i + 1;
       ++i;
       return TokenStep::kTaken;
     }

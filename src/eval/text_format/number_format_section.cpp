@@ -323,6 +323,11 @@ void classify_fraction(Section& section, std::string_view fmt, bool any_date, in
   }
 }
 
+// Whether the comma at `i` opens its section or directly follows a quoted or escaped literal.
+bool literal_comma(const std::vector<Token>& toks, std::size_t i) noexcept {
+  return i == 0 ? toks[i].lit_begin == 0 : toks[i - 1].kind == Tok::Literal && toks[i - 1].protected_literal;
+}
+
 }  // namespace
 
 void classify(Section& section, std::string_view fmt) noexcept {
@@ -404,6 +409,15 @@ void classify(Section& section, std::string_view fmt) noexcept {
         if (tk.kind == Tok::DigitPad) {
           ++frac_pad;
         }
+      }
+    }
+  }
+  // In a number section a comma that opens the section or follows a quoted or escaped literal is itself a literal.
+  if (!any_date && !any_at) {
+    for (std::size_t i = 0; i < section.tokens.size(); ++i) {
+      Token& tk = section.tokens[i];
+      if (tk.kind == Tok::Comma && literal_comma(section.tokens, i)) {
+        tk.kind = Tok::Literal;
       }
     }
   }

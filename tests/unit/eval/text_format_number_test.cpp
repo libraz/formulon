@@ -10,6 +10,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "eval/eval_profile_scope.h"
 #include "eval/text_format/display_text.h"
@@ -243,6 +244,26 @@ TEST(NumberFormatScale, TrailingCommaBeforeLiteralSuffix) {
 TEST(NumberFormatScale, GroupSeparatorWithFractionIsNotScaled) {
   // A group separator inside the integer part never scales the value.
   EXPECT_EQ(Render(1234567.891, "#,##0.00"), "1,234,567.89");
+}
+
+// ---------------------------------------------------------------------------
+// Literal commas
+// ---------------------------------------------------------------------------
+
+// A comma that opens a number section or follows a quoted or escaped literal is literal text, as Excel renders it;
+// one after a digit placeholder still groups or scales.
+TEST(NumberFormatLiteralComma, CommaAfterALiteralIsText) {
+  const std::pair<const char*, const char*> rows[] = {
+      {",0", ",45356"},         {",##0", ",45356"},   {"\"x\",##0", "x,45356"}, {"\\#,##0", "#,45356"},
+      {"\"#\",##0", "#,45356"}, {"\\#,\"a\"", "#,a"}, {"0\"x\",0", "4535x,6"},  {"#,##0", "45,356"},
+  };
+  for (const auto& [format, text] : rows) {
+    EXPECT_EQ(Render(45356.0, format), text) << format;
+    EXPECT_EQ(RenderEnUs(45356.0, format), text) << format;
+  }
+  EXPECT_EQ(Render(-45356.0, "0;\"x\",##0"), "x,45356");
+  EXPECT_EQ(Render(45356000.0, "0,"), "45356");
+  EXPECT_EQ(Render(45356000.0, "0,,"), "45");
 }
 
 // ---------------------------------------------------------------------------

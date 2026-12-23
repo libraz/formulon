@@ -962,6 +962,24 @@ TEST(FormulonCApiStyles, JaTypedTrailingYenIsRefusedOverAHeldOne) {
   EXPECT_EQ(out, 0xBEEFU);
 }
 
+// Under ja-JP `￥` escapes the `#` after it, so the comma that follows is literal text, saved `\,`, as Excel does.
+TEST(FormulonCApiStyles, JaYenBeforeAGroupedCodeKeepsTheCommaLiteral) {
+  const std::pair<const char*, const char*> rows[] = {
+      {"￥#,##0", "\\#\\,##0"},
+      {"￥#,##0;￥-#,##0", "\\#\\,##0;\\-#,##0"},
+  };
+  for (const auto& [typed, saved] : rows) {
+    WorkbookGuard wb;
+    ASSERT_NO_FATAL_FAILURE(FormatA1(wb, "mac-365-ja_JP", typed));
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 45356.0), 0);
+    const char* text = nullptr;
+    int32_t status = 0;
+    ASSERT_EQ(fm_sheet_get_display_text(wb.handle, 0, 0, 0, &text, &status), 0);
+    EXPECT_STREQ(text, "#,45356") << typed;
+    EXPECT_EQ(SavedA1Code(wb.handle), saved) << typed;
+  }
+}
+
 // A code whose currency reading is a built-in's profile code takes that id and reads as its code.
 TEST(FormulonCApiStyles, CurrencyCodeTakesTheBuiltinItsReadingMatches) {
   WorkbookGuard wb;

@@ -36,8 +36,10 @@
 #ifndef FORMULON_EVAL_TEXT_FORMAT_NUMBER_FORMAT_H_
 #define FORMULON_EVAL_TEXT_FORMAT_NUMBER_FORMAT_H_
 
+#include <cstddef>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "excel_locale.h"
 
@@ -118,6 +120,11 @@ bool shows_calendar_date(std::string_view format, FormatDialect dialect);
 /// forms of refused format letters and the Thai date letters. A bare
 /// double-quote glyph is refused. A code no measured row decides is taken.
 bool entry_accepts_format(std::string_view format);
+
+/// The byte offsets of the commas a stored-dialect number section renders as
+/// literal text, as the renderer classifies them: a comma that opens the
+/// section or directly follows a quoted or escaped literal.
+std::vector<std::size_t> literal_comma_offsets(std::string_view section);
 
 /// `format` as entry reads its double-quote glyphs: each of “ ” „ ‟ 〝 〞 〟 ＂
 /// opens a quote only the same glyph closes, its text kept as typed and the
