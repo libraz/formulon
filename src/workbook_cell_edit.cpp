@@ -253,11 +253,14 @@ void Workbook::erase_cells_in_locked(std::size_t sheet_index, const MergeRange& 
 
 namespace {
 
-/// `text` with an `@` inserted at each node `io::xlsb::legacy_intersections` names.
-std::string InsertLegacyIntersections(std::string text, const io::xlsb::NameShapes& name_shapes) {
+/// `text` with an `@` inserted at each node `io::xlsb::legacy_intersections` names. `kept`, when given, is the
+/// cell's kept tree of `text`, which is the same parse of the same body, so it stands in for parsing again.
+std::string InsertLegacyIntersections(std::string text, const io::xlsb::NameShapes& name_shapes,
+                                      const parser::AstNode* kept = nullptr) {
   const std::size_t body_at = formula_prefix_len(text);
   Arena arena;
-  const parser::AstNode* root = parser::parse_strict(std::string_view(text).substr(body_at), arena);
+  const parser::AstNode* root =
+      kept != nullptr ? kept : parser::parse_strict(std::string_view(text).substr(body_at), arena);
   if (root == nullptr) {
     return text;
   }
@@ -299,7 +302,8 @@ void Workbook::apply_legacy_implicit_intersections() {
       if (cell == nullptr || cell->dynamic_array || cell->array_block_rows != 0U) {
         continue;
       }
-      std::string text = InsertLegacyIntersections(cell->formula_text, name_shapes);
+      std::string text = InsertLegacyIntersections(cell->formula_text, name_shapes,
+                                                   cell->tree != nullptr ? &cell->tree->root() : nullptr);
       if (text != cell->formula_text) {
         rewrite_cell_formula_text(sheet, address.row, address.col, std::move(text), kept_tree_bytes_);
       }
