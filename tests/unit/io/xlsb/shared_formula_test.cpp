@@ -474,6 +474,26 @@ TEST(XlsbSharedFormula, EveryMeasuredShapeIsOneRecord) {
   }
 }
 
+TEST(XlsbSharedFormula, DeclaredLetGroupsAreOneRecordAsExcelWritesThem) {
+  // Each LET over D2:D7 with the BrtShrFmla tokens Excel wrote for its range write, its PtgName indices those of a
+  // book naming only _xlfn.LET (1) and _xlpm.x (2): the use is value class at an operator or call operand and
+  // reference class as the result or a SUM argument.
+  const MergeRange ref{1, 3, 6, 3};
+  const std::pair<const char*, const char*> shapes[] = {
+      {"=LET(x,@,x>0)", "230100000023020000002c00000000fdff43020000001e00000d4204ff00"},
+      {"=LET(x,@,x*2)", "230100000023020000002c00000000fdff43020000001e0200054204ff00"},
+      {"=LET(x,@,x)", "230100000023020000002c00000000fdff23020000004204ff00"},
+      {"=LET(x,@,ABS(x))", "230100000023020000002c00000000fdff43020000004118004204ff00"},
+      {"=LET(x,@:~,SUM(x))>0", "230100000023020000002d0000000000000000fdfffeff2302000000191000004204ff001e00000d"},
+      {"=LET(x,@,x)+0", "230100000023020000002c00000000fdff23020000004204ff001e000003"},
+      {"=LET(x,@,(x))>0", "230100000023020000002c00000000fdff2302000000154204ff001e00000d"},
+  };
+  for (const auto& [pattern, rgce] : shapes) {
+    SCOPED_TRACE(pattern);
+    ExpectSaved(GroupBook(Cells(ref), &ref, pattern), Cells(ref), {std::string("1,3:6,3 after 1,3: ") + rgce}, "E1,3");
+  }
+}
+
 TEST(XlsbSharedFormula, ShapesExcelNeverSharesAreWrittenCellByCell) {
   // An intersection or a union (PtgMemArea) and a sheet-qualified reference (Ref3d / Area3d). Opening the save groups
   // none of them, as Excel opens them.
