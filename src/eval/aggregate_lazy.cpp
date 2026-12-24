@@ -105,13 +105,11 @@ Expected<double, Value> read_scalar(const parser::AstNode& node, Arena& arena, c
 // (`Sheet::layout().row_overrides`), so it is only knowable for an argument
 // that still carries the rows its cells came from.
 //
-// A plain `Ref`, a `Ref:Ref` RangeOp and the reference a call returns
-// (`OFFSET`, `INDIRECT`, `INDEX`, ...) do carry that provenance. An inline
-// array literal, a computed array (`SORT(...)`), a scalar and a spilled-range
-// reference do not: their cells have no sheet row behind them, or the anchor
-// is not resolved here. Those arguments contribute every cell, which is both
-// what Excel does for a literal array and the conservative answer elsewhere —
-// a cell whose row we cannot name is never silently dropped from a total.
+// A plain `Ref`, a `Ref:Ref` RangeOp, a spilled-range reference (`F11#`) and
+// the reference a call returns (`OFFSET`, `INDIRECT`, `INDEX`, ...) do carry
+// that provenance. An inline array literal, a computed array (`SORT(...)`) and
+// a scalar do not: their cells have no sheet row behind them. Those arguments
+// contribute every cell, as Excel does for a literal array.
 //
 // `SUBTOTAL(1..11)` skips only filter-hidden rows. OOXML stores no filtered
 // flag, so the class is derived the way Excel does after a reload: while any
@@ -413,10 +411,9 @@ bool collect_arg(const parser::AstNode& node, Arena& arena, const FunctionRegist
     return true;
   }
 
-  // A reference a call returns, a `:` over one (`A1:OFFSET(...)`), a name
-  // standing for one, or one already evaluated in place is read as that
-  // reference, so `SUBTOTAL(109, OFFSET(...))` skips hidden rows.
-  if (is_returned_reference(node, ctx)) {
+  // A spilled range, a reference a call returns, a `:` over one (`A1:OFFSET(...)`), a name standing for one, or
+  // one already evaluated in place is read as that reference, so `SUBTOTAL(109, F11#)` skips hidden rows.
+  if (k == parser::NodeKind::SpillRef || is_returned_reference(node, ctx)) {
     const Value ref = eval_node_ref(node, arena, registry, ctx);
     // A grid of references read as a whole is no range.
     if (ref.is_ref() && ref.ref_form() == RefForm::kGrid) {
@@ -425,7 +422,7 @@ bool collect_arg(const parser::AstNode& node, Arena& arena, const FunctionRegist
     }
     if (ref.is_ref()) {
       append_ref_cells(ref, arena, registry, ctx, scope, out_cells, out_hidden, out_nested);
-    } else if (k == parser::NodeKind::RangeOp && ref.is_error()) {
+    } else if ((k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef) && ref.is_error()) {
       // A range that fails to resolve fails the aggregate, as a typed one does.
       *out_err = ref;
       return false;
@@ -435,9 +432,8 @@ bool collect_arg(const parser::AstNode& node, Arena& arena, const FunctionRegist
     return true;
   }
 
-  // Range / Ref / SpillRef / RangeOp -> use the canonical resolver.
-  if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
-      k == parser::NodeKind::StructuredRef) {
+  // Range / Ref / RangeOp -> use the canonical resolver.
+  if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::StructuredRef) {
     auto resolved = resolve_range_arg(node, arena, registry, ctx);
     if (!resolved) {
       *out_err = Value::error(resolved.error());
@@ -695,6 +691,14 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
   const double fn_raw_or = fn_read.value();
   const double code_d = std::trunc(fn_raw_or);
   if (code_d < static_cast<double>(kFnMin) || code_d > static_cast<double>(kFnMax)) {
+    // A data reference that fails to resolve answers ahead of the function number, as it does for SUBTOTAL.
+    std::vector<Value> cells;
+    std::vector<bool> hidden;
+    for (std::uint32_t i = 2; i < arity; ++i) {
+      if (!collect_arg(call.as_call_arg(i), arena, registry, ctx, HiddenScope::kAll, &cells, &hidden, nullptr, &err)) {
+        return err;
+      }
+    }
     return Value::error(ErrorCode::Value);
   }
   const int code = static_cast<int>(code_d);

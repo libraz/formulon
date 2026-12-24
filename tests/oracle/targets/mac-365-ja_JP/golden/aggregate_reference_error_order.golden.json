@@ -1,0 +1,109 @@
+{
+  "suite": "aggregate_reference_error_order",
+  "description": "SUBTOTAL and AGGREGATE answer a data reference that fails to resolve before an out-of-range function number.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T15:42:19Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "aggregate_reference_error_order_b0",
+      "formula": "=SUBTOTAL(9,A1:A3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "formula_cell": "AA30",
+      "expect": {
+        "kind": "number",
+        "value": 6.0
+      }
+    },
+    {
+      "id": "aggregate_reference_error_order_b1",
+      "formula": "=SUBTOTAL(12,A1:INDIRECT(\"x\"))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "formula_cell": "AA31",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "aggregate_reference_error_order_b2",
+      "formula": "=AGGREGATE(0,0,A1:INDIRECT(\"x\"))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "formula_cell": "AA32",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "aggregate_reference_error_order_b3",
+      "formula": "=AGGREGATE(20,0,A1:INDIRECT(\"x\"))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "formula_cell": "AA33",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    }
+  ]
+}

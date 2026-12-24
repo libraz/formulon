@@ -1,0 +1,25 @@
+suite: aggregate_reference_error_order
+description: >
+  SUBTOTAL and AGGREGATE answer a data reference that fails to resolve before an out-of-range function number.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: aggregate_reference_error_order_b0
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=SUBTOTAL(9,A1:A3)"
+    formula_cell: AA30
+
+  - id: aggregate_reference_error_order_b1
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=SUBTOTAL(12,A1:INDIRECT(\"x\"))"
+    formula_cell: AA31
+
+  - id: aggregate_reference_error_order_b2
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=AGGREGATE(0,0,A1:INDIRECT(\"x\"))"
+    formula_cell: AA32
+
+  - id: aggregate_reference_error_order_b3
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=AGGREGATE(20,0,A1:INDIRECT(\"x\"))"
+    formula_cell: AA33

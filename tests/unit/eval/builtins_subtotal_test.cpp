@@ -682,6 +682,66 @@ TEST(SubtotalNested, SpillCellsFollowTheAnchorFormula) {
   EXPECT_EQ(NumberAt(wb, 3U, 4U), 1536.0);
 }
 
+// F11# spills over F11:F13 with row 12 hidden by hand, F21# over F21:F23 with row 22 hidden by an AutoFilter on
+// F20:G23 that keeps "a" in its second column. The filter carries a criterion, so every hidden row of the sheet
+// counts as filtered: a spilled-range argument skips both rows under SUBTOTAL 1..11, 101..111 and AGGREGATE's
+// hidden option, exactly as the typed ranges do.
+TEST(SubtotalHidden, SpilledRangeSkipsHiddenRowsAsTheTypedRangeDoes) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  SetFormula(wb, 10U, 5U, "=SEQUENCE(3)");  // F11
+  SetFormula(wb, 20U, 5U, "=SEQUENCE(3)");  // F21
+  sheet.set_cell_value(19U, 5U, Value::text("h"));
+  sheet.set_cell_value(19U, 6U, Value::text("k"));
+  sheet.set_cell_value(20U, 6U, Value::text("a"));
+  sheet.set_cell_value(21U, 6U, Value::text("x"));
+  sheet.set_cell_value(22U, 6U, Value::text("a"));
+  HideRow(sheet, 11U);
+  HideRow(sheet, 21U);
+  AutoFilter filter;
+  filter.range = MergeRange{19U, 5U, 22U, 6U};
+  FilterColumn column;
+  column.col_id = 1U;
+  column.kind = FilterKind::kValues;
+  column.values.values = {"a"};
+  filter.columns.push_back(column);
+  ASSERT_TRUE(static_cast<bool>(wb.set_sheet_auto_filter(0, filter)));
+  struct Case {
+    const char* formula;
+    double want;
+  };
+  const Case cases[] = {
+      {"=SUBTOTAL(109,F11:F13)", 4.0}, {"=SUBTOTAL(103,F11:F13)", 2.0}, {"=SUBTOTAL(109,F21:F23)", 4.0},
+      {"=SUBTOTAL(9,F21:F23)", 4.0},   {"=SUBTOTAL(109,F11#)", 4.0},    {"=SUBTOTAL(103,F11#)", 2.0},
+      {"=SUBTOTAL(9,F11#)", 4.0},      {"=SUBTOTAL(109,F21#)", 4.0},    {"=SUBTOTAL(103,F21#)", 2.0},
+      {"=SUBTOTAL(9,F21#)", 4.0},      {"=AGGREGATE(9,5,F11#)", 4.0},   {"=LET(s,F11#,SUBTOTAL(109,s))", 4.0},
+      {"=SUBTOTAL(3,F21#)", 2.0},
+  };
+  std::uint32_t row = 29U;
+  for (const Case& c : cases) {
+    SetFormula(wb, row++, 18U, c.formula);
+  }
+  Recalc(wb);
+  row = 29U;
+  for (const Case& c : cases) {
+    EXPECT_EQ(NumberAt(wb, row++, 18U), c.want) << c.formula;
+  }
+}
+
+// A data reference that fails to resolve answers ahead of an out-of-range function number.
+TEST(AggregateArgumentOrder, AFailingDataReferenceOutranksTheFunctionNumber) {
+  Workbook wb = MakeNumericRange();
+  for (const char* formula : {"=SUBTOTAL(12,A1:INDIRECT(\"x\"))", "=AGGREGATE(0,0,A1:INDIRECT(\"x\"))",
+                              "=AGGREGATE(20,0,A1:INDIRECT(\"x\"))", "=AGGREGATE(20,0,A1:A3,A1:INDIRECT(\"x\"))"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Ref) << formula;
+  }
+  const Value plain = EvalSourceIn("=AGGREGATE(20,0,A1:A3)", wb, wb.sheet(0));
+  ASSERT_TRUE(plain.is_error());
+  EXPECT_EQ(plain.as_error(), ErrorCode::Value);
+}
+
 struct ReceivedErrorCell {
   const char* formula;
   std::uint32_t row;    // rows below the formula's cell
