@@ -395,12 +395,14 @@ entries:
     noun: host_function
     c: fm_workbook_get_host_function_at
     surfaces: [c]
+    exception: "C-only count/at pair covered by host_functions.list"
   host_function.get_count:
     kind: op
     scope: workbook
     noun: host_function
     c: fm_workbook_get_host_function_count
     surfaces: [c]
+    exception: "C-only count/at pair covered by host_functions.list"
   host_functions.list:
     kind: list
     scope: workbook
@@ -5768,6 +5770,7 @@ entries:
     surfaces: [c]
     was: { c: fm_workbook_defined_name_count, js: definedNameCount }
     drop: { js: definedNameCount, closes: R5.list }
+    exception: "C-only count/at pair covered by defined_names.list"
   defined_name.get_at:
     kind: op
     scope: workbook
@@ -5776,6 +5779,7 @@ entries:
     surfaces: [c]
     was: { c: fm_workbook_defined_name_at, js: definedNameAt }
     drop: { js: definedNameAt, closes: R5.list }
+    exception: "C-only count/at pair covered by defined_names.list"
   defined_name_attrs.get_at:
     kind: op
     scope: workbook
@@ -5997,6 +6001,7 @@ entries:
     surfaces: [c]
     was: { c: fm_workbook_passthrough_count, js: passthroughCount }
     drop: { js: passthroughCount, closes: R5.list }
+    exception: "C-only count/at pair covered by passthroughs.list"
   passthrough.get_at:
     kind: op
     scope: workbook
@@ -6005,6 +6010,7 @@ entries:
     surfaces: [c]
     was: { c: fm_workbook_passthrough_at, js: passthroughAt }
     drop: { js: passthroughAt, closes: R5.list }
+    exception: "C-only count/at pair covered by passthroughs.list"
   hyperlink.set:
     kind: op
     scope: sheet
@@ -6144,6 +6150,7 @@ entries:
     surfaces: [c]
     was: { c: fm_sheet_get_comment_count, py: comment_count }
     drop: { py: comment_count, closes: R5.list }
+    exception: "C-only count/at pair covered by comments.list"
   comment.get_at:
     kind: op
     scope: sheet
@@ -6152,6 +6159,7 @@ entries:
     c: fm_sheet_get_comment_at
     surfaces: [c]
     was: { c: fm_sheet_get_comment_at_index }
+    exception: "C-only count/at pair covered by comments.list"
   hyperlink.get_at:
     kind: op
     scope: sheet
@@ -6160,6 +6168,7 @@ entries:
     c: fm_sheet_get_hyperlink_at
     surfaces: [c]
     was: { c: fm_sheet_get_hyperlink_at }
+    exception: "C-only count/at pair covered by hyperlinks.list"
   hyperlink.get_count:
     kind: op
     scope: sheet
@@ -6169,6 +6178,7 @@ entries:
     surfaces: [c]
     was: { c: fm_sheet_get_hyperlink_count, py: hyperlink_count }
     drop: { py: hyperlink_count, closes: R5.list }
+    exception: "C-only count/at pair covered by hyperlinks.list"
   circular_reference.get_at:
     kind: op
     scope: sheet
@@ -6195,6 +6205,7 @@ entries:
     c: fm_sheet_get_merge_at
     surfaces: [c]
     was: { c: fm_sheet_get_merge_at }
+    exception: "C-only count/at pair covered by merges.list"
   merge.get_count:
     kind: op
     scope: sheet
@@ -6204,6 +6215,7 @@ entries:
     surfaces: [c]
     was: { c: fm_sheet_get_merge_count, py: merge_count }
     drop: { py: merge_count, closes: R5.list }
+    exception: "C-only count/at pair covered by merges.list"
   merges_in_range.get:
     kind: op
     scope: sheet
@@ -6446,6 +6458,7 @@ entries:
     c: fm_sheet_get_threaded_comment_count
     surfaces: [c]
     was: { c: fm_sheet_threaded_comment_count }
+    exception: "C-only count/at pair covered by threaded_comments.list"
   threaded_comment.get_at:
     kind: op
     scope: sheet
@@ -6454,6 +6467,7 @@ entries:
     c: fm_sheet_get_threaded_comment_at
     surfaces: [c]
     was: { c: fm_sheet_threaded_comment_at }
+    exception: "C-only count/at pair covered by threaded_comments.list"
   threaded_comment.add:
     kind: op
     scope: sheet
@@ -6507,6 +6521,7 @@ entries:
     c: fm_workbook_get_person_count
     surfaces: [c]
     was: { c: fm_workbook_person_count }
+    exception: "C-only count/at pair covered by people.list"
   person.get_at:
     kind: op
     scope: workbook
@@ -6514,6 +6529,7 @@ entries:
     c: fm_workbook_get_person_at
     surfaces: [c]
     was: { c: fm_workbook_person_at }
+    exception: "C-only count/at pair covered by people.list"
   person.add:
     kind: op
     scope: workbook
@@ -7268,6 +7284,7 @@ entries:
     c: fm_sheet_get_row_break_count
     surfaces: [c]
     was: { c: fm_sheet_row_break_count }
+    exception: "C-only count/at pair covered by row_breaks.list"
   row_break.get_at:
     kind: op
     scope: sheet
@@ -7276,6 +7293,7 @@ entries:
     c: fm_sheet_get_row_break_at
     surfaces: [c]
     was: { c: fm_sheet_row_break_at }
+    exception: "C-only count/at pair covered by row_breaks.list"
   column_break.get_count:
     kind: op
     scope: sheet
@@ -7284,6 +7302,7 @@ entries:
     c: fm_sheet_get_column_break_count
     surfaces: [c]
     was: { c: fm_sheet_col_break_count }
+    exception: "C-only count/at pair covered by column_breaks.list"
   column_break.get_at:
     kind: op
     scope: sheet
@@ -7292,6 +7311,7 @@ entries:
     c: fm_sheet_get_column_break_at
     surfaces: [c]
     was: { c: fm_sheet_col_break_at }
+    exception: "C-only count/at pair covered by column_breaks.list"
   page_setup.set:
     kind: op
     scope: sheet
@@ -7604,6 +7624,7 @@ entries:
     surfaces: [c]
     was: { c: fm_workbook_pivot_cache_count, js: pivotCacheCount, py: pivot_cache_count }
     drop: { js: pivotCacheCount, py: pivot_cache_count, closes: R5.list, note: { js: "use Workbook.listPivotCaches(): readonly PivotCache[] (PivotCache.cacheId is the id)", py: "use len(Workbook.list_pivot_caches())" } }
+    exception: "C-only count/at pair covered by pivot_cache_ids.list"
   pivot_cache.get_id_at:
     kind: op
     scope: workbook
@@ -7612,6 +7633,7 @@ entries:
     surfaces: [c]
     was: { c: fm_workbook_pivot_cache_id_at, js: pivotCacheIdAt, py: pivot_cache_id_at }
     drop: { js: pivotCacheIdAt, py: pivot_cache_id_at, closes: R5.list, note: { js: "use Workbook.listPivotCaches(): readonly PivotCache[] (PivotCache.cacheId is the id)", py: "use PivotCache.cache_id of Workbook.list_pivot_caches()[index]" } }
+    exception: "C-only count/at pair covered by pivot_cache_ids.list"
   pivot_cache.create:
     kind: op
     scope: workbook
@@ -8920,6 +8942,7 @@ entries:
     surfaces: [c]
     was: { c: fm_function_count, py: Workbook.function_count }
     drop: { py: Workbook.function_count, closes: R5.list }
+    exception: "C-only count/at pair covered by function_names.list"
   function.get_name_at:
     kind: op
     scope: process
@@ -8928,6 +8951,7 @@ entries:
     surfaces: [c]
     was: { c: fm_function_name_at, py: Workbook.function_name_at }
     drop: { py: Workbook.function_name_at, closes: R5.list }
+    exception: "C-only count/at pair covered by function_names.list"
   function.localize_name:
     kind: op
     scope: process
@@ -9005,6 +9029,7 @@ entries:
     c: fm_get_locale_error_name_count
     surfaces: [c]
     was: { c: fm_locale_error_name_count }
+    exception: "C-only count/at pair covered by locale_facts.get, whose errorNames lists every entry"
   locale_error_name.get_at:
     kind: op
     scope: process
@@ -9012,6 +9037,7 @@ entries:
     c: fm_get_locale_error_name_at
     surfaces: [c]
     was: { c: fm_locale_error_name }
+    exception: "C-only count/at pair covered by locale_facts.get, whose errorNames lists every entry"
   column_override.get_count:
     kind: op
     scope: sheet
@@ -9020,6 +9046,7 @@ entries:
     c: fm_sheet_get_column_layout_count
     surfaces: [c]
     was: { c: fm_sheet_get_column_count }
+    exception: "C-only count/at pair covered by column_overrides.list"
   column_override.get_at:
     kind: op
     scope: sheet
@@ -9028,6 +9055,7 @@ entries:
     c: fm_sheet_get_column_layout_at
     surfaces: [c]
     was: { c: fm_sheet_get_column }
+    exception: "C-only count/at pair covered by column_overrides.list"
   row_override.get_count:
     kind: op
     scope: sheet
@@ -9036,6 +9064,7 @@ entries:
     c: fm_sheet_get_row_layout_count
     surfaces: [c]
     was: { c: fm_sheet_get_row_override_count }
+    exception: "C-only count/at pair covered by row_overrides.list"
   row_override.get_at:
     kind: op
     scope: sheet
@@ -9044,6 +9073,7 @@ entries:
     c: fm_sheet_get_row_layout_at
     surfaces: [c]
     was: { c: fm_sheet_get_row_override }
+    exception: "C-only count/at pair covered by row_overrides.list"
   view.get:
     kind: op
     scope: sheet
@@ -10166,6 +10196,7 @@ entries:
     surfaces: [c]
     was: { c: fm_styles_get_table_style_count, js: tableStyleCount, py: table_style_count }
     drop: { js: tableStyleCount, py: table_style_count, closes: R5.list }
+    exception: "C-only count/at pair covered by table_styles.list"
   table_style.get_at:
     kind: op
     scope: workbook
@@ -10173,6 +10204,7 @@ entries:
     c: fm_workbook_get_table_style_at
     surfaces: [c]
     was: { c: fm_styles_get_table_style }
+    exception: "C-only count/at pair covered by table_styles.list"
   table_style.set:
     kind: op
     scope: workbook
@@ -10266,6 +10298,7 @@ entries:
     surfaces: [c]
     was: { c: fm_styles_get_cell_style_count, js: cellStyleCount, py: cell_style_count }
     drop: { js: cellStyleCount, py: cell_style_count, closes: R5.list }
+    exception: "C-only count/at pair covered by cell_styles.list"
   cell_style.get_at:
     kind: op
     scope: workbook
@@ -10273,6 +10306,7 @@ entries:
     c: fm_workbook_get_cell_style_at
     surfaces: [c]
     was: { c: fm_styles_get_cell_style }
+    exception: "C-only count/at pair covered by cell_styles.list"
   cell_style_xf.get_count:
     kind: op
     scope: workbook
@@ -10470,6 +10504,7 @@ entries:
     c: fm_workbook_get_theme_script_font_count
     surfaces: [c]
     was: { c: fm_workbook_theme_script_font_count }
+    exception: "C-only count/at pair covered by theme_script_fonts.list"
   theme_script_font.get_at:
     kind: op
     scope: workbook
@@ -10477,6 +10512,7 @@ entries:
     c: fm_workbook_get_theme_script_font_at
     surfaces: [c]
     was: { c: fm_workbook_theme_script_font_at }
+    exception: "C-only count/at pair covered by theme_script_fonts.list"
   theme_script_font.set:
     kind: op
     scope: workbook
@@ -10578,6 +10614,7 @@ entries:
     c: fm_sheet_get_drawing_object_count
     surfaces: [c]
     was: { c: fm_sheet_drawing_object_count }
+    exception: "C-only count/at pair covered by binding.list_drawings"
   drawing_object.get_at:
     kind: op
     scope: sheet
@@ -10586,6 +10623,7 @@ entries:
     c: fm_sheet_get_drawing_object_at
     surfaces: [c]
     was: { c: fm_sheet_drawing_object_at }
+    exception: "C-only count/at pair covered by binding.list_drawings"
   image.get:
     kind: op
     scope: sheet
@@ -10727,6 +10765,7 @@ entries:
     surfaces: [c]
     was: { c: fm_sheet_shape_count }
     drop: { c: fm_sheet_get_shape_count, closes: R0.coverage, note: "use fm_sheet_get_drawing_object_count; it counts every drawing object of the sheet, not one kind" }
+    exception: "C-only count/at pair covered by shapes.list"
   shape.get_at:
     kind: op
     scope: sheet
@@ -10735,6 +10774,7 @@ entries:
     surfaces: [c]
     was: { c: fm_sheet_shape_at }
     drop: { c: fm_sheet_get_shape_at, closes: R0.coverage, note: "use fm_sheet_get_drawing_object_at; the index now runs across every drawing object of the sheet, not one kind" }
+    exception: "C-only count/at pair covered by shapes.list"
   shape.add:
     kind: op
     scope: sheet
@@ -10783,6 +10823,7 @@ entries:
     surfaces: [c]
     was: { c: fm_sheet_slicer_count }
     drop: { c: fm_sheet_get_slicer_count, closes: R0.coverage, note: "use fm_sheet_get_drawing_object_count; it counts every drawing object of the sheet, not one kind" }
+    exception: "C-only count/at pair covered by slicers.list"
   slicer.get_at:
     kind: op
     scope: sheet
@@ -10791,6 +10832,7 @@ entries:
     surfaces: [c]
     was: { c: fm_sheet_slicer_at }
     drop: { c: fm_sheet_get_slicer_at, closes: R0.coverage, note: "use fm_sheet_get_drawing_object_at; the index now runs across every drawing object of the sheet, not one kind" }
+    exception: "C-only count/at pair covered by slicers.list"
   slicer.add:
     kind: op
     scope: sheet
@@ -19883,12 +19925,14 @@ entries:
     noun: supported_profile_id
     c: fm_get_profile_id_count
     surfaces: [c]
+    exception: "C-only count/at pair covered by profile_ids.list"
   profile_id.get_at:
     kind: op
     scope: process
     noun: supported_profile_id
     c: fm_get_profile_id_at
     surfaces: [c]
+    exception: "C-only count/at pair covered by profile_ids.list"
   profile_ids.list:
     kind: list
     scope: process
@@ -20506,12 +20550,14 @@ entries:
     noun: number_format
     c: fm_workbook_get_number_format_count
     surfaces: [c]
+    exception: "C-only count/at pair covered by num_fmts.list"
   num_fmt.get_at:
     kind: op
     scope: workbook
     noun: number_format
     c: fm_workbook_get_number_format_at
     surfaces: [c]
+    exception: "C-only count/at pair covered by num_fmts.list"
   num_fmts.list:
     kind: list
     scope: workbook
