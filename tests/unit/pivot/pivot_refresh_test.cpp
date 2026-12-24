@@ -866,6 +866,27 @@ TEST(PivotRefresh, RemapCalculatedItemFieldAndAreaReferences) {
   EXPECT_EQ(moved.area.references[0].items, (std::vector<std::uint32_t>{2U}));  // South, North(u), NS(f)
 }
 
+TEST(PivotRefresh, RemapKeepsTheDataPseudoFieldReferenceOfACalculatedItem) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotCache old = RegionCache({Value::text("North"), Value::text("South"), Value::text("NS")});
+  old.mutable_fields()[0].shared_item_is_calculated = {false, false, true};
+  old.mutable_fields().push_back(PivotCacheField{"Amt", {}});
+  pivot::PivotCalculatedItem entry;
+  entry.cache_field_index = 0U;
+  pivot::PivotAreaReference values;
+  values.field = static_cast<std::uint32_t>(pivot::kValuesFieldPosition);
+  values.items = {0U};
+  entry.area.references.push_back(values);
+  old.mutable_calculated_items().push_back(entry);
+  const RefreshPlan plan =
+      Build(old, Source({"Amt", "Region"}, {{Value::number(1), Value::text("South")}}), Context({true, false}));
+  ASSERT_EQ(plan.cache.calculated_items().size(), 1U);
+  const std::vector<pivot::PivotAreaReference>& references = plan.cache.calculated_items()[0].area.references;
+  ASSERT_EQ(references.size(), 1U);
+  EXPECT_EQ(references[0].field, std::optional<std::uint32_t>(static_cast<std::uint32_t>(pivot::kValuesFieldPosition)));
+  EXPECT_EQ(references[0].items, (std::vector<std::uint32_t>{0U}));
+}
+
 TEST(PivotRefresh, RemapPivotAreaFieldPosition) {
   PivotCache cache = RegionCache({Value::text("North")});
   cache.mutable_fields().push_back(PivotCacheField{"Product", {}});

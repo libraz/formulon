@@ -2,6 +2,7 @@
 // Calculated-field and calculated-item structural edits: adding, removing and
 // reformulating them in the cache and keeping the dependent tables in step.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -178,6 +179,35 @@ bool renumber_field(std::uint32_t& index, std::size_t removed) {
   return false;
 }
 
+// The data pseudo-field an area reference may name instead of a cache field.
+constexpr std::uint32_t kValuesField = static_cast<std::uint32_t>(kValuesFieldPosition);
+
+// Moves an item position of one field past the erased position `removed`;
+// false when it named the erased one.
+bool shift_position(std::uint32_t& position, std::size_t removed) {
+  return !renumber_field(position, removed);
+}
+
+// Drops the areas selecting the erased item position of `field` and shifts the later ones.
+template <typename Entry>
+void shift_area_positions(std::vector<Entry>& entries, std::size_t field, std::size_t removed) {
+  entries.erase(std::remove_if(entries.begin(), entries.end(),
+                               [&](Entry& entry) {
+                                 for (PivotTableAreaReference& reference : entry.area.references) {
+                                   if (reference.field != field) {
+                                     continue;
+                                   }
+                                   for (std::uint32_t& x : reference.items) {
+                                     if (!shift_position(x, removed)) {
+                                       return true;
+                                     }
+                                   }
+                                 }
+                                 return false;
+                               }),
+                entries.end());
+}
+
 }  // namespace
 
 void sync_table_fields(const PivotCache& cache, const std::vector<PivotTable*>& tables) {
@@ -303,11 +333,13 @@ Expected<void, Error> remove_calculated_field(PivotCache& cache, const std::vect
   }
   for (PivotCalculatedItem& entry : cache.mutable_calculated_items()) {
     renumber_field(entry.cache_field_index, field_index);
-    for (PivotAreaReference& reference : entry.area.references) {
-      if (reference.field.has_value()) {
-        renumber_field(*reference.field, field_index);
-      }
-    }
+    std::vector<PivotAreaReference>& references = entry.area.references;
+    references.erase(std::remove_if(references.begin(), references.end(),
+                                    [&](PivotAreaReference& reference) {
+                                      return reference.field.has_value() && *reference.field != kValuesField &&
+                                             renumber_field(*reference.field, field_index);
+                                    }),
+                     references.end());
   }
   // Every table drops the field and renumbers the ones after it.
   FieldRemap remap;
@@ -573,6 +605,18 @@ Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vecto
         --*page.item_index;
       }
     }
+    for (PivotDataField& data_field : table->mutable_data_fields()) {
+      if (data_field.show_as == ShowValuesAs::Normal || data_field.show_as_base_field != field ||
+          !data_field.show_as_base_item.has_value() || *data_field.show_as_base_item == kShowAsBasePrev ||
+          *data_field.show_as_base_item == kShowAsBaseNext) {
+        continue;
+      }
+      if (!shift_position(*data_field.show_as_base_item, *position)) {
+        data_field.show_as_base_item.reset();
+      }
+    }
+    shift_area_positions(table->mutable_formats(), field, *position);
+    shift_area_positions(table->mutable_chart_formats(), field, *position);
   }
   return Expected<void, Error>::Ok();
 }

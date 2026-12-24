@@ -320,6 +320,79 @@ TEST_F(PivotCalculated, RemovingAFieldRemovesTheFormatsOnItsDataField) {
   EXPECT_EQ(table.formats()[0].area.references[0].items[0], price);
 }
 
+TEST_F(PivotCalculated, RemovingAFieldKeepsTheDataPseudoFieldReferenceOfACalculatedItem) {
+  PivotTable table = BuildTable();
+  ASSERT_TRUE(static_cast<bool>(add_calculated_field(cache_, {&table}, "Price", "Amt/Qty", host_)));
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "X", "North+South", host_)));
+  constexpr auto kValues = static_cast<std::uint32_t>(kValuesFieldPosition);
+  PivotAreaReference values;
+  values.field = kValues;
+  values.items = {1U};
+  PivotAreaReference on_removed;
+  on_removed.field = 4U;
+  on_removed.items = {0U};
+  PivotAreaReference after;
+  after.field = 5U;
+  std::vector<PivotAreaReference>& references = cache_.mutable_calculated_items()[0].area.references;
+  references.push_back(values);
+  references.push_back(on_removed);
+  references.push_back(after);
+
+  ASSERT_TRUE(static_cast<bool>(remove_calculated_field(cache_, {&table}, 4, host_)));
+  ASSERT_EQ(cache_.calculated_items()[0].area.references.size(), 3U);
+  EXPECT_EQ(cache_.calculated_items()[0].area.references[0].field, std::optional<std::uint32_t>(kRegion));
+  EXPECT_EQ(cache_.calculated_items()[0].area.references[1].field, std::optional<std::uint32_t>(kValues));
+  EXPECT_EQ(cache_.calculated_items()[0].area.references[1].items, (std::vector<std::uint32_t>{1U}));
+  EXPECT_EQ(cache_.calculated_items()[0].area.references[2].field, std::optional<std::uint32_t>(4U));
+}
+
+TEST_F(PivotCalculated, RemovingAnItemMovesTheShowAsBaseAndFormatPositionsOnItsField) {
+  PivotTable table = BuildTable();
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "X", "North+South", host_)));
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "Y", "East*2", host_)));
+  // Items list East, North, South, X, Y: X is position 3, Y position 4.
+  const auto show_as = [](std::uint32_t base_item) {
+    PivotDataField data_field = DataField("Diff", kAmt);
+    data_field.show_as = ShowValuesAs::DifferenceFrom;
+    data_field.show_as_base_field = kRegion;
+    data_field.show_as_base_item = base_item;
+    return data_field;
+  };
+  table.mutable_data_fields() = {show_as(4U), show_as(3U), show_as(1U), show_as(kShowAsBasePrev)};
+  const auto format_on = [](std::uint32_t position) {
+    PivotTableAreaReference reference;
+    reference.field = kRegion;
+    reference.items = {position};
+    PivotTableArea area;
+    area.references = {reference};
+    return area;
+  };
+  for (const std::uint32_t position : {4U, 3U, 1U}) {
+    PivotFormat format;
+    format.dxf_id = position;
+    format.area = format_on(position);
+    table.mutable_formats().push_back(std::move(format));
+    PivotChartFormat chart;
+    chart.format = position;
+    chart.area = format_on(position);
+    table.mutable_chart_formats().push_back(std::move(chart));
+  }
+
+  ASSERT_TRUE(static_cast<bool>(remove_calculated_item(cache_, {&table}, 0, host_)));
+  EXPECT_EQ(table.data_fields()[0].show_as_base_item, std::optional<std::uint32_t>(3U));
+  EXPECT_EQ(table.data_fields()[1].show_as_base_item, std::nullopt);
+  EXPECT_EQ(table.data_fields()[2].show_as_base_item, std::optional<std::uint32_t>(1U));
+  EXPECT_EQ(table.data_fields()[3].show_as_base_item, std::optional<std::uint32_t>(kShowAsBasePrev));
+  ASSERT_EQ(table.formats().size(), 2U);
+  EXPECT_EQ(table.formats()[0].dxf_id, std::optional<std::uint32_t>(4U));
+  EXPECT_EQ(table.formats()[0].area.references[0].items, (std::vector<std::uint32_t>{3U}));
+  EXPECT_EQ(table.formats()[1].area.references[0].items, (std::vector<std::uint32_t>{1U}));
+  ASSERT_EQ(table.chart_formats().size(), 2U);
+  EXPECT_EQ(table.chart_formats()[0].format, 4U);
+  EXPECT_EQ(table.chart_formats()[0].area.references[0].items, (std::vector<std::uint32_t>{3U}));
+  EXPECT_EQ(table.chart_formats()[1].area.references[0].items, (std::vector<std::uint32_t>{1U}));
+}
+
 TEST_F(PivotCalculated, AFieldAnotherFormulaNamesCannotBeRemoved) {
   PivotTable table = BuildTable();
   ASSERT_TRUE(static_cast<bool>(add_calculated_field(cache_, {&table}, "Price", "Amt/Qty", host_)));

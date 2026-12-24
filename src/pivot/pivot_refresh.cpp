@@ -25,6 +25,7 @@
 #include "pivot/field_remap.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_locale.h"
+#include "pivot/pivot_types.h"
 #include "pivot/record_access.h"
 #include "pivot/shared_items_hints.h"
 #include "pivot/value_order.h"
@@ -651,9 +652,11 @@ void remap_calculated_items(const PivotCache& old, RefreshPlan& plan) {
     for (PivotAreaReference reference : moved.area.references) {
       if (reference.field.has_value()) {
         const std::size_t old_field = *reference.field;
-        reference.field = mapped(field_map, old_field);
-        if (!reference.field.has_value()) {
-          continue;
+        if (old_field != static_cast<std::uint32_t>(kValuesFieldPosition)) {
+          reference.field = mapped(field_map, old_field);
+          if (!reference.field.has_value()) {
+            continue;
+          }
         }
         if (old_field < plan.remap.items.size() && !plan.remap.items[old_field].empty()) {
           std::vector<std::uint32_t> items;
