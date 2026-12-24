@@ -171,9 +171,11 @@ Expected<FontRecord, Error> read_font(const pugi::xml_node& f) {
   if (u) {
     // `<u/>` defaults to "single" per OOXML.
     const std::string_view val = u.attribute("val").value();
+    rec.has_underline = true;
     rec.underline = val.empty() ? 1U : ParseUnderline(val);
   }
   if (pugi::xml_node va = f.child("vertAlign")) {
+    rec.has_vert_align = true;
     rec.vert_align = ParseVertAlign(va.attribute("val").value());
   }
   ASSIGN_OR_RETURN(const std::optional<std::uint8_t> family, ReadFontByte(f, "family"));

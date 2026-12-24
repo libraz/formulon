@@ -62,23 +62,6 @@ const char* VerticalAlignName(std::uint8_t v) {
   return kVerticalAlignNames[v < kVerticalAlignCount ? v : 2];
 }
 
-const char* UnderlineName(std::uint8_t v) {
-  return v != 0 && v < kUnderlineCount ? kUnderlineNames[v] : nullptr;
-}
-
-const char* VertAlignName(std::uint8_t v) {
-  // 0 = baseline (default); emit no element.
-  return v != 0 && v < kVertAlignCount ? kVertAlignNames[v] : nullptr;
-}
-
-void AppendVertAlign(std::string& out, std::uint8_t v) {
-  if (const char* name = VertAlignName(v); name != nullptr) {
-    out.append("<vertAlign");
-    append_xml_attr(out, "val", name);
-    out.append("/>");
-  }
-}
-
 const char* FontSchemeName(std::uint8_t v) {
   // 0 = no theme link; emit no element.
   return v != 0 && v < kFontSchemeCount ? kFontSchemeNames[v] : nullptr;
@@ -152,6 +135,20 @@ void AppendFontToggle(std::string& out, std::string_view name, bool was_explicit
   out.append("/>");
 }
 
+/// `<u>` / `<vertAlign>`: a set value writes its name; value 0 (none / baseline) is written only where an explicit
+/// false would be (see AppendFontToggle).
+template <std::size_t N>
+void AppendFontEnum(std::string& out, std::string_view name, const char* const (&names)[N], bool was_explicit,
+                    std::uint8_t value, bool keeps_false) {
+  if (value >= N || (value == 0U && !(was_explicit && keeps_false))) {
+    return;
+  }
+  out.push_back('<');
+  out.append(name);
+  append_xml_attr(out, "val", names[value]);
+  out.append("/>");
+}
+
 void AppendFontCondenseExtendOutlineShadow(std::string& out, const FontRecord& f, bool keeps_false) {
   AppendFontToggle(out, "condense", f.has_condense, f.condense, keeps_false);
   AppendFontToggle(out, "extend", f.has_extend, f.extend, keeps_false);
@@ -214,12 +211,8 @@ void AppendFontBody(std::string& out, const FontRecord& f, bool always_size, std
   AppendFontToggle(out, "i", f.has_italic, f.italic, keeps_false);
   AppendFontToggle(out, "strike", f.has_strike, f.strike, keeps_false);
   AppendFontCondenseExtendOutlineShadow(out, f, keeps_false);
-  if (const char* uname = UnderlineName(f.underline); uname != nullptr) {
-    out.append("<u");
-    append_xml_attr(out, "val", uname);
-    out.append("/>");
-  }
-  AppendVertAlign(out, f.vert_align);
+  AppendFontEnum(out, "u", kUnderlineNames, f.has_underline, f.underline, keeps_false);
+  AppendFontEnum(out, "vertAlign", kVertAlignNames, f.has_vert_align, f.vert_align, keeps_false);
   if (always_size || f.has_size) {
     AppendFontSize(out, f.size);
   }

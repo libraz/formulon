@@ -94,9 +94,13 @@ struct FontRecord {
   bool has_extend = false;
   bool extend = false;
   /// 0=none, 1=single, 2=double, 3=singleAccounting, 4=doubleAccounting.
+  /// `has_underline` keeps an explicit `<u val="none"/>`, which a
+  /// differential or run font writes to turn the underline off.
+  bool has_underline = false;
   std::uint8_t underline = 0;
-  /// `<vertAlign>` run: 0=baseline (no element), 1=superscript,
-  /// 2=subscript. Baseline emits no element on write.
+  /// `<vertAlign>` run: 0=baseline, 1=superscript, 2=subscript.
+  /// `has_vert_align` keeps an explicit baseline the same way.
+  bool has_vert_align = false;
   std::uint8_t vert_align = 0;
   /// `<family>` font-family class (0..5). `has_family` distinguishes an
   /// explicit `<family val="0"/>` from an absent element.

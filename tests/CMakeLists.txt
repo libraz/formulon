@@ -117,6 +117,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/cellxfs_compaction_golden_test.cpp
   unit/io/cellxfs_apply_flags_golden_test.cpp
   unit/io/dxf_save_plan_test.cpp
+  unit/io/font_explicit_none_test.cpp
   unit/io/future_functions_test.cpp
   unit/io/hyperlink_roundtrip_test.cpp
   unit/io/stale_roundtrip_test.cpp
