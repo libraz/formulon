@@ -436,10 +436,11 @@ Value eval_map_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
                      &arg_asts[k]);
       }
     }
-    const Value res = invoke_lambda_values_with_ast(lv, array_count, args, arg_asts, arena, registry, ctx,
-                                                    /*result_is_ref=*/nullptr, LambdaParams::kHelperElements);
+    bool res_is_ref = false;
+    const Value res = invoke_lambda_values_with_ast(lv, array_count, args, arg_asts, arena, registry, ctx, &res_is_ref,
+                                                    LambdaParams::kHelperElements);
     if (!store_scalar_result(res, &out_cells[idx])) {
-      note_calc_sub_type(1U);
+      note_calc_sub_type(res_is_ref ? 2U : 1U);
       return Value::error(ErrorCode::Calc);
     }
   }
@@ -454,12 +455,12 @@ namespace {
 // IFERROR keeps folding and one that does not leaves the error in the
 // accumulator.
 Value fold_step(const FoldInputs& fi, std::size_t i, const Value& acc, Arena& arena, const FunctionRegistry& registry,
-                const EvalContext& ctx) {
+                const EvalContext& ctx, bool* result_is_ref = nullptr) {
   Value args[2] = {acc, Value::blank()};
   // Only the seed can be a reference (a `Ref` accumulator); every later accumulator is a result.
   const parser::AstNode* arg_asts[2] = {nullptr, nullptr};
   bind_element(fi.origin, fi.in, i, arena, &args[1], &arg_asts[1]);
-  return invoke_lambda_values_with_ast(fi.lv, 2U, args, arg_asts, arena, registry, ctx, /*result_is_ref=*/nullptr,
+  return invoke_lambda_values_with_ast(fi.lv, 2U, args, arg_asts, arena, registry, ctx, result_is_ref,
                                        LambdaParams::kHelperElements);
 }
 
@@ -513,10 +514,11 @@ Value eval_scan_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
 
   const std::size_t total = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
   for (std::size_t i = 0; i < total; ++i) {
-    const Value res = fold_step(fi, i, acc, arena, registry, ctx);
+    bool res_is_ref = false;
+    const Value res = fold_step(fi, i, acc, arena, registry, ctx, &res_is_ref);
     // A single output slot per cell: a multi-cell lambda return would need nested spilling.
     if (!store_scalar_result(res, &out_cells[i])) {
-      note_calc_sub_type(1U);
+      note_calc_sub_type(res_is_ref ? 2U : 1U);
       return Value::error(ErrorCode::Calc);
     }
     acc = out_cells[i];
@@ -568,10 +570,11 @@ Value fill_makearray(const LambdaValue* lv, std::uint32_t rows, std::uint32_t co
       args[1] = Value::number(static_cast<double>(c) + 1.0);
       // MAKEARRAY feeds scalar (row_index, col_index) numbers; no AST
       // hint is needed because no consumer would ever see them as a range.
+      bool res_is_ref = false;
       const Value res = invoke_lambda_values_with_ast(lv, 2U, args, /*ast_args=*/nullptr, arena, registry, ctx,
-                                                      /*result_is_ref=*/nullptr, LambdaParams::kHelperElements);
+                                                      &res_is_ref, LambdaParams::kHelperElements);
       if (!store_scalar_result(res, &out_cells[static_cast<std::size_t>(r) * static_cast<std::size_t>(cols) + c])) {
-        note_calc_sub_type(1U);
+        note_calc_sub_type(res_is_ref ? 2U : 1U);
         return Value::error(ErrorCode::Calc);
       }
     }

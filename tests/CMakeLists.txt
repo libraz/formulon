@@ -524,6 +524,8 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/lookup_blank_value_test.cpp
   unit/eval/xmatch_mode_range_test.cpp
   unit/eval/address_sheet_quoting_test.cpp
+  unit/eval/approximate_match_error_candidate_test.cpp
+  unit/eval/this_row_table_reference_sheet_test.cpp
   unit/eval/bessel_order_cap_test.cpp
   unit/eval/builtins_time_parts_1904_test.cpp
   unit/eval/closed_form_values_test.cpp
@@ -567,6 +569,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/function_value_trim_ref_eval_test.cpp
   unit/eval/lambda_format_test.cpp
   unit/eval/lambda_helpers_test.cpp
+  unit/eval/lambda_helpers_calc_subtype_test.cpp
   unit/eval/builtins_misc_test.cpp
   unit/eval/builtins_rand_test.cpp
   unit/eval/builtins_engineering_test.cpp
