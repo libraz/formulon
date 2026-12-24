@@ -203,6 +203,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xlsb/data_table_test.cpp
   unit/io/data_table_xml_test.cpp
   unit/workbook_data_table_test.cpp
+  unit/workbook_data_table_input_restore_test.cpp
   unit/workbook_array_formula_test.cpp
   unit/io/xlsb/dxf_compaction_xlsb_test.cpp
   unit/io/xlsb/feature_records_test.cpp

@@ -56,6 +56,16 @@ struct OwnedValue {
 
   static OwnedValue error(ErrorCode code) { return from(Value::error(code)); }
 
+  // A literal as its cell holds it, to put back: a picture stays a picture.
+  static OwnedValue literal(const Value& source) {
+    if (!source.is_picture()) {
+      return from(source);
+    }
+    OwnedValue out;
+    out.value = source;
+    return out;
+  }
+
   // A formula cell that is empty reads as 0 in a data table.
   static OwnedValue result_of(const Cell* cell) {
     if (cell == nullptr || cell->cached_value.is_blank()) {
@@ -93,7 +103,7 @@ class InputCell {
     if (cell != nullptr) {
       formula_ = cell->formula_text;
       dynamic_ = cell->dynamic_array;
-      original_ = OwnedValue::from(cell->cached_value);
+      original_ = OwnedValue::literal(cell->cached_value);
     }
   }
 
