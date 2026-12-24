@@ -203,8 +203,8 @@ Expected<ReferenceRect, Value> resolve_reference_rect(const parser::AstNode& nod
     sheet_name = ref.sheet;
     rect.top = rect.bottom = ref.row;
     rect.left = rect.right = ref.col;
-  } else if (node.kind() == parser::NodeKind::RangeOp || node.kind() == parser::NodeKind::Ref ||
-             is_reference_producer(node)) {
+  } else if (node.kind() == parser::NodeKind::RangeOp || node.kind() == parser::NodeKind::IntersectOp ||
+             node.kind() == parser::NodeKind::Ref || is_reference_producer(node)) {
     RefArea area{};
     Value err = Value::blank();
     if (!eval_reference_area(node, arena, registry, ctx, &sheet_name, &area, &err)) {
@@ -320,7 +320,8 @@ Value eval_isformula_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // Static references and calls that preserve a reference shape share the
   // range resolver used by ROWS/COLUMNS and CELL. This retains OFFSET and
   // CHOOSE coordinates instead of flattening their target to a Value.
-  if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::RangeOp || is_reference_producer(arg)) {
+  if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::RangeOp ||
+      arg.kind() == parser::NodeKind::IntersectOp || is_reference_producer(arg)) {
     // The cells are read for their formulas, which order nothing and close no cycle: a formula
     // edit there wakes this reader through the recalc engine's observers instead.
     auto target = resolve_reference_rect(arg, arena, registry, ctx.without_dynamic_read_callback());
