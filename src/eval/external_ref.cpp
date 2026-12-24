@@ -25,11 +25,16 @@ namespace eval {
 namespace {
 
 /// Materialises `[row_first..row_last] x [col_first..col_last]` of
-/// `book`'s sheet `sheet` as an Array.
+/// `book`'s sheet `sheet` as an Array; past the range-expansion cap it is the
+/// plain `#CALC!` a local range of that size gives.
 Value MaterializeRect(const ExternalBook& book, std::uint32_t sheet, std::uint32_t row_first, std::uint32_t row_last,
                       std::uint32_t col_first, std::uint32_t col_last, Arena& arena) {
   const std::uint32_t rows = row_last - row_first + 1U;
   const std::uint32_t cols = col_last - col_first + 1U;
+  if (static_cast<std::uint64_t>(rows) * cols > kMaxRangeExpansionCells) {
+    note_unknown_error_origin();
+    return Value::error(ErrorCode::Calc);
+  }
   return build_array_value(rows, cols, arena, [&](Value* buffer) {
     std::size_t k = 0;
     for (std::uint32_t r = row_first; r <= row_last; ++r) {

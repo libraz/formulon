@@ -12,6 +12,7 @@
 
 #include "eval/array_alloc.h"
 #include "eval/declared_rect.h"
+#include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/range_args.h"
@@ -355,6 +356,7 @@ class Reader {
     }
     const DeclaredRect walked = external_walked(*ext, a.sheet_first, a);
     if (static_cast<std::uint64_t>(walked.rows()) * walked.cols() > kMaxRangeExpansionCells) {
+      note_unknown_error_origin();
       *err = ErrorCode::Calc;
       return false;
     }
