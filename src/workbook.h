@@ -2402,6 +2402,18 @@ class Workbook {
   /// see `io/xlsb/pivot_cache_ids.h`.
   const std::vector<std::uint8_t>& xlsb_pivot_cache_ids() const noexcept { return xlsb_pivot_cache_ids_; }
   void set_xlsb_pivot_cache_ids(std::vector<std::uint8_t> records) { xlsb_pivot_cache_ids_ = std::move(records); }
+  /// A `_xlfn.` / `_xlpm.` / `_xleta.` placeholder an `.xlsb` source declared, with the `fCalcExp` bit it was read
+  /// with. The saved formulas do not determine the bit, so the writer gives a placeholder it declares again the bit
+  /// it was read with.
+  struct XlsbPlaceholderMark {
+    std::string name;
+    bool calc_exp = false;
+  };
+  /// The source's placeholders in declaration order; empty for a workbook not read from `.xlsb`.
+  const std::vector<XlsbPlaceholderMark>& xlsb_placeholder_marks() const noexcept { return xlsb_placeholder_marks_; }
+  void set_xlsb_placeholder_marks(std::vector<XlsbPlaceholderMark> marks) {
+    xlsb_placeholder_marks_ = std::move(marks);
+  }
   /// A `<pivotCache>` entry of an `.xlsx` source whose cache the reader left
   /// unmodelled: its cache id and the source workbook relationship id of its
   /// definition, which stays a passthrough part.
@@ -3044,6 +3056,7 @@ class Workbook {
   WorksheetRawExtensions raw_children_;
   std::vector<std::uint8_t> xlsb_book_frt_;
   std::vector<std::uint8_t> xlsb_pivot_cache_ids_;
+  std::vector<XlsbPlaceholderMark> xlsb_placeholder_marks_;
   std::vector<UnmodelledPivotCache> unmodelled_pivot_caches_;
   std::uint64_t reference_epoch_ = 0;
   std::vector<std::uint8_t> xlsb_user_book_views_;

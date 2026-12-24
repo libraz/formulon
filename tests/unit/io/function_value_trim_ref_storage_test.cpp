@@ -357,15 +357,12 @@ TEST(FunctionValueTrimRefStorage, XlsbHiddenNamesCarryExcelsFlags) {
     ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
     auto written = xlsb::write_xlsb_with_result(read.value().workbook);
     ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
-    std::map<std::string, std::uint32_t> want = NameFlags(*excel);
-    std::map<std::string, std::uint32_t> got = NameFlags(written.value().bytes);
-    // Excel also sets fCalcExp (0x10) on `_xleta.ABS`, the one name bound by a
-    // LET and passed to MAP here; which use sets it is not modelled.
+    const std::map<std::string, std::uint32_t> want = NameFlags(*excel);
+    // `_xleta.ABS`, bound by a LET and passed to MAP, keeps the fCalcExp (0x10) it was read with.
     if (want.count("_xleta.ABS") != 0U) {
-      EXPECT_EQ(want["_xleta.ABS"], 0x00020019U);
-      want["_xleta.ABS"] &= ~0x10U;
+      EXPECT_EQ(want.at("_xleta.ABS"), 0x00020019U);
     }
-    EXPECT_EQ(got, want);
+    EXPECT_EQ(NameFlags(written.value().bytes), want);
   }
 }
 

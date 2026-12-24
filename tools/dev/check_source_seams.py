@@ -829,8 +829,8 @@ REFERENCE_EPOCH_KEEPS = {
         "set_kind set_loaded_abs_path set_loaded_cell_formula set_passthrough_parts set_sheet_auto_filter_xml "
         "set_styles set_tables set_unknown_package_rels set_unknown_workbook_rels set_unmodelled_pivot_caches "
         "set_workbook_ext_lst_xml set_workbook_pr_xml set_workbook_protection_xml set_workbook_root_extra_attrs "
-        "set_xlsb_book_frt set_xlsb_pivot_cache_ids set_xlsb_user_book_views set_xti_order settle_blocked_pivots "
-        "settle_pivot_refresh_on_load"
+        "set_xlsb_book_frt set_xlsb_pivot_cache_ids set_xlsb_placeholder_marks set_xlsb_user_book_views set_xti_order "
+        "settle_blocked_pivots settle_pivot_refresh_on_load"
     ),
     "raw access; the caller edits the model directly and owns its consistency": (
         "intern_picture intern_text mutable_calc_options mutable_persons mutable_pivot_caches mutable_raw_children "

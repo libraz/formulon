@@ -850,9 +850,11 @@ void EmitExternSheet(std::vector<std::uint8_t>& body, const SheetRangeTable& ran
 /// a zero-length `rgce` (the hidden future-function / LET-parameter
 /// placeholders this writer registers carry no real formula body — real
 /// Excel stores a `#NAME?` placeholder there, which is not required for
-/// this writer's own reader to round-trip the name table).
+/// this writer's own reader to round-trip the name table). For a placeholder,
+/// `calc_exp` is the `fCalcExp` bit an `.xlsb` source declared it with; empty
+/// keeps the bit Excel gives a newly declared one.
 Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::string& name, std::string_view formula,
-                               std::int32_t itab, bool hidden, bool calc_exp, NameMacroKind macro_kind,
+                               std::int32_t itab, bool hidden, std::optional<bool> calc_exp, NameMacroKind macro_kind,
                                bool macro_future_function, std::uint16_t function_group, std::string_view comment,
                                const std::vector<std::string>& sheet_names, const SheetRangeTable& sheet_ranges,
                                const NameTable& name_table, ExcelHost host) {
@@ -899,6 +901,9 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
       flags |= 0x00000020U;  // fBuiltin
     }
   }
+  if (is_placeholder && calc_exp.has_value()) {
+    flags = (flags & ~0x00000010U) | (*calc_exp ? 0x00000010U : 0U);  // fCalcExp
+  }
   std::vector<std::uint8_t> p;
   emit_u32(p, flags);  // grbit (flags word)
   emit_u8(p, 0);       // chKey
@@ -921,7 +926,7 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
                         "xlsb writer: defined-name formula failed to parse for Ptg encoding",
                         std::string("context=xlsb_writer name=") + name);
     }
-    if (calc_exp) {
+    if (calc_exp.value_or(false)) {
       p[0] |= 0x10U;  // fCalcExp (grbit bit 4)
     }
     // A defined-name body's root reference stays reference class.
@@ -1071,6 +1076,11 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
     }
     return it->second;
   };
+  // A placeholder the source declared keeps the `fCalcExp` bit it was read with, matched case-insensitively.
+  std::unordered_map<std::string, bool> placeholder_marks;
+  for (const Workbook::XlsbPlaceholderMark& mark : wb.xlsb_placeholder_marks()) {
+    placeholder_marks.emplace(strings::to_ascii_upper(mark.name), mark.calc_exp);
+  }
   for (std::size_t i = 0; i < ordered_names.size(); ++i) {
     if (const std::optional<std::size_t> k = ordered_names[i].defined_index; k.has_value()) {
       const DefinedName& dn = wb.defined_names()[*k];
@@ -1082,7 +1092,10 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
       // never consulted; the workbook-scope one keeps the call uniform. A
       // stub for an undefined name is not hidden, as Excel saves it.
       const OrderedName& slot = ordered_names[i];
-      RETURN_IF_ERROR(EmitName(body, slot.name, /*formula=*/{}, slot.itab, /*hidden=*/false, /*calc_exp=*/false,
+      const auto mark = placeholder_marks.find(strings::to_ascii_upper(slot.name));
+      const std::optional<bool> calc_exp =
+          mark != placeholder_marks.end() ? std::optional<bool>(mark->second) : std::nullopt;
+      RETURN_IF_ERROR(EmitName(body, slot.name, /*formula=*/{}, slot.itab, /*hidden=*/false, calc_exp,
                                NameMacroKind::kNone, /*macro_future_function=*/false, /*function_group=*/0U,
                                /*comment=*/{}, sheet_names, sheet_ranges, table_for_scope(-1),
                                wb.excel_profile().host));

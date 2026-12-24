@@ -212,6 +212,7 @@ constexpr std::size_t kBrtNameItabOffset = 5;
 constexpr std::uint32_t kBrtNameFlagHidden = 0x00000001U;
 constexpr std::uint32_t kBrtNameFlagFunc = 0x00000002U;
 constexpr std::uint32_t kBrtNameFlagProc = 0x00000008U;
+constexpr std::uint32_t kBrtNameFlagCalcExp = 0x00000010U;
 constexpr std::uint32_t kBrtNameFlagBuiltin = 0x00000020U;
 constexpr std::uint32_t kBrtNameFlagFutureFunction = 0x00020000U;
 constexpr std::uint32_t kBrtNameGroupShift = 6U;
@@ -494,6 +495,7 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
   ByteSpan cursor{body.data(), body.size()};
   std::size_t name_index = 0;
   std::vector<DefinedName> out;
+  std::vector<Workbook::XlsbPlaceholderMark> placeholder_marks;
   while (cursor.size > 0) {
     ASSIGN_OR_RETURN(auto rec_or, read_record(cursor));
     const XlsbRecord& rec = rec_or;
@@ -505,14 +507,15 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
     }
     const XlsbName& entry = name_table[name_index];
     ++name_index;
-    if (IsStoragePlaceholderName(entry.name)) {
-      continue;
-    }
     ByteSpan p = rec.payload;
     BrtNameHeader header;
     if (!ReadBrtNameHeader(p, header)) {
       return make_error(FormulonErrorCode::kIoXlsbRecordTruncated,
                         "workbook.bin: BrtName header truncated (defined-name pass)", kReadXlsbContext);
+    }
+    if (IsStoragePlaceholderName(entry.name)) {
+      placeholder_marks.push_back({entry.name, (header.flags & kBrtNameFlagCalcExp) != 0U});
+      continue;
     }
     ASSIGN_OR_RETURN(auto cch, read_u32(p));
     // Divide first: `cch * 2` wraps on wasm32.
@@ -587,6 +590,7 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
     out.push_back(std::move(dn));
   }
   wb.set_defined_names(std::move(out));
+  wb.set_xlsb_placeholder_marks(std::move(placeholder_marks));
   return Expected<void, Error>::Ok();
 }
 
