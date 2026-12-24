@@ -6961,8 +6961,12 @@ function serialDate(runtime, serial, date1904) {
 // Record keys whose value is a `ColorInput`; a colour string there becomes a `Color`.
 const CHART_SOURCE_KEYS = new Set(['name', 'categories', 'values', 'x', 'y', 'size']);
 
-/** A `ChartDataSource` record as the raw layer reads it: reference text, or the record itself for a literal one. */
-function chartSourceInput(source) {
+/**
+ * A `ChartDataSource` record as the raw layer reads it: reference text, or the record itself for a literal one. Its
+ * `formula` is a string on every kind, `path` naming the record in the refusal.
+ */
+function chartSourceInput(source, path) {
+  requireString(source.formula, `${path}.formula`);
   if (source.kind === ChartSourceKind.Literal) return source;
   return source.kind === ChartSourceKind.Ref ? source.formula : null;
 }
@@ -7035,8 +7039,8 @@ function colorInputs(value, label) {
       next = { base: asColor(item, path) };
     else if (COLOR_INPUT_KEYS.has(key) && typeof item === 'string') next = formatColor(item, path);
     else if (key === 'colors' && Array.isArray(item)) next = item.map((c, i) => asColor(c, `${path}[${i}]`));
-    else if (CHART_SOURCE_KEYS.has(key) && isObject(item) && typeof item.kind === 'number' && 'formula' in item)
-      next = chartSourceInput(item);
+    else if (CHART_SOURCE_KEYS.has(key) && isObject(item) && typeof item.kind === 'number')
+      next = chartSourceInput(item, path);
     else next = colorInputs(item, path);
     if (next !== item && !(Array.isArray(next) && next.every((c, i) => c === item[i]))) {
       if (out === value) out = { ...value };
