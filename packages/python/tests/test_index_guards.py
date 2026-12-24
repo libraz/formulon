@@ -118,7 +118,7 @@ _GUARDED_RESOLVERS = {"_at", "_call"}
 # Module-level encoders that only ever return literal integers, and the
 # module-level integer constants with the module that binds each
 # (`BoundedEncoderTests` verifies both).
-_BOUNDED_ENCODERS = {"_tristate", "_tristate_default"}
+_BOUNDED_ENCODERS = {"_tristate_default"}
 _INT_CONSTANTS = {
     "_PATCH_SET": "_patch_codec.py",
     "_PATCH_CLEAR": "_patch_codec.py",

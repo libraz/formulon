@@ -1634,17 +1634,6 @@ def _pack_pivot_worksheet_source(
 # ---------------------------------------------------------------------------
 
 
-def _tristate(flag: Optional[bool]) -> int:  # noqa: FBT001 -- private tri-state encoder
-    """Map an optional flag to the ABI's preserve / clear / set encoding.
-
-    ``None`` becomes ``-1`` (leave the stored flag alone); ``False`` and
-    ``True`` become ``0`` and ``1``.
-    """
-    if flag is None:
-        return -1
-    return 1 if flag else 0
-
-
 _SPARKLINE_COLORS = (
     "color_series",
     "color_negative",
