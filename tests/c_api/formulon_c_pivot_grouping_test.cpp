@@ -1155,9 +1155,29 @@ TEST(FormulonCApiPivot, NumericGroupingIsSavedOnTheCacheFieldAndReadBack) {
   EXPECT_NE(cache.find("groupInterval=\"100\""), std::string::npos) << cache;
   EXPECT_NE(cache.find("<groupItems count=\"5\">"), std::string::npos) << cache;
   EXPECT_EQ(cache.find("par=\""), std::string::npos) << cache;
-  // The group items and the default subtotal item.
+  // As Excel saves a grouped number field: the source values as numeric shared items, the bounds that follow the
+  // data left implicit, and the group items labelled from the ranges.
+  EXPECT_NE(cache.find("<sharedItems containsSemiMixedTypes=\"0\" containsString=\"0\" containsNumber=\"1\" "
+                       "containsInteger=\"1\" minValue=\"100\" maxValue=\"400\" count=\"4\"><n v=\"100\"/>"
+                       "<n v=\"200\"/><n v=\"300\"/><n v=\"400\"/></sharedItems><fieldGroup base=\"1\">"
+                       "<rangePr startNum=\"100\" endNum=\"400\" groupInterval=\"100\"/>"),
+            std::string::npos)
+      << cache;
+  EXPECT_EQ(cache.find("autoStart"), std::string::npos) << cache;
+  EXPECT_EQ(cache.find("autoEnd"), std::string::npos) << cache;
+  EXPECT_NE(cache.find("<s v=\"&lt;100\"/><s v=\"100-199\"/><s v=\"200-299\"/><s v=\"300-400\"/>"), std::string::npos)
+      << cache;
+  // The records point at the shared items rather than holding the numbers inline.
+  const std::string records = ExtractZipEntry(package, "xl/pivotCache/pivotCacheRecords1.xml");
+  EXPECT_EQ(CountOccurrences(records, "<n v="), 0U) << records;
+  EXPECT_EQ(CountOccurrences(records, "<x v=\"3\"/>"), 1U) << records;
+  // The group items in order and the default subtotal item, with no sort order written.
   const std::string table = ExtractZipEntry(package, "xl/pivotTables/pivotTable1.xml");
-  EXPECT_NE(table.find("<items count=\"6\">"), std::string::npos) << table;
+  EXPECT_NE(table.find("<items count=\"6\"><item x=\"0\"/><item x=\"1\"/><item x=\"2\"/><item x=\"3\"/>"
+                       "<item x=\"4\"/><item t=\"default\"/></items>"),
+            std::string::npos)
+      << table;
+  EXPECT_EQ(table.find("sortType"), std::string::npos) << table;
 
   WorkbookGuard reread;
   ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &reread.handle), 0) << fm_get_last_error_message();

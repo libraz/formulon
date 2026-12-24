@@ -23,6 +23,7 @@
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/writer.h"
+#include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "support/xlsb_package_validator.h"
 #include "utils/structured_log.h"
@@ -1041,6 +1042,26 @@ TEST(XlsbParityPivotApiBuiltGroups, WritesTheNumericGroupOnItsOwnField) {
     }
   }
   fm_workbook_destroy(wb);
+
+  // The group record names Amt as its own base and no parent; the bounds follow the data, and the twelve source
+  // values stay shared items under the five group items.
+  auto back = read_xlsb(SpanOf(saved.bytes));
+  ASSERT_TRUE(back.has_value()) << back.error().message;
+  const auto& caches = back.value().workbook.pivot_caches();
+  ASSERT_EQ(caches.size(), 1U);
+  const auto& amt = caches[0]->fields()[3];
+  ASSERT_TRUE(amt.field_group.has_value());
+  EXPECT_EQ(amt.field_group->base, std::optional<std::uint32_t>(3U));
+  EXPECT_FALSE(amt.field_group->par.has_value());
+  EXPECT_EQ(amt.field_group->kind, pivot::GroupKind::Range);
+  EXPECT_EQ(amt.field_group->range.by, pivot::GroupBy::Range);
+  EXPECT_FALSE(amt.field_group->range.is_date);
+  EXPECT_EQ(amt.field_group->range.start_num, 100.0);
+  EXPECT_EQ(amt.field_group->range.end_num, 210.0);
+  EXPECT_TRUE(amt.field_group->range.auto_start);
+  EXPECT_TRUE(amt.field_group->range.auto_end);
+  EXPECT_EQ(amt.field_group->group_items.size(), 5U);
+  EXPECT_EQ(amt.shared_items.size(), static_cast<std::size_t>(kRows));
 }
 
 // Every pivot the model holds is either written or counted as left out.
