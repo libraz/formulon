@@ -376,7 +376,7 @@ bool CheckedSpecReader::Object(const Napi::Value& value, const char* key, Napi::
   if (!Value(value, key, &present)) {
     return false;
   }
-  if (!present.IsObject()) {
+  if (!IsRecord(present)) {
     FailType(key, "an object");
     return false;
   }
@@ -621,7 +621,7 @@ std::string StringArg(const Napi::CallbackInfo& info, size_t idx) {
 
 bool ObjectArg(const Napi::CallbackInfo& info, size_t idx, Napi::Object* out) {
   const Napi::Value value = info[idx];
-  if (!value.IsObject()) {
+  if (!IsRecord(value)) {
     return false;
   }
   *out = value.As<Napi::Object>();

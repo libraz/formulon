@@ -168,7 +168,7 @@ bool ValidatePositionalArgs(const Napi::CallbackInfo& info, const GuardedMethodD
   const std::size_t positional_count = supplied > required_width ? supplied : required_width;
   for (std::size_t idx = 0; idx < positional_count; ++idx) {
     const std::uint64_t bit = std::uint64_t{1} << idx;
-    if ((spec.object_mask & bit) != 0 && !info[idx].IsObject()) {
+    if ((spec.object_mask & bit) != 0 && !IsRecord(info[idx])) {
       return RejectArgumentType(info, idx, "an object");
     }
     if ((spec.required_mask & bit) != 0 && info[idx].IsUndefined()) {
@@ -484,7 +484,7 @@ Napi::Value Workbook::LoadBytes(const Napi::CallbackInfo& info) {
   if (in_host_function_callback_) {
     return ThrowReentrant(env, kHostFunctionReentryMessage);
   }
-  if (!info[0].IsObject()) {
+  if (!IsRecord(info[0])) {
     Napi::TypeError::New(env, "Workbook.load bytes must be an object").ThrowAsJavaScriptException();
     return env.Undefined();
   }

@@ -472,7 +472,7 @@ def _render(metadata: dict[str, object]) -> str:
       const bit = 2 ** index;
       const value = args[index];
       if ((objectMask & bit) !== 0 &&
-          (value === null || (typeof value !== 'object' && typeof value !== 'function'))) {{
+          (value === null || typeof value !== 'object')) {{
         argumentType(call, index, 'an object');
       }}
       if ((requiredMask & bit) !== 0 && value === undefined) argumentRequired(call, index);

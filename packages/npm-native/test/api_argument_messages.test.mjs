@@ -504,3 +504,28 @@ test('a null optional sub-record is the same as leaving it out', async () => {
     assert.ok(picture);
   });
 });
+
+test('a function given as a record names its own path, and a class instance is a record', async () => {
+  await withWorkbook((wb, f) => {
+    const { ws, chart } = makeHandles(f, wb);
+    const { ooxml } = wb;
+    const fn = () => {};
+    refusesSubRecord(() => ooxml.addDxf({ font: fn }), 'font');
+    refusesSubRecord(() => ws.addPicture(PNG_1X1, { anchor: fn }), 'anchor');
+    refusesSubRecord(() => ws.setAutoFilter({ range: 'A1:B3', sort: fn }), 'sort');
+    const rule = { type: f.CfRuleType.ColorScale, ranges: 'A1:A5' };
+    refusesSubRecord(() => ws.addCfRule({ ...rule, colorScale: fn }), 'colorScale');
+    refusesSubRecord(() => chart.addSeries(0, { values: fn }), 'values', 'a string or an object');
+    assert.throws(
+      () => wb.resolveColor(fn, 0),
+      (e) => e instanceof TypeError && e.message === 'Workbook.resolveColor spec must be an object',
+    );
+    class Font {
+      constructor() {
+        this.bold = true;
+      }
+    }
+    const index = ooxml.addDxf({ font: new Font() });
+    assert.equal(ooxml.getDxf(index).font.bold, true);
+  });
+});

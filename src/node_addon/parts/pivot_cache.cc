@@ -77,7 +77,7 @@ Napi::Value Workbook::PivotCacheSetWorksheetSource(const Napi::CallbackInfo& inf
   if (info[1].IsNull()) {
     return ValueOrThrow(env, fm_workbook_set_pivot_cache_worksheet_source(handle_, cache_id, nullptr), env.Undefined());
   }
-  if (!info[1].IsObject()) {
+  if (!IsRecord(info[1])) {
     Napi::TypeError::New(env, "PivotCache.setWorksheetSource source must be an object or null")
         .ThrowAsJavaScriptException();
     return env.Undefined();

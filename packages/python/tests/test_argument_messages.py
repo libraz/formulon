@@ -378,6 +378,10 @@ class OptionalSubRecordTests(_MessageCase):
                     "Sheet.add_picture input.anchor must be a DrawingAnchorInput or None",
                 ),
                 (lambda: ox.add_dxf(DxfInput(font=5)), "WorkbookOoxml.add_dxf input.font must be a Font or None"),
+                (
+                    lambda: ox.add_dxf(DxfInput(font=lambda: None)),  # type: ignore[arg-type]
+                    "WorkbookOoxml.add_dxf input.font must be a Font or None",
+                ),
                 (lambda: ox.add_dxf(DxfInput(fill=5)), "WorkbookOoxml.add_dxf input.fill must be a Fill or None"),
                 (lambda: ox.add_dxf(DxfInput(border=5)), "WorkbookOoxml.add_dxf input.border must be a Border or None"),
                 (

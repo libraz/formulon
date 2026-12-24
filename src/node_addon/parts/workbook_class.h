@@ -66,7 +66,7 @@ inline fm_drawing_anchor_patch_t PullDrawingAnchorPatch(CheckedSpecReader& reade
 inline fm_drawing_placement_spec_t PullPlacement(CheckedSpecReader& reader, const Napi::Value& input) {
   fm_drawing_placement_spec_t ins = FM_STRUCT_INIT(fm_drawing_placement_spec_t);
   // The placement keys sit at the top level of the caller's record, so they share its path.
-  const Napi::Object options = input.IsObject() ? input.As<Napi::Object>() : Napi::Object::New(input.Env());
+  const Napi::Object options = IsRecord(input) ? input.As<Napi::Object>() : Napi::Object::New(input.Env());
   ins.name = reader.OptionalCString(options, "name");
   ins.description = reader.OptionalCString(options, "description");
   ins.hidden = reader.Tristate(options, "hidden");

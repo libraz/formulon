@@ -68,3 +68,25 @@ for (const [label, absent] of [
     });
   });
 }
+
+test('a function in a record position is a TypeError, and a class instance is a record', () => {
+  withWorkbook((wb) => {
+    const fn = () => {};
+    refused(() => wb.parseReference('A1', fn));
+    refused(() => addon.localizeFormula('=SUM(A1)', 'win-365-en_US', fn));
+    assert.throws(
+      () => wb.resolveColor(fn, 0),
+      (e) => e instanceof TypeError && /^Workbook\.resolveColor spec must be an object$/.test(e.message),
+    );
+    assert.throws(
+      () => wb.addHostFunction(fn, {}),
+      (e) => e instanceof TypeError && /must be an object$/.test(e.message),
+    );
+    assert.throws(
+      () => wb.addHostFunction({ name: 'HOSTFN', params: [fn] }, {}),
+      (e) => e instanceof TypeError && /must be an object$/.test(e.message),
+    );
+    class Options {}
+    assert.ok(wb.parseReference('A1', new Options()));
+  });
+});

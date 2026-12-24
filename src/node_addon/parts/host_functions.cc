@@ -119,7 +119,7 @@ struct ParsedHostParam {
 bool ReadHostFunctionSpec(Napi::Env env, const Napi::Value& input, std::string* name, std::string* description,
                           bool* has_description, std::vector<ParsedHostParam>* parsed_params,
                           std::uint32_t* repeating_count, bool* recalc_always, std::int32_t* mode) {
-  if (!input.IsObject() || input.IsNull()) {
+  if (!IsRecord(input)) {
     ThrowArgumentTypeError(env, std::string(formulon::binding::param_name(CurrentCallLabel(), 0U)),
                            "must be an object");
     return false;
@@ -165,15 +165,15 @@ bool ReadHostFunctionSpec(Napi::Env env, const Napi::Value& input, std::string* 
       }
       return false;
     }
-    if (!value.IsObject() || value.IsNull()) {
+    if (!IsRecord(value)) {
       reader.FailType("array element", "an object");
       return false;
     }
     const Napi::Object param = value.As<Napi::Object>();
     ParsedHostParam parsed;
     parsed.name = reader.RequiredString(param, "name");
-    if (!reader.ok() || !ReadNullableString(reader, param, "description", &parsed.description,
-                                             &parsed.has_description)) {
+    if (!reader.ok() ||
+        !ReadNullableString(reader, param, "description", &parsed.description, &parsed.has_description)) {
       return false;
     }
     bool kind_present = false;
@@ -478,11 +478,12 @@ fm_status_t HostArgToJs(Napi::Env env, fm_host_call_t* call, std::size_t arg_ind
         return rc;
       }
       Napi::Array cells;
-      rc = TaggedValuesToJs(env, rows, columns, count,
-                            [call, arg_index](std::size_t index, fm_value_t* value) {
-                              return fm_host_call_get_arg_value_at(call, arg_index, index, value);
-                            },
-                            &cells);
+      rc = TaggedValuesToJs(
+          env, rows, columns, count,
+          [call, arg_index](std::size_t index, fm_value_t* value) {
+            return fm_host_call_get_arg_value_at(call, arg_index, index, value);
+          },
+          &cells);
       if (rc == FM_STATUS_OK) {
         *out = cells;
       }
@@ -513,11 +514,12 @@ fm_status_t HostArgToJs(Napi::Env env, fm_host_call_t* call, std::size_t arg_ind
           return rc;
         }
         Napi::Array values;
-        rc = TaggedValuesToJs(env, area.rows, area.columns, value_count,
-                              [call, arg_index, area_index](std::size_t index, fm_value_t* value) {
-                                return fm_host_call_get_arg_area_value_at(call, arg_index, area_index, index, value);
-                              },
-                              &values);
+        rc = TaggedValuesToJs(
+            env, area.rows, area.columns, value_count,
+            [call, arg_index, area_index](std::size_t index, fm_value_t* value) {
+              return fm_host_call_get_arg_area_value_at(call, arg_index, area_index, index, value);
+            },
+            &values);
         if (rc != FM_STATUS_OK) {
           return rc;
         }
@@ -692,7 +694,7 @@ Napi::Value Workbook::AddHostFunction(const Napi::CallbackInfo& info) {
   params.reserve(parsed_params.size());
   for (const ParsedHostParam& param : parsed_params) {
     params.push_back(fm_host_param_t{param.name.c_str(), param.has_description ? param.description.c_str() : nullptr,
-                                    param.kind, param.optional ? 1 : 0});
+                                     param.kind, param.optional ? 1 : 0});
   }
 
   std::unique_ptr<HostFunctionRecord> record(new (std::nothrow) HostFunctionRecord{this, 0U});
@@ -825,8 +827,8 @@ Napi::Value Workbook::PostHostResult(const Napi::CallbackInfo& info) {
       return ThrowBindingStatus(env, rc, diagnostic);
     }
     if (storage.is_array) {
-      rc = fm_workbook_post_host_result_array(handle_, token, storage.rows, storage.columns,
-                                              storage.array_data(), is_final ? 1 : 0);
+      rc = fm_workbook_post_host_result_array(handle_, token, storage.rows, storage.columns, storage.array_data(),
+                                              is_final ? 1 : 0);
     } else {
       rc = fm_workbook_post_host_result_value(handle_, token, &storage.value, is_final ? 1 : 0);
     }

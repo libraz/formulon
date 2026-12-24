@@ -539,6 +539,11 @@ double NumberArg(const Napi::CallbackInfo& info, size_t idx, double dflt);
 /// `info[idx]` as UTF-8 (a lone surrogate stays in its 3-byte form, which the
 /// C ABI refuses as ill-formed), or "" when it is not a string.
 std::string StringArg(const Napi::CallbackInfo& info, size_t idx);
+/// True for a value read as a record: any object, an array included, but not null or a function. N-API's
+/// `IsObject()` is also true for a function, which no record input accepts.
+inline bool IsRecord(const Napi::Value& value) {
+  return value.Type() == napi_object;
+}
 bool ObjectArg(const Napi::CallbackInfo& info, size_t idx, Napi::Object* out);
 bool ArrayArg(const Napi::CallbackInfo& info, size_t idx, Napi::Array* out);
 bool FunctionArg(const Napi::CallbackInfo& info, size_t idx, Napi::Function* out);

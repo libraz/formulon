@@ -176,7 +176,7 @@ Napi::Value Workbook::ResolveColor(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   CheckedSpecReader reader(env);
   fm_color_t spec{};
-  if (info.Length() > 0 && info[0].IsObject()) {
+  if (info.Length() > 0 && IsRecord(info[0])) {
     Napi::Object holder = Napi::Object::New(env);
     holder.Set("spec", info[0]);
     spec = PullColorSpec(reader, holder, "spec");

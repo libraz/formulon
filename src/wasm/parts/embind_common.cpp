@@ -624,7 +624,7 @@ emscripten::val JsNarrowNumericReader::value(const emscripten::val& owner, const
     reject_type(field != nullptr ? field : key, "an object");
     return emscripten::val::undefined();
   }
-  if (!js_is_object_type(owner) && !js_is_function(owner)) {
+  if (!js_is_object_type(owner)) {
     reject_type(field != nullptr ? field : key, "an object");
     return emscripten::val::undefined();
   }

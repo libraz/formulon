@@ -114,7 +114,7 @@ void ReadStringOp(CheckedSpecReader& r, const Napi::Object& owner, const char* k
 fm_chart_title_t ReadTitle(CheckedSpecReader& r, const Napi::Value& v, const char* key, Arena& arena) {
   fm_chart_title_t t{};
   std::string text;
-  if (v.IsObject()) {
+  if (IsRecord(v)) {
     const Napi::Object spec = v.As<Napi::Object>();
     std::string formula;
     t.kind = r.I32(spec, "kind", -1);
@@ -176,7 +176,7 @@ void ReadSource(CheckedSpecReader& r, const Napi::Object& owner, const char* key
     return;
   }
   Napi::Object spec;
-  if (!f.value.IsObject()) {
+  if (!IsRecord(f.value)) {
     r.FailType(key, "a string or an object");
     return;
   }
@@ -564,7 +564,7 @@ Napi::Value Workbook::SetChartTitle(const Napi::CallbackInfo& info) {
   // The registration guard requires `title`; a wrong type throws as the WASM
   // reader does.
   const Napi::Value arg = info[2];
-  if (!arg.IsNull() && !arg.IsString() && !arg.IsObject()) {
+  if (!arg.IsNull() && !arg.IsString() && !IsRecord(arg)) {
     ThrowArgumentTypeError(env, "title", "must be a string, null or an object");
     return env.Undefined();
   }
