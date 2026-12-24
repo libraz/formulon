@@ -694,6 +694,7 @@ src/eval/aggregate_lazy.cpp
   src/c_api/parts/recalc.cpp
   src/c_api/parts/reference.cpp
   src/c_api/parts/tables.cpp
+  src/c_api/parts/table_update.cpp
   src/c_api/parts/theme.cpp
   src/c_api/parts/threaded_comments.cpp
   src/c_api/parts/validation.cpp
