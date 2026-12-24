@@ -21,13 +21,11 @@ namespace xlsb {
 namespace {
 
 // @limit: format
-constexpr std::uint32_t kMaxHyperlinkRelIdUnits = 32767U;
-// @limit: format
 constexpr std::uint32_t kMaxHyperlinkLocationUnits = 2083U;
 // @limit: format
 constexpr std::uint32_t kMaxHyperlinkTooltipUnits = 255U;
 // @limit: format
-constexpr std::uint32_t kMaxHyperlinkDisplayUnits = 32767U;
+constexpr std::uint32_t kMaxXlWideStringUnits = 32767U;
 
 Expected<std::string, Error> ReadHyperlinkWideString(ByteSpan& cursor, const char* field, std::uint32_t max_units) {
   if (cursor.size < 4U) {
@@ -86,14 +84,15 @@ Expected<void, Error> decode_hyperlink(const XlsbRecord& rec, Sheet& sheet) {
     return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtHLink relationship id is null",
                       kReadXlsbContext);
   }
-  if (rel_len > kMaxHyperlinkRelIdUnits) {
+  if (rel_len > kMaxXlWideStringUnits) {
     return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtHLink relationship id exceeds string limit",
                       "context=xlsb_reader cch=" + std::to_string(rel_len));
   }
   ASSIGN_OR_RETURN(auto rid, read_xlnullablewidestring(p));
-  ASSIGN_OR_RETURN(auto location, ReadHyperlinkWideString(p, "location", kMaxHyperlinkLocationUnits));
-  ASSIGN_OR_RETURN(auto tooltip, ReadHyperlinkWideString(p, "tooltip", kMaxHyperlinkTooltipUnits));
-  ASSIGN_OR_RETURN(auto display, ReadHyperlinkWideString(p, "display", kMaxHyperlinkDisplayUnits));
+  // A location or tooltip past the length a save writes still loads; only the string's own limit refuses it.
+  ASSIGN_OR_RETURN(auto location, ReadHyperlinkWideString(p, "location", kMaxXlWideStringUnits));
+  ASSIGN_OR_RETURN(auto tooltip, ReadHyperlinkWideString(p, "tooltip", kMaxXlWideStringUnits));
+  ASSIGN_OR_RETURN(auto display, ReadHyperlinkWideString(p, "display", kMaxXlWideStringUnits));
   if (p.size != 0U) {
     return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtHLink has trailing bytes",
                       "context=xlsb_reader trailing=" + std::to_string(p.size));
@@ -122,10 +121,10 @@ Expected<void, Error> emit_hyperlink(std::vector<std::uint8_t>& dst, const Hyper
   emit_rfx(payload, MergeRange{hyperlink.row, hyperlink.col, hyperlink.last_row, hyperlink.last_col});
   // RelID is always present in BrtHLink. Empty-but-present is the internal
   // hyperlink form; null would be malformed on read.
-  RETURN_IF_ERROR(EmitBoundedHyperlinkWideString(payload, rid, kMaxHyperlinkRelIdUnits, "relationship id"));
+  RETURN_IF_ERROR(EmitBoundedHyperlinkWideString(payload, rid, kMaxXlWideStringUnits, "relationship id"));
   RETURN_IF_ERROR(EmitBoundedHyperlinkWideString(payload, hyperlink.location, kMaxHyperlinkLocationUnits, "location"));
   RETURN_IF_ERROR(EmitBoundedHyperlinkWideString(payload, hyperlink.tooltip, kMaxHyperlinkTooltipUnits, "tooltip"));
-  RETURN_IF_ERROR(EmitBoundedHyperlinkWideString(payload, hyperlink.display, kMaxHyperlinkDisplayUnits, "display"));
+  RETURN_IF_ERROR(EmitBoundedHyperlinkWideString(payload, hyperlink.display, kMaxXlWideStringUnits, "display"));
   emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtHLink), payload);
   return Expected<void, Error>::Ok();
 }

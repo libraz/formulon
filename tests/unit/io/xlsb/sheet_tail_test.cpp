@@ -596,25 +596,41 @@ TEST(XlsbSheetTail, NoSourceHyperlinkKeepsPostHyperlinkTailAfterNewModelLink) {
   EXPECT_NE(rels.find("Target=\"https://new.example/target\""), std::string::npos);
 }
 
-TEST(XlsbSheetTail, RejectsHyperlinkFieldWireLengthLimits) {
-  const std::string oversized_location(2084U, 'l');
+// A location past 2083 units or a tooltip past 255 loads as written; a save to .xlsb still refuses them.
+TEST(XlsbSheetTail, KeepsHyperlinkLocationAndTooltipPastTheSavedLength) {
+  const std::string long_location(2084U, 'l');
+  const std::string long_tooltip(256U, 't');
+  auto read_or = read_xlsb(SpanOf(BuildZip(SourceParts(
+      /*with_merges=*/true, /*with_sheet_rels=*/true, /*with_drawing_part=*/false,
+      /*with_post_hyperlink_tail=*/false, long_location, long_tooltip))));
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  const auto& hyperlinks = read_or.value().workbook.sheet(0).hyperlinks();
+  ASSERT_EQ(hyperlinks.size(), 1U);
+  EXPECT_EQ(hyperlinks[0].location, long_location);
+  EXPECT_EQ(hyperlinks[0].tooltip, long_tooltip);
+
+  auto write_or = write_xlsb(read_or.value().workbook);
+  ASSERT_FALSE(static_cast<bool>(write_or));
+  EXPECT_EQ(write_or.error().code, FormulonErrorCode::kInvalidArgument);
+}
+
+TEST(XlsbSheetTail, RejectsHyperlinkFieldPastTheWideStringLimit) {
+  const std::string oversized(32768U, 'x');
   auto location_read = read_xlsb(SpanOf(BuildZip(SourceParts(
       /*with_merges=*/true, /*with_sheet_rels=*/true, /*with_drawing_part=*/false,
-      /*with_post_hyperlink_tail=*/false, oversized_location))));
+      /*with_post_hyperlink_tail=*/false, oversized))));
   ASSERT_FALSE(static_cast<bool>(location_read));
   EXPECT_EQ(location_read.error().code, FormulonErrorCode::kIoXlsbRecordCorrupt);
 
-  const std::string oversized_tooltip(256U, 't');
   auto tooltip_read = read_xlsb(SpanOf(BuildZip(SourceParts(
       /*with_merges=*/true, /*with_sheet_rels=*/true, /*with_drawing_part=*/false,
-      /*with_post_hyperlink_tail=*/false, /*location=*/"", oversized_tooltip))));
+      /*with_post_hyperlink_tail=*/false, /*location=*/"", oversized))));
   ASSERT_FALSE(static_cast<bool>(tooltip_read));
   EXPECT_EQ(tooltip_read.error().code, FormulonErrorCode::kIoXlsbRecordCorrupt);
 
-  const std::string oversized_display(32768U, 'd');
   auto display_read = read_xlsb(SpanOf(BuildZip(SourceParts(
       /*with_merges=*/true, /*with_sheet_rels=*/true, /*with_drawing_part=*/false,
-      /*with_post_hyperlink_tail=*/false, /*location=*/"", /*tooltip=*/"open site", oversized_display))));
+      /*with_post_hyperlink_tail=*/false, /*location=*/"", /*tooltip=*/"open site", oversized))));
   ASSERT_FALSE(static_cast<bool>(display_read));
   EXPECT_EQ(display_read.error().code, FormulonErrorCode::kIoXlsbRecordCorrupt);
 }
