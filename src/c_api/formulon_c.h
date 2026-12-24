@@ -7508,7 +7508,10 @@ typedef struct {
  * `scale_pct` outside [10, 400] is rejected rather than clamped: a
  * mis-stated print scale lands on paper, so silently rounding it would hide
  * the mistake. A value equal to the `scale_pct` the page setup already reports
- * is accepted and the stored attribute is left untouched.
+ * is accepted and the stored attribute is left untouched. On a chartsheet,
+ * which keeps the scale its part states, any other `scale_pct` is refused,
+ * and a `scale_pct` equal to the reported one, a value outside [10, 400]
+ * included, is accepted and leaves the part as it is.
  *
  * A `SET` `fit_to_page` sets or clears `<sheetPr><pageSetUpPr fitToPage>`
  * without disturbing any other `<sheetPr>` content: a non-zero value creates
