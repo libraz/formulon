@@ -199,11 +199,7 @@ Expected<CoercedDateArg, ErrorCode> round_date_arg_to_second(CoercedDateArg arg,
 Expected<date_time::YMD, ErrorCode> coerce_serial_ymd(const Value& v, bool date1904) {
   ASSIGN_OR_RETURN(auto bounded, coerce_bounded_date_arg(v, date1904));
   ASSIGN_OR_RETURN(auto serial, round_date_arg_to_second(bounded, date1904));
-  const double day_serial = std::floor(normal_date_serial(serial, date1904));
-  if (day_serial == 0.0 && !date1904) {
-    return date_time::YMD{1900, 1u, 0u};
-  }
-  return date_time::ymd_from_serial(day_serial, /*date1904=*/false);
+  return date_time::legacy_1900_ymd(normal_date_serial(serial, date1904));
 }
 
 // The time of day of a date argument, bounded by the workbook epoch's last
@@ -581,7 +577,7 @@ Value Eomonth_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, boo
 // Year a normal-1900 serial belongs to. Serial 0 is Excel's 1900-01-00,
 // so it counts as day 0 of 1900 rather than as 1899-12-31.
 int serial_year(double serial_floor) noexcept {
-  return serial_floor == 0.0 ? 1900 : date_time::ymd_from_serial(serial_floor, /*date1904=*/false).y;
+  return date_time::legacy_1900_ymd(serial_floor).y;
 }
 
 // Floor division by 7; WEEKNUM's day-of-year offset is -1 for serial 0.
