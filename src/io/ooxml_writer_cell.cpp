@@ -868,6 +868,15 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
       widen(cols, span.first, span.last);
     }
   }
+  // A note's or a thread's anchor cell counts as used, written or not, as Excel saves it.
+  for (const CellComment& note : sheet.comments()) {
+    widen(rows, note.row, note.row);
+    widen(cols, note.col, note.col);
+  }
+  for (const ThreadedComment& thread : sheet.threaded_comments()) {
+    widen(rows, thread.row, thread.row);
+    widen(cols, thread.col, thread.col);
+  }
   if (!rows && !cols) {
     return std::nullopt;
   }

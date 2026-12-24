@@ -115,6 +115,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/dxf_compaction_roundtrip_test.cpp
   unit/io/dxf_order_golden_test.cpp
   unit/io/dxf_border_presence_test.cpp
+  unit/io/note_anchor_used_range_test.cpp
   unit/io/cell_style_save_golden_test.cpp
   unit/io/cellxfs_compaction_golden_test.cpp
   unit/io/cellxfs_apply_flags_golden_test.cpp

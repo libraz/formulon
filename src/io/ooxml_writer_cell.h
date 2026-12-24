@@ -63,7 +63,8 @@ struct SheetDimension {
 /// source both writers use: the span of the rows the save writes (rows with
 /// a written cell, run or spill phantom, rows written as a row format, rows
 /// with a layout override) by the span of the written cell columns together
-/// with every column of non-zero style. Width-only columns do not count. An
+/// with every column of non-zero style, widened by the anchor cell of every
+/// note and threaded comment. Width-only columns do not count. An
 /// axis with nothing on it is its first index; nullopt when neither has
 /// anything. With `style_plan`, an xf the plan collapses into xf 0 counts as
 /// xf 0, so a row or column carrying only such a style is not counted.
