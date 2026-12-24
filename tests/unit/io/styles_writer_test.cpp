@@ -977,11 +977,12 @@ TEST(StylesWriter, UnmodelledBorderAndXfContentSurvivesReadAndWrite) {
   EXPECT_NE(xml.find("<border outline=\"0\"><start style=\"thin\"/><end/><left/>"), std::string::npos) << xml;
   EXPECT_NE(xml.find("<protection locked=\"0\"/><extLst><ext uri=\"{TEST}\"/></extLst></xf>"), std::string::npos)
       << xml;
-  const std::size_t diagonal = xml.find("<diagonal/><vertical style=\"thin\">");
+  // The dxf states no `<diagonal>`, so the retained `<vertical>` follows `<bottom>` directly.
+  const std::size_t vertical = xml.find("<bottom/><vertical style=\"thin\">");
   const std::size_t horizontal = xml.find("<horizontal style=\"thin\">");
-  ASSERT_NE(diagonal, std::string::npos) << xml;
+  ASSERT_NE(vertical, std::string::npos) << xml;
   ASSERT_NE(horizontal, std::string::npos) << xml;
-  EXPECT_LT(diagonal, horizontal) << xml;
+  EXPECT_LT(vertical, horizontal) << xml;
   // Absent stays absent on a record that never carried them.
   EXPECT_EQ(xml.find("pivotButton"), xml.rfind("pivotButton")) << xml;
 }

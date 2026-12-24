@@ -180,6 +180,9 @@ struct BorderSide {
   /// `color_argb` is literal RGB for `kind == kRgb` and a compatibility
   /// fallback otherwise, not a resolved theme/indexed/auto colour.
   ColorSpec color;
+  /// False only for a side a parsed `<border>` leaves out: a differential border without one leaves that edge
+  /// unchanged. The `<borders>` list always writes all five.
+  bool present = true;
 };
 
 /// One `<border>` entry inside `<borders>`.
@@ -189,7 +192,10 @@ struct BorderRecord {
   BorderSide top;
   BorderSide bottom;
   BorderSide diagonal;
+  /// Presence bits keep a stated `diagonalUp="0"` / `diagonalDown="0"`, as FontRecord's do for its toggles.
+  bool has_diagonal_up = false;
   bool diagonal_up = false;
+  bool has_diagonal_down = false;
   bool diagonal_down = false;
   /// Attributes not represented by the model (`outline`, ...) retained as
   /// escaped ` name="value"` pairs.

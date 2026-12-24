@@ -241,6 +241,7 @@ Expected<FillRecord, Error> ParseFillNode(const pugi::xml_node& fill) {
 }
 
 void ReadBorderSide(const pugi::xml_node& side, BorderSide* out) {
+  out->present = static_cast<bool>(side);
   if (!side) {
     return;
   }
@@ -259,7 +260,9 @@ std::string CaptureExtraAttrs(const pugi::xml_node& node, std::initializer_list<
 
 BorderRecord ParseBorderNode(const pugi::xml_node& b) {
   BorderRecord rec;
+  rec.has_diagonal_up = static_cast<bool>(b.attribute("diagonalUp"));
   rec.diagonal_up = read_xsd_bool(b, "diagonalUp", false);
+  rec.has_diagonal_down = static_cast<bool>(b.attribute("diagonalDown"));
   rec.diagonal_down = read_xsd_bool(b, "diagonalDown", false);
   rec.extra_attrs = CaptureExtraAttrs(b, {"diagonalUp", "diagonalDown"});
   ReadBorderSide(b.child("left"), &rec.left);

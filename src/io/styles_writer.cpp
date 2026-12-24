@@ -97,7 +97,11 @@ const char* BorderStyleName(std::uint8_t v) {
   return v != 0 && v < kBorderStyleCount ? kBorderStyleNames[v] : nullptr;
 }
 
-void AppendBorderSide(std::string& out, const char* tag, const BorderSide& side) {
+// A differential border (`keeps_absent`) writes only the sides it states; the `<borders>` list writes all five.
+void AppendBorderSide(std::string& out, const char* tag, const BorderSide& side, bool keeps_absent) {
+  if (keeps_absent && !side.present && side.style == 0 && !has_color(side.color, side.color_argb)) {
+    return;
+  }
   out.append("<");
   out.append(tag);
   const char* style = BorderStyleName(side.style);
@@ -119,7 +123,7 @@ void AppendBorderSide(std::string& out, const char* tag, const BorderSide& side)
 // borders, the section writers). Declared ahead of the section writers that
 // reuse them; defined below alongside the other fragment emitters.
 void AppendFillFragment(std::string& out, const FillRecord& fill);
-void AppendBorderFragment(std::string& out, const BorderRecord& b);
+void AppendBorderFragment(std::string& out, const BorderRecord& b, bool keeps_absent);
 
 // A cell font writes true bare and omits false; a dxf font keeps an explicit false as `val="0"`, which turns
 // the flag off over the cell's font (Excel 16.118).
@@ -265,7 +269,7 @@ void AppendBorders(std::string& out, const StylesTable& table) {
   } else {
     for (const BorderRecord& b : table.borders) {
       out.append("    ");
-      AppendBorderFragment(out, b);
+      AppendBorderFragment(out, b, /*keeps_absent=*/false);
       out.push_back('\n');
     }
   }
@@ -602,22 +606,24 @@ void AppendFillFragment(std::string& out, const FillRecord& fill) {
   out.append("</fill>");
 }
 
-void AppendBorderFragment(std::string& out, const BorderRecord& b) {
+/// `keeps_absent` is the differential form: it also keeps a stated `diagonalUp` / `diagonalDown` false, as a dxf font
+/// keeps a stated false toggle.
+void AppendBorderFragment(std::string& out, const BorderRecord& b, bool keeps_absent) {
   out.append("<border");
-  if (b.diagonal_up) {
-    emit_xsd_bool_attr(out, "diagonalUp", true);
+  if (b.diagonal_up || (b.has_diagonal_up && keeps_absent)) {
+    emit_xsd_bool_attr(out, "diagonalUp", b.diagonal_up);
   }
-  if (b.diagonal_down) {
-    emit_xsd_bool_attr(out, "diagonalDown", true);
+  if (b.diagonal_down || (b.has_diagonal_down && keeps_absent)) {
+    emit_xsd_bool_attr(out, "diagonalDown", b.diagonal_down);
   }
   out.append(b.extra_attrs);
   out.append(">");
   out.append(b.leading_children_xml);
-  AppendBorderSide(out, "left", b.left);
-  AppendBorderSide(out, "right", b.right);
-  AppendBorderSide(out, "top", b.top);
-  AppendBorderSide(out, "bottom", b.bottom);
-  AppendBorderSide(out, "diagonal", b.diagonal);
+  AppendBorderSide(out, "left", b.left, keeps_absent);
+  AppendBorderSide(out, "right", b.right, keeps_absent);
+  AppendBorderSide(out, "top", b.top, keeps_absent);
+  AppendBorderSide(out, "bottom", b.bottom, keeps_absent);
+  AppendBorderSide(out, "diagonal", b.diagonal, keeps_absent);
   out.append(b.trailing_children_xml);
   out.append("</border>");
 }
@@ -641,7 +647,7 @@ void AppendDxfBody(std::string& out, const DifferentialFormat& dxf, const NumFmt
   // at their schema positions.
   out.append(dxf.alignment_xml);
   if (dxf.has_border) {
-    AppendBorderFragment(out, dxf.border);
+    AppendBorderFragment(out, dxf.border, /*keeps_absent=*/true);
   }
   out.append(dxf.protection_xml);
 }
@@ -737,7 +743,7 @@ std::string fill_fragment(const FillRecord& fill) {
 
 std::string border_fragment(const BorderRecord& border) {
   std::string out;
-  AppendBorderFragment(out, border);
+  AppendBorderFragment(out, border, /*keeps_absent=*/true);
   return out;
 }
 
