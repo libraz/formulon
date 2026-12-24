@@ -963,37 +963,17 @@ Expected<void, Error> set_numeric_range(PivotCache& cache, FieldGroup& group, co
 }
 
 Expected<std::size_t, Error> group_cache_by_number(PivotCache& cache, std::size_t base, const NumericGroupState& state,
-                                                   bool date1904, ExcelProfile profile) {
+                                                   ExcelProfile profile) {
   const std::optional<FieldGroup>& existing = cache.fields()[base].field_group;
   if (existing.has_value() && existing->par.has_value()) {
     return group_error(FormulonErrorCode::kPreconditionFailed, "the field is grouped already",
                        "field=\"" + cache.fields()[base].name + "\"");
   }
-  const std::string& base_name = cache.fields()[base].name;
-  const auto taken = [&cache](std::string_view name) {
-    return std::any_of(cache.fields().begin(), cache.fields().end(),
-                       [name](const PivotCacheField& other) { return same_header(other.name, name); });
-  };
-  std::string name = base_name + "2";
-  for (std::size_t n = 3; taken(name); ++n) {
-    name = base_name + std::to_string(n);
-  }
-  PivotCacheField field{std::move(name), {}};
-  field.is_database_field = false;
-  field.num_fmt_id = 0U;
   FieldGroup group;
   group.base = static_cast<std::uint32_t>(base);
   RETURN_IF_ERROR(set_numeric_range(cache, group, state, profile));
-  field.field_group = std::move(group);
-  const std::size_t index = cache.fields().size();
-  cache.mutable_fields().push_back(std::move(field));
-  std::optional<FieldGroup>& base_group = cache.mutable_fields()[base].field_group;
-  if (!base_group.has_value()) {
-    base_group.emplace();
-  }
-  base_group->par = static_cast<std::uint32_t>(index);
-  materialize_group_fields(cache, date1904);
-  return index;
+  cache.mutable_fields()[base].field_group = std::move(group);
+  return base;
 }
 
 }  // namespace detail
@@ -1040,8 +1020,10 @@ std::optional<DateGroupState> date_group_state(const PivotCache& cache, std::siz
 
 std::optional<NumericGroupState> numeric_group_state(const PivotCache& cache, std::size_t field) {
   const std::size_t base = group_base_index(cache, field);
-  for (const PivotCacheField& candidate : cache.fields()) {
-    if (!is_group_field(candidate) || *candidate.field_group->base != base) {
+  for (std::size_t fi = 0; fi < cache.fields().size(); ++fi) {
+    const PivotCacheField& candidate = cache.fields()[fi];
+    const bool own = fi == base && is_in_place_group(candidate);
+    if (!own && (!is_group_field(candidate) || *candidate.field_group->base != base)) {
       continue;
     }
     const FieldGroup& group = *candidate.field_group;

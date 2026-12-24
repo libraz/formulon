@@ -215,15 +215,15 @@ describe('Pivot numeric grouping', () => {
         autoStart: true,
         autoEnd: true,
       });
-      assert.equal(pivot.listFields().length, 3);
-      // The group field's items: <20, 20-119, 120-219, 220-319, >320.
-      pivot.setFieldAxis(2, PivotAxis.Row);
+      assert.equal(pivot.listFields().length, 2);
+      // The grouped field's items: <20, 20-119, 120-219, 220-319, >320.
+      pivot.setFieldAxis(1, PivotAxis.Row);
       pivot.project();
-      assert.equal(pivot.listFieldItems(2).length, 5);
+      assert.equal(pivot.listFieldItems(1).length, 5);
       const shown = [];
       for (let row = 0; row < 12; row++) for (let col = 4; col < 7; col++) shown.push(ws.getValue(row, col));
       for (const label of ['20-119', '120-219', '220-319']) assert.ok(shown.includes(label), label);
-      assert.deepEqual(pivot.getFieldNumericGroup(2), pivot.getFieldNumericGroup('Amount'));
+      assert.deepEqual(pivot.getFieldNumericGroup(1), pivot.getFieldNumericGroup('Amount'));
 
       pivot.setFieldNumericGroup('Amount', { interval: 100, start: 0, end: 400 });
       assert.deepEqual(pivot.getFieldNumericGroup('Amount'), {
@@ -255,9 +255,9 @@ describe('Pivot numeric grouping', () => {
         autoStart: true,
         autoEnd: true,
       });
-      pivot.setFieldAxis(2, PivotAxis.Row);
+      pivot.setFieldAxis(1, PivotAxis.Row);
       pivot.project();
-      assert.equal(pivot.listFieldItems(2).length, 9);
+      assert.equal(pivot.listFieldItems(1).length, 9);
       const shown = [];
       for (let row = 0; row < 14; row++) for (let col = 4; col < 7; col++) shown.push(ws.getValue(row, col));
       for (const label of ['0.3-0.8', '0.8-1.3', '1.3-1.8', '1.8-2.3', '2.3-2.8', '2.8-3.3', '3.3-3.8']) {
@@ -275,7 +275,7 @@ describe('Pivot numeric grouping', () => {
         Array.from({ length: 12 }, (_, i) => [i % 2 ? 'East' : 'West', Number((0.3 * (i + 1)).toFixed(1))]),
       );
       pivot.setFieldNumericGroup('Amount', { interval: 0.5 });
-      pivot.setFieldAxis(2, PivotAxis.Row);
+      pivot.setFieldAxis(1, PivotAxis.Row);
       pivot.project();
       const shown = [];
       for (let row = 0; row < 14; row++) for (let col = 4; col < 7; col++) shown.push(ws.getValue(row, col));
@@ -294,7 +294,7 @@ describe('Pivot numeric grouping', () => {
         assert.deepEqual(Object.keys(read), ['interval', 'start', 'end', 'autoStart', 'autoEnd']);
         pivot.setFieldNumericGroup('Amount', read);
         assert.deepEqual(pivot.getFieldNumericGroup('Amount'), read);
-        assert.equal(pivot.listFields().length, 3);
+        assert.equal(pivot.listFields().length, 2);
       }
     });
   });

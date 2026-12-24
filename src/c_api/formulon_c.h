@@ -10636,8 +10636,8 @@ typedef struct {
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
- * @return `FM_STATUS_OK` (0) on success, also when the grown report cannot be placed (an
- *           occupied range, the sheet edge): the grouping is applied and the report is withheld
+ * @return `FM_STATUS_OK` (0) on success, also when a regrown report on the cache cannot be placed
+ *           (an occupied range, the sheet edge): the grouping is applied and that report is withheld
  *           with `#SPILL!` at its anchor; every refusal below is returned before anything changes;
  *         a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for `periods` of 0
@@ -10694,7 +10694,7 @@ typedef struct {
  *        field) into ranges of `group->interval`, replacing any grouping it
  *        has; a `NULL` `group` removes the grouping.
  *
- * The group field's items, as a refresh regenerates them, are `<start`, one
+ * The group items, as a refresh regenerates them, are `<start`, one
  * range per step from `start` up to the first edge at or past `end` (at least
  * one), then `>` the upper edge of the last range. When `start`, `end` and
  * `interval` are all whole numbers, a range whose upper edge `a+interval` is
@@ -10704,15 +10704,15 @@ typedef struct {
  * has at most 20 characters and in exponent form otherwise (`1.3E+20`,
  * `2.43E-17`), with the workbook locale's decimal separator (`0,3-0,8`). A
  * value equal to `end` falls in the last range, one above `end` in the `>`
- * item, and one below `start` in the `<` item. Every pivot on the cache gains
- * the group field and is left pending. With `group == NULL` the grouping is
- * removed from every pivot on the cache; a field that is not grouped is left
- * as it is.
+ * item, and one below `start` in the `<` item. The grouping sits on the field
+ * itself, and every pivot on the cache shows it at once. With `group == NULL`
+ * the grouping is removed from every pivot on the cache; a field that is not
+ * grouped is left as it is.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
- * @return `FM_STATUS_OK` (0) on success, also when the grown report cannot be placed (an
- *           occupied range, the sheet edge): the grouping is applied and the report is withheld
+ * @return `FM_STATUS_OK` (0) on success, also when a regrown report on the cache cannot be placed
+ *           (an occupied range, the sheet edge): the grouping is applied and that report is withheld
  *           with `#SPILL!` at its anchor; every refusal below is returned before anything changes;
  *         a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for a non-positive or non-finite `interval`,

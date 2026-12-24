@@ -330,7 +330,7 @@ TEST(CApiPivotNumericGroup, AutoBoundsGroupTheValuesAndReadBack) {
   fm_pivot_numeric_group_t spec = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
   spec.interval = 100.0;
   ASSERT_EQ(f.Group(&spec), 0) << fm_get_last_error_message();
-  ASSERT_EQ(f.FieldCount(), 3U);
+  ASSERT_EQ(f.FieldCount(), 2U);
 
   fm_pivot_numeric_group_t read{};
   ASSERT_TRUE(f.Read(kAmountField, &read));
@@ -339,16 +339,12 @@ TEST(CApiPivotNumericGroup, AutoBoundsGroupTheValuesAndReadBack) {
   EXPECT_EQ(read.start, 20.0);
   EXPECT_EQ(read.end, 300.0);
   EXPECT_EQ(read.interval, 100.0);
-  // The group field reads the same grouping.
-  fm_pivot_numeric_group_t from_group{};
-  ASSERT_TRUE(f.Read(2U, &from_group));
-  EXPECT_EQ(from_group.interval, 100.0);
 
   // Items: <20, 20-119, 120-219, 220-319, >320.
-  ASSERT_EQ(fm_sheet_set_pivot_field_axis(f.wb.handle, 0U, 0U, 2U, FM_PIVOT_AXIS_ROW), 0);
+  ASSERT_EQ(fm_sheet_set_pivot_field_axis(f.wb.handle, 0U, 0U, kAmountField, FM_PIVOT_AXIS_ROW), 0);
   ASSERT_EQ(fm_sheet_project_pivot(f.wb.handle, 0U, 0U), 0) << fm_get_last_error_message();
   std::size_t items = 0;
-  ASSERT_EQ(fm_sheet_get_pivot_field_item_count(f.wb.handle, 0U, 0U, 2U, &items), 0);
+  ASSERT_EQ(fm_sheet_get_pivot_field_item_count(f.wb.handle, 0U, 0U, kAmountField, &items), 0);
   EXPECT_EQ(items, 5U);
   EXPECT_TRUE(f.ReportHasText("20-119"));
   EXPECT_TRUE(f.ReportHasText("120-219"));
@@ -416,7 +412,9 @@ TEST(CApiPivotNumericGroup, ANullGroupRemovesTheGrouping) {
   fm_pivot_numeric_group_t spec = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
   spec.interval = 100.0;
   ASSERT_EQ(f.Group(&spec), 0);
-  ASSERT_EQ(f.FieldCount(), 3U);
+  fm_pivot_numeric_group_t grouped{};
+  ASSERT_TRUE(f.Read(kAmountField, &grouped));
+  ASSERT_EQ(f.FieldCount(), 2U);
   ASSERT_EQ(f.Group(nullptr), 0) << fm_get_last_error_message();
   EXPECT_EQ(f.FieldCount(), 2U);
   fm_pivot_numeric_group_t read{};
@@ -500,7 +498,7 @@ TEST(CApiPivotNumericGroup, ARefusalLeavesThePreviousGroupingInPlace) {
   fm_pivot_numeric_group_t spec = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
   spec.interval = 100.0;
   ASSERT_EQ(f.Group(&spec), 0) << fm_get_last_error_message();
-  ASSERT_EQ(fm_sheet_set_pivot_field_axis(f.wb.handle, 0U, 0U, 2U, FM_PIVOT_AXIS_ROW), 0);
+  ASSERT_EQ(fm_sheet_set_pivot_field_axis(f.wb.handle, 0U, 0U, kAmountField, FM_PIVOT_AXIS_ROW), 0);
   std::uint32_t order[4] = {};
   std::size_t order_count = 0;
   ASSERT_EQ(fm_sheet_get_pivot_row_field_order(f.wb.handle, 0U, 0U, order, 4U, &order_count), 0);
@@ -514,7 +512,7 @@ TEST(CApiPivotNumericGroup, ARefusalLeavesThePreviousGroupingInPlace) {
   spec.interval = 50.0;
   EXPECT_EQ(fm_sheet_set_pivot_field_numeric_group(f.wb.handle, 0U, 0U, kRegionField, &spec), kPreconditionFailed);
 
-  EXPECT_EQ(f.FieldCount(), 3U);
+  EXPECT_EQ(f.FieldCount(), 2U);
   fm_pivot_numeric_group_t read{};
   ASSERT_TRUE(f.Read(kAmountField, &read));
   EXPECT_EQ(read.interval, 100.0);
@@ -585,7 +583,7 @@ struct FractionalFixture {
     }
   }
 
-  // Groups Amount; a NaN bound follows the data. The group field joins the rows.
+  // Groups Amount; a NaN bound follows the data. The grouped field joins the rows.
   fm_status_t Group(double start_or_nan, double end_or_nan, double interval) {
     fm_pivot_numeric_group_t spec = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
     spec.auto_start = std::isnan(start_or_nan) ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
@@ -600,7 +598,7 @@ struct FractionalFixture {
     return fm_sheet_set_pivot_field_axis(wb.handle, 0U, 0U, kGroupField, FM_PIVOT_AXIS_ROW);
   }
 
-  // The labels of the group field's items, in item order.
+  // The labels of the grouped field's items, in item order.
   std::vector<std::string> ItemLabels() const {
     std::size_t count = 0;
     EXPECT_EQ(fm_sheet_get_pivot_field_item_count(wb.handle, 0U, 0U, kGroupField, &count), 0);
@@ -633,7 +631,7 @@ struct FractionalFixture {
     return rows;
   }
 
-  static constexpr std::size_t kGroupField = 2U;
+  static constexpr std::size_t kGroupField = kAmountField;
 };
 
 const std::vector<double> kBaseA = {0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3.0, 3.3, 3.6};
@@ -756,7 +754,7 @@ TEST(CApiPivotNumericGroup, FractionalLabelsUseTheProfileDecimalSeparator) {
 }
 
 TEST(CApiPivotNumericGroup, AGroupedReportThatCannotBePlacedIsBlocked) {
-  // Region holds base A on the rows; grouping it puts its group field in its place.
+  // Region holds base A on the rows; grouping it replaces its items by the group items.
   FractionalFixture f;
   f.Build(kBaseA, nullptr, /*region_rows=*/true);
   fm_pivot_numeric_group_t spec = FM_STRUCT_INIT(fm_pivot_numeric_group_t);

@@ -15,6 +15,7 @@
 #include "c_api/parts/common.h"
 #include "c_api/parts/pivot_internal.h"
 #include "c_api/parts/struct_v1_sizes.h"
+#include "eval/eval_profile_scope.h"
 #include "pivot/field_grouping.h"
 #include "pivot/field_lookup.h"
 #include "pivot/field_patch.h"
@@ -338,16 +339,24 @@ fm_status_t apply_clear_pivot_field_items(fm_workbook_t* wb, std::size_t sheet_i
   return edit.commit();
 }
 
-// Grouping edits the shared cache, so every pivot drawing from it is left
-// pending; the grouped pivot itself is then projected. A report that cannot be
-// placed is withheld with `#SPILL!` at its anchor and the grouping succeeds; a
-// projection failure of another kind leaves the report pending.
+// Grouping edits the shared cache, so every pivot drawing from it is projected
+// right away, each as an edited pivot is. A report that cannot be placed is
+// withheld with `#SPILL!` at its anchor and the grouping succeeds; a
+// projection failure of another kind leaves that report pending.
 fm_status_t apply_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                  const formulon::Expected<void, formulon::Error>& grouped) {
   if (grouped) {
     formulon::Workbook& book = wb->workbook();
-    mark_cache_pivots_pending(book, book.sheet(sheet_index).pivot_tables()[pivot_index]->pivot_cache_id());
-    (void)reproject_edited_pivot(book, sheet_index, pivot_index);
+    const std::uint32_t cache_id = book.sheet(sheet_index).pivot_tables()[pivot_index]->pivot_cache_id();
+    mark_cache_pivots_pending(book, cache_id);
+    for (std::size_t si = 0; si < book.sheet_count(); ++si) {
+      for (std::size_t pi = 0; pi < book.sheet(si).pivot_tables().size(); ++pi) {
+        const formulon::pivot::PivotTable* table = book.sheet(si).pivot_tables()[pi].get();
+        if (table != nullptr && table->pivot_cache_id() == cache_id) {
+          (void)reproject_edited_pivot(book, si, pi);
+        }
+      }
+    }
   }
   return finish_status(grouped);
 }
@@ -913,6 +922,8 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb,
     if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
       return gate;
     }
+    // Relisting the field's items collates under the workbook's profile.
+    const formulon::eval::ScopedEvalProfile scope(wb->workbook().excel_profile(), wb->workbook().text_index_unit());
     const fm_status_t applied = apply_cache_grouping(
         wb, sheet_index, pivot_index,
         formulon::pivot::clear_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index));
@@ -939,6 +950,8 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb,
       gate != 0) {
     return gate;
   }
+  // Relisting the field's items collates under the workbook's profile.
+  const formulon::eval::ScopedEvalProfile scope(wb->workbook().excel_profile(), wb->workbook().text_index_unit());
   const fm_status_t applied =
       apply_cache_grouping(wb, sheet_index, pivot_index,
                            formulon::pivot::set_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index,

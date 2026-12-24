@@ -196,15 +196,15 @@ class PivotNumericGroupTests(unittest.TestCase):
                 pivot.get_field_numeric_group("Amount"),
                 PivotNumericGroup(interval=100.0, start=20.0, end=300.0, auto_start=True, auto_end=True),
             )
-            self.assertEqual(len(pivot.list_fields()), 3)
-            # The group field's items: <20, 20-119, 120-219, 220-319, >320.
-            pivot.set_field_axis(2, PivotAxis.ROW)
+            self.assertEqual(len(pivot.list_fields()), 2)
+            # The grouped field's items: <20, 20-119, 120-219, 220-319, >320.
+            pivot.set_field_axis(1, PivotAxis.ROW)
             pivot.project()
-            self.assertEqual(len(pivot.list_field_items(2)), 5)
+            self.assertEqual(len(pivot.list_field_items(1)), 5)
             shown = [wb.sheet(0).get_value(row, col) for row in range(12) for col in range(4, 7)]
             for label in ("20-119", "120-219", "220-319"):
                 self.assertIn(label, shown)
-            self.assertEqual(pivot.get_field_numeric_group(2), pivot.get_field_numeric_group("Amount"))
+            self.assertEqual(pivot.get_field_numeric_group(1), pivot.get_field_numeric_group("Amount"))
 
             pivot.set_field_numeric_group("Amount", PivotNumericGroupInput(interval=100, start=0, end=400))
             self.assertEqual(
@@ -224,9 +224,9 @@ class PivotNumericGroupTests(unittest.TestCase):
                 pivot.get_field_numeric_group("Amount"),
                 PivotNumericGroup(interval=0.5, start=0.3, end=3.6, auto_start=True, auto_end=True),
             )
-            pivot.set_field_axis(2, PivotAxis.ROW)
+            pivot.set_field_axis(1, PivotAxis.ROW)
             pivot.project()
-            self.assertEqual(len(pivot.list_field_items(2)), 9)
+            self.assertEqual(len(pivot.list_field_items(1)), 9)
             shown = [wb.sheet(0).get_value(row, col) for row in range(14) for col in range(4, 7)]
             for label in ("0.3-0.8", "0.8-1.3", "1.3-1.8", "1.8-2.3", "2.3-2.8", "2.8-3.3", "3.3-3.8"):
                 self.assertIn(label, shown)
@@ -236,7 +236,7 @@ class PivotNumericGroupTests(unittest.TestCase):
             wb.set_profile_id("win-365-de_DE")
             _, pivot = _build(wb, FRACTIONS)
             pivot.set_field_numeric_group("Amount", PivotNumericGroupInput(interval=0.5))
-            pivot.set_field_axis(2, PivotAxis.ROW)
+            pivot.set_field_axis(1, PivotAxis.ROW)
             pivot.project()
             shown = [wb.sheet(0).get_value(row, col) for row in range(14) for col in range(4, 7)]
             self.assertIn("0,3-0,8", shown)
@@ -255,7 +255,7 @@ class PivotNumericGroupTests(unittest.TestCase):
                 assert read is not None
                 pivot.set_field_numeric_group("Amount", read)
                 self.assertEqual(pivot.get_field_numeric_group("Amount"), read)
-                self.assertEqual(len(pivot.list_fields()), 3)
+                self.assertEqual(len(pivot.list_fields()), 2)
 
     def test_auto_flag_true_ignores_the_stored_bound(self) -> None:
         with Workbook.create_default() as wb:

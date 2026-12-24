@@ -1,5 +1,5 @@
-// Numeric pivot grouping: the group field it appends, its range items, the
-// pivot fields and axes it rewires, ungrouping, and reading a date or numeric
+// Numeric pivot grouping: the group it sets on its field, its range items, the
+// pivot-field items it lists, ungrouping, and reading a date or numeric
 // grouping back.
 
 #include <cstddef>
@@ -17,6 +17,7 @@
 #include "gtest/gtest.h"
 #include "io/pivot_cache_writer.h"
 #include "pivot/field_grouping.h"
+#include "pivot/field_grouping_internal.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -32,7 +33,8 @@ namespace {
 constexpr std::size_t kRegion = 0U;
 constexpr std::size_t kAmt = 1U;
 constexpr std::size_t kQty = 2U;
-constexpr std::size_t kGroup = 3U;
+// The numeric group sits on its own field.
+constexpr std::size_t kGroup = kAmt;
 
 // Region (shared) / Amt (inline, `amounts`) / Qty (inline); each table puts
 // Amt then Region on rows and sums Qty.
@@ -97,8 +99,8 @@ std::vector<std::string> GroupTexts(const PivotCacheField& field) {
 std::vector<double> GroupNumbers(const PivotCache& cache) {
   std::vector<double> numbers;
   for (const PivotCacheRecord& record : cache.records()) {
-    numbers.push_back(
-        kGroup < record.cells.size() && record.cells[kGroup].is_number() ? record.cells[kGroup].as_number() : -1.0);
+    const Value number = axis_cell_value(cache, record, kGroup);
+    numbers.push_back(number.is_number() ? number.as_number() : -1.0);
   }
   return numbers;
 }
@@ -118,12 +120,13 @@ TEST(NumericGroup, AutoBoundsTakeTheDataAndLabelEachRange) {
   Workbook wb = AmountWorkbook(Numbers({20, 55, 140, 300}), 2U);
   ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kAmt, std::nullopt, std::nullopt, 100.0)));
   const PivotCache& cache = CacheOf(wb);
-  ASSERT_EQ(cache.fields().size(), 4U);
+  ASSERT_EQ(cache.fields().size(), 3U);
   const PivotCacheField& group = cache.fields()[kGroup];
-  EXPECT_EQ(group.name, "Amt2");
-  EXPECT_FALSE(group.is_database_field);
+  EXPECT_EQ(group.name, "Amt");
+  EXPECT_TRUE(group.is_database_field);
+  EXPECT_TRUE(is_in_place_group(group));
   EXPECT_EQ(group.field_group->base.value_or(99U), kAmt);
-  EXPECT_EQ(cache.fields()[kAmt].field_group->par.value_or(99U), kGroup);
+  EXPECT_FALSE(group.field_group->par.has_value());
   const RangeGroup& range = group.field_group->range;
   EXPECT_FALSE(range.is_date);
   EXPECT_EQ(range.by, GroupBy::Range);
@@ -138,20 +141,18 @@ TEST(NumericGroup, AutoBoundsTakeTheDataAndLabelEachRange) {
   const PivotTable& grouped = *wb.sheet(0).pivot_tables()[0];
   const PivotTable& sibling = *wb.sheet(0).pivot_tables()[1];
   for (const PivotTable* table : {&grouped, &sibling}) {
-    ASSERT_EQ(table->fields().size(), 4U);
+    ASSERT_EQ(table->fields().size(), 3U);
     const PivotField& field = table->fields()[kGroup];
-    EXPECT_EQ(field.source_name, "Amt2");
+    EXPECT_EQ(field.source_name, "Amt");
     EXPECT_TRUE(field.sort.manual);
     ASSERT_EQ(field.items.size(), 5U);
     for (std::uint32_t x = 0; x < 5U; ++x) {
       EXPECT_EQ(field.items[x].cache_index, x);
     }
+    EXPECT_EQ(table->row_field_order(), (std::vector<std::uint32_t>{1U, 0U}));
+    EXPECT_EQ(table->fields()[kAmt].axis, PivotAxis::Row);
     EXPECT_TRUE(table->layout_dirty());
   }
-  EXPECT_EQ(grouped.row_field_order(), (std::vector<std::uint32_t>{3U, 0U}));
-  EXPECT_EQ(grouped.fields()[kAmt].axis, PivotAxis::None);
-  EXPECT_EQ(sibling.row_field_order(), (std::vector<std::uint32_t>{3U, 1U, 0U}));
-  EXPECT_EQ(sibling.fields()[kAmt].axis, PivotAxis::Row);
 }
 
 TEST(NumericGroup, NegativeStartLabelsCountFromIt) {
@@ -200,19 +201,80 @@ TEST(NumericGroup, AnEndOnARangeEdgeClosesTheLastIntegerRange) {
   EXPECT_EQ(texts[13], ">121");
 }
 
-TEST(NumericGroup, RegroupingReplacesTheGroupField) {
+TEST(NumericGroup, RegroupingReplacesTheRange) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   Workbook wb = AmountWorkbook(Numbers({20, 300}));
   ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kAmt, std::nullopt, std::nullopt, 100.0)));
-  // Through the group field, as on a group cell.
-  ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kGroup, std::nullopt, std::nullopt, 50.0)));
+  ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kAmt, std::nullopt, std::nullopt, 50.0)));
   const PivotCache& cache = CacheOf(wb);
-  ASSERT_EQ(cache.fields().size(), 4U);
-  EXPECT_EQ(cache.fields()[kGroup].name, "Amt2");
+  ASSERT_EQ(cache.fields().size(), 3U);
+  EXPECT_EQ(cache.fields()[kGroup].name, "Amt");
   EXPECT_EQ(cache.fields()[kGroup].field_group->group_items.size(), 8U);
+  EXPECT_EQ(cache.fields()[kGroup].field_group->range.interval, 50.0);
   const PivotTable& table = *wb.sheet(0).pivot_tables()[0];
-  EXPECT_EQ(table.row_field_order(), (std::vector<std::uint32_t>{3U, 0U}));
+  EXPECT_EQ(table.row_field_order(), (std::vector<std::uint32_t>{1U, 0U}));
   EXPECT_EQ(table.fields()[kGroup].items.size(), 8U);
+}
+
+TEST(NumericGroup, ASeparateGroupFieldFromAFileIsReplacedByTheInPlaceGroup) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  Workbook wb = AmountWorkbook(Numbers({20, 300}));
+  PivotCache& cache = *wb.mutable_pivot_caches().front();
+  // The two-field shape a file can hold: Amt2 over Amt, at the end of the cache.
+  PivotCacheField group{"Amt2", {}};
+  group.is_database_field = false;
+  group.field_group.emplace();
+  group.field_group->base = static_cast<std::uint32_t>(kAmt);
+  ASSERT_TRUE(static_cast<bool>(detail::set_numeric_range(
+      cache, *group.field_group, NumericGroupState{20.0, 300.0, 100.0, true, true}, mac_365_ja_jp_profile())));
+  cache.mutable_fields().push_back(std::move(group));
+  cache.mutable_fields()[kAmt].field_group.emplace().par = 3U;
+  materialize_group_fields(cache, /*date1904=*/false);
+  PivotTable& table = *wb.sheet(0).mutable_pivot_tables()[0];
+  PivotField field;
+  field.source_name = "Amt2";
+  field.axis = PivotAxis::Row;
+  table.mutable_fields().push_back(std::move(field));
+  table.mutable_fields()[kAmt].axis = PivotAxis::None;
+  table.mutable_row_field_order() = {3U, 0U};
+
+  EXPECT_TRUE(numeric_group_state(cache, 3U).has_value());
+  ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, 3U, std::nullopt, std::nullopt, 50.0)));
+  ASSERT_EQ(cache.fields().size(), 3U);
+  EXPECT_TRUE(is_in_place_group(cache.fields()[kAmt]));
+  EXPECT_FALSE(cache.fields()[kAmt].field_group->par.has_value());
+  EXPECT_EQ(table.fields().size(), 3U);
+  EXPECT_EQ(table.row_field_order(), (std::vector<std::uint32_t>{1U, 0U}));
+  EXPECT_EQ(table.fields()[kAmt].items.size(), 8U);
+}
+
+TEST(NumericGroup, ClearingASeparateGroupFieldFromAFileStillRemovesIt) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  Workbook wb = AmountWorkbook(Numbers({20, 300}));
+  PivotCache& cache = *wb.mutable_pivot_caches().front();
+  PivotCacheField group{"Amt2", {}};
+  group.is_database_field = false;
+  group.field_group.emplace();
+  group.field_group->base = static_cast<std::uint32_t>(kAmt);
+  ASSERT_TRUE(static_cast<bool>(detail::set_numeric_range(
+      cache, *group.field_group, NumericGroupState{20.0, 300.0, 100.0, true, true}, mac_365_ja_jp_profile())));
+  cache.mutable_fields().push_back(std::move(group));
+  cache.mutable_fields()[kAmt].field_group.emplace().par = 3U;
+  materialize_group_fields(cache, /*date1904=*/false);
+  PivotTable& table = *wb.sheet(0).mutable_pivot_tables()[0];
+  PivotField field;
+  field.source_name = "Amt2";
+  field.axis = PivotAxis::Row;
+  table.mutable_fields().push_back(std::move(field));
+  table.mutable_fields()[kAmt].axis = PivotAxis::None;
+  table.mutable_row_field_order() = {3U, 0U};
+
+  ASSERT_TRUE(static_cast<bool>(clear_numeric_group(wb, 0U, 0U, 3U)));
+  ASSERT_EQ(cache.fields().size(), 3U);
+  EXPECT_FALSE(cache.fields()[kAmt].field_group.has_value());
+  EXPECT_EQ(table.fields().size(), 3U);
+  EXPECT_EQ(table.row_field_order(), (std::vector<std::uint32_t>{1U, 0U}));
+  EXPECT_EQ(table.fields()[kAmt].axis, PivotAxis::Row);
 }
 
 // A repeated cache id resolves to the first cache, as every other cache lookup does.
@@ -224,22 +286,25 @@ TEST(NumericGroup, GroupingEditsTheCacheTheTableReads) {
   ASSERT_EQ(wb.pivot_caches().size(), 2U);
   ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kAmt, std::nullopt, std::nullopt, 100.0)));
   EXPECT_EQ(wb.find_pivot_cache(1U), wb.pivot_caches()[0].get());
-  EXPECT_EQ(wb.pivot_caches()[0]->fields().size(), 4U);
-  EXPECT_EQ(wb.pivot_caches()[1]->fields().size(), 3U);
+  EXPECT_TRUE(is_in_place_group(wb.pivot_caches()[0]->fields()[kAmt]));
+  EXPECT_FALSE(wb.pivot_caches()[1]->fields()[kAmt].field_group.has_value());
 }
 
-TEST(NumericGroup, ClearRestoresTheBaseWhereItsGroupWas) {
+TEST(NumericGroup, ClearDropsTheGroupAndRelistsTheFieldItems) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   Workbook wb = AmountWorkbook(Numbers({20, 300}), 2U);
   ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kAmt, std::nullopt, std::nullopt, 100.0)));
-  ASSERT_TRUE(static_cast<bool>(clear_numeric_group(wb, 0U, 1U, kGroup)));
+  ASSERT_TRUE(static_cast<bool>(clear_numeric_group(wb, 0U, 1U, kAmt)));
   const PivotCache& cache = CacheOf(wb);
   ASSERT_EQ(cache.fields().size(), 3U);
   EXPECT_FALSE(cache.fields()[kAmt].field_group.has_value());
+  EXPECT_FALSE(numeric_group_state(cache, kAmt).has_value());
   for (const auto& table : wb.sheet(0).pivot_tables()) {
     ASSERT_EQ(table->fields().size(), 3U);
     EXPECT_EQ(table->row_field_order(), (std::vector<std::uint32_t>{1U, 0U}));
     EXPECT_EQ(table->fields()[kAmt].axis, PivotAxis::Row);
+    // The field lists its two shared items again, not the group items.
+    EXPECT_EQ(table->fields()[kAmt].items.size(), 2U);
   }
   // Clearing what is not grouped changes nothing; an index out of range fails.
   EXPECT_TRUE(static_cast<bool>(clear_numeric_group(wb, 0U, 0U, kAmt)));
@@ -260,9 +325,9 @@ TEST(NumericGroup, ClearRemovesEveryFormatOnTheUngroupedField) {
     format.area.references = {reference};
     return format;
   };
-  table.mutable_formats() = {on(2U, kGroup), on(1U, kAmt), on(0U, kRegion)};
-  ASSERT_TRUE(static_cast<bool>(clear_numeric_group(wb, 0U, 0U, kGroup)));
-  // The grouped field keeps its place but loses its formats, as the group field does; Region's stays.
+  table.mutable_formats() = {on(1U, kAmt), on(0U, kRegion)};
+  ASSERT_TRUE(static_cast<bool>(clear_numeric_group(wb, 0U, 0U, kAmt)));
+  // The grouped field keeps its place but loses its formats; Region's stays.
   ASSERT_EQ(table.formats().size(), 1U);
   EXPECT_EQ(table.formats()[0].dxf_id, std::optional<std::uint32_t>(0U));
 }
@@ -696,7 +761,7 @@ TEST(NumericGroup, TooManyItemsAreRefusedAndChangeNothing) {
     EXPECT_EQ(result.error().context.rfind("part=pivot_field_items requested=", 0U), 0U) << result.error().context;
     EXPECT_NE(result.error().context.find(" limit=1048576"), std::string::npos) << result.error().context;
   }
-  ASSERT_EQ(CacheOf(wb).fields().size(), 4U);
+  ASSERT_EQ(CacheOf(wb).fields().size(), 3U);
   EXPECT_EQ(GroupTexts(CacheOf(wb).fields()[kGroup]), before);
 }
 
@@ -753,15 +818,13 @@ TEST(NumericGroup, StateReadsTheGroupingBack) {
   Workbook wb = AmountWorkbook(Numbers({20, 300}));
   EXPECT_FALSE(numeric_group_state(CacheOf(wb), kAmt).has_value());
   ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kAmt, std::nullopt, 400.0, 100.0)));
-  for (const std::size_t field : {kAmt, kGroup}) {
-    const std::optional<NumericGroupState> state = numeric_group_state(CacheOf(wb), field);
-    ASSERT_TRUE(state.has_value());
-    EXPECT_EQ(state->start, 20.0);
-    EXPECT_EQ(state->end, 400.0);
-    EXPECT_EQ(state->interval, 100.0);
-    EXPECT_TRUE(state->auto_start);
-    EXPECT_FALSE(state->auto_end);
-  }
+  const std::optional<NumericGroupState> state = numeric_group_state(CacheOf(wb), kAmt);
+  ASSERT_TRUE(state.has_value());
+  EXPECT_EQ(state->start, 20.0);
+  EXPECT_EQ(state->end, 400.0);
+  EXPECT_EQ(state->interval, 100.0);
+  EXPECT_TRUE(state->auto_start);
+  EXPECT_FALSE(state->auto_end);
   EXPECT_FALSE(numeric_group_state(CacheOf(wb), kRegion).has_value());
   EXPECT_FALSE(date_group_state(CacheOf(wb), kAmt, /*date1904=*/false).has_value());
 }

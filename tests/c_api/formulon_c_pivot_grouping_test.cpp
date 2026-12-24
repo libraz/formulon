@@ -678,7 +678,7 @@ TEST(FormulonCApiPivot, AFieldLeavingTheAxisKeepsItsSharedItems) {
   EXPECT_EQ(f.SharedCount(f.wb.handle, f.cache_id), 3U);
 }
 
-TEST(FormulonCApiPivot, DateGroupingProjectsTheGroupedPivotAndLeavesTheOthersPending) {
+TEST(FormulonCApiPivot, DateGroupingProjectsEveryPivotOnTheCache) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "win-365-ja_JP"), 0);
@@ -701,7 +701,7 @@ TEST(FormulonCApiPivot, DateGroupingProjectsTheGroupedPivotAndLeavesTheOthersPen
       << fm_get_last_error_message();
   EXPECT_FALSE(ProjectionPending(wb.handle, pivot_index));
   EXPECT_FALSE(SheetColumnHasText(wb.handle, 3U, "1900/1/0 - 1900/1/6"));
-  EXPECT_TRUE(ProjectionPending(wb.handle, other));
+  EXPECT_FALSE(ProjectionPending(wb.handle, other));
 }
 
 TEST(FormulonCApiPivot, NumericGroupingProjectsTheGroupedPivot) {
@@ -923,4 +923,254 @@ TEST(FormulonCApiPivot, AddingASharedItemTheFieldHoldsIsRefused) {
   EXPECT_EQ(fm_workbook_add_pivot_cache_field_shared_item_date(f.wb.handle, f.cache_id, 0U, 5.0, ignored_index()), 0);
   EXPECT_EQ(fm_workbook_add_pivot_cache_field_shared_item_number(f.wb.handle, f.cache_id, 0U, 5.0, ignored_index()),
             kAlreadyExists);
+}
+
+namespace {
+
+constexpr std::size_t kAmountField = 1U;
+
+// Region / Amount records (Amount 100, 200, 300, 400) on one cache, drawn by two pivots: PT at D1 and PT2 at K1.
+// Both sum Amount as "Sum of Amount". PT puts Amount on its rows; PT2 does so unless `second_rows_region`, when
+// it shows Region on its rows and no group item. A1 and A2 are free for the GETPIVOTDATA readers.
+struct TwoPivots {
+  WorkbookGuard wb;
+  std::uint32_t cache_id = 0;
+  std::size_t first = 0;
+  std::size_t second = 0;
+
+  void Build(bool second_rows_region = false) {
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &first), 0) << fm_get_last_error_message();
+    ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0U, first, 0U, FM_PIVOT_AXIS_ABSENT), 0)
+        << fm_get_last_error_message();
+    ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0U, first, kAmountField, FM_PIVOT_AXIS_ROW), 0)
+        << fm_get_last_error_message();
+    ASSERT_EQ(AddPivot(wb.handle, 0U, "PT2", cache_id, /*anchor_row=*/0U, /*anchor_col=*/10U, &second), 0)
+        << fm_get_last_error_message();
+    ASSERT_EQ(
+        fm_sheet_set_pivot_field_axis(wb.handle, 0U, second, second_rows_region ? 0U : kAmountField, FM_PIVOT_AXIS_ROW),
+        0)
+        << fm_get_last_error_message();
+    if (second_rows_region) {
+      ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0U, second, kAmountField, FM_PIVOT_AXIS_VALUE), 0)
+          << fm_get_last_error_message();
+    }
+    fm_pivot_data_field_t sum = FM_STRUCT_INIT(fm_pivot_data_field_t);
+    sum.name = "Sum of Amount";
+    sum.field_index = static_cast<std::uint32_t>(kAmountField);
+    sum.aggregation = FM_PIVOT_AGGREGATION_SUM;
+    sum.number_format = "";
+    sum.show_as = FM_PIVOT_SHOW_VALUES_AS_NORMAL;
+    ASSERT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0U, second, &sum, ignored_index()), 0)
+        << fm_get_last_error_message();
+  }
+
+  // Groups Amount by 100 through PT.
+  fm_status_t Group() {
+    fm_pivot_numeric_group_t spec = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
+    spec.interval = 100.0;
+    return fm_sheet_set_pivot_field_numeric_group(wb.handle, 0U, first, kAmountField, &spec);
+  }
+
+  // The number a GETPIVOTDATA formula reads, or -1 when it is not a number.
+  double PivotData(std::uint32_t row, const char* formula) {
+    EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0U, row, 0U, formula), 0) << formula;
+    EXPECT_EQ(fm_workbook_recalc(wb.handle), 0) << fm_get_last_error_message();
+    fm_value_t value{};
+    EXPECT_EQ(fm_sheet_get_value(wb.handle, 0U, row, 0U, &value), 0);
+    return value.kind == FM_VALUE_KIND_NUMBER ? value.u.number : -1.0;
+  }
+
+  bool NumericGroup(std::size_t pivot, std::size_t field, fm_pivot_numeric_group_t* out) const {
+    std::int32_t present = -1;
+    *out = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
+    EXPECT_EQ(fm_sheet_get_pivot_field_numeric_group(wb.handle, 0U, pivot, field, &present, out), 0)
+        << fm_get_last_error_message();
+    return present == 1;
+  }
+
+  std::size_t CacheFieldCount() const {
+    std::size_t count = 0;
+    EXPECT_EQ(fm_workbook_get_pivot_cache_field_count(wb.handle, cache_id, &count), 0);
+    return count;
+  }
+
+  std::size_t ItemCount(std::size_t pivot, std::size_t field) const {
+    std::size_t count = 0;
+    EXPECT_EQ(fm_sheet_get_pivot_field_item_count(wb.handle, 0U, pivot, field, &count), 0);
+    return count;
+  }
+};
+
+}  // namespace
+
+TEST(FormulonCApiPivot, NumericGroupingSitsOnTheFieldItself) {
+  TwoPivots f;
+  f.Build();
+  ASSERT_EQ(f.CacheFieldCount(), 2U);
+  ASSERT_EQ(f.Group(), 0) << fm_get_last_error_message();
+
+  EXPECT_EQ(f.CacheFieldCount(), 2U);
+  fm_pivot_numeric_group_t read{};
+  ASSERT_TRUE(f.NumericGroup(f.first, kAmountField, &read));
+  EXPECT_EQ(read.interval, 100.0);
+  EXPECT_EQ(read.start, 100.0);
+  EXPECT_EQ(read.end, 400.0);
+  EXPECT_FALSE(f.NumericGroup(f.first, 0U, &read));
+  for (const std::size_t pivot : {f.first, f.second}) {
+    std::size_t fields = 0;
+    ASSERT_EQ(fm_sheet_get_pivot_field_count(f.wb.handle, 0U, pivot, &fields), 0);
+    EXPECT_EQ(fields, 2U);
+    fm_pivot_field_info_t info = FM_STRUCT_INIT(fm_pivot_field_info_t);
+    ASSERT_EQ(fm_sheet_get_pivot_field_at(f.wb.handle, 0U, pivot, kAmountField, &info), 0);
+    EXPECT_STREQ(info.source_name, "Amount");
+    // <100, 100-199, 200-299, 300-400, >400.
+    EXPECT_EQ(f.ItemCount(pivot, kAmountField), 5U);
+  }
+
+  ASSERT_EQ(fm_sheet_set_pivot_field_numeric_group(f.wb.handle, 0U, f.first, kAmountField, nullptr), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(f.CacheFieldCount(), 2U);
+  EXPECT_FALSE(f.NumericGroup(f.first, kAmountField, &read));
+  EXPECT_FALSE(f.NumericGroup(f.second, kAmountField, &read));
+  // Each pivot lists the four values again.
+  EXPECT_EQ(f.ItemCount(f.first, kAmountField), 4U);
+  EXPECT_EQ(f.ItemCount(f.second, kAmountField), 4U);
+  EXPECT_FALSE(SheetColumnHasText(f.wb.handle, 10U, "100-199"));
+}
+
+TEST(FormulonCApiPivot, NumericGroupingShowsItsLabelsOnEveryPivotOfTheCacheAtOnce) {
+  TwoPivots f;
+  f.Build();
+  ASSERT_FALSE(SheetColumnHasText(f.wb.handle, 10U, "100-199"));
+  ASSERT_EQ(f.Group(), 0) << fm_get_last_error_message();
+
+  // Read straight after the edit, with no project or save in between.
+  EXPECT_FALSE(ProjectionPending(f.wb.handle, f.first));
+  EXPECT_FALSE(ProjectionPending(f.wb.handle, f.second));
+  for (const std::uint32_t col : {3U, 10U}) {
+    EXPECT_TRUE(SheetColumnHasText(f.wb.handle, col, "100-199")) << col;
+    EXPECT_TRUE(SheetColumnHasText(f.wb.handle, col, "300-400")) << col;
+  }
+  EXPECT_EQ(f.PivotData(0U, "=GETPIVOTDATA(\"Sum of Amount\",D1,\"Amount\",\"100-199\")"), 100.0);
+  EXPECT_EQ(f.PivotData(1U, "=GETPIVOTDATA(\"Sum of Amount\",K1,\"Amount\",\"100-199\")"), 100.0);
+  EXPECT_EQ(f.PivotData(2U, "=GETPIVOTDATA(\"Sum of Amount\",D1,\"Amount\",\"300-400\")"), 700.0);
+  EXPECT_EQ(f.PivotData(3U, "=GETPIVOTDATA(\"Sum of Amount\",K1,\"Amount\",\"300-400\")"), 700.0);
+}
+
+TEST(FormulonCApiPivot, ADataFieldOverAGroupedFieldSumsTheSourceNumbers) {
+  TwoPivots f;
+  f.Build(/*second_rows_region=*/true);
+  ASSERT_EQ(f.PivotData(0U, "=GETPIVOTDATA(\"Sum of Amount\",K1)"), 1000.0);
+  ASSERT_EQ(f.PivotData(1U, "=GETPIVOTDATA(\"Sum of Amount\",K1,\"Region\",\"North\")"), 400.0);
+  ASSERT_EQ(f.Group(), 0) << fm_get_last_error_message();
+
+  // PT2 shows Amount only as its values: its totals are unchanged.
+  EXPECT_EQ(f.PivotData(0U, "=GETPIVOTDATA(\"Sum of Amount\",K1)"), 1000.0);
+  EXPECT_EQ(f.PivotData(1U, "=GETPIVOTDATA(\"Sum of Amount\",K1,\"Region\",\"North\")"), 400.0);
+  EXPECT_EQ(f.PivotData(2U, "=GETPIVOTDATA(\"Sum of Amount\",K1,\"Region\",\"South\")"), 600.0);
+  // PT has Amount on its rows and in its values: each group sums its records' amounts.
+  EXPECT_EQ(f.PivotData(3U, "=GETPIVOTDATA(\"Sum of Amount\",D1)"), 1000.0);
+  EXPECT_EQ(f.PivotData(4U, "=GETPIVOTDATA(\"Sum of Amount\",D1,\"Amount\",\"200-299\")"), 200.0);
+  EXPECT_EQ(f.PivotData(5U, "=GETPIVOTDATA(\"Sum of Amount\",D1,\"Amount\",\"300-400\")"), 700.0);
+}
+
+TEST(FormulonCApiPivot, ARegroupedPivotThatCannotBePlacedIsWithheldAndTheOtherDraws) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0U, &cache_id), 0);
+  ASSERT_EQ(SetPivotCacheWorksheetSource(wb.handle, cache_id, /*present=*/1, "A1:B4", "Sheet1", nullptr), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(wb.handle, cache_id, "Date", ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(wb.handle, cache_id, "Amount", ignored_index()), 0);
+  // One date in each of 1901, 1902 and 1903.
+  const double serials[] = {400.0, 800.0, 1200.0};
+  for (std::size_t i = 0; i < 3U; ++i) {
+    std::size_t record = 0;
+    ASSERT_EQ(fm_workbook_add_pivot_cache_record(wb.handle, cache_id, &record), 0);
+    ASSERT_EQ(fm_workbook_set_pivot_cache_record_date(wb.handle, cache_id, record, 0U, serials[i]), 0);
+    ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, record, 1U, 1.0), 0);
+  }
+  std::size_t pivots[2] = {0, 0};
+  const std::uint32_t anchors[2] = {3U, 10U};
+  for (std::size_t i = 0; i < 2U; ++i) {
+    ASSERT_EQ(AddPivot(wb.handle, 0U, i == 0U ? "PT" : "PT2", cache_id, /*anchor_row=*/0U, anchors[i], &pivots[i]), 0);
+    ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0U, pivots[i], 0U, FM_PIVOT_AXIS_ROW), 0);
+    ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0U, pivots[i], 1U, FM_PIVOT_AXIS_VALUE), 0);
+    fm_pivot_data_field_t sum = FM_STRUCT_INIT(fm_pivot_data_field_t);
+    sum.name = "Sum of Amount";
+    sum.field_index = 1U;
+    sum.aggregation = FM_PIVOT_AGGREGATION_SUM;
+    sum.number_format = "";
+    sum.show_as = FM_PIVOT_SHOW_VALUES_AS_NORMAL;
+    ASSERT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0U, pivots[i], &sum, ignored_index()), 0)
+        << fm_get_last_error_message();
+  }
+  // Three dates fill K1:L5; the year and month rows of the grouping need K1:L8, which K7 blocks.
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0U, 6U, 10U, "keep"), 0);
+  ASSERT_FALSE(ProjectionPending(wb.handle, pivots[1]));
+
+  EXPECT_EQ(SetPivotFieldDateGroup(wb.handle, 0U, pivots[0], 0U, FM_PIVOT_PERIOD_MONTHS | FM_PIVOT_PERIOD_YEARS,
+                                   FM_PIVOT_CALENDAR_GREGORIAN, 1U, std::numeric_limits<double>::quiet_NaN(),
+                                   std::numeric_limits<double>::quiet_NaN()),
+            0)
+      << fm_get_last_error_message();
+  for (const std::size_t pivot : pivots) {
+    EXPECT_FALSE(ProjectionPending(wb.handle, pivot)) << pivot;
+  }
+  fm_value_t drawn{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, 3U, &drawn), 0);
+  EXPECT_NE(drawn.kind, FM_VALUE_KIND_ERROR);
+  fm_value_t withheld{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, 10U, &withheld), 0);
+  ASSERT_EQ(withheld.kind, FM_VALUE_KIND_ERROR);
+  EXPECT_EQ(withheld.u.error_code, static_cast<std::int32_t>(formulon::ErrorCode::Spill));
+  std::int32_t present = 0;
+  fm_spill_info_t spill = FM_STRUCT_INIT(fm_spill_info_t);
+  ASSERT_EQ(fm_sheet_get_pivot_spill(wb.handle, 0U, pivots[1], &present, &spill), 0) << fm_get_last_error_message();
+  ASSERT_EQ(present, 1);
+  EXPECT_EQ(spill.blocked, 1);
+  fm_value_t kept{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 6U, 10U, &kept), 0);
+  ASSERT_EQ(kept.kind, FM_VALUE_KIND_TEXT);
+  EXPECT_STREQ(kept.u.text, "keep");
+}
+
+TEST(FormulonCApiPivot, NumericGroupingIsSavedOnTheCacheFieldAndReadBack) {
+  TwoPivots f;
+  f.Build();
+  // The source holds the records, so the reload's refresh reads the same cache.
+  ASSERT_NO_FATAL_FAILURE(FillScratchSource(f.wb.handle));
+  ASSERT_EQ(fm_workbook_refresh_pivot_cache(f.wb.handle, f.cache_id), 0) << fm_get_last_error_message();
+  ASSERT_EQ(f.Group(), 0) << fm_get_last_error_message();
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(f.wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0)
+      << fm_get_last_error_message();
+  const std::vector<std::uint8_t> package(saved.data, saved.data + saved.len);
+  const std::string cache = ExtractZipEntry(package, "xl/pivotCache/pivotCacheDefinition1.xml");
+  EXPECT_EQ(CountOccurrences(cache, "<cacheField "), 2U) << cache;
+  EXPECT_NE(cache.find("<fieldGroup base=\"1\">"), std::string::npos) << cache;
+  EXPECT_EQ(CountOccurrences(cache, "<fieldGroup"), 1U) << cache;
+  EXPECT_NE(cache.find("<rangePr "), std::string::npos) << cache;
+  EXPECT_NE(cache.find("groupInterval=\"100\""), std::string::npos) << cache;
+  EXPECT_NE(cache.find("<groupItems count=\"5\">"), std::string::npos) << cache;
+  EXPECT_EQ(cache.find("par=\""), std::string::npos) << cache;
+  // The group items and the default subtotal item.
+  const std::string table = ExtractZipEntry(package, "xl/pivotTables/pivotTable1.xml");
+  EXPECT_NE(table.find("<items count=\"6\">"), std::string::npos) << table;
+
+  WorkbookGuard reread;
+  ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &reread.handle), 0) << fm_get_last_error_message();
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_sheet_get_pivot_cache_id(reread.handle, 0U, 0U, &cache_id), 0);
+  std::size_t fields = 0;
+  ASSERT_EQ(fm_workbook_get_pivot_cache_field_count(reread.handle, cache_id, &fields), 0);
+  EXPECT_EQ(fields, 2U);
+  std::int32_t present = -1;
+  fm_pivot_numeric_group_t read = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
+  ASSERT_EQ(fm_sheet_get_pivot_field_numeric_group(reread.handle, 0U, 0U, kAmountField, &present, &read), 0);
+  EXPECT_EQ(present, 1);
+  EXPECT_EQ(read.interval, 100.0);
+  EXPECT_EQ(read.start, 100.0);
+  EXPECT_EQ(read.end, 400.0);
 }

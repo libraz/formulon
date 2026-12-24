@@ -5,10 +5,11 @@
 // column; each record's value is the index into its `<groupItems>` that the
 // base field's value falls in. A range group reserves item 0 for values below
 // its start and the last item for values above its end. The numbers are
-// materialised into `PivotCacheRecord::cells` once. A numeric range group Excel
-// stores in place on a database field (`base` its own index) keeps the source
-// values in its cells, which a save writes, and is numbered on read instead;
-// axis consumers read both kinds through `axis_cell_value`.
+// materialised into `PivotCacheRecord::cells` once. A numeric range group is
+// stored in place on its database field (`base` its own index) and keeps the
+// source values in its cells, which a save writes; it is numbered on read
+// instead, and axis consumers read both kinds through `axis_cell_value`. A
+// loaded book may still hold a numeric group as a separate group field.
 //
 // Grouping a date field appends one group field per calendar period, finest
 // first, each labelled in the workbook's locale when it is created; the base
@@ -212,13 +213,15 @@ struct NumericGroupState {
 /// group fields); empty when it is not date-grouped.
 std::optional<DateGroupState> date_group_state(const PivotCache& cache, std::size_t field, bool date1904);
 
-/// The numeric grouping over cache field `field` (a base field or its group
-/// field); empty when it is not numerically grouped.
+/// The numeric grouping over cache field `field` (an in-place group, or a base
+/// field or its separate group field); empty when it is not numerically
+/// grouped.
 std::optional<NumericGroupState> numeric_group_state(const PivotCache& cache, std::size_t field);
 
 /// Groups field `field` (a base field or its group field) of pivot `pivot` on
-/// sheet `sheet` into numeric ranges of `interval`, replacing any grouping it
-/// has, and re-projects every pivot on its cache. An empty bound follows the
+/// sheet `sheet` into numeric ranges of `interval` in place on the base field,
+/// replacing any grouping it has. Every pivot on its cache that shows the base
+/// on an axis lists the group items. An empty bound follows the
 /// base's present values. The group items, as a refresh regenerates them,
 /// are `<start`, one range per step from `start` up to the first edge at or
 /// past `end` (at least one), then `>` and the last range's upper edge:
@@ -239,7 +242,7 @@ std::optional<NumericGroupState> numeric_group_state(const PivotCache& cache, st
 /// bound from, a calculated base, or group fields over the base that are not
 /// the last cache fields; `kInvalidArgument` also for more group
 /// items than a field holds (Excel's unique-item limit); `kSheetIndexOutOfRange` / `kIndexOutOfRange` for
-/// an index out of range.
+/// an index out of range. The caller holds an `eval::ScopedEvalProfile`.
 Expected<void, Error> set_numeric_group(Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field,
                                         std::optional<double> start, std::optional<double> end, double interval);
 
@@ -247,9 +250,9 @@ Expected<void, Error> set_numeric_group(Workbook& wb, std::size_t sheet, std::si
 Expected<void, Error> check_numeric_group(const Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field,
                                           std::optional<double> start, std::optional<double> end, double interval);
 
-/// Removes the numeric grouping of `field` from every pivot on its cache, as
-/// `clear_date_group` does for a date grouping. A field without one is left
-/// as it is.
+/// Removes the numeric grouping of `field` from its cache and every pivot on
+/// it; the base lists its own items again. A field without one is left
+/// as it is. The caller holds an `eval::ScopedEvalProfile`.
 Expected<void, Error> clear_numeric_group(Workbook& wb, std::size_t sheet, std::size_t pivot, std::size_t field);
 
 /// The refusals of `clear_numeric_group`; yields whether the field is numerically grouped.

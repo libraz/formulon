@@ -1016,6 +1016,33 @@ TEST(XlsbParityPivotApiBuiltGroups, WritesQuarterAndNumericRangeGroups) {
   }
 }
 
+// The numeric group is written on the Amt field itself: the reload holds the five source fields and reads the group
+// from field 3 alone.
+TEST(XlsbParityPivotApiBuiltGroups, WritesTheNumericGroupOnItsOwnField) {
+  const Saved saved = SaveCase("g_numeric_group");
+  ASSERT_FALSE(saved.bytes.empty());
+  fm_workbook_t* wb = nullptr;
+  fm_load_options_spec_t options{sizeof(fm_load_options_spec_t), kProfile};
+  ASSERT_EQ(fm_workbook_load(saved.bytes.data(), saved.bytes.size(), &options, &wb), 0) << fm_get_last_error_message();
+  std::uint32_t cache_id = 0;
+  EXPECT_EQ(fm_sheet_get_pivot_cache_id(wb, 1U, 0U, &cache_id), 0) << fm_get_last_error_message();
+  std::size_t fields = 0;
+  EXPECT_EQ(fm_workbook_get_pivot_cache_field_count(wb, cache_id, &fields), 0);
+  EXPECT_EQ(fields, 5U);
+  for (std::size_t field = 0; field < 5U; ++field) {
+    std::int32_t present = -1;
+    fm_pivot_numeric_group_t group{};
+    group.struct_size = sizeof(group);
+    EXPECT_EQ(fm_sheet_get_pivot_field_numeric_group(wb, 1U, 0U, field, &present, &group), 0)
+        << fm_get_last_error_message();
+    EXPECT_EQ(present, field == 3U ? 1 : 0) << field;
+    if (field == 3U) {
+      EXPECT_EQ(group.interval, 50.0);
+    }
+  }
+  fm_workbook_destroy(wb);
+}
+
 // Every pivot the model holds is either written or counted as left out.
 TEST(XlsbParityPivotApiBuiltCount, EveryPivotIsWrittenOrCounted) {
   for (const char* name : {"a_plain", "b_page_filter", "c_date_group", "d_calc_field", "e_shared_cache",

@@ -402,7 +402,7 @@ export interface Pivot {
    *  when the field is not date-grouped. */
   getFieldDateGroup(fieldIndex: PivotFieldRef): PivotDateGroup | null;
   /** Groups the number field `fieldIndex` (a source field, or its group field) into ranges of `group.interval`,
-   *  replacing any grouping it has. The group field's items are `<start`, one range per `interval` from `start` up to
+   *  replacing any grouping it has. The group items are `<start`, one range per `interval` from `start` up to
    *  the first edge at or past `end`, then `>`. With whole-number settings a range reads `a-(a+interval-1)`,
    *  otherwise `a-(a+interval)`; each number has 15 significant digits, takes exponent form past 20 characters
    *  and uses the workbook locale's decimal separator. An omitted `start` / `end` follows the field's smallest and

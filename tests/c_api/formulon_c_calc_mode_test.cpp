@@ -1598,7 +1598,7 @@ TEST(FormulonCApiEditCalcRule, PivotGroupingDirtiesAffectedReports) {
   fm_pivot_numeric_group_t group = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
   group.interval = 100.0;
   ASSERT_EQ(fm_sheet_set_pivot_field_numeric_group(wb.handle, 0U, pivot_index, 1U, &group), FM_STATUS_OK);
-  ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0U, pivot_index, 2U, FM_PIVOT_AXIS_ROW), FM_STATUS_OK);
+  ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0U, pivot_index, 1U, FM_PIVOT_AXIS_ROW), FM_STATUS_OK);
   ASSERT_EQ(fm_sheet_project_pivot(wb.handle, 0U, pivot_index), FM_STATUS_OK) << fm_get_last_error_message();
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 29U, 10U, "=COUNTA(D1:D20)"), FM_STATUS_OK);
   ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));

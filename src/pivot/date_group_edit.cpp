@@ -183,6 +183,36 @@ void mark_base_dates(PivotCache& cache, std::size_t base) {
   }
 }
 
+// Lists `base`'s own items again on every pivot of `cache` that shows it on an
+// axis or listed items for it, as its grouping changed what they stand for. A
+// grouped field lists its items in group order, with no sort stated. Formats
+// and a page selection addressing the old items go. The caller holds an `eval::ScopedEvalProfile`.
+void relist_base_items(Workbook& wb, const PivotCache& cache, std::size_t base, bool grouped) {
+  for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
+    if (base >= table.fields().size() || base >= cache.fields().size()) {
+      return;
+    }
+    PivotField& field = table.mutable_fields()[base];
+    const bool listed = is_item_axis(field.axis) || !field.items.empty();
+    field.items.clear();
+    field.marker_items.clear();
+    if (grouped) {
+      field.sort.manual = true;
+    }
+    for (PivotPageField& page : table.mutable_page_fields()) {
+      if (page.field_index == base) {
+        page.item_index.reset();
+      }
+    }
+    std::vector<bool> gone(table.fields().size(), false);
+    gone[base] = true;
+    drop_formats_on_fields(table, gone);
+    if (listed) {
+      keep_field_items(field, cache.fields()[base]);
+    }
+  });
+}
+
 void invalidate_tables(Workbook& wb, std::uint32_t cache_id) {
   for_each_cache_table(wb, cache_id, clear_derived_state);
   wb.mark_pivot_data_readers_dirty();
@@ -346,9 +376,11 @@ Expected<void, Error> set_numeric_group(Workbook& wb, std::size_t sheet, std::si
   const NumericGroupState& state = checked.state;
   const GroupRun run = checked.run;
   remove_group(wb, cache, base, run);
-  ASSIGN_OR_RETURN(std::size_t first,
-                   detail::group_cache_by_number(cache, base, state, wb.date1904(), wb.excel_profile()));
-  attach_group_fields(wb, cache, base, first, wb.sheet(sheet).pivot_tables()[pivot].get());
+  // The group sits on the field, whose values Excel keeps as shared items.
+  share_field_items(cache, base);
+  RETURN_IF_ERROR(detail::group_cache_by_number(cache, base, state, wb.excel_profile()));
+  share_cache_axis_fields(wb, cache);
+  relist_base_items(wb, cache, base, /*grouped=*/true);
   invalidate_tables(wb, cache.cache_id());
   return Expected<void, Error>::Ok();
 }
@@ -361,6 +393,13 @@ Expected<void, Error> clear_numeric_group(Workbook& wb, std::size_t sheet, std::
     return Expected<void, Error>::Ok();
   }
   const GroupRun run = checked.run;
+  if (is_in_place_group(cache.fields()[target.base])) {
+    cache.mutable_fields()[target.base].field_group.reset();
+    share_cache_axis_fields(wb, cache);
+    relist_base_items(wb, cache, target.base, /*grouped=*/false);
+    invalidate_tables(wb, cache.cache_id());
+    return Expected<void, Error>::Ok();
+  }
   // A range group sits on its field, so the field's own formats go with the grouping.
   for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
     std::vector<bool> gone(table.fields().size(), false);

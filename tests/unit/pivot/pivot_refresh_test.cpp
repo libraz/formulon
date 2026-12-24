@@ -1799,24 +1799,28 @@ TEST(PivotRefresh, RulesFractionalGroupLabelsUseTheRefreshingLocale) {
 
 TEST(PivotRefresh, NumericGroupRefreshFollowsTheSourceOnEveryPivot) {
   Workbook wb = Book(2);
+  for (std::size_t p = 0; p < 2U; ++p) {
+    PivotAt(wb, p).set_field_axis(kAmt, PivotAxis::Row);
+    PivotAt(wb, p).mutable_row_field_order().push_back(kAmt);
+  }
   {
     const eval::ScopedEvalProfile scope(wb.excel_profile());
     ASSERT_TRUE(
         static_cast<bool>(pivot::set_numeric_group(wb, kPivotSheet, 0U, kAmt, std::nullopt, std::nullopt, 100.0)));
   }
-  EXPECT_EQ(GroupTexts(CacheOf(wb).fields()[3]),
+  EXPECT_EQ(GroupTexts(CacheOf(wb).fields()[kAmt]),
             (std::vector<std::string>{"<100", "100-199", "200-299", "300-399", "400-500", ">500"}));
   SetNumber(wb, 1U, 2U, 1000.0);  // 100 -> 1000: the data now spans 200..1000
   const Expected<void, Error> refreshed = Refresh(wb);
   ASSERT_TRUE(static_cast<bool>(refreshed)) << refreshed.error().message;
   const PivotCache& cache = *wb.find_pivot_cache(kCacheId);
-  ASSERT_EQ(cache.fields().size(), 4U);
-  EXPECT_EQ(cache.fields()[3].field_group->range.start_num, 200.0);
-  EXPECT_EQ(cache.fields()[3].field_group->range.end_num, 1000.0);
-  EXPECT_EQ(cache.fields()[3].field_group->group_items.size(), 10U);
-  EXPECT_EQ(cache.records()[0].cells[3].as_number(), 8.0);  // 1000 in 900-1000
+  ASSERT_EQ(cache.fields().size(), 3U);
+  EXPECT_EQ(cache.fields()[kAmt].field_group->range.start_num, 200.0);
+  EXPECT_EQ(cache.fields()[kAmt].field_group->range.end_num, 1000.0);
+  EXPECT_EQ(cache.fields()[kAmt].field_group->group_items.size(), 10U);
+  EXPECT_EQ(pivot::axis_cell_value(cache, cache.records()[0], kAmt).as_number(), 8.0);  // 1000 in 900-1000
   for (std::size_t p = 0; p < 2U; ++p) {
-    const std::vector<PivotItem>& items = PivotAt(wb, p).fields()[3].items;
+    const std::vector<PivotItem>& items = PivotAt(wb, p).fields()[kAmt].items;
     ASSERT_EQ(items.size(), 10U);
     for (std::uint32_t x = 0; x < 10U; ++x) {
       EXPECT_EQ(items[x].cache_index, x);
@@ -2065,20 +2069,16 @@ TEST(PivotRefresh, AddingAPivotSharesTheFieldsItPlaces) {
   EXPECT_TRUE(amt.items_follow_values);
 }
 
-TEST(PivotRefresh, ClearingAGroupSharesTheBaseItPutsOnAnAxis) {
+TEST(PivotRefresh, SettingAGroupSharesItsBase) {
   Workbook wb = Book();
   const eval::ScopedEvalProfile scope(wb.excel_profile());
+  ASSERT_TRUE(CacheOf(wb).fields()[kAmt].shared_items.empty());
   ASSERT_TRUE(
       static_cast<bool>(pivot::set_numeric_group(wb, kPivotSheet, 0U, kAmt, std::nullopt, std::nullopt, 100.0)));
-  constexpr std::uint32_t kAmtGroup = 3U;
-  PivotTable& table = PivotAt(wb);
-  table.set_field_axis(kAmt, PivotAxis::None);
-  table.set_field_axis(kAmtGroup, PivotAxis::Row);
-  table.mutable_row_field_order().push_back(kAmtGroup);
-  ASSERT_TRUE(CacheOf(wb).fields()[kAmt].shared_items.empty());
-  ASSERT_TRUE(static_cast<bool>(pivot::clear_numeric_group(wb, kPivotSheet, 0U, kAmtGroup)));
-  EXPECT_EQ(PivotAt(wb).fields()[kAmt].axis, PivotAxis::Row);
   EXPECT_EQ(CacheOf(wb).fields()[kAmt].shared_items.size(), 5U);
+  ASSERT_TRUE(static_cast<bool>(pivot::clear_numeric_group(wb, kPivotSheet, 0U, kAmt)));
+  EXPECT_EQ(CacheOf(wb).fields()[kAmt].shared_items.size(), 5U);
+  EXPECT_FALSE(CacheOf(wb).fields()[kAmt].field_group.has_value());
 }
 
 /// The items of `all` the first pivot of xlsb_parity/pivot/<name>.xlsx shows in column A once the engine has

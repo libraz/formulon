@@ -1063,7 +1063,7 @@ class Pivot(_NoCopy):
     ) -> None:
         """Group the number field ``field_index`` into ranges of ``group.interval``, or ungroup it with ``None``.
 
-        ``field_index`` is a source field or its group field; any grouping it has is replaced. The group field's
+        ``field_index`` is a source field or its group field; any grouping it has is replaced. The group
         items are ``<start``, one range per ``interval`` from ``start`` up to the first edge at or past ``end``, then
         ``>``. With whole-number settings a range reads ``a-(a+interval-1)``, otherwise ``a-(a+interval)``; each
         number has 15 significant digits, takes exponent form past 20 characters and uses the workbook locale's

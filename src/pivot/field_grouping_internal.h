@@ -60,12 +60,12 @@ std::string group_short_date_text(double serial, bool date1904, ExcelProfile pro
 std::vector<std::string> date_range_group_labels(GroupBy period, std::uint32_t interval, double start, double end,
                                                  bool date1904, ExcelProfile profile);
 
-/// Appends to `cache` the numeric group field of `state` over database field
-/// `base`, named as the base plus the smallest free suffix from 2, points the
-/// base's `par` at it and materialises the cache's group fields. Its items
-/// are labelled in `profile`'s locale. Returns its index.
+/// Makes database field `base` carry the numeric range group of `state` in
+/// place (`base` its own index), its items labelled in `profile`'s locale; the
+/// records keep the source values. Returns `base`. `kPreconditionFailed` for a
+/// base that a date group already points at.
 Expected<std::size_t, Error> group_cache_by_number(PivotCache& cache, std::size_t base, const NumericGroupState& state,
-                                                   bool date1904, ExcelProfile profile);
+                                                   ExcelProfile profile);
 
 }  // namespace formulon::pivot::detail
 
