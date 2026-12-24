@@ -11,8 +11,7 @@ from .surface_files import (
     CAPI_HEADER,
     COMMENT_RE,
     NODE_DTS,
-    PYTHON_SHEET,
-    PYTHON_WORKBOOK,
+    PYTHON_PKG_DIR,
     REPO_ROOT,
     WASM_DTS,
     _format_diff,
@@ -280,8 +279,8 @@ def check_style_record_fields() -> List[str]:
     header = re.sub(r"/\*.*?\*/", "", _read(CAPI_HEADER), flags=re.S)
     wasm_dts = _read(WASM_DTS)
     node_dts = _read(NODE_DTS)
-    # Records stay in _workbook.py or move next to `Sheet` in _sheet.py; either module counts.
-    python_text = "\n".join(_read(path) for path in (PYTHON_WORKBOOK, PYTHON_SHEET) if path.is_file())
+    # A record may live in any module of the package.
+    python_text = "\n".join(_read(path) for path in sorted(PYTHON_PKG_DIR.glob("*.py")))
 
     for type_name, struct_name in sorted(_STYLE_RECORD_STRUCTS.items()):
         c_fields = _c_struct_fields(header, struct_name, CAPI_HEADER)
@@ -332,13 +331,13 @@ def check_style_record_fields() -> List[str]:
         py_fields = _python_class_fields(python_text, type_name)
         if py_fields is None:
             problems.append(
-                f"style-record-fields: dataclass {type_name!r} not found in {PYTHON_WORKBOOK.relative_to(REPO_ROOT)}"
+                f"style-record-fields: dataclass {type_name!r} not found in {PYTHON_PKG_DIR.relative_to(REPO_ROOT)}"
             )
             continue
         diff = _format_diff(
             f"{struct_name} in {CAPI_HEADER.relative_to(REPO_ROOT)}",
             (set(c_fields) | composite_fields) - py_fields,
-            f"{type_name} in {PYTHON_WORKBOOK.relative_to(REPO_ROOT)}",
+            f"{type_name} in {PYTHON_PKG_DIR.relative_to(REPO_ROOT)}",
             py_fields - (set(c_fields) | composite_fields),
         )
         if diff:
