@@ -422,6 +422,7 @@ entries:
     noun: arg
     c: fm_host_call_get_arg_count
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.get_arg_kind:
     kind: op
     scope: host_call
@@ -429,48 +430,56 @@ entries:
     c: fm_host_call_get_arg_kind
     surfaces: [c]
     returns: "enum:host_arg_kind"
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.get_arg_dimensions:
     kind: op
     scope: host_call
     noun: arg_dimensions
     c: fm_host_call_get_arg_dimensions
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.get_arg_value_count:
     kind: op
     scope: host_call
     noun: arg_value
     c: fm_host_call_get_arg_value_count
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.get_arg_value_at:
     kind: op
     scope: host_call
     noun: arg_value
     c: fm_host_call_get_arg_value_at
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.get_arg_area_count:
     kind: op
     scope: host_call
     noun: arg_area
     c: fm_host_call_get_arg_area_count
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.get_arg_area_at:
     kind: op
     scope: host_call
     noun: arg_area
     c: fm_host_call_get_arg_area_at
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.get_arg_area_value_count:
     kind: op
     scope: host_call
     noun: arg_area_value
     c: fm_host_call_get_arg_area_value_count
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.get_arg_area_value_at:
     kind: op
     scope: host_call
     noun: arg_area_value
     c: fm_host_call_get_arg_area_value_at
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.get_caller:
     kind: op
     scope: host_call
@@ -487,36 +496,42 @@ entries:
     noun: result_value
     c: fm_host_call_set_result_value
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.set_result_array:
     kind: op
     scope: host_call
     noun: result_array
     c: fm_host_call_set_result_array
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.set_error_message:
     kind: op
     scope: host_call
     noun: error_message
     c: fm_host_call_set_error_message
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_call.create_token:
     kind: op
     scope: host_call
     noun: token
     c: fm_host_call_create_token
     surfaces: [c]
+    exception: "C hosts read the arguments, write the result and take an async token through the fm_host_call_t accessors; the bindings hand the callback its arguments on HostCall, take its return value or Promise as the result, and stream through host_call.emit and host_call.end"
   host_result.post_value:
     kind: op
     scope: workbook
     noun: host_result_value
     c: fm_workbook_post_host_result_value
     surfaces: [c]
+    exception: "C hosts post an async result with a token; the bindings post scalars and arrays through binding.post_host_result"
   host_result.post_array:
     kind: op
     scope: workbook
     noun: host_result_array
     c: fm_workbook_post_host_result_array
     surfaces: [c]
+    exception: "C hosts post an async result with a token; the bindings post scalars and arrays through binding.post_host_result"
   host_result.post_failure:
     kind: op
     scope: workbook
@@ -532,6 +547,7 @@ entries:
     noun: host_result_listener
     c: fm_workbook_set_host_result_listener
     surfaces: [c]
+    exception: "C hosts register the listener directly; the bindings receive posts through binding.set_host_result_listener"
   pending_host_calls.has:
     kind: op
     scope: workbook
