@@ -108,7 +108,7 @@ void read_source(PatchReader& r, std::int32_t op, const fm_chart_data_source_spe
   }
   if (spec.kind == FM_CHART_SOURCE_KIND_REF) {
     if (r.text_ok(spec.formula, kind_name)) {
-      if (spec.formula != nullptr && spec.formula[0] == '\0') {
+      if (spec.formula == nullptr || spec.formula[0] == '\0') {
         r.fail(kind_name, "formula must not be empty");
         return;
       }

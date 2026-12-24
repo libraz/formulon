@@ -18404,10 +18404,11 @@ typedef struct {
 typedef struct {
   /** Whether the input is empty, a range reference or literal points, an `fm_chart_source_kind_t`. */
   int32_t kind;
-  /** The reference text to write, with or without one leading `=`; read for a range-reference input only. A
-   *  reference made only of A1 areas is stored sheet-qualified and `$`-absolute (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B`
-   *  for a whole column), an unqualified area taking the chart's sheet and refused on a chartsheet; a chart reference
-   *  is not anchored to a cell, so unlike a rule range it keeps no relative form. Other text is stored as given. */
+  /** The reference text to write, with or without one leading `=`; read for a range-reference input only, which
+   *  refuses `NULL` and empty text with `FM_STATUS_INVALID_ARGUMENT`. A reference made only of A1 areas is stored
+   *  sheet-qualified and `$`-absolute (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B` for a whole column), an unqualified area
+   *  taking the chart's sheet and refused on a chartsheet; a chart reference is not anchored to a cell, so unlike a
+   *  rule range it keeps no relative form. Other text is stored as given. */
   const char* formula;
   /** The literal points to write; read for a literal input only. */
   const fm_chart_literal_info_t* literal;

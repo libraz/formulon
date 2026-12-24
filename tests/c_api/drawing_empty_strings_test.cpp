@@ -380,6 +380,14 @@ TEST(DrawingEmptyStrings, ChartSeriesEmptyReferenceIsRefusedForEveryInput) {
   EXPECT_EQ(patch_with(&fm_chart_series_patch_t::x_op, &fm_chart_series_patch_t::x), kInvalidArgument);
   EXPECT_EQ(patch_with(&fm_chart_series_patch_t::values_op, &fm_chart_series_patch_t::values), kInvalidArgument);
 
+  // A reference input without text is refused as an empty one is, by the same check.
+  const std::string empty_message = fm_get_last_error_message();
+  fm_chart_series_patch_t no_text = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  no_text.values_op = FM_PATCH_OP_SET;
+  no_text.values = fm_chart_data_source_spec_t{FM_CHART_SOURCE_KIND_REF, nullptr, nullptr, 0};
+  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &no_text), kInvalidArgument);
+  EXPECT_EQ(std::string(fm_get_last_error_message()), empty_message);
+
   // CLEAR is the absent value: it removes the series name.
   fm_chart_series_patch_t clear = FM_STRUCT_INIT(fm_chart_series_patch_t);
   clear.name_op = FM_PATCH_OP_CLEAR;
