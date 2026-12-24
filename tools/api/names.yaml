@@ -11839,6 +11839,7 @@ entries:
   pivot_cache_ids.list:
     kind: list
     scope: workbook
+    from: [pivot_cache.get_count, pivot_cache.get_id_at]
     js: listPivotCaches
     py: list_pivot_caches
     surfaces: [wasm, native, py]
@@ -15639,6 +15640,7 @@ entries:
   binding.list_drawings:
     kind: list
     scope: sheet
+    from: [drawing_object.get_count, drawing_object.get_at]
     js: listDrawings
     py: list_drawings
     surfaces: [wasm, native, py]
