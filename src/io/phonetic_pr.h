@@ -41,6 +41,12 @@
 namespace formulon {
 namespace io {
 
+/// Maps a `fontId` attribute value to `PhoneticProperties::font_id`: an index
+/// past the 16-bit field reads as 0 rather than wrapping onto another font.
+inline std::uint16_t parse_phonetic_font_id(std::uint32_t value) {
+  return value > 0xFFFFU ? std::uint16_t{0U} : static_cast<std::uint16_t>(value);
+}
+
 /// Maps a `type` attribute to `PhoneticProperties::type`.
 ///
 /// A missing or unrecognised attribute is `fullwidthKatakana`, which is

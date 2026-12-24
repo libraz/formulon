@@ -979,7 +979,7 @@ bool ScanPhoneticRun(const char* begin, const char* end, const char** p, const T
 
 void ReadPhoneticProperties(const TagHeader& header, CellScratch* scratch) {
   scratch->inline_string_phonetic_props.font_id =
-      static_cast<std::uint16_t>(AttrUintOrDecoded(header, "fontId", 0U, &scratch->inline_decoded_attr));
+      parse_phonetic_font_id(AttrUintOrDecoded(header, "fontId", 0U, &scratch->inline_decoded_attr));
   scratch->inline_string_phonetic_props.type =
       parse_phonetic_type(AttrOfDecoded(header, "type", &scratch->inline_decoded_attr));
   scratch->inline_string_phonetic_props.alignment =

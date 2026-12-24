@@ -988,7 +988,7 @@ void append_phonetic_runs(const pugi::xml_node& node, std::vector<PhoneticRun>& 
 PhoneticProperties read_phonetic_properties(const pugi::xml_node& node) {
   PhoneticProperties props;
   if (pugi::xml_node pr = node.child("phoneticPr")) {
-    props.font_id = static_cast<std::uint16_t>(ParsePhoneticIndex(pr.attribute("fontId")));
+    props.font_id = parse_phonetic_font_id(ParsePhoneticIndex(pr.attribute("fontId")));
     props.type = parse_phonetic_type(pr.attribute("type").value());
     props.alignment = parse_phonetic_alignment(pr.attribute("alignment").value());
   }

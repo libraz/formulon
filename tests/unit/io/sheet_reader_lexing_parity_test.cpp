@@ -298,7 +298,7 @@ void ExpectInlinePhoneticNumericParity(std::string_view attribute, std::string_v
   } else if (attribute == "eb") {
     expected_eb = expected_value;
   } else {
-    expected_font_id = expected_value;
+    expected_font_id = expected_value > 0xFFFFU ? 0U : expected_value;
   }
 
   const std::string xml = WrapSheet(std::string("<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is>")

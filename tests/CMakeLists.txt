@@ -165,6 +165,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/sax_xml_reader_test.cpp
   unit/io/sheet_name_validation_test.cpp
   unit/io/sheet_reader_lexing_parity_test.cpp
+  unit/io/phonetic_font_id_range_test.cpp
   unit/io/sheet_reader_cell_metadata_parity_test.cpp
   unit/io/sheet_reader_test.cpp
   unit/io/column_span_normalize_test.cpp
