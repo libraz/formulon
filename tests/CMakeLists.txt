@@ -120,6 +120,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/future_functions_test.cpp
   unit/io/hyperlink_roundtrip_test.cpp
   unit/io/stale_roundtrip_test.cpp
+  unit/io/cycle_roundtrip_test.cpp
   unit/io/volatile_save_marks_test.cpp
   unit/io/macrosheet_reference_test.cpp
   unit/io/external_link_span_xlsb_test.cpp
