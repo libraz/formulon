@@ -179,9 +179,6 @@ bool renumber_field(std::uint32_t& index, std::size_t removed) {
   return false;
 }
 
-// The data pseudo-field an area reference may name instead of a cache field.
-constexpr std::uint32_t kValuesField = static_cast<std::uint32_t>(kValuesFieldPosition);
-
 // Moves an item position of one field past the erased position `removed`;
 // false when it named the erased one.
 bool shift_position(std::uint32_t& position, std::size_t removed) {

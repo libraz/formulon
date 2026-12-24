@@ -165,8 +165,6 @@ std::optional<std::size_t> remap_order(std::vector<std::uint32_t>& order, const 
   return moved_marker;
 }
 
-constexpr std::uint32_t kValuesField = static_cast<std::uint32_t>(kValuesFieldPosition);
-
 // Moves a format's area onto the new fields and item positions; false when a
 // field or item it names is gone. Data pseudo-field references moved with
 // their data fields (`drop_field_aggregates`).

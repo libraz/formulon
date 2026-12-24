@@ -97,7 +97,7 @@ constexpr std::uint8_t kItemDefault = 1;
 constexpr std::uint8_t kItemFirstFn = 2;
 constexpr std::uint32_t kNoItemIndex = 0xFFFFFFFFU;
 
-constexpr std::uint32_t kValuesField = static_cast<std::uint32_t>(pivot::kValuesFieldPosition);
+using pivot::kValuesField;
 constexpr std::uint32_t kNoPageItem = 0x001000FEU;
 
 /// BrtTableStyleClient bits. fFirstColumn has no `<pivotTableStyleInfo>`

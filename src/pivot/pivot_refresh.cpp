@@ -652,7 +652,7 @@ void remap_calculated_items(const PivotCache& old, RefreshPlan& plan) {
     for (PivotAreaReference reference : moved.area.references) {
       if (reference.field.has_value()) {
         const std::size_t old_field = *reference.field;
-        if (old_field != static_cast<std::uint32_t>(kValuesFieldPosition)) {
+        if (old_field != kValuesField) {
           reference.field = mapped(field_map, old_field);
           if (!reference.field.has_value()) {
             continue;

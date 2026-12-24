@@ -177,7 +177,6 @@ bool placed_on_axis(const PivotTable& table, const PivotCache& cache, std::size_
 // data field mapped to `gone`. A reference past the old data fields is left as it is.
 template <typename Entry>
 void remap_data_field_areas(std::vector<Entry>& entries, const std::vector<std::size_t>& new_index, std::size_t gone) {
-  constexpr auto kValuesField = static_cast<std::uint32_t>(kValuesFieldPosition);
   entries.erase(std::remove_if(entries.begin(), entries.end(),
                                [&](Entry& entry) {
                                  for (PivotTableAreaReference& reference : entry.area.references) {

@@ -365,6 +365,9 @@ struct SortSpec {
 /// recognise the value `-2` itself.
 inline constexpr std::int32_t kValuesFieldPosition = -2;
 
+/// `kValuesFieldPosition` as an unsigned field index, the form a pivot area reference or a field list holds.
+inline constexpr std::uint32_t kValuesField = static_cast<std::uint32_t>(kValuesFieldPosition);
+
 /// "Show values as" derivation applied to each cell after the raw
 /// aggregation finishes. Mirrors Excel's `dataField/@showDataAs`
 /// attribute. `Normal` leaves the aggregate unchanged.
