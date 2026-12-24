@@ -43,7 +43,7 @@ Expected<bool, ErrorCode> decode_text_format(const Value& evaluated_value);
 /// it cannot be text.
 bool append_value_text(const Value& v, bool strict, std::string& out, ErrorCode* error);
 
-/// ARRAYTOTEXT of a single non-array value.
+/// VALUETOTEXT / ARRAYTOTEXT of a single non-array value.
 Value arraytotext_scalar(const Value& v, bool strict, Arena& arena);
 
 /// ARRAYTOTEXT of an evaluated array, in its rows x cols layout.

@@ -525,7 +525,6 @@ Value arraytotext_from_array_literal(const parser::AstNode& literal, bool strict
 
 namespace {
 
-using text_format_detail::append_value_text;
 using text_format_detail::arraytotext_from_array;
 using text_format_detail::arraytotext_scalar;
 using text_format_detail::decode_text_format;
@@ -567,12 +566,7 @@ Value ValueToText_(const Value* args, std::uint32_t arity, Arena& arena) {
     return args[1];
   }
   ASSIGN_OR_RETURN_WITH(auto format, read_text_format_arg(args, arity), Value::error);
-  std::string out;
-  ErrorCode error = ErrorCode::Value;
-  if (!append_value_text(args[0], format, out, &error)) {
-    return Value::error(error);
-  }
-  return Value::text(arena.intern(out));
+  return arraytotext_scalar(args[0], format, arena);
 }
 
 // ARRAYTOTEXT(array, [format]) — scalar inputs mirror VALUETOTEXT except

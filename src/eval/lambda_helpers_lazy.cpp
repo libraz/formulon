@@ -33,15 +33,6 @@ namespace eval {
 
 namespace {
 
-// Allocates the `(rows, cols)` result array through the evaluator's shared
-// seam, handing back the header to publish once the cells are written and,
-// via `out_cells`, the uninitialised row-major buffer the caller fills.
-// Returns `nullptr` when the shape is rejected or the arena is exhausted
-// (caller surfaces `#NUM!`).
-ArrayValue* alloc_cells(Arena& arena, std::uint32_t rows, std::uint32_t cols, Value*& out_cells) {
-  return allocate_derived_array_value(rows, cols, arena, out_cells);
-}
-
 // If `v` is a 1x1 Array, returns its single cell unchanged. Otherwise
 // returns `v` verbatim.
 //
@@ -266,14 +257,14 @@ Value byrow_or_bycol(const parser::AstNode& call, bool by_row, Arena& arena, con
   const std::uint32_t slice_size = by_row ? cols_in : rows_in;
 
   Value* out_cells = nullptr;
-  ArrayValue* out_arr = alloc_cells(arena, out_rows, out_cols, out_cells);
+  ArrayValue* out_arr = allocate_derived_array_value(out_rows, out_cols, arena, out_cells);
   if (out_arr == nullptr) {
     return Value::error(ErrorCode::Num);
   }
 
   for (std::uint32_t i = 0; i < iter_count; ++i) {
     Value* slice_buf = nullptr;
-    ArrayValue* slice_arr = alloc_cells(arena, slice_rows, slice_cols, slice_buf);
+    ArrayValue* slice_arr = allocate_derived_array_value(slice_rows, slice_cols, arena, slice_buf);
     if (slice_arr == nullptr) {
       return Value::error(ErrorCode::Num);
     }
@@ -419,7 +410,7 @@ Value eval_map_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
   }
 
   Value* out_cells = nullptr;
-  ArrayValue* out_arr = alloc_cells(arena, rows, cols, out_cells);
+  ArrayValue* out_arr = allocate_derived_array_value(rows, cols, arena, out_cells);
   if (out_arr == nullptr) {
     return Value::error(ErrorCode::Num);
   }
@@ -515,7 +506,7 @@ Value eval_scan_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   }
 
   Value* out_cells = nullptr;
-  ArrayValue* out_arr = alloc_cells(arena, rows, cols, out_cells);
+  ArrayValue* out_arr = allocate_derived_array_value(rows, cols, arena, out_cells);
   if (out_arr == nullptr) {
     return Value::error(ErrorCode::Num);
   }
@@ -564,7 +555,7 @@ Value fill_makearray(const LambdaValue* lv, std::uint32_t rows, std::uint32_t co
   }
 
   Value* out_cells = nullptr;
-  ArrayValue* out_arr = alloc_cells(arena, rows, cols, out_cells);
+  ArrayValue* out_arr = allocate_derived_array_value(rows, cols, arena, out_cells);
   if (out_arr == nullptr) {
     return Value::error(ErrorCode::Num);
   }

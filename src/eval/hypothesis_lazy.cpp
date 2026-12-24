@@ -24,7 +24,6 @@
 
 #include "eval/array_context.h"
 #include "eval/builtins/numeric_helpers.h"
-#include "eval/coerce.h"
 #include "eval/eval_context.h"
 #include "eval/lazy_impls.h"
 #include "eval/numeric_pairs.h"
@@ -314,20 +313,6 @@ namespace {
 // PROB's tolerance on |sum(prob) - 1|.
 constexpr double kProbSumTolerance = 1e-5;
 
-// Reads a PROB limit as a number (blank 0, TRUE 1, numeric text); an error
-// propagates and other text is #VALUE!.
-bool read_limit(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                double* out, Value* out_err) {
-  const Value v = eval_node(node, arena, registry, ctx);
-  auto number = coerce_to_number(v);
-  if (!number) {
-    *out_err = v.is_error() ? v : Value::error(number.error());
-    return false;
-  }
-  *out = number.value();
-  return true;
-}
-
 }  // namespace
 
 Value eval_prob_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -347,8 +332,9 @@ Value eval_prob_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   double lower = 0.0;
   double upper = 0.0;
   Value limit_err = Value::blank();
-  if (!read_limit(call.as_call_arg(2), arena, registry, ctx, &lower, &limit_err) ||
-      (arity == 4U && !read_limit(call.as_call_arg(3), arena, registry, ctx, &upper, &limit_err))) {
+  // A limit reads as a number (blank 0, TRUE 1, numeric text); an error propagates, other text is #VALUE!.
+  if (!eval_number_arg(call.as_call_arg(2), arena, registry, ctx, lower, limit_err) ||
+      (arity == 4U && !eval_number_arg(call.as_call_arg(3), arena, registry, ctx, upper, limit_err))) {
     return limit_err;
   }
   if (shape_mismatch) {

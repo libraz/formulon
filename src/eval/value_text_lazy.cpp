@@ -19,15 +19,14 @@ namespace eval {
 namespace {
 
 using text_format_detail::append_error_text;
-using text_format_detail::append_value_text;
 using text_format_detail::arraytotext_from_array;
 using text_format_detail::arraytotext_from_array_literal;
 using text_format_detail::arraytotext_scalar;
 using text_format_detail::decode_text_format;
 using text_format_detail::is_rich_error;
 
-Value parse_arraytotext_format(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                               const EvalContext& ctx, bool* strict) {
+Value parse_text_format_arg(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                            const EvalContext& ctx, bool* strict) {
   *strict = false;
   if (call.as_call_arity() < 2U) {
     return Value::blank();
@@ -52,7 +51,7 @@ Value eval_arraytotext_lazy(const parser::AstNode& call, Arena& arena, const Fun
   const parser::AstNode& array_arg = call.as_call_arg(0);
   if (array_arg.kind() == parser::NodeKind::ArrayLiteral) {
     bool strict = false;
-    const Value fmt_status = parse_arraytotext_format(call, arena, registry, ctx, &strict);
+    const Value fmt_status = parse_text_format_arg(call, arena, registry, ctx, &strict);
     if (fmt_status.is_error()) {
       return fmt_status;
     }
@@ -70,7 +69,7 @@ Value eval_arraytotext_lazy(const parser::AstNode& call, Arena& arena, const Fun
     }
   }
   bool strict = false;
-  const Value fmt_status = parse_arraytotext_format(call, arena, registry, ctx, &strict);
+  const Value fmt_status = parse_text_format_arg(call, arena, registry, ctx, &strict);
   if (fmt_status.is_error()) {
     return fmt_status;
   }
@@ -99,24 +98,17 @@ Value eval_valuetotext_lazy(const parser::AstNode& call, Arena& arena, const Fun
     forget_error_origin();
   }
   bool strict = false;
-  if (arity == 2U) {
-    // An error format is the result as received, keeping its origin.
-    const Value fmt = eval_node(call.as_call_arg(1), arena, registry, ctx);
-    if (fmt.is_error()) {
-      return fmt;
-    }
-    ASSIGN_OR_RETURN_WITH(strict, decode_text_format(fmt), Value::error);
+  // An error format is the result as received, keeping its origin.
+  const Value fmt_status = parse_text_format_arg(call, arena, registry, ctx, &strict);
+  if (fmt_status.is_error()) {
+    return fmt_status;
   }
-  std::string out;
   if (value.is_error()) {
+    std::string out;
     append_error_text(value, strict && rich, out);
     return Value::text(arena.intern(out));
   }
-  ErrorCode error = ErrorCode::Value;
-  if (!append_value_text(value, strict, out, &error)) {
-    return Value::error(error);
-  }
-  return Value::text(arena.intern(out));
+  return arraytotext_scalar(value, strict, arena);
 }
 
 }  // namespace eval
