@@ -29,12 +29,14 @@ constexpr std::uint32_t kReaderCol = 10U;  // K
 constexpr std::uint32_t kCycleRow = 99U;
 constexpr std::uint32_t kCycleCol = 25U;
 
-enum class Site { kRefresh, kMove, kGrouping, kCacheEdit, kFieldEdit, kAdd, kRemove, kRecover };
+enum class Site { kRefresh, kOpenRefresh, kMove, kGrouping, kCacheEdit, kFieldEdit, kAdd, kRemove, kRecover };
 
 const char* SiteName(Site site) {
   switch (site) {
     case Site::kRefresh:
       return "refresh";
+    case Site::kOpenRefresh:
+      return "open_refresh";
     case Site::kMove:
       return "move";
     case Site::kGrouping:
@@ -160,6 +162,13 @@ class PivotRecalcScope : public testing::TestWithParam<ScopeCase> {
       ASSERT_EQ(fm_workbook_refresh_pivot_cache(wb, cache_id_), FM_STATUS_OK) << fm_get_last_error_message();
       ASSERT_EQ(ValueAt(wb, kSheet, 1U, kReaderCol).kind, FM_VALUE_KIND_ERROR);
     }
+    if (GetParam().site == Site::kOpenRefresh) {
+      fm_pivot_cache_options_patch_t patch = FM_STRUCT_INIT(fm_pivot_cache_options_patch_t);
+      patch.refresh_on_load_op = FM_PATCH_OP_SET;
+      patch.refresh_on_load = 1;
+      ASSERT_EQ(fm_workbook_update_pivot_cache_options(wb, cache_id_, &patch), FM_STATUS_OK)
+          << fm_get_last_error_message();
+    }
     ASSERT_EQ(fm_workbook_set_calc_mode(wb, GetParam().manual ? FM_CALC_MODE_MANUAL : FM_CALC_MODE_AUTO), FM_STATUS_OK);
     ASSERT_EQ(fm_workbook_recalc(wb), FM_STATUS_OK) << fm_get_last_error_message();
     if (GetParam().site != Site::kRecover) {
@@ -167,7 +176,7 @@ class PivotRecalcScope : public testing::TestWithParam<ScopeCase> {
       ASSERT_EQ(NumberAt(wb, kSheet, 5U, kReaderCol), 1000.0);
       ASSERT_EQ(NumberAt(wb, other, 0U, 0U), 1000.0);
     }
-    if (GetParam().site == Site::kRefresh) {
+    if (GetParam().site == Site::kRefresh || GetParam().site == Site::kOpenRefresh) {
       // The source moves first, as its own edit, so the refresh is the only edit under test.
       ASSERT_EQ(fm_sheet_set_number(wb, kSheet, 1U, 1U, 1100.0), FM_STATUS_OK);
     }
@@ -180,6 +189,11 @@ class PivotRecalcScope : public testing::TestWithParam<ScopeCase> {
     switch (GetParam().site) {
       case Site::kRefresh:
         return fm_workbook_refresh_pivot_cache(wb, cache_id_);
+      case Site::kOpenRefresh:
+        // The refresh a refreshOnLoad cache runs at open, before the first access after the load.
+        wb->workbook_before_refresh_on_load().request_pivot_refresh_on_load();
+        (void)wb->workbook();
+        return FM_STATUS_OK;
       case Site::kMove:
         return fm_sheet_set_pivot_anchor(wb, kSheet, pivot_, 0U, 6U);
       case Site::kGrouping: {
@@ -219,14 +233,15 @@ TEST_P(PivotRecalcScope, EditCalculatesTheReadersAndLeavesOtherFormulas) {
   const formulon::EditCalcCounters before = wb->workbook().edit_calc_counters();
   ASSERT_EQ(Edit(), FM_STATUS_OK) << fm_get_last_error_message();
   const formulon::EditCalcCounters after = wb->workbook().edit_calc_counters();
-  const bool counted = GetParam().site != Site::kRecover;
+  // An open-time refresh is not an edit, so it runs no edit pass of its own.
+  const bool counted = GetParam().site != Site::kRecover && GetParam().site != Site::kOpenRefresh;
 
   if (GetParam().manual) {
     // The edit computes nothing: no cycle pass, the TICK() formula not even marked.
     EXPECT_EQ(after.passes, before.passes);
     EXPECT_EQ(NumberAt(wb, kSheet, kCycleRow, kCycleCol), cycle_before);
     EXPECT_FALSE(Stale(wb, kSheet, 6U, kReaderCol));
-    if (counted) {
+    if (GetParam().site != Site::kRecover) {
       for (const Reader& reader : readers_) {
         if (reader.calls_getpivotdata) {
           EXPECT_TRUE(Stale(wb, reader.sheet, reader.row, reader.col)) << reader.sheet << "!" << reader.row;
@@ -261,6 +276,7 @@ TEST_P(PivotRecalcScope, EditCalculatesTheReadersAndLeavesOtherFormulas) {
 
 INSTANTIATE_TEST_SUITE_P(EverySiteAndMode, PivotRecalcScope,
                          testing::Values(ScopeCase{Site::kRefresh, true}, ScopeCase{Site::kRefresh, false},
+                                         ScopeCase{Site::kOpenRefresh, true}, ScopeCase{Site::kOpenRefresh, false},
                                          ScopeCase{Site::kMove, true}, ScopeCase{Site::kMove, false},
                                          ScopeCase{Site::kGrouping, true}, ScopeCase{Site::kGrouping, false},
                                          ScopeCase{Site::kCacheEdit, true}, ScopeCase{Site::kCacheEdit, false},
@@ -299,41 +315,6 @@ TEST(PivotRecalcScopePasses, RefreshOfAFormulaFreeBookRunsNoPass) {
   const formulon::EditCalcCounters before = wb.handle->workbook().edit_calc_counters();
   ASSERT_EQ(fm_workbook_refresh_pivot_cache(wb.handle, cache_id), FM_STATUS_OK) << fm_get_last_error_message();
   EXPECT_EQ(wb.handle->workbook().edit_calc_counters().passes - before.passes, 0U);
-}
-
-// The refresh a refreshOnLoad cache runs at open marks every formula, so the next recalc recomputes a formula that
-// reads nothing of the pivot. After a refresh command the same formula keeps its value until a full recalc.
-TEST(PivotRecalcScopePasses, OpenTimeRefreshRecomputesEveryFormula) {
-  WorkbookGuard wb;
-  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
-  ASSERT_NO_FATAL_FAILURE(FillScratchSource(wb.handle));
-  std::uint32_t cache_id = 0U;
-  std::size_t pivot = 0U;
-  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot), FM_STATUS_OK) << fm_get_last_error_message();
-  ASSERT_EQ(fm_sheet_project_pivot(wb.handle, 0U, pivot), FM_STATUS_OK) << fm_get_last_error_message();
-  double ticks = 0.0;
-  ASSERT_EQ(AddFunction(wb.handle, "TICK", &Tick, &ticks), FM_STATUS_OK) << fm_get_last_error_message();
-  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 10U, "=TICK()"), FM_STATUS_OK);
-  fm_pivot_cache_options_patch_t patch = FM_STRUCT_INIT(fm_pivot_cache_options_patch_t);
-  patch.refresh_on_load_op = FM_PATCH_OP_SET;
-  patch.refresh_on_load = 1;
-  ASSERT_EQ(fm_workbook_update_pivot_cache_options(wb.handle, cache_id, &patch), FM_STATUS_OK)
-      << fm_get_last_error_message();
-  ASSERT_EQ(fm_workbook_set_calc_mode(wb.handle, FM_CALC_MODE_MANUAL), FM_STATUS_OK);
-  ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
-  const double shown = NumberAt(wb.handle, 0U, 0U, 10U);
-
-  formulon::Workbook& book = wb.handle->workbook();
-  book.request_pivot_refresh_on_load();
-  book.settle_pivot_refresh_on_load(formulon::eval::default_registry());
-  ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
-  EXPECT_EQ(NumberAt(wb.handle, 0U, 0U, 10U), shown + 1.0);
-
-  ASSERT_EQ(fm_workbook_refresh_pivot_cache(wb.handle, cache_id), FM_STATUS_OK) << fm_get_last_error_message();
-  ASSERT_EQ(fm_workbook_recalc(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
-  EXPECT_EQ(NumberAt(wb.handle, 0U, 0U, 10U), shown + 1.0);
-  ASSERT_EQ(fm_workbook_recalc_full(wb.handle), FM_STATUS_OK) << fm_get_last_error_message();
-  EXPECT_EQ(NumberAt(wb.handle, 0U, 0U, 10U), shown + 2.0);
 }
 
 // Redefining a name re-reads its callers: one joins the reader set when the name starts calling GETPIVOTDATA and

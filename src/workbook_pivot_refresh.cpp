@@ -190,16 +190,11 @@ void Workbook::refresh_pivot_caches_pending_on_load(const eval::FunctionRegistry
   }
   for (const std::uint32_t cache_id : cache_ids) {
     // A failed refresh leaves the cache as stored, as Excel still opens the file.
-    (void)refresh_pivot_cache(cache_id, registry, PivotRefreshTrigger::kOpen);
+    (void)refresh_pivot_cache(cache_id, registry);
   }
 }
 
 Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, const eval::FunctionRegistry& registry) {
-  return refresh_pivot_cache(cache_id, registry, PivotRefreshTrigger::kCommand);
-}
-
-Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, const eval::FunctionRegistry& registry,
-                                                    PivotRefreshTrigger trigger) {
   const std::size_t slot = detail::pivot_cache_slot(pivot_caches_, cache_id);
   if (slot == pivot_caches_.size()) {
     return detail::unknown_pivot_cache(cache_id);
@@ -327,11 +322,8 @@ Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, cons
     }
   }
   (void)settle_blocked_pivots();
-  if (trigger == PivotRefreshTrigger::kOpen) {
-    mark_all_formulas_dirty();
-  } else {
-    mark_pivot_data_readers_dirty();
-  }
+  // At open as on a command, only the readers recompute: a formula that reads nothing of the report keeps its value.
+  mark_pivot_data_readers_dirty();
   return Expected<void, Error>::Ok();
 }
 

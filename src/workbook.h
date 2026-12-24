@@ -187,12 +187,6 @@ enum class ReportPlacement : std::uint8_t {
   kRefuse,  ///< Creation: occupants or the sheet edge refuse it.
 };
 
-/// What ran a pivot cache refresh, which decides the formulas it marks dirty.
-enum class PivotRefreshTrigger : std::uint8_t {
-  kCommand,  ///< A refresh command: the report cells it writes, plus the GETPIVOTDATA readers.
-  kOpen,     ///< A refreshOnLoad cache at open: every formula, as the open path has no measured narrower rule.
-};
-
 /// The object kind a table style is applied to.
 enum class StyleKind : std::uint8_t {
   kTable,
@@ -2909,9 +2903,6 @@ class Workbook {
   Expected<void, Error> recalc_data_tables_after_pass(bool evaluated_any, const eval::FunctionRegistry& registry);
   // `settle_pivot_refresh_on_load` once a refresh is pending.
   void refresh_pivot_caches_pending_on_load(const eval::FunctionRegistry& registry);
-  // `refresh_pivot_cache`, with what ran it.
-  Expected<void, Error> refresh_pivot_cache(std::uint32_t cache_id, const eval::FunctionRegistry& registry,
-                                            PivotRefreshTrigger trigger);
   Expected<void, Error> compute_data_tables(const eval::FunctionRegistry& registry);
 
   // `project_pivot` for a caller already holding the engine mutex.
