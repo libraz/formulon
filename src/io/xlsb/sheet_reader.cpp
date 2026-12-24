@@ -646,6 +646,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       layout.hidden = (flags_or.value() & kColHidden) != 0U;
       layout.outline_level = static_cast<std::uint8_t>((flags_or.value() >> kColOutlineShift) & kColOutlineLevelMask);
       layout.collapsed = (flags_or.value() & kColCollapsed) != 0U;
+      layout.show_phonetic = (flags_or.value() & kColPhonetic) != 0U;
       wb.sheet(sheet_index).mutable_layout().columns.push_back(std::move(layout));
       return RecordDisposition::kModelled;
     }

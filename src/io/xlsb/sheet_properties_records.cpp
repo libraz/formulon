@@ -421,6 +421,13 @@ std::size_t unwritable_format_default_count(const SheetFormatDefaults& defaults)
          (defaults.has_default_row_height && !IsValidDefaultRowHeight(defaults.default_row_height) ? 1U : 0U);
 }
 
+std::uint16_t default_row_height_twips(const SheetFormatDefaults& defaults) {
+  if (defaults.has_default_row_height && IsValidDefaultRowHeight(defaults.default_row_height)) {
+    return static_cast<std::uint16_t>(std::floor(defaults.default_row_height * kTwipsPerPoint));
+  }
+  return kCanonicalDefaultRowHeightTwips;
+}
+
 /// Emits BrtWsFmtInfo from the sheet's modelled `<sheetFormatPr>` values.
 Expected<void, Error> emit_ws_fmt_info(std::vector<std::uint8_t>& dst, const SheetFormatDefaults& defaults,
                                        std::size_t /*sheet_index*/) {
@@ -432,13 +439,11 @@ Expected<void, Error> emit_ws_fmt_info(std::vector<std::uint8_t>& dst, const She
       defaults.has_default_col_width && IsValidDefaultColWidth(defaults.default_col_width)
           ? static_cast<std::uint32_t>(std::floor(defaults.default_col_width * kColumnWidthUnits))
           : kAbsentDefaultColumnWidth;
-  std::uint16_t miy_default_row_height = kCanonicalDefaultRowHeightTwips;
+  const std::uint16_t miy_default_row_height = default_row_height_twips(defaults);
   std::uint32_t format_flags = 0U;
-  if (defaults.has_default_row_height && IsValidDefaultRowHeight(defaults.default_row_height)) {
-    miy_default_row_height = static_cast<std::uint16_t>(std::floor(defaults.default_row_height * kTwipsPerPoint));
-    if (miy_default_row_height == 0U) {
-      format_flags |= kWsFmtDyZero;  // An explicit zero height hides rows by default.
-    }
+  if (defaults.has_default_row_height && IsValidDefaultRowHeight(defaults.default_row_height) &&
+      miy_default_row_height == 0U) {
+    format_flags |= kWsFmtDyZero;  // An explicit zero height hides rows by default.
   }
   if (defaults.custom_height) {
     format_flags |= kWsFmtUnsynced;

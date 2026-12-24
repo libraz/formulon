@@ -176,6 +176,9 @@ void EmitColumnInfos(std::vector<std::uint8_t>& dst, const SheetLayout& layout, 
     if (column.collapsed) {
       flags |= kColCollapsed;
     }
+    if (column.show_phonetic) {
+      flags |= kColPhonetic;
+    }
     emit_u16(p, flags);
     emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtColInfo), p);
   }
@@ -411,8 +414,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     format_defaults.has_default_row_height = true;
   }
   // A row without its own height states the default, truncated to twips as BrtWsFmtInfo stores it.
-  const auto default_row_twips =
-      static_cast<std::uint16_t>(std::clamp(std::floor(format_defaults.default_row_height * 20.0), 0.0, 65535.0));
+  const std::uint16_t default_row_twips = default_row_height_twips(format_defaults);
   SheetView view = sheet.view();
   view.tab_selected = view.tab_selected || selected_by_save;
   RETURN_IF_ERROR(EmitWorksheetViewsAndFormatting(body, view, format_defaults, own_index));

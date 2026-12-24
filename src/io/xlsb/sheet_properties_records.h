@@ -45,6 +45,10 @@ bool decode_ws_fmt_info(const XlsbRecord& rec, Sheet& sheet);
 Expected<void, Error> emit_ws_fmt_info(std::vector<std::uint8_t>& dst, const SheetFormatDefaults& defaults,
                                        std::size_t sheet_index);
 
+/// The default row height of `defaults` in the twips `emit_ws_fmt_info` writes:
+/// the standard row height when it is unset or one Excel does not hold.
+std::uint16_t default_row_height_twips(const SheetFormatDefaults& defaults);
+
 /// The base width, default width and default row height of `defaults` Excel
 /// does not hold, each of which `emit_ws_fmt_info` writes as its stand-in.
 std::size_t unwritable_format_default_count(const SheetFormatDefaults& defaults);

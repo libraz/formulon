@@ -34,6 +34,7 @@ constexpr std::uint8_t kRowGhostDirty = 0x40U;  ///< `iStyleRef` is an effective
 /// `BrtColInfo` flag word.
 constexpr std::uint16_t kColHidden = 0x0001U;
 constexpr std::uint16_t kColUserSet = 0x0002U;
+constexpr std::uint16_t kColPhonetic = 0x0008U;
 constexpr unsigned kColOutlineShift = 8U;
 constexpr std::uint16_t kColOutlineLevelMask = 0x07U;
 constexpr std::uint16_t kColCollapsed = 0x0800U;
