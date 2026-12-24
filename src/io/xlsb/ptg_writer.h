@@ -63,6 +63,15 @@ struct NameKeyEqual {
 /// A set of names compared like defined names.
 using NameSet = std::unordered_set<std::string, NameKeyHash, NameKeyEqual>;
 
+/// The `fCalcExp` bit each `_xlfn.` / `_xlpm.` / `_xleta.` placeholder takes from its first occurrence in collection
+/// order (`collect_ptg_names`): set inside an argument of a user-function call (LAMBDA, LET, a LAMBDA call, a hidden
+/// `_xlfn.` function, an add-in, a name or unknown call), clear at the top level or under only built-ins. An implied
+/// `@`'s SINGLE takes it from its operand through `single_operand_sets`.
+struct PlaceholderMarks {
+  std::unordered_map<std::string, bool, NameKeyHash, NameKeyEqual> bits;
+  std::function<bool(const parser::AstNode& operand)> single_operand_sets;
+};
+
 /// Maps a name (a genuine defined name, or a hidden `_xlfn.*` /
 /// `_xlpm.*` future-function / LET-parameter placeholder) to its
 /// 1-based `BrtName` declaration index, compared like defined names.
@@ -288,10 +297,10 @@ struct EncodedFormula {
 ///
 /// `user_function_names` receives unknown call names instead of adding them
 /// to `names`; the workbook writer appends those stubs after the existing
-/// hidden and ordinary name slots.
+/// hidden and ordinary name slots. `marks` records each newly collected name's `fCalcExp` bit.
 void collect_ptg_names(const parser::AstNode& node, std::vector<std::string>& names, NameSet& seen,
                        const std::vector<const parser::AstNode*>* function_values,
-                       std::vector<std::string>& user_function_names);
+                       std::vector<std::string>& user_function_names, PlaceholderMarks& marks);
 
 /// Adds a name once per wide-fold class, preserving the first spelling.
 void add_wide_name(std::string_view name, std::vector<std::string>& names);

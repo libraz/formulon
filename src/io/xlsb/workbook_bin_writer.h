@@ -32,6 +32,8 @@ struct OrderedName {
   bool user_function_stub = false;
   /// The slot's entry in `Workbook::defined_names()`; empty for a placeholder or stub.
   std::optional<std::size_t> defined_index;
+  /// A placeholder's `fCalcExp` bit as its first occurrence in save order creates it; empty when none recorded it.
+  std::optional<bool> calc_exp;
 };
 
 /// Builds the workbook's `BrtName` records in Excel's order: by the record

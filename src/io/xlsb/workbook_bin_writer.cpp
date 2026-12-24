@@ -134,7 +134,7 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
                              std::vector<std::string>& names, NameSet& seen, std::vector<std::string>& invisible,
                              NameSet& invisible_seen, std::vector<std::pair<std::string, std::string>>& qualified,
                              parser::ParserOptions opts, std::vector<UserFunctionCandidate>& user_function_names,
-                             const parser::AstNode* tree = nullptr) {
+                             PlaceholderMarks& marks, const parser::AstNode* tree = nullptr) {
   formula = strip_formula_prefix(formula);
   Arena arena;
   const parser::AstNode* root = tree;
@@ -161,7 +161,7 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
   };
   const std::vector<const parser::AstNode*> function_values = function_value_refs(*root, visible_names);
   std::vector<std::string> formula_user_function_names;
-  collect_ptg_names(*root, names, seen, &function_values, formula_user_function_names);
+  collect_ptg_names(*root, names, seen, &function_values, formula_user_function_names, marks);
   for (std::string& name : formula_user_function_names) {
     user_function_names.push_back(UserFunctionCandidate{std::move(name), scope_sheet_id});
   }
@@ -214,8 +214,12 @@ struct NameCollector {
   void begin_sheet(std::size_t sheet_index);
   void visit(std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree);
   void finish(std::vector<OrderedName>& ordered_names);
+  /// Points SINGLE's operand test at the names visible from `scope` (`-1`: the workbook).
+  void set_scope(std::int32_t scope);
 
   const Workbook& wb;
+  NameShapePass shape_pass;
+  PlaceholderMarks marks;
   std::vector<std::string> names;
   NameSet seen;
   std::vector<UserFunctionCandidate> user_function_names;
@@ -228,7 +232,7 @@ struct NameCollector {
   std::int32_t sheet_scope = -1;
 };
 
-NameCollector::NameCollector(const Workbook& book) : wb(book) {
+NameCollector::NameCollector(const Workbook& book) : wb(book), shape_pass(book) {
   for (const DefinedName& dn : wb.defined_names()) {
     names.push_back(dn.name);
     seen.insert(dn.name);
@@ -236,13 +240,22 @@ NameCollector::NameCollector(const Workbook& book) : wb(book) {
     scoped_keys.insert(sheet_scoped_name_key(dn.local_sheet_id, dn.name));
   }
   for (const DefinedName& dn : wb.defined_names()) {
+    set_scope(dn.local_sheet_id);
     CollectNamesFromFormula(dn.formula, dn.local_sheet_id, defined_scopes, names, seen, invisible, invisible_seen,
-                            qualified, parser::name_body_options(), user_function_names);
+                            qualified, parser::name_body_options(), user_function_names, marks);
   }
+}
+
+void NameCollector::set_scope(std::int32_t scope) {
+  const std::size_t sheet_index = scope < 0 ? wb.sheet_count() : static_cast<std::size_t>(scope);
+  marks.single_operand_sets = [shapes = shape_pass.for_sheet(sheet_index)](const parser::AstNode& operand) {
+    return name_sets_calc_exp(operand, shapes);
+  };
 }
 
 void NameCollector::begin_sheet(std::size_t sheet_index) {
   sheet_scope = static_cast<std::int32_t>(sheet_index);
+  set_scope(sheet_scope);
 }
 
 void NameCollector::visit(std::string_view formula, SheetFormulaSite site, const parser::AstNode* tree) {
@@ -253,13 +266,14 @@ void NameCollector::visit(std::string_view formula, SheetFormulaSite site, const
       site == SheetFormulaSite::kCell || site == SheetFormulaSite::kLegacyCell ? cell_user_function_names
                                                                                : user_function_names;
   CollectNamesFromFormula(formula, sheet_scope, defined_scopes, names, seen, invisible, invisible_seen, qualified, {},
-                          formula_user_function_names, tree);
+                          formula_user_function_names, marks, tree);
 }
 
 void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
   ForEachWrittenTableFormula(wb, [&](std::string_view formula, std::size_t sheet_index) {
+    set_scope(static_cast<std::int32_t>(sheet_index));
     CollectNamesFromFormula(formula, static_cast<std::int32_t>(sheet_index), defined_scopes, names, seen, invisible,
-                            invisible_seen, qualified, {}, user_function_names);
+                            invisible_seen, qualified, {}, user_function_names, marks);
   });
   // Cell spellings come first; each candidate keeps its scope for the visibility test.
   const std::size_t defined_count = wb.defined_names().size();
@@ -327,13 +341,14 @@ void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
       continue;
     }
     if (i < defined_count) {
-      ordered_names.push_back(OrderedName{std::move(names[i]), wb.defined_names()[i].local_sheet_id, false, i});
+      ordered_names.push_back(
+          OrderedName{std::move(names[i]), wb.defined_names()[i].local_sheet_id, false, i, std::nullopt});
     } else {
-      ordered_names.push_back(OrderedName{std::move(names[i]), -1, false, std::nullopt});
+      ordered_names.push_back(OrderedName{std::move(names[i]), -1, false, std::nullopt, std::nullopt});
     }
   }
   for (std::string& text : invisible) {
-    ordered_names.push_back(OrderedName{std::move(text), -1, false, std::nullopt});
+    ordered_names.push_back(OrderedName{std::move(text), -1, false, std::nullopt, std::nullopt});
   }
   for (auto& [sheet, name] : qualified) {
     const std::size_t itab = wb.sheet_index_by_name(sheet);
@@ -349,13 +364,20 @@ void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
       continue;
     }
     if (scoped_keys.count(book_key) == 0 && scoped_keys.insert(local_key).second) {
-      ordered_names.push_back(OrderedName{std::move(name), scope, false, std::nullopt});
+      ordered_names.push_back(OrderedName{std::move(name), scope, false, std::nullopt, std::nullopt});
     }
   }
   SortNamesByFold(user_function_stubs);
   for (std::string& name : user_function_stubs) {
     if (!name.empty()) {
-      ordered_names.push_back(OrderedName{std::move(name), -1, true, std::nullopt});
+      ordered_names.push_back(OrderedName{std::move(name), -1, true, std::nullopt, std::nullopt});
+    }
+  }
+  for (OrderedName& slot : ordered_names) {
+    if (!slot.defined_index.has_value() && !slot.user_function_stub) {
+      if (const auto mark = marks.bits.find(slot.name); mark != marks.bits.end()) {
+        slot.calc_exp = mark->second;
+      }
     }
   }
   std::vector<std::string> keys;
@@ -1081,7 +1103,8 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
     }
     return it->second;
   };
-  // A placeholder the source declared keeps the `fCalcExp` bit it was read with, matched case-insensitively.
+  // A placeholder the source declared keeps the `fCalcExp` bit it was read with, matched case-insensitively; any other
+  // takes the bit its first occurrence in save order created it with.
   std::unordered_map<std::string, bool> placeholder_marks;
   for (const Workbook::XlsbPlaceholderMark& mark : wb.xlsb_placeholder_marks()) {
     placeholder_marks.emplace(strings::to_ascii_upper(mark.name), mark.calc_exp);
@@ -1099,7 +1122,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
       const OrderedName& slot = ordered_names[i];
       const auto mark = placeholder_marks.find(strings::to_ascii_upper(slot.name));
       const std::optional<bool> calc_exp =
-          mark != placeholder_marks.end() ? std::optional<bool>(mark->second) : std::nullopt;
+          mark != placeholder_marks.end() ? std::optional<bool>(mark->second) : slot.calc_exp;
       RETURN_IF_ERROR(EmitName(body, slot.name, /*formula=*/{}, slot.itab, /*hidden=*/false, calc_exp,
                                NameMacroKind::kNone, /*macro_future_function=*/false, /*function_group=*/0U,
                                /*comment=*/{}, sheet_names, sheet_ranges, table_for_scope(-1),

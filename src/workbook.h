@@ -2403,8 +2403,8 @@ class Workbook {
   const std::vector<std::uint8_t>& xlsb_pivot_cache_ids() const noexcept { return xlsb_pivot_cache_ids_; }
   void set_xlsb_pivot_cache_ids(std::vector<std::uint8_t> records) { xlsb_pivot_cache_ids_ = std::move(records); }
   /// A `_xlfn.` / `_xlpm.` / `_xleta.` placeholder an `.xlsb` source declared, with the `fCalcExp` bit it was read
-  /// with. The saved formulas do not determine the bit, so the writer gives a placeholder it declares again the bit
-  /// it was read with.
+  /// with. Excel fixes the bit when the name is created and later edits leave it, so the writer gives a placeholder
+  /// it declares again the bit it was read with.
   struct XlsbPlaceholderMark {
     std::string name;
     bool calc_exp = false;
