@@ -106,11 +106,14 @@ TEST(BuildSheetDataXml, TextCell) {
   Sheet s("Sheet1");
   s.set_cell_value(2U, 2U, Value::text("hello"));
   const std::string xml = SheetDataXml(s);
-  EXPECT_NE(xml.find("<c r=\"C3\" t=\"inlineStr\"><is><t>hello</t></is></c>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<c r=\"C3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">hello</t></is></c>"), std::string::npos)
+      << xml;
 }
 
-// Text with whitespace at either end carries xml:space="preserve", as Excel writes it, so the edges survive a load
-// in Excel. The reader is whitespace-lenient, so this pins the writer-side byte shape directly.
+// Text <t> elements must carry xml:space="preserve" so Excel does not strip
+// significant leading/trailing/whitespace-only content on load. The reader is
+// whitespace-lenient, so a missing attribute would only ever surface in real
+// Excel; this pins the writer-side byte shape directly.
 TEST(BuildSheetDataXml, TextCellPreservesWhitespace) {
   Sheet s("Sheet1");
   s.set_cell_value(0U, 0U, Value::text(" 100"));
@@ -280,8 +283,11 @@ TEST(BuildSheetDataXml, FormulaCellBlankCachedValueOmitsV) {
 }
 
 TEST(BuildSheetDataXml, FormulaCellTextResultPreservesWhitespace) {
-  // A formula's cached string result is inlined in <v>, and whitespace at either end takes the same
-  // `xml:space="preserve"` a literal text cell's <t> does.
+  // Regression: a formula's cached string result is inlined directly in
+  // <v> (not the <is><t xml:space="preserve"> shape literal-text cells
+  // use), but Excel applies the same leading/trailing-whitespace-trim
+  // heuristic on reload to any cached string value -- the <v> needs the
+  // same `xml:space="preserve"` hint literal text cells already carry.
   Sheet s("Sheet1");
   s.set_cell_formula(0U, 0U, "=A2");
   std::vector<Value> cells = {Value::text(" abc ")};
@@ -408,7 +414,7 @@ TEST(BuildSheetDataXml, SpillPhantomsCarryTheirValues) {
 
   const std::string xml = SheetDataXml(s);
   EXPECT_NE(xml.find("<c r=\"A1\"><f t=\"array\" ref=\"A1:B2\">"), std::string::npos) << xml;
-  EXPECT_NE(xml.find("<c r=\"B1\" t=\"str\"><v>x</v></c>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<c r=\"B1\" t=\"str\"><v xml:space=\"preserve\">x</v></c>"), std::string::npos) << xml;
   EXPECT_NE(xml.find("<c r=\"A2\" t=\"b\"><v>1</v></c>"), std::string::npos) << xml;
   EXPECT_NE(xml.find("<c r=\"B2\" s=\"3\"><v>4</v></c>"), std::string::npos) << xml;
 }

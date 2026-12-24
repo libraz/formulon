@@ -131,8 +131,6 @@ void AppendCachedCell(std::string& out, const ExternalBook& book, std::uint32_t 
     return;
   }
   if (value.is_text()) {
-    // Unlike a cell's cached string (needs_space_preserve), an external cached string always keeps the attribute:
-    // Excel's bare form is not established for this part.
     out.append(" t=\"str\"><v xml:space=\"preserve\">");
     AppendXmlEscaped(out, value.as_text());
   } else if (value.is_boolean()) {

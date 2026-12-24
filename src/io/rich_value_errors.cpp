@@ -487,8 +487,7 @@ RichErrorTable BuildTable(const Workbook& wb, const std::vector<std::vector<bool
 }
 
 // Excel reads a whitespace-only `<v>` as absent unless it carries xml:space="preserve",
-// so text with whitespace at either edge is written with it. This is the rich-value key rule, not the cell-text
-// one in needs_space_preserve (xml_utils.h): an interior tab or line break and empty text stay bare here.
+// so text with whitespace at either edge is written with it, as `<t>` is.
 bool EdgedBySpace(std::string_view text) {
   return !text.empty() && (is_xml_space(text.front()) || is_xml_space(text.back()));
 }

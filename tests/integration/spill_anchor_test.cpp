@@ -49,7 +49,7 @@ std::vector<AnchorCase> Cases() {
       {"=1+1", "=B1#", Value::number(2.0), 1U,
        R"(<c r="D1" cm="1"><f t="array" ref="D1">_xlfn.ANCHORARRAY(B1)</f><v>2</v></c>)"},
       {"=\"x\"", "=B1#", Value::text("x"), 1U,
-       R"(<c r="D1" t="str" cm="1"><f t="array" ref="D1">_xlfn.ANCHORARRAY(B1)</f><v>x</v></c>)"},
+       R"(<c r="D1" t="str" cm="1"><f t="array" ref="D1">_xlfn.ANCHORARRAY(B1)</f><v xml:space="preserve">x</v></c>)"},
       {"=1/0", "=B1#", Value::error(ErrorCode::Div0), 1U,
        R"(<c r="D1" t="e" cm="1"><f t="array" ref="D1">_xlfn.ANCHORARRAY(B1)</f><v>#DIV/0!</v></c>)"},
       {"", "=B1#", Value::error(ErrorCode::Ref), 1U,

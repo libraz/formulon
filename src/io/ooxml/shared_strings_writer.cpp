@@ -176,7 +176,7 @@ std::string WriteSharedStrings(const SharedStrings& strings) {
   out.append(std::to_string(strings.entries().size()));
   out.append("\">");
   for (const SharedStringEntry& entry : strings.entries()) {
-    out.append(needs_space_preserve(entry.text) ? "<si><t xml:space=\"preserve\">" : "<si><t>");
+    out.append("<si><t xml:space=\"preserve\">");
     AppendXmlEscaped(out, entry.text);
     out.append("</t>");
     append_phonetic_runs(out, entry.phonetic, entry.phonetic_props);

@@ -188,7 +188,7 @@ TEST(OoxmlRoundTrip, InlineStringCellRoundTrips) {
 // Significant leading/trailing/whitespace-only cell text must survive the
 // round-trip. Excel (and the OOXML spec) strips insignificant whitespace
 // from <t> unless the element carries xml:space="preserve", so the writer
-// must emit that attribute on text with whitespace at an edge and the reader must keep
+// must emit that attribute on every text <t> and the reader must keep
 // whitespace-only <t> bodies instead of collapsing them to "". Without the
 // fix these strings silently change on load, which also alters
 // EXACT/LEN/lookup results downstream.

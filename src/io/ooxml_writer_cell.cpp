@@ -190,8 +190,7 @@ void AppendLiteralCellBody(std::string& out, const Value& literal, const std::ve
       out.append("</v></c>");
       return;
     }
-    out.append(needs_space_preserve(value.as_text()) ? " t=\"inlineStr\"><is><t xml:space=\"preserve\">"
-                                                     : " t=\"inlineStr\"><is><t>");
+    out.append(" t=\"inlineStr\"><is><t xml:space=\"preserve\">");
     AppendXmlEscaped(out, value.as_text());
     out.append("</t>");
     append_phonetic_runs(out, phonetic, phonetic_props);
@@ -251,9 +250,14 @@ void AppendFormulaValue(std::string& out, const Value& cached_value) {
     out.push_back(cv.as_boolean() ? '1' : '0');
     out.append("</v>");
   } else if (cv.is_text()) {
-    // Formula cells with text results inline the string in <v> rather than the <is><t> form literal text cells use;
-    // both take `xml:space="preserve"` under the same rule as a shared string.
-    out.append(needs_space_preserve(cv.as_text()) ? "<v xml:space=\"preserve\">" : "<v>");
+    // Formula cells with text results inline the string in <v> rather
+    // than the <is><t> form used by literal text cells. Excel accepts
+    // both shapes for formula results. `xml:space="preserve"` mirrors
+    // `AppendLiteralCellBody`'s `<is><t xml:space="preserve">`: Excel
+    // trims leading/trailing whitespace from a cached string value on
+    // reload unless this hint is present, and a cached formula result
+    // is just as much a displayed string as a literal one.
+    out.append("<v xml:space=\"preserve\">");
     AppendXmlEscaped(out, cv.as_text());
     out.append("</v>");
   } else if (cv.is_error()) {
