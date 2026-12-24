@@ -427,6 +427,14 @@ int format_hex(char* buf, std::size_t cap, unsigned long long v, int min_width, 
   return format_unsigned_base(buf, cap, v, min_width, false, 16U, upper);
 }
 
+void append_excel_exponent(std::string& out, int exp, int min_digits) {
+  out.push_back('E');
+  out.push_back(exp >= 0 ? '+' : '-');
+  char tmp[16];
+  format_signed(tmp, sizeof(tmp), exp < 0 ? -exp : exp, min_digits);
+  out.append(tmp);
+}
+
 namespace {
 
 // Decimal digits (no trailing zeros) and exponent of the leading digit.
@@ -479,11 +487,7 @@ void append_xml_number(std::string& out, double value) {
       out.push_back('.');
       out.append(s.digits + 1, static_cast<std::size_t>(s.n - 1));
     }
-    out.push_back('E');
-    out.push_back(s.exp10 < 0 ? '-' : '+');
-    char eb[8];
-    const int el = format_signed(eb, sizeof(eb), s.exp10 < 0 ? -s.exp10 : s.exp10);
-    out.append(eb, static_cast<std::size_t>(el));
+    append_excel_exponent(out, s.exp10, 0);
     return;
   }
   // Fixed notation: 15 significant digits when they round-trip, else 17. Seventeen digits that trim to 15 or fewer

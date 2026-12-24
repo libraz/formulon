@@ -46,6 +46,10 @@ int format_unsigned(char* buf, std::size_t cap, unsigned long long v, int min_wi
 /// Equivalent of `"%0<min_width>X"` (`upper`) or `"%0<min_width>x"`.
 int format_hex(char* buf, std::size_t cap, unsigned long long v, int min_width, bool upper);
 
+/// Appends the scientific-notation exponent suffix `E+NN` / `E-NN`, the
+/// magnitude zero-padded to at least `min_digits` digits.
+void append_excel_exponent(std::string& out, int exp, int min_digits);
+
 /// Appends a double spelled the way Excel writes it into sheet `<v>` and
 /// chart `c:v` (the two are byte-identical).
 ///

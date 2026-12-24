@@ -101,20 +101,15 @@ ScannedDecimal scan_decimal(std::string_view text, int max_digits) noexcept {
   return out;
 }
 
-// Excel's decimal scaling works in a 64-bit significand, `mant * 2^exp`.
+// A 64-bit significand, `mant * 2^exp`: Excel's decimal scaling works in one,
+// and each power of ten is stored as the nearest one.
 struct Wide {
   std::uint64_t mant;
   int exp;
 };
 
-// A power of ten as the nearest 64-bit significand, `mant * 2^exp`.
-struct PowerOfTen {
-  std::uint64_t mant;
-  int exp;
-};
-
 // 10^1..10^16, then 10^32, 10^48, ..., 10^256 (index 16 + q - 2 for 10^(16q)).
-constexpr PowerOfTen kPositivePowers[] = {
+constexpr Wide kPositivePowers[] = {
     {0xa000000000000000ULL, -60}, {0xc800000000000000ULL, -57}, {0xfa00000000000000ULL, -54},
     {0x9c40000000000000ULL, -50}, {0xc350000000000000ULL, -47}, {0xf424000000000000ULL, -44},
     {0x9896800000000000ULL, -40}, {0xbebc200000000000ULL, -37}, {0xee6b280000000000ULL, -34},
@@ -128,7 +123,7 @@ constexpr PowerOfTen kPositivePowers[] = {
     {0xaa7eebfb9df9de8eULL, 787},
 };
 
-constexpr PowerOfTen kNegativePowers[] = {
+constexpr Wide kNegativePowers[] = {
     {0xcccccccccccccccdULL, -67},  {0xa3d70a3d70a3d70aULL, -70},  {0x83126e978d4fdf3bULL, -73},
     {0xd1b71758e219652cULL, -77},  {0xa7c5ac471b478423ULL, -80},  {0x8637bd05af6c69b6ULL, -83},
     {0xd6bf94d5e57a42bcULL, -87},  {0xabcc77118461cefdULL, -90},  {0x89705f4136b4a597ULL, -93},
@@ -166,7 +161,7 @@ void multiply_64(std::uint64_t a, std::uint64_t b, std::uint64_t* hi, std::uint6
 }
 
 // `x * entry` rounded to a 64-bit significand, ties to even.
-Wide scale_by(Wide x, const PowerOfTen& entry) noexcept {
+Wide scale_by(Wide x, const Wide& entry) noexcept {
   std::uint64_t hi = 0;
   std::uint64_t lo = 0;
   multiply_64(x.mant, entry.mant, &hi, &lo);
@@ -198,7 +193,7 @@ Wide scale_by(Wide x, const PowerOfTen& entry) noexcept {
   return Wide{mant, exp + shift};
 }
 
-const PowerOfTen& power_of_ten(int sign, int k) noexcept {
+const Wide& power_of_ten(int sign, int k) noexcept {
   const int index = k <= 16 ? k - 1 : 16 + k / 16 - 2;
   return sign > 0 ? kPositivePowers[index] : kNegativePowers[index];
 }

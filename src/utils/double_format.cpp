@@ -35,18 +35,6 @@ constexpr std::size_t kGeneralDecimalMaxChars = 20;
 // characters (1E+20 and 1E-19 print in full) and its exponent is unpadded.
 constexpr std::size_t kFormulaLiteralDecimalMaxChars = 21;
 
-// Renders the Excel-style exponent suffix for scientific notation:
-//   "E+NN" / "E-NN"
-// where the exponent magnitude is zero-padded to at least `min_digits`
-// digits and expands naturally beyond that.
-void append_excel_exponent(std::string& out, int exp, int min_digits) {
-  out.push_back('E');
-  out.push_back(exp >= 0 ? '+' : '-');
-  char tmp[16];
-  format_signed(tmp, sizeof(tmp), exp < 0 ? -exp : exp, min_digits);
-  out.append(tmp);
-}
-
 }  // namespace
 
 double excel_decimal_view(double v, int significant_digits) noexcept {
