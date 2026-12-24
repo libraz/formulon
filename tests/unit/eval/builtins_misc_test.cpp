@@ -684,6 +684,24 @@ TEST(BuiltinsAreas, SpilledRangeReferenceIsOneArea) {
   EXPECT_EQ(bound.as_number(), 1.0);
 }
 
+// A spill reference to a cell that anchors no spill is no reference: AREAS answers #REF! and ISREF FALSE, directly
+// and through a LET binding.
+TEST(BuiltinsAreas, SpillReferenceToAPlainValueIsNoReference) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(0U, 2U, Value::number(5.0));  // C1
+  for (const char* src : {"=AREAS(C1#)", "=LET(s,C1#,AREAS(s))"}) {
+    const Value v = EvalSourceIn(src, wb, sheet);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Ref) << src;
+  }
+  for (const char* src : {"=ISREF(C1#)", "=LET(s,C1#,ISREF(s))"}) {
+    const Value v = EvalSourceIn(src, wb, sheet);
+    ASSERT_TRUE(v.is_boolean()) << src;
+    EXPECT_FALSE(v.as_boolean()) << src;
+  }
+}
+
 // A LET binding is transparent to the structural count: the bound source AST
 // decides the answer, not the opaque `NameRef` wrapper.
 TEST(BuiltinsAreas, LetBoundRangeCountsItsSourceShape) {

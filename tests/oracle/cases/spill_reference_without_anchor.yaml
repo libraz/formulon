@@ -1,0 +1,35 @@
+suite: spill_reference_without_anchor
+description: >
+  AREAS and ISREF read a spill reference as a reference only while its cell anchors a spill.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: spill_reference_without_anchor_a0b
+    setup: { B1: "=SEQUENCE(3)", C1: 5 }
+    formula: "=ISREF(B1#)"
+    formula_cell: Q31
+
+  - id: spill_reference_without_anchor_a1
+    setup: { B1: "=SEQUENCE(3)", C1: 5 }
+    formula: "=AREAS(C1#)"
+    formula_cell: Q32
+
+  - id: spill_reference_without_anchor_a2
+    setup: { B1: "=SEQUENCE(3)", C1: 5 }
+    formula: "=LET(s,C1#,AREAS(s))"
+    formula_cell: Q33
+
+  - id: spill_reference_without_anchor_a3
+    setup: { B1: "=SEQUENCE(3)", C1: 5 }
+    formula: "=ISREF(C1#)"
+    formula_cell: Q34
+
+  - id: spill_reference_without_anchor_a4
+    setup: { B1: "=SEQUENCE(3)", C1: 5 }
+    formula: "=LET(s,C1#,ISREF(s))"
+    formula_cell: Q35
+
+  - id: spill_reference_without_anchor_a9
+    setup: { B1: "=SEQUENCE(3)", C1: 5 }
+    formula: "=AREAS(B1#)"
+    formula_cell: Q40

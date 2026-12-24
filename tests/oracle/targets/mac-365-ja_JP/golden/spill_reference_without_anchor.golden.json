@@ -1,0 +1,131 @@
+{
+  "suite": "spill_reference_without_anchor",
+  "description": "AREAS and ISREF read a spill reference as a reference only while its cell anchors a spill.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T16:03:49Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "spill_reference_without_anchor_a0b",
+      "formula": "=ISREF(B1#)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q31",
+      "expect": {
+        "kind": "bool",
+        "value": true
+      }
+    },
+    {
+      "id": "spill_reference_without_anchor_a1",
+      "formula": "=AREAS(C1#)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q32",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "spill_reference_without_anchor_a2",
+      "formula": "=LET(s,C1#,AREAS(s))",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q33",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "spill_reference_without_anchor_a3",
+      "formula": "=ISREF(C1#)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q34",
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "spill_reference_without_anchor_a4",
+      "formula": "=LET(s,C1#,ISREF(s))",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q35",
+      "expect": {
+        "kind": "bool",
+        "value": false
+      }
+    },
+    {
+      "id": "spill_reference_without_anchor_a9",
+      "formula": "=AREAS(B1#)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q40",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    }
+  ]
+}

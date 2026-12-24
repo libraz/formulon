@@ -65,8 +65,9 @@ bool is_hangul(std::uint32_t cp) noexcept {
 }
 
 // Returns true when `node` is a static reference-shaped AST. Does NOT
-// include reference-returning calls (`is_reference_call_name`); those need
-// evaluation to confirm they produce a ref at runtime.
+// include reference-returning calls (`is_reference_call_name`) or a spill
+// reference (`A1#`); those need evaluation to confirm they produce a ref at
+// runtime.
 //
 // A bare `NameRef` is not ref-shaped here: whether a name stands for a
 // reference is known only from its evaluation (`eval_node_ref`).
@@ -75,7 +76,6 @@ bool is_static_reference_shape(const parser::AstNode& node) noexcept {
     case parser::NodeKind::Ref:
     case parser::NodeKind::RangeOp:
     case parser::NodeKind::StructuredRef:
-    case parser::NodeKind::SpillRef:
       return true;
     case parser::NodeKind::ExternalRef:
       // A cell or range on one sheet of another workbook. Neither the
@@ -440,6 +440,7 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   // (`=LET(x, 5, ISREF(x))`); an evaluated argument is one when it holds an area or a union, not a grid.
   // A union expression is one when it evaluates to a union: `ISREF((A1:A2,C1:C2))` is TRUE, while a 3-D operand
   // makes the union an error and the answer FALSE. An intersection is one when its ranges overlap; disjoint is #NULL!.
+  // A spill reference is one only while its cell anchors a spill: `ISREF(C1#)` over a plain value is FALSE.
   // A `:` chain over names is a reference when its operands resolve to one area on one sheet; the answer never
   // depends on the cells' values.
   if (is_range_with_name_operand(arg)) {
@@ -453,7 +454,8 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
                                                   &top, &left, &bottom, &right, &err, EndpointRead::kKindOnly));
   }
   if (is_evaluated_reference(arg) || arg.kind() == parser::NodeKind::Literal ||
-      arg.kind() == parser::NodeKind::UnionOp || arg.kind() == parser::NodeKind::IntersectOp) {
+      arg.kind() == parser::NodeKind::UnionOp || arg.kind() == parser::NodeKind::IntersectOp ||
+      arg.kind() == parser::NodeKind::SpillRef) {
     const Value v = arg.kind() == parser::NodeKind::Literal
                         ? arg.as_literal()
                         : eval_node_ref(arg, arena, registry, ctx.without_dynamic_read_callback());
