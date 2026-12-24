@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "eval/array_context.h"
 #include "eval/collation.h"
 #include "eval/error_origin.h"
 #include "eval/eval_profile_scope.h"
@@ -18,6 +19,7 @@
 #include "eval/omitted_arg.h"
 #include "eval/picture_compare.h"
 #include "eval/range_args.h"
+#include "eval/reference/ref_value.h"
 #include "eval/value_identity.h"
 #include "parser/ast.h"
 #include "sheet.h"
@@ -49,6 +51,15 @@ const ArrayValue* resolve_array_prelude(const parser::AstNode& call, std::uint32
     return nullptr;
   }
   return array;
+}
+
+const Value* lone_scalar_error(const parser::AstNode& arg, const ArrayValue& array, Arena& arena,
+                               const FunctionRegistry& registry, const EvalContext& ctx) {
+  const Value* lone = lone_error_cell(array);
+  if (lone == nullptr) {
+    return nullptr;
+  }
+  return is_one_element(eval_node_ref(arg, arena, registry, ctx)) ? lone : nullptr;
 }
 
 bool resolve_pad_arg(const parser::AstNode* node, Arena& arena, const FunctionRegistry& registry,

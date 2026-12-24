@@ -1,0 +1,511 @@
+{
+  "suite": "one_cell_array_error_option_order",
+  "description": "EXPAND, SORT, SORTBY, UNIQUE, WRAPROWS and WRAPCOLS with a lone #N/A as data: a reference to the error cell answers before an invalid or error-valued option, a 1x1 array literal does not\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T20:11:52Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "one_cell_array_error_option_order_gaLi",
+      "formula": "=EXPAND({#N/A},\"x\")",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K30",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gaLe",
+      "formula": "=EXPAND({#N/A},H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K31",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gaCi",
+      "formula": "=EXPAND(J1,\"x\")",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K32",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gaCe",
+      "formula": "=EXPAND(J1,H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K33",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gbLi",
+      "formula": "=SORT({#N/A},9)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K34",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gbLe",
+      "formula": "=SORT({#N/A},H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K35",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gbCi",
+      "formula": "=SORT(J1,9)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K36",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gbCe",
+      "formula": "=SORT(J1,H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K37",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gcLi",
+      "formula": "=SORTBY({#N/A},{#N/A},\"x\")",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K38",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gcLe",
+      "formula": "=SORTBY({#N/A},{#N/A},H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K39",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gcCi",
+      "formula": "=SORTBY(J1,J1,\"x\")",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K40",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gcCe",
+      "formula": "=SORTBY(J1,J1,H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K41",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gdLi",
+      "formula": "=UNIQUE({#N/A},\"x\")",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K42",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gdLe",
+      "formula": "=UNIQUE({#N/A},H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K43",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gdCi",
+      "formula": "=UNIQUE(J1,\"x\")",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K44",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gdCe",
+      "formula": "=UNIQUE(J1,H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K45",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_geLi",
+      "formula": "=WRAPROWS({#N/A},0)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K46",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_geLe",
+      "formula": "=WRAPROWS({#N/A},H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K47",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_geCi",
+      "formula": "=WRAPROWS(J1,0)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K48",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_geCe",
+      "formula": "=WRAPROWS(J1,H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K49",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gfLi",
+      "formula": "=WRAPCOLS({#N/A},0)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K50",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gfLe",
+      "formula": "=WRAPCOLS({#N/A},H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K51",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gfCi",
+      "formula": "=WRAPCOLS(J1,0)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K52",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gfCe",
+      "formula": "=WRAPCOLS(J1,H1)",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K53",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gx2",
+      "formula": "=LET(a,{#N/A},EXPAND(a,\"x\"))",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K83",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "one_cell_array_error_option_order_gx6",
+      "formula": "=LET(a,{#N/A},EXPAND(a,H1))",
+      "setup": {
+        "H1": {
+          "kind": "error",
+          "code": "#DIV/0!"
+        },
+        "J1": {
+          "kind": "error",
+          "code": "#N/A"
+        }
+      },
+      "formula_cell": "K87",
+      "expect": {
+        "kind": "error",
+        "code": "#DIV/0!"
+      }
+    }
+  ]
+}

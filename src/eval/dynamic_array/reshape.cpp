@@ -151,7 +151,7 @@ Value eval_expand_lazy(const parser::AstNode& call, Arena& arena, const Function
   if (array == nullptr) {
     return err;
   }
-  if (const Value* lone = lone_error_cell(*array)) {
+  if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(0), *array, arena, registry, ctx)) {
     return *lone;
   }
 

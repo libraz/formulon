@@ -99,7 +99,7 @@ bool resolve_wrap_args(const parser::AstNode& call, Arena& arena, const Function
   if (arr == nullptr) {
     return false;
   }
-  if (const Value* lone = lone_error_cell(*arr)) {
+  if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(0), *arr, arena, registry, ctx)) {
     error_out = *lone;
     return false;
   }

@@ -170,7 +170,7 @@ Value eval_unique_lazy(const parser::AstNode& call, Arena& arena, const Function
     if (array == nullptr) {
       return err;
     }
-    if (const Value* lone = lone_error_cell(*array)) {
+    if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(0), *array, arena, registry, ctx)) {
       return *lone;
     }
   }
@@ -252,7 +252,7 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   if (array == nullptr) {
     return grid.is_ref() ? Value::error(ErrorCode::Num) : err;
   }
-  if (const Value* lone = lone_error_cell(*array)) {
+  if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(0), *array, arena, registry, ctx)) {
     return *lone;
   }
 
@@ -325,7 +325,7 @@ Value eval_sortby_lazy(const parser::AstNode& call, Arena& arena, const Function
     return err;
   }
   // A one-cell error argument is the error itself, not an array to shape-check.
-  if (const Value* lone = lone_error_cell(*array)) {
+  if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(0), *array, arena, registry, ctx)) {
     return *lone;
   }
 
@@ -348,7 +348,7 @@ Value eval_sortby_lazy(const parser::AstNode& call, Arena& arena, const Function
       return Value::error(ErrorCode::Value);
     }
     const ArrayValue* by = by_v.as_array();
-    if (const Value* lone = lone_error_cell(*by)) {
+    if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(i), *by, arena, registry, ctx)) {
       return *lone;
     }
 

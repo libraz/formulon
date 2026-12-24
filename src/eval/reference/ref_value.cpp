@@ -222,5 +222,18 @@ bool grid_element_value(const RefView& view, std::size_t index, Value* out) {
   return false;
 }
 
+bool is_one_element(const Value& v) {
+  if (!v.is_ref()) {
+    return !v.is_array();
+  }
+  const RefView view = v.as_ref();
+  if (view.area_count != 1U || view.form != RefForm::kArea) {
+    return false;
+  }
+  const RefArea& area = view.areas[0];
+  return !area.whole_row && !area.whole_col && area.row_first == area.row_last && area.col_first == area.col_last &&
+         area.sheet_first == area.sheet_last;
+}
+
 }  // namespace eval
 }  // namespace formulon

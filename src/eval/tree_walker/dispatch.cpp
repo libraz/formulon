@@ -238,21 +238,6 @@ bool prepares_args(const LazyEntry& entry) {
          entry.atp_params != ParamSet::kNone;
 }
 
-// Whether `v` is one element: a one-cell reference or a value that is no array. A grid of references is a computed
-// array, one element or more.
-bool is_one_element(const Value& v) {
-  if (!v.is_ref()) {
-    return !v.is_array();
-  }
-  const RefView view = v.as_ref();
-  if (view.area_count != 1U || view.form != RefForm::kArea) {
-    return false;
-  }
-  const RefArea& area = view.areas[0];
-  return !area.whole_row && !area.whole_col && area.row_first == area.row_last && area.col_first == area.col_last &&
-         area.sheet_first == area.sheet_last;
-}
-
 // A value substituted for an argument; an evaluated blank is a blank cell, not
 // an omitted slot (`COUNTIF(A1:A5,B2)` with B2 empty).
 const parser::AstNode* value_literal(Arena& arena, const Value& v) {

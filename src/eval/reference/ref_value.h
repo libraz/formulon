@@ -74,6 +74,10 @@ Value make_union_ref(Arena& arena, const RefArea* areas, std::uint32_t count);
 /// is a rectangle on one sheet or an error element.
 Value make_grid_ref(Arena& arena, const RefArea* elements, std::uint32_t rows, std::uint32_t cols);
 
+/// Whether `v` is one element: a one-cell reference or a value that is no array. A grid of references is a computed
+/// array, one element or more, and so is a 1x1 array.
+bool is_one_element(const Value& v);
+
 /// Element `index` of a grid when it is no reference: an error element's error
 /// or a value element's value. False for an element that is an area.
 bool grid_element_value(const RefView& view, std::size_t index, Value* out);

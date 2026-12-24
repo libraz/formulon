@@ -300,6 +300,55 @@ TEST(BuiltinsExpand, OneArgRejected) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+// EXPAND, SORT, SORTBY, UNIQUE, WRAPROWS and WRAPCOLS answer a data argument's error before their options only when
+// the argument is no array: a reference to one error cell. A 1x1 array holding the error, literal or LET-bound, is an
+// array, so an invalid or error-valued option answers first.
+TEST(DynamicArrayErrorOrder, OneCellArrayErrorIsAnElementNotTheAnswer) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 7, Value::error(ErrorCode::Div0));  // H1
+  wb.sheet(0).set_cell_value(0, 9, Value::error(ErrorCode::NA));    // J1
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state);
+  struct Case {
+    const char* src;
+    ErrorCode expect;
+  };
+  for (const Case& c : {
+           Case{"=EXPAND({#N/A},\"x\")", ErrorCode::Value},
+           Case{"=EXPAND({#N/A},H1)", ErrorCode::Div0},
+           Case{"=EXPAND(J1,\"x\")", ErrorCode::NA},
+           Case{"=EXPAND(J1,H1)", ErrorCode::NA},
+           Case{"=SORT({#N/A},9)", ErrorCode::Value},
+           Case{"=SORT({#N/A},H1)", ErrorCode::Div0},
+           Case{"=SORT(J1,9)", ErrorCode::NA},
+           Case{"=SORT(J1,H1)", ErrorCode::NA},
+           Case{"=SORTBY({#N/A},{#N/A},\"x\")", ErrorCode::Value},
+           Case{"=SORTBY({#N/A},{#N/A},H1)", ErrorCode::Div0},
+           Case{"=SORTBY(J1,J1,\"x\")", ErrorCode::NA},
+           Case{"=SORTBY(J1,J1,H1)", ErrorCode::NA},
+           Case{"=UNIQUE({#N/A},\"x\")", ErrorCode::Value},
+           Case{"=UNIQUE({#N/A},H1)", ErrorCode::Div0},
+           Case{"=UNIQUE(J1,\"x\")", ErrorCode::NA},
+           Case{"=UNIQUE(J1,H1)", ErrorCode::NA},
+           Case{"=WRAPROWS({#N/A},0)", ErrorCode::Num},
+           Case{"=WRAPROWS({#N/A},H1)", ErrorCode::Div0},
+           Case{"=WRAPROWS(J1,0)", ErrorCode::NA},
+           Case{"=WRAPROWS(J1,H1)", ErrorCode::NA},
+           Case{"=WRAPCOLS({#N/A},0)", ErrorCode::Num},
+           Case{"=WRAPCOLS({#N/A},H1)", ErrorCode::Div0},
+           Case{"=WRAPCOLS(J1,0)", ErrorCode::NA},
+           Case{"=WRAPCOLS(J1,H1)", ErrorCode::NA},
+           Case{"=LET(a,{#N/A},EXPAND(a,\"x\"))", ErrorCode::Value},
+           Case{"=LET(a,{#N/A},EXPAND(a,H1))", ErrorCode::Div0},
+       }) {
+    Arena parse_arena;
+    Arena eval_arena;
+    const Value v = EvalUnder(c.src, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_error()) << c.src;
+    EXPECT_EQ(v.as_error(), c.expect) << c.src;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // TOCOL
 // ---------------------------------------------------------------------------
