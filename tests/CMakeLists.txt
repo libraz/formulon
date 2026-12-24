@@ -47,6 +47,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/workbook_retained_pivot_origin_test.cpp
   unit/workbook_kept_tree_test.cpp
   unit/workbook_auto_calc_test.cpp
+  unit/workbook_structural_edit_recalc_scope_test.cpp
   unit/workbook_tables_test.cpp
   unit/workbook_table_flow2b_test.cpp
   unit/workbook_table_header_test.cpp

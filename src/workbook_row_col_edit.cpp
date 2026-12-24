@@ -142,11 +142,13 @@ struct FormulaUpdate {
 
 // The formula side of a row/col edit, at pre-edit keys: what moves or changes text, which formulas register again
 // because their references do not all move by the cell rule (`references_translate`; an opaque formula always
-// does), and which had their text rewritten.
+// does), which had their text rewritten, and which the edit recalculates: those on the edited sheet,
+// rewritten ones and those whose references name it.
 struct RowColFormulas {
   std::vector<FormulaUpdate> updates;
   std::vector<eval::CellNodeId> reregister;
   std::vector<eval::CellNodeId> rewritten;
+  std::vector<eval::CellNodeId> scope;
 };
 
 // Walks every formula cell in `sheets`, applying the edit's reference transform. The transform is rebuilt per
@@ -181,11 +183,14 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
         const bool had_equals = body.size() != cell.formula_text.size();
         bool ast_changed = false;
         bool translates = false;
+        bool names_target = false;
         std::string rewritten;
         parser_arena.reset();
         if (!body.empty()) {
           if (const parser::AstNode* root = cell_formula_root(cell, parser_arena); root != nullptr) {
             translates = dropped || eval::references_translate(*root, old_node.sheet_id, target_index, edit, workbook);
+            names_target =
+                !local_means_target && eval::references_sheet(*root, old_node.sheet_id, target_index, workbook);
             const parser::AstNode* shifted = parser::shift_refs(*root, parser_arena, transform);
             ast_changed = (shifted != nullptr && shifted != root);
             if (ast_changed) {
@@ -198,6 +203,9 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
         }
         if (!dropped && !translates) {
           out.reregister.push_back(old_node);
+        }
+        if (!dropped && (local_means_target || ast_changed || names_target)) {
+          out.scope.push_back(old_node);
         }
         if (!ast_changed && !cell_moves && !dropped) {
           continue;
@@ -1090,10 +1098,10 @@ struct PreEditSnapshot {
       wb.host_tokens().commit_cell(update.new_node, update.host_touches);
     }
   }
-  // Every formula the edit moved or rewrote recomputes, opaque ones included.
-  for (const FormulaUpdate& update : formulas.updates) {
-    if (!update.dropped) {
-      mutator.mark_dirty(update.new_node);
+  // The edit's recalculation scope recomputes; the formulas reading it follow through the dirty set.
+  for (eval::CellNodeId cell : formulas.scope) {
+    if (cell.sheet_id != sheet_id || shift_cell(edit, cell.row, cell.col)) {
+      mutator.mark_dirty(cell);
     }
   }
   apply_row_col_texts(formulas.updates, wb);

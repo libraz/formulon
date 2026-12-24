@@ -752,9 +752,8 @@ TEST(StructuralEditMatrix, ShiftCellFollowsTheEditRule) {
   EXPECT_EQ(shifted(band_delete, 5U, 2U), (std::vector<std::uint32_t>{0U, 5U, 2U}));
 }
 
-// An edit that moves a defined name re-indexes the whole book: every formula,
-// moved or not and on any sheet, is evaluated by the next recalc.
-// Only the name's readers and the moved formula recompute: C1 reads Rate, B6 moved and reads it.
+// An edit that moves a defined name recomputes the edited sheet's formulas, moved or not, and the name's readers:
+// B1, C1 (reads Rate) and B6 (moved, reads it). Sheet2's formula names neither and keeps its value.
 TEST(StructuralEditMatrix, NameShiftingEditEvaluatesTheNameReadersNext) {
   Workbook wb = Workbook::create();
   const std::size_t other = wb.add_sheet("Sheet2");
@@ -771,7 +770,7 @@ TEST(StructuralEditMatrix, NameShiftingEditEvaluatesTheNameReadersNext) {
   ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 2, 1)));
   auto stats = wb.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
-  EXPECT_EQ(stats.value().cells_evaluated, 2U);
+  EXPECT_EQ(stats.value().cells_evaluated, 3U);
   EXPECT_EQ(wb.sheet(0).cell_at(0, 2)->cached_value.as_number(), 5.0);
   EXPECT_EQ(wb.sheet(0).cell_at(6, 1)->formula_text, "=Rate+A7");
   EXPECT_EQ(wb.sheet(0).cell_at(6, 1)->cached_value.as_number(), 11.0);
@@ -779,7 +778,7 @@ TEST(StructuralEditMatrix, NameShiftingEditEvaluatesTheNameReadersNext) {
   ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 2, 1)));
   stats = wb.recalc(eval::default_registry());
   ASSERT_TRUE(static_cast<bool>(stats));
-  EXPECT_EQ(stats.value().cells_evaluated, 2U);
+  EXPECT_EQ(stats.value().cells_evaluated, 3U);
   EXPECT_EQ(wb.sheet(0).cell_at(5, 1)->formula_text, "=Rate+A6");
   EXPECT_EQ(wb.sheet(0).cell_at(5, 1)->cached_value.as_number(), 11.0);
   EXPECT_EQ(wb.sheet(0).cell_at(0, 1)->cached_value.as_number(), 2.0);

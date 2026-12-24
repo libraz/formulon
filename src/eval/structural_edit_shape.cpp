@@ -22,26 +22,33 @@ struct ShapeContext {
   const Workbook& workbook;
 };
 
+// The sheet the rectangle `[lhs : rhs]` lies on, `Workbook::kNoSheet` when its qualifiers name no one sheet, or
+// nullopt for an unqualified pair with no formula sheet to resolve it against.
+std::optional<std::size_t> pair_sheet(const parser::Reference& lhs, const parser::Reference& rhs,
+                                      std::optional<std::uint16_t> formula_sheet, const Workbook& workbook) {
+  const Expected<std::string_view, ErrorCode> qualifier = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, &workbook);
+  if (!qualifier) {
+    return Workbook::kNoSheet;
+  }
+  if (qualifier.value().empty()) {
+    if (!formula_sheet.has_value()) {
+      return std::nullopt;
+    }
+    return *formula_sheet;
+  }
+  return workbook.sheet_index_by_name(qualifier.value());
+}
+
 // The fate of the rectangle `[lhs : rhs]` under the edit, or nullopt for an unqualified pair with no formula
 // sheet to resolve it against. A pair off the edited sheet, or one naming no rectangle, is untouched: it
 // registers nothing before the edit and nothing after.
 std::optional<RectFate> pair_fate(const parser::Reference& lhs, const parser::Reference& rhs,
                                   const ShapeContext& context) {
-  const Expected<std::string_view, ErrorCode> qualifier =
-      merge_sheet_qualifiers(lhs.sheet, rhs.sheet, &context.workbook);
-  if (!qualifier) {
-    return RectFate::kUntouched;
+  const std::optional<std::size_t> sheet = pair_sheet(lhs, rhs, context.formula_sheet, context.workbook);
+  if (!sheet.has_value()) {
+    return std::nullopt;
   }
-  std::size_t sheet = 0;
-  if (qualifier.value().empty()) {
-    if (!context.formula_sheet.has_value()) {
-      return std::nullopt;
-    }
-    sheet = *context.formula_sheet;
-  } else {
-    sheet = context.workbook.sheet_index_by_name(qualifier.value());
-  }
-  if (sheet != context.edited_sheet) {
+  if (*sheet != context.edited_sheet) {
     return RectFate::kUntouched;
   }
   const Expected<DeclaredRect, ErrorCode> rect = declared_rect(lhs, rhs);
@@ -114,12 +121,31 @@ bool translates(const parser::AstNode& node, const ShapeContext& context) {
   return !parser::any_child_node(node, [&](const parser::AstNode& child) { return !translates(child, context); });
 }
 
+bool names_sheet(const parser::AstNode& node, std::uint16_t formula_sheet, std::size_t sheet,
+                 const Workbook& workbook) {
+  const parser::Reference* lhs = nullptr;
+  const parser::Reference* rhs = nullptr;
+  if (declared_rect_endpoints(node, &lhs, &rhs)) {
+    return pair_sheet(*lhs, *rhs, formula_sheet, workbook) == sheet;
+  }
+  if (node.kind() == parser::NodeKind::SpillRef && node.as_spill_ref_anchor_expr() == nullptr) {
+    return pair_sheet(node.as_spill_ref(), node.as_spill_ref(), formula_sheet, workbook) == sheet;
+  }
+  return parser::any_child_node(
+      node, [&](const parser::AstNode& child) { return names_sheet(child, formula_sheet, sheet, workbook); });
+}
+
 }  // namespace
 
 bool references_translate(const parser::AstNode& root, std::optional<std::uint16_t> formula_sheet,
                           std::size_t edited_sheet, const StructuralEdit& edit, const Workbook& workbook) {
   const ShapeContext context{formula_sheet, edited_sheet, edit, workbook};
   return translates(root, context);
+}
+
+bool references_sheet(const parser::AstNode& root, std::uint16_t formula_sheet, std::size_t sheet,
+                      const Workbook& workbook) {
+  return names_sheet(root, formula_sheet, sheet, workbook);
 }
 
 bool table_reshaped(const TableMetadata& table, std::size_t edited_sheet, const StructuralEdit& edit) {
