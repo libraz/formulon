@@ -19,8 +19,7 @@ int32_t ArgMode(const Napi::CallbackInfo& info, size_t idx) {
   return info[idx].IsUndefined() ? static_cast<int32_t>(FM_GEOMETRY_MODE_DISPLAY) : Workbook::ArgI32(info, idx);
 }
 
-// Enumerates a per-sheet layout list into an array, skipping entries the C
-// getter cannot read.
+// Enumerates a per-sheet layout list into an array.
 template <typename Entry>
 Napi::Value SheetLayoutList(const Napi::CallbackInfo& info, const fm_workbook_t* handle,
                             fm_status_t (*count_fn)(const fm_workbook_t*, size_t, size_t*),
@@ -34,14 +33,13 @@ Napi::Value SheetLayoutList(const Napi::CallbackInfo& info, const fm_workbook_t*
     return ThrowStatus(env, rc);
   }
   Napi::Array arr = Napi::Array::New(env, count);
-  std::size_t emitted = 0;
   for (std::size_t i = 0; i < count; ++i) {
     Entry entry = InitOut<Entry>();
-    if (at_fn(handle, sheet, i, &entry) != 0) {
-      continue;
+    rc = at_fn(handle, sheet, i, &entry);
+    if (rc != 0) {
+      return ThrowStatus(env, rc);
     }
-    arr.Set(static_cast<uint32_t>(emitted), to_js(env, entry));
-    ++emitted;
+    arr.Set(static_cast<uint32_t>(i), to_js(env, entry));
   }
   return arr;
 }

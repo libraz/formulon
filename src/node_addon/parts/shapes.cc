@@ -201,10 +201,9 @@ bool PullSparklines(CheckedSpecReader& reader, const Napi::Array& array, std::ve
     Napi::Object item;
     std::string formula;
     std::string location;
-    if (!reader.ArrayElement(array, i, &element) || !element.IsObject()) {
+    if (!reader.ArrayElement(array, i, &element) || !reader.Object(element, "sparklines[]", &item)) {
       return false;
     }
-    item = element.As<Napi::Object>();
     has_formula.push_back(reader.String(item, "formula", &formula));
     reader.String(item, "location", &location);
     texts.push_back(std::move(formula));

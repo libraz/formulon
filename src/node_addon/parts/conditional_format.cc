@@ -292,32 +292,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   Napi::Array ranges_arr;
   if (reader.RequiredArray(v, "ranges", &ranges_arr)) {
-    const uint32_t n = ranges_arr.Length();
-    if (!reader.ok()) {
-      return env.Undefined();
-    }
-    ranges_buf.reserve(n);
-    for (uint32_t i = 0; i < n; ++i) {
-      if (!reader.ok()) {
-        break;
-      }
-      Napi::Value rng_v;
-      if (!reader.ArrayElement(ranges_arr, i, &rng_v)) {
-        if (!reader.ok()) {
-          break;
-        }
-        continue;
-      }
-      if (!rng_v.IsObject()) {
-        continue;
-      }
-      Napi::Object rng = rng_v.As<Napi::Object>();
-      fm_cell_rect_t r{};
-      if (!ReadCellRect(reader, rng, &r)) {
-        break;
-      }
-      ranges_buf.push_back(r);
-    }
+    (void)ReadCellRects(reader, ranges_arr, "ranges", &ranges_buf);
   }
   std::string id;
   std::string formula1;
