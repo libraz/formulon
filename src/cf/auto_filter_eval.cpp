@@ -470,11 +470,7 @@ Expected<void, Error> apply_column(const FilterColumn& column, const Run& run, s
   }
   std::optional<double> average;
   if (column.kind == FilterKind::kDynamic && !numbers.empty()) {
-    double sum = 0.0;
-    for (double x : numbers) {
-      sum += x;
-    }
-    average = sum / static_cast<double>(numbers.size());
+    average = cf::helpers::mean_of(numbers);
   }
   std::optional<Period> period;
   if (column.kind == FilterKind::kDynamic) {
