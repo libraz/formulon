@@ -417,10 +417,17 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
   const emscripten::val data_bar = reader.object_value(v, "dataBar", "dataBar");
   if (js_value_present(data_bar)) {
     rule.has_data_bar = 1;
-    rule.data_bar_min =
-        js_pull_cfvo(reader.value(data_bar, "min", "dataBar.min"), "dataBar.min", &cfvo_strings, reader);
-    rule.data_bar_max =
-        js_pull_cfvo(reader.value(data_bar, "max", "dataBar.max"), "dataBar.max", &cfvo_strings, reader);
+    // min, max and fill are required: absent or null is refused at the key's path.
+    const auto required = [&](const char* key, const char* field) {
+      const emscripten::val value = reader.value(data_bar, key, field);
+      if (reader.ok() && !js_value_present(value)) {
+        reader.fail_required(field);
+      }
+      return value;
+    };
+    rule.data_bar_min = js_pull_cfvo(required("min", "dataBar.min"), "dataBar.min", &cfvo_strings, reader);
+    rule.data_bar_max = js_pull_cfvo(required("max", "dataBar.max"), "dataBar.max", &cfvo_strings, reader);
+    (void)required("fill", "dataBar.fill");
     rule.data_bar_fill = js_pull_color_spec(data_bar, "fill", &reader);
     rule.data_bar_show_value = js_tristate(reader, data_bar, "showValue", "dataBar.showValue");
     const emscripten::val min_length = reader.value(data_bar, "minLengthPct", "dataBar.minLengthPct");

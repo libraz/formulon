@@ -10,6 +10,7 @@ function dataBarRule(overrides = {}) {
     dataBar: {
       min: { type: 3 },
       max: { type: 4 },
+      fill: '#0000FF',
       ...overrides,
     },
   };

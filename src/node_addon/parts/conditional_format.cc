@@ -394,16 +394,24 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   Napi::Object db;
   if (reader.Object(v, "dataBar", &db)) {
     rule.has_data_bar = 1;
+    // min, max and fill are required: absent or null is refused at the key's path.
+    const auto required = [&](const char* key, Napi::Object* out) {
+      const bool present = reader.Object(db, key, out);
+      if (!present && reader.ok()) {
+        reader.FailRequired(key);
+      }
+      return present;
+    };
     Napi::Object min;
-    if (reader.Object(db, "min", &min)) {
+    if (required("min", &min)) {
       rule.data_bar_min = PullCfvo(reader, min, &cfvo_strings);
     }
     Napi::Object max;
-    if (reader.Object(db, "max", &max)) {
+    if (required("max", &max)) {
       rule.data_bar_max = PullCfvo(reader, max, &cfvo_strings);
     }
     Napi::Object fill;
-    if (reader.Object(db, "fill", &fill)) {
+    if (required("fill", &fill)) {
       rule.data_bar_fill = ReadColorSpec(reader, fill, "fill");
     }
     rule.data_bar_show_value = reader.Tristate(db, "showValue");

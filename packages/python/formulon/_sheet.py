@@ -7158,6 +7158,9 @@ class Sheet(_NoCopy):
                 raise TypeError(_argument_message(f"rule.{key}", f"must be a {kinds[0].__name__} or None"))
         bar_show = bar_gradient = icon_show = icon_percent = None
         if data_bar is not None:
+            for key in ("min", "max", "fill"):
+                if getattr(data_bar, key) is None:
+                    raise TypeError(_argument_message(f"rule.data_bar.{key}", "is required"))
             bar_show = _require_optional_bool(data_bar.show_value, "rule.data_bar.show_value")
             bar_gradient = _require_optional_bool(data_bar.gradient, "rule.data_bar.gradient")
         if icon_set is not None:

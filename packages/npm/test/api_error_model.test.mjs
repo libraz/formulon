@@ -261,7 +261,11 @@ test('an enumeration ordinal outside its range is InvalidArgument whatever the r
     const { StatusCode } = f;
     const ws = wb.sheet(0);
     const range = 'A1:A3';
-    const dataBar = (extra) => ({ type: 3, ranges: range, dataBar: { min: { type: 3 }, max: { type: 4 }, ...extra } });
+    const dataBar = (extra) => ({
+      type: 3,
+      ranges: range,
+      dataBar: { min: { type: 3 }, max: { type: 4 }, fill: '#0000FF', ...extra },
+    });
     rejectsWith(() => ws.addCfRule(dataBar({ direction: 300 })), StatusCode.InvalidArgument, 'dataBar.direction');
     assert.equal(ws.listCfRules().length, 0);
 
