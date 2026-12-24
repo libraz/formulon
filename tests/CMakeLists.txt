@@ -440,6 +440,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/builtins_text3_test.cpp
   unit/eval/builtins_width_test.cpp
   unit/eval/text_format_number_test.cpp
+  unit/eval/stored_date_comma_test.cpp
   unit/eval/text_format_rounding_test.cpp
   unit/eval/text_format_date_test.cpp
   unit/eval/value_numbervalue_test.cpp

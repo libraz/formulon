@@ -485,7 +485,8 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
         out.push_back(' ');
         break;
       case Tok::Comma:
-        out.push_back(facts.group_separator);
+        // A stored date code's `,` draws itself, as its `.` does.
+        out.push_back(section.stored_separators ? ',' : facts.group_separator);
         break;
       case Tok::Point:
         out.push_back(section.stored_separators ? '.' : facts.decimal_separator);
