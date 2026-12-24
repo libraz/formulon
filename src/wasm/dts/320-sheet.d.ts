@@ -295,7 +295,8 @@ export interface Sheet {
    *  returns `[]`. */
   getValues(range?: CellRect | string | null): readonly (readonly NativeValue[])[];
   /** `getValues` with each value tagged with its kind; `setValues` stores the grid back unchanged. `range`
-   *  defaults as for {@link Sheet.getUsedRange}. */
+   *  defaults as for {@link Sheet.getUsedRange}; a negative coordinate or an inverted `range` fails with
+   *  `StatusCode.InvalidArgument`, as for `iterRows`. */
   getTypedValues(range?: CellRect | string | null): readonly (readonly Value[])[];
   /** Reads the cell as a date: the serial's calendar date under the workbook's date system, its fraction rounded to the
    *  millisecond, as a `Date` whose local wall-clock fields equal it (the wall clock a `Date` input means). A local
@@ -314,7 +315,8 @@ export interface Sheet {
    *  rows, no cells and an empty page. */
   getUsedRange(): CellRect | null;
   /** Iterates the rows of `range` as arrays of native values, top to bottom. `range` defaults as for
-   *  {@link Sheet.getUsedRange}. A sheet that is not a worksheet fails at the call, before the first row. */
+   *  {@link Sheet.getUsedRange}. A sheet that is not a worksheet, or a `range` with a negative coordinate or a first
+   *  row or column past its last, fails at the call with `StatusCode.InvalidArgument`, before the first row. */
   iterRows(range?: CellRect | string | null): IterableIterator<readonly NativeValue[]>;
 
   /** The stored A1 formula (leading `=` included), or `null` for a cell that holds none. The text is
@@ -822,7 +824,7 @@ export interface Sheet {
   /** Evaluates every CF block on the sheet against the cells of `range` and returns only the cells that
    *  produced at least one match. `options.today` pins the date basis for `TimePeriod` rules (default: the pinned
    *  clock, else today), a {@link DateInput}. With `options.timePeriodRules` `false` (default `true`) no date is
-   *  passed, so no `TimePeriod` rule matches. */
+   *  passed, so no `TimePeriod` rule matches and a given `today` is validated but ignored. */
   evaluateCfRange(range: CellRect | string, options?: CfRangeEvaluationOptions): readonly CfCell[];
 
   /** Computes print-area page breaks and physical page count for the sheet. Fails with

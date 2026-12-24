@@ -5641,6 +5641,21 @@ function requireNumber(value, label) {
   return value;
 }
 
+/** The rectangle of a block read: integer grid coordinates, a negative one `InvalidArgument`, first not past last. */
+function blockReadRect(range, where) {
+  requireObject(range, argLabel(where, 0));
+  const rect = {};
+  for (const key of RECT_FIELDS) rect[key] = requireIndex(range[key], argLabel(where, 0, key), 'coordinate');
+  if (rect.firstRow > rect.lastRow || rect.firstCol > rect.lastCol) {
+    throw new FormulonError(
+      StatusCode.InvalidArgument,
+      `${argLabel(where, 0)} must not be inverted`,
+      `first_row=${rect.firstRow} last_row=${rect.lastRow} first_col=${rect.firstCol} last_col=${rect.lastCol}`,
+    );
+  }
+  return rect;
+}
+
 /** A signed 32-bit integer: a non-number is a `TypeError`, a fraction or a value outside int32 a `RangeError`. */
 function requireInteger(value, label) {
   requireNumber(value, label);
@@ -6301,6 +6316,7 @@ function cacheValue(where, position, value, dateSerialOf) {
     return cacheValue(where, position, value.value, dateSerialOf);
   }
   if (value instanceof Date) return ['Date', [dateSerialOf(value)]];
+  if (value instanceof ExcelError) return ['Error', [value.code]];
   switch (typeof value) {
     case 'number':
       return ['Number', [value]];
@@ -7146,11 +7162,11 @@ function outOfRange(label, value) {
   return new FormulonError(StatusCode.InvalidArgument, `${label} is out of range`, `value=${value}`);
 }
 
-// A non-negative integer: a fraction, a negative number or NaN is a RangeError.
+// A non-negative integer: a fraction or NaN is a RangeError, a negative number `InvalidArgument`.
 function formatCount(value, label) {
   requireNumber(value, label);
   if (!Number.isInteger(value)) throw new RangeError(`${label} must be an integer`);
-  if (value < 0) throw new RangeError(`${label} must not be negative`);
+  if (value < 0) throw new FormulonError(StatusCode.InvalidArgument, `${label} must not be negative`, `value=${value}`);
   return value;
 }
 
@@ -8212,7 +8228,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       requireWorksheet(raw, sheet);
       if (range === undefined || range === null) range = this.getUsedRange();
       if (range === null) return [];
-      requireObject(range, argLabel(where, 0));
+      range = blockReadRect(range, where);
       const rows = range.lastRow - range.firstRow + 1;
       const cols = range.lastCol - range.firstCol + 1;
       if (rows * cols > MAX_VALUES_CELLS) {
@@ -8279,8 +8295,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     iterRows(range) {
       requireWorksheet(rawOf(this.#workbook), this.#current());
       const rect = range === undefined || range === null ? this.getUsedRange() : range;
-      if (rect !== null) requireObject(rect, argLabel('Sheet.iterRows', 0));
-      return this.#iterRows(rect);
+      return this.#iterRows(rect === null ? null : blockReadRect(rect, 'Sheet.iterRows'));
     }
 
     *#iterRows(rect) {
@@ -9271,16 +9286,12 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           timePeriodRules = requireBoolean(options.timePeriodRules, `${label}.timePeriodRules`);
         }
         if (options.today !== undefined) {
-          if (!timePeriodRules) {
-            throw new FormulonError(
-              StatusCode.InvalidArgument,
-              `${label}.today must be omitted when timePeriodRules is false`,
-              'option=today',
-            );
-          }
+          // Validated either way; `today` is ignored when time-period rules are off.
           const today = toCivil(options.today, where, argumentPath(where, 1, 'today'));
-          const civil = { ...today, hour: 0, minute: 0, second: 0 };
-          input.todaySerial = civilSerial(runtime, civil, raw.getDate1904());
+          if (timePeriodRules) {
+            const civil = { ...today, hour: 0, minute: 0, second: 0 };
+            input.todaySerial = civilSerial(runtime, civil, raw.getDate1904());
+          }
         }
       }
       input.timePeriodRules = timePeriodRules;

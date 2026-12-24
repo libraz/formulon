@@ -285,10 +285,8 @@ test('evaluateCfRange without time-period rules matches no time-period rule', as
     assert.equal(ws.evaluateCfRange('A1', { today }).length, 1);
     assert.equal(ws.evaluateCfRange('A1', { today, timePeriodRules: true }).length, 1);
     assert.equal(ws.evaluateCfRange('A1', { timePeriodRules: false }).length, 0);
-    assert.throws(
-      () => ws.evaluateCfRange('A1', { today, timePeriodRules: false }),
-      isFormulonError(f.StatusCode.InvalidArgument),
-    );
+    assert.equal(ws.evaluateCfRange('A1', { today, timePeriodRules: false }).length, 0);
+    assert.throws(() => ws.evaluateCfRange('A1', { today: new Date(Number.NaN), timePeriodRules: false }), RangeError);
     assert.throws(() => ws.evaluateCfRange('A1', { timePeriodRule: false }), TypeError);
   });
 });
