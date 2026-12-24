@@ -1,6 +1,6 @@
 """The package's integer enums, the ``PaperSize`` code set, and the helpers that wrap a raw C value in an enum.
 
-Every enum the package exports lives here except ``ErrorCode``, which stays in ``_workbook`` beside its generated
+Every enum the package exports lives here except ``ErrorCode``, which lives in ``_value_records`` beside its generated
 display-name table. ``_workbook`` re-exports each name, so ``formulon._workbook.<Name>`` keeps resolving.
 """
 

@@ -10,7 +10,7 @@ the two marker lines and never creates them. A missing marker is an error.
 * ``src/wasm/dts/060-errors-calc-locale.d.ts``: its
   ``Readonly<Record<ErrorCode, string>>`` declaration, which ``assemble_dts.py``
   carries into both packages' declarations.
-* ``packages/python/formulon/_workbook.py``: ``_ERROR_DISPLAY_NAMES``, a
+* ``packages/python/formulon/_value_records.py``: ``_ERROR_DISPLAY_NAMES``, a
   module-level dict keyed by ``ErrorCode`` member name.
 
 Modes:
@@ -30,8 +30,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 VALUE_H = REPO_ROOT / "src/value.h"
 NPM_COMMON = REPO_ROOT / "packages/npm/common.mjs"
 ERRORS_DTS = REPO_ROOT / "src/wasm/dts/060-errors-calc-locale.d.ts"
-PY_WORKBOOK = REPO_ROOT / "packages/python/formulon/_workbook.py"
-OUTPUTS = {NPM_COMMON: "js", ERRORS_DTS: "dts", PY_WORKBOOK: "py"}
+PY_VALUE_RECORDS = REPO_ROOT / "packages/python/formulon/_value_records.py"
+OUTPUTS = {NPM_COMMON: "js", ERRORS_DTS: "dts", PY_VALUE_RECORDS: "py"}
 
 BEGIN = "<error-display-names:begin>"
 END = "<error-display-names:end>"

@@ -91,6 +91,7 @@ EXEMPT: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("_sheet.py", "update_cell_format"),
     ),
     "record construction, where no public call is on the stack": (
+        ("_value_records.py", "__post_init__"),
         ("_workbook.py", "__post_init__"),
         ("_workbook.py", "_array_payload"),
     ),

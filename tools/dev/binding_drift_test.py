@@ -2066,7 +2066,7 @@ class ErrorDisplayNamesGeneratorTest(unittest.TestCase):
         dts = self.gen.fill(self.region("//"), "dts", self.rows, "formulon.d.ts")
         self.assertIn("export const ErrorDisplayName: Readonly<Record<ErrorCode, string>>;\n", dts)
         self.assertEqual(declaration_checks.check_string_tables(js, _ERROR_DTS + dts, _VALUE_H), [])
-        py = self.gen.fill(self.region("#"), "py", self.rows, "_workbook.py")
+        py = self.gen.fill(self.region("#"), "py", self.rows, "_value_records.py")
         self.assertIn('_ERROR_DISPLAY_NAMES = {\n    "NULL": "#NULL!",\n    "DIV0": "#DIV/0!",\n', py)
         self.assertIn('    "GETTING_DATA": "#GETTING_DATA",\n    "NA": "#N/A",\n}\n', py)
 
