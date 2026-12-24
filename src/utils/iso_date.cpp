@@ -18,9 +18,6 @@ namespace {
 // @limit: internal
 constexpr int kMaxFractionDigits = 15;
 
-// Excel's 1900-02-29, a day the proleptic calendar does not have.
-constexpr double kPhantomDaySerial = 60.0;
-
 /// Consumes exactly `count` ASCII digits from `s` starting at `*pos`,
 /// accumulating their decimal value into `*out`. Returns false (leaving
 /// `*pos` / `*out` partially advanced) if fewer than `count` digits are
@@ -101,9 +98,7 @@ bool parse_iso_date_serial(std::string_view text, double* out_serial, IsoDateFor
     return false;
   }
 
-  double serial = phantom_day
-                      ? kPhantomDaySerial
-                      : date_time::serial_from_ymd(year, static_cast<unsigned>(month), static_cast<unsigned>(day));
+  double serial = date_time::serial_from_ymd(year, static_cast<unsigned>(month), static_cast<unsigned>(day));
 
   if (pos < text.size() && (text[pos] == 'T' || text[pos] == 't' || text[pos] == ' ')) {
     // A time component follows 'T' (strict OOXML) or a space (lenient producers).

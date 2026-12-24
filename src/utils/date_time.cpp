@@ -251,14 +251,8 @@ double yearfrac_actual_actual(double days, int y1, unsigned m1, unsigned d1, int
 }
 
 HMS hms_from_fraction(double serial) noexcept {
-  // Extract the positive fractional part: `fmod` preserves the sign of the
-  // dividend, which we compensate for when serial < 0. The date-aware
-  // builtins reject negative serials, so this branch is only exercised when
-  // the fractional part is exactly 0 after the rejection.
-  double frac = serial - std::floor(serial);
-  if (frac < 0.0) {
-    frac += 1.0;
-  }
+  // The fractional part is never negative; a tiny negative serial rounds it to 1.
+  const double frac = serial - std::floor(serial);
   // Round to the nearest second so `HOUR(TIME(h, m, s))` is exact for
   // integer h/m/s triples. Total seconds are modulo 86,400 so we never
   // leak into the next day.
