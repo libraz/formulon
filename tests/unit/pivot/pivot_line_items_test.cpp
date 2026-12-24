@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "pivot/drawn_report.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_evaluator.h"
 #include "pivot/pivot_layout.h"
@@ -18,6 +19,7 @@
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "pivot_layout_test_helpers.h"
+#include "sheet.h"
 #include "utils/error.h"
 #include "value.h"
 
@@ -977,6 +979,18 @@ TEST(PivotLineItems, DefinitionSourceDefaultsToBuiltAndSurvivesAClone) {
   EXPECT_EQ(table.definition_source(), PivotDefinitionSource::kBuilt);
   table.set_definition_source(PivotDefinitionSource::kXlsb);
   EXPECT_EQ(table.clone()->definition_source(), PivotDefinitionSource::kXlsb);
+}
+
+// A field order entry past the table's (and the cache's) field list is refused, not indexed.
+TEST(PivotLineItems, DrawnReportRefusesARowFieldPastTheFieldList) {
+  PivotCache cache;
+  PivotTable table;
+  table.mutable_row_field_order().push_back(5U);
+  table.mutable_data_fields().emplace_back();
+  table.mutable_raw_passthrough_after_row_fields() = "<rowItems><i><x v=\"0\"/></i></rowItems>";
+  table.set_location_attributes(0U, 1U, 1U, std::nullopt, std::nullopt);
+  const Sheet sheet("Sheet1");
+  EXPECT_FALSE(drawn_result(table, cache, sheet).has_value());
 }
 
 }  // namespace

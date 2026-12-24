@@ -113,8 +113,11 @@ Expected<std::size_t, Error> place_leaf(const PivotTable& table, const PivotCach
   std::vector<AxisHierarchyNode>* level = &roots;
   for (std::size_t depth = 0; depth < path.size(); ++depth) {
     const std::uint32_t field_index = order[depth];
+    if (field_index >= table.fields().size() || field_index >= cache.fields().size()) {
+      return invalid("A drawn report line names an item its field does not have");
+    }
     const std::vector<PivotItem>& items = table.fields()[field_index].items;
-    if (path[depth] >= items.size() || field_index >= cache.fields().size()) {
+    if (path[depth] >= items.size()) {
       return invalid("A drawn report line names an item its field does not have");
     }
     const PivotItem& item = items[path[depth]];
