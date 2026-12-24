@@ -63,6 +63,15 @@ inline constexpr bool is_xml_space(char c) noexcept {
   return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
+/// True when `text` written as element content takes `xml:space="preserve"`: always, unless it is non-empty and
+/// holds no tab or line break and no space at either end, the shape Excel writes bare.
+inline constexpr bool needs_space_preserve(std::string_view text) noexcept {
+  if (text.empty() || text.front() == ' ' || text.back() == ' ') {
+    return true;
+  }
+  return text.find_first_of("\t\r\n") != std::string_view::npos;
+}
+
 /// `text` without the XML whitespace at either end.
 inline std::string_view trim_xml_space(std::string_view text) noexcept {
   while (!text.empty() && is_xml_space(text.front())) {
