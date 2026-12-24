@@ -197,8 +197,9 @@ Color interpolate_color(Color start, Color end, double fraction) {
 // DataBar axis placement.
 //
 // `length_pct` is the bar length expressed as a 0..100 percent of the
-// cell width: cells at `min_threshold` produce `min_length_pct`; cells
-// at `max_threshold` produce `max_length_pct`; cells outside clamp.
+// bar area (the cell width less a fixed padding): cells at `min_threshold`
+// produce `min_length_pct`; cells at `max_threshold` produce
+// `max_length_pct`; cells outside clamp.
 // `axis_position_pct` follows OOXML semantics: `Automatic` splits at the
 // proportional negative offset, `Middle` pins to 50, `None` pins to 0.
 // `is_negative` is set when the cell value is strictly negative so the

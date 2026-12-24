@@ -35,7 +35,7 @@ enum class CFMatchKind : std::uint8_t {
 
 /// Resolved data-bar render payload.
 struct DataBarRender {
-  /// 0..100 — length of the bar relative to the cell width.
+  /// 0..100 — length of the bar relative to the bar area (the cell width less a fixed padding).
   double length_pct = 0.0;
   /// 0 (left edge) or 50 (centred axis for mixed-sign sets).
   double axis_position_pct = 0.0;

@@ -144,7 +144,7 @@ export type CfDataBarAxisPosition = 0 | 1 | 2;
 
 /** The data bar of a {@link CfDataBarMatch}. The geometry is stated from the left edge. */
 export interface CfMatchBar {
-  /** Length of the bar as a percentage (0 to 100) of the cell width. */
+  /** Length of the bar as a percentage (0 to 100) of the bar area, which is the cell width less a fixed padding. */
   readonly lengthPct: number;
   /** Position of the axis as a percentage of the cell width, measured from the left edge: 0 for an axis at the left
    *  edge, 50 for a centred axis. */

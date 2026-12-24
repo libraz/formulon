@@ -28,7 +28,7 @@ from ._style_records import Color, ColorInput
 class CfMatchBar:
     """The data bar of a data-bar :class:`CfMatch`."""
 
-    #: Length of the bar as a percentage (0 to 100) of the cell width.
+    #: Length of the bar as a percentage (0 to 100) of the bar area, which is the cell width less a fixed padding.
     length_pct: float
     #: Position of the axis as a percentage of the cell width, measured from the left edge: 0 for an axis at the left
     #: edge, 50 for a centred axis.
@@ -144,9 +144,9 @@ class CfDataBar:
     fill: Color
     #: ``True`` (the default) shows the cell value beside the bar; ``False`` hides it.
     show_value: bool = True
-    #: The shortest bar length as a percentage of the cell width; defaults to 10.
+    #: The shortest bar length as a percentage of the bar area; defaults to 10.
     min_length_pct: int = 10
-    #: The longest bar length as a percentage of the cell width; defaults to 90.
+    #: The longest bar length as a percentage of the bar area; defaults to 90.
     max_length_pct: int = 90
     #: ``True`` (the default) fills the bar with a gradient, ``False`` with a solid colour.
     gradient: bool = True
@@ -176,9 +176,9 @@ class CfDataBarInput:
     fill: ColorInput
     #: ``True`` shows the cell value beside the bar, ``False`` hides it; omitted or ``None`` keeps the default, shown.
     show_value: Optional[bool] = None
-    #: The shortest bar length as a percentage of the cell width, 0 to 100; omitted or ``None`` keeps the default, 10.
+    #: The shortest bar length as a percentage of the bar area, 0 to 100; omitted or ``None`` keeps the default, 10.
     min_length_pct: Optional[int] = None
-    #: The longest bar length as a percentage of the cell width, 0 to 100; omitted or ``None`` keeps the default, 90.
+    #: The longest bar length as a percentage of the bar area, 0 to 100; omitted or ``None`` keeps the default, 90.
     max_length_pct: Optional[int] = None
     #: ``True`` fills the bar with a gradient, ``False`` with a solid colour; omitted or ``None`` keeps the default, a
     #: gradient.
@@ -295,10 +295,10 @@ class CfDataBarPatch(TypedDict, total=False):
     #: ``True`` shows the cell value beside the bar, ``False`` hides it. Omitted keeps it, ``None`` restores the
     #: default, shown.
     show_value: Optional[bool]
-    #: The shortest bar length as a percentage of the cell width, 0 to 100. Omitted keeps it, ``None`` restores the
+    #: The shortest bar length as a percentage of the bar area, 0 to 100. Omitted keeps it, ``None`` restores the
     #: default, 10.
     min_length_pct: Optional[int]
-    #: The longest bar length as a percentage of the cell width, 0 to 100. Omitted keeps it, ``None`` restores the
+    #: The longest bar length as a percentage of the bar area, 0 to 100. Omitted keeps it, ``None`` restores the
     #: default, 90.
     max_length_pct: Optional[int]
     #: ``True`` fills the bar with a gradient, ``False`` with a solid colour. Omitted keeps it, ``None`` restores the

@@ -80,9 +80,9 @@ export interface CfDataBar {
   readonly fill: Color;
   /** `true` (the default) shows the cell value beside the bar; `false` hides it. */
   readonly showValue: boolean;
-  /** The shortest bar length as a percentage of the cell width; defaults to 10. */
+  /** The shortest bar length as a percentage of the bar area; defaults to 10. */
   readonly minLengthPct: number;
-  /** The longest bar length as a percentage of the cell width; defaults to 90. */
+  /** The longest bar length as a percentage of the bar area; defaults to 90. */
   readonly maxLengthPct: number;
   /** `true` fills the bar with a gradient, `false` with a solid colour. */
   readonly gradient: boolean;
@@ -206,9 +206,9 @@ export interface CfDataBarInput {
   fill: ColorInput;
   /** `true` shows the cell value beside the bar, `false` hides it; omitted or `null` keeps the default, `true`. */
   showValue?: boolean | null;
-  /** The shortest bar length as a percentage of the cell width; omitted or `null` keeps the default, 10. */
+  /** The shortest bar length as a percentage of the bar area; omitted or `null` keeps the default, 10. */
   minLengthPct?: number | null;
-  /** The longest bar length as a percentage of the cell width; omitted or `null` keeps the default, 90. */
+  /** The longest bar length as a percentage of the bar area; omitted or `null` keeps the default, 90. */
   maxLengthPct?: number | null;
   /** `true` fills the bar with a gradient, `false` with a solid colour; omitted or `null` keeps the default, a
    *  gradient. */

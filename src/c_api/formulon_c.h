@@ -6553,7 +6553,8 @@ typedef struct {
   uint32_t dxf_index;
   /** The interpolated fill colour of a colour-scale match, resolved to RGB; kind `NONE` for other kinds. */
   fm_color_t color;
-  /** Length of the data bar as a percentage (0 to 100) of the cell width. Active for a data-bar match; otherwise 0. */
+  /** Length of the data bar as a percentage (0 to 100) of the bar area, which is the cell width less a fixed padding.
+   *  Active for a data-bar match; otherwise 0. */
   double bar_length_pct;
   /** Position of the data-bar axis as a percentage of the cell width from the left edge: 0 at the left edge, 50 when
    *  centred. Active for a data-bar match; otherwise 0. */
@@ -7919,12 +7920,12 @@ typedef struct {
   int32_t data_bar_show_value; /* fm_tristate_t */
   /** 1 when `data_bar_min_length_pct` is set; 0 means the rule states none, which means 10. A read sets it to 1. */
   int32_t has_data_bar_min_length_pct;
-  /** The shortest data-bar length as a percentage of the cell width, 0 to 100; read only when
+  /** The shortest data-bar length as a percentage of the bar area, 0 to 100; read only when
    *  `has_data_bar_min_length_pct` is 1. */
   uint32_t data_bar_min_length_pct;
   /** 1 when `data_bar_max_length_pct` is set; 0 means the rule states none, which means 90. A read sets it to 1. */
   int32_t has_data_bar_max_length_pct;
-  /** The longest data-bar length as a percentage of the cell width, 0 to 100; read only when
+  /** The longest data-bar length as a percentage of the bar area, 0 to 100; read only when
    *  `has_data_bar_max_length_pct` is 1. */
   uint32_t data_bar_max_length_pct;
   /** An `fm_tristate_t`: `DEFAULT` or `TRUE` fills the data bar with a gradient, `FALSE` with a solid colour; a read
@@ -8167,11 +8168,11 @@ typedef struct {
   int32_t show_value;
   /** Operation on `min_length_pct`; `CLEAR` restores 10. */
   fm_patch_op_t min_length_pct_op;
-  /** The shortest data-bar length as a percentage of the cell width, 0 to 100. */
+  /** The shortest data-bar length as a percentage of the bar area, 0 to 100. */
   uint32_t min_length_pct;
   /** Operation on `max_length_pct`; `CLEAR` restores 90. */
   fm_patch_op_t max_length_pct_op;
-  /** The longest data-bar length as a percentage of the cell width, 0 to 100. */
+  /** The longest data-bar length as a percentage of the bar area, 0 to 100. */
   uint32_t max_length_pct;
   /** Operation on `gradient`; `CLEAR` restores the gradient fill. */
   fm_patch_op_t gradient_op;
