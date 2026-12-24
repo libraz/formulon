@@ -462,6 +462,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/external_range_cap_test.cpp
   unit/eval/position_only_intersection_test.cpp
   unit/eval/formula_read_intersection_test.cpp
+  unit/eval/isref_intersection_test.cpp
   unit/eval/builtins_stats_test.cpp
   unit/eval/builtins_subtotal_test.cpp
   unit/eval/builtins_aggregate_fn_test.cpp

@@ -439,7 +439,7 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   // A name is a reference when it stands for one (`=LET(r, A1, ISREF(r))`), not when it stands for a value
   // (`=LET(x, 5, ISREF(x))`); an evaluated argument is one when it holds an area or a union, not a grid.
   // A union expression is one when it evaluates to a union: `ISREF((A1:A2,C1:C2))` is TRUE, while a 3-D operand
-  // makes the union an error and the answer FALSE.
+  // makes the union an error and the answer FALSE. An intersection is one when its ranges overlap; disjoint is #NULL!.
   // A `:` chain over names is a reference when its operands resolve to one area on one sheet; the answer never
   // depends on the cells' values.
   if (is_range_with_name_operand(arg)) {
@@ -453,7 +453,7 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
                                                   &top, &left, &bottom, &right, &err, EndpointRead::kKindOnly));
   }
   if (is_evaluated_reference(arg) || arg.kind() == parser::NodeKind::Literal ||
-      arg.kind() == parser::NodeKind::UnionOp) {
+      arg.kind() == parser::NodeKind::UnionOp || arg.kind() == parser::NodeKind::IntersectOp) {
     const Value v = arg.kind() == parser::NodeKind::Literal
                         ? arg.as_literal()
                         : eval_node_ref(arg, arena, registry, ctx.without_dynamic_read_callback());
