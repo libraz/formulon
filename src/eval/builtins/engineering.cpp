@@ -152,8 +152,8 @@ Expected<int, ErrorCode> read_places(const Value* args, std::uint32_t arity) {
 
 // Extracts the input digit string for *2* source-side parsing. For Text,
 // returns the view as-is (caller trims nothing -- Excel rejects leading /
-// trailing whitespace with #NUM!). For Number and Bool, renders the
-// truncated integer form. Empty text reads as "0".
+// trailing whitespace with #NUM!). A Number renders its integer form; one
+// with a fraction is #NUM!. Empty text reads as "0".
 Expected<std::string, ErrorCode> input_digit_string(const Value& v) {
   switch (v.kind()) {
     case ValueKind::Text: {
@@ -165,14 +165,12 @@ Expected<std::string, ErrorCode> input_digit_string(const Value& v) {
     }
     case ValueKind::Number: {
       const double d = v.as_number();
-      if (std::isnan(d) || std::isinf(d)) {
+      // A fraction is not a digit string (`BIN2DEC(1.5)` is #NUM!). A negative
+      // number is rejected by decode_digit_string, which refuses the '-'.
+      const double t = std::trunc(d);
+      if (std::isnan(d) || std::isinf(d) || t != d) {
         return ErrorCode::Num;
       }
-      // Truncate toward zero. Negative numeric inputs are not a valid
-      // BIN/OCT/HEX "digit string" and are rejected at parse time because
-      // decoded strings never carry a sign -- decode_digit_string will
-      // reject the '-' character as an invalid digit.
-      const double t = std::trunc(d);
       // Use a fixed-width scratch buffer: the magnitude fits in a 64-bit
       // integer (signed range is well below 2^63 for our bases).
       char buf[32];

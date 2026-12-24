@@ -285,6 +285,19 @@ TEST(BuiltinsEngineering, Bin2DecTooManyDigits) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
+// A number with a fraction is not a digit string, though its integer part would be.
+TEST(BuiltinsEngineering, FractionalNumberInputIsNum) {
+  for (const char* src : {"=BIN2DEC(1.5)", "=OCT2DEC(1.5)", "=HEX2DEC(1.5)", "=BIN2OCT(1.5)", "=BIN2HEX(1.5)",
+                          "=OCT2BIN(1.5)", "=OCT2HEX(1.5)", "=HEX2BIN(1.5)", "=HEX2OCT(1.5)"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;
+  }
+  const Value whole = EvalSource("=BIN2DEC(101)");
+  ASSERT_TRUE(whole.is_number());
+  EXPECT_EQ(whole.as_number(), 5.0);
+}
+
 TEST(BuiltinsEngineering, EmptyTextReadsAsZero) {
   const Value dec = EvalSource("=BIN2DEC(\"\")");
   ASSERT_TRUE(dec.is_number());
