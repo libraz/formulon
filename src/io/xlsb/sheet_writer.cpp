@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -92,6 +93,21 @@ struct ColSpan {
   std::uint32_t first;
   std::uint32_t last;
 };
+
+/// Widens `spans`, kept ordered by segment, to cover `col`.
+void AddColToSpans(std::vector<ColSpan>& spans, std::uint32_t col) {
+  const std::uint32_t segment = col / 1024U;
+  std::size_t at = 0;
+  while (at < spans.size() && spans[at].segment < segment) {
+    ++at;
+  }
+  if (at < spans.size() && spans[at].segment == segment) {
+    spans[at].first = std::min(spans[at].first, col);
+    spans[at].last = std::max(spans[at].last, col);
+    return;
+  }
+  spans.insert(spans.begin() + static_cast<std::ptrdiff_t>(at), ColSpan{segment, col, col});
+}
 
 /// Emits a `BrtRowHdr` for `row`. [MS-XLSB] §2.4.770 layout:
 ///   * rw         : u32 (0-based row index)
@@ -490,7 +506,60 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
 
   std::unordered_set<std::uint64_t> downgraded_array_anchors;
 
+  // A row header's spans cover its 16-row block: every column the block's rows emit, and the anchor column of each
+  // note and thread in the block, as Excel saves them. Only emitted cells count, never empty slots. Plans and spans
+  // are built one block at a time, just before the block's rows are written.
+  constexpr std::uint32_t kSpanBlockRows = 16U;
+  std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> anchor_cols_by_block;
+  for (const CellComment& note : sheet.comments()) {
+    anchor_cols_by_block[note.row / kSpanBlockRows].push_back(note.col);
+  }
+  for (const ThreadedComment& thread : sheet.threaded_comments()) {
+    anchor_cols_by_block[thread.row / kSpanBlockRows].push_back(thread.col);
+  }
+  std::vector<RowEmitPlan> block_plans;
   std::vector<ColSpan> spans;
+  std::size_t block_begin = 0;
+  std::size_t block_end = 0;
+  const auto start_block = [&](std::size_t first) {
+    const std::uint32_t block = row_indices[first] / kSpanBlockRows;
+    block_begin = first;
+    block_end = first;
+    while (block_end < row_indices.size() && row_indices[block_end] / kSpanBlockRows == block) {
+      ++block_end;
+    }
+    block_plans.assign(block_end - block_begin, RowEmitPlan());
+    spans.clear();
+    for (std::size_t i = block_begin; i < block_end; ++i) {
+      const std::uint32_t row = row_indices[i];
+      const auto stored_it = sheet.rows().find(row);
+      const auto phantom_it = phantoms.find(row);
+      RowEmitPlan& plan = block_plans[i - block_begin];
+      if (stored_it != sheet.rows().end()) {
+        plan = row_emit_plan(sheet, row, stored_it->second, phantom_it != phantoms.end());
+        for (const auto& [col, cell] : stored_it->second) {
+          if (!IsEmptySlot(sheet, row, col, cell)) {
+            AddColToSpans(spans, col);
+          }
+        }
+      }
+      for (const EmittedRun& piece : plan.runs) {
+        AddPieceToSpans(piece.first, piece.end, [&spans](std::uint32_t col) { AddColToSpans(spans, col); });
+      }
+      if (phantom_it != phantoms.end()) {
+        for (const auto& entry : phantom_it->second) {
+          AddColToSpans(spans, entry.first);
+        }
+      }
+    }
+    const auto anchors_it = anchor_cols_by_block.find(block);
+    if (anchors_it != anchor_cols_by_block.end()) {
+      for (const std::uint32_t col : anchors_it->second) {
+        AddColToSpans(spans, col);
+      }
+    }
+  };
+
   std::vector<std::uint8_t> cell_payload;
   // Cells inside a merged range take the plan's merged entries.
   MergedCellIndex merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
@@ -507,7 +576,11 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     emit_u32(cell_payload, vm);
     emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtValueMeta), cell_payload);
   };
-  for (const std::uint32_t row : row_indices) {
+  for (std::size_t row_at = 0; row_at < row_indices.size(); ++row_at) {
+    if (row_at == block_end) {
+      start_block(row_at);
+    }
+    const std::uint32_t row = row_indices[row_at];
     const RowLayout* row_layout = find_row_override(sheet.layout(), row);
     const auto stored_it = sheet.rows().find(row);
     const RowCells* row_cells = stored_it != sheet.rows().end() ? &stored_it->second : nullptr;
@@ -517,8 +590,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
 
     // Blank formatted columns, written as `BrtCellBlank` records, or the
     // row's explicit defaults written as its own xf-0 row format.
-    const RowEmitPlan plan =
-        row_cells != nullptr ? row_emit_plan(sheet, row, *row_cells, row_phantoms != nullptr) : RowEmitPlan();
+    const RowEmitPlan& plan = block_plans[row_at - block_begin];
     const std::vector<EmittedRun>& runs = plan.runs;
     RowLayout converted;
     if (plan.as_row_format) {
@@ -547,44 +619,6 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     }
     if (!any && row_layout == nullptr) {
       continue;
-    }
-
-    // BrtRowHdr represents cells in 1,024-column segments.  Include only
-    // cells actually emitted below; leading default-constructed slots must
-    // not enlarge a span.
-    spans.clear();
-    // Spans are kept ordered by segment as they are added.
-    auto add_to_span = [&spans](std::uint32_t col) {
-      const std::uint32_t segment = col / 1024U;
-      std::size_t at = 0;
-      while (at < spans.size() && spans[at].segment < segment) {
-        ++at;
-      }
-      if (at < spans.size() && spans[at].segment == segment) {
-        spans[at].first = std::min(spans[at].first, col);
-        spans[at].last = std::max(spans[at].last, col);
-        return;
-      }
-      spans.push_back(ColSpan{segment, col, col});
-      for (std::size_t i = spans.size() - 1U; i > at; --i) {
-        std::swap(spans[i], spans[i - 1U]);
-      }
-    };
-    if (row_cells != nullptr) {
-      for (const auto& [col, cell] : *row_cells) {
-        if (!IsEmptySlot(sheet, row, col, cell)) {
-          add_to_span(col);
-        }
-      }
-    }
-    for (const EmittedRun& piece : runs) {
-      AddPieceToSpans(piece.first, piece.end, add_to_span);
-    }
-    if (row_phantoms != nullptr) {
-      for (const auto& [col, phantom] : *row_phantoms) {
-        (void)phantom;
-        add_to_span(col);
-      }
     }
 
     EmitRowHeader(body, row, row_layout, sheet.format_defaults().zero_height, default_row_twips, spans, style_plan);
