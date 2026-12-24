@@ -510,13 +510,14 @@ Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
   });
   remove_and_reindex_tables(tables_, index);
 
-  // Parts owned by the removed sheet point past the end afterwards, so they read as stale.
+  // Parts owned by the removed sheet point at no sheet afterwards, so they read as stale.
   for (PassthroughPart& part : passthrough_parts_) {
-    if (part.retained_origin != PassthroughPart::RetainedOrigin::kPivotTable) {
+    if (part.retained_origin != PassthroughPart::RetainedOrigin::kPivotTable ||
+        part.origin_sheet_index == PassthroughPart::kRemovedSheet) {
       continue;
     }
     if (part.origin_sheet_index == index) {
-      part.origin_sheet_index = sheets_.size();
+      part.origin_sheet_index = PassthroughPart::kRemovedSheet;
     } else if (part.origin_sheet_index > index) {
       --part.origin_sheet_index;
     }
