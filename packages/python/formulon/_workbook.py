@@ -66,7 +66,6 @@ from ._c import (
     FormulaSyntaxError,
     FormulonError,
     InvalidFileError,
-    ValueKind,
     _argument_message,
     _call_message,
     _NoCopy,
@@ -600,6 +599,10 @@ from ._validation_records import (  # noqa: F401 -- re-exported: the package and
     DataValidation,
     DataValidationInput,
     ValidationOutcome,
+)
+from ._value_codec import (  # noqa: F401 -- re-exported: the package and the handle modules import them from here
+    _write_value_input,
+    to_native,
 )
 from ._value_records import (  # noqa: F401 -- re-exported: the package and the handle modules import them from here
     _ERROR_DISPLAY_NAMES,
@@ -1177,43 +1180,6 @@ def _require_workbook_handle(handle: int) -> int:
 # `_uint` / `_sint` live in `formulon._c` (imported above) alongside
 # `FormulonError`: they validate a value right at the WASM call boundary
 # that module owns, and `_c.py`'s own `fm_get_status_name` call needs one too.
-
-# ---------------------------------------------------------------------------
-# Value POD
-# ---------------------------------------------------------------------------
-
-
-def to_native(value: Value) -> NativeValue:
-    """Convert a tagged :class:`Value` to plain Python data (:data:`NativeValue`).
-
-    - ``BLANK`` -> ``None``
-    - ``NUMBER`` -> ``float``
-    - ``BOOL`` -> ``bool``
-    - ``TEXT`` -> ``str``
-    - ``ERROR`` -> :class:`ExcelError` (Excel cell errors are values,
-      not Python exceptions)
-    - ``PICTURE`` -> :class:`ExcelPicture`
-    - ``ARRAY`` -> a list of rows, each a list of the cells' native values
-
-    Raises:
-      TypeError: when ``value`` is not a :class:`Value`.
-    """
-    kind = value_input(value, "value").kind
-    if kind is ValueKind.BLANK:
-        return None
-    if kind is ValueKind.NUMBER:
-        return value.number
-    if kind is ValueKind.BOOL:
-        return value.boolean
-    if kind is ValueKind.TEXT:
-        return value.text
-    if kind is ValueKind.ERROR:
-        return ExcelError(cast(ErrorCode, value.error_code))
-    if kind is ValueKind.PICTURE:
-        return ExcelPicture(cast(int, value.picture_id))
-    assert kind is ValueKind.ARRAY, f"a {kind.name} value never reaches a public read"
-    return [[to_native(cell) for cell in row] for row in cast(Tuple[Tuple[Value, ...], ...], value.array)]
-
 
 # ---------------------------------------------------------------------------
 # Iteration tuples
@@ -2050,26 +2016,6 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
         },
     )
     return ptr
-
-
-def _write_value_input(value: Value, value_ptr: int, scope: _ArgScope, *, path: str) -> None:
-    """Write ``value`` (named ``path`` in a refusal) as a value struct at ``value_ptr``.
-
-    ``value`` is a :class:`Value`, so its payload matches its
-    kind. A text payload's buffer is allocated through ``scope``.
-    """
-    payload = b"\x00" * 8
-    if value.kind == ValueKind.NUMBER:
-        payload = struct.pack("<d", value.number)
-    elif value.kind == ValueKind.BOOL:
-        payload = struct.pack("<i", 1 if value.boolean else 0) + b"\x00" * 4
-    elif value.kind == ValueKind.ERROR:
-        payload = struct.pack("<i", value.error_code) + b"\x00" * 4
-    elif value.kind == ValueKind.TEXT:
-        payload = struct.pack("<I", scope.cstr(value.text, path=f"{path}.text")) + b"\x00" * 4
-    elif value.kind == ValueKind.PICTURE:
-        payload = struct.pack("<I", _uint(cast(int, value.picture_id), "picture_id", role="quantity")) + b"\x00" * 4
-    LIB.write_bytes(value_ptr, struct.pack("<i", value.kind) + b"\x00" * 4 + payload)
 
 
 def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _ArgScope, path: str) -> int:
