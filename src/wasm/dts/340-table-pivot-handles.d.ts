@@ -372,10 +372,10 @@ export interface Pivot {
    *  group field appended to the pivot cache, finest first, named and
    *  labelled in the workbook's locale; this pivot shows them in the
    *  field's place, coarsest outermost, and another pivot showing the field
-   *  shows them before it. `PivotCalendar.Japanese` groups the years by era
-   *  year (`calendar` defaults to Gregorian). `intervalDays` (default `1`) above 1 groups by runs of days and
-   *  needs `periods === PivotDatePeriod.Days`. `start` / `end` are a
-   *  {@link DateInput}; omitted, they take the field's first value and its
+   *  shows them before it. Every pivot on the cache is redrawn at once.
+   *  `PivotCalendar.Japanese` groups the years by era year (`calendar` defaults to Gregorian). `intervalDays`
+   *  (default `1`) above 1 groups by runs of days and needs `periods === PivotDatePeriod.Days`. `start` / `end`
+   *  are a {@link DateInput}; omitted, they take the field's first value and its
    *  last (the midnight after it for a date without a time). The record `getFieldDateGroup` returned is
    *  accepted as it is; an `autoStart` / `autoEnd` of `true` makes that bound follow the data whatever `start` /
    *  `end` hold; an `autoStart` / `autoEnd` of `false` with its bound omitted is a `TypeError`. An empty or unknown
@@ -385,8 +385,8 @@ export interface Pivot {
    *  fields. A refusal changes nothing. The field must hold only dates (values from date-formatted cells, or record
    *  values given as a {@link DateInput}): a plain number is a value that is not a date even when it is a valid serial.
    *  Excel's object model silently groups such a field by 1 numerically instead, which is `setFieldNumericGroup` with
-   *  an `interval` of 1. A report that cannot be placed (occupied range, sheet edge) is blocked with `#SPILL!` at its
-   *  anchor and the call succeeds.
+   *  an `interval` of 1. A report on the cache that cannot be placed (occupied range, sheet edge) is blocked with
+   *  `#SPILL!` at its anchor and the call succeeds.
    *
    *  A `group` of `null` removes the date grouping of pivot field `fieldIndex` (a source field, or one of its
    *  group fields) from every pivot on its cache; the field returns to the axis position its group fields held.
@@ -401,18 +401,20 @@ export interface Pivot {
   /** Reads the date grouping over pivot field `fieldIndex` (a source field, or one of its group fields); `null`
    *  when the field is not date-grouped. */
   getFieldDateGroup(fieldIndex: PivotFieldRef): PivotDateGroup | null;
-  /** Groups the number field `fieldIndex` (a source field, or its group field) into ranges of `group.interval`,
-   *  replacing any grouping it has. The group items are `<start`, one range per `interval` from `start` up to
-   *  the first edge at or past `end`, then `>`. With whole-number settings a range reads `a-(a+interval-1)`,
-   *  otherwise `a-(a+interval)`; each number has 15 significant digits, takes exponent form past 20 characters
-   *  and uses the workbook locale's decimal separator. An omitted `start` / `end` follows the field's smallest and
-   *  largest value. The record `getFieldNumericGroup` returned is accepted as it is; an `autoStart` /
-   *  `autoEnd` of `true` makes that bound follow the data whatever `start` / `end` hold; an `autoStart` /
-   *  `autoEnd` of `false` with its bound omitted is a `TypeError`. A non-positive interval, a
+  /** Groups the number field `fieldIndex` (a source field, or the group field of a two-field group a file holds)
+   *  into ranges of `group.interval`, replacing any grouping it has. The group items are `<start`, one range per
+   *  `interval` from `start` up to the first edge at or past `end`, then `>`. With whole-number settings a range
+   *  reads `a-(a+interval-1)`, otherwise `a-(a+interval)`; each number has 15 significant digits, takes exponent
+   *  form past 20 characters and uses the workbook locale's decimal separator. An omitted `start` / `end` follows
+   *  the field's smallest and largest value. The record `getFieldNumericGroup` returned is accepted as it is;
+   *  an `autoStart` / `autoEnd` of `true` makes that bound follow the data whatever `start` / `end` hold;
+   *  an `autoStart` / `autoEnd` of `false` with its bound omitted is a `TypeError`. A non-positive interval, a
    *  non-finite interval or bound, a start after the end, or more group items than a field holds (Excel's limit of
    *  1,048,576 unique items) is `StatusCode.InvalidArgument`; a field that is calculated or holds a blank, a value
-   *  that is not a number, or no value is `StatusCode.PreconditionFailed`. A refusal changes nothing. A report that
-   *  cannot be placed (occupied range, sheet edge) is blocked with `#SPILL!` at its anchor and the call succeeds.
+   *  that is not a number, or no value is `StatusCode.PreconditionFailed`, as is a field whose separate group fields
+   *  (a date grouping, or a two-field numeric group a file holds) are not the last fields. A refusal changes
+   *  nothing. A report on the cache that cannot be placed (occupied range, sheet edge) is blocked with `#SPILL!` at
+   *  its anchor and the call succeeds.
    *
    *  A `group` of `null` removes the numeric grouping of the field from every pivot on its cache; a field that is not
    *  grouped is left as it is.
@@ -421,8 +423,8 @@ export interface Pivot {
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
   setFieldNumericGroup(fieldIndex: PivotFieldRef, group: PivotNumericGroupInput | null): void;
-  /** Reads the numeric grouping over pivot field `fieldIndex` (a source field, or its group field); `null` when the
-   *  field is not numerically grouped. */
+  /** Reads the numeric grouping over pivot field `fieldIndex` (a source field, or the group field of a two-field
+   *  group a file holds); `null` when the field is not numerically grouped. */
   getFieldNumericGroup(fieldIndex: PivotFieldRef): PivotNumericGroup | null;
   /** Reads the row-axis field order (the list `setRowFieldOrder` takes). */
   getRowFieldOrder(): readonly number[];

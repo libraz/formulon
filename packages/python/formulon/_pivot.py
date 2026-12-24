@@ -936,7 +936,8 @@ class Pivot(_NoCopy):
         it has is replaced. Each period becomes a group field appended to the
         pivot cache, finest first, named and labelled in the workbook's locale;
         this pivot shows them in the field's place, coarsest outermost, and
-        another pivot showing the field shows them before it.
+        another pivot showing the field shows them before it. Every pivot on
+        the cache is redrawn at once.
         ``PivotCalendar.JAPANESE`` groups the years by era year.
         ``group.interval_days`` above 1 groups by runs of days and needs
         ``periods`` to be ``PivotDatePeriod.DAYS`` alone. ``start`` / ``end`` are
@@ -949,8 +950,8 @@ class Pivot(_NoCopy):
         ``date`` / ``datetime``): a plain number is a value that is not a date even when it is a
         valid serial. Excel's object model silently groups such a field by 1 numerically instead,
         which is :meth:`set_field_numeric_group` with an ``interval`` of 1.
-        A report that cannot be placed (occupied range, sheet edge) is blocked with ``#SPILL!``
-        at its anchor and the call succeeds; a refusal changes nothing.
+        A report on the cache that cannot be placed (occupied range, sheet edge) is blocked with
+        ``#SPILL!`` at its anchor and the call succeeds; a refusal changes nothing.
 
         ``None`` removes the grouping: the group fields leave every pivot on the
         cache and the field returns to the axis position they held. The group
@@ -1027,7 +1028,9 @@ class Pivot(_NoCopy):
         )
 
     def get_field_numeric_group(self, field_index: PivotFieldRef) -> Optional[PivotNumericGroup]:
-        """The numeric grouping over pivot field ``field_index`` (a source field or its group field).
+        """The numeric grouping over pivot field ``field_index``.
+
+        ``field_index`` is a source field or the group field of a two-field group a file holds.
 
         ``None`` when the field is not numerically grouped. The record holds what
         :meth:`set_field_numeric_group` takes; see :class:`PivotNumericGroup` for the bounds.
@@ -1063,7 +1066,8 @@ class Pivot(_NoCopy):
     ) -> None:
         """Group the number field ``field_index`` into ranges of ``group.interval``, or ungroup it with ``None``.
 
-        ``field_index`` is a source field or its group field; any grouping it has is replaced. The group
+        ``field_index`` is a source field or the group field of a two-field group a file holds; any grouping it
+        has is replaced. The group
         items are ``<start``, one range per ``interval`` from ``start`` up to the first edge at or past ``end``, then
         ``>``. With whole-number settings a range reads ``a-(a+interval-1)``, otherwise ``a-(a+interval)``; each
         number has 15 significant digits, takes exponent form past 20 characters and uses the workbook locale's
@@ -1071,8 +1075,8 @@ class Pivot(_NoCopy):
         :class:`PivotNumericGroup` that :meth:`get_field_numeric_group` returned is accepted as it is; an
         ``auto_start`` / ``auto_end`` of true makes that bound follow the data whatever ``start`` / ``end`` hold.
         ``None`` removes the grouping from every pivot on the cache; a field that is not grouped is left as it is.
-        A report that cannot be placed (occupied range, sheet edge) is blocked with ``#SPILL!`` at its anchor and
-        the call succeeds; a refusal changes nothing.
+        A report on the cache that cannot be placed (occupied range, sheet edge) is blocked with ``#SPILL!`` at its
+        anchor and the call succeeds; a refusal changes nothing.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -1083,7 +1087,9 @@ class Pivot(_NoCopy):
           FormulonError: with ``code == StatusCode.INVALID_ARGUMENT`` for a non-positive or non-finite interval, a
             non-finite bound, a start after the end, or a grouping that would make more items than a field holds
             (Excel's limit of 1,048,576 unique items); with ``PRECONDITION_FAILED`` when the field is calculated
-            or holds a blank, a value that is not a number, or no value.
+            or holds a blank, a value that is not a number, or no value, and when the field's separate group
+            fields (a date grouping, or a two-field numeric group a file holds) are not the last fields of the
+            cache.
             Also raised if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """

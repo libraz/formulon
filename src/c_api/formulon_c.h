@@ -10621,7 +10621,7 @@ typedef struct {
  * first, named and labelled in the workbook profile's locale. Every pivot on
  * the cache gains them: this pivot shows them in the field's place on its
  * axis, coarsest outermost; another pivot showing the field shows them
- * before it. `interval_days` above 1 groups by runs of that many days and
+ * before it. Every pivot on the cache is redrawn at once. `interval_days` above 1 groups by runs of that many days and
  * needs `periods == FM_PIVOT_PERIOD_DAYS`.
  * `FM_PIVOT_CALENDAR_JAPANESE` groups the years period by era year.
  *
@@ -10636,8 +10636,8 @@ typedef struct {
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
- * @return `FM_STATUS_OK` (0) on success, also when a regrown report on the cache cannot be placed
- *           (an occupied range, the sheet edge): the grouping is applied and that report is withheld
+ * @return `FM_STATUS_OK` (0) on success, also when a report on the cache cannot be placed (an
+ *           occupied range, the sheet edge): the grouping is applied and that report is blocked
  *           with `#SPILL!` at its anchor; every refusal below is returned before anything changes;
  *         a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for `periods` of 0
@@ -10690,8 +10690,8 @@ typedef struct {
 } fm_pivot_numeric_group_t;
 
 /**
- * @brief Groups the number field `field_index` (a source field, or its group
- *        field) into ranges of `group->interval`, replacing any grouping it
+ * @brief Groups the number field `field_index` (a source field, or the group
+ *        field of a two-field group a file holds) into ranges of `group->interval`, replacing any grouping it
  *        has; a `NULL` `group` removes the grouping.
  *
  * The group items, as a refresh regenerates them, are `<start`, one
@@ -10711,8 +10711,8 @@ typedef struct {
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
- * @return `FM_STATUS_OK` (0) on success, also when a regrown report on the cache cannot be placed
- *           (an occupied range, the sheet edge): the grouping is applied and that report is withheld
+ * @return `FM_STATUS_OK` (0) on success, also when a report on the cache cannot be placed (an
+ *           occupied range, the sheet edge): the grouping is applied and that report is blocked
  *           with `#SPILL!` at its anchor; every refusal below is returned before anything changes;
  *         a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for a non-positive or non-finite `interval`,
@@ -10721,14 +10721,15 @@ typedef struct {
  *         limit of 1,048,576 unique items; context `part=pivot_field_items requested=<n> limit=1048576`);
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when the field holds a blank or a value that is
  *         not a number, holds no number to take a following bound from, is a calculated field, or
- *         is grouped and its group fields are not the last fields of the cache.
+ *         has separate group fields (a date grouping, or a two-field numeric group a file holds) that
+ *         are not the last fields of the cache.
  */
 FM_API fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                           size_t field_index, const fm_pivot_numeric_group_t* group);
 
 /**
  * @brief Reads the numeric grouping over the field `field_index` (a source
- *        field, or its group field) into `*out`.
+ *        field, or the group field of a two-field group a file holds) into `*out`.
  *
  * `*out_present` is `0` when the field is not numerically grouped, and `*out`
  * is then left zeroed apart from `struct_size`. Otherwise the record can be
