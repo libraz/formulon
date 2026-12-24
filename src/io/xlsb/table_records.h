@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -75,6 +76,26 @@ Expected<TableMetadata, Error> read_table_bin(ByteSpan part, std::size_t sheet_i
 Expected<void, Error> decode_table_formulas(TableMetadata& table, const TableFormulaBytes& formulas,
                                             const FeatureFormulaReadContext& ctx,
                                             const std::vector<TableMetadata>* tables);
+
+/// True when a table part writes `col`'s totals-row formula: BrtListTrFmla
+/// exists only under the `custom` totals function.
+bool writes_totals_row_formula(const TableColumn& col);
+
+/// Calls `visit` with the text and sheet of every formula a table part
+/// writes: each calculated-column formula and each written totals-row formula.
+template <typename Visit>
+void ForEachWrittenTableFormula(const Workbook& wb, Visit&& visit) {
+  for (const TableMetadata& table : wb.tables()) {
+    for (const TableColumn& column : table.columns) {
+      if (!column.calculated_column_formula.empty()) {
+        visit(std::string_view(column.calculated_column_formula), table.sheet_index);
+      }
+      if (writes_totals_row_formula(column)) {
+        visit(std::string_view(column.totals_row_formula), table.sheet_index);
+      }
+    }
+  }
+}
 
 /// Serialises `table` as a table part with BrtBeginList `idList` = `id`.
 /// `lost` counts the settings the records cannot hold and the formulas that

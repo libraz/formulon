@@ -257,7 +257,7 @@ void NameCollector::visit(std::string_view formula, SheetFormulaSite site, const
 }
 
 void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
-  ForEachTableFormula(wb, [&](std::string_view formula, std::size_t sheet_index) {
+  ForEachWrittenTableFormula(wb, [&](std::string_view formula, std::size_t sheet_index) {
     CollectNamesFromFormula(formula, static_cast<std::int32_t>(sheet_index), defined_scopes, names, seen, invisible,
                             invisible_seen, qualified, {}, user_function_names);
   });
@@ -750,7 +750,7 @@ void SheetRangeCollector::visit(std::string_view formula, SheetFormulaSite site,
 
 Expected<SheetRangeTable, Error> SheetRangeCollector::finish() {
   // A table part's own formulas are encoded against the same tables.
-  ForEachTableFormula(wb, [&](std::string_view formula, std::size_t) {
+  ForEachWrittenTableFormula(wb, [&](std::string_view formula, std::size_t) {
     CollectSheetRangesFromFormula(formula, sheet_names, collected, seen);
   });
   OrderByUseHint(wb, collected.links, collected.xti);

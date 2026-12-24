@@ -1444,6 +1444,24 @@ TEST(XlsbTableFidelity, AnExternalTotalsFormulaSavesExcelsTokens) {
             PayloadsOf(EntryText(excel, "xl/workbook.bin"), kBrtExternSheet));
 }
 
+// A totals-row formula under a non-custom totals function has no BrtListTrFmla, so it adds nothing to the workbook
+// part either: no `_xlfn.CONCAT` declaration and no XTI for the sheet it names. Under `custom` it declares.
+TEST(XlsbTableFidelity, AnUnwrittenTotalsFormulaLeavesTheWorkbookPartAlone) {
+  constexpr std::uint16_t kBrtName = 39;
+  const auto book = [](const char* function, const char* formula) {
+    Workbook wb = AuthoredBook();
+    wb.add_sheet("Other");
+    TableColumn& tax = wb.mutable_tables()[0].columns[2];
+    tax.totals_function = function;
+    tax.totals_row_formula = formula;
+    return SaveXlsb(wb);
+  };
+  const std::vector<std::uint8_t> unwritten = book("sum", "CONCAT(Other!A1,\"x\")");
+  EXPECT_EQ(EntryText(unwritten, "xl/workbook.bin"), EntryText(book("sum", ""), "xl/workbook.bin"));
+  EXPECT_TRUE(PayloadsOf(EntryText(unwritten, "xl/workbook.bin"), kBrtName).empty());
+  EXPECT_EQ(PayloadsOf(EntryText(book("custom", "CONCAT(Other!A1,\"x\")"), "xl/workbook.bin"), kBrtName).size(), 1U);
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

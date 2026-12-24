@@ -520,7 +520,7 @@ std::uint32_t EmitListCol(std::vector<std::uint8_t>& out, const TableColumn& col
       ++lost;
     }
   }
-  if (ilta == kIltaCustom && !col.totals_row_formula.empty()) {
+  if (writes_totals_row_formula(col)) {
     if (auto bytes = EncodeListFormula(col.totals_row_formula, ctx)) {
       emit_record(out, kBrtListTrFmla, *bytes);
     } else {
@@ -616,6 +616,10 @@ std::optional<TableMetadata> ReadRetainedIdentity(const std::vector<std::uint8_t
 }
 
 }  // namespace
+
+bool writes_totals_row_formula(const TableColumn& col) {
+  return IltaFor(col.totals_function) == kIltaCustom && !col.totals_row_formula.empty();
+}
 
 Expected<TableMetadata, Error> read_table_bin(ByteSpan part, std::size_t sheet_index, TableFormulaBytes* formulas,
                                               ReadDiagnostics* diagnostics) {
