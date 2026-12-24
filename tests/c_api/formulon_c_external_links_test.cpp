@@ -173,6 +173,63 @@ TEST(FormulonCApiExternalLinks, CfRuleNamingANewBookBindsIt) {
   EXPECT_EQ(LinkCount(wb.handle), 2U);
 }
 
+// A refused add binds no book, even when the refusal comes after its formulas parsed.
+TEST(FormulonCApiExternalLinks, RefusedCfRuleNamingANewBookBindsNothing) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cf_rule_t held = FM_STRUCT_INIT(fm_cf_rule_t);
+  held.type = 0;  // Expression
+  held.formula1 = "A1>0";
+  held.ranges = &sqref;
+  held.range_count = 1;
+  held.id = "{3B4F1C22-0000-4000-8000-0123456789AB}";
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &held, ignored_id()), 0) << fm_get_last_error_message();
+
+  fm_cf_rule_t rule = held;
+  rule.formula1 = "[Book.xlsx]Sheet1!$A$1>0";
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, ignored_id()), FM_STATUS_ALREADY_EXISTS);
+  EXPECT_EQ(LinkCount(wb.handle), 0U);
+
+  fm_cf_rule_t bar = FM_STRUCT_INIT(fm_cf_rule_t);
+  bar.type = 3;  // DataBar
+  bar.ranges = &sqref;
+  bar.range_count = 1;
+  bar.id = held.id;
+  bar.has_data_bar = 1;
+  bar.data_bar_min = fm_cfvo_t{FM_CF_VALUE_OBJECT_TYPE_FORMULA, FM_TRISTATE_TRUE, "[Other.xlsx]Sheet1!$A$1"};
+  bar.data_bar_max = fm_cfvo_t{FM_CF_VALUE_OBJECT_TYPE_MAX, FM_TRISTATE_TRUE, nullptr};
+  bar.data_bar_fill.kind = static_cast<uint8_t>(FM_COLOR_KIND_RGB);
+  bar.data_bar_fill.argb = 0xFF638EC6U;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &bar, ignored_id()), FM_STATUS_ALREADY_EXISTS);
+  EXPECT_EQ(LinkCount(wb.handle), 0U);
+}
+
+TEST(FormulonCApiExternalLinks, CfRuleBindsThresholdBooksBeforeFormulaBooks) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cf_rule_t bar = FM_STRUCT_INIT(fm_cf_rule_t);
+  bar.type = 3;  // DataBar
+  bar.formula1 = "[First.xlsx]Sheet1!$A$1";
+  bar.ranges = &sqref;
+  bar.range_count = 1;
+  bar.has_data_bar = 1;
+  bar.data_bar_min = fm_cfvo_t{FM_CF_VALUE_OBJECT_TYPE_FORMULA, FM_TRISTATE_TRUE, "[Second.xlsx]Sheet1!$A$1"};
+  bar.data_bar_max = fm_cfvo_t{FM_CF_VALUE_OBJECT_TYPE_MAX, FM_TRISTATE_TRUE, nullptr};
+  bar.data_bar_fill.kind = static_cast<uint8_t>(FM_COLOR_KIND_RGB);
+  bar.data_bar_fill.argb = 0xFF638EC6U;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &bar, ignored_id()), 0) << fm_get_last_error_message();
+  ASSERT_EQ(LinkCount(wb.handle), 2U);
+  const char* const expected[] = {"Second.xlsx", "First.xlsx"};
+  for (std::size_t i = 0; i < 2U; ++i) {
+    fm_external_link_info_t rec = FM_STRUCT_INIT(fm_external_link_info_t);
+    ASSERT_EQ(fm_workbook_get_external_link_at(wb.handle, i, &rec), 0);
+    ASSERT_NE(rec.target, nullptr);
+    EXPECT_NE(std::string(rec.target).find(expected[i]), std::string::npos) << rec.target;
+  }
+}
+
 TEST(FormulonCApiExternalLinks, ValidationNamingANewBookBindsIt) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

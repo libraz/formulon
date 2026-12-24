@@ -488,15 +488,14 @@ struct KeptFormulas {
   bool icon_thresholds = false;
 };
 
-// Checks every threshold of `out_rule`'s visual payload that holds a formula, then
-// stores each the way files carry it (see `ingest_entered_formula`). A kept
-// threshold takes its stored formula instead.
-fm_status_t store_cfvo_formulas(fm_workbook_t* wb, const KeptFormulas& kept, formulon::cf::CFRule* out_rule) {
-  struct Threshold {
-    formulon::cf::CfValueObject* value;
-    const char* context;  // the `field=<name>` its parse failure reports
-    const formulon::cf::CfValueObject* kept;
-  };
+// A threshold of a rule's visual payload, and the stored one an update keeps in its place.
+struct Threshold {
+  formulon::cf::CfValueObject* value;
+  const char* context;  // the `field=<name>` its parse failure reports
+  const formulon::cf::CfValueObject* kept;
+};
+
+std::vector<Threshold> thresholds_of(const KeptFormulas& kept, formulon::cf::CFRule* out_rule) {
   std::vector<Threshold> cfvos;
   if (out_rule->color_scale.has_value()) {
     auto& thresholds = out_rule->color_scale->thresholds;
@@ -520,7 +519,13 @@ fm_status_t store_cfvo_formulas(fm_workbook_t* wb, const KeptFormulas& kept, for
                        kept.icon_thresholds ? &kept.rule->icon_set->thresholds[i] : nullptr});
     }
   }
-  for (const Threshold& t : cfvos) {
+  return cfvos;
+}
+
+// Checks every threshold of `out_rule`'s visual payload that holds a formula. A
+// kept threshold takes its stored formula instead.
+fm_status_t check_cfvo_formulas(fm_workbook_t* wb, const KeptFormulas& kept, formulon::cf::CFRule* out_rule) {
+  for (const Threshold& t : thresholds_of(kept, out_rule)) {
     if (!formulon::cf::cfvo_holds_formula(*t.value)) {
       continue;
     }
@@ -534,12 +539,26 @@ fm_status_t store_cfvo_formulas(fm_workbook_t* wb, const KeptFormulas& kept, for
     }
     t.value->value = std::move(stored);
   }
-  for (const Threshold& t : cfvos) {
+  return 0;
+}
+
+// Stores the formulas a checked rule enters the way files carry them (see
+// `ingest_entered_formula`). It binds the books they name, so it runs once
+// nothing can refuse the call.
+void ingest_rule_formulas(fm_workbook_t* wb, const fm_cf_rule_t& rule, const KeptFormulas& kept,
+                          formulon::cf::CFRule* out_rule) {
+  // Thresholds first: the order books are bound in numbers their external links.
+  for (const Threshold& t : thresholds_of(kept, out_rule)) {
     if (t.kept == nullptr && formulon::cf::cfvo_holds_formula(*t.value)) {
       t.value->value = ingest_entered_formula(wb, t.value->value);
     }
   }
-  return 0;
+  if (!kept.formula1 && rule.formula1 != nullptr && rule.formula1[0] != '\0') {
+    out_rule->formula1 = ingest_entered_formula(wb, *out_rule->formula1);
+  }
+  if (!kept.formula2 && rule.formula2 != nullptr && rule.formula2[0] != '\0') {
+    out_rule->formula2 = ingest_entered_formula(wb, *out_rule->formula2);
+  }
 }
 
 }  // namespace
@@ -711,7 +730,8 @@ fm_status_t copy_payloads(const fm_cf_rule_t& rule, formulon::cf::CFRule* out) {
 
 // Builds the model rule a validated record states, over `sqref`, except for
 // its id and priority, which the callers assign. The formulas `kept` names
-// come from its rule unchecked.
+// come from its rule unchecked; the others are checked, and the callers store
+// them with `ingest_rule_formulas` once nothing else can refuse.
 fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::vector<formulon::cf::CFCellRange>& sqref,
                        const KeptFormulas& kept, formulon::cf::CFRule* out_rule) {
   out_rule->type = static_cast<formulon::cf::RuleType>(rule.type);
@@ -770,17 +790,7 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::v
   if (auto rc = copy_payloads(rule, out_rule); rc != 0) {
     return rc;
   }
-  if (auto rc = store_cfvo_formulas(wb, kept, out_rule); rc != 0) {
-    return rc;
-  }
-  // Every check passed, so binding the books the formulas name commits nothing early.
-  if (!kept.formula1 && rule.formula1 != nullptr && rule.formula1[0] != '\0') {
-    out_rule->formula1 = ingest_entered_formula(wb, *out_rule->formula1);
-  }
-  if (!kept.formula2 && rule.formula2 != nullptr && rule.formula2[0] != '\0') {
-    out_rule->formula2 = ingest_entered_formula(wb, *out_rule->formula2);
-  }
-  return 0;
+  return check_cfvo_formulas(wb, kept, out_rule);
 }
 
 std::vector<formulon::cf::CFCellRange> sqref_from_c(const fm_cell_rect_t* ranges, std::size_t count) {
@@ -832,6 +842,7 @@ extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet
   if (auto rc = assign_id(*rule, wb->workbook().sheet(sheet_index), sheet_index, &out_rule); rc != 0) {
     return rc;
   }
+  ingest_rule_formulas(wb, *rule, KeptFormulas{}, &out_rule);
 
   const std::string stored_id = out_rule.id;
   new_block.rules.push_back(std::move(out_rule));
@@ -1209,6 +1220,7 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   if (auto rc = build_rule(wb, merged, sqref, kept, &updated); rc != 0) {
     return rc;
   }
+  ingest_rule_formulas(wb, merged, kept, &updated);
   updated.id = current.id;
   updated.ext_lst_raw = current.ext_lst_raw;
   // A stored index the styles table cannot resolve reads as absent; an
