@@ -829,6 +829,7 @@ emscripten::val JsWorkbook::addThreadedComment(uint32_t sheet, emscripten::val c
   c.id = id;
   c.row = reader.u32(comment, "row", 0U, "comment.row");
   c.col = reader.u32(comment, "col", 0U, "comment.col");
+  c.done = reader.boolean(comment, "done", false, "comment.done") ? 1 : 0;
   if (!reader.ok()) {
     return emscripten::val::undefined();
   }
@@ -836,7 +837,6 @@ emscripten::val JsWorkbook::addThreadedComment(uint32_t sheet, emscripten::val c
   c.created = created;
   c.text = text.c_str();
   c.parent_id = parent_id;
-  c.done = reader.boolean(comment, "done", false, "comment.done") ? 1 : 0;
   c.mentions = mentions.items.empty() ? nullptr : mentions.items.data();
   c.mentions_count = static_cast<uint32_t>(mentions.items.size());
   const char* out_id = nullptr;

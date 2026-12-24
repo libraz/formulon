@@ -110,6 +110,18 @@ describe('a null or missing field of a threaded comment record is a TypeError', 
     });
   });
 
+  it('a non-string text or a non-boolean done names comment.text or comment.done and adds no comment', () => {
+    withComment((ws, person) => {
+      expectTypeErrorAt(() => ws.addThreadedComment({ ...base(person), text: 5 }), 'comment.text', 'must be a string');
+      expectTypeErrorAt(
+        () => ws.addThreadedComment({ ...base(person), done: 'y' }),
+        'comment.done',
+        'must be a boolean',
+      );
+      assert.equal(ws.listThreadedComments().length, 0);
+    });
+  });
+
   it('a missing mention personId, start or end is a TypeError naming it', () => {
     withComment((ws, person) => {
       const cases = [
