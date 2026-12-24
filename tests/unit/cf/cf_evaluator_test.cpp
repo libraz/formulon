@@ -47,9 +47,25 @@ TEST(CFEvaluator, ContainsBlanksMatchesEmptyAndWhitespaceOnlyText) {
   CFRule r = MakeRule(RuleType::ContainsBlanks);
   EXPECT_TRUE(match_rule(r, Value::text("")));
   EXPECT_TRUE(match_rule(r, Value::text("   ")));
-  EXPECT_TRUE(match_rule(r, Value::text("\xE3\x80\x80")));  // U+3000 ideographic space
   EXPECT_FALSE(match_rule(r, Value::text("x")));
   EXPECT_FALSE(match_rule(r, Value::text(" x ")));
+}
+
+// TRIM strips the ideographic space U+3000 only under a DBCS profile, so it is blank there and text elsewhere.
+TEST(CFEvaluator, BlanksRuleTreatsIdeographicSpaceAsTrimDoes) {
+  CFRule blanks = MakeRule(RuleType::ContainsBlanks);
+  CFRule not_blanks = MakeRule(RuleType::NotContainsBlanks);
+  const Value ideographic = Value::text("\xE3\x80\x80");
+  {
+    const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+    EXPECT_TRUE(match_rule(blanks, ideographic));
+    EXPECT_FALSE(match_rule(not_blanks, ideographic));
+  }
+  {
+    const eval::ScopedEvalProfile scope(mac_365_en_us_profile());
+    EXPECT_FALSE(match_rule(blanks, ideographic));
+    EXPECT_TRUE(match_rule(not_blanks, ideographic));
+  }
 }
 
 TEST(CFEvaluator, NotContainsBlanksIsComplementOfContainsBlanks) {

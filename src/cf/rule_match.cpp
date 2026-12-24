@@ -103,7 +103,7 @@ bool match_cell_is(const CFRule& rule, const Value& cell_value) {
 // Excel stores and evaluates a Blanks CF rule as `LEN(TRIM(A1))=0`, so a
 // formula-produced empty string or a whitespace-only cell counts as blank,
 // not only a truly empty cell. Mirrors TRIM's own trimmable-character set
-// (ASCII space and the ideographic space U+3000) — see text.cpp's `Trim`.
+// (ASCII space; the ideographic space U+3000 under a DBCS profile only) — see text.cpp's `Trim`.
 bool is_cf_blank(const Value& cell_value) {
   if (cell_value.is_blank()) {
     return true;
@@ -118,7 +118,8 @@ bool is_cf_blank(const Value& cell_value) {
       continue;
     }
     if (i + 3 <= text.size() && static_cast<unsigned char>(text[i]) == 0xE3u &&
-        static_cast<unsigned char>(text[i + 1]) == 0x80u && static_cast<unsigned char>(text[i + 2]) == 0x80u) {
+        static_cast<unsigned char>(text[i + 1]) == 0x80u && static_cast<unsigned char>(text[i + 2]) == 0x80u &&
+        eval::text_detail::uses_dbcs_profile()) {
       i += 3;
       continue;
     }
