@@ -1,7 +1,9 @@
 // PtgList flag bits against the Excel-written workbooks under tests/fixtures/excel: the writer may set only bits
-// some Excel-written PtgList carries, and the reader accepts a PtgList whose unused bit is set.
+// some Excel-written PtgList carries, the reader accepts a PtgList whose unused bit is set, and an explicit `#Data`
+// keeps the row type Excel stores for it.
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -12,6 +14,7 @@
 #include "cell.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
@@ -32,6 +35,7 @@ namespace {
 constexpr std::uint8_t kPtgList = 0x18;
 constexpr std::uint8_t kEptgList = 0x19;
 constexpr std::size_t kFlagsAt = 4;  // ptg, eptg, ixti
+constexpr std::size_t kPtgListSize = 14;
 constexpr std::uint16_t kUnusedBit = 0x0200;
 constexpr std::uint16_t kBrtFmlaString = 8;
 constexpr std::uint16_t kBrtFmlaNum = 9;
@@ -210,6 +214,62 @@ TEST(XlsbPtgListFlags, ReaderAcceptsTheUnusedBit) {
     EXPECT_EQ(actual->formula_text, expected->formula_text);
     EXPECT_NE(actual->formula_text.find("[h3]"), std::string::npos) << actual->formula_text;
   }
+}
+
+/// The 14-byte PtgList tokens of `.bin` part `name` of `package`, in record order.
+std::vector<std::vector<std::uint8_t>> PtgListTokens(const std::vector<std::uint8_t>& package,
+                                                     const std::string& name) {
+  std::vector<std::vector<std::uint8_t>> out;
+  ZipReader zip;
+  if (!zip.open(SpanOf(package))) {
+    return out;
+  }
+  auto part = zip.read_entry(name);
+  if (!part) {
+    return out;
+  }
+  const std::vector<std::uint8_t>& bytes = part.value();
+  for (const std::size_t ptg : PtgListOffsets(bytes)) {
+    if (ptg + kPtgListSize <= bytes.size()) {
+      out.emplace_back(bytes.begin() + static_cast<std::ptrdiff_t>(ptg),
+                       bytes.begin() + static_cast<std::ptrdiff_t>(ptg + kPtgListSize));
+    }
+  }
+  return out;
+}
+
+// Excel stores `Table1[#Data]` as row type 4 (B2:B4 of the fixture hold `=ROWS(Table1[#Data])`): the specifier
+// survives the read, the xlsx text and the xlsb save, and an entered `#Data` saves as the same token.
+TEST(XlsbPtgListFlags, ExplicitDataSpecifierKeepsExcelRowType) {
+  const std::vector<std::uint8_t> package = ReadFile(Fixture("table_data_specifier.xlsb"));
+  const std::vector<std::vector<std::uint8_t>> excel = PtgListTokens(package, "xl/worksheets/sheet1.bin");
+  ASSERT_EQ(excel.size(), 3U);
+  auto loaded = read_xlsb(SpanOf(package));
+  ASSERT_TRUE(static_cast<bool>(loaded));
+  Workbook& wb = loaded.value().workbook;
+  for (std::uint32_t row = 1; row <= 3U; ++row) {
+    const Cell* cell = wb.sheet(0).cell_at(row, 1);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_EQ(cell->formula_text, "=ROWS(Table1[#Data])");
+  }
+
+  auto xlsx = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsx));
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(xlsx.value()))));
+  auto sheet_xml = zip.read_entry("xl/worksheets/sheet1.xml");
+  ASSERT_TRUE(static_cast<bool>(sheet_xml));
+  const std::string xml(sheet_xml.value().begin(), sheet_xml.value().end());
+  EXPECT_NE(xml.find("<f>ROWS(Table1[#Data])</f>"), std::string::npos) << xml;
+  EXPECT_EQ(xml.find("Table1[]"), std::string::npos) << xml;
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 4, 1, "=ROWS(Table1[#Data])")));
+  const std::vector<std::vector<std::uint8_t>> ours = PtgListTokens(WriteXlsb(wb), "xl/worksheets/sheet1.bin");
+  ASSERT_EQ(ours.size(), 4U);
+  for (std::size_t i = 0; i < excel.size(); ++i) {
+    EXPECT_EQ(ours[i], excel[i]) << "token " << i;
+  }
+  EXPECT_EQ(ours[3], excel[0]);
 }
 
 }  // namespace

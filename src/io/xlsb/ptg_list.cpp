@@ -87,12 +87,14 @@ const XlsbRetainedTable* FindRetainedTable(const SheetRangeTable& ranges, std::s
   return found == sheet_names::kNotFound ? nullptr : &ranges.retained_tables[found];
 }
 
-std::optional<std::uint8_t> RowTypeFor(std::uint8_t selectors) {
+/// The local row type of `selectors`; Excel stores an explicit `#Data` with no column as row type 4.
+std::optional<std::uint8_t> RowTypeFor(std::uint8_t selectors, bool has_columns) {
   using Spec = parser::StructuredRefSpecifiers;
   switch (selectors) {
     case 0:
-    case Spec::kData:
       return kRowsData;
+    case Spec::kData:
+      return has_columns ? kRowsData : kRowsData2;
     case Spec::kAll:
       return kRowsAll;
     case Spec::kHeaders:
@@ -276,7 +278,11 @@ Expected<parser::AstNode*, Error> decode_ptg_list(ByteSpan& cursor, Arena& arena
   std::vector<std::string> specs;
   switch (row_type) {
     case kRowsData:
+      break;
     case kRowsData2:
+      if (columns == 0U) {
+        specs = {"#Data"};
+      }
       break;
     case kRowsDataHeaders:
       specs = {"#Headers", "#Data"};
@@ -495,7 +501,7 @@ Expected<void, Error> encode_ptg_list(std::vector<std::uint8_t>& out, const pars
     return Unsupported("structured reference payload has no PtgList form");
   }
   const parser::StructuredRefPayload& payload = *parsed;
-  const std::optional<std::uint8_t> row_type = RowTypeFor(payload.specifiers);
+  const std::optional<std::uint8_t> row_type = RowTypeFor(payload.specifiers, !payload.columns.empty());
   if (!row_type) {
     return Unsupported("structured reference selectors have no PtgRowType");
   }
