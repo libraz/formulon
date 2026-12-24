@@ -225,6 +225,8 @@ class AxisWalk {
       for (std::size_t df = 0; df < table_.data_fields().size(); ++df) {
         leaf_cursor_ = leaf_start;
         subtotal_cursor_ = subtotal_start;
+        // A collapsed item under the previous data field must not mark this one.
+        collapsing_ = false;
         path_.push_back(table_.data_fields()[df].name);
         node_path_.push_back(nullptr);
         if (depth == shape_.depth) {

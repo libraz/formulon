@@ -595,6 +595,74 @@ TEST(PivotLayoutOptions, ItemLabelsReportTheirExpandCollapseState) {
   ExpectExpansionStates(ProjectCells(columns, cache));
 }
 
+// Rows Region, Values, Product, Size with the last Product item collapsed: no data field's group row reports
+// the expanded Region as collapsed.
+TEST(PivotLayoutOptions, CollapsedInnerItemDoesNotCollapseTheNextDataFieldGroup) {
+  PivotCache cache;
+  cache.set_cache_id(kCacheId);
+  for (const char* name : {"Region", "Product", "Size", "Amt", "Qty"}) {
+    cache.mutable_fields().push_back(PivotCacheField{name, {}});
+  }
+  for (const char* region : {"North", "South"}) {
+    for (const char* product : {"A", "B"}) {
+      PivotCacheRecord rec;
+      rec.cells.push_back(owned_text(cache, region));
+      rec.cells.push_back(owned_text(cache, product));
+      rec.cells.push_back(owned_text(cache, "S"));
+      rec.cells.push_back(Value::number(1.0));
+      rec.cells.push_back(Value::number(2.0));
+      cache.mutable_records().push_back(std::move(rec));
+    }
+  }
+  PivotTable table;
+  table.set_name("PivotTable1");
+  table.set_pivot_cache_id(kCacheId);
+  table.set_anchor(2, 0, 1, 1);
+  for (const char* name : {"Region", "Product", "Size", "Amt", "Qty"}) {
+    PivotField field;
+    field.source_name = name;
+    field.axis = PivotAxis::None;
+    table.mutable_fields().push_back(std::move(field));
+  }
+  for (std::size_t i = 0; i < 3U; ++i) {
+    table.mutable_fields()[i].axis = PivotAxis::Row;
+  }
+  table.mutable_fields()[3].axis = PivotAxis::Value;
+  table.mutable_fields()[4].axis = PivotAxis::Value;
+  table.mutable_fields()[0].fill_down_labels = true;
+  for (const char* name : {"North", "South"}) {
+    PivotItem item;
+    item.name = name;
+    table.mutable_fields()[0].items.push_back(std::move(item));
+  }
+  for (const char* name : {"A", "B"}) {
+    PivotItem item;
+    item.name = name;
+    table.mutable_fields()[1].items.push_back(std::move(item));
+  }
+  table.mutable_fields()[1].items[1].show_detail = false;
+  table.mutable_row_field_order() = {0, 1, 2};
+  table.set_row_values_position(1);
+  for (const auto& [name, field_index] :
+       {std::pair<const char*, std::uint32_t>{"Sum of Amt", 3U}, {"Sum of Qty", 4U}}) {
+    PivotDataField data;
+    data.name = name;
+    data.field_index = field_index;
+    data.aggregation = Aggregation::Sum;
+    table.mutable_data_fields().push_back(std::move(data));
+  }
+  table.set_layout(PivotLayout::Outline);
+
+  std::size_t regions = 0;
+  for (const PivotCell& cell : ProjectCells(table, cache).cells) {
+    if (cell.value.is_text() && (cell.value.as_text() == "North" || cell.value.as_text() == "South")) {
+      EXPECT_EQ(cell.collapsed, std::optional<bool>(false)) << cell.row << "," << cell.col;
+      ++regions;
+    }
+  }
+  EXPECT_GE(regions, 4U);
+}
+
 TEST(PivotLayoutOptions, NumberAndDateItemsCarryTheirValue) {
   PivotCache cache;
   cache.set_cache_id(kCacheId);
