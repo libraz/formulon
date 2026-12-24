@@ -1,0 +1,170 @@
+suite: match_type_sign
+description: >
+  MATCH reads match_type by its sign: any positive value is ascending, any negative descending, zero exact; a one-element array or one-cell range is a lookup array, a bare scalar is not.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: match_type_sign_k0a
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{1,5,9},1)"
+    formula_cell: K1
+
+  - id: match_type_sign_k0b
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(5,{1,5,9},0)"
+    formula_cell: K2
+
+  - id: match_type_sign_k0c
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,A15:A17,1)"
+    formula_cell: K3
+
+  - id: match_type_sign_k0d
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(5,A15:A17,0)"
+    formula_cell: K4
+
+  - id: match_type_sign_k0e
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{9,5,1},-1)"
+    formula_cell: K5
+
+  - id: match_type_sign_k0f
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,A19:A21,-1)"
+    formula_cell: K6
+
+  - id: match_type_sign_k1
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{1,5,9},2)"
+    formula_cell: K7
+
+  - id: match_type_sign_k2
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(5,{1,5,9},2)"
+    formula_cell: K8
+
+  - id: match_type_sign_k3
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{1,5,9}+0,2)"
+    formula_cell: K9
+
+  - id: match_type_sign_k4
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,A15:A17,2)"
+    formula_cell: K10
+
+  - id: match_type_sign_k5
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,A15:A16,2)"
+    formula_cell: K11
+
+  - id: match_type_sign_k6
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,OFFSET(A15,0,0,3),2)"
+    formula_cell: K12
+
+  - id: match_type_sign_k7
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,INDEX((A15:A17),0),2)"
+    formula_cell: K13
+
+  - id: match_type_sign_k8
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(1,1,2)"
+    formula_cell: K14
+
+  - id: match_type_sign_k9
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(2,1,2)"
+    formula_cell: K15
+
+  - id: match_type_sign_ka
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(2,{1},2)"
+    formula_cell: K16
+
+  - id: match_type_sign_kb
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(2,A23,2)"
+    formula_cell: K17
+
+  - id: match_type_sign_kc
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(2,1,1)"
+    formula_cell: K18
+
+  - id: match_type_sign_kd
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(2,{1},1)"
+    formula_cell: K19
+
+  - id: match_type_sign_ke
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(2,A23,1)"
+    formula_cell: K20
+
+  - id: match_type_sign_kf
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(A13,{1,5,9},2)"
+    formula_cell: K21
+
+  - id: match_type_sign_kg
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(A13,A15:A17,2)"
+    formula_cell: K22
+
+  - id: match_type_sign_kh
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(A13,OFFSET(A15,0,0,3),2)"
+    formula_cell: K23
+
+  - id: match_type_sign_ki
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{9,5,1},-2)"
+    formula_cell: K24
+
+  - id: match_type_sign_kj
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,A19:A21,-2)"
+    formula_cell: K25
+
+  - id: match_type_sign_kk
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{9,5,1}+0,-2)"
+    formula_cell: K26
+
+  - id: match_type_sign_kl
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{1,5,9},3)"
+    formula_cell: K27
+
+  - id: match_type_sign_km
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{9,5,1},-3)"
+    formula_cell: K28
+
+  - id: match_type_sign_kn
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{1,5,9},1.5)"
+    formula_cell: K29
+
+  - id: match_type_sign_ko
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{1,5,9},0.5)"
+    formula_cell: K30
+
+  - id: match_type_sign_kp
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,{1,5,9},\"2\")"
+    formula_cell: K31
+
+  - id: match_type_sign_kq
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,A15:A17,\"2\")"
+    formula_cell: K32
+
+  - id: match_type_sign_kr
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=MATCH(6,A15:A17,3)"
+    formula_cell: K33

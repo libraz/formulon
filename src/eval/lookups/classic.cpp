@@ -487,7 +487,7 @@ Value match_lookup_one(const std::vector<Value>& cells, const Value& lookup, int
 // `Ref` with a 1-D shape (row vector or column vector); a 2-D range yields
 // `#N/A`.
 //
-// match_type semantics:
+// match_type semantics (by sign, untruncated):
 //   *  1 (default) - ascending array, binary search (`approximate_search`).
 //      Wildcards are NOT honoured.
 //   *  0           - exact match with DOS-style wildcards (`*`, `?`, `~`)
@@ -528,34 +528,19 @@ Value eval_match_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     return fail_lookup(lookup, arena, Value::error(ErrorCode::NA));
   }
 
-  // match_type: default 1. The scalar path retains its existing {-1, 0, 1}
-  // validation. Mac Excel's array path instead coerces any finite positive
-  // mode to ascending and any finite negative mode to descending; in
-  // particular, MATCH(array, range, 2) is not a global invalid result.
+  // match_type: default 1. Excel reads only its sign: positive is ascending, zero exact, negative descending.
   int match_type = 1;
   if (arity == 3) {
     const Value mt_val = eval_node(call.as_call_arg(2), arena, registry, ctx);
     if (mt_val.is_error()) {
       return fail_lookup(lookup, arena, Value::error(ErrorCode::Ref));
     }
-    auto mt_index = coerce_to_index_number(mt_val);
-    if (!mt_index) {
-      return fail_lookup(lookup, arena, Value::error(mt_index.error()));
+    auto mt_number = coerce_to_number(mt_val);
+    if (!mt_number) {
+      return fail_lookup(lookup, arena, Value::error(mt_number.error()));
     }
-    const double mt_raw = mt_index.value();
-    if (mt_raw == -1.0) {
-      match_type = -1;
-    } else if (mt_raw == 0.0) {
-      match_type = 0;
-    } else if (mt_raw == 1.0) {
-      match_type = 1;
-    } else if (array_lookup && mt_raw > 0.0) {
-      match_type = 1;
-    } else if (array_lookup && mt_raw < 0.0) {
-      match_type = -1;
-    } else {
-      return fail_lookup(lookup, arena, Value::error(ErrorCode::NA));
-    }
+    const double mt_raw = mt_number.value();
+    match_type = mt_raw > 0.0 ? 1 : (mt_raw < 0.0 ? -1 : 0);
   }
 
   const std::size_t n = cells.size();

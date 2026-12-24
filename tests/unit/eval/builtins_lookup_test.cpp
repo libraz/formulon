@@ -63,17 +63,11 @@ TEST(BuiltinsMatch, ExactMatchArrayLiteralUsesSharedRangeMaterialization) {
   EXPECT_EQ(v.as_number(), 2.0);
 }
 
-TEST(BuiltinsMatch, FractionalMatchTypeTruncatesTowardZeroLikeXmatch) {
-  // Every integer argument in the lookup family narrows through the shared
-  // truncate-toward-zero helper, so `-0.5` is mode 0 (exact) for MATCH just
-  // as it is for XMATCH — never mode -1 via a floor.
-  const Value match = EvalSource("=MATCH(2,{1;2;3},-0.5)");
-  ASSERT_TRUE(match.is_number()) << "a fractional match_type must not flip MATCH into descending mode";
-  EXPECT_EQ(match.as_number(), 2.0);
-
+TEST(BuiltinsMatch, XmatchTruncatesAFractionalMatchModeTowardZero) {
+  // XMATCH narrows `-0.5` toward zero to mode 0 (exact); MATCH reads its type by sign instead.
   const Value xmatch = EvalSource("=XMATCH(2,{1;2;3},-0.5)");
   ASSERT_TRUE(xmatch.is_number());
-  EXPECT_EQ(xmatch.as_number(), match.as_number());
+  EXPECT_EQ(xmatch.as_number(), 2.0);
 }
 
 TEST(BuiltinsMatch, ArrayLookupValueExactPreservesShapeAndErrors) {
@@ -291,12 +285,41 @@ TEST(BuiltinsMatch, CrossSheetLookupArray) {
   EXPECT_EQ(v.as_number(), 2.0);
 }
 
-TEST(BuiltinsMatch, InvalidMatchTypeIsNa) {
+TEST(BuiltinsMatch, MatchTypeIsReadBySign) {
   Workbook wb = Workbook::create();
-  wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
-  const Value v = EvalSourceIn("=MATCH(1, A1:A1, 2)", wb, wb.sheet(0));
-  ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.as_error(), ErrorCode::NA);
+  for (std::uint32_t i = 0; i < 3; ++i) {
+    wb.sheet(0).set_cell_value(i, 0, Value::number(1.0 + 4.0 * i));  // A1:A3 = 1, 5, 9
+    wb.sheet(0).set_cell_value(i, 1, Value::number(9.0 - 4.0 * i));  // B1:B3 = 9, 5, 1
+  }
+  wb.sheet(0).set_cell_value(4, 0, Value::number(1.0));  // A5
+  struct Case {
+    const char* formula;
+    double want;
+  };
+  const Case cases[] = {
+      {"=MATCH(6,{1,5,9},2)", 2.0},
+      {"=MATCH(5,{1,5,9},2)", 2.0},
+      {"=MATCH(6,A1:A3,3)", 2.0},
+      {"=MATCH(6,{1,5,9},1.5)", 2.0},
+      {"=MATCH(6,{1,5,9},0.5)", 2.0},
+      {"=MATCH(6,{1,5,9},\"2\")", 2.0},
+      {"=MATCH(6,OFFSET(A1,0,0,3),2)", 2.0},
+      {"=MATCH(6,{9,5,1},-2)", 1.0},
+      {"=MATCH(6,B1:B3,-3)", 1.0},
+      {"=MATCH(2,{1},2)", 1.0},
+      {"=MATCH(2,A5,2)", 1.0},
+  };
+  for (const Case& c : cases) {
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << c.formula;
+    EXPECT_EQ(v.as_number(), c.want) << c.formula;
+  }
+  // A bare scalar is no lookup array, whatever the type.
+  for (const char* formula : {"=MATCH(1,1,2)", "=MATCH(2,1,1)"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::NA) << formula;
+  }
 }
 
 TEST(BuiltinsMatch, WrongArityIsValueError) {

@@ -1,0 +1,1964 @@
+{
+  "suite": "match_type_sign",
+  "description": "MATCH reads match_type by its sign: any positive value is ascending, any negative descending, zero exact; a one-element array or one-cell range is a lookup array, a bare scalar is not.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T15:01:12Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "match_type_sign_k0a",
+      "formula": "=MATCH(6,{1,5,9},1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K1",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k0b",
+      "formula": "=MATCH(5,{1,5,9},0)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K2",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k0c",
+      "formula": "=MATCH(6,A15:A17,1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K3",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k0d",
+      "formula": "=MATCH(5,A15:A17,0)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K4",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k0e",
+      "formula": "=MATCH(6,{9,5,1},-1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K5",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_k0f",
+      "formula": "=MATCH(6,A19:A21,-1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K6",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_k1",
+      "formula": "=MATCH(6,{1,5,9},2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K7",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k2",
+      "formula": "=MATCH(5,{1,5,9},2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K8",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k3",
+      "formula": "=MATCH(6,{1,5,9}+0,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K9",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k4",
+      "formula": "=MATCH(6,A15:A17,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K10",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k5",
+      "formula": "=MATCH(6,A15:A16,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K11",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k6",
+      "formula": "=MATCH(6,OFFSET(A15,0,0,3),2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K12",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k7",
+      "formula": "=MATCH(6,INDEX((A15:A17),0),2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K13",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_k8",
+      "formula": "=MATCH(1,1,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K14",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "match_type_sign_k9",
+      "formula": "=MATCH(2,1,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K15",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "match_type_sign_ka",
+      "formula": "=MATCH(2,{1},2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K16",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_kb",
+      "formula": "=MATCH(2,A23,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K17",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_kc",
+      "formula": "=MATCH(2,1,1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K18",
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "match_type_sign_kd",
+      "formula": "=MATCH(2,{1},1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K19",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_ke",
+      "formula": "=MATCH(2,A23,1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K20",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_kf",
+      "formula": "=MATCH(A13,{1,5,9},2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K21",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_kg",
+      "formula": "=MATCH(A13,A15:A17,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K22",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_kh",
+      "formula": "=MATCH(A13,OFFSET(A15,0,0,3),2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K23",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_ki",
+      "formula": "=MATCH(6,{9,5,1},-2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K24",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_kj",
+      "formula": "=MATCH(6,A19:A21,-2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K25",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_kk",
+      "formula": "=MATCH(6,{9,5,1}+0,-2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K26",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_kl",
+      "formula": "=MATCH(6,{1,5,9},3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K27",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_km",
+      "formula": "=MATCH(6,{9,5,1},-3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K28",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "match_type_sign_kn",
+      "formula": "=MATCH(6,{1,5,9},1.5)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K29",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_ko",
+      "formula": "=MATCH(6,{1,5,9},0.5)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K30",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_kp",
+      "formula": "=MATCH(6,{1,5,9},\"2\")",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K31",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_kq",
+      "formula": "=MATCH(6,A15:A17,\"2\")",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K32",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "match_type_sign_kr",
+      "formula": "=MATCH(6,A15:A17,3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "K33",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    }
+  ]
+}
