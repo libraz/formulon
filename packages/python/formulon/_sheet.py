@@ -10,13 +10,11 @@ from __future__ import annotations
 import builtins
 import datetime
 import decimal
-import inspect
 import itertools
 import numbers
 import struct
 from typing import (
     Any,
-    Callable,
     Dict,
     Iterator,
     List,
@@ -24,7 +22,6 @@ from typing import (
     Optional,
     Sequence,
     Tuple,
-    TypeVar,
     Union,
     cast,
     overload,
@@ -87,6 +84,12 @@ from ._cell_values import (  # noqa: F401 -- re-exported: the package and the ha
     _range_cell,
     _value_of_input,
     _with_cell_context,
+)
+from ._coordinate_forms import (  # noqa: F401 -- re-exported: the package and the handle modules import them from here
+    _COORDINATE_FORMS,
+    _F,
+    _coordinate_form,
+    _span_form,
 )
 from ._handle_tables import READ_ONLY_KEYS
 from ._inputs import cell_rect, civil_datetime, date_serial, normalize_record_ranges, serial_datetime
@@ -876,21 +879,6 @@ _WHOLE_SHEET = CellRect(first_row=0, first_col=0, last_row=_LAST_ROW, last_col=_
 
 # An argument slot the caller left empty; ``None`` is a real argument value.
 _MISSING: Any = object()
-
-_F = TypeVar("_F", bound=Callable[..., Any])
-_COORDINATE_FORMS: Dict[str, inspect.Signature] = {}
-
-
-def _coordinate_form(stub: _F) -> _F:
-    """Record ``stub``, a method's coordinate-form overload, as that method's ``inspect`` signature."""
-    _COORDINATE_FORMS[stub.__qualname__] = inspect.signature(stub)
-    return stub
-
-
-def _span_form(stub: _F) -> _F:
-    """Record ``stub``, a method's number-pair overload of a row or column span, as its ``inspect`` signature."""
-    _COORDINATE_FORMS[stub.__qualname__] = inspect.signature(stub)
-    return stub
 
 
 def _bind(args: Tuple[Any, ...], kwargs: Dict[str, Any], names: Sequence[str]) -> List[Any]:
