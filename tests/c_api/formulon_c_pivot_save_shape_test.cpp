@@ -844,3 +844,129 @@ TEST(FormulonCApiPivotSaveShape, DataSourceCleanFollowsHowTheSourceIsGiven) {
     EXPECT_EQ(XlsbDataSourceClean(ExtractZipEntry(Save(wb.handle, FM_WORKBOOK_FORMAT_XLSB), kCacheBin)), c.clean);
   }
 }
+
+// ---------------------------------------------------------------------------
+// A never-refreshed host-built cache saved to both containers
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// Region on rows and a sum of Amt, with Note (text and a blank) and Qty (numbers) left off every axis. Every field
+/// is added before any record, the records are set inline and the cache is never refreshed.
+std::uint32_t BuildOffAxisPivot(fm_workbook_t* wb) {
+  struct Row {
+    const char* region;
+    double amt;
+    const char* note;  // nullptr is a blank.
+    double qty;
+  };
+  constexpr Row kOffAxisRows[] = {
+      {"North", 100, "a", 1}, {"South", 200, "b", 2}, {"North", 300, nullptr, 3.5}, {"South", 400, "a", 4}};
+  const char* const headers[] = {"Region", "Amt", "Note", "Qty"};
+  std::uint32_t cache_id = 0;
+  EXPECT_EQ(fm_workbook_add_pivot_cache(wb, 0, &cache_id), 0) << fm_get_last_error_message();
+  EXPECT_EQ(SetPivotCacheWorksheetSource(wb, cache_id, 1, "A1:D5", "Sheet1", nullptr), 0);
+  for (std::uint32_t c = 0; c < 4U; ++c) {
+    std::size_t idx = 99;
+    EXPECT_EQ(fm_workbook_add_pivot_cache_field(wb, cache_id, headers[c], &idx), 0) << fm_get_last_error_message();
+    EXPECT_EQ(fm_sheet_set_text(wb, 0U, 0U, c, headers[c]), 0);
+  }
+  std::uint32_t r = 1U;
+  for (const Row& row : kOffAxisRows) {
+    EXPECT_EQ(fm_sheet_set_text(wb, 0U, r, 0U, row.region), 0);
+    EXPECT_EQ(fm_sheet_set_number(wb, 0U, r, 1U, row.amt), 0);
+    if (row.note != nullptr) {
+      EXPECT_EQ(fm_sheet_set_text(wb, 0U, r, 2U, row.note), 0);
+    }
+    EXPECT_EQ(fm_sheet_set_number(wb, 0U, r, 3U, row.qty), 0);
+    ++r;
+    std::size_t record = 99;
+    EXPECT_EQ(fm_workbook_add_pivot_cache_record(wb, cache_id, &record), 0);
+    SetText(wb, cache_id, record, 0, row.region);
+    EXPECT_EQ(fm_workbook_set_pivot_cache_record_number(wb, cache_id, record, 1, row.amt), 0);
+    SetText(wb, cache_id, record, 2, row.note);
+    EXPECT_EQ(fm_workbook_set_pivot_cache_record_number(wb, cache_id, record, 3, row.qty), 0);
+  }
+  std::size_t pivot = 99;
+  EXPECT_EQ(AddPivot(wb, 0, "PT1", cache_id, 2U, 5U, &pivot), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_set_pivot_field_axis(wb, 0, pivot, 0U, FM_PIVOT_AXIS_ROW), 0) << fm_get_last_error_message();
+  fm_pivot_data_field_t df = FM_STRUCT_INIT(fm_pivot_data_field_t);
+  df.name = "Amt sum";
+  df.field_index = 1U;
+  df.aggregation = FM_PIVOT_AGGREGATION_SUM;
+  df.number_format = "";
+  df.show_as = FM_PIVOT_SHOW_VALUES_AS_NORMAL;
+  std::size_t idx = 99;
+  EXPECT_EQ(fm_sheet_add_pivot_data_field(wb, 0, pivot, &df, &idx), 0) << fm_get_last_error_message();
+  return cache_id;
+}
+
+/// The content flags of every field of the workbook's first cache, in field order.
+std::vector<std::vector<int32_t>> CacheFieldFlags(const fm_workbook_t* wb) {
+  std::vector<std::vector<int32_t>> out;
+  std::uint32_t cache_id = 0;
+  EXPECT_EQ(fm_workbook_get_pivot_cache_id_at(wb, 0U, &cache_id), 0) << fm_get_last_error_message();
+  std::size_t fields = 0;
+  EXPECT_EQ(fm_workbook_get_pivot_cache_field_count(wb, cache_id, &fields), 0) << fm_get_last_error_message();
+  for (std::size_t f = 0; f < fields; ++f) {
+    fm_pivot_cache_field_types_info_t t = FM_STRUCT_INIT(fm_pivot_cache_field_types_info_t);
+    EXPECT_EQ(fm_workbook_get_pivot_cache_field_types(wb, cache_id, f, &t), 0) << fm_get_last_error_message();
+    out.push_back({t.contains_number, t.contains_integer, t.contains_string, t.contains_blank, t.contains_date,
+                   t.contains_mixed_types, t.contains_semi_mixed_types, t.contains_non_date});
+  }
+  return out;
+}
+
+std::vector<std::uint8_t> SaveCounted(fm_workbook_t* wb, int32_t format, fm_save_diagnostics_info_t* diagnostics) {
+  std::uint8_t* bytes = nullptr;
+  std::size_t len = 0;
+  *diagnostics = FM_STRUCT_INIT(fm_save_diagnostics_info_t);
+  EXPECT_EQ(fm_workbook_save_with_diagnostics(wb, format, &bytes, &len, diagnostics), 0) << fm_get_last_error_message();
+  std::vector<std::uint8_t> out;
+  if (bytes != nullptr) {
+    out.assign(bytes, bytes + len);
+    fm_buffer_destroy(bytes);
+  }
+  return out;
+}
+
+}  // namespace
+
+// A cache the host built and never refreshed carries no number format and no stored type hints. Both containers
+// write its cache, records and table: the hints come from the values, the off-axis text and number fields keep
+// their values inline, and a reload of either shows the same report and the same field types.
+TEST(FormulonCApiPivotSaveShape, ANeverRefreshedBuiltCacheSavesToBothContainers) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  BuildOffAxisPivot(wb.handle);
+  const std::vector<Cell> before = ProjectedCells(wb.handle);
+  ASSERT_FALSE(before.empty());
+  const std::vector<std::vector<int32_t>> flags = CacheFieldFlags(wb.handle);
+  ASSERT_EQ(flags.size(), 4U);
+
+  const struct {
+    int32_t format;
+    const char* cache;
+    const char* records;
+    const char* table;
+  } containers[] = {
+      {FM_WORKBOOK_FORMAT_XLSX, kCacheXml, "xl/pivotCache/pivotCacheRecords1.xml", "xl/pivotTables/pivotTable1.xml"},
+      {FM_WORKBOOK_FORMAT_XLSB, kCacheBin, "xl/pivotCache/pivotCacheRecords1.bin", "xl/pivotTables/pivotTable1.bin"},
+  };
+  for (const auto& c : containers) {
+    SCOPED_TRACE(c.cache);
+    fm_save_diagnostics_info_t diagnostics{};
+    const std::vector<std::uint8_t> package = SaveCounted(wb.handle, c.format, &diagnostics);
+    ASSERT_FALSE(package.empty());
+    EXPECT_EQ(diagnostics.deferred_feature_count, 0U);
+    EXPECT_FALSE(ExtractZipEntry(package, c.cache).empty());
+    EXPECT_FALSE(ExtractZipEntry(package, c.records).empty());
+    EXPECT_FALSE(ExtractZipEntry(package, c.table).empty());
+
+    WorkbookGuard loaded;
+    ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+        << fm_get_last_error_message();
+    EXPECT_EQ(ProjectedCells(loaded.handle), before);
+    EXPECT_EQ(CacheFieldFlags(loaded.handle), flags);
+  }
+}

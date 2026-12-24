@@ -207,23 +207,18 @@ TEST(FormulonCApiNumFmtReadingSave, BuiltinIdReadsTheSameAfterSaveAndReload) {
       fm_save_diagnostics_info_t diagnostics = FM_STRUCT_INIT(fm_save_diagnostics_info_t);
       ASSERT_EQ(fm_workbook_save_with_diagnostics(wb.handle, format, &saved.data, &saved.len, &diagnostics), 0)
           << fm_get_last_error_message();
-      const bool pivot = format == FM_WORKBOOK_FORMAT_XLSX;
-      // An .xlsb save leaves the scratch pivot's cache out as one it cannot write (`pivot_cache_to_xlsb`) and counts it
-      // as deferred; .xlsb compares the other views.
-      EXPECT_EQ(diagnostics.deferred_feature_count, pivot ? 0U : 1U);
+      // Both containers write the scratch pivot, so its data field's format reads back from either.
+      EXPECT_EQ(diagnostics.deferred_feature_count, 0U);
       WorkbookGuard reloaded;
       ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &reloaded.handle), 0) << fm_get_last_error_message();
       ASSERT_EQ(fm_workbook_set_profile_id(reloaded.handle, profile.c_str()), 0);  // the profile is not saved
       const Charts again = AddCharts(reloaded.handle);
       std::size_t pivots = 0;
       ASSERT_EQ(fm_sheet_get_pivot_count(reloaded.handle, 0, &pivots), 0);
-      EXPECT_EQ(pivots, pivot ? 1U : 0U);
+      EXPECT_EQ(pivots, 1U);
       for (std::size_t i = begin; i < end; ++i) {
         const std::uint32_t row = static_cast<std::uint32_t>(i - begin);
-        Views after = Read(reloaded.handle, again, kReadingRows[i].id, row, CellXf(reloaded.handle, row), pivot);
-        if (!pivot) {
-          after.pivot_field = before[i - begin].pivot_field;
-        }
+        const Views after = Read(reloaded.handle, again, kReadingRows[i].id, row, CellXf(reloaded.handle, row), true);
         EXPECT_EQ(after, before[i - begin]) << kReadingRows[i].id;
       }
     }

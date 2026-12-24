@@ -15,6 +15,7 @@
 #include "io/ooxml_defs.h"
 #include "io/pivot_attr_names.h"
 #include "io/pivot_built_defaults.h"
+#include "io/pivot_items_binding.h"
 #include "io/pivot_sort_scope.h"
 #include "io/pivot_table_reader.h"
 #include "io/pivot_table_writer_internal.h"
@@ -217,13 +218,15 @@ bool NumFmt(const std::string& text, std::uint32_t& out) {
   return out != 0U;
 }
 
-bool WriteItems(const pivot::PivotField& field, std::optional<std::vector<SxItem>>& out) {
-  if (field.items.empty() && field.marker_items.empty()) {
+/// `field`'s items: `data_items` (`detail::BoundItems`), then its subtotal entries.
+bool WriteItems(const pivot::PivotField& field, const std::vector<pivot::PivotItem>& data_items,
+                std::optional<std::vector<SxItem>>& out) {
+  if (data_items.empty() && field.marker_items.empty()) {
     return true;
   }
   std::vector<SxItem> items;
-  for (std::size_t i = 0; i < field.items.size(); ++i) {
-    const pivot::PivotItem& item = field.items[i];
+  for (std::size_t i = 0; i < data_items.size(); ++i) {
+    const pivot::PivotItem& item = data_items[i];
     SxItem rec;
     rec.kind = kItemData;
     rec.index = item.has_cache_index ? item.cache_index : static_cast<std::uint32_t>(i);
@@ -495,7 +498,8 @@ bool WriteTableExtLst(std::string_view xml, bool& view14, std::optional<std::str
   return view16;
 }
 
-bool WriteField(const pivot::PivotTable& table, std::size_t index, ExcelHost host, SxField& out) {
+bool WriteField(const pivot::PivotTable& table, std::size_t index, ExcelHost host, const PivotCacheFieldWritePlan* plan,
+                SxField& out) {
   const pivot::PivotField& field = table.fields()[index];
   // Of the x14 field extension only `fillDownLabels` has a record.
   if (!field.x14_attrs.empty() || !field.x14_children_xml.empty() || !field.raw_ext_xml.empty()) {
@@ -594,7 +598,7 @@ bool WriteField(const pivot::PivotTable& table, std::size_t index, ExcelHost hos
   if (!field.custom_name.empty()) {
     out.display_name = field.custom_name;
   }
-  if (!WriteItems(field, out.items) ||
+  if (!WriteItems(field, detail::BoundItems(field, plan), out.items) ||
       !WriteAutoSortScope(pivot_field_trailing_children(table, field), out.auto_sort_scope)) {
     return false;
   }
@@ -889,7 +893,7 @@ bool WriteLocation(const pivot::PivotTable& table, std::optional<PivotRenderedSp
 
 /// Fills `doc` from `table`; false for a state the records cannot hold or no Excel part shows.
 bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<PivotRenderedSpan> rendered_span,
-                const PivotItemsXml* items, PivotTableDoc& doc) {
+                const PivotCacheWritePlan* plan, const PivotItemsXml* items, PivotTableDoc& doc) {
   if ((table.layout_dirty() && items == nullptr) || !HasExcelDefaults(table) || !table.style_info() ||
       static_cast<int>(table.grand_total_caption().has_value()) + static_cast<int>(table.error_caption().has_value()) +
               static_cast<int>(table.missing_caption().has_value()) >
@@ -973,7 +977,9 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
   }
   doc.fields.resize(table.fields().size());
   for (std::size_t i = 0; i < table.fields().size(); ++i) {
-    if (!WriteField(table, i, host, doc.fields[i])) {
+    const PivotCacheFieldWritePlan* field_plan =
+        plan != nullptr && i < plan->fields.size() ? &plan->fields[i] : nullptr;
+    if (!WriteField(table, i, host, field_plan, doc.fields[i])) {
       return false;
     }
   }
@@ -1019,9 +1025,10 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
 Expected<std::vector<std::uint8_t>, Error> pivot_table_to_xlsb(const pivot::PivotTable& table, ExcelHost host,
                                                                std::size_t sheet_index,
                                                                std::optional<PivotRenderedSpan> rendered_span,
+                                                               const PivotCacheWritePlan* plan,
                                                                const PivotItemsXml* items) {
   PivotTableDoc doc;
-  if (!WriteTable(table, host, rendered_span, items, doc)) {
+  if (!WriteTable(table, host, rendered_span, plan, items, doc)) {
     return not_writable(kNotWritableKind, sheet_index);
   }
   return encode_pivot_table(doc);

@@ -1307,9 +1307,10 @@ bool WriteFieldFormula(const std::string& text, std::optional<pivot::ParsedFormu
   return true;
 }
 
-Expected<void, Error> WriteField(const pivot::PivotCacheField& in, std::optional<pivot::ParsedFormula>* parsed,
-                                 const pivot::PivotCache& cache, bool date1904, ExcelHost host, pcd::Field* out) {
-  if (!in.extra_attrs.empty() || !in.trailing_children_xml.empty() || !in.num_fmt_id || *in.num_fmt_id > 0xFFFFU) {
+Expected<void, Error> WriteField(const pivot::PivotCacheField& in, const PivotCacheFieldWritePlan* plan,
+                                 std::optional<pivot::ParsedFormula>* parsed, const pivot::PivotCache& cache,
+                                 bool date1904, ExcelHost host, pcd::Field* out) {
+  if (!in.extra_attrs.empty() || !in.trailing_children_xml.empty() || (in.num_fmt_id && *in.num_fmt_id > 0xFFFFU)) {
     return NotWritable();
   }
   if (in.formula && (in.is_database_field || in.caption || !in.shared_items.empty() || in.shared_items_hints.present ||
@@ -1318,12 +1319,27 @@ Expected<void, Error> WriteField(const pivot::PivotCacheField& in, std::optional
   }
   out->flags = static_cast<std::uint8_t>((in.is_database_field ? pcd::kFieldDatabase : 0U) |
                                          (in.caption ? pcd::kFieldCaption : 0U));
-  out->num_fmt_id = static_cast<std::uint16_t>(*in.num_fmt_id);
+  // A field built without a number format is written as General.
+  out->num_fmt_id = static_cast<std::uint16_t>(in.num_fmt_id.value_or(0U));
   out->name = in.name;
   out->caption = in.caption;
   if (in.is_database_field || !in.shared_items.empty() || in.shared_items_hints.present) {
     pcd::ItemTable table;
-    if (!WriteHints(in.shared_items_hints, date1904, &table) || !WriteItems(in, date1904, &table)) {
+    // A range field with no hints of its own or from its records keeps the schema defaults.
+    const pivot::SharedItemsHints hints =
+        shared_items_hints_to_write(in, plan, date1904).value_or(in.shared_items_hints);
+    if (!WriteHints(hints, date1904, &table)) {
+      return NotWritable();
+    }
+    if (plan != nullptr && plan->derived) {
+      // A derived field lists the distinct record values its records index.
+      pivot::PivotCacheField derived;
+      derived.shared_items = plan->items;
+      derived.shared_item_is_date = plan->item_is_date;
+      if (!WriteItems(derived, date1904, &table)) {
+        return NotWritable();
+      }
+    } else if (!WriteItems(in, date1904, &table)) {
       return NotWritable();
     }
     out->items = std::move(table);
@@ -1593,11 +1609,11 @@ bool WriteExtLst(const pivot::PivotCache& cache, pcd::Document* doc) {
 }
 
 bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheRecord& record, std::size_t pos,
-                     CellKind kind, bool date1904, RecordCell* out) {
+                     CellKind kind, bool as_date, bool date1904, RecordCell* out) {
   const Value& v = record.cells[pos];
   const pivot::PivotCacheField& field = cache.fields()[pos];
   const bool is_index = pivot::cell_is_shared_index(record, field, pos);
-  const bool is_date = FlagAt(record.cell_is_date, pos);
+  const bool is_date = as_date || FlagAt(record.cell_is_date, pos);
   out->kind = kind;
   switch (kind) {
     case CellKind::kNumberOrBlank:
@@ -1611,7 +1627,7 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
                              kind == CellKind::kNumberOrBlank ? CellKind::kNumber
                              : kind == CellKind::kTextOrBlank ? CellKind::kText
                                                               : CellKind::kDate,
-                             date1904, out);
+                             as_date, date1904, out);
     case CellKind::kNumberMixed:
     case CellKind::kNumberMixedBlank:
     case CellKind::kNumberMixedFraction:
@@ -1649,9 +1665,9 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
         out->kind = CellKind::kMissing;
         return true;
       }
-      return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kText, date1904, out);
+      return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kText, as_date, date1904, out);
     case CellKind::kDateMixed:
-      return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kNumber, date1904, out);
+      return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kNumber, as_date, date1904, out);
     case CellKind::kBlankOnly:
       if (is_index || !v.is_blank()) {
         return false;
@@ -1714,7 +1730,7 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
 }
 
 Expected<std::vector<std::uint8_t>, Error> WriteRecords(const pivot::PivotCache& cache, ByteSpan definition,
-                                                        bool date1904) {
+                                                        bool date1904, const PivotCacheWritePlan* plan) {
   auto kinds = cell_kinds_of_cache_definition(definition);
   if (!kinds) {
     return Unmeasured("record cells of a field without shared items holding blanks or more than one value type");
@@ -1730,7 +1746,8 @@ Expected<std::vector<std::uint8_t>, Error> WriteRecords(const pivot::PivotCache&
   }
   cache_records::PivotCacheRecordsDoc doc;
   doc.rows.reserve(cache.records().size());
-  for (const pivot::PivotCacheRecord& record : cache.records()) {
+  for (std::size_t r = 0; r < cache.records().size(); ++r) {
+    const pivot::PivotCacheRecord& record = cache.records()[r];
     // Excel's save stops the stream at a record whose index does not read, keeping the whole count.
     if (pivot::record_has_unreadable_index(record)) {
       doc.stopped_count = static_cast<std::uint32_t>(cache.records().size());
@@ -1743,7 +1760,20 @@ Expected<std::vector<std::uint8_t>, Error> WriteRecords(const pivot::PivotCache&
     }
     std::vector<RecordCell> row(db_positions.size());
     for (std::size_t j = 0; j < db_positions.size(); ++j) {
-      if (!WriteRecordCell(cache, record, db_positions[j], kinds.value()[j], date1904, &row[j])) {
+      const std::size_t pos = db_positions[j];
+      const PivotCacheFieldWritePlan* field_plan =
+          plan != nullptr && pos < plan->fields.size() ? &plan->fields[pos] : nullptr;
+      // A derived field's cell indexes the shared item of its value.
+      if (field_plan != nullptr && field_plan->derived) {
+        if (kinds.value()[j] != CellKind::kSharedIndex || r >= field_plan->record_index.size()) {
+          return NotWritable();
+        }
+        row[j].kind = CellKind::kSharedIndex;
+        row[j].index = field_plan->record_index[r];
+        continue;
+      }
+      const bool as_date = field_plan != nullptr && field_plan->dates;
+      if (!WriteRecordCell(cache, record, pos, kinds.value()[j], as_date, date1904, &row[j])) {
         return NotWritable();
       }
     }
@@ -1855,7 +1885,8 @@ std::vector<std::uint8_t> with_saved_version_info(const std::vector<std::uint8_t
 
 Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache& cache,
                                                          pivot::ParsedCacheFormulas formulas, bool date1904,
-                                                         ExcelHost host, std::string_view records_rel_id) {
+                                                         ExcelHost host, std::string_view records_rel_id,
+                                                         const PivotCacheWritePlan* plan) {
   const auto slot = [](std::vector<std::optional<pivot::ParsedFormula>>& parsed,
                        std::size_t index) -> std::optional<pivot::ParsedFormula>* {
     return index < parsed.size() ? &parsed[index] : nullptr;
@@ -1889,7 +1920,9 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
   doc.record_count = static_cast<std::uint32_t>(cache.record_count_to_save());
   for (std::size_t i = 0; i < cache.fields().size(); ++i) {
     pcd::Field field;
-    RETURN_IF_ERROR(WriteField(cache.fields()[i], slot(formulas.fields, i), cache, date1904, host, &field));
+    const PivotCacheFieldWritePlan* field_plan =
+        plan != nullptr && i < plan->fields.size() ? &plan->fields[i] : nullptr;
+    RETURN_IF_ERROR(WriteField(cache.fields()[i], field_plan, slot(formulas.fields, i), cache, date1904, host, &field));
     doc.fields.push_back(std::move(field));
   }
   if (!cache.calculated_items().empty()) {
@@ -1913,7 +1946,7 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
     parts.records = cache.unread_records_xlsb();
   } else if (holds_records) {
     ASSIGN_OR_RETURN(parts.records,
-                     WriteRecords(cache, ByteSpan{parts.definition.data(), parts.definition.size()}, date1904));
+                     WriteRecords(cache, ByteSpan{parts.definition.data(), parts.definition.size()}, date1904, plan));
   }
   return parts;
 }

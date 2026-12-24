@@ -552,7 +552,7 @@ TEST(PivotTableBridge, EditedTableIsWritableWithItsProjectedLines) {
   pivot::PivotTable table = std::move(read.value());
   const PivotItemsXml items{table.raw_passthrough_after_row_fields(), table.raw_col_items()};
   table.mark_layout_dirty();
-  auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 3, std::nullopt, &items);
+  auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 3, std::nullopt, nullptr, &items);
   ASSERT_TRUE(written.has_value()) << written.error().message;
   auto clean = pivot_table_from_xlsb(SpanOf(parts.front().second));
   ASSERT_TRUE(clean.has_value()) << clean.error().message;

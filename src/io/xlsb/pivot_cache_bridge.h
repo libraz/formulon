@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "excel_profile.h"
+#include "io/pivot_cache_writer.h"
 #include "io/zip_reader.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_formula_host.h"
@@ -59,11 +60,14 @@ Expected<pivot::PivotCache, Error> pivot_cache_keeping_unread_records(ByteSpan d
 
 /// Encodes `cache` as its two parts; the definition names its records part
 /// by `records_rel_id`. With `saveData` off there is no records part. `formulas` holds the cache's calculated
-/// formulas as `Workbook::parse_pivot_cache_formulas` parses them. A model state the records cannot hold, or one
-/// with no Excel-saved sample, is kIoFeatureNotWritable (`kind=pivot_cache`).
+/// formulas as `Workbook::parse_pivot_cache_formulas` parses them. `plan`, built for `date1904`, is the cache's write
+/// plan as the `.xlsx` writer takes it: a derived field is written with its shared items and its records index them.
+/// A field without a number format is written with format 0. A model state the records cannot hold, or one with no
+/// Excel-saved sample, is kIoFeatureNotWritable (`kind=pivot_cache`).
 Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache& cache,
                                                          pivot::ParsedCacheFormulas formulas, bool date1904,
-                                                         ExcelHost host, std::string_view records_rel_id);
+                                                         ExcelHost host, std::string_view records_rel_id,
+                                                         const PivotCacheWritePlan* plan = nullptr);
 
 /// A cache definition part kept from load, as Excel 16.118 saves it: Autorefresh listed last in its version info,
 /// the block added after the x14 one when absent. A part with no x14 block, or one that does not frame, is unchanged.

@@ -247,14 +247,19 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
       if (id_free) {
         Workbook::parse_pivot_cache_formulas(*cache, &formulas);
       }
+      std::vector<const pivot::PivotTable*> users;
+      for (const Member& member : group) {
+        users.push_back(member.table);
+      }
+      const PivotCacheWritePlan write_plan = build_pivot_cache_write_plan(*cache, users, wb.date1904());
       auto parts = id_free ? pivot_cache_to_xlsb(*cache, std::move(formulas), wb.date1904(), wb.excel_profile().host,
-                                                 kPivotCacheRecordsRelId)
+                                                 kPivotCacheRecordsRelId, &write_plan)
                            : Expected<XlsbPivotCacheParts, Error>(not_writable("pivot_cache", 0));
       for (std::size_t m = 0; parts && m < group.size(); ++m) {
-        // Each field's items are saved as modelled, so the lines address them without a write plan.
-        const ProjectedPivot projection = project_pivot(wb, *group[m].table, nullptr);
+        // The lines address each field's items as the cache part lists them.
+        const ProjectedPivot projection = project_pivot(wb, *group[m].table, &write_plan);
         auto bytes = pivot_table_to_xlsb(*group[m].table, wb.excel_profile().host, group[m].sheet, projection.span,
-                                         projection.items ? &*projection.items : nullptr);
+                                         &write_plan, projection.items ? &*projection.items : nullptr);
         if (!bytes) {
           StructuredLog("xlsb.writer.pivot_deferred").field("reason", bytes.error().message).warn();
           break;

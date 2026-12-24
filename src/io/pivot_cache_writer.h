@@ -19,6 +19,7 @@
 #define FORMULON_IO_PIVOT_CACHE_WRITER_H_
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -100,6 +101,14 @@ struct PivotCacheWritePlan {
 PivotCacheWritePlan build_pivot_cache_write_plan(const pivot::PivotCache& cache,
                                                  const std::vector<const pivot::PivotTable*>& tables,
                                                  bool date1904 = false);
+
+/// The `<sharedItems>` content hints either container writes for `field`, whose
+/// plan is `plan` (may be null), first match: a derived field's plan hints; the
+/// captured hints; for a field without shared items its plan hints, else none
+/// (the `containsNumber="1"` placeholder); for one with a calculated item the
+/// captured (absent) hints; otherwise the hints of its shared items.
+std::optional<pivot::SharedItemsHints> shared_items_hints_to_write(const pivot::PivotCacheField& field,
+                                                                   const PivotCacheFieldWritePlan* plan, bool date1904);
 
 /// Emits a complete `xl/pivotCache/pivotCacheDefinition*.xml` document.
 ///

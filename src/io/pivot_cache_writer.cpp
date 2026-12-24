@@ -542,6 +542,29 @@ PivotCacheWritePlan build_pivot_cache_write_plan(const pivot::PivotCache& cache,
   return plan;
 }
 
+std::optional<pivot::SharedItemsHints> shared_items_hints_to_write(const pivot::PivotCacheField& field,
+                                                                   const PivotCacheFieldWritePlan* plan,
+                                                                   bool date1904) {
+  if (plan != nullptr && plan->derived) {
+    return plan->hints;
+  }
+  if (field.shared_items_hints.present) {
+    return field.shared_items_hints;
+  }
+  if (field.shared_items.empty()) {
+    if (plan != nullptr && plan->hints.present) {
+      return plan->hints;
+    }
+    return std::nullopt;
+  }
+  // Excel asks to repair shared items that carry no content hints.
+  const auto& calculated = field.shared_item_is_calculated;
+  if (std::find(calculated.begin(), calculated.end(), true) != calculated.end()) {
+    return field.shared_items_hints;
+  }
+  return pivot::derive_shared_items_hints(field.shared_items, field.shared_item_is_date, date1904);
+}
+
 std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const PivotCacheWritePlan* plan) {
   const bool date1904 = plan != nullptr && plan->date1904;
   std::string out;
@@ -680,8 +703,9 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
       // `<sharedItems>` for it.
     } else if (derived != nullptr) {
       out.append("<sharedItems");
-      AppendSharedItemsHints(out, derived->hints);
-      CloseSharedItemsHints(out, derived->hints, derived->items.size());
+      const pivot::SharedItemsHints hints = *shared_items_hints_to_write(field, derived, date1904);
+      AppendSharedItemsHints(out, hints);
+      CloseSharedItemsHints(out, hints, derived->items.size());
       for (std::size_t i = 0; i < derived->items.size(); ++i) {
         AppendInlineTypedValue(out, derived->items[i], FlagAt(derived->item_is_date, i), date1904);
       }
@@ -692,13 +716,8 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
       // Falls back to a minimal `containsNumber="1"` placeholder when the
       // field was built from scratch with no records to derive hints from.
       out.append("<sharedItems");
-      const pivot::SharedItemsHints* hints = nullptr;
-      if (field.shared_items_hints.present) {
-        hints = &field.shared_items_hints;
-      } else if (field_plan != nullptr && field_plan->hints.present) {
-        hints = &field_plan->hints;
-      }
-      if (hints != nullptr) {
+      const std::optional<pivot::SharedItemsHints> hints = shared_items_hints_to_write(field, field_plan, date1904);
+      if (hints.has_value()) {
         AppendSharedItemsHints(out, *hints);
         CloseSharedItemsHints(out, *hints, std::nullopt);
       } else {
@@ -710,19 +729,9 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
       // containsString / ...) alongside the item count so a discrete
       // field's hints survive the round trip instead of being dropped.
       out.append("<sharedItems");
-      const auto any_set = [](const std::vector<bool>& flags) {
-        return std::find(flags.begin(), flags.end(), true) != flags.end();
-      };
-      // A field built without captured hints derives them: Excel asks to
-      // repair shared items that carry no content hints.
-      pivot::SharedItemsHints derived_hints;
-      const pivot::SharedItemsHints* hints = &field.shared_items_hints;
-      if (!field.shared_items_hints.present && !any_set(field.shared_item_is_calculated)) {
-        derived_hints = pivot::derive_shared_items_hints(field.shared_items, field.shared_item_is_date, date1904);
-        hints = &derived_hints;
-      }
-      AppendSharedItemsHints(out, *hints);
-      CloseSharedItemsHints(out, *hints, field.shared_items.size());
+      const pivot::SharedItemsHints hints = *shared_items_hints_to_write(field, field_plan, date1904);
+      AppendSharedItemsHints(out, hints);
+      CloseSharedItemsHints(out, hints, field.shared_items.size());
       for (std::size_t i = 0; i < field.shared_items.size(); ++i) {
         AppendSharedItem(out, field.shared_items[i], FlagAt(field.shared_item_is_date, i),
                          FlagAt(field.shared_item_is_missing, i), FlagAt(field.shared_item_is_calculated, i), date1904);
