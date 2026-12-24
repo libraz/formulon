@@ -41,8 +41,8 @@ int32_t PullFlip(CheckedSpecReader& reader, const Napi::Object& owner, const cha
   return reader.Tristate(owner, key);
 }
 
-// Reads `owner.adjustValues` (`{ name: number }`), calling `add(name, value)` per own key; `patch` also admits `null`
-// (removes the guide). An absent key reads as no entries.
+// Reads `owner.adjustValues` (`{ name: number }`), calling `add(name, value)` per own key whose value is not
+// `undefined`; `patch` also admits `null` (removes the guide). An absent key reads as no entries.
 template <typename Add>
 void PullAdjustValues(CheckedSpecReader& reader, const Napi::Object& owner, bool patch, Add&& add) {
   const Napi::Value v = reader.Get(owner, "adjustValues");
@@ -61,7 +61,14 @@ void PullAdjustValues(CheckedSpecReader& reader, const Napi::Object& owner, bool
     }
     return;
   }
-  const Napi::Array names = map.GetPropertyNames();
+  // `Object.keys`: own enumerable keys only; `GetPropertyNames` would walk the prototype chain.
+  const Napi::Env env = map.Env();
+  const Napi::Function keys_fn = env.Global().Get("Object").As<Napi::Object>().Get("keys").As<Napi::Function>();
+  const Napi::Value keys = keys_fn.Call({map});
+  if (env.IsExceptionPending() || !keys.IsArray()) {
+    return;
+  }
+  const Napi::Array names = keys.As<Napi::Array>();
   for (uint32_t i = 0; i < names.Length() && reader.ok(); ++i) {
     const std::string name = names.Get(i).ToString().Utf8Value();
     const Napi::Value entry = reader.Get(map, name.c_str());
@@ -72,9 +79,7 @@ void PullAdjustValues(CheckedSpecReader& reader, const Napi::Object& owner, bool
       add(reader.KeepString(name), false, 0);
     } else if (entry.IsNull()) {
       reader.FailNull(name.c_str());
-    } else if (entry.IsUndefined()) {
-      reader.FailType(name.c_str(), patch ? "a number or null" : "a number");
-    } else {
+    } else if (!entry.IsUndefined()) {
       add(reader.KeepString(name), true, reader.I32(entry, name.c_str(), 0));
     }
   }
