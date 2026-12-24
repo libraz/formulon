@@ -893,6 +893,48 @@ TEST(GetPivotDataLazy, OuterColumnFieldReadsItsDrawnSubtotal) {
   EXPECT_EQ(inner.as_error(), ErrorCode::Ref);
 }
 
+// A report withheld behind an occupant answers only through its anchor: #SPILL! for the cell that would be its
+// first data cell, #REF! for anything else.
+Value EvalBlocked(Workbook& wb, std::string_view src) {
+  wb.sheet(0).mutable_pivot_tables().front()->set_blocked(pivot::BlockedReport{});
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  return EvalWith(src, ctx);
+}
+
+void ExpectError(const Value& v, ErrorCode code) {
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), code);
+}
+
+TEST(GetPivotDataLazy, BlockedRowReportSpillsOnlyForItsFirstDataCell) {
+  Workbook wb = BuildRegionProductWorkbook({0U, 1U}, {});
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\")"), ErrorCode::Spill);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3)"), ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"West\")"), ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Qty\", A3, \"Region\", \"East\")"), ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\", \"Product\", \"Apple\")"),
+              ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"South\")"), ErrorCode::Ref);
+}
+
+TEST(GetPivotDataLazy, BlockedTwoAxisReportSpillsOnlyForItsFirstDataCell) {
+  Workbook wb = BuildRegionProductWorkbook({0U}, {1U});
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\", \"Product\", \"Apple\")"),
+              ErrorCode::Spill);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\")"), ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\", \"Product\", \"Pear\")"),
+              ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Qty\", A3, \"Region\", \"East\", \"Product\", \"Apple\")"),
+              ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3)"), ErrorCode::Ref);
+}
+
+TEST(GetPivotDataLazy, BlockedReportIsRefThroughAFormerBodyCell) {
+  Workbook wb = BuildRegionProductWorkbook({0U, 1U}, {});
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", B5, \"Region\", \"East\")"), ErrorCode::Ref);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

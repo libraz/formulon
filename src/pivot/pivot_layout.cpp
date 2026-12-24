@@ -347,9 +347,11 @@ Expected<PivotCells, Error> layout(const PivotTable& table, const PivotResult& r
   return cells;
 }
 
-Expected<CellItemPath, Error> cell_item_path(const PivotTable& table, const PivotResult& result,
-                                             const PivotLayoutOptions& options, std::uint32_t row, std::uint32_t col) {
-  ASSIGN_OR_RETURN(const LayoutPlan plan, build_layout_plan(table, result, options));
+namespace {
+
+// The item path of the value cell at absolute (`row`, `col`) of `plan`'s grid.
+Expected<CellItemPath, Error> item_path_at(const LayoutPlan& plan, const PivotTable& table, std::uint32_t row,
+                                           std::uint32_t col) {
   const auto not_a_value_cell = [&]() {
     return make_error(FormulonErrorCode::kInvalidArgument, "pivot cell item path: not a value cell of the report",
                       "row=" + std::to_string(row) + " col=" + std::to_string(col));
@@ -386,7 +388,26 @@ Expected<CellItemPath, Error> cell_item_path(const PivotTable& table, const Pivo
   if (col_entry != nullptr) {
     RETURN_IF_ERROR(append_item_refs(*col_entry, table.col_field_order(), path.col_items, path.text_storage));
   }
+  if (col_entry != nullptr && col_entry->data_field.has_value()) {
+    path.data_field = *col_entry->data_field;
+  } else if (row_entry != nullptr && row_entry->data_field.has_value()) {
+    path.data_field = *row_entry->data_field;
+  }
   return path;
+}
+
+}  // namespace
+
+Expected<CellItemPath, Error> cell_item_path(const PivotTable& table, const PivotResult& result,
+                                             const PivotLayoutOptions& options, std::uint32_t row, std::uint32_t col) {
+  ASSIGN_OR_RETURN(const LayoutPlan plan, build_layout_plan(table, result, options));
+  return item_path_at(plan, table, row, col);
+}
+
+Expected<CellItemPath, Error> first_data_cell_item_path(const PivotTable& table, const PivotResult& result,
+                                                        const PivotLayoutOptions& options) {
+  ASSIGN_OR_RETURN(const LayoutPlan plan, build_layout_plan(table, result, options));
+  return item_path_at(plan, table, plan.data_top, plan.data_left);
 }
 
 }  // namespace formulon::pivot

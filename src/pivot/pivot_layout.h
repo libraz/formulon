@@ -166,6 +166,8 @@ struct CellItemPath {
   PivotCellKind kind = PivotCellKind::Data;  ///< Data, RowSubtotal, ColSubtotal or GrandTotal.
   std::vector<PivotItemRef> row_items;
   std::vector<PivotItemRef> col_items;
+  /// The data field the cell shows: the Values level's, or 0 when no axis carries it.
+  std::size_t data_field = 0;
   /// Backing storage for Text identities, so the path outlives the result.
   std::deque<std::string> text_storage;
 };
@@ -248,6 +250,12 @@ Expected<PivotCells, Error> layout(const PivotTable& table, const PivotResult& r
 /// the path carries no identity.
 Expected<CellItemPath, Error> cell_item_path(const PivotTable& table, const PivotResult& result,
                                              const PivotLayoutOptions& options, std::uint32_t row, std::uint32_t col);
+
+/// The items behind the report's first data cell, the value cell at its first
+/// body row and first data column. Fails as `cell_item_path` does when that cell
+/// is not a value cell: a group heading row, or a report with no data area.
+Expected<CellItemPath, Error> first_data_cell_item_path(const PivotTable& table, const PivotResult& result,
+                                                        const PivotLayoutOptions& options);
 
 }  // namespace formulon::pivot
 

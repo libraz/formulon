@@ -13,7 +13,10 @@
 //      empty `sheet` field falls back to `EvalContext::current_sheet()`.
 //      Anything else surfaces `#REF!`.
 //   4. Resolve the anchor via `pivot::find_pivot_at_anchor`. Missing
-//      sheet, missing pivot, or no workbook bound -> `#REF!`.
+//      sheet, missing pivot, or no workbook bound -> `#REF!`. A report
+//      blocked behind an occupant is reached through its anchor cell
+//      only, and answers `#SPILL!` when the request's answer would be the
+//      first data cell of the report it would draw, `#REF!` otherwise.
 //   5. If the pivot's `last_result_` cache is empty, refresh it by
 //      calling `pivot::evaluate(*pivot, *cache)`. The `last_result_`
 //      slot is `mutable` on `PivotTable` so this works through a const
@@ -75,6 +78,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_evaluator.h"
 #include "pivot/pivot_index.h"
+#include "pivot/pivot_layout.h"
 #include "pivot/pivot_locale.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
@@ -216,6 +220,8 @@ struct PathMatch {
   std::size_t leaf_index = kNoIndex;
   /// The matched items' labels from the root: the owner path of an item's subtotal.
   std::vector<std::string> labels;
+  /// The matched nodes from the root.
+  std::vector<const pivot::AxisHierarchyNode*> nodes;
 };
 
 // Walks an axis hierarchy tree following `path`. Each `path[i]` retains the
@@ -274,6 +280,7 @@ std::optional<PathMatch> walk_hierarchy(const std::vector<pivot::AxisHierarchyNo
       matched = label_match;
     }
     out.labels.push_back(matched->label);
+    out.nodes.push_back(matched);
 
     // Count only siblings before the selected node. Descending into the
     // selected subtree preserves its prefix and avoids repeatedly traversing
@@ -360,6 +367,154 @@ std::size_t drawn_subtotal_index(const std::vector<Subtotal>& subtotals, const s
   return found;
 }
 
+// The slot a request reads, with the items it names on each axis (outermost first; none on an open axis).
+struct ResolvedRequest {
+  const Value* slot = nullptr;
+  std::vector<const pivot::AxisHierarchyNode*> row_nodes;
+  std::vector<const pivot::AxisHierarchyNode*> col_nodes;
+};
+
+// Steps 7 and 8: resolves the request's (field, item) paths against `pivot_result`; nullopt is #REF!.
+std::optional<ResolvedRequest> resolve_request(const pivot::PivotTable& table, const pivot::PivotResult& pivot_result,
+                                               const std::vector<std::optional<LookupItem>>& row_path,
+                                               const std::vector<std::optional<LookupItem>>& col_path,
+                                               std::size_t pair_count, std::size_t df_idx) {
+  // 7. Special case: no field/item pairs at all -> grand total. This
+  // must run before the per-axis path-completeness check below, which
+  // would otherwise reject the bare `=GETPIVOTDATA("Sum of Amount", A3)`
+  // shape because the row-axis path slot is unset. Mac's surface for
+  // the bare call is the grand total even when axis fields are
+  // configured.
+  if (pair_count == 0 && (!table.row_field_order().empty() || !table.col_field_order().empty())) {
+    if (df_idx < pivot_result.grand_totals.size() && !pivot_result.grand_totals[df_idx].is_blank()) {
+      return ResolvedRequest{&pivot_result.grand_totals[df_idx], {}, {}};
+    }
+    if (df_idx == 0 && !pivot_result.grand_total.is_blank()) {
+      return ResolvedRequest{&pivot_result.grand_total, {}, {}};
+    }
+    return std::nullopt;
+  }
+
+  // 8. Resolve each axis. An axis is left open (none of its fields named), names a leaf (all of its
+  // fields), or names an item above the leaves (its outer fields only, outermost first): that
+  // request reads the subtotal the report draws for the item, and is refused where none is drawn.
+  // Naming fields that skip an outer one is refused.
+  //
+  // An open axis reads the total over the whole of it, the Grand Total row or column the pivot
+  // renders: `=GETPIVOTDATA("Amt", $E$1, "Region", "North")` over a pivot with Qtr on the columns
+  // answers North's total across every quarter.
+  const std::optional<AxisAddress> row_address = resolve_axis(pivot_result.rows, row_path);
+  const std::optional<AxisAddress> col_address = resolve_axis(pivot_result.cols, col_path);
+  if (!row_address.has_value() || !col_address.has_value()) {
+    return std::nullopt;
+  }
+  const bool has_row_axis = !table.row_field_order().empty();
+  const bool has_col_axis = !table.col_field_order().empty();
+
+  std::size_t row_subtotal = kNoIndex;
+  if (row_address->kind == AxisAddress::Kind::kSubtotal) {
+    row_subtotal = drawn_subtotal_index(pivot_result.row_subtotals, row_address->match.labels);
+    if (row_subtotal == kNoIndex) {
+      return std::nullopt;
+    }
+  }
+  std::size_t col_subtotal = kNoIndex;
+  if (col_address->kind == AxisAddress::Kind::kSubtotal) {
+    col_subtotal = drawn_subtotal_index(pivot_result.col_subtotals, col_address->match.labels);
+    if (col_subtotal == kNoIndex) {
+      return std::nullopt;
+    }
+  }
+  const std::size_t row_leaf = row_address->kind == AxisAddress::Kind::kLeaf ? row_address->match.leaf_index : 0U;
+  const std::size_t col_leaf = col_address->kind == AxisAddress::Kind::kLeaf ? col_address->match.leaf_index : 0U;
+  std::vector<const pivot::AxisHierarchyNode*> row_nodes;
+  if (row_address->kind != AxisAddress::Kind::kOpen) {
+    row_nodes = row_address->match.nodes;
+  }
+  std::vector<const pivot::AxisHierarchyNode*> col_nodes;
+  if (col_address->kind != AxisAddress::Kind::kOpen) {
+    col_nodes = col_address->match.nodes;
+  }
+  // The data field's slot of `slots`, with the items the request names; nullopt when the result holds none.
+  const auto read_slot = [&](const std::vector<Value>& slots) -> std::optional<ResolvedRequest> {
+    if (df_idx >= slots.size()) {
+      return std::nullopt;
+    }
+    return ResolvedRequest{&slots[df_idx], row_nodes, col_nodes};
+  };
+  const auto read = [&](const std::vector<std::vector<Value>>& cells,
+                        std::size_t index) -> std::optional<ResolvedRequest> {
+    return index < cells.size() ? read_slot(cells[index]) : std::nullopt;
+  };
+
+  // A row item's subtotal row: across the open column axis, at a column leaf, or at a column subtotal.
+  if (row_subtotal != kNoIndex) {
+    const pivot::RowSubtotal& subtotal = pivot_result.row_subtotals[row_subtotal];
+    if (col_subtotal != kNoIndex) {
+      return read(subtotal.col_subtotal_values, col_subtotal);
+    }
+    if (col_address->kind == AxisAddress::Kind::kLeaf) {
+      return read(subtotal.col_values, col_leaf);
+    }
+    return read_slot(subtotal.values);
+  }
+  // A column item's subtotal column: at a row leaf, or its own total over the open row axis.
+  if (col_subtotal != kNoIndex) {
+    const pivot::ColSubtotal& subtotal = pivot_result.col_subtotals[col_subtotal];
+    if (row_address->kind == AxisAddress::Kind::kLeaf) {
+      return read(subtotal.values, row_leaf);
+    }
+    return read_slot(subtotal.total);
+  }
+
+  // One axis named, the other left open: read the leaf's own total. The
+  // evaluator re-aggregates these from the source records rather than
+  // summing the row's cells, which is what keeps a non-additive measure
+  // (Average / Max / StdDev) correct here.
+  const bool row_complete = row_address->kind == AxisAddress::Kind::kLeaf;
+  const bool col_complete = col_address->kind == AxisAddress::Kind::kLeaf;
+  if (row_complete && has_col_axis && !col_complete) {
+    return read(pivot_result.row_leaf_totals, row_leaf);
+  }
+  if (col_complete && has_row_axis && !row_complete) {
+    return read(pivot_result.col_leaf_totals, col_leaf);
+  }
+  if ((has_row_axis && !row_complete) || (has_col_axis && !col_complete)) {
+    return std::nullopt;
+  }
+
+  if (row_leaf >= pivot_result.values.size()) {
+    return std::nullopt;
+  }
+  return read(pivot_result.values[row_leaf], col_leaf);
+}
+
+// True when `nodes` are the items of `refs`, one for one: typed identity and group-item flag.
+bool same_items(const std::vector<const pivot::AxisHierarchyNode*>& nodes,
+                const std::vector<pivot::PivotItemRef>& refs) {
+  if (nodes.size() != refs.size()) {
+    return false;
+  }
+  for (std::size_t i = 0; i < nodes.size(); ++i) {
+    const pivot::AxisHierarchyNode& node = *nodes[i];
+    if (!node.identity.has_value() || node.identity_is_group_item != refs[i].is_group_item ||
+        !(*node.identity == refs[i].identity)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// True when `request` reads the first data cell (first body row, first data column) of the report the table
+// would draw.
+bool reads_first_data_cell(const pivot::PivotTable& table, const pivot::PivotResult& pivot_result,
+                           const pivot::PivotLayoutOptions& options, const ResolvedRequest& request,
+                           std::size_t df_idx) {
+  Expected<pivot::CellItemPath, Error> first = pivot::first_data_cell_item_path(table, pivot_result, options);
+  return first && first.value().data_field == df_idx && same_items(request.row_nodes, first.value().row_items) &&
+         same_items(request.col_nodes, first.value().col_items);
+}
+
 }  // namespace
 
 Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -428,8 +583,12 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return Value::error(kPivotRefError);
   }
   const pivot::PivotTable* table = pivot::find_pivot_at_anchor(*ctx.workbook(), sheet_name, anchor->row, anchor->col);
-  // A report withheld behind an occupant has no cells to read.
-  if (table == nullptr || table->blocked().has_value()) {
+  if (table == nullptr) {
+    return Value::error(kPivotRefError);
+  }
+  // A report withheld behind an occupant has no cells to read; only its anchor still names it (step 9).
+  const bool blocked = table->blocked().has_value();
+  if (blocked && (anchor->row != table->anchor_row() || anchor->col != table->anchor_col())) {
     return Value::error(kPivotRefError);
   }
 
@@ -443,6 +602,9 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
   std::shared_ptr<const pivot::PivotResult> result;
   // A report Excel keeps as drawn answers from its cells, not from records that cannot be laid out.
   if (pivot::report_kept_as_drawn(*cache)) {
+    if (blocked) {
+      return Value::error(kPivotRefError);
+    }
     const Sheet* sheet = ctx.workbook()->sheet_by_name(sheet_name);
     if (sheet == nullptr) {
       return Value::error(kPivotRefError);
@@ -547,107 +709,22 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return Value::error(kPivotRefError);
   }
 
-  // 7. Special case: no field/item pairs at all -> grand total. This
-  // must run before the per-axis path-completeness check below, which
-  // would otherwise reject the bare `=GETPIVOTDATA("Sum of Amount", A3)`
-  // shape because the row-axis path slot is unset. Mac's surface for
-  // the bare call is the grand total even when axis fields are
-  // configured.
+  const std::optional<ResolvedRequest> resolved =
+      resolve_request(*table, pivot_result, row_path, col_path, pair_count, df_idx);
+  if (!resolved.has_value()) {
+    return Value::error(kPivotRefError);
+  }
+
+  // 9. A blocked report draws no cells. Through its anchor a request shows #SPILL! when its answer would be the
+  // first data cell of the report the table would draw, and #REF! otherwise.
+  if (blocked) {
+    const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(ctx.workbook()->excel_profile());
+    return reads_first_data_cell(*table, pivot_result, options, *resolved, df_idx) ? Value::error(ErrorCode::Spill)
+                                                                                   : Value::error(kPivotRefError);
+  }
   // PivotResult text is backed by its cache storage, so returned Text values
   // are copied into the evaluator's arena before leaving this function.
-  if (pair_count == 0 && (!table->row_field_order().empty() || !table->col_field_order().empty())) {
-    if (df_idx < pivot_result.grand_totals.size() && !pivot_result.grand_totals[df_idx].is_blank()) {
-      return adopt_text_into(arena, pivot_result.grand_totals[df_idx]);
-    }
-    if (df_idx == 0 && !pivot_result.grand_total.is_blank()) {
-      return adopt_text_into(arena, pivot_result.grand_total);
-    }
-    return Value::error(kPivotRefError);
-  }
-
-  // 8. Resolve each axis. An axis is left open (none of its fields named), names a leaf (all of its
-  // fields), or names an item above the leaves (its outer fields only, outermost first): that
-  // request reads the subtotal the report draws for the item, and is refused where none is drawn.
-  // Naming fields that skip an outer one is refused.
-  //
-  // An open axis reads the total over the whole of it, the Grand Total row or column the pivot
-  // renders: `=GETPIVOTDATA("Amt", $E$1, "Region", "North")` over a pivot with Qtr on the columns
-  // answers North's total across every quarter.
-  const std::optional<AxisAddress> row_address = resolve_axis(pivot_result.rows, row_path);
-  const std::optional<AxisAddress> col_address = resolve_axis(pivot_result.cols, col_path);
-  if (!row_address.has_value() || !col_address.has_value()) {
-    return Value::error(kPivotRefError);
-  }
-  const bool has_row_axis = !table->row_field_order().empty();
-  const bool has_col_axis = !table->col_field_order().empty();
-
-  std::size_t row_subtotal = kNoIndex;
-  if (row_address->kind == AxisAddress::Kind::kSubtotal) {
-    row_subtotal = drawn_subtotal_index(pivot_result.row_subtotals, row_address->match.labels);
-    if (row_subtotal == kNoIndex) {
-      return Value::error(kPivotRefError);
-    }
-  }
-  std::size_t col_subtotal = kNoIndex;
-  if (col_address->kind == AxisAddress::Kind::kSubtotal) {
-    col_subtotal = drawn_subtotal_index(pivot_result.col_subtotals, col_address->match.labels);
-    if (col_subtotal == kNoIndex) {
-      return Value::error(kPivotRefError);
-    }
-  }
-  const std::size_t row_leaf = row_address->kind == AxisAddress::Kind::kLeaf ? row_address->match.leaf_index : 0U;
-  const std::size_t col_leaf = col_address->kind == AxisAddress::Kind::kLeaf ? col_address->match.leaf_index : 0U;
-  // The data field's slot of `slots`, or #REF! when the result holds none.
-  const auto read_slot = [&](const std::vector<Value>& slots) {
-    if (df_idx >= slots.size()) {
-      return Value::error(kPivotRefError);
-    }
-    return adopt_text_into(arena, slots[df_idx]);
-  };
-  const auto read = [&](const std::vector<std::vector<Value>>& cells, std::size_t index) {
-    return index < cells.size() ? read_slot(cells[index]) : Value::error(kPivotRefError);
-  };
-
-  // A row item's subtotal row: across the open column axis, at a column leaf, or at a column subtotal.
-  if (row_subtotal != kNoIndex) {
-    const pivot::RowSubtotal& subtotal = pivot_result.row_subtotals[row_subtotal];
-    if (col_subtotal != kNoIndex) {
-      return read(subtotal.col_subtotal_values, col_subtotal);
-    }
-    if (col_address->kind == AxisAddress::Kind::kLeaf) {
-      return read(subtotal.col_values, col_leaf);
-    }
-    return read_slot(subtotal.values);
-  }
-  // A column item's subtotal column: at a row leaf, or its own total over the open row axis.
-  if (col_subtotal != kNoIndex) {
-    const pivot::ColSubtotal& subtotal = pivot_result.col_subtotals[col_subtotal];
-    if (row_address->kind == AxisAddress::Kind::kLeaf) {
-      return read(subtotal.values, row_leaf);
-    }
-    return read_slot(subtotal.total);
-  }
-
-  // One axis named, the other left open: read the leaf's own total. The
-  // evaluator re-aggregates these from the source records rather than
-  // summing the row's cells, which is what keeps a non-additive measure
-  // (Average / Max / StdDev) correct here.
-  const bool row_complete = row_address->kind == AxisAddress::Kind::kLeaf;
-  const bool col_complete = col_address->kind == AxisAddress::Kind::kLeaf;
-  if (row_complete && has_col_axis && !col_complete) {
-    return read(pivot_result.row_leaf_totals, row_leaf);
-  }
-  if (col_complete && has_row_axis && !row_complete) {
-    return read(pivot_result.col_leaf_totals, col_leaf);
-  }
-  if ((has_row_axis && !row_complete) || (has_col_axis && !col_complete)) {
-    return Value::error(kPivotRefError);
-  }
-
-  if (row_leaf >= pivot_result.values.size()) {
-    return Value::error(kPivotRefError);
-  }
-  return read(pivot_result.values[row_leaf], col_leaf);
+  return adopt_text_into(arena, *resolved->slot);
 }
 
 }  // namespace eval
