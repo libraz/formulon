@@ -241,32 +241,26 @@ Value eval_z_test_lazy(const parser::AstNode& call, Arena& arena, const Function
     return Value::error(ErrorCode::Value);
   }
   // Scalar `x` is evaluated eagerly so its error (if any) takes
-  // precedence over anything in the array argument.
-  const Value x_v = eval_node(call.as_call_arg(1), arena, registry, ctx);
-  if (x_v.is_error()) {
-    return x_v;
+  // precedence over anything in the array argument. It coerces as a scalar
+  // number argument does: "2" is 2, TRUE is 1, a blank cell is 0.
+  double x = 0.0;
+  Value x_err = Value::blank();
+  if (!eval_number_arg(call.as_call_arg(1), arena, registry, ctx, x, x_err)) {
+    return x_err;
   }
-  if (!x_v.is_number()) {
-    return Value::error(ErrorCode::Value);
-  }
-  const double x = x_v.as_number();
 
   std::vector<double> samples;
   Value err = Value::blank();
   if (!collect_single_array_numeric(call.as_call_arg(0), arena, registry, ctx, &samples, &err)) {
     return err;
   }
-  // A given sigma is type-checked before the no-data #N/A, as `x` is.
+  // A given sigma coerces as `x` does, before the no-data #N/A; a blank cell is 0 and so #NUM!.
   double sigma = 0.0;
   if (arity == 3U) {
-    const Value sigma_v = eval_node(call.as_call_arg(2), arena, registry, ctx);
-    if (sigma_v.is_error()) {
-      return sigma_v;
+    Value sigma_err = Value::blank();
+    if (!eval_number_arg(call.as_call_arg(2), arena, registry, ctx, sigma, sigma_err)) {
+      return sigma_err;
     }
-    if (!sigma_v.is_number()) {
-      return Value::error(ErrorCode::Value);
-    }
-    sigma = sigma_v.as_number();
   }
   if (samples.empty()) {
     return Value::error(ErrorCode::NA);

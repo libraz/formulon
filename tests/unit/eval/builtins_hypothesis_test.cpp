@@ -416,6 +416,25 @@ TEST(HypothesisZTest, TextSigmaIsCheckedBeforeNoData) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+// x and sigma coerce as scalar number arguments: numeric text, a boolean and a blank cell are read as numbers.
+TEST(HypothesisZTest, XAndSigmaCoerceAsScalarNumbers) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(0U, 0U, Value::number(1.0));
+  sheet.set_cell_value(1U, 0U, Value::number(2.0));
+  sheet.set_cell_value(2U, 0U, Value::number(3.0));
+  for (const char* src :
+       {"=Z.TEST(A1:A3,\"2\")", "=Z.TEST({0,1,2},TRUE)", "=Z.TEST({-1,0,1},H1)", "=Z.TEST(A1:A3,2,\"1\")"}) {
+    const Value v = EvalSourceIn(src, wb, sheet);
+    ASSERT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 0.5) << src;
+  }
+  // A blank sigma is 0, which is #NUM!.
+  const Value blank_sigma = EvalSourceIn("=Z.TEST(A1:A3,2,H1)", wb, sheet);
+  ASSERT_TRUE(blank_sigma.is_error());
+  EXPECT_EQ(blank_sigma.as_error(), ErrorCode::Num);
+}
+
 TEST(HypothesisZTest, SingleSampleWithSigmaIsDiv0) {
   const Value v = EvalSource("=Z.TEST({1}, 1, 1)");
   ASSERT_TRUE(v.is_error());

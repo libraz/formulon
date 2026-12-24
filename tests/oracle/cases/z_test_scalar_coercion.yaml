@@ -1,0 +1,35 @@
+suite: z_test_scalar_coercion
+description: >
+  Z.TEST coerces x and sigma as scalar number arguments: numeric text, a boolean and a blank cell are numbers.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: z_test_scalar_coercion_z0
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=Z.TEST(A1:A3,2)"
+    formula_cell: AC30
+
+  - id: z_test_scalar_coercion_z1
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=Z.TEST(A1:A3,\"2\")"
+    formula_cell: AC31
+
+  - id: z_test_scalar_coercion_z2
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=Z.TEST({0,1,2},TRUE)"
+    formula_cell: AC32
+
+  - id: z_test_scalar_coercion_z3
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=Z.TEST({-1,0,1},H1)"
+    formula_cell: AC33
+
+  - id: z_test_scalar_coercion_z4
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=Z.TEST(A1:A3,2,\"1\")"
+    formula_cell: AC34
+
+  - id: z_test_scalar_coercion_z5
+    setup: { A1: 1, A2: 2, A3: 3 }
+    formula: "=Z.TEST(A1:A3,2,H1)"
+    formula_cell: AC35
