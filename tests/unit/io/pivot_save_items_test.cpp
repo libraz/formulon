@@ -235,6 +235,26 @@ TEST(PivotSaveItems, UneditedXlsxTableSavesTheItemsItWasReadWith) {
   EXPECT_FALSE(Contains(saved.cache, "refreshOnLoad=\"1\"")) << saved.cache;
 }
 
+// Only a field on some table's axis carries shared items; Excel saves an off-axis text field with a bare
+// `<sharedItems/>` and its values inline in the records, and a save keeps that shape.
+TEST(PivotSaveItems, OffAxisTextFieldKeepsABareSharedItemsAndInlineRecords) {
+  Workbook wb = LoadXlsx("pivot_autosort/as1.xlsx");
+  ASSERT_NE(FirstPivot(wb), nullptr);
+  auto bytes_or = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  std::string cache;
+  std::string records;
+  for (const auto& [entry, body] : Entries(bytes_or.value())) {
+    if (entry.rfind("xl/pivotCache/pivotCacheDefinition", 0) == 0) {
+      cache = body;
+    } else if (entry.rfind("xl/pivotCache/pivotCacheRecords", 0) == 0) {
+      records = body;
+    }
+  }
+  EXPECT_TRUE(Contains(cache, "<cacheField name=\"Product\" numFmtId=\"0\"><sharedItems/></cacheField>")) << cache;
+  EXPECT_TRUE(Contains(records, "<r><x v=\"3\"/><s v=\"Pear\"/><n v=\"7\"/><n v=\"2\"/></r>")) << records;
+}
+
 TEST(PivotSaveItems, UneditedXlsbPivotKeepsItsRetainedPartFingerprint) {
   Workbook wb = LoadXlsb("xlsb_pivot_base.xlsb");
   std::size_t checked = 0;

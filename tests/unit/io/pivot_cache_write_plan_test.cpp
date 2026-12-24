@@ -59,7 +59,8 @@ TEST(PivotCacheWritePlan, TextAndBlankFieldIsDerivedInFirstAppearanceOrder) {
   AddRecord(cache, {Value::blank()});
   AddRecord(cache, {MakeText(cache, "West")});
 
-  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {});
+  const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
   ASSERT_EQ(plan.fields.size(), 1U);
   const PivotCacheFieldWritePlan& f = plan.fields[0];
   ASSERT_TRUE(f.derived);
@@ -85,8 +86,51 @@ TEST(PivotCacheWritePlan, TextOnlyFieldCarriesJustTheCount) {
   AddField(cache, "Product");
   AddRecord(cache, {MakeText(cache, "Pen")});
   AddRecord(cache, {MakeText(cache, "Ink")});
-  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {});
+  const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
   const std::string def = write_pivot_cache_definition(cache, &plan);
+  EXPECT_TRUE(Contains(def, "<sharedItems count=\"2\"><s v=\"Pen\"/><s v=\"Ink\"/></sharedItems>")) << def;
+}
+
+// Only a field on some table's axis carries shared items; any other field stays inline whatever its values.
+TEST(PivotCacheWritePlan, OffAxisFieldStaysInlineWhateverItsValues) {
+  const eval::ScopedEvalProfile scope(default_excel_profile());
+  pivot::PivotCache cache;
+  AddField(cache, "Product");
+  AddField(cache, "Flag");
+  AddField(cache, "Note");
+  AddRecord(cache, {MakeText(cache, "Pen"), Value::boolean(true), Value::blank()});
+  AddRecord(cache, {MakeText(cache, "Ink"), Value::boolean(false), MakeText(cache, "n")});
+  const pivot::PivotTable table =
+      TableWithAxes({pivot::PivotAxis::None, pivot::PivotAxis::Value, pivot::PivotAxis::None});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
+  for (const PivotCacheFieldWritePlan& f : plan.fields) {
+    EXPECT_FALSE(f.derived);
+  }
+  const std::string def = write_pivot_cache_definition(cache, &plan);
+  EXPECT_TRUE(Contains(def, "<cacheField name=\"Product\"><sharedItems/></cacheField>")) << def;
+  EXPECT_TRUE(Contains(def, "<cacheField name=\"Flag\"><sharedItems/></cacheField>")) << def;
+  EXPECT_TRUE(Contains(def, "<cacheField name=\"Note\"><sharedItems containsBlank=\"1\"/>")) << def;
+  EXPECT_EQ(write_pivot_cache_records(cache, &plan), write_pivot_cache_records(cache));
+  EXPECT_TRUE(Contains(write_pivot_cache_records(cache, &plan), "<r><s v=\"Pen\"/><b v=\"1\"/><m/></r>"));
+}
+
+// A page field and a field listing its items carry shared items like a row or column field.
+TEST(PivotCacheWritePlan, PageFieldAndItemListingFieldCarrySharedItems) {
+  const eval::ScopedEvalProfile scope(default_excel_profile());
+  pivot::PivotCache cache;
+  AddField(cache, "Region");
+  AddField(cache, "Product");
+  AddRecord(cache, {MakeText(cache, "East"), MakeText(cache, "Pen")});
+  AddRecord(cache, {MakeText(cache, "West"), MakeText(cache, "Ink")});
+  pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Page, pivot::PivotAxis::None});
+  table.mutable_fields()[1].items.emplace_back();
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
+  ASSERT_EQ(plan.fields.size(), 2U);
+  EXPECT_TRUE(plan.fields[0].derived);
+  EXPECT_TRUE(plan.fields[1].derived);
+  const std::string def = write_pivot_cache_definition(cache, &plan);
+  EXPECT_TRUE(Contains(def, "<sharedItems count=\"2\"><s v=\"East\"/><s v=\"West\"/></sharedItems>")) << def;
   EXPECT_TRUE(Contains(def, "<sharedItems count=\"2\"><s v=\"Pen\"/><s v=\"Ink\"/></sharedItems>")) << def;
 }
 
@@ -97,7 +141,8 @@ TEST(PivotCacheWritePlan, CaseVariantsCollapseUnderTheProfile) {
   AddRecord(cache, {MakeText(cache, "East")});
   AddRecord(cache, {MakeText(cache, "EAST")});
   AddRecord(cache, {MakeText(cache, "West")});
-  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {});
+  const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
   ASSERT_TRUE(plan.fields[0].derived);
   ASSERT_EQ(plan.fields[0].items.size(), 2U);
   EXPECT_EQ(plan.fields[0].items[0].as_text(), "East");
@@ -145,7 +190,8 @@ TEST(PivotCacheWritePlan, NumbersWithBlankAndFractionsHint) {
   AddField(cache, "X");
   AddRecord(cache, {Value::number(1.5)});
   AddRecord(cache, {Value::blank()});
-  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {});
+  const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
   const std::string def = write_pivot_cache_definition(cache, &plan);
   EXPECT_TRUE(Contains(def,
                        "<sharedItems containsString=\"0\" containsBlank=\"1\" containsNumber=\"1\" minValue=\"1.5\" "
@@ -160,7 +206,8 @@ TEST(PivotCacheWritePlan, MixedNumberAndTextHint) {
   AddRecord(cache, {Value::number(1)});
   AddRecord(cache, {MakeText(cache, "a")});
   AddRecord(cache, {Value::blank()});
-  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {});
+  const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
   const std::string def = write_pivot_cache_definition(cache, &plan);
   EXPECT_TRUE(Contains(def,
                        "<sharedItems containsBlank=\"1\" containsMixedTypes=\"1\" containsNumber=\"1\" "
@@ -174,7 +221,8 @@ TEST(PivotCacheWritePlan, BoolFieldEmitsItemsOnly) {
   AddField(cache, "Flag");
   AddRecord(cache, {Value::boolean(true)});
   AddRecord(cache, {Value::boolean(false)});
-  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {});
+  const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
   const std::string def = write_pivot_cache_definition(cache, &plan);
   EXPECT_TRUE(Contains(def, "<sharedItems count=\"2\"><b v=\"1\"/><b v=\"0\"/></sharedItems>")) << def;
 }
@@ -218,7 +266,8 @@ TEST(PivotCacheWritePlan, NullPlanKeepsTheOldBytesAndDerivedOutputReads) {
   EXPECT_TRUE(Contains(write_pivot_cache_records(cache), "<r><s v=\"East\"/></r><r><m/></r>"));
 
   // The derived form reads back as a shared field resolving to the same values.
-  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {});
+  const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
   const std::string def = write_pivot_cache_definition(cache, &plan);
   const std::string rec = write_pivot_cache_records(cache, &plan);
   auto parsed = read_pivot_cache_definition(std::vector<std::uint8_t>(def.begin(), def.end()));

@@ -502,16 +502,14 @@ PivotCacheWritePlan build_pivot_cache_write_plan(const pivot::PivotCache& cache,
       }
       continue;
     }
+    // Only a field some table lays on an axis or lists items for carries shared
+    // items; any other field keeps its records inline, whatever their type.
     bool wanted = false;
     for (const pivot::PivotTable* table : tables) {
       if (table != nullptr && fi < table->fields().size()) {
         const pivot::PivotField& pf = table->fields()[fi];
         wanted = wanted || pivot::is_item_axis(pf.axis) || !pf.items.empty();
       }
-    }
-    for (std::size_t r = 0; r < cache.records().size() && !wanted; ++r) {
-      const Value v = pivot::cell_value(cache, cache.records()[r], fi);
-      wanted = v.is_text() || v.is_boolean() || v.is_error() || v.is_blank();
     }
     PivotCacheFieldWritePlan& fp = plan.fields[fi];
     if (!wanted) {

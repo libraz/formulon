@@ -1502,7 +1502,10 @@ struct DerivedRegion {
       }
       cache.mutable_records().push_back(std::move(record));
     }
-    plan = build_pivot_cache_write_plan(cache, {});
+    // Only a field on an axis derives shared items.
+    pivot::PivotTable on_rows;
+    on_rows.mutable_fields().emplace_back().axis = pivot::PivotAxis::Row;
+    plan = build_pivot_cache_write_plan(cache, {&on_rows});
   }
 };
 
