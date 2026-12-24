@@ -5067,6 +5067,7 @@ entries:
     c: fm_buffer_destroy
     surfaces: [c]
     was: { c: fm_buffer_free }
+    exception: "releases bytes C allocated for the caller; the bindings copy the bytes into their own buffer and release the C allocation themselves"
   sheet.get_count:
     kind: op
     scope: workbook
@@ -5587,12 +5588,14 @@ entries:
     noun: value_array
     c: fm_value_array_destroy
     surfaces: [c]
+    exception: "reads the fm_value_array_t result handle; the bindings return the same result as one record from formula_array.evaluate"
   value_array.get_dimensions:
     kind: op
     scope: value_array
     noun: dimensions
     c: fm_value_array_get_dimensions
     surfaces: [c]
+    exception: "reads the fm_value_array_t result handle; the bindings return the same result as one record from formula_array.evaluate"
   value_array.get_value_count:
     kind: op
     scope: value_array
@@ -5600,12 +5603,14 @@ entries:
     qualifies: "result-handle view of the values the sheet scope evaluates"
     c: fm_value_array_get_value_count
     surfaces: [c]
+    exception: "reads the fm_value_array_t result handle; the bindings return the same result as one record from formula_array.evaluate"
   value_array.get_value_at:
     kind: op
     scope: value_array
     noun: value
     c: fm_value_array_get_value_at
     surfaces: [c]
+    exception: "reads the fm_value_array_t result handle; the bindings return the same result as one record from formula_array.evaluate"
   reference.parse:
     kind: op
     scope: workbook
@@ -5709,6 +5714,7 @@ entries:
     c: fm_cell_range_next_cursor
     surfaces: [c]
     was: { c: fm_cell_range_next_cursor }
+    exception: "reads the fm_cell_range_t result handle; the bindings return the same result as one record from cells_in_range.get and invalid_cells.get, one record per page"
   cell_range.destroy:
     kind: op
     scope: cell_range
@@ -5716,6 +5722,7 @@ entries:
     c: fm_cell_range_destroy
     surfaces: [c]
     was: { c: fm_cell_range_destroy }
+    exception: "reads the fm_cell_range_t result handle; the bindings return the same result as one record from cells_in_range.get and invalid_cells.get, one record per page"
   display_text.get:
     kind: op
     scope: sheet
@@ -6866,6 +6873,7 @@ entries:
     c: fm_pagination_destroy
     surfaces: [c]
     was: { c: fm_pagination_destroy }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_page_count:
     kind: op
     scope: pagination
@@ -6873,6 +6881,7 @@ entries:
     c: fm_pagination_get_page_count
     surfaces: [c]
     was: { c: fm_pagination_page_count }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_print_area_count:
     kind: op
     scope: pagination
@@ -6880,6 +6889,7 @@ entries:
     c: fm_pagination_get_print_area_count
     surfaces: [c]
     was: { c: fm_pagination_print_area_count }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_print_area_at:
     kind: op
     scope: pagination
@@ -6888,6 +6898,7 @@ entries:
     c: fm_pagination_get_print_area_at
     surfaces: [c]
     was: { c: fm_pagination_print_area_at }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_row_break_count:
     kind: op
     scope: pagination
@@ -6895,6 +6906,7 @@ entries:
     c: fm_pagination_get_row_break_count
     surfaces: [c]
     was: { c: fm_pagination_horizontal_break_count }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_row_break_at:
     kind: op
     scope: pagination
@@ -6903,6 +6915,7 @@ entries:
     c: fm_pagination_get_row_break_at
     surfaces: [c]
     was: { c: fm_pagination_horizontal_break_at }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_col_break_count:
     kind: op
     scope: pagination
@@ -6910,6 +6923,7 @@ entries:
     c: fm_pagination_get_column_break_count
     surfaces: [c]
     was: { c: fm_pagination_vertical_break_count }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_col_break_at:
     kind: op
     scope: pagination
@@ -6918,6 +6932,7 @@ entries:
     c: fm_pagination_get_column_break_at
     surfaces: [c]
     was: { c: fm_pagination_vertical_break_at }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_paper:
     kind: op
     scope: pagination
@@ -6925,6 +6940,7 @@ entries:
     c: fm_pagination_get_paper
     surfaces: [c]
     was: { c: fm_pagination_paper }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_margins:
     kind: op
     scope: pagination
@@ -6932,6 +6948,7 @@ entries:
     c: fm_pagination_get_margins
     surfaces: [c]
     was: { c: fm_pagination_margins }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_printable:
     kind: op
     scope: pagination
@@ -6939,6 +6956,7 @@ entries:
     c: fm_pagination_get_printable
     surfaces: [c]
     was: { c: fm_pagination_printable }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_scale:
     kind: op
     scope: pagination
@@ -6946,6 +6964,7 @@ entries:
     c: fm_pagination_get_scale
     surfaces: [c]
     was: { c: fm_pagination_scale }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_page_order:
     kind: op
     scope: pagination
@@ -6954,6 +6973,7 @@ entries:
     returns: "enum:page_order"
     surfaces: [c]
     was: { c: fm_pagination_page_order }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_print_titles:
     kind: op
     scope: pagination
@@ -6962,6 +6982,7 @@ entries:
     c: fm_pagination_get_print_titles
     surfaces: [c]
     was: { c: fm_pagination_print_titles }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.get_page_at:
     kind: op
     scope: pagination
@@ -6969,6 +6990,7 @@ entries:
     c: fm_pagination_get_page_at
     surfaces: [c]
     was: { c: fm_pagination_page_at }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.is_row_break_manual:
     kind: op
     scope: pagination
@@ -6978,6 +7000,7 @@ entries:
     surfaces: [c]
     was: { c: fm_pagination_horizontal_break_is_manual }
     drop: { c: fm_pagination_is_row_break_manual, closes: R0.coverage, note: "read manual from the fm_row_break_t that fm_pagination_get_row_break_at writes" }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   pagination.is_col_break_manual:
     kind: op
     scope: pagination
@@ -6987,6 +7010,7 @@ entries:
     surfaces: [c]
     was: { c: fm_pagination_vertical_break_is_manual }
     drop: { c: fm_pagination_is_column_break_manual, closes: R0.coverage, note: "read manual from the fm_column_break_t that fm_pagination_get_column_break_at writes" }
+    exception: "reads the fm_pagination_t result handle; the bindings return the same result as one record from pagination.get"
   page_setup_xml.get:
     kind: op
     scope: sheet
@@ -7360,6 +7384,7 @@ entries:
     c: fm_cf_results_destroy
     surfaces: [c]
     was: { c: fm_cf_results_destroy }
+    exception: "reads the fm_cf_results_t result handle; the bindings return the same result as one record from cf_range.evaluate"
   cf_results.get_cell_count:
     kind: op
     scope: cf_results
@@ -7367,6 +7392,7 @@ entries:
     c: fm_cf_results_get_cell_count
     surfaces: [c]
     was: { c: fm_cf_results_cell_count }
+    exception: "reads the fm_cf_results_t result handle; the bindings return the same result as one record from cf_range.evaluate"
   cf_results.get_cell_at:
     kind: op
     scope: cf_results
@@ -7374,6 +7400,7 @@ entries:
     c: fm_cf_results_get_cell_at
     surfaces: [c]
     was: { c: fm_cf_results_cell_at }
+    exception: "reads the fm_cf_results_t result handle; the bindings return the same result as one record from cf_range.evaluate"
   cf_results.match_at:
     kind: op
     scope: cf_results
@@ -7381,6 +7408,7 @@ entries:
     c: fm_cf_results_get_match_at
     surfaces: [c]
     was: { c: fm_cf_results_match_at }
+    exception: "reads the fm_cf_results_t result handle; the bindings return the same result as one record from cf_range.evaluate"
   cf_rule.get_count:
     kind: op
     scope: sheet
@@ -7480,6 +7508,7 @@ entries:
     c: fm_cell_nodes_destroy
     surfaces: [c]
     was: { c: fm_cell_nodes_destroy }
+    exception: "reads the fm_cell_nodes_t result handle; the bindings return the same result as one record from precedents.get and dependents.get"
   cell_nodes.get_node_count:
     kind: op
     scope: cell_nodes
@@ -7487,6 +7516,7 @@ entries:
     c: fm_cell_nodes_get_node_count
     surfaces: [c]
     was: { c: fm_cell_nodes_count }
+    exception: "reads the fm_cell_nodes_t result handle; the bindings return the same result as one record from precedents.get and dependents.get"
   cell_nodes.get_node_at:
     kind: op
     scope: cell_nodes
@@ -7494,6 +7524,7 @@ entries:
     c: fm_cell_nodes_get_node_at
     surfaces: [c]
     was: { c: fm_cell_nodes_at }
+    exception: "reads the fm_cell_nodes_t result handle; the bindings return the same result as one record from precedents.get and dependents.get"
   pivot.get_count:
     kind: op
     scope: sheet
@@ -7524,6 +7555,7 @@ entries:
     c: fm_pivot_report_destroy
     surfaces: [c]
     was: { c: fm_pivot_cells_destroy }
+    exception: "reads the fm_pivot_cells_t result handle; the bindings return the same result as one record from pivot_layout.get"
   pivot_cells.get_cell_count:
     kind: op
     scope: pivot_report
@@ -7531,6 +7563,7 @@ entries:
     c: fm_pivot_report_get_cell_count
     surfaces: [c]
     was: { c: fm_pivot_cells_count }
+    exception: "reads the fm_pivot_cells_t result handle; the bindings return the same result as one record from pivot_layout.get"
   pivot_cells.get_bounds:
     kind: op
     scope: pivot_report
@@ -7538,6 +7571,7 @@ entries:
     c: fm_pivot_report_get_bounds
     surfaces: [c]
     was: { c: fm_pivot_cells_bounds }
+    exception: "reads the fm_pivot_cells_t result handle; the bindings return the same result as one record from pivot_layout.get"
   pivot_cells.get_cell_at:
     kind: op
     scope: pivot_report
@@ -7545,6 +7579,7 @@ entries:
     c: fm_pivot_report_get_cell_at
     surfaces: [c]
     was: { c: fm_pivot_cells_at }
+    exception: "reads the fm_pivot_cells_t result handle; the bindings return the same result as one record from pivot_layout.get"
   pivot_cache.get_count:
     kind: op
     scope: workbook
@@ -10889,6 +10924,7 @@ entries:
     c: fm_chart_destroy
     surfaces: [c]
     was: { c: fm_chart_destroy }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart.get_info:
     kind: op
     scope: chart
@@ -10897,6 +10933,7 @@ entries:
     c: fm_chart_get_info
     surfaces: [c]
     was: { c: fm_chart_info }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart.get_legend_hidden_at:
     kind: op
     scope: chart
@@ -10904,6 +10941,7 @@ entries:
     c: fm_chart_get_legend_hidden_at
     surfaces: [c]
     was: { c: fm_chart_legend_hidden_at }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart.get_hidden_category_at:
     kind: op
     scope: chart
@@ -10911,6 +10949,7 @@ entries:
     c: fm_chart_get_hidden_category_at
     surfaces: [c]
     was: { c: fm_chart_hidden_category_at }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart.get_plot_at:
     kind: op
     scope: chart
@@ -10918,6 +10957,7 @@ entries:
     c: fm_chart_get_plot_at
     surfaces: [c]
     was: { c: fm_chart_plot_at }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart.get_plot_axis_id_at:
     kind: op
     scope: chart
@@ -10925,6 +10965,7 @@ entries:
     c: fm_chart_get_plot_axis_id_at
     surfaces: [c]
     was: { c: fm_chart_plot_axis_id_at }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart.get_series_at:
     kind: op
     scope: chart
@@ -10933,6 +10974,7 @@ entries:
     c: fm_chart_get_series_at
     surfaces: [c]
     was: { c: fm_chart_series_at }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart.get_series_literal_at:
     kind: op
     scope: chart
@@ -10940,6 +10982,7 @@ entries:
     c: fm_chart_get_series_literal_at
     surfaces: [c]
     was: { c: fm_chart_series_literal_at }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart.get_series_point_at:
     kind: op
     scope: chart
@@ -10947,6 +10990,7 @@ entries:
     c: fm_chart_get_series_point_at
     surfaces: [c]
     was: { c: fm_chart_series_point_at }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart.get_axis_at:
     kind: op
     scope: chart
@@ -10954,6 +10998,7 @@ entries:
     c: fm_chart_get_axis_at
     surfaces: [c]
     was: { c: fm_chart_axis_at }
+    exception: "reads the fm_chart_t result handle; the bindings return the same result as one record from chart.get"
   chart_data.get:
     kind: op
     scope: sheet
@@ -10990,6 +11035,7 @@ entries:
     c: fm_chart_data_destroy
     surfaces: [c]
     was: { c: fm_chart_data_destroy }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart_data.get_info:
     kind: op
     scope: chart_data
@@ -10997,6 +11043,7 @@ entries:
     c: fm_chart_data_get_info
     surfaces: [c]
     was: { c: fm_chart_data_info }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart_data.get_category_at:
     kind: op
     scope: chart_data
@@ -11004,6 +11051,7 @@ entries:
     c: fm_chart_data_get_category_at
     surfaces: [c]
     was: { c: fm_chart_data_category_at }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart_data.get_category_level_size:
     kind: op
     scope: chart_data
@@ -11011,6 +11059,7 @@ entries:
     c: fm_chart_data_get_category_level_count
     surfaces: [c]
     was: { c: fm_chart_data_category_level_size }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart_data.get_category_level_at:
     kind: op
     scope: chart_data
@@ -11018,6 +11067,7 @@ entries:
     c: fm_chart_data_get_category_level_at
     surfaces: [c]
     was: { c: fm_chart_data_category_level_at }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart_data.get_series_at:
     kind: op
     scope: chart_data
@@ -11025,6 +11075,7 @@ entries:
     c: fm_chart_data_get_series_at
     surfaces: [c]
     was: { c: fm_chart_data_series_at }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart_data.get_series_points:
     kind: op
     scope: chart_data
@@ -11032,6 +11083,7 @@ entries:
     c: fm_chart_data_get_series_points
     surfaces: [c]
     was: { c: fm_chart_data_series_points }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart_data.get_range_at:
     kind: op
     scope: chart_data
@@ -11039,6 +11091,7 @@ entries:
     c: fm_chart_data_get_range_at
     surfaces: [c]
     was: { c: fm_chart_data_range_at }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart_data.get_axis_title_at:
     kind: op
     scope: chart_data
@@ -11046,6 +11099,7 @@ entries:
     c: fm_chart_data_get_axis_title_at
     surfaces: [c]
     was: { c: fm_chart_data_axis_title_at }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart_data.get_unresolved_at:
     kind: op
     scope: chart_data
@@ -11053,6 +11107,7 @@ entries:
     c: fm_chart_data_get_unresolved_at
     surfaces: [c]
     was: { c: fm_chart_data_unresolved_at }
+    exception: "reads the fm_chart_data_t result handle; the bindings return the same result as one record from chart_data.get and chart_preview.get"
   chart.add:
     kind: op
     scope: sheet
