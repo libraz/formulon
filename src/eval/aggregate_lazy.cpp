@@ -556,14 +556,9 @@ std::vector<double> to_numbers(const std::vector<Value>& cells) {
 // SUM/PRODUCT/MIN/MAX -> 0, AVERAGE/VAR/STDEV -> #DIV/0!, MEDIAN -> #DIV/0!,
 // COUNT/COUNTA -> 0, MODE.SNGL -> #N/A.
 
-Value run_count(const std::vector<Value>& cells) {
-  // After `apply_filters`, the COUNT branch retains only Numbers.
-  return Value::number(static_cast<double>(cells.size()));
-}
-
-Value run_counta(const std::vector<Value>& cells) {
-  // The COUNTA branch of `apply_filters` already dropped plain and
-  // raw-reference Blanks; everything remaining contributes 1.
+// COUNT and COUNTA: `apply_filters` keeps only Numbers for COUNT and drops
+// plain and raw-reference Blanks for COUNTA, so every remaining cell counts.
+Value run_count_kept(const std::vector<Value>& cells) {
   return Value::number(static_cast<double>(cells.size()));
 }
 
@@ -813,9 +808,8 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
 
   switch (code) {
     case kCodeCount:
-      return run_count(cells);
     case kCodeCountA:
-      return run_counta(cells);
+      return run_count_kept(cells);
     case kCodeMedian:
       // The shared kernel sorts internally; do NOT pre-sort. Its empty-slice
       // code is `#NUM!`, which is what standalone MEDIAN reports.
