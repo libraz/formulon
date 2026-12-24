@@ -33,26 +33,14 @@ namespace {
 using builtins_detail::kPi;
 using builtins_detail::to_finite_value;
 
-// Shared kernel for unary numeric built-ins that follow the
-// "coerce arg → std::*(x) → reject NaN/Inf as #NUM!" pattern. Used by
-// EXP, the trigonometric primaries (SIN/COS/TAN/ATAN), and the entire
-// hyperbolic family (SINH/COSH/TANH/ASINH). Functions with extra domain
-// guards (LN/LOG/LOG10/ASIN/ACOS/ACOSH/ATANH) keep their own bodies
-// because the guard can short-circuit before invoking the math function.
+// Shared kernels for unary numeric built-ins that follow the
+// "coerce arg -> fn(x) -> reject NaN/Inf as #NUM!" pattern. The guarded
+// form rejects an argument outside `domain` as #NUM! before calling `fn`.
 using DoubleFn = double (*)(double);
 using DomainPredicate = bool (*)(double);
 
 [[gnu::noinline]] inline Value apply_unary_math(DoubleFn fn, const Value* args) {
   ASSIGN_OR_RETURN_WITH(auto x, coerce_to_number(args[0]), Value::error);
-  return to_finite_value(fn(x));
-}
-
-// sin / cos / tan: the argument must lie below 2^27 in magnitude.
-[[gnu::noinline]] inline Value apply_trig_math(DoubleFn fn, const Value* args) {
-  ASSIGN_OR_RETURN_WITH(auto x, coerce_to_number(args[0]), Value::error);
-  if (!builtins_detail::trig_argument_in_range(x)) {
-    return Value::error(ErrorCode::Num);
-  }
   return to_finite_value(fn(x));
 }
 
@@ -167,12 +155,12 @@ Value Degrees(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 
 // SIN(x) - sine in radians. |x| >= 2^27 is `#NUM!`.
 Value Sin(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  return apply_trig_math(&elementary::sin, args);
+  return apply_guarded_unary_math(&elementary::sin, &builtins_detail::trig_argument_in_range, args);
 }
 
 // COS(x) - cosine in radians.
 Value Cos(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  return apply_trig_math(&elementary::cos, args);
+  return apply_guarded_unary_math(&elementary::cos, &builtins_detail::trig_argument_in_range, args);
 }
 
 // TAN(x) - tangent in radians. Excel quirk pin: even at the pole
@@ -181,7 +169,7 @@ Value Cos(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // so we do NOT pre-reject pole-adjacent inputs - only true Inf/NaN is
 // reported as `#NUM!`.
 Value Tan(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  return apply_trig_math(&elementary::tan, args);
+  return apply_guarded_unary_math(&elementary::tan, &builtins_detail::trig_argument_in_range, args);
 }
 
 // asin / acos on [-1, 1] through atan: r = sqrt((2 - (1 - x)) * (1 - x)) is
@@ -390,32 +378,28 @@ Value Atanh(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // very small but non-zero double), the reciprocal is finite; this matches
 // the TAN(PI/2) quirk pinned above.
 
+// `1 / fn(x)` for SEC and CSC: out-of-range argument -> `#NUM!`, an exactly
+// zero divisor -> `#DIV/0!`.
+[[gnu::noinline]] Value apply_trig_reciprocal(DoubleFn fn, const Value* args) {
+  ASSIGN_OR_RETURN_WITH(auto x, coerce_to_number(args[0]), Value::error);
+  if (!builtins_detail::trig_argument_in_range(x)) {
+    return Value::error(ErrorCode::Num);
+  }
+  const double d = fn(x);
+  if (d == 0.0) {
+    return Value::error(ErrorCode::Div0);
+  }
+  return to_finite_value(1.0 / d);
+}
+
 // SEC(x) - secant, `1 / cos(x)`. `cos(x) == 0` -> `#DIV/0!`.
 Value Sec(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  return apply_unary_value(args, [](double x) {
-    if (!builtins_detail::trig_argument_in_range(x)) {
-      return Value::error(ErrorCode::Num);
-    }
-    const double c = elementary::cos(x);
-    if (c == 0.0) {
-      return Value::error(ErrorCode::Div0);
-    }
-    return to_finite_value(1.0 / c);
-  });
+  return apply_trig_reciprocal(&elementary::cos, args);
 }
 
 // CSC(x) - cosecant, `1 / sin(x)`. `sin(x) == 0` -> `#DIV/0!`.
 Value Csc(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  return apply_unary_value(args, [](double x) {
-    if (!builtins_detail::trig_argument_in_range(x)) {
-      return Value::error(ErrorCode::Num);
-    }
-    const double s = elementary::sin(x);
-    if (s == 0.0) {
-      return Value::error(ErrorCode::Div0);
-    }
-    return to_finite_value(1.0 / s);
-  });
+  return apply_trig_reciprocal(&elementary::sin, args);
 }
 
 // COT(x) - cotangent, `1 / tan(x)`. `sin(x) == 0` -> `#DIV/0!`; the sine
