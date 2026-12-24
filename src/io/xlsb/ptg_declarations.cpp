@@ -179,7 +179,7 @@ void CollectNamesScoped(const parser::AstNode& node, std::vector<std::string>& n
           InParamScope(scope, record_name);
       if (!addin_name.empty()) {
         // An `_xll.` callee resolves through the add-in book, not BrtName.
-      } else if (UsesHiddenNameRoute(name)) {
+      } else if (UsesHiddenNameRoute(name) || DeclaresHiddenNameOnly(name)) {
         add(xlsb_hidden_function_name(name));
       } else if (udf_storage_call_is_known(node.as_call_name())) {
         add(node.as_call_name());

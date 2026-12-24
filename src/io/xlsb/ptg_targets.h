@@ -14,6 +14,7 @@
 
 #include "io/future_functions.h"
 #include "sheet_name.h"
+#include "utils/strings.h"
 
 namespace formulon {
 namespace io {
@@ -46,6 +47,13 @@ inline bool IsFutureFunction(std::string_view name) {
 /// resolves to `#NAME?`.
 inline bool UsesHiddenNameRoute(std::string_view name) {
   return IsFutureFunction(name) || xlsb_uses_hidden_name(name);
+}
+
+/// True for a built-in Excel encodes by function id yet still declares under
+/// a hidden `_xlfn.<NAME>` record wherever the workbook calls it. Excel does
+/// this for IFERROR.
+inline bool DeclaresHiddenNameOnly(std::string_view name) {
+  return strings::case_insensitive_eq(name, "IFERROR");
 }
 
 /// Resolves a sheet name (`sheet_names::resolve`) to its 0-based ixti. Returns -1 when absent.

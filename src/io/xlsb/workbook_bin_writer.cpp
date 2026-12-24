@@ -875,7 +875,7 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
   if (strings::starts_with(callee, parser::kWsPrefix)) {
     callee.remove_prefix(parser::kWsPrefix.size());
   }
-  const bool is_future_fn = xlfn && has_storage_prefix(callee);
+  const bool is_future_fn = xlfn && (has_storage_prefix(callee) || DeclaresHiddenNameOnly(callee));
   const bool is_placeholder = is_param || is_future_fn || is_function_value;
   std::uint32_t flags;
   std::string_view text(name);

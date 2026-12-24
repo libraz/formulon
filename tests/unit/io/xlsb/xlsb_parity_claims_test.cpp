@@ -539,6 +539,38 @@ TEST(XlsbParityClaims, ImpliedIntersectionNamesMatchExcel) {
   }
 }
 
+// Excel 16.118 declares a hidden `_xlfn.IFERROR` wherever the book calls IFERROR (a cell, a validation, a
+// conditional-format or a defined-name formula) though each call is stored by function id, and sorts it with the other
+// `_xlfn.` names; a book calling neither IFERROR nor a future function declares none
+// (tests/fixtures/excel/xlsb_parity/claims/xlfn_name_*). The reader keeps the record out of the defined names.
+TEST(XlsbParityClaims, IferrorNameRecordMatchesExcel) {
+  const auto name_records = [](const std::vector<std::uint8_t>& package) {
+    const std::vector<std::uint8_t> part = Part(package, "xl/workbook.bin");
+    std::vector<std::vector<std::uint8_t>> out;
+    for (const FramedRecord& rec : split_records(part)) {
+      if (rec.type == static_cast<std::uint16_t>(XlsbRecordType::BrtName)) {
+        out.emplace_back(rec.payload.data, rec.payload.data + rec.payload.size);
+      }
+    }
+    return out;
+  };
+  for (const char* stem : {"xlfn_name_dv_iferror", "xlfn_name_dv_ifna", "xlfn_name_dv_ifna_iferror", "xlfn_name_dv_abs",
+                           "xlfn_name_cell_iferror", "xlfn_name_cf_iferror", "xlfn_name_name_iferror"}) {
+    SCOPED_TRACE(stem);
+    const std::vector<std::uint8_t> excel = ReadFile(Claim(std::string(stem) + ".xlsb"));
+    auto loaded = read_xlsb(SpanOf(excel));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    Workbook& wb = loaded.value().workbook;
+    for (const DefinedName& name : wb.defined_names()) {
+      EXPECT_NE(name.name.rfind("_xlfn.", 0), 0U) << name.name;
+    }
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    auto written = write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    EXPECT_EQ(name_records(written.value().bytes), name_records(excel));
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io
