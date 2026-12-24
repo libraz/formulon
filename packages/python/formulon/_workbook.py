@@ -213,6 +213,10 @@ from ._enums import (  # noqa: F401 -- re-exported: the package and the handle m
     _enum_or_none,
     enum_name,
 )
+from ._hyperlink_records import (  # noqa: F401 -- re-exported: the package and the handle modules import them from here
+    Hyperlink,
+    HyperlinkInput,
+)
 from ._sheet_settings import (  # noqa: F401 -- re-exported: the package and the handle modules import them from here
     ChartsheetProtection,
     ChartsheetProtectionInput,
@@ -1358,44 +1362,6 @@ _PIVOT_NO_DATA_FIELD = 0xFFFFFFFF
 # ---------------------------------------------------------------------------
 # Structured value / input dataclasses
 # ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Hyperlink:
-    """A sheet hyperlink covering the cells of ``range``; an attribute the link does not state is ``None``."""
-
-    #: The cells the hyperlink covers.
-    range: CellRect
-    #: The absolute or relative target (URL, email address, file); ``None`` for an in-workbook link.
-    target: Optional[str]
-    #: The in-workbook destination; ``None`` for an external target.
-    location: Optional[str]
-    #: The display text override; ``None`` when the hyperlink has none.
-    display: Optional[str]
-    #: The tooltip text; ``None`` when the hyperlink has none.
-    tooltip: Optional[str]
-
-
-@dataclass
-class HyperlinkInput:
-    """A hyperlink :meth:`Sheet.set_hyperlink` and :meth:`Sheet.insert_hyperlink_at` take.
-
-    A :class:`Hyperlink` read back is accepted in its place. An empty ``target`` or ``location`` is refused with
-    ``StatusCode.INVALID_ARGUMENT`` (api-conventions §5 rule 30); an empty ``display`` or ``tooltip`` is none.
-    """
-
-    #: The cells the link covers, a ``CellRect`` or an A1 range (``"B2"`` for one cell). Required: it is the key
-    #: :meth:`Sheet.set_hyperlink` replaces on.
-    range: Union[CellRect, str]
-    #: The absolute or relative target (URL, email address, file); ``None`` makes an in-workbook link, which needs
-    #: ``location``.
-    target: Optional[str]
-    #: The in-workbook destination as an A1 reference; omitted or ``None`` for an external target.
-    location: Optional[str] = None
-    #: The display text override; omitted or ``None`` is none.
-    display: Optional[str] = None
-    #: The tooltip text; omitted or ``None`` is none.
-    tooltip: Optional[str] = None
 
 
 @dataclass(frozen=True)
