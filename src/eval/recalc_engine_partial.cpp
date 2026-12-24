@@ -317,6 +317,10 @@ partial_recalc_next_wave:
     }
     range_dependencies_.for_each_owner_covering(c, mark_outside_closure);
   }
+  // A footprint edge the wave removed no longer leads from the shrunk spill to its reader.
+  for (const DepGraph::Edge& edge : dependency_delta.removed) {
+    mark_outside_closure(edge.first);
+  }
   for (CellNodeId c : to_unmark) {
     dirty_.unmark(c);
   }
