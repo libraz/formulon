@@ -120,8 +120,8 @@ _GUARDED_RESOLVERS = {"_at", "_call"}
 # (`BoundedEncoderTests` verifies both).
 _BOUNDED_ENCODERS = {"_tristate", "_tristate_default"}
 _INT_CONSTANTS = {
-    "_PATCH_SET": "_workbook.py",
-    "_PATCH_CLEAR": "_workbook.py",
+    "_PATCH_SET": "_patch_codec.py",
+    "_PATCH_CLEAR": "_patch_codec.py",
     "_TEXT_OFFSET_UNIT_CODE_POINT": "_sheet.py",
 }
 
