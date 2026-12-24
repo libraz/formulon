@@ -366,6 +366,7 @@ from ._pivot_records import (  # noqa: F401 -- re-exported: the package and the 
     PivotStyleOptions,
     PivotWorksheetSource,
 )
+from ._scalar_inputs import civil_datetime, color_input, value_input
 from ._sheet_settings import (  # noqa: F401 -- re-exported: the package and the handle modules import them from here
     ChartsheetProtection,
     ChartsheetProtectionInput,
@@ -7471,7 +7472,7 @@ def get_collation_classes(
 
 # Imported last: these modules import this one, and the annotations above name their classes, which
 # `typing.get_type_hints` resolves from this module's globals.
-from ._inputs import cell_rect, civil_datetime, color_input, value_input  # noqa: E402
+from ._inputs import cell_rect  # noqa: E402
 from ._pivot import Pivot  # noqa: E402
 from ._pivot_cache import PivotCache  # noqa: E402
 from ._sheet import CellValueInput, Sheet  # noqa: E402

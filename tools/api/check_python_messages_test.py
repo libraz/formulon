@@ -84,7 +84,10 @@ class StatusMessageTest(unittest.TestCase):
                 source = f"def f(self):\n    raise FormulonError(StatusCode.NOT_FOUND, {message}, '')\n"
                 self.assertEqual(len(_reasons(source)), 1)
         self.assertEqual(
-            _reasons("def _invalid(message):\n    return FormulonError(StatusCode.X, message, '')\n", "_inputs.py"), []
+            _reasons(
+                "def _invalid(message):\n    return FormulonError(StatusCode.X, message, '')\n", "_scalar_inputs.py"
+            ),
+            [],
         )
 
 

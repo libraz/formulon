@@ -97,7 +97,7 @@ EXEMPT: Dict[str, Tuple[Tuple[str, str], ...]] = {
     "an internal invariant no caller's argument reaches": (("_c.py", "decode_cstr"),),
     "a message already built or forwarded": (
         ("_c.py", "_call_or_poison"),
-        ("_inputs.py", "_invalid"),
+        ("_scalar_inputs.py", "_invalid"),
     ),
     "a host callback's result, which is not an argument of the call": (
         ("_host_functions.py", "_callback_scalar_value"),
