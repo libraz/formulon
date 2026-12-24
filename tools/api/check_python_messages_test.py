@@ -42,7 +42,7 @@ class SourceTest(unittest.TestCase):
 
     def test_an_exempt_message_may_not_report_the_value_unless_it_is_a_call_shape_refusal(self) -> None:
         source = 'def __post_init__(self):\n    raise TypeError(f"Value.text must be a str, got {x}")\n'
-        self.assertIn("TypeError message reports the value (got ...)", _reasons(source))
+        self.assertIn("TypeError message reports the value (got ...)", _reasons(source, "_value_records.py"))
         source = 'def _bind(self):\n    raise TypeError(f"{label}() got an unexpected keyword argument {k!r}")\n'
         self.assertEqual(_reasons(source, "_sheet.py"), [])
 
@@ -109,7 +109,7 @@ class EchoTest(unittest.TestCase):
 
     def test_an_exempt_message_may_not_echo_the_value(self) -> None:
         source = 'def __post_init__(self):\n    raise TypeError(f"Value.text is {self.text!r}")\n'
-        self.assertEqual(_reasons(source), ["TypeError message echoes the value"])
+        self.assertEqual(_reasons(source, "_value_records.py"), ["TypeError message echoes the value"])
 
     def test_a_path_that_interpolates_beside_spaces_is_refused_unless_it_is_a_position_refusal(self) -> None:
         refused = 'def f(self, a, b):\n    raise TypeError(_argument_message(f"{a} {b}", "must be a string"))\n'

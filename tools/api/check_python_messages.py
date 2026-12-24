@@ -92,8 +92,7 @@ EXEMPT: Dict[str, Tuple[Tuple[str, str], ...]] = {
     ),
     "record construction, where no public call is on the stack": (
         ("_value_records.py", "__post_init__"),
-        ("_workbook.py", "__post_init__"),
-        ("_workbook.py", "_array_payload"),
+        ("_value_records.py", "_array_payload"),
     ),
     "an internal invariant no caller's argument reaches": (("_c.py", "decode_cstr"),),
     "a message already built or forwarded": (
