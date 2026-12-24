@@ -930,6 +930,21 @@ TEST(GetPivotDataLazy, BlockedTwoAxisReportSpillsOnlyForItsFirstDataCell) {
   ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3)"), ErrorCode::Ref);
 }
 
+// Columns Product > Region: the first data cell is Apple / East. A request naming the inner East with the outer
+// Product left open reaches it; one naming only the outer Apple reads the Apple subtotal and does not.
+TEST(GetPivotDataLazy, BlockedColumnReportSpillsWhenOnlyOuterFieldsAreLeftOpen) {
+  Workbook wb = BuildRegionProductWorkbook({}, {1U, 0U});
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\")"), ErrorCode::Spill);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\", \"Product\", \"Apple\")"),
+              ErrorCode::Spill);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Product\", \"Apple\")"), ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3)"), ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"West\")"), ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\", \"Product\", \"Pear\")"),
+              ErrorCode::Ref);
+  ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Qty\", A3, \"Region\", \"East\")"), ErrorCode::Ref);
+}
+
 TEST(GetPivotDataLazy, BlockedReportIsRefThroughAFormerBodyCell) {
   Workbook wb = BuildRegionProductWorkbook({0U, 1U}, {});
   ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", B5, \"Region\", \"East\")"), ErrorCode::Ref);

@@ -15,8 +15,9 @@
 //   4. Resolve the anchor via `pivot::find_pivot_at_anchor`. Missing
 //      sheet, missing pivot, or no workbook bound -> `#REF!`. A report
 //      blocked behind an occupant is reached through its anchor cell
-//      only, and answers `#SPILL!` when the request's answer would be the
-//      first data cell of the report it would draw, `#REF!` otherwise.
+//      only, and answers `#SPILL!` when the request names the first data
+//      cell of the report it would draw, fields outside the named ones
+//      left open; `#REF!` otherwise.
 //   5. If the pivot's `last_result_` cache is empty, refresh it by
 //      calling `pivot::evaluate(*pivot, *cache)`. The `last_result_`
 //      slot is `mutable` on `PivotTable` so this works through a const
@@ -55,6 +56,7 @@
 
 #include "eval/getpivotdata_lazy.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -220,17 +222,43 @@ struct PathMatch {
   std::size_t leaf_index = kNoIndex;
   /// The matched items' labels from the root: the owner path of an item's subtotal.
   std::vector<std::string> labels;
-  /// The matched nodes from the root.
-  std::vector<const pivot::AxisHierarchyNode*> nodes;
 };
 
-// Walks an axis hierarchy tree following `path`. Each `path[i]` retains the
-// original typed item and its display label. Typed identity is tried first;
-// a label, collated at the dynamic strength, is a fallback only when it
-// identifies one child uniquely. A renamed text item's label is its caption,
-// and its source text matches as a label too. The path may end on a leaf or
-// on an item with children; it fails when it runs past a leaf or when any
-// level mismatches or is ambiguous.
+// The one node of `level` that `want` names: typed identity first; a label, collated at the dynamic strength, is a
+// fallback only when it identifies one node. A renamed text item's label is its caption, and its source text
+// matches as a label too. nullptr when none or more than one matches.
+const pivot::AxisHierarchyNode* match_level(const std::vector<pivot::AxisHierarchyNode>& level,
+                                            const LookupItem& want) {
+  const pivot::AxisHierarchyNode* typed_match = nullptr;
+  std::size_t typed_matches = 0;
+  const pivot::AxisHierarchyNode* label_match = nullptr;
+  std::size_t label_matches = 0;
+  for (const pivot::AxisHierarchyNode& node : level) {
+    // A group item's identity is its internal number, so it answers to its label only.
+    if (node.identity.has_value() && !node.identity_is_group_item && *node.identity == want.value) {
+      ++typed_matches;
+      typed_match = &node;
+    }
+    // A renamed item answers to its caption and to the source text it renames.
+    const bool renamed_text = node.identity.has_value() && node.identity->is_text() &&
+                              node.identity->as_text() != std::string_view(node.label);
+    if (collate(node.label, want.label, current_eval_profile(), CollationStrength::kDynamic) == 0 ||
+        (renamed_text &&
+         collate(node.identity->as_text(), want.label, current_eval_profile(), CollationStrength::kDynamic) == 0)) {
+      ++label_matches;
+      label_match = &node;
+    }
+  }
+
+  if (typed_matches != 0U) {
+    return typed_matches == 1U ? typed_match : nullptr;
+  }
+  return label_matches == 1U ? label_match : nullptr;
+}
+
+// Walks an axis hierarchy tree following `path`, each level matched by
+// `match_level`. The path may end on a leaf or on an item with children; it
+// fails when it runs past a leaf or when any level mismatches or is ambiguous.
 //
 // The leaf index is computed by counting leaves in document order,
 // matching the dense indexing used by `pivot::evaluate` in
@@ -245,42 +273,11 @@ std::optional<PathMatch> walk_hierarchy(const std::vector<pivot::AxisHierarchyNo
   std::size_t leaf_index = 0;
   const std::vector<pivot::AxisHierarchyNode>* level = &roots;
   for (std::size_t depth = 0; depth < path.size(); ++depth) {
-    const LookupItem& want = path[depth];
-    const pivot::AxisHierarchyNode* typed_match = nullptr;
-    std::size_t typed_matches = 0;
-    const pivot::AxisHierarchyNode* label_match = nullptr;
-    std::size_t label_matches = 0;
-    for (const pivot::AxisHierarchyNode& node : *level) {
-      // A group item's identity is its internal number, so it answers to its label only.
-      if (node.identity.has_value() && !node.identity_is_group_item && *node.identity == want.value) {
-        ++typed_matches;
-        typed_match = &node;
-      }
-      // A renamed item answers to its caption and to the source text it renames.
-      const bool renamed_text = node.identity.has_value() && node.identity->is_text() &&
-                                node.identity->as_text() != std::string_view(node.label);
-      if (collate(node.label, want.label, current_eval_profile(), CollationStrength::kDynamic) == 0 ||
-          (renamed_text &&
-           collate(node.identity->as_text(), want.label, current_eval_profile(), CollationStrength::kDynamic) == 0)) {
-        ++label_matches;
-        label_match = &node;
-      }
-    }
-
-    const pivot::AxisHierarchyNode* matched = nullptr;
-    if (typed_matches != 0U) {
-      if (typed_matches != 1U) {
-        return std::nullopt;
-      }
-      matched = typed_match;
-    } else {
-      if (label_matches != 1U) {
-        return std::nullopt;
-      }
-      matched = label_match;
+    const pivot::AxisHierarchyNode* matched = match_level(*level, path[depth]);
+    if (matched == nullptr) {
+      return std::nullopt;
     }
     out.labels.push_back(matched->label);
-    out.nodes.push_back(matched);
 
     // Count only siblings before the selected node. Descending into the
     // selected subtree preserves its prefix and avoids repeatedly traversing
@@ -367,18 +364,12 @@ std::size_t drawn_subtotal_index(const std::vector<Subtotal>& subtotals, const s
   return found;
 }
 
-// The slot a request reads, with the items it names on each axis (outermost first; none on an open axis).
-struct ResolvedRequest {
-  const Value* slot = nullptr;
-  std::vector<const pivot::AxisHierarchyNode*> row_nodes;
-  std::vector<const pivot::AxisHierarchyNode*> col_nodes;
-};
-
-// Steps 7 and 8: resolves the request's (field, item) paths against `pivot_result`; nullopt is #REF!.
-std::optional<ResolvedRequest> resolve_request(const pivot::PivotTable& table, const pivot::PivotResult& pivot_result,
-                                               const std::vector<std::optional<LookupItem>>& row_path,
-                                               const std::vector<std::optional<LookupItem>>& col_path,
-                                               std::size_t pair_count, std::size_t df_idx) {
+// Steps 7 and 8: resolves the request's (field, item) paths against `pivot_result` to the slot it reads; nullptr is
+// #REF!.
+const Value* resolve_request(const pivot::PivotTable& table, const pivot::PivotResult& pivot_result,
+                             const std::vector<std::optional<LookupItem>>& row_path,
+                             const std::vector<std::optional<LookupItem>>& col_path, std::size_t pair_count,
+                             std::size_t df_idx) {
   // 7. Special case: no field/item pairs at all -> grand total. This
   // must run before the per-axis path-completeness check below, which
   // would otherwise reject the bare `=GETPIVOTDATA("Sum of Amount", A3)`
@@ -387,12 +378,12 @@ std::optional<ResolvedRequest> resolve_request(const pivot::PivotTable& table, c
   // configured.
   if (pair_count == 0 && (!table.row_field_order().empty() || !table.col_field_order().empty())) {
     if (df_idx < pivot_result.grand_totals.size() && !pivot_result.grand_totals[df_idx].is_blank()) {
-      return ResolvedRequest{&pivot_result.grand_totals[df_idx], {}, {}};
+      return &pivot_result.grand_totals[df_idx];
     }
     if (df_idx == 0 && !pivot_result.grand_total.is_blank()) {
-      return ResolvedRequest{&pivot_result.grand_total, {}, {}};
+      return &pivot_result.grand_total;
     }
-    return std::nullopt;
+    return nullptr;
   }
 
   // 8. Resolve each axis. An axis is left open (none of its fields named), names a leaf (all of its
@@ -406,7 +397,7 @@ std::optional<ResolvedRequest> resolve_request(const pivot::PivotTable& table, c
   const std::optional<AxisAddress> row_address = resolve_axis(pivot_result.rows, row_path);
   const std::optional<AxisAddress> col_address = resolve_axis(pivot_result.cols, col_path);
   if (!row_address.has_value() || !col_address.has_value()) {
-    return std::nullopt;
+    return nullptr;
   }
   const bool has_row_axis = !table.row_field_order().empty();
   const bool has_col_axis = !table.col_field_order().empty();
@@ -415,36 +406,24 @@ std::optional<ResolvedRequest> resolve_request(const pivot::PivotTable& table, c
   if (row_address->kind == AxisAddress::Kind::kSubtotal) {
     row_subtotal = drawn_subtotal_index(pivot_result.row_subtotals, row_address->match.labels);
     if (row_subtotal == kNoIndex) {
-      return std::nullopt;
+      return nullptr;
     }
   }
   std::size_t col_subtotal = kNoIndex;
   if (col_address->kind == AxisAddress::Kind::kSubtotal) {
     col_subtotal = drawn_subtotal_index(pivot_result.col_subtotals, col_address->match.labels);
     if (col_subtotal == kNoIndex) {
-      return std::nullopt;
+      return nullptr;
     }
   }
   const std::size_t row_leaf = row_address->kind == AxisAddress::Kind::kLeaf ? row_address->match.leaf_index : 0U;
   const std::size_t col_leaf = col_address->kind == AxisAddress::Kind::kLeaf ? col_address->match.leaf_index : 0U;
-  std::vector<const pivot::AxisHierarchyNode*> row_nodes;
-  if (row_address->kind != AxisAddress::Kind::kOpen) {
-    row_nodes = row_address->match.nodes;
-  }
-  std::vector<const pivot::AxisHierarchyNode*> col_nodes;
-  if (col_address->kind != AxisAddress::Kind::kOpen) {
-    col_nodes = col_address->match.nodes;
-  }
-  // The data field's slot of `slots`, with the items the request names; nullopt when the result holds none.
-  const auto read_slot = [&](const std::vector<Value>& slots) -> std::optional<ResolvedRequest> {
-    if (df_idx >= slots.size()) {
-      return std::nullopt;
-    }
-    return ResolvedRequest{&slots[df_idx], row_nodes, col_nodes};
+  // The data field's slot of `slots`; nullptr when the result holds none.
+  const auto read_slot = [&](const std::vector<Value>& slots) -> const Value* {
+    return df_idx < slots.size() ? &slots[df_idx] : nullptr;
   };
-  const auto read = [&](const std::vector<std::vector<Value>>& cells,
-                        std::size_t index) -> std::optional<ResolvedRequest> {
-    return index < cells.size() ? read_slot(cells[index]) : std::nullopt;
+  const auto read = [&](const std::vector<std::vector<Value>>& cells, std::size_t index) -> const Value* {
+    return index < cells.size() ? read_slot(cells[index]) : nullptr;
   };
 
   // A row item's subtotal row: across the open column axis, at a column leaf, or at a column subtotal.
@@ -480,39 +459,63 @@ std::optional<ResolvedRequest> resolve_request(const pivot::PivotTable& table, c
     return read(pivot_result.col_leaf_totals, col_leaf);
   }
   if ((has_row_axis && !row_complete) || (has_col_axis && !col_complete)) {
-    return std::nullopt;
+    return nullptr;
   }
 
   if (row_leaf >= pivot_result.values.size()) {
-    return std::nullopt;
+    return nullptr;
   }
   return read(pivot_result.values[row_leaf], col_leaf);
 }
 
-// True when `nodes` are the items of `refs`, one for one: typed identity and group-item flag.
-bool same_items(const std::vector<const pivot::AxisHierarchyNode*>& nodes,
-                const std::vector<pivot::PivotItemRef>& refs) {
-  if (nodes.size() != refs.size()) {
-    return false;
+// True when `node` is the item `ref`: typed identity and group-item flag.
+bool is_item(const pivot::AxisHierarchyNode& node, const pivot::PivotItemRef& ref) {
+  return node.identity.has_value() && node.identity_is_group_item == ref.is_group_item &&
+         *node.identity == ref.identity;
+}
+
+// True when the items `path` names on one axis reach `first`, the first data cell's items on it: the named fields
+// are a run ending at `first`'s last item, and each field outside the run takes `first`'s item.
+bool names_first_items(const std::vector<pivot::AxisHierarchyNode>& roots,
+                       const std::vector<std::optional<LookupItem>>& path,
+                       const std::vector<pivot::PivotItemRef>& first) {
+  std::size_t run = first.size();
+  for (std::size_t depth = 0; depth < path.size(); ++depth) {
+    if (path[depth].has_value()) {
+      if (depth >= first.size()) {
+        return false;
+      }
+      run = std::min(run, depth);
+    }
   }
-  for (std::size_t i = 0; i < nodes.size(); ++i) {
-    const pivot::AxisHierarchyNode& node = *nodes[i];
-    if (!node.identity.has_value() || node.identity_is_group_item != refs[i].is_group_item ||
-        !(*node.identity == refs[i].identity)) {
+  if (run == first.size()) {
+    return first.empty();
+  }
+  const std::vector<pivot::AxisHierarchyNode>* level = &roots;
+  for (std::size_t depth = 0; depth < first.size(); ++depth) {
+    const auto item = std::find_if(level->begin(), level->end(),
+                                   [&](const pivot::AxisHierarchyNode& node) { return is_item(node, first[depth]); });
+    if (item == level->end()) {
       return false;
     }
+    if (depth >= run && (!path[depth].has_value() || match_level(*level, *path[depth]) != &*item)) {
+      return false;
+    }
+    level = &item->children;
   }
   return true;
 }
 
-// True when `request` reads the first data cell (first body row, first data column) of the report the table
-// would draw.
-bool reads_first_data_cell(const pivot::PivotTable& table, const pivot::PivotResult& pivot_result,
-                           const pivot::PivotLayoutOptions& options, const ResolvedRequest& request,
-                           std::size_t df_idx) {
+// True when a request names the first data cell (first body row, first data column) of the report the table would
+// draw, with fields outside the named ones left open.
+bool requests_first_data_cell(const pivot::PivotTable& table, const pivot::PivotResult& pivot_result,
+                              const pivot::PivotLayoutOptions& options,
+                              const std::vector<std::optional<LookupItem>>& row_path,
+                              const std::vector<std::optional<LookupItem>>& col_path, std::size_t df_idx) {
   Expected<pivot::CellItemPath, Error> first = pivot::first_data_cell_item_path(table, pivot_result, options);
-  return first && first.value().data_field == df_idx && same_items(request.row_nodes, first.value().row_items) &&
-         same_items(request.col_nodes, first.value().col_items);
+  return first && first.value().data_field == df_idx &&
+         names_first_items(pivot_result.rows, row_path, first.value().row_items) &&
+         names_first_items(pivot_result.cols, col_path, first.value().col_items);
 }
 
 }  // namespace
@@ -709,22 +712,22 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return Value::error(kPivotRefError);
   }
 
-  const std::optional<ResolvedRequest> resolved =
-      resolve_request(*table, pivot_result, row_path, col_path, pair_count, df_idx);
-  if (!resolved.has_value()) {
-    return Value::error(kPivotRefError);
-  }
-
-  // 9. A blocked report draws no cells. Through its anchor a request shows #SPILL! when its answer would be the
-  // first data cell of the report the table would draw, and #REF! otherwise.
+  // A blocked report draws no cells. Through its anchor a request shows #SPILL! when it names the first data
+  // cell of the report the table would draw, fields outside the named ones left open, and #REF! otherwise.
   if (blocked) {
     const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(ctx.workbook()->excel_profile());
-    return reads_first_data_cell(*table, pivot_result, options, *resolved, df_idx) ? Value::error(ErrorCode::Spill)
-                                                                                   : Value::error(kPivotRefError);
+    return requests_first_data_cell(*table, pivot_result, options, row_path, col_path, df_idx)
+               ? Value::error(ErrorCode::Spill)
+               : Value::error(kPivotRefError);
+  }
+
+  const Value* slot = resolve_request(*table, pivot_result, row_path, col_path, pair_count, df_idx);
+  if (slot == nullptr) {
+    return Value::error(kPivotRefError);
   }
   // PivotResult text is backed by its cache storage, so returned Text values
   // are copied into the evaluator's arena before leaving this function.
-  return adopt_text_into(arena, *resolved->slot);
+  return adopt_text_into(arena, *slot);
 }
 
 }  // namespace eval
