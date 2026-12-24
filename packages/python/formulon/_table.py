@@ -9,8 +9,8 @@ from __future__ import annotations
 from typing import Mapping, Optional, Sequence, Tuple, Union
 
 from . import _structs as S
+from ._auto_filter import _normalize_auto_filter, _read_auto_filter
 from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _uint
-from ._sheet import _normalize_auto_filter, _read_auto_filter
 from ._status import StatusCode
 from ._workbook import (
     _PATCH_CLEAR,
