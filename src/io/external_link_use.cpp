@@ -15,6 +15,7 @@
 #include "defined_name.h"
 #include "external_link.h"
 #include "io/sheet_formula_sites.h"
+#include "io/xlsb/table_records.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/external_book_spelling.h"
@@ -155,8 +156,9 @@ bool IsXmlPartPath(const std::string& path) {
 
 /// What a walk over the workbook's link holders is for.
 enum class Purpose : std::uint8_t {
-  kWritten,   ///< The links a save keeps.
-  kRenumber,  ///< The links a renumbering must leave at their index.
+  kWrittenXlsx,  ///< The links an .xlsx save keeps.
+  kWrittenXlsb,  ///< The links an .xlsb save keeps.
+  kRenumber,     ///< The links a renumbering must leave at their index.
 };
 
 std::uint32_t LastLinkIndex(const Workbook& wb) {
@@ -228,8 +230,13 @@ void ScanHolders(LinkUse& use, const Workbook& wb, std::uint32_t last, Purpose p
     use.scan_raw(std::string_view(reinterpret_cast<const char*>(part.bytes.data()), part.bytes.size()));
   }
   // Kept links: a table formula's links keep their indices. Renumbering: tables follow the whole sheet walk.
-  if (!renumber) {
-    ForEachTableFormula(wb, [&use](std::string_view text, std::size_t) { use.scan_formula(text, /*verbatim=*/true); });
+  const auto scan_table_formula = [&use](std::string_view text, std::size_t) {
+    use.scan_formula(text, /*verbatim=*/true);
+  };
+  if (purpose == Purpose::kWrittenXlsb) {
+    xlsb::ForEachWrittenTableFormula(wb, scan_table_formula);
+  } else if (!renumber) {
+    ForEachTableFormula(wb, scan_table_formula);
   }
   for (const DefinedName& name : wb.defined_names()) {
     use.scan_formula(name.formula, /*verbatim=*/false);
@@ -306,13 +313,13 @@ std::vector<std::uint32_t> table_reference_link_indices(const Workbook& wb) {
   return out;
 }
 
-std::vector<std::uint32_t> written_external_link_indices(const Workbook& wb) {
+std::vector<std::uint32_t> written_external_link_indices(const Workbook& wb, SavedPackage package) {
   const std::uint32_t last = LastLinkIndex(wb);
   if (last == 0U) {
     return {};
   }
   LinkUse use(wb, last);
-  ScanHolders(use, wb, last, Purpose::kWritten);
+  ScanHolders(use, wb, last, package == SavedPackage::kXlsb ? Purpose::kWrittenXlsb : Purpose::kWrittenXlsx);
   return use.kept();
 }
 

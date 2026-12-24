@@ -24,6 +24,7 @@
 #include "miniz.h"
 #include "passthrough_part.h"
 #include "sheet.h"
+#include "table.h"
 #include "value.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
@@ -234,13 +235,37 @@ TEST(ExternalLinkUnreferenced, EachHolderKeepsTheLinkItNames) {
   ExpectBothFormatsWrite(chart, 2U);
 }
 
+// An .xlsb table part holds a totals-row formula only under the `custom` totals function, so a link only an unwritten
+// one names is dropped from the .xlsb save; the .xlsx save writes the formula and keeps the link.
+TEST(ExternalLinkUnreferenced, AnXlsbSaveDropsALinkOnlyAnUnwrittenTotalsFormulaNames) {
+  const auto book = [](const char* function) {
+    Workbook wb = HostBook(1);
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(0, 0, 0, "Amount")));
+    TableMetadata table;
+    table.sheet_index = 0;
+    table.name = "Table1";
+    table.display_name = "Table1";
+    table.ref = "A1:A3";
+    table.totals_row = true;
+    TableColumn column(1U, "Amount", "", function, "");
+    column.totals_row_formula = "SUM(" + Ref(1) + ")";
+    table.columns.push_back(std::move(column));
+    EXPECT_TRUE(wb.add_table(std::move(table)).has_value());
+    return wb;
+  };
+  const Workbook unwritten = book("sum");
+  EXPECT_EQ(Count(Entry(SaveXlsx(unwritten), "xl/workbook.xml"), "<externalReference "), 1U);
+  EXPECT_EQ(SupBookCount(SaveXlsb(unwritten)), 0U);
+  ExpectBothFormatsWrite(book("custom"), 1U);
+}
+
 TEST(ExternalLinkUnreferenced, AnUnreferencedLinkBetweenReferencedOnesIsDroppedAndTheRestRenumbered) {
   Workbook wb = HostBook(3);
   AddCellRef(wb, 1);
   AddCellRef(wb, 3);
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ExpectBothFormatsWrite(wb, 2U);
-  EXPECT_EQ(written_external_link_indices(wb), (std::vector<std::uint32_t>{1U, 3U}));
+  EXPECT_EQ(written_external_link_indices(wb, SavedPackage::kXlsx), (std::vector<std::uint32_t>{1U, 3U}));
   const std::string sheet = Entry(SaveXlsx(wb), "xl/worksheets/sheet1.xml");
   EXPECT_NE(sheet.find("<f>[2]Sheet1!A1</f>"), std::string::npos) << sheet;
   EXPECT_EQ(sheet.find("[3]"), std::string::npos) << sheet;
@@ -249,11 +274,11 @@ TEST(ExternalLinkUnreferenced, AnUnreferencedLinkBetweenReferencedOnesIsDroppedA
 TEST(ExternalLinkUnreferenced, AnOleLinkKeepsEveryLinkBeforeIt) {
   Workbook wb = HostBook(3);
   AddCellRef(wb, 3);
-  EXPECT_EQ(written_external_link_indices(wb), (std::vector<std::uint32_t>{3U}));
+  EXPECT_EQ(written_external_link_indices(wb, SavedPackage::kXlsx), (std::vector<std::uint32_t>{3U}));
   std::vector<ExternalLinkRecord> links = wb.external_links();
   links[1].kind = ExternalLinkRecord::Kind::kOleLink;
   wb.set_external_links(std::move(links));
-  EXPECT_EQ(written_external_link_indices(wb), (std::vector<std::uint32_t>{1U, 2U, 3U}));
+  EXPECT_EQ(written_external_link_indices(wb, SavedPackage::kXlsx), (std::vector<std::uint32_t>{1U, 2U, 3U}));
 }
 
 // Excel's saves of one book (sources S1..S3, cells A1..A3 each naming one) after each edit. The nameonly save is
@@ -397,7 +422,7 @@ TEST(ExternalLinkUnreferenced, ALinkOnlyAFunctionCallReferencesIsKeptAndRenumber
   EXPECT_EQ(wb.external_links()[0].target, "ExtSource2.xlsx");
 
   ExpectBothFormatsWrite(wb, 1U);
-  EXPECT_EQ(written_external_link_indices(wb), (std::vector<std::uint32_t>{1U}));
+  EXPECT_EQ(written_external_link_indices(wb, SavedPackage::kXlsx), (std::vector<std::uint32_t>{1U}));
   const std::vector<std::uint8_t> saved = SaveXlsx(wb);
   const std::string saved_sheet = Entry(saved, "xl/worksheets/sheet1.xml");
   EXPECT_NE(saved_sheet.find("<f ca=\"1\">[1]!Fn(1)</f>"), std::string::npos) << saved_sheet;

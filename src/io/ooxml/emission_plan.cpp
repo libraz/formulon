@@ -322,7 +322,7 @@ bool GainsRefreshMark(const ExternalBook& book) {
 void PlanExternalLinks(const Workbook& wb, const std::vector<const PassthroughPart*>& source_parts,
                        const PassthroughPathIndex& source_index, std::size_t first_rid, EmissionPlan& plan,
                        std::unordered_set<std::string>& dropped_paths) {
-  const std::vector<std::uint32_t> kept = written_external_link_indices(wb);
+  const std::vector<std::uint32_t> kept = written_external_link_indices(wb, SavedPackage::kXlsx);
   std::vector<const ExternalLinkRecord*> records = wb.external_links_by_index(/*skip_ole_dde=*/false);
   const auto first_dropped = std::stable_partition(
       records.begin(), records.end(),

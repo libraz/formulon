@@ -23,10 +23,14 @@ std::string external_link_file_stem(const ExternalLinkRecord& link);
 /// validation or table formula, or a defined name.
 std::vector<std::uint32_t> table_reference_link_indices(const Workbook& wb);
 
-/// The `ExternalLinkRecord::index` values a save of `wb` writes, ascending. Excel's save drops every link nothing in
-/// the workbook references and renumbers the rest densely. A holder written verbatim cannot follow a renumbering,
-/// so every link up to the highest index such a holder names is kept.
-std::vector<std::uint32_t> written_external_link_indices(const Workbook& wb);
+/// The package a save writes. An .xlsb table part holds a totals-row formula only under the `custom` totals
+/// function; an .xlsx one holds every one.
+enum class SavedPackage : std::uint8_t { kXlsx, kXlsb };
+
+/// The `ExternalLinkRecord::index` values a `package` save of `wb` writes, ascending. Excel's save drops every link
+/// nothing the file holds references and renumbers the rest densely. A holder written verbatim cannot follow a
+/// renumbering, so every link up to the highest index such a holder names is kept.
+std::vector<std::uint32_t> written_external_link_indices(const Workbook& wb, SavedPackage package);
 
 /// Renumbers `wb`'s external links in first-use order: defined names in stored order, then the cell formulas of the
 /// active sheet (`Workbook::active_sheet`), then of the other sheets in tab order, row-major within a sheet. A link
