@@ -1,0 +1,410 @@
+"""Style codecs: colours, fonts, fills, borders, alignment, protection and differential formats, packed for the
+engine and decoded from it.
+
+``_workbook`` re-exports each name, so ``formulon._workbook.<name>`` keeps resolving.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from typing import Any, Dict, Mapping, Optional, Union
+
+from . import _structs as S
+from ._c import LIB, _argument_message, _require_bool, _require_number, _require_sequence, _sint, _uint
+from ._cf_records import CfMatch, CfMatchBar, CfMatchIcon
+from ._enums import (
+    BorderStyle,
+    CfDataBarDirection,
+    CfMatchKind,
+    ColorKind,
+    FillPattern,
+    FontFamily,
+    FontScheme,
+    FontVerticalAlign,
+    GradientType,
+    HorizontalAlign,
+    ReadingOrder,
+    UnderlineStyle,
+    VerticalAlign,
+    _enum,
+)
+from ._marshal import _ArgScope
+from ._scalar_inputs import color_input
+from ._style_records import (
+    Alignment,
+    Border,
+    BorderSide,
+    CellProtection,
+    CellStyle,
+    CellXf,
+    CellXfInput,
+    Color,
+    ColorInput,
+    Dxf,
+    DxfInput,
+    Fill,
+    Font,
+    GradientFill,
+    GradientStop,
+)
+from ._table_records import TableStyle, TableStyleElement
+
+_BORDER_SIDES = ("left", "right", "top", "bottom", "diagonal")
+
+
+def _decode_color(ptr: int) -> Color:
+    return _color_from(S.COLOR_SPEC.unpack(LIB, ptr))
+
+
+def _decode_optional_color(ptr: int) -> Optional[Color]:
+    """:func:`_decode_color`, ``None`` for an absent colour (``ColorKind.NONE``)."""
+    return _optional_color_from(S.COLOR_SPEC.unpack(LIB, ptr))
+
+
+def _color_fields(spec: Color) -> Dict[str, object]:
+    """The colour-spec record fields of ``spec``."""
+    return {
+        "kind": _sint(spec.kind, "kind"),
+        "argb": _uint(spec.argb, "argb"),
+        "theme": _uint(spec.theme, "theme"),
+        "tint": _require_number(spec.tint, "tint", finite=False),
+        "indexed": _uint(spec.indexed, "indexed"),
+    }
+
+
+def _color_from(d: Mapping[str, Any]) -> Color:
+    """A :class:`Color` from decoded colour-spec record fields."""
+    return Color(
+        kind=_enum(ColorKind, d["kind"]), argb=d["argb"], theme=d["theme"], tint=d["tint"], indexed=d["indexed"]
+    )
+
+
+def _optional_color_from(d: Mapping[str, Any]) -> Optional[Color]:
+    """:func:`_color_from`, ``None`` for an absent colour (``ColorKind.NONE``)."""
+    return None if d["kind"] == ColorKind.NONE else _color_from(d)
+
+
+def _pack_color(ptr: int, spec: ColorInput, label: str = "color") -> None:
+    """Write the ``ColorInput`` ``spec`` as the colour-spec record at ``ptr``."""
+    S.COLOR_SPEC.pack(LIB, ptr, _color_fields(color_input(spec, label)))
+
+
+def _pack_optional_color(ptr: int, spec: Optional[ColorInput], label: str = "color") -> None:
+    """:func:`_pack_color`, with ``None`` writing the absent colour (``ColorKind.NONE``)."""
+    _pack_color(ptr, Color() if spec is None else spec, label)
+
+
+# The font toggles whose element may be absent, each paired with a ``has_<name>`` C flag.
+_FONT_TOGGLES = ("bold", "italic", "strike", "outline", "shadow", "condense", "extend")
+
+
+def _decode_font(ptr: int) -> Font:
+    d = S.FONT_RECORD.unpack(LIB, ptr)
+    color = _decode_color(ptr + S.FONT_RECORD.offsets["color"][1])
+    return Font(
+        name=LIB.read_cstr(d["name"]),
+        size_pt=d["size_pt"] if d["has_size_pt"] else None,
+        **{name: bool(d[name]) if d[f"has_{name}"] else None for name in _FONT_TOGGLES},
+        underline=_enum(UnderlineStyle, d["underline"]),
+        vert_align=_enum(FontVerticalAlign, d["vert_align"]),
+        family=_enum(FontFamily, d["family"]) if d["has_family"] else None,
+        charset=d["charset"] if d["has_charset"] else None,
+        scheme=_enum(FontScheme, d["scheme"]),
+        color=color,
+    )
+
+
+def _pack_font(ptr: int, record: Font, scope: _ArgScope, path: str) -> None:
+    fields: Dict[str, object] = {
+        "size_pt": 0.0 if record.size_pt is None else _require_number(record.size_pt, "size_pt", finite=False),
+        "has_size_pt": 0 if record.size_pt is None else 1,
+        "underline": _sint(record.underline, "underline"),
+        "vert_align": _sint(record.vert_align, "vert_align"),
+        "has_family": 0 if record.family is None else 1,
+        "family": _sint(0 if record.family is None else record.family, "family"),
+        "has_charset": 0 if record.charset is None else 1,
+        "charset": _sint(0 if record.charset is None else record.charset, "charset"),
+        "scheme": _sint(record.scheme, "scheme"),
+    }
+    for name in _FONT_TOGGLES:
+        value = getattr(record, name)
+        fields[name] = 0 if value is None else int(_require_bool(value, name))
+        fields[f"has_{name}"] = 0 if value is None else 1
+    S.FONT_RECORD.pack(LIB, ptr, fields)
+    _pack_optional_color(ptr + S.FONT_RECORD.offsets["color"][1], record.color, f"{path}.color")
+    S.write_str_field(LIB, ptr, S.FONT_RECORD, "name", record.name, scope, path=f"{path}.name")
+
+
+def _decode_fill(ptr: int) -> Fill:
+    d = S.FILL_RECORD.unpack(LIB, ptr)
+    gradient = None
+    if d["has_gradient"]:
+        stop_size = S.GRADIENT_STOP.size
+        stops = []
+        for i in range(d["gradient_stop_count"]):
+            stop_ptr = d["gradient_stops"] + i * stop_size
+            stop = S.GRADIENT_STOP.unpack(LIB, stop_ptr)
+            stop_color = _decode_color(stop_ptr + S.GRADIENT_STOP.offsets["color"][1])
+            stops.append(GradientStop(position=stop["position"], color=stop_color))
+        gradient = GradientFill(
+            type=_enum(GradientType, d["gradient_type"]),
+            angle_deg=d["gradient_angle_deg"],
+            left=d["gradient_left"],
+            right=d["gradient_right"],
+            top=d["gradient_top"],
+            bottom=d["gradient_bottom"],
+            stops=stops,
+        )
+    return Fill(
+        pattern=_enum(FillPattern, d["pattern"]),
+        foreground=_decode_color(ptr + S.FILL_RECORD.offsets["foreground"][1]),
+        background=_decode_color(ptr + S.FILL_RECORD.offsets["background"][1]),
+        gradient=gradient,
+    )
+
+
+def _pack_fill(ptr: int, record: Fill, scope: _ArgScope, path: str) -> None:
+    """Write ``record`` into the fill record struct at ``ptr``; the gradient
+    stops are allocated through ``scope``."""
+    values: Dict[str, object] = {
+        "pattern": _sint(record.pattern, "pattern"),
+    }
+    gradient = record.gradient
+    stops_ptr = 0
+    if gradient is not None:
+        stop_size = S.GRADIENT_STOP.size
+        gradient_stops = () if gradient.stops is None else gradient.stops
+        _require_sequence(gradient_stops, "gradient.stops")
+        if gradient_stops:
+            stops_ptr = scope.alloc(stop_size * len(gradient_stops))
+            LIB.write_bytes(stops_ptr, b"\x00" * (stop_size * len(gradient_stops)))
+            for i, stop in enumerate(gradient_stops):
+                stop_ptr = stops_ptr + i * stop_size
+                S.GRADIENT_STOP.pack(
+                    LIB, stop_ptr, {"position": _require_number(stop.position, "position", finite=False)}
+                )
+                _pack_color(
+                    stop_ptr + S.GRADIENT_STOP.offsets["color"][1], stop.color, f"{path}.gradient.stops[{i}].color"
+                )
+        values.update(
+            has_gradient=1,
+            gradient_type=_sint(gradient.type, "gradient.type"),
+            gradient_angle_deg=_require_number(gradient.angle_deg, "angle_deg", finite=False),
+            gradient_left=_require_number(gradient.left, "left", finite=False),
+            gradient_right=_require_number(gradient.right, "right", finite=False),
+            gradient_top=_require_number(gradient.top, "top", finite=False),
+            gradient_bottom=_require_number(gradient.bottom, "bottom", finite=False),
+            gradient_stops=stops_ptr,
+            gradient_stop_count=len(gradient_stops),
+        )
+    S.FILL_RECORD.pack(LIB, ptr, values)
+    _pack_color(ptr + S.FILL_RECORD.offsets["foreground"][1], record.foreground, f"{path}.foreground")
+    _pack_color(ptr + S.FILL_RECORD.offsets["background"][1], record.background, f"{path}.background")
+
+
+def _decode_border_record(ptr: int) -> Border:
+    sides: Dict[str, BorderSide] = {}
+    for side in _BORDER_SIDES:
+        side_ptr = ptr + S.BORDER_RECORD.offsets[side][1]
+        d = S.BORDER_SIDE.unpack(LIB, side_ptr)
+        side_color = _decode_color(side_ptr + S.BORDER_SIDE.offsets["color"][1])
+        sides[side] = BorderSide(style=_enum(BorderStyle, d["style"]), color=side_color)
+    outer = S.BORDER_RECORD.unpack(LIB, ptr)
+    return Border(**sides, diagonal_up=bool(outer["diagonal_up"]), diagonal_down=bool(outer["diagonal_down"]))
+
+
+def _pack_border_record(ptr: int, border: Border, path: str) -> None:
+    if not isinstance(border, Border):
+        raise TypeError(_argument_message(path, "must be a Border"))
+    S.BORDER_RECORD.pack(
+        LIB,
+        ptr,
+        {
+            "diagonal_up": _require_bool(border.diagonal_up, "diagonal_up"),
+            "diagonal_down": _require_bool(border.diagonal_down, "diagonal_down"),
+        },
+    )
+    for side in _BORDER_SIDES:
+        spec: BorderSide = getattr(border, side)
+        side_ptr = ptr + S.BORDER_RECORD.offsets[side][1]
+        S.BORDER_SIDE.pack(LIB, side_ptr, {"style": _sint(spec.style, "style")})
+        _pack_color(side_ptr + S.BORDER_SIDE.offsets["color"][1], spec.color, f"{path}.{side}.color")
+
+
+_ALIGNMENT_ENUMS = {"horizontal": HorizontalAlign, "vertical": VerticalAlign, "reading_order": ReadingOrder}
+_ALIGNMENT_FLAGS = ("wrap_text", "shrink_to_fit", "justify_last_line")
+
+
+def _pack_alignment_fields(alignment: Optional[Alignment], label: str) -> Dict[str, object]:
+    """The ``fm_alignment_t`` fields of an optional :class:`Alignment`; ranges are the engine's to check."""
+    if alignment is None:
+        return {}
+    if not isinstance(alignment, Alignment):
+        raise TypeError(_argument_message(label, "must be an Alignment"))
+    fields: Dict[str, object] = {}
+    for f in dataclasses.fields(Alignment):
+        value = getattr(alignment, f.name)
+        if value is None:
+            continue
+        path = f"{label}.{f.name}"
+        if f.name in _ALIGNMENT_FLAGS:
+            packed = int(_require_bool(value, path))
+        else:
+            packed = _sint(value, path)
+        fields["has_" + f.name] = 1
+        fields[f.name] = packed
+    return fields
+
+
+def _unpack_alignment_fields(d: Dict[str, Any]) -> Alignment:
+    """The :class:`Alignment` of a decoded ``fm_alignment_t``: ``None`` for each attribute not stated."""
+    values: Dict[str, Any] = {}
+    for f in dataclasses.fields(Alignment):
+        if not d["has_" + f.name]:
+            continue
+        raw = d[f.name]
+        if f.name in _ALIGNMENT_FLAGS:
+            values[f.name] = bool(raw)
+        elif f.name in _ALIGNMENT_ENUMS:
+            values[f.name] = _enum(_ALIGNMENT_ENUMS[f.name], raw)
+        else:
+            values[f.name] = raw
+    return Alignment(**values)
+
+
+def _pack_protection_fields(protection: Optional[CellProtection], label: str) -> Dict[str, object]:
+    """The ``fm_cell_protection_t`` fields of an optional :class:`CellProtection`."""
+    if protection is None:
+        return {}
+    if not isinstance(protection, CellProtection):
+        raise TypeError(_argument_message(label, "must be a CellProtection"))
+    fields: Dict[str, object] = {}
+    for f in dataclasses.fields(CellProtection):
+        value = getattr(protection, f.name)
+        if value is None:
+            continue
+        fields["has_" + f.name] = 1
+        fields[f.name] = int(_require_bool(value, f"{label}.{f.name}"))
+    return fields
+
+
+def _unpack_protection_fields(d: Dict[str, Any]) -> CellProtection:
+    """The :class:`CellProtection` of a decoded ``fm_cell_protection_t``: ``None`` for each attribute not stated."""
+    return CellProtection(**{f.name: bool(d[f.name]) for f in dataclasses.fields(CellProtection) if d["has_" + f.name]})
+
+
+def _cf_match_from(d: Dict[str, Any]) -> CfMatch:
+    """Build a :class:`CfMatch` from a decoded ``fm_cf_match_info_t``, keeping the members of its ``kind`` only."""
+    kind = _enum(CfMatchKind, d["kind"])
+    match = {"kind": kind, "priority": d["priority"]}
+    if kind == CfMatchKind.DIFFERENTIAL_FORMAT:
+        match["dxf_index"] = d["dxf_index"] if d["has_dxf_index"] else None
+    elif kind == CfMatchKind.COLOR_SCALE:
+        match["color"] = _color_from(d["color"])
+    elif kind == CfMatchKind.DATA_BAR:
+        match["bar"] = CfMatchBar(
+            length_pct=d["bar_length_pct"],
+            axis_position_pct=d["bar_axis_position_pct"],
+            is_negative=bool(d["bar_is_negative"]),
+            fill=_color_from(d["bar_fill"]),
+            border=_optional_color_from(d["bar_border"]),
+            gradient=bool(d["bar_gradient"]),
+            direction=_enum(CfDataBarDirection, d["bar_direction"]),
+        )
+    else:
+        match["icon"] = CfMatchIcon(icon_set=d["icon_set"], icon_index=d["icon_index"])
+    return CfMatch(**match)  # type: ignore[arg-type]
+
+
+def _cell_xf_fields(record: Union[CellXfInput, CellXf], path: str = "record") -> Dict[str, object]:
+    """Project a :class:`CellXfInput` onto the cell XF struct field map.
+
+    Shared by the direct ``<xf>`` writer and the named-style ``<xf>``
+    writer, which pack the same struct, so the presence-flag defaulting
+    lives in one place.
+    """
+    if not isinstance(record, (CellXfInput, CellXf)):
+        raise TypeError(_argument_message(path, "must be a CellXfInput"))
+
+    return {
+        "font_index": _uint(record.font_index, "font_index", role="position"),
+        "fill_index": _uint(record.fill_index, "fill_index", role="position"),
+        "border_index": _uint(record.border_index, "border_index", role="position"),
+        "num_fmt_id": _uint(record.num_fmt_id, "num_fmt_id"),
+        "has_alignment": 1 if record.alignment is not None else 0,
+        "alignment": _pack_alignment_fields(record.alignment, f"{path}.alignment"),
+        "style_xf_index": _uint(record.style_xf_index, "style_xf_index", role="position"),
+        "apply_number_format": _require_bool(record.apply_number_format, "apply_number_format"),
+        "apply_font": _require_bool(record.apply_font, "apply_font"),
+        "apply_fill": _require_bool(record.apply_fill, "apply_fill"),
+        "apply_border": _require_bool(record.apply_border, "apply_border"),
+        "apply_alignment": _require_bool(record.apply_alignment, "apply_alignment"),
+        "apply_protection": _require_bool(record.apply_protection, "apply_protection"),
+        "quote_prefix": _require_bool(record.quote_prefix, "quote_prefix"),
+        "has_protection": 1 if record.protection is not None else 0,
+        "protection": _pack_protection_fields(record.protection, f"{path}.protection"),
+    }
+
+
+def _cell_style_from(d: Dict[str, Any]) -> CellStyle:
+    return CellStyle(
+        name=LIB.read_cstr(d["name"]),
+        style_xf_index=d["style_xf_index"],
+        builtin_id=d["builtin_id"] if d["has_builtin_id"] else None,
+        outline_level=d["outline_level"],
+        hidden=bool(d["hidden"]),
+        custom_builtin=bool(d["custom_builtin"]),
+    )
+
+
+def _table_style_from(d: Dict[str, Any]) -> TableStyle:
+    elements = []
+    for i in range(d["element_count"]):
+        e = S.TABLE_STYLE_ELEMENT.unpack(LIB, d["elements"] + i * S.TABLE_STYLE_ELEMENT.size)
+        elements.append(
+            TableStyleElement(
+                type=e["type"],
+                size=e["size"],
+                dxf_index=e["dxf_index"] if e["has_dxf_index"] else None,
+            )
+        )
+    return TableStyle(
+        name=LIB.read_cstr(d["name"]),
+        pivot=S.tristate_flag(d["pivot"]),
+        table=S.tristate_flag(d["table"]),
+        elements=list(elements),
+    )
+
+
+def _pack_dxf(ptr: int, record: Union[DxfInput, Dxf], scope: _ArgScope) -> None:
+    """Pack ``record`` into the ``fm_dxf_t`` at ``ptr``."""
+    S.DXF_RECORD.pack(
+        LIB,
+        ptr,
+        {
+            "has_font": 1 if record.font is not None else 0,
+            "has_fill": 1 if record.fill is not None else 0,
+            "has_border": 1 if record.border is not None else 0,
+            "has_alignment": 1 if record.alignment is not None else 0,
+            "alignment": _pack_alignment_fields(record.alignment, "input.alignment"),
+            "has_protection": 1 if record.protection is not None else 0,
+            "protection": _pack_protection_fields(record.protection, "input.protection"),
+        },
+    )
+    offsets = S.DXF_RECORD.offsets
+    if record.font is not None:
+        _pack_font(ptr + offsets["font"][1], record.font, scope, "input.font")
+    if record.fill is not None:
+        _pack_fill(ptr + offsets["fill"][1], record.fill, scope, "input.fill")
+    if record.border is not None:
+        _pack_border_record(ptr + offsets["border"][1], record.border, "input.border")
+    S.write_str_field(
+        LIB,
+        ptr,
+        S.DXF_RECORD,
+        "number_format",
+        record.number_format,
+        scope,
+        path="input.number_format",
+        allow_empty=True,
+    )
