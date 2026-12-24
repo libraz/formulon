@@ -447,12 +447,12 @@ Napi::Value Workbook::SaveWithDiagnostics(const Napi::CallbackInfo& info) {
   std::size_t len = 0;
   fm_save_diagnostics_info_t d = FM_STRUCT_INIT(fm_save_diagnostics_info_t);
   const fm_status_t rc = fm_workbook_save_with_diagnostics(handle_, format, &buf, &len, &d);
+  Napi::Value bytes = SavedBytesOrThrow(env, rc, buf, len);
   if (rc != 0) {
-    fm_buffer_destroy(buf);
-    return ThrowStatus(env, rc);
+    return bytes;
   }
   Napi::Object out = Napi::Object::New(env);
-  out.Set("bytes", TakeSavedBytes(env, buf, len));
+  out.Set("bytes", bytes);
   out.Set("downgradedFormulaCount", Napi::Number::New(env, static_cast<double>(d.downgraded_formula_count)));
   out.Set("deferredFeatureCount", Napi::Number::New(env, static_cast<double>(d.deferred_feature_count)));
   out.Set("droppedPartCount", Napi::Number::New(env, static_cast<double>(d.dropped_part_count)));
