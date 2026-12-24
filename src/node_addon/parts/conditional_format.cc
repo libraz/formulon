@@ -83,31 +83,30 @@ Napi::Value Workbook::EvaluateCfRange(const Napi::CallbackInfo& info) {
     return ThrowStatus(env, rc);
   }
   Napi::Array cells = Napi::Array::New(env, cell_count);
-  std::size_t emitted = 0;
   for (std::size_t i = 0; i < cell_count; ++i) {
     uint32_t row = 0;
     uint32_t col = 0;
     std::size_t match_count = 0;
-    if (fm_cf_results_get_cell_at(results, i, &row, &col, &match_count) != 0) {
-      // Defensive: skip entries the C ABI declines to materialise.
-      continue;
+    rc = fm_cf_results_get_cell_at(results, i, &row, &col, &match_count);
+    if (rc != 0) {
+      fm_cf_results_destroy(results);
+      return ThrowStatus(env, rc);
     }
     Napi::Array matches = Napi::Array::New(env, match_count);
-    std::size_t mj = 0;
     for (std::size_t j = 0; j < match_count; ++j) {
       fm_cf_match_info_t m = FM_STRUCT_INIT(fm_cf_match_info_t);
-      if (fm_cf_results_get_match_at(results, i, j, &m) != 0) {
-        continue;
+      rc = fm_cf_results_get_match_at(results, i, j, &m);
+      if (rc != 0) {
+        fm_cf_results_destroy(results);
+        return ThrowStatus(env, rc);
       }
-      matches.Set(static_cast<uint32_t>(mj), TranslateCfMatch(env, m));
-      ++mj;
+      matches.Set(static_cast<uint32_t>(j), TranslateCfMatch(env, m));
     }
     Napi::Object cell = Napi::Object::New(env);
     cell.Set("row", Napi::Number::New(env, row));
     cell.Set("col", Napi::Number::New(env, col));
     cell.Set("matches", matches);
-    cells.Set(static_cast<uint32_t>(emitted), cell);
-    ++emitted;
+    cells.Set(static_cast<uint32_t>(i), cell);
   }
   fm_cf_results_destroy(results);
   return cells;

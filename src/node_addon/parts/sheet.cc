@@ -531,19 +531,15 @@ Napi::Value Workbook::PivotLayout(const Napi::CallbackInfo& info) {
     fm_pivot_report_destroy(cells);
     return ThrowStatus(env, rc);
   }
-  // Pre-sized `Array::New(env, count)` would leave trailing `undefined`
-  // holes whenever `fm_pivot_report_get_cell_at` skips an index below, so grow
-  // the array dynamically and track a separate `emitted` counter —
-  // matching the dense-array contract the other list getters use.
-  Napi::Array arr = Napi::Array::New(env);
-  std::size_t emitted = 0;
+  Napi::Array arr = Napi::Array::New(env, count);
   for (std::size_t i = 0; i < count; ++i) {
     fm_pivot_cell_info_t cell = FM_STRUCT_INIT(fm_pivot_cell_info_t);
-    if (fm_pivot_report_get_cell_at(cells, i, &cell) != 0) {
-      continue;
+    rc = fm_pivot_report_get_cell_at(cells, i, &cell);
+    if (rc != 0) {
+      fm_pivot_report_destroy(cells);
+      return ThrowStatus(env, rc);
     }
-    arr.Set(static_cast<uint32_t>(emitted), TranslatePivotCell(env, cell));
-    ++emitted;
+    arr.Set(static_cast<uint32_t>(i), TranslatePivotCell(env, cell));
   }
   fm_pivot_report_destroy(cells);
 

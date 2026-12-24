@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -433,8 +434,13 @@ Napi::Object RectToJs(Napi::Env env, const fm_rect_pt_info_t& r) {
   return out;
 }
 
-// Sets the pagination detail keys on `result`.
-void SetPaginationDetail(Napi::Env env, Napi::Object result, const fm_pagination_t* pagination) {
+struct PaginationDeleter {
+  void operator()(fm_pagination_t* pagination) const { fm_pagination_destroy(pagination); }
+};
+using PaginationHandle = std::unique_ptr<fm_pagination_t, PaginationDeleter>;
+
+// Sets the pagination detail keys on `result`; a failed page read is returned.
+fm_status_t SetPaginationDetail(Napi::Env env, Napi::Object result, const fm_pagination_t* pagination) {
   fm_paper_info_t paper = FM_STRUCT_INIT(fm_paper_info_t);
   fm_margins_pt_info_t margins = FM_STRUCT_INIT(fm_margins_pt_info_t);
   fm_rect_pt_info_t printable = FM_STRUCT_INIT(fm_rect_pt_info_t);
@@ -450,8 +456,8 @@ void SetPaginationDetail(Napi::Env env, Napi::Object result, const fm_pagination
   (void)fm_pagination_get_print_titles(pagination, &titles);
   for (std::size_t i = 0; i < PaginationCount(pagination, &fm_pagination_get_page_count); ++i) {
     fm_page_layout_info_t page = FM_STRUCT_INIT(fm_page_layout_info_t);
-    if (fm_pagination_get_page_at(pagination, i, &page) != 0) {
-      continue;
+    if (const fm_status_t rc = fm_pagination_get_page_at(pagination, i, &page); rc != 0) {
+      return rc;
     }
     Napi::Object item = Napi::Object::New(env);
     item.Set("areaIndex", Napi::Number::New(env, page.area_index));
@@ -481,6 +487,7 @@ void SetPaginationDetail(Napi::Env env, Napi::Object result, const fm_pagination
   result.Set("pageOrder", Napi::Number::New(env, page_order));
   result.Set("printTitles", PrintTitlesToJs(env, titles));
   result.Set("pages", pages);
+  return 0;
 }
 
 }  // namespace
@@ -491,34 +498,39 @@ Napi::Value Workbook::Paginate(const Napi::CallbackInfo& info) {
     ThrowArgumentTypeError(env, "sheet", "must be a number");
     return env.Undefined();
   }
-  fm_pagination_t* pagination = nullptr;
-  const fm_status_t rc = fm_sheet_paginate(handle_, ArgU32(info, 0), &pagination);
+  fm_pagination_t* raw = nullptr;
+  fm_status_t rc = fm_sheet_paginate(handle_, ArgU32(info, 0), &raw);
   if (rc != 0) {
     return ThrowStatus(env, rc);
   }
+  const PaginationHandle owner(raw);
+  const fm_pagination_t* pagination = owner.get();
   Napi::Object result = Napi::Object::New(env);
   Napi::Array print_area = Napi::Array::New(env);
   Napi::Array row_breaks = Napi::Array::New(env);
   Napi::Array column_breaks = Napi::Array::New(env);
   for (std::size_t i = 0; i < PaginationCount(pagination, &fm_pagination_get_print_area_count); ++i) {
     fm_cell_rect_t range{};
-    if (fm_pagination_get_print_area_at(pagination, i, &range) != 0) {
-      continue;
+    rc = fm_pagination_get_print_area_at(pagination, i, &range);
+    if (rc != 0) {
+      return ThrowStatus(env, rc);
     }
     print_area.Set(i, RangeToJs(env, range));
   }
   // A break the page walk computed covers the whole sheet (`first` / `last` of `0`).
   for (std::size_t i = 0; i < PaginationCount(pagination, &fm_pagination_get_row_break_count); ++i) {
     fm_row_break_t brk = FM_STRUCT_INIT(fm_row_break_t);
-    if (fm_pagination_get_row_break_at(pagination, i, &brk) != 0) {
-      continue;
+    rc = fm_pagination_get_row_break_at(pagination, i, &brk);
+    if (rc != 0) {
+      return ThrowStatus(env, rc);
     }
     row_breaks.Set(row_breaks.Length(), RowBreakToJs(env, brk));
   }
   for (std::size_t i = 0; i < PaginationCount(pagination, &fm_pagination_get_column_break_count); ++i) {
     fm_column_break_t brk = FM_STRUCT_INIT(fm_column_break_t);
-    if (fm_pagination_get_column_break_at(pagination, i, &brk) != 0) {
-      continue;
+    rc = fm_pagination_get_column_break_at(pagination, i, &brk);
+    if (rc != 0) {
+      return ThrowStatus(env, rc);
     }
     column_breaks.Set(column_breaks.Length(), ColumnBreakToJs(env, brk));
   }
@@ -527,8 +539,10 @@ Napi::Value Workbook::Paginate(const Napi::CallbackInfo& info) {
   result.Set("columnBreaks", column_breaks);
   result.Set("pageCount",
              Napi::Number::New(env, static_cast<double>(PaginationCount(pagination, &fm_pagination_get_page_count))));
-  SetPaginationDetail(env, result, pagination);
-  fm_pagination_destroy(pagination);
+  rc = SetPaginationDetail(env, result, pagination);
+  if (rc != 0) {
+    return ThrowStatus(env, rc);
+  }
   return result;
 }
 

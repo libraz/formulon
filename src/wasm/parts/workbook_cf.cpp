@@ -134,32 +134,30 @@ emscripten::val JsWorkbook::evaluateCfRange(uint32_t sheet, emscripten::val rang
     fm_cf_results_destroy(results);
     return emscripten::val::undefined();
   }
-  std::size_t emitted_cells = 0;
   for (std::size_t i = 0; i < cell_count; ++i) {
     uint32_t row = 0;
     uint32_t col = 0;
     std::size_t match_count = 0;
-    if (fm_cf_results_get_cell_at(results, i, &row, &col, &match_count) != 0) {
-      // Skip entries the C ABI declines to materialise; this is purely
-      // defensive -- the index is always valid by construction.
-      continue;
+    rc = fm_cf_results_get_cell_at(results, i, &row, &col, &match_count);
+    if (!succeeded(rc)) {
+      fm_cf_results_destroy(results);
+      return emscripten::val::undefined();
     }
     emscripten::val cell = emscripten::val::object();
     emscripten::val matches = emscripten::val::array();
-    std::size_t emitted_matches = 0;
     for (std::size_t j = 0; j < match_count; ++j) {
       fm_cf_match_info_t m = FM_STRUCT_INIT(fm_cf_match_info_t);
-      if (fm_cf_results_get_match_at(results, i, j, &m) != 0) {
-        continue;
+      rc = fm_cf_results_get_match_at(results, i, j, &m);
+      if (!succeeded(rc)) {
+        fm_cf_results_destroy(results);
+        return emscripten::val::undefined();
       }
-      matches.set(emitted_matches, translate_cf_match(m));
-      ++emitted_matches;
+      matches.set(j, translate_cf_match(m));
     }
     cell.set("row", row);
     cell.set("col", col);
     cell.set("matches", matches);
-    cells.set(emitted_cells, cell);
-    ++emitted_cells;
+    cells.set(i, cell);
   }
   fm_cf_results_destroy(results);
   return cells;

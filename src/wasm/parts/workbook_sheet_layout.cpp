@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -60,8 +61,12 @@ emscripten::val js_rect_pt(const fm_rect_pt_info_t& r) {
   return o;
 }
 
-/// Writes the pagination detail keys onto `result`.
-void set_pagination_detail(emscripten::val* result, const fm_pagination_t* pagination) {
+struct PaginationDeleter {
+  void operator()(fm_pagination_t* pagination) const { fm_pagination_destroy(pagination); }
+};
+
+/// Writes the pagination detail keys onto `result`; a failed page read is returned.
+fm_status_t set_pagination_detail(emscripten::val* result, const fm_pagination_t* pagination) {
   fm_paper_info_t paper = FM_STRUCT_INIT(fm_paper_info_t);
   fm_margins_pt_info_t margins = FM_STRUCT_INIT(fm_margins_pt_info_t);
   fm_rect_pt_info_t printable = FM_STRUCT_INIT(fm_rect_pt_info_t);
@@ -97,8 +102,8 @@ void set_pagination_detail(emscripten::val* result, const fm_pagination_t* pagin
   emscripten::val pages = emscripten::val::array();
   for (std::size_t i = 0; i < page_count; ++i) {
     fm_page_layout_info_t page = FM_STRUCT_INIT(fm_page_layout_info_t);
-    if (fm_pagination_get_page_at(pagination, i, &page) != 0) {
-      continue;
+    if (const fm_status_t rc = fm_pagination_get_page_at(pagination, i, &page); rc != 0) {
+      return rc;
     }
     emscripten::val item = emscripten::val::object();
     item.set("areaIndex", page.area_index);
@@ -110,12 +115,13 @@ void set_pagination_detail(emscripten::val* result, const fm_pagination_t* pagin
     pages.call<void>("push", item);
   }
   result->set("pages", pages);
+  return 0;
 }
 
-/// The breaks in effect as `RowBreak` / `ColumnBreak` records, in ascending position. A break the page walk
-/// computed covers the whole sheet (`first` / `last` of `0`).
-emscripten::val pagination_breaks(const fm_pagination_t* pagination, bool rows) {
-  emscripten::val out = emscripten::val::array();
+/// Sets `out` to the breaks in effect as `RowBreak` / `ColumnBreak` records, in ascending position; a failed
+/// read is returned. A break the page walk computed covers the whole sheet (`first` / `last` of `0`).
+fm_status_t pagination_breaks(const fm_pagination_t* pagination, bool rows, emscripten::val* out) {
+  *out = emscripten::val::array();
   size_t count = 0;
   if (rows) {
     fm_pagination_get_row_break_count(pagination, &count);
@@ -126,8 +132,8 @@ emscripten::val pagination_breaks(const fm_pagination_t* pagination, bool rows) 
     emscripten::val entry = emscripten::val::object();
     if (rows) {
       fm_row_break_t brk = FM_STRUCT_INIT(fm_row_break_t);
-      if (fm_pagination_get_row_break_at(pagination, i, &brk) != 0) {
-        continue;
+      if (const fm_status_t rc = fm_pagination_get_row_break_at(pagination, i, &brk); rc != 0) {
+        return rc;
       }
       entry.set("row", brk.row);
       entry.set("first", brk.first);
@@ -135,17 +141,17 @@ emscripten::val pagination_breaks(const fm_pagination_t* pagination, bool rows) 
       entry.set("manual", brk.manual == FM_TRISTATE_TRUE);
     } else {
       fm_column_break_t brk = FM_STRUCT_INIT(fm_column_break_t);
-      if (fm_pagination_get_column_break_at(pagination, i, &brk) != 0) {
-        continue;
+      if (const fm_status_t rc = fm_pagination_get_column_break_at(pagination, i, &brk); rc != 0) {
+        return rc;
       }
       entry.set("col", brk.col);
       entry.set("first", brk.first);
       entry.set("last", brk.last);
       entry.set("manual", brk.manual == FM_TRISTATE_TRUE);
     }
-    out.call<void>("push", entry);
+    out->call<void>("push", entry);
   }
-  return out;
+  return 0;
 }
 
 }  // namespace
@@ -153,27 +159,36 @@ emscripten::val pagination_breaks(const fm_pagination_t* pagination, bool rows) 
 emscripten::val JsWorkbook::paginate(uint32_t sheet) const {
   emscripten::val result = emscripten::val::object();
   emscripten::val print_area = emscripten::val::array();
-  fm_pagination_t* pagination = nullptr;
-  if (!succeeded(handle_ != nullptr ? fm_sheet_paginate(handle_, sheet, &pagination) : kBindingInvalidHandle)) {
+  fm_pagination_t* raw = nullptr;
+  if (!succeeded(handle_ != nullptr ? fm_sheet_paginate(handle_, sheet, &raw) : kBindingInvalidHandle)) {
     return emscripten::val::undefined();
   }
+  const std::unique_ptr<fm_pagination_t, PaginationDeleter> owner(raw);
+  const fm_pagination_t* pagination = owner.get();
   std::size_t area_count = 0;
   fm_pagination_get_print_area_count(pagination, &area_count);
   for (std::size_t i = 0; i < area_count; ++i) {
     fm_cell_rect_t range{};
-    if (fm_pagination_get_print_area_at(pagination, i, &range) != 0) {
-      continue;
+    if (!succeeded(fm_pagination_get_print_area_at(pagination, i, &range))) {
+      return emscripten::val::undefined();
     }
     print_area.set(i, cell_rect_to_val(range));
   }
   result.set("printArea", print_area);
-  result.set("rowBreaks", pagination_breaks(pagination, /*rows=*/true));
-  result.set("columnBreaks", pagination_breaks(pagination, /*rows=*/false));
+  emscripten::val row_breaks;
+  emscripten::val column_breaks;
+  if (!succeeded(pagination_breaks(pagination, /*rows=*/true, &row_breaks)) ||
+      !succeeded(pagination_breaks(pagination, /*rows=*/false, &column_breaks))) {
+    return emscripten::val::undefined();
+  }
+  result.set("rowBreaks", row_breaks);
+  result.set("columnBreaks", column_breaks);
   std::size_t page_count = 0;
   fm_pagination_get_page_count(pagination, &page_count);
   result.set("pageCount", page_count);
-  set_pagination_detail(&result, pagination);
-  fm_pagination_destroy(pagination);
+  if (!succeeded(set_pagination_detail(&result, pagination))) {
+    return emscripten::val::undefined();
+  }
   return result;
 }
 

@@ -654,14 +654,15 @@ emscripten::val JsWorkbook::pivotLayout(uint32_t sheet, uint32_t pivotIndex) con
     record_failure(rc);
     return emscripten::val::undefined();
   }
-  std::size_t emitted = 0;
   for (std::size_t i = 0; i < count; ++i) {
     fm_pivot_cell_info_t cell = FM_STRUCT_INIT(fm_pivot_cell_info_t);
-    if (fm_pivot_report_get_cell_at(cells, i, &cell) != 0) {
-      continue;
+    rc = fm_pivot_report_get_cell_at(cells, i, &cell);
+    if (rc != 0) {
+      fm_pivot_report_destroy(cells);
+      record_failure(rc);
+      return emscripten::val::undefined();
     }
-    arr.set(emitted, pivot_cell_to_val(cell));
-    ++emitted;
+    arr.set(i, pivot_cell_to_val(cell));
   }
 
   fm_pivot_report_destroy(cells);
