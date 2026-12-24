@@ -76,6 +76,7 @@ EXEMPT: Dict[str, Tuple[Tuple[str, str], ...]] = {
     "a handle class constructed directly, or a protocol the handle does not support": (
         ("_c.py", "_refuse_copy"),
         ("_drawing.py", "__init__"),
+        ("_ooxml.py", "__init__"),
         ("_pivot.py", "__init__"),
         ("_pivot_cache.py", "__init__"),
         ("_sheet.py", "__init__"),
