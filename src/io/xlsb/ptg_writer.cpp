@@ -220,11 +220,13 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
     case parser::NodeKind::BinaryOp:
       return emit_binary(node, slot);
     case parser::NodeKind::RangeOp:
-      return emit_range(node, promote, cls(true));
+      return emit_range(node, promote, cls(true), name_body_ && reference_slot);
     case parser::NodeKind::UnionOp:
     case parser::NodeKind::IntersectOp:
-      // A cell formula takes the value of an operation at its root and in a value slot (`ABS((A1:A2,C1:C2))`).
-      return emit_reference_operation(node, root || (promote_root_ && cls(true) == kPtgValueClass));
+      // A cell formula takes the value of an operation at its root and in a value slot (`ABS((A1:A2,C1:C2))`); a
+      // defined name's body wraps one at its root and in a reference-class slot.
+      return emit_reference_operation(
+          node, root || (promote_root_ && cls(true) == kPtgValueClass) || (name_body_ && reference_slot));
     case parser::NodeKind::Call:
       call_in_reference_slot_ = reference_slot;
       call_class_ = CallClass(node, slot, promote);

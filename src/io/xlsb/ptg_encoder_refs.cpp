@@ -397,7 +397,7 @@ int Encoder::try_resolve_range_ixti(int itab_first, int itab_last, std::uint32_t
   return -1;
 }
 
-Expected<void, Error> Encoder::emit_range(const parser::AstNode& node, bool promote, std::uint8_t cls) {
+Expected<void, Error> Encoder::emit_range(const parser::AstNode& node, bool promote, std::uint8_t cls, bool name_wrap) {
   // One area token (`A1:B2`, `A:C`) is a single operand.
   if (node.as_range_arity() == 2U && parser::range_token_width(node, 0) == 2U) {
     bool emitted = false;
@@ -421,7 +421,7 @@ Expected<void, Error> Encoder::emit_range(const parser::AstNode& node, bool prom
     emit_u32(extra_, rects[0].col_last);
     return emit_wrapped_range(node);
   }
-  if (!promote && !cached) {
+  if (!promote && !cached && (!name_wrap || in_memory_token_)) {
     return emit_range_tokens(node);
   }
   emit_u8(out_, promote ? ValueClassPtg(kPtgMemFunc) : kPtgMemFunc);  // PtgMemFunc

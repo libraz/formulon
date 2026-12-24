@@ -244,6 +244,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xlsb/xlsb_parity_array_constant_test.cpp
   unit/io/xlsb/xlsb_parity_claims_test.cpp
   unit/io/xlsb/xlsb_placeholder_calc_exp_test.cpp
+  unit/io/xlsb/xlsb_name_mem_func_test.cpp
   unit/io/xlsb/xlsb_parity_sheet_records_test.cpp
   unit/io/xlsb/xlsb_parity_font_plan_test.cpp
   unit/io/xlsb/xlsb_parity_print_test.cpp

@@ -235,8 +235,9 @@ class Encoder {
   /// `cls`: the class of the fast-path Area/Area3d collapse (see
   /// `emit_ref`). A root the general form wraps, `operand+operand+PtgRange`,
   /// in a value-class `PtgMemFunc` instead (`promote`; both as in real
-  /// Excel 365).
-  Expected<void, Error> emit_range(const parser::AstNode& node, bool promote, std::uint8_t cls);
+  /// Excel 365); `name_wrap` wraps it in a reference-class one, as a defined
+  /// name's body stores it at its root and in a reference-class slot.
+  Expected<void, Error> emit_range(const parser::AstNode& node, bool promote, std::uint8_t cls, bool name_wrap);
 
   /// Emits `node` after the memory token just written, back-filling the
   /// token's trailing `cce`.
@@ -266,7 +267,8 @@ class Encoder {
   ///     its value is taken (`value_taken`: the root or a value slot),
   ///     `PtgMemErr` when that is an error (#VALUE! for several areas,
   ///     #NULL! for an empty intersection);
-  ///   * a defined-name body's root (`value_taken`) takes `PtgMemFunc`.
+  ///   * in a defined-name body, at the root or in a reference-class slot
+  ///     (`value_taken`), it takes `PtgMemFunc`.
   /// Other positions and operands stay unwrapped, which Excel also reads.
   Expected<void, Error> emit_reference_operation(const parser::AstNode& node, bool value_taken);
 
