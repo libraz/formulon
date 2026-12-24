@@ -272,6 +272,31 @@ TEST(XlsbPtgListFlags, ExplicitDataSpecifierKeepsExcelRowType) {
   EXPECT_EQ(ours[3], excel[0]);
 }
 
+// Excel stores `#Data` with a column as row type 4 as well (D4 of the fixture holds `=SUM(TblA[[#Data],[Col1]])`;
+// D1:D6 hold every table-reference shape): the read keeps the specifier and the save writes Excel's tokens.
+TEST(XlsbPtgListFlags, DataSpecifierWithColumnKeepsExcelRowType) {
+  const std::vector<std::uint8_t> package = ReadFile(Fixture("table_data_column_specifier.xlsb"));
+  const std::vector<std::vector<std::uint8_t>> excel = PtgListTokens(package, "xl/worksheets/sheet1.bin");
+  ASSERT_EQ(excel.size(), 6U);
+  auto loaded = read_xlsb(SpanOf(package));
+  ASSERT_TRUE(static_cast<bool>(loaded));
+  Workbook& wb = loaded.value().workbook;
+  const Cell* d4 = wb.sheet(0).cell_at(3, 3);
+  ASSERT_NE(d4, nullptr);
+  EXPECT_EQ(d4->formula_text, "=SUM(TblA[[#Data],[Col1]])");
+  const Cell* d1 = wb.sheet(0).cell_at(0, 3);
+  ASSERT_NE(d1, nullptr);
+  EXPECT_EQ(d1->formula_text, "=SUM(TblA[Col1])");
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 6, 3, "=SUM(TblA[[#Data],[Col1]])")));
+  const std::vector<std::vector<std::uint8_t>> ours = PtgListTokens(WriteXlsb(wb), "xl/worksheets/sheet1.bin");
+  ASSERT_EQ(ours.size(), 7U);
+  for (std::size_t i = 0; i < excel.size(); ++i) {
+    EXPECT_EQ(ours[i], excel[i]) << "token " << i;
+  }
+  EXPECT_EQ(ours[6], excel[3]);
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io
