@@ -383,9 +383,11 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
           }
           continue;
         }
-        if (threshold.IsObject()) {
-          color_scale_thresholds.push_back(PullCfvo(reader, threshold.As<Napi::Object>(), &cfvo_strings));
+        Napi::Object cfvo;
+        if (!reader.Object(threshold, "thresholds[]", &cfvo)) {
+          break;
         }
+        color_scale_thresholds.push_back(PullCfvo(reader, cfvo, &cfvo_strings));
       }
     }
     if (reader.RequiredArray(cs, "colors", &arr)) {
@@ -401,9 +403,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
           }
           continue;
         }
-        if (color.IsObject()) {
-          color_scale_colors.push_back(ReadColorSpec(reader, color, "colors"));
-        }
+        color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]"));
       }
     }
     rule.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();
@@ -470,9 +470,11 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
           }
           continue;
         }
-        if (threshold.IsObject()) {
-          icon_set_thresholds.push_back(PullCfvo(reader, threshold.As<Napi::Object>(), &cfvo_strings));
+        Napi::Object cfvo;
+        if (!reader.Object(threshold, "thresholds[]", &cfvo)) {
+          break;
         }
+        icon_set_thresholds.push_back(PullCfvo(reader, cfvo, &cfvo_strings));
       }
     }
     rule.icon_set_thresholds = icon_set_thresholds.empty() ? nullptr : icon_set_thresholds.data();
@@ -541,8 +543,9 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     if (state == PatchKey::kSet && reader.Array(value, key, &array)) {
       for (uint32_t i = 0; i < array.Length() && reader.ok(); ++i) {
         Napi::Value element;
-        if (reader.ArrayElement(array, i, &element) && element.IsObject()) {
-          list->push_back(PullCfvo(reader, element.As<Napi::Object>(), &cfvo_strings));
+        Napi::Object cfvo;
+        if (reader.ArrayElement(array, i, &element) && reader.Object(element, "thresholds[]", &cfvo)) {
+          list->push_back(PullCfvo(reader, cfvo, &cfvo_strings));
         }
       }
     }
@@ -585,8 +588,8 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     if (colors_state == PatchKey::kSet && reader.Array(colors, "colors", &colors_array)) {
       for (uint32_t i = 0; i < colors_array.Length() && reader.ok(); ++i) {
         Napi::Value color;
-        if (reader.ArrayElement(colors_array, i, &color) && color.IsObject()) {
-          color_scale_colors.push_back(ReadColorSpec(reader, color, "colors"));
+        if (reader.ArrayElement(colors_array, i, &color)) {
+          color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]"));
         }
       }
     }
