@@ -5787,6 +5787,7 @@ entries:
     surfaces: [c]
     was: { c: fm_workbook_defined_name_attrs_at }
     drop: { c: fm_workbook_defined_name_attrs_at, closes: R0.coverage, note: "replaced by fm_workbook_get_defined_name_at, which fills an fm_defined_name_t carrying the attributes" }
+    exception: "the bindings read a defined name's attributes through defined_names.list"
   table.get_count:
     kind: op
     scope: sheet
@@ -5901,6 +5902,7 @@ entries:
     surfaces: [c]
     was: { c: fm_workbook_table_get_info }
     drop: { c: fm_sheet_get_table_info, closes: R0.coverage, note: "replaced by fm_sheet_get_table_at, which fills an fm_table_info_t carrying the name and range" }
+    exception: "the bindings read a table's name and range as the name and range fields of table.get"
   table_column.get:
     kind: op
     scope: sheet
@@ -5909,6 +5911,7 @@ entries:
     c: fm_sheet_get_table_column_at
     surfaces: [c]
     was: { c: fm_workbook_table_get_column }
+    exception: "the bindings read a table's columns as the columns field of table.get"
   table_style_info.set:
     kind: op
     scope: sheet
@@ -9790,6 +9793,7 @@ entries:
     noun: last_parse_error
     c: fm_get_last_parse_error
     surfaces: [c]
+    exception: "the bindings attach the position to the error the failing call throws (FormulonError.parseError, a record.parse_error); they keep no thread-local state to read"
   record.parse_error:
     kind: record
     role: result
@@ -10914,6 +10918,7 @@ entries:
     c: fm_sheet_get_sparkline_at
     surfaces: [c]
     was: { c: fm_sheet_sparkline_at }
+    exception: "the bindings read a group's sparklines as the sparklines field of sparkline_group.get"
   sparkline_group.add:
     kind: op
     scope: sheet
@@ -11425,6 +11430,7 @@ entries:
     noun: version_number
     c: fm_get_version_number
     surfaces: [c]
+    exception: "C hosts compare this packed number with FM_CHECK_VERSION against the header they compiled with; the bindings expose the engine version as the string from version.get"
   version.get.version_string:
     kind: op
     scope: process
