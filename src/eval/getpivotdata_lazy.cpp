@@ -435,22 +435,21 @@ bool is_item(const pivot::AxisHierarchyNode& node, const pivot::PivotItemRef& re
          *node.identity == ref.identity;
 }
 
-// True when the items `path` names on one axis reach `first`, the first data cell's items on it: the named fields
-// are a run ending at `first`'s last item, and each field outside the run takes `first`'s item.
+// True when the items `path` names on one axis reach `first`, the first data cell's items on it: `first`'s
+// innermost field is named, nothing deeper is, and each named item is `first`'s; unnamed fields take `first`'s item.
 bool names_first_items(const std::vector<pivot::AxisHierarchyNode>& roots,
                        const std::vector<std::optional<LookupItem>>& path,
                        const std::vector<pivot::PivotItemRef>& first) {
-  std::size_t run = first.size();
-  for (std::size_t depth = 0; depth < path.size(); ++depth) {
+  for (std::size_t depth = first.size(); depth < path.size(); ++depth) {
     if (path[depth].has_value()) {
-      if (depth >= first.size()) {
-        return false;
-      }
-      run = std::min(run, depth);
+      return false;
     }
   }
-  if (run == first.size()) {
-    return first.empty();
+  if (first.empty()) {
+    return true;
+  }
+  if (!path[first.size() - 1U].has_value()) {
+    return false;
   }
   const std::vector<pivot::AxisHierarchyNode>* level = &roots;
   for (std::size_t depth = 0; depth < first.size(); ++depth) {
@@ -459,7 +458,7 @@ bool names_first_items(const std::vector<pivot::AxisHierarchyNode>& roots,
     if (item == level->end()) {
       return false;
     }
-    if (depth >= run && (!path[depth].has_value() || match_level(*level, *path[depth]) != &*item)) {
+    if (path[depth].has_value() && match_level(*level, *path[depth]) != &*item) {
       return false;
     }
     level = &item->children;
@@ -468,7 +467,7 @@ bool names_first_items(const std::vector<pivot::AxisHierarchyNode>& roots,
 }
 
 // True when a request names the first data cell (first body row, first data column) of the report the table would
-// draw, with fields outside the named ones left open.
+// draw, unnamed fields taking its items.
 bool requests_first_data_cell(const pivot::PivotTable& table, const pivot::PivotResult& pivot_result,
                               const pivot::PivotLayoutOptions& options,
                               const std::vector<std::optional<LookupItem>>& row_path,
@@ -671,7 +670,7 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
   }
 
   // A blocked report draws no cells. Through its anchor a request shows #SPILL! when it names the first data
-  // cell of the report the table would draw, fields outside the named ones left open, and #REF! otherwise.
+  // cell of the report the table would draw, unnamed fields taking its items, and #REF! otherwise.
   if (blocked) {
     const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(ctx.workbook()->excel_profile());
     return requests_first_data_cell(*table, pivot_result, options, row_path, col_path, df_idx)

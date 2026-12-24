@@ -976,6 +976,32 @@ TEST(GetPivotDataLazy, BlockedColumnReportSpillsWhenOnlyOuterFieldsAreLeftOpen) 
   ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Qty\", A3, \"Region\", \"East\")"), ErrorCode::Ref);
 }
 
+// Tabular rows Region > Product > Qty: the first data cell is East / Apple / 1. A request reaches it when it names
+// the innermost Qty and matching items, whichever outer fields it leaves open, the middle one included.
+TEST(GetPivotDataLazy, BlockedReportSpillsWhenTheInnermostFieldIsNamedAndAMiddleFieldIsOpen) {
+  Workbook wb = BuildRegionProductWorkbook({0U, 1U}, {});
+  pivot::PivotTable& table = *wb.sheet(0).mutable_pivot_tables().front();
+  table.mutable_fields()[3].axis = pivot::PivotAxis::Row;
+  table.mutable_row_field_order() = {0U, 1U, 3U};
+  table.set_layout(pivot::PivotLayout::Tabular);
+  for (const char* src :
+       {"=GETPIVOTDATA(\"Sum of Amt\", A3, \"Qty\", 1)",
+        "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\", \"Qty\", 1)",
+        "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Product\", \"Apple\", \"Qty\", 1)",
+        "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\", \"Product\", \"Apple\", \"Qty\", 1)"}) {
+    SCOPED_TRACE(src);
+    ExpectError(EvalBlocked(wb, src), ErrorCode::Spill);
+  }
+  for (const char* src : {"=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\")",
+                          "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\", \"Product\", \"Apple\")",
+                          "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"North\", \"Qty\", 1)",
+                          "=GETPIVOTDATA(\"Sum of Amt\", A3, \"Region\", \"East\", \"Qty\", 3)",
+                          "=GETPIVOTDATA(\"Sum of Qty\", A3, \"Region\", \"East\", \"Qty\", 1)"}) {
+    SCOPED_TRACE(src);
+    ExpectError(EvalBlocked(wb, src), ErrorCode::Ref);
+  }
+}
+
 TEST(GetPivotDataLazy, BlockedReportIsRefThroughAFormerBodyCell) {
   Workbook wb = BuildRegionProductWorkbook({0U, 1U}, {});
   ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", B5, \"Region\", \"East\")"), ErrorCode::Ref);
