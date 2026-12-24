@@ -147,8 +147,8 @@ def convert_serial_to_civil(serial: float, *, date1904: bool = False) -> datetim
     """Convert an Excel serial number to a calendar date and time.
 
     The fraction is rounded to the nearest whole second (half up), carrying
-    into the next day when it reaches 86400. In the 1900 date system serials
-    ``[60, 61)`` are Excel's 1900-02-29, which ``datetime`` cannot represent.
+    into the next day when it reaches 86400. In the 1900 date system Excel's
+    1900-02-29 is not a ``datetime``, so a serial that rounds to 60 is refused.
 
     Args:
       serial: a finite serial number.
@@ -159,8 +159,8 @@ def convert_serial_to_civil(serial: float, *, date1904: bool = False) -> datetim
 
     Raises:
       TypeError: when ``serial`` is not a number or ``date1904`` is not a ``bool``.
-      ValueError: when ``serial`` is NaN or infinite, or lies in ``[60, 61)`` of
-        the 1900 date system.
+      ValueError: when ``serial`` is NaN or infinite, or rounds to 1900-02-29
+        (serial 60) in the 1900 date system.
       InvalidArgumentError: when ``serial`` lies outside the date system.
 
     Example::
@@ -173,16 +173,12 @@ def convert_serial_to_civil(serial: float, *, date1904: bool = False) -> datetim
     number = float(serial)
     if not math.isfinite(number):
         raise ValueError(_argument_message("serial", "must be finite"))
-    if not date1904 and 60.0 <= number < 61.0:
-        raise ValueError(
-            _argument_message(
-                "serial", "60 is Excel's 1900-02-29 in the 1900 date system, which datetime cannot represent"
-            )
-        )
     with _ArgScope() as scope:
         out_ptr = scope.struct(S.CIVIL_TIME)
         _check(LIB.fm_convert_serial_to_civil(number, 1 if date1904 else 0, out_ptr))
         civil = S.CIVIL_TIME.unpack(LIB, out_ptr)
+    if not date1904 and (civil["year"], civil["month"], civil["day"]) == (1900, 2, 29):
+        raise ValueError(_argument_message("serial", "rounds to Excel's 1900-02-29, which datetime cannot represent"))
     return datetime.datetime(
         civil["year"], civil["month"], civil["day"], civil["hour"], civil["minute"], civil["second"]
     )

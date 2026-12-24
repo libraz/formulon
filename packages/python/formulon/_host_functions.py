@@ -845,8 +845,8 @@ class _HostRegistry:
                         "params": param_ptr,
                         "params_count": _uint(len(params), "params_count"),
                         "repeating_count": _uint(repeating_count, "repeating_count"),
-                        "recalc_always": _tristate_default(recalc_always),
-                        "thread_safe": _tristate_default(False),
+                        "recalc_always": _tristate_default(recalc_always, "input.recalc_always"),
+                        "thread_safe": 1,  # fm_tristate_t FALSE
                         "callback": LIB.formulon_host_trampoline(_HOST_IMPORT_CALL),
                         "user_data": record_id,
                         "free_user_data": LIB.formulon_host_trampoline(_HOST_IMPORT_RELEASE),

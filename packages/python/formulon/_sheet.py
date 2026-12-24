@@ -2642,6 +2642,20 @@ class Sheet(_NoCopy):
         """``range`` as a rectangle, or the used range when it is ``None`` (``None`` for a sheet with no cells)."""
         return self.get_used_range() if range is None else self._rect(range)
 
+    def _checked_read_rect(self, rect: CellRect) -> CellRect:
+        """``rect`` when its coordinates are integers on the grid and not inverted; a refusal otherwise."""
+        first_row = _uint(rect.first_row, "range.first_row", role="coordinate")
+        first_col = _uint(rect.first_col, "range.first_col", role="coordinate")
+        last_row = _uint(rect.last_row, "range.last_row", role="coordinate")
+        last_col = _uint(rect.last_col, "range.last_col", role="coordinate")
+        if first_row > last_row or first_col > last_col:
+            raise FormulonError(
+                StatusCode.INVALID_ARGUMENT,
+                _argument_message("range", "must not be inverted"),
+                f"first_row={first_row} last_row={last_row} first_col={first_col} last_col={last_col}",
+            )
+        return rect
+
     def get_values(self, range: Union[CellRect, str, None] = None) -> List[List[NativeValue]]:
         """Read the values of ``range`` as a dense row-major grid of native data.
 
@@ -2669,6 +2683,7 @@ class Sheet(_NoCopy):
         rect = self._range_or_used(range)
         if rect is None:
             return []
+        self._checked_read_rect(rect)
         rows = rect.last_row - rect.first_row + 1
         cols = rect.last_col - rect.first_col + 1
         if rows * cols > _GET_VALUES_CELL_CAP:
@@ -2746,6 +2761,7 @@ class Sheet(_NoCopy):
         rect = self._range_or_used(range)
         if rect is None:
             return iter(())
+        self._checked_read_rect(rect)
         return self._iter_rows(rect)
 
     def _iter_rows(self, rect: CellRect) -> Iterator[List[NativeValue]]:
@@ -4159,10 +4175,12 @@ class Sheet(_NoCopy):
                     "type": _sint(validation.type, "type"),
                     "op": _sint(validation.operator, "operator"),
                     "error_style": _sint(validation.error_style, "error_style"),
-                    "allow_blank": _tristate_default(validation.allow_blank),
-                    "show_input_message": _tristate_default(validation.show_input_message),
-                    "show_error_message": _tristate_default(validation.show_error_message),
-                    "show_in_cell_dropdown": _tristate_default(validation.show_in_cell_dropdown),
+                    "allow_blank": _tristate_default(validation.allow_blank, "allow_blank"),
+                    "show_input_message": _tristate_default(validation.show_input_message, "show_input_message"),
+                    "show_error_message": _tristate_default(validation.show_error_message, "show_error_message"),
+                    "show_in_cell_dropdown": _tristate_default(
+                        validation.show_in_cell_dropdown, "show_in_cell_dropdown"
+                    ),
                 },
             )
             ranges_ptr = _pack_cell_rect_array(validation.ranges, scope)
@@ -4315,7 +4333,7 @@ class Sheet(_NoCopy):
                 if key in given:
                     _require_bool(given[key], key)
                     values[key + "_op"] = _PATCH_SET
-                    values[key] = _tristate_default(given[key])
+                    values[key] = _tristate_default(given[key], key)
             for key in _VALIDATION_TEXTS:
                 if key not in given:
                     continue
@@ -4474,7 +4492,9 @@ class Sheet(_NoCopy):
                 for flag in S.SHEET_PROTECTION_ALLOW_FLAGS:
                     value = getattr(protection, flag)
                     values[flag] = (
-                        _tristate_default(value) if flag in self._PROTECT_TRISTATE else int(_require_bool(value, flag))
+                        _tristate_default(value, flag)
+                        if flag in self._PROTECT_TRISTATE
+                        else int(_require_bool(value, flag))
                     )
                 S.SHEET_PROTECTION.pack(LIB, ptr, values)
                 for fld in S.SHEET_PROTECTION_TEXT_FIELDS:
@@ -6621,7 +6641,7 @@ class Sheet(_NoCopy):
             {
                 "first": _uint(brk.first, "first", role="coordinate"),
                 "last": _uint(brk.last, "last", role="coordinate"),
-                "manual": _tristate_default(_require_bool(brk.manual, "input.manual")),
+                "manual": _tristate_default(_require_bool(brk.manual, "input.manual"), "input.manual"),
             },
         )
         return ptr
@@ -7309,15 +7329,16 @@ class Sheet(_NoCopy):
             ValueError; only the day counts). Omitted, it is today: the pinned
             date when the workbook has one, else the host's local date.
           time_period_rules: ``False`` evaluates without a date, so no
-            ``timePeriod`` rule matches; ``today`` is then ignored.
+            ``timePeriod`` rule matches; ``today`` is then validated but otherwise ignored.
 
         Raises:
           TypeError: when ``today`` or ``time_period_rules`` is passed positionally.
         """
         today_serial: Optional[float] = None
-        if time_period_rules and today is not None:
+        if today is not None:
             day = civil_datetime(today, "today").date()
-            today_serial = date_serial(day, date1904=self._workbook.get_date1904())[0]
+            if time_period_rules:
+                today_serial = date_serial(day, date1904=self._workbook.get_date1904())[0]
         return self._evaluate_cf_rect(self._rect(range), today_serial, time_period_rules=time_period_rules)
 
     def _evaluate_cf_rect(
@@ -7414,7 +7435,7 @@ class Sheet(_NoCopy):
 
     @staticmethod
     def _write_cfvo(ptr: int, value: CfValueObject, scope: _ArgScope, path: str) -> None:
-        S.CFVO.pack(LIB, ptr, {"type": _sint(value.type, "type"), "gte": _tristate_default(value.gte)})
+        S.CFVO.pack(LIB, ptr, {"type": _sint(value.type, "type"), "gte": _tristate_default(value.gte, f"{path}.gte")})
         if value.value is not None:
             S.write_str_field(LIB, ptr, S.CFVO, "value", value.value, scope, path=f"{path}.value", allow_empty=True)
 
@@ -7589,18 +7610,16 @@ class Sheet(_NoCopy):
                     "rank": _sint(0 if rank is None else rank, "rank"),
                     "percent": 1 if _require_optional_bool(getattr(rule, "percent", None), "rule.percent") else 0,
                     "bottom": 1 if _require_optional_bool(getattr(rule, "bottom", None), "rule.bottom") else 0,
-                    "above_average": _tristate_default(
-                        _require_optional_bool(getattr(rule, "above_average", None), "rule.above_average")
-                    ),
+                    "above_average": _tristate_default(getattr(rule, "above_average", None), "rule.above_average"),
                     "equal_average": (
                         1 if _require_optional_bool(getattr(rule, "equal_average", None), "rule.equal_average") else 0
                     ),
                     "has_std_dev": 1 if std_dev is not None else 0,
                     "std_dev": 0.0 if std_dev is None else _require_number(std_dev, "rule.std_dev", finite=False),
-                    "data_bar_show_value": _tristate_default(bar_show),
-                    "data_bar_gradient": _tristate_default(bar_gradient),
-                    "icon_set_show_value": _tristate_default(icon_show),
-                    "icon_set_percent": _tristate_default(icon_percent),
+                    "data_bar_show_value": _tristate_default(bar_show, "rule.data_bar.show_value"),
+                    "data_bar_gradient": _tristate_default(bar_gradient, "rule.data_bar.gradient"),
+                    "icon_set_show_value": _tristate_default(icon_show, "rule.icon_set.show_value"),
+                    "icon_set_percent": _tristate_default(icon_percent, "rule.icon_set.percent"),
                 },
             )
             ranges_ptr = _pack_cell_rect_array(ranges, scope)

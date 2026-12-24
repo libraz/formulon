@@ -74,6 +74,7 @@ from ._c import (
     _public_call,
     _require_bool,
     _require_number,
+    _require_optional_bool,
     _require_sequence,
     _sint,
     _uint,
@@ -7527,10 +7528,10 @@ def _pack_pivot_date_group(scope: _ArgScope, group: PivotDateGroupInput, *, date
         if auto is False and bound is None:
             raise TypeError(_argument_message("group." + name, "is required"))
         if bound is not None and auto is not True:
-            fields["auto_" + name] = _tristate_default(False)
+            fields["auto_" + name] = 1  # fm_tristate_t FALSE
             fields[name] = float(date_serial(civil_datetime(bound, "group." + name), date1904=date1904)[0])
         else:
-            fields["auto_" + name] = _tristate_default(True)
+            fields["auto_" + name] = 2  # fm_tristate_t TRUE
     ptr = scope.struct(S.PIVOT_DATE_GROUP)
     S.PIVOT_DATE_GROUP.pack(LIB, ptr, fields)
     return ptr
@@ -7550,10 +7551,10 @@ def _pack_pivot_numeric_group(scope: _ArgScope, group: Union[PivotNumericGroupIn
         if auto is False and bound is None:
             raise TypeError(_argument_message("group." + name, "is required"))
         if bound is not None and auto is not True:
-            fields["auto_" + name] = _tristate_default(False)
+            fields["auto_" + name] = 1  # fm_tristate_t FALSE
             fields[name] = _finite(bound, "group." + name)
         else:
-            fields["auto_" + name] = _tristate_default(True)
+            fields["auto_" + name] = 2  # fm_tristate_t TRUE
     ptr = scope.struct(S.PIVOT_NUMERIC_GROUP)
     S.PIVOT_NUMERIC_GROUP.pack(LIB, ptr, fields)
     return ptr
@@ -7686,8 +7687,12 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf], path: str = "record") ->
 # ---------------------------------------------------------------------------
 
 
-def _tristate_default(flag: Optional[bool]) -> int:  # noqa: FBT001 -- private tri-state encoder
-    """Map an optional flag to ``fm_tristate_t``: ``None`` is ``DEFAULT`` (Excel's default), then ``FALSE`` / ``TRUE``."""
+def _tristate_default(flag: Optional[bool], path: str) -> int:  # noqa: FBT001 -- private tri-state encoder
+    """Map an optional flag to ``fm_tristate_t``: ``None`` is ``DEFAULT`` (Excel's default), then ``FALSE`` / ``TRUE``.
+
+    A value that is neither ``None`` nor a ``bool`` is a ``TypeError`` naming ``path``.
+    """
+    _require_optional_bool(flag, path)
     if flag is None:
         return 0
     return 2 if flag else 1
@@ -7907,7 +7912,7 @@ def _placement_fields(scope: _ArgScope, placement: Optional[DrawingPlacementInpu
         "anchor": _anchor_fields(placement.anchor, f"{label}.anchor"),
     }
     if placement.hidden is not None:
-        fields["hidden"] = _tristate_default(_require_bool(placement.hidden, "hidden"))
+        fields["hidden"] = _tristate_default(_require_bool(placement.hidden, "hidden"), "hidden")
     return fields
 
 
@@ -8073,7 +8078,7 @@ def _pack_shape_spec(scope: _ArgScope, spec: ShapeInput) -> int:
     for name in ("flip_h", "flip_v"):
         flag = getattr(spec, name)
         if flag is not None:
-            values[name] = _tristate_default(_require_bool(flag, name))
+            values[name] = _tristate_default(_require_bool(flag, name), name)
     if spec.adjust_values is not None:
         values.update(_adjust_array(scope, spec.adjust_values, patch=False))
     if spec.text_vert is not None:
@@ -9088,9 +9093,9 @@ def _encode_axis_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]:
     return out
 
 
-def _header_mode(flag: Optional[bool]) -> int:  # noqa: FBT001 -- private tri-state encoder
+def _header_mode(flag: Optional[bool], path: str) -> int:  # noqa: FBT001 -- private tri-state encoder
     """Map an optional header flag to ``fm_tristate_t``: ``None`` is Excel's detection."""
-    return _tristate_default(flag)
+    return _tristate_default(flag, path)
 
 
 def _chart_range_text(workbook: Workbook, value: Union[SheetRect, str], sheet: int, label: str) -> str:
@@ -9113,8 +9118,8 @@ def _chart_source_fields(
     return (
         _chart_range_text(workbook, source.range, sheet, "source.range"),
         _sint(source.direction, "direction"),
-        _sint(_header_mode(source.header_row), "header_row"),
-        _sint(_header_mode(source.header_column), "header_column"),
+        _sint(_header_mode(source.header_row, "source.header_row"), "header_row"),
+        _sint(_header_mode(source.header_column, "source.header_column"), "header_column"),
     )
 
 
@@ -9147,8 +9152,8 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
             "grouping": _sint(insert.grouping, "grouping"),
             "source": scope.cstr(_chart_range_text(workbook, insert.range, sheet, "input.range"), path="input.range"),
             "direction": _sint(insert.direction, "direction"),
-            "header_row": _sint(_header_mode(insert.header_row), "header_row"),
-            "header_column": _sint(_header_mode(insert.header_column), "header_column"),
+            "header_row": _sint(_header_mode(insert.header_row, "input.header_row"), "header_row"),
+            "header_column": _sint(_header_mode(insert.header_column, "input.header_column"), "header_column"),
             "has_title": 0 if auto_title else 1,
             "title": {} if auto_title else title_fields,
             "has_legend": 1,
@@ -10827,13 +10832,17 @@ class Workbook(_NoCopy):
                     "column_names": array_ptr,
                     "column_count": _uint(len(name_ptrs), "column_count"),
                     "style_name": scope.opt_cstr(table.style_name, path="input.style_name"),
-                    "styled": _tristate_default(bool(table.styled)),
-                    "header_row": _tristate_default(bool(table.header_row)),
-                    "totals_row": _tristate_default(bool(table.totals_row)),
-                    "show_first_column": _tristate_default(table.show_first_column),
-                    "show_last_column": _tristate_default(table.show_last_column),
-                    "show_row_stripes": _tristate_default(table.show_row_stripes),
-                    "show_column_stripes": _tristate_default(table.show_column_stripes),
+                    "styled": _tristate_default(_require_bool(table.styled, "input.styled"), "input.styled"),
+                    "header_row": _tristate_default(
+                        _require_bool(table.header_row, "input.header_row"), "input.header_row"
+                    ),
+                    "totals_row": _tristate_default(
+                        _require_bool(table.totals_row, "input.totals_row"), "input.totals_row"
+                    ),
+                    "show_first_column": _tristate_default(table.show_first_column, "input.show_first_column"),
+                    "show_last_column": _tristate_default(table.show_last_column, "input.show_last_column"),
+                    "show_row_stripes": _tristate_default(table.show_row_stripes, "input.show_row_stripes"),
+                    "show_column_stripes": _tristate_default(table.show_column_stripes, "input.show_column_stripes"),
                 },
             )
             out = scope.out_ptr()
@@ -11971,8 +11980,8 @@ class Workbook(_NoCopy):
                 ptr,
                 {
                     "name": name_ptr,
-                    "pivot": _tristate_default(bool(style.pivot)),
-                    "table": _tristate_default(bool(style.table)),
+                    "pivot": _tristate_default(_require_bool(style.pivot, "style.pivot"), "style.pivot"),
+                    "table": _tristate_default(_require_bool(style.table, "style.table"), "style.table"),
                     "elements": elements_ptr,
                     "element_count": _uint(len(style.elements), "element_count"),
                 },
@@ -13040,7 +13049,7 @@ def _notation_fields(*, r1c1: bool, base_row: Optional[int], base_col: Optional[
     if (base_row is None) != (base_col is None):
         raise TypeError(_argument_message("base_row and base_col", "must be given together"))
     return {
-        "r1c1": _tristate_default(_require_bool(r1c1, "r1c1")),
+        "r1c1": _tristate_default(_require_bool(r1c1, "r1c1"), "r1c1"),
         "has_base": 0 if base_row is None else 1,
         "base_row": _uint(0 if base_row is None else base_row, "base_row", role="coordinate"),
         "base_col": _uint(0 if base_col is None else base_col, "base_col", role="coordinate"),
