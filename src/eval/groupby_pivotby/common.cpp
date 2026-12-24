@@ -1,7 +1,6 @@
 
 #include "eval/groupby_pivotby/common.h"
 
-#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -25,11 +24,9 @@
 #include "eval/function_registry.h"
 #include "eval/lambda_value.h"
 #include "eval/lazy_impls.h"
-#include "eval/name_env_resolve.h"
 #include "eval/omitted_arg.h"
 #include "eval/range_args.h"
 #include "eval/scalar_args.h"
-#include "eval/shape_ops_lazy.h"
 #include "eval/tree_walker/dispatch.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "eval/value_identity.h"
@@ -142,6 +139,12 @@ Value header_label(Arena& arena, const EvalContext& ctx, int field_headers, Head
   return Value::text(arena.intern(numbered_label(locale_facts(ctx.excel_profile()).value_field_prefix, index + 1U)));
 }
 
+namespace {
+
+// Groups the flat groups produced by the composite-key pass by their first
+// `prefix_cols` key columns. `group_repr` and `group_rows` are the
+// per-flat-group representative row and member rows; `keys` is the key array
+// they index.
 OuterGrouping build_prefix_grouping(const ArrayValue& keys, const std::vector<std::uint32_t>& group_repr,
                                     const std::vector<std::vector<std::uint32_t>>& group_rows,
                                     std::uint32_t prefix_cols) {
@@ -167,6 +170,67 @@ OuterGrouping build_prefix_grouping(const ArrayValue& keys, const std::vector<st
   }
   return out;
 }
+
+// Builds a 1-column array containing one cell per row in `row_indices` from
+// `values`'s `value_col`-th column. Used to construct the per-group slice
+// passed to the aggregator.
+const ArrayValue* build_group_slice(const ArrayValue& values, std::uint32_t value_col,
+                                    const std::vector<std::uint32_t>& row_indices, Arena& arena) {
+  const std::uint32_t n = static_cast<std::uint32_t>(row_indices.size());
+  if (n == 0U) {
+    return nullptr;
+  }
+  Value* cells = nullptr;
+  ArrayValue* arr = allocate_derived_array_value(n, 1U, arena, cells);
+  if (arr == nullptr) {
+    return nullptr;
+  }
+  for (std::uint32_t i = 0; i < n; ++i) {
+    cells[i] = values.cells[static_cast<std::size_t>(row_indices[i]) * values.cols + value_col];
+  }
+  return arr;
+}
+
+// Invokes the resolved aggregator over the `row_indices` slice of value
+// column `value_col` and returns whatever it produced. Errors are returned
+// verbatim (the per-group error isolation seam). An array return surfaces as
+// `#VALUE!` carrying the array, a LAMBDA return as `#CALC!`; a slice that
+// cannot be built (no rows, allocation failure) as `#NUM!`.
+Value aggregate_group(const Aggregator& agg, const ArrayValue& values, std::uint32_t value_col,
+                      const std::vector<std::uint32_t>& row_indices, Arena& arena, const FunctionRegistry& registry,
+                      const EvalContext& ctx) {
+  const ArrayValue* slice = build_group_slice(values, value_col, row_indices, arena);
+  if (slice == nullptr) {
+    return Value::error(ErrorCode::Num);
+  }
+  const ArrayValue* all = agg.arity == 2U ? agg.all_by_column[value_col] : nullptr;
+  const parser::AstNode* slice_ast = array_literal_ast(slice, arena);
+  const parser::AstNode* all_ast = all != nullptr ? agg.all_ast_by_column[value_col] : nullptr;
+  if (slice_ast == nullptr || (agg.arity == 2U && all_ast == nullptr)) {
+    return Value::error(ErrorCode::Num);
+  }
+  // The slice is bound with both its Value and a synthetic ArrayLiteral
+  // AST so a body written as `SUM(v)` -- or the eta-expanded `SUM` --
+  // flattens it through the dispatcher's ArrayLiteral branch. Errors are
+  // not filtered: whatever the body produced -- including an error -- lands
+  // in this group's cell.
+  const Value args[2] = {Value::array(slice), all != nullptr ? Value::array(all) : Value::blank()};
+  const parser::AstNode* ast_args[2] = {slice_ast, all_ast};
+  const ScopedElementLift lift;
+  const Value res = invoke_lambda_values_with_ast(agg.fn, agg.arity, args, ast_args, arena, registry, ctx);
+  // Excel shows an array result as #VALUE! in the group's cell, and a LAMBDA result as #CALC!. The #VALUE!
+  // carries the array for the readers that see the group's value whole.
+  if (res.is_array()) {
+    return Value::group_value_error(res.as_array(), lift.lifted());
+  }
+  if (res.is_lambda()) {
+    note_unknown_error_origin();
+    return Value::error(ErrorCode::Calc);
+  }
+  return res;
+}
+
+}  // namespace
 
 AxisHierarchy build_axis_hierarchy(const ArrayValue& keys, const std::vector<std::uint32_t>& group_repr,
                                    const std::vector<std::vector<std::uint32_t>>& group_rows, bool with_prefixes) {
@@ -317,8 +381,6 @@ bool resolve_aggregator(const Value& fn, Arena& arena, const FunctionRegistry& r
     note_error_origin(CellErrorDetail{ErrorCode::Value, CellErrorDetail::Shape::kSubType, 37U, 0U});
   }
   out->arity = arity;
-  out->all_by_column.clear();
-  out->all_ast_by_column.clear();
   return out->fn != nullptr;
 }
 
@@ -340,11 +402,19 @@ bool bind_aggregator_totals(const ArrayValue& values, const std::vector<std::uin
   return true;
 }
 
+namespace {
+
+// Reads an array argument via the standard `eval_node_as_array` seam so a
+// Ref / RangeOp / ArrayLiteral / OFFSET-call argument keeps its 2D shape.
+// Returns nullptr and writes the appropriate scalar error to `*out_err` on
+// failure paths.
 const ArrayValue* read_array_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                  const EvalContext& ctx, Value* out_err) {
   const ArrayValue* out = nullptr;
   return resolve_array_value(node, arena, registry, ctx, &out, out_err) ? out : nullptr;
 }
+
+}  // namespace
 
 bool read_fields(const parser::AstNode& call, std::uint32_t field_count, Arena& arena, const FunctionRegistry& registry,
                  const EvalContext& ctx, const ArrayValue** out_fields, Value* out_err) {
@@ -542,6 +612,18 @@ bool plan_group_sort(const std::vector<int>& spec, std::uint32_t key_cols, std::
   return true;
 }
 
+namespace {
+
+// One outer level of a hierarchical value sort: the prefix group each group
+// belongs to and that prefix group's aggregate.
+struct OuterSortLevel {
+  std::vector<std::size_t> prefix_of_group;
+  std::vector<Value> value_of_group;
+};
+
+// Builds one `OuterSortLevel` per key prefix shorter than `keys.cols`, each
+// prefix group aggregated over value column `value_col` with the aggregator
+// of its first member group (`agg_of_group`). Empty for a single key column.
 std::vector<OuterSortLevel> build_outer_sort_levels(const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
                                                     const std::vector<std::vector<std::uint32_t>>& members,
                                                     const ArrayValue& values, std::uint32_t value_col,
@@ -575,6 +657,10 @@ std::vector<OuterSortLevel> build_outer_sort_levels(const ArrayValue& keys, cons
   return levels;
 }
 
+// Fills `*order` with the group indices ordered by `plan`; error-keyed
+// groups sink to the bottom. `value_keys[g]` is group g's sort value, read
+// only for a value sort. A value sort orders `outer_levels` first, outermost
+// first, so each prefix group stays contiguous and ranks by its aggregate.
 void order_groups(const GroupSort& plan, const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
                   const std::vector<bool>& is_error, const std::vector<Value>& value_keys,
                   const std::vector<OuterSortLevel>& outer_levels, std::vector<std::size_t>* order) {
@@ -650,6 +736,8 @@ void order_groups(const GroupSort& plan, const ArrayValue& keys, const std::vect
   sorted_index_order(sorted, static_cast<std::uint32_t>(repr.size()), make_index_less(group_less));
   order->assign(sorted.begin(), sorted.end());
 }
+
+}  // namespace
 
 void order_axis_groups(const GroupSort& plan, const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
                        const std::vector<std::vector<std::uint32_t>>& members, const std::vector<bool>& is_error,
@@ -808,57 +896,6 @@ std::size_t find_or_add_group(const ArrayValue& keys, std::uint32_t row,
   member_rows->push_back(std::vector<std::uint32_t>{row});
   is_error_group->push_back(row_key_is_error(keys, row));
   return group;
-}
-
-const ArrayValue* build_group_slice(const ArrayValue& values, std::uint32_t value_col,
-                                    const std::vector<std::uint32_t>& row_indices, Arena& arena) {
-  const std::uint32_t n = static_cast<std::uint32_t>(row_indices.size());
-  if (n == 0U) {
-    return nullptr;
-  }
-  Value* cells = nullptr;
-  ArrayValue* arr = allocate_derived_array_value(n, 1U, arena, cells);
-  if (arr == nullptr) {
-    return nullptr;
-  }
-  for (std::uint32_t i = 0; i < n; ++i) {
-    cells[i] = values.cells[static_cast<std::size_t>(row_indices[i]) * values.cols + value_col];
-  }
-  return arr;
-}
-
-Value aggregate_group(const Aggregator& agg, const ArrayValue& values, std::uint32_t value_col,
-                      const std::vector<std::uint32_t>& row_indices, Arena& arena, const FunctionRegistry& registry,
-                      const EvalContext& ctx) {
-  const ArrayValue* slice = build_group_slice(values, value_col, row_indices, arena);
-  if (slice == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  const ArrayValue* all = agg.arity == 2U ? agg.all_by_column[value_col] : nullptr;
-  const parser::AstNode* slice_ast = array_literal_ast(slice, arena);
-  const parser::AstNode* all_ast = all != nullptr ? agg.all_ast_by_column[value_col] : nullptr;
-  if (slice_ast == nullptr || (agg.arity == 2U && all_ast == nullptr)) {
-    return Value::error(ErrorCode::Num);
-  }
-  // The slice is bound with both its Value and a synthetic ArrayLiteral
-  // AST so a body written as `SUM(v)` -- or the eta-expanded `SUM` --
-  // flattens it through the dispatcher's ArrayLiteral branch. Errors are
-  // not filtered: whatever the body produced -- including an error -- lands
-  // in this group's cell.
-  const Value args[2] = {Value::array(slice), all != nullptr ? Value::array(all) : Value::blank()};
-  const parser::AstNode* ast_args[2] = {slice_ast, all_ast};
-  const ScopedElementLift lift;
-  const Value res = invoke_lambda_values_with_ast(agg.fn, agg.arity, args, ast_args, arena, registry, ctx);
-  // Excel shows an array result as #VALUE! in the group's cell, and a LAMBDA result as #CALC!. The #VALUE!
-  // carries the array for the readers that see the group's value whole.
-  if (res.is_array()) {
-    return Value::group_value_error(res.as_array(), lift.lifted());
-  }
-  if (res.is_lambda()) {
-    note_unknown_error_origin();
-    return Value::error(ErrorCode::Calc);
-  }
-  return res;
 }
 
 std::vector<Value> aggregate_value_columns(const ArrayValue& values, std::uint32_t val_cols,

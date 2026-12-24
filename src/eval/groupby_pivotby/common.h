@@ -10,8 +10,7 @@
 // (`pivotby.cpp`): aggregator resolution, argument parsing, group-key
 // equality, slice construction, aggregator invocation, output assembly and
 // sort tie-breaking. Each .cpp owns its public `eval_<fn>_lazy` entry point
-// and any helper that is specific to that surface (e.g. PIVOTBY's
-// `order_axis_groups`).
+// and any helper that is specific to that surface.
 //
 // See `eval/lazy_impls.h` for the shared `LazyImpl` signature and the
 // `eval_node` recursion entry point.
@@ -77,14 +76,6 @@ struct OuterGrouping {
   /// The first flat group of each prefix group.
   std::vector<std::size_t> first_group_of_outer;
 };
-
-/// Groups the flat groups produced by the composite-key pass by their first
-/// `prefix_cols` key columns. `group_repr` and `group_rows` are the
-/// per-flat-group representative row and member rows; `keys` is the key array
-/// they index.
-OuterGrouping build_prefix_grouping(const ArrayValue& keys, const std::vector<std::uint32_t>& group_repr,
-                                    const std::vector<std::vector<std::uint32_t>>& group_rows,
-                                    std::uint32_t prefix_cols);
 
 /// A node of an axis hierarchy: `level` is the key-prefix length it covers
 /// (0 = the whole axis, the axis's key count = a flat group) and `index`
@@ -192,13 +183,6 @@ bool resolve_aggregator(const Value& fn, Arena& arena, const FunctionRegistry& r
 bool bind_aggregator_totals(const ArrayValue& values, const std::vector<std::uint32_t>& all_rows, Arena& arena,
                             const Aggregator& agg, Aggregator* out);
 
-/// Reads an array argument via the standard `eval_node_as_array` seam so a
-/// Ref / RangeOp / ArrayLiteral / OFFSET-call argument keeps its 2D shape.
-/// Returns nullptr and writes the appropriate scalar error to `*out_err` on
-/// failure paths.
-const ArrayValue* read_array_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                                 const EvalContext& ctx, Value* out_err);
-
 /// Reads the key-field arrays at arguments `0..field_count-1` into
 /// `out_fields`. Returns false with the read failure in `*out_err`, which the
 /// caller reports only when `scan_call_args` finds no error.
@@ -268,30 +252,6 @@ struct GroupSort {
 bool plan_group_sort(const std::vector<int>& spec, std::uint32_t key_cols, std::uint32_t val_cols, bool flat_table,
                      GroupSort* out);
 
-/// One outer level of a hierarchical value sort: the prefix group each group
-/// belongs to and that prefix group's aggregate.
-struct OuterSortLevel {
-  std::vector<std::size_t> prefix_of_group;
-  std::vector<Value> value_of_group;
-};
-
-/// Builds one `OuterSortLevel` per key prefix shorter than `keys.cols`, each
-/// prefix group aggregated over value column `value_col` with the aggregator
-/// of its first member group (`agg_of_group`). Empty for a single key column.
-std::vector<OuterSortLevel> build_outer_sort_levels(const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
-                                                    const std::vector<std::vector<std::uint32_t>>& members,
-                                                    const ArrayValue& values, std::uint32_t value_col,
-                                                    const std::vector<const Aggregator*>& agg_of_group, Arena& arena,
-                                                    const FunctionRegistry& registry, const EvalContext& ctx);
-
-/// Fills `*order` with the group indices ordered by `plan`; error-keyed
-/// groups sink to the bottom. `value_keys[g]` is group g's sort value, read
-/// only for a value sort. A value sort orders `outer_levels` first, outermost
-/// first, so each prefix group stays contiguous and ranks by its aggregate.
-void order_groups(const GroupSort& plan, const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
-                  const std::vector<bool>& is_error, const std::vector<Value>& value_keys,
-                  const std::vector<OuterSortLevel>& outer_levels, std::vector<std::size_t>* order);
-
 /// Orders one axis's groups by `plan`. A value sort reads each group's axis
 /// total for that value column from `totals[g][totals_offset + v]` when
 /// `totals_emitted`, otherwise aggregates it with the group's aggregator
@@ -316,7 +276,7 @@ int resolve_auto_field_headers(int field_headers, const ArrayValue& values);
 /// Resolves the header layout for `field_headers` and applies `filter` to its
 /// data rows: an array must be a column of one entry per data row, a lone value
 /// applies to every row, and each entry must read as a Boolean (numbers do);
-/// any failure, or a filter keeping no row, is `#VALUE!`.
+/// any failure is `#VALUE!`. A filter keeping no row is the caller's to report.
 /// `*include_row` is sized to the layout's data row count.
 bool read_layout_and_mask(const FilterArg& filter, int field_headers, std::uint32_t input_rows, const EvalContext& ctx,
                           HeaderLayout* layout, std::vector<bool>* include_row, Value* out_err);
@@ -334,21 +294,6 @@ std::size_t find_or_add_group(const ArrayValue& keys, std::uint32_t row,
                               std::vector<std::uint32_t>* representative_rows,
                               std::vector<std::vector<std::uint32_t>>* member_rows, std::vector<bool>* is_error_group,
                               std::unordered_map<std::string, std::size_t>* index);
-
-/// Builds a 1-column array containing one cell per row in `row_indices` from
-/// `values`'s `value_col`-th column. Used to construct the per-group slice
-/// passed to the aggregator.
-const ArrayValue* build_group_slice(const ArrayValue& values, std::uint32_t value_col,
-                                    const std::vector<std::uint32_t>& row_indices, Arena& arena);
-
-/// Invokes the resolved aggregator over the `row_indices` slice of value
-/// column `value_col` and returns whatever it produced. Errors are returned
-/// verbatim (the per-group error isolation seam). A multi-cell array return
-/// surfaces as `#CALC!`; a slice that cannot be built (no rows, allocation
-/// failure) as `#NUM!`.
-Value aggregate_group(const Aggregator& agg, const ArrayValue& values, std::uint32_t value_col,
-                      const std::vector<std::uint32_t>& row_indices, Arena& arena, const FunctionRegistry& registry,
-                      const EvalContext& ctx);
 
 /// Aggregates each value column over the given row indices; an empty row set
 /// yields `#CALC!` in every column.
