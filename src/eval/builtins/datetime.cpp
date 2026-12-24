@@ -743,8 +743,9 @@ Value Datedif_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, boo
   if (e < s) {
     return Value::error(ErrorCode::Num);
   }
-  const date_time::YMD a = date_time::ymd_from_serial(s, /*date1904=*/false);
-  const date_time::YMD b = date_time::ymd_from_serial(e, /*date1904=*/false);
+  // Serial 0 is 1900-01-00, as the date parts read it.
+  const date_time::YMD a = date_time::legacy_1900_ymd(s);
+  const date_time::YMD b = date_time::legacy_1900_ymd(e);
   const std::string& u = unit;
   if (strings::case_insensitive_eq(u, "D")) {
     return Value::number(e - s);

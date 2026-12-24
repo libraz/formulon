@@ -315,6 +315,27 @@ TEST(DateTimeDatedif, UnitTokensAreCaseInsensitive) {
   }
 }
 
+// Mac Excel 365: serial 0 is 1900-01-00, so a span from it counts from January 1900, day 0.
+TEST(DateTimeDatedif, SerialZeroIsJanuaryDayZero) {
+  struct Case {
+    std::string_view formula;
+    double expected;
+  };
+  const Case cases[] = {
+      {"=DATEDIF(0,31,\"M\")", 0.0},    {"=DATEDIF(0,31,\"MD\")", 31.0},   {"=DATEDIF(0,31,\"YM\")", 0.0},
+      {"=DATEDIF(0,366,\"Y\")", 0.0},   {"=DATEDIF(0,91,\"MD\")", 31.0},   {"=DATEDIF(0,397,\"M\")", 12.0},
+      {"=DATEDIF(0,61,\"MD\")", 1.0},   {"=DATEDIF(0,366,\"M\")", 11.0},   {"=DATEDIF(0,366,\"YM\")", 11.0},
+      {"=DATEDIF(0,366,\"MD\")", 31.0}, {"=DATEDIF(0,366,\"YD\")", 366.0}, {"=DATEDIF(0,60,\"MD\")", 29.0},
+      {"=DATEDIF(0,61,\"M\")", 2.0},    {"=DATEDIF(0,400,\"YD\")", 34.0},  {"=DATEDIF(1,32,\"M\")", 1.0},
+      {"=DATEDIF(60,91,\"MD\")", 2.0},
+  };
+  for (const Case& test : cases) {
+    const Value v = EvalSource(test.formula);
+    ASSERT_TRUE(v.is_number()) << test.formula << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), test.expected) << test.formula;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // NETWORKDAYS / WORKDAY
 // ---------------------------------------------------------------------------
