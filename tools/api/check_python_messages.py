@@ -81,6 +81,7 @@ EXEMPT: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("_sheet.py", "__init__"),
         ("_sheet.py", "__iter__"),
         ("_sheet.py", "__contains__"),
+        ("_sheet_ooxml.py", "__init__"),
         ("_table.py", "__init__"),
         ("_workbook.py", "__init__"),
     ),
