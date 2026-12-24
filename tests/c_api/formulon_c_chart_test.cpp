@@ -2362,3 +2362,70 @@ TEST(FormulonCApiChartSpecAndUnresolvedRole, UnresolvedRole) {
 }
 
 }  // namespace
+
+namespace {
+
+struct ReadingRow {
+  const char* locale;
+  std::uint32_t id;
+  // Range.NumberFormat of a cell on `id` in a book that declares no record for it.
+  const char* reading;
+};
+
+constexpr ReadingRow kReadingRows[] = {
+#include "num_fmt_reading_rows.inc"
+};
+
+}  // namespace
+
+// A category, value or x code read from cells on a built-in id reads back as the cell's number format does.
+TEST(FormulonCApiChart, CellNumberFormatsReadBackAsTheCellsDo) {
+  WorkbookGuard wb;
+  std::string locale;
+  uint32_t column = 0;
+  uint32_t scatter = 0;
+  for (const ReadingRow& row : kReadingRows) {
+    SCOPED_TRACE(std::string(row.locale) + " " + std::to_string(row.id));
+    if (locale != row.locale) {
+      locale = row.locale;
+      fm_workbook_destroy(wb.handle);
+      wb.handle = nullptr;
+      ASSERT_EQ(fm_workbook_create_for_profile(("mac-365-" + locale).c_str(), &wb.handle), 0);
+      ASSERT_EQ(fm_workbook_rename_sheet(wb.handle, 0, "Sheet1"), 0);  // the sources name Sheet1
+      FillGrid(wb.handle);
+      for (std::uint32_t r = 0; r < 4; ++r) {
+        ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, r + 1, 0, static_cast<double>(45356 + r)), 0);
+      }
+      column = Insert(wb.handle, kColumn);
+      scatter = Insert(wb.handle, kScatter, "Sheet1!$F$1:$G$5");
+    }
+    fm_cell_xf_t xf{};
+    xf.num_fmt_id = row.id;
+    uint32_t xf_index = 0;
+    ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
+    ASSERT_EQ(fm_sheet_set_range_xf_index(wb.handle, 0, record_arg(fm_cell_rect_t{1, 0, 4, 6}), xf_index), 0);
+    int32_t present = 0;
+    const char* code = nullptr;
+    ASSERT_EQ(fm_workbook_get_number_format(wb.handle, row.id, &present, &code), 0);
+    ASSERT_EQ(present, 1);
+    EXPECT_STREQ(code, row.reading);
+
+    DataGuard data;
+    OpenData(wb.handle, column, &data);
+    fm_chart_data_info_t info = FM_STRUCT_INIT(fm_chart_data_info_t);
+    ASSERT_EQ(fm_chart_data_get_info(data.handle, &info), 0);
+    ASSERT_NE(info.category_number_format, nullptr);
+    EXPECT_STREQ(info.category_number_format, row.reading);
+    fm_chart_data_series_info_t values = FM_STRUCT_INIT(fm_chart_data_series_info_t);
+    ASSERT_EQ(fm_chart_data_get_series_at(data.handle, 0, &values), 0);
+    EXPECT_STREQ(values.number_format, row.reading);
+
+    DataGuard xy;
+    OpenData(wb.handle, scatter, &xy);
+    fm_chart_data_series_info_t pairs = FM_STRUCT_INIT(fm_chart_data_series_info_t);
+    ASSERT_EQ(fm_chart_data_get_series_at(xy.handle, 0, &pairs), 0);
+    ASSERT_NE(pairs.x_number_format, nullptr);
+    EXPECT_STREQ(pairs.x_number_format, row.reading);
+    EXPECT_STREQ(pairs.number_format, row.reading);
+  }
+}

@@ -22,7 +22,8 @@ TEST(FormulonCApiStyles, BuiltinNumFmtResolves) {
   EXPECT_STREQ(s, "m/d/yy");
 }
 
-TEST(FormulonCApiStyles, AddNumberFormatUsesProfileVocabulary) {
+// A code selects the built-in id Excel reads it as: the en-US code in every locale, never the locale's rendering.
+TEST(FormulonCApiStyles, AddNumberFormatSelectsTheIdExcelReadsItAs) {
   int32_t present = 0;
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
@@ -40,32 +41,35 @@ TEST(FormulonCApiStyles, AddNumberFormatUsesProfileVocabulary) {
   EXPECT_STREQ(s, "mm-dd-yy");
 
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
-  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "yyyy/m/d", &id), 0);
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "m/d/yy", &id), 0);
   EXPECT_EQ(id, 14U);
-  ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 14U, &present, &s), 0);
+  ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "yyyy/m/d", &id), 0);
+  EXPECT_GE(id, 164U);
+  ASSERT_EQ(fm_workbook_get_number_format(wb.handle, id, &present, &s), 0);
   EXPECT_STREQ(s, "yyyy/m/d");
 }
 
-TEST(FormulonCApiStyles, LocaleOnlyBuiltinNumFmtFollowsProfile) {
+TEST(FormulonCApiStyles, LocaleOnlyBuiltinNumFmtReadsAsTheProfileReadsIt) {
   int32_t present = 0;
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   const char* s = nullptr;
-  // Under en-US the East Asian date ids render as the short date.
+  // Under en-US the East Asian date ids read as the short date.
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 31, &present, &s), 0);
   EXPECT_STREQ(s, "m/d/yy");
 
+  // ja-JP reads its ids in its own spelling, not as it renders them, and id 57 as id 27.
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 31, &present, &s), 0);
-  EXPECT_STREQ(s, "yyyy\"年\"m\"月\"d\"日\"");
+  EXPECT_STREQ(s, "m\"月\"d\"日\"yy\"年\"");
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 57, &present, &s), 0);
-  EXPECT_STREQ(s, "[$-411]ge\\.m\\.d");
+  EXPECT_STREQ(s, "[$-411]m.d.ge");
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 14, &present, &s), 0);
-  EXPECT_STREQ(s, "yyyy/m/d");
+  EXPECT_STREQ(s, "m/d/yy");
 
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-zh_CN"), 0);
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 57, &present, &s), 0);
-  EXPECT_STREQ(s, "yyyy\"年\"m\"月\"");
+  EXPECT_STREQ(s, "yy\"年\"m\"月\"");
 
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-th_TH"), 0);
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 59, &present, &s), 0);
@@ -246,10 +250,10 @@ TEST(FormulonCApiStyles, UnknownNumFmtIdIsAbsent) {
   EXPECT_EQ(s, nullptr);
   EXPECT_EQ(fm_workbook_get_number_format(wb.handle, 82, nullptr, &s),
             static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer));
-  // Id 5 is reserved in ECMA-376 but rendered as the locale currency.
+  // Id 5 is reserved in ECMA-376 but reads as the currency code Excel reads it as.
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 5, &present, &s), 0);
   EXPECT_EQ(present, 1);
-  EXPECT_STREQ(s, "\"$\"#,##0_);\\(\"$\"#,##0\\)");
+  EXPECT_STREQ(s, "$#,##0_);($#,##0)");
 }
 
 namespace {
@@ -980,14 +984,20 @@ TEST(FormulonCApiStyles, JaYenBeforeAGroupedCodeKeepsTheCommaLiteral) {
   }
 }
 
-// A code whose currency reading is a built-in's profile code takes that id and reads as its code.
-TEST(FormulonCApiStyles, CurrencyCodeTakesTheBuiltinItsReadingMatches) {
+// A currency code takes the built-in whose en-US code it is, its `"$"` spelling included; one matching only the
+// locale's rendering of a built-in is a custom code read back as entered.
+TEST(FormulonCApiStyles, CurrencyCodeTakesTheBuiltinWhoseCodeItIs) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  for (const char* typed : {"$#,##0_);($#,##0)", "\"$\"#,##0_);\\(\"$\"#,##0\\)"}) {
+    std::uint32_t id = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, typed, &id), 0) << typed;
+    EXPECT_EQ(id, 5U) << typed;
+  }
   std::uint32_t id = 0;
   ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "$#,##0;$\\-#,##0", &id), 0);
-  EXPECT_EQ(id, 5U);
-  EXPECT_EQ(NumFmtCode(wb.handle, id), "\"¥\"#,##0;\"¥\"\\-#,##0");
+  EXPECT_GE(id, 164U);
+  EXPECT_EQ(NumFmtCode(wb.handle, id), "$#,##0;$\\-#,##0");
 }
 
 // A differential format set with a currency code reads it back as entered and holds the symbol it renders with.

@@ -112,17 +112,6 @@ bool is_label_role(PivotCellRole role) {
          role == PivotCellRole::BlankRow;
 }
 
-// The number format a numeric item of the field named `field_name` is shown in.
-std::optional<std::uint16_t> item_num_fmt_id(const pivot::PivotTable& table, const pivot::PivotCache& cache,
-                                             const std::string& field_name) {
-  for (std::size_t i = 0; i < table.fields().size(); ++i) {
-    if (pivot::pivot_field_display_name(table.fields()[i]) == field_name) {
-      return pivot::item_num_fmt_id(table, cache, i);
-    }
-  }
-  return std::nullopt;
-}
-
 struct CellFormat {
   bool button = false;
   std::optional<std::uint8_t> horizontal;
@@ -229,7 +218,7 @@ std::vector<ProjectedCell> project_cells(const pivot::PivotTable& table, const p
     if ((cell.role == PivotCellRole::RowItem || cell.role == PivotCellRole::ColItem) && cell.item_value.has_value()) {
       p.value = *cell.item_value;
       if (cell.item_value->is_number() && !cell.number_format.empty()) {
-        f.num_fmt = item_num_fmt_id(table, cache, cell.field_name);
+        f.num_fmt = pivot::item_num_fmt_id(table, cache, cell.field_name);
         if (f.num_fmt.has_value()) {
           f.horizontal = kAlignLeft;
           if (cell.role == PivotCellRole::RowItem && cell.depth == 0U && cell.label_indent.has_value()) {

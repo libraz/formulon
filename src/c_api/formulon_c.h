@@ -2635,13 +2635,17 @@ FM_API fm_status_t fm_sheet_get_display_text(const fm_workbook_t* wb, size_t she
                                              const char** out_text, int32_t* out_status);
 
 /**
- * @brief Renders `value` under the stored-form number format `number_format`
+ * @brief Renders `value` under the number format `number_format`
  *        (`General`, `[Red]`, ...), using the workbook's date system.
  *
  * An empty `number_format` means General. `value` must be blank, a number,
  * a boolean, text, or an error. `*out_text` is a read-scratch-backed view.
- * A code `fm_workbook_get_number_format` returns is the entered form, not
- * always the stored one: `$0` entered under ja-JP is stored as `"¥"0`.
+ * A code that takes a built-in id when typed into a cell, with no record of
+ * the workbook's own on that id, renders as a cell on that id shows: under
+ * ja-JP `m/d/yy` renders as id 14's `yyyy/m/d`. Any other code renders as
+ * given; a code `fm_workbook_get_number_format` returns for a custom record is
+ * the entered form, not always the stored one: `$0` entered under ja-JP is
+ * stored as `"¥"0`.
  *
  * Lifetime: transient.
  *
@@ -8574,8 +8578,8 @@ typedef struct {
   uint32_t depth;
   /** The name of the source field the cell belongs to; `NULL` when the cell has no source field. */
   const char* field_name;
-  /** The data field's number format code of the cell, as `fm_workbook_get_number_format` reads it; `NULL` when it
-   *  has none. */
+  /** The number format code of the cell, as `fm_workbook_get_number_format` reads it: the data field's for a value
+   *  cell, the item field's for a label cell; `NULL` when it has none. */
   const char* number_format;
   /** The cell's expand / collapse button, an `fm_pivot_cell_expansion_t`: `COLLAPSED` for a row or column item label
    *  whose inner-field items are hidden by `show_detail`, `EXPANDED` when they are shown, `ABSENT` when the cell has no
@@ -8950,9 +8954,9 @@ typedef struct {
   int32_t axis;
   /** Where subtotals render, an `fm_tristate_t`: true at the group head, false at the bottom. */
   int32_t subtotal_top; /* fm_tristate_t */
-  /** The number format code the field's numFmtId resolves to, as `fm_workbook_get_number_format` resolves it in the
-   *  workbook profile's vocabulary; `NULL` for none or an unregistered id. Writing it back selects the same id, except
-   *  for a file-held code Excel refuses typed (see `fm_workbook_add_number_format` step 3). */
+  /** The number format code the field's numFmtId resolves to, as `fm_workbook_get_number_format` reads it; `NULL` for
+   *  none or an unregistered id. Writing it back selects the same id, except for a file-held code Excel refuses typed
+   *  (see `fm_workbook_add_number_format` step 3). */
   const char* number_format;
   /** 1 when `cache_field_index` is set; 0 means the cache does not cover this field. */
   int32_t has_cache_field_index;
@@ -10370,10 +10374,9 @@ typedef struct {
   /** How `number_format` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it, `FM_PATCH_OP_CLEAR`
    *  clears it. */
   fm_patch_op_t number_format_op;
-  /** The number format code to write, in the workbook profile's vocabulary and read as
-   *  `fm_workbook_add_number_format` reads it; a string of digits is a format code, not an id.
-   *  `FM_PATCH_OP_CLEAR` removes the format, and so does an empty string, since Excel drops an empty format code
-   * (api-conventions §5 rule 30). Read when `number_format_op` is `FM_PATCH_OP_SET`. */
+  /** The number format code to write, read as `fm_workbook_add_number_format` reads it; a string of digits is a format
+   *  code, not an id. `FM_PATCH_OP_CLEAR` removes the format, and so does an empty string, since Excel drops an empty
+   *  format code (api-conventions §5 rule 30). Read when `number_format_op` is `FM_PATCH_OP_SET`. */
   const char* number_format;
   /** How `default_subtotal` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
@@ -14490,8 +14493,8 @@ typedef struct {
   int32_t has_border;
   /** The border part; read only when `has_border` is 1. */
   fm_border_t border;
-  /** The number format code as UTF-8, read as `fm_workbook_add_number_format` reads it; read back, a code the API
-   *  set reads as `fm_workbook_get_number_format` reads it and one a file holds as stored. NULL when the format sets
+  /** The number format code as UTF-8, read as `fm_workbook_add_number_format` reads it; read back, as
+   *  `fm_workbook_get_number_format` reads it. NULL when the format sets
    *  none, and an empty string on input is the same state (api-conventions.md §5 rule 30). The format's id is
    *  assigned on save. */
   const char* number_format;
@@ -14650,13 +14653,13 @@ FM_API fm_status_t fm_workbook_get_font_at(const fm_workbook_t* wb, uint32_t fon
  * @brief Reads the number format code for `num_fmt_id` as a cell's number
  *        format reads back.
  *
- * Codes use the vocabulary of the workbook's Excel profile
- * (`fm_workbook_set_profile_id`), as Excel stores them: built-in id 14 is
- * `m/d/yy` under en-US and `yyyy/m/d` under ja-JP. Resolution searches valid
- * custom `<numFmt>` records in document order; this includes a custom record
- * below 164 that overrides a built-in slot. When no valid custom record
- * matches, the code the profile renders for a built-in id in the `0..163`
- * range is used. When present, `*out` is either a
+ * Resolution searches valid custom `<numFmt>` records in document order;
+ * this includes a custom record below 164 that overrides a built-in slot.
+ * When no valid custom record matches, a built-in id in the `0..163` range
+ * reads as Excel's NumberFormat reads it under the workbook's Excel profile
+ * (`fm_workbook_set_profile_id`), not as the profile renders it: id 14 reads
+ * `m/d/yy` under en-US and ja-JP alike and renders as `yyyy/m/d` under ja-JP.
+ * When present, `*out` is either a
  * model-backed view into the custom record's format string (valid until the
  * next mutation of the numFmt list, `fm_workbook_add_number_format`, or until
  * handle destruction), or a static built-in view with program lifetime.
@@ -14664,11 +14667,13 @@ FM_API fm_status_t fm_workbook_get_font_at(const fm_workbook_t* wb, uint32_t fon
  * workbook, also where entry changes what renders and saves: a bare `$` or a
  * quoted `"$"` is the locale currency, so `$0` entered under ja-JP reads `$0`
  * while it renders and saves as `"¥"0`. An entered code that takes a built-in
- * id reads as that id's code. A save leaves this view unchanged. A code a file
- * holds reads back as the file stores it, so after a reload every code reads
- * as stored, with its literals escaped as Excel writes them (`d,` is `d\,`,
- * `$0` is `"¥"0` under ja-JP). The code read back is not a render input for
- * `fm_workbook_format_value`, which takes the stored form.
+ * id reads as that id's code. A code a file holds reads back as the file
+ * stores it, with its literals escaped as Excel writes them (`d,` is `d\,`,
+ * `$0` is `"¥"0` under ja-JP), except a record on a built-in id whose code is
+ * the one the profile's locale renders that id with, which reads as the id's
+ * code, as Excel reads it (a file saved by Excel under ja-JP with id 5 holding
+ * the locale's code reads `$#,##0_);($#,##0)`). `fm_workbook_format_value`
+ * renders the code a built-in id reads as the way a cell on that id shows.
  * Save keeps custom records with ids >= 164 and records for the built-in
  * ids Excel itself declares (5-8, 23-26, 41-44, 63-66); any other below-164
  * override is not promised to survive save/load. `*out_present` is `0` and `*out` `NULL`
@@ -15272,22 +15277,22 @@ FM_API fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border_ind
  * form (under ja-JP `0、` reads as `0,`, `0％` as id 9, and `￥` as `\`), so a
  * code typed two ways returns one id; and a bare `$` or `＄`, or a quoted `"$"`
  * or `"＄"`, is the locale currency, which reads back as a bare `$` and renders
- * and saves as the quoted locale symbol (`"¥"0` under ja-JP). The code is
- * otherwise in the vocabulary of the workbook's Excel profile, and
+ * and saves as the quoted locale symbol (`"¥"0` under ja-JP).
  * `fm_workbook_get_number_format(add(x))` returns `x` for a code with no
  * narrowed character and no quoted or full-width currency sign, unless that
  * reading takes a built-in id, which reads as that id's code, or the workbook
  * already holds a code that saves alike, whose record is returned and which
- * reads back as it stands. An id's effective mapping is the first valid
- * custom `<numFmt>` record for that id in document order, falling back to the
- * code the profile renders for the built-in id.
+ * reads back as it stands. An id a valid custom `<numFmt>` record sits on maps
+ * to the first such record in document order; a built-in id with none maps to
+ * the code Excel reads it as (`fm_workbook_get_number_format`).
  * The steps are:
- *   1. If `number_format`, with each currency sign as the locale symbol,
- *      matches an id in the built-in range (`0..163`) under that mapping
- *      (the profile code equals that reading; lowest id first), the id is
- *      returned and nothing is appended to the table. `m/d/yy` is id 14 under
- *      en-US; the ECMA-376 spelling `mm-dd-yy` is not, and becomes a custom
- *      format.
+ *   1. If `number_format` is the code Excel reads a built-in id (`0..163`)
+ *      with no record as (lowest id first), the id is returned and nothing is
+ *      appended to the table: the en-US code for ids 0-22 and 37-49 in every
+ *      locale, and the locale's own codes for its ids. A locale's rendering of
+ *      an id never selects it: `m/d/yy` is id 14 in every locale, and under
+ *      ja-JP `yyyy/m/d` becomes a custom format, as does the ECMA-376 spelling
+ *      `mm-dd-yy` everywhere.
  *   2. Otherwise existing entries, those read from a file included, are
  *      searched for one whose read-back code and whose rendered and saved
  *      code each equal, or save alike with, those of `number_format`; the
@@ -18660,7 +18665,9 @@ typedef struct {
   /** The number of upper levels of a multi-level category axis (the lowest level is the category labels); 0 for a
    *  single-level axis. */
   uint32_t category_level_count;
-  /** The number format code of numeric category values; `NULL` when not numeric. */
+  /** The number format code of numeric category values; `NULL` when not numeric. A code read from a cell is the one
+   *  `fm_workbook_get_number_format` returns for the cell's id; one from a literal or the chart cache is as the chart
+   *  spells it. */
   const char* category_number_format;
   /** 1 when no category reference exists and the labels are generated as 1..n. */
   int32_t categories_generated;
@@ -18681,7 +18688,9 @@ typedef struct {
   uint32_t series_id;
   /** The resolved series name; `NULL` when the series has no name reference. */
   const char* name;
-  /** The number format code of the values (the y values in the XY domain). */
+  /** The number format code of the values (the y values in the XY domain). A code read from a cell is the one
+   *  `fm_workbook_get_number_format` returns for the cell's id; one from a literal or the chart cache is as the chart
+   *  spells it. */
   const char* number_format;
   /** `1` when the chart filter hides the series. */
   int32_t filtered;
@@ -18692,7 +18701,9 @@ typedef struct {
   /** The number of resolved rectangles of each series input, indexed by `fm_chart_role_t`: 0 name, 1 categories, 2
    *  values, 3 x, 4 y, 5 size. */
   uint32_t range_count[6];
-  /** The number format code of the x values; `NULL` outside the XY domain. */
+  /** The number format code of the x values; `NULL` outside the XY domain. A code read from a cell is the one
+   *  `fm_workbook_get_number_format` returns for the cell's id; one from a literal or the chart cache is as the chart
+   *  spells it. */
   const char* x_number_format;
 } fm_chart_data_series_info_t;
 

@@ -681,13 +681,16 @@ bool num_fmt_id_known(const formulon::StylesTable& styles, std::uint32_t id) {
 
 std::optional<std::uint16_t> builtin_num_fmt_id_for_code(const formulon::StylesTable& styles,
                                                          formulon::ExcelProfile profile, std::string_view code) {
-  for (std::uint16_t id = 0; id < kBuiltinNumFmtIdLimit; ++id) {
-    const std::optional<std::string_view> rendered = effective_num_fmt(styles, id, profile);
-    if (rendered.has_value() && *rendered == code) {
-      return id;
-    }
+  const std::optional<std::uint16_t> id = formulon::builtin_num_fmt_id_for_entry(code, profile);
+  if (!id.has_value()) {
+    return std::nullopt;
   }
-  return std::nullopt;
+  // A record on the id replaces the code Excel reads for it, unless Excel reads that record as the id.
+  const formulon::NumFmtRecord* record = formulon::custom_num_fmt_record(styles, *id);
+  if (record != nullptr && !formulon::num_fmt_record_reads_as_builtin(styles, *record, profile)) {
+    return std::nullopt;
+  }
+  return id;
 }
 
 std::uint32_t largest_num_fmt_id_in_use(const formulon::Workbook& wb, const formulon::StylesTable& styles) {
@@ -819,8 +822,8 @@ bool SavesAlike(std::string_view typed, const std::string& saved, std::string_vi
 std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const formulon::StylesTable& styles,
                                              const TypedNumFmtCode& typed) {
   const formulon::ExcelProfile profile = wb.excel_profile();
-  // A built-in slot whose profile-rendered code is the effective code; a custom record may override the built-in.
-  if (const std::optional<std::uint16_t> builtin = builtin_num_fmt_id_for_code(styles, profile, typed.effective)) {
+  // The built-in id the entered code selects; the locale's rendering of a built-in never selects it.
+  if (const std::optional<std::uint16_t> builtin = builtin_num_fmt_id_for_code(styles, profile, typed.entered)) {
     return builtin;
   }
   // A held record, one read from a file included (a save maps every use of its id), that its id resolves to: a
@@ -831,7 +834,7 @@ std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const
                                           : formulon::io::escape_num_fmt_literals(typed.effective, profile.locale);
   for (const formulon::NumFmtRecord& n : styles.num_fmts) {
     std::optional<std::string_view> effective = formulon::num_fmt_record_code(styles, n);
-    std::optional<std::string_view> read_back = formulon::num_fmt_record_read_back(styles, n);
+    std::optional<std::string_view> read_back = formulon::num_fmt_record_read_back(styles, n, profile);
     const bool own_code = effective.has_value();
     if (!own_code) {
       // A record with no code resolves as its id does.

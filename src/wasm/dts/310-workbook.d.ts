@@ -186,12 +186,14 @@ export interface Workbook {
    *  Other `<workbookView>` attributes survive; `firstSheet` is lowered to the sheet's index when larger. The
    *  sheet becomes the only tab-selected one. A hidden sheet fails with `StatusCode.PreconditionFailed`. */
   setActiveSheet(sheet: SheetRef): void;
-  /** Renders `value` under the stored-form number format code `numberFormat`; empty means General. A code
-   *  `getNumberFormat` returns is the entered form, not always the stored one (`$0` entered under ja-JP is stored as
-   *  `"¥"0`). `value` is a native value (`null` is blank), a `Date` (read through its local getters under the
-   *  workbook's date system), an {@link ExcelError} or a tagged {@link Value}; `undefined` or an array throws
-   *  `TypeError`. A picture value ({@link ExcelPicture} or `ValueKind.Picture`) fails with
-   *  `StatusCode.InvalidArgument`. */
+  /** Renders `value` under the number format code `numberFormat`; empty means General. A code that takes a built-in
+   *  id when typed into a cell, with no record of the workbook's own on that id, renders as a cell on that id shows
+   *  (under ja-JP `m/d/yy` renders as id 14's `yyyy/m/d`); any other code renders as given. A code
+   *  {@link WorkbookOoxml.getNumberFormat} returns for a custom record is the entered form, not always the stored one
+   *  (`$0` entered under ja-JP is stored as `"¥"0`). `value` is a native value (`null` is blank), a `Date` (read
+   *  through its local getters under the workbook's date system), an {@link ExcelError} or a tagged {@link Value};
+   *  `undefined` or an array throws `TypeError`. A picture value ({@link ExcelPicture} or `ValueKind.Picture`) fails
+   *  with `StatusCode.InvalidArgument`. */
   formatValue(value: CellValueInput, numberFormat: string): DisplayText;
 
   /** Computes dirty cells and advances every iterative cycle, serially on the caller thread, whatever the

@@ -566,7 +566,7 @@ TEST(FormulonCApiPivot, NumberFormatRejectsMalformedUtf8OnEveryInput) {
   EXPECT_EQ(FieldNumberFormat(wb.handle, pivot_index, 1), "<null>");
 }
 
-TEST(FormulonCApiPivot, ProfileRenderedBuiltinCodeKeepsItsId) {
+TEST(FormulonCApiPivot, BuiltinIdTakesTheCodeExcelReadsItAs) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0);
@@ -575,31 +575,37 @@ TEST(FormulonCApiPivot, ProfileRenderedBuiltinCodeKeepsItsId) {
   ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
   FillScratchSource(wb.handle);
 
-  // Id 27 has no ECMA-376 code; ja-JP renders it as the Japanese-era date.
+  // ja-JP reads id 27 as the Japanese-era date `[$-411]m.d.ge` and renders it in another order.
+  constexpr const char* kRead27 = "[$-411]m.d.ge";
+  const std::string rendered = "[$-411]ge\\.m\\.d";
   int32_t present = 0;
   const char* code27 = nullptr;
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, 27U, &present, &code27), 0);
   ASSERT_EQ(present, 1);
-  const std::string code(code27);
-  ASSERT_EQ(SetPivotFieldNumberFormat(wb.handle, 0, pivot_index, 1, code.c_str()), 0) << fm_get_last_error_message();
+  EXPECT_STREQ(code27, kRead27);
+  ASSERT_EQ(SetPivotFieldNumberFormat(wb.handle, 0, pivot_index, 1, kRead27), 0) << fm_get_last_error_message();
   EXPECT_NE(SavedPivotXml(wb.handle).find("numFmtId=\"27\""), std::string::npos);
+  EXPECT_EQ(FieldNumberFormat(wb.handle, pivot_index, 1), kRead27);
 
-  // Reload (the profile is not saved), read the code back and write it unchanged: still 27.
+  // Reload (the profile is not saved) and write the read code again: still 27, no custom format registered.
   BufferGuard saved;
   ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0)
       << fm_get_last_error_message();
   WorkbookGuard reloaded;
   ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &reloaded.handle), 0) << fm_get_last_error_message();
   ASSERT_EQ(fm_workbook_set_profile_id(reloaded.handle, "mac-365-ja_JP"), 0);
-  const std::string read_back = FieldNumberFormat(reloaded.handle, 0, 1);
-  EXPECT_EQ(read_back, code);
-  ASSERT_EQ(SetPivotFieldNumberFormat(reloaded.handle, 0, 0, 1, read_back.c_str()), 0) << fm_get_last_error_message();
+  ASSERT_EQ(SetPivotFieldNumberFormat(reloaded.handle, 0, 0, 1, kRead27), 0) << fm_get_last_error_message();
   const std::string resaved = SavedPivotXml(reloaded.handle);
   EXPECT_NE(resaved.find("numFmtId=\"27\""), std::string::npos) << resaved;
-  // No custom format was registered for it: the first custom id is still free.
   const char* custom = nullptr;
   ASSERT_EQ(fm_workbook_get_number_format(reloaded.handle, 164U, &present, &custom), 0);
   EXPECT_EQ(present, 0);
+
+  // The rendering is not the code Excel reads for 27, so it takes a custom id.
+  ASSERT_EQ(SetPivotFieldNumberFormat(reloaded.handle, 0, 0, 1, rendered.c_str()), 0) << fm_get_last_error_message();
+  EXPECT_EQ(SavedPivotXml(reloaded.handle).find("numFmtId=\"27\""), std::string::npos);
+  ASSERT_EQ(fm_workbook_get_number_format(reloaded.handle, 164U, &present, &custom), 0);
+  EXPECT_EQ(present, 1);
 }
 
 TEST(FormulonCApiPivot, LayoutValueCellsCarryTheDataFieldFormatCode) {

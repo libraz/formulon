@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -15,6 +16,7 @@
 #include "value.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::builtin_num_fmt_id_for_code;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
@@ -22,6 +24,7 @@ using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::SheetUse;
+using formulon::c_api::parts::typed_num_fmt_code;
 using formulon::c_api::parts::value_from_fm;
 
 namespace {
@@ -74,9 +77,15 @@ extern "C" fm_status_t fm_workbook_format_value(const fm_workbook_t* wb, const f
   if (auto rc = value_from_fm(*value, &v); rc != 0) {
     return rc;
   }
+  // A code that selects a built-in id on entry renders as a cell on that id shows.
+  const formulon::Workbook& workbook = wb->workbook();
+  const formulon::ExcelProfile profile = workbook.excel_profile();
+  const std::optional<std::uint16_t> builtin =
+      builtin_num_fmt_id_for_code(workbook.styles(), profile, typed_num_fmt_code(workbook, number_format).entered);
   publish(wb,
-          formulon::text_format::format_value_for_display(v, number_format, wb->workbook().date1904(),
-                                                          wb->workbook().excel_profile()),
+          builtin.has_value()
+              ? formulon::text_format::format_value_for_builtin_id(v, *builtin, workbook.date1904(), profile)
+              : formulon::text_format::format_value_for_display(v, number_format, workbook.date1904(), profile),
           out_text, out_status);
   return 0;
 }

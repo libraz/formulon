@@ -101,3 +101,17 @@ test('a code that saves alike with a held one takes its id', async () => {
     assert.equal(wb.ooxml.addNumberFormat('h,'), other);
   });
 });
+
+test('formatValue draws the code a built-in id reads as the way a cell on that id shows', async () => {
+  await withWorkbook((wb) => {
+    wb.setProfileId('mac-365-ja_JP');
+    // ja-JP reads id 14 as m/d/yy and shows it as yyyy/m/d.
+    assert.equal(wb.ooxml.getNumberFormat(14), 'm/d/yy');
+    const ws = wb.sheet(0);
+    ws.setNumber(0, 0, 45356.25);
+    ws.updateCellFormat('A1', { numberFormat: 'm/d/yy' });
+    assert.equal(ws.getCellFormat('A1').numberFormat, 'm/d/yy');
+    assert.equal(ws.getDisplayText(0, 0).text, '2024/3/5');
+    assert.equal(wb.formatValue(45356.25, 'm/d/yy').text, '2024/3/5');
+  });
+});

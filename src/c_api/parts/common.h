@@ -514,16 +514,14 @@ inline void reset_record(T* out) {
   out->struct_size = struct_size;
 }
 
-// Built-in number-format ids occupy [0, kBuiltinNumFmtIdLimit); custom ids
-// start above the last one.
+// Built-in number-format ids end here; custom ids start above it.
 constexpr std::uint16_t kLastBuiltinNumFmtId = kFirstCustomNumFmtId - 1U;
-constexpr std::uint16_t kBuiltinNumFmtIdLimit = kLastBuiltinNumFmtId + 1U;
 
 // Returns whether `id` is a built-in number-format id in some locale or one
 // registered in `styles.num_fmts`; an id past the 16-bit domain is never known.
 bool num_fmt_id_known(const formulon::StylesTable& styles, std::uint32_t id);
 
-// First built-in id (ascending) whose code as `profile` renders it is `code`.
+// The built-in id `code` typed under `profile` selects (`builtin_num_fmt_id_for_entry`), unless a record holds it.
 std::optional<std::uint16_t> builtin_num_fmt_id_for_code(const formulon::StylesTable& styles,
                                                          formulon::ExcelProfile profile, std::string_view code);
 
@@ -542,9 +540,9 @@ TypedNumFmtCode typed_num_fmt_code(const formulon::Workbook& wb, std::string_vie
 // Whether Excel takes `code`, read as `typed_num_fmt_code` returns it, typed into a cell of `wb`'s profile.
 bool entry_accepts_num_fmt(const formulon::Workbook& wb, const std::string& code);
 
-// The id `typed` resolves to without a new record: a built-in id whose code in the workbook's profile is
-// `typed.effective`, else the first held record whose read-back and effective codes each equal or save alike with
-// `typed`'s. `styles` stands in for the workbook's own table (the batch path passes its staged copy).
+// The id `typed` resolves to without a new record: the built-in id `typed.entered` selects, else the first held
+// record whose read-back and effective codes each equal or save alike with `typed`'s. `styles` stands in for the
+// workbook's own table (the batch path passes its staged copy).
 std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const formulon::StylesTable& styles,
                                              const TypedNumFmtCode& typed);
 

@@ -340,9 +340,23 @@ std::optional<std::string_view> num_fmt_record_code(const StylesTable& styles, c
   return styles.num_fmt_strings[record.format_string_index];
 }
 
-std::optional<std::string_view> num_fmt_record_read_back(const StylesTable& styles, const NumFmtRecord& record) {
+bool num_fmt_record_reads_as_builtin(const StylesTable& styles, const NumFmtRecord& record, ExcelProfile profile) {
+  if (!record.loaded || record.id >= kFirstCustomNumFmtId ||
+      record.entered_string_index < styles.num_fmt_strings.size() ||
+      builtin_num_fmt_reading(record.id, profile).empty()) {
+    return false;
+  }
+  const std::optional<std::string_view> code = num_fmt_record_code(styles, record);
+  return code.has_value() && *code == localized_builtin_num_fmt(record.id, profile);
+}
+
+std::optional<std::string_view> num_fmt_record_read_back(const StylesTable& styles, const NumFmtRecord& record,
+                                                         ExcelProfile profile) {
   if (record.entered_string_index < styles.num_fmt_strings.size()) {
     return styles.num_fmt_strings[record.entered_string_index];
+  }
+  if (num_fmt_record_reads_as_builtin(styles, record, profile)) {
+    return builtin_num_fmt_reading(record.id, profile);
   }
   return num_fmt_record_code(styles, record);
 }
@@ -388,9 +402,13 @@ std::optional<std::string_view> effective_num_fmt(const formulon::StylesTable& s
 std::optional<std::string_view> read_back_num_fmt(const formulon::StylesTable& styles, std::uint16_t id,
                                                   ExcelProfile profile) {
   if (const NumFmtRecord* record = custom_num_fmt_record(styles, id)) {
-    return num_fmt_record_read_back(styles, *record);
+    return num_fmt_record_read_back(styles, *record, profile);
   }
-  return effective_num_fmt(styles, id, profile);
+  const std::string_view reading = builtin_num_fmt_reading(id, profile);
+  if (reading.empty()) {
+    return std::nullopt;
+  }
+  return reading;
 }
 
 namespace {

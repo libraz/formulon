@@ -306,11 +306,13 @@ class NumberFormatSaveEscapingTests(unittest.TestCase):
                 self.assertEqual(ooxml.get_number_format(yen), '"\u00a5"0')
                 self.assertEqual(ooxml.get_number_format(currency), "$0")
 
-    def test_a_currency_code_that_reads_as_a_built_in_code_takes_the_built_in_id(self) -> None:
+    def test_a_currency_code_takes_the_built_in_id_whose_code_it_is(self) -> None:
         with _book_of("ja_JP") as wb:
+            self.assertEqual(wb.ooxml.add_number_format("$#,##0_);($#,##0)"), 5)
+            # The profile renders id 5 this way, but Excel reads id 5 as the code above.
             num_fmt_id = wb.ooxml.add_number_format("$#,##0;$\\-#,##0")
-            self.assertEqual(num_fmt_id, 5)
-            self.assertEqual(wb.ooxml.get_number_format(num_fmt_id), '"\u00a5"#,##0;"\u00a5"\\-#,##0')
+            self.assertGreaterEqual(num_fmt_id, 164)
+            self.assertEqual(wb.ooxml.get_number_format(num_fmt_id), "$#,##0;$\\-#,##0")
 
     def test_an_unclosed_quote_holding_the_sign_is_refused(self) -> None:
         for held in (False, True):

@@ -41,6 +41,21 @@ std::string cached_builtin_num_fmt(std::uint16_t id, ExcelProfile profile);
 /// `code`; maps a cached format back to the id to render it by.
 std::optional<std::uint16_t> builtin_num_fmt_id_for_cached_code(std::string_view code, ExcelProfile profile);
 
+/// Built-in id a number format `code` typed into a cell under `profile` selects:
+/// the lowest id whose code Excel's NumberFormat reads as `code` (the en-US code
+/// for ids 0-22 and 37-49 in every locale), never the locale's rendering. A
+/// `\` before `-`, `(`, `)`, `.` or a space reads as the bare character.
+/// Measured on Mac; a `win-*` profile is an estimate from the Mac measurement.
+std::optional<std::uint16_t> builtin_num_fmt_id_for_entry(std::string_view code, ExcelProfile profile);
+
+/// The code Excel's NumberFormat reads for built-in id `id` under `profile` in a
+/// book that declares no record for it: the en-US code for ids 0-22 and 37-49,
+/// the locale's own for its ids, a lower id's code for an id that reads as it.
+/// Empty for an id with no built-in code; the view is static and NUL-terminated.
+/// A code it returns selects, on entry, an id whose reading it is. Measured on
+/// Mac; `win-*` is an estimate.
+std::string_view builtin_num_fmt_reading(std::uint16_t id, ExcelProfile profile) noexcept;
+
 }  // namespace formulon
 
 #endif  // FORMULON_NUM_FMT_LOCALE_H_

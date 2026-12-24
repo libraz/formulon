@@ -602,7 +602,7 @@ def _pivot_part(wb: Workbook) -> str:
 
 
 class PivotNumberFormatTests(unittest.TestCase):
-    def test_number_format_is_a_format_code_and_the_builtin_id_27_survives_a_round_trip(self) -> None:
+    def test_number_format_is_a_format_code_and_the_builtin_id_27_takes_the_code_excel_reads_it_as(self) -> None:
         with Workbook.create_default() as wb:
             wb.set_profile_id("win-365-ja_JP")
             ws = wb.sheet(0)
@@ -611,16 +611,18 @@ class PivotNumberFormatTests(unittest.TestCase):
             pivot, amount = add_pivot(ws, cache, "P1", 0, 4)
             self.assertIsNone(pivot.list_fields()[amount].number_format)
 
-            # The profile's code for id 27 maps back to id 27, and its read-back writes id 27 again.
+            # ja-JP reads id 27 as "[$-411]m.d.ge" and renders it as "[$-411]ge\.m\.d"; the read code writes id 27.
             code27 = wb.ooxml.get_number_format(27)
-            self.assertTrue(code27, "the profile has a code for numFmtId 27")
+            self.assertEqual(code27, "[$-411]m.d.ge")
             pivot.update_field(amount, number_format=code27)
             self.assertRegex(_pivot_part(wb), r'<pivotField [^>]*numFmtId="27"')
-            read_back = pivot.list_fields()[amount].number_format
-            self.assertEqual(read_back, code27)
-            pivot.update_field(amount, number_format=read_back)
-            self.assertRegex(_pivot_part(wb), r'<pivotField [^>]*numFmtId="27"')
             self.assertEqual(pivot.list_fields()[amount].number_format, code27)
+            # The rendering is not the code Excel reads for 27, so it takes a custom id and reads back as entered.
+            pivot.update_field(amount, number_format="[$-411]ge\\.m\\.d")
+            rendered = re.search(r'<pivotField [^>]*numFmtId="(\d+)"', _pivot_part(wb))
+            self.assertIsNotNone(rendered)
+            self.assertGreaterEqual(int(rendered.group(1)), 164, "the rendering gets an id from 164")
+            self.assertEqual(pivot.list_fields()[amount].number_format, "[$-411]ge\\.m\\.d")
 
             # A builtin code gets its builtin id; a code that is not builtin gets a custom id.
             pivot.update_field(amount, number_format="#,##0.00")
@@ -654,7 +656,10 @@ class PivotNumberFormatTests(unittest.TestCase):
             pivot.set_data_field(
                 0,
                 PivotDataFieldInput(
-                    name="Sum of Amount", field_index=amount, aggregation=PivotAggregation.SUM, number_format=code27
+                    name="Sum of Amount",
+                    field_index=amount,
+                    aggregation=PivotAggregation.SUM,
+                    number_format="[$-411]m.d.ge",
                 ),
             )
             self.assertEqual(pivot.list_data_fields()[0].number_format, code27)

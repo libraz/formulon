@@ -426,14 +426,14 @@ TEST(ChartData, CacheFixtureMatchesSeriesValues) {
                                         });
 }
 
-TEST(ChartData, DateCategoryFormatCodeIsTheLocaleForm) {
+TEST(ChartData, DateCategoryFormatCodeReadsAsTheCellsIdDoes) {
   Workbook wb = LoadFixture("chart_cache.xlsx");
   wb.sheet(0).set_cell_xf_index(2, 7, 1);  // built-in 14 on the second category cell (xf 1)
   bool seen = false;
   for (const LoadedChart& chart : LoadCharts(wb)) {
     if (chart.name == "date_cat") {
       seen = true;
-      EXPECT_EQ(Resolve(wb, chart).categories.format_code, "yyyy/m/d");  // ja-JP form, not the cached m/d/yy
+      EXPECT_EQ(Resolve(wb, chart).categories.format_code, "m/d/yy");  // id 14 reads m/d/yy in every locale
     }
   }
   EXPECT_TRUE(seen);

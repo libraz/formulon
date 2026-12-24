@@ -10,6 +10,7 @@
 #include "eval/eval_profile_scope.h"
 #include "eval/locale_text.h"
 #include "eval/text_format/number_format.h"
+#include "num_fmt_locale.h"
 #include "sheet.h"
 #include "style_resolve.h"
 #include "styles.h"
@@ -85,6 +86,10 @@ bool shows_builtin_time_id(const StylesTable& styles, const CellXf* xf) {
 
 DisplayText format_value_for_display(const Value& value, std::string_view code, bool date1904, ExcelProfile profile) {
   return format_value(value, code, date1904, profile, false);
+}
+
+DisplayText format_value_for_builtin_id(const Value& value, std::uint16_t id, bool date1904, ExcelProfile profile) {
+  return format_value(value, localized_builtin_num_fmt(id, profile), date1904, profile, id == 18U || id == 19U);
 }
 
 std::string_view number_format_code_for_xf(const StylesTable& styles, const CellXf* xf, ExcelProfile profile) {

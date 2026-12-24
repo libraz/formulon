@@ -55,6 +55,11 @@ std::optional<std::uint16_t> parse_num_fmt_id(std::string_view text);
 /// General (`0`) and when neither carries an id.
 std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const PivotCache& cache, std::size_t field_index);
 
+/// `item_num_fmt_id` of the field whose display name is `field_name`; nothing
+/// when no field has that name.
+std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const PivotCache& cache,
+                                             std::string_view field_name);
+
 }  // namespace formulon::pivot
 
 #endif  // FORMULON_PIVOT_PIVOT_EVALUATOR_H_

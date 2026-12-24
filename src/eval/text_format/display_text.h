@@ -50,6 +50,10 @@ struct DisplayText {
 /// locale and host formatting rules.
 DisplayText format_value_for_display(const Value& value, std::string_view code, bool date1904, ExcelProfile profile);
 
+/// Renders `value` as a cell on built-in number-format id `id`, with no record
+/// of the book's own on the id, shows it under `profile`.
+DisplayText format_value_for_builtin_id(const Value& value, std::uint16_t id, bool date1904, ExcelProfile profile);
+
 /// Returns the number-format code of `xf` as resolved against `styles`: a
 /// custom format first, then the built-in id as `profile`'s locale shows it
 /// (`effective_num_fmt` with a profile); empty for a null `xf`.

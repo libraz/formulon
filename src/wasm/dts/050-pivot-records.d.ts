@@ -35,7 +35,8 @@ export interface PivotCell {
   readonly depth: number;
   /** The name of the source field the cell belongs to; `null` when the cell has no source field. */
   readonly fieldName: string | null;
-  /** The data field's number format code of the cell, as `getNumberFormat` reads it; `null` when it has none. */
+  /** The number format code of the cell, as `getNumberFormat` reads it: the data field's for a value cell, the item
+   *  field's for a label cell; `null` when it has none. */
   readonly numberFormat: string | null;
   /** The cell's expand / collapse button: `Collapsed` for a row or column item label whose inner-field items are
    *  hidden by `showDetail`, `Expanded` when they are shown; `null` when the cell has no button (an innermost-field
@@ -490,8 +491,7 @@ export interface PivotField {
   readonly axis: PivotAxis | null;
   /** Whether subtotals show on the group's own heading row, as in Excel (true), or at the bottom (false). */
   readonly subtotalTop: boolean;
-  /** The number format code of the field in the workbook profile's vocabulary, as `getNumberFormat` reads it;
-   *  `null` for none or an unregistered id. */
+  /** The number format code of the field, as `getNumberFormat` reads it; `null` for none or an unregistered id. */
   readonly numberFormat: string | null;
   /** The index of the bound pivot-cache field, `null` when the cache does not cover this field. Pivot field i binds to
    *  cache field i. */

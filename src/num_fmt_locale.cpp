@@ -10,6 +10,7 @@
 
 #include "num_fmt_locale.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -236,6 +237,41 @@ constexpr const char* kCodes[] = {
     /* 210 */ "m/d/bb",
     /* 211 */ "#,##0_);(#,##0)",
     /* 212 */ "#,##0_);[Red](#,##0)",
+    /* 213 */ "h:mm am/pm",
+    /* 214 */ "h:mm:ss am/pm",
+    /* 215 */ "$#,##0_);($#,##0)",
+    /* 216 */ "$#,##0_);[Red]($#,##0)",
+    /* 217 */ "$#,##0.00_);($#,##0.00)",
+    /* 218 */ "$#,##0.00_);[Red]($#,##0.00)",
+    /* 219 */ "_(* #,##0_);_(* (#,##0);_(* \"-\"_);_(@_)",
+    /* 220 */ "_($* #,##0_);_($* (#,##0);_($* \"-\"_);_(@_)",
+    /* 221 */ "_(* #,##0.00_);_(* (#,##0.00);_(* \"-\"??_);_(@_)",
+    /* 222 */ "_($* #,##0.00_);_($* (#,##0.00);_($* \"-\"??_);_(@_)",
+    /* 223 */ "\\$#,##0_);(\\$#,##0)",
+    /* 224 */ "\\$#,##0_);[Red](\\$#,##0)",
+    /* 225 */ "\\$#,##0.00_);(\\$#,##0.00)",
+    /* 226 */ "\\$#,##0.00_);[Red](\\$#,##0.00)",
+    /* 227 */ "[$-411]m.d.ge",
+    /* 228 */ "AMtw/PMtwh\"时\"mm\"分\"",
+    /* 229 */ "AMtw/PMtwh\"时\"mm\"分\"ss\"秒\"",
+    /* 230 */ "m\"月\" d\"日\" yyyy\"年\"",
+    /* 231 */ "m\"월\" d\"일\" yy\"년\"",
+    /* 232 */ "m-d-yy",
+    /* 233 */ "\"US$\"#,##0_);(\"US$\"#,##0)",
+    /* 234 */ "\"US$\"#,##0_);[Red](\"US$\"#,##0)",
+    /* 235 */ "\"US$\"#,##0.00_);(\"US$\"#,##0.00)",
+    /* 236 */ "\"US$\"#,##0.00_);[Red](\"US$\"#,##0.00)",
+    /* 237 */ "t$#,##0_);(t$#,##0)",
+    /* 238 */ "t$#,##0_);[Red](t$#,##0)",
+    /* 239 */ "t$#,##0.00_);(t$#,##0.00)",
+    /* 240 */ "t$#,##0.00_);[Red](t$#,##0.00)",
+    /* 241 */ "t# ?\?/??",
+    /* 242 */ "ว-ดดด-ปป",
+    /* 243 */ "ว-ดดด",
+    /* 244 */ "ดดด-ปป",
+    /* 245 */ "ด/ว/ปป ช:นน",
+    /* 246 */ "h:mm Am/Pm",
+    /* 247 */ "h:mm aM/pM",
 };
 
 struct Override {
@@ -441,6 +477,127 @@ bool cached_code_equals(const CachedCode& cached, std::string_view text) noexcep
   return at == text.size();
 }
 
+// Highest id with a built-in code (th-TH's last Thai-digit id).
+constexpr std::uint16_t kLastEntryNumFmtId = 81;
+
+// The code Excel's NumberFormat reads for record-free built-in ids, measured on Mac Excel 365 in all fourteen UI
+// locales: ids 0-22 and 37-49 read the en-US code everywhere; ja-JP, zh-CN, ko-KR and zh-TW add 23-35, th-TH 59-81.
+// Typing one of these codes into a cell selects the lowest id that reads it.
+constexpr Override kEntryJaJP[] = {{23, 223}, {24, 224}, {25, 225}, {26, 226}, {27, 227}, {28, 182},
+                                   {31, 183}, {32, 14},  {33, 15},  {34, 184}, {35, 17}};
+constexpr Override kEntryZhCN[] = {{23, 223}, {24, 224}, {25, 225}, {26, 226}, {27, 184}, {28, 17},
+                                   {31, 183}, {32, 192}, {33, 193}, {34, 228}, {35, 229}};
+constexpr Override kEntryKoKR[] = {{23, 223}, {24, 224}, {25, 225}, {26, 226}, {27, 230}, {28, 186},
+                                   {31, 231}, {32, 88},  {33, 89},  {34, 232}, {35, 191}};
+constexpr Override kEntryZhTW[] = {{23, 233}, {24, 234}, {25, 235}, {26, 236}, {27, 196}, {28, 197},
+                                   {31, 183}, {32, 14},  {33, 15},  {34, 157}, {35, 158}};
+constexpr Override kEntryThTH[] = {{59, 100}, {60, 101}, {61, 102}, {62, 103}, {63, 237}, {64, 238},
+                                   {65, 239}, {66, 240}, {67, 108}, {68, 109}, {69, 110}, {70, 241},
+                                   {71, 200}, {72, 242}, {73, 243}, {74, 244}, {75, 204}, {76, 205},
+                                   {77, 245}, {78, 207}, {79, 208}, {80, 209}, {81, 210}};
+// The read-back spelling of the currency and accounting ids; entry takes it beside their en-US code.
+constexpr Override kEntrySpelling[] = {{5, 215},  {6, 216},  {7, 217},  {8, 218},
+                                       {41, 219}, {42, 220}, {43, 221}, {44, 222}};
+// Meridiem case spellings that select the en-US time ids, measured in en-US, es-ES and es-MX only.
+constexpr Override kEntryMeridiem[] = {{18, 213}, {18, 246}, {18, 247}, {19, 214}};
+
+CacheTable entry_table(ExcelLocale locale) noexcept {
+  switch (locale) {
+    case ExcelLocale::kJaJP:
+      return {kEntryJaJP, std::size(kEntryJaJP)};
+    case ExcelLocale::kZhCN:
+      return {kEntryZhCN, std::size(kEntryZhCN)};
+    case ExcelLocale::kKoKR:
+      return {kEntryKoKR, std::size(kEntryKoKR)};
+    case ExcelLocale::kZhTW:
+      return {kEntryZhTW, std::size(kEntryZhTW)};
+    case ExcelLocale::kThTH:
+      return {kEntryThTH, std::size(kEntryThTH)};
+    default:
+      return {nullptr, 0U};
+  }
+}
+
+// The CJK ids Excel's NumberFormat reads as a lower id's code (ja-JP, ko-KR, zh-TW); zh-CN reads 52 and 53 as 27 and
+// 28 instead.
+constexpr std::uint8_t kCjkReadAlias[][2] = {{29, 28}, {30, 14}, {36, 27}, {50, 27}, {51, 28}, {52, 34},
+                                             {53, 35}, {54, 28}, {55, 34}, {56, 35}, {57, 27}, {58, 28}};
+
+std::uint16_t cjk_read_id(std::uint16_t id, ExcelLocale locale) noexcept {
+  if (locale == ExcelLocale::kZhCN && (id == 52U || id == 53U)) {
+    return static_cast<std::uint16_t>(id - 25U);
+  }
+  for (const auto& alias : kCjkReadAlias) {
+    if (alias[0] == id) {
+      return alias[1];
+    }
+  }
+  return id;
+}
+
+// `code` as entry reads it: a `\` before `-`, `(`, `)`, `.` or a space, outside quoted text and brackets, is
+// dropped, as Excel's NumberFormat reads such a code back.
+std::string entry_escape_reading(std::string_view code) {
+  constexpr std::string_view kBareAfterEscape = "-(). ";
+  std::string out;
+  out.reserve(code.size());
+  for (std::size_t i = 0; i < code.size();) {
+    const char c = code[i];
+    if (c == '"' || c == '[') {
+      const std::size_t close = code.find(c == '"' ? '"' : ']', i + 1U);
+      const std::size_t end = close == std::string_view::npos ? code.size() : close + 1U;
+      out.append(code.substr(i, end - i));
+      i = end;
+    } else if ((c == '\\' || c == '_' || c == '*') && i + 1U < code.size()) {
+      if (c != '\\' || kBareAfterEscape.find(code[i + 1U]) == std::string_view::npos) {
+        out.push_back(c);
+      }
+      out.push_back(code[i + 1U]);
+      i += 2U;
+    } else {
+      out.push_back(c);
+      ++i;
+    }
+  }
+  return out;
+}
+
+// `entry_escape_reading` of every `kCodes` entry, built once.
+const std::array<std::string, std::size(kCodes)>& code_entry_readings() {
+  static const std::array<std::string, std::size(kCodes)> readings = [] {
+    std::array<std::string, std::size(kCodes)> out;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+      out[i] = entry_escape_reading(kCodes[i]);
+    }
+    return out;
+  }();
+  return readings;
+}
+
+bool override_matches(const Override* entries, std::size_t count, std::uint16_t id, std::string_view code) {
+  for (std::size_t i = 0; i < count; ++i) {
+    if (entries[i].id == id && code_entry_readings()[entries[i].code] == code) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `entry_escape_reading` of each entry id's en-US code (empty for an id entry does not take from en-US), built once.
+const std::array<std::string, kLastEntryNumFmtId + 1U>& en_us_entry_readings() {
+  static const std::array<std::string, kLastEntryNumFmtId + 1U> readings = [] {
+    std::array<std::string, kLastEntryNumFmtId + 1U> out;
+    for (std::uint16_t id = 0; id <= kLastEntryNumFmtId; ++id) {
+      if (id <= 22U || (id >= 37U && id <= 49U)) {
+        out[id] =
+            entry_escape_reading(localized_builtin_num_fmt(id, ExcelProfile{ExcelHost::kWin365, ExcelLocale::kEnUS}));
+      }
+    }
+    return out;
+  }();
+  return readings;
+}
+
 }  // namespace
 
 std::string_view localized_builtin_num_fmt(std::uint16_t id, ExcelProfile profile) noexcept {
@@ -488,6 +645,51 @@ std::optional<std::uint16_t> builtin_num_fmt_id_for_cached_code(std::string_view
     }
   }
   return std::nullopt;
+}
+
+std::optional<std::uint16_t> builtin_num_fmt_id_for_entry(std::string_view code, ExcelProfile profile) {
+  const CacheTable own = entry_table(profile.locale);
+  const std::string read = entry_escape_reading(code);
+  for (std::uint16_t id = 0; id <= kLastEntryNumFmtId; ++id) {
+    const bool en_id = id <= 22U || (id >= 37U && id <= 49U);
+    if ((en_id && (en_us_entry_readings()[id] == read ||
+                   override_matches(kEntrySpelling, std::size(kEntrySpelling), id, read))) ||
+        override_matches(own.entries, own.count, id, read)) {
+      return id;
+    }
+  }
+  const bool meridiem_measured = profile.locale == ExcelLocale::kEnUS || profile.locale == ExcelLocale::kEsES ||
+                                 profile.locale == ExcelLocale::kEsMX;
+  for (const Override& entry : kEntryMeridiem) {
+    if (meridiem_measured && kCodes[entry.code] == read) {
+      return entry.id;
+    }
+  }
+  return std::nullopt;
+}
+
+std::string_view builtin_num_fmt_reading(std::uint16_t id, ExcelProfile profile) noexcept {
+  const LocaleTable& table = kTables[static_cast<std::size_t>(profile.locale)];
+  id = shown_id(id, table.latin_cjk_ids, table.latin_thai_ids);
+  if (!table.latin_cjk_ids) {
+    id = cjk_read_id(id, profile.locale);
+  }
+  const CacheTable own = entry_table(profile.locale);
+  if (const std::string_view code = find_override(own.entries, own.count, id); !code.empty()) {
+    return code;
+  }
+  if (table.latin_cjk_ids && id >= 23U && id <= 26U) {
+    return kCodes[kGeneralCode];
+  }
+  if (id > 22U && (id < 37U || id > 49U)) {
+    return {};
+  }
+  if (const std::string_view spelling = find_override(kEntrySpelling, std::size(kEntrySpelling), id);
+      !spelling.empty()) {
+    return spelling;
+  }
+  // The en-US codes of the ids left escape none of the characters the reading drops a `\` before.
+  return localized_builtin_num_fmt(id, ExcelProfile{profile.host, ExcelLocale::kEnUS});
 }
 
 }  // namespace formulon

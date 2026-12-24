@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <memory>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -39,6 +40,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::pivot_num_fmt_code;
+using formulon::c_api::parts::resolve_num_fmt_code;
 using formulon::c_api::parts::resolve_pivot;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
@@ -141,6 +143,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::s
   handle->rows = projected.rows;
   handle->cols = projected.cols;
   handle->cells.reserve(projected.cells.size());
+  const formulon::pivot::PivotCache* item_cache = wb->workbook().find_pivot_cache(table->pivot_cache_id());
   for (const formulon::pivot::PivotCell& src : projected.cells) {
     fm_pivot_cell_info_t dst = FM_STRUCT_INIT(fm_pivot_cell_info_t);
     dst.row = src.row;
@@ -149,14 +152,22 @@ extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::s
     dst.kind = pivot_cell_kind_to_fm(src.kind);
     dst.depth = src.depth;
     dst.field_name = store_cstr_or_null(handle->text_store, src.field_name);
-    // Value cells carry their data field's numFmtId text; label cells already carry a format code.
+    // Value cells carry their data field's numFmtId text; label cells the code they render with, which reads back
+    // as their field's id does.
     const bool value_cell = src.role == formulon::pivot::PivotCellRole::DataValue ||
                             src.role == formulon::pivot::PivotCellRole::SubtotalValue ||
                             src.role == formulon::pivot::PivotCellRole::GrandTotalValue;
+    std::optional<std::string_view> label_code;
+    if (!value_cell && !src.number_format.empty() && item_cache != nullptr) {
+      if (const std::optional<std::uint16_t> id =
+              formulon::pivot::item_num_fmt_id(*table, *item_cache, src.field_name)) {
+        label_code = resolve_num_fmt_code(wb->workbook(), *id);
+      }
+    }
     const char* value_code = value_cell ? pivot_num_fmt_code(wb->workbook(), src.number_format) : nullptr;
     const std::string_view number_format =
         value_cell ? (value_code != nullptr ? std::string_view(value_code) : std::string_view())
-                   : std::string_view(src.number_format);
+                   : label_code.value_or(std::string_view(src.number_format));
     dst.number_format = store_cstr_or_null(handle->text_store, number_format);
     dst.expansion = !src.collapsed.has_value() ? FM_PIVOT_CELL_EXPANSION_ABSENT
                     : *src.collapsed           ? FM_PIVOT_CELL_EXPANSION_COLLAPSED

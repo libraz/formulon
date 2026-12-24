@@ -411,9 +411,11 @@ export interface ChartDataSeries {
   readonly seriesId: number;
   /** The resolved series name; `null` when the series has no name reference. */
   readonly name: string | null;
-  /** The number format code of the values (the y values in the XY domain). */
+  /** The number format code of the values (the y values in the XY domain). A code read from a cell is the one
+   *  `getNumberFormat` returns for the cell's id; one from a literal or the chart cache is as the chart spells it. */
   readonly numberFormat: string;
-  /** The number format code of the x values; `null` outside the XY domain. */
+  /** The number format code of the x values; `null` outside the XY domain. A code read from a cell is the one
+   *  `getNumberFormat` returns for the cell's id; one from a literal or the chart cache is as the chart spells it. */
   readonly xNumberFormat: string | null;
   /** `true` when the chart filter hides the series. */
   readonly filtered: boolean;
@@ -454,7 +456,8 @@ export interface ChartCategories {
   readonly levels: readonly (readonly string[])[];
   /** The numeric (date) category values; `null` when the categories are not numeric. */
   readonly values: Float64Array | null;
-  /** The number format code of the numeric category values; `null` when not numeric. */
+  /** The number format code of the numeric category values; `null` when not numeric. A code read from a cell is the one
+   *  `getNumberFormat` returns for the cell's id; one from a literal or the chart cache is as the chart spells it. */
   readonly numberFormat: string | null;
   /** `true` when the chart has no category reference and the labels are generated as 1..n. */
   readonly generated: boolean;

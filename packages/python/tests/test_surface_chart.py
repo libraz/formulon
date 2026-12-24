@@ -1036,6 +1036,17 @@ class ChartErrorTests(unittest.TestCase):
                 wb.sheet(0).chart(oid).update_series(0, 0, fill={"color": "#FF000000"}, values="not a range")
             self.assertEqual(wb.sheet(0).chart(oid).get_properties(), before)
 
+    def test_a_chart_format_read_from_a_cell_on_a_builtin_id_reads_as_get_number_format_reads_it(self) -> None:
+        wb, oid = _chart(_chart_input.SCATTER, "Sheet1!$F$1:$G$5")
+        with wb:
+            wb.set_profile_id("mac-365-ja_JP")
+            wb.sheet(0).ooxml.set_range_xf_index(
+                CellRect(1, 5, 4, 6), wb.ooxml.add_cell_xf(replace(input_of(wb.ooxml.get_cell_xf(0)), num_fmt_id=14))
+            )
+            series = wb.sheet(0).chart(oid).get_data().series[0]
+            self.assertEqual(wb.ooxml.get_number_format(14), "m/d/yy")
+            self.assertEqual((series.x_number_format, series.number_format), ("m/d/yy", "m/d/yy"))
+
 
 if __name__ == "__main__":
     unittest.main()

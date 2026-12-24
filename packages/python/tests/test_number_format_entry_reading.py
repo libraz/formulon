@@ -80,6 +80,18 @@ class NumberFormatEntryReadingTests(unittest.TestCase):
             pivot.set_data_field(0, data_field("0\uff05"))
             self.assertEqual(pivot.list_data_fields()[0].number_format, "0%")
 
+    def test_format_value_draws_the_code_a_builtin_id_reads_as_the_way_a_cell_on_that_id_shows(self) -> None:
+        with Workbook.create_default() as wb:
+            wb.set_profile_id("mac-365-ja_JP")
+            # ja-JP reads id 14 as m/d/yy and shows it as yyyy/m/d.
+            self.assertEqual(wb.ooxml.get_number_format(14), "m/d/yy")
+            ws = wb.sheet(0)
+            ws.set_number(0, 0, 45356.25)
+            ws.update_cell_format("A1", number_format="m/d/yy")
+            self.assertEqual(ws.get_cell_format("A1").number_format, "m/d/yy")
+            self.assertEqual(ws.get_display_text("A1").text, "2024/3/5")
+            self.assertEqual(wb.format_value(45356.25, "m/d/yy").text, "2024/3/5")
+
 
 if __name__ == "__main__":
     unittest.main()

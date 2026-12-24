@@ -185,14 +185,16 @@ class Reader {
     std::uint32_t col;
   };
 
+  /// The cell's number format as it reads back (`read_back_num_fmt`); points render through the cell's own display.
   std::string cell_format_code(const Pos& p) const {
     const std::vector<CellXf>& xfs = wb_.styles().cell_xfs;
     if (xfs.empty()) {
       return {};
     }
     const EffectiveXf choice = select_effective_xf(wb_.sheet(p.sheet), p.row, p.col);
-    const CellXf* xf = &xfs[choice.xf_index < xfs.size() ? choice.xf_index : 0U];
-    return std::string(text_format::number_format_code_for_xf(wb_.styles(), xf, wb_.excel_profile()));
+    const CellXf& xf = xfs[choice.xf_index < xfs.size() ? choice.xf_index : 0U];
+    return std::string(
+        read_back_num_fmt(wb_.styles(), xf.num_fmt_id, wb_.excel_profile()).value_or(std::string_view{}));
   }
 
   Pt read(const Pos& p, bool want_display) const {

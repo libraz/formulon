@@ -595,9 +595,15 @@ const NumFmtRecord* custom_num_fmt_record(const formulon::StylesTable& styles, s
 /// The code `record` renders and saves; `std::nullopt` when its string index is invalid.
 std::optional<std::string_view> num_fmt_record_code(const formulon::StylesTable& styles, const NumFmtRecord& record);
 
-/// The code `record` reads back as: the entered code when it holds one, else `num_fmt_record_code`.
+/// Whether `record` reads as its built-in id under `profile`: a record read from a file, holding no entered code, on a
+/// built-in id that has a reading, whose code is the one `profile`'s locale renders that id with, as Excel reads it.
+bool num_fmt_record_reads_as_builtin(const formulon::StylesTable& styles, const NumFmtRecord& record,
+                                     ExcelProfile profile);
+
+/// The code `record` reads back as under `profile`: the entered code when it holds one; the id's reading
+/// (`builtin_num_fmt_reading`) when `num_fmt_record_reads_as_builtin`; else `num_fmt_record_code`.
 std::optional<std::string_view> num_fmt_record_read_back(const formulon::StylesTable& styles,
-                                                         const NumFmtRecord& record);
+                                                         const NumFmtRecord& record, ExcelProfile profile);
 
 /// Resolves a number-format id using the effective OOXML mapping. A valid
 /// custom record wins over the built-in slot, and duplicate ids resolve to
@@ -613,7 +619,8 @@ std::optional<std::string_view> effective_num_fmt(const formulon::StylesTable& s
                                                   ExcelProfile profile);
 
 /// `id` as a cell's number format reads back: the code entered through the
-/// API for a record that holds one, else `effective_num_fmt(styles, id, profile)`.
+/// API for a record that holds one, else the record's code, else the code
+/// Excel's NumberFormat reads for the built-in id (`builtin_num_fmt_reading`).
 /// Renderers and writers use `effective_num_fmt`.
 std::optional<std::string_view> read_back_num_fmt(const formulon::StylesTable& styles, std::uint16_t id,
                                                   ExcelProfile profile);

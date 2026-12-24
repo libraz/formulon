@@ -595,7 +595,7 @@ test('print: fitToPage false removes the attribute; the getters report the state
 
 const pivotPart = (wb) => packagePart(wb.save(), 'xl/pivotTables/pivotTable1.xml');
 
-test('pivot numberFormat is a format code and the builtin id 27 survives a round trip', async () => {
+test('pivot numberFormat is a format code and the builtin id 27 takes the code Excel reads it as', async () => {
   const formulon = await getFormulon();
   const wb = formulon.Workbook.createDefault();
   try {
@@ -606,16 +606,17 @@ test('pivot numberFormat is a format code and the builtin id 27 survives a round
     const { pivot, amount } = addPivot(formulon, ws, cache, 'P1', 0, 4);
     assert.equal(pivot.listFields()[amount].numberFormat, null);
 
-    // The profile's code for id 27 maps back to id 27, and its read-back writes id 27 again.
+    // ja-JP reads id 27 as "[$-411]m.d.ge" and renders it as "[$-411]ge\.m\.d"; the read code writes id 27.
     const code27 = wb.ooxml.getNumberFormat(27);
-    assert.ok(code27, 'the profile has a code for numFmtId 27');
+    assert.equal(code27, '[$-411]m.d.ge');
     pivot.updateField(amount, { numberFormat: code27 });
     assert.match(pivotPart(wb), /<pivotField [^>]*numFmtId="27"/);
-    const readBack = pivot.listFields()[amount].numberFormat;
-    assert.equal(readBack, code27);
-    pivot.updateField(amount, { numberFormat: readBack });
-    assert.match(pivotPart(wb), /<pivotField [^>]*numFmtId="27"/);
     assert.equal(pivot.listFields()[amount].numberFormat, code27);
+    // The rendering is not the code Excel reads for 27, so it takes a custom id and reads back as entered.
+    pivot.updateField(amount, { numberFormat: '[$-411]ge\\.m\\.d' });
+    const rendered = pivotPart(wb).match(/<pivotField [^>]*numFmtId="(\d+)"/);
+    assert.ok(rendered && Number(rendered[1]) >= 164, 'the rendering gets an id from 164');
+    assert.equal(pivot.listFields()[amount].numberFormat, '[$-411]ge\\.m\\.d');
 
     // A code that is not builtin gets a custom id; a builtin code gets its builtin id.
     pivot.updateField(amount, { numberFormat: '#,##0.00' });
@@ -644,7 +645,7 @@ test('pivot numberFormat is a format code and the builtin id 27 survives a round
     }
 
     // Data fields take the same codes.
-    pivot.setDataField(0, { name: 'Sum of Amount', fieldIndex: amount, aggregation: 0, numberFormat: code27 });
+    pivot.setDataField(0, { name: 'Sum of Amount', fieldIndex: amount, aggregation: 0, numberFormat: '[$-411]m.d.ge' });
     assert.equal(pivot.listDataFields()[0].numberFormat, code27);
     assert.match(pivotPart(wb), /<dataField [^>]*numFmtId="27"/);
     pivot.setDataField(0, { name: 'Sum of Amount', fieldIndex: amount, aggregation: 0, numberFormat: null });

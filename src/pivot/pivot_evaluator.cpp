@@ -938,4 +938,14 @@ std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const Pivo
   return id.has_value() && *id != 0U ? id : std::nullopt;
 }
 
+std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const PivotCache& cache,
+                                             std::string_view field_name) {
+  for (std::size_t i = 0; i < table.fields().size(); ++i) {
+    if (pivot_field_display_name(table.fields()[i]) == field_name) {
+      return item_num_fmt_id(table, cache, i);
+    }
+  }
+  return std::nullopt;
+}
+
 }  // namespace formulon::pivot

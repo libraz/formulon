@@ -326,13 +326,15 @@ test('under ja-JP the currency code and the quoted yen literal are two records i
   }
 });
 
-test('under ja-JP a currency code that reads as a built-in code takes the built-in id', async () => {
+test('under ja-JP a currency code takes the built-in id whose code it is', async () => {
   const f = await getModule();
   const wb = bookOf(f, 'ja_JP');
   try {
+    assert.equal(wb.ooxml.addNumberFormat('$#,##0_);($#,##0)'), 5);
+    // The profile renders id 5 this way, but Excel reads id 5 as the code above.
     const id = wb.ooxml.addNumberFormat('$#,##0;$\\-#,##0');
-    assert.equal(id, 5);
-    assert.equal(wb.ooxml.getNumberFormat(id), '"\u00a5"#,##0;"\u00a5"\\-#,##0');
+    assert.ok(id >= 164, `id ${id}`);
+    assert.equal(wb.ooxml.getNumberFormat(id), '$#,##0;$\\-#,##0');
   } finally {
     wb.dispose();
   }

@@ -719,3 +719,20 @@ test('a stored reference without its sheet stays unresolved and keeps its cache'
     wb.dispose();
   }
 });
+
+test('a chart format read from a cell on a built-in id reads as getNumberFormat reads that id', async () => {
+  const mod = await getModule();
+  const wb = newBook(mod);
+  try {
+    wb.setProfileId('mac-365-ja_JP');
+    const xf = wb.ooxml.addCellXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 14 });
+    wb.sheet(0).ooxml.setRangeXfIndex({ firstRow: 1, firstCol: 5, lastRow: 4, lastCol: 6 }, xf);
+    const scatter = insert(wb, mod, { type: mod.ChartPlotType.Scatter, range: 'Sheet1!$F$1:$G$5' });
+    const series = dataOf(wb, scatter).series[0];
+    assert.equal(wb.ooxml.getNumberFormat(14), 'm/d/yy');
+    assert.equal(series.xNumberFormat, 'm/d/yy');
+    assert.equal(series.numberFormat, 'm/d/yy');
+  } finally {
+    wb.dispose();
+  }
+});

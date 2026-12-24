@@ -19,14 +19,17 @@ export interface WorkbookOoxml {
   getFill(fillIndex: number): Fill;
   /** Returns the border record at `borderIndex`, including its Color selectors. */
   getBorder(borderIndex: number): Border;
-  /** Returns the number format code for `numFmtId` as a cell's number format reads back, in the workbook profile's
-   *  vocabulary (id 14 is `m/d/yy` under en-US, `yyyy/m/d` under ja-JP); `null` when no format maps to it. A code
-   *  entered through the API reads back as entered for the life of the workbook, also where entry changes what
-   *  renders and saves: a bare `$` or a quoted `"$"` is the locale currency, so `$0` entered under ja-JP reads `$0`
-   *  while it renders and saves as `"¥"0`. An entered code that takes a built-in id reads as that id's code. A save
-   *  leaves this view unchanged; a code a file holds reads as the file stores it, so after a reload every code reads
-   *  as stored, with its literals escaped as Excel writes them (`d,` is `d\,`, `$0` is `"¥"0` under ja-JP). The
-   *  code is not a render input for `Workbook.formatValue`, which takes the stored form. */
+  /** Returns the number format code for `numFmtId` as a cell's number format reads back; `null` when no format maps to
+   *  it. A built-in id with no record reads as Excel's NumberFormat reads it under the workbook profile, not as the
+   *  profile renders it: id 14 reads `m/d/yy` under en-US and ja-JP alike and renders as `yyyy/m/d` under ja-JP. A code
+   *  entered through the API reads back as entered for the life of the workbook, also where entry changes what renders
+   *  and saves: a bare `$` or a quoted `"$"` is the locale currency, so `$0` entered under ja-JP reads `$0` while it
+   *  renders and saves as `"¥"0`. An entered code that takes a built-in id reads as that id's code. A code a file holds
+   *  reads as the file stores it, with its literals escaped as Excel writes them (`d,` is `d\,`, `$0` is `"¥"0` under
+   *  ja-JP), except a record on a built-in id whose code is the one the profile's locale renders that id with, which
+   *  reads as the id's code, as Excel reads it (a file saved by Excel under ja-JP with id 5 holding the locale's code
+   *  reads `$#,##0_);($#,##0)`). The code a built-in id reads as renders through {@link Workbook.formatValue} as a cell
+   *  on that id shows. */
   getNumberFormat(numFmtId: number): string | null;
   /** Lists the workbook's declared `<numFmts>` entries (custom ids and stored overrides) in ascending `numFmtId`;
    *  a built-in id without a stored code is not listed. */
@@ -55,27 +58,26 @@ export interface WorkbookOoxml {
   /** Overwrites the border at `borderIndex` in place, restyling every `<xf>` that names it; the {@link Border}
    *  `getBorder` returns passes as is. An index past the end fails with `StatusCode.IndexOutOfRange`. */
   setBorder(borderIndex: number, record: BorderInput): void;
-  /** Adds a number format code in the workbook profile's vocabulary and returns its id. The code is read as
-   *  Excel reads one typed in the workbook's locale: each bare literal Excel narrows there becomes its ASCII
-   *  or half-width form (under ja-JP `0、` reads as `0,`, `0％` as id 9, and `￥` as `\`), and a bare `$` or `＄`,
-   *  or a quoted `"$"` or `"＄"`, is the locale currency, which reads back as a bare `$` and renders and saves as
-   *  the quoted locale symbol (`"¥"0` under ja-JP). A built-in id whose profile code equals that reading, with each
-   *  currency sign as the locale symbol (lowest id first), wins; then an existing record whose read-back code
-   *  and rendered code each equal, or save alike with, the code's (under ja-JP `$0`, a held `"¥"0` and a held
-   *  `\$0` are three ids); else a custom code is appended at `max(existing_custom_id, 163) + 1`. Under en-US
-   *  `m/d/yy` is id 14; the ECMA-376 spelling `mm-dd-yy` is a custom format.
-   *  `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character and no quoted or
-   *  full-width currency sign, unless it takes a built-in id, which reads as that id's code, or the workbook
-   *  holds a code that saves alike; its record is returned, and it reads as it stands.
-   *  A workbook already holding 206 custom formats, as many as Excel takes, refuses a new one with
-   *  `StatusCode.PreconditionFailed`; a built-in or registered code still resolves. A new code Excel does not accept
-   *  when typed into a cell in the workbook's profile, such as a section mixing a date or time token with a number
-   *  token, fails with `StatusCode.InvalidArgument`; a code whose reading the workbook already holds still resolves. A
-   *  held code that reads differently when typed is judged by its reading: under ja-JP a typed `0￥` reads as `0\` and
-   *  is refused even where the workbook holds a file-written `0￥`. The id is valid for the life of the workbook; a
-   *  save may renumber the custom formats a file supplied, and every record using one follows. A code a file holds is
-   *  kept, even one this call refuses as new; Excel itself asks to repair a workbook that holds such a code when it
-   *  opens it. */
+  /** Adds a number format code and returns its id. The code is read as Excel reads one typed in the workbook's locale:
+   *  each bare literal Excel narrows there becomes its ASCII or half-width form (under ja-JP `0、` reads as `0,`, `0％`
+   *  as id 9, and `￥` as `\`), and a bare `$` or `＄`, or a quoted `"$"` or `"＄"`, is the locale currency, which reads
+   *  back as a bare `$` and renders and saves as the quoted locale symbol (`"¥"0` under ja-JP). A built-in id with no
+   *  record that Excel reads as that code (lowest id first) wins: the en-US code for ids 0-22 and 37-49 in every
+   *  locale, and the locale's own codes for its ids; then an existing record whose read-back code and rendered code
+   *  each equal, or save alike with, the code's (under ja-JP `$0`, a held `"¥"0` and a held `\$0` are three ids); else
+   *  a custom code is appended at `max(existing_custom_id, 163) + 1`. A locale's rendering of an id never selects it:
+   *  `m/d/yy` is id 14 in every locale, and under ja-JP `yyyy/m/d` is a custom format, as is the ECMA-376 spelling
+   *  `mm-dd-yy` everywhere. `getNumberFormat(addNumberFormat(x))` returns `x` for a code with no narrowed character and
+   *  no quoted or full-width currency sign, unless it takes a built-in id, which reads as that id's code, or the
+   *  workbook holds a code that saves alike; its record is returned, and it reads as it stands. A workbook already
+   *  holding 206 custom formats, as many as Excel takes, refuses a new one with `StatusCode.PreconditionFailed`; a
+   *  built-in or registered code still resolves. A new code Excel does not accept when typed into a cell in the
+   *  workbook's profile, such as a section mixing a date or time token with a number token, fails with
+   *  `StatusCode.InvalidArgument`; a code whose reading the workbook already holds still resolves. A held code that
+   *  reads differently when typed is judged by its reading: under ja-JP a typed `0￥` reads as `0\` and is refused even
+   *  where the workbook holds a file-written `0￥`. The id is valid for the life of the workbook; a save may renumber
+   *  the custom formats a file supplied, and every record using one follows. A code a file holds is kept, even one this
+   *  call refuses as new; Excel itself asks to repair a workbook that holds such a code when it opens it. */
   addNumberFormat(numberFormat: string): number;
   /** Adds an `<xf>` record (deduplicating against existing entries).
    *  A font / fill / border index past its table fails with `StatusCode.IndexOutOfRange` and an unregistered
