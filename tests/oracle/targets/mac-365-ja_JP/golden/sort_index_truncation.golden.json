@@ -1,0 +1,82 @@
+{
+  "suite": "sort_index_truncation",
+  "description": "SORT truncates a fractional sort_index toward zero before its bounds check, as CHOOSECOLS does.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T15:42:19Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "sort_index_truncation_o0",
+      "formula": "=CHOOSECOLS({1,2;3,4},2.5)",
+      "setup": {},
+      "formula_cell": "W30",
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          4.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sort_index_truncation_o1",
+      "formula": "=SORT({1,2;3,4},2.5)",
+      "setup": {},
+      "formula_cell": "W34",
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "sort_index_truncation_o2",
+      "formula": "=SORT({1,2;3,4},1.5,-1)",
+      "setup": {},
+      "formula_cell": "W38",
+      "expect": {
+        "kind": "array",
+        "value": [
+          3.0,
+          4.0,
+          1.0,
+          2.0
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "sort_index_truncation_o3",
+      "formula": "=SORT({1,2;3,4},0.5)",
+      "setup": {},
+      "formula_cell": "W42",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    }
+  ]
+}

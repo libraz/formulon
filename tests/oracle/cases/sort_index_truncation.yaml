@@ -1,0 +1,25 @@
+suite: sort_index_truncation
+description: >
+  SORT truncates a fractional sort_index toward zero before its bounds check, as CHOOSECOLS does.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: sort_index_truncation_o0
+    setup: {}
+    formula: "=CHOOSECOLS({1,2;3,4},2.5)"
+    formula_cell: W30
+
+  - id: sort_index_truncation_o1
+    setup: {}
+    formula: "=SORT({1,2;3,4},2.5)"
+    formula_cell: W34
+
+  - id: sort_index_truncation_o2
+    setup: {}
+    formula: "=SORT({1,2;3,4},1.5,-1)"
+    formula_cell: W38
+
+  - id: sort_index_truncation_o3
+    setup: {}
+    formula: "=SORT({1,2;3,4},0.5)"
+    formula_cell: W42

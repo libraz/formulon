@@ -271,8 +271,9 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   const std::uint32_t key_max = by_col ? array->rows : array->cols;
   std::uint32_t sort_index = 1U;
   if (call_arg_supplied(call, 1U)) {
+    // A fractional index truncates toward zero before the bounds check, so 2.5 picks the second lane.
     double n = 0.0;
-    if (!dynamic_array::eval_number_arg(call.as_call_arg(1), arena, registry, ctx, n, err)) {
+    if (!dynamic_array::eval_truncated_number_arg(call.as_call_arg(1), arena, registry, ctx, n, err)) {
       return err;
     }
     // Validate the floating input before converting to uint32_t. A huge or
