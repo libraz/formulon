@@ -88,9 +88,7 @@ QuasiPair quasi_walk(double anchor, double bound, int months, bool date1904) noe
 Expected<OddFirstBond, ErrorCode> read_odd_first_bond(const Value* args, std::uint32_t arity,
                                                       bool slot5_must_be_positive, bool date1904) {
   double dates[4];
-  if (auto read = read_required_numbers(args, "dddd", dates); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "dddd", dates));
   ASSIGN_OR_RETURN(auto tail, read_coupon_bond_tail(args, arity, 4));
   const auto [rate, slot5, redemption, frequency, basis] = tail;
   OddFirstBond b{};

@@ -43,9 +43,7 @@ namespace {
 // value directly; MDURATION divides it by `(1 + yld/frequency)`.
 Expected<double, ErrorCode> compute_macaulay(const Value* args, std::uint32_t arity, bool date1904) {
   double v4[4];
-  if (auto read = read_required_numbers(args, "ddnn", v4); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "ddnn", v4));
   const double settlement = v4[0];
   const double maturity = v4[1];
   const double coupon = v4[2];

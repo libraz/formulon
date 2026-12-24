@@ -38,9 +38,7 @@ namespace {
 // returned for the caller to forward to Excel.
 Expected<CouponDates, ErrorCode> resolve_coupon(const Value* args, std::uint32_t arity, bool date1904) {
   double dates[2];
-  if (auto read = read_required_numbers(args, "dd", dates); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "dd", dates));
   // Settlement on or after maturity outranks a frequency or basis error.
   const double s = dates[0];
   const double m = dates[1];

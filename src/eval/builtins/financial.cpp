@@ -29,7 +29,6 @@
 #include <cstdint>
 #include <utility>
 
-#include "eval/builtins/financial_bond_simple.h"
 #include "eval/builtins/financial_helpers.h"
 #include "eval/builtins/registration_helpers.h"
 #include "eval/checked_arith.h"
@@ -96,9 +95,7 @@ struct CumPaymentArgs {
 
 Expected<TvmArgs, ErrorCode> read_tvm_args(const Value* args, std::uint32_t arity, double fourth_default) {
   double v[3];
-  if (auto read = read_required_numbers(args, "nnn", v); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "nnn", v));
   ASSIGN_OR_RETURN(auto fourth, read_optional_number(args, arity, 3, fourth_default));
   ASSIGN_OR_RETURN(auto type, read_optional_number(args, arity, 4, 0.0));
   return TvmArgs{v[0], v[1], v[2], fourth, normalize_type(type)};
@@ -112,9 +109,7 @@ Expected<RateArgs, ErrorCode> read_rate_args(const Value* args, std::uint32_t ar
 
 Expected<PaymentArgs, ErrorCode> read_payment_args(const Value* args, std::uint32_t arity) {
   double v[4];
-  if (auto read = read_required_numbers(args, "nnnn", v); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "nnnn", v));
   ASSIGN_OR_RETURN(auto fv, read_optional_number(args, arity, 4, 0.0));
   ASSIGN_OR_RETURN(auto type, read_optional_number(args, arity, 5, 0.0));
   return PaymentArgs{v[0], v[1], v[2], v[3], fv, normalize_type(type)};
@@ -123,9 +118,7 @@ Expected<PaymentArgs, ErrorCode> read_payment_args(const Value* args, std::uint3
 Expected<CumPaymentArgs, ErrorCode> read_cum_payment_args(const Value* args) {
   RETURN_IF_ERROR(builtins_detail::reject_bool_args(args, 6U));
   double v[6];
-  if (auto read = read_required_numbers(args, "nnnnnn", v); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "nnnnnn", v));
   if (v[5] != 0.0 && v[5] != 1.0) {
     return ErrorCode::Num;
   }

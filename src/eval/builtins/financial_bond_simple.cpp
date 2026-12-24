@@ -44,9 +44,7 @@ struct MaturityInterestArgs {
 // and rate >= 0. The amount's sign rule is the caller's.
 Expected<MaturityInterestArgs, ErrorCode> read_maturity_interest_args(const Value* args, std::uint32_t arity) {
   double v[5];
-  if (auto read = read_required_numbers(args, "dddnn", v); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "dddnn", v));
   ASSIGN_OR_RETURN(auto basis, read_day_count_basis(args, arity, 5));
   if (v[2] >= v[0]) {
     return ErrorCode::Num;
@@ -138,27 +136,6 @@ Value PriceMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
     return Value::error(ErrorCode::Num);
   }
   const double result = (100.0 + dim * rate * 100.0) / denom - a * rate * 100.0;
-  return to_finite_value(result);
-}
-
-// --- YIELDDISC(settlement, maturity, pr, redemption, [basis=0]) --------
-//
-// Annual yield for a discounted security:
-//
-//   YIELDDISC = (B / DSM) * ((redemption - pr) / pr)
-//
-// Domain per Microsoft docs:
-//   - settlement >= maturity          ->  #NUM!
-//   - pr <= 0                         ->  #NUM!
-//   - redemption <= 0                 ->  #NUM!
-//   - basis not in {0, 1, 2, 3, 4}    ->  #NUM!
-Value YieldDisc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto parsed, read_security_rate_span(args, arity, date1904), Value::error);
-  const auto [pr, redemption, span] = parsed;
-  if (span.days <= 0.0) {
-    return Value::error(ErrorCode::Num);
-  }
-  const double result = (span.year / span.days) * ((redemption - pr) / pr);
   return to_finite_value(result);
 }
 

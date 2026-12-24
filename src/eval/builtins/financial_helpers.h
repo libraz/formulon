@@ -114,9 +114,7 @@ struct SecurityRateArgs {
 // `settlement < maturity` and both amounts are positive.
 inline Expected<SecurityRateArgs, ErrorCode> read_security_rate_args(const Value* args, std::uint32_t arity) {
   double v[4];
-  if (auto read = read_required_numbers(args, "ddnn", v); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "ddnn", v));
   ASSIGN_OR_RETURN(auto basis, read_day_count_basis(args, arity, 4));
   if (v[0] >= v[1]) {
     return ErrorCode::Num;
@@ -144,9 +142,7 @@ struct CouponBondTail {
 inline Expected<CouponBondTail, ErrorCode> read_coupon_bond_tail(const Value* args, std::uint32_t arity,
                                                                  std::uint32_t rate_index) {
   double v[3];
-  if (auto read = read_required_numbers(args + rate_index, "nnn", v); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args + rate_index, "nnn", v));
   ASSIGN_OR_RETURN(auto frequency, read_coupon_frequency(args, rate_index + 3));
   ASSIGN_OR_RETURN(auto basis, read_day_count_basis(args, arity, rate_index + 4));
   if (v[0] < 0.0 || v[2] <= 0.0) {

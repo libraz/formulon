@@ -33,12 +33,6 @@ struct DepreciationArgs4 {
   double period;
 };
 
-struct DepreciationArgs3 {
-  double cost;
-  double salvage;
-  double life;
-};
-
 struct VdbArgs {
   double cost;
   double salvage;
@@ -59,27 +53,15 @@ struct AmorArgs {
   int basis;
 };
 
-Expected<DepreciationArgs3, ErrorCode> read_depreciation_args3(const Value* args) {
-  double v[3];
-  if (auto read = read_required_numbers(args, "nnn", v); !read) {
-    return std::move(read.error());
-  }
-  return DepreciationArgs3{v[0], v[1], v[2]};
-}
-
 Expected<DepreciationArgs4, ErrorCode> read_depreciation_args4(const Value* args) {
   double v[4];
-  if (auto read = read_required_numbers(args, "nnnn", v); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "nnnn", v));
   return DepreciationArgs4{v[0], v[1], v[2], v[3]};
 }
 
 Expected<VdbArgs, ErrorCode> read_vdb_args(const Value* args, std::uint32_t arity) {
   double v[5];
-  if (auto read = read_required_numbers(args, "nnnnn", v); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "nnnnn", v));
   ASSIGN_OR_RETURN(auto factor, read_optional_number(args, arity, 5, 2.0));
   ASSIGN_OR_RETURN(auto no_switch, read_optional_number(args, arity, 6, 0.0));
   return VdbArgs{v[0], v[1], v[2], v[3], v[4], factor, no_switch != 0.0};
@@ -90,9 +72,7 @@ Expected<VdbArgs, ErrorCode> read_vdb_args(const Value* args, std::uint32_t arit
 // `salvage_may_equal_cost` admits a salvage equal to the cost (AMORDEGRC returns 0 there).
 Expected<AmorArgs, ErrorCode> read_amor_args(const Value* args, std::uint32_t arity, bool salvage_may_equal_cost) {
   double v[6];
-  if (auto read = read_required_numbers(args, "nddnnn", v); !read) {
-    return std::move(read.error());
-  }
+  RETURN_IF_ERROR(read_required_numbers(args, "nddnnn", v));
   ASSIGN_OR_RETURN(auto basis, read_day_count_basis(args, arity, 6));
   const double cost = v[0];
   const double salvage = v[3];
@@ -147,7 +127,7 @@ double ddb_charge(double cost, double salvage, double life, double period, doubl
 // accepted (including `salvage > cost`, which produces a negative
 // charge).
 Value Sln(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto parsed, read_depreciation_args3(args), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto parsed, builtins_detail::read_number_triple(args, 0, 1, 2), Value::error);
   const auto [cost, salvage, life] = parsed;
   if (life == 0.0) {
     return Value::error(ErrorCode::Div0);

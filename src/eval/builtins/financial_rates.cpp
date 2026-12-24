@@ -109,6 +109,9 @@ Value Disc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date19
 //
 //   INTRATE = (B / DSM) * ((redemption - investment) / investment)
 //
+// YIELDDISC(settlement, maturity, pr, redemption, [basis]) is the same formula
+// with `pr` in the investment slot and is registered to this function.
+//
 // Domain per Microsoft docs:
 //   - settlement >= maturity  ->  #NUM!
 //   - investment <= 0 or redemption <= 0  ->  #NUM!

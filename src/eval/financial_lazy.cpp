@@ -760,7 +760,7 @@ const FinancialDateEntry* find_financial_date_entry(std::string_view name) noexc
       {"TBILLEQ", {&financial_detail::TBillEq, 3u, 3u}},
       {"PRICEDISC", {&financial_detail::PriceDisc, 4u, 5u}},
       {"PRICEMAT", {&financial_detail::PriceMat, 5u, 6u}},
-      {"YIELDDISC", {&financial_detail::YieldDisc, 4u, 5u}},
+      {"YIELDDISC", {&financial_detail::Intrate, 4u, 5u}},
       {"YIELDMAT", {&financial_detail::YieldMat, 5u, 6u}},
       {"DURATION", {&financial_detail::Duration, 5u, 6u}},
       {"MDURATION", {&financial_detail::MDuration, 5u, 6u}},

@@ -28,7 +28,6 @@ namespace financial_detail {
 
 Value PriceDisc(const Value* args, std::uint32_t arity, Arena& arena, bool date1904);
 Value PriceMat(const Value* args, std::uint32_t arity, Arena& arena, bool date1904);
-Value YieldDisc(const Value* args, std::uint32_t arity, Arena& arena, bool date1904);
 Value YieldMat(const Value* args, std::uint32_t arity, Arena& arena, bool date1904);
 
 }  // namespace financial_detail
