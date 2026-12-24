@@ -212,21 +212,22 @@ test('style and conditional-format readers snapshot stateful fields once', async
   }
 });
 
-test('conditional-format arrays skip nullish entries and keep later records', async () => {
+test('a nullish conditional-format range element is a TypeError and adds no rule', async () => {
   const mod = await getModule();
   const wb = mod.Workbook.createDefault();
   try {
-    wb.sheet(0).addCfRule({
-      // Include null, undefined, and a hole before the valid range. The old
-      // reader skipped those entries and still passed the later range to C.
-      ranges: Object.assign(new Array(4), { 0: null, 1: undefined, 3: RANGE }),
-      type: 3,
-      dataBar: { min: { type: 3 }, max: { type: 4 } },
-    });
-    const stored = wb.sheet(0).listCfRules();
-    assert.equal(stored.length, 1);
-    assert.equal(stored[0].ranges.length, 1);
-    assert.deepEqual(stored[0].ranges[0], RANGE);
+    // null, undefined and a hole each name their element; the valid range after them is not stored alone.
+    for (const [ranges, path] of [
+      [[null, RANGE], 'ranges[0]'],
+      [[RANGE, undefined], 'ranges[1]'],
+      [Object.assign(new Array(2), { 1: RANGE }), 'ranges[0]'],
+    ]) {
+      assert.throws(
+        () => wb.sheet(0).addCfRule({ ranges, type: 3, dataBar: { min: { type: 3 }, max: { type: 4 } } }),
+        (e) => e instanceof TypeError && e.message.includes(path),
+      );
+    }
+    assert.equal(wb.sheet(0).listCfRules().length, 0);
   } finally {
     wb.dispose();
   }

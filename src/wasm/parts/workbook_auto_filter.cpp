@@ -245,7 +245,7 @@ void pull_filter_column(const emscripten::val& v, std::string_view path, FilterC
   st.values.reserve(value_count);
   for (uint32_t i = 0; i < value_count; ++i) {
     const std::string element = binding::element_path(at("values"), i);
-    const emscripten::val value = reader.array_element(values, i, element.c_str());
+    const emscripten::val value = reader.present_element(values, i, element.c_str());
     if (!reader.ok()) {
       return;
     }
@@ -269,12 +269,9 @@ void pull_filter_column(const emscripten::val& v, std::string_view path, FilterC
       return;
     }
     const std::string element = binding::element_path(at("dateGroups"), i);
-    const emscripten::val group = reader.array_element(groups, i, element.c_str());
-    if (!reader.ok()) {
+    const emscripten::val group = reader.present_element(groups, i, element.c_str());
+    if (!reader.require_object(group, element.c_str())) {
       return;
-    }
-    if (!js_value_present(group)) {
-      continue;
     }
     st.date_groups.push_back(pull_date_group(group, element, reader));
   }
@@ -293,8 +290,8 @@ void pull_filter_column(const emscripten::val& v, std::string_view path, FilterC
   st.condition_values.reserve(condition_count);
   for (uint32_t i = 0; i < condition_count; ++i) {
     const std::string element = binding::element_path(at("conditions"), i);
-    const emscripten::val condition = reader.array_element(conditions, i, element.c_str());
-    if (!reader.ok()) {
+    const emscripten::val condition = reader.present_element(conditions, i, element.c_str());
+    if (!reader.require_object(condition, element.c_str())) {
       return;
     }
     fm_filter_condition_t entry{};
@@ -406,12 +403,9 @@ void set_auto_filter(fm_workbook_t* wb, const AutoFilterOps& ops, uint32_t sheet
       break;
     }
     const std::string element = binding::element_path("columns", i);
-    const emscripten::val column = reader.array_element(columns, i, element.c_str());
-    if (!reader.ok()) {
+    const emscripten::val column = reader.present_element(columns, i, element.c_str());
+    if (!reader.require_object(column, element.c_str())) {
       break;
-    }
-    if (!js_value_present(column)) {
-      continue;
     }
     pull_filter_column(column, element, stores[i], cols[i], reader);
   }
@@ -447,12 +441,9 @@ void set_auto_filter(fm_workbook_t* wb, const AutoFilterOps& ops, uint32_t sheet
         break;
       }
       const std::string element = binding::element_path("sort.conditions", i);
-      const emscripten::val condition = reader.array_element(list, i, element.c_str());
-      if (!reader.ok()) {
+      const emscripten::val condition = reader.present_element(list, i, element.c_str());
+      if (!reader.require_object(condition, element.c_str())) {
         break;
-      }
-      if (!js_value_present(condition)) {
-        continue;
       }
       pull_sort_condition(condition, element, custom_lists[i], conditions[i], reader);
     }

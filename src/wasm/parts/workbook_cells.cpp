@@ -492,8 +492,9 @@ uint32_t JsWorkbook::createTable(uint32_t sheet, emscripten::val spec) {
   std::vector<std::string> names;
   names.reserve(count);
   for (uint32_t i = 0; i < count && reader.ok(); ++i) {
-    const emscripten::val column = reader.array_element(columns, i, "columns[]");
-    names.push_back(reader.string_value(column, "columns[]"));
+    const std::string element = binding::element_path("columns", i);
+    const emscripten::val column = reader.present_element(columns, i, element.c_str());
+    names.push_back(reader.string_value(column, element.c_str()));
   }
   if (!reader.ok()) {
     return 0U;
@@ -529,7 +530,7 @@ bool pull_table_column_patches(JsNarrowNumericReader& reader, const emscripten::
   items.reserve(count);
   for (uint32_t i = 0; reader.ok() && i < count; ++i) {
     const std::string element = binding::element_path("columns", i);
-    const emscripten::val entry = reader.array_element(array, i, element.c_str());
+    const emscripten::val entry = reader.present_element(array, i, element.c_str());
     reader.require_object(entry, element.c_str());
     const auto at = [&](const char* key) { return binding::field_path(element, key); };
     fm_table_column_patch_t item{};

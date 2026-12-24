@@ -284,7 +284,13 @@ bool CheckedSpecReader::ArrayElement(const Napi::Array& owner, uint32_t index, N
   Enter(owner);
   prefix_ = JoinPath(prefix_, "[" + std::to_string(index) + "]");
   element_ = true;
-  return Value(*out, "array element", out);
+  if (!Value(*out, "array element", out)) {
+    if (ok()) {
+      FailNull("array element");
+    }
+    return false;
+  }
+  return true;
 }
 
 bool CheckedSpecReader::ReadNumber(const Napi::Object& owner, const char* key, double* out, bool* present) {

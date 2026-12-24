@@ -52,12 +52,9 @@ std::vector<fm_cell_rect_t> js_pull_range_array(const emscripten::val& array, co
   out.reserve(n);
   for (uint32_t i = 0; i < n; ++i) {
     const std::string element = binding::element_path(key, i);
-    const emscripten::val range = reader->array_element(array, i, element.c_str());
+    const emscripten::val range = reader->present_element(array, i, element.c_str());
     if (!reader->ok()) {
       return out;
-    }
-    if (!js_value_present(range)) {
-      continue;
     }
     out.push_back(js_pull_range(range, reader, element));
   }

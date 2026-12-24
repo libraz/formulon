@@ -722,19 +722,16 @@ void pull_mentions(const emscripten::val& list, MentionStore& st, JsNarrowNumeri
       break;
     }
     const std::string element = binding::element_path("mentions", i);
-    const emscripten::val m = reader.array_element(list, i, element.c_str());
-    if (!reader.ok()) {
+    const emscripten::val m = reader.present_element(list, i, element.c_str());
+    if (!reader.require_object(m, element.c_str())) {
       break;
     }
-    if (!js_value_present(m)) {
-      continue;
-    }
     const auto leaf = [&](const char* key) { return binding::field_path(element, key); };
-    st.person_ids[i] = reader.string(m, "personId", leaf("personId").c_str());
+    st.person_ids[i] = reader.required_string(m, "personId", leaf("personId").c_str());
     // An omitted `mentionId` reaches C as `NULL`, which generates one.
     const char* mention_id = reader.optional_string(m, "mentionId", st.mention_ids[i], leaf("mentionId").c_str());
-    const uint32_t start = reader.u32(m, "start", 0U, leaf("start").c_str());
-    const uint32_t end = reader.u32(m, "end", 0U, leaf("end").c_str());
+    const uint32_t start = reader.required_u32(m, "start", leaf("start").c_str());
+    const uint32_t end = reader.required_u32(m, "end", leaf("end").c_str());
     st.items[i] = {st.person_ids[i].c_str(), mention_id, start, end, 0U, 0U};
     if (!reader.ok()) {
       break;
@@ -814,7 +811,7 @@ emscripten::val JsWorkbook::addThreadedComment(uint32_t sheet, emscripten::val c
   std::string id_store;
   std::string created_store;
   const char* const id = reader.optional_string(comment, "id", id_store, "comment.id");
-  const std::string person_id = reader.string(comment, "personId", "comment.personId");
+  const std::string person_id = reader.required_string(comment, "personId", "comment.personId");
   const char* const created = reader.optional_string(comment, "created", created_store, "comment.created");
   const std::string text = reader.required_string(comment, "text", "text");
   // An omitted or null parentId is NULL, which opens a thread.

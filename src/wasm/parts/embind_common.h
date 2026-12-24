@@ -243,6 +243,9 @@ class JsNarrowNumericReader {
   emscripten::val own_keys(const emscripten::val& owner, const char* field);
   uint32_t length(const emscripten::val& array, const char* field = nullptr);
   emscripten::val array_element(const emscripten::val& array, uint32_t index, const char* field = nullptr);
+  /// `array_element`, failing the reader with a type error (it "must not be null") when the element is `null` or
+  /// `undefined`.
+  emscripten::val present_element(const emscripten::val& array, uint32_t index, const char* field = nullptr);
 
   /// True until the reader has recorded its first rejection.
   bool ok() const;

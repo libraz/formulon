@@ -281,7 +281,7 @@ fm_chart_data_source_spec_t read_source(JsNarrowNumericReader& r, Arena& arena, 
     if (r.ok() && js_value_present(literal) && r.require_array(literal, "literal")) {
       const uint32_t n = r.length(literal, "literal.length");
       for (uint32_t i = 0; i < n && r.ok(); ++i) {
-        const val point = r.array_element(literal, i, "literal[]");
+        const val point = r.present_element(literal, i, "literal[]");
         fm_chart_literal_info_t lit = FM_STRUCT_INIT(fm_chart_literal_info_t);
         lit.idx = i;
         if (point.isString()) {
@@ -407,7 +407,11 @@ std::vector<uint32_t> read_indices(JsNarrowNumericReader& r, const val& list, co
   // `array_element` reports a non-array as a type error.
   const uint32_t n = r.is_array(list, field) ? r.length(list, field) : 1U;
   for (uint32_t i = 0; i < n && r.ok(); ++i) {
-    out.push_back(r.u32_value(r.array_element(list, i, field), 0U, field));
+    const val element = r.array_element(list, i, field);
+    if (r.ok() && !js_value_present(element)) {
+      r.fail_null(binding::element_path(field, i).c_str());
+    }
+    out.push_back(r.u32_value(element, 0U, field));
   }
   return out;
 }

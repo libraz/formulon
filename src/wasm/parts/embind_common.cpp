@@ -673,6 +673,15 @@ emscripten::val JsNarrowNumericReader::array_element(const emscripten::val& arra
   return safe_get(array, emscripten::val(index), field, &completed);
 }
 
+emscripten::val JsNarrowNumericReader::present_element(const emscripten::val& array, uint32_t index,
+                                                       const char* field) {
+  const emscripten::val element = array_element(array, index, field);
+  if (ok() && !js_value_present(element)) {
+    fail_null(field);
+  }
+  return element;
+}
+
 emscripten::val JsNarrowNumericReader::own_keys(const emscripten::val& owner, const char* field) {
   if (!require_object(owner, field)) {
     return emscripten::val::array();

@@ -324,9 +324,10 @@ Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
   std::vector<std::string> names;
   for (uint32_t i = 0; has_columns && reader.ok() && i < columns.Length(); ++i) {
     Napi::Value column;
-    reader.ArrayElement(columns, i, &column);
     std::string column_name;
-    reader.String(column, "columns[]", &column_name);
+    if (reader.ArrayElement(columns, i, &column)) {
+      reader.String(column, "columns[]", &column_name);
+    }
     names.push_back(std::move(column_name));
   }
   if (!reader.ok()) {
@@ -376,8 +377,6 @@ bool PullTableColumnPatches(CheckedSpecReader& reader, const Napi::Array& array,
     Napi::Value element;
     Napi::Object entry;
     if (!reader.ArrayElement(array, i, &element)) {
-      // A nullish element is absent to the reader; a patch entry must be an object.
-      reader.FailType("columns[]", "an object");
       return false;
     }
     if (!reader.Object(element, "columns[]", &entry)) {

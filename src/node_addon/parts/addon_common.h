@@ -355,8 +355,8 @@ class CheckedSpecReader final {
   /// Copies a non-nullish value into `out`, recording any pending getter
   /// exception on this reader. Nullish values are absent and keep defaults.
   bool Value(const Napi::Value& value, const char* key, Napi::Value* out);
-  /// Reads one array element while retaining the same per-call error state.
-  /// Missing/nullish elements are absent and do not fail the reader.
+  /// Reads one array element while retaining the same per-call error state. A nullish element is a TypeError at
+  /// its path ("must not be null").
   bool ArrayElement(const Napi::Array& owner, uint32_t index, Napi::Value* out);
   bool String(const Napi::Object& owner, const char* key, std::string* out);
   bool String(const Napi::Value& value, const char* key, std::string* out);

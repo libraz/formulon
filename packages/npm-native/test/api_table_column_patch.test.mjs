@@ -372,7 +372,7 @@ test('a column patch refusal names the element and the field', async () => {
       [[{}, { totalsRowFunction: 'x' }], 'Table.update patch.columns[1].totalsRowFunction must be a number'],
       [[{}, { totalsRowLabel: 5 }], 'Table.update patch.columns[1].totalsRowLabel must be a string'],
       [[5], 'Table.update patch.columns[0] must be an object'],
-      [[{}, null], 'Table.update patch.columns[1] must be an object'],
+      [[{}, null], 'Table.update patch.columns[1] must not be null'],
       [[{}, { totalsRowLabel: new Uint8Array([65]) }], 'Table.update patch.columns[1].totalsRowLabel must be a string'],
       [[{ totalsRowLabel: new ArrayBuffer(1) }], 'Table.update patch.columns[0].totalsRowLabel must be a string'],
       [[{ foo: 1 }], 'Table.update patch.columns[0] has no field foo'],

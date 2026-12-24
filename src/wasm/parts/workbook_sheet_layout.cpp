@@ -648,8 +648,9 @@ bool read_u32_pairs(JsNarrowNumericReader& reader, const char* operation, const 
   const std::string first_item = std::string(first_name) + "[]";
   const std::string second_item = std::string(second_name) + "[]";
   for (uint32_t i = 0; reader.ok() && i < len; ++i) {
-    const uint32_t a = reader.u32_value(reader.array_element(first, i, first_item.c_str()), 0U, first_item.c_str());
-    const uint32_t b = reader.u32_value(reader.array_element(second, i, second_item.c_str()), 0U, second_item.c_str());
+    const uint32_t a = reader.u32_value(reader.present_element(first, i, first_item.c_str()), 0U, first_item.c_str());
+    const uint32_t b =
+        reader.u32_value(reader.present_element(second, i, second_item.c_str()), 0U, second_item.c_str());
     store(a, b);
   }
   return reader.ok();

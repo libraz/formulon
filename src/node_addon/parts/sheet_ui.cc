@@ -643,17 +643,16 @@ bool ReadMentions(CheckedSpecReader& reader, const Napi::Value& arr, std::vector
     if (!reader.Object(mention_value, "mentions[]", &m)) {
       break;
     }
-    std::string person_id;
+    std::string person_id = reader.RequiredString(m, "personId");
     std::string mention_id;
-    reader.String(m, "personId", &person_id);
     const bool has_mention_id = reader.String(m, "mentionId", &mention_id);
     ids.push_back(std::move(person_id));
     ids.push_back(std::move(mention_id));
     fm_mention_t c{};
     c.person_id = ids[ids.size() - 2].c_str();
     c.mention_id = has_mention_id ? ids.back().c_str() : nullptr;
-    c.start = reader.U32(m, "start", 0U);
-    c.end = reader.U32(m, "end", 0U);
+    c.start = reader.RequiredU32(m, "start");
+    c.end = reader.RequiredU32(m, "end");
     if (!reader.ok()) {
       break;
     }
@@ -712,11 +711,10 @@ Napi::Value Workbook::AddThreadedComment(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   const Napi::Object spec = ArgObject(info, 1);
   std::string id;
-  std::string person_id;
   const bool has_id = reader.String(spec, "id", &id);
   std::string created;
   std::string parent_id;
-  reader.String(spec, "personId", &person_id);
+  const std::string person_id = reader.RequiredString(spec, "personId");
   const bool has_created = reader.String(spec, "created", &created);
   const std::string text = reader.RequiredString(spec, "text");
   // An omitted or null parentId is NULL, which opens a thread.

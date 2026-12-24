@@ -603,7 +603,8 @@ void JsWorkbook::pivotFieldSetSubtotalFns(uint32_t sheet, uint32_t pivotIndex, u
   std::vector<int32_t> list;
   list.reserve(length);
   for (uint32_t i = 0; i < length && reader.ok(); ++i) {
-    list.push_back(reader.i32_value(reader.array_element(aggregations, i, "aggregations"), 0, "aggregations"));
+    const std::string element = binding::element_path("aggregations", i);
+    list.push_back(reader.i32_value(reader.present_element(aggregations, i, element.c_str()), 0, element.c_str()));
   }
   if (!reader.ok()) {
     return;
