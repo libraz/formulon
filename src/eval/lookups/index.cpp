@@ -71,31 +71,19 @@ Value index_whole_column(const std::vector<Value>& cells, std::uint32_t rows, st
   });
 }
 
-// Materialises a whole row-major `cells` rectangle (`rows` x `cols`) as a
-// `Value::Array` of the same shape. Used by the INDEX forms that select no
-// single axis — `INDEX(array, 0, 0)` and its two-argument spelling
-// `INDEX(array, 0)`. Returns `#NUM!` on arena exhaustion.
-Value index_whole_array(const std::vector<Value>& cells, std::uint32_t rows, std::uint32_t cols, Arena& arena) {
-  ArrayValue* out = array_from_values(rows, cols, cells.data(), cells.size(), arena);
+// Materialises `count` row-major cells as a `rows` x `cols` `Value::Array`.
+// Used by the INDEX forms that select a whole row (`INDEX(array, row, 0)`) or
+// no single axis (`INDEX(array, 0, 0)` and its two-argument spelling
+// `INDEX(array, 0)`). Returns `#NUM!` on arena exhaustion.
+Value index_whole_array(const Value* cells, std::size_t count, std::uint32_t rows, std::uint32_t cols, Arena& arena) {
+  ArrayValue* out = array_from_values(rows, cols, cells, count, arena);
   if (out == nullptr) {
     return Value::error(ErrorCode::Num);
   }
   return Value::array(out);
 }
 
-// Materialises the whole `row`-th row (0-based) of a row-major `cells`
-// rectangle (`rows` x `cols`) as a horizontal 1 x `cols` `Value::Array`.
-// Used by `INDEX(array, row, 0)` which Excel 365 spills as a row. Returns
-// `#NUM!` on arena exhaustion.
-Value index_whole_row(const std::vector<Value>& cells, std::uint32_t cols, std::uint32_t row, Arena& arena) {
-  return build_derived_array_value(1U, cols, arena, [&](Value* buffer) {
-    for (std::uint32_t c = 0; c < cols; ++c) {
-      buffer[c] = cells[(static_cast<std::size_t>(row) * cols) + c];
-    }
-  });
-}
-
-enum class IndexTileKind : std::uint8_t { kScalar, kRow, kColumn, kWhole };
+enum class IndexTileKind : std::uint8_t { kScalar, kRow, kWhole };
 
 struct IndexTile {
   IndexTileKind kind = IndexTileKind::kScalar;
@@ -106,70 +94,23 @@ struct IndexTile {
 
 // `rows` x `cols` is the source's shape, which decides the selection; a tile
 // spans `span_rows` x `span_cols`, the part of the source that holds values.
+// The caller has already read a zero selector as 1 wherever it selects one
+// cell, so only the two-argument form over a 2-D source yields a tile.
 IndexTile index_tile_for(std::uint32_t rows, std::uint32_t cols, std::uint32_t span_rows, std::uint32_t span_cols,
-                         std::uint32_t row_idx, std::uint32_t col_idx, bool col_explicit) {
+                         std::uint32_t row_idx, bool col_explicit) {
   IndexTile tile;
-  if (!col_explicit) {
-    if (rows == 1U && cols == 1U) {
-      return tile;
-    }
-    if (rows == 1U) {
-      if (row_idx == 0U) {
-        tile.kind = IndexTileKind::kRow;
-        tile.cols = span_cols;
-      }
-      return tile;
-    }
-    if (cols == 1U) {
-      if (row_idx == 0U) {
-        tile.kind = IndexTileKind::kColumn;
-        tile.rows = span_rows;
-      }
-      return tile;
-    }
-    // The two-argument form on a 2-D source reads the omitted column
-    // argument as zero, so a row selector returns that complete row and a
-    // zero selector spans every row as well -- the whole array, exactly as
-    // the explicit `INDEX(src, 0, 0)`. Matches the scalar path.
-    if (row_idx == 0U) {
-      tile.kind = IndexTileKind::kWhole;
-      tile.rows = span_rows;
-      tile.cols = span_cols;
-      return tile;
-    }
-    tile.kind = IndexTileKind::kRow;
-    tile.cols = span_cols;
-    tile.source_row = row_idx - 1U;
+  if (col_explicit || rows == 1U || cols == 1U) {
     return tile;
   }
-
-  if (rows == 1U && cols == 1U) {
-    return tile;
-  }
-  if (rows == 1U) {
-    if (col_idx == 0U) {
-      tile.kind = IndexTileKind::kRow;
-      tile.cols = span_cols;
-    }
-    return tile;
-  }
-  if (cols == 1U) {
-    if (row_idx == 0U) {
-      tile.kind = IndexTileKind::kColumn;
-      tile.rows = span_rows;
-    }
-    return tile;
-  }
-  if (row_idx == 0U && col_idx == 0U) {
+  // The omitted column argument reads as zero, so a row selector returns that
+  // complete row and a zero selector the whole array, as `INDEX(src, 0, 0)`.
+  tile.cols = span_cols;
+  if (row_idx == 0U) {
     tile.kind = IndexTileKind::kWhole;
     tile.rows = span_rows;
-    tile.cols = span_cols;
-  } else if (row_idx == 0U) {
-    tile.kind = IndexTileKind::kColumn;
-    tile.rows = span_rows;
-  } else if (col_idx == 0U) {
+  } else {
     tile.kind = IndexTileKind::kRow;
-    tile.cols = span_cols;
+    tile.source_row = row_idx - 1U;
   }
   return tile;
 }
@@ -179,38 +120,16 @@ Value index_tile_cell(const CellAt& cell_at, std::uint32_t source_rows, std::uin
                       std::uint32_t span_cols, std::uint32_t row_idx, std::uint32_t col_idx, bool col_explicit,
                       const IndexTile& tile, std::uint32_t output_row, std::uint32_t output_col) {
   if (tile.kind == IndexTileKind::kScalar) {
-    const std::uint32_t source_row = col_explicit ? row_idx - 1U : (source_rows == 1U ? 0U : row_idx - 1U);
-    // A 0 reaches this branch only over a single cell, which it selects.
-    const std::uint32_t row_cell = row_idx == 0U ? 0U : row_idx - 1U;
-    const std::uint32_t source_col = col_explicit ? col_idx - 1U : (source_rows == 1U ? row_cell : 0U);
-    return cell_at(source_row, source_col);
+    if (col_explicit) {
+      return cell_at(row_idx - 1U, col_idx - 1U);
+    }
+    return source_rows == 1U ? cell_at(0U, row_idx - 1U) : cell_at(row_idx - 1U, 0U);
   }
-
-  std::uint32_t source_row = 0U;
-  std::uint32_t source_col = 0U;
-  switch (tile.kind) {
-    case IndexTileKind::kRow:
-      source_row = col_explicit ? row_idx - 1U : tile.source_row;
-      source_col = output_col;
-      break;
-    case IndexTileKind::kColumn:
-      source_row = output_row;
-      source_col = col_explicit ? col_idx - 1U : 0U;
-      break;
-    case IndexTileKind::kWhole:
-      source_row = output_row;
-      source_col = output_col;
-      break;
-    case IndexTileKind::kScalar:
-      break;
-  }
-  if (source_row >= span_rows && tile.kind != IndexTileKind::kRow) {
+  const std::uint32_t source_row = tile.kind == IndexTileKind::kRow ? tile.source_row : output_row;
+  if ((tile.kind == IndexTileKind::kWhole && source_row >= span_rows) || output_col >= span_cols) {
     return Value::error(ErrorCode::NA);
   }
-  if (source_col >= span_cols && tile.kind != IndexTileKind::kColumn) {
-    return Value::error(ErrorCode::NA);
-  }
-  return cell_at(source_row, source_col);
+  return cell_at(source_row, output_col);
 }
 
 // The rectangle INDEX selects from, in its declared shape. A static
@@ -268,7 +187,7 @@ class IndexSource {
 
   Value row(std::uint32_t row, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) const {
     if (table_ == nullptr) {
-      return index_whole_row(cells_, cols_, row, arena);
+      return index_whole_array(cells_.data() + static_cast<std::size_t>(row) * cols_, cols_, 1U, cols_, arena);
     }
     const std::uint32_t sheet_row = table_->declared.row_first + row;
     return block_array(sheet_row, sheet_row, table_->walked.col_first, table_->walked.col_last, arena, registry, ctx);
@@ -284,7 +203,7 @@ class IndexSource {
 
   Value whole(Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) const {
     if (table_ == nullptr) {
-      return index_whole_array(cells_, rows_, cols_, arena);
+      return index_whole_array(cells_.data(), cells_.size(), rows_, cols_, arena);
     }
     const DeclaredRect& walked = table_->walked;
     return block_array(walked.row_first, walked.row_last, walked.col_first, walked.col_last, arena, registry, ctx);
@@ -296,7 +215,7 @@ class IndexSource {
     ASSIGN_OR_RETURN_WITH(auto block,
                           read_table_block(*table_, row_first, row_last, col_first, col_last, arena, registry, ctx),
                           Value::error);
-    return index_whole_array(block, row_last - row_first + 1U, col_last - col_first + 1U, arena);
+    return index_whole_array(block.data(), block.size(), row_last - row_first + 1U, col_last - col_first + 1U, arena);
   }
 
   const ReferenceTable* table_ = nullptr;
@@ -519,8 +438,8 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
                  .has_value()) {
           continue;
         }
-        const IndexTile tile = index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(),
-                                              row.index, col.index, col_explicit);
+        const IndexTile tile =
+            index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(), row.index, col_explicit);
         out_rows = std::max(out_rows, tile.rows);
         out_cols = std::max(out_cols, tile.cols);
       }
@@ -568,8 +487,8 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
           output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(ErrorCode::Ref);
           continue;
         }
-        const IndexTile tile = index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(),
-                                              row.index, col.index, col_explicit);
+        const IndexTile tile =
+            index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(), row.index, col_explicit);
         result = index_tile_cell(
             [&source](std::uint32_t row_at, std::uint32_t col_at) { return source.at(row_at, col_at); }, source_rows,
             source.span_rows(), source.span_cols(), row.index, col.index, col_explicit, tile, r, c);
