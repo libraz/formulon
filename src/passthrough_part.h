@@ -84,6 +84,9 @@ struct PassthroughPart {
   static constexpr std::size_t kRemovedSheet = static_cast<std::size_t>(-1);
   /// Sheet index of the owning pivot table. Valid only for `kPivotTable`.
   std::size_t origin_sheet_index = 0;
+  /// `origin_pivot_index` of a pivot table part whose table was removed: no pivot
+  /// added later can take it over.
+  static constexpr std::size_t kRemovedPivot = static_cast<std::size_t>(-1);
   /// Index into that sheet's `pivot_tables()` at load time. Valid only for
   /// `kPivotTable`.
   std::size_t origin_pivot_index = 0;

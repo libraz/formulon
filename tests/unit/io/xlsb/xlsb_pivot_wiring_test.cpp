@@ -550,6 +550,75 @@ TEST(XlsbPivotWiring, RemovingAPivotKeepsTheLaterPivotsRetainedParts) {
   EXPECT_EQ(reread.sheet(sheet).pivot_tables().front()->name(), kept_name);
 }
 
+// A removed pivot's retained part belongs to no pivot added on its sheet afterwards: a save writes each table once,
+// from the pivots the book holds, in both formats.
+TEST(XlsbPivotWiring, ARemovedPivotsPartIsNotWrittenForAPivotAddedLater) {
+  Workbook source = LoadXlsx("xlsb_pivot_twins/B01_base.xlsx");
+  std::size_t sheet = source.sheet_count();
+  for (std::size_t s = 0; s < source.sheet_count() && sheet == source.sheet_count(); ++s) {
+    if (!source.sheet(s).pivot_tables().empty()) {
+      sheet = s;
+    }
+  }
+  ASSERT_LT(sheet, source.sheet_count());
+  const pivot::PivotTable& first = *source.sheet(sheet).pivot_tables().front();
+  std::unique_ptr<pivot::PivotTable> copy = first.clone();
+  copy->set_name("PivotTableCopy");
+  copy->set_anchor(first.anchor_row(), first.anchor_col() + 20U, first.span_rows(), first.span_cols());
+  source.sheet(sheet).add_pivot_table(std::move(copy));
+  auto first_save = write_xlsb_with_result(source);
+  ASSERT_TRUE(first_save.has_value()) << first_save.error().message;
+
+  Workbook wb = LoadXlsb(first_save.value().bytes);
+  ASSERT_EQ(wb.sheet(sheet).pivot_tables().size(), 2U);
+  const pivot::PivotTable& removed = *wb.sheet(sheet).pivot_tables()[0];
+  std::unique_ptr<pivot::PivotTable> again = removed.clone();
+  std::unique_ptr<pivot::PivotTable> other = removed.clone();
+  other->set_name("PivotTableOther");
+  other->set_anchor(removed.anchor_row(), removed.anchor_col() + 40U, removed.span_rows(), removed.span_cols());
+  ASSERT_TRUE(wb.remove_pivot(sheet, 0).has_value());
+  // The second pivot added lands on the index the removed pivot's part was parked at before the sentinel.
+  wb.sheet(sheet).add_pivot_table(std::move(other));
+  wb.sheet(sheet).add_pivot_table(std::move(again));
+  std::vector<std::string> names;
+  for (const auto& table : wb.sheet(sheet).pivot_tables()) {
+    names.push_back(table->name());
+  }
+  ASSERT_EQ(names.size(), 3U);
+  std::sort(names.begin(), names.end());
+  // A reread lists the pivots in part order, so each pivot is checked by name, written once.
+  const auto sorted_names = [](const Workbook& book, std::size_t at) {
+    std::vector<std::string> out;
+    for (const auto& table : book.sheet(at).pivot_tables()) {
+      out.push_back(table->name());
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+  };
+
+  auto saved = write_xlsb_with_result(wb);
+  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
+  EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotTables/").size(), 3U);
+  ExpectValidXlsb(saved.value().bytes);
+  const Workbook reread = LoadXlsb(saved.value().bytes);
+  EXPECT_EQ(sorted_names(reread, sheet), names);
+
+  auto xlsx = write_ooxml_with_result(wb);
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  std::size_t xlsx_tables = 0;
+  for (const std::string& name : tc::ListParts(xlsx.value().bytes)) {
+    xlsx_tables += name.rfind("xl/pivotTables/pivotTable", 0) == 0 && name.size() > 4U &&
+                   name.compare(name.size() - 4U, 4U, ".xml") == 0;
+  }
+  EXPECT_EQ(xlsx_tables, 3U);
+  const std::vector<std::string> findings = formulon::test::ValidateXlsxPackage(SpanOf(xlsx.value().bytes));
+  EXPECT_TRUE(findings.empty()) << (findings.empty() ? "" : findings.front());
+  auto reopened = read_ooxml(SpanOf(xlsx.value().bytes));
+  ASSERT_TRUE(reopened.has_value()) << reopened.error().message;
+  EXPECT_EQ(sorted_names(reopened.value().workbook, sheet), names);
+}
+
 TEST(XlsbPivotWiring, TablesOnOneCacheAcrossSheetsAreWrittenAsOneGroup) {
   const Workbook wb = TwoTablesOnOneCache();
   auto saved = write_xlsb_with_result(wb);

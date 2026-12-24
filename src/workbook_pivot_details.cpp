@@ -529,15 +529,15 @@ Expected<void, Error> Workbook::remove_pivot(std::size_t sheet, std::size_t pivo
                       "pivot=" + std::to_string(pivot));
   }
   RETURN_IF_ERROR(clear_pivot_projection(sheet, pivot));
-  // The removed table's part points past the end afterwards, so it reads as stale.
-  const std::size_t past_end = pivots.size();
+  // The removed table's part points at no pivot afterwards, so it reads as stale.
   for (PassthroughPart& part : passthrough_parts_) {
-    if (part.retained_origin != PassthroughPart::RetainedOrigin::kPivotTable || part.origin_sheet_index != sheet) {
+    if (part.retained_origin != PassthroughPart::RetainedOrigin::kPivotTable || part.origin_sheet_index != sheet ||
+        part.origin_pivot_index == PassthroughPart::kRemovedPivot) {
       continue;
     }
     if (part.origin_pivot_index == pivot) {
-      part.origin_pivot_index = past_end;
-    } else if (part.origin_pivot_index > pivot && part.origin_pivot_index < past_end) {
+      part.origin_pivot_index = PassthroughPart::kRemovedPivot;
+    } else if (part.origin_pivot_index > pivot) {
       --part.origin_pivot_index;
     }
   }
