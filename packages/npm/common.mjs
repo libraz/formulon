@@ -5409,6 +5409,13 @@ function isObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** Whether `value` is a record written as a literal: an object whose prototype is `Object.prototype` or `null`. */
+function isPlainRecord(value) {
+  if (!isObject(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 // ---- Argument messages: `<Class>.<method> <path> <constraint>` ----
 
 /** `<where> <path> <constraint>`; an empty `path` gives `<where> <constraint>`. */
@@ -7030,7 +7037,7 @@ function colorInputs(value, label) {
     });
     return out;
   }
-  if (!isObject(value) || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  if (!isPlainRecord(value)) return value;
   let out = value;
   for (const [key, item] of Object.entries(value)) {
     const path = `${label}.${key}`;
@@ -7587,6 +7594,9 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     // `item` is a new item's name, or `{ cacheIndex }` to bring in the cache's shared item at that position.
     addFieldItem(field, item, options) {
       const where = 'Pivot.addFieldItem';
+      // The item and the options are records the checks below read before the call does.
+      item = readGettersOnce(item);
+      options = readGettersOnce(options);
       let visible = true;
       if (options !== undefined && options !== null) {
         const label = argLabel(where, 2);
@@ -10421,12 +10431,6 @@ function installArityGuards(proto, owner) {
 }
 
 /**
- * Wraps every defined method of `owner` listed in `INPUT_KEYS` so that a key of its input record argument
- * outside the record (and the getter record it passes back) is a `TypeError` before the call reads anything
- * else. The table position is that of the A1-free form: a call in the string form of a cell pair
- * (`CELL_ARGS`) or a span (`SPAN_ARGS`) has the record that many arguments earlier.
- */
-/**
  * `value` with every plain object that has a getter, at any depth, replaced by a copy holding each own property
  * (enumerable or not; a spread would drop a non-enumerable getter) read once; `value` itself when it has none.
  */
@@ -10442,7 +10446,7 @@ function readGettersOnce(value) {
     });
     return out;
   }
-  if (!isObject(value) || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  if (!isPlainRecord(value)) return value;
   const descriptors = Object.getOwnPropertyDescriptors(value);
   let changed = false;
   const copy = {};
@@ -10455,6 +10459,36 @@ function readGettersOnce(value) {
   return changed ? copy : value;
 }
 
+/**
+ * The position in `args` of the record argument the `where` table row puts at `at`. The table position is that of
+ * the A1-free form: a call in the string form of a cell pair (`CELL_ARGS`) or a span (`SPAN_ARGS`) has the record
+ * that many arguments earlier.
+ */
+function recordPosition(where, at, args) {
+  let position = at;
+  const pairs = CELL_ARGS[where];
+  if (pairs !== undefined && typeof args[pairs[0][0]] === 'string') position -= pairs.length;
+  for (const [span, , form] of SPAN_ARGS[where] ?? []) {
+    if (form !== 'single' && typeof args[span] === 'string') position -= 1;
+  }
+  return position;
+}
+
+/** `args` with the record at `position` read through `readGettersOnce`; `args` itself when it has no getter. */
+function withGettersRead(args, position) {
+  const record = readGettersOnce(args[position]);
+  if (record === args[position]) return args;
+  const out = [...args];
+  out[position] = record;
+  return out;
+}
+
+/**
+ * Wraps every defined method of `owner` that takes a record argument, an input (`INPUT_KEYS`) or a patch
+ * (`PATCH_KEYS`), so that a record with getters, at any depth, is copied once and the checks and the call read each
+ * getter a single time. A key of an input record outside the record (and the getter record it passes back) is then
+ * a `TypeError` before the call reads anything else.
+ */
 function installInputGuards(proto, owner) {
   const prefix = `${owner}.`;
   for (const [where, [at]] of Object.entries(INPUT_KEYS)) {
@@ -10462,25 +10496,27 @@ function installInputGuards(proto, owner) {
     const name = where.slice(prefix.length);
     if (!Object.hasOwn(proto, name)) continue;
     const inner = proto[name];
-    const pairs = CELL_ARGS[where];
-    const spans = SPAN_ARGS[where];
     defineMethod(
       proto,
       name,
       namedFunction(name, function (args) {
-        let position = at;
-        if (pairs !== undefined && typeof args[pairs[0][0]] === 'string') position -= pairs.length;
-        for (const [span, , form] of spans ?? []) {
-          if (form !== 'single' && typeof args[span] === 'string') position -= 1;
-        }
-        // A record with getters, at any depth, is copied once, so the check and the call read each getter a single time.
-        const record = readGettersOnce(args[position]);
-        if (record !== args[position]) {
-          args = [...args];
-          args[position] = record;
-        }
+        const position = recordPosition(where, at, args);
+        args = withGettersRead(args, position);
         refuseUnknownInputKeys(where, args[position]);
         return inner.apply(this, args);
+      }),
+    );
+  }
+  for (const [where, [at]] of Object.entries(PATCH_KEYS)) {
+    if (!where.startsWith(prefix) || Object.hasOwn(INPUT_KEYS, where)) continue;
+    const name = where.slice(prefix.length);
+    if (!Object.hasOwn(proto, name)) continue;
+    const inner = proto[name];
+    defineMethod(
+      proto,
+      name,
+      namedFunction(name, function (args) {
+        return inner.apply(this, withGettersRead(args, recordPosition(where, at, args)));
       }),
     );
   }
