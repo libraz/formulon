@@ -1,0 +1,15 @@
+suite: undefined_name_range_endpoint
+description: >
+  SHEETS and AREAS of a range whose endpoint is an undefined name: the range operator's #NAME? before the function counts
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: undefined_name_range_endpoint_s9
+    setup: {  }
+    formula: "=SHEETS(A1:NoSuchName)"
+    formula_cell: M40
+
+  - id: undefined_name_range_endpoint_a5
+    setup: {  }
+    formula: "=AREAS(A1:NoSuchName)"
+    formula_cell: Q36

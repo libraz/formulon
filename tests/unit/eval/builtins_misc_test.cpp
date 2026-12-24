@@ -702,6 +702,16 @@ TEST(BuiltinsAreas, SpillReferenceToAPlainValueIsNoReference) {
   }
 }
 
+// A range operator is evaluated before AREAS counts it: an undefined name as an endpoint is #NAME?.
+TEST(BuiltinsAreas, UndefinedNameEndpointIsNameError) {
+  const Value v = EvalSource("=AREAS(A1:NoSuchName)");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Name);
+  const Value box = EvalSource("=AREAS(A1:B2:C3)");
+  ASSERT_TRUE(box.is_number());
+  EXPECT_EQ(box.as_number(), 1.0);
+}
+
 // A LET binding is transparent to the structural count: the bound source AST
 // decides the answer, not the opaque `NameRef` wrapper.
 TEST(BuiltinsAreas, LetBoundRangeCountsItsSourceShape) {

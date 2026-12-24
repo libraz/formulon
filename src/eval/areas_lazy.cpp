@@ -60,7 +60,18 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
   const parser::NodeKind k = n.kind();
   // Every node kind the engine treats as a single rectangular reference
   // counts as exactly one area.
-  if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp) {
+  if (k == parser::NodeKind::Ref) {
+    return 1;
+  }
+  // A range is one area once it evaluates; an endpoint that fails (an undefined name is #NAME?) is its error.
+  if (k == parser::NodeKind::RangeOp) {
+    std::string_view sheet;
+    RefArea area{};
+    Value err = Value::blank();
+    if (!eval_reference_area(n, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)) {
+      *propagated = err;
+      return kAreasPropagate;
+    }
     return 1;
   }
   // A name counts the areas of the reference it stands for, so

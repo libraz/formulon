@@ -1,0 +1,37 @@
+{
+  "suite": "undefined_name_range_endpoint",
+  "description": "SHEETS and AREAS of a range whose endpoint is an undefined name: the range operator's #NAME? before the function counts\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T19:13:38Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "undefined_name_range_endpoint_s9",
+      "formula": "=SHEETS(A1:NoSuchName)",
+      "setup": {},
+      "formula_cell": "M40",
+      "expect": {
+        "kind": "error",
+        "code": "#NAME?"
+      }
+    },
+    {
+      "id": "undefined_name_range_endpoint_a5",
+      "formula": "=AREAS(A1:NoSuchName)",
+      "setup": {},
+      "formula_cell": "Q36",
+      "expect": {
+        "kind": "error",
+        "code": "#NAME?"
+      }
+    }
+  ]
+}

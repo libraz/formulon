@@ -603,6 +603,20 @@ TEST(BuiltinsSheets, RangeIsOne) {
   EXPECT_EQ(v.as_number(), 1.0);
 }
 
+// A range operator is evaluated before SHEETS counts it: an undefined name as an endpoint is #NAME?.
+TEST(BuiltinsSheets, UndefinedNameEndpointIsNameError) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  wb.set_defined_names({DefinedName{"Ref_S1", "Sheet1!$B$2", -1, false, ""}});
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  const Value bad = EvalWith("=SHEETS(A1:NoSuchName)", ctx);
+  ASSERT_TRUE(bad.is_error());
+  EXPECT_EQ(bad.as_error(), ErrorCode::Name);
+  const Value good = EvalWith("=SHEETS(A1:Ref_S1)", ctx);
+  ASSERT_TRUE(good.is_number());
+  EXPECT_EQ(good.as_number(), 1.0);
+}
+
 TEST(BuiltinsSheets, NonReferenceIsNA) {
   Workbook wb = MakeThreeSheetWorkbook();
   EvalState state;

@@ -651,10 +651,19 @@ Value eval_sheets_lazy(const parser::AstNode& call, Arena& arena, const Function
     }
     return Value::number(static_cast<double>((first < last ? last - first : first - last) + 1U));
   }
-  // A single-sheet reference or range counts one sheet.
-  if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::RangeOp ||
-      arg.kind() == parser::NodeKind::StructuredRef) {
+  // A single-sheet reference counts one sheet.
+  if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::StructuredRef) {
     return Value::number(1.0);
+  }
+  // A range is evaluated first: an endpoint that fails (an undefined name is #NAME?) is its error.
+  if (arg.kind() == parser::NodeKind::RangeOp) {
+    std::string_view sheet;
+    RefArea area{};
+    Value err = Value::blank();
+    // Only the shape is read.
+    return eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)
+               ? Value::number(1.0)
+               : err;
   }
   // A name, LET binding, spill reference, reference-returning call or intersection that evaluates to one area counts
   // its one sheet; anything else is read below.
@@ -662,7 +671,7 @@ Value eval_sheets_lazy(const parser::AstNode& call, Arena& arena, const Function
     std::string_view sheet;
     RefArea area{};
     Value err = Value::blank();
-    if (eval_reference_area(arg, arena, registry, ctx, &sheet, &area, &err)) {
+    if (eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)) {
       return Value::number(1.0);
     }
   }
