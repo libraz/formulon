@@ -492,40 +492,41 @@ std::string JsWorkbook::sheetName(uint32_t idx) const {
 
 // ---- Recalc / calc mode --------------------------------------------------
 
+namespace {
+
+// Runs one recalc pass with the progress callback's throw flag cleared around it. An engine failure
+// wins, as the more specific answer; otherwise a throwing callback, which the engine saw only as a
+// cancellation, is the reported failure.
+template <typename Pass>
+bool run_recalc_pass(bool* callback_threw, Pass pass) {
+  *callback_threw = false;
+  const fm_status_t rc = pass();
+  const bool threw = *callback_threw;
+  *callback_threw = false;
+  if (!succeeded(rc)) {
+    return false;
+  }
+  if (threw) {
+    record_progress_callback_threw();
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
+
 void JsWorkbook::recalc() {
   if (!live()) {
     return;
   }
-  progress_callback_threw_ = false;
-  fm_status_t rc = fm_workbook_recalc(handle_);
-  const bool callback_threw = progress_callback_threw_;
-  progress_callback_threw_ = false;
-  // An engine failure wins: it carries its own diagnostic and is the more
-  // specific answer. Otherwise a throwing progress callback, which the
-  // engine only saw as a cancellation, becomes the reported failure.
-  if (rc == 0 && callback_threw) {
-    record_progress_callback_threw();
-    return;
-  }
-  succeeded(rc);
+  (void)run_recalc_pass(&progress_callback_threw_, [this] { return fm_workbook_recalc(handle_); });
 }
 
 void JsWorkbook::recalcFull() {
   if (!live()) {
     return;
   }
-  progress_callback_threw_ = false;
-  fm_status_t rc = fm_workbook_recalc_full(handle_);
-  const bool callback_threw = progress_callback_threw_;
-  progress_callback_threw_ = false;
-  // An engine failure wins: it carries its own diagnostic and is the more
-  // specific answer. Otherwise a throwing progress callback, which the
-  // engine only saw as a cancellation, becomes the reported failure.
-  if (rc == 0 && callback_threw) {
-    record_progress_callback_threw();
-    return;
-  }
-  succeeded(rc);
+  (void)run_recalc_pass(&progress_callback_threw_, [this] { return fm_workbook_recalc_full(handle_); });
 }
 
 namespace {
@@ -561,34 +562,21 @@ bool read_recalc_thread_count(const emscripten::val& threadCount, const std::str
   return true;
 }
 
-}  // namespace
+using ParallelRecalcFn = fm_status_t (*)(fm_workbook_t*, uint32_t, fm_parallel_recalc_stats_info_t*);
 
-JsParallelRecalcStats JsWorkbook::recalcParallel(emscripten::val threadCount) {
+// Shared body of the parallel recalc entry points. A pass that did not finish, an engine failure or a
+// throwing progress callback, reports no counters.
+JsParallelRecalcStats parallel_recalc(fm_workbook_t* handle, bool* callback_threw, ParallelRecalcFn fn,
+                                      const char* method, const emscripten::val& threadCount) {
   JsParallelRecalcStats r;
-  if (!live()) {
-    return r;
-  }
-
   uint32_t native_thread_count = 0;
-  if (!read_recalc_thread_count(threadCount, "Workbook.recalcParallel", &native_thread_count)) {
+  if (!read_recalc_thread_count(threadCount, method, &native_thread_count)) {
     return r;
   }
-
   fm_parallel_recalc_stats_info_t stats = FM_STRUCT_INIT(fm_parallel_recalc_stats_info_t);
-  progress_callback_threw_ = false;
-  const fm_status_t rc = fm_workbook_recalc_parallel(handle_, native_thread_count, &stats);
-  const bool callback_threw = progress_callback_threw_;
-  progress_callback_threw_ = false;
-  if (!succeeded(rc)) {
+  if (!run_recalc_pass(callback_threw, [&] { return fn(handle, native_thread_count, &stats); })) {
     return r;
   }
-  if (callback_threw) {
-    // Same shape as an engine failure: the pass did not finish, so the
-    // counters are not reported.
-    record_progress_callback_threw();
-    return r;
-  }
-
   // Keep these counters as JS numbers. Values through 2^53-1 are represented
   // exactly by a double, and the public TypeScript contract documents that
   // precision boundary rather than leaking a runtime-dependent BigInt.
@@ -602,43 +590,22 @@ JsParallelRecalcStats JsWorkbook::recalcParallel(emscripten::val threadCount) {
   return r;
 }
 
-JsParallelRecalcStats JsWorkbook::recalcFullParallel(emscripten::val threadCount) {
-  JsParallelRecalcStats r;
+}  // namespace
+
+JsParallelRecalcStats JsWorkbook::recalcParallel(emscripten::val threadCount) {
   if (!live()) {
-    return r;
+    return JsParallelRecalcStats();
   }
+  return parallel_recalc(handle_, &progress_callback_threw_, &fm_workbook_recalc_parallel, "Workbook.recalcParallel",
+                         threadCount);
+}
 
-  uint32_t native_thread_count = 0;
-  if (!read_recalc_thread_count(threadCount, "Workbook.recalcFullParallel", &native_thread_count)) {
-    return r;
+JsParallelRecalcStats JsWorkbook::recalcFullParallel(emscripten::val threadCount) {
+  if (!live()) {
+    return JsParallelRecalcStats();
   }
-
-  fm_parallel_recalc_stats_info_t stats = FM_STRUCT_INIT(fm_parallel_recalc_stats_info_t);
-  progress_callback_threw_ = false;
-  const fm_status_t rc = fm_workbook_recalc_full_parallel(handle_, native_thread_count, &stats);
-  const bool callback_threw = progress_callback_threw_;
-  progress_callback_threw_ = false;
-  if (!succeeded(rc)) {
-    return r;
-  }
-  if (callback_threw) {
-    // Same shape as an engine failure: the pass did not finish, so the
-    // counters are not reported.
-    record_progress_callback_threw();
-    return r;
-  }
-
-  // Keep these counters as JS numbers. Values through 2^53-1 are represented
-  // exactly by a double, and the public TypeScript contract documents that
-  // precision boundary rather than leaking a runtime-dependent BigInt.
-  r.cellsEvaluated = static_cast<double>(stats.cells_evaluated);
-  r.sccsProcessed = static_cast<double>(stats.sccs_processed);
-  r.parallelSteps = static_cast<double>(stats.parallel_steps);
-  r.serialFallbackSteps = static_cast<double>(stats.serial_fallback_steps);
-  r.cycleRecoveries = static_cast<double>(stats.cycle_recoveries);
-  r.workerThreadsStarted = stats.worker_threads_started;
-  r.workerThreadsUsed = stats.worker_threads_used;
-  return r;
+  return parallel_recalc(handle_, &progress_callback_threw_, &fm_workbook_recalc_full_parallel,
+                         "Workbook.recalcFullParallel", threadCount);
 }
 
 bool JsWorkbook::hasDirtyCells() const {
