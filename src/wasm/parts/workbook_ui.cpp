@@ -813,7 +813,7 @@ emscripten::val JsWorkbook::addThreadedComment(uint32_t sheet, emscripten::val c
   const char* const id = reader.optional_string(comment, "id", id_store, "comment.id");
   const std::string person_id = reader.required_string(comment, "personId", "comment.personId");
   const char* const created = reader.optional_string(comment, "created", created_store, "comment.created");
-  const std::string text = reader.required_string(comment, "text", "text");
+  const std::string text = reader.required_string(comment, "text", "comment.text");
   // An omitted or null parentId is NULL, which opens a thread.
   std::string parent_store;
   const char* parent_id = reader.optional_string(comment, "parentId", parent_store, "comment.parentId");
@@ -836,7 +836,7 @@ emscripten::val JsWorkbook::addThreadedComment(uint32_t sheet, emscripten::val c
   c.created = created;
   c.text = text.c_str();
   c.parent_id = parent_id;
-  c.done = reader.boolean(comment, "done", false, "done") ? 1 : 0;
+  c.done = reader.boolean(comment, "done", false, "comment.done") ? 1 : 0;
   c.mentions = mentions.items.empty() ? nullptr : mentions.items.data();
   c.mentions_count = static_cast<uint32_t>(mentions.items.size());
   const char* out_id = nullptr;
