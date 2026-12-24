@@ -1414,9 +1414,6 @@ class TableStyleDefaults:
     pivot_style_name: Optional[str]
 
 
-_ALIGNMENT_SIGNED = ("relative_indent",)
-
-
 @dataclass(frozen=True)
 class ExternalLink:
     """An external-link record of the workbook.
