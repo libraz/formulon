@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -35,6 +36,7 @@
 #include "cf/cf_types.h"
 #include "cf/cf_x14_id.h"
 #include "io/cf_overlay.h"
+#include "io/styles_writer.h"
 #include "io/xlsb/cf_records.h"
 #include "parser/formula_prefix.h"
 #include "utils/error.h"
@@ -64,6 +66,9 @@ using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::ordinal_of;
 using formulon::c_api::parts::patch_op_ok;
 using formulon::c_api::parts::patch_op_ok_without_clear;
+using formulon::c_api::parts::prepare_dxf;
+using formulon::c_api::parts::PreparedNumFmt;
+using formulon::c_api::parts::register_dxf_num_fmt;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::text_or_empty;
@@ -828,6 +833,16 @@ extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet
   if (auto rc = check_payload_colors(*rule); rc != 0) {
     return rc;
   }
+  if (rule->format != nullptr && rule->has_dxf_index != 0) {
+    return invalid_argument("format must not be given with dxf_index");
+  }
+  formulon::DifferentialFormat format;
+  std::optional<PreparedNumFmt> format_num_fmt;
+  if (rule->format != nullptr) {
+    if (auto rc = prepare_dxf(wb->workbook(), rule->format, &format, &format_num_fmt); rc != 0) {
+      return rc;
+    }
+  }
 
   formulon::cf::ConditionalFormat new_block;
   new_block.sqref = sqref_from_c(rule->ranges, rule->range_count);
@@ -841,6 +856,13 @@ extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet
   }
   if (auto rc = assign_id(*rule, wb->workbook().sheet(sheet_index), sheet_index, &out_rule); rc != 0) {
     return rc;
+  }
+  if (rule->format != nullptr) {
+    // Registered last, once every check has passed; a passed prepare leaves nothing for it to refuse.
+    if (auto rc = register_dxf_num_fmt(wb->workbook(), format_num_fmt, &format); rc != 0) {
+      return rc;
+    }
+    out_rule.dxf_id = formulon::io::intern_dxf(wb->workbook().mutable_styles(), std::move(format));
   }
   ingest_rule_formulas(wb, *rule, KeptFormulas{}, &out_rule);
 

@@ -364,6 +364,13 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.has_dxf_index = 1;
     rule.dxf_index = reader.u32_value(dxf_index, 0U, "rule.dxfIndex");
   }
+  DxfStore format_store;
+  fm_dxf_t format{};
+  const emscripten::val format_value = reader.value(v, "format", "rule.format");
+  if (js_value_present(format_value) && reader.require_object(format_value, "rule.format")) {
+    pull_dxf(reader, format_value, "rule.format", format_store, format);
+    rule.format = &format;
+  }
   rule.ranges = merge_ranges.empty() ? nullptr : merge_ranges.data();
   rule.range_count = merge_ranges.size();
   rule.formula1 = reader.optional_string(v, "formula1", formula1, "rule.formula1");

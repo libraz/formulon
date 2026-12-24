@@ -297,12 +297,9 @@ void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_x
   }
 }
 
-/// A differential-format record and the strings it borrows.
-struct DxfStorage {
-  std::string number_format;
-  std::vector<fm_gradient_stop_t> fill_stops;
-  fm_dxf_t dxf{};
-};
+}  // namespace
+
+namespace detail {
 
 void PullDxfRecord(CheckedSpecReader& reader, const Napi::Object& record, DxfStorage* storage) {
   fm_dxf_t& dxf = storage->dxf;
@@ -340,6 +337,10 @@ void PullDxfRecord(CheckedSpecReader& reader, const Napi::Object& record, DxfSto
     PullProtection(reader, protection, &dxf.protection);
   }
 }
+
+}  // namespace detail
+
+namespace {
 
 // ---- Cell-format patch ------------------------------------------------
 //
@@ -666,16 +667,18 @@ Napi::Value Workbook::SetCellStyleXf(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value Workbook::AddDxf(const Napi::CallbackInfo& info) {
-  DxfStorage storage;
+  detail::DxfStorage storage;
   return AddStyleRecord<uint32_t>(
-      info, [&](CheckedSpecReader& reader, const Napi::Object& record) { PullDxfRecord(reader, record, &storage); },
+      info,
+      [&](CheckedSpecReader& reader, const Napi::Object& record) { detail::PullDxfRecord(reader, record, &storage); },
       [&](fm_workbook_t* handle, uint32_t* idx) { return fm_workbook_add_dxf(handle, &storage.dxf, idx); });
 }
 
 Napi::Value Workbook::SetDxf(const Napi::CallbackInfo& info) {
-  DxfStorage storage;
+  detail::DxfStorage storage;
   return SetStyleRecord(
-      info, 1, [&](CheckedSpecReader& reader, const Napi::Object& record) { PullDxfRecord(reader, record, &storage); },
+      info, 1,
+      [&](CheckedSpecReader& reader, const Napi::Object& record) { detail::PullDxfRecord(reader, record, &storage); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_dxf(handle, ArgU32(info, 0), &storage.dxf); });
 }
 

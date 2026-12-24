@@ -25,6 +25,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_cf_add_merge_test.cpp
   formulon_c_cf_authoring_test.cpp
   formulon_c_cf_evaluation_test.cpp
+  formulon_c_cf_inline_format_test.cpp
   formulon_c_cf_overlay_test.cpp
   formulon_c_cf_rule_position_test.cpp
   formulon_c_cf_validation_test.cpp

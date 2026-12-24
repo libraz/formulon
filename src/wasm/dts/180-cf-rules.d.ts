@@ -157,8 +157,9 @@ interface CfRuleInputBase {
 /** A rule that applies a differential format, given by `format` or `dxfIndex`. Giving both throws `TypeError`; giving
  *  neither applies no formatting. */
 interface CfFormatRuleInputBase extends CfRuleInputBase {
-  /** A format registered as a new differential format and applied by the rule. */
-  format?: CellFormatPatch;
+  /** A format added to the workbook's differential formats with the rule, which applies it; an identical stored format
+   *  is reused. A refused rule adds none. */
+  format?: DxfInput;
   /** The index into the workbook's differential formats of the format to apply; omitted applies no format. */
   dxfIndex?: number;
 }

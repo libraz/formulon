@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "c_api/borrowed_arena.h"
+#include "node_addon/parts/styles_internal.h"
 #include "node_addon/parts/workbook_class.h"
 
 namespace formulon_node {
@@ -311,6 +312,12 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   rule.dxf_index = reader.U32(v, "dxfIndex", 0U, &dxf_index_present);
   if (dxf_index_present) {
     rule.has_dxf_index = 1;
+  }
+  detail::DxfStorage format_storage;
+  Napi::Object format;
+  if (reader.Object(v, "format", &format)) {
+    detail::PullDxfRecord(reader, format, &format_storage);
+    rule.format = &format_storage.dxf;
   }
   rule.ranges = ranges_buf.empty() ? nullptr : ranges_buf.data();
   rule.range_count = ranges_buf.size();

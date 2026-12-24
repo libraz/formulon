@@ -3146,7 +3146,7 @@ const INPUT_NESTED_KEYS = Object.freeze({
     ],
     'dataBar.max': ['gte', 'type', 'value'],
     'dataBar.min': ['gte', 'type', 'value'],
-    format: ['alignment', 'border', 'fill', 'font', 'numberFormat', 'protection', 'source'],
+    format: ['alignment', 'border', 'fill', 'font', 'numberFormat', 'protection'],
     'format.alignment': [
       'horizontal',
       'indent',
@@ -8511,7 +8511,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       );
     }
 
-    // An inline `format` is registered as a new differential format and reaches the raw method as its `dxfIndex`.
+    // An inline `format` is added with the rule in one call, so a refused rule leaves no differential format behind.
     addCfRule(input) {
       const where = 'Sheet.addCfRule';
       const raw = rawOf(this.#workbook);
@@ -8522,10 +8522,6 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         if (present(input.dxfIndex)) throw new TypeError(`${label}.format must not be given with dxfIndex`);
         const format = requireObject(input.format, `${label}.format`);
         refuseOtherKeys(`${label}.format`, format, DXF_INPUT_KEYS);
-        const spec = readableCopy(input);
-        delete spec.format;
-        spec.dxfIndex = raw.addDxf(format);
-        input = spec;
       }
       return raw.addCfRule(sheet, input);
     }

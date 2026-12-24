@@ -7492,7 +7492,7 @@ entries:
     was: { c: fm_sheet_cf_add_rule, js: addConditionalFormat, py: add_conditional_format }
     facade: handwritten
     add_returns: key
-    note: "A rule read from a file keeps a formula entry refuses (a macro-only call, a LAMBDA in a formula or threshold), and passing such a rule back is refused; Excel repairs a saved book whose rule or threshold formula holds a LAMBDA."
+    note: "A rule read from a file keeps a formula entry refuses (a macro-only call, a LAMBDA in a formula or threshold), and passing such a rule back is refused; Excel repairs a saved book whose rule or threshold formula holds a LAMBDA. An inline `format` is added with the rule, so a refused rule leaves no differential format; it is refused together with `dxfIndex`."
   cf_rule.remove:
     kind: op
     scope: sheet

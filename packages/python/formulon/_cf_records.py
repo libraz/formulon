@@ -21,7 +21,7 @@ from ._enums import (
     IconSetName,
     _enum,
 )
-from ._style_records import Color, ColorInput
+from ._style_records import Color, ColorInput, Dxf, DxfInput
 
 
 @dataclass(frozen=True)
@@ -426,8 +426,12 @@ class _CfRuleInput:
 
 @dataclass(kw_only=True)
 class _CfFormatRuleInput(_CfRuleInput):
-    """A rule that applies a differential format."""
+    """A rule that applies a differential format, given by ``format`` or ``dxf_index``. Giving both is ``TypeError``;
+    giving neither applies no formatting."""
 
+    #: A format added to the workbook's differential formats with the rule, which applies it; an identical stored format
+    #: is reused. A refused rule adds none.
+    format: Optional[Union[DxfInput, Dxf]] = None
     #: The index into the workbook's differential formats of the format to apply; ``None`` applies no format.
     dxf_index: Optional[int] = None
 

@@ -602,6 +602,7 @@ CF_RULE = Struct(
         ("icon_set_floor", CFVO_BLOB),
         ("icon_set_icons", PTR),
         ("icon_set_icon_count", U32),
+        ("format", PTR),
     ],
 )
 

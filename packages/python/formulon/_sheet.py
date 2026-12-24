@@ -162,6 +162,8 @@ from ._workbook import (
     DisplayStatus,
     DisplayText,
     DrawingPlacementInput,
+    Dxf,
+    DxfInput,
     ErrorCode,
     ExcelError,
     ExcelPicture,
@@ -258,6 +260,7 @@ from ._workbook import (
     _pack_cell_rect_array,
     _pack_cell_rect_at,
     _pack_color,
+    _pack_dxf,
     _pack_mentions,
     _pack_optional_color,
     _pack_phonetic_run_array,
@@ -7119,15 +7122,28 @@ class Sheet(_NoCopy):
         ``rule.data_bar`` or ``rule.icon_set``. ``rule.ranges`` takes :class:`CellRect` values, A1 ranges or
         one A1 range string.
 
+        ``rule.format`` adds a differential format with the rule, as :meth:`WorkbookOoxml.add_dxf` does, and the
+        rule applies it; a refused rule adds none.
+
         Raises:
           AlreadyExistsError: when ``rule.id`` is already used on the sheet.
-          SecurityError: when more than 16384 ranges are given.
+          SecurityError: when more than 16384 ranges are given, or ``rule.format`` has a fill with more than 1024
+            gradient stops.
+          InvalidArgumentError: for a ``rule.format`` :meth:`WorkbookOoxml.add_dxf` refuses.
+          FormulonError: with ``StatusCode.PRECONDITION_FAILED`` for a ``rule.format`` number format
+            :meth:`WorkbookOoxml.add_number_format` refuses at a full table.
         """
         sheet = self._index()
         ranges = _cell_rects(self._workbook, rule.ranges, "rule.ranges")
         operator = getattr(rule, "operator", None)
         time_period = getattr(rule, "time_period", None)
         dxf_index = getattr(rule, "dxf_index", None)
+        dxf_format = getattr(rule, "format", None)
+        if dxf_format is not None:
+            if not isinstance(dxf_format, (DxfInput, Dxf)):
+                raise TypeError(_argument_message("rule.format", "must be a DxfInput"))
+            if dxf_index is not None:
+                raise TypeError(_argument_message("rule.format", "must not be given with dxf_index"))
         rank = getattr(rule, "rank", None)
         std_dev = getattr(rule, "std_dev", None)
         color_scale = getattr(rule, "color_scale", None)
@@ -7285,6 +7301,10 @@ class Sheet(_NoCopy):
                         )
                     LIB.write_bytes(ptr + ro["icon_set_icons"][1], struct.pack("<I", icons_ptr))
                     LIB.write_bytes(ptr + ro["icon_set_icon_count"][1], struct.pack("<I", len(icon_set.icons)))
+            if dxf_format is not None:
+                format_ptr = scope.struct(S.DXF_RECORD)
+                _pack_dxf(format_ptr, dxf_format, scope)
+                LIB.write_bytes(ptr + ro["format"][1], struct.pack("<I", format_ptr))
             _check(LIB.fm_sheet_add_cf_rule(h, _uint(sheet, "sheet_index", role="sheet"), ptr, out))
             return LIB.read_cstr(LIB.read_u32(out))
 

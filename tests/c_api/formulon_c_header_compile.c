@@ -76,7 +76,7 @@ EXPECT_FLAG_BEFORE(fm_cf_rule_t, rank);
 EXPECT_FLAG_BEFORE(fm_cf_rule_t, data_bar_min_length_pct);
 EXPECT_FLAG_BEFORE(fm_cf_rule_t, data_bar_max_length_pct);
 EXPECT_FLAG_BEFORE(fm_chart_spec_t, legend);
-_Static_assert(sizeof(fm_cf_rule_t) == (sizeof(void*) == 4 ? 352 : 424), "fm_cf_rule_t ABI layout changed");
+_Static_assert(sizeof(fm_cf_rule_t) == (sizeof(void*) == 4 ? 360 : 432), "fm_cf_rule_t ABI layout changed");
 EXPECT_FLAGGED_INDEX(fm_function_metadata_info_t, max_arity);
 EXPECT_FLAGGED_INDEX(fm_filter_column_t, dxf_index);
 EXPECT_FLAGGED_INDEX(fm_pivot_cache_options_t, missing_items_limit);

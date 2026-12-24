@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <deque>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -1009,6 +1010,17 @@ fm_drawing_placement_spec_t pull_drawing_placement(JsNarrowNumericReader& reader
 /// keys of a kind-specific patch; an omitted key is `KEEP`. The stores own the returned strings.
 fm_drawing_patch_t pull_drawing_patch(JsNarrowNumericReader& reader, const emscripten::val& patch, const char* param,
                                       std::string& name_store, std::string& description_store);
+
+/// Owns the strings and gradient stops a pulled `fm_dxf_t` borrows.
+struct DxfStore {
+  std::string font_name;
+  std::string num_fmt_code;
+  std::vector<fm_gradient_stop_t> fill_stops;
+};
+
+/// Reads a `DxfInput` record into `dxf`; errors report each key under `parent`, or bare when it is empty.
+void pull_dxf(JsNarrowNumericReader& reader, const emscripten::val& rec, std::string_view parent, DxfStore& store,
+              fm_dxf_t& dxf);
 
 /// Keeps the bytes behind the pointers of a chart or shape paint input alive: its strings, the literal points of a
 /// series source and the transforms of a drawing colour.

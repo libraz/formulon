@@ -7696,6 +7696,448 @@ FM_API fm_status_t fm_cf_results_get_match_at(const fm_cf_results_t* results, si
                                               fm_cf_match_info_t* out);
 
 /* -------------------------------------------------------------------------- */
+/* Style records                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** @brief `fm_cell_xf_t::horizontal` values (OOXML `ST_HorizontalAlignment` order). */
+typedef enum {
+  FM_HORIZONTAL_ALIGN_GENERAL = 0,
+  FM_HORIZONTAL_ALIGN_LEFT = 1,
+  FM_HORIZONTAL_ALIGN_CENTER = 2,
+  FM_HORIZONTAL_ALIGN_RIGHT = 3,
+  FM_HORIZONTAL_ALIGN_FILL = 4,
+  FM_HORIZONTAL_ALIGN_JUSTIFY = 5,
+  FM_HORIZONTAL_ALIGN_CENTER_CONTINUOUS = 6,
+  FM_HORIZONTAL_ALIGN_DISTRIBUTED = 7
+} fm_horizontal_align_t;
+
+/** @brief `fm_cell_xf_t::vertical` values (OOXML `ST_VerticalAlignment` order). */
+typedef enum {
+  FM_VERTICAL_ALIGN_TOP = 0,
+  FM_VERTICAL_ALIGN_CENTER = 1,
+  FM_VERTICAL_ALIGN_BOTTOM = 2,
+  FM_VERTICAL_ALIGN_JUSTIFY = 3,
+  FM_VERTICAL_ALIGN_DISTRIBUTED = 4
+} fm_vertical_align_t;
+
+/** @brief `fm_cell_xf_t::reading_order` values. */
+typedef enum {
+  FM_READING_ORDER_CONTEXT = 0,
+  FM_READING_ORDER_LEFT_TO_RIGHT = 1,
+  FM_READING_ORDER_RIGHT_TO_LEFT = 2
+} fm_reading_order_t;
+
+/**
+ * @brief The `<alignment>` child of an xf or a differential format.
+ *
+ * Frozen value type: no `struct_size`. Each `has_*` flag says whether its
+ * attribute is stated; a value whose flag is 0 is ignored on input and reads
+ * as the schema default. A stated value is written as stated, even when it
+ * equals the default. The fields follow `fm_alignment_patch_t`.
+ */
+typedef struct {
+  /** 1 when the horizontal alignment is stated; 0 means the attribute is omitted. */
+  int32_t has_horizontal;
+  /** The horizontal alignment, an `fm_horizontal_align_t`. */
+  int32_t horizontal;
+  /** 1 when the vertical alignment is stated; 0 means the attribute is omitted (bottom). */
+  int32_t has_vertical;
+  /** The vertical alignment, an `fm_vertical_align_t`. */
+  int32_t vertical;
+  /** 1 when the wrap-text flag is stated; 0 means the attribute is omitted. */
+  int32_t has_wrap_text;
+  /** Whether text wraps within the cell. */
+  int32_t wrap_text;
+  /** 1 when the shrink-to-fit flag is stated; 0 means the attribute is omitted. */
+  int32_t has_shrink_to_fit;
+  /** Whether text shrinks to fit the cell width. */
+  int32_t shrink_to_fit;
+  /** 1 when the indent is stated; 0 means the attribute is omitted. */
+  int32_t has_indent;
+  /** The indent level, 0 to 255. */
+  int32_t indent;
+  /** 1 when the text rotation is stated; 0 means the attribute is omitted. */
+  int32_t has_text_rotation;
+  /** The text rotation in degrees, 0 to 180, or 255 for vertical text. A file can store 181 to 254, which
+   *  `fm_workbook_set_cell_xf` and `fm_workbook_set_cell_style_xf` take back when it equals the replaced record's. */
+  int32_t text_rotation;
+  /** 1 when the reading order is stated; 0 means the attribute is omitted. */
+  int32_t has_reading_order;
+  /** The text reading order, an `fm_reading_order_t`. */
+  int32_t reading_order;
+  /** 1 when the justify-last-line flag is stated; 0 means the attribute is omitted. */
+  int32_t has_justify_last_line;
+  /** Whether the last line is justified; effective with distributed horizontal alignment. */
+  int32_t justify_last_line;
+  /** 1 when the relative indent is stated; 0 means the attribute is omitted. */
+  int32_t has_relative_indent;
+  /** The signed indent relative to the parent style. */
+  int32_t relative_indent;
+} fm_alignment_t;
+
+/**
+ * @brief The `<protection>` child of an xf or a differential format.
+ *
+ * Frozen value type: no `struct_size`. Each `has_*` flag says whether its
+ * attribute is stated; a value whose flag is 0 is ignored on input and reads
+ * as the schema default (locked, not hidden). A stated value is written as
+ * stated, even when it equals the default. The fields follow
+ * `fm_cell_protection_patch_t`.
+ */
+typedef struct {
+  /** 1 when `locked` is stated; 0 means the attribute is omitted. */
+  int32_t has_locked;
+  /** Whether cells are locked once the sheet is protected. */
+  int32_t locked;
+  /** 1 when `hidden` is stated; 0 means the attribute is omitted. */
+  int32_t has_hidden;
+  /** Whether the formula is hidden once the sheet is protected. */
+  int32_t hidden;
+} fm_cell_protection_t;
+
+/**
+ * @brief Plain-data projection of a `formulon::io::CellXf` record.
+ *
+ * Frozen value type (an element of `fm_styles_batch_spec_t`): no
+ * `struct_size`.
+ *
+ * The record carries the table references, the `<alignment>` child, the six
+ * `apply*` flags, `quotePrefix` and the `<protection>` child. `has_alignment`
+ * is authoritative on input: 0 ignores `alignment`, and 1 with no stated
+ * attribute is an empty `<alignment/>`. A zero-initialized record therefore
+ * means an omitted alignment child and is deduplicated with the default XF.
+ *
+ * `has_protection` is authoritative on input as well: 0 ignores `protection`,
+ * and 1 with no stated attribute is an empty `<protection/>`. The protection
+ * attributes take part in XF deduplication, so two records differing only in
+ * protection stay distinct.
+ *
+ * Bindings copy the struct out of the workbook's styles table; subsequent
+ * mutations to the workbook do not invalidate the copy.
+ */
+typedef struct {
+  /** Index of the font in the workbook font table. */
+  uint32_t font_index;
+  /** Index of the fill in the workbook fill table. */
+  uint32_t fill_index;
+  /** Index of the border in the workbook border table. */
+  uint32_t border_index;
+  /** The number format id (0 to 65535): a built-in id or one declared in `<numFmts>`. */
+  uint32_t num_fmt_id;
+  /** Index into `<cellStyleXfs>` of the named style this format inherits from. */
+  uint32_t style_xf_index;
+  /** 1 when the record has an `<alignment>` child, even an empty one; 0 means the child is omitted. */
+  int32_t has_alignment;
+  /** The `<alignment>` child; read only when `has_alignment` is 1. */
+  fm_alignment_t alignment;
+  /** Whether this record's number format overrides the one of its parent named style. */
+  int32_t apply_number_format;
+  /** Whether this record's font overrides the one of its parent named style. */
+  int32_t apply_font;
+  /** Whether this record's fill overrides the one of its parent named style. */
+  int32_t apply_fill;
+  /** Whether this record's border overrides the one of its parent named style. */
+  int32_t apply_border;
+  /** Whether this record's alignment overrides the one of its parent named style. */
+  int32_t apply_alignment;
+  /** Whether this record's protection overrides the one of its parent named style. */
+  int32_t apply_protection;
+  /** Whether the cell text carries a leading apostrophe that marks it as text. */
+  int32_t quote_prefix;
+  /** 1 when the record has a `<protection>` child, even an empty one; 0 means the child is omitted. */
+  int32_t has_protection;
+  /** The `<protection>` child; read only when `has_protection` is 1. */
+  fm_cell_protection_t protection;
+} fm_cell_xf_t;
+
+/** @brief `fm_font_t::underline` values (OOXML `ST_UnderlineValues` order). */
+typedef enum {
+  FM_UNDERLINE_STYLE_NONE = 0,
+  FM_UNDERLINE_STYLE_SINGLE = 1,
+  FM_UNDERLINE_STYLE_DOUBLE = 2,
+  FM_UNDERLINE_STYLE_SINGLE_ACCOUNTING = 3,
+  FM_UNDERLINE_STYLE_DOUBLE_ACCOUNTING = 4
+} fm_underline_style_t;
+
+/** @brief `fm_font_t::vert_align` values. */
+typedef enum {
+  FM_FONT_VERTICAL_ALIGN_BASELINE = 0,
+  FM_FONT_VERTICAL_ALIGN_SUPERSCRIPT = 1,
+  FM_FONT_VERTICAL_ALIGN_SUBSCRIPT = 2
+} fm_font_vertical_align_t;
+
+/** @brief `fm_font_t::scheme` values. */
+typedef enum { FM_FONT_SCHEME_NONE = 0, FM_FONT_SCHEME_MAJOR = 1, FM_FONT_SCHEME_MINOR = 2 } fm_font_scheme_t;
+
+/** @brief `fm_font_t::family` values (OOXML `<family>` classes). */
+typedef enum {
+  /** The absent value: a font stating it has no `<family>` element. */
+  FM_FONT_FAMILY_NOT_APPLICABLE = 0,
+  FM_FONT_FAMILY_ROMAN = 1,
+  FM_FONT_FAMILY_SWISS = 2,
+  FM_FONT_FAMILY_MODERN = 3,
+  FM_FONT_FAMILY_SCRIPT = 4,
+  FM_FONT_FAMILY_DECORATIVE = 5
+} fm_font_family_t;
+
+/**
+ * @brief Plain-data projection of a `formulon::io::FontRecord`.
+ *
+ * Frozen value type (an element of `fm_styles_batch_spec_t`): its layout never
+ * changes, and extension goes through new functions.
+ *
+ * `name` is a NUL-terminated UTF-8 model-backed view into the workbook's
+ * styles table; it is valid until the next mutation of the font list
+ * (`fm_workbook_add_font`, `fm_workbook_set_font`) or until the handle is
+ * destroyed. Reads do not invalidate it.
+ *
+ * The `has_*` flags distinguish an absent OOXML element from an explicit
+ * `val="0"`. They matter for a differential font, where an absent `<b>`
+ * means "leave the source formatting unchanged" while `<b val="0"/>`
+ * means "switch bold off". A cell font saves a false flag the way Excel
+ * does, as no flag at all, so after a save and reload it reads as absent
+ * (`has_*` 0).
+ *
+ * A required cell-font attribute with no absent state inherits from the Normal
+ * font when cleared: `has_size_pt == 0` for the size, `name == NULL` for the
+ * name (`fm_workbook_set_default_font` keeps the current one). An attribute
+ * with an absent state goes absent: `FM_COLOR_KIND_NONE` writes no `<color>`.
+ *
+ * A cell font that states no family, no charset and `scheme` 0 is stored as the
+ * font Excel holds after loading it: the family and charset of its face
+ * (`Arial` is family 2; a face the engine has not measured gets neither), and
+ * the canonical name of an alias. The same completion applies to a font read
+ * from a file.
+ *
+ * A font with `scheme` minor or major takes the name of the theme's face for the
+ * workbook profile's script (the script entry for a ja, ko, zh or th profile,
+ * the latin face for any other), whenever the font, the theme or the profile
+ * changes; the name given for it is replaced. A theme with no entry for the
+ * script leaves the name as it is.
+ */
+typedef struct {
+  /** The typeface name as UTF-8; NULL when the font names none, which on a cell font takes the Normal style's name. */
+  const char* name;
+  /** The font size in points, 1 to 409. Read only when `has_size_pt` is 1; a cell font without one takes the Normal
+   *  style's size. */
+  double size_pt;
+  /** Whether the font is bold. Read only when `has_bold` is 1. */
+  int32_t bold;
+  /** Whether the font is italic. Read only when `has_italic` is 1. */
+  int32_t italic;
+  /** Whether the text is struck through. Read only when `has_strike` is 1. */
+  int32_t strike;
+  /** 1 when the font has a `<b>` element, so `bold` is read; 0 means the element is absent. */
+  int32_t has_bold;
+  /** 1 when the font has a `<i>` element, so `italic` is read; 0 means the element is absent. */
+  int32_t has_italic;
+  /** 1 when the font has a `<strike>` element, so `strike` is read; 0 means the element is absent. */
+  int32_t has_strike;
+  /** 1 when the font has a `<family>` element, so `family` is read; 0 means the element is absent. A stated
+   *  family of 0 is absent too and reads back as 0 here. */
+  int32_t has_family;
+  /** 1 when the font has a `<charset>` element, so `charset` is read; 0 means the element is absent. A stated
+   *  charset of 0 is absent too and reads back as 0 here. */
+  int32_t has_charset;
+  /** 1 when the font has a `<sz>` element, so `size_pt` is read; 0 means the element is absent. */
+  int32_t has_size_pt;
+  /** Whether the glyphs are drawn as outlines. Read only when `has_outline` is 1. */
+  int32_t outline;
+  /** Whether the glyphs carry a shadow. Read only when `has_shadow` is 1. */
+  int32_t shadow;
+  /** Whether the glyphs are condensed. Read only when `has_condense` is 1. */
+  int32_t condense;
+  /** Whether the glyphs are extended. Read only when `has_extend` is 1. */
+  int32_t extend;
+  /** 1 when the font has a `<outline>` element, so `outline` is read; 0 means the element is absent. */
+  int32_t has_outline;
+  /** 1 when the font has a `<shadow>` element, so `shadow` is read; 0 means the element is absent. */
+  int32_t has_shadow;
+  /** 1 when the font has a `<condense>` element, so `condense` is read; 0 means the element is absent. */
+  int32_t has_condense;
+  /** 1 when the font has a `<extend>` element, so `extend` is read; 0 means the element is absent. */
+  int32_t has_extend;
+  /** The underline style. */
+  int32_t underline;
+  /** The vertical alignment of the text run (baseline, superscript or subscript). */
+  int32_t vert_align;
+  /** The font-family class. Read only when `has_family` is 1. */
+  int32_t family;
+  /** The charset codepage id, 0 to 255 (for example 128 for Shift_JIS). Read only when `has_charset` is 1. */
+  int32_t charset;
+  /** The `<scheme>` link to the workbook theme's major (heading) or minor (body) typeface; `0` is exactly "no
+   *  `<scheme>` element", so it needs no presence flag. Set it only on a workbook that carries a theme part: a link
+   *  into a theme that is not there resolves to nothing. */
+  int32_t scheme;
+  /** The `<color>` element; the none kind without one, which renders as the automatic colour. */
+  fm_color_t color;
+} fm_font_t;
+
+/** @brief One `<stop>` of a gradient fill: a colour at `position` (0..1). */
+typedef struct {
+  /** The position of the stop along the gradient, 0..1. */
+  double position;
+  /** The colour at the stop. */
+  fm_color_t color;
+} fm_gradient_stop_t;
+
+/** @brief `fm_fill_t::gradient_type` values. */
+typedef enum { FM_GRADIENT_TYPE_LINEAR = 0, FM_GRADIENT_TYPE_PATH = 1 } fm_gradient_type_t;
+
+/** @brief `fm_fill_t::pattern` values (OOXML `ST_PatternType` order). */
+typedef enum {
+  FM_FILL_PATTERN_NONE = 0,
+  FM_FILL_PATTERN_SOLID = 1,
+  FM_FILL_PATTERN_MEDIUM_GRAY = 2,
+  FM_FILL_PATTERN_DARK_GRAY = 3,
+  FM_FILL_PATTERN_LIGHT_GRAY = 4,
+  FM_FILL_PATTERN_DARK_HORIZONTAL = 5,
+  FM_FILL_PATTERN_DARK_VERTICAL = 6,
+  FM_FILL_PATTERN_DARK_DOWN = 7,
+  FM_FILL_PATTERN_DARK_UP = 8,
+  FM_FILL_PATTERN_DARK_GRID = 9,
+  FM_FILL_PATTERN_DARK_TRELLIS = 10,
+  FM_FILL_PATTERN_LIGHT_HORIZONTAL = 11,
+  FM_FILL_PATTERN_LIGHT_VERTICAL = 12,
+  FM_FILL_PATTERN_LIGHT_DOWN = 13,
+  FM_FILL_PATTERN_LIGHT_UP = 14,
+  FM_FILL_PATTERN_LIGHT_GRID = 15,
+  FM_FILL_PATTERN_LIGHT_TRELLIS = 16,
+  FM_FILL_PATTERN_GRAY125 = 17,
+  FM_FILL_PATTERN_GRAY0625 = 18
+} fm_fill_pattern_t;
+
+/**
+ * @brief Plain-data projection of a `formulon::io::FillRecord`.
+ *
+ * Frozen value type (an element of `fm_styles_batch_spec_t`): its layout never
+ * changes, and extension goes through new functions.
+ */
+typedef struct {
+  /** The fill pattern (none, solid or one of the standard patterns). */
+  int32_t pattern;
+  /** The pattern's `<fgColor>`; the none kind when the element is absent. */
+  fm_color_t foreground;
+  /** The pattern's `<bgColor>`; the none kind when the element is absent. */
+  fm_color_t background;
+  /** 1 when the record is a `<gradientFill>`, in which case the pattern fields are ignored; 0 means a pattern fill. */
+  int32_t has_gradient;
+  /** Whether the gradient is linear or path; read only when `has_gradient` is 1. */
+  int32_t gradient_type;
+  /** The angle of a linear gradient in degrees. */
+  double gradient_angle_deg;
+  /** The left edge (0..1) of a path gradient's focus. */
+  double gradient_left;
+  /** The right edge (0..1) of a path gradient's focus. */
+  double gradient_right;
+  /** The top edge (0..1) of a path gradient's focus. */
+  double gradient_top;
+  /** The bottom edge (0..1) of a path gradient's focus. */
+  double gradient_bottom;
+  /** The gradient's colour stops; a non-finite number is stored as 0, and a write with more than 1024 stops fails with
+   *  `FM_STATUS_SECURITY_RESOURCE_LIMIT` (context `part=gradient_stops requested=<n> limit=1024`). On a read the array
+   * is valid until the next `fm_workbook_get_fill_at` / `fm_workbook_get_dxf_at` call, a mutation or handle
+   * destruction; on a write it is borrowed for the call. */
+  const fm_gradient_stop_t* gradient_stops;
+  /** The number of entries in `gradient_stops`. */
+  uint32_t gradient_stop_count;
+} fm_fill_t;
+
+/** @brief `fm_border_side_t::style` values (OOXML `ST_BorderStyle` order). */
+typedef enum {
+  FM_BORDER_STYLE_NONE = 0,
+  FM_BORDER_STYLE_THIN = 1,
+  FM_BORDER_STYLE_MEDIUM = 2,
+  FM_BORDER_STYLE_DASHED = 3,
+  FM_BORDER_STYLE_DOTTED = 4,
+  FM_BORDER_STYLE_THICK = 5,
+  FM_BORDER_STYLE_DOUBLE = 6,
+  FM_BORDER_STYLE_HAIR = 7,
+  FM_BORDER_STYLE_MEDIUM_DASHED = 8,
+  FM_BORDER_STYLE_DASH_DOT = 9,
+  FM_BORDER_STYLE_MEDIUM_DASH_DOT = 10,
+  FM_BORDER_STYLE_DASH_DOT_DOT = 11,
+  FM_BORDER_STYLE_MEDIUM_DASH_DOT_DOT = 12,
+  FM_BORDER_STYLE_SLANT_DASH_DOT = 13
+} fm_border_style_t;
+
+/**
+ * @brief Plain-data projection of one side of a
+ *        `formulon::io::BorderRecord`.
+ */
+typedef struct {
+  /** The line style of the side (none, thin, medium, dashed, ...). */
+  int32_t style;
+  /** The side's `<color>`; the none kind without one. */
+  fm_color_t color;
+} fm_border_side_t;
+
+/**
+ * @brief Plain-data projection of a `formulon::io::BorderRecord`.
+ *
+ * Frozen value type (an element of `fm_styles_batch_spec_t`): its layout never
+ * changes, and extension goes through new functions.
+ *
+ * `diagonal_up` / `diagonal_down` carry the boolean flags as `0`/`1` int32_t to
+ * match the rest of the binding surface.
+ */
+typedef struct {
+  /** The left side. */
+  fm_border_side_t left;
+  /** The right side. */
+  fm_border_side_t right;
+  /** The top side. */
+  fm_border_side_t top;
+  /** The bottom side. */
+  fm_border_side_t bottom;
+  /** The line drawn diagonally; `diagonal_up` and `diagonal_down` choose its directions. */
+  fm_border_side_t diagonal;
+  /** Whether the diagonal runs from bottom left to top right. */
+  int32_t diagonal_up;
+  /** Whether the diagonal runs from top left to bottom right. */
+  int32_t diagonal_down;
+} fm_border_t;
+
+/**
+ * @brief Plain-data projection of one OOXML `<dxf>` differential format.
+ *
+ * Frozen value type: no `struct_size`.
+ *
+ * `number_format` is a model-backed view, valid until the next styles-table
+ * mutation (including `fm_workbook_add_dxf`) or until the handle is
+ * destroyed; reads do not invalidate it. A stored `<alignment>` attribute
+ * outside the range `fm_alignment_t` documents reads as omitted, and a stored
+ * `<protection>` attribute that is not a boolean reads as omitted.
+ */
+typedef struct {
+  /** 1 when the format sets a font; 0 means it does not. */
+  int32_t has_font;
+  /** The font part; read only when `has_font` is 1. */
+  fm_font_t font;
+  /** 1 when the format sets a fill; 0 means it does not. */
+  int32_t has_fill;
+  /** The fill part; read only when `has_fill` is 1. */
+  fm_fill_t fill;
+  /** 1 when the format sets a border; 0 means it does not. */
+  int32_t has_border;
+  /** The border part; read only when `has_border` is 1. */
+  fm_border_t border;
+  /** The number format code as UTF-8, read as `fm_workbook_add_number_format` reads it; read back, as
+   *  `fm_workbook_get_number_format` reads it. NULL when the format sets
+   *  none, and an empty string on input is the same state (api-conventions.md §5 rule 30). The format's id is
+   *  assigned on save. */
+  const char* number_format;
+  /** 1 when the format sets an `<alignment>` child, even an empty one; 0 means it does not. */
+  int32_t has_alignment;
+  /** The alignment part; read only when `has_alignment` is 1. */
+  fm_alignment_t alignment;
+  /** 1 when the format sets a `<protection>` child, even an empty one; 0 means it does not. */
+  int32_t has_protection;
+  /** The protection part; read only when `has_protection` is 1. */
+  fm_cell_protection_t protection;
+} fm_dxf_t;
+
+/* -------------------------------------------------------------------------- */
 /* Conditional formatting — mutation                                          */
 /* -------------------------------------------------------------------------- */
 
@@ -7808,7 +8250,8 @@ typedef struct {
  * `has_<field>` of 0 leaves its field at the default its doc names, and an enum's 0 is its default. A read returns
  * `FM_TRISTATE_TRUE` or `FM_TRISTATE_FALSE`, never `DEFAULT`, and sets `has_data_bar_min_length_pct`,
  * `has_data_bar_max_length_pct` and `has_icon_set_floor` on a payload that carries them, so the record feeds back into
- * `fm_sheet_add_cf_rule` unchanged.
+ * `fm_sheet_add_cf_rule` unchanged. `format` is input only: an add with one stores the differential format with the
+ * rule, and a read leaves it `NULL` and names that format through `has_dxf_index` and `dxf_index`.
  *
  * String fields use C-string convention: `NULL` means "absent",
  * non-`NULL` is a NUL-terminated view. On the input path
@@ -7981,6 +8424,9 @@ typedef struct {
   const fm_cf_icon_t* icon_set_icons;
   /** The number of entries in `icon_set_icons`. */
   uint32_t icon_set_icon_count;
+  /** A differential format to add with the rule, which applies it; `NULL` for none. Input only: a read sets it to
+   *  `NULL` and reports the format through `dxf_index`. Refused with `has_dxf_index` 1. */
+  const fm_dxf_t* format;
 } fm_cf_rule_t;
 
 /**
@@ -8090,6 +8536,10 @@ FM_API fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, size_t sheet_in
  * with the formula Excel stores for the rule, relative to the top-left
  * corner of the bounding box of `rule.ranges` (e.g. `NOT(ISERROR(SEARCH("ab",B1)))`).
  *
+ * A non-`NULL` `rule.format` is added as `fm_workbook_add_dxf` adds a record, deduplicating against the
+ * table, and the rule applies it. Every check of the rule and the format runs before either is stored, so a
+ * refused call leaves the styles table, its number formats and the sheet's rules as they were.
+ *
  * Lifetime: transient.
  *
  * @return `FM_STATUS_OK` (0) on success;
@@ -8097,7 +8547,10 @@ FM_API fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, size_t sheet_in
  *           `rule.ranges` is `NULL` while `rule.range_count > 0`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when `rule.range_count` exceeds the per-call range
- *           cap of 16,384 (context `part=ranges requested=<n> limit=16384`);
+ *           cap of 16,384 (context `part=ranges requested=<n> limit=16384`), or `rule.format` fails as
+ *           `fm_workbook_add_dxf` states;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) and `FM_STATUS_PRECONDITION_FAILED` (9) when
+ *           `rule.format` fails as `fm_workbook_add_dxf` states;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when `rule.id` is already used on the sheet, in any case, stored or
  *           engine-assigned (checked after the record's other fields, so an invalid rule reports 2 first);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `rule.range_count == 0`,
@@ -8111,7 +8564,8 @@ FM_API fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, size_t sheet_in
  *           / `rule.op` / `rule.time_period` / `rule.icon_set` /
  *           `rule.data_bar_axis_position` or any present `fm_cfvo_t`
  *           `type` names no declared enumerator, when `rule.dxf_index` is
- *           present but past the end of the workbook's `<dxfs>` table,
+ *           present but past the end of the workbook's `<dxfs>` table, when `rule.format` is
+ *           non-`NULL` with `rule.has_dxf_index` 1 or fails as `fm_workbook_add_dxf` states,
  *           when a visual payload is missing / malformed, or when
  *           `rule.priority <= 0` and an existing rule already holds
  *           `INT32_MAX`, so the auto-assigned priority would overflow;
@@ -13719,405 +14173,6 @@ FM_API fm_status_t fm_set_log_sink(fm_log_sink_cb sink, void* user_data);
 /* Styles                                                                     */
 /* -------------------------------------------------------------------------- */
 
-/** @brief `fm_cell_xf_t::horizontal` values (OOXML `ST_HorizontalAlignment` order). */
-typedef enum {
-  FM_HORIZONTAL_ALIGN_GENERAL = 0,
-  FM_HORIZONTAL_ALIGN_LEFT = 1,
-  FM_HORIZONTAL_ALIGN_CENTER = 2,
-  FM_HORIZONTAL_ALIGN_RIGHT = 3,
-  FM_HORIZONTAL_ALIGN_FILL = 4,
-  FM_HORIZONTAL_ALIGN_JUSTIFY = 5,
-  FM_HORIZONTAL_ALIGN_CENTER_CONTINUOUS = 6,
-  FM_HORIZONTAL_ALIGN_DISTRIBUTED = 7
-} fm_horizontal_align_t;
-
-/** @brief `fm_cell_xf_t::vertical` values (OOXML `ST_VerticalAlignment` order). */
-typedef enum {
-  FM_VERTICAL_ALIGN_TOP = 0,
-  FM_VERTICAL_ALIGN_CENTER = 1,
-  FM_VERTICAL_ALIGN_BOTTOM = 2,
-  FM_VERTICAL_ALIGN_JUSTIFY = 3,
-  FM_VERTICAL_ALIGN_DISTRIBUTED = 4
-} fm_vertical_align_t;
-
-/** @brief `fm_cell_xf_t::reading_order` values. */
-typedef enum {
-  FM_READING_ORDER_CONTEXT = 0,
-  FM_READING_ORDER_LEFT_TO_RIGHT = 1,
-  FM_READING_ORDER_RIGHT_TO_LEFT = 2
-} fm_reading_order_t;
-
-/**
- * @brief The `<alignment>` child of an xf or a differential format.
- *
- * Frozen value type: no `struct_size`. Each `has_*` flag says whether its
- * attribute is stated; a value whose flag is 0 is ignored on input and reads
- * as the schema default. A stated value is written as stated, even when it
- * equals the default. The fields follow `fm_alignment_patch_t`.
- */
-typedef struct {
-  /** 1 when the horizontal alignment is stated; 0 means the attribute is omitted. */
-  int32_t has_horizontal;
-  /** The horizontal alignment, an `fm_horizontal_align_t`. */
-  int32_t horizontal;
-  /** 1 when the vertical alignment is stated; 0 means the attribute is omitted (bottom). */
-  int32_t has_vertical;
-  /** The vertical alignment, an `fm_vertical_align_t`. */
-  int32_t vertical;
-  /** 1 when the wrap-text flag is stated; 0 means the attribute is omitted. */
-  int32_t has_wrap_text;
-  /** Whether text wraps within the cell. */
-  int32_t wrap_text;
-  /** 1 when the shrink-to-fit flag is stated; 0 means the attribute is omitted. */
-  int32_t has_shrink_to_fit;
-  /** Whether text shrinks to fit the cell width. */
-  int32_t shrink_to_fit;
-  /** 1 when the indent is stated; 0 means the attribute is omitted. */
-  int32_t has_indent;
-  /** The indent level, 0 to 255. */
-  int32_t indent;
-  /** 1 when the text rotation is stated; 0 means the attribute is omitted. */
-  int32_t has_text_rotation;
-  /** The text rotation in degrees, 0 to 180, or 255 for vertical text. A file can store 181 to 254, which
-   *  `fm_workbook_set_cell_xf` and `fm_workbook_set_cell_style_xf` take back when it equals the replaced record's. */
-  int32_t text_rotation;
-  /** 1 when the reading order is stated; 0 means the attribute is omitted. */
-  int32_t has_reading_order;
-  /** The text reading order, an `fm_reading_order_t`. */
-  int32_t reading_order;
-  /** 1 when the justify-last-line flag is stated; 0 means the attribute is omitted. */
-  int32_t has_justify_last_line;
-  /** Whether the last line is justified; effective with distributed horizontal alignment. */
-  int32_t justify_last_line;
-  /** 1 when the relative indent is stated; 0 means the attribute is omitted. */
-  int32_t has_relative_indent;
-  /** The signed indent relative to the parent style. */
-  int32_t relative_indent;
-} fm_alignment_t;
-
-/**
- * @brief The `<protection>` child of an xf or a differential format.
- *
- * Frozen value type: no `struct_size`. Each `has_*` flag says whether its
- * attribute is stated; a value whose flag is 0 is ignored on input and reads
- * as the schema default (locked, not hidden). A stated value is written as
- * stated, even when it equals the default. The fields follow
- * `fm_cell_protection_patch_t`.
- */
-typedef struct {
-  /** 1 when `locked` is stated; 0 means the attribute is omitted. */
-  int32_t has_locked;
-  /** Whether cells are locked once the sheet is protected. */
-  int32_t locked;
-  /** 1 when `hidden` is stated; 0 means the attribute is omitted. */
-  int32_t has_hidden;
-  /** Whether the formula is hidden once the sheet is protected. */
-  int32_t hidden;
-} fm_cell_protection_t;
-
-/**
- * @brief Plain-data projection of a `formulon::io::CellXf` record.
- *
- * Frozen value type (an element of `fm_styles_batch_spec_t`): no
- * `struct_size`.
- *
- * The record carries the table references, the `<alignment>` child, the six
- * `apply*` flags, `quotePrefix` and the `<protection>` child. `has_alignment`
- * is authoritative on input: 0 ignores `alignment`, and 1 with no stated
- * attribute is an empty `<alignment/>`. A zero-initialized record therefore
- * means an omitted alignment child and is deduplicated with the default XF.
- *
- * `has_protection` is authoritative on input as well: 0 ignores `protection`,
- * and 1 with no stated attribute is an empty `<protection/>`. The protection
- * attributes take part in XF deduplication, so two records differing only in
- * protection stay distinct.
- *
- * Bindings copy the struct out of the workbook's styles table; subsequent
- * mutations to the workbook do not invalidate the copy.
- */
-typedef struct {
-  /** Index of the font in the workbook font table. */
-  uint32_t font_index;
-  /** Index of the fill in the workbook fill table. */
-  uint32_t fill_index;
-  /** Index of the border in the workbook border table. */
-  uint32_t border_index;
-  /** The number format id (0 to 65535): a built-in id or one declared in `<numFmts>`. */
-  uint32_t num_fmt_id;
-  /** Index into `<cellStyleXfs>` of the named style this format inherits from. */
-  uint32_t style_xf_index;
-  /** 1 when the record has an `<alignment>` child, even an empty one; 0 means the child is omitted. */
-  int32_t has_alignment;
-  /** The `<alignment>` child; read only when `has_alignment` is 1. */
-  fm_alignment_t alignment;
-  /** Whether this record's number format overrides the one of its parent named style. */
-  int32_t apply_number_format;
-  /** Whether this record's font overrides the one of its parent named style. */
-  int32_t apply_font;
-  /** Whether this record's fill overrides the one of its parent named style. */
-  int32_t apply_fill;
-  /** Whether this record's border overrides the one of its parent named style. */
-  int32_t apply_border;
-  /** Whether this record's alignment overrides the one of its parent named style. */
-  int32_t apply_alignment;
-  /** Whether this record's protection overrides the one of its parent named style. */
-  int32_t apply_protection;
-  /** Whether the cell text carries a leading apostrophe that marks it as text. */
-  int32_t quote_prefix;
-  /** 1 when the record has a `<protection>` child, even an empty one; 0 means the child is omitted. */
-  int32_t has_protection;
-  /** The `<protection>` child; read only when `has_protection` is 1. */
-  fm_cell_protection_t protection;
-} fm_cell_xf_t;
-
-/** @brief `fm_font_t::underline` values (OOXML `ST_UnderlineValues` order). */
-typedef enum {
-  FM_UNDERLINE_STYLE_NONE = 0,
-  FM_UNDERLINE_STYLE_SINGLE = 1,
-  FM_UNDERLINE_STYLE_DOUBLE = 2,
-  FM_UNDERLINE_STYLE_SINGLE_ACCOUNTING = 3,
-  FM_UNDERLINE_STYLE_DOUBLE_ACCOUNTING = 4
-} fm_underline_style_t;
-
-/** @brief `fm_font_t::vert_align` values. */
-typedef enum {
-  FM_FONT_VERTICAL_ALIGN_BASELINE = 0,
-  FM_FONT_VERTICAL_ALIGN_SUPERSCRIPT = 1,
-  FM_FONT_VERTICAL_ALIGN_SUBSCRIPT = 2
-} fm_font_vertical_align_t;
-
-/** @brief `fm_font_t::scheme` values. */
-typedef enum { FM_FONT_SCHEME_NONE = 0, FM_FONT_SCHEME_MAJOR = 1, FM_FONT_SCHEME_MINOR = 2 } fm_font_scheme_t;
-
-/** @brief `fm_font_t::family` values (OOXML `<family>` classes). */
-typedef enum {
-  /** The absent value: a font stating it has no `<family>` element. */
-  FM_FONT_FAMILY_NOT_APPLICABLE = 0,
-  FM_FONT_FAMILY_ROMAN = 1,
-  FM_FONT_FAMILY_SWISS = 2,
-  FM_FONT_FAMILY_MODERN = 3,
-  FM_FONT_FAMILY_SCRIPT = 4,
-  FM_FONT_FAMILY_DECORATIVE = 5
-} fm_font_family_t;
-
-/**
- * @brief Plain-data projection of a `formulon::io::FontRecord`.
- *
- * Frozen value type (an element of `fm_styles_batch_spec_t`): its layout never
- * changes, and extension goes through new functions.
- *
- * `name` is a NUL-terminated UTF-8 model-backed view into the workbook's
- * styles table; it is valid until the next mutation of the font list
- * (`fm_workbook_add_font`, `fm_workbook_set_font`) or until the handle is
- * destroyed. Reads do not invalidate it.
- *
- * The `has_*` flags distinguish an absent OOXML element from an explicit
- * `val="0"`. They matter for a differential font, where an absent `<b>`
- * means "leave the source formatting unchanged" while `<b val="0"/>`
- * means "switch bold off". A cell font saves a false flag the way Excel
- * does, as no flag at all, so after a save and reload it reads as absent
- * (`has_*` 0).
- *
- * A required cell-font attribute with no absent state inherits from the Normal
- * font when cleared: `has_size_pt == 0` for the size, `name == NULL` for the
- * name (`fm_workbook_set_default_font` keeps the current one). An attribute
- * with an absent state goes absent: `FM_COLOR_KIND_NONE` writes no `<color>`.
- *
- * A cell font that states no family, no charset and `scheme` 0 is stored as the
- * font Excel holds after loading it: the family and charset of its face
- * (`Arial` is family 2; a face the engine has not measured gets neither), and
- * the canonical name of an alias. The same completion applies to a font read
- * from a file.
- *
- * A font with `scheme` minor or major takes the name of the theme's face for the
- * workbook profile's script (the script entry for a ja, ko, zh or th profile,
- * the latin face for any other), whenever the font, the theme or the profile
- * changes; the name given for it is replaced. A theme with no entry for the
- * script leaves the name as it is.
- */
-typedef struct {
-  /** The typeface name as UTF-8; NULL when the font names none, which on a cell font takes the Normal style's name. */
-  const char* name;
-  /** The font size in points, 1 to 409. Read only when `has_size_pt` is 1; a cell font without one takes the Normal
-   *  style's size. */
-  double size_pt;
-  /** Whether the font is bold. Read only when `has_bold` is 1. */
-  int32_t bold;
-  /** Whether the font is italic. Read only when `has_italic` is 1. */
-  int32_t italic;
-  /** Whether the text is struck through. Read only when `has_strike` is 1. */
-  int32_t strike;
-  /** 1 when the font has a `<b>` element, so `bold` is read; 0 means the element is absent. */
-  int32_t has_bold;
-  /** 1 when the font has a `<i>` element, so `italic` is read; 0 means the element is absent. */
-  int32_t has_italic;
-  /** 1 when the font has a `<strike>` element, so `strike` is read; 0 means the element is absent. */
-  int32_t has_strike;
-  /** 1 when the font has a `<family>` element, so `family` is read; 0 means the element is absent. A stated
-   *  family of 0 is absent too and reads back as 0 here. */
-  int32_t has_family;
-  /** 1 when the font has a `<charset>` element, so `charset` is read; 0 means the element is absent. A stated
-   *  charset of 0 is absent too and reads back as 0 here. */
-  int32_t has_charset;
-  /** 1 when the font has a `<sz>` element, so `size_pt` is read; 0 means the element is absent. */
-  int32_t has_size_pt;
-  /** Whether the glyphs are drawn as outlines. Read only when `has_outline` is 1. */
-  int32_t outline;
-  /** Whether the glyphs carry a shadow. Read only when `has_shadow` is 1. */
-  int32_t shadow;
-  /** Whether the glyphs are condensed. Read only when `has_condense` is 1. */
-  int32_t condense;
-  /** Whether the glyphs are extended. Read only when `has_extend` is 1. */
-  int32_t extend;
-  /** 1 when the font has a `<outline>` element, so `outline` is read; 0 means the element is absent. */
-  int32_t has_outline;
-  /** 1 when the font has a `<shadow>` element, so `shadow` is read; 0 means the element is absent. */
-  int32_t has_shadow;
-  /** 1 when the font has a `<condense>` element, so `condense` is read; 0 means the element is absent. */
-  int32_t has_condense;
-  /** 1 when the font has a `<extend>` element, so `extend` is read; 0 means the element is absent. */
-  int32_t has_extend;
-  /** The underline style. */
-  int32_t underline;
-  /** The vertical alignment of the text run (baseline, superscript or subscript). */
-  int32_t vert_align;
-  /** The font-family class. Read only when `has_family` is 1. */
-  int32_t family;
-  /** The charset codepage id, 0 to 255 (for example 128 for Shift_JIS). Read only when `has_charset` is 1. */
-  int32_t charset;
-  /** The `<scheme>` link to the workbook theme's major (heading) or minor (body) typeface; `0` is exactly "no
-   *  `<scheme>` element", so it needs no presence flag. Set it only on a workbook that carries a theme part: a link
-   *  into a theme that is not there resolves to nothing. */
-  int32_t scheme;
-  /** The `<color>` element; the none kind without one, which renders as the automatic colour. */
-  fm_color_t color;
-} fm_font_t;
-
-/** @brief One `<stop>` of a gradient fill: a colour at `position` (0..1). */
-typedef struct {
-  /** The position of the stop along the gradient, 0..1. */
-  double position;
-  /** The colour at the stop. */
-  fm_color_t color;
-} fm_gradient_stop_t;
-
-/** @brief `fm_fill_t::gradient_type` values. */
-typedef enum { FM_GRADIENT_TYPE_LINEAR = 0, FM_GRADIENT_TYPE_PATH = 1 } fm_gradient_type_t;
-
-/** @brief `fm_fill_t::pattern` values (OOXML `ST_PatternType` order). */
-typedef enum {
-  FM_FILL_PATTERN_NONE = 0,
-  FM_FILL_PATTERN_SOLID = 1,
-  FM_FILL_PATTERN_MEDIUM_GRAY = 2,
-  FM_FILL_PATTERN_DARK_GRAY = 3,
-  FM_FILL_PATTERN_LIGHT_GRAY = 4,
-  FM_FILL_PATTERN_DARK_HORIZONTAL = 5,
-  FM_FILL_PATTERN_DARK_VERTICAL = 6,
-  FM_FILL_PATTERN_DARK_DOWN = 7,
-  FM_FILL_PATTERN_DARK_UP = 8,
-  FM_FILL_PATTERN_DARK_GRID = 9,
-  FM_FILL_PATTERN_DARK_TRELLIS = 10,
-  FM_FILL_PATTERN_LIGHT_HORIZONTAL = 11,
-  FM_FILL_PATTERN_LIGHT_VERTICAL = 12,
-  FM_FILL_PATTERN_LIGHT_DOWN = 13,
-  FM_FILL_PATTERN_LIGHT_UP = 14,
-  FM_FILL_PATTERN_LIGHT_GRID = 15,
-  FM_FILL_PATTERN_LIGHT_TRELLIS = 16,
-  FM_FILL_PATTERN_GRAY125 = 17,
-  FM_FILL_PATTERN_GRAY0625 = 18
-} fm_fill_pattern_t;
-
-/**
- * @brief Plain-data projection of a `formulon::io::FillRecord`.
- *
- * Frozen value type (an element of `fm_styles_batch_spec_t`): its layout never
- * changes, and extension goes through new functions.
- */
-typedef struct {
-  /** The fill pattern (none, solid or one of the standard patterns). */
-  int32_t pattern;
-  /** The pattern's `<fgColor>`; the none kind when the element is absent. */
-  fm_color_t foreground;
-  /** The pattern's `<bgColor>`; the none kind when the element is absent. */
-  fm_color_t background;
-  /** 1 when the record is a `<gradientFill>`, in which case the pattern fields are ignored; 0 means a pattern fill. */
-  int32_t has_gradient;
-  /** Whether the gradient is linear or path; read only when `has_gradient` is 1. */
-  int32_t gradient_type;
-  /** The angle of a linear gradient in degrees. */
-  double gradient_angle_deg;
-  /** The left edge (0..1) of a path gradient's focus. */
-  double gradient_left;
-  /** The right edge (0..1) of a path gradient's focus. */
-  double gradient_right;
-  /** The top edge (0..1) of a path gradient's focus. */
-  double gradient_top;
-  /** The bottom edge (0..1) of a path gradient's focus. */
-  double gradient_bottom;
-  /** The gradient's colour stops; a non-finite number is stored as 0, and a write with more than 1024 stops fails with
-   *  `FM_STATUS_SECURITY_RESOURCE_LIMIT` (context `part=gradient_stops requested=<n> limit=1024`). On a read the array
-   * is valid until the next `fm_workbook_get_fill_at` / `fm_workbook_get_dxf_at` call, a mutation or handle
-   * destruction; on a write it is borrowed for the call. */
-  const fm_gradient_stop_t* gradient_stops;
-  /** The number of entries in `gradient_stops`. */
-  uint32_t gradient_stop_count;
-} fm_fill_t;
-
-/** @brief `fm_border_side_t::style` values (OOXML `ST_BorderStyle` order). */
-typedef enum {
-  FM_BORDER_STYLE_NONE = 0,
-  FM_BORDER_STYLE_THIN = 1,
-  FM_BORDER_STYLE_MEDIUM = 2,
-  FM_BORDER_STYLE_DASHED = 3,
-  FM_BORDER_STYLE_DOTTED = 4,
-  FM_BORDER_STYLE_THICK = 5,
-  FM_BORDER_STYLE_DOUBLE = 6,
-  FM_BORDER_STYLE_HAIR = 7,
-  FM_BORDER_STYLE_MEDIUM_DASHED = 8,
-  FM_BORDER_STYLE_DASH_DOT = 9,
-  FM_BORDER_STYLE_MEDIUM_DASH_DOT = 10,
-  FM_BORDER_STYLE_DASH_DOT_DOT = 11,
-  FM_BORDER_STYLE_MEDIUM_DASH_DOT_DOT = 12,
-  FM_BORDER_STYLE_SLANT_DASH_DOT = 13
-} fm_border_style_t;
-
-/**
- * @brief Plain-data projection of one side of a
- *        `formulon::io::BorderRecord`.
- */
-typedef struct {
-  /** The line style of the side (none, thin, medium, dashed, ...). */
-  int32_t style;
-  /** The side's `<color>`; the none kind without one. */
-  fm_color_t color;
-} fm_border_side_t;
-
-/**
- * @brief Plain-data projection of a `formulon::io::BorderRecord`.
- *
- * Frozen value type (an element of `fm_styles_batch_spec_t`): its layout never
- * changes, and extension goes through new functions.
- *
- * `diagonal_up` / `diagonal_down` carry the boolean flags as `0`/`1` int32_t to
- * match the rest of the binding surface.
- */
-typedef struct {
-  /** The left side. */
-  fm_border_side_t left;
-  /** The right side. */
-  fm_border_side_t right;
-  /** The top side. */
-  fm_border_side_t top;
-  /** The bottom side. */
-  fm_border_side_t bottom;
-  /** The line drawn diagonally; `diagonal_up` and `diagonal_down` choose its directions. */
-  fm_border_side_t diagonal;
-  /** Whether the diagonal runs from bottom left to top right. */
-  int32_t diagonal_up;
-  /** Whether the diagonal runs from top left to bottom right. */
-  int32_t diagonal_down;
-} fm_border_t;
-
 /**
  * @brief Partial update of a font (`fm_cell_format_patch_t::font`), with the
  *        fields of `fm_font_t`.
@@ -14473,45 +14528,6 @@ typedef struct {
   /** The output array that receives the id of each number format, one per entry of `num_fmt_codes`. */
   uint32_t* num_fmt_ids;
 } fm_styles_batch_spec_t;
-
-/**
- * @brief Plain-data projection of one OOXML `<dxf>` differential format.
- *
- * Frozen value type: no `struct_size`.
- *
- * `number_format` is a model-backed view, valid until the next styles-table
- * mutation (including `fm_workbook_add_dxf`) or until the handle is
- * destroyed; reads do not invalidate it. A stored `<alignment>` attribute
- * outside the range `fm_alignment_t` documents reads as omitted, and a stored
- * `<protection>` attribute that is not a boolean reads as omitted.
- */
-typedef struct {
-  /** 1 when the format sets a font; 0 means it does not. */
-  int32_t has_font;
-  /** The font part; read only when `has_font` is 1. */
-  fm_font_t font;
-  /** 1 when the format sets a fill; 0 means it does not. */
-  int32_t has_fill;
-  /** The fill part; read only when `has_fill` is 1. */
-  fm_fill_t fill;
-  /** 1 when the format sets a border; 0 means it does not. */
-  int32_t has_border;
-  /** The border part; read only when `has_border` is 1. */
-  fm_border_t border;
-  /** The number format code as UTF-8, read as `fm_workbook_add_number_format` reads it; read back, as
-   *  `fm_workbook_get_number_format` reads it. NULL when the format sets
-   *  none, and an empty string on input is the same state (api-conventions.md §5 rule 30). The format's id is
-   *  assigned on save. */
-  const char* number_format;
-  /** 1 when the format sets an `<alignment>` child, even an empty one; 0 means it does not. */
-  int32_t has_alignment;
-  /** The alignment part; read only when `has_alignment` is 1. */
-  fm_alignment_t alignment;
-  /** 1 when the format sets a `<protection>` child, even an empty one; 0 means it does not. */
-  int32_t has_protection;
-  /** The protection part; read only when `has_protection` is 1. */
-  fm_cell_protection_t protection;
-} fm_dxf_t;
 
 /**
  * @brief Plain-data projection of a `formulon::io::CellStyleRecord`

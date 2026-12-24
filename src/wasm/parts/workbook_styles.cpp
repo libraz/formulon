@@ -566,56 +566,47 @@ void JsWorkbook::setXf(uint32_t xf_index, emscripten::val record) {
       [&](fm_workbook_t* handle) { return fm_workbook_set_cell_xf(handle, xf_index, &xf); });
 }
 
-namespace {
-
-// Owns the strings and gradient stops a pulled `fm_dxf_t` borrows.
-struct DxfStore {
-  std::string font_name;
-  std::string num_fmt_code;
-  std::vector<fm_gradient_stop_t> fill_stops;
-};
-
-void pull_dxf(JsNarrowNumericReader& reader, const emscripten::val& rec, DxfStore& store, fm_dxf_t& dxf) {
-  emscripten::val font = reader.value(rec, "font", "font");
+void pull_dxf(JsNarrowNumericReader& reader, const emscripten::val& rec, std::string_view parent, DxfStore& store,
+              fm_dxf_t& dxf) {
+  const auto at = [&](const char* key) { return binding::field_path(parent, key); };
+  emscripten::val font = reader.value(rec, "font", at("font").c_str());
   if (js_value_present(font)) {
     dxf.has_font = 1;
-    js_pull_font_record(font, &store.font_name, &dxf.font, reader, "font");
+    js_pull_font_record(font, &store.font_name, &dxf.font, reader, at("font"));
   }
 
-  emscripten::val fill = reader.value(rec, "fill", "fill");
+  emscripten::val fill = reader.value(rec, "fill", at("fill").c_str());
   if (js_value_present(fill)) {
     dxf.has_fill = 1;
-    dxf.fill = js_pull_fill_record(fill, &store.fill_stops, reader, "fill");
+    dxf.fill = js_pull_fill_record(fill, &store.fill_stops, reader, at("fill"));
   }
 
-  emscripten::val border = reader.value(rec, "border", "border");
+  emscripten::val border = reader.value(rec, "border", at("border").c_str());
   if (js_value_present(border)) {
     dxf.has_border = 1;
-    dxf.border = js_pull_border_record(border, "border", reader);
+    dxf.border = js_pull_border_record(border, at("border"), reader);
   }
 
-  dxf.number_format = reader.optional_string(rec, "numberFormat", store.num_fmt_code, "numberFormat");
+  dxf.number_format = reader.optional_string(rec, "numberFormat", store.num_fmt_code, at("numberFormat").c_str());
 
-  const emscripten::val alignment = reader.value(rec, "alignment", "alignment");
+  const emscripten::val alignment = reader.value(rec, "alignment", at("alignment").c_str());
   if (js_value_present(alignment)) {
     dxf.has_alignment = 1;
-    js_pull_alignment(alignment, "alignment", &dxf.alignment, reader);
+    js_pull_alignment(alignment, at("alignment"), &dxf.alignment, reader);
   }
-  const emscripten::val protection = reader.value(rec, "protection", "protection");
+  const emscripten::val protection = reader.value(rec, "protection", at("protection").c_str());
   if (js_value_present(protection)) {
     dxf.has_protection = 1;
-    js_pull_protection(protection, "protection", &dxf.protection, reader);
+    js_pull_protection(protection, at("protection"), &dxf.protection, reader);
   }
 }
-
-}  // namespace
 
 uint32_t JsWorkbook::addDxf(emscripten::val record) {
   DxfStore store;
   fm_dxf_t dxf{};
   return add_style_record(
       "Workbook.addDxf", record,
-      [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { pull_dxf(reader, rec, store, dxf); },
+      [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { pull_dxf(reader, rec, {}, store, dxf); },
       [&](fm_workbook_t* handle, std::size_t* idx) { return add_indexed(fm_workbook_add_dxf, handle, &dxf, idx); });
 }
 
@@ -624,7 +615,7 @@ void JsWorkbook::setDxf(uint32_t dxf_index, emscripten::val record) {
   fm_dxf_t dxf{};
   set_style_record(
       "Workbook.setDxf", record,
-      [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { pull_dxf(reader, rec, store, dxf); },
+      [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { pull_dxf(reader, rec, {}, store, dxf); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_dxf(handle, dxf_index, &dxf); });
 }
 
