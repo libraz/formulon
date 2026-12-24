@@ -121,7 +121,7 @@ bool translates(const parser::AstNode& node, const ShapeContext& context) {
   return !parser::any_child_node(node, [&](const parser::AstNode& child) { return !translates(child, context); });
 }
 
-bool names_sheet(const parser::AstNode& node, std::uint16_t formula_sheet, std::size_t sheet,
+bool names_sheet(const parser::AstNode& node, std::optional<std::uint16_t> formula_sheet, std::size_t sheet,
                  const Workbook& workbook) {
   const parser::Reference* lhs = nullptr;
   const parser::Reference* rhs = nullptr;
@@ -143,7 +143,7 @@ bool references_translate(const parser::AstNode& root, std::optional<std::uint16
   return translates(root, context);
 }
 
-bool references_sheet(const parser::AstNode& root, std::uint16_t formula_sheet, std::size_t sheet,
+bool references_sheet(const parser::AstNode& root, std::optional<std::uint16_t> formula_sheet, std::size_t sheet,
                       const Workbook& workbook) {
   return names_sheet(root, formula_sheet, sheet, workbook);
 }

@@ -142,14 +142,49 @@ struct FormulaUpdate {
 
 // The formula side of a row/col edit, at pre-edit keys: what moves or changes text, which formulas register again
 // because their references do not all move by the cell rule (`references_translate`; an opaque formula always
-// does), which had their text rewritten, and which the edit recalculates: those on the edited sheet,
-// rewritten ones and those whose references name it.
+// does), which had their text rewritten, and which the edit recalculates: those on the edited sheet, rewritten
+// ones, those whose static references name it, and those lying between two of the latter (`bracketed_by_readers`).
+// A formula in scope only as rewritten, or as a reader through a name or table, brackets nothing.
 struct RowColFormulas {
   std::vector<FormulaUpdate> updates;
   std::vector<eval::CellNodeId> reregister;
   std::vector<eval::CellNodeId> rewritten;
   std::vector<eval::CellNodeId> scope;
 };
+
+// Two formulas whose static references name the edited sheet, at most this many cells apart in a column or row of
+// another sheet carry the formulas between them into the edit's recalculation; measured against Mac Excel 365
+// structural-edit captures, three apart does and four apart does not.
+constexpr std::uint32_t kBracketSpan = 3;
+
+std::uint64_t cell_key(std::uint32_t row, std::uint32_t col) {
+  return (static_cast<std::uint64_t>(row) << 32U) | col;
+}
+
+// Whether the formula at (row, col) lies strictly between two of `readers` (sorted `cell_key`s of formulas whose static
+// references name the edited sheet) in its column or row, the nearest one on each side, with those two at most
+// `kBracketSpan` apart.
+bool bracketed_by_readers(const std::vector<std::uint64_t>& readers, std::uint32_t row, std::uint32_t col) {
+  // The distance to the nearest reader one way along a line, or 0 when none lies near enough to bracket.
+  const auto reach = [&](std::int64_t row_step, std::int64_t col_step) -> std::uint32_t {
+    for (std::uint32_t d = 1; d < kBracketSpan; ++d) {
+      const std::int64_t r = static_cast<std::int64_t>(row) + row_step * static_cast<std::int64_t>(d);
+      const std::int64_t c = static_cast<std::int64_t>(col) + col_step * static_cast<std::int64_t>(d);
+      if (r >= 0 && c >= 0 &&
+          std::binary_search(readers.begin(), readers.end(),
+                             cell_key(static_cast<std::uint32_t>(r), static_cast<std::uint32_t>(c)))) {
+        return d;
+      }
+    }
+    return 0;
+  };
+  const auto between = [&](std::int64_t row_step, std::int64_t col_step) {
+    const std::uint32_t before = reach(-row_step, -col_step);
+    const std::uint32_t after = reach(row_step, col_step);
+    return before != 0 && after != 0 && before + after <= kBracketSpan;
+  };
+  return between(1, 0) || between(0, 1);
+}
 
 // Walks every formula cell in `sheets`, applying the edit's reference transform. The transform is rebuilt per
 // sheet so its `local_means_target` flag tracks whether the sheet's unqualified references point at the target.
@@ -161,9 +196,13 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
   RowColFormulas out;
   Arena parser_arena;
   const sheet_names::NameList sheet_list = detail::sheet_name_list(sheets);
+  std::vector<std::uint64_t> readers;
+  std::vector<eval::CellNodeId> outside;
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     Sheet& sheet = sheets[sheet_idx];
     const bool local_means_target = sheet_names::equal(sheet.name(), target_sheet);
+    readers.clear();
+    outside.clear();
     const parser::RowColShiftTransform shift = shift_transform(target_sheet, edit, local_means_target, &sheet_list);
     const TableLossTransform transform(shift, table_losses, table_list);
 
@@ -206,6 +245,11 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
         }
         if (!dropped && (local_means_target || ast_changed || names_target)) {
           out.scope.push_back(old_node);
+        } else if (!dropped) {
+          outside.push_back(old_node);
+        }
+        if (names_target) {
+          readers.push_back(cell_key(row, static_cast<std::uint32_t>(col)));
         }
         if (!ast_changed && !cell_moves && !dropped) {
           continue;
@@ -223,6 +267,12 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
         }
         out.updates.push_back(FormulaUpdate{&sheet, old_node, new_node, dropped, ast_changed, std::move(rewritten),
                                             std::move(host_touches)});
+      }
+    }
+    sort_ascending(readers);
+    for (const eval::CellNodeId cell : outside) {
+      if (bracketed_by_readers(readers, cell.row, cell.col)) {
+        out.scope.push_back(cell);
       }
     }
   }
@@ -790,6 +840,21 @@ std::vector<eval::NameRefKey> reshaped_names(const Workbook& wb, const DefinedNa
   return keys;
 }
 
+// The names whose body, before the rewrite, names a cell of the edited sheet: their readers recalculate with the
+// edit though their text stays. An unqualified body reference resolves against each reader's sheet and names none.
+std::vector<eval::NameRefKey> names_on_sheet(const Workbook& wb, const DefinedNameTable& names,
+                                             std::size_t sheet_index) {
+  std::vector<eval::NameRefKey> keys;
+  const DefinedNameTable::BodyReadScope reading(names);
+  for (const DefinedName& entry : names.entries()) {
+    const parser::AstNode* root = names.parsed_body(entry, &eval::parse_name_body);
+    if (root != nullptr && eval::references_sheet(*root, std::nullopt, sheet_index, wb)) {
+      keys.push_back(name_ref_key(entry));
+    }
+  }
+  return keys;
+}
+
 // A name the edit rewrote or erased changes what its readers compute even where a reader keeps its text and key,
 // so each reader clears its spill and recomputes, as a name retarget does. Learned edges go with them.
 void dirty_name_readers(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
@@ -1033,6 +1098,7 @@ struct PreEditSnapshot {
   // Names are judged against their bodies before the rewrite. A formula reaching a shifted range only through a
   // name keeps its text, so its readers are found through the names they looked up.
   const std::vector<eval::NameRefKey> changed_names = reshaped_names(wb, defined_names, sheet_index, edit);
+  const std::vector<eval::NameRefKey> sheet_names_read = names_on_sheet(wb, defined_names, sheet_index);
   std::vector<const parser::RefTransform*> per_sheet_transforms(sheets.size(), &name_rewrite);
   per_sheet_transforms[sheet_index] = &local_rewrite;
   bool names_changed = rewrite_defined_names(defined_names, per_sheet_transforms, name_rewrite);
@@ -1069,6 +1135,17 @@ struct PreEditSnapshot {
   RowColFormulas formulas =
       collect_row_col_formulas(sheets, wb, target_sheet_name, sheet_index, edit, losses, &table_list);
   std::vector<eval::CellNodeId>& reregister = formulas.reregister;
+  // Formulas reading the edited sheet through a name or a table recalculate, but bracket nothing.
+  std::vector<std::string> sheet_tables;
+  for (const TableMetadata& table : wb.tables()) {
+    if (table.sheet_index == sheet_index) {
+      sheet_tables.push_back(eval::name_record_key(table.name));
+    }
+  }
+  const std::vector<eval::CellNodeId> name_readers = mutator.dependents_of_names(sheet_names_read);
+  const std::vector<eval::CellNodeId> table_readers = mutator.dependents_of_tables(sheet_tables);
+  formulas.scope.insert(formulas.scope.end(), name_readers.begin(), name_readers.end());
+  formulas.scope.insert(formulas.scope.end(), table_readers.begin(), table_readers.end());
   if (!changed_names.empty()) {
     const std::vector<eval::CellNodeId> readers = mutator.dependents_of_names(changed_names);
     reregister.insert(reregister.end(), readers.begin(), readers.end());

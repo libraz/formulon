@@ -30,9 +30,10 @@ namespace eval {
 bool references_translate(const parser::AstNode& root, std::optional<std::uint16_t> formula_sheet,
                           std::size_t edited_sheet, const StructuralEdit& edit, const Workbook& workbook);
 
-/// Whether a static reference in `root`, resolved from `formula_sheet`, lies on `sheet`. Like
-/// `references_translate`, it leaves defined names, structured references, 3-D and external references to other paths.
-bool references_sheet(const parser::AstNode& root, std::uint16_t formula_sheet, std::size_t sheet,
+/// Whether a static reference in `root`, resolved from `formula_sheet`, lies on `sheet`. Without a formula sheet (a
+/// defined-name body) an unqualified reference lies on no sheet. Like `references_translate`, it leaves defined
+/// names, structured references, 3-D and external references to other paths.
+bool references_sheet(const parser::AstNode& root, std::optional<std::uint16_t> formula_sheet, std::size_t sheet,
                       const Workbook& workbook);
 
 /// Whether `edit` on `edited_sheet` changes `table`'s rectangle other than by translating it.
