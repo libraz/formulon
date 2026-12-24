@@ -3,6 +3,7 @@
 // agrees with the evaluator's own, every grid class reads as specified, and
 // reads are reported once to the right observer.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -1567,6 +1568,32 @@ TEST_F(GridShapeTest, IndexPicksAnElementOrKeepsASlice) {
   ExpectError(Run(index, {Diagonal(), Value::number(4)}), ErrorCode::Ref, "past the grid");
   ExpectSame(Run(index, {Diagonal(), Array(2, 1, {Value::number(1), Value::number(2)})}),
              Array(2, 1, {Value::error(ErrorCode::Value), Value::error(ErrorCode::Value)}), "array index");
+}
+
+// The grid path decodes its indices as INDEX over an area does: a value within 2^-22 of an integer snaps to it, and
+// `area_num` is the one `select_index_area` already checked, so an omitted or near-integer area 1 picks as area 1.
+TEST_F(GridShapeTest, IndexDecodesItsIndicesAsTheAreaPathDoes) {
+  using Texts = std::vector<std::string>;
+  const LazyEntry index = *find_lazy_entry("INDEX");
+  const Value row = Grid({Area(0, 0, 0, 0), Area(1, 1, 1, 1), Area(2, 2, 2, 2)}, 1, 3);
+  const double at_width = 3.0 - 0x1p-22;
+  const double past_width = std::nextafter(at_width, 0.0);
+  const auto top_row = [](const Value& v) { return v.is_ref() ? static_cast<int>(v.as_ref().areas[0].row_first) : -1; };
+  EXPECT_EQ(top_row(Run(index, {row, Value::number(at_width)})), 2) << "snaps to 3";
+  EXPECT_EQ(top_row(Run(index, {row, Value::number(past_width)})), 1) << "truncates to 2";
+  EXPECT_EQ(top_row(Run(index, {Diagonal(), Value::number(at_width), Value::number(1)})), 2);
+  EXPECT_EQ(top_row(Run(index, {Diagonal(), Value::number(2), Value::number(1), Value::blank()})), 1)
+      << "omitted area_num";
+  EXPECT_EQ(top_row(Run(index, {Diagonal(), Value::number(2), Value::number(1), Value::number(1.0 - 0x1p-23)})), 1)
+      << "near-integer area_num";
+  // A blank index is 0: the whole column.
+  EXPECT_EQ(Elements(Run(index, {Diagonal(), Value::blank(), Value::number(1)})), (Texts{"0,0", "1,1", "2,2"}));
+  // Errors: the row's before the column's, a negative index #VALUE!, an index past the grid #REF!, area 2 #REF!.
+  ExpectError(Run(index, {Diagonal(), Value::text("x"), Value::error(ErrorCode::Div0)}), ErrorCode::Value, "row first");
+  ExpectError(Run(index, {Diagonal(), Value::number(5), Value::number(-1)}), ErrorCode::Value, "negative column");
+  ExpectError(Run(index, {Diagonal(), Value::number(-1), Value::number(1), Value::number(2)}), ErrorCode::Ref,
+              "area 2 before the row");
+  ExpectError(Run(index, {Diagonal(), Value::number(4), Value::number(1)}), ErrorCode::Ref, "past the grid");
 }
 
 TEST_F(GridShapeTest, IntersectionTakesTheFirstElementWhole) {
