@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
-#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -419,15 +418,6 @@ Expected<std::int32_t, Error> ParseI32Attribute(const pugi::xml_attribute& attr,
   return ParseIntegerAttribute<std::int32_t>(attr, default_value, section, index);
 }
 
-Expected<std::uint16_t, Error> ParseU16Attribute(const pugi::xml_attribute& attr, std::uint16_t default_value,
-                                                 std::string_view section, std::size_t index) {
-  ASSIGN_OR_RETURN(auto parsed, ParseU32Attribute(attr, default_value, section, index));
-  if (parsed > std::numeric_limits<std::uint16_t>::max()) {
-    return InvalidXfAttribute(section, index, attr.name(), attr.value());
-  }
-  return static_cast<std::uint16_t>(parsed);
-}
-
 /// Strict parse of an `xsd:string`-derived alignment attribute: whitespace is
 /// significant (` center ` is not `center`), so a padded or unknown token is
 /// rejected. An absent attribute yields `absent_ordinal`.
@@ -543,11 +533,13 @@ Expected<void, Error> ReadAlignmentAttribute(const pugi::xml_attribute& attr, Ce
 
 Expected<void, Error> ParseCellXfNode(const pugi::xml_node& xf, CellXf* rec, std::string_view section,
                                       std::size_t index) {
-  ASSIGN_OR_RETURN(rec->font_index, ParseU32Attribute(xf.attribute("fontId"), 0U, section, index));
-  ASSIGN_OR_RETURN(rec->fill_index, ParseU32Attribute(xf.attribute("fillId"), 0U, section, index));
-  ASSIGN_OR_RETURN(rec->border_index, ParseU32Attribute(xf.attribute("borderId"), 0U, section, index));
-  ASSIGN_OR_RETURN(rec->num_fmt_id, ParseU16Attribute(xf.attribute("numFmtId"), 0U, section, index));
-  ASSIGN_OR_RETURN(rec->xf_id, ParseU32Attribute(xf.attribute("xfId"), 0U, section, index));
+  // The record's ids read as Excel reads them: plain digits within uint32, anything else as absent (0), and
+  // numFmtId keeps its low 16 bits (65550 is 14).
+  rec->font_index = parse_xml_u32_attr(xf.attribute("fontId"), 0U);
+  rec->fill_index = parse_xml_u32_attr(xf.attribute("fillId"), 0U);
+  rec->border_index = parse_xml_u32_attr(xf.attribute("borderId"), 0U);
+  rec->num_fmt_id = static_cast<std::uint16_t>(parse_xml_u32_attr(xf.attribute("numFmtId"), 0U));
+  rec->xf_id = parse_xml_u32_attr(xf.attribute("xfId"), 0U);
   rec->apply_number_format = read_xsd_bool(xf.attribute("applyNumberFormat"), false);
   rec->apply_font = read_xsd_bool(xf.attribute("applyFont"), false);
   rec->apply_fill = read_xsd_bool(xf.attribute("applyFill"), false);

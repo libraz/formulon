@@ -96,9 +96,8 @@ TEST(StylesReader, ReadsCellXfFields) {
 TEST(StylesReader, CollapsesXmlWhitespaceInNumbersAndAcceptsSignedLexicalForms) {
   std::string xml(kXmlDecl);
   xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
-  // Two fonts so the lexically-parsed `fontId=" +1 "` names a real record.
   xml.append("<fonts count=\"2\"><font><sz val=\"11\"/></font><font><b/></font></fonts>");
-  xml.append("<cellXfs count=\"1\"><xf fontId=\" +1 \" fillId=\"0\" borderId=\"0\" numFmtId=\" +14 \" ");
+  xml.append("<cellXfs count=\"1\"><xf fontId=\"1\" fillId=\"0\" borderId=\"0\" numFmtId=\"14\" ");
   xml.append("applyFont=\"true\" quotePrefix=\" 1 \">");
   xml.append("<alignment horizontal=\"center\" vertical=\"bottom\" wrapText=\" 0 \" ");
   xml.append("justifyLastLine=\" false \" textRotation=\" +255 \" indent=\" +7 \" ");
@@ -598,6 +597,49 @@ TEST(StylesReader, PreservesExplicitFalseFontTogglesInDifferentialFormat) {
   EXPECT_FALSE(font.italic);
   EXPECT_TRUE(font.has_strike);
   EXPECT_FALSE(font.strike);
+}
+
+// An xf id reads as Excel reads it: plain digits within uint32. A sign, whitespace, hex, a suffix, an empty value or an
+// overflow reads as the attribute being absent, and the load goes on.
+TEST(StylesReader, MalformedXfIdsReadAsAbsent) {
+  for (const char* bad : {"+1", " 1", "1 ", "\t1", "0x1", "1abc", "", "-1", "-0", "4294967296"}) {
+    std::string xml(kXmlDecl);
+    xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+    xml.append("<fonts count=\"2\"><font><sz val=\"11\"/></font><font><b/></font></fonts>");
+    xml.append("<fills count=\"2\"><fill/><fill/></fills><borders count=\"2\"><border/><border/></borders>");
+    xml.append("<cellStyleXfs count=\"2\"><xf xfId=\"");
+    xml.append(bad);
+    xml.append("\"/><xf/></cellStyleXfs><cellXfs count=\"1\"><xf");
+    for (const char* attr : {"fontId", "fillId", "borderId", "numFmtId", "xfId"}) {
+      xml.append(" ").append(attr).append("=\"").append(bad).append("\"");
+    }
+    xml.append("/></cellXfs></styleSheet>");
+    auto result_or = read_styles(Bytes(xml));
+    ASSERT_TRUE(static_cast<bool>(result_or)) << bad << ": " << result_or.error().message;
+    const CellXf& xf = result_or.value().cell_xfs[0];
+    EXPECT_EQ(xf.font_index, 0U) << bad;
+    EXPECT_EQ(xf.fill_index, 0U) << bad;
+    EXPECT_EQ(xf.border_index, 0U) << bad;
+    EXPECT_EQ(xf.num_fmt_id, 0U) << bad;
+    EXPECT_EQ(xf.xf_id, 0U) << bad;
+    EXPECT_EQ(result_or.value().cell_style_xfs[0].xf_id, 0U) << bad;
+  }
+}
+
+// numFmtId keeps the low 16 bits of a value past 65535, as Excel does: 65550 is 14 and 65736 is 200.
+TEST(StylesReader, XfNumFmtIdKeepsItsLow16Bits) {
+  std::string xml(kXmlDecl);
+  xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+  xml.append("<numFmts count=\"1\"><numFmt numFmtId=\"200\" formatCode=\"0.000\"/></numFmts>");
+  xml.append("<cellXfs count=\"3\"><xf numFmtId=\"65550\"/><xf numFmtId=\"65736\"/>");
+  xml.append("<xf numFmtId=\"4294967295\"/></cellXfs></styleSheet>");
+  auto result_or = read_styles(Bytes(xml));
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  const StylesTable& table = result_or.value();
+  ASSERT_EQ(table.cell_xfs.size(), 3U);
+  EXPECT_EQ(table.cell_xfs[0].num_fmt_id, 14U);
+  EXPECT_EQ(table.cell_xfs[1].num_fmt_id, 200U);
+  EXPECT_EQ(table.cell_xfs[2].num_fmt_id, 65535U);
 }
 
 // A third-party writer can emit an `<xf>` naming records the part does
