@@ -1,0 +1,112 @@
+{
+  "suite": "sheet_reference_kinds",
+  "description": "SHEET and SHEETS read an evaluated reference, an intersection or a range with a computed end as the reference it denotes.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T15:45:09Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "sheet_reference_kinds_s1",
+      "formula": "=SHEETS(INDIRECT(\"S2!A1\"))",
+      "setup": {
+        "S2!A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "M32",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sheet_reference_kinds_s2",
+      "formula": "=LET(r,'S2'!A1,SHEETS(r))",
+      "setup": {
+        "S2!A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "M33",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sheet_reference_kinds_s4",
+      "formula": "=SHEETS(B1#)",
+      "setup": {
+        "S2!A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "M35",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sheet_reference_kinds_s6",
+      "formula": "=SHEET('S2'!A1:B2 'S2'!B2)",
+      "setup": {
+        "S2!A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "M37",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "sheet_reference_kinds_s7",
+      "formula": "=SHEET(INDEX('S2'!A:A,3):'S2'!A5)",
+      "setup": {
+        "S2!A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "M38",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    }
+  ]
+}

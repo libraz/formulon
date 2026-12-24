@@ -547,15 +547,14 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   } else if (arg.kind() == parser::NodeKind::Ref) {
     sheet_qualifier = arg.as_ref().sheet;
     have_ref_shape = true;
-  } else if (arg.kind() == parser::NodeKind::RangeOp) {
-    const parser::AstNode& lhs = arg.as_range_operand(0);
-    if (lhs.kind() == parser::NodeKind::Ref) {
-      sheet_qualifier = lhs.as_ref().sheet;
-      have_ref_shape = true;
-    }
-  } else if (is_reference_producer(arg)) {
-    // A spill reference or a call that returns a reference names that reference's sheet (`SHEET(INDEX(F1:F2,0,1))`,
-    // `SHEET(A1#)`); one that fails answers its error, and one that returns a value is read below.
+  } else if (arg.kind() == parser::NodeKind::RangeOp && arg.as_range_operand(0).kind() == parser::NodeKind::Ref) {
+    sheet_qualifier = arg.as_range_operand(0).as_ref().sheet;
+    have_ref_shape = true;
+  } else if (is_reference_producer(arg) || arg.kind() == parser::NodeKind::RangeOp ||
+             arg.kind() == parser::NodeKind::IntersectOp) {
+    // A spill reference, a call that returns a reference, a range with a computed end or an intersection names that
+    // reference's sheet (`SHEET(A1#)`, `SHEET(INDEX(S2!A:A,3):S2!A5)`, `SHEET(S2!A1:B2 S2!B2)`); one that fails
+    // answers its error, and one that returns a value is read below.
     RefArea area{};
     Value err = Value::blank();
     have_ref_shape = eval_reference_area(arg, arena, registry, ctx, &sheet_qualifier, &area, &err);
@@ -654,6 +653,16 @@ Value eval_sheets_lazy(const parser::AstNode& call, Arena& arena, const Function
   if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::RangeOp ||
       arg.kind() == parser::NodeKind::StructuredRef) {
     return Value::number(1.0);
+  }
+  // A name, LET binding, spill reference, reference-returning call or intersection that evaluates to one area counts
+  // its one sheet; anything else is read below.
+  if (is_reference_producer(arg) || arg.kind() == parser::NodeKind::IntersectOp) {
+    std::string_view sheet;
+    RefArea area{};
+    Value err = Value::blank();
+    if (eval_reference_area(arg, arena, registry, ctx, &sheet, &area, &err)) {
+      return Value::number(1.0);
+    }
   }
   // Fall through: evaluate to surface errors, then reject non-references.
   // Mac Excel 365 surfaces `#N/A` here (not `#VALUE!`), matching Excel's

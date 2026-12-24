@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+#include "defined_name.h"
+#include "eval/cell_evaluator.h"
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
@@ -559,6 +561,17 @@ TEST(BuiltinsSheet, LetBoundReferenceRetainsQualifiedSheet) {
   EXPECT_EQ(v.as_number(), 2.0);
 }
 
+TEST(BuiltinsSheet, IntersectionAndComputedRangeNameTheirSheet) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  for (const char* src : {"=SHEET(Sheet2!A1:B2 Sheet2!B2)", "=SHEET(INDEX(Sheet2!A:A,3):Sheet2!A5)"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 2.0) << src;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // SHEETS
 // ---------------------------------------------------------------------------
@@ -606,6 +619,26 @@ TEST(BuiltinsSheets, LetBoundScalarIsNA) {
   const Value v = EvalWith("=LET(x,42,SHEETS(x))", ctx);
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::NA);
+}
+
+TEST(BuiltinsSheets, EvaluatedReferenceCountsItsSheet) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  wb.set_defined_names({DefinedName{"Ref_S2", "Sheet2!$A$1", -1, false, ""}});
+  Sheet& sheet = wb.sheet(0);
+  Cell cell;
+  cell.formula_text = "=SEQUENCE(3)";
+  Arena arena;
+  const Value anchor = evaluate_cell_for_recalc(wb, sheet, cell, 0U, 1U, default_registry(), arena).value;
+  ASSERT_TRUE(anchor.is_number());
+  ASSERT_NE(sheet.spill_region_at_anchor(0U, 1U), nullptr);
+  EvalState state;
+  const EvalContext ctx(wb, sheet, state);
+  for (const char* src : {"=SHEETS(INDIRECT(\"Sheet2!A1\"))", "=SHEETS(Ref_S2)", "=LET(r,Sheet2!A1,SHEETS(r))",
+                          "=SHEETS(B1#)", "=SHEETS(Sheet2!A1:B2 Sheet2!B2)"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 1.0) << src;
+  }
 }
 
 TEST(BuiltinsSheets, NoWorkbookReturnsOne) {

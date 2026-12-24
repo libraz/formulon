@@ -1,0 +1,30 @@
+suite: sheet_reference_kinds
+description: >
+  SHEET and SHEETS read an evaluated reference, an intersection or a range with a computed end as the reference it denotes.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: sheet_reference_kinds_s1
+    setup: { S2!A1: 1, B1: "=SEQUENCE(3)" }
+    formula: "=SHEETS(INDIRECT(\"S2!A1\"))"
+    formula_cell: M32
+
+  - id: sheet_reference_kinds_s2
+    setup: { S2!A1: 1, B1: "=SEQUENCE(3)" }
+    formula: "=LET(r,'S2'!A1,SHEETS(r))"
+    formula_cell: M33
+
+  - id: sheet_reference_kinds_s4
+    setup: { S2!A1: 1, B1: "=SEQUENCE(3)" }
+    formula: "=SHEETS(B1#)"
+    formula_cell: M35
+
+  - id: sheet_reference_kinds_s6
+    setup: { S2!A1: 1, B1: "=SEQUENCE(3)" }
+    formula: "=SHEET('S2'!A1:B2 'S2'!B2)"
+    formula_cell: M37
+
+  - id: sheet_reference_kinds_s7
+    setup: { S2!A1: 1, B1: "=SEQUENCE(3)" }
+    formula: "=SHEET(INDEX('S2'!A:A,3):'S2'!A5)"
+    formula_cell: M38
