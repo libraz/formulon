@@ -9124,14 +9124,17 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const raw = rawOf(this.#workbook);
       const sheet = this.#current();
       const [serial, timed] = dateSerial(runtime, date, raw.getDate1904(), argLabel('Sheet.setValue', 2));
-      this.setNumber(row, col, serial);
-      const { xfIndex } = raw.getEffectiveStyle(sheet, row, col);
-      if (raw.getCellXf(xfIndex).numFmtId !== 0) return;
-      const rect = { firstRow: row, firstCol: col, lastRow: row, lastCol: col };
-      const numFmtId = BUILTIN_NUM_FMT_IDS[timed ? DATE_TIME_FORMAT : DATE_FORMAT];
-      const bases = raw.getRangeXfBases(sheet, rect);
-      const xfs = bases.map((base) => raw.addCellXf(numFmtXf(raw.getCellXf(base), numFmtId)));
-      raw.remapRangeXfs(sheet, rect, bases, xfs);
+      // The format follows a serial the write applied, also when the calculation after it threw.
+      const formatAsDate = () => {
+        const { xfIndex } = raw.getEffectiveStyle(sheet, row, col);
+        if (raw.getCellXf(xfIndex).numFmtId !== 0) return;
+        const rect = { firstRow: row, firstCol: col, lastRow: row, lastCol: col };
+        const numFmtId = BUILTIN_NUM_FMT_IDS[timed ? DATE_TIME_FORMAT : DATE_FORMAT];
+        const bases = raw.getRangeXfBases(sheet, rect);
+        const xfs = bases.map((base) => raw.addCellXf(numFmtXf(raw.getCellXf(base), numFmtId)));
+        raw.remapRangeXfs(sheet, rect, bases, xfs);
+      };
+      trackCountedEdit(raw, () => this.setNumber(row, col, serial), formatAsDate);
     }
 
     // An omitted or `null` `author` means none; `null` removes the comment and does nothing when there is none.

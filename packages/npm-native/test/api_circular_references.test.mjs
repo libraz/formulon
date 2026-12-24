@@ -619,6 +619,16 @@ test('edit calc keeps progress callback throws and tracks added removed and move
         assertSheetOrder(wb, ['Third', 'Sheet1', 'Second'], [handles.third, handles.first, handles.second]);
       },
     },
+    {
+      thrown: 'progress callback stop',
+      prepare: (wb) => ({ dates: wb.addSheet('Dates') }),
+      edit: (_wb, handles) => handles.dates.setValue('B2', new Date(2024, 2, 1, 12)),
+      verify: (_wb, handles) => {
+        // The applied serial carries the date format a General cell takes, as a call that did not throw leaves it.
+        assert.equal(handles.dates.getValue('B2'), 45352.5);
+        assert.equal(handles.dates.getCellFormat('B2').numberFormat, 'm/d/yy h:mm');
+      },
+    },
   ];
 
   for (const scenario of cases) {
