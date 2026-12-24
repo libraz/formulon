@@ -152,3 +152,81 @@ describe('a null element of a scalar array is a TypeError at the element', () =>
     });
   });
 });
+
+describe('a non-object element of a conditional-format record array is a TypeError at the element', () => {
+  const { CfRuleType, CfValueObjectType: Cfvo, IconSetName } = f;
+  const min = { type: Cfvo.Min };
+  const max = { type: Cfvo.Max };
+  const pct = (value) => ({ type: Cfvo.Percent, value });
+  const colorScale = (extra) => ({ thresholds: [min, max], colors: ['#FF0000', '#00FF00'], ...extra });
+  const iconSet = (extra) => ({ name: IconSetName.ThreeArrows, thresholds: [pct('33'), pct('67')], ...extra });
+  const added = [
+    [
+      'a colour-scale threshold',
+      { type: CfRuleType.ColorScale, colorScale: colorScale({ thresholds: [min, 5, max] }) },
+      'colorScale.thresholds[1]',
+    ],
+    [
+      'a colour-scale colour',
+      { type: CfRuleType.ColorScale, colorScale: colorScale({ colors: ['#FF0000', 5] }) },
+      'colorScale.colors[1]',
+    ],
+    [
+      'an icon-set threshold',
+      { type: CfRuleType.IconSet, iconSet: iconSet({ thresholds: [pct('33'), 'x'] }) },
+      'iconSet.thresholds[1]',
+    ],
+    ['an icon-set icon', { type: CfRuleType.IconSet, iconSet: iconSet({ icons: [5] }) }, 'iconSet.icons[0]'],
+  ];
+  const nulls = [
+    [
+      'a null colour-scale threshold',
+      { type: CfRuleType.ColorScale, colorScale: colorScale({ thresholds: [min, null] }) },
+      'colorScale.thresholds[1]',
+    ],
+    [
+      'a null colour-scale colour',
+      { type: CfRuleType.ColorScale, colorScale: colorScale({ colors: [null, '#00FF00'] }) },
+      'colorScale.colors[0]',
+    ],
+    [
+      'a null icon-set threshold',
+      { type: CfRuleType.IconSet, iconSet: iconSet({ thresholds: [null, pct('67')] }) },
+      'iconSet.thresholds[0]',
+    ],
+    ['a null icon-set icon', { type: CfRuleType.IconSet, iconSet: iconSet({ icons: [null] }) }, 'iconSet.icons[0]'],
+  ];
+  for (const [name, rule, path] of nulls) {
+    it(`addCfRule with ${name} names ${path} and adds no rule`, () => {
+      withSheet((ws) => {
+        expectTypeErrorAt(() => ws.addCfRule({ ranges: 'A1:A5', ...rule }), path, 'must not be null');
+        assert.equal(ws.listCfRules().length, 0);
+      });
+    });
+  }
+  for (const [name, rule, path] of added) {
+    it(`addCfRule with ${name} names ${path} and adds no rule`, () => {
+      withSheet((ws) => {
+        expectTypeErrorAt(() => ws.addCfRule({ ranges: 'A1:A5', ...rule }), path, 'must be an object');
+        assert.equal(ws.listCfRules().length, 0);
+      });
+    });
+  }
+  const colorScaleRule = () => ({ type: CfRuleType.ColorScale, ranges: 'A1:A5', colorScale: colorScale({}) });
+  const iconSetRule = () => ({ type: CfRuleType.IconSet, ranges: 'A1:A5', iconSet: iconSet({}) });
+  const updated = [
+    ['a colour-scale threshold', colorScaleRule, { colorScale: { thresholds: [min, 5] } }, 'colorScale.thresholds[1]'],
+    ['a colour-scale colour', colorScaleRule, { colorScale: { colors: [5, '#00FF00'] } }, 'colorScale.colors[0]'],
+    ['an icon-set threshold', iconSetRule, { iconSet: { thresholds: [pct('33'), 5] } }, 'iconSet.thresholds[1]'],
+  ];
+  for (const [name, make, patch, path] of updated) {
+    it(`updateCfRule with ${name} names ${path} and changes nothing`, () => {
+      withSheet((ws) => {
+        ws.addCfRule(make());
+        const before = ws.listCfRules();
+        expectTypeErrorAt(() => ws.updateCfRule(0, patch), path, 'must be an object');
+        assert.deepEqual(ws.listCfRules(), before);
+      });
+    });
+  }
+});
