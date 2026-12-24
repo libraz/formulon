@@ -18,6 +18,7 @@ from .surface_files import (
     PYTHON_STRUCTS,
     REPO_ROOT,
     _package_class,
+    _parse_module,
     _read,
 )
 
@@ -31,7 +32,7 @@ def _parse_literal_status_exports() -> tuple[Set[str], Optional[str]]:
     side-effect-free.
     """
     try:
-        tree = ast.parse(_read(PYTHON_C_BINDING), filename=str(PYTHON_C_BINDING))
+        tree = _parse_module(_read(PYTHON_C_BINDING), str(PYTHON_C_BINDING))
     except SyntaxError as exc:
         return set(), f"python-exports: cannot parse {PYTHON_C_BINDING.relative_to(REPO_ROOT)}: {exc}"
 
@@ -223,7 +224,7 @@ def _module_int_constants(paths: List[Path]) -> dict[str, int]:
     """
     constants: dict[str, int] = {}
     for path in paths:
-        for statement in ast.parse(_read(path), filename=str(path)).body:
+        for statement in _parse_module(_read(path), str(path)).body:
             if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
                 continue
             target = statement.targets[0]
@@ -551,7 +552,7 @@ def check_python_call_signatures() -> List[str]:
     checked_calls = 0
     for path in sources:
         label = path.relative_to(REPO_ROOT)
-        tree = ast.parse(_read(path), filename=str(path))
+        tree = _parse_module(_read(path), str(path))
         if path.name != PYTHON_C_BINDING.name:
             problems.extend(_unrecognised_allocations(tree, label))
         # Analysis is per enclosing function: a scratch local is only
@@ -677,15 +678,16 @@ def _struct_format_widths(fmt: str) -> Optional[List[int]]:
     return widths
 
 
-def _find_qualified_function(tree: ast.AST, qualname: str) -> Optional[ast.AST]:
-    class_name, _, function_name = qualname.rpartition(".")
+def _qualified_functions(tree: ast.AST) -> dict[str, ast.AST]:
+    """`Class.method` -> its definition, the first in walk order winning, from one walk of `tree`."""
+    functions: dict[str, ast.AST] = {}
     for node in ast.walk(tree):
-        if not isinstance(node, ast.ClassDef) or node.name != class_name:
+        if not isinstance(node, ast.ClassDef):
             continue
         for member in node.body:
-            if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)) and member.name == function_name:
-                return member
-    return None
+            if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                functions.setdefault(f"{node.name}.{member.name}", member)
+    return functions
 
 
 def _relative(path: Path) -> object:
@@ -740,7 +742,7 @@ def check_python_inline_structs() -> List[str]:
         _, c_size, c_align, _ = measured
         label = module_path.relative_to(REPO_ROOT)
         found = False
-        for statement in ast.parse(_read(module_path), filename=str(module_path)).body:
+        for statement in _parse_module(_read(module_path), str(module_path)).body:
             if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
                 continue
             target = statement.targets[0]
@@ -779,14 +781,13 @@ def check_python_inline_structs() -> List[str]:
 
     # Every module of the package: a decoder keeps its check when it moves to another module.
     modules = sorted(PYTHON_PKG_DIR.glob("*.py"))
-    trees = [(path, ast.parse(_read(path), filename=str(path))) for path in modules]
+    indexes = [(path, _qualified_functions(_parse_module(_read(path), str(path)))) for path in modules]
     for qualnames, struct_name in _PYTHON_INLINE_DECODERS:
         found = [
-            (path, qualname, function)
-            for path, tree in trees
+            (path, qualname, functions[qualname])
+            for path, functions in indexes
             for qualname in qualnames
-            for function in [_find_qualified_function(tree, qualname)]
-            if function is not None
+            if qualname in functions
         ]
         if not found:
             problems.append(

@@ -40,7 +40,16 @@ from .api_conventions import (
     handle_name,
     rule,
 )
-from .surface_files import _SKIPPED, COMMENT_RE, NODE_DTS, NPM_COMMON_MJS, PYTHON_PKG_DIR, REPO_ROOT, WASM_DTS
+from .surface_files import (
+    _SKIPPED,
+    COMMENT_RE,
+    NODE_DTS,
+    NPM_COMMON_MJS,
+    PYTHON_PKG_DIR,
+    REPO_ROOT,
+    WASM_DTS,
+    _parse_module,
+)
 from .ts_decl import _extract_braced_block
 
 JS_SURFACES = ("wasm", "native")
@@ -429,7 +438,7 @@ class PySurface:
         self.problems: List[str] = []
         for file_name, text in sorted(sources.items()):
             try:
-                tree = ast.parse(text, filename=file_name)
+                tree = _parse_module(text, file_name)
             except SyntaxError as exc:
                 self.problems.append(f"api-conventions: cannot parse {file_name}: {exc}")
                 continue

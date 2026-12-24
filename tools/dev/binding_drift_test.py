@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -362,6 +363,14 @@ class ReadmeFactsTest(unittest.TestCase):
         self.assertTrue(any("profile-count sentence not found" in p for p in problems), problems)
 
 
+def _inside_git_work_tree() -> bool:
+    """True when the repository root is a git checkout, which `git check-ignore` needs."""
+    probe = subprocess.run(
+        ["git", "rev-parse", "--is-inside-work-tree"], cwd=readme_identifiers.REPO_ROOT, capture_output=True
+    )
+    return probe.returncode == 0
+
+
 class ReadmeIdentifiersTest(unittest.TestCase):
     # Each stale identifier is planted in its own document; one check over all of them serves every test below.
     STALE_EDITS = (
@@ -412,6 +421,7 @@ class ReadmeIdentifiersTest(unittest.TestCase):
     def test_stale_python_method_is_reported(self) -> None:
         self._assert_reported("`wb.recalculate`")
 
+    @unittest.skipUnless(_inside_git_work_tree(), "an ignored path is only known inside a git checkout")
     def test_link_to_ignored_path_is_reported(self) -> None:
         self._assert_reported("git-ignored path `CLAUDE.md`")
 

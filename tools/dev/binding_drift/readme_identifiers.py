@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from .c_header import c_abi_declarations
-from .surface_files import CAPI_HEADER, NODE_DTS, PYTHON_PKG_DIR, REPO_ROOT, WASM_DTS, _read
+from .surface_files import CAPI_HEADER, NODE_DTS, PYTHON_PKG_DIR, REPO_ROOT, WASM_DTS, _parse_module, _read
 from .ts_decl import _extract_braced_block
 
 PUBLIC_DOCS: Tuple[Path, ...] = (
@@ -81,11 +81,18 @@ _JS_PROPERTIES = frozenset(
 )  # fmt: skip
 
 
-def _members(text: str, interface: str, source: Path) -> Set[str]:
-    match = re.search(r"^export (?:interface|class) %s\b[^{]*\{" % re.escape(interface), text, re.M)
-    if match is None:
+def _interface_heads(text: str) -> Dict[str, int]:
+    """Where each exported interface or class body opens, by name; the first declaration wins."""
+    heads: Dict[str, int] = {}
+    for match in re.finditer(r"^export (?:interface|class) ([A-Za-z_$][\w$]*)\b[^{]*\{", text, re.M):
+        heads.setdefault(match.group(1), match.end())
+    return heads
+
+
+def _members(text: str, heads: Dict[str, int], interface: str, source: Path) -> Set[str]:
+    if interface not in heads:
         raise RuntimeError(f"interface {interface!r} not found in {source}")
-    return set(_TS_MEMBER_RE.findall(_extract_braced_block(text, match.end())))
+    return set(_TS_MEMBER_RE.findall(_extract_braced_block(text, heads[interface])))
 
 
 class _JsSurface:
@@ -95,13 +102,14 @@ class _JsSurface:
     def __init__(self, dts: Path) -> None:
         text = _read(dts)
         self.exports = set(_TS_EXPORT_RE.findall(text))
-        self.workbook = _members(text, "Workbook", dts) | {"dispose"}
+        heads = _interface_heads(text)
+        self.workbook = _members(text, heads, "Workbook", dts) | {"dispose"}
         has_sheet = re.search(r"^export (?:interface|class) Sheet\b", text, re.M) is not None
-        self.sheet = _members(text, "Sheet", dts) if has_sheet else set()
-        self.ctor = _members(text, "WorkbookCtor", dts)
-        self.module = _members(text, ENTRY_INTERFACE, dts)
+        self.sheet = _members(text, heads, "Sheet", dts) if has_sheet else set()
+        self.ctor = _members(text, heads, "WorkbookCtor", dts)
+        self.module = _members(text, heads, ENTRY_INTERFACE, dts)
         declared = set(re.findall(r"^export (?:interface|class) ([A-Za-z_$][\w$]*)\b", text, re.M))
-        self.interfaces = {name: _members(text, name, dts) for name in self.exports & declared}
+        self.interfaces = {name: _members(text, heads, name, dts) for name in self.exports & declared}
 
 
 def _js_surfaces() -> Dict[str, _JsSurface]:
@@ -121,7 +129,7 @@ class _PySurface:
         self.functions: Set[str] = set()
         self.docstrings: List[Tuple[str, str]] = []
         for path in sorted(PYTHON_PKG_DIR.glob("*.py")):
-            tree = ast.parse(_read(path), filename=str(path))
+            tree = _parse_module(_read(path), str(path))
             public = not path.name.startswith("_") or path.name == "__init__.py"
             for node in tree.body:
                 if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "__all__" for t in node.targets):

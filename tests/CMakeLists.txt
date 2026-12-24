@@ -1018,6 +1018,9 @@ add_test(
   COMMAND ${FORMULON_TEST_PYTHON} -m tools.dev.binding_drift_test
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+# Each case re-runs whole-tree scans of the C header, the declaration files and
+# the Python package, which nears the fast-tier timeout on the build host.
+set_tests_properties(BindingDriftUnitTests PROPERTIES LABELS "SLOW")
 add_test(
   NAME BindingDriftLedgerRuleTests
   COMMAND ${FORMULON_TEST_PYTHON} -m tools.dev.binding_drift.api_conventions_bindings_test
