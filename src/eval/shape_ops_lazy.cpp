@@ -282,10 +282,11 @@ bool resolve_shape(const parser::AstNode& arg_node, Arena& arena, const Function
     return false;
   }
   const parser::NodeKind k = arg_node.kind();
-  // A union expression, and a name that may stand for one, measures as the reference it evaluates to.
-  const Value united = k == parser::NodeKind::UnionOp || k == parser::NodeKind::NameRef
-                           ? eval_node_ref(arg_node, arena, registry, ctx)
-                           : Value::blank();
+  // A union or intersection, or a name that may stand for one, measures as the reference it evaluates to.
+  const Value united =
+      k == parser::NodeKind::UnionOp || k == parser::NodeKind::IntersectOp || k == parser::NodeKind::NameRef
+          ? eval_node_ref(arg_node, arena, registry, ctx)
+          : Value::blank();
   if (united.is_error()) {
     *out_err = united;
     return false;
@@ -549,8 +550,8 @@ Value eval_row_or_column(const parser::AstNode& call, Arena& arena, const Functi
     }
     return row_column_of_values(value, arena);
   }
-  if (k == parser::NodeKind::RangeOp) {
-    // A `RangeOp` over a name endpoint names its rectangle once the name is resolved.
+  if (k == parser::NodeKind::RangeOp || k == parser::NodeKind::IntersectOp) {
+    // A `RangeOp` over a name endpoint, or an intersection, names its rectangle once its operands are resolved.
     std::string_view sheet;
     RefArea area{};
     Value err = Value::blank();

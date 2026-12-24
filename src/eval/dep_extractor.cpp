@@ -965,9 +965,10 @@ ReferenceUse reference_arg_use(const parser::AstNode& call, std::uint32_t arg_in
 }
 
 // True for a reference whose rectangle is fixed by the formula text: a `Ref`,
-// a static `:` chain, a 3-D or structured reference, a union of those, or a
-// defined name standing for one, or a LET / LAMBDA name bound to such a
-// reference written in the formula. A spill or a computed endpoint is not.
+// a static `:` chain, a 3-D or structured reference, a union or intersection
+// of those, or a defined name standing for one, or a LET / LAMBDA name bound
+// to such a reference written in the formula. A spill or a computed endpoint
+// is not.
 bool is_static_reference(const parser::AstNode& node, WalkState& state) {
   switch (node.kind()) {
     case parser::NodeKind::Ref:
@@ -989,6 +990,8 @@ bool is_static_reference(const parser::AstNode& node, WalkState& state) {
         }
       }
       return true;
+    case parser::NodeKind::IntersectOp:
+      return is_static_reference(node.as_intersect_lhs(), state) && is_static_reference(node.as_intersect_rhs(), state);
     case parser::NodeKind::NameRef:
     case parser::NodeKind::ExternalRef: {
       if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(node, state); lexical != nullptr) {
