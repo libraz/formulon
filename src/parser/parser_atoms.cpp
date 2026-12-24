@@ -332,7 +332,9 @@ AstNode* Parser::parse_array_literal_atom() {
         // diagnostic, skip to the closing `}` (consuming it), and return
         // a placeholder so siblings continue to parse.
         record_error(ParseErrorCode::ArrayRowMismatch, peek().range);
-        skip_to_sync(SyncContext::ArrayElem);
+        while (peek_kind() != TokenKind::RBrace && peek_kind() != TokenKind::Eof) {
+          advance();
+        }
         if (peek_kind() == TokenKind::RBrace) {
           advance();
         }
@@ -517,7 +519,7 @@ AstNode* Parser::consume_structured_ref(std::string_view table_name, const TextR
   return n;
 }
 
-AstNode* Parser::parse_ident_or_call_or_full_col() {
+AstNode* Parser::parse_ident_or_call_or_full_col(SyncContext ctx) {
   // Ident followed by:
   //   `(`   -> function call (preserving Ident lexeme as the function name).
   //   `!`   -> unquoted sheet qualifier (the Ident is the sheet name).
@@ -539,8 +541,13 @@ AstNode* Parser::parse_ident_or_call_or_full_col() {
     const Token& lbracket = peek_at(1);
     const std::size_t close_offset = matching_rbracket_offset(1);
     if (close_offset == 0) {
+      // Step past the ident and the open `[` so the resync starts at bracket depth 0.
       record_error_with_token(ParseErrorCode::UnbalancedBrackets, lbracket.range, lbracket.lexeme);
-      return make_recovery_placeholder(lbracket.range);
+      const TextRange range = lbracket.range;
+      advance();  // Ident
+      advance();  // `[`
+      skip_to_sync(ctx);
+      return make_recovery_placeholder(range);
     }
     return consume_structured_ref(ident.lexeme, ident.range, 1, close_offset);
   }
@@ -589,12 +596,17 @@ AstNode* Parser::parse_ident_or_call_or_full_col() {
     // workbook's book-scope name; with cells after the `!` it stays a sheet.
     if (HasWorkbookExtension(sheet) && defined_name_at(1)) {
       AstNode* ext = parse_external_ref_tail({}, sheet, {}, {}, sheet_range);
-      return ext != nullptr ? ext : make_recovery_placeholder(sheet_range);
+      if (ext != nullptr) {
+        return ext;
+      }
+      skip_to_sync(ctx);
+      return make_recovery_placeholder(sheet_range);
     }
     AstNode* n = parse_sheet_qualified_ref(sheet, /*quoted=*/false, sheet_range);
     if (n != nullptr) {
       return n;
     }
+    skip_to_sync(ctx);
     return make_recovery_placeholder(sheet_range);
   }
 
@@ -617,6 +629,7 @@ AstNode* Parser::parse_ident_or_call_or_full_col() {
     if (n != nullptr) {
       return n;
     }
+    skip_to_sync(ctx);
     return make_recovery_placeholder(sheet1_range);
   }
 

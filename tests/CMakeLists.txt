@@ -344,6 +344,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/parser/parser_test.cpp
   unit/parser/parser_error_test.cpp
   unit/parser/parse_diagnostics_test.cpp
+  unit/parser/parser_recovery_sync_test.cpp
   unit/parser/operator_chain_test.cpp
   unit/parser/range_chain_test.cpp
   unit/parser/let_test.cpp

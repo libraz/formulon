@@ -229,7 +229,7 @@ class Parser {
   AstNode* parse_array_literal_atom();
   AstNode* parse_at_prefix_atom(SyncContext ctx);
   AstNode* parse_unary_prefix_atom(SyncContext ctx);
-  AstNode* parse_ident_or_call_or_full_col();
+  AstNode* parse_ident_or_call_or_full_col(SyncContext ctx);
   // Parses the arguments of a call whose `(` is already consumed, stopping at
   // the `)` without consuming it; an empty slot becomes a Blank literal. An
   // unclosed list is reported against `open_range` / `open_lexeme`. Returns

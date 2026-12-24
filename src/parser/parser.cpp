@@ -963,7 +963,7 @@ AstNode* Parser::parse_atom(SyncContext ctx) {
         n->set_range(name.range);
         return n;
       }
-      return parse_ident_or_call_or_full_col();
+      return parse_ident_or_call_or_full_col(ctx);
     case TokenKind::SheetName:
       return parse_quoted_qualifier_ref(ctx);
     case TokenKind::ExternalQualifier: {

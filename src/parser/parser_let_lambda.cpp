@@ -94,6 +94,7 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
   std::vector<std::string_view> names;
   std::vector<const AstNode*> exprs;
   AstNode* body = nullptr;
+  bool arity_recorded = false;
 
   // Empty arg list is an arity error but still needs recovery; we synthesise
   // a placeholder body and return below.
@@ -126,8 +127,13 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
       if (peek_kind() == TokenKind::Comma) {
         advance();  // consume the comma
       }
-      // Parse (and discard) the would-be initialiser so siblings continue.
-      AstNode* expr = parse_expression(0, SyncContext::CallArg);
+      // Parse (and discard) the would-be initialiser so siblings continue; an omitted one is a blank.
+      AstNode* expr = nullptr;
+      if (peek_kind() == TokenKind::Comma) {
+        expr = detail::make_literal_at(arena_, Value::blank(), peek().range);
+      } else {
+        expr = parse_expression(0, SyncContext::CallArg);
+      }
       if (expr == nullptr) {
         return nullptr;
       }
@@ -171,6 +177,7 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
       // slot and the expr we just parsed was the tail of a well-formed LET
       // that is missing its body. Treat as an arity error.
       record_error_with_token(ParseErrorCode::LetWrongArity, name_tok.range, name_tok.lexeme);
+      arity_recorded = true;
       break;
     }
 
@@ -183,6 +190,7 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
       // Extra argument after the body (even arity). Record and recover by
       // skipping the rest of the arglist.
       record_error_with_token(ParseErrorCode::LetWrongArity, name_tok.range, name_tok.lexeme);
+      arity_recorded = true;
       skip_to_sync(SyncContext::Paren);
     }
     break;
@@ -192,7 +200,9 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
 
   // Validate arity: need >= 1 binding and a body.
   if (names.empty() || body == nullptr) {
-    record_error_with_token(ParseErrorCode::LetWrongArity, call_start, name_tok.lexeme);
+    if (!arity_recorded) {
+      record_error_with_token(ParseErrorCode::LetWrongArity, call_start, name_tok.lexeme);
+    }
     return make_recovery_placeholder(SpanRange(call_start, end_range));
   }
 

@@ -290,8 +290,11 @@ AstNode* Parser::parse_external_structured_tail(std::string_view path, std::stri
   const Token& lbracket = peek();
   const std::size_t close_offset = matching_rbracket_offset(0);
   if (close_offset == 0) {
+    // The caller resyncs on a null tail, as for the other unreadable qualifier tails; step past the open `[` so
+    // that resync starts at bracket depth 0.
     record_error_with_token(ParseErrorCode::UnbalancedBrackets, lbracket.range, lbracket.lexeme);
-    return make_recovery_placeholder(lbracket.range);
+    advance();
+    return nullptr;
   }
   TextRange close_range;
   const std::string_view payload = consume_bracket_payload(0, close_offset, &close_range);
@@ -394,7 +397,7 @@ AstNode* Parser::parse_sheet_qualified_ref(std::string_view sheet, bool quoted, 
     const std::string_view sheet_begin = sheet.substr(0, colon);
     const std::string_view sheet_end = sheet.substr(colon + 1);
     if (sheet_begin.empty() || sheet_end.empty()) {
-      record_error_with_token(ParseErrorCode::InvalidReference, peek().range, peek().lexeme);
+      record_error_with_token(ParseErrorCode::InvalidReference, sheet_range, sheet);
       return nullptr;
     }
     Reference first;
