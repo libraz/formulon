@@ -303,13 +303,31 @@ def check_source(module: str, source: str) -> Iterator[Tuple[int, str]]:
                     yield node.lineno, f"{name} message echoes the value"
 
 
+def stale_exemptions(sources: Dict[str, str]) -> List[str]:
+    """An ``EXEMPT`` row whose module, keyed by file name in ``sources``, no longer defines its function."""
+    defined: Dict[str, frozenset] = {}
+    for module, source in sources.items():
+        defined[module] = frozenset(
+            node.name
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        )
+    return [
+        f"{PACKAGE_DIR}/{module}: EXEMPT lists {function}, which the module does not define"
+        for module, function in sorted(_exempt_sites())
+        if function not in defined.get(module, frozenset())
+    ]
+
+
 def check_package(root: Path = REPO_ROOT) -> List[str]:
-    """``path:line: reason`` for every refusal in the package under ``root``."""
+    """``path:line: reason`` for every refusal in the package under ``root``, then every stale ``EXEMPT`` row."""
     findings = []
+    sources = {}
     for path in sorted((root / PACKAGE_DIR).glob("*.py")):
-        for line, reason in check_source(path.name, path.read_text(encoding="utf-8")):
+        sources[path.name] = path.read_text(encoding="utf-8")
+        for line, reason in check_source(path.name, sources[path.name]):
             findings.append(f"{path.relative_to(root)}:{line}: {reason}")
-    return findings
+    return findings + stale_exemptions(sources)
 
 
 def main() -> int:

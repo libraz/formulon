@@ -191,6 +191,21 @@ class EmptyPathTest(unittest.TestCase):
         self.assertEqual(_reasons(source), [])
 
 
+class StaleExemptionTest(unittest.TestCase):
+    def test_a_row_whose_function_left_its_module_is_reported(self) -> None:
+        sources = {module: "" for module, _ in check._exempt_sites()}
+        sources["_sheet.py"] = "def _bind():\n    pass\n"
+        stale = check.stale_exemptions(sources)
+        self.assertIn(
+            f"{check.PACKAGE_DIR}/_sheet.py: EXEMPT lists _split_cell_args, which the module does not define", stale
+        )
+        self.assertNotIn(f"{check.PACKAGE_DIR}/_sheet.py: EXEMPT lists _bind, which the module does not define", stale)
+
+    def test_a_row_whose_module_is_gone_is_reported(self) -> None:
+        stale = check.stale_exemptions({})
+        self.assertEqual(len(stale), len(check._exempt_sites()))
+
+
 class RepositoryTest(unittest.TestCase):
     def test_the_python_package_builds_every_argument_message_through_the_helper(self) -> None:
         self.assertEqual(check.check_package(), [])

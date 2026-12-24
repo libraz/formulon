@@ -1869,22 +1869,29 @@ class SheetSurfaceMigrationTest(unittest.TestCase):
             problems = shape_checks.check_dts_shared_shapes()
         self.assertTrue(any("Sheet.getZoom" in p for p in problems), problems)
 
-    def test_inline_decoder_may_live_on_sheet(self) -> None:
+    def test_inline_decoder_may_live_in_any_module_of_the_package(self) -> None:
         import ast
+        import shutil
 
-        source = python_checks.PYTHON_SHEET.read_text(encoding="utf-8")
+        package = self.root / "formulon"
+        shutil.copytree(
+            python_checks.PYTHON_PKG_DIR, package, ignore=shutil.ignore_patterns("__pycache__", "_lib", "_wasm")
+        )
+        sheet_py = package / "_sheet.py"
+        source = sheet_py.read_text(encoding="utf-8")
         tree = ast.parse(source)
         sheet = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Sheet")
         method = next(n for n in sheet.body if getattr(n, "name", "") == "get_pagination")
         moved = ast.get_source_segment(source, method)
-        sheet_py = self.write("_sheet.py", source)
-        with patch.object(python_checks, "PYTHON_SHEET", sheet_py):
+        with patch.object(python_checks, "PYTHON_PKG_DIR", package):
             self.assertEqual(python_checks.check_python_inline_structs(), [])
             sheet_py.write_text(
                 source.replace(moved, "def get_pagination_moved(self):\n        pass"), encoding="utf-8"
             )
             problems = python_checks.check_python_inline_structs()
-        self.assertTrue(any("Sheet.get_pagination" in p for p in problems), problems)
+            self.assertTrue(any("Sheet.get_pagination" in p for p in problems), problems)
+            (package / "_sheet_paging.py").write_text("class Sheet:\n    " + moved + "\n", encoding="utf-8")
+            self.assertEqual(python_checks.check_python_inline_structs(), [])
 
 
 class NativeDtsGeneratorTest(unittest.TestCase):
