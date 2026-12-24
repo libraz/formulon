@@ -6,7 +6,6 @@
 #include <string>
 #include <utility>
 
-#include "io/cf_reader.h"
 #include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
@@ -109,7 +108,8 @@ Expected<std::string, Error> read_feature_formula(ByteSpan& cursor, std::uint32_
       const auto ast,
       decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, rgcb, arena, ctx.sheet_names, ctx.name_table, ctx.sheet_ranges,
                   ctx.external_books, static_cast<std::int32_t>(ctx.sheet_index), PtgBaseCell{base_row, base_col}));
-  return canonical_feature_formula(parser::format_formula(*ast));
+  // A token rendering, as for a cell: a bare call in it is the stored call, never a user-defined function.
+  return parser::format_formula(*ast);
 }
 
 Expected<EncodedFeatureFormula, Error> encode_feature_formula(std::string_view text, std::uint32_t base_row,

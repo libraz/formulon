@@ -34,6 +34,9 @@
 //   dxfhand    CF dxfs with a font name, a size, alignment and protection;
 //              Excel keeps only the name
 //
+// `xlsb_feature_let_rule.xlsb` (Excel-saved) holds on sheet `dvl` the custom
+// validation `LET(x,A2,x>0)` over E2:E7, with A2:A7 positive.
+//
 // `structural_ref_m7.{xlsb,xlsx}` (Excel-saved) holds validations on Sheet3:
 // G1-G3 name only their own sheet, G4 (list `Sheet1!$A$1:$A$3`) and G5
 // (custom `Sheet1!$A$1>0`) another, so Excel stores those two as BrtDVal14.
@@ -43,13 +46,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "cf/cf_evaluator.h"
 #include "cf/cf_types.h"
+#include "cf/validation_eval.h"
+#include "eval/eval_context.h"
+#include "eval/eval_state.h"
+#include "eval/function_registry.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -899,6 +908,136 @@ TEST(XlsbFeatureRecords, CfAndDvFormulasAreCanonicalInTheModel) {
   auto again = io::write_ooxml(from_xlsb);
   ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
   ExpectStoredFeatureFormulas(again.value(), "xlsx -> xlsb -> xlsx");
+}
+
+// The text of every BrtName record in an xlsb package.
+std::vector<std::string> DefinedNameTexts(const std::vector<std::uint8_t>& package) {
+  io::ZipReader zip;
+  EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
+  auto part = zip.read_entry("xl/workbook.bin");
+  EXPECT_TRUE(static_cast<bool>(part));
+  std::vector<std::string> out;
+  if (!part) {
+    return out;
+  }
+  for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(part.value())) {
+    if (r.type != static_cast<std::uint16_t>(io::xlsb::XlsbRecordType::BrtName)) {
+      continue;
+    }
+    io::ByteSpan cursor = r.payload;
+    // Flags (u32), the keyboard shortcut (u8) and the sheet index (u32) come before the name.
+    const bool header = io::xlsb::read_u32(cursor) && io::xlsb::read_u8(cursor) && io::xlsb::read_u32(cursor);
+    auto name = io::xlsb::read_xlwidestring(cursor);
+    EXPECT_TRUE(header && name.has_value());
+    if (name) {
+      out.push_back(std::move(name.value()));
+    }
+  }
+  return out;
+}
+
+void ExpectNoCallStubs(const std::vector<std::uint8_t>& package, const char* where) {
+  for (const std::string& name : DefinedNameTexts(package)) {
+    EXPECT_NE(name.rfind("_xludf.", 0), 0U) << where << ": " << name;
+    EXPECT_NE(name, "x") << where;
+  }
+}
+
+bool ValidationAccepts(const Workbook& wb, const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
+  const auto outcome = validate_value(wb, sheet, row, col, Value::number(7.0));
+  EXPECT_TRUE(outcome.has_value()) << outcome.error().message;
+  EXPECT_TRUE(outcome.has_value() && outcome.value().has_rule);
+  return outcome.has_value() && outcome.value().valid;
+}
+
+bool ConditionalFormatMatches(const Workbook& wb, const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
+  Arena arena;
+  eval::EvalState state;
+  eval::EvalContext eval_ctx(wb, sheet, state);
+  cf::CFHost host;
+  host.arena = &arena;
+  host.registry = &eval::default_registry();
+  host.eval_ctx = &eval_ctx;
+  return !cf::evaluate_cf_at(sheet, CellAddress{row, col}, host).empty();
+}
+
+// A rule formula read from xlsb is the rendering of its tokens, as a cell formula is: a LET, a LAMBDA or a future
+// function in it is the call Excel stored, not a user-defined function of that name, so the rule evaluates and the
+// save declares no `_xludf.` stub for it. A1 holds 1 and A2 holds -1; each rule covers rows 1-2 of its column.
+TEST(XlsbFeatureRecords, RuleFormulasWithFutureFunctionsReadBackAsTheirCalls) {
+  const char* const kValidations[] = {
+      "LET(x,A1,x>0)",
+      "LAMBDA(x,x>0)(A1)",
+      "XLOOKUP(A1,A1:A2,A1:A2)>0",
+      "SUM(FILTER(A1,A1>0,0))>0",
+  };
+  const char* const kConditionalFormat = "LET(x,A1,x>0)";
+  Workbook wb = Workbook::create_empty();
+  const std::size_t index = wb.add_sheet("S1");
+  ASSERT_TRUE(wb.set_cell_value(index, 0U, 0U, Value::number(1.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_value(index, 1U, 0U, Value::number(-1.0)).has_value());
+  Sheet& sheet = wb.sheet(index);
+  std::uint32_t col = 1U;
+  for (const char* formula : kValidations) {
+    DataValidation dv;
+    dv.ranges.push_back(MergeRange{0, col, 1, col});
+    dv.type = 7;  // custom
+    dv.formula1 = formula;
+    sheet.mutable_validations().push_back(dv);
+    ++col;
+  }
+  cf::ConditionalFormat format;
+  format.sqref.push_back(cf::CFCellRange{{0, col}, {1, col}});
+  cf::CFRule expression;
+  expression.type = cf::RuleType::Expression;
+  expression.formula1 = kConditionalFormat;
+  format.rules.push_back(expression);
+  sheet.mutable_conditional_formats().push_back(format);
+
+  auto xlsb = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  const Workbook loaded = ReadXlsbBytes(xlsb.value());
+  const Sheet& back = loaded.sheet(0);
+  ASSERT_EQ(back.validations().size(), std::size(kValidations));
+  for (std::size_t i = 0; i < std::size(kValidations); ++i) {
+    SCOPED_TRACE(kValidations[i]);
+    const auto rule_col = static_cast<std::uint32_t>(1U + i);
+    EXPECT_EQ(back.validations()[i].formula1, kValidations[i]);
+    EXPECT_TRUE(ValidationAccepts(loaded, back, 0U, rule_col));
+    EXPECT_FALSE(ValidationAccepts(loaded, back, 1U, rule_col));
+  }
+  ASSERT_EQ(back.conditional_formats().size(), 1U);
+  ASSERT_EQ(back.conditional_formats()[0].rules.size(), 1U);
+  EXPECT_EQ(back.conditional_formats()[0].rules[0].formula1.value_or(""), kConditionalFormat);
+  EXPECT_TRUE(ConditionalFormatMatches(loaded, back, 0U, col));
+  EXPECT_FALSE(ConditionalFormatMatches(loaded, back, 1U, col));
+
+  auto again = io::xlsb::write_xlsb(loaded);
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  ExpectNoCallStubs(again.value(), "xlsb -> model -> xlsb");
+}
+
+// Excel's own tokens for a validation's LET read back as the LET call it stored.
+TEST(XlsbFeatureRecords, ExcelSavedValidationLetReadsBackAsItsCall) {
+  const std::vector<std::uint8_t> bytes = ReadFileBytes(FixturePath("let_rule", "xlsb"));
+  Workbook wb = ReadXlsbBytes(bytes);
+  std::size_t index = wb.sheet_count();
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    if (wb.sheet(i).name() == "dvl") {
+      index = i;
+    }
+  }
+  ASSERT_LT(index, wb.sheet_count());
+  const Sheet& sheet = wb.sheet(index);
+  ASSERT_EQ(sheet.validations().size(), 1U);
+  EXPECT_EQ(sheet.validations()[0].formula1, "LET(x,A2,x>0)");
+  EXPECT_TRUE(ValidationAccepts(wb, sheet, 1U, 4U));
+  ASSERT_TRUE(wb.set_cell_value(index, 2U, 0U, Value::number(-2.0)).has_value());
+  EXPECT_FALSE(ValidationAccepts(wb, wb.sheet(index), 2U, 4U));
+
+  auto saved = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  ExpectNoCallStubs(saved.value(), "Excel xlsb -> model -> xlsb");
 }
 
 // The formula1 token stream of each BrtDVal in the first sheet of an xlsb package.
