@@ -6,7 +6,7 @@ A :class:`~formulon.Workbook` hands out one :class:`PivotCache` per cache id; se
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Dict, List, Optional, Union
+from typing import Dict, List, Optional, Union
 
 from . import _structs as S
 from ._c import LIB, FormulonError, _argument_message, _NoCopy, _require_bool, _sint, _uint, fm_value_t_size
@@ -39,9 +39,6 @@ from ._workbook import (
     _read_optional_cstr_out,
     to_native,
 )
-
-if TYPE_CHECKING:
-    from ._workbook import Workbook
 
 __all__ = ["PivotCache"]
 
@@ -675,3 +672,7 @@ class PivotCache(_NoCopy):
 
 
 _install_workbook_locks(PivotCache)
+
+# Bound last so `typing.get_type_hints` resolves the handle types the annotations above name; those modules
+# import this one.
+from ._workbook import Workbook  # noqa: E402

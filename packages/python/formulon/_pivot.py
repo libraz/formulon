@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import inspect
 import struct
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, Union, overload
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, overload
 
 from . import _structs as S
 from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _sint, _uint
@@ -47,6 +47,7 @@ from ._workbook import (
     PivotNumericGroup,
     PivotNumericGroupInput,
     PivotOptions,
+    PivotProperties,
     PivotReportLayout,
     PivotShowValuesAs,
     PivotSortOrder,
@@ -72,11 +73,6 @@ from ._workbook import (
     _track_counted_edit,
     to_native,
 )
-
-if TYPE_CHECKING:
-    from ._pivot_cache import PivotCache
-    from ._sheet import Sheet
-    from ._workbook import PivotProperties
 
 __all__ = ["Pivot"]
 
@@ -1748,3 +1744,8 @@ Pivot.show_details.__signature__ = inspect.signature(_show_details_coordinate_fo
 del _show_details_coordinate_form
 
 _install_workbook_locks(Pivot)
+
+# Bound last so `typing.get_type_hints` resolves the handle types the annotations above name; those modules
+# import this one.
+from ._pivot_cache import PivotCache  # noqa: E402
+from ._sheet import Sheet  # noqa: E402

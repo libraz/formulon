@@ -40,6 +40,8 @@ Excel counts them, so a character outside the BMP counts 2 there.
 
 from __future__ import annotations
 
+import typing
+
 # `_workbook` loads before the handle modules so each module it imports in turn finds its definitions bound.
 from . import _workbook  # noqa: F401
 from ._c import (
@@ -537,6 +539,9 @@ for _exception in (
     RecalcError,
     SecurityError,
 ):
+    # Resolved first: the annotation names live in the defining module, not in this one.
+    if "__annotations__" in _exception.__dict__:
+        _exception.__annotations__ = typing.get_type_hints(_exception)
     _exception.__module__ = __name__
 del _exception
 

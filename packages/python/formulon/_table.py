@@ -6,7 +6,7 @@ pointing at the same table as the table list changes; see :class:`Table`.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Mapping, Optional, Sequence, Tuple, Union
+from typing import Mapping, Optional, Sequence, Tuple, Union
 
 from . import _structs as S
 from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _uint
@@ -23,6 +23,7 @@ from ._workbook import (
     SheetRect,
     TableColumn,
     TableColumnPatch,
+    TableProperties,
     TableStyleOptions,
     TableTotalsRowFunction,
     Unchanged,
@@ -33,10 +34,6 @@ from ._workbook import (
     _install_workbook_locks,
     _pack_cell_rect_at,
 )
-
-if TYPE_CHECKING:
-    from ._sheet import Sheet
-    from ._workbook import TableProperties, Workbook
 
 __all__ = ["Table", "TableTotalsRowFunction"]
 
@@ -663,3 +660,8 @@ class Table(_NoCopy):
 
 
 _install_workbook_locks(Table)
+
+# Bound last so `typing.get_type_hints` resolves the handle types the annotations above name; those modules
+# import this one.
+from ._sheet import Sheet  # noqa: E402
+from ._workbook import Workbook  # noqa: E402

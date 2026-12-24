@@ -13,7 +13,7 @@ handle address it again.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Sequence, Tuple, Type, Union, cast
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple, Type, Union, cast
 
 from . import _structs as S
 from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _sint, _uint
@@ -49,6 +49,7 @@ from ._workbook import (
     ChartPlotType,
     ChartPoint,
     ChartPointPatch,
+    ChartProperties,
     ChartSeriesDirection,
     ChartSeriesInput,
     ChartSeriesPatch,
@@ -61,12 +62,17 @@ from ._workbook import (
     DrawingColor,
     DrawingColorInput,
     DrawingObjectKind,
+    DrawingProperties,
     ImageFormat,
+    PictureProperties,
+    ShapeEffectiveStyle,
+    ShapeProperties,
     ShapeTextAlign,
     ShapeTextAnchor,
     ShapeTextVert,
     SheetRect,
     SlicerCrossFilter,
+    SlicerProperties,
     SlicerSortOrder,
     Unchanged,
     _ArgScope,
@@ -91,17 +97,6 @@ from ._workbook import (
     _shape_effective_style_from,
     _title_fields,
 )
-
-if TYPE_CHECKING:
-    from ._sheet import Sheet
-    from ._workbook import (
-        ChartProperties,
-        DrawingProperties,
-        PictureProperties,
-        ShapeEffectiveStyle,
-        ShapeProperties,
-        SlicerProperties,
-    )
 
 _PREVIEW_OVERRIDE_NAMES = (
     "range",
@@ -1258,3 +1253,7 @@ class Slicer(_ZOrdered):
 for _cls in (Drawing, _ZOrdered, _Snapshotable, Picture, Chart, Shape, Slicer):
     _install_workbook_locks(_cls)
 del _cls
+
+# Bound last so `typing.get_type_hints` resolves the handle types the annotations above name; those modules
+# import this one.
+from ._sheet import Sheet  # noqa: E402
