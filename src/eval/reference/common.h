@@ -23,7 +23,6 @@
 #include <string_view>
 
 #include "eval/coerce.h"
-#include "eval/declared_rect.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -57,17 +56,13 @@ struct OffsetBase {
 };
 
 // Result of decoding an INDIRECT call's textual reference into a
-// rectangle. `sheet` is empty when the source text omits the qualifier;
-// `range_syntax` reflects whether the parsed source contained a `:`
-// (independent of whether the resulting rectangle collapses to 1x1).
+// rectangle. `sheet` is empty when the source text omits the qualifier.
 struct IndirectReference {
   std::string_view sheet;
   std::uint32_t top_row = 0;
   std::uint32_t left_col = 0;
   std::uint32_t bottom_row = 0;
   std::uint32_t right_col = 0;
-  bool is_range = false;
-  bool range_syntax = false;
   // Whole-column (`D:D`) / whole-row (`5:5`) shapes. The rectangle fields
   // are still populated (spanning `0..kMax-1` along the unbounded axis),
   // but callers that materialise the rectangle into a `Value::Array`
@@ -75,12 +70,6 @@ struct IndirectReference {
   bool is_full_col = false;
   bool is_full_row = false;
 };
-
-// True when the 0-based inclusive corners span more than one cell.
-inline bool rect_is_range(std::uint32_t top_row, std::uint32_t left_col, std::uint32_t bottom_row,
-                          std::uint32_t right_col) {
-  return !DeclaredRect{top_row, bottom_row, left_col, right_col, /*whole_axis=*/false}.single_cell();
-}
 
 // Evaluates the INDIRECT call AST, decoding its text argument into a
 // rectangle. Returns `false` on any error and writes the error the call

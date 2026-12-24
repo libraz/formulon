@@ -118,7 +118,6 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
   }
 
   out->sheet = parsed.sheet.empty() ? std::string_view{} : arena.intern(parsed.sheet);
-  out->range_syntax = parsed.is_range;
   out->is_full_col = parsed.is_full_col;
   out->is_full_row = parsed.is_full_row;
   if (parsed.is_range) {
@@ -126,13 +125,11 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
     out->left_col = std::min(parsed.col, parsed.col2);
     out->bottom_row = std::max(parsed.row, parsed.row2);
     out->right_col = std::max(parsed.col, parsed.col2);
-    out->is_range = rect_is_range(out->top_row, out->left_col, out->bottom_row, out->right_col);
   } else {
     out->top_row = parsed.row;
     out->left_col = parsed.col;
     out->bottom_row = parsed.row;
     out->right_col = parsed.col;
-    out->is_range = false;
   }
   return true;
 }
@@ -245,20 +242,20 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
     return false;
   }
 
-  // Evaluate rows / cols and optional height / width in turn. Any error
-  // propagates with its original code.
-  auto eval_int = [&](std::uint32_t idx, int* out_val) -> bool {
+  // Evaluate rows / cols and optional height / width in turn as numbers. Any
+  // error propagates with its original code.
+  auto eval_number = [&](std::uint32_t idx, double* out_val) -> bool {
     const Value v = eval_node(call.as_call_arg(idx), arena, registry, ctx);
     if (v.is_error()) {
       *out_error = v;
       return false;
     }
-    auto parsed = coerce_to_truncated_int(v);
-    if (!parsed) {
-      *out_error = Value::error(parsed.error());
+    auto coerced = coerce_to_number(v);
+    if (!coerced) {
+      *out_error = Value::error(coerced.error());
       return false;
     }
-    *out_val = parsed.value();
+    *out_val = coerced.value();
     return true;
   };
 
@@ -270,17 +267,10 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
   // sign-preserving so that negative-fractional widths still extend in
   // the negative direction.
   auto eval_dim = [&](std::uint32_t idx, int* out_val) -> bool {
-    const Value v = eval_node(call.as_call_arg(idx), arena, registry, ctx);
-    if (v.is_error()) {
-      *out_error = v;
+    double d = 0.0;
+    if (!eval_number(idx, &d)) {
       return false;
     }
-    auto coerced = coerce_to_number(v);
-    if (!coerced) {
-      *out_error = Value::error(coerced.error());
-      return false;
-    }
-    const double d = coerced.value();
     double truncated = std::trunc(d);
     if (truncated == 0.0 && d != 0.0) {
       truncated = (d > 0.0) ? 1.0 : -1.0;
@@ -292,11 +282,13 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
     return true;
   };
 
-  int rows_off = 0;
-  int cols_off = 0;
-  if (!eval_int(1U, &rows_off) || !eval_int(2U, &cols_off)) {
+  double rows_d = 0.0;
+  double cols_d = 0.0;
+  if (!eval_number(1U, &rows_d) || !eval_number(2U, &cols_d)) {
     return false;
   }
+  const int rows_off = truncate_saturated_int(rows_d);
+  const int cols_off = truncate_saturated_int(cols_d);
 
   // An omitted height or width, trailing or empty (`OFFSET(A1,0,0,,2)`),
   // keeps the base reference's.

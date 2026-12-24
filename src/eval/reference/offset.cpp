@@ -34,12 +34,6 @@ struct OffsetRect {
   std::uint32_t width = 0;
 };
 
-bool resolve_offset_rect(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, OffsetRect* out, Value* out_error) {
-  return refs_internal::compute_offset_rect(call, arena, registry, ctx, &out->base, &out->top_row, &out->left_col,
-                                            &out->height, &out->width, out_error);
-}
-
 // The rectangle `rect` names; a span of a whole grid axis is a whole-axis rectangle.
 DeclaredRect declared_offset_rect(const OffsetRect& rect) {
   return DeclaredRect{rect.top_row, rect.top_row + rect.height - 1U, rect.left_col, rect.left_col + rect.width - 1U,
@@ -52,7 +46,8 @@ Value eval_offset_lazy(const parser::AstNode& call, Arena& arena, const Function
                        const EvalContext& ctx) {
   OffsetRect rect{};
   Value error = Value::error(ErrorCode::Value);
-  if (!resolve_offset_rect(call, arena, registry, ctx, &rect, &error)) {
+  if (!refs_internal::compute_offset_rect(call, arena, registry, ctx, &rect.base, &rect.top_row, &rect.left_col,
+                                          &rect.height, &rect.width, &error)) {
     return error;
   }
   // The reference itself; reading it as values is the dereference's job, which records the read.
