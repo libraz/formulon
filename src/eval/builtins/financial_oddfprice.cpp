@@ -114,17 +114,8 @@ Expected<OddFirstBond, ErrorCode> read_odd_first_bond(const Value* args, std::ui
   const double i = b.issue;
   const double f = b.first_coupon;
   // first_coupon must lie on the schedule anchored at maturity.
-  {
-    const unsigned code = eom_code(b.maturity, date1904);
-    double cur = b.maturity;
-    double next = step_months(cur, -months, code, date1904);
-    while (next > f) {
-      cur = next;
-      next = step_months(cur, -months, code, date1904);
-    }
-    if (next != f) {
-      return ErrorCode::Num;
-    }
+  if (quasi_walk(b.maturity, f, months, date1904).before != f) {
+    return ErrorCode::Num;
   }
 
   // E: the quasi period holding settlement, walking back from first_coupon.

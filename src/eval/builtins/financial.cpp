@@ -93,16 +93,16 @@ struct CumPaymentArgs {
   double type;
 };
 
-Expected<TvmArgs, ErrorCode> read_tvm_args(const Value* args, std::uint32_t arity, double fourth_default) {
+Expected<TvmArgs, ErrorCode> read_tvm_args(const Value* args, std::uint32_t arity) {
   double v[3];
   RETURN_IF_ERROR(read_required_numbers(args, "nnn", v));
-  ASSIGN_OR_RETURN(auto fourth, read_optional_number(args, arity, 3, fourth_default));
+  ASSIGN_OR_RETURN(auto fourth, read_optional_number(args, arity, 3, 0.0));
   ASSIGN_OR_RETURN(auto type, read_optional_number(args, arity, 4, 0.0));
   return TvmArgs{v[0], v[1], v[2], fourth, normalize_type(type)};
 }
 
 Expected<RateArgs, ErrorCode> read_rate_args(const Value* args, std::uint32_t arity) {
-  ASSIGN_OR_RETURN(auto tvm, read_tvm_args(args, arity, 0.0));
+  ASSIGN_OR_RETURN(auto tvm, read_tvm_args(args, arity));
   ASSIGN_OR_RETURN(auto guess, read_optional_number(args, arity, 5, 0.1));
   return RateArgs{tvm.first, tvm.second, tvm.third, tvm.fourth, tvm.type, guess};
 }
@@ -153,7 +153,7 @@ Expected<std::pair<std::int64_t, std::int64_t>, ErrorCode> cum_period_bounds(dou
 // values are positive. Non-finite intermediate or final values surface as
 // `#NUM!`.
 Value Pv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity, 0.0), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity), Value::error);
   const auto [r, n, p, f, t] = input;
   if (r == -1.0) {
     // (1+r)^n is 0 for n>0 (yields division by 0 inside the closed form)
@@ -182,7 +182,7 @@ Value Pv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 //   rate != 0  ->  f  = (1 + rate)^nper
 //                  FV = -(pv * f + pmt * (1 + rate*type) * ((f - 1) / rate))
 Value Fv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity, 0.0), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity), Value::error);
   const auto [r, n, p, v, t] = input;
   if (r == -1.0) {
     // (1+r)^n is 0 for n>0 (zero payment discount factor) or infinite for
@@ -205,7 +205,7 @@ Value Fv(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 //
 // See `pmt_scalar`; nper == 0 surfaces as `#NUM!`.
 Value Pmt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity, 0.0), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity), Value::error);
   const auto [r, n, v, f, t] = input;
   if (r <= -1.0) {
     // Mac Excel 365 rejects rate <= -1 for PMT outright with #NUM!, even
@@ -235,7 +235,7 @@ Value Pmt(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // not `#NUM!`. The oracle confirmed this. We therefore return whatever
 // the log formula yields as long as the input domain is valid.
 Value Nper(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
-  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity, 0.0), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto input, read_tvm_args(args, arity), Value::error);
   const auto [r, p, v, f, t] = input;
   if (r == 0.0) {
     if (p == 0.0) {
