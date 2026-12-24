@@ -714,7 +714,9 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
       patch->orientation_op != FM_PATCH_OP_KEEP ||
       std::any_of(std::begin(attrs), std::end(attrs), [](const U32Attr& a) { return a.op != FM_PATCH_OP_KEEP; });
   if (sheet.kind() == formulon::SheetKind::kChartsheet) {
-    return update_chartsheet_page_setup(print, *patch, sheet_index);
+    fm_page_setup_patch_t held = *patch;
+    held.scale_pct_op = scale_op;
+    return update_chartsheet_page_setup(print, held, sheet_index);
   }
   if (touches_page_setup) {
     write_page_setup(print, *patch, attrs, std::size(attrs));

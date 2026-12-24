@@ -15,6 +15,7 @@
 #include "formulon_c_test_helpers.h"
 #include "gtest/gtest.h"
 #include "io/zip_reader.h"
+#include "miniz.h"
 #include "utils/error.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -433,6 +434,51 @@ TEST(FormulonCApiChartsheetOwnSettings, PageSetupRefusesWhatAChartsheetDoesNotSt
   patch.scale_pct_op = FM_PATCH_OP_SET;
   patch.scale_pct = 100;
   EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, kChartsheet, &patch), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiChartsheetOwnSettings, PageSetupPatchTakesBackAHeldScaleOutsideTheRange) {
+  // A file's scale above INT32_MAX reports saturated; restating the report passes and leaves the part as it is.
+  const std::vector<std::uint8_t> twin = Fixture("cs_page_setup_landscape_a4", "xlsx");
+  formulon::io::ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(formulon::io::ByteSpan{twin.data(), twin.size()})));
+  mz_zip_archive writer{};
+  ASSERT_NE(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_FALSE);
+  for (const std::string& name : zip.list_entries()) {
+    auto entry = zip.read_entry(name);
+    ASSERT_TRUE(static_cast<bool>(entry)) << name;
+    std::string body(entry.value().begin(), entry.value().end());
+    if (name == "xl/chartsheets/sheet1.xml") {
+      const std::string from = "<pageSetup paperSize=\"9\"";
+      const std::size_t at = body.find(from);
+      ASSERT_NE(at, std::string::npos);
+      body.replace(at, from.size(), "<pageSetup paperSize=\"9\" scale=\"3000000000\"");
+    }
+    ASSERT_NE(mz_zip_writer_add_mem(&writer, name.c_str(), body.data(), body.size(),
+                                    static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
+              MZ_FALSE);
+  }
+  void* archive = nullptr;
+  std::size_t archive_size = 0;
+  ASSERT_NE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size), MZ_FALSE);
+  ASSERT_NE(mz_zip_writer_end(&writer), MZ_FALSE);
+  WorkbookGuard wb;
+  const fm_status_t loaded =
+      fm_workbook_load(static_cast<const std::uint8_t*>(archive), archive_size, nullptr, &wb.handle);
+  mz_free(archive);
+  ASSERT_EQ(loaded, 0) << fm_get_last_error_message();
+
+  fm_page_setup_t setup = FM_STRUCT_INIT(fm_page_setup_t);
+  ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, kChartsheet, &setup), 0);
+  ASSERT_EQ(setup.scale_pct, INT32_MAX);
+  const std::vector<std::uint8_t> before = SavedPart(wb, "xlsx");
+  fm_page_setup_patch_t patch = FM_STRUCT_INIT(fm_page_setup_patch_t);
+  patch.scale_pct_op = FM_PATCH_OP_SET;
+  patch.scale_pct = setup.scale_pct;
+  EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, kChartsheet, &patch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(SavedPart(wb, "xlsx"), before);
+  patch.scale_pct = INT32_MAX - 1;
+  EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, kChartsheet, &patch), kInvalidArgument);
+  EXPECT_EQ(SavedPart(wb, "xlsx"), before);
 }
 
 TEST(FormulonCApiChartsheetOwnSettings, PageSetupKeepsWhatCannotBeChanged) {
