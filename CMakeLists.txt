@@ -645,6 +645,7 @@ src/eval/aggregate_lazy.cpp
   src/c_api/parts/cell_phonetic.cpp
   src/c_api/parts/cell_range_cursor.cpp
   src/c_api/parts/cells.cpp
+  src/c_api/parts/cell_reads.cpp
   src/c_api/parts/cf_eval.cpp
   src/c_api/parts/eval_adhoc.cpp
   src/c_api/parts/cf_mutate.cpp
