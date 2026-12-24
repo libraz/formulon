@@ -712,6 +712,24 @@ TEST(BuiltinsAreas, UndefinedNameEndpointIsNameError) {
   EXPECT_EQ(box.as_number(), 1.0);
 }
 
+// A spill reference to a blocked anchor is still a reference: AREAS counts one area and ISREF is TRUE, though the
+// anchor reads #SPILL!.
+TEST(BuiltinsAreas, SpillReferenceToABlockedAnchorIsOneArea) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 12U, "=SEQUENCE(3)")));  // M1
+  wb.sheet(0).set_cell_value(1U, 12U, Value::number(9.0));                           // M2 blocks the spill
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  Sheet& sheet = wb.sheet(0);
+  ASSERT_TRUE(sheet.blocked_spill_footprint_at(0U, 12U).has_value());
+
+  const Value areas = EvalSourceIn("=AREAS(M1#)", wb, sheet);
+  ASSERT_TRUE(areas.is_number()) << "kind=" << static_cast<int>(areas.kind());
+  EXPECT_EQ(areas.as_number(), 1.0);
+  const Value isref = EvalSourceIn("=ISREF(M1#)", wb, sheet);
+  ASSERT_TRUE(isref.is_boolean()) << "kind=" << static_cast<int>(isref.kind());
+  EXPECT_TRUE(isref.as_boolean());
+}
+
 // A LET binding is transparent to the structural count: the bound source AST
 // decides the answer, not the opaque `NameRef` wrapper.
 TEST(BuiltinsAreas, LetBoundRangeCountsItsSourceShape) {

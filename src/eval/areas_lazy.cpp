@@ -2,9 +2,9 @@
 // Implementation of the `AREAS` lazy impl. The structural count of
 // rectangles in a reference argument is computed by recursing over the
 // AST: `UnionOp` children sum, `RangeOp` / `Ref` contribute 1, a
-// `SpillRef` 1 while its cell anchors a spill (`#REF!` otherwise), a
-// LET-bound `NameRef` is looked through to its source AST, and
-// anything else is `#VALUE!`. See `eval/areas_lazy.h` for the dispatch
+// `SpillRef` 1 while its cell anchors a spill, blocked or not (`#REF!`
+// otherwise), a LET-bound `NameRef` is looked through to its source AST,
+// and anything else is `#VALUE!`. See `eval/areas_lazy.h` for the dispatch
 // contract.
 //
 // Reference-returning function calls are handled in three ways. CHOOSE and
@@ -29,6 +29,7 @@
 #include "eval/lazy_impls.h"
 #include "eval/range_resolvers.h"
 #include "eval/special_forms_lazy.h"
+#include "eval/spill_anchor.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -78,9 +79,12 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
   // `=LET(s, A1#, AREAS(s))` is 1 and `=LET(r, CHOOSE(2, A1:B2, (C1,D1)),
   // AREAS(r))` is 2. A name that fails (an undefined one is #NAME?) passes its
   // error on; one standing for anything else is #VALUE!. A spill reference is
-  // read the same way: one area while its cell anchors a spill, #REF! otherwise.
+  // read the same way: one area while its cell anchors a spill, blocked or not, #REF! otherwise.
   if (is_evaluated_reference(n) || k == parser::NodeKind::SpillRef) {
     const Value v = eval_node_ref(n, arena, registry, ctx.without_dynamic_read_callback());
+    if (k == parser::NodeKind::SpillRef && names_blocked_spill_anchor(v)) {
+      return 1;
+    }
     if (v.is_error()) {
       *propagated = v;
       return kAreasPropagate;

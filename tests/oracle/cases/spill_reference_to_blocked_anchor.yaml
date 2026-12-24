@@ -1,0 +1,15 @@
+suite: spill_reference_to_blocked_anchor
+description: >
+  AREAS and ISREF read a spill reference to a blocked anchor as a reference, though the anchor shows #SPILL!.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: spill_reference_to_blocked_anchor_x5
+    setup: { M1: "=SEQUENCE(3)", M2: 9 }
+    formula: "=ISREF(M1#)"
+    formula_cell: AC38
+
+  - id: spill_reference_to_blocked_anchor_x6
+    setup: { M1: "=SEQUENCE(3)", M2: 9 }
+    formula: "=AREAS(M1#)"
+    formula_cell: AC39

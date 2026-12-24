@@ -30,6 +30,12 @@ class FunctionRegistry;
 // `#REF!` when it is no anchor at all.
 ErrorCode spill_read_failure_code(const Sheet& sheet, std::uint32_t row, std::uint32_t col);
 
+// Whether `v`, what a spill reference evaluated to, names a blocked anchor: the reference stands (ISREF is TRUE,
+// AREAS counts one area) though reading it gives `#SPILL!`.
+inline bool names_blocked_spill_anchor(const Value& v) noexcept {
+  return v.is_error() && v.as_error() == ErrorCode::Spill;
+}
+
 // Resolves the spill region anchored at (`sheet`, `row`, `col`) and
 // copies it into a fresh `ArrayValue` allocated from `arena`. An empty
 // `sheet` means the context's current sheet. The array's cells are

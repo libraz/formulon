@@ -37,6 +37,7 @@
 #include "eval/name_env.h"
 #include "eval/range_resolvers.h"
 #include "eval/scalar_args.h"
+#include "eval/spill_anchor.h"
 #include "eval/tree_walker/dispatch.h"
 #include "excel_locale.h"
 #include "parser/ast.h"
@@ -440,7 +441,8 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   // (`=LET(x, 5, ISREF(x))`); an evaluated argument is one when it holds an area or a union, not a grid.
   // A union expression is one when it evaluates to a union: `ISREF((A1:A2,C1:C2))` is TRUE, while a 3-D operand
   // makes the union an error and the answer FALSE. An intersection is one when its ranges overlap; disjoint is #NULL!.
-  // A spill reference is one only while its cell anchors a spill: `ISREF(C1#)` over a plain value is FALSE.
+  // A spill reference is one only while its cell anchors a spill, blocked or not: `ISREF(C1#)` over a plain value is
+  // FALSE.
   // A `:` chain over names is a reference when its operands resolve to one area on one sheet; the answer never
   // depends on the cells' values.
   if (is_range_with_name_operand(arg)) {
@@ -459,6 +461,9 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     const Value v = arg.kind() == parser::NodeKind::Literal
                         ? arg.as_literal()
                         : eval_node_ref(arg, arena, registry, ctx.without_dynamic_read_callback());
+    if (arg.kind() == parser::NodeKind::SpillRef && names_blocked_spill_anchor(v)) {
+      return Value::boolean(true);
+    }
     return Value::boolean(v.is_ref() && (v.ref_form() == RefForm::kArea || v.ref_form() == RefForm::kUnion));
   }
   if (arg.kind() == parser::NodeKind::Call && is_reference_call_name(arg.as_call_name())) {
