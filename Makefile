@@ -253,6 +253,7 @@ checks:
 	         'tools/api/apply_renames.py --check-fields' 'tools/api/check_field_docs.py' \
 	         'tools/api/gen_roundtrip_cases.py --check' 'tools/api/check_changelog_identifiers_test.py' \
 	         'tools/api/check_upgrade_guide_abi_test.py' 'tools/api/check_abi_baseline_release_test.py' \
+	         'tools/api/extract_names_test.py' \
 	         'tools/catalog/gen_rich_value_iftab.py --check' 'tools/codegen/gen_status_codes.py --check' \
 	         'tools/codegen/gen_facade_tables.py --check' 'tools/codegen/gen_error_display_names.py --check' \
 	         'tools/codegen/gen_shape_default_names.py --check' '-m unittest tools.dev.struct_init_rewrite_test' \

@@ -22,6 +22,7 @@ import re
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -730,6 +731,37 @@ def _stem(word: str) -> str:
     return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
 
 
+_LINK_FILLER = frozenset({"entry", "info", "record", "spec", "input"})
+
+
+def _type_name_overlap(derived: str, name: str) -> Fraction:
+    a = {_stem(w) for w in words_of(derived)}
+    b = {_stem(w) for w in words_of(name)} - _LINK_FILLER
+    return Fraction(len(a & b), len(a | b)) if a and b else Fraction(0)
+
+
+def _link_by_usage(requests: Sequence[Tuple[int, str, str, Counter]], linked: Dict[str, str]) -> Dict[int, str]:
+    """Pair C types with the unlinked binding types their ops use, each binding type at most once.
+
+    A request is (row, C name, derived binding name, votes per candidate). Candidates named at least
+    half alike compete as a whole; the pair with more votes wins, then the closer name, then the
+    lower C name and candidate name, so the outcome never depends on the order they were seen in.
+    """
+    ranked = []
+    for row, c_name, derived, votes in requests:
+        for name, vote in votes.items():
+            overlap = _type_name_overlap(derived, name)
+            if name not in linked and overlap >= Fraction(1, 2):
+                ranked.append((-vote, -overlap, c_name, name, row))
+    chosen: Dict[int, str] = {}
+    taken: Set[str] = set()
+    for _, _, _, name, row in sorted(ranked):
+        if row not in chosen and name not in taken:
+            chosen[row] = name
+            taken.add(name)
+    return chosen
+
+
 def _c_words(c_name: str) -> List[str]:
     out: List[str] = []
     for word in c_name[3:].split("_"):
@@ -986,28 +1018,33 @@ class Builder:
                 row[4] = row[5]
                 linked_js[row[5]] = row[0]
         # Uncertain links: the binding type a C struct's ops use most, named alike; enums by name alone.
-        for row in plan:
-            if row[1].kind == "enum":
-                for field_name, pool, linked, idx in (("js", js_types, linked_js, 4), ("py", py_types, linked_py, 5)):
-                    if row[idx] is None:
-                        enums = {n for n in pool if n not in linked and self._is_enum(field_name, n)}
-                        guess = self._guess_type(row[0], row[3], Counter({n: 1 for n in enums}), pool, linked)
-                        if guess:
-                            row[idx] = guess
-                            linked[guess] = row[0]
-                continue
-        for row in plan:
-            if row[1].kind == "enum":
-                continue
-            name, typedef, new_c, derived, js, py = row
-            for field_name, pool, linked, idx in (("js", js_types, linked_js, 4), ("py", py_types, linked_py, 5)):
-                if row[idx] is not None:
-                    continue
-                guess = self._guess_type(name, derived, votes.get((field_name, name), Counter()), pool, linked)
-                if guess:
-                    row[idx] = guess
-                    linked[guess] = name
-                    row.append((field_name, guess))
+        fields = (("js", js_types, linked_js, 4), ("py", py_types, linked_py, 5))
+        enum_rows = [row for row in plan if row[1].kind == "enum"]
+        for field_name, pool, linked, idx in fields:
+            enums = sorted(n for n in pool if n not in linked and self._is_enum(field_name, n))
+            requests = [(i, row[0], row[3], Counter(dict.fromkeys(enums, 1))) for i, row in enumerate(enum_rows)]
+            for i, guess in _link_by_usage([r for r in requests if enum_rows[r[0]][idx] is None], linked).items():
+                enum_rows[i][idx] = guess
+                linked[guess] = enum_rows[i][0]
+        record_rows = [row for row in plan if row[1].kind != "enum"]
+        guessed: Dict[int, List[Tuple[str, str]]] = defaultdict(list)
+        for field_name, pool, linked, idx in fields:
+            requests = [
+                (
+                    i,
+                    row[0],
+                    row[3],
+                    Counter({n: v for n, v in votes.get((field_name, row[0]), {}).items() if n in pool}),
+                )
+                for i, row in enumerate(record_rows)
+                if row[idx] is None
+            ]
+            for i, guess in _link_by_usage(requests, linked).items():
+                record_rows[i][idx] = guess
+                linked[guess] = record_rows[i][0]
+                guessed[i].append((field_name, guess))
+        for i, pairs in guessed.items():
+            record_rows[i].extend(pairs)
         for row in plan:
             name, typedef, new_c, derived, js, py = row[:6]
             guesses = row[6:]
@@ -1145,19 +1182,8 @@ class Builder:
             field_name = "py" if link.surface == "py" else "js"
             for c in cs:
                 for n in names:
-                    votes[(field_name, c)][n] += 1.0 / len(names)
+                    votes[(field_name, c)][n] += Fraction(1, len(names))
         return votes
-
-    @staticmethod
-    def _guess_type(c_name, derived, votes: Counter, pool, linked) -> Optional[str]:
-        for name, _ in votes.most_common():
-            if name in linked or name not in pool:
-                continue
-            a = {_stem(w) for w in words_of(derived)}
-            b = {_stem(w) for w in words_of(name)} - {"entry", "info", "record", "spec", "input"}
-            if a and b and len(a & b) / len(a | b) >= 0.5:
-                return name
-        return None
 
     # -- ops -------------------------------------------------------------------
 
