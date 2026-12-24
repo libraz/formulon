@@ -362,18 +362,23 @@ void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
   std::vector<std::string> scope_keys;
   keys.reserve(ordered_names.size());
   scope_keys.reserve(ordered_names.size());
+  // A scope naming no sheet is kept and written as stored; it sorts as a workbook-scope name.
+  const auto book_scope = [&](std::int32_t itab) {
+    return itab < 0 || static_cast<std::size_t>(itab) >= wb.sheet_count();
+  };
   for (const OrderedName& slot : ordered_names) {
     keys.push_back(sheet_names::order_key(RecordNameText(slot.name), wb.excel_profile()));
-    scope_keys.push_back(slot.itab < 0 ? std::string()
-                                       : sheet_names::order_key(wb.sheet(static_cast<std::size_t>(slot.itab)).name(),
-                                                                wb.excel_profile()));
+    scope_keys.push_back(
+        book_scope(slot.itab)
+            ? std::string()
+            : sheet_names::order_key(wb.sheet(static_cast<std::size_t>(slot.itab)).name(), wb.excel_profile()));
   }
   const auto slot_less = [&](std::uint32_t lhs, std::uint32_t rhs) {
     if (keys[lhs] != keys[rhs]) {
       return keys[lhs] < keys[rhs];
     }
-    const bool lhs_book = ordered_names[lhs].itab < 0;
-    if (lhs_book != (ordered_names[rhs].itab < 0)) {
+    const bool lhs_book = book_scope(ordered_names[lhs].itab);
+    if (lhs_book != book_scope(ordered_names[rhs].itab)) {
       return !lhs_book;
     }
     if (scope_keys[lhs] != scope_keys[rhs]) {

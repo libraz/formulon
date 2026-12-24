@@ -310,7 +310,8 @@ Expected<std::vector<XlsbName>, Error> DecodeWorkbookNames(const std::vector<std
       name.insert(0, parser::kNamePrefix);
     }
     XlsbName entry;
-    entry.itab = static_cast<std::int32_t>(header.itab);
+    // A scope past INT32_MAX reads as the workbook, as an out-of-range `localSheetId` does.
+    entry.itab = header.itab > static_cast<std::uint32_t>(INT32_MAX) ? -1 : static_cast<std::int32_t>(header.itab);
     entry.name = std::move(name);
     entry.hidden = (header.flags & kBrtNameFlagHidden) != 0;
     names.push_back(std::move(entry));
