@@ -14,10 +14,18 @@ from typing import Any, Callable
 import formulon
 from formulon import (
     AnchorKind,
+    AutoFilterInput,
+    Border,
     CellAddress,
     CellRect,
+    CfColorScaleRuleInput,
+    CfDataBarRuleInput,
+    CfIconSetRuleInput,
     DefinedNameInput,
     DrawingAnchorInput,
+    DrawingPlacementInput,
+    DxfInput,
+    Fill,
     IndexOutOfRangeError,
     InvalidArgumentError,
     PivotInput,
@@ -356,6 +364,63 @@ class ArgumentMessageTests(_MessageCase):
                     message = _raised(expected_class, call)
                     self.assertEqual(message, expected)
                     self.assert_public_words(message)
+
+
+class OptionalSubRecordTests(_MessageCase):
+    def test_a_present_value_that_is_not_a_record_is_refused_at_its_own_path(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ox = wb.ooxml
+            cf = {"ranges": ["A1:A3"]}
+            cases = (
+                (
+                    lambda: ws.add_picture(b"x", DrawingPlacementInput(anchor=5)),
+                    "Sheet.add_picture input.anchor must be a DrawingAnchorInput or None",
+                ),
+                (lambda: ox.add_dxf(DxfInput(font=5)), "WorkbookOoxml.add_dxf input.font must be a Font or None"),
+                (lambda: ox.add_dxf(DxfInput(fill=5)), "WorkbookOoxml.add_dxf input.fill must be a Fill or None"),
+                (lambda: ox.add_dxf(DxfInput(border=5)), "WorkbookOoxml.add_dxf input.border must be a Border or None"),
+                (
+                    lambda: ox.add_dxf(DxfInput(border=Border(left=5))),  # type: ignore[arg-type]
+                    "WorkbookOoxml.add_dxf input.border.left must be a BorderSide or None",
+                ),
+                (
+                    lambda: ox.add_dxf(DxfInput(fill=Fill(gradient=5))),  # type: ignore[arg-type]
+                    "WorkbookOoxml.add_dxf input.fill.gradient must be a GradientFill or None",
+                ),
+                (
+                    lambda: ws.set_auto_filter(AutoFilterInput(range="A1:B3", sort=5)),  # type: ignore[arg-type]
+                    "Sheet.set_auto_filter filter.sort must be an AutoFilterSortState or None",
+                ),
+                (
+                    lambda: ws.add_cf_rule(CfColorScaleRuleInput(color_scale=5, **cf)),  # type: ignore[arg-type]
+                    "Sheet.add_cf_rule rule.color_scale must be a CfColorScaleInput or None",
+                ),
+                (
+                    lambda: ws.add_cf_rule(CfDataBarRuleInput(data_bar=5, **cf)),  # type: ignore[arg-type]
+                    "Sheet.add_cf_rule rule.data_bar must be a CfDataBarInput or None",
+                ),
+                (
+                    lambda: ws.add_cf_rule(CfIconSetRuleInput(icon_set=5, **cf)),  # type: ignore[arg-type]
+                    "Sheet.add_cf_rule rule.icon_set must be a CfIconSetInput or None",
+                ),
+            )
+            for call, expected in cases:
+                with self.subTest(expected=expected):
+                    message = _raised(TypeError, call)
+                    self.assertEqual(message, expected)
+                    self.assert_public_words(message)
+
+    def test_none_is_the_same_as_leaving_the_sub_record_out(self) -> None:
+        with Workbook.create_default() as wb:
+            ox = wb.ooxml
+            index = ox.add_dxf(DxfInput(font=None, fill=Fill(), border=Border(left=None)))
+            self.assertIsNone(ox.get_dxf(index).font)
+            ws = wb.sheet(0)
+            ws.set_auto_filter(AutoFilterInput(range="A1:B3", sort=None))
+            auto_filter = ws.get_auto_filter()
+            self.assertIsNotNone(auto_filter)
+            self.assertIsNone(auto_filter.sort)
 
 
 if __name__ == "__main__":

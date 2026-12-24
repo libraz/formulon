@@ -176,8 +176,11 @@ void ReadSource(CheckedSpecReader& r, const Napi::Object& owner, const char* key
     return;
   }
   Napi::Object spec;
+  if (!f.value.IsObject()) {
+    r.FailType(key, "a string or an object");
+    return;
+  }
   if (!r.Object(f.value, key, &spec)) {
-    r.FailType(key, "a string, null or an object");
     return;
   }
   out.kind = r.I32(spec, "kind", FM_CHART_SOURCE_KIND_NONE);

@@ -11,7 +11,7 @@ import dataclasses
 from typing import Optional, Union
 
 from . import _structs as S
-from ._auto_filter_records import AutoFilter, AutoFilterInput
+from ._auto_filter_records import AutoFilter, AutoFilterInput, AutoFilterSortState
 from ._c import LIB, _argument_message, _require_sequence, _uint
 from ._filter_codec import _decode_auto_filter
 from ._inputs import cell_rect
@@ -26,6 +26,8 @@ def _normalize_auto_filter(auto_filter: Union[AutoFilterInput, AutoFilter], work
     _require_sequence(auto_filter.columns, "filter.columns")
     sort = auto_filter.sort
     if sort is not None:
+        if not isinstance(sort, AutoFilterSortState):
+            raise TypeError(_argument_message("filter.sort", "must be an AutoFilterSortState or None"))
         _require_sequence(sort.conditions, "filter.sort.conditions")
         sort = dataclasses.replace(
             sort,

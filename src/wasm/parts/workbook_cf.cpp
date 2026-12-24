@@ -400,7 +400,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.has_time_period = 1;
     rule.time_period = reader.i32_value(time_period, 0, "rule.timePeriod");
   }
-  const emscripten::val color_scale = reader.value(v, "colorScale", "colorScale");
+  const emscripten::val color_scale = reader.object_value(v, "colorScale", "colorScale");
   if (js_value_present(color_scale)) {
     const emscripten::val thresholds = reader.value(color_scale, "thresholds", "colorScale.thresholds");
     if (reader.require_array(thresholds, "colorScale.thresholds")) {
@@ -414,7 +414,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.color_scale_colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
     rule.color_scale_count = static_cast<uint32_t>(color_scale_thresholds.size());
   }
-  const emscripten::val data_bar = reader.value(v, "dataBar", "dataBar");
+  const emscripten::val data_bar = reader.object_value(v, "dataBar", "dataBar");
   if (js_value_present(data_bar)) {
     rule.has_data_bar = 1;
     rule.data_bar_min =
@@ -456,7 +456,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     }
     rule.data_bar_direction = reader.i32(data_bar, "direction", 0, "dataBar.direction");
   }
-  const emscripten::val icon_set = reader.value(v, "iconSet", "iconSet");
+  const emscripten::val icon_set = reader.object_value(v, "iconSet", "iconSet");
   if (js_value_present(icon_set)) {
     rule.has_icon_set = 1;
     rule.icon_set = reader.i32(icon_set, "name", 0, "iconSet.name");

@@ -224,6 +224,9 @@ class JsNarrowNumericReader {
                               const char* field = nullptr);
   const char* optional_string_value(const emscripten::val& value, std::string& storage, const char* field);
   emscripten::val value(const emscripten::val& owner, const char* key, const char* field = nullptr);
+  /// Reads an optional sub-record: absent or `null` yields `undefined`, a present non-object is a type error at
+  /// `field`.
+  emscripten::val object_value(const emscripten::val& owner, const char* key, const char* field);
   bool is_array(const emscripten::val& value, const char* field = nullptr);
   /// `is_array`, failing the reader with a type error when `value` is not an array.
   bool require_array(const emscripten::val& value, const char* field);

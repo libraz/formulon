@@ -7149,6 +7149,13 @@ class Sheet(_NoCopy):
         color_scale = getattr(rule, "color_scale", None)
         data_bar = getattr(rule, "data_bar", None)
         icon_set = getattr(rule, "icon_set", None)
+        for key, payload, kinds in (
+            ("color_scale", color_scale, (CfColorScaleInput, CfColorScale)),
+            ("data_bar", data_bar, (CfDataBarInput, CfDataBar)),
+            ("icon_set", icon_set, (CfIconSetInput, CfIconSet)),
+        ):
+            if payload is not None and not isinstance(payload, kinds):
+                raise TypeError(_argument_message(f"rule.{key}", f"must be a {kinds[0].__name__} or None"))
         bar_show = bar_gradient = icon_show = icon_percent = None
         if data_bar is not None:
             bar_show = _require_optional_bool(data_bar.show_value, "rule.data_bar.show_value")

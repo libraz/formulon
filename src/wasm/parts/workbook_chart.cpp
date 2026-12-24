@@ -266,6 +266,10 @@ namespace {
 fm_chart_data_source_spec_t read_source(JsNarrowNumericReader& r, Arena& arena, const val& v, const char* field) {
   fm_chart_data_source_spec_t spec{};
   if (!js_is_object_type(v)) {
+    if (js_value_present(v) && !v.isString()) {
+      r.fail_type(field, "a string or an object");
+      return spec;
+    }
     arena.push_back(r.string_value(v, field));
     spec.kind = FM_CHART_SOURCE_KIND_REF;
     spec.formula = arena.back().c_str();

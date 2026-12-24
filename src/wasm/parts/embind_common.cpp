@@ -632,6 +632,14 @@ emscripten::val JsNarrowNumericReader::value(const emscripten::val& owner, const
   return safe_get(owner, emscripten::val(key), field != nullptr ? field : key, &completed);
 }
 
+emscripten::val JsNarrowNumericReader::object_value(const emscripten::val& owner, const char* key, const char* field) {
+  const emscripten::val result = value(owner, key, field);
+  if (!ok() || !js_value_present(result)) {
+    return emscripten::val::undefined();
+  }
+  return require_object(result, field) ? result : emscripten::val::undefined();
+}
+
 bool JsNarrowNumericReader::safe_predicate(const emscripten::val& owner, const emscripten::val& key, int32_t operation,
                                            const char* key_name, const char* field) {
   if (!ok() || !js_value_present(owner)) {

@@ -448,3 +448,59 @@ test('a range argument that is not an A1 string or an object is a TypeError', as
     }
   });
 });
+
+/** `fn` throws a TypeError naming the sub-record at `path` and saying it "must be <constraint>". */
+function refusesSubRecord(fn, path, constraint = 'an object') {
+  const named = path.replaceAll('.', '\\.');
+  const shape = new RegExp(`^\\w+\\.\\w+ (?:\\w+\\.)?${named} must be ${constraint}$`);
+  assert.throws(
+    fn,
+    (e) => {
+      assert.ok(e instanceof TypeError, `expected TypeError, got ${e?.name}: ${e?.message}`);
+      assert.notEqual(e.name, 'FormulonError', e.message);
+      assert.match(e.message, shape);
+      assertPublicWords(e.message);
+      return true;
+    },
+    path,
+  );
+}
+
+test('an optional sub-record given as a non-record names its own path', async () => {
+  await withWorkbook((wb, f) => {
+    const { ws, chart } = makeHandles(f, wb);
+    const { ooxml } = wb;
+    const drawings = ws.listDrawings().length;
+    refusesSubRecord(() => ws.addPicture(PNG_1X1, { anchor: 5 }), 'anchor');
+    assert.equal(ws.listDrawings().length, drawings);
+    refusesSubRecord(() => ooxml.addDxf({ font: 5 }), 'font');
+    refusesSubRecord(() => ooxml.addDxf({ fill: 5 }), 'fill');
+    refusesSubRecord(() => ooxml.addDxf({ border: 5 }), 'border');
+    refusesSubRecord(() => ooxml.addDxf({ border: { left: 5 } }), 'border.left');
+    refusesSubRecord(() => ooxml.addDxf({ fill: { gradient: 5 } }), 'fill.gradient');
+    refusesSubRecord(() => ws.setAutoFilter({ range: 'A1:B3', sort: 5 }), 'sort');
+    assert.equal(ws.getAutoFilter(), null);
+    const rule = { type: f.CfRuleType.ColorScale, ranges: 'A1:A5' };
+    refusesSubRecord(() => ws.addCfRule({ ...rule, colorScale: 5 }), 'colorScale');
+    refusesSubRecord(() => ws.addCfRule({ ...rule, type: f.CfRuleType.DataBar, dataBar: 5 }), 'dataBar');
+    refusesSubRecord(() => ws.addCfRule({ ...rule, type: f.CfRuleType.IconSet, iconSet: 5 }), 'iconSet');
+    assert.equal(ws.listCfRules().length, 0);
+    refusesSubRecord(() => chart.addSeries(0, { values: 42 }), 'values', 'a string or an object');
+  });
+});
+
+test('a null optional sub-record is the same as leaving it out', async () => {
+  await withWorkbook((wb) => {
+    const ws = wb.sheet(0);
+    const index = wb.ooxml.addDxf({ font: null, border: null, fill: { pattern: 1 } });
+    const read = wb.ooxml.getDxf(index);
+    assert.equal(read.font, null);
+    assert.equal(read.border, null);
+    assert.notEqual(read.fill, null);
+    ws.setAutoFilter({ range: 'A1:B3', sort: null });
+    assert.equal(ws.getAutoFilter().sort, null);
+    const picture = ws.addPicture(PNG_1X1, { anchor: null });
+    assert.equal(ws.listPictures().length, 1);
+    assert.ok(picture);
+  });
+});

@@ -101,7 +101,7 @@ void js_pull_cell_xf(const emscripten::val& record, fm_cell_xf_t* xf, JsNarrowNu
   xf->border_index = reader.u32(record, "borderIndex", 0U, "borderIndex");
   xf->num_fmt_id = reader.u32(record, "numFmtId", 0U, "numFmtId");
   xf->style_xf_index = reader.u32(record, "styleXfIndex", 0U, "styleXfIndex");
-  const emscripten::val alignment = reader.value(record, "alignment", "alignment");
+  const emscripten::val alignment = reader.object_value(record, "alignment", "alignment");
   if (js_value_present(alignment)) {
     xf->has_alignment = 1;
     js_pull_alignment(alignment, "alignment", &xf->alignment, reader);
@@ -114,7 +114,7 @@ void js_pull_cell_xf(const emscripten::val& record, fm_cell_xf_t* xf, JsNarrowNu
   xf->apply_alignment = reader.boolean(record, "applyAlignment", false, "applyAlignment") ? 1 : 0;
   xf->apply_protection = reader.boolean(record, "applyProtection", false, "applyProtection") ? 1 : 0;
   xf->quote_prefix = reader.boolean(record, "quotePrefix", false, "quotePrefix") ? 1 : 0;
-  const emscripten::val protection = reader.value(record, "protection", "protection");
+  const emscripten::val protection = reader.object_value(record, "protection", "protection");
   if (js_value_present(protection)) {
     xf->has_protection = 1;
     js_pull_protection(protection, "protection", &xf->protection, reader);
@@ -125,7 +125,7 @@ fm_border_t js_pull_border_record(const emscripten::val& record, std::string_vie
                                   JsNarrowNumericReader& reader) {
   const auto side = [&](const char* key) {
     const std::string field = binding::field_path(parent, key);
-    return js_pull_border_side(reader.value(record, key, field.c_str()), field, &reader);
+    return js_pull_border_side(reader.object_value(record, key, field.c_str()), field, &reader);
   };
   fm_border_t br{};
   br.left = side("left");
@@ -235,7 +235,7 @@ fm_fill_t js_pull_fill_record(const emscripten::val& record, std::vector<fm_grad
   fr.pattern = reader.i32(record, "pattern", 0, at("pattern").c_str());
   fr.foreground = js_pull_color_spec(record, "foreground", &reader, parent);
   fr.background = js_pull_color_spec(record, "background", &reader, parent);
-  const emscripten::val gradient = reader.value(record, "gradient", at("gradient").c_str());
+  const emscripten::val gradient = reader.object_value(record, "gradient", at("gradient").c_str());
   if (js_value_present(gradient)) {
     fr.has_gradient = 1;
     fr.gradient_type = static_cast<std::int32_t>(reader.u32(gradient, "type", 0U, at("gradient.type").c_str()));
@@ -569,19 +569,19 @@ void JsWorkbook::setXf(uint32_t xf_index, emscripten::val record) {
 void pull_dxf(JsNarrowNumericReader& reader, const emscripten::val& rec, std::string_view parent, DxfStore& store,
               fm_dxf_t& dxf) {
   const auto at = [&](const char* key) { return binding::field_path(parent, key); };
-  emscripten::val font = reader.value(rec, "font", at("font").c_str());
+  emscripten::val font = reader.object_value(rec, "font", at("font").c_str());
   if (js_value_present(font)) {
     dxf.has_font = 1;
     js_pull_font_record(font, &store.font_name, &dxf.font, reader, at("font"));
   }
 
-  emscripten::val fill = reader.value(rec, "fill", at("fill").c_str());
+  emscripten::val fill = reader.object_value(rec, "fill", at("fill").c_str());
   if (js_value_present(fill)) {
     dxf.has_fill = 1;
     dxf.fill = js_pull_fill_record(fill, &store.fill_stops, reader, at("fill"));
   }
 
-  emscripten::val border = reader.value(rec, "border", at("border").c_str());
+  emscripten::val border = reader.object_value(rec, "border", at("border").c_str());
   if (js_value_present(border)) {
     dxf.has_border = 1;
     dxf.border = js_pull_border_record(border, at("border"), reader);
@@ -589,12 +589,12 @@ void pull_dxf(JsNarrowNumericReader& reader, const emscripten::val& rec, std::st
 
   dxf.number_format = reader.optional_string(rec, "numberFormat", store.num_fmt_code, at("numberFormat").c_str());
 
-  const emscripten::val alignment = reader.value(rec, "alignment", at("alignment").c_str());
+  const emscripten::val alignment = reader.object_value(rec, "alignment", at("alignment").c_str());
   if (js_value_present(alignment)) {
     dxf.has_alignment = 1;
     js_pull_alignment(alignment, at("alignment"), &dxf.alignment, reader);
   }
-  const emscripten::val protection = reader.value(rec, "protection", at("protection").c_str());
+  const emscripten::val protection = reader.object_value(rec, "protection", at("protection").c_str());
   if (js_value_present(protection)) {
     dxf.has_protection = 1;
     js_pull_protection(protection, at("protection"), &dxf.protection, reader);

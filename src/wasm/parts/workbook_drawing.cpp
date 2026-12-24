@@ -111,7 +111,7 @@ fm_drawing_placement_spec_t pull_drawing_placement(JsNarrowNumericReader& reader
   placement.description = reader.optional_string(options, "description", description_store,
                                                  binding::field_path(path, "description").c_str());
   placement.hidden = js_tristate(reader, options, "hidden", binding::field_path(path, "hidden").c_str());
-  const emscripten::val anchor = reader.value(options, "anchor", binding::field_path(path, "anchor").c_str());
+  const emscripten::val anchor = reader.object_value(options, "anchor", binding::field_path(path, "anchor").c_str());
   placement.anchor = pull_drawing_anchor(reader, js_object_or_empty(anchor), binding::field_path(path, "anchor"));
   return placement;
 }

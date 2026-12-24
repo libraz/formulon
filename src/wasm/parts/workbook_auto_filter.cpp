@@ -414,7 +414,7 @@ void set_auto_filter(fm_workbook_t* wb, const AutoFilterOps& ops, uint32_t sheet
   }
   f.columns = cols.empty() ? nullptr : cols.data();
   f.column_count = column_count;
-  const emscripten::val sort = reader.value(filter, "sort", "sort");
+  const emscripten::val sort = reader.object_value(filter, "sort", "sort");
   std::vector<std::string> custom_lists;
   std::vector<fm_sort_condition_t> conditions;
   if (js_value_present(sort)) {

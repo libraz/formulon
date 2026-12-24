@@ -19,7 +19,7 @@ namespace {
 // Reads the optional `{row, col}` object `spec[key]`; `*has` stays 0 when it is absent or null.
 void pull_input(JsNarrowNumericReader& reader, const emscripten::val& spec, const char* key, int32_t* has,
                 uint32_t* row, uint32_t* col) {
-  const emscripten::val cell = reader.value(spec, key, key);
+  const emscripten::val cell = reader.object_value(spec, key, key);
   if (!reader.ok() || !js_value_present(cell)) {
     return;
   }

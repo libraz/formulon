@@ -170,6 +170,8 @@ def _pack_fill(ptr: int, record: Fill, scope: _ArgScope, path: str) -> None:
         "pattern": _sint(record.pattern, "pattern"),
     }
     gradient = record.gradient
+    if gradient is not None and not isinstance(gradient, GradientFill):
+        raise TypeError(_argument_message(f"{path}.gradient", "must be a GradientFill or None"))
     stops_ptr = 0
     if gradient is not None:
         stop_size = S.GRADIENT_STOP.size
@@ -225,7 +227,11 @@ def _pack_border_record(ptr: int, border: Border, path: str) -> None:
         },
     )
     for side in _BORDER_SIDES:
-        spec: BorderSide = getattr(border, side)
+        spec: Optional[BorderSide] = getattr(border, side)
+        if spec is None:
+            spec = BorderSide()
+        elif not isinstance(spec, BorderSide):
+            raise TypeError(_argument_message(f"{path}.{side}", "must be a BorderSide or None"))
         side_ptr = ptr + S.BORDER_RECORD.offsets[side][1]
         S.BORDER_SIDE.pack(LIB, side_ptr, {"style": _sint(spec.style, "style")})
         _pack_color(side_ptr + S.BORDER_SIDE.offsets["color"][1], spec.color, f"{path}.{side}.color")
@@ -240,7 +246,7 @@ def _pack_alignment_fields(alignment: Optional[Alignment], label: str) -> Dict[s
     if alignment is None:
         return {}
     if not isinstance(alignment, Alignment):
-        raise TypeError(_argument_message(label, "must be an Alignment"))
+        raise TypeError(_argument_message(label, "must be an Alignment or None"))
     fields: Dict[str, object] = {}
     for f in dataclasses.fields(Alignment):
         value = getattr(alignment, f.name)
@@ -277,7 +283,7 @@ def _pack_protection_fields(protection: Optional[CellProtection], label: str) ->
     if protection is None:
         return {}
     if not isinstance(protection, CellProtection):
-        raise TypeError(_argument_message(label, "must be a CellProtection"))
+        raise TypeError(_argument_message(label, "must be a CellProtection or None"))
     fields: Dict[str, object] = {}
     for f in dataclasses.fields(CellProtection):
         value = getattr(protection, f.name)
@@ -392,6 +398,10 @@ def _pack_dxf(ptr: int, record: Union[DxfInput, Dxf], scope: _ArgScope) -> None:
         },
     )
     offsets = S.DXF_RECORD.offsets
+    for key, kind in (("font", Font), ("fill", Fill), ("border", Border)):
+        part = getattr(record, key)
+        if part is not None and not isinstance(part, kind):
+            raise TypeError(_argument_message(f"input.{key}", f"must be a {kind.__name__} or None"))
     if record.font is not None:
         _pack_font(ptr + offsets["font"][1], record.font, scope, "input.font")
     if record.fill is not None:
