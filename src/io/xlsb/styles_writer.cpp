@@ -372,12 +372,16 @@ const std::vector<T>& Normalized(const std::vector<T>& entries, std::vector<T>& 
 void EmitStyle(std::vector<std::uint8_t>& out, const CellStyleRecord& style) {
   std::vector<std::uint8_t> payload;
   emit_u32(payload, style.xf_id);
-  std::uint16_t flags = static_cast<std::uint16_t>((style.builtin_id != CellStyleRecord::kBuiltinIdNone ? 1U : 0U) |
-                                                   (style.hidden ? 2U : 0U) | (style.custom_builtin ? 4U : 0U));
+  // A built-in id or level the byte fields cannot hold writes the style as a custom one, never as the built-in its
+  // low byte would name.
+  constexpr std::uint32_t kByteMax = std::numeric_limits<std::uint8_t>::max();
+  const bool level_fits = style.i_level <= kByteMax;
+  const bool builtin = style.builtin_id <= kByteMax && level_fits;
+  std::uint16_t flags =
+      static_cast<std::uint16_t>((builtin ? 1U : 0U) | (style.hidden ? 2U : 0U) | (style.custom_builtin ? 4U : 0U));
   emit_u16(payload, flags);
-  emit_u8(payload,
-          style.builtin_id == CellStyleRecord::kBuiltinIdNone ? 0U : static_cast<std::uint8_t>(style.builtin_id));
-  emit_u8(payload, static_cast<std::uint8_t>(style.i_level));
+  emit_u8(payload, builtin ? static_cast<std::uint8_t>(style.builtin_id) : 0U);
+  emit_u8(payload, level_fits ? static_cast<std::uint8_t>(style.i_level) : 0U);
   emit_xlwidestring(payload, style.name);
   emit_record(out, kBrtStyle, payload);
 }

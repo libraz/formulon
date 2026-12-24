@@ -282,6 +282,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xlsb/writer_test.cpp
   unit/io/xlsb/writer_formula_test.cpp
   unit/io/xlsb/styles_fidelity_test.cpp
+  unit/io/xlsb/cell_style_builtin_range_test.cpp
   unit/io/xlsb/writer_layout_test.cpp
   unit/io/xlsb/sheet_view_excel_fixture_test.cpp
   unit/io/xlsb/sheet_fidelity_test.cpp
