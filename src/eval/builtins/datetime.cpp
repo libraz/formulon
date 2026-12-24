@@ -468,10 +468,7 @@ MonthFields shift_month_fields(const date_time::YMD& base, long long months) noe
 }
 
 struct ShiftedMonth {
-  int y;
-  unsigned m;
-  unsigned d;      // EDATE result (clamped original day)
-  unsigned eom_d;  // EOMONTH result (last day of target month)
+  MonthFields target;
   bool direct_date_text;
   long long months;
   double legacy_input_1900;
@@ -492,12 +489,8 @@ Expected<ShiftedMonth, ErrorCode> shift_months(const Value* args, bool date1904)
     return ErrorCode::Num;
   }
   const long long months = static_cast<long long>(truncated_months);
-  const MonthFields target = shift_month_fields(base, months);
   ShiftedMonth out;
-  out.y = target.y;
-  out.m = target.m;
-  out.d = target.d;
-  out.eom_d = target.eom_d;
+  out.target = shift_month_fields(base, months);
   out.direct_date_text = serial.direct_date_text;
   out.months = months;
   out.legacy_input_1900 = canonical_input;
@@ -528,7 +521,7 @@ double legacy_eomonth_result(const ShiftedMonth& shifted) noexcept {
 /// by `months` calendar months; day is clamped to the new month's length.
 Value Edate_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
   ASSIGN_OR_RETURN_WITH(auto shifted, shift_months(args, date1904), Value::error);
-  const double serial = serial_from_month_fields(shifted.y, shifted.m, shifted.d, date1904);
+  const double serial = serial_from_month_fields(shifted.target.y, shifted.target.m, shifted.target.d, date1904);
   if (!is_valid_generated_date_serial(serial, date1904)) {
     return Value::error(ErrorCode::Num);
   }
@@ -546,10 +539,10 @@ Value Eomonth_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, boo
   RETURN_IF_ERROR_WITH(builtins_detail::reject_bool_args(args, 2U), Value::error);
   ASSIGN_OR_RETURN_WITH(auto shifted, shift_months(args, date1904), Value::error);
   // The target month itself must lie inside the calendar.
-  if (shifted.y < (date1904 ? 1904 : 1900)) {
+  if (shifted.target.y < (date1904 ? 1904 : 1900)) {
     return Value::error(ErrorCode::Num);
   }
-  const double serial = date_time::serial_from_ymd(shifted.y, shifted.m, shifted.eom_d, date1904);
+  const double serial = date_time::serial_from_ymd(shifted.target.y, shifted.target.m, shifted.target.eom_d, date1904);
   if (!is_valid_generated_date_serial(serial, date1904)) {
     return Value::error(ErrorCode::Num);
   }
@@ -613,15 +606,15 @@ Value Weeknum_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   ASSIGN_OR_RETURN_WITH(auto in, read_date_and_return_type(args, arity, date1904), Value::error);
   const CoercedDateArg& serial = in.serial;
   const int return_type = in.return_type;
+  const double day_serial = std::floor(normal_date_serial(serial, date1904));
   if (return_type == 21) {
     // ISO 8601.
-    return Value::number(static_cast<double>(iso_week_number(std::floor(normal_date_serial(serial, date1904)))));
+    return Value::number(static_cast<double>(iso_week_number(day_serial)));
   }
   const int ws = week_start_sun0(return_type);  // Sun=0..Sat=6
   if (ws < 0) {
     return Value::error(ErrorCode::Num);
   }
-  const double day_serial = std::floor(normal_date_serial(serial, date1904));
   const double jan1 = date_time::serial_from_ymd(serial_year(day_serial), 1, 1);
   // Offset of Jan 1 from its week start (0..6). Adding this to the zero-
   // based day-of-year normalises Jan 1 so the first day of week 1 is day 0.
