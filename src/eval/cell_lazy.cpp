@@ -73,7 +73,8 @@ Value arena_text(Arena& arena, std::string_view s) {
 //     normalise the rectangle's top-left as the smallest (row, col)
 //     across both endpoints.
 //   * Reference-returning Call (OFFSET / INDIRECT / nested CHOOSE / IF)
-//     - the area of the `Ref` it returns (`eval_reference_area`).
+//     or an intersection - the area of the `Ref` it denotes
+//     (`eval_reference_area`).
 //   * Anything else - evaluate via `eval_node` so a subtree error
 //     propagates with the correct code; if the result is a non-error
 //     non-reference scalar, surface `#VALUE!` (CELL needs a reference,
@@ -125,9 +126,9 @@ bool extract_topleft_ref(const parser::AstNode& ref_node, Arena& arena, const Fu
     return true;
   }
 
-  // Reference-returning call (OFFSET / INDIRECT / nested CHOOSE / IF) or a name standing for a reference, read as
-  // the `Ref` it evaluates to.
-  if (is_reference_producer(ref_node)) {
+  // Reference-returning call (OFFSET / INDIRECT / nested CHOOSE / IF), a name standing for a reference or an
+  // intersection (`A1:C3 B2:D4`), read as the `Ref` it evaluates to.
+  if (is_reference_producer(ref_node) || k == parser::NodeKind::IntersectOp) {
     RefArea area{};
     Value err = Value::blank();
     if (eval_reference_area(ref_node, arena, registry, ctx, out_sheet, &area, &err)) {

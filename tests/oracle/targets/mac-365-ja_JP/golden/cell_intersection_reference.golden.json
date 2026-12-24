@@ -1,0 +1,92 @@
+{
+  "suite": "cell_intersection_reference",
+  "description": "CELL reads an intersection as the reference it denotes and answers from its top-left cell.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T16:03:02Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "cell_intersection_reference_c0",
+      "formula": "=CELL(\"address\",B2)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "O30",
+      "expect": {
+        "kind": "text",
+        "value": "$B$2"
+      }
+    },
+    {
+      "id": "cell_intersection_reference_c1",
+      "formula": "=CELL(\"address\",A1:C3 B2:D4)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "O31",
+      "expect": {
+        "kind": "text",
+        "value": "$B$2"
+      }
+    },
+    {
+      "id": "cell_intersection_reference_c2",
+      "formula": "=CELL(\"row\",A1:C3 B2:D4)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "O32",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "cell_intersection_reference_c3",
+      "formula": "=CELL(\"contents\",A1:C3 B2:D4)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "O33",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "cell_intersection_reference_c4",
+      "formula": "=ROW(A1:C3 B2:D4)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "O34",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    }
+  ]
+}

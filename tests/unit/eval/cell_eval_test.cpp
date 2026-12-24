@@ -115,6 +115,21 @@ TEST(BuiltinsCellAddress, RangeUsesTopLeft) {
   EXPECT_EQ(std::string(v.as_text()), "$B$5");
 }
 
+// An intersection is the reference it denotes: its top-left cell answers every key.
+TEST(BuiltinsCellAddress, IntersectionIsItsTopLeftCell) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(1, 1, Value::number(2.0));
+  const Value address = EvalSourceIn("=CELL(\"address\",A1:C3 B2:D4)", wb, wb.sheet(0));
+  ASSERT_TRUE(address.is_text()) << address.debug_to_string();
+  EXPECT_EQ(std::string(address.as_text()), "$B$2");
+  const Value row = EvalSourceIn("=CELL(\"row\",A1:C3 B2:D4)", wb, wb.sheet(0));
+  ASSERT_TRUE(row.is_number()) << row.debug_to_string();
+  EXPECT_EQ(row.as_number(), 2.0);
+  const Value contents = EvalSourceIn("=CELL(\"contents\",A1:C3 B2:D4)", wb, wb.sheet(0));
+  ASSERT_TRUE(contents.is_number()) << contents.debug_to_string();
+  EXPECT_EQ(contents.as_number(), 2.0);
+}
+
 // The sheet qualifier follows the cross-workbook rule: R1C1-, cell- and
 // bool-shaped names stay bare, and U+3000 quotes only in double-byte locales.
 TEST(BuiltinsCellAddress, OtherSheetQuotedByCrossWorkbookRule) {

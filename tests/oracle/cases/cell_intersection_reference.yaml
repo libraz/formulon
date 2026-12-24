@@ -1,0 +1,30 @@
+suite: cell_intersection_reference
+description: >
+  CELL reads an intersection as the reference it denotes and answers from its top-left cell.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: cell_intersection_reference_c0
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=CELL(\"address\",B2)"
+    formula_cell: O30
+
+  - id: cell_intersection_reference_c1
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=CELL(\"address\",A1:C3 B2:D4)"
+    formula_cell: O31
+
+  - id: cell_intersection_reference_c2
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=CELL(\"row\",A1:C3 B2:D4)"
+    formula_cell: O32
+
+  - id: cell_intersection_reference_c3
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=CELL(\"contents\",A1:C3 B2:D4)"
+    formula_cell: O33
+
+  - id: cell_intersection_reference_c4
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=ROW(A1:C3 B2:D4)"
+    formula_cell: O34
