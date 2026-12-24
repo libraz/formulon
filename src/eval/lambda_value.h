@@ -52,9 +52,8 @@ struct LambdaValue {
   /// the name-bound dispatch path, and the lazy lambda
   /// helpers (`MAP` / `BYROW` / `BYCOL` / `REDUCE` / `SCAN` / `MAKEARRAY`)
   /// — must satisfy `param_count - optional_count <= arity <= param_count`;
-  /// anything outside that window surfaces `#VALUE!`. The rule is enforced
-  /// in one place, `invoke_lambda_values_with_ast` in
-  /// `eval/tree_walker/lambda_invoke.cpp`.
+  /// anything outside that window surfaces `#VALUE!`. The rule is one
+  /// predicate, `lambda_accepts_arity` in `eval/tree_walker/lambda_invoke.cpp`.
   std::uint32_t param_count;
   /// Number of trailing parameters declared with `[name]` bracket syntax.
   /// When the call site provides fewer than `param_count` arguments, the
