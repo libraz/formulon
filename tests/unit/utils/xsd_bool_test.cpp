@@ -86,10 +86,6 @@ TEST(XsdBool, WritersSpellOneAndZero) {
   set_xsd_bool_attr(e, "a", false);
   set_xsd_bool_attr(e, "a", true);
   EXPECT_STREQ(e.attribute("a").value(), "1");
-  set_xsd_bool_or_remove(e, "b", true);
-  EXPECT_STREQ(e.attribute("b").value(), "1");
-  set_xsd_bool_or_remove(e, "b", false);
-  EXPECT_FALSE(e.attribute("b"));
 }
 
 }  // namespace

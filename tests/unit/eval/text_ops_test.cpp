@@ -229,6 +229,11 @@ TEST(TextOpsEncodeUtf8, SurrogateAndOutOfRangeReturnEmpty) {
 }
 
 TEST(TextOpsEncodeUtf8, CodepointFormKeepsSurrogatesAndReplacesOutOfRange) {
+  const auto encode_utf8_codepoint = [](std::uint32_t codepoint) {
+    std::string s;
+    append_utf8_codepoint(s, codepoint);
+    return s;
+  };
   EXPECT_EQ(encode_utf8_codepoint(0x3042u), "\xE3\x81\x82");
   EXPECT_EQ(encode_utf8_codepoint(0x1F600u), "\xF0\x9F\x98\x80");
   EXPECT_EQ(encode_utf8_codepoint(0xD800u), "\xED\xA0\x80");

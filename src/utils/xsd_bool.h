@@ -80,15 +80,6 @@ inline void set_xsd_bool_attr(pugi::xml_node node, const char* name, bool value)
   attr.set_value(xsd_bool_text(value));
 }
 
-/// Sets attribute `name` to `1` when `value`, and removes it otherwise (a default-false attribute Excel omits).
-inline void set_xsd_bool_or_remove(pugi::xml_node node, const char* name, bool value) {
-  if (value) {
-    set_xsd_bool_attr(node, name, true);
-  } else {
-    node.remove_attribute(name);
-  }
-}
-
 }  // namespace formulon
 
 #endif  // FORMULON_UTILS_XSD_BOOL_H_

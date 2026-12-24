@@ -149,12 +149,6 @@ std::string encode_utf8_scalar(std::uint32_t codepoint) {
   return out;
 }
 
-std::string encode_utf8_codepoint(std::uint32_t codepoint) {
-  std::string out;
-  append_utf8_codepoint(out, codepoint);
-  return out;
-}
-
 bool contains_lone_surrogate(std::string_view text) noexcept {
   // 0xED is only ever a lead byte, so a match cannot start inside another sequence.
   for (std::size_t i = 0; i + 1U < text.size(); ++i) {

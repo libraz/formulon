@@ -81,12 +81,9 @@ std::string encode_utf8_scalar(std::uint32_t codepoint);
 /// Appends `encode_utf8_scalar(codepoint)` to `out`.
 void append_utf8_scalar(std::string& out, std::uint32_t codepoint);
 
-/// Encodes any code point as UTF-8 for text that may carry a lone surrogate:
+/// Appends any code point as UTF-8 for text that may carry a lone surrogate:
 /// a surrogate is written as its 3-byte form, and a value above U+10FFFF as
 /// U+FFFD.
-std::string encode_utf8_codepoint(std::uint32_t codepoint);
-
-/// Appends `encode_utf8_codepoint(codepoint)` to `out`.
 void append_utf8_codepoint(std::string& out, std::uint32_t codepoint);
 
 /// True when `text` carries a lone surrogate in its 3-byte form (ED A0..BF),
