@@ -343,17 +343,10 @@ Value eval_frequency_lazy(const parser::AstNode& call, Arena& arena, const Funct
 
   // A scalar data_array reads as a one-element array; a scalar bins_array is
   // refused with #N/A once the data cells are known to hold no error.
-  const auto resolve = [&](const parser::AstNode& arg) -> Expected<RangeResult, ErrorCode> {
-    auto r = resolve_range_arg_na(arg, arena, registry, ctx);
-    if (!r) {
-      return r.error();
-    }
-    return std::move(r.value());
-  };
-  ASSIGN_OR_RETURN_WITH(auto data_resolved, resolve(call.as_call_arg(0)), Value::error);
-  RangeResult data_arr = std::move(data_resolved);
-  ASSIGN_OR_RETURN_WITH(auto bins_resolved, resolve(call.as_call_arg(1)), Value::error);
-  RangeResult bins_arr = std::move(bins_resolved);
+  ASSIGN_OR_RETURN_WITH(RangeResult data_arr, resolve_range_arg_na(call.as_call_arg(0), arena, registry, ctx),
+                        Value::error);
+  ASSIGN_OR_RETURN_WITH(RangeResult bins_arr, resolve_range_arg_na(call.as_call_arg(1), arena, registry, ctx),
+                        Value::error);
 
   // Error propagation: data_array errors propagate verbatim (leftmost
   // wins, row-major scan). bins_array errors are silently skipped — Mac

@@ -80,21 +80,15 @@ const Value* first_error_cell(const ArrayValue& arr) {
   return nullptr;
 }
 
-/// Builds an arena-allocated `ArrayValue` from a flat row-major double
-/// buffer + shape. Returns `nullptr` on arena OOM.
-ArrayValue* make_double_array(const std::vector<double>& data, std::uint32_t rows, std::uint32_t cols, Arena& arena) {
-  // `allocate_derived_array_value` refuses a `rows * cols` that overflows or
-  // exceeds the derived-array cap with nullptr; callers map that to `#NUM!`.
-  Value* buffer = nullptr;
-  ArrayValue* arr = allocate_derived_array_value(rows, cols, arena, buffer);
-  if (arr == nullptr) {
-    return nullptr;
-  }
-  const std::size_t n = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
-  for (std::size_t i = 0; i < n; ++i) {
-    buffer[i] = Value::number(data[i]);
-  }
-  return arr;
+/// Builds an arena-allocated array from a flat row-major double buffer +
+/// shape under the derived-array cap; `#NUM!` when the allocation is refused.
+Value make_double_array(const std::vector<double>& data, std::uint32_t rows, std::uint32_t cols, Arena& arena) {
+  return build_derived_array_value(rows, cols, arena, [&](Value* buffer) {
+    const std::size_t n = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
+    for (std::size_t i = 0; i < n; ++i) {
+      buffer[i] = Value::number(data[i]);
+    }
+  });
 }
 
 }  // namespace
@@ -160,11 +154,7 @@ Value eval_mmult_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     }
   }
 
-  ArrayValue* arr = make_double_array(out, out_rows, out_cols, arena);
-  if (arr == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  return Value::array(arr);
+  return make_double_array(out, out_rows, out_cols, arena);
 }
 
 namespace {
@@ -364,11 +354,7 @@ Value eval_minverse_lazy(const parser::AstNode& call, Arena& arena, const Functi
       return Value::error(ErrorCode::Num);
     }
   }
-  ArrayValue* arr = make_double_array(inverse, n, n, arena);
-  if (arr == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  return Value::array(arr);
+  return make_double_array(inverse, n, n, arena);
 }
 
 }  // namespace eval
