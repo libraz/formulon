@@ -653,10 +653,12 @@ std::optional<Footprint> intersect_footprints(const Footprint& a, const Footprin
   out.rect.row_last = std::min(a.rect.row_last, b.rect.row_last);
   out.rect.col_first = std::max(a.rect.col_first, b.rect.col_first);
   out.rect.col_last = std::min(a.rect.col_last, b.rect.col_last);
-  out.rect.whole_axis = a.rect.whole_axis && b.rect.whole_axis;
   if (out.rect.row_first > out.rect.row_last || out.rect.col_first > out.rect.col_last) {
     return std::nullopt;
   }
+  // A whole column meets a whole row in a bounded rectangle; only operands spanning the same axis stay whole.
+  out.rect.whole_axis = a.rect.whole_axis && b.rect.whole_axis &&
+                        (out.rect.rows() == Sheet::kMaxRows || out.rect.cols() == Sheet::kMaxCols);
   return out;
 }
 
