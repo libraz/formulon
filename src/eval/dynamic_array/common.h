@@ -55,9 +55,9 @@ const ArrayValue* resolve_array_prelude(const parser::AstNode& call, std::uint32
                                         const EvalContext& ctx, Value& error_out);
 
 /// The error a data argument answers with before its options are read: its one cell's error when the argument is
-/// one element (`is_one_element`: an error value, or a reference to one error cell). A 1x1 array, literal, bound or
-/// computed, is an array, whose options are checked first and whose error stays an element. `array` is the argument
-/// as resolved.
+/// not itself a one-cell array value: an error value, a reference to one error cell, or a larger argument the
+/// resolution failed on. A 1x1 array, literal, bound or computed, or a 1x1 grid of references, has its options
+/// checked first and keeps its error as an element. `array` is the argument as resolved.
 const Value* lone_scalar_error(const parser::AstNode& arg, const ArrayValue& array, Arena& arena,
                                const FunctionRegistry& registry, const EvalContext& ctx);
 

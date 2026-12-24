@@ -19,7 +19,6 @@
 #include "eval/omitted_arg.h"
 #include "eval/picture_compare.h"
 #include "eval/range_args.h"
-#include "eval/reference/ref_value.h"
 #include "eval/value_identity.h"
 #include "parser/ast.h"
 #include "sheet.h"
@@ -59,7 +58,13 @@ const Value* lone_scalar_error(const parser::AstNode& arg, const ArrayValue& arr
   if (lone == nullptr) {
     return nullptr;
   }
-  return is_one_element(eval_node_ref(arg, arena, registry, ctx)) ? lone : nullptr;
+  // Only an argument that is itself a one-cell array keeps its error as an element; a larger one the prelude could
+  // not materialise (a whole column it derives) failed as a whole.
+  const Value v = eval_node_ref(arg, arena, registry, ctx);
+  const bool element =
+      v.is_array() ? v.as_array_rows() == 1U && v.as_array_cols() == 1U
+                   : v.is_ref() && v.ref_form() == RefForm::kGrid && v.as_ref().rows == 1U && v.as_ref().cols == 1U;
+  return element ? nullptr : lone;
 }
 
 bool resolve_pad_arg(const parser::AstNode* node, Arena& arena, const FunctionRegistry& registry,

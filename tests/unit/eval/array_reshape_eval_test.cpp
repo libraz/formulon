@@ -349,6 +349,30 @@ TEST(DynamicArrayErrorOrder, OneCellArrayErrorIsAnElementNotTheAnswer) {
   }
 }
 
+// A whole column derived in place, which the data argument's resolution collapses to one #NUM! cell, failed as a
+// whole: its error answers before an error-valued option at every call site, the SORTBY by-array included.
+TEST(DynamicArrayErrorOrder, CollapsedWholeColumnArgumentAnswersFirst) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 7, Value::error(ErrorCode::Div0));  // H1
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state);
+  for (const char* src : {
+           "=EXPAND(A:A&\"\",H1)",
+           "=SORT(A:A&\"\",H1)",
+           "=SORTBY(A:A&\"\",{1},H1)",
+           "=SORTBY({1},A:A&\"\",H1)",
+           "=UNIQUE(A:A&\"\",H1)",
+           "=WRAPROWS(A:A&\"\",H1)",
+           "=WRAPCOLS(A:A&\"\",H1)",
+       }) {
+    Arena parse_arena;
+    Arena eval_arena;
+    const Value v = EvalUnder(src, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // TOCOL
 // ---------------------------------------------------------------------------
