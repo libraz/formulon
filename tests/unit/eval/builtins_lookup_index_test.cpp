@@ -572,6 +572,37 @@ TEST(BuiltinsIndex, TinyColumnSelectsWholeRow) {
   EXPECT_EQ(EvalError("=INDEX({1,2,3},1,-1)", wb), ErrorCode::Value);
 }
 
+Workbook BoundsWorkbook() {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 3, Value::number(2.0));  // D1
+  wb.sheet(0).set_cell_value(1, 3, Value::number(3.0));  // D2
+  wb.sheet(0).set_cell_value(0, 4, Value::number(1.0));  // E1
+  wb.sheet(0).set_cell_value(1, 4, Value::number(4.0));  // E2
+  return wb;
+}
+
+TEST(BuiltinsIndex, ANegativeIndexOutranksOneBeyondTheBounds) {
+  const Workbook wb = BoundsWorkbook();
+  EXPECT_EQ(EvalError("=INDEX(D1:D2,10000000000,-1)", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=INDEX(D1:E2,10000000000,-1)", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=INDEX(OFFSET(D1,{0;1},0),10000000000,-1)", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=INDEX(D1:D2,10000000000)", wb), ErrorCode::Ref);
+  EXPECT_EQ(EvalError("=INDEX(D1:D2,10000000000,1)", wb), ErrorCode::Ref);
+  EXPECT_EQ(EvalError("=INDEX(D1:D2,10000000000,0)", wb), ErrorCode::Ref);
+  EXPECT_EQ(EvalError("=INDEX(D1:D2,3,-1)", wb), ErrorCode::Value);
+}
+
+TEST(BuiltinsIndex, AnEmptyAreaSlotIsAreaZero) {
+  const Workbook wb = BoundsWorkbook();
+  EXPECT_EQ(EvalError("=SUM(INDEX(D1:D2,2,1,))", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=SUM(INDEX((D1:D2,E1:E2),2,1,))", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=SUM(INDEX(OFFSET(D1,{0;1},0),2,1,))", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalError("=SUM(INDEX(OFFSET(D1,{0;1},0),2,,))", wb), ErrorCode::Value);
+  EXPECT_EQ(EvalNumber("=SUM(INDEX(D1:D2,2,))", wb), 3.0);
+  EXPECT_EQ(EvalNumber("=SUM(INDEX(OFFSET(D1,{0;1},0),2,1,1))", wb), 3.0);
+  EXPECT_EQ(EvalNumber("=SUM(INDEX((D1:D2,E1:E2),2,1,2))", wb), 4.0);
+}
+
 TEST(BuiltinsVlookup, IndexSnapsNearIntegerUp) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));

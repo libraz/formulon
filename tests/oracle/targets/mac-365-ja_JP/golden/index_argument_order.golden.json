@@ -1,0 +1,1728 @@
+{
+  "suite": "index_argument_order",
+  "description": "INDEX tests a negative row or column before the bounds, and an empty area_num slot is area 0.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T15:01:12Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "index_argument_order_i0a",
+      "formula": "=INDEX(D1:D2,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G1",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "index_argument_order_i0b",
+      "formula": "=INDEX(D1:D2,2,1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G2",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "index_argument_order_i0c",
+      "formula": "=INDEX(D1:D2,3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G3",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "index_argument_order_i1",
+      "formula": "=INDEX(D1:D2,1E10)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G4",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "index_argument_order_i2",
+      "formula": "=INDEX(D1:D2,1E10,1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G5",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "index_argument_order_i3",
+      "formula": "=INDEX(D1:D2,1E10,-1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G6",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_i4",
+      "formula": "=INDEX(D1:D2,3,-1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G7",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_i5",
+      "formula": "=INDEX(D1:D2,1,-1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G8",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_i6",
+      "formula": "=INDEX(D1:D2,-1,1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G9",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_i7",
+      "formula": "=INDEX(D1:D2,-1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_i8",
+      "formula": "=INDEX(D1:D2,1,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G11",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "index_argument_order_i9",
+      "formula": "=INDEX(D1:D2,3,2)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G12",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "index_argument_order_ia",
+      "formula": "=INDEX(D1:E2,1E10,-1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G13",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_ib",
+      "formula": "=INDEX(D1:E2,3,3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G14",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "index_argument_order_ic",
+      "formula": "=INDEX(D1:D2,1E10,0)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "G15",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "index_argument_order_n0a",
+      "formula": "=SUM(INDEX(D1:D2,2,1))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I1",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "index_argument_order_n0b",
+      "formula": "=SUM(INDEX(OFFSET(D1,{0;1},0),2))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I2",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "index_argument_order_n1",
+      "formula": "=SUM(INDEX(OFFSET(D1,{0;1},0),2,1))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I3",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "index_argument_order_n2",
+      "formula": "=SUM(INDEX(OFFSET(D1,{0;1},0),2,1,))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I4",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_n3",
+      "formula": "=SUM(INDEX(OFFSET(D1,{0;1},0),2,1,1))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I5",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "index_argument_order_n4",
+      "formula": "=SUM(INDEX(OFFSET(D1,{0;1},0),2,))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I6",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "index_argument_order_n5",
+      "formula": "=SUM(INDEX(OFFSET(D1,{0;1},0),2,,))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I7",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_n6",
+      "formula": "=SUM(INDEX(D1:D2,2,1,))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I8",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_n7",
+      "formula": "=SUM(INDEX(D1:D2,2,))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I9",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "index_argument_order_n8",
+      "formula": "=SUM(INDEX((D1:D2,E1:E2),2,1,))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I10",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_n9",
+      "formula": "=SUM(INDEX((D1:D2,E1:E2),2,1,2))",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I11",
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "index_argument_order_na",
+      "formula": "=INDEX(OFFSET(D1,{0;1},0),3)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I12",
+      "expect": {
+        "kind": "error",
+        "code": "#REF!"
+      }
+    },
+    {
+      "id": "index_argument_order_nb",
+      "formula": "=INDEX(OFFSET(D1,{0;1},0),1E10,-1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I13",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "index_argument_order_nc",
+      "formula": "=INDEX(OFFSET(D1,{0;1},0),3,-1)",
+      "setup": {
+        "D1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "E1": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "E2": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A13": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "A15": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A16": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A17": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A19": {
+          "kind": "number",
+          "value": 9.0
+        },
+        "A20": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A21": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A23": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "formula_cell": "I14",
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    }
+  ]
+}

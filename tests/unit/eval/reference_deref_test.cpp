@@ -1571,7 +1571,8 @@ TEST_F(GridShapeTest, IndexPicksAnElementOrKeepsASlice) {
 }
 
 // The grid path decodes its indices as INDEX over an area does: a value within 2^-22 of an integer snaps to it, and
-// `area_num` is the one `select_index_area` already checked, so an omitted or near-integer area 1 picks as area 1.
+// `area_num` is the one `select_index_area` already checked, so a near-integer area 1 picks as area 1 and an empty
+// slot is area 0.
 TEST_F(GridShapeTest, IndexDecodesItsIndicesAsTheAreaPathDoes) {
   using Texts = std::vector<std::string>;
   const LazyEntry index = *find_lazy_entry("INDEX");
@@ -1582,8 +1583,8 @@ TEST_F(GridShapeTest, IndexDecodesItsIndicesAsTheAreaPathDoes) {
   EXPECT_EQ(top_row(Run(index, {row, Value::number(at_width)})), 2) << "snaps to 3";
   EXPECT_EQ(top_row(Run(index, {row, Value::number(past_width)})), 1) << "truncates to 2";
   EXPECT_EQ(top_row(Run(index, {Diagonal(), Value::number(at_width), Value::number(1)})), 2);
-  EXPECT_EQ(top_row(Run(index, {Diagonal(), Value::number(2), Value::number(1), Value::blank()})), 1)
-      << "omitted area_num";
+  ExpectError(Run(index, {Diagonal(), Value::number(2), Value::number(1), Value::blank()}), ErrorCode::Value,
+              "empty area_num slot");
   EXPECT_EQ(top_row(Run(index, {Diagonal(), Value::number(2), Value::number(1), Value::number(1.0 - 0x1p-23)})), 1)
       << "near-integer area_num";
   // A blank index is 0: the whole column.

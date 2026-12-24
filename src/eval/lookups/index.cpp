@@ -827,8 +827,13 @@ Value eval_index_call(const parser::AstNode& call, Arena& arena, const FunctionR
   if (arity < 2U || arity > 4U) {
     return Value::error(ErrorCode::Value);
   }
-  if (!call_arg_supplied(call, 3U)) {
+  if (arity < 4U) {
     return index_in_area(call, nullptr, arena, registry, ctx, lifts);
+  }
+  if (!call_arg_supplied(call, 3U)) {
+    // An empty area_num slot is area 0.
+    const Value zero = Value::number(0.0);
+    return index_in_area(call, &zero, arena, registry, ctx, lifts);
   }
   const Value area_num = eval_node(call.as_call_arg(3), arena, registry, ctx);
   lifts->index_args = take_element_lift();

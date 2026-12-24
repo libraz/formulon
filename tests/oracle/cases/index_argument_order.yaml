@@ -1,0 +1,150 @@
+suite: index_argument_order
+description: >
+  INDEX tests a negative row or column before the bounds, and an empty area_num slot is area 0.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: index_argument_order_i0a
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,2)"
+    formula_cell: G1
+
+  - id: index_argument_order_i0b
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,2,1)"
+    formula_cell: G2
+
+  - id: index_argument_order_i0c
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,3)"
+    formula_cell: G3
+
+  - id: index_argument_order_i1
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,1E10)"
+    formula_cell: G4
+
+  - id: index_argument_order_i2
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,1E10,1)"
+    formula_cell: G5
+
+  - id: index_argument_order_i3
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,1E10,-1)"
+    formula_cell: G6
+
+  - id: index_argument_order_i4
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,3,-1)"
+    formula_cell: G7
+
+  - id: index_argument_order_i5
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,1,-1)"
+    formula_cell: G8
+
+  - id: index_argument_order_i6
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,-1,1)"
+    formula_cell: G9
+
+  - id: index_argument_order_i7
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,-1)"
+    formula_cell: G10
+
+  - id: index_argument_order_i8
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,1,2)"
+    formula_cell: G11
+
+  - id: index_argument_order_i9
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,3,2)"
+    formula_cell: G12
+
+  - id: index_argument_order_ia
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:E2,1E10,-1)"
+    formula_cell: G13
+
+  - id: index_argument_order_ib
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:E2,3,3)"
+    formula_cell: G14
+
+  - id: index_argument_order_ic
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(D1:D2,1E10,0)"
+    formula_cell: G15
+
+  - id: index_argument_order_n0a
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX(D1:D2,2,1))"
+    formula_cell: I1
+
+  - id: index_argument_order_n0b
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX(OFFSET(D1,{0;1},0),2))"
+    formula_cell: I2
+
+  - id: index_argument_order_n1
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX(OFFSET(D1,{0;1},0),2,1))"
+    formula_cell: I3
+
+  - id: index_argument_order_n2
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX(OFFSET(D1,{0;1},0),2,1,))"
+    formula_cell: I4
+
+  - id: index_argument_order_n3
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX(OFFSET(D1,{0;1},0),2,1,1))"
+    formula_cell: I5
+
+  - id: index_argument_order_n4
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX(OFFSET(D1,{0;1},0),2,))"
+    formula_cell: I6
+
+  - id: index_argument_order_n5
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX(OFFSET(D1,{0;1},0),2,,))"
+    formula_cell: I7
+
+  - id: index_argument_order_n6
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX(D1:D2,2,1,))"
+    formula_cell: I8
+
+  - id: index_argument_order_n7
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX(D1:D2,2,))"
+    formula_cell: I9
+
+  - id: index_argument_order_n8
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX((D1:D2,E1:E2),2,1,))"
+    formula_cell: I10
+
+  - id: index_argument_order_n9
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=SUM(INDEX((D1:D2,E1:E2),2,1,2))"
+    formula_cell: I11
+
+  - id: index_argument_order_na
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(OFFSET(D1,{0;1},0),3)"
+    formula_cell: I12
+
+  - id: index_argument_order_nb
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(OFFSET(D1,{0;1},0),1E10,-1)"
+    formula_cell: I13
+
+  - id: index_argument_order_nc
+    setup: { D1: 1, E1: 2, D2: 3, E2: 4, A13: 6, A15: 1, A16: 5, A17: 9, A19: 9, A20: 5, A21: 1, A23: 1 }
+    formula: "=INDEX(OFFSET(D1,{0;1},0),3,-1)"
+    formula_cell: I14

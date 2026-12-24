@@ -61,11 +61,16 @@ enum class IndexAxisState : std::uint8_t { kValid, kError };
 // truncating; CHOOSE truncates its index directly, array or scalar.
 enum class IndexSnap : std::uint8_t { kNearInteger, kNone };
 
+// Which number-domain check a numeric selector failed.
+enum class IndexFault : std::uint8_t { kNone, kNegative, kBeyond };
+
 struct DecodedIndex {
   IndexAxisState state = IndexAxisState::kValid;
   std::uint32_t index = 0U;
   // The error the selector answers; an error selector as it was read.
   Value error = Value::error(ErrorCode::Value);
+  // A negative selector (#VALUE!) outranks one past every source dimension (a bounds #REF!).
+  IndexFault fault = IndexFault::kNone;
 };
 
 inline DecodedIndex decode_index_cell(const Value& value, IndexSnap snap) {
@@ -81,24 +86,32 @@ inline DecodedIndex decode_index_cell(const Value& value, IndexSnap snap) {
   // so anything in (-1, 1) selects the whole spanned dimension.
   const double raw = truncate_index(snap == IndexSnap::kNearInteger ? snap_near_integer(original) : original);
   if (raw < 0.0) {
-    return DecodedIndex{IndexAxisState::kError, 0U, Value::error(ErrorCode::Value)};
+    return DecodedIndex{IndexAxisState::kError, 0U, Value::error(ErrorCode::Value), IndexFault::kNegative};
   }
   // Avoid an implementation-defined narrowing conversion for a gigantic
   // finite selector. All admitted source dimensions are far below this
   // bound, so the eventual result is the ordinary INDEX #REF! domain error.
   if (raw > static_cast<double>(std::numeric_limits<std::uint32_t>::max())) {
-    return DecodedIndex{IndexAxisState::kError, 0U, Value::error(ErrorCode::Ref)};
+    return DecodedIndex{IndexAxisState::kError, 0U, Value::error(ErrorCode::Ref), IndexFault::kBeyond};
   }
   return DecodedIndex{IndexAxisState::kValid, static_cast<std::uint32_t>(raw)};
 }
 
 // Decodes scalar `row_num` / `col_num` selectors; `col` stays 0 when
-// `col_num` was not given. Returns false with the first selector error.
+// `col_num` was not given. Returns false with the first selector error; a
+// row past the bounds yields to a negative column, as Excel tests both signs
+// before the bounds.
 inline bool decode_row_col(const Value& row_val, const Value& col_val, bool col_explicit, DecodedIndex* row,
                            DecodedIndex* col, Value* out_err) {
   *row = decode_index_cell(row_val, IndexSnap::kNearInteger);
   if (row->state == IndexAxisState::kError) {
     *out_err = row->error;
+    if (row->fault == IndexFault::kBeyond && col_explicit) {
+      const DecodedIndex col_first = decode_index_cell(col_val, IndexSnap::kNearInteger);
+      if (col_first.fault == IndexFault::kNegative) {
+        *out_err = col_first.error;
+      }
+    }
     return false;
   }
   *col = DecodedIndex{};
