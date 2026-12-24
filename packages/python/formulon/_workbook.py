@@ -4232,15 +4232,20 @@ class Workbook(_NoCopy):
             if style.elements:
                 elements_ptr = scope.struct_array(S.TABLE_STYLE_ELEMENT, len(style.elements))
                 for i, element in enumerate(style.elements):
+                    path = f"style.elements[{i}]"
+                    if element.type is None:
+                        raise TypeError(_argument_message(f"{path}.type", "is required"))
                     S.TABLE_STYLE_ELEMENT.pack(
                         LIB,
                         elements_ptr + i * S.TABLE_STYLE_ELEMENT.size,
                         {
-                            "type": _sint(element.type, "type"),
-                            "size": _uint(element.size, "size"),
+                            "type": _uint(element.type, f"{path}.type"),
+                            "size": _uint(element.size, f"{path}.size"),
                             "has_dxf_index": 0 if element.dxf_index is None else 1,
                             "dxf_index": _uint(
-                                0 if element.dxf_index is None else element.dxf_index, "dxf_index", role="position"
+                                0 if element.dxf_index is None else element.dxf_index,
+                                f"{path}.dxf_index",
+                                role="position",
                             ),
                         },
                     )

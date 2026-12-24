@@ -387,6 +387,8 @@ def _data_source_spec(value: object, key: str, scope: _ArgScope) -> Dict[str, ob
     if not isinstance(value, ChartDataSource):
         raise TypeError(_argument_message(key, "must be a str, a ChartDataSource or None"))
     kind = _enum(ChartSourceKind, _sint(value.kind, f"{key}.kind"))
+    if not isinstance(value.formula, str):
+        raise TypeError(_argument_message(f"{key}.formula", "must be a string"))
     if kind == ChartSourceKind.REF:
         return {"kind": int(kind), "formula": scope.cstr(value.formula, path=f"{key}.formula")}
     if kind == ChartSourceKind.NONE:
