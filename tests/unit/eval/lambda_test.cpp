@@ -797,6 +797,7 @@ TEST(UnionErrorOrigin, AnEarlierArgumentKeepsItsOrigin) {
 }
 
 // Reference-kind readers over an operator with a non-reference operand keep their results until Excel's are measured.
+// AREAS of a `:` follows the evaluator's range resolution, which passes an endpoint's error on.
 TEST(ReferenceOperatorReaders, NonReferenceOperandResultsHold) {
   const struct {
     const char* formula;
@@ -806,7 +807,7 @@ TEST(ReferenceOperatorReaders, NonReferenceOperandResultsHold) {
       {"=ISREF(A1:5)", "Bool(true)"},
       {"=CELL(\"address\",A1:NA())", "Error(#VALUE!)"},
       {"=AREAS((A1,NA()))", "Error(#VALUE!)"},
-      {"=AREAS(A1:NA())", "Number(1.000000)"},
+      {"=AREAS(A1:NA())", "Error(#N/A)"},
       {"=AREAS(A1 NA())", "Error(#VALUE!)"},
   };
   for (const auto& row : rows) {
