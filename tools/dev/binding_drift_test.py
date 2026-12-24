@@ -1894,6 +1894,79 @@ class SheetSurfaceMigrationTest(unittest.TestCase):
             self.assertEqual(python_checks.check_python_inline_structs(), [])
 
 
+class PackageClassFinderTest(unittest.TestCase):
+    """A class the checks read may live in any module of the package, but in exactly one."""
+
+    def setUp(self) -> None:
+        self._tmp = TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.package = self.root / "formulon"
+        self.package.mkdir()
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def module(self, name: str, text: str) -> None:
+        (self.package / name).write_text(text, encoding="utf-8")
+
+    def arg_scope_problems(self) -> list[str]:
+        with (
+            patch.object(python_checks, "PYTHON_PKG_DIR", self.package),
+            patch.object(python_checks, "REPO_ROOT", self.root),
+        ):
+            return python_checks._arg_scope_methods_problems()
+
+    def style_problems(self) -> list[str]:
+        header = self.root / "h.h"
+        header.write_text("typedef struct { int32_t size; } fm_probe_t;\n", encoding="utf-8")
+        dts = self.root / "f.d.ts"
+        dts.write_text("export interface Probe {\n  size: number;\n}\n", encoding="utf-8")
+        with (
+            patch.object(shape_checks, "_STYLE_RECORD_STRUCTS", {"Probe": "fm_probe_t"}),
+            patch.object(shape_checks, "CAPI_HEADER", header),
+            patch.object(shape_checks, "WASM_DTS", dts),
+            patch.object(shape_checks, "NODE_DTS", dts),
+            patch.object(shape_checks, "PYTHON_PKG_DIR", self.package),
+            patch.object(shape_checks, "REPO_ROOT", self.root),
+        ):
+            return shape_checks.check_style_record_fields()
+
+    def test_arg_scope_is_found_in_any_module(self) -> None:
+        methods = "".join(f"    def {name}(self): ...\n" for name in sorted(python_checks._ARG_SCOPE_SIZERS))
+        self.module("_scope.py", "class _ArgScope:\n" + methods)
+        self.assertEqual(self.arg_scope_problems(), [])
+
+    def test_arg_scope_absent_is_reported(self) -> None:
+        self.module("_scope.py", "class Other:\n    pass\n")
+        self.assertEqual(self.arg_scope_problems(), ["python-call-signatures: class `_ArgScope` not found in formulon"])
+
+    def test_arg_scope_in_two_modules_is_reported(self) -> None:
+        self.module("_a.py", "class _ArgScope:\n    pass\n")
+        self.module("_b.py", "class _ArgScope:\n    pass\n")
+        self.assertEqual(
+            self.arg_scope_problems(),
+            [
+                "python-call-signatures: class `_ArgScope` defined in more than one module: formulon/_a.py, formulon/_b.py"
+            ],
+        )
+
+    def test_style_record_is_found_in_any_module(self) -> None:
+        self.module("_records.py", "class Probe:\n    size: int\n")
+        self.assertEqual(self.style_problems(), [])
+
+    def test_style_record_absent_is_reported(self) -> None:
+        self.module("_records.py", "class Other:\n    size: int\n")
+        self.assertEqual(self.style_problems(), ["style-record-fields: dataclass 'Probe' not found in formulon"])
+
+    def test_style_record_in_two_modules_is_reported(self) -> None:
+        self.module("_a.py", "class Probe:\n    size: int\n")
+        self.module("_b.py", "class Probe:\n    size: int\n")
+        self.assertEqual(
+            self.style_problems(),
+            ["style-record-fields: dataclass 'Probe' defined in more than one module: formulon/_a.py, formulon/_b.py"],
+        )
+
+
 class NativeDtsGeneratorTest(unittest.TestCase):
     WASM = (
         '//\n// WASM header.\n//\n\n/// <reference lib="esnext.disposable" />\n\n'

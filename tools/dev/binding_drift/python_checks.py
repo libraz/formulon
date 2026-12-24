@@ -16,8 +16,8 @@ from .surface_files import (
     PYTHON_C_BINDING,
     PYTHON_PKG_DIR,
     PYTHON_STRUCTS,
-    PYTHON_WORKBOOK,
     REPO_ROOT,
+    _package_class,
     _read,
 )
 
@@ -242,7 +242,7 @@ def _is_lib_call(node: ast.AST, attribute: Optional[str] = None) -> bool:
     return attribute is None or node.func.attr == attribute
 
 
-# `_ArgScope` (packages/python/formulon/_workbook.py) owns every argument block.
+# `_ArgScope` (packages/python/formulon/_marshal.py) owns every argument block.
 # Its allocating methods, each mapped to how the block width is derived.
 _ARG_SCOPE_CLASS = "_ArgScope"
 _ARG_SCOPE_SIZERS = {
@@ -379,21 +379,19 @@ def _unrecognised_allocations(tree: ast.AST, label: object) -> List[str]:
 
 def _arg_scope_methods_problems() -> List[str]:
     """The checker's model of `_ArgScope` must match the class itself."""
-    tree = ast.parse(_read(PYTHON_WORKBOOK), filename=str(PYTHON_WORKBOOK))
-    for node in tree.body:
-        if isinstance(node, ast.ClassDef) and node.name == _ARG_SCOPE_CLASS:
-            methods = {
-                item.name for item in node.body if isinstance(item, ast.FunctionDef) and not item.name.startswith("_")
-            }
-            problems = []
-            for name in sorted(methods - set(_ARG_SCOPE_SIZERS)):
-                problems.append(f"python-call-signatures: `{_ARG_SCOPE_CLASS}.{name}` is not modelled by the checker")
-            for name in sorted(set(_ARG_SCOPE_SIZERS) - methods):
-                problems.append(
-                    f"python-call-signatures: the checker models `{_ARG_SCOPE_CLASS}.{name}`, which no longer exists"
-                )
-            return problems
-    return [f"python-call-signatures: class `{_ARG_SCOPE_CLASS}` not found in {PYTHON_WORKBOOK.relative_to(REPO_ROOT)}"]
+    definition, problem = _package_class(PYTHON_PKG_DIR, REPO_ROOT, _ARG_SCOPE_CLASS)
+    if definition is None:
+        return [f"python-call-signatures: class `{_ARG_SCOPE_CLASS}` {problem}"]
+    _, node = definition
+    methods = {item.name for item in node.body if isinstance(item, ast.FunctionDef) and not item.name.startswith("_")}
+    problems = []
+    for name in sorted(methods - set(_ARG_SCOPE_SIZERS)):
+        problems.append(f"python-call-signatures: `{_ARG_SCOPE_CLASS}.{name}` is not modelled by the checker")
+    for name in sorted(set(_ARG_SCOPE_SIZERS) - methods):
+        problems.append(
+            f"python-call-signatures: the checker models `{_ARG_SCOPE_CLASS}.{name}`, which no longer exists"
+        )
+    return problems
 
 
 def _scratch_slot_readers(function: ast.AST) -> dict[str, Set[object]]:

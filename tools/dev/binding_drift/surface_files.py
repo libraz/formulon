@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
-from typing import List, Set
+from typing import List, Optional, Set, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -74,6 +76,33 @@ def _format_diff(label_a: str, only_a: Set[str], label_b: str, only_b: Set[str])
     return problems
 
 
+@lru_cache(maxsize=None)
+def _parse_module(text: str, filename: str) -> ast.Module:
+    return ast.parse(text, filename=filename)
+
+
+def _package_class(
+    package: Path, repo_root: Path, class_name: str
+) -> Tuple[Optional[Tuple[str, ast.ClassDef]], Optional[str]]:
+    """The one top-level ``class_name`` in the package as (module source, node), or why there is not exactly one.
+
+    A record or helper may live in any module, but a copy left behind by a move must not be the one checked.
+    """
+    found = []
+    for path in sorted(package.glob("*.py")):
+        text = _read(path)
+        for node in _parse_module(text, str(path)).body:
+            if isinstance(node, ast.ClassDef) and node.name == class_name:
+                found.append((path, text, node))
+    if not found:
+        return None, f"not found in {package.relative_to(repo_root)}"
+    if len(found) > 1:
+        modules = ", ".join(str(path.relative_to(repo_root)) for path, _, _ in found)
+        return None, f"defined in more than one module: {modules}"
+    _, text, node = found[0]
+    return (text, node), None
+
+
 # ---------------------------------------------------------------------------
 # Check 6: public style-record field sets <-> their C ABI struct.
 #
@@ -84,6 +113,5 @@ def _format_diff(label_a: str, only_a: Set[str], label_b: str, only_b: Set[str])
 # writing it back through the other bindings silently demoted it.
 # ---------------------------------------------------------------------------
 
-PYTHON_WORKBOOK = PYTHON_PKG_DIR / "_workbook.py"
 # The `Sheet` class of the Python binding; absent until the sheet-scope methods move out of _workbook.py.
 PYTHON_SHEET = PYTHON_PKG_DIR / "_sheet.py"

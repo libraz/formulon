@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import re
-from typing import List, Optional, Set, Tuple
+from typing import List, Set, Tuple
 
 from .api_conventions import LEDGER_PATH, handle_class_names, load_ledger
 from .c_header import _c_struct_fields
@@ -15,6 +16,7 @@ from .surface_files import (
     REPO_ROOT,
     WASM_DTS,
     _format_diff,
+    _package_class,
     _read,
 )
 from .ts_decl import (
@@ -264,23 +266,11 @@ def _snake_to_camel(name: str) -> str:
     return head + "".join(part.capitalize() for part in rest)
 
 
-def _python_class_fields(text: str, class_name: str) -> Optional[Set[str]]:
-    match = re.search(r"^class %s:\s*$" % re.escape(class_name), text, re.MULTILINE)
-    if not match:
-        return None
-    rest = text[match.end() :]
-    end = re.search(r"^(?:@|class |def )", rest, re.MULTILINE)
-    body = rest[: end.start()] if end else rest
-    return set(_PY_FIELD_RE.findall(body))
-
-
 def check_style_record_fields() -> List[str]:
     problems: List[str] = []
     header = re.sub(r"/\*.*?\*/", "", _read(CAPI_HEADER), flags=re.S)
     wasm_dts = _read(WASM_DTS)
     node_dts = _read(NODE_DTS)
-    # A record may live in any module of the package.
-    python_text = "\n".join(_read(path) for path in sorted(PYTHON_PKG_DIR.glob("*.py")))
 
     for type_name, struct_name in sorted(_STYLE_RECORD_STRUCTS.items()):
         c_fields = _c_struct_fields(header, struct_name, CAPI_HEADER)
@@ -328,12 +318,12 @@ def check_style_record_fields() -> List[str]:
 
         if ("python", type_name) in _STYLE_RECORD_EXEMPT_TYPES:
             continue
-        py_fields = _python_class_fields(python_text, type_name)
-        if py_fields is None:
-            problems.append(
-                f"style-record-fields: dataclass {type_name!r} not found in {PYTHON_PKG_DIR.relative_to(REPO_ROOT)}"
-            )
+        definition, problem = _package_class(PYTHON_PKG_DIR, REPO_ROOT, type_name)
+        if definition is None:
+            problems.append(f"style-record-fields: dataclass {type_name!r} {problem}")
             continue
+        text, node = definition
+        py_fields = set(_PY_FIELD_RE.findall(ast.get_source_segment(text, node)))
         diff = _format_diff(
             f"{struct_name} in {CAPI_HEADER.relative_to(REPO_ROOT)}",
             (set(c_fields) | composite_fields) - py_fields,
