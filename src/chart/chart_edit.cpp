@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -744,18 +746,23 @@ Expected<std::uint32_t, Error> add_chart_series(Workbook& wb, std::size_t sheet,
   std::uint32_t order = 0;
   for (const xml_node& p : plots_of(c)) {
     for (const xml_node& s : plot_series(p)) {
+      // The new series takes the next index and order.
+      if (val_u(s, "idx") == std::numeric_limits<std::uint32_t>::max() ||
+          val_u(s, "order") == std::numeric_limits<std::uint32_t>::max()) {
+        return bad_arg("The chart's series index or order leaves no room for another series");
+      }
       idx = std::max(idx, val_u(s, "idx") + 1U);
       order = std::max(order, val_u(s, "order") + 1U);
     }
   }
-  // The template numbers and colours series by position, so the new one is placed at `idx`. A literal input
-  // replaces the placeholder reference below.
+  // The template builds the one new series at position `idx`. A literal input replaces the placeholder reference below.
   ChartSeriesRefs refs;
   refs.val = refs.y = values->kind == ChartDataSource::Kind::kRef
                           ? chart_ref_storage(wb, c.host, values->formula, eval::default_registry())
                           : std::string("A1");
   ChartSplit split;
-  split.series.assign(idx + 1U, refs);
+  split.series.push_back(refs);
+  split.first_position = idx;
   pugi::xml_document t;
   RETURN_IF_ERROR(template_doc(wb, c, static_cast<ChartInsertKind>(kind), grouping_of(node), std::nullopt,
                                ChartLegendPosition::kRight, split, t));

@@ -36,6 +36,8 @@ struct ChartSplit {
   ChartSeriesDirection direction = ChartSeriesDirection::kColumns;  ///< Resolved, never kAuto.
   bool header_row = false;
   bool header_column = false;
+  /// Position of `series[0]`; the template numbers and colours each series by its position.
+  std::uint32_t first_position = 0;
 };
 
 /// Splits `source` (a single rectangle; unqualified means `host_sheet`) into

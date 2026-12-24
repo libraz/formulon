@@ -617,8 +617,9 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
   }
   x += is_pie ? "<c:varyColors val=\"1\"/>" : "<c:varyColors val=\"0\"/>";
 
-  for (std::size_t i = 0; i < split.series.size(); ++i) {
-    const ChartSeriesRefs& s = split.series[i];
+  for (std::size_t k = 0; k < split.series.size(); ++k) {
+    const ChartSeriesRefs& s = split.series[k];
+    const std::size_t i = split.first_position + k;
     x += "<c:ser><c:idx val=\"" + std::to_string(i) + "\"/><c:order val=\"" + std::to_string(i) + "\"/>";
     if (!s.name.empty()) {
       append_source(x, "tx", s.name, ChartRefKind::kStr);
