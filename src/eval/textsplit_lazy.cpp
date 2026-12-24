@@ -39,22 +39,6 @@ std::vector<std::string> extract_delimiters(const parser::AstNode& node, Arena& 
     *out_err = v;
     return result;
   }
-  if (!v.is_array()) {
-    // Scalar fallback: rare path because eval_node_as_array always wraps
-    // into a 1x1 array. Keep it as a defensive branch in case the array
-    // context seam ever returns a raw scalar for a particular AST shape.
-    auto t = coerce_to_text(v);
-    if (!t) {
-      *out_err = Value::error(t.error());
-      return result;
-    }
-    if (t.value().empty()) {
-      *has_empty = true;
-    } else {
-      result.push_back(std::move(t.value()));
-    }
-    return result;
-  }
   const ArrayValue* arr = v.as_array();
   // Reject 2D delimiter arrays. A degenerate 1x1 is fine (it's how a
   // scalar reaches us through `eval_node_as_array`); 1xN or Mx1 are also
