@@ -163,6 +163,8 @@ struct Section {
 
   // Set when the section carries a colour qualifier in the parse dialect.
   bool has_color = false;
+  // Set for a stored code: in a date section `.` draws itself and a record's `/` the locale date separator.
+  bool stored_separators = false;
 
   // Digit style of a `[DBNumN]` directive, th-TH's `t` or a numeral-system
   // tag; null for ASCII digits.

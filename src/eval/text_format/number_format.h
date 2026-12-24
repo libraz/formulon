@@ -51,6 +51,16 @@ namespace text_format {
 /// locale-independent canonical form (`[Red]`, `[Color10]`, `General`).
 /// Colour names are accepted only in the dialect's own spelling, exactly as
 /// Excel rejects `=TEXT(5,"[Red]0")` on a ja-JP host.
+/// Where a stored code shown in a cell comes from.
+enum class CodeOrigin : int {
+  /// A record of the book's own: a date section's `/` draws the locale's date separator.
+  kRecord,
+  /// A built-in id's own code in the locale, drawn as written.
+  kBuiltin,
+  /// Built-in time id 18 or 19: drawn as written, AM/PM in the names some locales give those ids.
+  kBuiltinTime,
+};
+
 enum class FormatDialect : int {
   kLocalized = 0,
   kStored = 1,
@@ -85,11 +95,10 @@ constexpr int kMaxFormatDecimalPlaces = 127;
 /// Callers that render a value from a date1904 workbook (the TEXT builtin)
 /// must pass the workbook flag; the pure-numeric callers leave it false.
 /// `cap_decimals` applies TEXT()'s limit of 127 decimal places per section.
-/// `builtin_time_meridiem` marks `format` as built-in time id 18 or 19 shown in a cell, whose AM/PM marker some
-/// locales write in other names than the marker's.
+/// `origin` says where a stored `format` shown in a cell comes from.
 FormatStatus apply_format(double value, std::string_view format, std::string& out, bool date1904 = false,
                           FormatDialect dialect = FormatDialect::kLocalized, bool cap_decimals = false,
-                          bool builtin_time_meridiem = false);
+                          CodeOrigin origin = CodeOrigin::kRecord);
 
 /// Renders the text value `text` through the text section of `format`: the
 /// fourth section, or a single section containing `@`, with `@` replaced by

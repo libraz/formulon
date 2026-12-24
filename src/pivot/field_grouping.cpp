@@ -17,7 +17,6 @@
 
 #include "eval/text_format/display_text.h"
 #include "excel_locale.h"
-#include "num_fmt_locale.h"
 #include "pivot/date_serial.h"
 #include "pivot/field_grouping_internal.h"
 #include "pivot/pivot_cache.h"
@@ -589,9 +588,7 @@ Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache
 }
 
 std::string group_short_date_text(double serial, bool date1904, ExcelProfile profile) {
-  return text_format::format_value_for_display(Value::number(std::floor(serial)),
-                                               localized_builtin_num_fmt(14U, profile), date1904, profile)
-      .text;
+  return text_format::format_value_for_builtin_id(Value::number(std::floor(serial)), 14U, date1904, profile).text;
 }
 
 std::vector<std::string> date_range_group_labels(GroupBy period, std::uint32_t interval, double start, double end,

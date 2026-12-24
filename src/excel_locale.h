@@ -155,6 +155,8 @@ struct TagLanguage {
 struct LocaleFacts {
   char decimal_separator;
   char group_separator;
+  /// Separator a stored date code's `/` draws: the one the locale's short date (built-in 14) shows.
+  char date_separator;
   char list_separator;
   char array_column_separator;
   char array_row_separator;

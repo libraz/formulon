@@ -213,9 +213,7 @@ constexpr ExcelRow kExcelRows[] = {
 };
 
 text_format::DisplayText RenderBuiltin(std::uint16_t id, double value, ExcelProfile profile) {
-  const StylesTable styles;
-  const std::optional<std::string_view> code = effective_num_fmt(styles, id, profile);
-  return text_format::format_value_for_display(Value::number(value), code ? *code : std::string_view{}, false, profile);
+  return text_format::format_value_for_builtin_id(Value::number(value), id, false, profile);
 }
 
 TEST(NumFmtLocale, MatchesExcelDisplayOnBothHosts) {

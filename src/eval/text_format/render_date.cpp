@@ -85,8 +85,7 @@ void use_tag_names(const TagLanguage& language, DateNames* names) noexcept {
   names->weekday_short = &language.day_short;
 }
 
-DateNames date_names(const FormatTag& tag, const LocaleFacts& facts, ExcelProfile profile,
-                     bool builtin_time_meridiem) noexcept {
+DateNames date_names(const FormatTag& tag, const LocaleFacts& facts, ExcelProfile profile, CodeOrigin origin) noexcept {
   DateNames names{&facts.month_long,
                   &facts.month_short,
                   &facts.day_long,
@@ -97,7 +96,7 @@ DateNames date_names(const FormatTag& tag, const LocaleFacts& facts, ExcelProfil
                   facts.pm_name,
                   {},
                   false};
-  if (builtin_time_meridiem) {
+  if (origin == CodeOrigin::kBuiltinTime) {
     names.builtin = facts.builtin_time_meridiem_names;
   }
   if (tag.language != nullptr) {
@@ -277,12 +276,15 @@ void append_fraction_seconds(std::string& out, const DbnumStyle* dbnum, char dec
   }
 }
 
-void append_date_literal(std::string& out, const Section& section, std::string_view fmt, std::size_t i) {
+void append_date_literal(std::string& out, const Section& section, std::string_view fmt, std::size_t i,
+                         CodeOrigin origin, char date_separator) {
   const Token& tk = section.tokens[i];
+  const std::string_view text = fmt.substr(tk.lit_begin, tk.lit_end - tk.lit_begin);
   // A kept full-width colon after a date field writes `:` (locale_tokens.text_fullwidth_time_colon).
-  if (!tk.protected_literal && i > 0 && is_date_tok(section.tokens[i - 1].kind) &&
-      fmt.substr(tk.lit_begin, tk.lit_end - tk.lit_begin) == kFullwidthColon) {
+  if (!tk.protected_literal && i > 0 && is_date_tok(section.tokens[i - 1].kind) && text == kFullwidthColon) {
     out.push_back(':');
+  } else if (section.stored_separators && origin == CodeOrigin::kRecord && tk.fraction_slash_candidate && text == "/") {
+    out.push_back(date_separator);
   } else if (tk.lit_end > tk.lit_begin) {
     out.append(fmt.data() + tk.lit_begin, tk.lit_end - tk.lit_begin);
   }
@@ -291,7 +293,7 @@ void append_date_literal(std::string& out, const Section& section, std::string_v
 }  // namespace
 
 FormatStatus render_date(const Section& section, std::string_view fmt, double serial, std::string& out, bool date1904,
-                         bool builtin_time_meridiem) {
+                         CodeOrigin origin) {
   const double max_serial = date_time::max_date_serial(date1904);
   if (!std::isfinite(serial) || serial < 0.0 || serial >= max_serial + 1.0) {
     // Excel rejects out-of-range serials from TEXT.
@@ -317,7 +319,7 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
   const ExcelProfile profile = eval::current_eval_profile();
   const LocaleFacts& facts = locale_facts(profile);
   const FormatTag& tag = section.tag;
-  const DateNames names = date_names(tag, facts, profile, builtin_time_meridiem);
+  const DateNames names = date_names(tag, facts, profile, origin);
   // `e`, `g` and `r` write the era under the Japanese calendar or a Japanese
   // language; any other tag language or calendar turns them into the year.
   const bool tag_era = tag.language_set ? tag.language != nullptr && tag.language->japanese_era : facts.japanese_era;
@@ -476,7 +478,7 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
         append_fraction_seconds(out, dbnum, facts.decimal_separator, tk.width, parts);
         break;
       case Tok::Literal:
-        append_date_literal(out, section, fmt, i);
+        append_date_literal(out, section, fmt, i, origin, facts.date_separator);
         break;
       case Tok::Space:
         // `_X` underscore-skip: emit a single space placeholder.
@@ -486,7 +488,7 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
         out.push_back(facts.group_separator);
         break;
       case Tok::Point:
-        out.push_back(facts.decimal_separator);
+        out.push_back(section.stored_separators ? '.' : facts.decimal_separator);
         break;
       default:
         break;

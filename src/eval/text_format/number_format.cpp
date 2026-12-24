@@ -70,6 +70,7 @@ void parse_format(std::string_view format, FormatDialect dialect, ParsedFormat& 
   parsed.sections.reserve(parsed.raw.size());
   for (const auto& raw : parsed.raw) {
     Section s;
+    s.stored_separators = dialect == FormatDialect::kStored;
     number_format_detail::tokenize_section(raw, s, letters,
                                            parsed.sections.empty() ? nullptr : &parsed.sections.front().tag);
     number_format_detail::classify(s, raw);
@@ -331,7 +332,7 @@ bool renders_magnitude(const std::vector<Section>& sections, const SectionChoice
 }  // namespace
 
 FormatStatus apply_format(double value, std::string_view format, std::string& out, bool date1904, FormatDialect dialect,
-                          bool cap_decimals, bool builtin_time_meridiem) {
+                          bool cap_decimals, CodeOrigin origin) {
   if (format.empty()) {
     return FormatStatus::kOk;
   }
@@ -397,7 +398,7 @@ FormatStatus apply_format(double value, std::string_view format, std::string& ou
       render_value = -render_value;
     }
     const FormatStatus status =
-        number_format_detail::render_date(section, raw_fmt, render_value, out, date1904, builtin_time_meridiem);
+        number_format_detail::render_date(section, raw_fmt, render_value, out, date1904, origin);
     if (status != FormatStatus::kOk) {
       out.resize(out_size);
     }

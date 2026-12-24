@@ -99,6 +99,8 @@ struct HierLevel {
   /// Number-format code a numeric item's label is rendered with; empty
   /// renders General.
   std::string number_format{};
+  /// The built-in id whose own code `number_format` is; unset for a record of the book's own.
+  std::optional<std::uint16_t> number_format_builtin_id{};
 };
 
 struct OrderedHierarchyChild {

@@ -47,7 +47,8 @@ struct DisplayText {
 /// text uses the format's text section when it has one, and numbers go
 /// through `apply_format`. An empty `code` means General. `date1904`
 /// selects the workbook date epoch, and `profile` selects the workbook's
-/// locale and host formatting rules.
+/// locale and host formatting rules. `code` is drawn as a record of the book's
+/// own; a built-in id's own code goes through `format_value_for_builtin_id`.
 DisplayText format_value_for_display(const Value& value, std::string_view code, bool date1904, ExcelProfile profile);
 
 /// Renders `value` as a cell on built-in number-format id `id`, with no record
@@ -58,6 +59,11 @@ DisplayText format_value_for_builtin_id(const Value& value, std::uint16_t id, bo
 /// custom format first, then the built-in id as `profile`'s locale shows it
 /// (`effective_num_fmt` with a profile); empty for a null `xf`.
 std::string_view number_format_code_for_xf(const StylesTable& styles, const CellXf* xf, ExcelProfile profile);
+
+/// Renders `value` as a cell on `xf` shows it: under `number_format_code_for_xf`,
+/// drawn as a built-in id's own code when the book has no record on the id.
+DisplayText format_value_for_xf(const Value& value, const StylesTable& styles, const CellXf* xf, bool date1904,
+                                ExcelProfile profile);
 
 /// Display text of (`row`, `col`) of `sheet`, using the effective cell/row/
 /// column/default XF and the workbook's date system. A truly empty coordinate

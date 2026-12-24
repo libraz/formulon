@@ -31,7 +31,7 @@ DisplayText render_text(std::string_view text, std::string_view code) {
   return result;
 }
 
-DisplayText render_number(double number, std::string_view code, bool date1904, bool builtin_time_meridiem) {
+DisplayText render_number(double number, std::string_view code, bool date1904, CodeOrigin origin) {
   DisplayText result;
   if (!std::isfinite(number)) {
     result.text = std::string(kOverflowText);
@@ -40,7 +40,7 @@ DisplayText render_number(double number, std::string_view code, bool date1904, b
   }
   const std::string_view effective = code.empty() ? std::string_view("General") : code;
   std::string out;
-  switch (apply_format(number, effective, out, date1904, FormatDialect::kStored, false, builtin_time_meridiem)) {
+  switch (apply_format(number, effective, out, date1904, FormatDialect::kStored, false, origin)) {
     case FormatStatus::kOk:
       result.text = std::move(out);
       break;
@@ -57,11 +57,11 @@ DisplayText render_number(double number, std::string_view code, bool date1904, b
 }
 
 DisplayText format_value(const Value& value, std::string_view code, bool date1904, ExcelProfile profile,
-                         bool builtin_time_meridiem) {
+                         CodeOrigin origin) {
   eval::ScopedEvalProfile profile_scope(profile);
   switch (value.kind()) {
     case ValueKind::Number:
-      return render_number(value.as_number(), code, date1904, builtin_time_meridiem);
+      return render_number(value.as_number(), code, date1904, origin);
     case ValueKind::Text:
       return render_text(value.as_text(), code);
     case ValueKind::Bool:
@@ -76,20 +76,26 @@ DisplayText format_value(const Value& value, std::string_view code, bool date190
   }
 }
 
-// Whether `xf` shows built-in time id 18 or 19 with no record of the book's own on the id.
-bool shows_builtin_time_id(const StylesTable& styles, const CellXf* xf) {
-  return xf != nullptr && (xf->num_fmt_id == 18U || xf->num_fmt_id == 19U) &&
-         custom_num_fmt_record(styles, xf->num_fmt_id) == nullptr;
+CodeOrigin builtin_code_origin(std::uint16_t id) {
+  return id == 18U || id == 19U ? CodeOrigin::kBuiltinTime : CodeOrigin::kBuiltin;
 }
 
 }  // namespace
 
 DisplayText format_value_for_display(const Value& value, std::string_view code, bool date1904, ExcelProfile profile) {
-  return format_value(value, code, date1904, profile, false);
+  return format_value(value, code, date1904, profile, CodeOrigin::kRecord);
 }
 
 DisplayText format_value_for_builtin_id(const Value& value, std::uint16_t id, bool date1904, ExcelProfile profile) {
-  return format_value(value, localized_builtin_num_fmt(id, profile), date1904, profile, id == 18U || id == 19U);
+  return format_value(value, localized_builtin_num_fmt(id, profile), date1904, profile, builtin_code_origin(id));
+}
+
+DisplayText format_value_for_xf(const Value& value, const StylesTable& styles, const CellXf* xf, bool date1904,
+                                ExcelProfile profile) {
+  const CodeOrigin origin = xf == nullptr || custom_num_fmt_record(styles, xf->num_fmt_id) != nullptr
+                                ? CodeOrigin::kRecord
+                                : builtin_code_origin(xf->num_fmt_id);
+  return format_value(value, number_format_code_for_xf(styles, xf, profile), date1904, profile, origin);
 }
 
 std::string_view number_format_code_for_xf(const StylesTable& styles, const CellXf* xf, ExcelProfile profile) {
@@ -110,9 +116,8 @@ DisplayText format_cell_for_display(const Workbook& workbook, const Sheet& sheet
     xf = &xfs[xf_index];
   }
   eval::ScopedEvalProfile profile_scope(workbook.excel_profile(), workbook.text_index_unit());
-  return format_value(sheet.resolve_cell_value(row, col),
-                      number_format_code_for_xf(workbook.styles(), xf, workbook.excel_profile()), workbook.date1904(),
-                      workbook.excel_profile(), shows_builtin_time_id(workbook.styles(), xf));
+  return format_value_for_xf(sheet.resolve_cell_value(row, col), workbook.styles(), xf, workbook.date1904(),
+                             workbook.excel_profile());
 }
 
 }  // namespace text_format

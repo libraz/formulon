@@ -576,6 +576,7 @@ const TagLanguage* host_spelling(const TagLanguage* language, ExcelHost host) no
 constexpr LocaleFacts kJapaneseFacts{
     '.',                  // locale_tokens.fixed_negative
     ',',                  // fixed_negative
+    '/',                  // built-in 14
     ',',                  // formulatext_bool_literal
     ',',                  // formulatext_array_constant
     ';',                  // formulatext_array_constant
@@ -648,6 +649,7 @@ constexpr LocaleFacts kJapaneseFacts{
 constexpr LocaleFacts kEnglishFacts{
     '.',                 // fixed_negative
     ',',                 // fixed_negative
+    '/',                 // built-in 14
     ',',                 // formulatext_bool_literal
     ',',                 // formulatext_array_constant
     ';',                 // formulatext_array_constant
@@ -720,6 +722,7 @@ constexpr LocaleFacts kEnglishFacts{
 constexpr LocaleFacts kGermanFacts{
     ',',                // fixed_negative
     '.',                // fixed_negative
+    '.',                // built-in 14
     ';',                // formulatext_bool_literal
     '.',                // formulatext_array_constant
     ';',                // formulatext_array_constant
@@ -795,6 +798,7 @@ constexpr LocaleFacts kGermanFacts{
 constexpr LocaleFacts kFrenchFacts{
     ',',                // fixed_negative
     ' ',                // fixed_negative
+    '/',                // built-in 14
     ';',                // formulatext_bool_literal
     '.',                // formulatext_array_constant
     ';',                // formulatext_array_constant
@@ -870,6 +874,7 @@ constexpr LocaleFacts kFrenchFacts{
 constexpr LocaleFacts kChineseFacts{
     '.',                 // fixed_negative
     ',',                 // fixed_negative
+    '/',                 // built-in 14
     ',',                 // formulatext_bool_literal
     ',',                 // formulatext_array_constant
     ';',                 // formulatext_array_constant
@@ -942,6 +947,7 @@ constexpr LocaleFacts kChineseFacts{
 constexpr LocaleFacts kKoreanFacts{
     '.',                // fixed_negative
     ',',                // fixed_negative
+    '.',                // built-in 14
     ',',                // formulatext_bool_literal
     ',',                // formulatext_array_constant
     ';',                // formulatext_array_constant
@@ -1014,6 +1020,7 @@ constexpr LocaleFacts kKoreanFacts{
 constexpr LocaleFacts kThaiFacts{
     '.',              // fixed_negative
     ',',              // fixed_negative
+    '/',              // built-in 14
     ',',              // formulatext_bool_literal
     ',',              // formulatext_array_constant
     ';',              // formulatext_array_constant
@@ -1087,6 +1094,7 @@ constexpr LocaleFacts kThaiFacts{
 constexpr LocaleFacts kRussianFacts{
     ',',                 // fixed_negative
     ' ',                 // fixed_negative
+    '.',                 // built-in 14
     ';',                 // formulatext_bool_literal
     ';',                 // formulatext_array_constant
     ':',                 // formulatext_array_constant
@@ -1164,6 +1172,7 @@ constexpr LocaleFacts kRussianFacts{
 constexpr LocaleFacts kTraditionalChineseFacts{
     '.',                 // fixed_negative
     ',',                 // fixed_negative
+    '/',                 // built-in 14
     ',',                 // formulatext_bool_literal
     ',',                 // formulatext_array_constant
     ';',                 // formulatext_array_constant
@@ -1237,6 +1246,7 @@ constexpr LocaleFacts kTraditionalChineseFacts{
 constexpr LocaleFacts kItalianFacts{
     ',',                 // fixed_negative
     '.',                 // fixed_negative
+    '/',                 // built-in 14
     ';',                 // formulatext_bool_literal
     '\\',                // formulatext_array_constant
     '.',                 // formulatext_array_constant
@@ -1313,6 +1323,7 @@ constexpr LocaleFacts kItalianFacts{
 constexpr LocaleFacts kDutchFacts{
     ',',               // fixed_negative
     '.',               // fixed_negative
+    '-',               // built-in 14
     ';',               // formulatext_bool_literal
     '\\',              // formulatext_array_constant
     ';',               // formulatext_array_constant
@@ -1397,6 +1408,7 @@ constexpr FormatLetters kIberianLetters{'a', 'm', 'd', 'h', 'm', 's', false, fal
 constexpr LocaleFacts kSpanishFacts{
     ',',                 // fixed_negative
     '.',                 // fixed_negative
+    '/',                 // built-in 14
     ';',                 // formulatext_bool_literal
     '\\',                // formulatext_array_constant
     ';',                 // formulatext_array_constant
@@ -1473,6 +1485,7 @@ constexpr LocaleFacts kSpanishFacts{
 constexpr LocaleFacts kMexicanSpanishFacts{
     '.',                        // fixed_negative
     ',',                        // fixed_negative
+    '/',                        // built-in 14
     ',',                        // formulatext_bool_literal
     ',',                        // formulatext_array_constant
     ';',                        // formulatext_array_constant
@@ -1547,6 +1560,7 @@ constexpr LocaleFacts kMexicanSpanishFacts{
 constexpr LocaleFacts kPortugueseFacts{
     ',',                    // fixed_negative
     '.',                    // fixed_negative
+    '/',                    // built-in 14
     ';',                    // formulatext_bool_literal
     '\\',                   // formulatext_array_constant
     ';',                    // formulatext_array_constant

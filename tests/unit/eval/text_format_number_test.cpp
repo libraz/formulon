@@ -1425,6 +1425,44 @@ TEST(NumberFormatParseReuse, KeyedOnTextDialectAndProfile) {
   }
 }
 
+// A stored date code's `/` draws the locale's date separator and its `.` draws itself; a TEXT() argument is unchanged.
+TEST(NumberFormatStoredDate, SeparatorsFollowTheLocale) {
+  const auto render = [](ExcelLocale locale, double value, std::string_view format, FormatDialect dialect) {
+    const eval::ScopedEvalProfile scope(ExcelProfile{ExcelHost::kMac365, locale});
+    std::string out;
+    EXPECT_EQ(apply_format(value, format, out, false, dialect), FormatStatus::kOk) << format;
+    return out;
+  };
+  struct Case {
+    ExcelLocale locale;
+    const char* format;
+    const char* expected;
+  };
+  const Case cases[] = {
+      {ExcelLocale::kDeDE, "yyyy/m/d", "2024.3.5"},
+      {ExcelLocale::kDeDE, "m/d/yy h:mm", "3.5.24 6:00"},
+      {ExcelLocale::kDeDE, "dd.mm.yy", "05.03.24"},
+      {ExcelLocale::kDeDE, "dd. mmm yy", "05. Mär 24"},
+      {ExcelLocale::kDeDE, "[$-411]ge.m.d", "R6.3.5"},
+      {ExcelLocale::kFrFR, "yyyy.m.d", "2024.3.5"},
+      {ExcelLocale::kFrFR, "d.mmm.yy", "5.mars.24"},
+      {ExcelLocale::kKoKR, "dd/mm/yyyy", "05.03.2024"},
+      {ExcelLocale::kKoKR, "m/d", "3.5"},
+      {ExcelLocale::kRuRU, "yy/mm/dd", "24.03.05"},
+      {ExcelLocale::kNlNL, "yy/mm/dd", "24-03-05"},
+      {ExcelLocale::kNlNL, "yy.mm.dd", "24.03.05"},
+      {ExcelLocale::kJaJP, "yyyy/m/d", "2024/3/5"},
+      {ExcelLocale::kEnUS, "m/d/yy h:mm", "3/5/24 6:00"},
+  };
+  for (const Case& c : cases) {
+    EXPECT_EQ(render(c.locale, 45356.25, c.format, FormatDialect::kStored), c.expected) << c.format;
+  }
+  // A point before fraction digits stays the decimal separator; a bare trailing one draws itself.
+  EXPECT_EQ(render(ExcelLocale::kDeDE, 45356.25001736111, "h:mm:ss.00", FormatDialect::kStored), "6:00:01,50");
+  EXPECT_EQ(render(ExcelLocale::kDeDE, 45356.25001157408, "h:mm:ss.", FormatDialect::kStored), "6:00:01.");
+  EXPECT_EQ(render(ExcelLocale::kKoKR, 45366.0, "yyyy/m/d", FormatDialect::kLocalized), "2024/3/15");
+}
+
 }  // namespace
 }  // namespace text_format
 }  // namespace formulon

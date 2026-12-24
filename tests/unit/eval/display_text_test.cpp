@@ -981,6 +981,30 @@ TEST(DisplayText, CellUsesWorkbookLocaleAndRestoresOuterProfile) {
   }
 }
 
+// A built-in id's own code is drawn as written; a record of the book's own, even one spelled the same, draws
+// the locale's date separator for `/`.
+TEST(DisplayText, BuiltinIdCodeKeepsItsSlash) {
+  const ExcelProfile ko = ExcelProfile{ExcelHost::kMac365, ExcelLocale::kKoKR};
+  Workbook workbook = Workbook::create();
+  workbook.set_excel_profile(ko);
+  ASSERT_TRUE(static_cast<bool>(workbook.set_cell_value(0U, 0U, 0U, Value::number(45356.25))));
+  StylesTable& styles = workbook.mutable_styles();
+  CellXf xf;
+  xf.num_fmt_id = 34U;
+  xf.apply_number_format = true;
+  styles.cell_xfs.push_back(xf);
+  ASSERT_TRUE(static_cast<bool>(
+      workbook.set_cell_xf_index(0U, 0U, 0U, static_cast<std::uint32_t>(styles.cell_xfs.size() - 1U))));
+
+  EXPECT_EQ(format_cell_for_display(workbook, workbook.sheet(0), 0U, 0U).text, "2024/3/5");
+  EXPECT_EQ(format_value_for_builtin_id(Value::number(45356.25), 34U, false, ko).text, "2024/3/5");
+  EXPECT_EQ(format_value_for_display(Value::number(45356.25), "yyyy/m/d", false, ko).text, "2024.3.5");
+
+  styles.num_fmt_strings.emplace_back("yyyy/m/d");
+  styles.num_fmts.push_back(NumFmtRecord{34U, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U)});
+  EXPECT_EQ(format_cell_for_display(workbook, workbook.sheet(0), 0U, 0U).text, "2024.3.5");
+}
+
 }  // namespace
 }  // namespace text_format
 }  // namespace formulon

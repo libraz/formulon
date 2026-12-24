@@ -284,10 +284,11 @@ class Reader {
           const std::string& stored = v.format_code.empty() ? format_code : v.format_code;
           // A cache spells built-in formats in its own form; render by the workbook's form of that id.
           const std::optional<std::uint16_t> id = builtin_num_fmt_id_for_cached_code(stored, wb_.excel_profile());
-          const std::string code = id ? std::string(localized_builtin_num_fmt(*id, wb_.excel_profile())) : stored;
-          cell.display =
-              text_format::format_value_for_display(Value::number(v.number), code, wb_.date1904(), wb_.excel_profile())
-                  .text;
+          cell.display = (id ? text_format::format_value_for_builtin_id(Value::number(v.number), *id, wb_.date1904(),
+                                                                        wb_.excel_profile())
+                             : text_format::format_value_for_display(Value::number(v.number), stored, wb_.date1904(),
+                                                                     wb_.excel_profile()))
+                             .text;
         }
       } else if (v.kind == ChartValue::Kind::kText) {
         cell.is_na = v.text == "#N/A";

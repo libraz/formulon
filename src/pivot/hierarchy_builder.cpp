@@ -75,7 +75,10 @@ std::string derived_label_for(const HierLevel& level, const Value& raw, std::str
     return std::string(blank_item_label);
   }
   if (!level.number_format.empty() && raw.is_number()) {
-    return text_format::format_value_for_display(raw, level.number_format, date1904, profile).text;
+    return (level.number_format_builtin_id
+                ? text_format::format_value_for_builtin_id(raw, *level.number_format_builtin_id, date1904, profile)
+                : text_format::format_value_for_display(raw, level.number_format, date1904, profile))
+        .text;
   }
   return {};
 }

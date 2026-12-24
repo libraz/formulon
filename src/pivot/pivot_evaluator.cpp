@@ -153,20 +153,22 @@ void resolve_page_selections(const PivotTable& table, const PivotCache& cache, c
   }
 }
 
-/// Code of the number format a numeric item of field `field_index` is labelled
-/// with (`item_num_fmt_id`), resolved against `styles` when given (custom
-/// record first) and otherwise as a built-in format shown in `profile`'s
-/// locale. Empty for General and for an id neither resolves.
-std::string item_number_format(const PivotTable& table, const PivotCache& cache, std::size_t field_index,
-                               ExcelProfile profile, const StylesTable* styles) {
+/// Sets `level`'s label format to the one a numeric item of field `field_index`
+/// is labelled with (`item_num_fmt_id`), resolved against `styles` when given
+/// (custom record first) and otherwise as a built-in format shown in
+/// `profile`'s locale. Empty for General and for an id neither resolves.
+void set_item_number_format(HierLevel& level, const PivotTable& table, const PivotCache& cache, std::size_t field_index,
+                            ExcelProfile profile, const StylesTable* styles) {
   const std::optional<std::uint16_t> id = item_num_fmt_id(table, cache, field_index);
   if (!id.has_value()) {
-    return {};
+    return;
   }
-  if (styles != nullptr) {
-    return std::string(effective_num_fmt(*styles, *id, profile).value_or(std::string_view{}));
+  if (const NumFmtRecord* record = styles != nullptr ? custom_num_fmt_record(*styles, *id) : nullptr) {
+    level.number_format = std::string(num_fmt_record_code(*styles, *record).value_or(std::string_view{}));
+    return;
   }
-  return std::string(localized_builtin_num_fmt(*id, profile));
+  level.number_format = std::string(localized_builtin_num_fmt(*id, profile));
+  level.number_format_builtin_id = *id;
 }
 
 /// One subtotal spec per selected custom function of the field at `depth` in
@@ -260,7 +262,7 @@ class LevelBuilder {
     if (fi < cache_.fields().size() && has_group_items(cache_.fields()[fi])) {
       level.group_items = &cache_.fields()[fi].field_group->group_items;
     } else {
-      level.number_format = item_number_format(table_, cache_, fi, options_.profile, env_.styles);
+      set_item_number_format(level, table_, cache_, fi, options_.profile, env_.styles);
     }
     return level;
   }
