@@ -1,5 +1,5 @@
 """The records every drawing object of a sheet shares: its anchor, placement and common properties, plus the
-connector-end and slicer records.
+connector-end, slicer and shape records.
 
 ``_workbook`` re-exports each name, so ``formulon._workbook.<Name>`` keeps resolving.
 """
@@ -7,9 +7,21 @@ connector-end and slicer records.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Mapping, Optional, Union
 
-from ._enums import AnchorEditAs, AnchorKind, DrawingObjectKind, SlicerCrossFilter, SlicerSortOrder
+from ._enums import (
+    AnchorEditAs,
+    AnchorKind,
+    DrawingObjectKind,
+    FontScheme,
+    ShapeTextAlign,
+    ShapeTextAnchor,
+    ShapeTextVert,
+    SlicerCrossFilter,
+    SlicerSortOrder,
+)
+from ._paint_records import ChartFill, ChartLine, DrawingColor, DrawingColorInput
+from ._style_records import ColorInput
 
 
 @dataclass(frozen=True)
@@ -196,3 +208,142 @@ class SlicerInput(DrawingPlacementInput):
     #: How the slicer cross-filters its items (items with data listed first, items without data shown in place, or no
     #: cross-filtering); the default cross filter when omitted.
     cross_filter: Optional[SlicerCrossFilter] = None
+
+
+@dataclass(frozen=True)
+class ShapeProperties:
+    """The shape fields of a shape, connector or group; the anchor, name, description and visibility are on
+    :class:`DrawingProperties`.
+    """
+
+    #: The object's id in the sheet's drawing.
+    object_id: int
+    #: The object's kind: shape, connector or group.
+    kind: DrawingObjectKind
+    #: Name of the preset geometry; ``None`` for custom geometry or a group.
+    preset_geometry: Optional[str]
+    #: The shape's text, paragraphs joined with a newline.
+    text: str
+    #: ``True`` when the shape is a text box.
+    text_box: bool
+    #: The shape's own fill; ``None`` when it has none and draws its style's.
+    fill: Optional[ChartFill]
+    #: The shape's own outline; ``None`` when it has none and draws its style's.
+    line: Optional[ChartLine]
+    #: Clockwise rotation in degrees, as stored: 360 reads 360 and -90 reads -90.
+    rotation_deg: float
+    #: ``True`` when the shape is flipped horizontally.
+    #: Excel's Flip command toggles this flag and sets the rotation to (360 - r) mod 360.
+    flip_h: bool
+    #: ``True`` when the shape is flipped vertically.
+    #: Excel's Flip command toggles this flag and sets the rotation to (360 - r) mod 360.
+    flip_v: bool
+    #: The shape a connector's start is glued to; ``None`` when the start is free or the object is not a connector.
+    start_connection: Optional[ShapeConnection]
+    #: The shape a connector's end is glued to; ``None`` when the end is free or the object is not a connector.
+    end_connection: Optional[ShapeConnection]
+    #: The preset's adjust values stated as plain values, by guide name in document order, in the preset's raw
+    #: DrawingML units; a guide holding another formula is not listed.
+    adjust_values: Mapping[str, int]
+    #: The text direction; ``None`` when the shape states none, which Excel draws horizontal.
+    text_vert: Optional[ShapeTextVert]
+    #: The vertical position of the text; ``None`` when the body states none (or the object is a connector or group),
+    #: which Excel draws at the top.
+    text_anchor: Optional[ShapeTextAnchor]
+    #: The alignment of the first paragraph; ``None`` when it states none (or the object is a connector or group),
+    #: which Excel draws left.
+    text_align: Optional[ShapeTextAlign]
+    #: The left inset of the text in points; ``None`` when the body states none (Excel draws 7.2).
+    text_inset_left_pt: Optional[float]
+    #: The top inset of the text in points; ``None`` when the body states none (Excel draws 3.6).
+    text_inset_top_pt: Optional[float]
+    #: The right inset of the text in points; ``None`` when the body states none (Excel draws 7.2).
+    text_inset_right_pt: Optional[float]
+    #: The bottom inset of the text in points; ``None`` when the body states none (Excel draws 3.6).
+    text_inset_bottom_pt: Optional[float]
+    #: The character size in points, read from the first run or, when the first paragraph has no run, from its
+    #: paragraph mark; ``None`` when the text states none (Excel draws 11). :meth:`Shape.get_effective_style` reports
+    #: the size that is drawn.
+    font_size_pt: Optional[float]
+    #: The character colour, read from the first run's solid fill or, when the first paragraph has no run, from its
+    #: paragraph mark; ``None`` when the text states none or fills with something other than a solid colour.
+    #: :meth:`Shape.get_effective_style` reports the colour that is drawn.
+    font_color: Optional[DrawingColor]
+
+
+@dataclass(frozen=True)
+class ShapeEffectiveStyle:
+    """What a shape or connector draws: its own paint and text properties with the style the shape names resolved
+    against the workbook's theme; none of its members is ``None``.
+    """
+
+    #: The fill drawn: a solid colour with the colour Excel renders, ``none`` for no fill, or ``other``.
+    fill: ChartFill
+    #: The outline drawn; ``width_pt`` is ``None`` when ``none`` is set.
+    line: ChartLine
+    #: The theme font the style names; ``FontScheme.NONE`` when the shape has no style font.
+    font_scheme: FontScheme
+    #: The character colour drawn: the first run's, or the paragraph mark's when the first paragraph has no run, else
+    #: the style's, else black.
+    font_color: DrawingColor
+    #: The character size drawn in points: the first run's, or the paragraph mark's when the first paragraph has no
+    #: run, else 11.
+    font_size_pt: float
+
+
+@dataclass
+class ShapeInput(DrawingPlacementInput):
+    """A shape :meth:`Sheet.add_shape` appends; a ``None`` field is not applied.
+
+    ``name`` defaults to the name Excel gives the shape (the locale's word and the object id less one) for a text box
+    or a preset of Excel's shape gallery (connectors included), else ``Shape <id>``. The anchor is two-cell by default;
+    an absolute anchor is not added.
+    """
+
+    #: Name of the preset geometry; ``None`` is rect, ``""`` is an ``InvalidArgumentError`` (api-conventions §5 rule
+    #: 30), and a line or connector geometry makes a connector.
+    preset_geometry: Optional[str] = None
+    #: The shape's text, paragraphs joined with a newline; ``None`` and ``""`` both mean none (api-conventions §5 rule
+    #: 30), and a connector holds none.
+    text: Optional[str] = None
+    #: Whether the shape is a text box.
+    text_box: Optional[bool] = None
+    #: The shape's own fill; unset draws the shape style's.
+    fill: Optional[ChartFill] = None
+    #: The shape's own outline; unset draws the shape style's.
+    line: Optional[ChartLine] = None
+    #: Clockwise rotation in degrees, stored as given to 1/60000 degree; a value that is not finite or beyond about
+    #: +/-35791 degrees is an ``InvalidArgumentError``.
+    rotation_deg: Optional[float] = None
+    #: Whether the shape is flipped horizontally; ``None`` is not flipped.
+    #: Excel's Flip command toggles this flag and sets the rotation to (360 - r) mod 360.
+    flip_h: Optional[bool] = None
+    #: Whether the shape is flipped vertically; ``None`` is not flipped.
+    #: Excel's Flip command toggles this flag and sets the rotation to (360 - r) mod 360.
+    flip_v: Optional[bool] = None
+    #: Adjust values by guide name, each a guide of the preset, in its raw DrawingML units; ``None`` writes none. An
+    #: empty, malformed or repeated name, or one the preset does not define (any name on a preset without adjust
+    #: guides), is an ``InvalidArgumentError``, and more than 64 entries a
+    #: ``SecurityError``.
+    adjust_values: Optional[Mapping[str, int]] = None
+    #: The text direction; ``None`` states none. A shape only.
+    text_vert: Optional[ShapeTextVert] = None
+    #: The vertical position of the text; ``None`` states none. A shape only.
+    text_anchor: Optional[ShapeTextAnchor] = None
+    #: The alignment written on every paragraph; ``None`` states none. A shape only.
+    text_align: Optional[ShapeTextAlign] = None
+    #: The left inset of the text in points, finite and within int32 EMU (negative allowed); ``None`` states none. A
+    #: shape only.
+    text_inset_left_pt: Optional[float] = None
+    #: The top inset of the text in points, as ``text_inset_left_pt``; ``None`` states none. A shape only.
+    text_inset_top_pt: Optional[float] = None
+    #: The right inset of the text in points, as ``text_inset_left_pt``; ``None`` states none. A shape only.
+    text_inset_right_pt: Optional[float] = None
+    #: The bottom inset of the text in points, as ``text_inset_left_pt``; ``None`` states none. A shape only.
+    text_inset_bottom_pt: Optional[float] = None
+    #: The character size in points written on every run, 1 to 4000 and finite, kept to a hundredth; ``None`` states
+    #: none. A shape only.
+    font_size_pt: Optional[float] = None
+    #: The character colour written on every run, an RGB or theme colour with up to 64 transforms; a
+    #: :class:`DrawingColor` read back is accepted. ``None`` states none. A shape only.
+    font_color: Optional[Union[ColorInput, DrawingColorInput, DrawingColor]] = None
