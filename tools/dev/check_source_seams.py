@@ -226,6 +226,8 @@ _FACADE_FILES = frozenset(
         "workbook_pivot_details.cpp",
         "workbook_pivot_projection.cpp",
         "workbook_pivot_refresh.cpp",
+        "workbook_row_col_cf_dv.h",
+        "workbook_row_col_cf_dv.cpp",
         "workbook_row_col_edit.cpp",
         "workbook_row_col_plan.cpp",
         "workbook_range_move.cpp",
