@@ -1003,7 +1003,7 @@ __all__ = [
 
 
 # ---------------------------------------------------------------------------
-# Error type
+# Status ordinals, sentinels, reference aliases and diagnostics
 # ---------------------------------------------------------------------------
 
 # `formulon::FormulonErrorCode` ordinals. The C ABI intentionally exposes
@@ -1173,7 +1173,7 @@ def _require_workbook_handle(handle: int) -> int:
 # that module owns, and `_c.py`'s own `fm_get_status_name` call needs one too.
 
 # ---------------------------------------------------------------------------
-# Iteration tuples
+# Defined names
 # ---------------------------------------------------------------------------
 
 
@@ -1243,7 +1243,7 @@ def _defined_name_from(d: Dict[str, Any]) -> DefinedName:
 
 
 # ---------------------------------------------------------------------------
-# Enumerations (mirror the C ABI ordinals)
+# Pivot field-order sentinels
 # ---------------------------------------------------------------------------
 
 
@@ -1255,7 +1255,7 @@ _PIVOT_VALUES_FIELD_C = 0xFFFFFFFE
 _PIVOT_NO_DATA_FIELD = 0xFFFFFFFF
 
 # ---------------------------------------------------------------------------
-# Structured value / input dataclasses
+# Chart axis lookup, workbook records and pivot inputs
 # ---------------------------------------------------------------------------
 
 
@@ -1630,7 +1630,7 @@ def _pack_pivot_worksheet_source(
 
 
 # ---------------------------------------------------------------------------
-# Workbook handle
+# Sparkline marshalling
 # ---------------------------------------------------------------------------
 
 
@@ -1927,6 +1927,11 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
     return ptr
 
 
+# ---------------------------------------------------------------------------
+# Mentions, comments, hyperlinks and other cell records
+# ---------------------------------------------------------------------------
+
+
 def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _ArgScope, path: str) -> int:
     """Pack ``mentions`` into a contiguous mention struct array (0 when empty), spans in code points.
 
@@ -2053,6 +2058,10 @@ def _pack_phonetic_run_array(runs: Sequence[PhoneticRun], scope: _ArgScope) -> i
     return ptr
 
 
+# ---------------------------------------------------------------------------
+# Save destination
+# ---------------------------------------------------------------------------
+
 # The container each recognised save-path extension names.
 _SAVE_EXTENSIONS = {".xlsx": WorkbookFormat.XLSX, ".xlsb": WorkbookFormat.XLSB}
 
@@ -2107,6 +2116,11 @@ def _write_dest(dest: object, data: bytes) -> None:
             f.write(data)
     else:
         cast(BinaryIO, dest).write(data)
+
+
+# ---------------------------------------------------------------------------
+# Workbook handle
+# ---------------------------------------------------------------------------
 
 
 class Workbook(_NoCopy):
