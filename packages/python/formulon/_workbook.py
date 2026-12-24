@@ -80,6 +80,11 @@ from ._c import (
     _uint,
     fm_value_t_size,
 )
+from ._coordinates import (  # noqa: F401 -- re-exported: the package and the handle modules import them from here
+    CellAddress,
+    CellRect,
+    SheetRect,
+)
 from ._enums import (  # noqa: F401 -- re-exported: the package and the handle modules import them from here
     AnchorEditAs,
     AnchorKind,
@@ -1430,40 +1435,6 @@ _PIVOT_NO_DATA_FIELD = 0xFFFFFFFF
 # ---------------------------------------------------------------------------
 # Structured value / input dataclasses
 # ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class CellRect:
-    """Cell rectangle: 0-based, inclusive corners ``(first_row, first_col)`` through ``(last_row, last_col)``."""
-
-    #: The 0-based first row.
-    first_row: int
-    #: The 0-based first column.
-    first_col: int
-    #: The 0-based last row, inclusive.
-    last_row: int
-    #: The 0-based last column, inclusive.
-    last_col: int
-
-
-@dataclass(frozen=True)
-class CellAddress:
-    """One cell: 0-based ``row`` and ``col``. A record field of this type also takes an A1 string (``"C3"``)."""
-
-    #: The 0-based row.
-    row: int
-    #: The 0-based column.
-    col: int
-
-
-@dataclass(frozen=True)
-class SheetRect:
-    """A cell rectangle on sheet index ``sheet``."""
-
-    #: The 0-based index of the sheet.
-    sheet: int
-    #: The cell rectangle on that sheet.
-    rect: CellRect
 
 
 @dataclass(frozen=True)
