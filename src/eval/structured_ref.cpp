@@ -92,10 +92,11 @@ Expected<StructuredRefRange, ErrorCode> resolve_structured_ref(const StructuredR
   if (!parse_table_ref(table->ref, &r_top, &c_left, &r_bot, &c_right)) {
     return ErrorCode::Ref;
   }
-  // A table needs at least distinct top and bottom rows. In particular, a
-  // crafted one-row table marked as both header and totals would otherwise
-  // compute `r_bot - 1` below and wrap to UINT32_MAX.
-  if (r_bot <= r_top) {
+  // A one-row table can only be a data row: a header or totals row would leave
+  // it no data row, and `r_bot - 1` below would wrap at row 0.
+  const bool has_header = table->header_row;
+  const bool has_totals = table->totals_row;
+  if (r_bot < r_top || (r_bot == r_top && (has_header || has_totals))) {
     return ErrorCode::Ref;
   }
 
@@ -106,8 +107,6 @@ Expected<StructuredRefRange, ErrorCode> resolve_structured_ref(const StructuredR
 
   // Header row (when present) sits at `r_top`; data rows are below it; the
   // totals row (when present) sits at `r_bot`.
-  const bool has_header = table->header_row;
-  const bool has_totals = table->totals_row;
   const std::uint32_t header_row = r_top;
   const std::uint32_t totals_row = r_bot;
   const std::uint32_t data_top = has_header ? (r_top + 1u) : r_top;

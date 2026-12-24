@@ -738,6 +738,72 @@ TEST(StructuredRefEval, AtOverAComputedChainIntersectsItsArea) {
   }
 }
 
+// A table with neither a header nor a totals row may be a single data row; every specifier reads that row.
+TEST(StructuredRefEval, OneRowTableWithoutHeaderOrTotalsReadsItsRow) {
+  Workbook wb = Workbook::create();
+  Sheet& s = wb.sheet(0);
+  s.set_cell_value(4, 0, Value::number(1.0));
+  s.set_cell_value(4, 1, Value::number(2.0));
+  s.set_cell_value(4, 2, Value::number(3.0));
+  TableMetadata table;
+  table.id = 1;
+  table.name = "One";
+  table.display_name = "One";
+  table.ref = "A5:C5";
+  table.sheet_index = 0;
+  table.header_row = false;
+  table.totals_row = false;
+  for (std::uint32_t i = 1; i <= 3; ++i) {
+    TableColumn c;
+    c.id = i;
+    c.name = "Col" + std::to_string(i);
+    table.columns.push_back(c);
+  }
+  std::vector<TableMetadata> tables = {table};
+  wb.set_tables(std::move(tables));
+
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {{"=One[Col2]", 2.0},
+               {"=SUM(One[#Data])", 6.0},
+               {"=SUM(One[#All])", 6.0},
+               {"=One[[#All],[Col3]]", 3.0},
+               {"=One[@Col1]", 1.0}};
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.formula);
+    Arena arena;
+    const Value v = EvalAt(wb, c.formula, /*formula_row=*/4, arena);
+    ASSERT_TRUE(v.is_number()) << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), c.expected);
+  }
+}
+
+// A one-row table that is its totals row has no data and no header: every specifier is #REF!.
+TEST(StructuredRefEval, OneRowTableThatIsItsTotalsRowIsRef) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(4, 0, Value::number(1.0));
+  TableMetadata table;
+  table.id = 1;
+  table.name = "Tot";
+  table.display_name = "Tot";
+  table.ref = "A5:A5";
+  table.sheet_index = 0;
+  table.header_row = false;
+  table.totals_row = true;
+  TableColumn c;
+  c.id = 1;
+  c.name = "Col1";
+  table.columns = {c};
+  std::vector<TableMetadata> tables = {table};
+  wb.set_tables(std::move(tables));
+
+  Arena arena;
+  const Value v = EvalAt(wb, "=Tot[Col1]", /*formula_row=*/4, arena);
+  ASSERT_TRUE(v.is_error()) << v.debug_to_string();
+  EXPECT_EQ(v.as_error(), ErrorCode::Ref);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
