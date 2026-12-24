@@ -205,6 +205,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xlsb/book_protection_fixture_test.cpp
   unit/io/xlsb/workbook_fidelity_test.cpp
   unit/io/xlsb/default_row_height_rows_test.cpp
+  unit/io/xlsb/row_synced_height_test.cpp
   unit/io/xlsb/sheet_layout_phonetic_flag_test.cpp
   unit/io/xlsb/defined_name_scope_range_test.cpp
   unit/io/xlsb/data_table_test.cpp

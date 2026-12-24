@@ -357,21 +357,32 @@ Expected<void, Error> RegisterArraySpills(Workbook& wb, std::size_t sheet_index,
 /// makes its visibility explicit.
 void ApplyDecodedRowHeaders(Sheet& sheet, const std::vector<SheetDecodeState::DecodedRowHeader>& headers) {
   const bool default_hidden = sheet.format_defaults().zero_height;
+  const std::uint16_t default_twips = default_row_height_twips(sheet.format_defaults());
   std::unordered_set<std::uint32_t> seen_rows;
   seen_rows.reserve(headers.size());
   for (const SheetDecodeState::DecodedRowHeader& header : headers) {
-    if (!header.has_override && !default_hidden) {
+    RowLayout layout = header.layout;
+    bool has_override = header.has_override;
+    // A synced height other than 0 and the sheet default is an automatic height, as `ht` without `customHeight`.
+    // Unlike an xlsx `ht`, one at the default is dropped: Excel states miyRw on every row.
+    const std::uint16_t synced = header.synced_height_twips;
+    if (synced != 0U && synced != default_twips) {
+      layout.height = static_cast<double>(synced) / 20.0;
+      layout.has_height = true;
+      has_override = true;
+    }
+    if (!has_override && !default_hidden) {
       continue;
     }
-    if (!seen_rows.insert(header.layout.row).second) {
+    if (!seen_rows.insert(layout.row).second) {
       continue;
     }
-    if (header.has_override) {
-      insert_row_override(sheet.mutable_layout(), header.layout);
+    if (has_override) {
+      insert_row_override(sheet.mutable_layout(), layout);
       continue;
     }
     RowLayout visible;
-    visible.row = header.layout.row;
+    visible.row = layout.row;
     insert_row_override(sheet.mutable_layout(), visible);
   }
 }
@@ -587,12 +598,9 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
         }
         const std::uint8_t flags = flags2_or.value();
         const bool has_style = (flags & kRowGhostDirty) != 0U;
-        // flags2 bit fUnsynced is the sole custom-height signal.
-        // Excel stores the rendered height in `miyRw` for every row,
-        // including rows left at the sheet default, so a non-zero `miyRw`
-        // says nothing about whether the source made the height custom.
-        // Mirrors the OOXML reader, where the override follows `ht`
-        // presence rather than the `customHeight` attribute.
+        // flags2 bit fUnsynced marks a custom height. A synced row's `miyRw` is the height Excel last drew it at;
+        // it becomes an automatic height (`ht` without `customHeight`) only when it differs from the sheet default,
+        // which ApplyDecodedRowHeaders decides once BrtWsFmtInfo is known.
         const bool has_height = (flags & kRowUnsynced) != 0U;
         RowLayout layout;
         layout.row = state.current_row;
@@ -609,7 +617,8 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
         // Buffered until the record loop ends, so every header is charged.
         RETURN_IF_ERROR(ChargeLoad(state, sheet_index, sizeof(SheetDecodeState::DecodedRowHeader), 0U));
         state.row_headers.push_back(SheetDecodeState::DecodedRowHeader{
-            layout, has_height || layout.hidden || layout.outline_level != 0U || layout.collapsed || has_style});
+            layout, has_height || layout.hidden || layout.outline_level != 0U || layout.collapsed || has_style,
+            has_height ? std::uint16_t{0U} : height_or.value()});
       }
       return RecordDisposition::kModelled;
     }

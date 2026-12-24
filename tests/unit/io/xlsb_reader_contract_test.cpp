@@ -289,25 +289,36 @@ std::vector<std::uint8_t> BuildPackage(const std::vector<std::uint8_t>& sheet1,
 // ---------------------------------------------------------------------------
 
 TEST(XlsbRowLayout, OnlyTheUnsyncedFlagMakesAHeightCustom) {
-  // Row 0: rendered height stored, no flag -> not an override at all.
-  // Row 1: same height with fUnsynced (0x20) -> a custom height of 20pt.
-  // Row 2: hidden (0x10) without fUnsynced -> an override, but no height.
-  const std::vector<std::uint8_t> archive =
-      BuildPackage(SheetBinRowHeaders({{{0U, 400U, 0x00U}}, {{1U, 400U, 0x20U}}, {{2U, 400U, 0x10U}}}));
+  // No BrtWsFmtInfo, so the sheet default is 300 twips. A synced miyRw other than the default is an automatic
+  // height, as `ht` without `customHeight`; only fUnsynced (0x20) makes it custom. Hidden is 0x10.
+  const std::vector<std::uint8_t> archive = BuildPackage(SheetBinRowHeaders(
+      {{{0U, 400U, 0x00U}}, {{1U, 400U, 0x20U}}, {{2U, 400U, 0x10U}}, {{3U, 300U, 0x00U}}, {{4U, 300U, 0x10U}}}));
   auto result = io::xlsb::read_xlsb(test::span_of(archive));
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
 
   const SheetLayout& layout = result.value().workbook.sheet(0).layout();
-  ASSERT_EQ(layout.row_overrides.size(), 2U);
+  ASSERT_EQ(layout.row_overrides.size(), 4U);
 
-  EXPECT_EQ(layout.row_overrides[0].row, 1U);
+  EXPECT_EQ(layout.row_overrides[0].row, 0U);
   EXPECT_TRUE(layout.row_overrides[0].has_height);
+  EXPECT_FALSE(layout.row_overrides[0].custom_height);
   EXPECT_EQ(layout.row_overrides[0].height, 20.0);
 
-  EXPECT_EQ(layout.row_overrides[1].row, 2U);
-  EXPECT_FALSE(layout.row_overrides[1].has_height);
-  EXPECT_EQ(layout.row_overrides[1].height, 0.0);
-  EXPECT_TRUE(layout.row_overrides[1].hidden);
+  EXPECT_EQ(layout.row_overrides[1].row, 1U);
+  EXPECT_TRUE(layout.row_overrides[1].has_height);
+  EXPECT_TRUE(layout.row_overrides[1].custom_height);
+  EXPECT_EQ(layout.row_overrides[1].height, 20.0);
+
+  EXPECT_EQ(layout.row_overrides[2].row, 2U);
+  EXPECT_TRUE(layout.row_overrides[2].hidden);
+  EXPECT_TRUE(layout.row_overrides[2].has_height);
+  EXPECT_FALSE(layout.row_overrides[2].custom_height);
+  EXPECT_EQ(layout.row_overrides[2].height, 20.0);
+
+  EXPECT_EQ(layout.row_overrides[3].row, 4U);
+  EXPECT_TRUE(layout.row_overrides[3].hidden);
+  EXPECT_FALSE(layout.row_overrides[3].has_height);
+  EXPECT_EQ(layout.row_overrides[3].height, 0.0);
 }
 
 TEST(XlsbPackage, OfficeDocumentTargetEscapingThePackageRootIsRefused) {

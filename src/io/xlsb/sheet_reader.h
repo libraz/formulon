@@ -45,6 +45,8 @@ struct SheetDecodeState {
   struct DecodedRowHeader {
     RowLayout layout;
     bool has_override = false;
+    // The miyRw of a header without fUnsynced; 0 for a custom height, which `layout` already carries.
+    std::uint16_t synced_height_twips = 0;
   };
 
   /// `max_cell_bytes` is the per-sheet load ceiling `load_budget` enforces.
