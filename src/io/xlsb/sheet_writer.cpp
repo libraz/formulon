@@ -118,7 +118,8 @@ void EmitRowHeader(std::vector<std::uint8_t>& dst, std::uint32_t row, const RowL
   emit_u32(p, layout != nullptr && layout->has_style ? saved_cell_xf(style_plan, layout->style_xf) : 0U);  // iStyleRef
   const bool has_height = layout != nullptr && (layout->has_height || layout->height > 0.0);
   const bool hidden = layout != nullptr ? layout->hidden : default_hidden;
-  const double twips = has_height ? std::round(layout->height * 20.0) : (hidden ? 0.0 : default_twips);
+  // A hidden row without its own height also states the sheet default, as Excel writes it.
+  const double twips = has_height ? std::round(layout->height * 20.0) : default_twips;
   emit_u16(p, static_cast<std::uint16_t>(std::clamp(twips, 0.0, 65535.0)));  // miyRw
   emit_u8(p, 0);                                                             // flags1
   std::uint8_t flags2 = layout == nullptr ? 0U : std::min(layout->outline_level, kMaxOutlineLevel);
