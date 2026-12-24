@@ -1,0 +1,45 @@
+suite: row_column_spilled_range
+description: >
+  ROW and COLUMN read a spilled-range reference as its rectangle, as ROWS and COLUMNS do.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: row_column_spilled_range_r0
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=ROWS(B1#)"
+    formula_cell: K30
+
+  - id: row_column_spilled_range_r1
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=ROW(B1#)"
+    formula_cell: K34
+
+  - id: row_column_spilled_range_r2
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=COLUMN(B1#)"
+    formula_cell: K38
+
+  - id: row_column_spilled_range_r3
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=COLUMNS(B1#)"
+    formula_cell: K42
+
+  - id: row_column_spilled_range_r4
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=LET(s,B1#,ROW(s))"
+    formula_cell: K46
+
+  - id: row_column_spilled_range_r5
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=LET(s,B1#,COLUMN(s))"
+    formula_cell: K50
+
+  - id: row_column_spilled_range_r6
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=LET(s,B1#,ROWS(s))"
+    formula_cell: K54
+
+  - id: row_column_spilled_range_r7
+    setup: { B1: "=SEQUENCE(3)" }
+    formula: "=SUM(ROW(B1#))"
+    formula_cell: K58

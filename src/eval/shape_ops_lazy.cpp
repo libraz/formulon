@@ -540,8 +540,8 @@ Value eval_row_or_column(const parser::AstNode& call, Arena& arena, const Functi
     }
     return index_array(rect.value().row_first, rect.value().col_first, rect.value().row_last, rect.value().col_last);
   }
-  if (is_returned_reference(arg, ctx)) {
-    // A reference-returning call, a `RangeOp` over one (`A1:INDEX(...)`) or a name standing for a reference
+  if (k == parser::NodeKind::SpillRef || is_returned_reference(arg, ctx)) {
+    // `X#`, a reference-returning call, a `RangeOp` over one (`A1:INDEX(...)`) or a name standing for a reference
     // names its rectangle without a cell read: `ROW(INDIRECT("A5"))` is 5, `LET(r, A1:A3, ROW(r))` is 1.
     RefArea area{};
     Value value = Value::blank();

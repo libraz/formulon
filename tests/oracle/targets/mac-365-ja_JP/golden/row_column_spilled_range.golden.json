@@ -1,0 +1,153 @@
+{
+  "suite": "row_column_spilled_range",
+  "description": "ROW and COLUMN read a spilled-range reference as its rectangle, as ROWS and COLUMNS do.\n",
+  "environment": {
+    "excel_version": "16.118",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-24T15:42:19Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "row_column_spilled_range_r0",
+      "formula": "=ROWS(B1#)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "K30",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "row_column_spilled_range_r1",
+      "formula": "=ROW(B1#)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "K34",
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "row_column_spilled_range_r2",
+      "formula": "=COLUMN(B1#)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "K38",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "row_column_spilled_range_r3",
+      "formula": "=COLUMNS(B1#)",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "K42",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "row_column_spilled_range_r4",
+      "formula": "=LET(s,B1#,ROW(s))",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "K46",
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "row_column_spilled_range_r5",
+      "formula": "=LET(s,B1#,COLUMN(s))",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "K50",
+      "expect": {
+        "kind": "number",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "row_column_spilled_range_r6",
+      "formula": "=LET(s,B1#,ROWS(s))",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "K54",
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "row_column_spilled_range_r7",
+      "formula": "=SUM(ROW(B1#))",
+      "setup": {
+        "B1": {
+          "kind": "formula",
+          "formula": "=SEQUENCE(3)"
+        }
+      },
+      "formula_cell": "K58",
+      "expect": {
+        "kind": "number",
+        "value": 6.0
+      }
+    }
+  ]
+}

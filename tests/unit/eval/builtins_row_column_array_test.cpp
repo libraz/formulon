@@ -12,6 +12,7 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
@@ -216,6 +217,41 @@ TEST(BuiltinsRowColumnArray, UnboundContextRetainsLocalReferenceShapes) {
   const Value sum = EvalUnbound("=SUM(ROW(A1:A3))");
   ASSERT_TRUE(sum.is_number());
   EXPECT_EQ(sum.as_number(), 6.0);
+}
+
+// A spilled range is a reference: ROW / COLUMN name its rectangle as ROWS / COLUMNS and the LET-bound form do.
+TEST(BuiltinsRowColumnArray, SpilledRangeIsReadAsItsRectangle) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SEQUENCE(3)")));  // B1:B3
+  struct Case {
+    const char* formula;
+    double top_left;
+  };
+  const Case cases[] = {
+      {"=ROW(B1#)", 1.0},     {"=COLUMN(B1#)", 2.0},       {"=SUM(ROW(B1#))", 6.0},        {"=ROWS(B1#)", 3.0},
+      {"=COLUMNS(B1#)", 1.0}, {"=LET(s,B1#,ROW(s))", 1.0}, {"=LET(s,B1#,COLUMN(s))", 2.0},
+  };
+  std::uint32_t row = 29U;
+  for (const Case& c : cases) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, row, 10U, c.formula))) << c.formula;
+    row += 4U;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  row = 29U;
+  for (const Case& c : cases) {
+    const Cell* cell = wb.sheet(0).cell_at(row, 10U);
+    ASSERT_NE(cell, nullptr) << c.formula;
+    ASSERT_TRUE(cell->cached_value.is_number()) << c.formula << " " << cell->cached_value.debug_to_string();
+    EXPECT_EQ(cell->cached_value.as_number(), c.top_left) << c.formula;
+    row += 4U;
+  }
+  // The spill of ROW(B1#) runs down its three rows.
+  const SpillRegion* spill = wb.sheet(0).spill_region_at_anchor(29U, 10U);
+  ASSERT_NE(spill, nullptr);
+  ASSERT_EQ(spill->rows, 3U);
+  ASSERT_EQ(spill->cols, 1U);
+  ASSERT_TRUE(spill->cells[2].is_number()) << spill->cells[2].debug_to_string();
+  EXPECT_EQ(spill->cells[2].as_number(), 3.0);
 }
 
 }  // namespace
