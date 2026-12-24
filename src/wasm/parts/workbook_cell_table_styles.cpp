@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -154,14 +155,18 @@ void JsWorkbook::setTableStyle(emscripten::val style) {
     const uint32_t count = reader.length(elements, "style.elements.length");
     records.reserve(count);
     for (uint32_t i = 0; i < count && reader.ok(); ++i) {
-      const emscripten::val element = reader.array_element(elements, i, "style.elements[]");
+      const std::string path = binding::element_path("style.elements", i);
+      const std::string type_field = binding::field_path(path, "type");
+      const std::string size_field = binding::field_path(path, "size");
+      const std::string dxf_field = binding::field_path(path, "dxfIndex");
+      const emscripten::val element = reader.array_element(elements, i, path.c_str());
       fm_table_style_element_t record{};
-      record.type = static_cast<int32_t>(reader.required_u32(element, "type", "style.elements[].type"));
-      record.size = reader.u32(element, "size", 1U, "style.elements[].size");
-      const emscripten::val dxf = reader.value(element, "dxfIndex", "style.elements[].dxfIndex");
+      record.type = static_cast<int32_t>(reader.required_u32(element, "type", type_field.c_str()));
+      record.size = reader.u32(element, "size", 1U, size_field.c_str());
+      const emscripten::val dxf = reader.value(element, "dxfIndex", dxf_field.c_str());
       if (reader.ok() && js_value_present(dxf)) {
         record.has_dxf_index = 1;
-        record.dxf_index = reader.u32_value(dxf, 0U, "style.elements[].dxfIndex");
+        record.dxf_index = reader.u32_value(dxf, 0U, dxf_field.c_str());
       }
       records.push_back(record);
     }

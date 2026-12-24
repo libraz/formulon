@@ -147,8 +147,7 @@ Napi::Value Workbook::SetTableStyle(const Napi::CallbackInfo& info) {
       continue;
     }
     fm_table_style_element_t out{};
-    // A missing type stays out of range, which the C layer rejects.
-    out.type = reader.I32(element, "type", -1);
+    out.type = static_cast<int32_t>(reader.RequiredU32(element, "type"));
     out.size = reader.U32(element, "size", 1U);
     bool has_dxf = false;
     out.dxf_index = reader.U32(element, "dxfIndex", 0U, &has_dxf);
