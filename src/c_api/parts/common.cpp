@@ -741,8 +741,10 @@ std::uint32_t largest_num_fmt_id_in_use(const formulon::Workbook& wb, const form
   return largest;
 }
 
-fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const TypedNumFmtCode& code, std::uint32_t& next_id,
-                                  std::uint16_t* out_id) {
+namespace {
+
+// kPreconditionFailed when `styles` has no room for a custom number format after `next_id`.
+fm_status_t check_custom_num_fmt_room(const formulon::StylesTable& styles, std::uint32_t next_id) {
   const auto customs =
       std::count_if(styles.num_fmts.begin(), styles.num_fmts.end(),
                     [](const formulon::NumFmtRecord& r) { return r.id >= formulon::kFirstCustomNumFmtId; });
@@ -752,6 +754,16 @@ fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const TypedNumF
   if (next_id >= std::numeric_limits<std::uint16_t>::max()) {
     return precondition_failed("custom numFmtId space exhausted",
                                "max_num_fmt_id=" + std::to_string(std::numeric_limits<std::uint16_t>::max()));
+  }
+  return 0;
+}
+
+}  // namespace
+
+fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const TypedNumFmtCode& code, std::uint32_t& next_id,
+                                  std::uint16_t* out_id) {
+  if (auto rc = check_custom_num_fmt_room(styles, next_id); rc != 0) {
+    return rc;
   }
   ++next_id;
   formulon::NumFmtRecord rec;
@@ -851,24 +863,40 @@ std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const
   return std::nullopt;
 }
 
-fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id) {
-  const TypedNumFmtCode code = typed_num_fmt_code(wb, given);
-  if (const std::optional<std::uint16_t> found = find_num_fmt_id(wb, wb.styles(), code)) {
-    *out_id = *found;
+fm_status_t prepare_num_fmt_code(const formulon::Workbook& wb, const std::string& given, PreparedNumFmt* out) {
+  out->code = typed_num_fmt_code(wb, given);
+  out->id = find_num_fmt_id(wb, wb.styles(), out->code);
+  if (out->id.has_value()) {
     return 0;
   }
   // A new custom entry one past every id in use.
-  if (!entry_accepts_num_fmt(wb, code.entered)) {
+  if (!entry_accepts_num_fmt(wb, out->code.entered)) {
     return invalid_argument("number_format is not a number format code Excel accepts", "field=number_format");
+  }
+  return check_custom_num_fmt_room(wb.styles(), largest_num_fmt_id_in_use(wb, wb.styles()));
+}
+
+fm_status_t register_num_fmt_code(formulon::Workbook& wb, const PreparedNumFmt& prepared, std::uint32_t* out_id) {
+  if (prepared.id.has_value()) {
+    *out_id = *prepared.id;
+    return 0;
   }
   formulon::StylesTable& styles = wb.mutable_styles();
   std::uint32_t next_id = largest_num_fmt_id_in_use(wb, styles);
   std::uint16_t id = 0;
-  if (auto rc = append_custom_num_fmt(styles, code, next_id, &id); rc != 0) {
+  if (auto rc = append_custom_num_fmt(styles, prepared.code, next_id, &id); rc != 0) {
     return rc;
   }
   *out_id = id;
   return 0;
+}
+
+fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id) {
+  PreparedNumFmt prepared;
+  if (auto rc = prepare_num_fmt_code(wb, given, &prepared); rc != 0) {
+    return rc;
+  }
+  return register_num_fmt_code(wb, prepared, out_id);
 }
 
 fm_status_t pivot_num_fmt_id_text(formulon::Workbook& wb, const char* code, std::string* out) {

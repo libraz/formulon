@@ -550,6 +550,30 @@ std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const
 // appended custom id.
 fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id);
 
+// A code `prepare_num_fmt_code` accepted: the id it resolves to without a new record, else the typed code
+// `register_num_fmt_code` appends.
+struct PreparedNumFmt {
+  std::optional<std::uint16_t> id;
+  TypedNumFmtCode code;
+};
+
+// Every check `add_num_fmt_code` runs on `given`, in its order, leaving `wb` untouched: for a code with no id, the
+// entry check and the custom-table capacity `append_custom_num_fmt` checks.
+fm_status_t prepare_num_fmt_code(const formulon::Workbook& wb, const std::string& given, PreparedNumFmt* out);
+
+// The id of `prepared`, appending its code when it has none. It fails only as `append_custom_num_fmt` does, which a
+// successful prepare rules out while no number format is added in between.
+fm_status_t register_num_fmt_code(formulon::Workbook& wb, const PreparedNumFmt& prepared, std::uint32_t* out_id);
+
+// Every check `fm_workbook_add_dxf` runs on `record`, leaving `workbook` untouched: `*out` holds the format with no
+// number format id yet, and `*num_fmt` the prepared code when the record names one.
+fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* record, formulon::DifferentialFormat* out,
+                        std::optional<PreparedNumFmt>* num_fmt);
+
+// Registers the code `prepare_dxf` prepared and sets `out`'s number format id and code; nothing when there is none.
+fm_status_t register_dxf_num_fmt(formulon::Workbook& workbook, const std::optional<PreparedNumFmt>& num_fmt,
+                                 formulon::DifferentialFormat* out);
+
 // Largest number-format id that a record or a referent of `wb` uses, at least `kLastBuiltinNumFmtId`. `styles`
 // stands in for the workbook's own table (the batch path passes its staged copy). Referents are cell and
 // cell-style xfs, dxfs that set a format, and pivot table and pivot cache fields: one of them may name a custom id

@@ -57,7 +57,10 @@ using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::num_fmt_id_known;
+using formulon::c_api::parts::prepare_dxf;
+using formulon::c_api::parts::PreparedNumFmt;
 using formulon::c_api::parts::protection_from_c;
+using formulon::c_api::parts::register_dxf_num_fmt;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::typed_num_fmt_code;
@@ -874,11 +877,12 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
   return 0;
 }
 
-namespace {
+namespace formulon {
+namespace c_api {
+namespace parts {
 
-// Validates `record` and builds the engine record, registering its number
-// format with the workbook.
-fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, formulon::DifferentialFormat* out) {
+fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* record, formulon::DifferentialFormat* out,
+                        std::optional<PreparedNumFmt>* num_fmt) {
   if (record->has_font != 0 && record->font.has_size_pt != 0) {
     if (fm_status_t rc = check_finite_non_negative(record->font.size_pt, "font.size_pt"); rc != 0) {
       return rc;
@@ -926,14 +930,13 @@ fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, form
   }
   // An empty code is no code: Excel drops it from a differential format.
   candidate.has_num_fmt = record->number_format != nullptr && record->number_format[0] != '\0';
+  num_fmt->reset();
   if (candidate.has_num_fmt) {
-    std::uint32_t num_fmt_id = 0;
-    if (fm_status_t rc = add_num_fmt_code(workbook, record->number_format, &num_fmt_id); rc != 0) {
+    PreparedNumFmt prepared;
+    if (fm_status_t rc = prepare_num_fmt_code(workbook, record->number_format, &prepared); rc != 0) {
       return rc;
     }
-    candidate.num_fmt_id = static_cast<std::uint16_t>(num_fmt_id);
-    candidate.num_fmt_code =
-        std::string(effective_num_fmt(workbook.styles(), candidate.num_fmt_id, workbook.excel_profile()).value_or(""));
+    *num_fmt = std::move(prepared);
   }
   if (record->has_alignment != 0) {
     formulon::CellXf alignment;
@@ -950,7 +953,24 @@ fm_status_t build_dxf(formulon::Workbook& workbook, const fm_dxf_t* record, form
   return 0;
 }
 
-}  // namespace
+fm_status_t register_dxf_num_fmt(formulon::Workbook& workbook, const std::optional<PreparedNumFmt>& num_fmt,
+                                 formulon::DifferentialFormat* out) {
+  if (!num_fmt.has_value()) {
+    return 0;
+  }
+  std::uint32_t num_fmt_id = 0;
+  if (fm_status_t rc = register_num_fmt_code(workbook, *num_fmt, &num_fmt_id); rc != 0) {
+    return rc;
+  }
+  out->num_fmt_id = static_cast<std::uint16_t>(num_fmt_id);
+  out->num_fmt_code =
+      std::string(effective_num_fmt(workbook.styles(), out->num_fmt_id, workbook.excel_profile()).value_or(""));
+  return 0;
+}
+
+}  // namespace parts
+}  // namespace c_api
+}  // namespace formulon
 
 extern "C" fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record, uint32_t* out_dxf_index) {
   clear_last_error();
@@ -958,7 +978,11 @@ extern "C" fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* re
     return null_argument();
   }
   formulon::DifferentialFormat candidate;
-  if (fm_status_t rc = build_dxf(wb->workbook(), record, &candidate); rc != 0) {
+  std::optional<PreparedNumFmt> num_fmt;
+  if (fm_status_t rc = prepare_dxf(wb->workbook(), record, &candidate, &num_fmt); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t rc = register_dxf_num_fmt(wb->workbook(), num_fmt, &candidate); rc != 0) {
     return rc;
   }
   *out_dxf_index = formulon::io::intern_dxf(wb->workbook().mutable_styles(), std::move(candidate));
@@ -974,7 +998,11 @@ extern "C" fm_status_t fm_workbook_set_dxf(fm_workbook_t* wb, uint32_t dxf_index
     return rc;
   }
   formulon::DifferentialFormat candidate;
-  if (fm_status_t rc = build_dxf(wb->workbook(), record, &candidate); rc != 0) {
+  std::optional<PreparedNumFmt> num_fmt;
+  if (fm_status_t rc = prepare_dxf(wb->workbook(), record, &candidate, &num_fmt); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t rc = register_dxf_num_fmt(wb->workbook(), num_fmt, &candidate); rc != 0) {
     return rc;
   }
   wb->workbook().mutable_styles().dxfs[dxf_index] = std::move(candidate);
