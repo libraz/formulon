@@ -934,8 +934,11 @@ class RecalcEngine {
   /// Tests confirmed members and readers while the caller holds the engine lock.
   bool cycle_hit_locked(CellNodeId cell) const;
   bool cycle_hit_in_range_locked(std::uint16_t sheet_id, const DeclaredRect& rect) const;
-  /// The chain a recalc evaluation tests its reads against, or null while no cell is volatile.
-  const RecalcEngine* volatile_hits_observer_locked() const noexcept { return volatiles_.empty() ? nullptr : this; }
+  /// The chain a recalc evaluation tests its reads against, or null while no cell is volatile or marked: a reader
+  /// marked before the last volatile cell went still drops its mark when it is next evaluated.
+  const RecalcEngine* volatile_hits_observer_locked() const noexcept {
+    return volatiles_.empty() && volatile_reads_.empty() ? nullptr : this;
+  }
   /// Records whether `cell`'s committed evaluation read the volatile chain; a volatile cell stays on it.
   void note_volatile_read_locked(CellNodeId cell, bool hit);
   /// Tests the volatile chain while the caller holds the engine lock.

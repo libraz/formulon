@@ -82,6 +82,15 @@ class VolatileReadIndex {
     by_sheet_[relocation.sheet_id] = std::move(moved);
   }
 
+  bool empty() const noexcept {
+    for (const std::set<std::uint64_t>& keys : by_sheet_) {
+      if (!keys.empty()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   void clear() noexcept { by_sheet_.clear(); }
 
  private:

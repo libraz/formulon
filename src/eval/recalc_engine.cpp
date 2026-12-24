@@ -1431,6 +1431,8 @@ void RecalcEngine::clear_cell_dependencies_locked(CellNodeId cell, bool register
     graph_.add_formula_member(cell);
   } else {
     graph_.remove_formula_member(cell);
+    // A literal is never evaluated, so no later read would clear its volatile mark.
+    volatile_reads_.erase(cell);
   }
   graph_.end_revision_batch();
 }
