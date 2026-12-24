@@ -31,19 +31,6 @@ class FunctionRegistry;
 
 /// IF with a scalar condition returns the taken arm as it is: a `Ref` when the arm denotes one.
 Value eval_if_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx);
-/// Evaluates an array-condition `IF` after its condition has already been
-/// materialised. There is no short-circuit here: Excel evaluates both
-/// branches, broadcasts condition / then / else to the common shape with the
-/// binary operators' rules, and picks per output cell. Callers must pass an
-/// Array-valued condition.
-///
-/// Shared by the lazy evaluator and the range-aware `IF` expander, the same
-/// way `eval_choose_array_index_lazy` is shared: an aggregator that resolved
-/// the condition itself must reach the identical broadcast rather than
-/// re-deriving one, or `SUM(IF(cond, a, b))` and a bare `IF(cond, a, b)`
-/// disagree about the same formula.
-Value eval_if_array_cond_lazy(const parser::AstNode& call, const Value& cond, Arena& arena,
-                              const FunctionRegistry& registry, const EvalContext& ctx);
 Value eval_iferror_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx);
 Value eval_ifna_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -79,14 +66,6 @@ SelectedBranch select_if_branch(const parser::AstNode& call, Arena& arena, const
 /// Picks the CHOOSE value for a scalar index, truncating it toward zero with
 /// no near-integer snap. An array index is the array subject.
 SelectedBranch select_choose_branch(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                                    const EvalContext& ctx);
-
-/// Picks the IFS arm whose condition is the first TRUE one.
-SelectedBranch select_ifs_branch(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                                 const EvalContext& ctx);
-
-/// Picks the SWITCH value paired with the first matching case, or the default.
-SelectedBranch select_switch_branch(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                                     const EvalContext& ctx);
 
 // IFS(cond1, val1, cond2, val2, ...) - multi-branch short-circuit. Each

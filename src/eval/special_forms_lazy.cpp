@@ -243,8 +243,9 @@ std::vector<ArrayView> view_arms(const std::vector<Value>& values, std::vector<V
   return arms;
 }
 
-}  // namespace
-
+// IF with an array condition, already materialised: no short-circuit; both
+// arms are evaluated, broadcast with the binary operators' rules, and picked
+// per output cell.
 Value eval_if_array_cond_lazy(const parser::AstNode& call, const Value& cond, Arena& arena,
                               const FunctionRegistry& registry, const EvalContext& ctx) {
   const Value then_val = eval_selected_arm(call.as_call_arg(1), arena, registry, ctx);
@@ -286,6 +287,8 @@ Value eval_if_array_cond_lazy(const parser::AstNode& call, const Value& cond, Ar
     }
   });
 }
+
+}  // namespace
 
 SelectedBranch select_if_branch(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                                 const EvalContext& ctx) {
@@ -590,6 +593,8 @@ Value eval_ifs_array_cond(const parser::AstNode& call, std::uint32_t first, cons
   });
 }
 
+namespace {
+
 // IFS(cond1, val1, ...) - Excel's multi-branch short-circuit: the first
 // TRUE condition wins and its paired value is evaluated and returned; all
 // remaining branches (both conditions AND values) are skipped. Errors in
@@ -655,6 +660,8 @@ SelectedBranch select_ifs_branch(const parser::AstNode& call, Arena& arena, cons
   }
   return SelectedBranch::result(Value::error(ErrorCode::NA));
 }
+
+}  // namespace
 
 Value eval_ifs_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                     const EvalContext& ctx) {
@@ -778,6 +785,9 @@ Value eval_switch_array_subject(const parser::AstNode& call, const Value& subjec
   });
 }
 
+namespace {
+
+// Picks the SWITCH value paired with the first matching case, or the default.
 SelectedBranch select_switch_branch(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                                     const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
@@ -813,6 +823,8 @@ SelectedBranch select_switch_branch(const parser::AstNode& call, Arena& arena, c
   }
   return SelectedBranch::result(Value::error(ErrorCode::NA));
 }
+
+}  // namespace
 
 // SWITCH(expr, case1, val1, ..., [default]) - first case that equals
 // `expr` wins; only that branch's value subtree is evaluated. An extra

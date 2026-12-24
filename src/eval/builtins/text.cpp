@@ -572,11 +572,6 @@ Value ReplaceUtf16(const Value* args, std::uint32_t arity, Arena& arena) {
 
 }  // namespace text_detail
 
-namespace {
-
-// instance_num, match_mode and match_end of TEXTBEFORE / TEXTAFTER; an omitted if_not_found is #N/A.
-}  // namespace
-
 void register_text_builtins(FunctionRegistry& registry) {
   static constexpr builtins_detail::BuiltinRegistration functions[] = {
       {"UPPER", 1u, 1u, &Upper},
