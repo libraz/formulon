@@ -315,16 +315,19 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
     return true;
   };
 
-  // Errors propagate; only Number values contribute (Bool / Text / Blank are dropped).
-  auto add_number = [&](const Value& v, double& total) {
-    if (v.is_error()) {
-      *out_err = v;
-      return false;
+  // An error cell reads as #NUM!; only Number cells contribute (Bool / Text / Blank are dropped).
+  auto sum_cells = [&](const Value* cells, std::size_t count) {
+    double total = 0.0;
+    for (std::size_t i = 0; i < count; ++i) {
+      if (cells[i].is_error()) {
+        *out_err = Value::error(ErrorCode::Num);
+        return false;
+      }
+      if (cells[i].is_number()) {
+        total += cells[i].as_number();
+      }
     }
-    if (v.is_number()) {
-      total += v.as_number();
-    }
-    return true;
+    return finish_total(total);
   };
 
   // Range-shaped args (and the reference-producing calls that expand to
@@ -345,16 +348,8 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
       direct = resolved.value().cells.front();
       resolved_direct = true;
     } else {
-      double total = 0.0;
-      for (const Value& v : resolved.value().cells) {
-        // An error cell of a reference reads as #NUM!; literal errors keep their code.
-        if (v.is_error()) {
-          *out_err = Value::error(ErrorCode::Num);
-          return false;
-        }
-        add_number(v, total);
-      }
-      return finish_total(total);
+      // An error cell of a reference reads as #NUM!; literal errors keep their code.
+      return sum_cells(resolved.value().cells.data(), resolved.value().cells.size());
     }
   }
 
@@ -372,7 +367,9 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
           *out_err = Value::error(ErrorCode::Num);
           return false;
         }
-        add_number(v, total);
+        if (v.is_number()) {
+          total += v.as_number();
+        }
       }
     }
     return finish_total(total);
@@ -388,15 +385,7 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
   if (v.is_array()) {
     // A computed array takes the array-literal filter.
     const ArrayValue* arr = v.as_array();
-    double total = 0.0;
-    for (std::size_t i = 0; i < static_cast<std::size_t>(arr->rows) * arr->cols; ++i) {
-      if (arr->cells[i].is_error()) {
-        *out_err = Value::error(ErrorCode::Num);
-        return false;
-      }
-      add_number(arr->cells[i], total);
-    }
-    return finish_total(total);
+    return sum_cells(arr->cells, static_cast<std::size_t>(arr->rows) * arr->cols);
   }
   auto coerced = coerce_to_number(v);
   if (!coerced) {
