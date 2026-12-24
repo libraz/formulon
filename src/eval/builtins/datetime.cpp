@@ -103,22 +103,12 @@ Expected<CoercedDateArg, ErrorCode> coerce_date_arg(const Value& v, bool date190
     return out;
   }
 
-  // The parser emits a 1900-system date serial. Reconstruct through YMD so
-  // the canonical normal serial is explicit (including serial 60's ghost
-  // spelling), then use the 1904 conversion only to reject dates before the
-  // workbook epoch. The time fraction survives the rebasing unchanged.
-  const double parsed_day = std::floor(parsed.value);
-  const double parsed_frac = parsed.value - parsed_day;
-  const date_time::YMD ymd = date_time::ymd_from_serial(parsed_day, /*date1904=*/false);
-  const double workbook_serial = date_time::serial_from_ymd(ymd.y, ymd.m, ymd.d, /*date1904=*/true);
-  if (!std::isfinite(workbook_serial) || workbook_serial < 0.0) {
+  // The parser emits the normal (1900-system) serial; a date before the
+  // workbook's 1904 epoch has no serial there.
+  if (std::floor(parsed.value) < kDate1904EpochGap) {
     return ErrorCode::Value;
   }
-  const double normal_serial = date_time::serial_from_ymd(ymd.y, ymd.m, ymd.d, /*date1904=*/false) + parsed_frac;
-  if (!std::isfinite(normal_serial)) {
-    return ErrorCode::Num;
-  }
-  out.serial = normal_serial;
+  out.serial = parsed.value;
   out.direct_date_text = true;
   return out;
 }
@@ -947,14 +937,12 @@ Value Datevalue_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, b
   ASSIGN_OR_RETURN_WITH(auto parsed, parse_date_time_arg(args[0], now.date.y), Value::error);
   const double day = std::floor(parsed.value);
   // The recogniser yields a 1900-system serial. Under the 1904 date system
-  // the same calendar date has a serial 1462 days smaller, so round-trip
-  // through the calendar fields with the workbook's epoch. A date before
-  // 1904-01-01 is unrepresentable in the 1904 system and surfaces `#VALUE!`.
+  // the same calendar date has a serial `kDate1904EpochGap` days smaller; a
+  // date before 1904-01-01 is unrepresentable there and surfaces `#VALUE!`.
   if (!date1904 || !parsed.has_date) {
     return Value::number(day);
   }
-  const date_time::YMD ymd = date_time::ymd_from_serial(day, /*date1904=*/false);
-  const double serial = date_time::serial_from_ymd(ymd.y, ymd.m, ymd.d, /*date1904=*/true);
+  const double serial = day - kDate1904EpochGap;
   if (serial < 0.0) {
     return Value::error(ErrorCode::Value);
   }
