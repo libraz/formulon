@@ -484,26 +484,14 @@ Value reduce_average(const std::vector<Value>& vals) {
 template <bool kWantMax>
 Value reduce_extremum(const std::vector<Value>& vals) {
   return with_numbers(vals, [](const std::vector<double>& nums) {
-    if (nums.empty()) {
-      return Value::number(0.0);
-    }
-    double best = nums[0];
-    for (std::size_t i = 1; i < nums.size(); ++i) {
-      if (kWantMax ? (nums[i] > best) : (nums[i] < best)) {
-        best = nums[i];
-      }
-    }
-    return to_finite_value(best);
+    return numeric_aggregate_kernels::value_from_kernel_result(kWantMax ? numeric_aggregate_kernels::run_max(nums)
+                                                                        : numeric_aggregate_kernels::run_min(nums));
   });
 }
 
 Value reduce_product(const std::vector<Value>& vals) {
   return with_numbers(vals, [](const std::vector<double>& nums) {
-    if (nums.empty()) {
-      return Value::number(0.0);
-    }
-    const Expected<double, ErrorCode> prod = numeric_aggregate_kernels::run_product(nums);
-    return prod.has_value() ? Value::number(prod.value()) : Value::error(prod.error());
+    return numeric_aggregate_kernels::value_from_kernel_result(numeric_aggregate_kernels::run_product(nums));
   });
 }
 
@@ -513,18 +501,9 @@ Value reduce_product(const std::vector<Value>& vals) {
 template <bool kSample, bool kStddev>
 Value reduce_variance(const std::vector<Value>& vals) {
   return with_numbers(vals, [](const std::vector<double>& nums) {
-    if (nums.size() < (kSample ? 2U : 1U)) {
-      return Value::error(ErrorCode::Div0);
-    }
-    const double var = numeric_aggregate_kernels::dispersion_variance(nums, kSample);
-    if (!kStddev) {
-      return to_finite_value(var);
-    }
-    if (var < 0.0) {
-      // Numerical noise guard; mathematically variance is non-negative.
-      return Value::error(ErrorCode::Num);
-    }
-    return to_finite_value(std::sqrt(var));
+    return numeric_aggregate_kernels::value_from_kernel_result(
+        kStddev ? numeric_aggregate_kernels::run_stdev(nums, kSample)
+                : numeric_aggregate_kernels::run_variance(nums, kSample));
   });
 }
 
