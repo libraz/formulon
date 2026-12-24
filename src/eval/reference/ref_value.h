@@ -40,6 +40,10 @@ Value derived_area_ref(const Value& source, const DeclaredRect& rect, Arena& are
 /// read as the formula's own sheet); false when the workbook has no such sheet.
 bool ref_sheet_name(const EvalContext& ctx, std::uint16_t index, std::string_view* name);
 
+/// The area of `ref` when it is one area of this workbook (`kArea`, no book, a sheet the workbook has), with its
+/// sheet name (empty = the formula's own sheet); a dynamic one is reported to `ctx` as read. False otherwise.
+bool one_area_of(const Value& ref, const EvalContext& ctx, std::string_view* out_sheet, RefArea* out_area);
+
 /// A `kArea` reference over `rect` on the sheet `sheet` names (empty = the
 /// formula's own sheet). A name that is not a sheet of the workbook gives
 /// `#REF!`, returned as a `Value`.

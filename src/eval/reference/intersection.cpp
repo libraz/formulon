@@ -150,15 +150,9 @@ bool reference_area(const parser::AstNode& node, Arena& arena, const FunctionReg
     *fault = OperandFault::of(ref, ErrorCode::Value);
     return false;
   }
-  const RefView view = ref.as_ref();
-  const RefArea& area = view.areas[0];
-  if (view.form != RefForm::kArea || view.book != 0U || !ref_sheet_name(ctx, area.sheet_first, out_sheet)) {
+  if (!one_area_of(ref, ctx, out_sheet, out_area)) {
     *fault = OperandFault{ErrorCode::Ref, false};
     return false;
-  }
-  *out_area = area;
-  if (ref.ref_is_dynamic()) {
-    ctx.note_dynamic_read(*out_sheet, ref_area_rect(area));
   }
   return true;
 }

@@ -718,6 +718,37 @@ TEST(GetPivotDataLazy, RangeAnchorUsesTopLeftCell) {
   EXPECT_EQ(v.as_number(), 1000.0);
 }
 
+TEST(GetPivotDataLazy, AnchorReachedThroughANameOrACallResolvesAsTheWrittenReference) {
+  Workbook wb = BuildBasicWorkbook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("PA", "Sheet1!$A$3")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("PB", "Sheet1!$B$5")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("PD", "LAMBDA(p,GETPIVOTDATA(\"Sum of Amount\",p))")));
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  for (const char* src :
+       {"=LET(a,A3,GETPIVOTDATA(\"Sum of Amount\",a))", "=LET(a,A3:C6,GETPIVOTDATA(\"Sum of Amount\",a))",
+        "=LET(a,B5,GETPIVOTDATA(\"Sum of Amount\",a))", "=LAMBDA(p,GETPIVOTDATA(\"Sum of Amount\",p))(A3)", "=PD(A3)",
+        "=GETPIVOTDATA(\"Sum of Amount\",PA)", "=GETPIVOTDATA(\"Sum of Amount\",PB)",
+        "=GETPIVOTDATA(\"Sum of Amount\",INDEX(A3:C6,1,1))", "=GETPIVOTDATA(\"Sum of Amount\",INDEX(A3:C6,3,2))"}) {
+    SCOPED_TRACE(src);
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_number());
+    EXPECT_EQ(v.as_number(), 1000.0);
+  }
+}
+
+TEST(GetPivotDataLazy, AnchorNameBoundToAValueIsRef) {
+  Workbook wb = BuildBasicWorkbook();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  const Value value = EvalWith("=LET(a,5,GETPIVOTDATA(\"Sum of Amount\",a))", ctx);
+  ASSERT_TRUE(value.is_error());
+  EXPECT_EQ(value.as_error(), ErrorCode::Ref);
+  const Value error = EvalWith("=LET(a,1/0,GETPIVOTDATA(\"Sum of Amount\",a))", ctx);
+  ASSERT_TRUE(error.is_error());
+  EXPECT_EQ(error.as_error(), ErrorCode::Div0);
+}
+
 TEST(GetPivotDataLazy, NonRefAnchorReturnsRef) {
   // Arg 1 is a literal text (not a Ref / RangeOp); the structural
   // check rejects it as #REF!.
@@ -948,6 +979,19 @@ TEST(GetPivotDataLazy, BlockedColumnReportSpillsWhenOnlyOuterFieldsAreLeftOpen) 
 TEST(GetPivotDataLazy, BlockedReportIsRefThroughAFormerBodyCell) {
   Workbook wb = BuildRegionProductWorkbook({0U, 1U}, {});
   ExpectError(EvalBlocked(wb, "=GETPIVOTDATA(\"Sum of Amt\", B5, \"Region\", \"East\")"), ErrorCode::Ref);
+}
+
+// The anchor of a blocked report shows #SPILL!; an argument reaching it indirectly still names the report, not
+// that value.
+TEST(GetPivotDataLazy, BlockedReportReachedThroughALetOrALambdaAnswersAsTheWrittenAnchor) {
+  Workbook wb = BuildRegionProductWorkbook({0U, 1U}, {});
+  wb.sheet(0).set_cell_value(2U, 0U, Value::error(ErrorCode::Spill));
+  for (const char* src :
+       {"=LET(a,A3,GETPIVOTDATA(\"Sum of Amt\",a))", "=LAMBDA(p,GETPIVOTDATA(\"Sum of Amt\",p))(A3)"}) {
+    SCOPED_TRACE(src);
+    ExpectError(EvalBlocked(wb, src), ErrorCode::Ref);
+  }
+  ExpectError(EvalBlocked(wb, "=LET(a,A3,GETPIVOTDATA(\"Sum of Amt\",a,\"Region\",\"East\"))"), ErrorCode::Spill);
 }
 
 }  // namespace

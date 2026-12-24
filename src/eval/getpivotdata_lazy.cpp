@@ -7,11 +7,11 @@
 //   2. Evaluate arg 0 (data field name) eagerly and coerce to text.
 //      Errors propagate; a non-coercible value (e.g. an array) surfaces
 //      `#REF!`.
-//   3. Inspect arg 1's AST: it must be a `Ref` (single cell) or a
-//      `RangeOp` whose left-hand endpoint is a cell `Ref`. The
-//      reference's `(sheet, row, col)` becomes the pivot anchor; an
-//      empty `sheet` field falls back to `EvalContext::current_sheet()`.
-//      Anything else surfaces `#REF!`.
+//   3. Evaluate arg 1 as a reference (`eval_node_ref`), however it is
+//      reached: written, a name, a LET or LAMBDA binding, a call. Its own
+//      error propagates. The top-left cell of a one-area reference into
+//      this workbook becomes the pivot anchor; an empty sheet falls back
+//      to `EvalContext::current_sheet()`. Anything else surfaces `#REF!`.
 //   4. Resolve the anchor via `pivot::find_pivot_at_anchor`. Missing
 //      sheet, missing pivot, or no workbook bound -> `#REF!`. A report
 //      blocked behind an occupant is reached through its anchor cell
@@ -73,8 +73,8 @@
 #include "eval/eval_profile_scope.h"
 #include "eval/lazy_impls.h"
 #include "eval/pivot_formula.h"
+#include "eval/reference/ref_value.h"
 #include "parser/ast.h"
-#include "parser/reference.h"
 #include "pivot/drawn_report.h"
 #include "pivot/field_lookup.h"
 #include "pivot/pivot_cache.h"
@@ -105,51 +105,12 @@ constexpr std::size_t kNoIndex = static_cast<std::size_t>(-1);
 // design's MVP rules).
 constexpr ErrorCode kPivotRefError = ErrorCode::Ref;
 
-// Drills down to the leftmost cell-`Ref` of a `RangeOp` chain, e.g.
-// `A1:B2` -> `A1`. Returns nullptr when the leftmost descendant is not
-// a `Ref`. RangeOp lhs is itself permitted to be another RangeOp in
-// pathological parser output, so we loop rather than relying on a
-// single dereference.
-const parser::Reference* anchor_ref_of(const parser::AstNode& node) noexcept {
-  const parser::AstNode* cur = &node;
-  while (cur->kind() == parser::NodeKind::RangeOp) {
-    cur = &cur->as_range_operand(0);
-  }
-  if (cur->kind() != parser::NodeKind::Ref) {
-    return nullptr;
-  }
-  return &cur->as_ref();
-}
-
 // The cell a pivot anchor names: its sheet (empty for the formula's own) and position.
 struct AnchorCell {
   std::string_view sheet;
   std::uint32_t row = 0;
   std::uint32_t col = 0;
 };
-
-// The anchor of `node`: a written reference, or the reference value a lifted call receives in its place.
-std::optional<AnchorCell> anchor_cell_of(const parser::AstNode& node, const EvalContext& ctx) {
-  if (const parser::Reference* ref = anchor_ref_of(node)) {
-    return AnchorCell{ref->sheet, ref->row, ref->col};
-  }
-  if (node.kind() != parser::NodeKind::Literal || !node.as_literal().is_ref()) {
-    return std::nullopt;
-  }
-  const RefView view = node.as_literal().as_ref();
-  if (view.book != 0U || view.form == RefForm::kGrid || view.area_count == 0U) {
-    return std::nullopt;
-  }
-  const RefArea& area = view.areas[0];
-  AnchorCell cell{std::string_view{}, area.row_first, area.col_first};
-  if (area.sheet_first != RefArea::kHomeSheet) {
-    if (ctx.workbook() == nullptr || area.sheet_first >= ctx.workbook()->sheet_count()) {
-      return std::nullopt;
-    }
-    cell.sheet = ctx.workbook()->sheet(area.sheet_first).name();
-  }
-  return cell;
-}
 
 // Locates `name` in `data_fields`, by display name first and then by the
 // name of the source field the entry aggregates. Returns the 0-based
@@ -542,20 +503,17 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return Value::error(kPivotRefError);
   }
 
-  // 2. Inspect anchor AST: must be a Ref or a RangeOp's leftmost Ref.
-  const parser::AstNode& anchor_node = call.as_call_arg(1);
-  // First evaluate it speculatively for error propagation: any error
-  // hidden inside (e.g. a malformed cross-sheet ref the parser turned
-  // into a placeholder, or an arithmetic expression) must surface
-  // before the structural check rejects the shape.
-  const std::optional<AnchorCell> anchor = anchor_cell_of(anchor_node, ctx);
-  if (!anchor.has_value()) {
-    // Eager-evaluate so an embedded error (e.g. =GETPIVOTDATA("F", 1/0))
-    // propagates instead of being masked by the structural #REF!.
-    const Value v = eval_node(anchor_node, arena, registry, ctx);
-    if (v.is_error()) {
-      return v;
-    }
+  // 2. The anchor is the top-left cell of the one area the argument evaluates to as a reference, however it is
+  // reached (written, a name, a LET or LAMBDA binding, a call). Its own error propagates; anything else is #REF!.
+  const Value anchor_ref = eval_node_ref(call.as_call_arg(1), arena, registry, ctx);
+  if (anchor_ref.is_error()) {
+    return anchor_ref;
+  }
+  std::optional<AnchorCell> anchor;
+  std::string_view anchor_sheet;
+  RefArea anchor_area;
+  if (anchor_ref.is_ref() && one_area_of(anchor_ref, ctx, &anchor_sheet, &anchor_area)) {
+    anchor = AnchorCell{anchor_sheet, anchor_area.row_first, anchor_area.col_first};
   }
 
   // An error in a field name propagates ahead of the argument-shape #REF! and the pivot lookup;

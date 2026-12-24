@@ -87,6 +87,19 @@ bool ref_sheet_name(const EvalContext& ctx, std::uint16_t index, std::string_vie
   return true;
 }
 
+bool one_area_of(const Value& ref, const EvalContext& ctx, std::string_view* out_sheet, RefArea* out_area) {
+  const RefView view = ref.as_ref();
+  const RefArea& area = view.areas[0];
+  if (view.form != RefForm::kArea || view.book != 0U || !ref_sheet_name(ctx, area.sheet_first, out_sheet)) {
+    return false;
+  }
+  *out_area = area;
+  if (ref.ref_is_dynamic()) {
+    ctx.note_dynamic_read(*out_sheet, ref_area_rect(area));
+  }
+  return true;
+}
+
 Value make_rect_ref(std::string_view sheet, const DeclaredRect& rect, RefOrigin origin, Arena& arena,
                     const EvalContext& ctx) {
   std::uint16_t index = RefArea::kHomeSheet;
