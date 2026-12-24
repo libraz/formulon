@@ -546,11 +546,10 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   std::string_view sheet_qualifier;
   bool have_ref_shape = false;
   if (is_evaluated_reference(arg)) {
-    // A name, table reference, LET, lambda call or `@` standing for a reference names its sheet; one standing for a
-    // value is read below.
-    RefArea area{};
+    // A name, table reference, LET, lambda call or `@` standing for a reference, one area or a union, names its
+    // sheet; one standing for a value is read below.
     Value err = Value::blank();
-    have_ref_shape = eval_reference_area(arg, arena, registry, ctx, &sheet_qualifier, &area, &err);
+    have_ref_shape = eval_reference_sheet(arg, arena, registry, ctx, &sheet_qualifier, &err);
   } else if (arg.kind() == parser::NodeKind::Ref) {
     sheet_qualifier = arg.as_ref().sheet;
     have_ref_shape = true;
@@ -558,13 +557,12 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     sheet_qualifier = arg.as_range_operand(0).as_ref().sheet;
     have_ref_shape = true;
   } else if (is_reference_producer(arg) || arg.kind() == parser::NodeKind::RangeOp ||
-             arg.kind() == parser::NodeKind::IntersectOp) {
-    // A spill reference, a call that returns a reference, a range with a computed end or an intersection names that
-    // reference's sheet (`SHEET(A1#)`, `SHEET(INDEX(S2!A:A,3):S2!A5)`, `SHEET(S2!A1:B2 S2!B2)`); one that fails
-    // answers its error, and one that returns a value is read below.
-    RefArea area{};
+             arg.kind() == parser::NodeKind::IntersectOp || arg.kind() == parser::NodeKind::UnionOp) {
+    // A spill reference, a call that returns a reference, a range with a computed end, an intersection or a union
+    // names that reference's sheet (`SHEET(A1#)`, `SHEET(INDEX(S2!A:A,3):S2!A5)`, `SHEET(S2!A1:B2 S2!B2)`,
+    // `SHEET((A1,C1))`); one that fails answers its error, and one that returns a value is read below.
     Value err = Value::blank();
-    have_ref_shape = eval_reference_area(arg, arena, registry, ctx, &sheet_qualifier, &area, &err);
+    have_ref_shape = eval_reference_sheet(arg, arena, registry, ctx, &sheet_qualifier, &err);
     if (!have_ref_shape && err.as_error() != ErrorCode::Value) {
       return err;
     }
@@ -663,20 +661,19 @@ Value eval_sheets_lazy(const parser::AstNode& call, Arena& arena, const Function
   // A range is evaluated first: an endpoint that fails (an undefined name is #NAME?) is its error.
   if (arg.kind() == parser::NodeKind::RangeOp) {
     std::string_view sheet;
-    RefArea area{};
     Value err = Value::blank();
     // Only the shape is read.
-    return eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)
+    return eval_reference_sheet(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &err)
                ? Value::number(1.0)
                : err;
   }
-  // A name, LET binding, spill reference, reference-returning call or intersection that evaluates to one area counts
-  // its one sheet; anything else is read below.
-  if (is_reference_producer(arg) || arg.kind() == parser::NodeKind::IntersectOp) {
+  // A name, LET binding, spill reference, reference-returning call, intersection or union that evaluates to a
+  // reference on one sheet, one area or several, counts that sheet; anything else is read below.
+  if (is_reference_producer(arg) || arg.kind() == parser::NodeKind::IntersectOp ||
+      arg.kind() == parser::NodeKind::UnionOp) {
     std::string_view sheet;
-    RefArea area{};
     Value err = Value::blank();
-    if (eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)) {
+    if (eval_reference_sheet(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &err)) {
       return Value::number(1.0);
     }
   }

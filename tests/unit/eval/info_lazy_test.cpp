@@ -617,6 +617,19 @@ TEST(BuiltinsSheets, UndefinedNameEndpointIsNameError) {
   EXPECT_EQ(good.as_number(), 1.0);
 }
 
+// A union on one sheet, written, LET-bound or named, counts that sheet and has its number.
+TEST(BuiltinsSheets, UnionOnOneSheetCountsThatSheet) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  wb.set_defined_names({DefinedName{"RefU", "(Sheet1!$A$1,Sheet1!$C$1)", -1, false, ""}});
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  for (const char* src : {"=SHEETS(RefU)", "=LET(u,(A1,C1),SHEETS(u))", "=SHEETS((A1,C1))", "=SHEET(RefU)"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 1.0) << src;
+  }
+}
+
 TEST(BuiltinsSheets, NonReferenceIsNA) {
   Workbook wb = MakeThreeSheetWorkbook();
   EvalState state;

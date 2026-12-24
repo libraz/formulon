@@ -191,6 +191,36 @@ bool eval_reference_area(const parser::AstNode& node, Arena& arena, const Functi
   return true;
 }
 
+bool eval_reference_sheet(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                          const EvalContext& ctx, std::string_view* out_sheet, Value* out_err) {
+  const Value ref = eval_node_ref(node, arena, registry, ctx);
+  if (!ref.is_ref()) {
+    const OperandFault fault = OperandFault::of(ref, ErrorCode::Value);
+    *out_err = Value::error(fault.code, fault.handle);
+    return false;
+  }
+  RefArea area{};
+  if (one_area_of(ref, ctx, out_sheet, &area)) {
+    return true;
+  }
+  const RefView view = ref.as_ref();
+  bool one_sheet = view.form == RefForm::kUnion && view.book == 0U && view.area_count > 0U;
+  const std::uint16_t sheet = one_sheet ? view.areas[0].sheet_first : std::uint16_t{0};
+  for (std::uint32_t i = 0; one_sheet && i < view.area_count; ++i) {
+    one_sheet = view.areas[i].sheet_first == sheet && view.areas[i].sheet_last == sheet;
+  }
+  if (!one_sheet || !ref_sheet_name(ctx, sheet, out_sheet)) {
+    *out_err = Value::error(ErrorCode::Ref);
+    return false;
+  }
+  if (ref.ref_is_dynamic()) {
+    for (std::uint32_t i = 0; i < view.area_count; ++i) {
+      ctx.note_dynamic_read(*out_sheet, ref_area_rect(view.areas[i]));
+    }
+  }
+  return true;
+}
+
 namespace {
 
 // A name standing as an endpoint (`A1:MyName`, `A1:[0]!MyName`) denotes the reference its
