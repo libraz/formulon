@@ -76,14 +76,14 @@ bool resolve_pad_arg(const parser::AstNode* node, Arena& arena, const FunctionRe
   return true;
 }
 
-ArrayValue* materialise_selected_lanes(const ArrayValue& src, const std::vector<std::uint32_t>& indices, bool by_col,
-                                       Arena& arena) {
+Value materialise_selected_lanes(const ArrayValue& src, const std::vector<std::uint32_t>& indices, bool by_col,
+                                 Arena& arena) {
   const std::uint32_t out_rows = by_col ? src.rows : static_cast<std::uint32_t>(indices.size());
   const std::uint32_t out_cols = by_col ? static_cast<std::uint32_t>(indices.size()) : src.cols;
   Value* buffer = nullptr;
   ArrayValue* out = allocate_derived_array_value(out_rows, out_cols, arena, buffer);
   if (out == nullptr) {
-    return nullptr;
+    return Value::error(ErrorCode::Num);
   }
   // `lane` walks the gathered axis, `across` the other one.
   const std::uint32_t lanes = by_col ? out_cols : out_rows;
@@ -99,17 +99,17 @@ ArrayValue* materialise_selected_lanes(const ArrayValue& src, const std::vector<
     }
   }
 
-  return out;
+  return Value::array(out);
 }
 
-ArrayValue* materialise_slice(const ArrayValue& src, std::uint32_t row_lo, std::uint32_t row_hi, std::uint32_t col_lo,
-                              std::uint32_t col_hi, Arena& arena) {
+Value materialise_slice(const ArrayValue& src, std::uint32_t row_lo, std::uint32_t row_hi, std::uint32_t col_lo,
+                        std::uint32_t col_hi, Arena& arena) {
   const std::uint32_t out_rows = row_hi - row_lo;
   const std::uint32_t out_cols = col_hi - col_lo;
   Value* buffer = nullptr;
   ArrayValue* out = allocate_derived_array_value(out_rows, out_cols, arena, buffer);
   if (out == nullptr) {
-    return nullptr;
+    return Value::error(ErrorCode::Num);
   }
   for (std::uint32_t r = 0; r < out_rows; ++r) {
     for (std::uint32_t c = 0; c < out_cols; ++c) {
@@ -118,22 +118,22 @@ ArrayValue* materialise_slice(const ArrayValue& src, std::uint32_t row_lo, std::
               .promote_reference_blank_to_value_array();
     }
   }
-  return out;
+  return Value::array(out);
 }
 
-ArrayValue* materialise_vector(std::vector<Value>&& cells, bool as_column, Arena& arena) {
+Value materialise_vector(std::vector<Value>&& cells, bool as_column, Arena& arena) {
   const auto n = static_cast<std::uint32_t>(cells.size());
   const std::uint32_t rows = as_column ? n : 1U;
   const std::uint32_t cols = as_column ? 1U : n;
   Value* buffer = nullptr;
   ArrayValue* out = allocate_derived_array_value(rows, cols, arena, buffer);
   if (out == nullptr) {
-    return nullptr;
+    return Value::error(ErrorCode::Num);
   }
   for (std::size_t i = 0; i < cells.size(); ++i) {
     buffer[i] = cells[i].promote_reference_blank_to_value_array();
   }
-  return out;
+  return Value::array(out);
 }
 
 bool unique_lane_key(const ArrayValue& arr, std::uint32_t lane, bool by_col, std::string* out) {

@@ -440,8 +440,9 @@ TEST(BuiltinsUniqueCollation, RowCountFollowsExcelEquality) {
       ASSERT_TRUE(v.is_number());
       EXPECT_EQ(v.as_number(), static_cast<double>(p.unique_rows));
       Arena arena;
-      const ArrayValue* pair = dynamic_array::materialise_vector({Value::text(p.a), Value::text(p.b)}, true, arena);
-      ASSERT_NE(pair, nullptr);
+      const Value pair_value = dynamic_array::materialise_vector({Value::text(p.a), Value::text(p.b)}, true, arena);
+      ASSERT_TRUE(pair_value.is_array());
+      const ArrayValue* pair = pair_value.as_array();
       std::string key_a;
       std::string key_b;
       ASSERT_TRUE(dynamic_array::unique_lane_key(*pair, 0U, false, &key_a));

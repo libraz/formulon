@@ -91,15 +91,12 @@ bool resolve_tocol_torow_options(const parser::AstNode& call, std::uint32_t arit
 /// `wrap_count >= 1`, and an optional scalar `pad_with` (default #N/A).
 /// Returns true and writes `flat`, `wrap_count`, `pad` on success;
 /// `false` and the caller-visible error otherwise.
-bool resolve_wrap_args(const parser::AstNode& call, std::uint32_t arity, Arena& arena, const FunctionRegistry& registry,
+bool resolve_wrap_args(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx, const ArrayValue*& vector_arr, std::uint32_t& wrap_count, Value& pad,
                        Value& error_out) {
-  if (arity < 2U || arity > 3U) {
-    error_out = Value::error(ErrorCode::Value);
-    return false;
-  }
-  const ArrayValue* arr = nullptr;
-  if (!resolve_array_value(call.as_call_arg(0), arena, registry, ctx, &arr, &error_out)) {
+  const ArrayValue* arr =
+      dynamic_array::resolve_array_prelude(call, 2U, 3U, /*reject_empty=*/false, arena, registry, ctx, error_out);
+  if (arr == nullptr) {
     return false;
   }
   if (const Value* lone = lone_error_cell(*arr)) {
@@ -165,11 +162,7 @@ Value eval_to_vector(const parser::AstNode& call, Arena& arena, const FunctionRe
     note_unknown_error_origin();
     return Value::error(ErrorCode::Calc);
   }
-  ArrayValue* out = dynamic_array::materialise_vector(std::move(kept), as_column, arena);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  return Value::array(out);
+  return dynamic_array::materialise_vector(std::move(kept), as_column, arena);
 }
 
 /// WRAPROWS / WRAPCOLS. `by_row` decides which axis the wrap count sizes and,
@@ -177,12 +170,11 @@ Value eval_to_vector(const parser::AstNode& call, Arena& arena, const FunctionRe
 /// or transposed as it is written (column-major fill).
 Value eval_wrap(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                 bool by_row) {
-  const std::uint32_t arity = call.as_call_arity();
   const ArrayValue* vector_arr = nullptr;
   std::uint32_t wrap_count = 0;
   Value pad_cell = Value::error(ErrorCode::NA);
   Value err = Value::error(ErrorCode::Value);
-  if (!resolve_wrap_args(call, arity, arena, registry, ctx, vector_arr, wrap_count, pad_cell, err)) {
+  if (!resolve_wrap_args(call, arena, registry, ctx, vector_arr, wrap_count, pad_cell, err)) {
     return err;
   }
   // The vector's natural flat order is row-major, which is what we want

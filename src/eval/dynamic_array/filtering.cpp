@@ -100,19 +100,14 @@ bool grid_lane_key(const RefView& view, std::uint32_t lane, bool by_col, std::st
 
 Value eval_filter_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
-  const std::uint32_t arity = call.as_call_arity();
-  if (arity < 2U || arity > 3U) {
-    return Value::error(ErrorCode::Value);
-  }
-
   // Resolve `array` and `include` as Value::Array via the array-context seam
   // so range-shaped args (Ref / RangeOp / OFFSET / CHOOSE / IF / SpillRef)
   // keep their 2D shape. Errors short-circuit before we touch shape logic.
-  const ArrayValue* array = nullptr;
-  const ArrayValue* include = nullptr;
   Value err = Value::error(ErrorCode::Value);
-  if (!resolve_array_value(call.as_call_arg(0), arena, registry, ctx, &array, &err) ||
-      !resolve_array_value(call.as_call_arg(1), arena, registry, ctx, &include, &err)) {
+  const ArrayValue* array =
+      dynamic_array::resolve_array_prelude(call, 2U, 3U, /*reject_empty=*/false, arena, registry, ctx, err);
+  const ArrayValue* include = nullptr;
+  if (array == nullptr || !resolve_array_value(call.as_call_arg(1), arena, registry, ctx, &include, &err)) {
     return err;
   }
 
@@ -151,18 +146,14 @@ Value eval_filter_lazy(const parser::AstNode& call, Arena& arena, const Function
   // Empty-result handling: return `if_empty` if provided (scalar, NOT
   // spilled), otherwise #CALC! per Mac Excel's documented surface.
   if (kept.empty()) {
-    if (arity == 3U) {
+    if (call.as_call_arity() == 3U) {
       return eval_node(call.as_call_arg(2), arena, registry, ctx);
     }
     note_calc_sub_type(3U);
     return Value::error(ErrorCode::Calc);
   }
 
-  ArrayValue* out = dynamic_array::materialise_selected_lanes(*array, kept, axis == Axis::Cols, arena);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  return Value::array(out);
+  return dynamic_array::materialise_selected_lanes(*array, kept, axis == Axis::Cols, arena);
 }
 
 Value eval_unique_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -245,11 +236,7 @@ Value eval_unique_lazy(const parser::AstNode& call, Arena& arena, const Function
     return grid_lanes(grid, kept, by_col, arena);
   }
 
-  ArrayValue* out = dynamic_array::materialise_selected_lanes(*array, kept, by_col, arena);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  return Value::array(out);
+  return dynamic_array::materialise_selected_lanes(*array, kept, by_col, arena);
 }
 
 Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -322,11 +309,7 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     return grid_lanes(grid, perm, by_col, arena);
   }
 
-  ArrayValue* out = dynamic_array::materialise_selected_lanes(arr_ref, perm, by_col, arena);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  return Value::array(out);
+  return dynamic_array::materialise_selected_lanes(arr_ref, perm, by_col, arena);
 }
 
 Value eval_sortby_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -406,11 +389,7 @@ Value eval_sortby_lazy(const parser::AstNode& call, Arena& arena, const Function
 
   // Materialise output, preserving input shape (axis-only reorder).
   const ArrayValue& arr_ref = *array;
-  ArrayValue* out = dynamic_array::materialise_selected_lanes(arr_ref, perm, by_col, arena);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  return Value::array(out);
+  return dynamic_array::materialise_selected_lanes(arr_ref, perm, by_col, arena);
 }
 
 }  // namespace eval

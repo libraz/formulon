@@ -96,11 +96,7 @@ Value eval_choose_lanes(const parser::AstNode& call, Arena& arena, const Functio
     }
   }
 
-  ArrayValue* out = dynamic_array::materialise_selected_lanes(*array, picks, by_col, arena);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  return Value::array(out);
+  return dynamic_array::materialise_selected_lanes(*array, picks, by_col, arena);
 }
 
 /// TAKE / DROP. Both read `(array, [rows], [cols])` and slice the result; the
@@ -175,15 +171,13 @@ Value slice_array(const parser::AstNode& call, const ArrayValue& array, const Sl
     return err;
   }
 
-  ArrayValue* out = dynamic_array::materialise_slice(array, row_lo, row_hi, col_lo, col_hi, arena);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
+  const Value out = dynamic_array::materialise_slice(array, row_lo, row_hi, col_lo, col_hi, arena);
   // A one-cell slice of a reference is a one-cell reference, which reads as that cell's value.
-  if (out->rows == 1U && out->cols == 1U && denotes_reference(call.as_call_arg(0), ctx)) {
-    return out->cells[0];
+  if (out.is_array() && out.as_array()->rows == 1U && out.as_array()->cols == 1U &&
+      denotes_reference(call.as_call_arg(0), ctx)) {
+    return out.as_array()->cells[0];
   }
-  return Value::array(out);
+  return out;
 }
 
 // TAKE / DROP over a source call that answered a value: the value read as an array.

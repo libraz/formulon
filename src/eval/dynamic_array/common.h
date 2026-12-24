@@ -69,22 +69,21 @@ bool resolve_pad_arg(const parser::AstNode* node, Arena& arena, const FunctionRe
 
 /// Gather rows (`by_col == false`) or columns (`by_col == true`) of
 /// `src` named by the 0-based indices in `indices`, preserving the index
-/// order. Returns nullptr on arena OOM.
-ArrayValue* materialise_selected_lanes(const ArrayValue& src, const std::vector<std::uint32_t>& indices, bool by_col,
-                                       Arena& arena);
+/// order. Returns #NUM! on arena OOM.
+Value materialise_selected_lanes(const ArrayValue& src, const std::vector<std::uint32_t>& indices, bool by_col,
+                                 Arena& arena);
 
 /// Materialise a 2D row-major slice `[row_lo, row_hi) x [col_lo, col_hi)`
-/// of `src` into `arena`. Returns nullptr on arena OOM. Both half-open
+/// of `src` into `arena`. Returns #NUM! on arena OOM. Both half-open
 /// intervals must satisfy `lo <= hi <= src axis size`.
-ArrayValue* materialise_slice(const ArrayValue& src, std::uint32_t row_lo, std::uint32_t row_hi, std::uint32_t col_lo,
-                              std::uint32_t col_hi, Arena& arena);
+Value materialise_slice(const ArrayValue& src, std::uint32_t row_lo, std::uint32_t row_hi, std::uint32_t col_lo,
+                        std::uint32_t col_hi, Arena& arena);
 
 /// Build a `1xN` (when `as_column == false`) or `Nx1` (when
-/// `as_column == true`) `ArrayValue` from the gathered cells. Returns
-/// nullptr on arena OOM. Callers that need to surface a specific error
-/// for "no cells" should pre-validate and not call this with
-/// `cells.empty()`.
-ArrayValue* materialise_vector(std::vector<Value>&& cells, bool as_column, Arena& arena);
+/// `as_column == true`) array from the gathered cells. Returns #NUM! on
+/// arena OOM. Callers that need to surface a specific error for "no cells"
+/// should pre-validate and not call this with `cells.empty()`.
+Value materialise_vector(std::vector<Value>&& cells, bool as_column, Arena& arena);
 
 /// Writes to `out` the UNIQUE identity of the `lane`-th row (`by_col == false`)
 /// or column (`by_col == true`) of `arr`: two lanes are equal exactly when
