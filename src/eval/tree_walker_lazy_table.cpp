@@ -320,7 +320,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"LENB", &eval_lenb_lazy, LazyResultShape::kBroadcast, 1U, 1U},
     {"LINEST", &eval_linest_lazy, LazyResultShape::kArray, 1U, 4U},
     {"LOGEST", &eval_logest_lazy, LazyResultShape::kArray, 1U, 4U},
-    {"LOOKUP", &eval_lookup_lazy, LazyResultShape::kScalar, 2U, 3U},
+    value_lifting({"LOOKUP", &eval_lookup_lazy, LazyResultShape::kScalar, 2U, 3U}, ParamSet::kFirst),
     lifting({"MAKEARRAY", &eval_makearray_lazy, LazyResultShape::kArray, 3U, 3U}, ParamSet::kFirstAndSecond),
     reads_grid({"MAP", &eval_map_lazy, LazyResultShape::kArray, 2U, kLazyVariadic}, ParamSet::kAll,
                GridArg::kLambdaElement),

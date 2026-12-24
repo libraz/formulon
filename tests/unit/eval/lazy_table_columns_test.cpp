@@ -216,6 +216,7 @@ TEST(LazyTableColumns, LiftedSlotsAreTheDeclaredOnes) {
       {"DVARP", kDatabaseScalars, kDatabaseArrays},
       {"INFO", {"\"system\""}, {"{\"system\",\"recalc\"}"}},
       {"IRR", {"{-10,6,6}", "0.1"}, {"{-10,6,6}", "{0.1,0.2}"}},
+      {"LOOKUP", {"2", "{1,2,3}", "{10,20,30}"}, {"{1,2}", "{1,2,3}", "{10,20,30}"}},
       {"MAXIFS", kIfsScalars, kIfsArrays},
       {"MINIFS", kIfsScalars, kIfsArrays},
       {"MIRR", {"{-10,6,6}", "0.1", "0.1"}, {"{-10,6,6}", "{0.1,0.2}", "{0.1,0.2}"}},

@@ -398,6 +398,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/dirty_set_test.cpp
   unit/eval/iterative_progress_test.cpp
   unit/eval/iterative_solver_test.cpp
+  unit/eval/partial_recalc_lifted_lookup_test.cpp
   unit/eval/partial_recalc_test.cpp
   unit/eval/partial_recalc_spill_shrink_test.cpp
   unit/eval/recalc_engine_test.cpp
