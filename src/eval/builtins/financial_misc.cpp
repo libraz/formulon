@@ -202,8 +202,9 @@ Value PDuration(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 //
 //   RRI = exp(log(fv / pv) * (1 / nper)) - 1
 //
-// Domain per Microsoft docs:
-//   - nper <= 0, pv <= 0, fv <= 0  ->  #NUM!
+// Domain:
+//   - nper <= 0, pv <= 0, fv < 0  ->  #NUM!
+//   - fv == 0  ->  -1
 Value Rri(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto input, read_number_triple(args, 0, 1, 2), Value::error);
   const auto [nper, pv, fv] = input;
