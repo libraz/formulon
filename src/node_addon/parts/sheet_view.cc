@@ -14,11 +14,6 @@ namespace formulon_node {
 
 namespace {
 
-// Reads a geometry mode ordinal; an absent argument is the display mode.
-int32_t ArgMode(const Napi::CallbackInfo& info, size_t idx) {
-  return info[idx].IsUndefined() ? static_cast<int32_t>(FM_GEOMETRY_MODE_DISPLAY) : Workbook::ArgI32(info, idx);
-}
-
 // Enumerates a per-sheet layout list into an array.
 template <typename Entry>
 Napi::Value SheetLayoutList(const Napi::CallbackInfo& info, const fm_workbook_t* handle,
@@ -74,7 +69,8 @@ using ColumnUnitFn = fm_status_t (*)(const fm_workbook_t*, size_t, double, int32
 Napi::Value ConvertColumnUnit(const Napi::CallbackInfo& info, const fm_workbook_t* handle, ColumnUnitFn fn) {
   Napi::Env env = info.Env();
   double out = 0.0;
-  const fm_status_t rc = fn(handle, Workbook::ArgU32(info, 0), Workbook::ArgDouble(info, 2), ArgMode(info, 1), &out);
+  const fm_status_t rc =
+      fn(handle, Workbook::ArgU32(info, 0), Workbook::ArgDouble(info, 2), Workbook::ArgI32(info, 1), &out);
   return ValueOrThrow(env, rc, Napi::Number::New(env, out));
 }
 
@@ -487,7 +483,7 @@ Napi::Value Workbook::GetCellRectPt(const Napi::CallbackInfo& info) {
     return env.Undefined();
   }
   fm_rect_pt_info_t rect = FM_STRUCT_INIT(fm_rect_pt_info_t);
-  const fm_status_t rc = fm_sheet_get_cell_rect_pt(handle_, ArgU32(info, 0), &cells, ArgMode(info, 2), &rect);
+  const fm_status_t rc = fm_sheet_get_cell_rect_pt(handle_, ArgU32(info, 0), &cells, ArgI32(info, 2), &rect);
   if (rc != 0) {
     return ThrowStatus(env, rc);
   }
@@ -502,7 +498,7 @@ Napi::Value Workbook::GetCellRectPt(const Napi::CallbackInfo& info) {
 Napi::Value Workbook::GetColumnWidthPt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   double pt = 0.0;
-  const fm_status_t rc = fm_sheet_get_column_width_pt(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgMode(info, 2), &pt);
+  const fm_status_t rc = fm_sheet_get_column_width_pt(handle_, ArgU32(info, 0), ArgU32(info, 1), ArgI32(info, 2), &pt);
   return ValueOrThrow(env, rc, Napi::Number::New(env, pt));
 }
 
@@ -516,7 +512,7 @@ Napi::Value Workbook::GetRowHeightPt(const Napi::CallbackInfo& info) {
 Napi::Value Workbook::GetWidthModel(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   fm_width_model_info_t model = FM_STRUCT_INIT(fm_width_model_info_t);
-  const fm_status_t rc = fm_sheet_get_width_model(handle_, ArgU32(info, 0), ArgMode(info, 1), &model);
+  const fm_status_t rc = fm_sheet_get_width_model(handle_, ArgU32(info, 0), ArgI32(info, 1), &model);
   if (rc != 0) {
     return ThrowStatus(env, rc);
   }
