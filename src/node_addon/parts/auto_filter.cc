@@ -100,7 +100,7 @@ Napi::Object AutoFilterToJs(Napi::Env env, const fm_auto_filter_t& f) {
     return o;
   }
   Napi::Object sort = Napi::Object::New(env);
-  sort.Set("ref", RangeToJs(env, f.sort_ref));
+  sort.Set("range", RangeToJs(env, f.sort_ref));
   sort.Set("columnSort", JsBool(env, f.column_sort));
   sort.Set("caseSensitive", JsBool(env, f.case_sensitive));
   sort.Set("sortMethod", JsNumber(env, f.sort_method));
@@ -108,7 +108,7 @@ Napi::Object AutoFilterToJs(Napi::Env env, const fm_auto_filter_t& f) {
   for (uint32_t i = 0; i < f.condition_count; ++i) {
     const fm_sort_condition_t& c = f.conditions[i];
     Napi::Object item = Napi::Object::New(env);
-    item.Set("ref", RangeToJs(env, c.ref));
+    item.Set("range", RangeToJs(env, c.ref));
     item.Set("descending", JsBool(env, c.descending));
     item.Set("sortBy", JsNumber(env, c.sort_by));
     item.Set("customList", JsStringOrNull(env, c.custom_list));
@@ -255,7 +255,7 @@ void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoF
 void ReadSortCondition(CheckedSpecReader& reader, const Napi::Object& spec, AutoFilterInput& in,
                        fm_sort_condition_t& c) {
   c = fm_sort_condition_t{};
-  PullRange(reader, spec, "ref", &c.ref);
+  PullRange(reader, spec, "range", &c.ref);
   c.descending = reader.Flag(spec, "descending", false);
   c.sort_by = reader.I32(spec, "sortBy", 0);
   std::string custom_list;
@@ -320,7 +320,7 @@ bool ReadAutoFilter(CheckedSpecReader& reader, const Napi::CallbackInfo& info, s
   f.column_count = static_cast<uint32_t>(in.columns.size());
   f.has_sort = has_sort ? 1 : 0;
   if (has_sort) {
-    PullRange(reader, sort, "ref", &f.sort_ref);
+    PullRange(reader, sort, "range", &f.sort_ref);
     f.column_sort = reader.Flag(sort, "columnSort", false);
     f.case_sensitive = reader.Flag(sort, "caseSensitive", false);
     f.sort_method = reader.I32(sort, "sortMethod", 0);

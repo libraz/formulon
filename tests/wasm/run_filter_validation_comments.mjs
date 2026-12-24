@@ -95,11 +95,11 @@ export function registerFilterValidationComments(Module, test) {
           },
         ],
         sort: {
-          ref: range(1, 0, 5, 2),
+          range: range(1, 0, 5, 2),
           columnSort: false,
           caseSensitive: true,
           sortMethod: SortMethod.None,
-          conditions: [{ ref: range(1, 0, 5, 0), descending: true, sortBy: SortBy.Value, customList: '' }],
+          conditions: [{ range: range(1, 0, 5, 0), descending: true, sortBy: SortBy.Value, customList: '' }],
         },
       };
       wb.setAutoFilter(0, filter);
@@ -121,6 +121,10 @@ export function registerFilterValidationComments(Module, test) {
       assert.deepEqual(af.columns[2].conditions, filter.columns[2].conditions);
       assert.equal(af.sort.caseSensitive, true);
       assert.equal(af.sort.conditions.length, 1);
+      assert.deepEqual(af.sort.range, filter.sort.range);
+      assert.deepEqual(af.sort.conditions[0].range, filter.sort.conditions[0].range);
+      assert.equal(Object.hasOwn(af.sort, 'ref'), false);
+      assert.equal(Object.hasOwn(af.sort.conditions[0], 'ref'), false);
       assert.equal(af.sort.conditions[0].descending, true);
 
       // get -> set of the unchanged record is a no-op.

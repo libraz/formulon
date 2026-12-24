@@ -10575,11 +10575,6 @@ function installCallGuards(proto, workbookOf, liveRaw, activeCalls) {
 }
 
 const rangeKey = (record) => renamed(record, 'rect', 'range');
-const sortRead = (sort) =>
-  sort === null || sort === undefined
-    ? sort
-    : { ...renamed(sort, 'ref', 'range'), conditions: sort.conditions.map((c) => renamed(c, 'ref', 'range')) };
-const autoFilterRead = (filter) => (isObject(filter) ? { ...filter, sort: sortRead(filter.sort) } : filter);
 
 // Arguments the generated forwarders pass on whole: `Class.method` -> [position in the public call, type]. A
 // `bytes` argument is normalised to a `Uint8Array`; a `value` argument must be a tagged `Value` record.
@@ -10593,7 +10588,6 @@ const ARG_TYPES = Object.freeze({
 // Reads whose raw record names a key other than the public one, by `Class.method`: the result as the public record.
 const READ_ADAPTERS = Object.freeze({
   'Sheet.getArrayFormula': rangeKey,
-  'Sheet.getAutoFilter': autoFilterRead,
   'Sheet.getDataTable': rangeKey,
   'Sheet.getHyperlink': rangeKey,
   'Sheet.getPagination': (pagination) => ({ ...pagination, pages: pagination.pages.map(rangeKey) }),
@@ -10601,28 +10595,7 @@ const READ_ADAPTERS = Object.freeze({
   'Sheet.listHyperlinks': (links) => links.map(rangeKey),
   'Pivot.getSpill': rangeKey,
   'PivotCache.getRecordValue': (record) => ({ value: nativeOf(record.value), isDate: record.isDate }),
-  'Table.getAutoFilter': autoFilterRead,
   'Workbook.parseReference': rangeKey,
-});
-
-const autoFilterInput = (filter) =>
-  isObject(filter) && isObject(filter.sort)
-    ? {
-        ...filter,
-        sort: {
-          ...renamed(filter.sort, 'range', 'ref'),
-          ...(Array.isArray(filter.sort.conditions)
-            ? { conditions: filter.sort.conditions.map((c) => renamed(c, 'range', 'ref')) }
-            : {}),
-        },
-      }
-    : filter;
-
-// Inputs whose raw record names a key other than the public one, by `Class.method`: the arguments as the raw
-// method takes them.
-const ARG_ADAPTERS = Object.freeze({
-  'Sheet.setAutoFilter': (args) => [autoFilterInput(args[0]), ...args.slice(1)],
-  'Table.setAutoFilter': (args) => [autoFilterInput(args[0]), ...args.slice(1)],
 });
 
 /**
@@ -10645,8 +10618,7 @@ function installForwarders(proto, owner, entries, Raw, call) {
     const where = `${owner}.${name}`;
     const family = LIST_FAMILIES[where];
     const adaptRead = READ_ADAPTERS[where] ?? ((result) => result);
-    const adaptOwn = ARG_ADAPTERS[where] ?? ((args) => args);
-    const adaptArgs = (args) => adaptOwn(args).map(recordThrown);
+    const adaptArgs = (args) => args.map(recordThrown);
     if (family !== undefined) {
       const [count, element] = family;
       defineMethod(

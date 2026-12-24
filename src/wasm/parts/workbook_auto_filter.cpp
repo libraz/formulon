@@ -127,7 +127,7 @@ emscripten::val filter_column_to_val(const fm_filter_column_t& c) {
 
 emscripten::val sort_condition_to_val(const fm_sort_condition_t& c) {
   emscripten::val o = emscripten::val::object();
-  o.set("ref", cell_rect_to_val(c.ref));
+  o.set("range", cell_rect_to_val(c.ref));
   o.set("descending", c.descending != 0);
   o.set("sortBy", c.sort_by);
   js_set_present_or_null(o, "dxfIndex", c.has_dxf_index, c.dxf_index);
@@ -150,7 +150,7 @@ emscripten::val auto_filter_to_val(const fm_auto_filter_t& f) {
     return o;
   }
   emscripten::val sort = emscripten::val::object();
-  sort.set("ref", cell_rect_to_val(f.sort_ref));
+  sort.set("range", cell_rect_to_val(f.sort_ref));
   sort.set("columnSort", f.column_sort != 0);
   sort.set("caseSensitive", f.case_sensitive != 0);
   sort.set("sortMethod", f.sort_method);
@@ -348,7 +348,7 @@ void pull_sort_condition(const emscripten::val& v, std::string_view path, std::s
                          fm_sort_condition_t& c, JsNarrowNumericReader& reader) {
   const auto at = [&](const char* key) { return binding::field_path(path, key); };
   c = fm_sort_condition_t{};
-  c.ref = js_pull_range(reader.value(v, "ref", at("ref").c_str()), &reader, at("ref"));
+  c.ref = js_pull_range(reader.value(v, "range", at("range").c_str()), &reader, at("range"));
   if (!reader.ok()) {
     return;
   }
@@ -419,7 +419,7 @@ void set_auto_filter(fm_workbook_t* wb, const AutoFilterOps& ops, uint32_t sheet
   std::vector<fm_sort_condition_t> conditions;
   if (js_value_present(sort)) {
     f.has_sort = 1;
-    f.sort_ref = js_pull_range(reader.value(sort, "ref", "sort.ref"), &reader, "sort.ref");
+    f.sort_ref = js_pull_range(reader.value(sort, "range", "sort.range"), &reader, "sort.range");
     if (!reader.ok()) {
       return;
     }

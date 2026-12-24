@@ -468,7 +468,7 @@ function refusesSubRecord(fn, path, constraint = 'an object') {
 
 test('an optional sub-record given as a non-record names its own path', async () => {
   await withWorkbook((wb, f) => {
-    const { ws, chart } = makeHandles(f, wb);
+    const { ws, chart, table } = makeHandles(f, wb);
     const { ooxml } = wb;
     const drawings = ws.listDrawings().length;
     refusesSubRecord(() => ws.addPicture(PNG_1X1, { anchor: 5 }), 'anchor');
@@ -479,7 +479,22 @@ test('an optional sub-record given as a non-record names its own path', async ()
     refusesSubRecord(() => ooxml.addDxf({ border: { left: 5 } }), 'border.left');
     refusesSubRecord(() => ooxml.addDxf({ fill: { gradient: 5 } }), 'fill.gradient');
     refusesSubRecord(() => ws.setAutoFilter({ range: 'A1:B3', sort: 5 }), 'sort');
+    // A partial rect passes the public range check, so the binding's own path is what names it.
+    const refusesSortRange = (fn, message) =>
+      assert.throws(fn, (e) => e instanceof TypeError && e.message === message, message);
+    refusesSortRange(
+      () => ws.setAutoFilter({ range: 'A1:B3', sort: { range: {}, conditions: [] } }),
+      'Sheet.setAutoFilter filter.sort.range.firstRow is required',
+    );
+    refusesSortRange(
+      () => ws.setAutoFilter({ range: 'A1:B3', sort: { range: 'A1:B3', conditions: [{ range: {} }] } }),
+      'Sheet.setAutoFilter filter.sort.conditions[0].range.firstRow is required',
+    );
     assert.equal(ws.getAutoFilter(), null);
+    refusesSortRange(
+      () => table.setAutoFilter({ range: 'A1:B2', sort: { range: 'A1:B2', conditions: [{ range: {} }] } }),
+      'Table.setAutoFilter filter.sort.conditions[0].range.firstRow is required',
+    );
     const rule = { type: f.CfRuleType.ColorScale, ranges: 'A1:A5' };
     refusesSubRecord(() => ws.addCfRule({ ...rule, colorScale: 5 }), 'colorScale');
     refusesSubRecord(() => ws.addCfRule({ ...rule, type: f.CfRuleType.DataBar, dataBar: 5 }), 'dataBar');
