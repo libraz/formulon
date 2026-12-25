@@ -25,6 +25,34 @@ bool CfvoReferencesOtherSheet(const CfValueObject& v, std::string_view own_sheet
 
 }  // namespace
 
+std::optional<std::string_view> missing_required_part(const CFRule& rule) {
+  const auto lacks = [](const std::optional<std::string>& formula) { return !formula.has_value() || formula->empty(); };
+  switch (rule.type) {
+    case RuleType::Expression:
+      return lacks(rule.formula1) ? std::optional<std::string_view>("formula1") : std::nullopt;
+    case RuleType::CellIs:
+      if (!rule.op.has_value()) {
+        return "op";
+      }
+      if (lacks(rule.formula1)) {
+        return "formula1";
+      }
+      if ((*rule.op == CellIsOperator::Between || *rule.op == CellIsOperator::NotBetween) && lacks(rule.formula2)) {
+        return "formula2";
+      }
+      return std::nullopt;
+    case RuleType::ContainsText:
+    case RuleType::NotContainsText:
+    case RuleType::BeginsWith:
+    case RuleType::EndsWith:
+      return rule.text.has_value() ? std::nullopt : std::optional<std::string_view>("text");
+    case RuleType::TimePeriod:
+      return rule.time_period.has_value() ? std::nullopt : std::optional<std::string_view>("time_period");
+    default:
+      return std::nullopt;
+  }
+}
+
 bool cfvo_holds_formula(const CfValueObject& v) {
   if (v.type == CfvoType::Formula) {
     return true;

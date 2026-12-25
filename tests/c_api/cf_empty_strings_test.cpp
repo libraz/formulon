@@ -235,7 +235,7 @@ TEST(CfEmptyStrings, ThresholdValueEmptyIsRefused) {
 // text: "" is a value
 // ---------------------------------------------------------------------------
 
-TEST(CfEmptyStrings, TextEmptyIsKeptAndAbsentStaysAbsent) {
+TEST(CfEmptyStrings, TextEmptyIsKeptAndAbsentIsRefused) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cf_rule_t rule = Rule(FM_CF_RULE_TYPE_CONTAINS_TEXT);
@@ -249,9 +249,10 @@ TEST(CfEmptyStrings, TextEmptyIsKeptAndAbsentStaysAbsent) {
     EXPECT_STREQ(out.formula1, "=NOT(ISERROR(SEARCH(\"\",A1)))");
   }
 
+  // A text rule requires its text, so an absent one is refused rather than stored.
   rule.text = nullptr;
-  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &id), 0) << fm_get_last_error_message();
-  EXPECT_EQ(ReadAt(wb, 1).text, nullptr);
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &id), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "text is required by the rule type");
 }
 
 TEST(CfEmptyStrings, TextUpdateToEmptyIsKept) {

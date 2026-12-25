@@ -166,16 +166,15 @@ test('addCfRule and updateCfRule: a colour-scale AutoMin or AutoMax threshold is
 
 // ---- text ----
 
-test('addCfRule: text "" is a value, omitted or null is absent', async () => {
+test('addCfRule: text "" is a value, omitted or null is refused', async () => {
   await withBook((_wb, ws, f) => {
     const rule = { type: f.CfRuleType.ContainsText, ranges: 'A1:A4' };
     const empty = ws.addCfRule({ ...rule, text: '' });
     assert.equal(ws.getCfRule(empty).text, '');
     assert.equal(ws.getCfRule(empty).formula1, '=NOT(ISERROR(SEARCH("",A1)))');
-    const absent = ws.addCfRule(rule);
-    const nulled = ws.addCfRule({ ...rule, text: null });
-    assert.equal(ws.getCfRule(absent).text, null);
-    assert.equal(ws.getCfRule(nulled).text, null);
+    // A text rule requires its text, so an absent one is refused rather than stored.
+    assert.throws(() => ws.addCfRule(rule), invalid(f));
+    assert.throws(() => ws.addCfRule({ ...rule, text: null }), invalid(f));
   });
 });
 

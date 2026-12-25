@@ -144,12 +144,13 @@ class TextTests(_Base):
     def _text_rule(self, **kwargs: object) -> CfTextRuleInput:
         return CfTextRuleInput(ranges=RANGE, type=CfRuleType.CONTAINS_TEXT, **kwargs)  # type: ignore[arg-type]
 
-    def test_empty_text_is_a_value_and_none_is_absent(self) -> None:
+    def test_empty_text_is_a_value_and_none_is_refused(self) -> None:
         empty = self.ws.add_cf_rule(self._text_rule(text=""))
         self.assertEqual(self.ws.get_cf_rule(empty).text, "")
         self.assertEqual(self.ws.get_cf_rule(empty).formula1, '=NOT(ISERROR(SEARCH("",A1)))')
-        absent = self.ws.add_cf_rule(self._text_rule(text=None))
-        self.assertIsNone(self.ws.get_cf_rule(absent).text)
+        # A text rule requires its text, so an absent one is refused rather than stored.
+        with self.assertRaises(InvalidArgumentError):
+            self.ws.add_cf_rule(self._text_rule(text=None))
 
     def test_update_to_empty_text_is_kept(self) -> None:
         rule_id = self.ws.add_cf_rule(CfTextRuleInput(ranges=RANGE, type=CfRuleType.BEGINS_WITH, text="ab"))

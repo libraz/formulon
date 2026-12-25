@@ -8568,7 +8568,10 @@ FM_API fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, size_t sheet_in
  *           non-`NULL` with `rule.has_dxf_index` 1 or fails as `fm_workbook_add_dxf` states,
  *           when a visual payload is missing / malformed, or when
  *           `rule.priority <= 0` and an existing rule already holds
- *           `INT32_MAX`, so the auto-assigned priority would overflow;
+ *           `INT32_MAX`, so the auto-assigned priority would overflow, or when the rule lacks a part its
+ *           type requires (`formula1` of an expression; `op` and `formula1` of a cell-is rule, and `formula2`
+ *           of a between / not-between one; `text` of the four text types; `time_period` of a time-period
+ *           rule), with message `<field> is required by the rule type` and context `field=<field>`;
  *         a parser status (1000-1014; `fm_get_last_parse_error` gives the code and position) when a non-empty
  * `rule.formula1`, `rule.formula2` or formula-typed `fm_cfvo_t` value does not parse (the rule is not stored).
  */
@@ -8815,7 +8818,8 @@ typedef struct {
  *         `FM_STATUS_NOT_FOUND` (6) when no rule of the sheet has `id`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field that cannot be
  *           cleared, `SET` carries a `NULL` string, a `SET` field is not used by the rule's type, or a
- *           `SET` value fails a check `fm_sheet_add_cf_rule` applies;
+ *           `SET` value fails a check `fm_sheet_add_cf_rule` applies, or the merged rule lacks a part its
+ *           type requires, as `fm_sheet_add_cf_rule` states;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `id` or a `SET` string is not valid UTF-8;
  *         a parser status (1000-1014; `fm_get_last_parse_error` gives the code and position) when a `SET`
  *           formula does not parse.

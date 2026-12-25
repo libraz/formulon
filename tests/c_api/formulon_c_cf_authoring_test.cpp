@@ -1263,13 +1263,15 @@ TEST(FormulonCApiCfMutate, LoadedTextRuleReportsAbsentAndEmptyText) {
   for (const char* text : texts) {
     fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
     rule.type = 7;
-    rule.text = text;
+    // A text rule without text cannot be authored; the first one drops its text in the model, as a file can carry it.
+    rule.text = text == nullptr ? "z" : text;
     rule.formula1 = "=NOT(ISERROR(SEARCH(\"y\",A1)))";
     rule.ranges = &range;
     rule.range_count = 1;
     const char* rule_id = nullptr;
     ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), 0) << fm_get_last_error_message();
   }
+  wb.handle->workbook().sheet(0).mutable_conditional_formats()[0].rules[0].text.reset();
   for (std::int32_t format :
        {static_cast<std::int32_t>(FM_WORKBOOK_FORMAT_XLSX), static_cast<std::int32_t>(FM_WORKBOOK_FORMAT_XLSB)}) {
     BufferGuard saved;
@@ -1526,4 +1528,109 @@ TEST(FormulonCApiCfMutate, ZeroPayloadSubPatchesLeaveThePayload) {
   EXPECT_EQ(after.stop_if_true, 1);
   ExpectSameDataBar(after, before);
   EXPECT_EQ(after.data_bar_fill.argb, before.data_bar_fill.argb);
+}
+
+// Mac Excel 365 refuses to author a rule lacking a part its type requires; the control beside each shape adds.
+TEST(FormulonCApiCfMutate, AddRefusesARuleMissingAPartItsTypeRequires) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t range{0, 0, 4, 0};
+  struct Case {
+    std::uint8_t type;
+    int op;
+    const char* formula1;
+    const char* formula2;
+    const char* text;
+    const char* missing;
+  };
+  const int none = -1;
+  const Case cases[] = {
+      {0, none, nullptr, nullptr, nullptr, "formula1"},
+      {1, none, "=3", nullptr, nullptr, "op"},
+      {1, FM_COMPARISON_OPERATOR_GREATER_THAN, nullptr, nullptr, nullptr, "formula1"},
+      {1, FM_COMPARISON_OPERATOR_BETWEEN, "=2", nullptr, nullptr, "formula2"},
+      {1, FM_COMPARISON_OPERATOR_NOT_BETWEEN, "=2", nullptr, nullptr, "formula2"},
+      {7, none, nullptr, nullptr, nullptr, "text"},
+      {8, none, nullptr, nullptr, nullptr, "text"},
+      {9, none, nullptr, nullptr, nullptr, "text"},
+      {10, none, nullptr, nullptr, nullptr, "text"},
+      {15, none, nullptr, nullptr, nullptr, "time_period"},
+  };
+  for (const Case& c : cases) {
+    fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+    rule.type = c.type;
+    if (c.op != none) {
+      rule.has_op = 1;
+      rule.op = c.op;
+    }
+    rule.formula1 = c.formula1;
+    rule.formula2 = c.formula2;
+    rule.text = c.text;
+    rule.ranges = &range;
+    rule.range_count = 1;
+    const char* rule_id = nullptr;
+    EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), FM_STATUS_INVALID_ARGUMENT)
+        << "type=" << static_cast<int>(c.type) << " missing=" << c.missing;
+    EXPECT_EQ(std::string(fm_get_last_error_message()), std::string(c.missing) + " is required by the rule type");
+    EXPECT_NE(std::string(fm_get_last_error_context()).find(std::string("field=") + c.missing), std::string::npos)
+        << fm_get_last_error_context();
+  }
+  std::size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+  EXPECT_EQ(count, 0U);
+
+  // The controls: each missing part supplied, and an empty text, which Excel was not asked about, is kept.
+  fm_cf_rule_t between = CellIsRule("=2");
+  between.op = FM_COMPARISON_OPERATOR_BETWEEN;
+  between.formula2 = "=4";
+  EXPECT_FALSE(AddRule(wb, between, &range).empty());
+  fm_cf_rule_t empty_text = FM_STRUCT_INIT(fm_cf_rule_t);
+  empty_text.type = 7;
+  empty_text.text = "";
+  EXPECT_FALSE(AddRule(wb, empty_text, &range).empty());
+  fm_cf_rule_t period = FM_STRUCT_INIT(fm_cf_rule_t);
+  period.type = 15;
+  period.has_time_period = 1;
+  period.time_period = FM_DATE_PERIOD_TODAY;
+  EXPECT_FALSE(AddRule(wb, period, &range).empty());
+}
+
+// An update is judged on the merged rule: clearing a required formula, or turning a rule into one that needs a
+// formula it lacks, is refused and leaves the rule as it was.
+TEST(FormulonCApiCfMutate, UpdateRefusesAMergedRuleMissingARequiredPart) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t range{0, 0, 4, 0};
+  fm_cf_rule_t between = CellIsRule("=2");
+  between.op = FM_COMPARISON_OPERATOR_BETWEEN;
+  between.formula2 = "=4";
+  const std::string between_id = AddRule(wb, between, &range);
+  const std::string greater_id = AddRule(wb, CellIsRule("=3"), &range);
+
+  fm_cf_rule_t expression = FM_STRUCT_INIT(fm_cf_rule_t);
+  expression.type = 0;
+  expression.formula1 = "=A1>2";
+  const std::string expression_id = AddRule(wb, expression, &range);
+
+  fm_cf_rule_patch_t clear2 = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  clear2.formula2_op = FM_PATCH_OP_CLEAR;
+  EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, between_id.c_str(), &clear2), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "formula2 is required by the rule type");
+  EXPECT_STREQ(ReadRule(wb, 0).formula2, "=4");
+
+  fm_cf_rule_patch_t to_between = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  to_between.op_op = FM_PATCH_OP_SET;
+  to_between.op = FM_COMPARISON_OPERATOR_BETWEEN;
+  EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, greater_id.c_str(), &to_between), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ReadRule(wb, 1).op, FM_COMPARISON_OPERATOR_GREATER_THAN);
+
+  fm_cf_rule_patch_t clear1 = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  clear1.formula1_op = FM_PATCH_OP_CLEAR;
+  EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, expression_id.c_str(), &clear1), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "formula1 is required by the rule type");
+  EXPECT_STREQ(ReadRule(wb, 2).formula1, "=A1>2");
+
+  to_between.formula2_op = FM_PATCH_OP_SET;
+  to_between.formula2 = "=9";
+  EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, greater_id.c_str(), &to_between), 0) << fm_get_last_error_message();
 }

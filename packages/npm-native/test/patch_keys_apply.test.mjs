@@ -696,7 +696,8 @@ const CF_RULE = {
     stopIfTrue: k(FLIP),
     dxfIndex: k(0, { clear: true }),
     ranges: k('B1:B2', { get: (r) => plain(r.ranges), want: [rect(0, 1, 1, 1)] }),
-    formula1: k('4', { clear: true, want: '=4' }),
+    // Clearing a formula the rule type requires is refused; api_cf_validation_styles pins that.
+    formula1: k('4', { want: '=4' }),
     formula2: withCf(
       {
         type: f.CfRuleType.CellIs,
@@ -704,7 +705,7 @@ const CF_RULE = {
         formula1: '3',
         formula2: '9',
       },
-      k('8', { clear: true, want: '=8' }),
+      k('8', { want: '=8' }),
     ),
     operator: k(f.ComparisonOperator.LessThan),
     rank: withCf({ type: f.CfRuleType.Top10, rank: 1 }, k(2)),

@@ -795,7 +795,14 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::v
   if (auto rc = copy_payloads(rule, out_rule); rc != 0) {
     return rc;
   }
-  return check_cfvo_formulas(wb, kept, out_rule);
+  if (auto rc = check_cfvo_formulas(wb, kept, out_rule); rc != 0) {
+    return rc;
+  }
+  if (const auto missing = formulon::cf::missing_required_part(*out_rule)) {
+    const std::string field(*missing);
+    return invalid_argument((field + " is required by the rule type").c_str(), "field=" + field);
+  }
+  return 0;
 }
 
 std::vector<formulon::cf::CFCellRange> sqref_from_c(const fm_cell_rect_t* ranges, std::size_t count) {

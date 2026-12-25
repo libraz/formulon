@@ -6,6 +6,7 @@
 #define FORMULON_CF_CF_RULE_TRAITS_H_
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,6 +29,11 @@ bool rule_is_x14_only(const CFRule& rule, std::string_view own_sheet, const std:
 /// True when an x14-only `rule` keeps `stopIfTrue` across an Excel save. Excel drops it from a data bar and from a
 /// stock icon set stored only in the x14 extension, so both writers leave it out for those.
 bool x14_only_rule_carries_stop_if_true(const CFRule& rule);
+
+/// The first part `rule`'s type requires that it lacks, by its field name: `op`, `formula1`, `formula2` (between
+/// and not between), `text` (the four text kinds) or `time_period`; an empty formula counts as absent. `nullopt`
+/// when nothing is missing. Excel refuses to author such a rule, though it keeps one read from a file.
+std::optional<std::string_view> missing_required_part(const CFRule& rule);
 
 /// True when a structural edit at a range's far edge splits the range for `rule`: it ranks the range (top/bottom N,
 /// above/below average, duplicate/unique values) or has a min, max or percent threshold (autoMin/autoMax count as

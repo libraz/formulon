@@ -354,14 +354,17 @@ describe('updateCfRule changes the named keys of one rule', () => {
     });
   });
 
-  it('formula1 and dxfIndex clear with null and ranges replace', () => {
+  it('a required formula1 refuses a null clear; dxfIndex clears and ranges replace', () => {
     withSheet((ws, wb) => {
       wb.ooxml.addDxf({ font: { bold: true } });
       ws.addCfRule({ ...expression, dxfIndex: 0 });
-      ws.updateCfRule(0, { ranges: 'B1:B2', formula1: null, dxfIndex: null });
+      // An expression rule requires its formula, so clearing it is refused and changes nothing.
+      expectCode(() => ws.updateCfRule(0, { formula1: null }), StatusCode.InvalidArgument);
+      assert.equal(ws.listCfRules()[0].dxfIndex, 0);
+      ws.updateCfRule(0, { ranges: 'B1:B2', dxfIndex: null });
       const rule = ws.listCfRules()[0];
       assert.deepEqual(rule.ranges, [{ firstRow: 0, firstCol: 1, lastRow: 1, lastCol: 1 }]);
-      assert.equal(rule.formula1, null);
+      assert.notEqual(rule.formula1, null);
       assert.equal(rule.dxfIndex, null);
       expectTypeError(() => ws.updateCfRule(0, { ranges: null }));
       expectCode(() => ws.updateCfRule(0, { ranges: [] }), StatusCode.InvalidArgument);
