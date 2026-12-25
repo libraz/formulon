@@ -15,16 +15,24 @@ where the facade substitutes an array for them (`ABSENT_ARGS` of packages/npm/co
 array or `Uint8Array` in the method body but whose raw layout has no generated parameter name stays on `object`
 until it can be named, so the refusal keeps its name; `DEFERRED_POSITIONS` lists those with the kind they move to,
 and a row goes when its position moves.
+
+A raw op that takes a `_patch_t` reads a missing patch (`null` or `undefined`) as `<Call> <param> is required`, so
+its registration carries the `object` mask at the patch position, the last raw argument. `patch-guards` below maps
+every C function with a `const fm_*_patch_t*` parameter to its raw method through the ledger and the generated
+parameter names, and holds `tools/api/raw_patch_ops.json` (the op table the raw binding tests run over) to that
+mapping. `PATCH_EXEMPTION` is the one op whose raw call takes the patch as separate positional arguments.
 """
 
 from __future__ import annotations
 
 import importlib
+import json
 import re
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .surface_files import NPM_COMMON_MJS, REPO_ROOT
+from .api_conventions import CFunction, parse_header
+from .surface_files import CAPI_HEADER, NPM_COMMON_MJS, REPO_ROOT, _read
 
 #: The masks a position of this check is told apart by.
 KINDS = ("object", "array", "bytes")
@@ -83,6 +91,28 @@ DEFERRED_POSITIONS: Dict[str, Dict[int, Tuple[str, str]]] = {
 _DESCRIBED = {"array": "an array", "bytes": "a byte input"}
 _HELD = {"array": "array", "bytes": "byte input"}
 
+#: The committed op table of the raw patch tests: one row per raw method that takes a `_patch_t`.
+PATCH_OPS_TABLE = REPO_ROOT / "tools" / "api" / "raw_patch_ops.json"
+
+#: `(raw method, C function, position, reason)`: the one raw op that takes a `_patch_t` without an `object` mask at
+#: its patch position. `position` is where the patch sits in the facade call, after the leading raw arguments the
+#: facade supplies.
+PATCH_EXEMPTION = (
+    "updatePivotGrandTotals",
+    "fm_sheet_update_pivot_grand_totals",
+    2,
+    "its raw call takes the patch as separate positional arguments, each already required",
+)
+
+#: `{C function: reason}`: the C functions that take a `_patch_t` and are published to no JS binding, so they have no
+#: raw method. A reason is the ledger entry's own.
+C_ONLY_PATCH_FUNCTIONS: Dict[str, str] = {
+    "fm_sheet_update_cf_rule_at": (
+        "the bindings update by position through update<X>(index); only the C name carries `_at`"
+    ),
+}
+
+_PATCH_PARAM = re.compile(r"\bconst\s+fm_\w+_patch_t\s*\*")
 _ABSENT_ARGS = re.compile(r"const ABSENT_ARGS = Object\.freeze\(\{(.*?)\}\);", re.S)
 _ABSENT_ROW = re.compile(r"'([\w.]+)':\s*\[(\d+),\s*(\[)")
 
@@ -203,3 +233,166 @@ def check_positional_kinds(
         if raw not in registered
     )
     return problems
+
+
+def _is_patch(param: Any) -> bool:
+    return _PATCH_PARAM.search(param.ctype) is not None
+
+
+def _placeholder(spec: Mapping[str, int], index: int) -> str:
+    """The kind of value a test passes at raw position `index` to get past its guard."""
+    for kind in ("object", "array", "bytes", "string"):
+        if spec.get(kind, 0) >> index & 1:
+            return kind
+    return "number"
+
+
+def patch_ops(
+    functions: Sequence[CFunction],
+    ledger: Any,
+    entries: Sequence[Tuple[str, str, int, Mapping[str, int]]],
+    names: Mapping[str, Sequence[str]],
+    exemption: Tuple[str, str, int, str] = PATCH_EXEMPTION,
+    c_only: Mapping[str, str] = C_ONLY_PATCH_FUNCTIONS,
+) -> Tuple[List[Dict[str, Any]], List[str]]:
+    """`(rows, problems)`: the op table of every raw method that takes a `_patch_t`, and what stops a mapping.
+
+    A row is `{raw, call, param, position, before}`: the raw method, the call label and parameter name its guard
+    words `<call> <param> is required` with (generated `kParamNames`), the patch position (the last raw argument)
+    and the kind of placeholder each earlier position needs. The `object` mask at that position is judged here.
+    """
+    wasm_guards = importlib.import_module("gen_wasm_positional_guards")
+    scope = importlib.import_module("facade_scope")
+    registered = {entry[0]: entry for entry in entries}
+    by_c: Dict[str, List[dict]] = {}
+    for entry in ledger.entries.values():
+        if isinstance(entry, dict) and isinstance(entry.get("c"), str):
+            by_c.setdefault(entry["c"], []).append(entry)
+    exempt_raw, exempt_c, exempt_position, _reason = exemption
+    by_name = {function.name: function for function in functions}
+    rows: List[Dict[str, Any]] = []
+    problems: List[str] = []
+
+    stale = None
+    function = by_name.get(exempt_c)
+    if function is None or not any(_is_patch(param) for param in function.params):
+        stale = f"{exempt_c} takes no `_patch_t`"
+    elif not any(scope.raw_name(entry, "js") == exempt_raw for entry in by_c.get(exempt_c, [])):
+        stale = f"the ledger no longer names {exempt_raw} for {exempt_c}"
+    elif exempt_raw not in registered:
+        stale = f"{exempt_raw} has no registration"
+    elif _kinds(registered[exempt_raw][3]).get(exempt_position) == "object":
+        stale = f"{exempt_raw} now takes an object at position {exempt_position}"
+    if stale is not None:
+        problems.append(f"patch-guards: PATCH_EXEMPTION is stale: {stale}")
+
+    for name in sorted(c_only):
+        function = by_name.get(name)
+        if function is None:
+            problems.append(f"patch-guards: C_ONLY_PATCH_FUNCTIONS is stale: {name} no longer exists")
+        elif not any(_is_patch(param) for param in function.params):
+            problems.append(f"patch-guards: C_ONLY_PATCH_FUNCTIONS is stale: {name} takes no `_patch_t`")
+        elif any(scope._on_language(op, "js") for op in by_c.get(name, [])):
+            problems.append(f"patch-guards: C_ONLY_PATCH_FUNCTIONS is stale: {name} now has a js op")
+
+    for function in sorted(functions, key=lambda f: f.name):
+        if not any(_is_patch(param) for param in function.params):
+            continue
+        if function.name == exempt_c:
+            continue
+        # A C function taking two patches (common + specific: picture, shape, slicer) takes them as one raw object.
+        inputs = [param for param in function.params if not param.name.startswith("out_")]
+        if not inputs or not _is_patch(inputs[-1]):
+            problems.append(f"patch-guards: {function.name} does not take its patch as the last input parameter")
+            continue
+        ops = by_c.get(function.name, [])
+        if not ops:
+            problems.append(f"patch-guards: {function.name} has no ledger entry, so no raw method is found")
+            continue
+        if not any(scope._on_language(op, "js") for op in ops):
+            if function.name not in c_only:
+                problems.append(
+                    f"patch-guards: {function.name} takes a `_patch_t` and has no js op; "
+                    "list it in C_ONLY_PATCH_FUNCTIONS or publish it to JS"
+                )
+            continue
+        for op in ops:
+            if not scope._on_language(op, "js"):
+                continue
+            raw = scope.raw_name(op, "js")
+            if raw is None:
+                problems.append(f"patch-guards: {function.name} is published to JS but names no raw method")
+            elif raw not in registered:
+                problems.append(f"patch-guards: {function.name} maps to {raw}, which has no registration")
+            else:
+                _raw, label, supplied, spec = registered[raw]
+                _label, call_names = wasm_guards._call(label, supplied, dict(names))
+                position = len(call_names) - 1
+                param = call_names[position] if call_names else ""
+                if not param:
+                    problems.append(
+                        f"patch-guards: {raw} ({function.name}) has no generated parameter name at its patch position"
+                    )
+                    continue
+                kind = _kinds(spec).get(position)
+                if kind != "object":
+                    problems.append(
+                        f"patch-guards: {raw} ({function.name}) carries "
+                        f"{'the ' + kind + ' mask' if kind else 'no object mask'} at its patch position {position}"
+                        f" ({param}); a missing patch must read '{label} {param} is required'"
+                    )
+                rows.append(
+                    {
+                        "raw": raw,
+                        "call": label,
+                        "param": param,
+                        "position": position,
+                        "before": [_placeholder(spec, index) for index in range(position)],
+                    }
+                )
+    rows.sort(key=lambda row: row["raw"])
+    return rows, problems
+
+
+def check_patch_guards(
+    functions: Optional[Sequence[CFunction]] = None,
+    ledger: Any = None,
+    entries: Optional[Sequence[Tuple[str, str, int, Mapping[str, int]]]] = None,
+    names: Optional[Mapping[str, Sequence[str]]] = None,
+    table: Optional[Sequence[Mapping[str, Any]]] = None,
+    exemption: Tuple[str, str, int, str] = PATCH_EXEMPTION,
+    c_only: Mapping[str, str] = C_ONLY_PATCH_FUNCTIONS,
+) -> List[str]:
+    """One problem per raw patch op whose registration lacks the `object` mask at the patch position, per C patch
+    function with no raw method, per stale exemption, and per row of `raw_patch_ops.json` that differs from the
+    mapping (`python3 tools/api/gen_raw_patch_ops.py --write` rewrites the file)."""
+    gen = _codegen()
+    if functions is None:
+        functions = parse_header(_read(CAPI_HEADER))[0]
+    if ledger is None:
+        ledger = importlib.import_module("facade_scope").load()
+    if entries is None:
+        entries = gen.raw_layout_entries(ledger)
+    if names is None:
+        names = importlib.import_module("gen_wasm_positional_guards")._param_names()
+    if table is None:
+        table = json.loads(PATCH_OPS_TABLE.read_text(encoding="utf-8"))["ops"]
+    rows, problems = patch_ops(functions, ledger, entries, names, exemption, c_only)
+    have = {row.get("raw"): row for row in table}
+    for row in rows:
+        listed = have.pop(row["raw"], None)
+        if listed is None:
+            problems.append(f"patch-guards: {PATCH_OPS_TABLE.name} lists no row for {row['raw']}")
+        elif dict(listed) != row:
+            problems.append(
+                f"patch-guards: {PATCH_OPS_TABLE.name} row for {row['raw']} is {dict(listed)}, expected {row}"
+            )
+    problems.extend(
+        f"patch-guards: {PATCH_OPS_TABLE.name} lists {raw}, which takes no `_patch_t`" for raw in sorted(have)
+    )
+    return problems
+
+
+def check_positional() -> List[str]:
+    """`positional-kinds`: the array / bytes / object masks of every registration, and the patch guards."""
+    return check_positional_kinds() + check_patch_guards()

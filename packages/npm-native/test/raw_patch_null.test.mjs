@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
@@ -283,3 +283,36 @@ for (const [what, key, list, text] of [...filterRefusals('hiddenSeries'), ...fil
     });
   });
 }
+
+// A missing patch to a raw patch op is required. The op list is tools/api/raw_patch_ops.json, which the
+// positional-kinds check holds to the C header and the registrations; `before` is the kind of placeholder each
+// position ahead of the patch needs.
+const PATCH_OPS = JSON.parse(
+  readFileSync(path.resolve(testDir, '..', '..', '..', 'tools', 'api', 'raw_patch_ops.json'), 'utf8'),
+).ops;
+const PLACEHOLDERS = {
+  number: () => 0,
+  object: () => ({}),
+  string: () => '',
+  array: () => [],
+  bytes: () => new Uint8Array(0),
+};
+
+test('a missing patch to a raw patch op is required', () => {
+  assert.ok(PATCH_OPS.length > 0);
+  withWorkbook((wb) => {
+    for (const op of PATCH_OPS) {
+      for (const absent of [null, undefined]) {
+        const args = [...op.before.map((kind) => PLACEHOLDERS[kind]()), absent];
+        assert.throws(
+          () => wb[op.raw](...args),
+          (e) => {
+            assert.ok(e instanceof TypeError, `${op.raw}(${absent}): expected a TypeError, got ${e}`);
+            assert.equal(e.message, `${op.call} ${op.param} is required`);
+            return true;
+          },
+        );
+      }
+    }
+  });
+});

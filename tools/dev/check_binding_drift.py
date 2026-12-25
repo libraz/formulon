@@ -161,7 +161,12 @@ Checks:
                   each mask sits on a parameter whose type holds that kind. A
                   registration whose raw layout does not follow its d.ts
                   signature is judged by the `RAW_LAYOUT_KINDS` table of
-                  binding_drift/positional_kinds.py instead.
+                  binding_drift/positional_kinds.py instead. A raw op that
+                  takes a `_patch_t` (every C function with a
+                  `const fm_*_patch_t*` parameter, mapped to its raw method
+                  through the ledger) carries the `object` mask at the patch
+                  position, and tools/api/raw_patch_ops.json lists exactly
+                  those ops for the raw binding tests.
   patch-reads
                   A patch reader (`ClassifyPatchKey`, `Probe`, `Read*Op`,
                   `Patch*`, `js_patch_*`, a `WR*` field-table row) resolves to
@@ -270,7 +275,7 @@ from binding_drift.engine_messages import check_engine_messages
 from binding_drift.facade_null_gates import check_facade_null_gates
 from binding_drift.patch_nullability import check_patch_nullability
 from binding_drift.patch_reads import check_patch_reads
-from binding_drift.positional_kinds import check_positional_kinds
+from binding_drift.positional_kinds import check_positional
 from binding_drift.python_checks import (
     check_python_call_signatures,
     check_python_exports,
@@ -321,7 +326,7 @@ CHECKS = {
     "facade-null-gates": check_facade_null_gates,
     "engine-messages": check_engine_messages,
     "sheet-kind-guard": check_sheet_kind_guard,
-    "positional-kinds": check_positional_kinds,
+    "positional-kinds": check_positional,
     "patch-reads": check_patch_reads,
     "tristate-reads": check_tristate_reads,
     "style-record-fields": check_style_record_fields,

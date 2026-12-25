@@ -55,6 +55,7 @@ from tools.dev.binding_drift.patch_reads_test import (  # noqa: F401
     PatchReadsTest,
 )
 from tools.dev.binding_drift.positional_kinds_test import (  # noqa: F401
+    PatchGuardsTest,
     PositionalKindsTest,
 )
 from tools.dev.binding_drift.sheet_kind_guard_test import (  # noqa: F401
