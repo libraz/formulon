@@ -16,6 +16,7 @@
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
+#include "io/ooxml/relationship_writer.h"
 #include "io/ooxml/zip_part_writer.h"
 #include "io/ooxml_defs.h"
 #include "io/theme_part.h"
@@ -69,36 +70,6 @@ std::string content_type_for_ext(const Workbook& wb, const std::string& ext) {
     return "image/vnd.ms-photo";
   }
   return "application/octet-stream";
-}
-
-/// `to` relative to directory `from_dir` (both package paths, no leading slash).
-std::string relative_path(std::string_view from_dir, std::string_view to) {
-  std::vector<std::string_view> base;
-  std::vector<std::string_view> dest;
-  const auto split = [](std::string_view path, std::vector<std::string_view>& out) {
-    while (!path.empty()) {
-      const std::size_t slash = path.find('/');
-      out.push_back(path.substr(0, slash));
-      path = slash == std::string_view::npos ? std::string_view() : path.substr(slash + 1);
-    }
-  };
-  split(from_dir, base);
-  split(to, dest);
-  std::size_t common = 0;
-  while (common < base.size() && common + 1 < dest.size() && base[common] == dest[common]) {
-    ++common;
-  }
-  std::string out;
-  for (std::size_t i = common; i < base.size(); ++i) {
-    out += "../";
-  }
-  for (std::size_t i = common; i < dest.size(); ++i) {
-    out.append(dest[i]);
-    if (i + 1 < dest.size()) {
-      out += '/';
-    }
-  }
-  return out;
 }
 
 std::string rels_xml(const std::vector<ooxml::DrawingRel>& rels) {
@@ -256,7 +227,7 @@ Expected<void, Error> apply_theme_package(Workbook& wb, const std::uint8_t* data
     }
     ooxml::DrawingRel rel = std::move(item.rel);
     if (!rel.external) {
-      rel.target = relative_path(ooxml::dir_of(path), item.media_path);
+      rel.target = TargetRelativeToPart(path, item.media_path);
     }
     new_rels.push_back(std::move(rel));
   }
