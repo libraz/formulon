@@ -70,6 +70,7 @@ from ._c import (
     _call_message,
     _NoCopy,
     _past_count,
+    _refuse_none_keys,
     _require_bool,
     _require_number,
     _require_sequence,
@@ -2823,6 +2824,7 @@ class Workbook(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
+        _refuse_none_keys({"enabled": enabled, "max_iterations": max_iterations, "max_change": max_change})
         fields: Dict[str, object] = {}
         if enabled is not UNCHANGED:
             fields["enabled_op"] = _PATCH_SET

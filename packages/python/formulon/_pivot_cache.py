@@ -9,7 +9,17 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Union
 
 from . import _structs as S
-from ._c import LIB, FormulonError, _argument_message, _NoCopy, _require_bool, _sint, _uint, fm_value_t_size
+from ._c import (
+    LIB,
+    FormulonError,
+    _argument_message,
+    _NoCopy,
+    _refuse_none_keys,
+    _require_bool,
+    _sint,
+    _uint,
+    fm_value_t_size,
+)
 from ._inputs import date_serial
 from ._status import StatusCode
 from ._workbook import (
@@ -208,6 +218,7 @@ class PivotCache(_NoCopy):
           TypeError: when ``save_data`` or ``refresh_on_load`` is not a ``bool``.
           InvalidArgumentError: for a negative ``missing_items_limit``.
         """
+        _refuse_none_keys({"save_data": save_data, "refresh_on_load": refresh_on_load})
         values: Dict[str, object] = {}
         for name, flag in (("save_data", save_data), ("refresh_on_load", refresh_on_load)):
             if flag is not UNCHANGED:

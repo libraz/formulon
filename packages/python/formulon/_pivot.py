@@ -12,14 +12,27 @@ import struct
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, overload
 
 from . import _structs as S
-from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _sint, _uint
+from ._c import (
+    LIB,
+    FormulonError,
+    _argument_message,
+    _call_message,
+    _NoCopy,
+    _refuse_none_keys,
+    _require_bool,
+    _sint,
+    _uint,
+)
 from ._handle_tables import CELL_ARGS
 from ._inputs import serial_datetime
 from ._status import StatusCode
 from ._workbook import (
     _PATCH_CLEAR,
     _PATCH_SET,
+    _PIVOT_FIELD_PATCH_CLEARABLE,
+    _PIVOT_ITEM_PATCH_CLEARABLE,
     _PIVOT_NO_DATA_FIELD,
+    _PIVOT_STYLE_PATCH_CLEARABLE,
     _PIVOT_VALUES_FIELD_C,
     _STATUS_NOT_FOUND,
     PIVOT_VALUES_FIELD,
@@ -377,6 +390,7 @@ class Pivot(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
+        _refuse_none_keys({"rows": rows, "columns": columns})
         values: Dict[str, object] = {}
         for name, value in (("rows", rows), ("columns", columns)):
             if value is not UNCHANGED:
@@ -457,6 +471,7 @@ class Pivot(_NoCopy):
             )
             if value is not UNCHANGED
         }
+        _refuse_none_keys(patch, _PIVOT_STYLE_PATCH_CLEARABLE)
         for key, value in patch.items():
             if key == "style_name":
                 if value is not None and not isinstance(value, str):
@@ -601,14 +616,13 @@ class Pivot(_NoCopy):
         """
         arguments = dict(locals())
         given = {name: arguments[name] for name in _PIVOT_OPTION_NAMES if arguments[name] is not UNCHANGED}
+        _refuse_none_keys(given, _PIVOT_OPTION_TEXTS)
         for name, value in given.items():
             if name in _PIVOT_OPTION_TEXTS:
                 if value is not None and not isinstance(value, str):
                     raise TypeError(_argument_message(name, "must be a string"))
             elif name in _PIVOT_OPTION_FLAGS:
                 _require_bool(value, name)
-            elif value is None:
-                raise TypeError(_argument_message(name, "must not be None"))
         h, sheet, pivot_index = self._locate()
         values: Dict[str, object] = {}
         with _ArgScope() as scope:
@@ -863,6 +877,7 @@ class Pivot(_NoCopy):
             )
             if value is not UNCHANGED
         }
+        _refuse_none_keys(patch, _PIVOT_FIELD_PATCH_CLEARABLE)
         for key, value in patch.items():
             if key in ("custom_name", "number_format", "sort_by_field"):
                 if value is not None and not isinstance(value, str):
@@ -1184,6 +1199,7 @@ class Pivot(_NoCopy):
             for key, value in (("visible", visible), ("show_detail", show_detail), ("caption", caption))
             if value is not UNCHANGED
         }
+        _refuse_none_keys(patch, _PIVOT_ITEM_PATCH_CLEARABLE)
         for key, value in patch.items():
             if key == "caption":
                 if value is not None and not isinstance(value, str):

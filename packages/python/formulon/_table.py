@@ -10,7 +10,7 @@ from typing import Mapping, Optional, Sequence, Tuple, Union
 
 from . import _structs as S
 from ._auto_filter import _normalize_auto_filter, _read_auto_filter
-from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _uint
+from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _refuse_none_keys, _require_bool, _uint
 from ._status import StatusCode
 from ._workbook import (
     _PATCH_CLEAR,
@@ -268,6 +268,7 @@ class Table(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
+        _refuse_none_keys({"range": range, "header_row": header_row, "totals_row": totals_row, "columns": columns})
         for key, flag in (("header_row", header_row), ("totals_row", totals_row)):
             if flag is not UNCHANGED:
                 _require_bool(flag, key)
@@ -407,6 +408,7 @@ class Table(_NoCopy):
             "show_row_stripes": show_row_stripes,
             "show_column_stripes": show_column_stripes,
         }
+        _refuse_none_keys(toggles)
         for key, value in toggles.items():
             if value is not UNCHANGED:
                 _require_bool(value, key)

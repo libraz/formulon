@@ -55,7 +55,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
 from types import FrameType
-from typing import Any, Callable, Dict, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
 import wasmtime
 
@@ -136,6 +136,13 @@ def _argument_message(path: str, constraint: str) -> str:
     """``<Class>.<method> <path> <constraint>`` for the public call on the stack; the call is omitted when none."""
     assert path
     return " ".join(part for part in (_call_label(), path, constraint) if part)
+
+
+def _refuse_none_keys(patch: Mapping[str, Any], clearable: Sequence[str] = (), path: str = "") -> None:
+    """Refuse ``None`` on a key of ``patch`` outside ``clearable``: ``<call> <path>.<key> must not be None``."""
+    for key, value in patch.items():
+        if value is None and key not in clearable:
+            raise TypeError(_argument_message(f"{path}.{key}" if path else key, "must not be None"))
 
 
 def _call_message(constraint: str, label: str = "") -> str:

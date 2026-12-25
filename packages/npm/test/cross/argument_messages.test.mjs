@@ -34,7 +34,7 @@ function refusal(formulon, fn) {
     const cache = wb.addPivotCache();
     const pivot = ws.addPivot({ name: 'P1', cacheId: cache.cacheId, anchor: { row: 10, col: 4 } });
     try {
-      fn({ wb, ws, pivot, cache });
+      fn({ wb, ws, pivot, cache, formulon });
     } catch (e) {
       return { name: e.name, isRangeError: e instanceof RangeError, code: e.code ?? null, message: e.message };
     }
@@ -59,6 +59,26 @@ test('argument error messages are identical on both packages', async () => {
     'an unknown key': ({ wb }) => wb.ooxml.addFont({ bogus: 1 }),
     'a pivot index past the end': ({ pivot }) => pivot.getDataField(99),
     'a pivot cache field past the end': ({ cache }) => cache.listFieldSharedItems(99),
+    'a null on a typed non-clearable patch key': ({ ws }) => ws.updateView({ zoomPct: null }),
+    'a null on an untyped non-clearable patch key': ({ ws }) =>
+      ws.addTable({ range: 'A1:B3', name: 'Sales' }).update({ columns: null }),
+    'a null forwarded patch key': ({ wb }) => wb.updateIterative({ enabled: null }),
+    'a null view origin': ({ ws }) => ws.updateView({ topLeft: null }),
+    'a null table range': ({ ws }) => ws.addTable({ range: 'A1:B3', name: 'Sales' }).update({ range: null }),
+    'a null cell format group': ({ ws }) => ws.updateCellFormat('A1', { font: null }),
+    'a null drawing common key': ({ ws, formulon }) =>
+      ws
+        .addShape({
+          presetGeometry: 'rect',
+          anchor: { kind: formulon.AnchorKind.OneCell, fromRow: 2, widthEmu: 914400, heightEmu: 457200 },
+        })
+        .update({ name: null }),
+    'a null pivot grand-total flag': ({ pivot }) => pivot.updateGrandTotals({ rows: null }),
+    'a null threaded comment key': ({ wb, ws }) => {
+      const personId = wb.addPerson({ displayName: 'Bob' });
+      const id = ws.addThreadedComment({ cell: 'A1', personId, text: 'hi' });
+      ws.updateThreadedComment(id, { text: null });
+    },
   };
   for (const [label, fn] of Object.entries(battery)) {
     const fromWasm = refusal(wasm, fn);

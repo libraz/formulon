@@ -4862,10 +4862,10 @@ const ABSENT_ARGS = Object.freeze({
   'Pivot.setFieldAxis': [1, -1],
 });
 
-// Patch setters and the non-nullable fields of their patch: `Class.method` ->
-// { field: expected type }. `null` on one of these fields is a TypeError; an
-// omitted or `undefined` key keeps the value. The patch's position and its keys
-// are `PATCH_KEYS`.
+// Patch setters and the typed non-nullable fields of their patch: `Class.method` ->
+// { field: expected type }. `null` on any writable key outside `PATCH_NULLABLE` is a
+// TypeError, typed or not; an omitted or `undefined` key keeps the value. The patch's
+// position and its keys are `PATCH_KEYS`.
 const bools = (...fields) => Object.fromEntries(fields.map((f) => [f, 'boolean']));
 const numbers = (...fields) => Object.fromEntries(fields.map((f) => [f, 'number']));
 const strings = (...fields) => Object.fromEntries(fields.map((f) => [f, 'string']));
@@ -4961,6 +4961,8 @@ const PATCH_FIELDS = Object.freeze({
   'Chart.updateSeries': bools('labels.sourceLinked', 'labels.deleted'),
   // `range` takes a `CellRect`, a `SheetRect` or an A1 string, checked by `tableRange`.
   'Table.update': bools('headerRow', 'totalsRow'),
+  'Pivot.updateGrandTotals': bools('rows', 'columns'),
+  'Sheet.updateThreadedComment': { ...strings('text'), ...bools('done'), mentions: 'array' },
   'Table.updateStyleOptions': bools('showFirstColumn', 'showLastColumn', 'showRowStripes', 'showColumnStripes'),
   'Shape.update': {
     ...strings('presetGeometry', 'text'),
@@ -5165,7 +5167,8 @@ function splitDrawingPatch(where, patch) {
     if (value === undefined) continue;
     if (Object.hasOwn(DRAWING_PATCH_KEYS, key)) {
       const type = DRAWING_PATCH_KEYS[key];
-      if (value === null && key === 'description') {
+      if (value === null) {
+        if (key !== 'description') throw new TypeError(`${label}.${key} must not be null`);
         common[key] = value;
         continue;
       }
@@ -6254,22 +6257,42 @@ function refuseUnknownInputKeys(where, value) {
 }
 
 /**
- * Checks a hand-written patch of `where` (`Class.method`): an object whose keys
- * are in `PATCH_KEYS`, where a field of `fields` refuses `null`, one of
- * `nullable` takes `null`, and each typed value has its type.
+ * The null rule of a patch of `source`: `null` is refused on every top-level key outside `nullable` (the
+ * clearable keys) except a read-only one, which is ignored.
  */
-function checkPatch(where, patch, fields, nullable = {}, source = where) {
+function refuseNullKeys(where, patch, nullable, source = where) {
+  const readOnly = tableEntry(READ_ONLY_KEYS, source) ?? [];
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== null || readOnly.includes(key) || Object.hasOwn(nullable, key)) continue;
+    throw new TypeError(`${recordLabel(where, [key], source)} must not be null`);
+  }
+}
+
+/**
+ * Checks a hand-written patch of `where` (`Class.method`): an object whose keys are in `PATCH_KEYS`, where
+ * `null` is refused except on a key of `nullable` (default `PATCH_NULLABLE`), and each typed value has its type.
+ */
+function checkPatch(where, patch, fields, nullable, source = where) {
+  nullable ??= tableEntry(PATCH_NULLABLE, source) ?? {};
   requireObject(patch, argLabel(where, tableEntry(PATCH_KEYS, source)[0]));
   refuseUnknownKeys(where, patch, source);
+  refuseNullKeys(where, patch, nullable, source);
   for (const [key, value] of Object.entries(patch)) {
     const type = fields[key] ?? nullable[key];
-    if (value === undefined || type === undefined) continue;
-    if (value === null && Object.hasOwn(nullable, key)) continue;
+    if (value === undefined || value === null || type === undefined) continue;
     const mismatch =
       type === 'array' ? !Array.isArray(value) : type === 'object' ? !isObject(value) : typeof value !== type;
     if (mismatch) throw new TypeError(`${recordLabel(where, [key], source)} must be ${typeNoun(type)}`);
   }
   return patch;
+}
+
+/** `record` without the keys of `fields` it gives as `null`: a whole-record setter reads `null` there as omitted. */
+function withoutNulls(record, fields) {
+  if (!isObject(record)) return record;
+  return Object.fromEntries(
+    Object.entries(record).filter(([key, value]) => value !== null || !Object.hasOwn(fields, key)),
+  );
 }
 
 /** The keys of `patch` a hand-written setter applies: those of `fields` and `nullable` it gives. */
@@ -6282,17 +6305,19 @@ function appliedFields(patch, fields, nullable = {}) {
 }
 
 /**
- * Refuses a key outside `PATCH_KEYS` for `where` (`Class.method`), and `null` on
- * a field of `fields` (`TypeError: <where> <path> must be a <type>`). A
- * non-object patch is left to the raw method.
+ * Refuses a key outside `PATCH_KEYS` for `where` (`Class.method`), `null` on a top-level key outside `nullable`
+ * and `null` on a dotted nested field of `fields` (`TypeError: <where> <path> must not be null`). A non-object
+ * patch is left to the raw method.
  */
-function checkForwardedPatch(where, patch, fields = {}) {
+function checkForwardedPatch(where, patch, fields = {}, nullable = tableEntry(PATCH_NULLABLE, where) ?? {}) {
   if (!isObject(patch)) return;
   refuseUnknownKeys(where, patch);
-  for (const [field, type] of Object.entries(fields)) {
+  refuseNullKeys(where, patch, nullable);
+  for (const field of Object.keys(fields)) {
     const [head, tail] = field.split('.');
-    const value = tail === undefined ? patch[head] : isObject(patch[head]) ? patch[head][tail] : undefined;
-    if (value === null) throw new TypeError(`${recordLabel(where, [field])} must be ${typeNoun(type)}`);
+    if (tail !== undefined && isObject(patch[head]) && patch[head][tail] === null) {
+      throw new TypeError(`${recordLabel(where, [field])} must not be null`);
+    }
   }
 }
 
@@ -7270,12 +7295,12 @@ function checkCellFormatPatch(patch) {
   const where = 'Sheet.updateCellFormat';
   requireObject(patch, argLabel(where, 1));
   refuseUnknownKeys(where, patch);
+  refuseNullKeys(where, patch, tableEntry(PATCH_NULLABLE, where) ?? {});
   const out = {};
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined || READ_ONLY_KEYS[where].includes(key)) continue;
     if (key === 'numberFormat') {
       const label = recordLabel(where, [key]);
-      if (value === null) throw new TypeError(`${label} must not be null`);
       requireString(value, label);
       if (value === '') {
         throw new FormulonError(StatusCode.InvalidArgument, `${label} must not be empty`, 'number_format=');
@@ -7461,9 +7486,6 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const where = 'Table.update';
       const fields = PATCH_FIELDS[where];
       checkPatch(where, patch, fields);
-      if (patch.range === null) {
-        throw new TypeError(`${argLabel(where, 0, 'range')} must be a CellRect, a SheetRect or an A1 string`);
-      }
       const [raw, sheet, index] = this.#locate();
       const input = appliedFields(patch, fields);
       if (patch.range !== undefined) input.rect = tableRange(raw, sheet, patch.range, where);
@@ -7634,8 +7656,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
 
     updateGrandTotals(patch) {
       const where = 'Pivot.updateGrandTotals';
-      requireObject(patch, argLabel(where, 0));
-      refuseUnknownKeys(where, patch);
+      checkPatch(where, patch, PATCH_FIELDS[where]);
       const [raw, sheet, pivot] = this.#locate();
       const current =
         patch.rows === undefined || patch.columns === undefined ? raw.getPivotGrandTotals(sheet, pivot) : {};
@@ -7958,7 +7979,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const where = 'Chart.setLegend';
       const [raw, sheet, id] = drawingState.locate(this);
       if (legend === null) return raw.setChartLegend(sheet, id, null);
-      checkPatch(where, legend, PATCH_FIELDS[where], {}, 'Chart.updateLegend');
+      checkPatch(where, withoutNulls(legend, LEGEND_FIELDS), PATCH_FIELDS[where], undefined, 'Chart.updateLegend');
       raw.setChartLegend(sheet, id, {
         position: legend.position ?? DEFAULT_LEGEND.position,
         overlay: legend.overlay ?? DEFAULT_LEGEND.overlay,
@@ -8941,7 +8962,6 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       ]) {
         const value = patch[key];
         delete patch[key];
-        if (value === null) throw new TypeError(`${where} ${key} must be a CellAddress or an A1 string`);
         if (value === undefined) continue;
         const cell = addressOf(raw, value, `${where} ${key}`);
         patch[rowKey] = requireIndex(cell.row, `${where} ${key}.row`, 'coordinate');
@@ -8964,9 +8984,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     // `null` and `''` both clear a section.
     updateHeaderFooter(patch) {
       const where = 'Sheet.updateHeaderFooter';
-      const sections = ['oddHeader', 'oddFooter', 'evenHeader', 'evenFooter', 'firstHeader', 'firstFooter'];
-      const nullable = Object.fromEntries(sections.map((key) => [key, 'string']));
-      checkPatch(where, patch, PATCH_FIELDS[where], nullable);
+      checkPatch(where, patch, PATCH_FIELDS[where]);
       const raw = rawOf(this.#workbook);
       const sheet = this.#current();
       raw.updateHeaderFooter(
@@ -9241,13 +9259,14 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       rawOf(this.#workbook)[rawName](this.#current(), position, record);
     }
 
-    // `null` removes the protection; a record sets the whole protection.
+    // `null` removes the protection; a record sets the whole protection, a `null` flag or spin count being omitted.
     setSheetProtection(protection) {
       const where = 'Sheet.setSheetProtection';
       const source = 'Sheet.updateSheetProtection';
       if (protection !== null) {
         const fields = { ...PATCH_FIELDS[source], spinCount: 'number' };
         const nullable = strings('algorithmName', 'hashValue', 'saltValue', 'legacyPasswordHash');
+        protection = withoutNulls(protection, fields);
         checkPatch(where, protection, fields, nullable, source);
       }
       rawOf(this.#workbook).setSheetProtection(this.#current(), protection);
@@ -9343,19 +9362,9 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     // Only the keys the patch gives reach the engine; a record's other fields are ignored.
     updateThreadedComment(id, patch) {
       const where = 'Sheet.updateThreadedComment';
-      requireObject(patch, argLabel(where, 1));
-      refuseUnknownKeys(where, patch);
-      const input = {};
-      const checks = [
-        ['text', requireString],
-        ['mentions', requireArray],
-        ['done', requireBoolean],
-      ];
-      for (const [key, check] of checks) {
-        if (patch[key] === null) throw new TypeError(`${argLabel(where, 1, key)} must not be null`);
-        if (patch[key] !== undefined) input[key] = check(patch[key], argLabel(where, 1, key));
-      }
-      rawOf(this.#workbook).updateThreadedComment(this.#current(), id, input);
+      const fields = PATCH_FIELDS[where];
+      checkPatch(where, patch, fields);
+      rawOf(this.#workbook).updateThreadedComment(this.#current(), id, appliedFields(patch, fields));
     }
 
     // `range` is a `CellRect` or an A1 range of this sheet.
@@ -10620,8 +10629,8 @@ const READ_ADAPTERS = Object.freeze({
  * count and element getter. An `ABSENT_ARGS` entry maps `null` (and, for an
  * optional argument, `undefined`) at its position to the raw sentinel, and
  * refuses a negative number where that sentinel is negative; a patch op
- * (`PATCH_KEYS`) refuses a key outside its table and, per `PATCH_FIELDS`, `null`
- * on a non-nullable field. `owner` words the errors. A method the raw class does
+ * (`PATCH_KEYS`) refuses a key outside its table and `null` on a key outside
+ * `PATCH_NULLABLE`. `owner` words the errors. A method the raw class does
  * not register (a member only the other package has) is skipped.
  */
 function installForwarders(proto, owner, entries, Raw, call) {

@@ -145,10 +145,7 @@ test('Table.update: an omitted range keeps the table, a null one is refused', as
   await withSheet((ws) => {
     const table = ws.addTable({ range: 'A1:B3', name: 'Sales' });
     assert.doesNotThrow(() => table.update({ range: undefined }));
-    refuses(
-      () => table.update({ range: null }),
-      'Table.update patch.range must be a CellRect, a SheetRect or an A1 string',
-    );
+    refuses(() => table.update({ range: null }), 'Table.update patch.range must not be null');
   });
 });
 

@@ -43,6 +43,7 @@ from ._c import (
     _call_message,
     _NoCopy,
     _past_count,
+    _refuse_none_keys,
     _require_bool,
     _require_number,
     _require_optional_bool,
@@ -4107,6 +4108,7 @@ class Sheet(_NoCopy):
             for name in (*S.SHEET_PROTECTION_TEXT_FIELDS, "spin_count", *S.SHEET_PROTECTION_ALLOW_FLAGS)
             if arguments[name] is not UNCHANGED
         }
+        _refuse_none_keys(given, (*S.SHEET_PROTECTION_TEXT_FIELDS, "spin_count"))
         for name, value in given.items():
             if name in S.SHEET_PROTECTION_ALLOW_FLAGS:
                 _require_bool(value, name)
@@ -4228,8 +4230,13 @@ class Sheet(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
-        if base_column_width_chars is None:
-            raise TypeError(_argument_message("base_column_width_chars", "must not be None"))
+        _refuse_none_keys(
+            {
+                "base_column_width_chars": base_column_width_chars,
+                "custom_height": custom_height,
+                "zero_height": zero_height,
+            }
+        )
         values: Dict[str, object] = {}
         for name, value in (
             ("default_column_width_chars", default_column_width_chars),
@@ -6284,6 +6291,7 @@ class Sheet(_NoCopy):
         for name in given:
             if name.endswith("_stated"):
                 _require_bool(given[name], name)
+        _refuse_none_keys(given, ("orientation",))
         given = _without_unstated(given, self.get_page_setup)
         values: Dict[str, object] = {}
         for name in ("orientation", "paper_size", "scale_pct", "fit_to_width", "fit_to_height", "fit_to_page"):
@@ -6291,8 +6299,6 @@ class Sheet(_NoCopy):
                 continue
             value = given[name]
             if value is None:
-                if name != "orientation":
-                    raise TypeError(_argument_message(name, "must not be None"))
                 values[name + "_op"] = _PATCH_CLEAR
                 continue
             values[name + "_op"] = _PATCH_SET
@@ -6357,6 +6363,7 @@ class Sheet(_NoCopy):
         for name in given:
             if name.endswith("_stated"):
                 _require_bool(given[name], name)
+        _refuse_none_keys(given)
         given = _without_unstated(given, self.get_page_margins)
         sheet = self._index()
         h = self._workbook._require()
@@ -6366,11 +6373,8 @@ class Sheet(_NoCopy):
             for name in margins:
                 if name not in given:
                     continue
-                value = given[name]
-                if value is None:
-                    raise TypeError(_argument_message(name, "must not be None"))
                 values[f"{name}_op"] = _PATCH_SET
-                values[name] = _require_number(value, name, finite=False)
+                values[name] = _require_number(given[name], name, finite=False)
             S.PAGE_MARGINS_PATCH.pack(LIB, ptr, values)
             _check(LIB.fm_sheet_update_page_margins(h, _uint(sheet, "sheet_index", role="sheet"), ptr))
 
@@ -6411,6 +6415,7 @@ class Sheet(_NoCopy):
         for name in given:
             if name.endswith("_stated"):
                 _require_bool(given[name], name)
+        _refuse_none_keys(given)
         given = _without_unstated(given, self.get_print_options)
         values: Dict[str, object] = {}
         for name in ("grid_lines", "headings", "horizontal_centered", "vertical_centered"):
@@ -6474,6 +6479,7 @@ class Sheet(_NoCopy):
         for name in given:
             if name.endswith("_stated"):
                 _require_bool(given[name], name)
+        _refuse_none_keys(given)
         given = _without_unstated(given, self.get_header_footer)
         values: Dict[str, object] = {}
         sheet = self._index()

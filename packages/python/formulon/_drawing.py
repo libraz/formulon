@@ -193,6 +193,7 @@ _CLEARABLE_AXIS_NAMES = (
     "log_base",
     "tick_label_position",
 )
+_CLEARABLE_DISPLAY_NAMES = ("blanks_as", "plot_visible_only", "na_as_blank", "style")
 _CLEARABLE_SERIES_NAMES = ("name", "categories", "x", "fill", "line", "marker", "labels")
 
 
@@ -842,7 +843,7 @@ class Chart(_Snapshotable):
         ``style`` is 1..48. An omitted argument keeps its value, ``None`` removes the element; ``chart_area`` and
         ``plot_area`` are paint patches that cannot be removed, so ``None`` is a ``TypeError``.
         """
-        patch = _given(dict(locals()), ChartDisplayPatch)
+        patch = _given(dict(locals()), ChartDisplayPatch, _CLEARABLE_DISPLAY_NAMES)
         h, sheet, object_id = self._at()
         with _ArgScope() as scope:
             fields = _encode_display_patch(patch, scope)

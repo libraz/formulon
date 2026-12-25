@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Dict, Mapping, Sequence, Union
 
-from ._c import FormulonError, _argument_message, _require_bool, _require_number, _sint, _uint
+from ._c import FormulonError, _argument_message, _refuse_none_keys, _require_bool, _require_number, _sint, _uint
 from ._chart_records import ChartTitle
 from ._enums import ChartTitleKind
 from ._marshal import _ArgScope
@@ -25,9 +25,7 @@ def _encode_clearable_patch(
 
     ``extra`` names the keys the caller encodes itself; their ``None`` is the caller's to judge.
     """
-    for key, value in patch.items():
-        if value is None and key not in clearable and key not in extra:
-            raise TypeError(_argument_message(f"{path}.{key}" if path else key, "must not be None"))
+    _refuse_none_keys(patch, (*clearable, *extra), path)
     return _encode_patch(spec, patch, extra, scope, path)
 
 
