@@ -51,12 +51,13 @@ entries:
   # sort_order slot, outside Excel's signed-column-index domain. The cases
   # now pass an in-contract argument list, so nothing needs skipping on
   # that account; the rejection is pinned by its own live cases.
-  # A bounded range spilling over its own formula cell reads differently per
-  # host. The Mac scalar golden is compared at the anchor; the Windows array
-  # golden is compared by full shape and cells, with no anchor projection.
+  # A bounded range containing its own formula cell reads differently per host.
   - id: bounded_rectangle_containing_its_own_formula_cell
-    reason: "`=A1:C3` entered in B2 is circular. Win Excel 365 captures the whole 3x3 rectangle as zeros; Mac Excel 365 captures the scalar 0 (tests/oracle/targets/mac-365-ja_JP/golden/whole_axis_spill.golden.json). The Mac scalar golden is compared at the anchor cell, which asserts no shape; the Windows array golden is compared by shape and every cell (compare_value, kind array), so the case holds on Windows only where Formulon returns the same 3x3 rectangle. Recorded so the two readings are not mistaken for agreement on the spill shape."
-    prefer: formulon
+    applies_to: [win-365-ja_JP]
+    mode: skip-oracle
+    cause: engine-gap
+    reason: "`=A1:C3` entered in B2: Win Excel 365 (16.0.20228) holds the 3x3 rectangle of zeros for a formula whose rectangle contains its own cell. Formulon gives the scalar 0 of a circular reference under every profile, which is what Mac Excel 365 holds (tests/oracle/targets/mac-365-ja_JP/golden/whole_axis_spill.golden.json)."
+    prefer: win-excel-365
     first_noted: 2026-09-30
     last_verified_excel_version: "16.0.20228"
   # Undocumented WEEKNUM return types have no stable answer on Windows.

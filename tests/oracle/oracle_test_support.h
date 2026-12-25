@@ -530,11 +530,13 @@ inline std::string compare_value(const JsonValue& expect, const Value& raw_actua
     return "golden 'expect' kind 'array_shape' must be compared with compare_array_shape";
   }
 
-  // Anchor projection: Excel reports the top-left scalar of any spill
-  // region while xlwings reads back only that cell. Formulon's eval
-  // surfaces the full Array; project it down so scalar expectations see
-  // the same value Excel reports. Full array expectations above bypass
-  // this projection and compare shape + cells.
+  // A scalar golden is a cell that did not spill, as a spilled result is
+  // captured as an array golden, so a multi-cell actual is a shape
+  // difference. A 1x1 array is the one value it holds.
+  if (raw_actual.is_array() && (raw_actual.as_array_rows() != 1U || raw_actual.as_array_cols() != 1U)) {
+    return "expected " + kind + ", got a " + std::to_string(raw_actual.as_array_rows()) + "x" +
+           std::to_string(raw_actual.as_array_cols()) + " array";
+  }
   const Value& actual = anchor_or_self(raw_actual);
 
   if (kind == "blank") {

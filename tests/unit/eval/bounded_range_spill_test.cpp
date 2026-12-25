@@ -242,9 +242,9 @@ TEST(BoundedRangeSpill, SmallRectangleSpillsUnchanged) {
 // the second driver unexercised exactly when something has moved. The
 // oracle case for this formula
 // (whole_axis_spill.bounded_rectangle_containing_its_own_formula_cell)
-// expects a scalar 0 and passes — but it compares through a top-left
-// projection, so it would equally pass against a 3x3 of zeros. It pins the
-// anchor's value, not the shape. That is what these assertions add.
+// evaluates it as the cell's stored formula and pins the scalar 0; the
+// ad-hoc read-only driver, an Evaluate of the text, is what the first test
+// pins.
 //
 // `=A1:C3` is neither full-height nor full-width, so Excel does not
 // canonicalise it and it has no whole-axis twin to agree with. It therefore

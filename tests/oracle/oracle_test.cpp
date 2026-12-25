@@ -311,7 +311,8 @@ TEST_P(OracleTest, Matches) {
   // projection) for the `implicit_intersection` suite and for any other suite
   // that uses `@`-prefixed range arguments, and it decides whether a
   // whole-axis spill footprint still fits inside the grid.
-  ctx = ctx.with_formula_cell(case_row, case_col);
+  // The case formula is the one stored at its cell above, so it is evaluated as that stored formula.
+  ctx = ctx.with_formula_cell(case_row, case_col).with_stored_formula_cell();
   Value actual = Value::blank();
   if (case_refused) {
     // Excel's cell stays blank.
