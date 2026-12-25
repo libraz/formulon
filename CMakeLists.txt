@@ -145,6 +145,7 @@ set(FORMULON_CORE_SOURCES
   src/value.cpp
   src/picture_table.cpp
   src/sheet.cpp
+  src/sheet_formula_index.cpp
   src/sheet_range_scan.cpp
   src/row_cells.cpp
   src/sheet_copy_names.cpp
