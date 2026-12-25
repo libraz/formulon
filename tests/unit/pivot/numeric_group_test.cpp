@@ -881,3 +881,70 @@ TEST(NumericGroup, DateStateReadsTheDateGroupingBack) {
 
 }  // namespace
 }  // namespace formulon::pivot
+
+namespace formulon::pivot {
+namespace {
+
+PivotDataField DifferenceFrom(std::size_t base_field, std::uint32_t base_item) {
+  PivotDataField data;
+  data.name = "Diff";
+  data.field_index = static_cast<std::uint32_t>(kQty);
+  data.show_as = ShowValuesAs::DifferenceFrom;
+  data.show_as_base_field = static_cast<std::uint32_t>(base_field);
+  data.show_as_base_item = base_item;
+  return data;
+}
+
+// Grouping relists the base field's items, so a base item addressing the old list goes; (previous) and (next) stay.
+TEST(NumericGroup, GroupingDropsAShowValuesAsBaseItemOnTheRelistedField) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  Workbook wb = AmountWorkbook(Numbers({20, 300}));
+  PivotTable& table = *wb.sheet(0).mutable_pivot_tables()[0];
+  table.mutable_data_fields().push_back(DifferenceFrom(kAmt, 1U));
+  table.mutable_data_fields().push_back(DifferenceFrom(kAmt, kShowAsBasePrev));
+  table.mutable_data_fields().push_back(DifferenceFrom(kRegion, 1U));
+  ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kAmt, std::nullopt, std::nullopt, 100.0)));
+  const auto& data = table.data_fields();
+  ASSERT_EQ(data.size(), 4U);
+  EXPECT_EQ(data[1].show_as_base_field, std::optional<std::uint32_t>(kAmt));
+  EXPECT_EQ(data[1].show_as_base_item, std::nullopt);
+  EXPECT_EQ(data[2].show_as_base_item, std::optional<std::uint32_t>(kShowAsBasePrev));
+  EXPECT_EQ(data[3].show_as_base_item, std::optional<std::uint32_t>(1U));
+}
+
+// Clearing a separate group field from a file removes the field, so a data field shown against it loses its base.
+TEST(NumericGroup, ClearingASeparateGroupFieldDropsAShowValuesAsBaseOnIt) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  Workbook wb = AmountWorkbook(Numbers({20, 300}));
+  PivotCache& cache = *wb.mutable_pivot_caches().front();
+  PivotCacheField group{"Amt2", {}};
+  group.is_database_field = false;
+  group.field_group.emplace();
+  group.field_group->base = static_cast<std::uint32_t>(kAmt);
+  ASSERT_TRUE(static_cast<bool>(detail::set_numeric_range(
+      cache, *group.field_group, NumericGroupState{20.0, 300.0, 100.0, true, true}, mac_365_ja_jp_profile())));
+  cache.mutable_fields().push_back(std::move(group));
+  cache.mutable_fields()[kAmt].field_group.emplace().par = 3U;
+  materialize_group_fields(cache, /*date1904=*/false);
+  PivotTable& table = *wb.sheet(0).mutable_pivot_tables()[0];
+  PivotField field;
+  field.source_name = "Amt2";
+  field.axis = PivotAxis::Row;
+  table.mutable_fields().push_back(std::move(field));
+  table.mutable_fields()[kAmt].axis = PivotAxis::None;
+  table.mutable_row_field_order() = {3U, 0U};
+  table.mutable_data_fields().push_back(DifferenceFrom(3U, 0U));
+  table.mutable_data_fields().push_back(DifferenceFrom(kRegion, 1U));
+
+  ASSERT_TRUE(static_cast<bool>(clear_numeric_group(wb, 0U, 0U, 3U)));
+  ASSERT_EQ(table.fields().size(), 3U);
+  const auto& data = table.data_fields();
+  ASSERT_EQ(data.size(), 3U);
+  EXPECT_EQ(data[1].show_as_base_field, std::nullopt);
+  EXPECT_EQ(data[1].show_as_base_item, std::nullopt);
+  EXPECT_EQ(data[2].show_as_base_field, std::optional<std::uint32_t>(kRegion));
+  EXPECT_EQ(data[2].show_as_base_item, std::optional<std::uint32_t>(1U));
+}
+
+}  // namespace
+}  // namespace formulon::pivot

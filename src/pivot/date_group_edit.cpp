@@ -152,6 +152,14 @@ void remove_group_pivot_fields(PivotTable& table, std::size_t base, std::size_t 
   drop_formats_on_fields(table, gone);
   table.erase_active_filters_if(
       [first](const PivotFilter& filter) { return filter.source.has_value() && filter.source->field_index >= first; });
+  // A data field shown against a removed field loses its base, as when a remap drops the base.
+  for (PivotDataField& data_field : table.mutable_data_fields()) {
+    if (data_field.show_as != ShowValuesAs::Normal && data_field.show_as_base_field.has_value() &&
+        *data_field.show_as_base_field >= first) {
+      data_field.show_as_base_field.reset();
+      data_field.show_as_base_item.reset();
+    }
+  }
   fields.resize(first);
 }
 
@@ -185,8 +193,9 @@ void mark_base_dates(PivotCache& cache, std::size_t base) {
 
 // Lists `base`'s own items again on every pivot of `cache` that shows it on an
 // axis or listed items for it, as its grouping changed what they stand for. A
-// grouped field lists its items in group order, with no sort stated. Formats
-// and a page selection addressing the old items go. The caller holds an `eval::ScopedEvalProfile`.
+// grouped field lists its items in group order, with no sort stated. Formats,
+// a page selection and a show-values-as base item addressing the old items
+// go. The caller holds an `eval::ScopedEvalProfile`.
 void relist_base_items(Workbook& wb, const PivotCache& cache, std::size_t base, bool grouped) {
   for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
     if (base >= table.fields().size() || base >= cache.fields().size()) {
@@ -202,6 +211,13 @@ void relist_base_items(Workbook& wb, const PivotCache& cache, std::size_t base, 
     for (PivotPageField& page : table.mutable_page_fields()) {
       if (page.field_index == base) {
         page.item_index.reset();
+      }
+    }
+    for (PivotDataField& data_field : table.mutable_data_fields()) {
+      if (data_field.show_as != ShowValuesAs::Normal && data_field.show_as_base_field == base &&
+          data_field.show_as_base_item.has_value() && *data_field.show_as_base_item != kShowAsBasePrev &&
+          *data_field.show_as_base_item != kShowAsBaseNext) {
+        data_field.show_as_base_item.reset();
       }
     }
     std::vector<bool> gone(table.fields().size(), false);
