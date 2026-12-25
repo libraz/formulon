@@ -900,5 +900,23 @@ TEST(ChartEditNamespaces, ChartNamespaceAsTheDefaultNamespaceInsertsUnprefixedNa
   }
 }
 
+// A plot whose last series was removed changes type and stays empty: the new chart-type element holds no c:ser.
+TEST(ChartEdit, EmptyPlotChangesTypeWithoutASeries) {
+  for (const K to : {K::kBar, K::kLine, K::kArea, K::kPie, K::kScatter, K::kDoughnut}) {
+    Workbook wb = GridBook();
+    const std::uint32_t id = Insert(wb, K::kColumn);
+    for (ChartModel m = Must(get_chart(wb, 0, id)); !m.plots[0].series.empty(); m = Must(get_chart(wb, 0, id))) {
+      MustOk(remove_chart_series(wb, 0, id, 0, m.plots[0].series[0].idx));
+    }
+    ASSERT_TRUE(Must(get_chart(wb, 0, id)).plots[0].series.empty());
+    MustOk(set_chart_type(wb, 0, id, 0, to, ChartGrouping::kClustered));
+    const ChartModel m = Must(get_chart(wb, 0, id));
+    ASSERT_EQ(m.plots.size(), 1U) << static_cast<int>(to);
+    EXPECT_EQ(m.plots[0].type, PlotType(to)) << static_cast<int>(to);
+    EXPECT_TRUE(m.plots[0].series.empty()) << static_cast<int>(to);
+    EXPECT_EQ(CountOf(PartText(wb, Find(wb).path), "<c:ser>"), 0U) << static_cast<int>(to);
+  }
+}
+
 }  // namespace
 }  // namespace formulon

@@ -658,6 +658,12 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
   RETURN_IF_ERROR(template_doc(wb, palette, kind, grouping, std::nullopt, ChartLegendPosition::kRight, split, t));
   xml_node tplot = template_plot(t);
   const std::vector<xml_node> fresh = children_local(tplot, "ser");
+  // A plot without series changes type and stays empty: the template's placeholder series goes.
+  if (sers.empty()) {
+    for (const xml_node& placeholder : fresh) {
+      tplot.remove_child(placeholder);
+    }
+  }
   for (std::size_t i = 0; i < sers.size() && i < fresh.size(); ++i) {
     carry_series(sers[i], fresh[i], old, k, palette, tplot);
   }
