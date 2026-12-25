@@ -1425,3 +1425,51 @@ TEST(PivotLayoutOptions, HiddenHeadersKeepThePageFieldCaption) {
 
 }  // namespace
 }  // namespace formulon::pivot
+
+namespace formulon::pivot {
+namespace {
+
+// Region on rows, Product on columns, Sum of Amt and Sum of Qty with the Values level on `values_on_rows`'s axis.
+// Every Amt total is at least 100 and every Qty total below it, so a value cell's number names its data field.
+void ExpectEveryValueCellNamesItsDataField(bool values_on_rows) {
+  PivotCache cache = build_region_product_cache();
+  PivotTable table = build_region_product_table(PivotLayout::Tabular, /*single_row_field=*/true);
+  table.mutable_fields()[1].axis = PivotAxis::Col;
+  for (const char* name : {"A", "B"}) {
+    PivotItem item;
+    item.name = name;
+    table.mutable_fields()[1].items.push_back(std::move(item));
+  }
+  table.mutable_col_field_order() = {1};
+  if (values_on_rows) {
+    table.set_row_values_position(1U);
+  }
+  const PivotLayoutOptions options = ja_jp_layout_options();
+  auto result_or = evaluate(table, cache, options);
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  auto cells_or = layout(table, result_or.value(), options);
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  std::size_t strip_cells = 0;
+  for (const PivotCell& cell : cells_or.value().cells) {
+    if (!cell.value.is_number() || (cell.kind != PivotCellKind::Data && cell.kind != PivotCellKind::GrandTotal)) {
+      continue;
+    }
+    auto path_or = cell_item_path(table, result_or.value(), options, cell.row, cell.col);
+    ASSERT_TRUE(static_cast<bool>(path_or)) << path_or.error().message;
+    const std::size_t want = cell.value.as_number() >= 100.0 ? 0U : 1U;
+    EXPECT_EQ(path_or.value().data_field, want) << "row " << cell.row << " col " << cell.col;
+    strip_cells += cell.kind == PivotCellKind::GrandTotal ? 1U : 0U;
+  }
+  EXPECT_GT(strip_cells, 0U);
+}
+
+TEST(PivotLayoutCellItemPath, GrandTotalStripCellsNameTheirDataFieldWithValuesOnColumns) {
+  ExpectEveryValueCellNamesItsDataField(/*values_on_rows=*/false);
+}
+
+TEST(PivotLayoutCellItemPath, GrandTotalStripCellsNameTheirDataFieldWithValuesOnRows) {
+  ExpectEveryValueCellNamesItsDataField(/*values_on_rows=*/true);
+}
+
+}  // namespace
+}  // namespace formulon::pivot

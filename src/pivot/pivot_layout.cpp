@@ -392,6 +392,11 @@ Expected<CellItemPath, Error> item_path_at(const LayoutPlan& plan, const PivotTa
     path.data_field = *col_entry->data_field;
   } else if (row_entry != nullptr && row_entry->data_field.has_value()) {
     path.data_field = *row_entry->data_field;
+  } else if (col_entry == nullptr && plan.values_on_cols) {
+    // A grand-total strip on the Values axis has one line per data field, as the emitter draws it.
+    path.data_field = c - plan.data_cols;
+  } else if (row_entry == nullptr && plan.values_on_rows) {
+    path.data_field = r - plan.row_entries.size();
   }
   return path;
 }
