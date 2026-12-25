@@ -521,12 +521,41 @@ void expand_defined_name(const DefinedName& def, WalkState& state, bool invoked,
   }
 }
 
+// Whether `node` is a LET body, a call of a call or a call of a LET or defined
+// name, which can yield a lambda; a built-in's own result is walked by its call.
+bool may_yield_lambda(const parser::AstNode& node, WalkState& state) {
+  switch (node.kind()) {
+    case parser::NodeKind::Lambda:
+    case parser::NodeKind::LambdaCall:
+    case parser::NodeKind::NameRef:
+    case parser::NodeKind::ExternalRef:
+      return true;
+    case parser::NodeKind::LetBinding:
+      return may_yield_lambda(node.as_let_body(), state);
+    case parser::NodeKind::Call: {
+      const std::string_view name = node.as_call_name();
+      return call_binds_name(name) &&
+             (lookup_lexical(name, state) != nullptr || find_call_name_definition(name, state) != nullptr);
+    }
+    default:
+      return false;
+  }
+}
+
 // A builtin can use a lambda argument only by calling it (MAP, BYROW, REDUCE,
 // GROUPBY, ...), so a lambda written inline, bound by LET or named by a defined
 // name is walked as an invoked body. Returns false for any other argument.
 bool walk_callable_arg(const parser::AstNode& arg, WalkState& state, const DeferredArgs* args) {
   if (arg.kind() == parser::NodeKind::Lambda) {
     walk_invoked_lambda_body(arg, state, args);
+    return true;
+  }
+  if (arg.kind() != parser::NodeKind::NameRef && arg.kind() != parser::NodeKind::ExternalRef &&
+      may_yield_lambda(arg, state)) {
+    // The lambda a LET body or a call yields is invoked as an inline one is.
+    walk(arg, state);
+    walk_called_lambdas(arg, state, 1U);
+    walk_deferred_args(args, 0U, state);
     return true;
   }
   if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(arg, state); lexical != nullptr) {

@@ -592,6 +592,44 @@ TEST(DynamicReferenceRecalc, HelperCallbackBodyReadsRecalc) {
   }
 }
 
+// A helper invokes its callback however the lambda is reached, so the cells
+// the callback's body reads are precedents when a LET body or a call yields it.
+TEST(DynamicReferenceRecalc, ComputedHelperCallbackBodyReadsRecalc) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Curry", "=LAMBDA(z,LAMBDA(x,x*B1))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("LetB1", "=LET(f,LAMBDA(x,x*B1),f)")));
+  Number(wb, {0U, kA}, 1.0);
+  Number(wb, {0U, kB}, 3.0);
+  const char* formulas[] = {
+      "=MAP(A1,LET(f,LAMBDA(x,x*B1),f))",
+      "=MAP(A1,LET(f,LAMBDA(x,x*B1),g,f,g))",
+      "=MAP(A1,Curry(0))",
+      "=MAP(A1,LAMBDA(z,LAMBDA(x,x*B1))(0))",
+      "=MAP(A1,LetB1)",
+      "=REDUCE(0,A1,LET(f,LAMBDA(a,v,v*B1),f))",
+      "=SUM(BYROW(A1,LET(f,LAMBDA(r,SUM(r)*B1),f)))",
+      "=LET(f,LAMBDA(x,x*B1),MAP(A1,LET(g,f,g)))",
+  };
+  const std::uint32_t count = static_cast<std::uint32_t>(sizeof(formulas) / sizeof(formulas[0]));
+  for (std::uint32_t row = 0U; row < count; ++row) {
+    Formula(wb, {row, kD}, formulas[row]);
+  }
+  Recalc(wb);
+  for (std::uint32_t row = 0U; row < count; ++row) {
+    ExpectNumberAt(wb, {row, kD}, 3.0, formulas[row]);
+  }
+  Number(wb, {0U, kB}, 5.0);
+  Recalc(wb);
+  for (std::uint32_t row = 0U; row < count; ++row) {
+    ExpectNumberAt(wb, {row, kD}, 5.0, formulas[row]);
+  }
+  Number(wb, {0U, kA}, 2.0);
+  Recalc(wb);
+  for (std::uint32_t row = 0U; row < count; ++row) {
+    ExpectNumberAt(wb, {row, kD}, 10.0, formulas[row]);
+  }
+}
+
 // A lambda reached through a computed callee is invoked by the call, so the
 // cells its body reads are precedents of the calling formula.
 TEST(DynamicReferenceRecalc, ComputedCalleeBodyReadsRecalc) {
