@@ -219,6 +219,16 @@ fm_status_t set_fragment(fm_workbook_t* wb, std::size_t sheet_index, const Fragm
     stored = std::move(validation.canonical);
   }
   Sheet& sheet = wb->workbook().sheet(sheet_index);
+  // A `<pageSetup r:id>` names the sheet's printerSettings part; one on a sheet without that part is a caller
+  // mistake (a fragment lifted off another sheet), refused rather than stripped. Tested on the canonical
+  // fragment, where any prefix bound to the relationships namespace is spelled `r`.
+  if (slot.element == "pageSetup" && !stored.empty() && sheet.print_settings().printer_settings_path.empty()) {
+    pugi::xml_document doc;
+    if (doc.load_buffer(stored.data(), stored.size(), pugi::parse_default, pugi::encoding_utf8) &&
+        doc.document_element().attribute("r:id")) {
+      return invalid_argument("xml references a printer settings part that does not exist");
+    }
+  }
   if (sheet.kind() == formulon::SheetKind::kChartsheet) {
     if (slot.element == "pageSetup") {
       return set_chartsheet_page_setup(sheet.mutable_print_settings(), stored, sheet_index);
@@ -557,19 +567,8 @@ extern "C" fm_status_t fm_sheet_get_page_setup_xml(const fm_workbook_t* wb, size
 }
 
 extern "C" fm_status_t fm_sheet_set_page_setup_xml(fm_workbook_t* wb, size_t sheet_index, const char* xml) {
-  clear_last_error();
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
-  }
-  // A `<pageSetup r:id>` names the sheet's printerSettings part. Storing
-  // one on a sheet that has no such part leaves a relationship reference
-  // the writer cannot resolve, and Excel offers to repair the file. Reject
-  // rather than strip: a fragment lifted off another sheet is a caller
-  // mistake worth surfacing, and silently rewriting it would hide it.
-  const std::string_view fragment(xml != nullptr ? xml : "");
-  if (fragment.find("r:id") != std::string_view::npos &&
-      wb->workbook().sheet(sheet_index).print_settings().printer_settings_path.empty()) {
-    return invalid_argument("xml references a printer settings part that does not exist");
   }
   return set_fragment(wb, sheet_index, kPageSetupSlot, xml);
 }
