@@ -429,6 +429,7 @@ std::string BuildColsXml(const SheetLayout& layout, const CellStyleSavePlan* sty
     if (has_width && col.custom_width) {
       emit_xsd_bool_attr(out, "customWidth", true);
     }
+    // Kept as stored: Excel opens level 8 here; only the sheetFormatPr summary must stay within kMaxOutlineLevel.
     if (col.outline_level != 0U) {
       append_xml_attr_uint(out, "outlineLevel", col.outline_level);
     }

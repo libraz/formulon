@@ -654,6 +654,7 @@ void AppendRowOverrideAttrs(std::string& out, const RowLayout& layout, const Cel
   if (layout.hidden) {
     emit_xsd_bool_attr(out, "hidden", true);
   }
+  // Kept as stored: Excel opens level 8 here; only the sheetFormatPr summary must stay within kMaxOutlineLevel.
   if (layout.outline_level != 0U) {
     append_xml_attr_uint(out, "outlineLevel", layout.outline_level);
   }
