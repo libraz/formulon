@@ -53,6 +53,22 @@ class SharedStrings;
 bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                    const CellStyleSavePlan* style_plan, bool merged);
 
+/// Whether any column carries a style not written as xf 0. Every row crosses
+/// every column, so a row style equal to xf 0 is then still observable.
+bool StyledColumnCrossesEveryRow(const SheetLayout& layout, const CellStyleSavePlan* style_plan);
+
+/// Whether a save writes `layout`'s row style (`customFormat`, BrtRowHdr
+/// fGhostDirty and iStyleRef): any style the plan does not collapse into xf 0,
+/// and a collapsed one only where `styled_column_crosses`
+/// (`StyledColumnCrossesEveryRow`).
+bool RowStyleIsWritten(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses);
+
+/// Whether `layout` states anything a row writes: a height, hidden, an outline
+/// level, collapsed, the phonetic flag or a written row style. A row with no
+/// written cell is written only when this holds or, under `zeroHeight`, when
+/// it is visible.
+bool RowLayoutIsStated(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses);
+
 /// An inclusive cell rectangle.
 struct SheetDimension {
   std::uint32_t first_row = 0;

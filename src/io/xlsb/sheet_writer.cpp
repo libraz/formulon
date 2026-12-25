@@ -129,12 +129,16 @@ void AddColToSpans(std::vector<ColSpan>& spans, std::uint32_t col) {
 /// contains one.  Excel repairs a stream that claims `ccolspan == 0` while
 /// following it with cells, even though our own permissive reader can decode
 /// it.  An empty layout-only row legitimately has no spans.
+///
+/// The row style is written under the .xlsx `customFormat` rule
+/// (`RowStyleIsWritten`).
 void EmitRowHeader(std::vector<std::uint8_t>& dst, std::uint32_t row, const RowLayout* layout, bool default_hidden,
-                   std::uint16_t default_twips, const std::vector<ColSpan>& spans,
-                   const CellStyleSavePlan* style_plan) {
+                   std::uint16_t default_twips, const std::vector<ColSpan>& spans, const CellStyleSavePlan* style_plan,
+                   bool styled_column_crosses) {
+  const bool style_written = layout != nullptr && RowStyleIsWritten(*layout, style_plan, styled_column_crosses);
   std::vector<std::uint8_t> p;
   emit_u32(p, row);
-  emit_u32(p, layout != nullptr && layout->has_style ? saved_cell_xf(style_plan, layout->style_xf) : 0U);  // iStyleRef
+  emit_u32(p, style_written ? saved_cell_xf(style_plan, layout->style_xf) : 0U);  // iStyleRef
   const bool has_height = layout != nullptr && (layout->has_height || layout->height > 0.0);
   const bool hidden = layout != nullptr ? layout->hidden : default_hidden;
   // A hidden row without its own height also states the sheet default, as Excel writes it.
@@ -152,7 +156,7 @@ void EmitRowHeader(std::vector<std::uint8_t>& dst, std::uint32_t row, const RowL
   if (layout != nullptr && layout->custom_height) {
     flags2 |= kRowUnsynced;
   }
-  if (layout != nullptr && layout->has_style) {
+  if (style_written) {
     flags2 |= kRowGhostDirty;
   }
   emit_u8(p, flags2);
@@ -569,6 +573,8 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   };
 
   std::vector<std::uint8_t> cell_payload;
+  const bool zero_height = sheet.format_defaults().zero_height;
+  const bool styled_column_crosses = StyledColumnCrossesEveryRow(sheet.layout(), style_plan);
   // Writes the `BrtValueMeta` of an error cell saved with a rich value, ahead of its cell record.
   const auto emit_value_meta = [&](std::uint32_t row, std::uint32_t col, const Value& shown) {
     if (rich_error_vm == nullptr || !stored_cell_value(shown).is_error()) {
@@ -623,11 +629,13 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     if (row_phantoms != nullptr) {
       any = any || !row_phantoms->empty();
     }
-    if (!any && row_layout == nullptr) {
+    // A row without written cells is written only for a layout it states, or, under zeroHeight, as a visible row.
+    if (!any && (row_layout == nullptr || (!RowLayoutIsStated(*row_layout, style_plan, styled_column_crosses) &&
+                                           !(zero_height && !row_layout->hidden)))) {
       continue;
     }
 
-    EmitRowHeader(body, row, row_layout, sheet.format_defaults().zero_height, default_row_twips, spans, style_plan);
+    EmitRowHeader(body, row, row_layout, zero_height, default_row_twips, spans, style_plan, styled_column_crosses);
     // Ascending three-way merge of stored entries, phantoms and run columns; a
     // column in both a stored entry and a phantom takes the entry path unless
     // it is style-only, a phantom wins over a run column, and a stored entry

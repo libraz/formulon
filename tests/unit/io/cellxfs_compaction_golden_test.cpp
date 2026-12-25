@@ -392,6 +392,36 @@ Lines XlsbUsedCells(const Bytes& pkg) {
   return out;
 }
 
+/// Sheet 1's written rows, as "row 8" or, with a row style, "row 8 style=N" (`customFormat`, with `s` or 0).
+Lines XlsxRowLines(const Bytes& pkg) {
+  pugi::xml_document doc;
+  const pugi::xml_node ws = LoadRoot(doc, PartText(pkg, "xl/worksheets/sheet1.xml"), "worksheet");
+  Lines out;
+  for (const pugi::xml_node row : ws.child("sheetData").children("row")) {
+    std::string line = std::string("row ") + row.attribute("r").value();
+    if (row.attribute("customFormat").as_bool()) {
+      line += " style=" + std::to_string(row.attribute("s").as_uint());
+    }
+    out.push_back(line);
+  }
+  return out;
+}
+
+/// `XlsxRowLines` read from sheet1.bin's BrtRowHdr: the style is iStyleRef where fGhostDirty is set.
+Lines XlsbRowLines(const Bytes& pkg) {
+  Lines out;
+  ForEachRecord(PartText(pkg, "xl/worksheets/sheet1.bin"), [&](std::uint16_t type, ByteSpan payload) {
+    if (type == kRowHdr && payload.size >= 12U) {
+      std::string line = "row " + std::to_string(xlsb::load_u32(payload.data) + 1U);
+      if ((payload.data[11] & 0x40U) != 0U) {
+        line += " style=" + std::to_string(xlsb::load_u32(payload.data + 4));
+      }
+      out.push_back(line);
+    }
+  });
+  return out;
+}
+
 class XfCollapseGolden : public ::testing::TestWithParam<Case> {
  protected:
   std::string Msg() const { return std::string("case ") + GetParam().id + " (left: Excel, right: Formulon)"; }
@@ -434,6 +464,16 @@ TEST_P(XfCollapseGolden, XlsbWritesTheCellsOfExcelsXlsx) {
   EXPECT_EQ(XlsxUsedCells(excel), XlsbUsedCells(ours)) << Msg();
 }
 
+// The row headers follow the .xlsx rows: a row whose only override is a style equal to xf 0 is not written.
+TEST_P(XfCollapseGolden, XlsbWritesTheRowsOfExcelsXlsx) {
+  const auto wb = LoadAuthored(GetParam());
+  ASSERT_TRUE(wb);
+  Bytes ours;
+  ASSERT_TRUE(SaveXlsb(*wb, &ours));
+  const Bytes excel = test::read_file_bytes(FixturePath(GetParam(), "_resaved.xlsx"));
+  EXPECT_EQ(XlsxRowLines(excel), XlsbRowLines(ours)) << Msg();
+}
+
 INSTANTIATE_TEST_SUITE_P(Cases, XfCollapseGolden, ::testing::ValuesIn(XfCollapseCases()), CaseName);
 
 // A style equal to xf 0 on one axis crossing a real style on the other: a row keeps customFormat without `s` (R1,
@@ -469,6 +509,20 @@ TEST_P(XfCrossGolden, XlsbMatchesExcel) {
   const Bytes excel = test::read_file_bytes(FixturePath(GetParam(), "_resaved.xlsb"));
   EXPECT_EQ(XlsbCellXfLines(excel), XlsbCellXfLines(ours)) << Msg();
   EXPECT_EQ(XlsbSheetRefLines(excel), XlsbSheetRefLines(ours)) << Msg();
+}
+
+// Excel's own .xlsb row headers and cells, which state the same rows as its .xlsx: a style equal to xf 0 under a
+// crossing style keeps fGhostDirty with iStyleRef 0.
+TEST_P(XfCrossGolden, XlsbRowsAndCellsMatchExcelsXlsb) {
+  const auto wb = LoadAuthored(GetParam());
+  ASSERT_TRUE(wb);
+  Bytes ours;
+  ASSERT_TRUE(SaveXlsb(*wb, &ours));
+  const Bytes excel_xlsb = test::read_file_bytes(FixturePath(GetParam(), "_resaved.xlsb"));
+  const Bytes excel_xlsx = test::read_file_bytes(FixturePath(GetParam(), "_resaved.xlsx"));
+  EXPECT_EQ(XlsxRowLines(excel_xlsx), XlsbRowLines(excel_xlsb)) << Msg();
+  EXPECT_EQ(XlsbRowLines(excel_xlsb), XlsbRowLines(ours)) << Msg();
+  EXPECT_EQ(XlsbUsedCells(excel_xlsb), XlsbUsedCells(ours)) << Msg();
 }
 
 INSTANTIATE_TEST_SUITE_P(Cases, XfCrossGolden, ::testing::ValuesIn(XfCrossCases()), CaseName);

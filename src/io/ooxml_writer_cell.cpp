@@ -90,15 +90,6 @@ bool PhantomForcesDefaultStyle(const Sheet& sheet, std::uint32_t row, std::uint3
   return !explicit_default_observable(sheet.layout(), row, col, end).empty();
 }
 
-// Whether any column carries a style not written as xf 0. Every row crosses every column, so a row style equal to
-// xf 0 is then observable and is kept as a bare customFormat row.
-bool StyledColumnCrossesEveryRow(const SheetLayout& layout, const CellStyleSavePlan* style_plan) {
-  return std::any_of(layout.columns.begin(), layout.columns.end(), [&](const ColumnLayout& col) {
-    return col.has_style && col.style_xf != 0U &&
-           !(style_plan != nullptr && style_plan->collapsed_to_default(col.style_xf));
-  });
-}
-
 // Emits an `s="N"` attribute when `xf_index` is non-zero. The default
 // xf (index 0) is omitted for byte parity with Excel's writer unless `force`
 // is set (see `PhantomForcesDefaultStyle`).
@@ -672,8 +663,7 @@ void AppendRowOverrideAttrs(std::string& out, const RowLayout& layout, const Cel
   if (layout.show_phonetic) {
     emit_xsd_bool_attr(out, "ph", true);
   }
-  if (layout.has_style &&
-      (default_observable || !(style_plan != nullptr && style_plan->collapsed_to_default(layout.style_xf)))) {
+  if (RowStyleIsWritten(layout, style_plan, default_observable)) {
     // OOXML row style is effective only with customFormat=1, which alone
     // reads as xf 0; Excel omits `s` for xf 0. A style equal to xf 0 is
     // written only where a column style crosses the row, as customFormat alone.
@@ -805,6 +795,23 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
 
 }  // namespace
 
+bool StyledColumnCrossesEveryRow(const SheetLayout& layout, const CellStyleSavePlan* style_plan) {
+  return std::any_of(layout.columns.begin(), layout.columns.end(), [&](const ColumnLayout& col) {
+    return col.has_style && col.style_xf != 0U &&
+           !(style_plan != nullptr && style_plan->collapsed_to_default(col.style_xf));
+  });
+}
+
+bool RowStyleIsWritten(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses) {
+  return layout.has_style &&
+         (styled_column_crosses || !(style_plan != nullptr && style_plan->collapsed_to_default(layout.style_xf)));
+}
+
+bool RowLayoutIsStated(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses) {
+  return layout.has_height || layout.height > 0.0 || layout.hidden || layout.outline_level != 0U || layout.collapsed ||
+         layout.show_phonetic || RowStyleIsWritten(layout, style_plan, styled_column_crosses);
+}
+
 bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                    const CellStyleSavePlan* style_plan, bool merged) {
   const bool collapsed = style_plan != nullptr && !merged && style_plan->collapsed_to_default(cell.xf_index);
@@ -856,9 +863,7 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
   const bool default_observable = StyledColumnCrossesEveryRow(layout, style_plan);
   for (const RowLayout& entry : layout.row_overrides) {
     // A row whose only override is a style written as xf 0 is not written, unless a styled column crosses it.
-    const bool style_only = entry.has_style && collapsed(entry.style_xf) && !default_observable && !entry.has_height &&
-                            entry.height <= 0.0 && !entry.hidden && entry.outline_level == 0U && !entry.collapsed &&
-                            !entry.show_phonetic;
+    const bool style_only = entry.has_style && !RowLayoutIsStated(entry, style_plan, default_observable);
     if (entry.row < Sheet::kMaxRows && !style_only) {
       widen(rows, entry.row, entry.row);
     }
