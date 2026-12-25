@@ -131,32 +131,33 @@ static void ConsumeIfPresent(const ZipReader& zip, std::string_view path,
   }
 }
 
-/// Reads `path` from `zip`, failing with `code` / `message` and a context of
-/// `<context_head> <path_key>=<path>` when the archive has no such entry.
-static Expected<std::vector<std::uint8_t>, Error> ReadRequiredPart(const ZipReader& zip, std::string_view path,
+/// Reads `target`'s part from `zip`, failing with `code` / `message` and a context of
+/// `<context_head> <path_key>=<path>` when the package does not carry it.
+static Expected<std::vector<std::uint8_t>, Error> ReadRequiredPart(const ZipReader& zip,
+                                                                   const ooxml::PartTarget& target,
                                                                    FormulonErrorCode code, const char* message,
                                                                    std::string_view context_head,
                                                                    std::string_view path_key) {
-  if (!zip.has_entry(path)) {
+  if (!ooxml::has_part(zip, target)) {
     std::string ctx(context_head);
-    ctx.append(" ").append(path_key).append("=").append(path);
+    ctx.append(" ").append(path_key).append("=").append(target.path);
     return make_error(code, message, std::move(ctx));
   }
-  return zip.read_entry(path);
+  return zip.read_entry(target.path);
 }
 
 /// Adds every `<sheet>` of the workbook to `wb` in document order and returns
-/// each sheet's resolved part path (index-aligned with the workbook's sheets).
-static Expected<std::vector<std::string>, Error> ReadSheetList(const pugi::xml_node& sheets_node,
-                                                               const ooxml::WorkbookRels& wb_rels,
-                                                               const std::string& workbook_path, Workbook& wb,
-                                                               std::unordered_set<std::string>& consumed_parts) {
+/// each sheet's part target (index-aligned with the workbook's sheets).
+static Expected<std::vector<ooxml::PartTarget>, Error> ReadSheetList(const pugi::xml_node& sheets_node,
+                                                                     const ooxml::WorkbookRels& wb_rels,
+                                                                     const std::string& workbook_path, Workbook& wb,
+                                                                     std::unordered_set<std::string>& consumed_parts) {
   // Collect (display_name, part_path) per sheet in document order. The
   // sheet's `r:id` attribute resolves to a part path through
   // `sheet_rels`. We need both pieces in sync so the sheet at workbook
   // index `i` is read from `sheet_part_paths[i]`.
   const std::unordered_map<std::string, ooxml::WorkbookRels::SheetTarget>& sheet_rels = wb_rels.sheet_targets;
-  std::vector<std::string> sheet_part_paths;
+  std::vector<ooxml::PartTarget> sheet_part_paths;
   for (pugi::xml_node sn = sheets_node.child("sheet"); sn; sn = sn.next_sibling("sheet")) {
     std::string name = attr_text(sn, "name");
     // OOXML requires a non-empty name; treat blank as corrupt rather than
@@ -222,10 +223,10 @@ static Expected<std::vector<std::string>, Error> ReadSheetList(const pugi::xml_n
       // raw part and any descendants remain unconsumed and are captured by
       // the normal passthrough sweep below.
       wb.sheet(wb.sheet_count() - 1U).set_opaque_ooxml_sheet(target.path, target.relationship_type);
-    } else {
+    } else if (!target.external) {
       consumed_parts.insert(target.path);
     }
-    sheet_part_paths.push_back(target.path);
+    sheet_part_paths.push_back(target);
   }
 
   if (sheet_part_paths.empty()) {
@@ -248,13 +249,13 @@ static Expected<SharedStringTable, Error> ReadWorkbookAuxParts(ZipReader& zip, c
   // resolve after the loop. The relationship is optional; a workbook
   // with no text-via-SST cells legally omits it.
   SharedStringTable sst;
-  if (!wb_rels.sst_path.empty()) {
+  if (!wb_rels.sst.path.empty()) {
     ASSIGN_OR_RETURN(auto sst_bytes,
-                     ReadRequiredPart(zip, wb_rels.sst_path, FormulonErrorCode::kIoRelationshipBroken,
+                     ReadRequiredPart(zip, wb_rels.sst, FormulonErrorCode::kIoRelationshipBroken,
                                       "sharedStrings: rel target missing from package", kReaderContext, "sst_path"));
     ASSIGN_OR_RETURN(auto sst_or, read_shared_strings(std::move(sst_bytes), result_text_storage));
     sst = std::move(sst_or);
-    consumed_parts.insert(wb_rels.sst_path);
+    consumed_parts.insert(wb_rels.sst.path);
   }
   // Always swallow the canonical SST path if present in the archive,
   // even when no relationship pointed to it (some writers emit the part
@@ -264,8 +265,10 @@ static Expected<SharedStringTable, Error> ReadWorkbookAuxParts(ZipReader& zip, c
   // The calculation chain and the volatile dependencies are stale after any
   // edit, Excel rebuilds them when absent, and neither writer writes them.
   // Their parts and workbook relationships are consumed, not passed through.
-  for (const std::string& path : wb_rels.rebuilt_part_paths) {
-    ConsumeIfPresent(zip, path, consumed_parts);
+  for (const ooxml::PartTarget& part : wb_rels.rebuilt_parts) {
+    if (ooxml::has_part(zip, part)) {
+      consumed_parts.insert(part.path);
+    }
   }
   ConsumeIfPresent(zip, kCalcChainXmlPath, consumed_parts);
   ConsumeIfPresent(zip, kVolatileDependenciesXmlPath, consumed_parts);
@@ -286,13 +289,13 @@ static Expected<SharedStringTable, Error> ReadWorkbookAuxParts(ZipReader& zip, c
 
   // 4b. Styles. Mark consumed regardless of whether the rel was present,
   // mirroring the SST treatment above.
-  if (!wb_rels.styles_path.empty()) {
+  if (!wb_rels.styles.path.empty()) {
     ASSIGN_OR_RETURN(auto styles_bytes,
-                     ReadRequiredPart(zip, wb_rels.styles_path, FormulonErrorCode::kIoRelationshipBroken,
+                     ReadRequiredPart(zip, wb_rels.styles, FormulonErrorCode::kIoRelationshipBroken,
                                       "styles: rel target missing from package", kReaderContext, "styles_path"));
     ASSIGN_OR_RETURN(auto styles, read_styles(styles_bytes));
     wb.set_styles(std::move(styles));
-    consumed_parts.insert(wb_rels.styles_path);
+    consumed_parts.insert(wb_rels.styles.path);
   }
   ConsumeIfPresent(zip, "xl/styles.xml", consumed_parts);
 
@@ -329,7 +332,7 @@ struct PendingPivotTable {
   /// The table, or empty when the part's content could not be read.
   std::optional<pivot::PivotTable> table;
   /// For an unread table: the cache definition its own rels name, which is then left unmodelled too.
-  std::string definition_path;
+  ooxml::PartTarget definition;
 };
 
 /// True for an error a pivot part reader returns for the part's own content, which leaves the pivot unmodelled
@@ -365,13 +368,13 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
       ooxml::load_relationship_document(zip, sheet_rels_path, "sheet rels", "ooxml_reader", &sheet_rels_doc));
   ASSIGN_OR_RETURN(auto targets, ooxml::collect_sheet_table_targets(sheet_rels_doc, sheet_dir));
   consumed_parts.insert(sheet_rels_path);
-  for (const std::string& table_path : targets) {
+  for (const ooxml::PartTarget& table_part : targets) {
     ASSIGN_OR_RETURN(auto table_bytes,
-                     ReadRequiredPart(zip, table_path, FormulonErrorCode::kIoRelationshipBroken,
+                     ReadRequiredPart(zip, table_part, FormulonErrorCode::kIoRelationshipBroken,
                                       "table: rel target missing from package", sheet_head, "table_path"));
     ASSIGN_OR_RETURN(auto table, read_table(table_bytes, i, diagnostics));
     tables_metadata.push_back(std::move(table));
-    consumed_parts.insert(table_path);
+    consumed_parts.insert(table_part.path);
   }
 
   // Pivot tables anchored on this sheet, read now and attached after the
@@ -380,7 +383,8 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
   ASSIGN_OR_RETURN(auto pivot_rels, ooxml::collect_sheet_pivot_table_rels(sheet_rels_doc, sheet_dir));
   for (UnknownRelationship& rel : pivot_rels) {
     ASSIGN_OR_RETURN(auto pt_bytes,
-                     ReadRequiredPart(zip, rel.target, FormulonErrorCode::kIoRelationshipBroken,
+                     ReadRequiredPart(zip, ooxml::PartTarget{rel.target, rel.target_external},
+                                      FormulonErrorCode::kIoRelationshipBroken,
                                       "pivotTable: rel target missing from package", sheet_head, "pivot_table_path"));
     PendingPivotTable pending;
     pending.sheet = i;
@@ -389,7 +393,7 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
       pending.table = std::move(pt.value());
     } else if (IsPivotContentError(pt.error())) {
       log_pivot_part_skipped(kXlsxFormat, rel.target, pt.error().message, diagnostics);
-      ASSIGN_OR_RETURN(pending.definition_path, ooxml::load_pivot_table_cache_definition_target(zip, rel.target));
+      ASSIGN_OR_RETURN(pending.definition, ooxml::load_pivot_table_cache_definition_target(zip, rel.target));
     } else {
       return std::move(pt.error());
     }
@@ -411,30 +415,31 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
   // Stitch each hyperlink's `target` from the rels lookup.
   apply_hyperlink_rels(wb.sheet(i).mutable_hyperlinks(), aux.hyperlink_rid_to_target);
 
-  if (!aux.printer_settings_path.empty()) {
+  // An External target has no package path for the model to keep.
+  if (!aux.printer_settings.path.empty() && !aux.printer_settings.external) {
     SheetPrintSettings& print = wb.sheet(i).mutable_print_settings();
     if (print.printer_settings_rid.empty()) {
       print.printer_settings_rid = aux.printer_settings_rid;
     }
-    print.printer_settings_path = aux.printer_settings_path;
-    if (zip.has_entry(aux.printer_settings_path)) {
-      ASSIGN_OR_RETURN(auto pb, zip.read_entry(aux.printer_settings_path));
+    print.printer_settings_path = aux.printer_settings.path;
+    if (zip.has_entry(aux.printer_settings.path)) {
+      ASSIGN_OR_RETURN(auto pb, zip.read_entry(aux.printer_settings.path));
       PassthroughPart part;
-      part.path = aux.printer_settings_path;
+      part.path = aux.printer_settings.path;
       part.content_type = std::string(kCtPrinterSettings);
       part.bytes = std::move(pb);
       extra_passthrough_parts.push_back(std::move(part));
-      consumed_parts.insert(aux.printer_settings_path);
+      consumed_parts.insert(aux.printer_settings.path);
     }
   }
 
   // Threaded comments load before the legacy comments part so the
   // thread stubs in it can be told apart from notes.
-  if (!aux.threaded_comments_path.empty() && zip.has_entry(aux.threaded_comments_path)) {
-    ASSIGN_OR_RETURN(auto tb, zip.read_entry(aux.threaded_comments_path));
+  if (ooxml::has_part(zip, aux.threaded_comments)) {
+    ASSIGN_OR_RETURN(auto tb, zip.read_entry(aux.threaded_comments.path));
     ASSIGN_OR_RETURN(auto threads, read_threaded_comments(tb));
     wb.sheet(i).mutable_threaded_comments() = std::move(threads);
-    consumed_parts.insert(aux.threaded_comments_path);
+    consumed_parts.insert(aux.threaded_comments.path);
   }
 
   // Comments part: load + attach. The VML drawing companion is
@@ -444,13 +449,14 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
   // The drawing's other shapes (form controls) are kept even on a sheet
   // without notes, so a note added later regenerates the drawing with them.
   std::vector<std::uint8_t> vml_bytes;
-  if (!aux.vml_path.empty() && zip.has_entry(aux.vml_path)) {
-    ASSIGN_OR_RETURN(vml_bytes, zip.read_entry(aux.vml_path));
+  const std::string vml_path = aux.vml.external ? std::string() : aux.vml.path;
+  if (ooxml::has_part(zip, aux.vml)) {
+    ASSIGN_OR_RETURN(vml_bytes, zip.read_entry(aux.vml.path));
     wb.sheet(i).set_comment_vml_extra_xml(
         vml_non_note_shapes(std::string_view(reinterpret_cast<const char*>(vml_bytes.data()), vml_bytes.size())));
   }
-  if (!aux.comments_path.empty() && zip.has_entry(aux.comments_path)) {
-    ASSIGN_OR_RETURN(auto cb, zip.read_entry(aux.comments_path));
+  if (ooxml::has_part(zip, aux.comments)) {
+    ASSIGN_OR_RETURN(auto cb, zip.read_entry(aux.comments.path));
     std::vector<std::string> authors;
     ASSIGN_OR_RETURN(auto comments, read_comments(cb, &authors));
     drop_thread_stubs(comments, wb.sheet(i).threaded_comments());
@@ -463,13 +469,13 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
         std::remove_if(authors.begin(), authors.end(), [](const std::string& a) { return is_thread_stub_author(a); }),
         authors.end());
     wb.sheet(i).set_comment_authors(std::move(authors));
-    wb.sheet(i).set_comment_vml_path(aux.vml_path);
+    wb.sheet(i).set_comment_vml_path(vml_path);
     wb.sheet(i).set_comment_vml_shapes(wb.sheet(i).comment_shapes());
-    consumed_parts.insert(aux.comments_path);
+    consumed_parts.insert(aux.comments.path);
   } else if (!wb.sheet(i).comment_vml_extra_xml().empty()) {
     // Form controls without notes: the drawing is still the sheet's
     // legacy drawing, and its bytes stay current until a note is added.
-    wb.sheet(i).set_comment_vml_path(aux.vml_path);
+    wb.sheet(i).set_comment_vml_path(vml_path);
   }
 
   // Drawing (DrawingML) reference. The reader does not model the
@@ -477,8 +483,8 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
   // re-emit the `<drawing>` element and its sheet-rels relationship.
   // The part body, its own rels, and any anchored media round-trip
   // through the Default-typed passthrough capture below.
-  if (!aux.drawing_path.empty()) {
-    wb.sheet(i).set_drawing_rel_target(aux.drawing_path);
+  if (!aux.drawing.path.empty() && !aux.drawing.external) {
+    wb.sheet(i).set_drawing_rel_target(aux.drawing.path);
   }
   return Expected<void, Error>::Ok();
 }
@@ -497,8 +503,8 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
                                              ReadDiagnostics& diagnostics) {
   std::unordered_set<std::string> refused;
   for (const PendingPivotTable& pending : pending_pivots) {
-    if (!pending.table.has_value() && !pending.definition_path.empty()) {
-      refused.insert(pending.definition_path);
+    if (!pending.table.has_value() && !pending.definition.path.empty() && !pending.definition.external) {
+      refused.insert(pending.definition.path);
     }
   }
   pugi::xml_node pivot_caches_node = wb_root.child("pivotCaches");
@@ -513,8 +519,8 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
       return make_error(FormulonErrorCode::kIoRelationshipBroken, "workbook.xml: <pivotCache> missing r:id attribute",
                         "context=ooxml_reader part=" + workbook_path);
     }
-    auto def_it = wb_rels.pivot_cache_definition_paths_by_rid.find(rid);
-    if (def_it == wb_rels.pivot_cache_definition_paths_by_rid.end()) {
+    auto def_it = wb_rels.pivot_cache_definitions_by_rid.find(rid);
+    if (def_it == wb_rels.pivot_cache_definitions_by_rid.end()) {
       std::string ctx("context=ooxml_reader part=");
       ctx.append(workbook_path);
       ctx.append(" rid=");
@@ -522,15 +528,16 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
       return make_error(FormulonErrorCode::kIoRelationshipBroken,
                         "workbook.xml: <pivotCache> r:id has no matching workbook relationship", std::move(ctx));
     }
-    const std::string& definition_path = def_it->second;
+    const std::string& definition_path = def_it->second.path;
     const std::string cache_head = "context=ooxml_reader cache_id=" + std::to_string(cache_id);
-    ASSIGN_OR_RETURN(auto def_bytes, ReadRequiredPart(zip, definition_path, FormulonErrorCode::kIoRelationshipBroken,
+    ASSIGN_OR_RETURN(auto def_bytes, ReadRequiredPart(zip, def_it->second, FormulonErrorCode::kIoRelationshipBroken,
                                                       "pivotCacheDefinition: rel target missing from package",
                                                       cache_head, "definition_path"));
-    ASSIGN_OR_RETURN(auto records_path, ooxml::load_pivot_cache_records_target(zip, definition_path));
+    ASSIGN_OR_RETURN(const ooxml::PartTarget records, ooxml::load_pivot_cache_records_target(zip, definition_path));
+    const std::string& records_path = records.path;
     std::vector<std::uint8_t> rec_bytes;
     if (!records_path.empty()) {
-      ASSIGN_OR_RETURN(rec_bytes, ReadRequiredPart(zip, records_path, FormulonErrorCode::kIoRelationshipBroken,
+      ASSIGN_OR_RETURN(rec_bytes, ReadRequiredPart(zip, records, FormulonErrorCode::kIoRelationshipBroken,
                                                    "pivotCacheRecords: rel target missing from package", cache_head,
                                                    "records_path"));
     }
@@ -556,7 +563,7 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
           }
           log_pivot_part_skipped(kXlsxFormat, records_path, rec_status.error().message, &diagnostics);
           // The read parsed the part in place, so the part as stored is read again.
-          ASSIGN_OR_RETURN(rec_bytes, ReadRequiredPart(zip, records_path, FormulonErrorCode::kIoRelationshipBroken,
+          ASSIGN_OR_RETURN(rec_bytes, ReadRequiredPart(zip, records, FormulonErrorCode::kIoRelationshipBroken,
                                                        "pivotCacheRecords: rel target missing from package", cache_head,
                                                        "records_path"));
           keep_unread_pivot_cache_records(def_bytes, std::string(rec_bytes.begin(), rec_bytes.end()), *cache);
@@ -592,14 +599,15 @@ static Expected<void, Error> ReadPivotCaches(ZipReader& zip, const pugi::xml_nod
   // relationship stays a plain one so its `r:id` is remapped to it on save.
   {
     std::vector<UnknownRelationship> unlisted;
-    for (const auto& [rid, definition_path] : wb_rels.pivot_cache_definition_paths_by_rid) {
+    for (const auto& [rid, definition] : wb_rels.pivot_cache_definitions_by_rid) {
       if (modelled_cache_rids.count(rid) != 0U) {
         continue;
       }
       UnknownRelationship entry;
       entry.id = rid;
       entry.type.assign(kRelPivotCacheDefinition);
-      entry.target = definition_path;
+      entry.target = definition.path;
+      entry.target_external = definition.external;
       unlisted.push_back(std::move(entry));
     }
     // The map is unordered; the relationship order on save must not be.
@@ -634,7 +642,8 @@ static void AttachPivotTables(ZipReader& zip, Workbook& wb, std::vector<PendingP
         log_pivot_part_skipped(kXlsxFormat, pending.rel.target, "cache not modelled", &diagnostics);
         pending.table.reset();
         group_parts.insert(pending.rel.target);
-      } else if (!pending.table.has_value() && group_parts.count(pending.definition_path) != 0U) {
+      } else if (!pending.table.has_value() && !pending.definition.external &&
+                 group_parts.count(pending.definition.path) != 0U) {
         group_parts.insert(pending.rel.target);
       }
       if (!pending.table.has_value()) {
@@ -852,13 +861,15 @@ static void MarkLoadedDynamicArrays(ZipReader& zip, Workbook& wb, const std::vec
 
 /// Reads an opaque sheet's cached state: a chartsheet's drawing link, or a macrosheet's cached cell values.
 /// The raw part stays unconsumed so it flows into passthrough.
-static Expected<void, Error> ReadOpaqueSheet(ZipReader& zip, Workbook& wb, std::size_t i, const std::string& sheet_path,
-                                             SheetReadContext& sheet_ctx, std::deque<std::string>& result_text_storage,
+static Expected<void, Error> ReadOpaqueSheet(ZipReader& zip, Workbook& wb, std::size_t i,
+                                             const ooxml::PartTarget& sheet_part, SheetReadContext& sheet_ctx,
+                                             std::deque<std::string>& result_text_storage,
                                              ReadDiagnostics& diagnostics) {
+  const std::string& sheet_path = sheet_part.path;
   // Ensure the relationship does not silently become dangling. The raw
   // part stays unconsumed so it (and its own rels/dependencies) flows
   // into passthrough unchanged.
-  if (!zip.has_entry(sheet_path)) {
+  if (!ooxml::has_part(zip, sheet_part)) {
     std::string ctx("context=ooxml_reader opaque_sheet_path=");
     ctx.append(sheet_path);
     return make_error(FormulonErrorCode::kIoSheetCorrupt, "opaque sheet part missing from package", std::move(ctx));
@@ -882,14 +893,15 @@ static Expected<void, Error> ReadOpaqueSheet(ZipReader& zip, Workbook& wb, std::
 /// Reads one ordinary worksheet part: cells (DOM or SAX by `sax_threshold`), non-cell metadata, then its
 /// relationship-linked parts.
 static Expected<void, Error> ReadWorksheetPart(
-    ZipReader& zip, Workbook& wb, std::size_t i, const std::string& sheet_path, std::size_t sax_threshold,
+    ZipReader& zip, Workbook& wb, std::size_t i, const ooxml::PartTarget& sheet_part, std::size_t sax_threshold,
     SheetReadContext& sheet_ctx, std::deque<std::string>& result_text_storage, ReadDiagnostics& diagnostics,
     std::unordered_set<std::string>& consumed_parts, std::vector<PassthroughPart>& extra_passthrough_parts,
     std::vector<TableMetadata>& tables_metadata, std::vector<PendingPivotTable>& pending_pivots) {
   // A relationship resolving to a path the package does not contain is a
   // structural error, not a skip: a missing sheet part is data loss.
+  const std::string& sheet_path = sheet_part.path;
   ASSIGN_OR_RETURN(auto sheet_bytes_or,
-                   ReadRequiredPart(zip, sheet_path, FormulonErrorCode::kIoSheetCorrupt,
+                   ReadRequiredPart(zip, sheet_part, FormulonErrorCode::kIoSheetCorrupt,
                                     "sheet part missing from package", kReaderContext, "sheet_path"));
   // Bound to a mutable reference because the DOM path below parses it
   // in place; nothing else in this iteration reads the sheet bytes
@@ -1065,9 +1077,10 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   ooxml::WorkbookRels& wb_rels = wb_rels_or;
 
   // 4. xl/workbook.xml — the <sheets> list (in document order).
-  ASSIGN_OR_RETURN(auto wb_bytes_or, ReadRequiredPart(zip, workbook_path, FormulonErrorCode::kIoSheetCorrupt,
-                                                      "workbook.xml: part not found at relationship target",
-                                                      kReaderContext, "workbook_path"));
+  ASSIGN_OR_RETURN(
+      auto wb_bytes_or,
+      ReadRequiredPart(zip, ooxml::PartTarget{workbook_path}, FormulonErrorCode::kIoSheetCorrupt,
+                       "workbook.xml: part not found at relationship target", kReaderContext, "workbook_path"));
   const std::vector<std::uint8_t>& wb_bytes = wb_bytes_or;
 
   pugi::xml_document wb_doc;
@@ -1154,12 +1167,12 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   std::vector<TableMetadata> tables_metadata;
   std::vector<PendingPivotTable> pending_pivots;
   for (std::size_t i = 0; i < sheet_part_paths.size(); ++i) {
-    const std::string& sheet_path = sheet_part_paths[i];
+    const ooxml::PartTarget& sheet_part = sheet_part_paths[i];
     if (wb.sheet(i).is_opaque_ooxml_sheet()) {
-      RETURN_IF_ERROR(ReadOpaqueSheet(zip, wb, i, sheet_path, sheet_contexts[i], result_text_storage, diagnostics));
+      RETURN_IF_ERROR(ReadOpaqueSheet(zip, wb, i, sheet_part, sheet_contexts[i], result_text_storage, diagnostics));
       continue;
     }
-    RETURN_IF_ERROR(ReadWorksheetPart(zip, wb, i, sheet_path, sax_threshold, sheet_contexts[i], result_text_storage,
+    RETURN_IF_ERROR(ReadWorksheetPart(zip, wb, i, sheet_part, sax_threshold, sheet_contexts[i], result_text_storage,
                                       diagnostics, consumed_parts, extra_passthrough_parts, tables_metadata,
                                       pending_pivots));
   }

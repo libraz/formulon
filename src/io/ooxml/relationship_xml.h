@@ -54,6 +54,12 @@ inline bool is_relationship_element(const pugi::xml_node& node, const pugi::xml_
   return is_relationship_element(node, is_legacy_relationships_root(root));
 }
 
+/// Whether `rel` targets a resource outside the package (`TargetMode="External"`). Such a target names no part, so
+/// it is never resolved into a part path.
+inline bool is_external_relationship(const pugi::xml_node& rel) {
+  return std::string_view(rel.attribute("TargetMode").value()) == "External";
+}
+
 inline bool has_unbound_relationship_prefix(const pugi::xml_node& node) {
   if (node.type() != pugi::node_element) {
     return false;

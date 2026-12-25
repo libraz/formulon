@@ -100,16 +100,41 @@ Expected<void, Error> visit_relationship_nodes(const ZipReader& zip, std::string
   return visit_relationship_nodes(zip, rels_path, label, "ooxml_reader", std::forward<Fn>(fn));
 }
 
+/// A relationship's target part. An External target names no part: it is kept as written, never resolved, and
+/// reads as a part the package does not carry.
+struct PartTarget {
+  std::string path;
+  bool external = false;
+};
+
+/// Resolves `rel`'s target against `base_dir`, or keeps it as written when the relationship is External.
+inline Expected<PartTarget, Error> resolve_part_target(const pugi::xml_node& rel, std::string_view base_dir) {
+  PartTarget out;
+  const std::string_view target = rel.attribute("Target").value();
+  out.external = is_external_relationship(rel);
+  if (out.external) {
+    out.path.assign(target);
+  } else {
+    ASSIGN_OR_RETURN(out.path, resolve_relative_path(base_dir, target));
+  }
+  return out;
+}
+
+/// Whether the package carries `target`'s part. An External target never does.
+inline bool has_part(const ZipReader& zip, const PartTarget& target) {
+  return !target.external && zip.has_entry(target.path);
+}
+
 /// Resolves every relationship of `rel_type` in `doc` against `base_dir`, in
 /// document order. Relationships without a `Target` are skipped.
-inline Expected<std::vector<std::string>, Error> collect_relationship_targets(const pugi::xml_document& doc,
-                                                                              std::string_view base_dir,
-                                                                              std::string_view rel_type) {
-  std::vector<std::string> targets;
+inline Expected<std::vector<PartTarget>, Error> collect_relationship_targets(const pugi::xml_document& doc,
+                                                                             std::string_view base_dir,
+                                                                             std::string_view rel_type) {
+  std::vector<PartTarget> targets;
   RETURN_IF_ERROR(visit_relationship_nodes(doc, [&](const pugi::xml_node& rel) -> Expected<void, Error> {
     const std::string_view target = rel.attribute("Target").value();
     if (!target.empty() && std::string_view(rel.attribute("Type").value()) == rel_type) {
-      ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(base_dir, target));
+      ASSIGN_OR_RETURN(auto resolved, resolve_part_target(rel, base_dir));
       targets.push_back(std::move(resolved));
     }
     return Expected<void, Error>::Ok();
@@ -124,12 +149,9 @@ inline Expected<UnknownRelationship, Error> make_unknown_relationship(const pugi
   UnknownRelationship entry;
   entry.id = rel.attribute("Id").value();
   entry.type = rel.attribute("Type").value();
-  entry.target_external = std::string_view(rel.attribute("TargetMode").value()) == "External";
-  if (entry.target_external) {
-    entry.target = rel.attribute("Target").value();
-  } else {
-    ASSIGN_OR_RETURN(entry.target, resolve_relative_path(base_dir, rel.attribute("Target").value()));
-  }
+  ASSIGN_OR_RETURN(PartTarget target, resolve_part_target(rel, base_dir));
+  entry.target = std::move(target.path);
+  entry.target_external = target.external;
   return entry;
 }
 

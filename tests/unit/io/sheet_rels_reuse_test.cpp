@@ -85,7 +85,9 @@ TEST(SheetRelsReuse, OneExtractionFeedsEveryCollectorAndPreservesOrderAndTargets
 
   auto tables_or = collect_sheet_table_targets(document, kSheetDir);
   ASSERT_TRUE(static_cast<bool>(tables_or)) << tables_or.error().message;
-  EXPECT_EQ(tables_or.value(), (std::vector<std::string>{"xl/tables/tableB.xml", "xl/tables/tableA.xml"}));
+  ASSERT_EQ(tables_or.value().size(), 2U);
+  EXPECT_EQ(tables_or.value()[0].path, "xl/tables/tableB.xml");
+  EXPECT_EQ(tables_or.value()[1].path, "xl/tables/tableA.xml");
 
   auto pivots_or = collect_sheet_pivot_table_rels(document, kSheetDir);
   ASSERT_TRUE(static_cast<bool>(pivots_or)) << pivots_or.error().message;
@@ -101,12 +103,12 @@ TEST(SheetRelsReuse, OneExtractionFeedsEveryCollectorAndPreservesOrderAndTargets
   ASSERT_TRUE(static_cast<bool>(aux_or)) << aux_or.error().message;
   const SheetAuxRels& aux = aux_or.value();
   EXPECT_EQ(aux.hyperlink_rid_to_target.at("link"), "https://example.test/a?x=1&y=2");
-  EXPECT_EQ(aux.comments_path, "xl/comments1.xml");
-  EXPECT_EQ(aux.vml_path, "xl/drawings/comments.vml");
+  EXPECT_EQ(aux.comments.path, "xl/comments1.xml");
+  EXPECT_EQ(aux.vml.path, "xl/drawings/comments.vml");
   EXPECT_EQ(aux.printer_settings_rid, "printer");
-  EXPECT_EQ(aux.printer_settings_path, "xl/printerSettings/printer.bin");
-  EXPECT_EQ(aux.threaded_comments_path, "xl/threadedComments/threadedComment1.xml");
-  EXPECT_EQ(aux.drawing_path, "xl/drawings/drawing1.xml");
+  EXPECT_EQ(aux.printer_settings.path, "xl/printerSettings/printer.bin");
+  EXPECT_EQ(aux.threaded_comments.path, "xl/threadedComments/threadedComment1.xml");
+  EXPECT_EQ(aux.drawing.path, "xl/drawings/drawing1.xml");
   ASSERT_EQ(aux.unknown_rels.size(), 3U);
   EXPECT_EQ(aux.unknown_rels[0].id, "unknownExternal");
   EXPECT_EQ(aux.unknown_rels[0].target, "custom://host/item");

@@ -430,7 +430,7 @@ TEST(ExternalLinkFixtureEdited, ForeignRelationshipChildrenAreIgnored) {
       "<workbook xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
       "<externalReferences><externalReference r:id=\"rId1\"/></externalReferences></workbook>"));
   io::ooxml::WorkbookRels workbook_rels;
-  workbook_rels.external_link_paths_by_rid.emplace("rId1", "xl/externalLinks/externalLink1.xml");
+  workbook_rels.external_links_by_rid.emplace("rId1", io::ooxml::PartTarget{"xl/externalLinks/externalLink1.xml"});
   auto loaded = io::ooxml::load_external_links(zip, workbook_doc.child("workbook"), workbook_rels);
   ASSERT_TRUE(static_cast<bool>(loaded));
   ASSERT_EQ(loaded.value().records.size(), 1U);

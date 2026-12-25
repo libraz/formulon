@@ -56,7 +56,7 @@ TEST(PivotTargetReader, ResolvesTheRecordsTargetBesideTheDefinition) {
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{bytes.data(), bytes.size()})));
   auto target_or = load_pivot_cache_records_target(zip, kDefinitionPath);
   ASSERT_TRUE(static_cast<bool>(target_or)) << target_or.error().message;
-  EXPECT_EQ(target_or.value(), "xl/pivotCache/pivotCacheRecords1.xml");
+  EXPECT_EQ(target_or.value().path, "xl/pivotCache/pivotCacheRecords1.xml");
 }
 
 // Excel names the records of a cache holding rich values through a richPivotRecords relationship.
@@ -69,7 +69,7 @@ TEST(PivotTargetReader, ResolvesARichRecordsTarget) {
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{bytes.data(), bytes.size()})));
   auto target_or = load_pivot_cache_records_target(zip, kDefinitionPath);
   ASSERT_TRUE(static_cast<bool>(target_or)) << target_or.error().message;
-  EXPECT_EQ(target_or.value(), "xl/pivotCache/richPivotRecords1.xml");
+  EXPECT_EQ(target_or.value().path, "xl/pivotCache/richPivotRecords1.xml");
 }
 
 TEST(PivotTargetReader, DuplicatedRecordsRelResolvesToTheLastEntry) {
@@ -80,7 +80,7 @@ TEST(PivotTargetReader, DuplicatedRecordsRelResolvesToTheLastEntry) {
   ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{bytes.data(), bytes.size()})));
   auto target_or = load_pivot_cache_records_target(zip, kDefinitionPath);
   ASSERT_TRUE(static_cast<bool>(target_or)) << target_or.error().message;
-  EXPECT_EQ(target_or.value(), "xl/pivotCache/pivotCacheRecords1.xml");
+  EXPECT_EQ(target_or.value().path, "xl/pivotCache/pivotCacheRecords1.xml");
 }
 
 }  // namespace

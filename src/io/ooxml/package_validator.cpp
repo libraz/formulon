@@ -164,7 +164,8 @@ Expected<std::string, Error> resolve_office_document_path(const std::vector<std:
       continue;
     }
     const std::string_view type = attr_str(rel, "Type");
-    if (type == kRelOfficeDocument) {
+    // An External target names no part, so it is no workbook part.
+    if (type == kRelOfficeDocument && !is_external_relationship(rel)) {
       std::string target(attr_str(rel, "Target"));
       if (target.empty()) {
         return make_error(FormulonErrorCode::kIoRelationshipBroken,

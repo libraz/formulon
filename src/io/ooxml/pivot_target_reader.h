@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 
+#include "io/ooxml/rels_walker.h"
 #include "io/zip_reader.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -24,17 +25,15 @@ namespace ooxml {
 /// Resolves the records-part target referenced from a
 /// pivotCacheDefinition's own rels file (e.g.
 /// `xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels`). Returns the
-/// resolved path (relative to the package root) of the matching
-/// `kRelPivotCacheRecords` entry, or an empty string when the rels file
-/// is absent or carries no records relationship — both are valid OOXML
-/// states (definition-only caches are uncommon but legal).
-Expected<std::string, Error> load_pivot_cache_records_target(const ZipReader& zip, std::string_view definition_path);
+/// target of the matching `kRelPivotCacheRecords` entry, or an empty path
+/// when the rels file is absent or carries no records relationship — both
+/// are valid OOXML states (definition-only caches are uncommon but legal).
+Expected<PartTarget, Error> load_pivot_cache_records_target(const ZipReader& zip, std::string_view definition_path);
 
 /// Resolves the cache definition a pivot table part's own rels file names
-/// (e.g. `xl/pivotTables/_rels/pivotTable1.xml.rels`), or an empty string
+/// (e.g. `xl/pivotTables/_rels/pivotTable1.xml.rels`), or an empty path
 /// when the rels file is absent or names none.
-Expected<std::string, Error> load_pivot_table_cache_definition_target(const ZipReader& zip,
-                                                                      std::string_view table_path);
+Expected<PartTarget, Error> load_pivot_table_cache_definition_target(const ZipReader& zip, std::string_view table_path);
 
 }  // namespace ooxml
 }  // namespace io

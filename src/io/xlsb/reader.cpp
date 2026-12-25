@@ -661,7 +661,7 @@ void FoldBuiltinNames(std::vector<XlsbName>& name_table, const Workbook& wb, con
 
 /// Adds one sheet per workbook bundle entry, validating its name and relationship, and collects each sheet part path.
 Expected<void, Error> AddBundleSheets(const std::vector<SheetBundleEntry>& bundle, const WorkbookRels& wb_rels,
-                                      Workbook& wb, std::vector<std::string>& sheet_part_paths) {
+                                      Workbook& wb, std::vector<ooxml::PartTarget>& sheet_part_paths) {
   for (const SheetBundleEntry& b : bundle) {
     if (b.name.empty()) {
       return make_error(FormulonErrorCode::kIoXlsbCorrupt, "workbook.bin: BrtBundleSh with empty name",
@@ -698,21 +698,25 @@ Expected<void, Error> AddBundleSheets(const std::vector<SheetBundleEntry>& bundl
       // A chartsheet or other non-worksheet keeps its tab; its parts stay passthrough.
       wb.sheet(wb.sheet_count() - 1U).set_opaque_ooxml_sheet(it->second.path, it->second.relationship_type);
     }
-    sheet_part_paths.push_back(it->second.path);
+    sheet_part_paths.push_back(it->second);
   }
   return {};
 }
 
 /// Decodes the table parts every non-opaque sheet relates to, before any formula needs a structured reference.
 Expected<void, Error> ReadSheetTableParts(const ZipReader& zip, const Workbook& wb,
-                                          const std::vector<std::string>& sheet_part_paths,
+                                          const std::vector<ooxml::PartTarget>& sheet_part_paths,
                                           XlsbTableParts& table_parts) {
   for (std::size_t i = 0; i < sheet_part_paths.size(); ++i) {
-    const std::string rels_path = ooxml::rels_path_for_part(sheet_part_paths[i]);
-    if (wb.sheet(i).is_opaque_ooxml_sheet() || !zip.has_entry(rels_path)) {
+    const ooxml::PartTarget& sheet_part = sheet_part_paths[i];
+    if (wb.sheet(i).is_opaque_ooxml_sheet() || sheet_part.external) {
       continue;
     }
-    ASSIGN_OR_RETURN(auto rels_or, LoadSheetRelationships(zip, rels_path, ooxml::dir_of(sheet_part_paths[i])));
+    const std::string rels_path = ooxml::rels_path_for_part(sheet_part.path);
+    if (!zip.has_entry(rels_path)) {
+      continue;
+    }
+    ASSIGN_OR_RETURN(auto rels_or, LoadSheetRelationships(zip, rels_path, ooxml::dir_of(sheet_part.path)));
     read_xlsb_table_parts(zip, i, rels_or, table_parts);
   }
   return {};
@@ -739,14 +743,14 @@ void SeedConsumedParts(const ZipReader& zip, const std::string& workbook_path, c
   consumed_parts.insert(std::string(kPackageRelsPath));
   consumed_parts.insert(workbook_path);
   consumed_parts.insert(ooxml::rels_path_for_part(workbook_path));
-  if (!wb_rels.sst_path.empty()) {
-    consumed_parts.insert(wb_rels.sst_path);
+  if (!wb_rels.sst.path.empty() && !wb_rels.sst.external) {
+    consumed_parts.insert(wb_rels.sst.path);
   }
   // The calculation chain and the volatile dependencies are stale after any
   // edit, Excel rebuilds them when absent, and neither writer writes them.
-  for (const std::string& path : wb_rels.rebuilt_part_paths) {
-    if (zip.has_entry(path)) {
-      consumed_parts.insert(path);
+  for (const ooxml::PartTarget& part : wb_rels.rebuilt_parts) {
+    if (ooxml::has_part(zip, part)) {
+      consumed_parts.insert(part.path);
     }
   }
   for (const std::string_view path : {kCalcChainBinPath, kVolatileDependenciesBinPath}) {
@@ -935,8 +939,8 @@ Expected<void, Error> ReadSharedStrings(const ZipReader& zip, const WorkbookRels
                                         std::vector<std::string_view>& sst_entries,
                                         std::vector<std::vector<PhoneticRun>>& sst_phonetic,
                                         std::vector<PhoneticProperties>& sst_phonetic_props) {
-  if (!wb_rels.sst_path.empty() && zip.has_entry(wb_rels.sst_path)) {
-    ASSIGN_OR_RETURN(auto sst_bytes, zip.read_entry(wb_rels.sst_path));
+  if (ooxml::has_part(zip, wb_rels.sst)) {
+    ASSIGN_OR_RETURN(auto sst_bytes, zip.read_entry(wb_rels.sst.path));
     ASSIGN_OR_RETURN(auto sst, DecodeSharedStringsBin(sst_bytes, text_storage, sst_phonetic, sst_phonetic_props));
     sst_entries = std::move(sst);
   }
@@ -947,13 +951,13 @@ Expected<void, Error> ReadSharedStrings(const ZipReader& zip, const WorkbookRels
 /// retention.
 Expected<void, Error> LoadStylesPart(const ZipReader& zip, const WorkbookRels& wb_rels, Workbook& wb,
                                      const ReadOptions& options, RetainedPartOrigins& retained_part_origins) {
-  if (!wb_rels.styles_path.empty() && zip.has_entry(wb_rels.styles_path)) {
-    ASSIGN_OR_RETURN(auto styles_bytes_or, zip.read_entry(wb_rels.styles_path));
+  if (ooxml::has_part(zip, wb_rels.styles)) {
+    ASSIGN_OR_RETURN(auto styles_bytes_or, zip.read_entry(wb_rels.styles.path));
     const std::vector<std::uint8_t>& styles_bytes = styles_bytes_or;
     ByteSpan styles_span{styles_bytes.data(), styles_bytes.size()};
     ASSIGN_OR_RETURN(auto styles, read_styles_bin(styles_span));
     complete_loaded_styles(styles, wb, options);
-    retained_part_origins.set(wb_rels.styles_path,
+    retained_part_origins.set(wb_rels.styles.path,
                               RetainedPartOriginTag{PassthroughPart::RetainedOrigin::kStyles, 0, 0, 0});
     wb.set_styles(std::move(styles));
   }
@@ -962,7 +966,7 @@ Expected<void, Error> LoadStylesPart(const ZipReader& zip, const WorkbookRels& w
 
 /// Decodes every sheet binary into `wb`, accumulating the load counters and each sheet's recalc-marked cells.
 Expected<void, Error> DecodeSheets(
-    const ZipReader& zip, Workbook& wb, const std::vector<std::string>& sheet_part_paths,
+    const ZipReader& zip, Workbook& wb, const std::vector<ooxml::PartTarget>& sheet_part_paths,
     const std::vector<std::string_view>& sst_entries, const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
     const std::vector<PhoneticProperties>& sst_phonetic_props, std::deque<std::string>& text_storage,
     const std::vector<std::string>& sheet_names, const std::vector<XlsbName>& name_table,
@@ -973,14 +977,14 @@ Expected<void, Error> DecodeSheets(
     std::uint32_t& cells_read, std::uint32_t& dropped_record_count, std::uint32_t& undecoded_formula_count,
     std::uint32_t& skipped_feature_count) {
   for (std::size_t i = 0; i < sheet_part_paths.size(); ++i) {
-    const std::string& sheet_path = sheet_part_paths[i];
-    if (wb.sheet(i).kind() == SheetKind::kChartsheet && zip.has_entry(sheet_path)) {
+    const std::string& sheet_path = sheet_part_paths[i].path;
+    if (wb.sheet(i).kind() == SheetKind::kChartsheet && ooxml::has_part(zip, sheet_part_paths[i])) {
       RETURN_IF_ERROR(LoadChartsheetPart(zip, sheet_path, wb.sheet(i)));
     }
     if (wb.sheet(i).is_opaque_ooxml_sheet()) {
       continue;
     }
-    if (!zip.has_entry(sheet_path)) {
+    if (!ooxml::has_part(zip, sheet_part_paths[i])) {
       std::string ctx("context=xlsb_reader sheet_path=");
       ctx.append(sheet_path);
       return make_error(FormulonErrorCode::kIoXlsbCorrupt, "sheet binary part missing from package", std::move(ctx));
@@ -1112,7 +1116,7 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   ApplyWorkbookBinInfo(workbook_info, wb);
   // A name spelled like a built-in in the load locale opens as that built-in, under every record naming it.
   FoldBuiltinNames(name_table, wb, options);
-  std::vector<std::string> sheet_part_paths;
+  std::vector<ooxml::PartTarget> sheet_part_paths;
   sheet_part_paths.reserve(bundle.size());
   RETURN_IF_ERROR(AddBundleSheets(bundle, wb_rels, wb, sheet_part_paths));
 

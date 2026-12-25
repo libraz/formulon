@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "default_content_type.h"
+#include "io/ooxml/rels_walker.h"
 #include "io/zip_reader.h"
 #include "unknown_relationship.h"
 #include "utils/error.h"
@@ -36,20 +37,21 @@ struct ContentTypesView {
 /// Parses `[Content_Types].xml`.
 Expected<ContentTypesView, Error> LoadContentTypes(const std::vector<std::uint8_t>& ct_bytes);
 
+/// The workbook part's relationships. An External target of any of these types reads as a part the package does
+/// not carry.
 struct WorkbookRels {
   /// A sheet the workbook lists: its part and the relationship type naming it.
-  struct SheetTarget {
-    std::string path;
+  struct SheetTarget : ooxml::PartTarget {
     std::string relationship_type;
   };
   /// rId -> sheet; a worksheet, or a chartsheet / dialogsheet / macrosheet the
   /// reader keeps as an opaque sheet.
   std::unordered_map<std::string, SheetTarget> sheet_targets;
-  std::string sst_path;
-  std::string styles_path;
+  ooxml::PartTarget sst;
+  ooxml::PartTarget styles;
   /// Parts the reader leaves out because Excel rebuilds them and neither writer writes them: the calculation
   /// chain, which only orders recalculation, and the volatile dependencies of RTD and CUBE formulas.
-  std::vector<std::string> rebuilt_part_paths;
+  std::vector<ooxml::PartTarget> rebuilt_parts;
   std::vector<UnknownRelationship> unknown_rels;
 };
 

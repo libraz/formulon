@@ -41,7 +41,7 @@ Expected<std::vector<UnknownRelationship>, Error> read_unknown_package_rels(cons
         type == kRelCustomProperties) {
       continue;
     }
-    const bool external = std::string_view(rel.attribute("TargetMode").value()) == "External";
+    const bool external = is_external_relationship(rel);
     std::string target(rel.attribute("Target").value());
     if (type.empty() || target.empty()) {
       continue;

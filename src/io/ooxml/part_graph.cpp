@@ -1,7 +1,6 @@
 #include "io/ooxml/part_graph.h"
 
 #include <cstddef>
-#include <cstring>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -49,7 +48,7 @@ Expected<std::vector<DrawingRel>, Error> parse_part_rels(const std::vector<std::
     DrawingRel entry;
     entry.id = rel.attribute("Id").value();
     entry.type = rel.attribute("Type").value();
-    entry.external = std::strcmp(rel.attribute("TargetMode").value(), "External") == 0;
+    entry.external = is_external_relationship(rel);
     entry.target = rel.attribute("Target").value();
     if (!entry.external) {
       auto resolved = resolve_relative_path(owner_dir, entry.target);

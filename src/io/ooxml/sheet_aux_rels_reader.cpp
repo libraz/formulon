@@ -6,7 +6,6 @@
 #include <utility>
 #include <vector>
 
-#include "io/ooxml/package_validator.h"
 #include "io/ooxml/rels_walker.h"
 #include "io/ooxml_defs.h"
 #include "pugixml.hpp"
@@ -18,8 +17,8 @@ namespace formulon {
 namespace io {
 namespace ooxml {
 
-Expected<std::vector<std::string>, Error> collect_sheet_table_targets(const pugi::xml_document& document,
-                                                                      std::string_view sheet_dir) {
+Expected<std::vector<PartTarget>, Error> collect_sheet_table_targets(const pugi::xml_document& document,
+                                                                     std::string_view sheet_dir) {
   return collect_relationship_targets(document, sheet_dir, kRelTable);
 }
 
@@ -29,10 +28,10 @@ Expected<SheetAuxRels, Error> collect_sheet_aux_rels(const pugi::xml_document& d
   // A sheet may declare up to two `kRelVmlDrawing` relationships (comment
   // geometry and header/footer image); collect every candidate here and
   // resolve which one is the modelled comment-VML slot after the walk,
-  // once `out.comments_path` and every candidate id/target is known.
+  // once `out.comments` and every candidate id/target is known.
   struct VmlCandidate {
     std::string id;
-    std::string path;
+    PartTarget target;
   };
   std::vector<VmlCandidate> vml_candidates;
   RETURN_IF_ERROR(visit_relationship_nodes(document, [&](const pugi::xml_node& rel) -> Expected<void, Error> {
@@ -50,21 +49,17 @@ Expected<SheetAuxRels, Error> collect_sheet_aux_rels(const pugi::xml_document& d
       // the OOXML producer wrote them (no relative-path resolution).
       out.hyperlink_rid_to_target.emplace(id, std::string(target));
     } else if (type == kRelComments) {
-      ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(sheet_dir, target));
-      out.comments_path = std::move(resolved);
+      ASSIGN_OR_RETURN(out.comments, resolve_part_target(rel, sheet_dir));
     } else if (type == kRelThreadedComment) {
-      ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(sheet_dir, target));
-      out.threaded_comments_path = std::move(resolved);
+      ASSIGN_OR_RETURN(out.threaded_comments, resolve_part_target(rel, sheet_dir));
     } else if (type == kRelVmlDrawing) {
-      ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(sheet_dir, target));
+      ASSIGN_OR_RETURN(auto resolved, resolve_part_target(rel, sheet_dir));
       vml_candidates.push_back(VmlCandidate{std::string(rel.attribute("Id").value()), std::move(resolved)});
     } else if (type == kRelPrinterSettings) {
-      ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(sheet_dir, target));
+      ASSIGN_OR_RETURN(out.printer_settings, resolve_part_target(rel, sheet_dir));
       out.printer_settings_rid.assign(rel.attribute("Id").value());
-      out.printer_settings_path = std::move(resolved);
     } else if (type == kRelDrawing) {
-      ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(sheet_dir, target));
-      out.drawing_path = std::move(resolved);
+      ASSIGN_OR_RETURN(out.drawing, resolve_part_target(rel, sheet_dir));
     } else if (type != kRelTable && type != kRelPivotTable) {
       ASSIGN_OR_RETURN(auto entry, make_unknown_relationship(rel, sheet_dir));
       if (!entry.id.empty()) {
@@ -91,12 +86,12 @@ Expected<SheetAuxRels, Error> collect_sheet_aux_rels(const pugi::xml_document& d
       }
     }
   }
-  if (selected == vml_candidates.size() && !out.comments_path.empty() && !vml_candidates.empty()) {
+  if (selected == vml_candidates.size() && !out.comments.path.empty() && !vml_candidates.empty()) {
     selected = 0;
   }
   for (std::size_t i = 0; i < vml_candidates.size(); ++i) {
     if (i == selected) {
-      out.vml_path = vml_candidates[i].path;
+      out.vml = vml_candidates[i].target;
       continue;
     }
     if (vml_candidates[i].id.empty()) {
@@ -105,8 +100,8 @@ Expected<SheetAuxRels, Error> collect_sheet_aux_rels(const pugi::xml_document& d
     UnknownRelationship entry;
     entry.id = vml_candidates[i].id;
     entry.type = std::string(kRelVmlDrawing);
-    entry.target = vml_candidates[i].path;
-    entry.target_external = false;
+    entry.target = vml_candidates[i].target.path;
+    entry.target_external = vml_candidates[i].target.external;
     out.unknown_rels.push_back(std::move(entry));
   }
   return out;

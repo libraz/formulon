@@ -13,6 +13,7 @@
 #include "io/cell_parser.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/relationship_xml.h"
+#include "io/ooxml/rels_walker.h"
 #include "io/ooxml/workbook_rels_reader.h"
 #include "io/ooxml_defs.h"
 #include "io/xml_escape.h"
@@ -202,18 +203,21 @@ Expected<ExternalLinkLoadResult, Error> load_external_links(const ZipReader& zip
     if (rid.empty()) {
       continue;
     }
-    auto it = wb_rels.external_link_paths_by_rid.find(rid);
-    if (it == wb_rels.external_link_paths_by_rid.end()) {
+    auto it = wb_rels.external_links_by_rid.find(rid);
+    if (it == wb_rels.external_links_by_rid.end()) {
       continue;
     }
     ExternalLinkRecord rec;
     rec.index = index;
     rec.rel_id = std::move(rid);
-    rec.part_path = it->second;
+    // An External target has no package path to record; the link is saved at a numbered part.
+    if (!it->second.external) {
+      rec.part_path = it->second.path;
+    }
     rec.kind = ExternalLinkRecord::Kind::kUnknown;
 
     // Body part — detect kind and capture the inner r:id reference.
-    if (zip.has_entry(rec.part_path)) {
+    if (has_part(zip, it->second)) {
       ASSIGN_OR_RETURN(auto body_or, zip.read_entry(rec.part_path));
       const std::vector<std::uint8_t>& body_bytes = body_or;
       pugi::xml_document body_doc;
@@ -245,8 +249,8 @@ Expected<ExternalLinkLoadResult, Error> load_external_links(const ZipReader& zip
     }
 
     // Per-link rels — capture target URL + target_mode for round-trip.
-    const std::string body_rels_path = rels_path_for_part(rec.part_path);
-    if (zip.has_entry(body_rels_path)) {
+    const std::string body_rels_path = rec.part_path.empty() ? std::string() : rels_path_for_part(rec.part_path);
+    if (!body_rels_path.empty() && zip.has_entry(body_rels_path)) {
       ASSIGN_OR_RETURN(auto rels_or, zip.read_entry(body_rels_path));
       const std::vector<std::uint8_t>& rels_bytes = rels_or;
       pugi::xml_document rels_doc;
@@ -278,13 +282,8 @@ Expected<ExternalLinkLoadResult, Error> load_external_links(const ZipReader& zip
             if (rec.target.empty() || id_match) {
               rec.target = rel.attribute("Target").value();
               rec.target_path_missing = missing;
-              // `TargetMode` is optional and defaults to `Internal`, so an
-              // absent attribute means an in-package target. Reading it as
-              // external instead would let the next save emit
-              // `TargetMode="External"` for a relationship the source file
-              // never declared that way. Matches every other TargetMode
-              // read site in the reader family.
-              rec.target_external = rel.attribute("TargetMode").value() == std::string_view("External");
+              // An absent `TargetMode` is `Internal`; the next save must not declare it External.
+              rec.target_external = is_external_relationship(rel);
               if (rec.body_rel_id.empty()) {
                 rec.body_rel_id = rel_id;
               }

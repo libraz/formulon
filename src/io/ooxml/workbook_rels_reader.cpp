@@ -49,36 +49,31 @@ Expected<WorkbookRels, Error> load_workbook_rels(const ZipReader& zip, std::stri
           if (id.empty()) {
             return Expected<void, Error>::Ok();
           }
-          ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(base_dir, target));
-          WorkbookRels::SheetTarget sheet_target;
-          sheet_target.path = std::move(resolved);
-          sheet_target.relationship_type.assign(type);
-          rels.sheet_targets.emplace(id, std::move(sheet_target));
+          ASSIGN_OR_RETURN(PartTarget part, resolve_part_target(rel, base_dir));
+          rels.sheet_targets.emplace(id, WorkbookRels::SheetTarget{std::move(part), std::string(type)});
         } else if (type == kRelSharedStrings) {
           // Last writer wins on duplicates (Excel never emits more than one,
           // but defending against malformed inputs costs almost nothing).
-          ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(base_dir, target));
-          rels.sst_path = std::move(resolved);
+          ASSIGN_OR_RETURN(rels.sst, resolve_part_target(rel, base_dir));
         } else if (type == kRelStyles) {
-          ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(base_dir, target));
-          rels.styles_path = std::move(resolved);
+          ASSIGN_OR_RETURN(rels.styles, resolve_part_target(rel, base_dir));
         } else if (type == kRelCalcChain || type == kRelVolatileDependencies) {
-          ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(base_dir, target));
-          rels.rebuilt_part_paths.push_back(std::move(resolved));
+          ASSIGN_OR_RETURN(auto resolved, resolve_part_target(rel, base_dir));
+          rels.rebuilt_parts.push_back(std::move(resolved));
         } else if (type == kRelPivotCacheDefinition) {
           const std::string id(attr_str(rel, "Id"));
           if (id.empty()) {
             return Expected<void, Error>::Ok();
           }
-          ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(base_dir, target));
-          rels.pivot_cache_definition_paths_by_rid.emplace(id, std::move(resolved));
+          ASSIGN_OR_RETURN(auto resolved, resolve_part_target(rel, base_dir));
+          rels.pivot_cache_definitions_by_rid.emplace(id, std::move(resolved));
         } else if (type == kRelExternalLink) {
           const std::string id(attr_str(rel, "Id"));
           if (id.empty()) {
             return Expected<void, Error>::Ok();
           }
-          ASSIGN_OR_RETURN(auto resolved, resolve_relative_path(base_dir, target));
-          rels.external_link_paths_by_rid.emplace(id, std::move(resolved));
+          ASSIGN_OR_RETURN(auto resolved, resolve_part_target(rel, base_dir));
+          rels.external_links_by_rid.emplace(id, std::move(resolved));
         } else {
           // Unrecognised Type URI: capture verbatim so the writer can
           // re-emit the entry. Without this, the matching part (theme,
