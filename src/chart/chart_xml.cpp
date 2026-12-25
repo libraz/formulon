@@ -21,6 +21,7 @@
 #include "io/xml_utils.h"
 #include "utils/double_parse.h"
 #include "utils/index_sort.h"
+#include "utils/resource_budget.h"
 #include "utils/strings.h"
 #include "utils/xsd_bool.h"
 #include "workbook.h"
@@ -550,16 +551,17 @@ ChartPlot read_plot(const ColorEnv& env, const xml_node& node, ChartPlotType typ
   return plot;
 }
 
-/// Cells of a stored chart reference in point order, each as (sheet, row, col); false when it does not
-/// resolve or holds a two-dimensional area.
+/// Cells of a stored chart reference in point order, each as (sheet, row, col); false when it does not resolve,
+/// holds a two-dimensional area or exceeds the chart range budget.
 bool reference_cells(const Workbook& wb, std::string_view text,
                      std::vector<std::tuple<std::size_t, std::uint32_t, std::uint32_t>>& out) {
+  ResourceBudget cells(kMaxRangeExpansionCells, "chart_range_cells");
   auto source = resolve_stored_chart_ref(wb, kChartNoHostSheet, text, eval::default_registry());
   if (!source) {
     return false;
   }
   for (const SheetRect& r : source.value().areas) {
-    if (r.top != r.bottom && r.left != r.right) {
+    if ((r.top != r.bottom && r.left != r.right) || !cells.consume(cell_count(r))) {
       return false;
     }
     for (std::uint32_t row = r.top; row <= r.bottom; ++row) {

@@ -1505,5 +1505,24 @@ TEST(ChartXml, LabelColourRendersAsExcelDraws) {
   EXPECT_EQ(mapped->rgb, 0xFFFFFFFFU);
 }
 
+// A full reference past the chart cell budget reads as no category filter, as the other chart range readers
+// refuse to expand one.
+TEST(ChartXml, CategoryFilterOverTheCellBudgetReadsAsNone) {
+  const Workbook wb = Workbook::create();
+  std::string full;
+  for (const char col : std::string("ABCDEFGHIJK")) {
+    full += std::string(full.empty() ? "(" : ",") + "Sheet1!$" + col + ":$" + col;
+  }
+  full += ")";
+  const std::string xml = Wrap(
+      "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:ser><c:idx val=\"0\"/><c:order val=\"0\"/>"
+      "<c:cat><c:strRef><c:extLst><c:ext uri=\"{02D57815-91ED-43cb-92C2-25804820EDAC}\">"
+      "<c15:fullRef><c15:sqref>" +
+      full +
+      "</c15:sqref></c15:fullRef></c:ext></c:extLst><c:f>Sheet1!$A$1</c:f></c:strRef></c:cat>"
+      "<c:val><c:numRef><c:f>Sheet1!$B$1</c:f></c:numRef></c:val></c:ser></c:barChart></c:plotArea>");
+  EXPECT_TRUE(Read(xml, wb).category_filter.empty());
+}
+
 }  // namespace
 }  // namespace formulon
