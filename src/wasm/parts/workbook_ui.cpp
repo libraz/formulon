@@ -352,7 +352,8 @@ bool pull_protected_range(const emscripten::val& range, const char* operation, s
                           std::vector<fm_cell_rect_t>& ranges, fm_protected_range_t* out) {
   JsNarrowNumericReader reader(operation);
   out->spin_count = reader.u32(range, "spinCount", 0U, "input.spinCount");
-  out->name = reader.optional_string(range, "name", text[0], "input.name");
+  text[0] = reader.required_string(range, "name", "input.name");
+  out->name = text[0].c_str();
   const emscripten::val ranges_value = reader.value(range, "ranges", "input.ranges");
   if (reader.require_array(ranges_value, "input.ranges")) {
     ranges = js_pull_range_array(ranges_value, "input.ranges", &reader);

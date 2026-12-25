@@ -276,8 +276,7 @@ Napi::Value EditProtectedRange(fm_workbook_t* const& handle, const Napi::Callbac
   Napi::Env env = info.Env();
   Napi::Object in = Workbook::ArgObject(info, idx);
   CheckedSpecReader reader(env);
-  std::string name;
-  (void)reader.String(in, "name", &name);
+  const std::string name = reader.RequiredString(in, "name");
   std::vector<fm_cell_rect_t> ranges;
   Napi::Array ranges_array;
   if (reader.RequiredArray(in, "ranges", &ranges_array)) {

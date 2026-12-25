@@ -3242,12 +3242,15 @@ class Sheet(_NoCopy):
         the ``*_threaded_comment`` family.
 
         Raises:
+          TypeError: when ``comment.text`` is ``None``.
           AlreadyExistsError: when the cell holds a threaded comment: a cell
             carries a note or a thread, never both.
         """
         row, col, comment = self._cell_args("set_comment", args, kwargs, ("comment",))
         if comment is not None and not isinstance(comment, (CommentInput, Comment)):
             raise TypeError(_argument_message("comment", "must be a CommentInput, a Comment or None"))
+        if comment is not None and comment.text is None:
+            raise TypeError(_argument_message("comment.text", "is required"))
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -3574,12 +3577,14 @@ class Sheet(_NoCopy):
         :class:`ProtectedRange` read back is accepted in place of a :class:`ProtectedRangeInput`.
 
         Raises:
-          TypeError: when ``input`` is not one of the two record types.
+          TypeError: when ``input`` is not one of the two record types, or its ``name`` is ``None``.
           InvalidArgumentError: when name is empty or longer than 255 UTF-16 units, or more than 8191 ranges are given.
           SecurityError: when more than 16384 ranges are given.
         """
         if not isinstance(input, (ProtectedRangeInput, ProtectedRange)):
             raise TypeError(_argument_message("input", "must be a ProtectedRangeInput"))
+        if input.name is None:
+            raise TypeError(_argument_message("input.name", "is required"))
         sheet = self._index()
         return self._protected_range_call(
             LIB.fm_sheet_add_protected_range,
@@ -3745,9 +3750,12 @@ class Sheet(_NoCopy):
         is ignored and the new rule gets a fresh one.
 
         Raises:
+          TypeError: when ``validation.ranges`` is ``None``.
           SecurityError: when more than 16384 ranges are given.
         """
         sheet = self._index()
+        if validation.ranges is None:
+            raise TypeError(_argument_message("validation.ranges", "is required"))
         validation = normalize_record_ranges(validation, self._workbook, sheet=sheet, label="validation")
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -4743,6 +4751,7 @@ class Sheet(_NoCopy):
         :class:`ThreadedComment` read back is accepted in place of a :class:`ThreadedCommentInput`.
 
         Raises:
+          TypeError: when ``person_id``, ``text`` or a mention's ``person_id`` is ``None``.
           AlreadyExistsError: when the id is already used on the sheet, or a
             new thread's cell already holds a note or a thread.
           NotFoundError: when ``person_id`` names no person of the workbook or ``parent_id`` no comment
@@ -4750,6 +4759,9 @@ class Sheet(_NoCopy):
           InvalidArgumentError: when ``id``, ``created`` or ``parent_id`` is an empty string, or a mention's
             ``person_id`` or ``mention_id`` is (api-conventions §5 rule 30).
         """
+        for fld in ("person_id", "text"):
+            if getattr(comment, fld) is None:
+                raise TypeError(_argument_message(f"comment.{fld}", "is required"))
         row, col = (0, 0) if comment.cell is None else self._cell_address(comment.cell, "comment.cell")
         sheet = self._index()
         h = self._workbook._require()
@@ -4815,7 +4827,7 @@ class Sheet(_NoCopy):
         opening comment only.
 
         Raises:
-          TypeError: when an argument is ``None`` or ``done`` is not a ``bool``.
+          TypeError: when an argument or a mention's ``person_id`` is ``None``, or ``done`` is not a ``bool``.
           NotFoundError: when the sheet has no comment ``id``.
           InvalidArgumentError: when ``done`` is given for a reply.
         """
@@ -7950,8 +7962,8 @@ class Sheet(_NoCopy):
 
         A ``name`` that collides with another table's as sheet names do
         (ignoring case and width) raises ``AlreadyExistsError``. A new name that is, or starts with, a reference in the
-        profile locale's R1C1 letters (de ``Z1S1``) raises ``InvalidArgumentError``. See
-        :class:`TableInput` for the defaults.
+        profile locale's R1C1 letters (de ``Z1S1``) raises ``InvalidArgumentError``, and a ``None`` name ``TypeError``.
+        See :class:`TableInput` for the defaults.
 
         A ``style_name`` that is a custom style that does not apply to tables, or a built-in slicer style
         (``SlicerStyleLight1``, ...), raises ``InvalidArgumentError``; when the workbook's default table style

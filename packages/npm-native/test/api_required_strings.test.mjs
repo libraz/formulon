@@ -63,6 +63,12 @@ const ROWS = [
   ['getHostFunction', 'Workbook.getHostFunction name', (wb, _ws, _f, v) => wb.getHostFunction(v)],
   ['removeHostFunction', 'Workbook.removeHostFunction name', (wb, _ws, _f, v) => wb.removeHostFunction(v)],
   ['setComment', 'Sheet.setComment comment.text', (_wb, ws, _f, v) => ws.setComment('A1', { text: v })],
+  ['addTable name', 'Sheet.addTable input.name', (_wb, ws, _f, v) => ws.addTable({ range: 'A1:B3', name: v })],
+  [
+    'addProtectedRange name',
+    'Sheet.addProtectedRange input.name',
+    (_wb, ws, _f, v) => ws.addProtectedRange({ name: v, ranges: ['A1:B2'] }),
+  ],
   ['addPerson', 'Workbook.addPerson person.displayName', (wb, _ws, _f, v) => wb.addPerson({ displayName: v })],
   [
     'addThreadedComment text',

@@ -167,3 +167,27 @@ test('formatReference: a rect missing a coordinate names it', async () => {
     }
   });
 });
+
+test('addChart and Chart.setSource: an absent or null source range is required', async () => {
+  await withSheet((ws) => {
+    for (const range of [undefined, null]) {
+      refuses(() => ws.addChart({ type: 0, range }), 'Sheet.addChart input.range is required');
+    }
+    ws.setNumber('A1', 1);
+    ws.setNumber('A2', 2);
+    const chart = ws.addChart({ type: 0, range: 'A1:A2' });
+    for (const range of [undefined, null]) {
+      refuses(() => chart.setSource({ range }), 'Chart.setSource source.range is required');
+    }
+  });
+});
+
+test('Chart.getPreview: an omitted range keeps the stored source and a null one is refused', async () => {
+  await withSheet((ws) => {
+    ws.setNumber('A1', 1);
+    ws.setNumber('A2', 2);
+    const chart = ws.addChart({ type: 0, range: 'A1:A2' });
+    assert.deepEqual(chart.getPreview({}), chart.getPreview({ range: 'A1:A2' }));
+    refuses(() => chart.getPreview({ range: null }), 'Chart.getPreview overrides.range must not be null');
+  });
+});

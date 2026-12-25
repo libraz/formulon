@@ -1932,6 +1932,8 @@ def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _Arg
     for i, m in enumerate(mentions):
         if not isinstance(m, (MentionInput, Mention)):
             raise TypeError(_argument_message(f"{path}[{i}]", "must be a MentionInput"))
+        if m.person_id is None:
+            raise TypeError(_argument_message(f"{path}[{i}].person_id", "is required"))
         ptr = base + i * S.MENTION.size
         S.MENTION.pack(LIB, ptr, {"start_cp": _uint(m.start, "start"), "end_cp": _uint(m.end, "end")})
         S.write_str_field(
@@ -3079,6 +3081,8 @@ class Workbook(_NoCopy):
         """
         if not isinstance(table, TableInput):
             raise TypeError(_argument_message("input", "must be a TableInput"))
+        if table.name is None:
+            raise TypeError(_argument_message("input.name", "is required"))
         rect = cell_rect(self, table.range, "input.range")
         if isinstance(table.name, str) and self._names_a_cell(table.name):
             raise FormulonError(

@@ -5995,8 +5995,9 @@ function requireRect(raw, value, label) {
   return requireObject(normalizeAddress(raw, 'CellRect', value, undefined, label), label);
 }
 
-/** The text `value` (a `SheetRect`, or an A1 string resolved on `sheet`) is as a sheet-qualified reference. */
+/** The text the required `value` (a `SheetRect`, or an A1 string resolved on `sheet`) is as a sheet-qualified reference. */
 function sheetRectText(raw, value, sheet, label) {
+  if (value === null || value === undefined) throw new TypeError(`${label} is required`);
   const { sheet: at, rect } = normalizeAddress(raw, 'SheetRect', value, sheet, label);
   return raw.formatReference({ sheetName: raw.getSheetName(at), rect });
 }
@@ -8068,6 +8069,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (overrides.source !== undefined) throw new TypeError(`${label} has no field source`);
       const [raw, sheet, id] = drawingState.locate(this);
       const { range, ...rest } = colorInputs(overrides, label);
+      if (range === null) throw new TypeError(`${label}.range must not be null`);
       const source = range === undefined ? undefined : sheetRectText(raw, range, sheet, `${label}.range`);
       const input = source === undefined ? rest : { ...rest, source };
       return raw.getChartPreview(sheet, id, input);
@@ -8529,12 +8531,15 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     // Omitted `columns` reach the raw method empty, which takes the names from the header cells.
     addTable(input) {
       requireObject(input, argLabel('Sheet.addTable', 0));
+      const nameLabel = argLabel('Sheet.addTable', 0, 'name');
+      if (input.name === null || input.name === undefined) throw new TypeError(`${nameLabel} is required`);
+      if (typeof input.name !== 'string') throw new TypeError(`${nameLabel} must be a string`);
       const raw = rawOf(this.#workbook);
       const sheet = this.#current();
-      if (typeof input.name === 'string' && namesACell(raw, input.name)) {
+      if (namesACell(raw, input.name)) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
-          `${argLabel('Sheet.addTable', 0, 'name')} must not be a cell address`,
+          `${nameLabel} must not be a cell address`,
           `name="${input.name}"`,
         );
       }
@@ -8866,9 +8871,8 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (present(rest.barDirection)) {
         chartTypeOptions(where, 0, rest.type, { barDirection: rest.barDirection });
       }
-      const source = range === undefined ? undefined : sheetRectText(raw, range, sheet, `${label}.range`);
-      const input = source === undefined ? rest : { ...rest, source };
-      return this.#added(raw, sheet, raw.addChart(sheet, input));
+      const source = sheetRectText(raw, range, sheet, `${label}.range`);
+      return this.#added(raw, sheet, raw.addChart(sheet, { ...rest, source }));
     }
 
     addShape(spec) {
