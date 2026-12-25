@@ -301,7 +301,40 @@ _SPARKLINE_FLAGS = (
 )
 
 _VALIDATION_FLAGS = ("allow_blank", "show_input_message", "show_error_message", "show_in_cell_dropdown")
-_VALIDATION_TEXTS = ("formula1", "formula2", "error_title", "error_message", "prompt_title", "prompt_message")
+
+# The keys of each patch where `None` clears (`clearable:` of the record in tools/api/names.yaml).
+_CLEARABLE_VALIDATION_NAMES = ("formula1", "formula2", "error_title", "error_message", "prompt_title", "prompt_message")
+_CLEARABLE_PROTECTED_RANGE_NAMES = (
+    "legacy_password_hash",
+    "algorithm_name",
+    "hash_value",
+    "salt_value",
+    "security_descriptor",
+)
+_CLEARABLE_SPARKLINE_GROUP_NAMES = (
+    "color_series",
+    "color_negative",
+    "color_axis",
+    "color_markers",
+    "color_first",
+    "color_last",
+    "color_high",
+    "color_low",
+    "manual_min",
+    "manual_max",
+    "date_axis_range",
+)
+_CLEARABLE_CF_RULE_NAMES = ("dxf_index", "formula1", "formula2")
+_CLEARABLE_PAGE_SETUP_NAMES = ("orientation",)
+_CLEARABLE_SHEET_PROTECTION_NAMES = (
+    "algorithm_name",
+    "hash_value",
+    "salt_value",
+    "legacy_password_hash",
+    "spin_count",
+)
+# `update_validation` and `update_cf_rule` take `op` for the record's `operator`.
+_PUBLIC_OPERATOR = {"op": "operator"}
 
 # <facade-tables>
 WORKBOOK_METHODS = (
@@ -1059,8 +1092,7 @@ def _cf_payload_fields(name: str, payload: Any) -> Dict[str, Any]:
     for key, value in payload.items():
         if key not in keys:
             raise TypeError(_argument_message(name, f"has no field {key}"))
-        if value is None and key not in clearable:
-            raise TypeError(_argument_message(f"{name}.{key}", "must not be None"))
+    _refuse_none_keys(payload, clearable, name)
     return dict(payload)
 
 
@@ -3430,8 +3462,6 @@ class Sheet(_NoCopy):
         "security_descriptor",
     )
 
-    _PROTECTED_RANGE_CLEARABLE = tuple(fld for fld in _PROTECTED_RANGE_TEXT if fld != "name")
-
     def list_protected_ranges(self) -> List[ProtectedRange]:
         """Every protected range of the sheet, in order."""
         return [self._protected_range_at(i) for i in range(self._protected_range_count())]
@@ -3605,9 +3635,7 @@ class Sheet(_NoCopy):
             )
             if value is not UNCHANGED
         }
-        for key, value in given.items():
-            if value is None and key not in self._PROTECTED_RANGE_CLEARABLE:
-                raise TypeError(_argument_message(key, "must not be None"))
+        _refuse_none_keys(given, _CLEARABLE_PROTECTED_RANGE_NAMES)
         range_name = self._protected_range_name(protected_range)
         sheet = self._index()
         h = self._workbook._require()
@@ -3865,9 +3893,7 @@ class Sheet(_NoCopy):
             )
             if value is not UNCHANGED
         }
-        for key, value in given.items():
-            if value is None and key not in _VALIDATION_TEXTS:
-                raise TypeError(_argument_message("operator" if key == "op" else key, "must not be None"))
+        _refuse_none_keys(given, _CLEARABLE_VALIDATION_NAMES, public=_PUBLIC_OPERATOR)
         validation_id = self._validation_id(validation)
         sheet = self._index()
         h = self._workbook._require()
@@ -3889,7 +3915,7 @@ class Sheet(_NoCopy):
                     _require_bool(given[key], key)
                     values[key + "_op"] = _PATCH_SET
                     values[key] = _tristate_default(given[key], key)
-            for key in _VALIDATION_TEXTS:
+            for key in _CLEARABLE_VALIDATION_NAMES:
                 if key not in given:
                     continue
                 if given[key] is None:
@@ -4108,7 +4134,7 @@ class Sheet(_NoCopy):
             for name in (*S.SHEET_PROTECTION_TEXT_FIELDS, "spin_count", *S.SHEET_PROTECTION_ALLOW_FLAGS)
             if arguments[name] is not UNCHANGED
         }
-        _refuse_none_keys(given, (*S.SHEET_PROTECTION_TEXT_FIELDS, "spin_count"))
+        _refuse_none_keys(given, _CLEARABLE_SHEET_PROTECTION_NAMES)
         for name, value in given.items():
             if name in S.SHEET_PROTECTION_ALLOW_FLAGS:
                 _require_bool(value, name)
@@ -4780,9 +4806,7 @@ class Sheet(_NoCopy):
           NotFoundError: when the sheet has no comment ``id``.
           InvalidArgumentError: when ``done`` is given for a reply.
         """
-        for name, value in (("text", text), ("mentions", mentions), ("done", done)):
-            if value is None:
-                raise TypeError(_argument_message(name, "must not be None"))
+        _refuse_none_keys({"text": text, "mentions": mentions, "done": done})
         values: Dict[str, object] = {}
         if done is not UNCHANGED:
             values["done_op"] = _PATCH_SET
@@ -5505,9 +5529,7 @@ class Sheet(_NoCopy):
             )
             if value is not UNCHANGED
         }
-        for key, value in given.items():
-            if value is None and key not in ("manual_min", "manual_max", "date_axis_range", *_SPARKLINE_COLORS):
-                raise TypeError(_argument_message(key, "must not be None"))
+        _refuse_none_keys(given, _CLEARABLE_SPARKLINE_GROUP_NAMES)
         group_id = self._sparkline_group_id(sparkline_group)
         sheet = self._index()
         h = self._workbook._require()
@@ -5874,9 +5896,7 @@ class Sheet(_NoCopy):
             )
             if value is not UNCHANGED
         }
-        for key, value in given.items():
-            if value is None:
-                raise TypeError(_argument_message(key, "must not be None"))
+        _refuse_none_keys(given)
         for key in flag_keys:
             if key in given:
                 _require_bool(given[key], key)
@@ -6291,7 +6311,7 @@ class Sheet(_NoCopy):
         for name in given:
             if name.endswith("_stated"):
                 _require_bool(given[name], name)
-        _refuse_none_keys(given, ("orientation",))
+        _refuse_none_keys(given, _CLEARABLE_PAGE_SETUP_NAMES)
         given = _without_unstated(given, self.get_page_setup)
         values: Dict[str, object] = {}
         for name in ("orientation", "paper_size", "scale_pct", "fit_to_width", "fit_to_height", "fit_to_page"):
@@ -7452,9 +7472,7 @@ class Sheet(_NoCopy):
                 for key, value in given.items()
                 if not _same_value(value, getattr(current, "operator" if key == "op" else key, UNCHANGED))
             }
-        for key, value in given.items():
-            if value is None and key not in ("dxf_index", "formula1", "formula2"):
-                raise TypeError(_argument_message("operator" if key == "op" else key, "must not be None"))
+        _refuse_none_keys(given, _CLEARABLE_CF_RULE_NAMES, public=_PUBLIC_OPERATOR)
         for key in ("stop_if_true", "percent", "bottom", "above_average", "equal_average"):
             if key in given:
                 _require_bool(given[key], key)

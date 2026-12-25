@@ -14,11 +14,12 @@ from tools.dev.binding_drift.surface_files import NPM_COMMON_MJS, PYTHON_PKG_DIR
 
 COMMON = _read(NPM_COMMON_MJS)
 DRAWING = _read(PYTHON_PKG_DIR / "_drawing.py")
+SHEET = _read(PYTHON_PKG_DIR / "_sheet.py")
 LEDGER = load_ledger()
 
 
-def run(common: str = COMMON, drawing: str = DRAWING) -> list:
-    return check_facade_null_gates(common, drawing, LEDGER)
+def run(common: str = COMMON, drawing: str = DRAWING, sheet: str = SHEET) -> list:
+    return check_facade_null_gates(common, drawing, LEDGER, sheet)
 
 
 def swap(text: str, old: str, new: str) -> str:
@@ -68,6 +69,28 @@ class FacadeNullGatesTest(unittest.TestCase):
             DRAWING, '_CLEARABLE_COMMON_NAMES = ("description",)', '_CLEARABLE_COMMON_NAMES = ("description", "name")'
         )
         self.assertTrue(any("_CLEARABLE_COMMON_NAMES" in p for p in run(drawing=drawing)))
+
+    def test_a_wrong_sheet_tuple_is_drift(self) -> None:
+        sheet = swap(
+            SHEET,
+            '_CLEARABLE_CF_RULE_NAMES = ("dxf_index", "formula1", "formula2")',
+            '_CLEARABLE_CF_RULE_NAMES = ("dxf_index", "formula1")',
+        )
+        self.assertTrue(any("_CLEARABLE_CF_RULE_NAMES" in p for p in run(sheet=sheet)))
+
+    def test_a_missing_sheet_tuple_is_drift(self) -> None:
+        sheet = swap(SHEET, "_CLEARABLE_PAGE_SETUP_NAMES = (", "_PAGE_SETUP_NAMES = (")
+        self.assertTrue(any("_CLEARABLE_PAGE_SETUP_NAMES" in p for p in run(sheet=sheet)))
+
+    def test_an_inline_clearable_literal_is_drift(self) -> None:
+        sheet = swap(
+            SHEET, "_refuse_none_keys(given, _CLEARABLE_PAGE_SETUP_NAMES)", '_refuse_none_keys(given, ("orientation",))'
+        )
+        self.assertTrue(any("inline clearable" in p for p in run(sheet=sheet)))
+
+    def test_a_wrong_cf_payload_row_is_drift(self) -> None:
+        sheet = swap(SHEET, '("thresholds", "colors"), ()),', '("thresholds", "colors"), ("colors",)),')
+        self.assertTrue(any("_CF_PAYLOAD_PATCH['color_scale']" in p for p in run(sheet=sheet)))
 
     def test_a_wrong_python_slicer_literal_is_drift(self) -> None:
         drawing = swap(

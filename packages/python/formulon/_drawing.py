@@ -16,7 +16,17 @@ from __future__ import annotations
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple, Type, Union, cast
 
 from . import _structs as S
-from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _require_bool, _sint, _uint
+from ._c import (
+    LIB,
+    FormulonError,
+    _argument_message,
+    _call_message,
+    _NoCopy,
+    _refuse_none_keys,
+    _require_bool,
+    _sint,
+    _uint,
+)
 from ._status import StatusCode
 from ._workbook import (
     _CHART_TITLE_NONE,
@@ -158,9 +168,7 @@ def _given(arguments: Dict[str, Any], patch: type, clearable: Optional[Sequence[
     """
     out = {key: arguments[key] for key in patch.__annotations__ if arguments[key] is not UNCHANGED}
     if clearable is not None:
-        for key, value in out.items():
-            if value is None and key not in clearable:
-                raise TypeError(_argument_message(key, "must not be None"))
+        _refuse_none_keys(out, clearable)
     return out
 
 
@@ -172,14 +180,12 @@ def _present(
     A ``None`` among ``absent`` means "keep" and is dropped; a ``None`` among ``clearable`` is kept (it clears);
     any other ``None`` is a ``TypeError``.
     """
-    out: Dict[str, Any] = {}
-    for key in names:
-        value = arguments[key]
-        if value is UNCHANGED or (value is None and key in absent):
-            continue
-        if value is None and key not in clearable:
-            raise TypeError(_argument_message(key, "must not be None"))
-        out[key] = value
+    out = {
+        key: arguments[key]
+        for key in names
+        if arguments[key] is not UNCHANGED and not (arguments[key] is None and key in absent)
+    }
+    _refuse_none_keys(out, clearable)
     return out
 
 
@@ -746,9 +752,7 @@ class Chart(_Snapshotable):
             for key, value in (("position", position), ("overlay", overlay), ("hidden_entries", hidden_entries))
             if value is not UNCHANGED
         }
-        for key, value in given.items():
-            if value is None:
-                raise TypeError(_argument_message(key, "must not be None"))
+        _refuse_none_keys(given)
         if overlay is not UNCHANGED:
             _require_bool(overlay, "overlay")
         if not given:

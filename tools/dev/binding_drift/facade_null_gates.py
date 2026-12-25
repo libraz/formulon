@@ -12,8 +12,9 @@ checked here against the ledger:
   nullable strings plus the extra field are that record's `clearable:`;
 * `DRAWING_PATCH_KEYS` is the writable keys of `DrawingPatch`, and `rawDrawingPatch` maps `null` on exactly its
   `clearable:` keys; a call that names a row source gates that row (`splitDrawingPatch` gates `Drawing.update`);
-* the `_CLEARABLE_*` tuples and the slicer literal of `packages/python/formulon/_drawing.py` equal the `clearable:`
-  of their record.
+* the `_CLEARABLE_*` tuples and the slicer literal of `packages/python/formulon/_drawing.py`, the `_CLEARABLE_*` tuples
+  and the `_CF_PAYLOAD_PATCH` rows of `_sheet.py` equal the `clearable:` of their record, and no `_refuse_none_keys`
+  call of either file takes its clearable keys as an inline literal.
 """
 
 from __future__ import annotations
@@ -32,14 +33,26 @@ _SET_SOURCE_RECORD = "SheetProtectionPatch"
 _SET_SOURCE_ROW = "Sheet.updateSheetProtection"
 _LEGEND_INPUT_ROW = "Chart.setLegend"
 _LEGEND_PATCH_ROW = "Chart.updateLegend"
-# Python `_CLEARABLE_*` module tuples of _drawing.py and the JS record each one equals.
+# Python `_CLEARABLE_*` module tuples of each facade file and the JS record each one equals.
 _PY_TUPLES = {
-    "_CLEARABLE_COMMON_NAMES": "DrawingPatch",
-    "_CLEARABLE_SHAPE_NAMES": "ShapePatch",
-    "_CLEARABLE_AXIS_NAMES": "ChartAxisPatch",
-    "_CLEARABLE_DISPLAY_NAMES": "ChartDisplayPatch",
-    "_CLEARABLE_SERIES_NAMES": "ChartSeriesPatch",
+    "_drawing.py": {
+        "_CLEARABLE_COMMON_NAMES": "DrawingPatch",
+        "_CLEARABLE_SHAPE_NAMES": "ShapePatch",
+        "_CLEARABLE_AXIS_NAMES": "ChartAxisPatch",
+        "_CLEARABLE_DISPLAY_NAMES": "ChartDisplayPatch",
+        "_CLEARABLE_SERIES_NAMES": "ChartSeriesPatch",
+    },
+    "_sheet.py": {
+        "_CLEARABLE_VALIDATION_NAMES": "DataValidationPatch",
+        "_CLEARABLE_PROTECTED_RANGE_NAMES": "ProtectedRangePatch",
+        "_CLEARABLE_SPARKLINE_GROUP_NAMES": "SparklineGroupPatch",
+        "_CLEARABLE_CF_RULE_NAMES": "ConditionalFormatPatch",
+        "_CLEARABLE_PAGE_SETUP_NAMES": "PageSetupPatch",
+        "_CLEARABLE_SHEET_PROTECTION_NAMES": "SheetProtectionPatch",
+    },
 }
+# The _sheet.py table whose rows read `(record, input, patch name, keys, clearable keys)`.
+_PY_PAYLOAD_TABLE = "_CF_PAYLOAD_PATCH"
 # `class.method` of _drawing.py whose `clearable=` expression is the common keys plus the kind's own, and the records
 # those keys come from.
 _PY_UPDATES = {
@@ -270,23 +283,67 @@ def _literal_names(node: ast.AST, tuples: Dict[str, Set[str]]) -> Optional[Set[s
     return None
 
 
-def _check_python(source: str, ledger: Ledger, problems: List[str]) -> None:
-    """Gate 4: the `_CLEARABLE_*` tuples and the kind updates of _drawing.py."""
-    tree = ast.parse(source)
-    tuples: Dict[str, Set[str]] = {}
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            names = _literal_names(node.value, tuples)
-            if node.targets[0].id in _PY_TUPLES and names is not None:
-                tuples[node.targets[0].id] = names
-    for name, js in _PY_TUPLES.items():
-        expected = _clearable(ledger, js)
-        if name not in tuples:
-            problems.append(f"{_PREFIX}: _drawing.py no longer declares {name}")
-        elif expected is not None and tuples[name] != expected:
+def _check_inline_gates(file: str, tree: ast.Module, problems: List[str]) -> None:
+    """A `_refuse_none_keys` call names its clearable keys by a module tuple, never a literal."""
+    for call in ast.walk(tree):
+        if not (isinstance(call, ast.Call) and getattr(call.func, "id", "") == "_refuse_none_keys"):
+            continue
+        given = list(call.args[1:2]) + [kw.value for kw in call.keywords if kw.arg == "clearable"]
+        if any(isinstance(value, (ast.Tuple, ast.List)) for value in given):
             problems.append(
-                f"{_PREFIX}: _drawing.py {name} is {sorted(tuples[name])}, {js} clearable is {sorted(expected)}"
+                f"{_PREFIX}: {file}:{call.lineno}: _refuse_none_keys takes an inline clearable literal; "
+                "name a module `_CLEARABLE_*` tuple"
             )
+
+
+def _check_payload_table(tree: ast.Module, ledger: Ledger, problems: List[str]) -> None:
+    """The per-payload rows of `_CF_PAYLOAD_PATCH` give the `clearable:` of the patch record they name."""
+    table = None
+    for node in tree.body:
+        target = node.target if isinstance(node, ast.AnnAssign) else getattr(node, "targets", [None])[0]
+        if isinstance(target, ast.Name) and target.id == _PY_PAYLOAD_TABLE and isinstance(node.value, ast.Dict):
+            table = node.value
+    if table is None:
+        problems.append(f"{_PREFIX}: _sheet.py no longer declares {_PY_PAYLOAD_TABLE}")
+        return
+    for key, row in zip(table.keys, table.values):
+        names = _literal_names(row.elts[4], {}) if isinstance(row, ast.Tuple) and len(row.elts) == 5 else None
+        patch = row.elts[2] if isinstance(row, ast.Tuple) and len(row.elts) == 5 else None
+        if names is None or not isinstance(patch, ast.Constant):
+            problems.append(f"{_PREFIX}: _sheet.py {_PY_PAYLOAD_TABLE} has a row that is not a literal five-tuple")
+            continue
+        expected = _clearable(ledger, str(patch.value))
+        if expected is None:
+            expected = set()
+        if names != expected:
+            problems.append(
+                f"{_PREFIX}: _sheet.py {_PY_PAYLOAD_TABLE}[{ast.literal_eval(key)!r}] clears {sorted(names)}, "
+                f"{patch.value} clearable is {sorted(expected)}"
+            )
+
+
+def _check_python(sources: Dict[str, str], ledger: Ledger, problems: List[str]) -> None:
+    """Gate 4: the `_CLEARABLE_*` tuples of _drawing.py and _sheet.py, and the kind updates of _drawing.py."""
+    tuples: Dict[str, Set[str]] = {}
+    for file, source in sources.items():
+        tree = ast.parse(source)
+        _check_inline_gates(file, tree, problems)
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                names = _literal_names(node.value, tuples)
+                if node.targets[0].id in _PY_TUPLES[file] and names is not None:
+                    tuples[node.targets[0].id] = names
+        for name, js in _PY_TUPLES[file].items():
+            expected = _clearable(ledger, js)
+            if name not in tuples:
+                problems.append(f"{_PREFIX}: {file} no longer declares {name}")
+            elif expected is not None and tuples[name] != expected:
+                problems.append(
+                    f"{_PREFIX}: {file} {name} is {sorted(tuples[name])}, {js} clearable is {sorted(expected)}"
+                )
+        if file == "_sheet.py":
+            _check_payload_table(tree, ledger, problems)
+    tree = ast.parse(sources["_drawing.py"])
     for node in tree.body:
         if not isinstance(node, ast.ClassDef):
             continue
@@ -315,7 +372,10 @@ def _check_python(source: str, ledger: Ledger, problems: List[str]) -> None:
 
 
 def check_facade_null_gates(
-    common: Optional[str] = None, drawing: Optional[str] = None, ledger: Optional[Ledger] = None
+    common: Optional[str] = None,
+    drawing: Optional[str] = None,
+    ledger: Optional[Ledger] = None,
+    sheet: Optional[str] = None,
 ) -> List[str]:
     """Problems where a hand-written facade null set differs from the ledger's `clearable:` tables."""
     ledger = load_ledger() if ledger is None else ledger
@@ -323,10 +383,11 @@ def check_facade_null_gates(
         return list(ledger.problems)
     common = _read(NPM_COMMON_MJS) if common is None else common
     drawing = _read(PYTHON_PKG_DIR / "_drawing.py") if drawing is None else drawing
+    sheet = _read(PYTHON_PKG_DIR / "_sheet.py") if sheet is None else sheet
     problems: List[str] = []
     _check_sources(common, problems)
     _check_legend(common, problems)
     _check_drawing_common(common, ledger, problems)
     _check_protection(common, ledger, problems)
-    _check_python(drawing, ledger, problems)
+    _check_python({"_drawing.py": drawing, "_sheet.py": sheet}, ledger, problems)
     return problems

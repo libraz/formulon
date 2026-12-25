@@ -6148,13 +6148,6 @@ function withRanges(raw, where, patch) {
   return { ...patch, ranges: normalizeAddress(raw, 'CellRect[]', patch.ranges, undefined, label) };
 }
 
-/** `ranges` is not clearable: a patch's `null` there is a TypeError, as on any other non-nullable key. */
-function refuseNullRanges(where, patch) {
-  if (isObject(patch) && patch.ranges === null) {
-    throw new TypeError(`${recordLabel(where, ['ranges'])} must not be null`);
-  }
-}
-
 /**
  * The index form of a call whose `*Ref` argument (`REF_ARGS`) may be a string or
  * a handle: a string is the element the engine's name resolver finds for it
@@ -8575,7 +8568,6 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const sheet = this.#current();
       patch = colorInputs(patch, argLabel(where, 1));
       const [ref] = resolveRef(raw, sheet, where, [0, 'cfRule'], [cfRule, patch]);
-      refuseNullRanges(where, patch);
       if (isObject(patch)) {
         const { type } = this.#cfRuleByRef(raw, sheet, ref, where);
         const used = CF_PATCH_KEYS[type] ?? [];
@@ -8671,7 +8663,6 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     updateValidation(validation, patch) {
       const where = 'Sheet.updateValidation';
       const raw = rawOf(this.#workbook);
-      refuseNullRanges(where, patch);
       if (isObject(patch) && present(patch.ranges)) {
         patch = withRanges(raw, where, patch);
       }
@@ -9095,7 +9086,10 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     #patch(where, patch, write, encode = (_raw, _sheet, given) => given, loose = []) {
       const fields = PATCH_FIELDS[where];
       const nullable = PATCH_NULLABLE[where];
-      const untyped = Object.fromEntries(loose.map((key) => [key, undefined]));
+      // A loose key's value is the caller's to check; its `null` still meets the null rule.
+      const untyped = Object.fromEntries(
+        loose.map((key) => [key, isObject(patch) && patch[key] === null ? null : undefined]),
+      );
       checkPatch(where, isObject(patch) ? { ...patch, ...untyped } : patch, fields, nullable);
       const raw = rawOf(this.#workbook);
       const sheet = this.#current();

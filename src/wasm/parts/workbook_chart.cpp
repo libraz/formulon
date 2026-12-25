@@ -412,10 +412,11 @@ std::vector<uint32_t> read_indices(JsNarrowNumericReader& r, const val& list, co
   const uint32_t n = r.is_array(list, field) ? r.length(list, field) : 1U;
   for (uint32_t i = 0; i < n && r.ok(); ++i) {
     const val element = r.array_element(list, i, field);
+    const std::string label = binding::element_path(field, i);
     if (r.ok() && !js_value_present(element)) {
-      r.fail_null(binding::element_path(field, i).c_str());
+      r.fail_null(label.c_str());
     }
-    out.push_back(r.u32_value(element, 0U, field));
+    out.push_back(r.u32_value(element, 0U, label.c_str()));
   }
   return out;
 }

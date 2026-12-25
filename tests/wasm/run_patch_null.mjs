@@ -179,6 +179,17 @@ function withWorkbook(Module, fn) {
   }
 }
 
+// `hiddenEntries` is an array of
+// non-negative integers whose bad element is labelled with its index.
+const LEGEND_ENTRY_REFUSALS = [
+  ['a non-array', 'x', 'hiddenEntries must be an array'],
+  ['a non-number element', [0, 'x'], 'hiddenEntries[1] must be a number'],
+  ['a null element', [0, null], 'hiddenEntries[1] must not be null'],
+  ['a non-integer element', [0, 1.5], 'hiddenEntries[1] must be an integer'],
+  ['a negative element', [0, -1], 'hiddenEntries[1] must not be negative'],
+  ['an out-of-range element', [0, 2 ** 32], 'hiddenEntries[1] is too large'],
+];
+
 export function registerPatchNull(Module, test) {
   for (const [where, family] of Object.entries(FAMILIES)) {
     for (const key of family.keys) {
@@ -225,4 +236,19 @@ export function registerPatchNull(Module, test) {
   test('a bad range element is labelled with the selection ranges key and its index', () => {
     badElement((wb) => wb.setSelection(0, { active: { row: 0, col: 0 }, ranges: [RANGE, 5] }), 'selection.ranges');
   });
+
+  const legendChart = (wb) => FAMILIES['Chart.updateLegend'].setup(wb);
+  for (const [what, hiddenEntries, text] of LEGEND_ENTRY_REFUSALS) {
+    test(`Chart.updateLegend and Chart.setLegend: ${what} in hiddenEntries is refused alike`, () => {
+      withWorkbook(Module, (wb) => {
+        const id = legendChart(wb);
+        for (const apply of [
+          () => wb.updateChartLegend(0, id, { hiddenEntries }),
+          () => wb.setChartLegend(0, id, { hiddenEntries }),
+        ]) {
+          assert.throws(apply, (e) => e.message.includes(text), `expected "${text}"`);
+        }
+      });
+    });
+  }
 }

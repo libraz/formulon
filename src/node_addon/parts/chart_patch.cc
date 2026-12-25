@@ -454,8 +454,8 @@ int32_t HeaderModeArg(CheckedSpecReader& r, const Napi::CallbackInfo& info, size
   return info.Length() > idx ? r.Tristate(info[idx], key) : FM_TRISTATE_DEFAULT;
 }
 
-/// Reads the `number[]` `value` into `out`; absent reads as empty.
-void ReadUint32List(CheckedSpecReader& r, const Napi::Value& value, const char* key, std::vector<uint32_t>* out) {
+/// Reads the `number[]` `value` into `out`; absent reads as empty, anything else that is not an array is refused.
+void ReadIndexList(CheckedSpecReader& r, const Napi::Value& value, const char* key, std::vector<uint32_t>* out) {
   Napi::Array list;
   if (!r.Array(value, key, &list)) {
     return;
@@ -466,29 +466,6 @@ void ReadUint32List(CheckedSpecReader& r, const Napi::Value& value, const char* 
       out->push_back(r.U32(element, key, 0U));
     }
   }
-}
-
-/// Reads a `number[]` into `out`; absent reads as empty. False after throwing otherwise.
-bool ReadIndexList(CheckedSpecReader& r, const Napi::CallbackInfo& info, size_t idx, const char* key,
-                   std::vector<uint32_t>* out) {
-  if (IsNullish(info[idx])) {
-    return true;
-  }
-  Napi::Array list;
-  if (!r.Array(info[idx], key, &list)) {
-    return r.ok();
-  }
-  const uint32_t n = list.Length();
-  for (uint32_t i = 0; i < n && r.ok(); ++i) {
-    Napi::Value v;
-    if (r.ArrayElement(list, i, &v)) {
-      out->push_back(r.U32(v, key, 0U));
-    } else if (r.ok()) {
-      ThrowArgumentTypeError(info.Env(), formulon::binding::element_path(key, i), "must be a number");
-      return false;
-    }
-  }
-  return r.ok();
 }
 
 }  // namespace
@@ -596,7 +573,7 @@ Napi::Value Workbook::SetChartLegend(const Napi::CallbackInfo& info) {
   }
   CheckedSpecReader reader(env);
   std::vector<uint32_t> hidden;
-  ReadUint32List(reader, reader.Get(spec, "hiddenEntries"), "hiddenEntries", &hidden);
+  ReadIndexList(reader, reader.Get(spec, "hiddenEntries"), "hiddenEntries", &hidden);
   fm_chart_legend_t legend = FM_STRUCT_INIT(fm_chart_legend_t);
   legend.position = reader.I32(spec, "position", FM_CHART_LEGEND_POSITION_RIGHT);
   legend.overlay = reader.Flag(spec, "overlay", false);
@@ -622,7 +599,7 @@ Napi::Value Workbook::UpdateChartLegend(const Napi::CallbackInfo& info) {
   std::vector<uint32_t> hidden;
   const Field hidden_field = Probe(reader, spec, "hiddenEntries", false);
   if (hidden_field.op == FM_PATCH_OP_SET) {
-    ReadUint32List(reader, hidden_field.value, "hiddenEntries", &hidden);
+    ReadIndexList(reader, hidden_field.value, "hiddenEntries", &hidden);
     patch.hidden_entries_op = FM_PATCH_OP_SET;
     patch.hidden_entries = hidden.empty() ? nullptr : hidden.data();
     patch.hidden_entries_count = static_cast<uint32_t>(hidden.size());
@@ -780,8 +757,9 @@ Napi::Value Workbook::SetChartFilter(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   std::vector<uint32_t> series;
   std::vector<uint32_t> categories;
-  if (!ReadIndexList(reader, info, 2, "hiddenSeries", &series) ||
-      !ReadIndexList(reader, info, 3, "hiddenCategories", &categories)) {
+  ReadIndexList(reader, info[2], "hiddenSeries", &series);
+  ReadIndexList(reader, info[3], "hiddenCategories", &categories);
+  if (!reader.ok()) {
     return env.Undefined();
   }
   return ValueOrThrow(

@@ -138,11 +138,20 @@ def _argument_message(path: str, constraint: str) -> str:
     return " ".join(part for part in (_call_label(), path, constraint) if part)
 
 
-def _refuse_none_keys(patch: Mapping[str, Any], clearable: Sequence[str] = (), path: str = "") -> None:
-    """Refuse ``None`` on a key of ``patch`` outside ``clearable``: ``<call> <path>.<key> must not be None``."""
+def _refuse_none_keys(
+    patch: Mapping[str, Any],
+    clearable: Sequence[str] = (),
+    path: str = "",
+    public: Optional[Mapping[str, str]] = None,
+) -> None:
+    """Refuse ``None`` on a key of ``patch`` outside ``clearable``: ``<call> <path>.<key> must not be None``.
+
+    ``public`` renames a key the message names (a parameter whose public name differs from its record key).
+    """
     for key, value in patch.items():
         if value is None and key not in clearable:
-            raise TypeError(_argument_message(f"{path}.{key}" if path else key, "must not be None"))
+            name = public.get(key, key) if public else key
+            raise TypeError(_argument_message(f"{path}.{name}" if path else name, "must not be None"))
 
 
 def _call_message(constraint: str, label: str = "") -> str:
