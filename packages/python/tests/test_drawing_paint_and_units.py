@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import json
 import struct
 import unittest
 import zlib
+from pathlib import Path
 
 import formulon
 from formulon import (
@@ -17,6 +19,8 @@ from formulon import (
     ChartFill,
     ChartInput,
     ChartLine,
+    ChartMarker,
+    ChartMarkerSymbol,
     ChartPlotType,
     ChartPoint,
     Color,
@@ -38,6 +42,10 @@ from formulon import (
     SparklineInput,
     TableInput,
     Workbook,
+)
+
+NULL_PAINT_CASES = json.loads(
+    (Path(__file__).resolve().parents[3] / "tools" / "api" / "null_paint_cases.json").read_text(encoding="utf-8")
 )
 
 SOURCE = "Sheet1!$A$1:$C$4"
@@ -198,6 +206,63 @@ class ShapePaintTests(unittest.TestCase):
             self.assertFalse(point.fill.none)
             self.assertEqual(point.fill.color.base, RED)
             self.assertIsNone(point.line)
+
+    def test_none_and_an_omitted_member_remove_marker_and_area_paint(self) -> None:
+        cases = NULL_PAINT_CASES["cases"]
+        self.assertTrue(cases, "the table is empty")
+
+        def colour(hex_rgb: str) -> Color:
+            return Color(ColorKind.RGB, argb=0xFF000000 | int(hex_rgb[1:], 16))
+
+        def patch(record):
+            out = {}
+            for key, value in record.items():
+                if key == "symbol":
+                    out[key] = ChartMarkerSymbol[value.upper()]
+                elif value is None:
+                    out[key] = None
+                else:
+                    out[key] = {"color": colour(value["color"])}
+            return out
+
+        def marker_record(record):
+            fill = record.get("fill")
+            line = record.get("line")
+            return ChartMarker(
+                symbol=ChartMarkerSymbol[record["symbol"].upper()],
+                size_pt=None,
+                fill=ChartFill(color=colour(fill["color"])) if fill else None,
+                line=ChartLine(color=colour(line["color"])) if line else None,
+            )
+
+        for case in cases:
+            with Workbook.create_default() as wb:
+                _grid(wb)
+                chart = wb.sheet(0).add_chart(ChartInput(type=ChartPlotType.LINE, range="Sheet1!$A$1:$B$3"))
+                series_id = chart.get_properties().plots[0].series[0].series_id
+                kind = case["kind"]
+                if kind in ("updatePoint", "setPoint"):
+                    chart.update_point(0, series_id, 1, marker=patch(case["preset"]))
+                    if kind == "updatePoint":
+                        chart.update_point(0, series_id, 1, marker=patch(case["input"]))
+                    else:
+                        point = ChartPoint(index=1, fill=None, line=None, marker=marker_record(case["input"]))
+                        chart.set_point(0, series_id, 1, point)
+                    got = chart.get_properties().plots[0].series[0].points[0].marker
+                elif kind in ("patchChartArea", "patchPlotArea"):
+                    key = "chart_area" if kind == "patchChartArea" else "plot_area"
+                    chart.update_display(**{key: patch(case["preset"])})
+                    chart.update_display(**{key: patch(case["input"])})
+                    got = getattr(chart.get_properties(), key)
+                else:
+                    self.fail(f"{case['id']}: unknown kind {kind}")
+                for key, want in case["expect"].items():
+                    if key == "symbol":
+                        self.assertEqual(got.symbol, ChartMarkerSymbol[want.upper()], f"{case['id']}: {key}")
+                    elif want is None:
+                        self.assertIsNone(getattr(got, key), f"{case['id']}: {key}")
+                    else:
+                        self.assertEqual(getattr(got, key).color.base, colour(want), f"{case['id']}: {key}")
 
 
 class SlicerTests(unittest.TestCase):

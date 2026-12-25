@@ -16,6 +16,11 @@ async function loadPackage() {
   return import(pathToFileURL(path.resolve(pkgRoot, pkg.main)).href);
 }
 
+const repoRoot = path.resolve(pkgRoot, '..', '..');
+const NULL_PAINT_CASES = JSON.parse(
+  await readFile(path.join(repoRoot, 'tools', 'api', 'null_paint_cases.json'), 'utf8'),
+);
+
 const f = await (await loadPackage()).createFormulon();
 const { ChartLineDash, ChartPlotType, ColorKind, StatusCode } = f;
 
@@ -160,6 +165,41 @@ describe('a shape paints with the chart fill and line records', () => {
       assert.equal(point.fill.color.base.argb & 0xffffff, 0x336699);
       assert.equal(point.line, null);
     });
+  });
+
+  it('null and an omitted member remove marker and area paint (tools/api/null_paint_cases.json)', () => {
+    assert.ok(NULL_PAINT_CASES.cases.length > 0, 'the table is empty');
+    const rgb = (paint) => paint.color.base.argb & 0xffffff;
+    for (const c of NULL_PAINT_CASES.cases) {
+      withSheet((ws) => {
+        const chart = ws.addChart({ type: ChartPlotType.Line, range: 'Sheet1!$A$1:$B$3', legend: null });
+        const { seriesId } = chart.getProperties().plots[0].series[0];
+        const record = (v) => ({
+          ...v,
+          ...('symbol' in v ? { symbol: f.ChartMarkerSymbol[v.symbol] } : {}),
+        });
+        let read;
+        if (c.kind === 'updatePoint' || c.kind === 'setPoint') {
+          chart.updatePoint(0, seriesId, 1, { marker: record(c.preset) });
+          if (c.kind === 'updatePoint') chart.updatePoint(0, seriesId, 1, { marker: record(c.input) });
+          else chart.setPoint(0, seriesId, 1, { marker: record(c.input) });
+          read = () => chart.getProperties().plots[0].series[0].points[0].marker;
+        } else if (c.kind === 'patchChartArea' || c.kind === 'patchPlotArea') {
+          const key = c.kind === 'patchChartArea' ? 'chartArea' : 'plotArea';
+          chart.updateDisplay({ [key]: c.preset });
+          chart.updateDisplay({ [key]: c.input });
+          read = () => chart.getProperties()[key];
+        } else {
+          assert.fail(`${c.id}: unknown kind ${c.kind}`);
+        }
+        const got = read();
+        for (const [key, want] of Object.entries(c.expect)) {
+          if (key === 'symbol') assert.equal(got.symbol, f.ChartMarkerSymbol[want], `${c.id}: ${key}`);
+          else if (want === null) assert.equal(got[key], null, `${c.id}: ${key}`);
+          else assert.equal(rgb(got[key]), Number.parseInt(want.slice(1), 16), `${c.id}: ${key}`);
+        }
+      });
+    }
   });
 });
 

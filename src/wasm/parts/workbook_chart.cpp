@@ -422,7 +422,7 @@ std::vector<uint32_t> read_indices(JsNarrowNumericReader& r, const val& list, co
 }
 
 /// Turns every `KEEP` member of a patch read from a whole record into `CLEAR`, so the record replaces the
-/// stored value instead of merging into it. A flag cannot be cleared, so a `KEEP` one is set false instead.
+/// stored value instead of merging into it. The `none` flag cannot be cleared, so a `KEEP` one is set false instead.
 void clear_unset(void* base, const WrField* f) {
   for (; f->key != nullptr; ++f) {
     switch (f->kind) {
@@ -445,7 +445,7 @@ void clear_unset(void* base, const WrField* f) {
         if (op != FM_PATCH_OP_KEEP) {
           break;
         }
-        if (f->kind == Wr::kBool && !f->nullable) {
+        if (std::strcmp(f->key, "none") == 0) {
           store(base, f->op, static_cast<int32_t>(FM_PATCH_OP_SET));
           store(base, f->value, int32_t{0});
         } else {

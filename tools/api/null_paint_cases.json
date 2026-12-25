@@ -1,0 +1,168 @@
+{
+  "chart": "A line chart over Sheet1!$A$1:$B$3. updatePoint and setPoint address point 1 of series 0; their records are markers. patchChartArea and patchPlotArea go through updateDisplay. Each case applies preset, then input, then reads expect. Colours are #RRGGBB, null is an absent member.",
+  "cases": [
+    {
+      "id": "point marker fill null",
+      "kind": "updatePoint",
+      "preset": {
+        "symbol": "Circle",
+        "fill": {
+          "color": "#336699"
+        },
+        "line": {
+          "color": "#993366"
+        }
+      },
+      "input": {
+        "fill": null
+      },
+      "expect": {
+        "symbol": "Circle",
+        "fill": null,
+        "line": "#993366"
+      }
+    },
+    {
+      "id": "point marker line null",
+      "kind": "updatePoint",
+      "preset": {
+        "symbol": "Circle",
+        "fill": {
+          "color": "#336699"
+        },
+        "line": {
+          "color": "#993366"
+        }
+      },
+      "input": {
+        "line": null
+      },
+      "expect": {
+        "symbol": "Circle",
+        "fill": "#336699",
+        "line": null
+      }
+    },
+    {
+      "id": "setPoint marker omits fill and line",
+      "kind": "setPoint",
+      "preset": {
+        "symbol": "Circle",
+        "fill": {
+          "color": "#336699"
+        },
+        "line": {
+          "color": "#993366"
+        }
+      },
+      "input": {
+        "symbol": "Circle"
+      },
+      "expect": {
+        "symbol": "Circle",
+        "fill": null,
+        "line": null
+      }
+    },
+    {
+      "id": "setPoint marker omits line",
+      "kind": "setPoint",
+      "preset": {
+        "symbol": "Circle",
+        "fill": {
+          "color": "#336699"
+        },
+        "line": {
+          "color": "#993366"
+        }
+      },
+      "input": {
+        "symbol": "Circle",
+        "fill": {
+          "color": "#336699"
+        }
+      },
+      "expect": {
+        "symbol": "Circle",
+        "fill": "#336699",
+        "line": null
+      }
+    },
+    {
+      "id": "chartArea fill null",
+      "kind": "patchChartArea",
+      "preset": {
+        "fill": {
+          "color": "#FF0000"
+        },
+        "line": {
+          "color": "#00FF00"
+        }
+      },
+      "input": {
+        "fill": null
+      },
+      "expect": {
+        "fill": null,
+        "line": "#00FF00"
+      }
+    },
+    {
+      "id": "chartArea line null",
+      "kind": "patchChartArea",
+      "preset": {
+        "fill": {
+          "color": "#FF0000"
+        },
+        "line": {
+          "color": "#00FF00"
+        }
+      },
+      "input": {
+        "line": null
+      },
+      "expect": {
+        "fill": "#FF0000",
+        "line": null
+      }
+    },
+    {
+      "id": "plotArea fill null",
+      "kind": "patchPlotArea",
+      "preset": {
+        "fill": {
+          "color": "#FF0000"
+        },
+        "line": {
+          "color": "#00FF00"
+        }
+      },
+      "input": {
+        "fill": null
+      },
+      "expect": {
+        "fill": null,
+        "line": "#00FF00"
+      }
+    },
+    {
+      "id": "plotArea line null",
+      "kind": "patchPlotArea",
+      "preset": {
+        "fill": {
+          "color": "#FF0000"
+        },
+        "line": {
+          "color": "#00FF00"
+        }
+      },
+      "input": {
+        "line": null
+      },
+      "expect": {
+        "fill": "#FF0000",
+        "line": null
+      }
+    }
+  ]
+}
