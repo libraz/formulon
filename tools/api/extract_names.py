@@ -254,8 +254,10 @@ def _scan_js(root: Path) -> Dict[str, Dict[str, Member]]:
     targets = {}
     for target, name in re.findall(r'(?:Guarded)?InstanceMethod<&Workbook::(\w+)[^>]*>\("([^"]+)"\)', klass):
         targets.setdefault(name, ("method", target))
-    for target, name in re.findall(r'StaticMethod<&Workbook::(\w+)>\("([^"]+)"\)', klass):
+    for target, name in re.findall(r'(?:Guarded)?StaticMethod<&Workbook::(\w+)[^>]*>\("([^"]+)"\)', klass):
         targets.setdefault(name, ("static", target))
+    for target, name in re.findall(r'SetGuardedModuleFunction<&(\w+)[^>]*>\(env,\s*exports,\s*"(\w+)"\)', klass):
+        targets.setdefault(name, ("free", target))
     for name, target in re.findall(r'exports\.Set\("([^"]+)",\s*Napi::Function::New\(env,\s*&[\w:]*?(\w+)\b', addon):
         if name not in NODE_INTERNAL_EXPORTS:
             targets.setdefault(name, ("free", target))

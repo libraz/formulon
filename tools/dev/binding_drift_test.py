@@ -2065,6 +2065,137 @@ class StringTableTest(unittest.TestCase):
         self.assertTrue(any("does not declare" in p for p in problems), problems)
 
 
+class WasmPositionalGuardTest(unittest.TestCase):
+    NODE = (
+        'Napi::Function constructor = DefineClass(env, "Workbook", {\n'
+        '  GuardedStaticMethod<&Workbook::CreateDefault>("createDefault"),\n'
+        '  GuardedStaticMethod<&Workbook::CreateForProfile, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("createForProfile"),\n'
+        '  GuardedInstanceMethod<&Workbook::Save>("save"),\n'
+        "});\n"
+        "void RegisterModuleFunctions(Napi::Env env, Napi::Object exports) {\n"
+        '  SetGuardedModuleFunction<&Version>(env, exports, "getVersion");\n'
+        '  SetGuardedModuleFunction<&CompareText, 0x4ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0xBULL>(env, exports, "compareText");\n'
+        "}\n"
+    )
+    HEADER = "static bool WorksDisposed(InstanceMethod method) {\n    return method == &Workbook::Save;\n  }\n"
+    WASM = (
+        '.class_function("createDefault", &W::a)\n.class_function("createForProfile", &W::b)\n'
+        '.function("save", &W::c)\n'
+        'function("getVersion", &version);\nfunction("compareText", &compare);\n'
+    )
+    EMPTY_INC = "constexpr const char* kSheetMethods[] = {\n};\nconstexpr HandleMethod kHandleMethods[] = {\n};\n"
+    NAMES_INC = "constexpr ParamName kParamNames[] = {\n};\n"
+
+    def setUp(self) -> None:
+        self.guards = _load_codegen("gen_wasm_positional_guards")
+
+    def generate(self, node: str | None = None, wasm: str | None = None) -> str:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "workbook_class.cc").write_text(self.NODE if node is None else node, encoding="utf-8")
+            (root / "workbook_class.h").write_text(self.HEADER, encoding="utf-8")
+            (root / "bindings.cpp").write_text(self.WASM if wasm is None else wasm, encoding="utf-8")
+            (root / "scope.inc").write_text(self.EMPTY_INC, encoding="utf-8")
+            (root / "names.inc").write_text(self.NAMES_INC, encoding="utf-8")
+            with (
+                patch.object(self.guards, "EXPECTED_NODE_REGISTRATIONS", 1),
+                patch.object(self.guards, "EXPECTED_NODE_STATICS", 2),
+                patch.object(self.guards, "EXPECTED_NODE_MODULE_FUNCTIONS", 2),
+                patch.object(self.guards, "FACADE_SCOPE_INC", root / "scope.inc"),
+                patch.object(self.guards, "PARAM_NAMES_INC", root / "names.inc"),
+            ):
+                self.guards.generate(root / "workbook_class.cc", root / "bindings.cpp", root / "out.js")
+            return (root / "out.js").read_text(encoding="utf-8")
+
+    def parse(self, text: str):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "workbook_class.cc"
+            source.write_text(text, encoding="utf-8")
+            with (
+                patch.object(self.guards, "EXPECTED_NODE_STATICS", 2),
+                patch.object(self.guards, "EXPECTED_NODE_MODULE_FUNCTIONS", 2),
+            ):
+                return self.guards.native_function_specs(source)
+
+    def test_statics_and_module_functions_take_their_masks_from_the_registrations(self) -> None:
+        static, free = self.parse(self.NODE)
+        self.assertEqual(static, {"createDefault": {}, "createForProfile": {"string": 0x1}})
+        self.assertEqual(free, {"getVersion": {}, "compareText": {"u32": 0x4, "string": 0xB}})
+        out = self.generate()
+        self.assertIn('"static":{"createDefault":{},"createForProfile":{"string":1}}', out)
+        self.assertIn('"free":{"compareText":{"string":11,"u32":4},"getVersion":{}}', out)
+
+    def test_a_malformed_or_duplicate_registration_fails(self) -> None:
+        bad = self.NODE.replace('0x1ULL>("createForProfile', '1>("createForProfile')
+        with self.assertRaisesRegex(self.guards.GuardGenerationError, "invalid positional mask"):
+            self.parse(bad)
+        duplicate = self.NODE.replace('"getVersion"', '"compareText"')
+        with self.assertRaisesRegex(self.guards.GuardGenerationError, "duplicate JS name"):
+            self.parse(duplicate)
+        many = "0x0ULL, " * 11
+        with self.assertRaisesRegex(self.guards.GuardGenerationError, "at most 10 are allowed"):
+            self.parse(self.NODE.replace("&Version>", f"&Version, {many[:-2]}>"))
+
+    def test_a_commented_out_registration_does_not_count(self) -> None:
+        commented = self.NODE.replace(
+            "});\n",
+            '  // GuardedStaticMethod<&Workbook::CreateEmpty>("createEmpty"),\n'
+            '  /* SetGuardedModuleFunction<&Gone>(env, exports, "gone"); */\n});\n',
+            1,
+        )
+        self.assertEqual(self.parse(commented), self.parse(self.NODE))
+        self.generate(node=commented)
+
+    def test_an_unguarded_registration_fails(self) -> None:
+        for bare in ("StaticMethod", "InstanceMethod"):
+            node = self.NODE.replace("});\n", f'  {bare}<&Workbook::Other>("other"),\n}});\n', 1)
+            with self.assertRaisesRegex(self.guards.GuardGenerationError, f"unguarded {bare} in DefineClass"):
+                self.generate(node=node)
+        plain = self.NODE.replace(
+            '(env, exports, "compareText");\n', '(env, exports, "compareText");\n  exports.Set("x", y);\n'
+        )
+        with self.assertRaisesRegex(self.guards.GuardGenerationError, "unguarded exports.Set"):
+            self.parse(plain)
+
+    def test_the_registration_counts_are_pinned(self) -> None:
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "workbook_class.cc"
+            source.write_text(self.NODE, encoding="utf-8")
+            for constant, marker in (
+                ("EXPECTED_NODE_STATICS", "GuardedStaticMethod"),
+                ("EXPECTED_NODE_MODULE_FUNCTIONS", "SetGuardedModuleFunction"),
+            ):
+                with (
+                    patch.object(self.guards, "EXPECTED_NODE_STATICS", 2),
+                    patch.object(self.guards, "EXPECTED_NODE_MODULE_FUNCTIONS", 2),
+                    patch.object(self.guards, constant, 3),
+                    self.assertRaisesRegex(
+                        self.guards.GuardGenerationError, f"expected 3 {marker} registrations, found 2"
+                    ),
+                ):
+                    self.guards.native_function_specs(source)
+
+    def test_a_wasm_function_the_native_binding_does_not_guard_fails_generation(self) -> None:
+        with self.assertRaisesRegex(
+            self.guards.GuardGenerationError, r"free function registration drift.*extra=\['setLogSink'\]"
+        ):
+            self.generate(wasm=self.WASM + 'function("setLogSink", &sink);\n')
+        with self.assertRaisesRegex(
+            self.guards.GuardGenerationError, r"static function registration drift.*extra=\['createEmpty'\]"
+        ):
+            self.generate(wasm=self.WASM + '.class_function("createEmpty", &W::d)\n')
+
+    def test_a_native_function_the_wasm_binding_lacks_fails_generation(self) -> None:
+        with self.assertRaisesRegex(
+            self.guards.GuardGenerationError, r"free function registration drift.*missing=\['compareText'\]"
+        ):
+            self.generate(wasm=self.WASM.replace('function("compareText", &compare);\n', ""))
+        with self.assertRaisesRegex(
+            self.guards.GuardGenerationError, r"static function registration drift.*missing=\['createDefault'\]"
+        ):
+            self.generate(wasm=self.WASM.replace('.class_function("createDefault", &W::a)\n', ""))
+
+
 class FacadePatchKeysTest(unittest.TestCase):
     COMMON = (
         "const PATCH_KEYS = Object.freeze({\n"
@@ -2300,8 +2431,13 @@ class FacadeAddressTablesTest(unittest.TestCase):
         self.assertEqual(
             guards._handle_methods({"addPivotDataField"}, text), {"addPivotDataField": ["Pivot.addDataField", 2]}
         )
-        self.assertNotIn("evalFormula", guards.FREE_FUNCTION_GUARDS)
-        self.assertIn("evaluateFormula", guards.FREE_FUNCTION_GUARDS)
+        static, free = guards.native_function_specs()
+        self.assertNotIn("evalFormula", free)
+        self.assertEqual(free["evaluateFormula"], {"string": 0x1})
+        self.assertEqual(static["load"], {"object": 0x1})
+        wasm = guards.DEFAULT_WASM_SOURCE
+        guards._check_functions("static", guards._parse_static_functions(wasm), static)
+        guards._check_functions("free", guards._parse_free_functions(wasm), free)
 
     def test_only_node_scope_writes_the_inc_alone(self) -> None:
         self.assertEqual([path for path, _ in self.gen.outputs("node-scope")], [self.gen.NODE_SCOPE_INC])

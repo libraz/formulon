@@ -19,10 +19,10 @@
 namespace formulon_node {
 namespace {
 
-// Positional arguments are checked by the registration wrapper before a
-// part-TU method reads them. The masks are indexed by the JavaScript argument
-// position. A typed, `object` or `required` position must be present; an
-// unset bit means the position is optional and handled by the method itself.
+// Positional arguments are checked by the registration wrapper (instance method,
+// static or module function, all sharing these masks) before a part-TU method
+// reads them. The masks are indexed by the JavaScript argument position. A typed, `object` or `required` position must
+// be present; an unset bit means the position is optional and handled by the method itself.
 // `tools/codegen/gen_wasm_positional_guards.py` emits the same table into the
 // WASM pre-js, so both surfaces reject the same arguments with the same words.
 struct PositionalArgSpec {
@@ -46,11 +46,11 @@ struct PositionalArgSpec {
 //     `Class.method` label its errors carry and the count of leading arguments the handle supplies.
 #include "node_addon/generated/facade_scope.inc"
 
-/// One registered method or module function: its masks and the name its errors carry.
+/// One registered method, static or module function: its masks and the name its errors carry.
 struct GuardedMethodData {
   PositionalArgSpec spec;
   const char* name;
-  /// `"Workbook"` for a method; null for a module function, whose errors carry the bare name.
+  /// `"Workbook"` for a method or static; null for a module function, whose errors carry the bare name.
   const char* owner;
   /// The `Sheet` facade supplies the first argument (the sheet index).
   bool sheet_scoped;
@@ -262,6 +262,48 @@ Napi::ClassPropertyDescriptor<Workbook> GuardedInstanceMethod(const char* name) 
   return descriptor;
 }
 
+using StaticCallback = Napi::Value (*)(const Napi::CallbackInfo&);
+
+template <StaticCallback function>
+napi_value GuardedStaticMethodCallback(napi_env raw_env, napi_callback_info raw_info) {
+  return Napi::details::WrapCallback(raw_env, [&] {
+    Napi::CallbackInfo info(raw_env, raw_info);
+    const auto* const data = static_cast<const GuardedMethodData*>(info.Data());
+    if (data == nullptr) {
+      return info.Env().Undefined();
+    }
+    const ScopedReaderLabel label(&PublicMethodLabel, &PublicArgumentName, data);
+    if (Workbook::IsHostFunctionCallback()) {
+      return ThrowReentrant(info.Env(), Workbook::kHostFunctionReentryMessage);
+    }
+    if (!ValidatePositionalArgs(info, *data)) {
+      return info.Env().Undefined();
+    }
+    return function(info);
+  });
+}
+
+// The static counterpart of `GuardedInstanceMethod`, with the same mask order.
+// A static holds no receiver, so it is refused only while a host function runs.
+template <StaticCallback function, std::uint64_t u32_mask = 0, std::uint64_t i32_mask = 0, std::uint64_t u64_mask = 0,
+          std::uint64_t double_mask = 0, std::uint64_t string_mask = 0, std::uint64_t optional_u32_mask = 0,
+          std::uint64_t optional_u64_mask = 0, std::uint64_t optional_null_mask = 0, std::uint64_t object_mask = 0,
+          std::uint64_t required_mask = 0>
+Napi::ClassPropertyDescriptor<Workbook> GuardedStaticMethod(const char* name) {
+  static const GuardedMethodData data{{u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask,
+                                       optional_u64_mask, optional_null_mask, object_mask, required_mask},
+                                      name,
+                                      "Workbook",
+                                      false,
+                                      nullptr};
+  napi_property_descriptor descriptor{};
+  descriptor.utf8name = name;
+  descriptor.method = &GuardedStaticMethodCallback<function>;
+  descriptor.data = const_cast<void*>(static_cast<const void*>(&data));
+  descriptor.attributes = napi_static;
+  return descriptor;
+}
+
 using ModuleFunctionCallback = Napi::Value (*)(const Napi::CallbackInfo&);
 
 // The module-function counterpart of `GuardedInstanceMethod`, with the same
@@ -445,9 +487,6 @@ Napi::Value Workbook::FactoryResult(Napi::Env env, Napi::Object jsobj, Workbook*
 
 Napi::Value Workbook::CreateWith(const Napi::CallbackInfo& info, CreateFn create) {
   Napi::Env env = info.Env();
-  if (in_host_function_callback_) {
-    return ThrowReentrant(env, kHostFunctionReentryMessage);
-  }
   Napi::Object jsobj = GetClass(env).New({});
   Workbook* wb = Napi::ObjectWrap<Workbook>::Unwrap(jsobj);
   return FactoryResult(env, jsobj, wb, create(&wb->handle_));
@@ -463,17 +502,6 @@ Napi::Value Workbook::CreateEmpty(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::CreateForProfile(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (in_host_function_callback_) {
-    return ThrowReentrant(env, kHostFunctionReentryMessage);
-  }
-  if (!info[0].IsString()) {
-    Napi::TypeError::New(
-        env, formulon::binding::argument_message("Workbook.createForProfile",
-                                                 formulon::binding::param_name("Workbook.createForProfile", 0),
-                                                 IsNullish(info[0]) ? "is required" : "must be a string"))
-        .ThrowAsJavaScriptException();
-    return env.Undefined();
-  }
   Napi::Object jsobj = GetClass(env).New({});
   Workbook* wb = Napi::ObjectWrap<Workbook>::Unwrap(jsobj);
   const std::string profile_id = ArgString(info, 0);
@@ -482,13 +510,6 @@ Napi::Value Workbook::CreateForProfile(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::LoadBytes(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (in_host_function_callback_) {
-    return ThrowReentrant(env, kHostFunctionReentryMessage);
-  }
-  if (!IsRecord(info[0])) {
-    Napi::TypeError::New(env, "Workbook.load bytes must be an object").ThrowAsJavaScriptException();
-    return env.Undefined();
-  }
   Napi::Uint8Array u8;
   if (!BytesArg(info, 0, &u8)) {
     Napi::TypeError::New(env, "Workbook.load bytes must be a Uint8Array").ThrowAsJavaScriptException();
@@ -498,8 +519,6 @@ Napi::Value Workbook::LoadBytes(const Napi::CallbackInfo& info) {
   const std::size_t len = u8.ElementLength();
   const std::vector<uint8_t> input(len == 0 ? nullptr : u8.Data(), len == 0 ? nullptr : u8.Data() + len);
   // `{ profileId? }`: absent, `undefined` and `null` options or profile keep the load's profile.
-  static const GuardedMethodData load_label{PositionalArgSpec{}, "load", "Workbook", false, nullptr};
-  const ScopedReaderLabel label(&PublicMethodLabel, &PublicArgumentName, &load_label);
   Napi::Object options;
   if (!OptionsArg(info, 1, &options)) {
     return env.Undefined();
@@ -533,10 +552,10 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
   Napi::Function constructor = DefineClass(
       env, "Workbook",
       {
-          StaticMethod<&Workbook::CreateDefault>("createDefault"),
-          StaticMethod<&Workbook::CreateEmpty>("createEmpty"),
-          StaticMethod<&Workbook::CreateForProfile>("createForProfile"),
-          StaticMethod<&Workbook::LoadBytes>("load"),
+          GuardedStaticMethod<&Workbook::CreateDefault>("createDefault"),
+          GuardedStaticMethod<&Workbook::CreateEmpty>("createEmpty"),
+          GuardedStaticMethod<&Workbook::CreateForProfile, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("createForProfile"),
+          GuardedStaticMethod<&Workbook::LoadBytes, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("load"),
           GuardedInstanceMethod<&Workbook::AddBorder, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("addBorder"),
           GuardedInstanceMethod<&Workbook::AddConditionalFormat, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("addCfRule"),
           GuardedInstanceMethod<&Workbook::AddDxf, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("addDxf"),
@@ -1020,15 +1039,19 @@ void RegisterModuleFunctions(Napi::Env env, Napi::Object exports) {
   SetGuardedModuleFunction<&CompareText, 0x4ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0xBULL>(env, exports, "compareText");
   SetGuardedModuleFunction<&ConvertCivilToSerial, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "convertCivilToSerial");
   SetGuardedModuleFunction<&ConvertSerialToCivil, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "convertSerialToCivil");
+  SetGuardedModuleFunction<&EvaluateFormula, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "evaluateFormula");
   SetGuardedModuleFunction<&CollationClasses, 0x2ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getCollationClasses");
   SetGuardedModuleFunction<&FunctionMetadata, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x3ULL>(env, exports, "getFunctionMetadata");
   SetGuardedModuleFunction<&ProbeImage, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getImageInfo");
   SetGuardedModuleFunction<&LocaleFacts, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getLocaleFacts");
+  SetGuardedModuleFunction<&Version>(env, exports, "getVersion");
   SetGuardedModuleFunction<&FunctionNames, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "listFunctionNames");
   SetGuardedModuleFunction<&ListProfileIds>(env, exports, "listProfileIds");
   SetGuardedModuleFunction<&LocalizeFormula, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x3ULL>(env, exports, "localizeFormula");
   SetGuardedModuleFunction<&LocalizeDefinedName, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x3ULL>(env, exports, "localizeDefinedName");
   SetGuardedModuleFunction<&LocalizeFunctionName, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x3ULL>(env, exports, "localizeFunctionName");
+  SetGuardedModuleFunction<&SetLogMinLevel, 0x0ULL, 0x1ULL>(env, exports, "setLogMinLevel");
+  SetGuardedModuleFunction<&SetLogSink>(env, exports, "setLogSink");
   // clang-format on
 }
 

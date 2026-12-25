@@ -147,6 +147,25 @@ test('the module evaluateFormula returns the whole result', () => {
   );
 });
 
+test('the raw statics and module functions refuse their arguments with the call label', () => {
+  for (const absent of [undefined, null]) {
+    assert.throws(() => addon.Workbook.load(absent), { name: 'TypeError', message: 'Workbook.load bytes is required' });
+  }
+  assert.throws(() => addon.Workbook.load(5), { name: 'TypeError', message: 'Workbook.load bytes must be an object' });
+  assert.throws(() => addon.evaluateFormula(5), {
+    name: 'TypeError',
+    message: 'Formulon.evaluateFormula formula must be a string',
+  });
+  assert.throws(() => addon.evaluateFormula(), {
+    name: 'TypeError',
+    message: 'Formulon.evaluateFormula formula is required',
+  });
+  assert.throws(() => addon.setLogSink(5), {
+    name: 'TypeError',
+    message: 'Formulon.setLogSink sink must be a function or null',
+  });
+});
+
 test('CF colours are colour specs', () => {
   withWorkbook((wb) => {
     const colors = [

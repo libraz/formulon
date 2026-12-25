@@ -2,7 +2,8 @@
 """Generate the embind positional-argument guard pre-js.
 
 The N-API binding is the canonical declaration of the primitive positional
-types. Its GuardedInstanceMethod masks are parsed here instead of being
+types. The masks of its GuardedInstanceMethod, GuardedStaticMethod and
+SetGuardedModuleFunction registrations are parsed here instead of being
 copied into a second hand-maintained table. The parser is deliberately
 strict: a malformed registration, duplicate name, mask overlap, or binding
 surface drift stops generation before an artifact can be built.
@@ -36,6 +37,8 @@ PARAM_NAMES_INC = REPO_ROOT / "src/c_api/generated/binding_param_names.inc"
 DEFAULT_NODE_SOURCE = REPO_ROOT / "src/node_addon/parts/workbook_class.cc"
 DEFAULT_WASM_SOURCE = REPO_ROOT / "src/wasm/parts/bindings_register.cpp"
 EXPECTED_NODE_REGISTRATIONS = 457
+EXPECTED_NODE_STATICS = 4
+EXPECTED_NODE_MODULE_FUNCTIONS = 19
 
 MASK_NAMES = (
     "u32",
@@ -50,7 +53,14 @@ MASK_NAMES = (
     "required",
 )
 MASK_TOKEN = re.compile(r"0x([0-9a-fA-F]+)ULL\Z")
-METHOD_MARKER = re.compile(r"\bGuardedInstanceMethod(?=\s*<)")
+METHOD_MARKER = "GuardedInstanceMethod"
+STATIC_MARKER = "GuardedStaticMethod"
+FREE_MARKER = "SetGuardedModuleFunction"
+# The registration's C++ callee, and what follows its template argument list up to the quoted JS name.
+METHOD_PREFIX = "&Workbook::"
+FREE_PREFIX = "&"
+METHOD_TAIL = re.compile(r"\s*\(\s*\"([A-Za-z0-9_]+)\"\s*\)")
+FREE_TAIL = re.compile(r"\s*\(\s*env\s*,\s*exports\s*,\s*\"([A-Za-z0-9_]+)\"\s*\)")
 WASM_METHOD = re.compile(r"\.function\(\s*\"([A-Za-z0-9_]+)\"")
 WASM_FREE_FUNCTION = re.compile(r"(?<![.\w])function\(\s*\"([A-Za-z0-9_]+)\"")
 WASM_STATIC_FUNCTION = re.compile(r"\.class_function\(\s*\"([A-Za-z0-9_]+)\"")
@@ -60,36 +70,6 @@ WASM_STATIC_FUNCTION = re.compile(r"\.class_function\(\s*\"([A-Za-z0-9_]+)\"")
 # registration. Keeping the set explicit makes a future binding drift fail at
 # generation time instead of silently losing validation.
 NODE_ONLY_METHODS: frozenset[str] = frozenset()
-
-# Positional specs of the free functions that take checked primitives. Every
-# other registered free function is still wrapped, with an empty spec.
-FREE_FUNCTION_GUARDS = {
-    "evaluateFormula": {"string": 0x1},
-    "setLogMinLevel": {"i32": 0x1},
-    "canonicalizeDefinedName": {"string": 0x3},
-    "canonicalizeFormula": {"string": 0x3},
-    "canonicalizeFunctionName": {"string": 0x3},
-    "compareText": {"u32": 0x4, "string": 0xB},
-    "convertCivilToSerial": {"object": 0x1},
-    "convertSerialToCivil": {"double": 0x1},
-    "getCollationClasses": {"u32": 0x2, "string": 0x4, "object": 0x1},
-    "getFunctionMetadata": {"string": 0x3},
-    "getImageInfo": {"object": 0x1},
-    "getLocaleFacts": {"string": 0x1},
-    "listFunctionNames": {"string": 0x1},
-    "localizeDefinedName": {"string": 0x3},
-    "localizeFormula": {"string": 0x3},
-    "localizeFunctionName": {"string": 0x3},
-}
-
-# Positional specs of the Workbook static functions. The set must equal the
-# registered `class_function` names, so a new static cannot go unwrapped.
-STATIC_FUNCTION_GUARDS = {
-    "createDefault": {},
-    "createEmpty": {},
-    "createForProfile": {"string": 0x1},
-    "load": {"object": 0x1},
-}
 
 
 class GuardGenerationError(ValueError):
@@ -106,13 +86,15 @@ class Registration:
         return {name: value for name, value in zip(MASK_NAMES, self.masks) if value}
 
 
-def _parse_template_inner(inner: str, source: Path, marker_offset: int) -> tuple[str, tuple[int, ...]]:
+def _parse_template_inner(
+    inner: str, source: Path, marker_offset: int, prefix: str = METHOD_PREFIX
+) -> tuple[str, tuple[int, ...]]:
     parts = [part.strip() for part in inner.split(",")]
-    if not parts or not parts[0].startswith("&Workbook::"):
-        raise GuardGenerationError(f"{source}:{marker_offset}: expected &Workbook::Method registration")
-    cpp_name = parts[0][len("&Workbook::") :]
+    if not parts or not parts[0].startswith(prefix):
+        raise GuardGenerationError(f"{source}:{marker_offset}: expected {prefix}Name registration")
+    cpp_name = parts[0][len(prefix) :]
     if not re.fullmatch(r"[A-Za-z0-9_]+", cpp_name):
-        raise GuardGenerationError(f"{source}:{marker_offset}: invalid C++ method name {cpp_name!r}")
+        raise GuardGenerationError(f"{source}:{marker_offset}: invalid C++ name {cpp_name!r}")
     if len(parts) > len(MASK_NAMES) + 1:
         raise GuardGenerationError(
             f"{source}:{marker_offset}: {cpp_name} has {len(parts) - 1} masks; at most {len(MASK_NAMES)} are allowed"
@@ -127,7 +109,7 @@ def _parse_template_inner(inner: str, source: Path, marker_offset: int) -> tuple
     return cpp_name, tuple(masks)
 
 
-def _find_closing_angle(text: str, opening: int, source: Path) -> int:
+def _find_closing_angle(text: str, opening: int, source: Path, marker: str = METHOD_MARKER) -> int:
     # The template argument list is intentionally simple today, but balancing
     # here makes the parser fail closed if a future registration introduces a
     # nested template rather than silently truncating at its first angle.
@@ -142,45 +124,57 @@ def _find_closing_angle(text: str, opening: int, source: Path) -> int:
                 return index
             if depth < 0:
                 break
-    raise GuardGenerationError(f"{source}:{opening}: unterminated GuardedInstanceMethod template")
+    raise GuardGenerationError(f"{source}:{opening}: unterminated {marker} template")
 
 
-def _parse_node_registrations(source: Path) -> list[Registration]:
+def _read_node_source(source: Path) -> str:
+    """The text of `source` with C++ comments blanked out, offsets kept, so a commented-out registration is ignored."""
     text = source.read_text(encoding="utf-8")
-    try:
-        registration_start = text.index("Napi::Function constructor = DefineClass")
-        registration_end = text.index("});", registration_start)
-    except ValueError as exc:
-        raise GuardGenerationError(f"{source}: cannot locate DefineClass registration block") from exc
-    registration_block = text[registration_start:registration_end]
-    for marker in re.finditer(r"\bGuardedInstanceMethod\b", registration_block):
-        if not re.match(r"\s*<", registration_block[marker.end() :]):
-            raise GuardGenerationError(
-                f"{source}:{registration_start + marker.start()}: unparsed GuardedInstanceMethod in DefineClass"
-            )
+    out: list[str] = []
+    index = 0
+    while index < len(text):
+        char = text[index]
+        pair = text[index : index + 2]
+        if pair in ("//", "/*"):
+            end = text.find("\n" if pair == "//" else "*/", index)
+            end = len(text) if end < 0 else end + (0 if pair == "//" else 2)
+            out.append("".join(c if c == "\n" else " " for c in text[index:end]))
+            index = end
+        elif char in "\"'":
+            end = index + 1
+            while end < len(text) and text[end] != char:
+                end += 2 if text[end] == "\\" else 1
+            out.append(text[index : end + 1])
+            index = end + 1
+        else:
+            out.append(char)
+            index += 1
+    return "".join(out)
 
+
+def _parse_marked_registrations(
+    text: str, source: Path, marker: str, prefix: str, tail: re.Pattern[str]
+) -> list[Registration]:
+    """Every `marker<&Callee, masks...>` registration of `text`, in source order."""
     registrations: list[Registration] = []
     seen_cpp: set[str] = set()
     seen_js: set[str] = set()
     marker_count = 0
-    for match in METHOD_MARKER.finditer(text):
+    for match in re.finditer(rf"\b{marker}(?=\s*<)", text):
         marker_count += 1
         opening = text.find("<", match.start(), match.end() + 1)
         if opening < 0:
-            raise GuardGenerationError(f"{source}:{match.start()}: missing angle after GuardedInstanceMethod")
-        closing = _find_closing_angle(text, opening, source)
-        suffix = text[closing + 1 :]
-        name_match = re.match(r"\s*\(\s*\"([A-Za-z0-9_]+)\"\s*\)", suffix)
+            raise GuardGenerationError(f"{source}:{match.start()}: missing angle after {marker}")
+        closing = _find_closing_angle(text, opening, source, marker)
+        name_match = tail.match(text, closing + 1)
         if name_match is None:
-            raise GuardGenerationError(
-                f"{source}:{closing}: GuardedInstanceMethod must end with a quoted JS method name"
-            )
-        cpp_name, masks = _parse_template_inner(text[opening + 1 : closing], source, match.start())
+            raise GuardGenerationError(f"{source}:{closing}: {marker} must end with a quoted JS name")
+        cpp_name, masks = _parse_template_inner(text[opening + 1 : closing], source, match.start(), prefix)
         js_name = name_match.group(1)
         if cpp_name in seen_cpp:
-            raise GuardGenerationError(f"{source}:{match.start()}: duplicate C++ method {cpp_name}")
+            raise GuardGenerationError(f"{source}:{match.start()}: duplicate C++ name {cpp_name}")
         if js_name in seen_js:
-            raise GuardGenerationError(f"{source}:{match.start()}: duplicate JS method {js_name}")
+            raise GuardGenerationError(f"{source}:{match.start()}: duplicate JS name {js_name}")
         seen_cpp.add(cpp_name)
         seen_js.add(js_name)
         _validate_masks(js_name, masks, source, match.start())
@@ -188,13 +182,63 @@ def _parse_node_registrations(source: Path) -> list[Registration]:
 
     if marker_count != len(registrations):
         raise GuardGenerationError(
-            f"{source}: parsed {len(registrations)} GuardedInstanceMethod registrations out of {marker_count} markers"
-        )
-    if marker_count != EXPECTED_NODE_REGISTRATIONS:
-        raise GuardGenerationError(
-            f"{source}: expected {EXPECTED_NODE_REGISTRATIONS} GuardedInstanceMethod registrations, found {marker_count}"
+            f"{source}: parsed {len(registrations)} {marker} registrations out of {marker_count} markers"
         )
     return registrations
+
+
+def _parse_node_registrations(source: Path) -> list[Registration]:
+    text = _read_node_source(source)
+    try:
+        registration_start = text.index("Napi::Function constructor = DefineClass")
+        registration_end = text.index("});", registration_start)
+    except ValueError as exc:
+        raise GuardGenerationError(f"{source}: cannot locate DefineClass registration block") from exc
+    registration_block = text[registration_start:registration_end]
+    # Every registration of the class goes through a guarded wrapper.
+    unguarded = re.search(r"(?<![A-Za-z0-9_])(?:StaticMethod|InstanceMethod)\s*<", registration_block)
+    if unguarded is not None:
+        raise GuardGenerationError(
+            f"{source}:{registration_start + unguarded.start()}: unguarded {unguarded.group().rstrip(' <')} in DefineClass"
+        )
+    for marker in re.finditer(rf"\b(?:{METHOD_MARKER}|{STATIC_MARKER})\b", registration_block):
+        if not re.match(r"\s*<", registration_block[marker.end() :]):
+            raise GuardGenerationError(
+                f"{source}:{registration_start + marker.start()}: unparsed {marker.group()} in DefineClass"
+            )
+
+    registrations = _parse_marked_registrations(text, source, METHOD_MARKER, METHOD_PREFIX, METHOD_TAIL)
+    if len(registrations) != EXPECTED_NODE_REGISTRATIONS:
+        raise GuardGenerationError(
+            f"{source}: expected {EXPECTED_NODE_REGISTRATIONS} {METHOD_MARKER} registrations, found {len(registrations)}"
+        )
+    return registrations
+
+
+def native_function_specs(
+    source: Path = DEFAULT_NODE_SOURCE,
+) -> tuple[dict[str, dict[str, int]], dict[str, dict[str, int]]]:
+    """`(static, free)`: the positional spec of every natively guarded Workbook static and module function, by JS name."""
+    text = _read_node_source(source)
+    start = text.find("void RegisterModuleFunctions(")
+    end = text.find("\n}\n", start)
+    if start < 0 or end < 0:
+        raise GuardGenerationError(f"{source}: cannot locate RegisterModuleFunctions")
+    plain = text.find("exports.Set(", start, end)
+    if plain >= 0:
+        raise GuardGenerationError(f"{source}:{plain}: unguarded exports.Set in RegisterModuleFunctions")
+    static = _parse_marked_registrations(text, source, STATIC_MARKER, METHOD_PREFIX, METHOD_TAIL)
+    free = _parse_marked_registrations(text, source, FREE_MARKER, FREE_PREFIX, FREE_TAIL)
+    for kind, found, expected in (
+        (STATIC_MARKER, static, EXPECTED_NODE_STATICS),
+        (FREE_MARKER, free, EXPECTED_NODE_MODULE_FUNCTIONS),
+    ):
+        if len(found) != expected:
+            raise GuardGenerationError(f"{source}: expected {expected} {kind} registrations, found {len(found)}")
+    return (
+        {entry.js_name: entry.as_js_spec() for entry in static},
+        {entry.js_name: entry.as_js_spec() for entry in free},
+    )
 
 
 def _parse_works_disposed(header: Path, node: list[Registration]) -> list[str]:
@@ -244,22 +288,19 @@ def _parse_wasm_methods(source: Path) -> set[str]:
 
 
 def _parse_free_functions(source: Path) -> set[str]:
-    text = source.read_text(encoding="utf-8")
-    functions = set(WASM_FREE_FUNCTION.findall(text))
-    missing = sorted(set(FREE_FUNCTION_GUARDS) - functions)
-    if missing:
-        raise GuardGenerationError(f"{source}: positional free-function registration drift: missing={missing}")
-    return functions
+    return set(WASM_FREE_FUNCTION.findall(source.read_text(encoding="utf-8")))
 
 
 def _parse_static_functions(source: Path) -> set[str]:
-    text = source.read_text(encoding="utf-8")
-    functions = set(WASM_STATIC_FUNCTION.findall(text))
-    if functions != set(STATIC_FUNCTION_GUARDS):
-        missing = sorted(set(STATIC_FUNCTION_GUARDS) - functions)
-        extra = sorted(functions - set(STATIC_FUNCTION_GUARDS))
-        raise GuardGenerationError(f"{source}: static function registration drift: missing={missing}, extra={extra}")
-    return functions
+    return set(WASM_STATIC_FUNCTION.findall(source.read_text(encoding="utf-8")))
+
+
+def _check_functions(kind: str, wasm: set[str], native: dict[str, dict[str, int]]) -> None:
+    """Every WASM `kind` function must be guarded natively, and the other way round."""
+    if wasm != set(native):
+        missing = sorted(set(native) - wasm)
+        extra = sorted(wasm - set(native))
+        raise GuardGenerationError(f"{kind} function registration drift: missing={missing}, extra={extra}")
 
 
 def _workbook_specs(node: Iterable[Registration]) -> dict[str, dict[str, int]]:
@@ -326,8 +367,8 @@ def _calls(
     specs: dict[str, dict[str, int]],
     sheet: list[str],
     handle: dict[str, list[object]],
-    static: set[str],
-    free: set[str],
+    static: Iterable[str],
+    free: Iterable[str],
     names: dict[str, list[str]],
 ) -> dict[str, dict[str, list[object]]]:
     """The call label and argument names of every wrapped function, per `workbook` / `static` / `free` table."""
@@ -352,8 +393,8 @@ def _build_metadata(
     node: list[Registration],
     specs: dict[str, dict[str, int]],
     sheet: list[str],
-    free: set[str],
-    static: set[str],
+    free: dict[str, dict[str, int]],
+    static: dict[str, dict[str, int]],
     handle: dict[str, list[object]] | None = None,
     names: dict[str, list[str]] | None = None,
     works_disposed: list[str] | None = None,
@@ -362,8 +403,8 @@ def _build_metadata(
         "nodeRegistrationCount": len(node),
         "workbook": dict(sorted(specs.items())),
         "calls": _calls(specs, sheet, handle or {}, static, free, names or {}),
-        "static": {name: dict(STATIC_FUNCTION_GUARDS[name]) for name in sorted(static)},
-        "free": {name: dict(FREE_FUNCTION_GUARDS.get(name, {})) for name in sorted(free)},
+        "static": {name: dict(static[name]) for name in sorted(static)},
+        "free": {name: dict(free[name]) for name in sorted(free)},
         "wasmExcluded": sorted(NODE_ONLY_METHODS),
         "worksDisposed": list(works_disposed or []),
     }
@@ -780,8 +821,9 @@ def generate(node_source: Path, wasm_source: Path, output: Path) -> None:
     wasm = _parse_wasm_methods(wasm_source)
     specs = _workbook_specs(node)
     _check_surface(specs, wasm)
-    free = _parse_free_functions(wasm_source)
-    static = _parse_static_functions(wasm_source)
+    static, free = native_function_specs(node_source)
+    _check_functions("static", _parse_static_functions(wasm_source), static)
+    _check_functions("free", _parse_free_functions(wasm_source), free)
     works_disposed = _parse_works_disposed(node_source.parent / "workbook_class.h", node)
     metadata = _build_metadata(
         node, specs, _sheet_methods(wasm), free, static, _handle_methods(wasm), _param_names(), works_disposed

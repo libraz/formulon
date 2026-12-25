@@ -1,9 +1,9 @@
 // Free (non-method) bindings exposed on the module exports object:
 // `evaluateFormula`, `getVersion`, `setLogMinLevel`,
 // `setLogSink`, the loader-only `__setErrorClass`, and the workbook-free
-// catalog, locale, collation and image-probe functions that
-// `RegisterModuleFunctions` attaches. Declared here so `addon.cc::Init` can
-// attach them without leaking the per-area TU layout.
+// catalog, locale, collation and image-probe functions. All but
+// `__setErrorClass` attach through `RegisterModuleFunctions`; `addon.cc::Init`
+// attaches that one. Declared here without leaking the per-area TU layout.
 
 #ifndef FORMULON_NODE_ADDON_PARTS_FREE_FUNCS_H_
 #define FORMULON_NODE_ADDON_PARTS_FREE_FUNCS_H_

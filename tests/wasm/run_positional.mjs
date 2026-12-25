@@ -137,6 +137,16 @@ export function registerPositional(Module, test, hookProbe) {
       name: 'TypeError',
       message: 'Formulon.evaluateFormula formula is required',
     });
+    for (const absent of [undefined, null]) {
+      assert.throws(() => Module.Workbook.load(absent), {
+        name: 'TypeError',
+        message: 'Workbook.load bytes is required',
+      });
+    }
+    assert.throws(() => Module.Workbook.load(5), {
+      name: 'TypeError',
+      message: 'Workbook.load bytes must be an object',
+    });
   });
 
   test('WASM string free function is primitive-only', () => {

@@ -1053,9 +1053,10 @@ def raw_layouts(ledger: Optional[facade_scope.Ledger] = None) -> Dict[str, List[
         else:
             label, supplied = f"Workbook.{raw}", 0
         out.setdefault(label, []).append((supplied, registration.as_js_spec()))
-    for name, spec in positional_guards.STATIC_FUNCTION_GUARDS.items():
+    static, free = positional_guards.native_function_specs(positional_guards.DEFAULT_NODE_SOURCE)
+    for name, spec in static.items():
         out.setdefault(f"Workbook.{name}", []).append((0, dict(spec)))
-    for name, spec in positional_guards.FREE_FUNCTION_GUARDS.items():
+    for name, spec in free.items():
         out.setdefault(f"Formulon.{name}", []).append((0, dict(spec)))
     return out
 

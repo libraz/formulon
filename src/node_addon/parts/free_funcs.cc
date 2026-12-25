@@ -105,11 +105,6 @@ void LogSinkTrampoline(const char* record, std::size_t len, void* /*user_data*/)
   }
 }
 
-// The first argument of the module function `call`, named `param`, required, an integer in int32 range.
-bool ReadInt32(const Napi::CallbackInfo& info, const char* call, const char* param, std::int32_t* out) {
-  return ReadInt32Value(info.Env(), info[0], call, param, out);
-}
-
 // The boolean at `info[1]` (the date system flag); anything but true / false is a TypeError.
 bool ReadDate1904(const Napi::CallbackInfo& info, int32_t* out) {
   const Napi::Value value = info[1];
@@ -132,10 +127,6 @@ bool ReadDate1904(const Napi::CallbackInfo& info, int32_t* out) {
 // what a one-shot helper should mean nor what the other two surfaces do.
 Napi::Value EvaluateFormula(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (!info[0].IsString()) {
-    ThrowArgumentTypeError(env, "formula", IsNullish(info[0]) ? "is required" : "must be a string");
-    return env.Undefined();
-  }
   const std::string formula = StringArg(info, 0);
 
   fm_workbook_t* wb = nullptr;
@@ -209,10 +200,8 @@ Napi::Value Version(const Napi::CallbackInfo& info) {
 
 Napi::Value SetLogMinLevel(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  int32_t level = 0;
-  if (!ReadInt32(info, "Formulon.setLogMinLevel", "level", &level)) {
-    return env.Undefined();
-  }
+  // The registration's int32 mask has checked `info[0]`.
+  const int32_t level = static_cast<int32_t>(NumberValue(info[0], 0.0));
   return ValueOrThrow(env, fm_set_log_min_level(level), env.Undefined());
 }
 
