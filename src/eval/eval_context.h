@@ -640,8 +640,9 @@ class EvalContext {
   /// value. The one way the evaluator reads a spill region's values. A
   /// cell-value overlay at the anchor, or a non-blank one at a phantom, reads
   /// as the spill a commit would break (false); the sheet is never mutated.
-  /// A formula anchor with no region and no blocked footprint reads as a
-  /// one-cell region holding the formula's value.
+  /// A formula anchor with no region reads as a one-cell region holding the
+  /// formula's value: a blocked spill's anchor is that one cell, holding
+  /// #SPILL!.
   bool read_spill_region(const Sheet& sheet, std::uint32_t row, std::uint32_t col, Arena& arena,
                          const FunctionRegistry& registry, std::vector<Value>& out_cells, std::uint32_t* out_rows,
                          std::uint32_t* out_cols) const;

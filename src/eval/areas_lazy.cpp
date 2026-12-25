@@ -29,7 +29,6 @@
 #include "eval/lazy_impls.h"
 #include "eval/range_resolvers.h"
 #include "eval/special_forms_lazy.h"
-#include "eval/spill_anchor.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -82,9 +81,6 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
   // read the same way: one area while its cell anchors a spill, blocked or not, #REF! otherwise.
   if (is_evaluated_reference(n) || k == parser::NodeKind::SpillRef) {
     const Value v = eval_node_ref(n, arena, registry, ctx.without_dynamic_read_callback());
-    if (k == parser::NodeKind::SpillRef && names_blocked_spill_anchor(v)) {
-      return 1;
-    }
     if (v.is_error()) {
       *propagated = v;
       return kAreasPropagate;

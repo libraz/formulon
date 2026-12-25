@@ -37,7 +37,6 @@
 #include "eval/name_env.h"
 #include "eval/range_resolvers.h"
 #include "eval/scalar_args.h"
-#include "eval/spill_anchor.h"
 #include "eval/tree_walker/dispatch.h"
 #include "excel_locale.h"
 #include "parser/ast.h"
@@ -461,9 +460,6 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     const Value v = arg.kind() == parser::NodeKind::Literal
                         ? arg.as_literal()
                         : eval_node_ref(arg, arena, registry, ctx.without_dynamic_read_callback());
-    if (arg.kind() == parser::NodeKind::SpillRef && names_blocked_spill_anchor(v)) {
-      return Value::boolean(true);
-    }
     return Value::boolean(v.is_ref() && (v.ref_form() == RefForm::kArea || v.ref_form() == RefForm::kUnion));
   }
   if (arg.kind() == parser::NodeKind::Call && is_reference_call_name(arg.as_call_name())) {

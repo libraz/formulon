@@ -22,6 +22,7 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
@@ -728,6 +729,75 @@ TEST(BuiltinsAreas, SpillReferenceToABlockedAnchorIsOneArea) {
   const Value isref = EvalSourceIn("=ISREF(M1#)", wb, sheet);
   ASSERT_TRUE(isref.is_boolean()) << "kind=" << static_cast<int>(isref.kind());
   EXPECT_TRUE(isref.as_boolean());
+}
+
+// A spill reference to a blocked anchor is the anchor cell alone, which holds #SPILL!: reference readers see one
+// cell, value readers see its error.
+TEST(BuiltinsAreas, SpillReferenceToABlockedAnchorIsTheAnchorCell) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 12U, "=SEQUENCE(3)")));  // M1
+  wb.sheet(0).set_cell_value(1U, 12U, Value::number(9.0));                           // M2 blocks the spill
+  wb.sheet(0).set_cell_value(0U, 0U, Value::number(1.0));                            // A1
+  ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(default_registry())));
+  Sheet& sheet = wb.sheet(0);
+  ASSERT_TRUE(sheet.blocked_spill_footprint_at(0U, 12U).has_value());
+
+  struct Row {
+    const char* formula;
+    double number;
+  };
+  for (const Row& row : {Row{"=ROWS(M1#)", 1.0}, Row{"=COLUMNS(M1#)", 1.0}, Row{"=ROW(M1#)", 1.0},
+                         Row{"=COLUMN(M1#)", 13.0}, Row{"=CELL(\"row\",M1#)", 1.0}, Row{"=SUBTOTAL(103,M1#)", 1.0},
+                         Row{"=LET(s,M1#,AREAS(s))", 1.0}, Row{"=LET(s,M1#,ROWS(s))", 1.0}}) {
+    const Value v = EvalSourceIn(row.formula, wb, sheet);
+    ASSERT_TRUE(v.is_number()) << row.formula << " kind=" << static_cast<int>(v.kind());
+    EXPECT_EQ(v.as_number(), row.number) << row.formula;
+  }
+  for (const char* formula : {"=LET(s,M1#,ISREF(s))", "=ISREF((M1#,A1))"}) {
+    const Value v = EvalSourceIn(formula, wb, sheet);
+    ASSERT_TRUE(v.is_boolean()) << formula << " kind=" << static_cast<int>(v.kind());
+    EXPECT_TRUE(v.as_boolean()) << formula;
+  }
+  const Value address = EvalSourceIn("=CELL(\"address\",M1#)", wb, sheet);
+  ASSERT_TRUE(address.is_text()) << "kind=" << static_cast<int>(address.kind());
+  EXPECT_EQ(address.as_text(), "$M$1");
+  for (const char* formula : {"=SUBTOTAL(109,M1#)", "=M1#"}) {
+    const Value v = EvalSourceIn(formula, wb, sheet);
+    ASSERT_TRUE(v.is_error()) << formula << " kind=" << static_cast<int>(v.kind());
+    EXPECT_EQ(v.as_error(), ErrorCode::Spill) << formula;
+  }
+}
+
+// A reader of a blocked anchor's spill reference follows the anchor through recalculation: clearing the blocker
+// lets the spill commit and the reader sees the whole region; blocking it again brings back the anchor cell.
+TEST(BuiltinsAreas, ReaderOfABlockedAnchorFollowsTheBlockerOnRecalc) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 12U, "=SEQUENCE(3)")));        // M1
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 12U, Value::number(9.0))));      // M2 blocks the spill
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 14U, "=ROWS(M1#)")));          // O1
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 14U, "=SUBTOTAL(103,M1#)")));  // O2
+  const FunctionRegistry& registry = default_registry();
+  const auto number_at = [&wb](std::uint32_t row, std::uint32_t col) {
+    const Value v = wb.sheet(0).resolve_cell_value(row, col);
+    return v.is_number() ? v.as_number() : -1.0;
+  };
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(registry)));
+  ASSERT_TRUE(wb.sheet(0).blocked_spill_footprint_at(0U, 12U).has_value());
+  EXPECT_EQ(number_at(0U, 14U), 1.0);
+  EXPECT_EQ(number_at(1U, 14U), 1.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 12U, Value::blank())));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(registry)));
+  ASSERT_FALSE(wb.sheet(0).blocked_spill_footprint_at(0U, 12U).has_value());
+  EXPECT_EQ(number_at(0U, 14U), 3.0);
+  EXPECT_EQ(number_at(1U, 14U), 3.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 12U, Value::number(9.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(registry)));
+  ASSERT_TRUE(wb.sheet(0).blocked_spill_footprint_at(0U, 12U).has_value());
+  EXPECT_EQ(number_at(0U, 14U), 1.0);
+  EXPECT_EQ(number_at(1U, 14U), 1.0);
 }
 
 // A LET binding is transparent to the structural count: the bound source AST

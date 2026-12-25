@@ -304,12 +304,17 @@ bool EvalContext::read_spill_region(const Sheet& sheet, std::uint32_t row, std::
   std::uint32_t cols = 0;
   const std::size_t first_cell = out_cells.size();
   if (!sheet.read_spill_region_at_anchor(row, col, arena, out_cells, &rows, &cols)) {
-    // A formula that does not spill is its own one-cell region; a constant or a blocked spill is none.
+    // A formula that does not spill is its own one-cell region, and so is a blocked spill's anchor, which holds
+    // #SPILL!; a constant is none.
     const bool overlaid = cell_value_overlay_ != nullptr && cell_value_overlay_->lookup(sheet, row, col) != nullptr;
+    if (!overlaid && sheet.blocked_spill_footprint_at(row, col).has_value()) {
+      out_cells.push_back(Value::error(ErrorCode::Spill));
+      set_shape(out_rows, out_cols, 1U, 1U);
+      return true;
+    }
     Sheet::CellRead read;
     sheet.read_formula_cell(row, col, read);
-    if (overlaid || !read.is_formula() || read.value().is_array() ||
-        sheet.blocked_spill_footprint_at(row, col).has_value()) {
+    if (overlaid || !read.is_formula() || read.value().is_array()) {
       return false;
     }
     parser::Reference anchor;
