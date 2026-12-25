@@ -788,7 +788,7 @@ extern "C" fm_status_t fm_sheet_evaluate_table_auto_filter(const fm_workbook_t* 
     return null_argument();
   }
   Target target;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
   if (auto rc = resolve_table(wb, sheet_index, table_index, &target); rc != 0) {

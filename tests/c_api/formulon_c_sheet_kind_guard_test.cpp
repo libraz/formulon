@@ -234,6 +234,23 @@ TEST(FormulonCApiSheetKindGuard, MessageNamesTheKindAndWhatTheCallNeeds) {
                "sheet_index is a dialogsheet, but this call needs a worksheet or chartsheet");
 }
 
+// An AutoFilter evaluation gives a value per row, so the table one refuses a chartsheet as the sheet one does.
+TEST(FormulonCApiSheetKindGuard, ChartsheetRefusesBothAutoFilterEvaluations) {
+  for (const Subject subject : {Subject::kChartsheetXlsx, Subject::kChartsheetXlsb}) {
+    SCOPED_TRACE(Name(subject));
+    WorkbookGuard wb;
+    const std::size_t sheet = Build(subject, &wb);
+    ASSERT_NE(wb.handle, nullptr);
+    size_t count = 0;
+    uint32_t first_row = 0;
+    EXPECT_EQ(fm_sheet_evaluate_auto_filter(wb.handle, sheet, nullptr, 0, &count, &first_row), kInvalidArgument);
+    EXPECT_STREQ(fm_get_last_error_message(), "sheet_index is a chartsheet, but this call needs a worksheet");
+    EXPECT_EQ(fm_sheet_evaluate_table_auto_filter(wb.handle, sheet, 0, nullptr, 0, &count, &first_row),
+              kInvalidArgument);
+    EXPECT_STREQ(fm_get_last_error_message(), "sheet_index is a chartsheet, but this call needs a worksheet");
+  }
+}
+
 // A chartsheet answers a list read the way a worksheet with none does.
 TEST(FormulonCApiSheetKindGuard, ChartsheetReadsAnEmptyCollection) {
   for (const Subject subject : {Subject::kChartsheetXlsx, Subject::kChartsheetXlsb}) {

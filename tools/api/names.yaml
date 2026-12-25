@@ -9293,7 +9293,7 @@ entries:
   table_auto_filter.evaluate:
     kind: op
     scope: sheet
-    sheet_kinds: worksheet_or_chartsheet
+    sheet_kinds: worksheet
     noun: table_auto_filter
     c: fm_sheet_evaluate_table_auto_filter
     js: evaluateTableAutoFilter
