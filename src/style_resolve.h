@@ -123,8 +123,8 @@ struct RowEmitPlan {
 /// column spans, `{first, last}`) whose xf the plan collapses into xf 0 is
 /// judged as an xf-0 run.
 RowEmitPlan row_emit_plan(const Sheet& sheet, std::uint32_t row, const RowCells& cells, bool row_has_phantoms,
-                          const CellStyleSavePlan* style_plan = nullptr,
-                          const std::vector<std::pair<std::uint32_t, std::uint32_t>>* merged_spans = nullptr);
+                          const CellStyleSavePlan* style_plan,
+                          const std::vector<std::pair<std::uint32_t, std::uint32_t>>* merged_spans);
 
 /// Whether `cell` supplies its own XF rather than inheriting one: an explicit
 /// assignment, a non-zero index, a formula or a non-blank value.

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "cell.h"
+#include "cell_style_save_plan.h"
 #include "cf/cf_types.h"
 #include "hyperlink_address.h"
 #include "io/cf_layout.h"
@@ -69,10 +70,12 @@ namespace xlsb {
 namespace {
 
 /// True when the stored cell at `(row, col)` writes no record: the .xlsx
-/// writer's `CellIsEmitted` rule, so an explicit default is a `BrtCellBlank`
-/// only where it overrides a row or column format.
-bool IsEmptySlot(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell) {
-  return !CellIsEmitted(sheet, row, col, cell);
+/// writer's `CellIsEmitted` rule under the same style plan and merges, so an
+/// explicit default is a `BrtCellBlank` only where it overrides a row or
+/// column format.
+bool IsEmptySlot(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
+                 const CellStyleSavePlan* style_plan, MergedCellIndex& merged_cells) {
+  return !CellIsEmitted(sheet, row, col, cell, style_plan, !merged_cells.empty() && merged_cells.covers(row, col));
 }
 
 /// Adds columns `[first, end)` to a row's spans, which `add_col` keeps per
@@ -221,8 +224,8 @@ Expected<void, Error> EmitWorksheetViewsAndFormatting(std::vector<std::uint8_t>&
 /// or A1 (0..0 / 0..0) when there is nothing to cover. BrtWsDim is optional in
 /// the grammar, but Excel writes it for every sheet, empty ones included, and
 /// uses it to establish the used range before reading the cell table.
-void EmitWorksheetDimensions(std::vector<std::uint8_t>& dst, const Sheet& sheet) {
-  const SheetDimension box = sheet_dimension(sheet).value_or(SheetDimension{});
+void EmitWorksheetDimensions(std::vector<std::uint8_t>& dst, const Sheet& sheet, const CellStyleSavePlan* style_plan) {
+  const SheetDimension box = sheet_dimension(sheet, style_plan).value_or(SheetDimension{});
   std::vector<std::uint8_t> payload;
   emit_rfx(payload, MergeRange{box.first_row, box.first_col, box.last_row, box.last_col});
   emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtWsDim), payload);
@@ -420,7 +423,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   // BrtEndSheet.
   emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheet), ByteSpan{});
   emit_ws_prop(body, sheet, theme);
-  EmitWorksheetDimensions(body, sheet);
+  EmitWorksheetDimensions(body, sheet, style_plan);
   const auto own_index =
       static_cast<std::size_t>(std::find(sheet_names.begin(), sheet_names.end(), sheet.name()) - sheet_names.begin());
   // BrtWsFmtInfo always carries a row height, so an unset default is written
@@ -519,6 +522,10 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   }
   std::vector<RowEmitPlan> block_plans;
   std::vector<ColSpan> spans;
+  // Cells inside a merged range take the plan's merged entries. The block pass reads ahead of the row loop, so each
+  // keeps its own index to query rows in ascending order.
+  MergedCellIndex block_merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
+  MergedCellIndex merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
   std::size_t block_begin = 0;
   std::size_t block_end = 0;
   const auto start_block = [&](std::size_t first) {
@@ -536,9 +543,10 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
       const auto phantom_it = phantoms.find(row);
       RowEmitPlan& plan = block_plans[i - block_begin];
       if (stored_it != sheet.rows().end()) {
-        plan = row_emit_plan(sheet, row, stored_it->second, phantom_it != phantoms.end());
+        plan = row_emit_plan(sheet, row, stored_it->second, phantom_it != phantoms.end(), style_plan,
+                             block_merged_cells.empty() ? nullptr : &block_merged_cells.spans(row));
         for (const auto& [col, cell] : stored_it->second) {
-          if (!IsEmptySlot(sheet, row, col, cell)) {
+          if (!IsEmptySlot(sheet, row, col, cell, style_plan, block_merged_cells)) {
             AddColToSpans(spans, col);
           }
         }
@@ -561,8 +569,6 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   };
 
   std::vector<std::uint8_t> cell_payload;
-  // Cells inside a merged range take the plan's merged entries.
-  MergedCellIndex merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
   // Writes the `BrtValueMeta` of an error cell saved with a rich value, ahead of its cell record.
   const auto emit_value_meta = [&](std::uint32_t row, std::uint32_t col, const Value& shown) {
     if (rich_error_vm == nullptr || !stored_cell_value(shown).is_error()) {
@@ -608,7 +614,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     bool any = !runs.empty();
     if (row_cells != nullptr && !any) {
       for (const auto& [col, cell] : *row_cells) {
-        if (!IsEmptySlot(sheet, row, col, cell)) {
+        if (!IsEmptySlot(sheet, row, col, cell, style_plan, merged_cells)) {
           any = true;
           break;
         }
@@ -667,7 +673,8 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
         ++ph;
       }
       // A spilled cell carrying only its own style is still the spill's.
-      if (cell != nullptr && !IsEmptySlot(sheet, row, col, *cell) && !(phantom && cell->formula_text.empty())) {
+      if (cell != nullptr && !IsEmptySlot(sheet, row, col, *cell, style_plan, merged_cells) &&
+          !(phantom && cell->formula_text.empty())) {
         const std::uint32_t xf = saved_cell_xf(style_plan, cell->xf_index, merged_cells.covers(row, col));
         const CellRecalcFlags recalc = formula_cell_recalc_flags(sheet, row, col, *cell, name_shapes, host,
                                                                  recalc_mark_at(recalc_marks, row, col));

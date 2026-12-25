@@ -20,6 +20,7 @@
 #include "io/xlsb/writer.h"
 #include "pugixml.hpp"
 #include "support/roundtrip_symmetry.h"
+#include "utils/a1_ref.h"
 #include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -360,6 +361,37 @@ Lines ColWidthLines(const Bytes& pkg) {
   return out;
 }
 
+/// Sheet 1's used range and written cells, as "dim A1:D20" followed by "A1", "B1", ... in sheet order.
+Lines XlsxUsedCells(const Bytes& pkg) {
+  pugi::xml_document doc;
+  const pugi::xml_node ws = LoadRoot(doc, PartText(pkg, "xl/worksheets/sheet1.xml"), "worksheet");
+  Lines out{"dim " + std::string(ws.child("dimension").attribute("ref").value())};
+  for (const pugi::xml_node row : ws.child("sheetData").children("row")) {
+    for (const pugi::xml_node c : row.children("c")) {
+      out.emplace_back(c.attribute("r").value());
+    }
+  }
+  return out;
+}
+
+/// `XlsxUsedCells` read from BrtWsDim and the cell records of sheet1.bin; a one-cell box is written as one ref.
+Lines XlsbUsedCells(const Bytes& pkg) {
+  Lines out;
+  std::uint32_t row = 0;
+  ForEachRecord(PartText(pkg, "xl/worksheets/sheet1.bin"), [&](std::uint16_t type, ByteSpan payload) {
+    if (type == static_cast<std::uint16_t>(xlsb::XlsbRecordType::BrtWsDim) && payload.size >= 16U) {
+      const std::string first = a1::encode_a1(xlsb::load_u32(payload.data), xlsb::load_u32(payload.data + 8));
+      const std::string last = a1::encode_a1(xlsb::load_u32(payload.data + 4), xlsb::load_u32(payload.data + 12));
+      out.push_back("dim " + (first == last ? first : first + ":" + last));
+    } else if (type == kRowHdr && payload.size >= 4U) {
+      row = xlsb::load_u32(payload.data);
+    } else if (((type >= 1U && type <= 11U) || type == kCellRString) && payload.size >= 4U) {
+      out.push_back(a1::encode_a1(row, xlsb::load_u32(payload.data)));
+    }
+  });
+  return out;
+}
+
 class XfCollapseGolden : public ::testing::TestWithParam<Case> {
  protected:
   std::string Msg() const { return std::string("case ") + GetParam().id + " (left: Excel, right: Formulon)"; }
@@ -389,6 +421,17 @@ TEST_P(XfCollapseGolden, XlsxSaveIsIdempotent) {
   EXPECT_EQ(PartText(first, "xl/styles.xml"), PartText(second, "xl/styles.xml")) << Msg();
   EXPECT_EQ(SheetRefLines(first), SheetRefLines(second)) << Msg();
   EXPECT_EQ(DimensionRef(first), DimensionRef(second)) << Msg();
+}
+
+// Excel writes the same cells and used range to both containers, so its .xlsx is the expectation for the .xlsb save
+// too: a blank cell or run whose xf equals xf 0 is not written and leaves BrtWsDim.
+TEST_P(XfCollapseGolden, XlsbWritesTheCellsOfExcelsXlsx) {
+  const auto wb = LoadAuthored(GetParam());
+  ASSERT_TRUE(wb);
+  Bytes ours;
+  ASSERT_TRUE(SaveXlsb(*wb, &ours));
+  const Bytes excel = test::read_file_bytes(FixturePath(GetParam(), "_resaved.xlsx"));
+  EXPECT_EQ(XlsxUsedCells(excel), XlsbUsedCells(ours)) << Msg();
 }
 
 INSTANTIATE_TEST_SUITE_P(Cases, XfCollapseGolden, ::testing::ValuesIn(XfCollapseCases()), CaseName);

@@ -43,13 +43,15 @@ class SharedStrings;
 /// through `row_emit_plan`.
 ///
 /// Shared so `<dimension>` is derived from the same test that decides
-/// what `<sheetData>` contains. The two answering differently is what
+/// what `<sheetData>` contains, and so the .xlsb cell table and BrtWsDim
+/// write the cells the .xlsx save does. The two answering differently is what
 /// makes a package's declared used range contradict its own cells.
 ///
-/// With `style_plan`, a cell outside a merged range (`merged` false) whose xf
-/// the plan collapses into xf 0 is judged as an explicit xf 0.
+/// With `style_plan` (null when the save writes the stored styles unchanged),
+/// a cell outside a merged range (`merged` false) whose xf the plan collapses
+/// into xf 0 is judged as an explicit xf 0.
 bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
-                   const CellStyleSavePlan* style_plan = nullptr, bool merged = false);
+                   const CellStyleSavePlan* style_plan, bool merged);
 
 /// An inclusive cell rectangle.
 struct SheetDimension {
@@ -68,7 +70,7 @@ struct SheetDimension {
 /// axis with nothing on it is its first index; nullopt when neither has
 /// anything. With `style_plan`, an xf the plan collapses into xf 0 counts as
 /// xf 0, so a row or column carrying only such a style is not counted.
-std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyleSavePlan* style_plan = nullptr);
+std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyleSavePlan* style_plan);
 
 /// A cell's part in a shared-formula group a save writes: the master holds the
 /// tokens and the group's `ref`, a member names the master. `members` counts
