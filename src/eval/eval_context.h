@@ -742,6 +742,11 @@ class EvalContext {
   Value resolve_cell(const Sheet& sheet, const parser::Reference& ref, Arena& arena,
                      const FunctionRegistry& registry) const;
 
+  // The context the formula at (row, col) on `sheet` evaluates in when a reading formula recurses into it: the run's
+  // shared state only, none of the reading formula's own scope. `legacy_formula_cell` is the cell's own legacy mark.
+  EvalContext referenced_formula_context(const Sheet& sheet, std::uint32_t row, std::uint32_t col,
+                                         bool legacy_formula_cell) const noexcept;
+
   const Sheet* current_sheet_ = nullptr;
   EvalState* state_ = nullptr;
   const Workbook* workbook_ = nullptr;

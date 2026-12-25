@@ -424,6 +424,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/volatile_read_marks_test.cpp
   unit/eval/volatile_tracker_test.cpp
   unit/eval/cross_sheet_test.cpp
+  unit/eval/referenced_formula_cell_test.cpp
   unit/eval/utf8_length_test.cpp
   unit/eval/function_registry_test.cpp
   unit/eval/builtin_names_test.cpp

@@ -450,14 +450,8 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
     // value; #NAME? matches the recursive-resolver failure contract.
     result = Value::error(ErrorCode::Name);
   } else {
-    // Anchor the recursive evaluation at the target cell so ROW() / COLUMN()
-    // inside the referenced formula return the referenced cell's coordinates
-    // rather than inheriting the caller's anchor. The new context inherits
-    // `mutable_sheet_` (regular member, copied by `with_formula_cell`).
-    // The referenced formula is not an argument of the call being
-    // dispatched, so it does not inherit that call's whole-axis scope.
     const EvalContext child_ctx =
-        this->with_formula_cell(ref.row, ref.col).with_stored_formula_cell().with_whole_axis_scope(nullptr);
+        referenced_formula_context(*target, ref.row, ref.col, !read.dynamic_array() && read.array_block_rows() == 0U);
     result = stamp_picture_origins(evaluate(*root, arena, registry, child_ctx), arena);
 
     // Route every mutable recursive result through SpillCommitter. Arrays are
@@ -479,6 +473,34 @@ Value EvalContext::resolve_cell(const Sheet& sheet, const parser::Reference& ref
   state_->pop_cell(target, ref.row, ref.col);
   state_->memoize(target, ref.row, ref.col, result);
   return result;
+}
+
+EvalContext EvalContext::referenced_formula_context(const Sheet& sheet, std::uint32_t row, std::uint32_t col,
+                                                    bool legacy_formula_cell) const noexcept {
+  // Crosses: what the run owns (workbook settings, recursion state, depth budgets, overlay, hooks, spill authority).
+  // From the referenced cell: its sheet, anchor and legacy mark, as recalculation gives a cell. Nothing lexical to the
+  // reading formula crosses (names, name-expansion chain, name scope, intersection mode); new fields stay behind.
+  EvalContext child;
+  child.workbook_ = workbook_;
+  child.state_ = state_;
+  child.excel_profile_ = excel_profile_;
+  child.text_index_unit_ = text_index_unit_;
+  child.date1904_ = date1904_;
+  child.pinned_now_ = pinned_now_;
+  child.mutable_sheet_ = mutable_sheet_;
+  child.spill_release_callback_ = spill_release_callback_;
+  child.spill_release_user_data_ = spill_release_user_data_;
+  child.dynamic_read_callback_ = dynamic_read_callback_;
+  child.dynamic_read_user_data_ = dynamic_read_user_data_;
+  child.cell_value_overlay_ = cell_value_overlay_;
+  child.eval_depth_counter_ = eval_depth_counter_;
+  child.lambda_depth_counter_ = lambda_depth_counter_;
+  child.current_sheet_ = &sheet;
+  child.formula_row_ = row;
+  child.formula_col_ = col;
+  child.stored_formula_cell_ = true;
+  child.legacy_formula_cell_ = legacy_formula_cell;
+  return child;
 }
 
 Value EvalContext::dispatch_array_result(Value v) const {
