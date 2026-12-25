@@ -5,131 +5,131 @@ tolerance: { abs: 0, rel: 0 }
 locale: ja-JP
 cases:
   - id: one_cell_array_error_option_order_gaLi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=EXPAND({#N/A},\"x\")"
     formula_cell: K30
 
   - id: one_cell_array_error_option_order_gaLe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=EXPAND({#N/A},H1)"
     formula_cell: K31
 
   - id: one_cell_array_error_option_order_gaCi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=EXPAND(J1,\"x\")"
     formula_cell: K32
 
   - id: one_cell_array_error_option_order_gaCe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=EXPAND(J1,H1)"
     formula_cell: K33
 
   - id: one_cell_array_error_option_order_gbLi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=SORT({#N/A},9)"
     formula_cell: K34
 
   - id: one_cell_array_error_option_order_gbLe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=SORT({#N/A},H1)"
     formula_cell: K35
 
   - id: one_cell_array_error_option_order_gbCi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=SORT(J1,9)"
     formula_cell: K36
 
   - id: one_cell_array_error_option_order_gbCe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=SORT(J1,H1)"
     formula_cell: K37
 
   - id: one_cell_array_error_option_order_gcLi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=SORTBY({#N/A},{#N/A},\"x\")"
     formula_cell: K38
 
   - id: one_cell_array_error_option_order_gcLe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=SORTBY({#N/A},{#N/A},H1)"
     formula_cell: K39
 
   - id: one_cell_array_error_option_order_gcCi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=SORTBY(J1,J1,\"x\")"
     formula_cell: K40
 
   - id: one_cell_array_error_option_order_gcCe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=SORTBY(J1,J1,H1)"
     formula_cell: K41
 
   - id: one_cell_array_error_option_order_gdLi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=UNIQUE({#N/A},\"x\")"
     formula_cell: K42
 
   - id: one_cell_array_error_option_order_gdLe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=UNIQUE({#N/A},H1)"
     formula_cell: K43
 
   - id: one_cell_array_error_option_order_gdCi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=UNIQUE(J1,\"x\")"
     formula_cell: K44
 
   - id: one_cell_array_error_option_order_gdCe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=UNIQUE(J1,H1)"
     formula_cell: K45
 
   - id: one_cell_array_error_option_order_geLi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=WRAPROWS({#N/A},0)"
     formula_cell: K46
 
   - id: one_cell_array_error_option_order_geLe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=WRAPROWS({#N/A},H1)"
     formula_cell: K47
 
   - id: one_cell_array_error_option_order_geCi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=WRAPROWS(J1,0)"
     formula_cell: K48
 
   - id: one_cell_array_error_option_order_geCe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=WRAPROWS(J1,H1)"
     formula_cell: K49
 
   - id: one_cell_array_error_option_order_gfLi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=WRAPCOLS({#N/A},0)"
     formula_cell: K50
 
   - id: one_cell_array_error_option_order_gfLe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=WRAPCOLS({#N/A},H1)"
     formula_cell: K51
 
   - id: one_cell_array_error_option_order_gfCi
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=WRAPCOLS(J1,0)"
     formula_cell: K52
 
   - id: one_cell_array_error_option_order_gfCe
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=WRAPCOLS(J1,H1)"
     formula_cell: K53
 
   - id: one_cell_array_error_option_order_gx2
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=LET(a,{#N/A},EXPAND(a,\"x\"))"
     formula_cell: K83
 
   - id: one_cell_array_error_option_order_gx6
-    setup: { H1: "#DIV/0!", J1: "#N/A" }
+    setup: { H1: { kind: error, code: "#DIV/0!" }, J1: { kind: error, code: "#N/A" } }
     formula: "=LET(a,{#N/A},EXPAND(a,H1))"
     formula_cell: K87

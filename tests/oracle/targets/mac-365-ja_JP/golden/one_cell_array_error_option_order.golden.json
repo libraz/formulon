@@ -2,11 +2,11 @@
   "suite": "one_cell_array_error_option_order",
   "description": "EXPAND, SORT, SORTBY, UNIQUE, WRAPROWS and WRAPCOLS with a lone #N/A as data: a reference to the error cell answers before an invalid or error-valued option, a 1x1 array literal does not\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-24T20:11:52Z"
+    "generated_at": "2026-12-25T06:57:10Z"
   },
   "tolerance": {
     "abs": 0.0,
