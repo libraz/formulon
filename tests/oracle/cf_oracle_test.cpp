@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "cell.h"
+#include "cf/cf_authoring.h"
 #include "cf/cf_evaluator.h"
 #include "cf/cf_match.h"
 #include "cf/cf_types.h"
@@ -445,6 +446,7 @@ TEST(CfOracleSmoke, BeginsWithFoo) {
   rule.priority = 1;
   rule.dxf_id = 14u;
   rule.text = "foo";
+  rule.formula1 = derived_rule_formula(rule, CellAddress{0, 0});
   block.rules.push_back(std::move(rule));
   harness.sheet.mutable_conditional_formats().push_back(std::move(block));
 
@@ -474,6 +476,7 @@ TEST(CfOracleSmoke, EndsWithBar) {
   rule.priority = 1;
   rule.dxf_id = 15u;
   rule.text = "bar";
+  rule.formula1 = derived_rule_formula(rule, CellAddress{0, 0});
   block.rules.push_back(std::move(rule));
   harness.sheet.mutable_conditional_formats().push_back(std::move(block));
 
@@ -503,6 +506,7 @@ TEST(CfOracleSmoke, NotContainsQux) {
   rule.priority = 1;
   rule.dxf_id = 16u;
   rule.text = "qux";
+  rule.formula1 = derived_rule_formula(rule, CellAddress{0, 0});
   block.rules.push_back(std::move(rule));
   harness.sheet.mutable_conditional_formats().push_back(std::move(block));
 
@@ -726,6 +730,7 @@ TEST(CfOracleSmoke, ContainsTextFoo) {
   rule.priority = 1;
   rule.dxf_id = 13u;
   rule.text = "foo";
+  rule.formula1 = derived_rule_formula(rule, CellAddress{0, 0});
   block.rules.push_back(std::move(rule));
   harness.sheet.mutable_conditional_formats().push_back(std::move(block));
 

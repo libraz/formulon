@@ -281,7 +281,10 @@ TEST(CFEvaluator, ContextAwareOverloadDelegatesValueOnlyKinds) {
 
   CFRule contains = MakeRule(RuleType::ContainsText);
   contains.text = "foo";
+  contains.formula1 = "NOT(ISERROR(SEARCH(\"foo\",A1)))";
+  harness.sheet.set_cell_value(0, 0, Value::text("foobar"));
   EXPECT_TRUE(match_rule(contains, Value::text("foobar"), harness.context(At(0, 0), At(0, 0))));
+  harness.sheet.set_cell_value(0, 0, Value::text("bar"));
   EXPECT_FALSE(match_rule(contains, Value::text("bar"), harness.context(At(0, 0), At(0, 0))));
 }
 
@@ -585,9 +588,12 @@ TEST(CFEvaluator, AgreeingTextRulesMatchTheMeasuredCells) {
   EXPECT_EQ(TextRuleMatches(RuleType::EndsWith, "x", "RIGHT(A1,LEN(\"x\"))=\"x\""), "A1 ");
 }
 
-TEST(CFEvaluator, TextRuleWithoutFormulaStillMatchesByText) {
-  EXPECT_EQ(TextRuleMatches(RuleType::ContainsText, "x", std::nullopt), "A1 A3 ");
-  EXPECT_EQ(TextRuleMatches(RuleType::NotContainsText, "x", std::nullopt), "A2 A4 ");
+// Mac Excel 365: a containsText rule with text="a" and no formula, read from a file, formats no cell.
+TEST(CFEvaluator, TextRuleWithoutFormulaMatchesNothing) {
+  for (const RuleType type :
+       {RuleType::ContainsText, RuleType::NotContainsText, RuleType::BeginsWith, RuleType::EndsWith}) {
+    EXPECT_EQ(TextRuleMatches(type, "x", std::nullopt), "");
+  }
 }
 
 // The rule `formula` on Sheet1!C1, judged through `evaluate_cf_at` and `evaluate_cf_for_range`: "at=<0|1>

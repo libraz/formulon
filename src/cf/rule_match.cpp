@@ -453,8 +453,8 @@ bool match_rule(const CFRule& rule, const Value& cell_value, const CFEvalContext
     case RuleType::BeginsWith:
     case RuleType::EndsWith:
       // Excel formats by the stored formula; `text` is only the dialog
-      // operand. A rule with no formula falls back to its text.
-      return rule.formula1.has_value() ? match_expression(rule, ctx) : match_text_rule(rule, cell_value);
+      // operand, so a rule with no formula formats nothing.
+      return match_expression(rule, ctx);
     case RuleType::ContainsBlanks:
     case RuleType::NotContainsBlanks:
     case RuleType::ContainsErrors:
