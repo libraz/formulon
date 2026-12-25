@@ -145,7 +145,7 @@ export function registerPositional(Module, test, hookProbe) {
     }
     assert.throws(() => Module.Workbook.load(5), {
       name: 'TypeError',
-      message: 'Workbook.load bytes must be an object',
+      message: 'Workbook.load bytes must be a Uint8Array',
     });
   });
 
@@ -425,6 +425,48 @@ export function registerPositional(Module, test, hookProbe) {
       }
     } finally {
       wb.delete();
+    }
+  });
+
+  test('WASM bytes positions are required and refuse everything but a Uint8Array', () => {
+    const wb = Module.Workbook.createDefault();
+    try {
+      const rows = [
+        ['Workbook.load bytes', (value) => Module.Workbook.load(value)],
+        ['Workbook.applyTheme bytes', (value) => wb.applyTheme(value)],
+        ['Formulon.getImageInfo bytes', (value) => Module.getImageInfo(value)],
+        ['Sheet.restoreDrawing bytes', (value) => wb.restoreDrawing(0, value)],
+        ['Sheet.restoreRangeXfs bytes', (value) => wb.restoreRangeXfs(0, value)],
+      ];
+      for (const [label, call] of rows) {
+        for (const absent of [undefined, null]) {
+          assert.throws(() => call(absent), { name: 'TypeError', message: `${label} is required` });
+        }
+        for (const other of [7, {}, [], new Uint16Array(1), new ArrayBuffer(1)]) {
+          assert.throws(() => call(other), { name: 'TypeError', message: `${label} must be a Uint8Array` });
+        }
+      }
+    } finally {
+      wb.delete();
+    }
+  });
+
+  test('WASM bytes positions take every Uint8Array and refuse the look-alikes', () => {
+    class ByteView extends Uint8Array {}
+    const label = 'Formulon.getImageInfo bytes';
+    // Junk bytes are an engine refusal (not a TypeError), so reaching the engine is what shows the argument passed.
+    for (const accepted of [Buffer.alloc(0), Buffer.from([1, 2]), new Uint8Array(0), new ByteView(2)]) {
+      assert.throws(
+        () => Module.getImageInfo(accepted),
+        (error) => !(error instanceof TypeError),
+      );
+    }
+    for (const other of [
+      new Uint8ClampedArray(1),
+      new DataView(new ArrayBuffer(1)),
+      new Proxy(new Uint8Array(1), {}),
+    ]) {
+      assert.throws(() => Module.getImageInfo(other), { name: 'TypeError', message: `${label} must be a Uint8Array` });
     }
   });
 

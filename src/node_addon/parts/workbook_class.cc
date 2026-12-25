@@ -21,8 +21,8 @@ namespace {
 
 // Positional arguments are checked by the registration wrapper (instance method,
 // static or module function, all sharing these masks) before a part-TU method
-// reads them. The masks are indexed by the JavaScript argument position. A typed, `object`, `required` or `array`
-// position must be present; an unset bit means the position is optional and handled by the method itself.
+// reads them. The masks are indexed by the JavaScript argument position. A typed, `object`, `required`, `array` or
+// `bytes` position must be present; an unset bit means the position is optional and handled by the method itself.
 // `tools/codegen/gen_wasm_positional_guards.py` emits the same table into the
 // WASM pre-js, so both surfaces reject the same arguments with the same words.
 struct PositionalArgSpec {
@@ -40,6 +40,8 @@ struct PositionalArgSpec {
   std::uint64_t required_mask;
   /// A present array (`Array.isArray`); typed arrays are not arrays.
   std::uint64_t array_mask;
+  /// A present `Uint8Array` (not merely another typed array).
+  std::uint64_t bytes_mask;
 };
 
 // The generated facade scope tables, from the ledger:
@@ -166,7 +168,7 @@ bool ValidatePositionalArgs(const Napi::CallbackInfo& info, const GuardedMethodD
   // `info[idx]` reads `undefined`.
   const std::size_t required_width =
       MaskWidth(spec.u32_mask | spec.i32_mask | spec.u64_mask | spec.double_mask | spec.string_mask | spec.object_mask |
-                spec.required_mask | spec.array_mask);
+                spec.required_mask | spec.array_mask | spec.bytes_mask);
   const std::size_t supplied = info.Length() < 64 ? info.Length() : 64;
   const std::size_t positional_count = supplied > required_width ? supplied : required_width;
   for (std::size_t idx = 0; idx < positional_count; ++idx) {
@@ -176,6 +178,10 @@ bool ValidatePositionalArgs(const Napi::CallbackInfo& info, const GuardedMethodD
     }
     if ((spec.array_mask & bit) != 0 && !info[idx].IsArray()) {
       return IsNullish(info[idx]) ? RejectArgumentRequired(info, idx) : RejectArgumentType(info, idx, "an array");
+    }
+    Napi::Uint8Array bytes;
+    if ((spec.bytes_mask & bit) != 0 && !BytesArg(info, idx, &bytes)) {
+      return IsNullish(info[idx]) ? RejectArgumentRequired(info, idx) : RejectArgumentType(info, idx, "a Uint8Array");
     }
     if ((spec.required_mask & bit) != 0 && info[idx].IsUndefined()) {
       return RejectArgumentRequired(info, idx);
@@ -253,14 +259,15 @@ template <InstanceMethodCallback method, std::uint64_t u32_mask = 0, std::uint64
           std::uint64_t u64_mask = 0, std::uint64_t double_mask = 0, std::uint64_t string_mask = 0,
           std::uint64_t optional_u32_mask = 0, std::uint64_t optional_u64_mask = 0,
           std::uint64_t optional_null_mask = 0, std::uint64_t object_mask = 0, std::uint64_t required_mask = 0,
-          std::uint64_t array_mask = 0>
+          std::uint64_t array_mask = 0, std::uint64_t bytes_mask = 0>
 Napi::ClassPropertyDescriptor<Workbook> GuardedInstanceMethod(const char* name) {
-  static const GuardedMethodData data{{u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask,
-                                       optional_u64_mask, optional_null_mask, object_mask, required_mask, array_mask},
-                                      name,
-                                      "Workbook",
-                                      IsSheetMethod(name),
-                                      FindHandleMethod(name)};
+  static const GuardedMethodData data{
+      {u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask, optional_u64_mask, optional_null_mask,
+       object_mask, required_mask, array_mask, bytes_mask},
+      name,
+      "Workbook",
+      IsSheetMethod(name),
+      FindHandleMethod(name)};
   napi_property_descriptor descriptor{};
   descriptor.utf8name = name;
   descriptor.method = &GuardedInstanceMethodCallback<method>;
@@ -295,14 +302,15 @@ napi_value GuardedStaticMethodCallback(napi_env raw_env, napi_callback_info raw_
 template <StaticCallback function, std::uint64_t u32_mask = 0, std::uint64_t i32_mask = 0, std::uint64_t u64_mask = 0,
           std::uint64_t double_mask = 0, std::uint64_t string_mask = 0, std::uint64_t optional_u32_mask = 0,
           std::uint64_t optional_u64_mask = 0, std::uint64_t optional_null_mask = 0, std::uint64_t object_mask = 0,
-          std::uint64_t required_mask = 0, std::uint64_t array_mask = 0>
+          std::uint64_t required_mask = 0, std::uint64_t array_mask = 0, std::uint64_t bytes_mask = 0>
 Napi::ClassPropertyDescriptor<Workbook> GuardedStaticMethod(const char* name) {
-  static const GuardedMethodData data{{u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask,
-                                       optional_u64_mask, optional_null_mask, object_mask, required_mask, array_mask},
-                                      name,
-                                      "Workbook",
-                                      false,
-                                      nullptr};
+  static const GuardedMethodData data{
+      {u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask, optional_u64_mask, optional_null_mask,
+       object_mask, required_mask, array_mask, bytes_mask},
+      name,
+      "Workbook",
+      false,
+      nullptr};
   napi_property_descriptor descriptor{};
   descriptor.utf8name = name;
   descriptor.method = &GuardedStaticMethodCallback<function>;
@@ -320,14 +328,15 @@ template <ModuleFunctionCallback function, std::uint64_t u32_mask = 0, std::uint
           std::uint64_t u64_mask = 0, std::uint64_t double_mask = 0, std::uint64_t string_mask = 0,
           std::uint64_t optional_u32_mask = 0, std::uint64_t optional_u64_mask = 0,
           std::uint64_t optional_null_mask = 0, std::uint64_t object_mask = 0, std::uint64_t required_mask = 0,
-          std::uint64_t array_mask = 0>
+          std::uint64_t array_mask = 0, std::uint64_t bytes_mask = 0>
 void SetGuardedModuleFunction(Napi::Env env, Napi::Object exports, const char* name) {
-  static const GuardedMethodData data{{u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask,
-                                       optional_u64_mask, optional_null_mask, object_mask, required_mask, array_mask},
-                                      name,
-                                      nullptr,
-                                      false,
-                                      nullptr};
+  static const GuardedMethodData data{
+      {u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask, optional_u64_mask, optional_null_mask,
+       object_mask, required_mask, array_mask, bytes_mask},
+      name,
+      nullptr,
+      false,
+      nullptr};
   exports.Set(name, Napi::Function::New(
                         env,
                         [](const Napi::CallbackInfo& info) -> Napi::Value {
@@ -518,11 +527,7 @@ Napi::Value Workbook::CreateForProfile(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::LoadBytes(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Uint8Array u8;
-  if (!BytesArg(info, 0, &u8)) {
-    Napi::TypeError::New(env, "Workbook.load bytes must be a Uint8Array").ThrowAsJavaScriptException();
-    return env.Undefined();
-  }
+  const Napi::Uint8Array u8 = info[0].As<Napi::Uint8Array>();
   // Copied now: the options getters below may mutate or detach the caller's buffer.
   const std::size_t len = u8.ElementLength();
   const std::vector<uint8_t> input(len == 0 ? nullptr : u8.Data(), len == 0 ? nullptr : u8.Data() + len);
@@ -563,7 +568,7 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedStaticMethod<&Workbook::CreateDefault>("createDefault"),
           GuardedStaticMethod<&Workbook::CreateEmpty>("createEmpty"),
           GuardedStaticMethod<&Workbook::CreateForProfile, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("createForProfile"),
-          GuardedStaticMethod<&Workbook::LoadBytes, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("load"),
+          GuardedStaticMethod<&Workbook::LoadBytes, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("load"),
           GuardedInstanceMethod<&Workbook::AddBorder, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("addBorder"),
           GuardedInstanceMethod<&Workbook::AddConditionalFormat, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("addCfRule"),
           GuardedInstanceMethod<&Workbook::AddDxf, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("addDxf"),
@@ -619,7 +624,7 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::UpdateDrawing, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("updateDrawing"),
           GuardedInstanceMethod<&Workbook::SetDrawingZOrder, 0x7ULL>("setDrawingZOrder"),
           GuardedInstanceMethod<&Workbook::SnapshotDrawing, 0x3ULL>("snapshotDrawing"),
-          GuardedInstanceMethod<&Workbook::RestoreDrawing, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("restoreDrawing"),
+          GuardedInstanceMethod<&Workbook::RestoreDrawing, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("restoreDrawing"),
           GuardedInstanceMethod<&Workbook::InsertShape, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("addShape"),
           GuardedInstanceMethod<&Workbook::UpdateShape, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("updateShape"),
           GuardedInstanceMethod<&Workbook::UpdatePicture, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("updatePicture"),
@@ -725,7 +730,7 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::SetThemeScriptFont, 0x0ULL, 0x1ULL, 0x0ULL, 0x0ULL, 0x6ULL>("setThemeScriptFont"),
           GuardedInstanceMethod<&Workbook::GetThemeScriptFont, 0x0ULL, 0x1ULL, 0x0ULL, 0x0ULL, 0x2ULL>("getThemeScriptFont"),
           GuardedInstanceMethod<&Workbook::ResetTheme>("resetTheme"),
-          GuardedInstanceMethod<&Workbook::ApplyTheme, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("applyTheme"),
+          GuardedInstanceMethod<&Workbook::ApplyTheme, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>("applyTheme"),
           GuardedInstanceMethod<&Workbook::SaveTheme>("saveTheme"),
           GuardedInstanceMethod<&Workbook::GetCellXf, 0x1ULL>("getCellXf"),
           GuardedInstanceMethod<&Workbook::GetCellXfIndex, 0x7ULL>("getCellXfIndex"),
@@ -991,7 +996,7 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::RemapRangeStyle, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0xEULL>("remapRangeXfs"),
           GuardedInstanceMethod<&Workbook::UpdateCellFormat, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x6ULL>("updateCellFormat"),
           GuardedInstanceMethod<&Workbook::SnapshotRangeStyle, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("snapshotRangeXfs"),
-          GuardedInstanceMethod<&Workbook::RestoreRangeStyle, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("restoreRangeXfs"),
+          GuardedInstanceMethod<&Workbook::RestoreRangeStyle, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("restoreRangeXfs"),
           GuardedInstanceMethod<&Workbook::SetSheetProtection, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("setSheetProtection"),
           GuardedInstanceMethod<&Workbook::UpdateSheetView, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("updateView"),
           GuardedInstanceMethod<&Workbook::UpdateSheetProtection, 0x1ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("updateSheetProtection"),
@@ -1050,7 +1055,7 @@ void RegisterModuleFunctions(Napi::Env env, Napi::Object exports) {
   SetGuardedModuleFunction<&EvaluateFormula, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "evaluateFormula");
   SetGuardedModuleFunction<&CollationClasses, 0x2ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getCollationClasses");
   SetGuardedModuleFunction<&FunctionMetadata, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x3ULL>(env, exports, "getFunctionMetadata");
-  SetGuardedModuleFunction<&ProbeImage, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getImageInfo");
+  SetGuardedModuleFunction<&ProbeImage, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getImageInfo");
   SetGuardedModuleFunction<&LocaleFacts, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getLocaleFacts");
   SetGuardedModuleFunction<&Version>(env, exports, "getVersion");
   SetGuardedModuleFunction<&FunctionNames, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "listFunctionNames");

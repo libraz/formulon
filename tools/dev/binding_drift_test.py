@@ -2135,8 +2135,8 @@ class WasmPositionalGuardTest(unittest.TestCase):
         duplicate = self.NODE.replace('"getVersion"', '"compareText"')
         with self.assertRaisesRegex(self.guards.GuardGenerationError, "duplicate JS name"):
             self.parse(duplicate)
-        many = "0x0ULL, " * 12
-        with self.assertRaisesRegex(self.guards.GuardGenerationError, "at most 11 are allowed"):
+        many = "0x0ULL, " * 13
+        with self.assertRaisesRegex(self.guards.GuardGenerationError, "at most 12 are allowed"):
             self.parse(self.NODE.replace("&Version>", f"&Version, {many[:-2]}>"))
 
     def test_the_array_mask_is_the_last_kind_and_overlaps_no_other(self) -> None:
@@ -2149,6 +2149,18 @@ class WasmPositionalGuardTest(unittest.TestCase):
         self.assertIn('"getVersion":{"array":2,"u32":1}', self.generate(node=node))
         with self.assertRaisesRegex(self.guards.GuardGenerationError, "mask u32 overlaps array"):
             self.parse(with_array("0x1ULL", "0x1ULL"))
+
+    def test_the_bytes_mask_is_the_last_kind_and_overlaps_no_other(self) -> None:
+        def with_bytes(typed: str, bytes_mask: str) -> str:
+            skipped = "0x0ULL, " * 10
+            return self.NODE.replace("&Version>", f"&Version, {typed}, {skipped}{bytes_mask}>")
+
+        node = with_bytes("0x1ULL", "0x2ULL")
+        self.assertEqual(self.parse(node)[1]["getVersion"], {"u32": 0x1, "bytes": 0x2})
+        self.assertIn('"getVersion":{"bytes":2,"u32":1}', self.generate(node=node))
+        self.assertIn("ArrayBuffer.isView(value) && value instanceof Uint8Array", self.generate(node=node))
+        with self.assertRaisesRegex(self.guards.GuardGenerationError, "mask u32 overlaps bytes"):
+            self.parse(with_bytes("0x1ULL", "0x1ULL"))
 
     def test_a_commented_out_registration_does_not_count(self) -> None:
         commented = self.NODE.replace(
@@ -2448,7 +2460,7 @@ class FacadeAddressTablesTest(unittest.TestCase):
         static, free = guards.native_function_specs()
         self.assertNotIn("evalFormula", free)
         self.assertEqual(free["evaluateFormula"], {"string": 0x1})
-        self.assertEqual(static["load"], {"object": 0x1})
+        self.assertEqual(static["load"], {"bytes": 0x1})
         wasm = guards.DEFAULT_WASM_SOURCE
         guards._check_functions("static", guards._parse_static_functions(wasm), static)
         guards._check_functions("free", guards._parse_free_functions(wasm), free)

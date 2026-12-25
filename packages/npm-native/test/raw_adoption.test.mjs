@@ -151,7 +151,10 @@ test('the raw statics and module functions refuse their arguments with the call 
   for (const absent of [undefined, null]) {
     assert.throws(() => addon.Workbook.load(absent), { name: 'TypeError', message: 'Workbook.load bytes is required' });
   }
-  assert.throws(() => addon.Workbook.load(5), { name: 'TypeError', message: 'Workbook.load bytes must be an object' });
+  assert.throws(() => addon.Workbook.load(5), {
+    name: 'TypeError',
+    message: 'Workbook.load bytes must be a Uint8Array',
+  });
   assert.throws(() => addon.evaluateFormula(5), {
     name: 'TypeError',
     message: 'Formulon.evaluateFormula formula must be a string',
@@ -182,6 +185,41 @@ test('a raw array position is required and refuses every non-array', () => {
       }
     }
   });
+});
+
+test('a raw bytes position is required and refuses everything but a Uint8Array', () => {
+  withWorkbook((wb) => {
+    const rows = [
+      ['Workbook.load bytes', (value) => addon.Workbook.load(value)],
+      ['Workbook.applyTheme bytes', (value) => wb.applyTheme(value)],
+      ['Formulon.getImageInfo bytes', (value) => addon.getImageInfo(value)],
+      ['Sheet.restoreDrawing bytes', (value) => wb.restoreDrawing(0, value)],
+      ['Sheet.restoreRangeXfs bytes', (value) => wb.restoreRangeXfs(0, value)],
+    ];
+    for (const [label, call] of rows) {
+      for (const absent of [undefined, null]) {
+        assert.throws(() => call(absent), { name: 'TypeError', message: `${label} is required` });
+      }
+      for (const other of [7, {}, [], new Uint16Array(1), new ArrayBuffer(1)]) {
+        assert.throws(() => call(other), { name: 'TypeError', message: `${label} must be a Uint8Array` });
+      }
+    }
+  });
+});
+
+test('a raw bytes position takes every Uint8Array and refuses the look-alikes', () => {
+  class ByteView extends Uint8Array {}
+  const label = 'Formulon.getImageInfo bytes';
+  // Junk bytes are an engine refusal (not a TypeError), so reaching the engine is what shows the argument passed.
+  for (const accepted of [Buffer.alloc(0), Buffer.from([1, 2]), new Uint8Array(0), new ByteView(2)]) {
+    assert.throws(
+      () => addon.getImageInfo(accepted),
+      (error) => !(error instanceof TypeError),
+    );
+  }
+  for (const other of [new Uint8ClampedArray(1), new DataView(new ArrayBuffer(1)), new Proxy(new Uint8Array(1), {})]) {
+    assert.throws(() => addon.getImageInfo(other), { name: 'TypeError', message: `${label} must be a Uint8Array` });
+  }
 });
 
 test('CF colours are colour specs', () => {

@@ -5743,6 +5743,7 @@ function requireOrdinal(value, label, members, typeName) {
 
 /** A byte-input argument as a `Uint8Array`: an `ArrayBuffer`, a `Uint8Array` or any `ArrayBufferView`. */
 function requireBytes(value, where, param) {
+  if (value === undefined || value === null) throw new TypeError(argumentMessage(where, param, 'is required'));
   if (value instanceof Uint8Array) return value;
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
   if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);

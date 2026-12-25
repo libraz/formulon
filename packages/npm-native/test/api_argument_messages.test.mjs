@@ -570,6 +570,15 @@ test('a missing required record is required, a null element must not be null, an
     // The facade passes a field order to the raw call as given, so the raw array guard words the refusal.
     exact(() => pivot.setRowFieldOrder(5), 'Pivot.setRowFieldOrder fields must be an array');
     exact(() => pivot.setRowFieldOrder(new Uint8Array(1)), 'Pivot.setRowFieldOrder fields must be an array');
+    // A byte input is required, and the facade words a wrong type itself before the raw call does.
+    for (const absent of [null, undefined]) {
+      exact(() => f.Workbook.load(absent), 'Workbook.load bytes is required');
+      exact(() => wb.applyTheme(absent), 'Workbook.applyTheme bytes is required');
+      exact(() => f.getImageInfo(absent), 'Formulon.getImageInfo bytes is required');
+    }
+    exact(() => f.Workbook.load(5), 'Workbook.load bytes must be a Uint8Array');
+    exact(() => wb.applyTheme({}), 'Workbook.applyTheme bytes must be a Uint8Array');
+    exact(() => f.getImageInfo('x'), 'Formulon.getImageInfo bytes must be a Uint8Array');
     // A null cell value is a blank value at the public entry points, before any argument guard.
     assert.doesNotThrow(() => wb.formatValue(null, 'General'));
     assert.equal(ws.validateValue(0, 0, null).valid, true);

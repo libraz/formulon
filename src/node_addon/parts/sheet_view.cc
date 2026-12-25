@@ -746,11 +746,7 @@ Napi::Value Workbook::SnapshotRangeStyle(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::RestoreRangeStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Uint8Array u8;
-  if (!BytesArg(info, 1, &u8)) {
-    ThrowArgumentTypeError(env, "bytes", "must be a Uint8Array");
-    return env.Undefined();
-  }
+  const Napi::Uint8Array u8 = info[1].As<Napi::Uint8Array>();
   const fm_status_t rc =
       fm_sheet_restore_range_xfs(handle_, static_cast<std::size_t>(ArgU32(info, 0)), u8.Data(), u8.ElementLength());
   return ValueOrThrow(env, rc, env.Undefined());

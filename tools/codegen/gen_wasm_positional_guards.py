@@ -52,6 +52,7 @@ MASK_NAMES = (
     "object",
     "required",
     "array",
+    "bytes",
 )
 MASK_TOKEN = re.compile(r"0x([0-9a-fA-F]+)ULL\Z")
 METHOD_MARKER = "GuardedInstanceMethod"
@@ -512,10 +513,11 @@ def _render(metadata: dict[str, object]) -> str:
     const objectMask = spec.object ?? 0;
     const requiredMask = spec.required ?? 0;
     const arrayMask = spec.array ?? 0;
+    const bytesMask = spec.bytes ?? 0;
     // Positions every mask but the optional ones treat as present, so an
     // omitted trailing argument fails its own check instead of being skipped.
     const presentMask = ((spec.u32 ?? 0) | (spec.i32 ?? 0) | (spec.u64 ?? 0) | (spec.double ?? 0) |
-                         (spec.string ?? 0) | objectMask | requiredMask | arrayMask) >>> 0;
+                         (spec.string ?? 0) | objectMask | requiredMask | arrayMask | bytesMask) >>> 0;
     const checked = Math.max(args.length, 32 - Math.clz32(presentMask));
     for (let index = 0; index < checked; index += 1) {{
       const bit = 2 ** index;
@@ -528,6 +530,11 @@ def _render(metadata: dict[str, object]) -> str:
       if ((arrayMask & bit) !== 0 && !Array.isArray(value)) {{
         if (value === undefined || value === null) argumentRequired(call, index);
         argumentType(call, index, 'an array');
+      }}
+      // `isView` is false for a Proxy, which the Node binding refuses as well.
+      if ((bytesMask & bit) !== 0 && !(ArrayBuffer.isView(value) && value instanceof Uint8Array)) {{
+        if (value === undefined || value === null) argumentRequired(call, index);
+        argumentType(call, index, 'a Uint8Array');
       }}
       if ((requiredMask & bit) !== 0 && value === undefined) argumentRequired(call, index);
       for (const [kind, mask, numericKind] of masks) {{

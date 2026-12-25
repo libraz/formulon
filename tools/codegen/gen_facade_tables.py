@@ -1011,10 +1011,14 @@ _MASK_NEEDS = {
     "string": "string",
     "object": "object",
     "array": "array",
+    "bytes": "bytes",
 }
 
 # `X[]`, `readonly X[]`, `Array<X>` and `ReadonlyArray<X>`.
 _ARRAY_TYPE = re.compile(r".+\[\]|(?:Readonly)?Array<.+>", re.S)
+
+# What the facade converts to the `Uint8Array` a raw byte input is: `BytesInput` and its members.
+_BYTES_TYPE = re.compile(r"Uint8Array(?:<.+>)?|ArrayBuffer|ArrayBufferView", re.S)
 
 
 def _holds(surface: JsSurface, ptype: str, need: str) -> bool:
@@ -1025,6 +1029,8 @@ def _holds(surface: JsSurface, ptype: str, need: str) -> bool:
         return any(a == "string" or a[:1] in "'\"`" for a in alternatives)
     if need == "array":
         return any(_ARRAY_TYPE.fullmatch(a) for a in alternatives)
+    if need == "bytes":
+        return any(_BYTES_TYPE.fullmatch(a) for a in alternatives)
     return any(_is_object_type(a) for a in alternatives)
 
 
@@ -1032,6 +1038,12 @@ def is_array_only(surface: JsSurface, ptype: str) -> bool:
     """Whether every alternative of the d.ts type `ptype` (`null` / `undefined` aside) is an array type."""
     alternatives = _alternatives(surface, ptype)
     return bool(alternatives) and all(_ARRAY_TYPE.fullmatch(a) for a in alternatives)
+
+
+def is_bytes_only(surface: JsSurface, ptype: str) -> bool:
+    """Whether every alternative of the d.ts type `ptype` (`null` / `undefined` aside) is a byte-input type."""
+    alternatives = _alternatives(surface, ptype)
+    return bool(alternatives) and all(_BYTES_TYPE.fullmatch(a) for a in alternatives)
 
 
 def admits_absent(surface: JsSurface, ptype: str, depth: int = 0) -> bool:

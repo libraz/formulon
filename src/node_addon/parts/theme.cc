@@ -152,11 +152,7 @@ Napi::Value Workbook::ResetTheme(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::ApplyTheme(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Uint8Array u8;
-  if (!BytesArg(info, 0, &u8)) {
-    ThrowArgumentTypeError(env, "bytes", "must be a Uint8Array");
-    return env.Undefined();
-  }
+  const Napi::Uint8Array u8 = info[0].As<Napi::Uint8Array>();
   // An empty array may have no backing store; a non-NULL pointer lets the
   // C ABI report the empty input rather than a NULL argument.
   static const uint8_t kEmptyInput = 0;

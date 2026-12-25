@@ -1,18 +1,20 @@
-"""A positional argument that must be an array carries the `array` mask, never `object`.
+"""A positional argument that must be an array or a `Uint8Array` carries the `array` or `bytes` mask, never `object`.
 
 The N-API registrations in src/node_addon/parts/workbook_class.cc are the single source of the positional guards
 (`gen_wasm_positional_guards.py` copies them into the WASM pre-js). `object` accepts any non-null object, a typed
-array included, so a position that must be an array needs `array` to refuse the rest. A registration whose raw
-layout follows its d.ts signature (`gen_facade_tables._layout_fits`) is judged by that signature: a parameter whose
-type is an array carries `array`, and `array` sits only on a parameter whose type holds an array. A registration
-whose raw layout does not follow it (a facade that unpacks a record, a raw call with no d.ts signature) is judged
-by `RAW_LAYOUT_KINDS`, which lists its `object` and `array` positions; a registration that fits, or is absent, must
-not be listed, so the table cannot outlive the layout it excuses.
+array included, so a position that must be an array or a `Uint8Array` needs `array` or `bytes` to refuse the rest.
+A registration whose raw layout follows its d.ts signature (`gen_facade_tables._layout_fits`) is judged by that
+signature: a parameter whose type is an array carries `array`, one whose type is a byte input (`BytesInput`, which
+the facade converts to a `Uint8Array`) carries `bytes`, and each mask sits only on a parameter whose type holds
+that kind. A registration whose raw layout does not follow it (a facade that unpacks a record, a raw call with no
+d.ts signature) is judged by `RAW_LAYOUT_KINDS`, which lists its `object`, `array` and `bytes` positions; a
+registration that fits, or is absent, must not be listed, so the table cannot outlive the layout it excuses.
 
-An array mask refuses `null` and absence, so a parameter whose d.ts type admits either carries it only where the
-facade substitutes an array for them (`ABSENT_ARGS` of packages/npm/common.mjs). A position that is an array in the
-method body but whose raw layout has no generated parameter name stays on `object` until it can be named, so the
-refusal keeps its name; `DEFERRED_ARRAY_POSITIONS` lists those, and a row goes when its position moves.
+An array or bytes mask refuses `null` and absence, so a parameter whose d.ts type admits either carries it only
+where the facade substitutes an array for them (`ABSENT_ARGS` of packages/npm/common.mjs). A position that is an
+array or `Uint8Array` in the method body but whose raw layout has no generated parameter name stays on `object`
+until it can be named, so the refusal keeps its name; `DEFERRED_POSITIONS` lists those with the kind they move to,
+and a row goes when its position moves.
 """
 
 from __future__ import annotations
@@ -25,10 +27,10 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from .surface_files import NPM_COMMON_MJS, REPO_ROOT
 
 #: The masks a position of this check is told apart by.
-KINDS = ("object", "array")
+KINDS = ("object", "array", "bytes")
 
 #: `{raw method: {position: kind}}` of every registration whose raw layout does not follow its d.ts signature and
-#: that carries an `object` or `array` position. Positions are raw argument indexes.
+#: that carries an `object`, `array` or `bytes` position. Positions are raw argument indexes.
 RAW_LAYOUT_KINDS: Dict[str, Dict[int, str]] = {
     "addBorder": {0: "object"},
     "addCellStyleXf": {0: "object"},
@@ -42,7 +44,7 @@ RAW_LAYOUT_KINDS: Dict[str, Dict[int, str]] = {
     "getRangeXfBases": {1: "object"},
     "getRangeXfBasesExcluding": {1: "object", 2: "object", 3: "object"},
     "remapRangeXfs": {1: "object", 2: "object", 3: "object"},
-    "restoreRangeXfs": {1: "object"},
+    "restoreRangeXfs": {1: "bytes"},
     "setArrayFormula": {1: "object"},
     "setBorder": {1: "object"},
     "setCellBlock": {1: "object", 2: "object"},
@@ -57,20 +59,29 @@ RAW_LAYOUT_KINDS: Dict[str, Dict[int, str]] = {
 }
 
 
-#: `{raw method: {position: reason}}`: raw positions that are arrays in the method body and still carry `object`.
-DEFERRED_ARRAY_POSITIONS: Dict[str, Dict[int, str]] = {
+#: `{raw method: {position: (kind, reason)}}`: raw positions that are arrays or `Uint8Array`s in the method body
+#: (`kind`) and still carry `object`.
+DEFERRED_POSITIONS: Dict[str, Dict[int, Tuple[str, str]]] = {
+    "addImage": {1: ("bytes", "bytes has no generated parameter name")},
     "getRangeXfBasesExcluding": {
-        2: "excludedRows has no generated parameter name",
-        3: "excludedCols has no generated parameter name",
+        2: ("array", "excludedRows has no generated parameter name"),
+        3: ("array", "excludedCols has no generated parameter name"),
     },
-    "remapRangeXfs": {2: "fromXfs has no generated parameter name", 3: "toXfs has no generated parameter name"},
-    "setCellBlock": {2: "cells has no generated parameter name"},
+    "remapRangeXfs": {
+        2: ("array", "fromXfs has no generated parameter name"),
+        3: ("array", "toXfs has no generated parameter name"),
+    },
+    "setCellBlock": {2: ("array", "cells has no generated parameter name")},
     "setChartFilter": {
-        2: "hiddenSeries has no generated parameter name",
-        3: "hiddenCategories has no generated parameter name",
+        2: ("array", "hiddenSeries has no generated parameter name"),
+        3: ("array", "hiddenCategories has no generated parameter name"),
     },
-    "setThemeColors": {0: "the d.ts takes a record, so colors would lose its name"},
+    "setThemeColors": {0: ("array", "the d.ts takes a record, so colors would lose its name")},
 }
+
+#: What a param of each kind a deferred position can move to is called in a report; these are `KINDS` but `object`.
+_DESCRIBED = {"array": "an array", "bytes": "a byte input"}
+_HELD = {"array": "array", "bytes": "byte input"}
 
 _ABSENT_ARGS = re.compile(r"const ABSENT_ARGS = Object\.freeze\(\{(.*?)\}\);", re.S)
 _ABSENT_ROW = re.compile(r"'([\w.]+)':\s*\[(\d+),\s*(\[)")
@@ -93,7 +104,7 @@ def _codegen() -> Any:
 
 
 def _kinds(spec: Mapping[str, int]) -> Dict[int, str]:
-    """`{position: kind}` of the `object` and `array` masks of a registration."""
+    """`{position: kind}` of the `object`, `array` and `bytes` masks of a registration."""
     out: Dict[int, str] = {}
     for kind in KINDS:
         mask = spec.get(kind, 0)
@@ -106,10 +117,10 @@ def check_positional_kinds(
     surface: Any = None,
     signatures: Optional[Mapping[str, Sequence[Tuple[str, str]]]] = None,
     table: Optional[Mapping[str, Mapping[int, str]]] = None,
-    deferred: Optional[Mapping[str, Mapping[int, str]]] = None,
+    deferred: Optional[Mapping[str, Mapping[int, Tuple[str, str]]]] = None,
     substitutions: Optional[Mapping[str, int]] = None,
 ) -> List[str]:
-    """One problem per registration whose `object` / `array` positions disagree with the d.ts or the tables.
+    """One problem per registration whose `object` / `array` / `bytes` positions disagree with the d.ts or the tables.
 
     `entries` are `gen_facade_tables.raw_layout_entries()` rows, `surface` / `signatures` its `call_signatures()`.
     """
@@ -119,18 +130,25 @@ def check_positional_kinds(
     if surface is None or signatures is None:
         surface, signatures = gen.call_signatures()
     table = RAW_LAYOUT_KINDS if table is None else table
-    deferred = DEFERRED_ARRAY_POSITIONS if deferred is None else deferred
+    deferred = DEFERRED_POSITIONS if deferred is None else deferred
     substitutions = array_substitutions() if substitutions is None else substitutions
     problems: List[str] = []
     for raw, positions in sorted(deferred.items()):
-        for position in sorted(positions):
-            if table.get(raw, {}).get(position) == "array":
+        for position, (kind, _reason) in sorted(positions.items()):
+            if kind not in _DESCRIBED:
                 problems.append(
-                    f"positional-kinds: {raw} position {position} is deferred but RAW_LAYOUT_KINDS lists it as an array"
+                    f"positional-kinds: {raw} position {position} is deferred to {kind!r}, "
+                    f"which is not one of {sorted(_DESCRIBED)}"
+                )
+                continue
+            if table.get(raw, {}).get(position) == kind:
+                problems.append(
+                    f"positional-kinds: {raw} position {position} is deferred but RAW_LAYOUT_KINDS lists it as "
+                    f"{_DESCRIBED[kind]}"
                 )
     registered = {entry[0] for entry in entries}
     for raw in sorted(set(deferred) - registered):
-        problems.append(f"positional-kinds: DEFERRED_ARRAY_POSITIONS lists {raw}, which has no registration")
+        problems.append(f"positional-kinds: DEFERRED_POSITIONS lists {raw}, which has no registration")
     unfit = set()
     for raw, label, supplied, spec in entries:
         kinds = _kinds(spec)
@@ -139,7 +157,7 @@ def check_positional_kinds(
                 problems.append(
                     f"positional-kinds: {raw} position {position} is deferred but carries "
                     f"{'the ' + kinds[position] + ' mask' if position in kinds else 'no object mask'}; "
-                    "remove it from DEFERRED_ARRAY_POSITIONS once it moves"
+                    "remove it from DEFERRED_POSITIONS once it moves"
                 )
         params = signatures.get(label)
         if params is None or not gen._layout_fits(surface, params, supplied, spec):
@@ -155,25 +173,29 @@ def check_positional_kinds(
         for index, (name, ptype) in enumerate(params):
             position = supplied + index
             kind = kinds.get(position)
-            if not gen.is_array_only(surface, ptype):
-                if kind == "array" and not gen._holds(surface, ptype, "array"):
+            if gen.is_array_only(surface, ptype):
+                want = "array"
+            elif gen.is_bytes_only(surface, ptype):
+                want = "bytes"
+            else:
+                if kind in _HELD and not gen._holds(surface, ptype, kind):
                     problems.append(
-                        f"positional-kinds: {raw} position {position} ({name}: {ptype}) carries the array mask "
-                        "but its d.ts type holds no array"
+                        f"positional-kinds: {raw} position {position} ({name}: {ptype}) carries the {kind} mask "
+                        f"but its d.ts type holds no {_HELD[kind]}"
                     )
                 continue
             nullable = gen.admits_absent(surface, ptype) or name.endswith("?")
-            substituted = nullable and substitutions.get(label) == index
+            substituted = want == "array" and nullable and substitutions.get(label) == index
             if nullable and not substituted:
-                if kind == "array":
+                if kind == want:
                     problems.append(
                         f"positional-kinds: {raw} position {position} ({name}: {ptype}) is nullable or optional "
-                        "in the d.ts, so the array mask would turn null or absence into 'is required'"
+                        f"in the d.ts, so the {want} mask would turn null or absence into 'is required'"
                     )
-            elif kind != "array":
+            elif kind != want:
                 problems.append(
-                    f"positional-kinds: {raw} position {position} ({name}: {ptype}) is an array in the d.ts "
-                    f"but carries {'the ' + kind + ' mask' if kind else 'no object or array mask'}"
+                    f"positional-kinds: {raw} position {position} ({name}: {ptype}) is {_DESCRIBED[want]} in the "
+                    f"d.ts but carries {'the ' + kind + ' mask' if kind else 'no object, array or bytes mask'}"
                 )
     problems.extend(
         f"positional-kinds: RAW_LAYOUT_KINDS lists {raw}, which has no registration of that layout"

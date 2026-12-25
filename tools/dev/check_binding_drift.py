@@ -146,8 +146,9 @@ Checks:
                   the matching `SheetUse` enumerator.
   positional-kinds
                   A positional argument whose d.ts type is an array carries the
-                  `array` mask of its N-API registration, not `object`, and an
-                  `array` mask sits on a parameter whose type holds an array. A
+                  `array` mask of its N-API registration, one whose type is a
+                  byte input (`BytesInput`) the `bytes` mask, not `object`, and
+                  each mask sits on a parameter whose type holds that kind. A
                   registration whose raw layout does not follow its d.ts
                   signature is judged by the `RAW_LAYOUT_KINDS` table of
                   binding_drift/positional_kinds.py instead.
