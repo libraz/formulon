@@ -396,6 +396,23 @@ WalkState::LexicalBinding param_binding(std::string_view name, const BoundArg* b
 // Per-parameter arguments of a lambda invocation.
 using DeferredArgs = std::vector<BoundArg>;
 
+// Opens `lambda` with each parameter bound to its argument in `args` (nullptr: none passed); returns the
+// environment `close_lambda` restores.
+const WalkState::EnvFrame* open_lambda(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state) {
+  state.lambda_stack.push_back(&lambda);
+  const WalkState::EnvFrame* const outer = state.env;
+  for (std::uint32_t i = 0; i < lambda.as_lambda_param_count(); ++i) {
+    push_binding(state,
+                 param_binding(lambda.as_lambda_param(i), args != nullptr && i < args->size() ? &(*args)[i] : nullptr));
+  }
+  return outer;
+}
+
+void close_lambda(const WalkState::EnvFrame* outer, WalkState& state) {
+  state.env = outer;
+  state.lambda_stack.pop_back();
+}
+
 // Walks, as value reads, the deferred arguments from index `first` on.
 void walk_deferred_args(const DeferredArgs* args, std::size_t first, WalkState& state) {
   if (args == nullptr) {
@@ -431,17 +448,10 @@ void walk_invoked_lambda_body(const parser::AstNode& lambda, WalkState& state, c
     walk_deferred_args(args, 0U, state);
     return;
   }
-  state.lambda_stack.push_back(&lambda);
-  const WalkState::EnvFrame* const outer = state.env;
-  const std::uint32_t param_count = lambda.as_lambda_param_count();
-  for (std::uint32_t i = 0; i < param_count; ++i) {
-    const BoundArg* bound = (args != nullptr && i < args->size()) ? &(*args)[i] : nullptr;
-    push_binding(state, param_binding(lambda.as_lambda_param(i), bound));
-  }
+  const WalkState::EnvFrame* const outer = open_lambda(lambda, args, state);
   walk(lambda.as_lambda_body(), state);
-  state.env = outer;
-  state.lambda_stack.pop_back();
-  walk_deferred_args(args, param_count, state);
+  close_lambda(outer, state);
+  walk_deferred_args(args, lambda.as_lambda_param_count(), state);
 }
 
 // Walks a lambda value's body as an invoked one into a scratch result, so
@@ -600,17 +610,11 @@ void resolve_called_lambda(const parser::AstNode& lambda, LambdaResolution& run)
     run.visitor.refused(args, state, run.visitor.context);
     return;
   }
-  state.lambda_stack.push_back(&lambda);
-  const WalkState::EnvFrame* const outer = state.env;
-  for (std::uint32_t i = 0; i < lambda.as_lambda_param_count(); ++i) {
-    push_binding(state,
-                 param_binding(lambda.as_lambda_param(i), args != nullptr && i < args->size() ? &(*args)[i] : nullptr));
-  }
+  const WalkState::EnvFrame* const outer = open_lambda(lambda, args, state);
   run.calls.pop_back();
   resolve_lambdas(lambda.as_lambda_body(), run);
   run.calls.push_back(args);
-  state.env = outer;
-  state.lambda_stack.pop_back();
+  close_lambda(outer, state);
 }
 
 // The arguments of `call`, whose `arg_at` gives each, bound in the current environment.
@@ -905,21 +909,16 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
 WalkState::LexicalBinding let_binding(const parser::AstNode& let, std::uint32_t index, WalkState& state);
 
 // The footprint of a lambda's result with each parameter bound to the
-// footprint in `params`; nothing while the same lambda is already open.
-std::optional<Footprint> lambda_result_footprint(const parser::AstNode& lambda, const DeferredArgs& params,
+// footprint in `params` (nullptr: none passed); nothing while the same lambda is already open.
+std::optional<Footprint> lambda_result_footprint(const parser::AstNode& lambda, const DeferredArgs* params,
                                                  WalkState& state) {
   if (lambda_is_active(&lambda, state)) {
     state.footprint_reentered = true;
     return std::nullopt;
   }
-  state.lambda_stack.push_back(&lambda);
-  const WalkState::EnvFrame* const outer = state.env;
-  for (std::uint32_t i = 0; i < lambda.as_lambda_param_count(); ++i) {
-    push_binding(state, param_binding(lambda.as_lambda_param(i), i < params.size() ? &params[i] : nullptr));
-  }
+  const WalkState::EnvFrame* const outer = open_lambda(lambda, params, state);
   std::optional<Footprint> out = reference_footprint(lambda.as_lambda_body(), state);
-  state.env = outer;
-  state.lambda_stack.pop_back();
+  close_lambda(outer, state);
   return out;
 }
 
@@ -944,8 +943,7 @@ void fold_lambda_footprint(const parser::AstNode& lambda, const DeferredArgs* ar
   fold.visited = true;
   const bool outer_reentered = state.footprint_reentered;
   state.footprint_reentered = false;
-  const std::optional<Footprint> part =
-      lambda_result_footprint(lambda, args != nullptr ? *args : DeferredArgs{}, state);
+  const std::optional<Footprint> part = lambda_result_footprint(lambda, args, state);
   const bool reentered = state.footprint_reentered;
   state.footprint_reentered = outer_reentered;
   if (part) {
