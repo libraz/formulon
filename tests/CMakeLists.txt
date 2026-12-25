@@ -404,6 +404,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/dep_extractor_3d_dynamic_test.cpp
   unit/eval/dep_extractor_intersection_test.cpp
   unit/eval/dynamic_reference_deps_test.cpp
+  unit/eval/lambda_resolver_recalc_test.cpp
   unit/eval/recalc_edge_coverage_test.cpp
   unit/eval/dirty_set_test.cpp
   unit/eval/iterative_progress_test.cpp

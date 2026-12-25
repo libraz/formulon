@@ -62,12 +62,22 @@ struct Footprint {
 // driving the walker into unbounded recursion. A defined-name body's tree is
 // the one the workbook's name table keeps.
 struct WalkState {
+  struct EnvFrame;
+
+  /// An expression as written, with the lexical environment and name scope it was written in: what a LET name or a
+  /// LAMBDA parameter is bound to, resolved to the lambdas it can evaluate to only where the name is called.
+  struct Producer {
+    const parser::AstNode* node = nullptr;
+    const EnvFrame* env = nullptr;
+    std::uint16_t scope = 0;
+  };
+
   struct LexicalBinding {
     // AST names are interned in the arena that owns the formula (or the name
     // table's kept body), so the binding can borrow the view for the duration
     // of this walk.
     std::string_view name;
-    const parser::AstNode* lambda = nullptr;
+    Producer producer;
     /// The reference a LET initialiser can name; empty for LAMBDA parameters
     /// and for initialisers that are not references.
     std::optional<Footprint> footprint;
@@ -75,8 +85,6 @@ struct WalkState {
     /// a value use of the name walks it, a position-only use (`ROW(r)`) does
     /// not, exactly as for the reference written in place.
     const parser::AstNode* deferred = nullptr;
-    /// The defined name this LET name is bound to when that name is a LAMBDA, which a call of the LET name invokes.
-    const DefinedName* named_lambda = nullptr;
     /// Whether what the name binds reaches a spill reference, whose box only the run time knows.
     bool spill = false;
   };
@@ -364,17 +372,14 @@ void emit_range_cells(WalkState& state, const parser::Reference& lhs, const pars
 
 // Forward decl for the recursive walker.
 void walk(const parser::AstNode& node, WalkState& state);
-void walk_called_lambdas(const parser::AstNode& node, WalkState& state, std::uint32_t calls);
 
 // What a lambda invocation binds to one parameter: the reference argument it leaves unwalked, if any, and the
 // rectangle the argument can name, computed in the caller's scope.
 struct BoundArg {
   const parser::AstNode* deferred = nullptr;
   std::optional<Footprint> footprint;
-  /// The lambda the argument is, inline or through a name, which a call of the parameter invokes.
-  const parser::AstNode* lambda = nullptr;
-  /// The named LAMBDA the argument stands for, likewise.
-  const DefinedName* named_lambda = nullptr;
+  /// The argument as written, which a call of the parameter resolves to the lambdas it can evaluate to.
+  WalkState::Producer producer;
   /// Whether the argument's footprint walk met a spill reference.
   bool spill = false;
 };
@@ -382,10 +387,9 @@ struct BoundArg {
 // The lexical binding a lambda parameter named `name` takes from `bound` (nullptr: no argument passed).
 WalkState::LexicalBinding param_binding(std::string_view name, const BoundArg* bound) {
   if (bound == nullptr) {
-    return WalkState::LexicalBinding{name, nullptr, std::nullopt, nullptr};
+    return WalkState::LexicalBinding{name, {}, std::nullopt, nullptr};
   }
-  return WalkState::LexicalBinding{name,        bound->lambda, bound->footprint, bound->deferred, bound->named_lambda,
-                                   bound->spill};
+  return WalkState::LexicalBinding{name, bound->producer, bound->footprint, bound->deferred, bound->spill};
 }
 
 // Per-parameter arguments of a lambda invocation.
@@ -403,8 +407,8 @@ void walk_deferred_args(const DeferredArgs* args, std::size_t first, WalkState& 
   }
 }
 
-// Walks a LAMBDA body as an *invoked* body. Parameter names are pushed
-// onto the shadow stack for the duration so a parameter that collides
+// Walks a LAMBDA body as an *invoked* body. Parameter names extend the
+// lexical environment for the duration so a parameter that collides
 // with a workbook-scoped defined name short-circuits the `NameRef`
 // expander instead of dragging that name's dependencies in.
 //
@@ -417,8 +421,12 @@ void walk_deferred_args(const DeferredArgs* args, std::size_t first, WalkState& 
 // footprint, which a `:` over the parameter reads. A deferred argument no
 // parameter takes -- the body is already being walked, or the call passes too
 // many -- is walked here as a value read.
+void invoke_argument_lambdas(const DeferredArgs* args, WalkState& state);
+
 void walk_invoked_lambda_body(const parser::AstNode& lambda, WalkState& state, const DeferredArgs* args) {
   if (lambda_is_active(&lambda, state)) {
+    // The recursion's own arguments can be lambdas the open walk never binds.
+    invoke_argument_lambdas(args, state);
     walk_deferred_args(args, 0U, state);
     return;
   }
@@ -456,7 +464,7 @@ struct DefinedNameFrame {
 };
 
 /// Returns `def`'s parsed body, kept by the workbook's name table, with the
-/// name stack, scope and lexical shadow stack set for the walk. A
+/// name stack, scope and an empty lexical environment set for the walk. A
 /// cyclic (`Loop = Loop + 1`, `A = B; B = A`), empty or unparseable body
 /// yields nullptr with the state untouched: a silent skip, no volatility flag
 /// and no diagnostic, like unknown sheets and out-of-bounds coordinates. A
@@ -477,7 +485,7 @@ const parser::AstNode* enter_defined_name_body(const DefinedName& def, WalkState
   }
 
   // Defined-name evaluation clears the caller's lexical NameEnv. Keep the
-  // extractor's lexical shadow stack isolated for the same reason: a LET
+  // extractor's lexical environment isolated for the same reason: a LET
   // binding at the call site must not hide a workbook name referenced by the
   // definition body.
   frame.saved_env = state.env;
@@ -498,42 +506,239 @@ void leave_defined_name_body(WalkState& state, DefinedNameFrame& frame) {
   state.env = frame.saved_env;
 }
 
-// Expands a defined-name reference, recursing into its body through the
-// shared `walk()`.
-void expand_defined_name(const DefinedName& def, WalkState& state, bool invoked, const DeferredArgs* args = nullptr) {
-  bool bound = false;
+// Walks a defined name's body as a value read, recursing into it through the shared `walk()`.
+void expand_defined_name(const DefinedName& def, WalkState& state) {
   DefinedNameFrame frame;
   if (const parser::AstNode* body = enter_defined_name_body(def, state, frame)) {
-    const parser::AstNode& root = *body;
-    if (invoked && root.kind() == parser::NodeKind::Lambda) {
-      bound = true;
-      // A direct defined-name LAMBDA body is evaluated by a call, so descend
-      // into it with parameter names shadowing workbook names. A bare NameRef
-      // to the same definition remains a lambda value and must not invent
-      // dependencies from its body.
-      walk_invoked_lambda_body(root, state, args);
-    } else if (invoked && is_defined_name_ref(root)) {
-      // Preserve the common alias shape (`Alias = NamedLambda`) without
-      // repeatedly walking the lambda body. Any non-defined alias is handled
-      // by the ordinary NameRef walker and contributes no static deps.
-      const DefinedName* aliased = find_name_ref_definition(root, state);
-      if (aliased != nullptr) {
-        bound = true;
-        expand_defined_name(*aliased, state, /*invoked=*/true, args);
-      } else {
-        walk(root, state);
-      }
-    } else {
-      walk(root, state);
-      if (invoked) {
-        // A body that yields a lambda through a LET or a branch: the call invokes that lambda.
-        walk_called_lambdas(root, state, 1U);
-      }
-    }
+    walk(*body, state);
     leave_defined_name_body(state, frame);
   }
-  if (!bound) {
-    walk_deferred_args(args, 0U, state);
+}
+
+bool name_is_active(const DefinedName& def, const WalkState& state) {
+  return std::find(state.name_stack.begin(), state.name_stack.end(), &def) != state.name_stack.end();
+}
+
+BoundArg bind_arg(const parser::AstNode& expr, WalkState& state);
+WalkState::LexicalBinding let_binding(const parser::AstNode& let, std::uint32_t index, WalkState& state);
+
+// What is done with each lambda a callee resolves to: `visit` runs with the state in the lambda's environment and
+// name scope, given the arguments of the call that invokes it (nullptr: not known); `refused` runs instead for a
+// call the walk cannot enter again because its lambda or name is already open.
+struct LambdaVisitor {
+  void (*visit)(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state, void* context);
+  void (*refused)(const DeferredArgs* args, WalkState& state, void* context);
+  void* context;
+};
+
+// One run of `for_each_lambda`. `calls` holds the argument lists of the calls applied to the value, the next to
+// bind last, so a curried lambda binds each call's arguments in turn. Each (node, environment, calls) is resolved
+// once per run, which keeps a run linear in what it reaches however often bindings share a producer. The run owns
+// every argument list it binds, one per (call node, environment, name scope): two applications share a list only
+// when they bind the same arguments, so a list's address identifies what it binds for the whole run.
+struct LambdaResolution {
+  struct Key {
+    const parser::AstNode* node;
+    const WalkState::EnvFrame* env;
+    std::vector<const DeferredArgs*> calls;
+  };
+  struct ArgList {
+    const parser::AstNode* call;
+    const WalkState::EnvFrame* env;
+    std::uint16_t scope;
+    DeferredArgs args;
+  };
+  WalkState& state;
+  LambdaVisitor visitor;
+  std::vector<const DeferredArgs*> calls;
+  std::vector<Key> resolved;
+  std::deque<ArgList> arg_lists;
+  /// Whether a lambda bound the first call's arguments.
+  bool site_bound = false;
+};
+
+void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run);
+
+void resolve_producer(const WalkState::Producer& producer, LambdaResolution& run) {
+  if (producer.node == nullptr) {
+    return;
+  }
+  WalkState& state = run.state;
+  const WalkState::EnvFrame* const env = state.env;
+  const std::uint16_t scope = state.name_scope_sheet_id;
+  state.env = producer.env;
+  state.name_scope_sheet_id = producer.scope;
+  resolve_lambdas(*producer.node, run);
+  state.env = env;
+  state.name_scope_sheet_id = scope;
+}
+
+void resolve_named_lambdas(const DefinedName& def, LambdaResolution& run) {
+  if (name_is_active(def, run.state)) {
+    run.visitor.refused(run.calls.back(), run.state, run.visitor.context);
+    return;
+  }
+  DefinedNameFrame frame;
+  if (const parser::AstNode* body = enter_defined_name_body(def, run.state, frame)) {
+    resolve_lambdas(*body, run);
+    leave_defined_name_body(run.state, frame);
+  }
+}
+
+// Binds the next call's arguments to `lambda`'s parameters and resolves the body for the calls after it; the last
+// call invokes the lambda through the visitor.
+void resolve_called_lambda(const parser::AstNode& lambda, LambdaResolution& run) {
+  WalkState& state = run.state;
+  const DeferredArgs* const args = run.calls.back();
+  if (run.calls.size() == 1U) {
+    run.site_bound = true;
+    run.visitor.visit(lambda, args, state, run.visitor.context);
+    return;
+  }
+  if (lambda_is_active(&lambda, state)) {
+    run.visitor.refused(args, state, run.visitor.context);
+    return;
+  }
+  state.lambda_stack.push_back(&lambda);
+  const WalkState::EnvFrame* const outer = state.env;
+  for (std::uint32_t i = 0; i < lambda.as_lambda_param_count(); ++i) {
+    push_binding(state,
+                 param_binding(lambda.as_lambda_param(i), args != nullptr && i < args->size() ? &(*args)[i] : nullptr));
+  }
+  run.calls.pop_back();
+  resolve_lambdas(lambda.as_lambda_body(), run);
+  run.calls.push_back(args);
+  state.env = outer;
+  state.lambda_stack.pop_back();
+}
+
+// The arguments of `call`, whose `arg_at` gives each, bound in the current environment.
+template <typename ArgAt>
+const DeferredArgs& call_arg_list(const parser::AstNode& call, std::uint32_t arity, ArgAt arg_at,
+                                  LambdaResolution& run) {
+  WalkState& state = run.state;
+  for (const LambdaResolution::ArgList& list : run.arg_lists) {
+    if (list.call == &call && list.env == state.env && list.scope == state.name_scope_sheet_id) {
+      return list.args;
+    }
+  }
+  LambdaResolution::ArgList& list =
+      run.arg_lists.emplace_back(LambdaResolution::ArgList{&call, state.env, state.name_scope_sheet_id, {}});
+  list.args.reserve(arity);
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    list.args.push_back(bind_arg(arg_at(i), state));
+  }
+  return list.args;
+}
+
+// Runs `resolve` with `call` applied, whose arguments `arg_at` gives.
+template <typename ArgAt, typename Resolve>
+void resolve_call_result(const parser::AstNode& call, std::uint32_t arity, ArgAt arg_at, LambdaResolution& run,
+                         Resolve resolve) {
+  run.calls.push_back(&call_arg_list(call, arity, arg_at, run));
+  resolve();
+  run.calls.pop_back();
+}
+
+// Finds the lambdas `node` can evaluate to: a LAMBDA, what a LET or LAMBDA name is bound to (in the environment
+// it was bound in), a defined name's body, a LET body, what a call of any of these returns, and every argument
+// of a built-in, which is how IF, CHOOSE, SWITCH and INDEX pass a lambda through. Every branch is followed.
+void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run) {
+  WalkState& state = run.state;
+  for (const LambdaResolution::Key& key : run.resolved) {
+    if (key.node == &node && key.env == state.env && key.calls == run.calls) {
+      return;
+    }
+  }
+  run.resolved.push_back(LambdaResolution::Key{&node, state.env, run.calls});
+  switch (node.kind()) {
+    case parser::NodeKind::Lambda:
+      resolve_called_lambda(node, run);
+      return;
+    case parser::NodeKind::NameRef:
+    case parser::NodeKind::ExternalRef:
+      if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(node, state); lexical != nullptr) {
+        resolve_producer(lexical->producer, run);
+      } else if (is_defined_name_ref(node)) {
+        if (const DefinedName* def = find_name_ref_definition(node, state); def != nullptr) {
+          resolve_named_lambdas(*def, run);
+        }
+      }
+      return;
+    case parser::NodeKind::LetBinding: {
+      const WalkState::EnvFrame* const outer = state.env;
+      for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
+        push_binding(state, let_binding(node, i, state));
+      }
+      resolve_lambdas(node.as_let_body(), run);
+      state.env = outer;
+      return;
+    }
+    case parser::NodeKind::LambdaCall: {
+      if (parser::is_external_name_call(node)) {
+        return;
+      }
+      const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_lambda_call_arg(i); };
+      resolve_call_result(node, node.as_lambda_call_arity(), arg_at, run,
+                          [&node, &run] { resolve_lambdas(node.as_lambda_call_callee(), run); });
+      return;
+    }
+    case parser::NodeKind::Call: {
+      const std::string_view name = node.as_call_name();
+      const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_call_arg(i); };
+      if (call_binds_name(name)) {
+        if (const WalkState::LexicalBinding* lexical = lookup_lexical(name, state); lexical != nullptr) {
+          const WalkState::Producer producer = lexical->producer;
+          resolve_call_result(node, node.as_call_arity(), arg_at, run,
+                              [&producer, &run] { resolve_producer(producer, run); });
+          return;
+        }
+        if (const DefinedName* def = find_call_name_definition(name, state); def != nullptr) {
+          resolve_call_result(node, node.as_call_arity(), arg_at, run,
+                              [def, &run] { resolve_named_lambdas(*def, run); });
+          return;
+        }
+      }
+      for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
+        resolve_lambdas(node.as_call_arg(i), run);
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+// Runs `visitor` on each lambda that calling `start` with `args` invokes; true when one bound `args`.
+template <typename Start>
+bool for_each_lambda(const DeferredArgs* args, WalkState& state, LambdaVisitor visitor, Start start) {
+  LambdaResolution run{state, visitor, {args}, {}, {}, false};
+  start(run);
+  return run.site_bound;
+}
+
+void invoke_lambda(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state, void* /*context*/) {
+  walk_invoked_lambda_body(lambda, state, args);
+}
+
+// A recursive call: the open walk covers the body, not lambdas passed in afresh.
+void invoke_refused_arguments(const DeferredArgs* args, WalkState& state, void* /*context*/) {
+  invoke_argument_lambdas(args, state);
+}
+
+constexpr LambdaVisitor kInvokeLambda{&invoke_lambda, &invoke_refused_arguments, nullptr};
+
+// Invokes, with arguments not known, the lambdas the arguments in `args` can evaluate to: what a call the walk
+// cannot enter again does with lambdas passed to it.
+void invoke_argument_lambdas(const DeferredArgs* args, WalkState& state) {
+  if (args == nullptr) {
+    return;
+  }
+  for (const BoundArg& arg : *args) {
+    if (arg.producer.node != nullptr) {
+      for_each_lambda(nullptr, state, kInvokeLambda,
+                      [&arg](LambdaResolution& run) { resolve_producer(arg.producer, run); });
+    }
   }
 }
 
@@ -559,41 +764,18 @@ bool may_yield_lambda(const parser::AstNode& node, WalkState& state) {
 }
 
 // A builtin can use a lambda argument only by calling it (MAP, BYROW, REDUCE,
-// GROUPBY, ...), so a lambda written inline, bound by LET or named by a defined
-// name is walked as an invoked body. Returns false for any other argument.
+// GROUPBY, ...), so every lambda the argument can evaluate to is walked as an
+// invoked body. Returns false for an argument that cannot yield one.
 bool walk_callable_arg(const parser::AstNode& arg, WalkState& state, const DeferredArgs* args) {
-  if (arg.kind() == parser::NodeKind::Lambda) {
-    walk_invoked_lambda_body(arg, state, args);
-    return true;
+  if (!may_yield_lambda(arg, state)) {
+    return false;
   }
-  if (arg.kind() != parser::NodeKind::NameRef && arg.kind() != parser::NodeKind::ExternalRef &&
-      may_yield_lambda(arg, state)) {
-    // The lambda a LET body or a call yields is invoked as an inline one is.
+  if (arg.kind() != parser::NodeKind::Lambda) {
     walk(arg, state);
-    walk_called_lambdas(arg, state, 1U);
+  }
+  if (!for_each_lambda(args, state, kInvokeLambda, [&arg](LambdaResolution& run) { resolve_lambdas(arg, run); })) {
     walk_deferred_args(args, 0U, state);
-    return true;
   }
-  if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(arg, state); lexical != nullptr) {
-    if (lexical->lambda != nullptr) {
-      walk_invoked_lambda_body(*lexical->lambda, state, args);
-      return true;
-    }
-    if (lexical->named_lambda != nullptr) {
-      expand_defined_name(*lexical->named_lambda, state, /*invoked=*/true, args);
-      return true;
-    }
-    return false;
-  }
-  if (!is_defined_name_ref(arg)) {
-    return false;
-  }
-  const DefinedName* def = find_name_ref_definition(arg, state);
-  if (def == nullptr) {
-    return false;
-  }
-  // A definition that is not a LAMBDA walks exactly as a non-invoked one.
-  expand_defined_name(*def, state, /*invoked=*/true, args);
   return true;
 }
 
@@ -740,29 +922,52 @@ std::optional<Footprint> lambda_result_footprint(const parser::AstNode& lambda, 
   return out;
 }
 
-// The footprint of calling defined name `def` with `params`: its LAMBDA body's
-// result, through an alias chain; the name stack bounds a recursive definition.
-std::optional<Footprint> named_lambda_footprint(const DefinedName& def, const DeferredArgs& params, WalkState& state) {
-  if (std::find(state.name_stack.begin(), state.name_stack.end(), &def) != state.name_stack.end()) {
-    state.footprint_reentered = true;
-    return std::nullopt;
-  }
-  std::optional<Footprint> out;
-  DefinedNameFrame frame;
-  if (const parser::AstNode* body = enter_defined_name_body(def, state, frame)) {
-    if (body->kind() == parser::NodeKind::Lambda) {
-      out = lambda_result_footprint(*body, params, state);
-    } else if (is_defined_name_ref(*body)) {
-      if (const DefinedName* aliased = find_name_ref_definition(*body, state); aliased != nullptr) {
-        out = named_lambda_footprint(*aliased, params, state);
-      }
-    }
-    leave_defined_name_body(state, frame);
-  }
-  return out;
+// The union of the result footprints of the lambdas a call resolves to. A branch that re-enters an open lambda
+// names no reference of its own; any other branch without a static footprint leaves the call without one.
+struct FootprintFold {
+  std::optional<Footprint> acc;
+  bool unknown = false;
+  bool reentered = false;
+  bool failed = false;
+};
+
+// A recursive call is the recursion, whose results are the other branches'.
+void note_footprint_reentry(const DeferredArgs* /*args*/, WalkState& /*state*/, void* context) {
+  static_cast<FootprintFold*>(context)->reentered = true;
 }
 
-BoundArg bind_arg(const parser::AstNode& arg, WalkState& state);
+void fold_lambda_footprint(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state, void* context) {
+  FootprintFold& fold = *static_cast<FootprintFold*>(context);
+  const bool outer_reentered = state.footprint_reentered;
+  state.footprint_reentered = false;
+  const std::optional<Footprint> part =
+      lambda_result_footprint(lambda, args != nullptr ? *args : DeferredArgs{}, state);
+  const bool reentered = state.footprint_reentered;
+  state.footprint_reentered = outer_reentered;
+  if (part) {
+    fold.failed = fold.failed || !fold_footprint(fold.acc, *part);
+    return;
+  }
+  if (reentered) {
+    note_footprint_reentry(args, state, context);
+  } else {
+    fold.unknown = true;
+  }
+}
+
+// The footprint of what a call of the value `start` resolves to returns, given `params`.
+template <typename Start>
+std::optional<Footprint> called_footprint(const DeferredArgs& params, WalkState& state, Start start) {
+  FootprintFold fold;
+  for_each_lambda(&params, state, LambdaVisitor{&fold_lambda_footprint, &note_footprint_reentry, &fold}, start);
+  if (fold.unknown || fold.failed) {
+    return std::nullopt;
+  }
+  if (!fold.acc && fold.reentered) {
+    state.footprint_reentered = true;
+  }
+  return fold.acc;
+}
 
 // What a call binds to each parameter, read in the caller's scope.
 template <typename ArgAt>
@@ -785,16 +990,13 @@ std::optional<Footprint> call_footprint(const parser::AstNode& node, WalkState& 
   if (call_binds_name(name)) {
     const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_call_arg(i); };
     if (const WalkState::LexicalBinding* lexical = lookup_lexical(name, state); lexical != nullptr) {
-      if (lexical->lambda != nullptr) {
-        return lambda_result_footprint(*lexical->lambda, argument_footprints(arity, arg_at, state), state);
-      }
-      if (lexical->named_lambda != nullptr) {
-        return named_lambda_footprint(*lexical->named_lambda, argument_footprints(arity, arg_at, state), state);
-      }
-      return std::nullopt;
+      const WalkState::Producer producer = lexical->producer;
+      return called_footprint(argument_footprints(arity, arg_at, state), state,
+                              [&producer](LambdaResolution& run) { resolve_producer(producer, run); });
     }
     if (const DefinedName* def = find_call_name_definition(name, state); def != nullptr) {
-      return named_lambda_footprint(*def, argument_footprints(arity, arg_at, state), state);
+      return called_footprint(argument_footprints(arity, arg_at, state), state,
+                              [def](LambdaResolution& run) { resolve_named_lambdas(*def, run); });
     }
   }
   if (VolatileTracker::is_dynamic_reference_function(name) || !is_reference_call_name(name)) {
@@ -926,26 +1128,8 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
         return std::nullopt;
       }
       const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_lambda_call_arg(i); };
-      if (callee.kind() == parser::NodeKind::Lambda) {
-        return lambda_result_footprint(callee, argument_footprints(node.as_lambda_call_arity(), arg_at, state), state);
-      }
-      if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(callee, state); lexical != nullptr) {
-        if (lexical->lambda != nullptr) {
-          return lambda_result_footprint(*lexical->lambda,
-                                         argument_footprints(node.as_lambda_call_arity(), arg_at, state), state);
-        }
-        if (lexical->named_lambda != nullptr) {
-          return named_lambda_footprint(*lexical->named_lambda,
-                                        argument_footprints(node.as_lambda_call_arity(), arg_at, state), state);
-        }
-        return std::nullopt;
-      }
-      if (is_defined_name_ref(callee)) {
-        if (const DefinedName* def = find_name_ref_definition(callee, state); def != nullptr) {
-          return named_lambda_footprint(*def, argument_footprints(node.as_lambda_call_arity(), arg_at, state), state);
-        }
-      }
-      return std::nullopt;
+      return called_footprint(argument_footprints(node.as_lambda_call_arity(), arg_at, state), state,
+                              [&callee](LambdaResolution& run) { resolve_lambdas(callee, run); });
     }
 
     default:
@@ -1103,42 +1287,16 @@ const parser::AstNode* deferrable_reference(const parser::AstNode& node, WalkSta
   }
 }
 
-// Whether defined name `def` stands for a LAMBDA, directly or through an alias chain.
-bool defined_name_is_lambda(const DefinedName& def, WalkState& state) {
-  bool out = false;
-  DefinedNameFrame frame;
-  if (const parser::AstNode* body = enter_defined_name_body(def, state, frame)) {
-    if (body->kind() == parser::NodeKind::Lambda) {
-      out = true;
-    } else if (is_defined_name_ref(*body)) {
-      const DefinedName* aliased = find_name_ref_definition(*body, state);
-      out = aliased != nullptr && defined_name_is_lambda(*aliased, state);
-    }
-    leave_defined_name_body(state, frame);
-  }
-  return out;
-}
-
 // What binding `expr` to a name records: the reference left unwalked, the
-// rectangle it can name, and the lambda it holds (written inline or through a
-// bound name) or the named LAMBDA it stands for.
+// rectangle it can name, and the expression itself in the environment it is
+// read in, which a call of the name resolves to the lambdas it can yield.
 BoundArg bind_arg(const parser::AstNode& expr, WalkState& state) {
   const bool outer_spill = state.footprint_met_spill;
   state.footprint_met_spill = false;
-  BoundArg out{deferrable_reference(expr, state), reference_footprint(expr, state)};
+  BoundArg out{deferrable_reference(expr, state), reference_footprint(expr, state),
+               WalkState::Producer{&expr, state.env, state.name_scope_sheet_id}, false};
   out.spill = state.footprint_met_spill;
   state.footprint_met_spill = outer_spill;
-  if (expr.kind() == parser::NodeKind::Lambda) {
-    out.lambda = &expr;
-  } else if (const WalkState::LexicalBinding* prior = lookup_unqualified_lexical(expr, state); prior != nullptr) {
-    out.lambda = prior->lambda;
-    out.named_lambda = prior->named_lambda;
-  } else if (is_defined_name_ref(expr)) {
-    const DefinedName* def = find_name_ref_definition(expr, state);
-    if (def != nullptr && defined_name_is_lambda(*def, state)) {
-      out.named_lambda = def;
-    }
-  }
   return out;
 }
 
@@ -1407,7 +1565,7 @@ void walk_name_ref(const parser::AstNode& node, WalkState& state) {
     }
     return;
   }
-  expand_defined_name(*def, state, /*invoked=*/false);
+  expand_defined_name(*def, state);
 }
 
 void walk_call(const parser::AstNode& node, WalkState& state) {
@@ -1420,9 +1578,6 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
   const DefinedName* defined =
       binds_name && lexical == nullptr ? find_call_name_definition(node.as_call_name(), state) : nullptr;
   const bool builtin = lexical == nullptr && defined == nullptr;
-  // Read before the arguments are walked: a LET among them grows the stack.
-  const parser::AstNode* lexical_lambda = lexical != nullptr ? lexical->lambda : nullptr;
-  const DefinedName* lexical_named = lexical != nullptr ? lexical->named_lambda : nullptr;
   const std::uint32_t arity = node.as_call_arity();
   // A reference argument a lambda binds -- the call's own, or a helper's
   // source feeding its callback -- is walked only where it is read as a value.
@@ -1431,7 +1586,7 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
   const CallbackHelper helper_kind =
       builtin && arity > 0U ? callback_helper_kind(node.as_call_name()) : CallbackHelper::None;
   const bool helper = helper_kind != CallbackHelper::None;
-  if (lexical_lambda != nullptr || lexical_named != nullptr || defined != nullptr) {
+  if (!builtin) {
     for (std::uint32_t i = 0; i < arity; ++i) {
       deferred[i] = bind_arg(node.as_call_arg(i), state);
     }
@@ -1492,19 +1647,21 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
       emit_resized_value_range(node, state);
     }
   }
+  bool bound = false;
   if (lexical != nullptr) {
-    if (lexical_lambda != nullptr) {
-      walk_invoked_lambda_body(*lexical_lambda, state, &deferred);
-    } else if (lexical_named != nullptr) {
-      expand_defined_name(*lexical_named, state, /*invoked=*/true, &deferred);
-    }
-    return;
+    // The binding's own expression was walked where it was bound.
+    const WalkState::Producer producer = lexical->producer;
+    bound = for_each_lambda(&deferred, state, kInvokeLambda,
+                            [&producer](LambdaResolution& run) { resolve_producer(producer, run); });
+  } else if (defined != nullptr) {
+    // `Name(args)` evaluates the definition, then invokes each lambda it yields; recursive re-entry is blocked by
+    // `name_stack`.
+    expand_defined_name(*defined, state);
+    bound = for_each_lambda(&deferred, state, kInvokeLambda,
+                            [defined](LambdaResolution& run) { resolve_named_lambdas(*defined, run); });
   }
-  if (defined != nullptr) {
-    // `Name(args)` is the only call shape for a workbook-defined
-    // LAMBDA. Expanding its body once is enough: recursive re-entry is
-    // blocked by `name_stack`, which then walks the deferred arguments.
-    expand_defined_name(*defined, state, /*invoked=*/true, &deferred);
+  if (!builtin && !bound) {
+    walk_deferred_args(&deferred, 0U, state);
   }
 }
 
@@ -1529,98 +1686,6 @@ void walk_let_binding(const parser::AstNode& node, WalkState& state) {
   state.env = outer;
 }
 
-void walk_called_lambda(const parser::AstNode& lambda, WalkState& state, std::uint32_t calls) {
-  if (calls == 1U) {
-    walk_invoked_lambda_body(lambda, state, nullptr);
-    return;
-  }
-  if (lambda_is_active(&lambda, state)) {
-    return;
-  }
-  state.lambda_stack.push_back(&lambda);
-  const WalkState::EnvFrame* const outer = state.env;
-  for (std::uint32_t i = 0; i < lambda.as_lambda_param_count(); ++i) {
-    push_binding(state, param_binding(lambda.as_lambda_param(i), nullptr));
-  }
-  walk_called_lambdas(lambda.as_lambda_body(), state, calls - 1U);
-  state.env = outer;
-  state.lambda_stack.pop_back();
-}
-
-// A defined name's body is searched as an inline callee is, so a body that yields a lambda through a LET or a
-// branch is invoked as well as a LAMBDA body.
-void walk_called_named_lambda(const DefinedName& def, WalkState& state, std::uint32_t calls) {
-  DefinedNameFrame frame;
-  if (const parser::AstNode* body = enter_defined_name_body(def, state, frame)) {
-    walk_called_lambdas(*body, state, calls);
-    leave_defined_name_body(state, frame);
-  }
-}
-
-void walk_called_binding(const WalkState::LexicalBinding& lexical, WalkState& state, std::uint32_t calls) {
-  if (lexical.lambda != nullptr) {
-    walk_called_lambda(*lexical.lambda, state, calls);
-  } else if (lexical.named_lambda != nullptr) {
-    walk_called_named_lambda(*lexical.named_lambda, state, calls);
-  }
-}
-
-// Walks the bodies of the lambdas a computed callee can evaluate to, which the
-// call invokes; `calls` counts the calls applied to the value, so a curried
-// lambda's body is searched for the lambda the next call invokes. Every
-// branch is followed, so a lambda that is never picked can add reads.
-void walk_called_lambdas(const parser::AstNode& node, WalkState& state, std::uint32_t calls) {
-  switch (node.kind()) {
-    case parser::NodeKind::Lambda:
-      walk_called_lambda(node, state, calls);
-      return;
-    case parser::NodeKind::NameRef:
-    case parser::NodeKind::ExternalRef:
-      if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(node, state); lexical != nullptr) {
-        walk_called_binding(*lexical, state, calls);
-      } else if (is_defined_name_ref(node)) {
-        if (const DefinedName* def = find_name_ref_definition(node, state); def != nullptr) {
-          walk_called_named_lambda(*def, state, calls);
-        }
-      }
-      return;
-    case parser::NodeKind::LetBinding: {
-      const WalkState::EnvFrame* const outer = state.env;
-      for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
-        push_binding(state, let_binding(node, i, state));
-      }
-      walk_called_lambdas(node.as_let_body(), state, calls);
-      state.env = outer;
-      return;
-    }
-    case parser::NodeKind::LambdaCall:
-      if (!parser::is_external_name_call(node)) {
-        walk_called_lambdas(node.as_lambda_call_callee(), state, calls + 1U);
-      }
-      return;
-    case parser::NodeKind::Call: {
-      const std::string_view name = node.as_call_name();
-      if (call_binds_name(name)) {
-        if (const WalkState::LexicalBinding* lexical = lookup_lexical(name, state); lexical != nullptr) {
-          walk_called_binding(*lexical, state, calls + 1U);
-          return;
-        }
-        if (const DefinedName* def = find_call_name_definition(name, state); def != nullptr) {
-          walk_called_named_lambda(*def, state, calls + 1U);
-          return;
-        }
-      }
-      // A built-in's result is one of its arguments (`IF`, `CHOOSE`, `INDEX`, ...).
-      for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
-        walk_called_lambdas(node.as_call_arg(i), state, calls);
-      }
-      return;
-    }
-    default:
-      return;
-  }
-}
-
 void walk_lambda_call(const parser::AstNode& node, WalkState& state) {
   const parser::AstNode& callee = node.as_lambda_call_callee();
   const std::uint32_t arity = node.as_lambda_call_arity();
@@ -1635,49 +1700,22 @@ void walk_lambda_call(const parser::AstNode& node, WalkState& state) {
     return;
   }
   DeferredArgs deferred(arity);
-  // `(f)(5)` calls what the name denotes, a LET or LAMBDA binding first, as `f(5)` does.
-  const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(callee, state);
-  const parser::AstNode* lexical_lambda = lexical != nullptr ? lexical->lambda : nullptr;
-  const DefinedName* lexical_named = lexical != nullptr ? lexical->named_lambda : nullptr;
-  const DefinedName* def = nullptr;
-  if (lexical == nullptr && is_defined_name_ref(callee)) {
-    def = find_name_ref_definition(callee, state);
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    deferred[i] = bind_arg(node.as_lambda_call_arg(i), state);
   }
-  if (callee.kind() == parser::NodeKind::Lambda || def != nullptr || lexical_lambda != nullptr ||
-      lexical_named != nullptr) {
-    for (std::uint32_t i = 0; i < arity; ++i) {
-      deferred[i] = bind_arg(node.as_lambda_call_arg(i), state);
-    }
-  }
-  if (callee.kind() == parser::NodeKind::Lambda) {
-    // Directly-invoked lambda (`=LAMBDA(x, x+A1)(5)`): unlike a bare
-    // lambda *value*, the body IS evaluated here, so its cell refs and
-    // volatile calls are genuine dependencies that must reach the graph.
-    walk_invoked_lambda_body(callee, state, &deferred);
-  } else if (lexical_lambda != nullptr) {
-    walk_invoked_lambda_body(*lexical_lambda, state, &deferred);
-  } else if (lexical_named != nullptr) {
-    expand_defined_name(*lexical_named, state, /*invoked=*/true, &deferred);
-  } else if (lexical == nullptr && is_defined_name_ref(callee)) {
-    // `Sheet1!Fn(5)` / `[0]!Fn(5)` / `(Fn)(5)`: other spellings of `Fn(5)`,
-    // which invoke the definition just as the `Call` case does.
-    if (def != nullptr) {
-      expand_defined_name(*def, state, /*invoked=*/true, &deferred);
-    }
-  } else {
-    // A nested `LambdaCall` (currying, e.g. `LAMBDA(x, LAMBDA(y, x+y))(3)(4)`)
-    // or a binding that holds no lambda; an unparenthesised unqualified
-    // callee (`=MyLambda(5)`) parses as a `Call`, walked by `walk_call`.
-    // Walking generically here recurses back into this same `case` (or into
-    // `Lambda`, at the base of the curry chain), which is what still surfaces
-    // the chain's embedded refs and volatile calls. The lambdas the callee
-    // evaluates to are then walked as invoked.
+  // A directly-invoked LAMBDA's body is walked as invoked below; any other callee is evaluated first: a name, a
+  // nested call (currying, `LAMBDA(x, LAMBDA(y, x+y))(3)(4)`) or a LET. `(f)(5)` calls what the name denotes, a
+  // LET or LAMBDA binding first, as `f(5)` does.
+  if (callee.kind() != parser::NodeKind::Lambda) {
     walk(callee, state);
-    walk_called_lambdas(callee, state, 1U);
   }
+  const bool bound = for_each_lambda(&deferred, state, kInvokeLambda,
+                                     [&callee](LambdaResolution& run) { resolve_lambdas(callee, run); });
   for (std::uint32_t i = 0; i < arity; ++i) {
     if (deferred[i].deferred == nullptr) {
       walk(node.as_lambda_call_arg(i), state);
+    } else if (!bound) {
+      walk(*deferred[i].deferred, state);
     }
   }
 }
@@ -1695,7 +1733,7 @@ void walk(const parser::AstNode& node, WalkState& state) {
     // rebuilds the graph anyway. `[0]!Name` is this workbook's own name.
     case parser::NodeKind::ExternalRef:
       if (const DefinedName* def = find_name_ref_definition(node, state); def != nullptr) {
-        expand_defined_name(*def, state, /*invoked=*/false);
+        expand_defined_name(*def, state);
       }
       return;
 
