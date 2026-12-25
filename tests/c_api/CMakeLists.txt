@@ -58,6 +58,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_named_styles_test.cpp
   formulon_c_natural_key_test.cpp
   formulon_c_parse_error_test.cpp
+  formulon_c_patch_clear_test.cpp
   formulon_c_pivot_authoring_test.cpp
   formulon_c_pivot_options_test.cpp
   formulon_c_pivot_patch_test.cpp

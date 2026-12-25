@@ -671,6 +671,11 @@ class PatchClearCasesTest(unittest.TestCase):
         "export interface ChartLegend {\n  readonly position: number | null;\n  readonly overlay: boolean;\n"
         "  readonly hiddenSeries: readonly number[];\n}\n"
     )
+    HEADER = (
+        "typedef struct {\n  fm_patch_op_t position_op;\n  fm_patch_op_t overlay_op;\n"
+        "  fm_patch_op_t hidden_series_op;\n} fm_chart_legend_patch_t;\n"
+        "FM_API fm_status_t fm_chart_update_legend(fm_workbook_t* wb, const fm_chart_legend_patch_t* patch);\n"
+    )
 
     def test_the_table_splits_each_record_into_clearable_and_not(self) -> None:
         gen = _tool("api", "gen_patch_clear_cases")
@@ -678,16 +683,22 @@ class PatchClearCasesTest(unittest.TestCase):
         self.assertEqual(
             table, {"ChartLegend": {"clearable": ["position"], "non_clearable": ["hidden_series", "overlay"]}}
         )
+        data = json.loads(json.dumps(ENUM_LEDGER))
+        data["entries"]["record.legend"]["c"] = "fm_chart_legend_patch_t"
         with TemporaryDirectory() as tmp:
             ledger = Path(tmp) / "names.yaml"
             dts = Path(tmp) / "formulon.d.ts"
+            header = Path(tmp) / "formulon_c.h"
             out = Path(tmp) / "patch_clear_cases.json"
-            ledger.write_text(json.dumps(ENUM_LEDGER), encoding="utf-8")
+            ledger.write_text(json.dumps(data), encoding="utf-8")
             dts.write_text(self.DTS, encoding="utf-8")
-            args = ["--ledger", str(ledger), "--dts", str(dts), "--output", str(out)]
-            self.assertEqual(_quiet(gen.main, [*args, "--check"]), 1)
-            self.assertEqual(_quiet(gen.main, [*args, "--write"]), 0)
-            self.assertEqual(_quiet(gen.main, [*args, "--check"]), 0)
+            header.write_text(self.HEADER, encoding="utf-8")
+            args = ["--ledger", str(ledger), "--dts", str(dts), "--header", str(header), "--output", str(out)]
+            args += ["--c-output", str(Path(tmp) / "patch_clear_cases.inc")]
+            no_exceptions = gen.Exceptions()
+            self.assertEqual(_quiet(gen.main, [*args, "--check"], no_exceptions), 1)
+            self.assertEqual(_quiet(gen.main, [*args, "--write"], no_exceptions), 0)
+            self.assertEqual(_quiet(gen.main, [*args, "--check"], no_exceptions), 0)
             self.assertEqual(json.loads(out.read_text(encoding="utf-8")), table)
 
 
