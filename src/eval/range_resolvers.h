@@ -66,7 +66,8 @@ bool eval_reference_area(const parser::AstNode& node, Arena& arena, const Functi
                          const EvalContext& ctx, std::string_view* out_sheet, RefArea* out_area, Value* out_err);
 
 /// `eval_reference_area` for a reader of the sheet alone: true also for a union whose areas all lie on one sheet,
-/// with that sheet's qualifier. The same `*out_err` contract.
+/// bare or qualified with it, with the first area's qualifier. A union over two sheets is `#VALUE!`; otherwise the
+/// same `*out_err` contract.
 bool eval_reference_sheet(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                           const EvalContext& ctx, std::string_view* out_sheet, Value* out_err);
 

@@ -81,9 +81,6 @@ bool take_operand(const Value& v, Operator op, RefView* view, Value* out) {
     case RefForm::kArea:
       return true;
     case RefForm::kUnion:
-      if (op == Operator::kRange) {
-        break;
-      }
       return true;
     case RefForm::kSpan3D:
       *out = Value::error(op == Operator::kUnion ? ErrorCode::Name : ErrorCode::Value);
@@ -155,20 +152,40 @@ Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalCont
   if (!take_operand(lhs, Operator::kRange, &a, &err) || !take_operand(rhs, Operator::kRange, &b, &err)) {
     return err;
   }
-  std::uint16_t sheet = RefArea::kHomeSheet;
-  if (a.book != b.book || !range_sheet(a.areas[0], b.areas[0], a.book, ctx, &sheet)) {
+  if (a.book != b.book) {
     return Value::error(ErrorCode::Value);
   }
-  const RefArea& x = a.areas[0];
-  const RefArea& y = b.areas[0];
-  DeclaredRect bounds;
-  bounds.row_first = std::min<std::uint32_t>(x.row_first, y.row_first);
-  bounds.row_last = std::max<std::uint32_t>(x.row_last, y.row_last);
-  bounds.col_first = std::min<std::uint32_t>(x.col_first, y.col_first);
-  bounds.col_last = std::max<std::uint32_t>(x.col_last, y.col_last);
-  RefArea box = make_ref_area(bounds, sheet, sheet, merged_origin(x, y));
-  box.whole_col = static_cast<std::uint16_t>((x.whole_col || y.whole_col) && spans_all_rows(box));
-  box.whole_row = static_cast<std::uint16_t>((x.whole_row || y.whole_row) && spans_all_cols(box));
+  // The box bounds every area of both operands, a union's areas included: `(A1,B1):C1` is A1:C1.
+  RefArea box = a.areas[0];
+  bool whole_col = false;
+  bool whole_row = false;
+  const auto extend = [&](const RefArea& y) {
+    std::uint16_t sheet = RefArea::kHomeSheet;
+    if (!range_sheet(box, y, a.book, ctx, &sheet)) {
+      return false;
+    }
+    DeclaredRect bounds;
+    bounds.row_first = std::min<std::uint32_t>(box.row_first, y.row_first);
+    bounds.row_last = std::max<std::uint32_t>(box.row_last, y.row_last);
+    bounds.col_first = std::min<std::uint32_t>(box.col_first, y.col_first);
+    bounds.col_last = std::max<std::uint32_t>(box.col_last, y.col_last);
+    whole_col = whole_col || box.whole_col || y.whole_col;
+    whole_row = whole_row || box.whole_row || y.whole_row;
+    box = make_ref_area(bounds, sheet, sheet, merged_origin(box, y));
+    return true;
+  };
+  for (std::uint32_t i = 1; i < a.area_count; ++i) {
+    if (!extend(a.areas[i])) {
+      return Value::error(ErrorCode::Value);
+    }
+  }
+  for (std::uint32_t i = 0; i < b.area_count; ++i) {
+    if (!extend(b.areas[i])) {
+      return Value::error(ErrorCode::Value);
+    }
+  }
+  box.whole_col = static_cast<std::uint16_t>(whole_col && spans_all_rows(box));
+  box.whole_row = static_cast<std::uint16_t>(whole_row && spans_all_cols(box));
   return finish(arena, RefForm::kArea, a.book, &box, 1, lhs.ref_is_dynamic() || rhs.ref_is_dynamic());
 }
 

@@ -22,9 +22,9 @@ namespace eval {
 
 class EvalContext;
 
-/// `lhs : rhs`, the bounding box of two `kArea` operands. Chained use gives
-/// the box of every endpoint. A non-`Ref`, union, 3-D or grid operand, two
-/// different sheets, or two different books give `#VALUE!`.
+/// `lhs : rhs`, the bounding box of every area of both operands, a union's
+/// included. Chained use gives the box of every endpoint. A non-`Ref`, 3-D or
+/// grid operand, two different sheets, or two different books give `#VALUE!`.
 Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalContext& ctx);
 
 /// `lhs rhs`, the cells both operands cover: a `kArea` for one area, a

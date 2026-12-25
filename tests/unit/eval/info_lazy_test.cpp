@@ -630,6 +630,23 @@ TEST(BuiltinsSheets, UnionOnOneSheetCountsThatSheet) {
   }
 }
 
+// A union naming the formula's own sheet on some areas lies on that one sheet; a union over two sheets is #VALUE!.
+TEST(BuiltinsSheets, UnionQualifiedWithTheOwnSheetIsOneSheet) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  for (const char* src : {"=SHEETS((A1,Sheet1!C1))", "=SHEET((A1,Sheet1!C1))"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 1.0) << src;
+  }
+  for (const char* src : {"=SHEETS((A1,Sheet2!A1))", "=SHEET((A1,Sheet2!A1))"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+}
+
 TEST(BuiltinsSheets, NonReferenceIsNA) {
   Workbook wb = MakeThreeSheetWorkbook();
   EvalState state;

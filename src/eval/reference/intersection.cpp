@@ -29,6 +29,7 @@
 #include "eval/name_env_resolve.h"
 #include "eval/reference/common.h"
 #include "eval/reference/deref.h"
+#include "eval/reference/ops.h"
 #include "eval/reference/ref_value.h"
 #include "eval/structured_ref_project.h"
 #include "eval/tree_walker/dispatch.h"
@@ -204,14 +205,28 @@ bool eval_reference_sheet(const parser::AstNode& node, Arena& arena, const Funct
     return true;
   }
   const RefView view = ref.as_ref();
-  bool one_sheet = view.form == RefForm::kUnion && view.book == 0U && view.area_count > 0U;
-  const std::uint16_t sheet = one_sheet ? view.areas[0].sheet_first : std::uint16_t{0};
-  for (std::uint32_t i = 0; one_sheet && i < view.area_count; ++i) {
-    one_sheet = view.areas[i].sheet_first == sheet && view.areas[i].sheet_last == sheet;
-  }
-  if (!one_sheet || !ref_sheet_name(ctx, sheet, out_sheet)) {
+  if (view.form != RefForm::kUnion || view.book != 0U || view.area_count == 0U ||
+      !ref_sheet_name(ctx, view.areas[0].sheet_first, out_sheet)) {
     *out_err = Value::error(ErrorCode::Ref);
     return false;
+  }
+  // A bare area and one qualified with the formula's own sheet lie on the same sheet; two sheets are #VALUE!.
+  const auto sheet_of = [&ctx](const RefArea& member) -> const Sheet* {
+    if (member.sheet_first != member.sheet_last) {
+      return nullptr;
+    }
+    std::string_view name;
+    if (!ref_sheet_name(ctx, member.sheet_first, &name)) {
+      return nullptr;
+    }
+    return name.empty() ? ctx.current_sheet() : &ctx.workbook()->sheet(member.sheet_first);
+  };
+  const Sheet* const sheet = sheet_of(view.areas[0]);
+  for (std::uint32_t i = 0; i < view.area_count; ++i) {
+    if (sheet == nullptr || sheet_of(view.areas[i]) != sheet) {
+      *out_err = Value::error(ErrorCode::Value);
+      return false;
+    }
   }
   if (ref.ref_is_dynamic()) {
     for (std::uint32_t i = 0; i < view.area_count; ++i) {
@@ -438,6 +453,21 @@ bool resolve_endpoint(const parser::AstNode& endpoint, Arena& arena, const Funct
     if (node.kind() == parser::NodeKind::SpillRef) {
       ctx.note_dynamic_read(*out_sheet, DeclaredRect{*out_top_row, *out_bottom_row, *out_left_col, *out_right_col});
     }
+    return true;
+  }
+  // A union endpoint stands for the box of its areas.
+  if (node.kind() == parser::NodeKind::UnionOp) {
+    const Value ref = eval_node_ref(node, arena, registry, ctx);
+    const Value box = ref.is_ref() ? ref_range(ref, ref, arena, ctx) : ref;
+    RefArea area{};
+    if (!box.is_ref() || !one_area_of(box, ctx, out_sheet, &area)) {
+      *fault = OperandFault::of(box, ErrorCode::Value);
+      return false;
+    }
+    *out_top_row = area.row_first;
+    *out_left_col = area.col_first;
+    *out_bottom_row = area.row_last;
+    *out_right_col = area.col_last;
     return true;
   }
   if (node.kind() == parser::NodeKind::NameRef || parser::is_self_book_name_ref(node)) {

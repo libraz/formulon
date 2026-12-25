@@ -45,6 +45,16 @@ void ExpectError(const Value& v, ErrorCode expected, std::string_view formula) {
   EXPECT_EQ(v.as_error(), expected) << formula;
 }
 
+// A union as a `:` endpoint stands for the box of all its areas: `(A1,B1):C1` is A1:C1.
+TEST(RangeEndpoint, UnionEndpointIsTheBoxOfItsAreas) {
+  Workbook wb = NamedEndpointBook();
+  ExpectNumber(EvalSourceIn("=AREAS((A1,B1):C1)", wb, wb.sheet(0)), 1.0, "AREAS");
+  ExpectNumber(EvalSourceIn("=SHEETS((A1,B1):C1)", wb, wb.sheet(0)), 1.0, "SHEETS");
+  ExpectNumber(EvalSourceIn("=SUM((A1,B1):C1)", wb, wb.sheet(0)), 36.0, "SUM");
+  ExpectNumber(EvalSourceIn("=ROWS(A1:(B1,C2))", wb, wb.sheet(0)), 2.0, "right union");
+  ExpectNumber(EvalSourceIn("=COLUMNS(A1:(B1,C2))", wb, wb.sheet(0)), 3.0, "right union");
+}
+
 TEST(ReferenceCall, CallEndpointRangeSpillsAsAValue) {
   Workbook wb = ColumnOfTen();
   const Value v = EvalSourceIn("=A1:INDEX(A1:A10,3)", wb, wb.sheet(0));

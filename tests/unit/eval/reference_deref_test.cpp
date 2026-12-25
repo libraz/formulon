@@ -357,8 +357,15 @@ TEST_F(DerefTest, RangeOverWholeColumnsKeepsTheAxisMark) {
 }
 
 TEST_F(DerefTest, RangeRejectsNonAreas) {
+  // A union operand is no rejection: the box bounds every one of its areas.
   const Value u = ref_union(AreaRef(0, 0, 0, 0), AreaRef(2, 2, 2, 2), arena_, Ctx());
-  ExpectError(ref_range(u, AreaRef(0, 0, 0, 0), arena_, Ctx()), ErrorCode::Value, "union operand");
+  const Value box = ref_range(u, AreaRef(1, 1, 1, 1), arena_, Ctx());
+  ASSERT_TRUE(box.is_ref());
+  ASSERT_EQ(box.ref_form(), RefForm::kArea);
+  EXPECT_EQ(box.as_ref().areas[0].row_first, 0U);
+  EXPECT_EQ(box.as_ref().areas[0].row_last, 2U);
+  EXPECT_EQ(box.as_ref().areas[0].col_first, 0U);
+  EXPECT_EQ(box.as_ref().areas[0].col_last, 2U);
   ExpectError(ref_range(Value::number(1.0), AreaRef(0, 0, 0, 0), arena_, Ctx()), ErrorCode::Value, "number operand");
   ExpectError(ref_range(Value::error(ErrorCode::Div0), AreaRef(0, 0, 0, 0), arena_, Ctx()), ErrorCode::Div0,
               "error operand");
