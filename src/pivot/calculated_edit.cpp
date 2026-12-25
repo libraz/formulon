@@ -612,6 +612,12 @@ Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vecto
         data_field.show_as_base_item.reset();
       }
     }
+    // A blank marker stays after the same real item.
+    for (PivotMarkerItem& marker : table->mutable_fields()[field].marker_items) {
+      if (marker.after_items > *position) {
+        --marker.after_items;
+      }
+    }
     shift_area_positions(table->mutable_formats(), field, *position);
     shift_area_positions(table->mutable_chart_formats(), field, *position);
   }

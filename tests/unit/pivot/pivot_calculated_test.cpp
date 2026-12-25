@@ -393,6 +393,28 @@ TEST_F(PivotCalculated, RemovingAnItemMovesTheShowAsBaseAndFormatPositionsOnItsF
   EXPECT_EQ(table.chart_formats()[1].area.references[0].items, (std::vector<std::uint32_t>{1U}));
 }
 
+// A blank marker counts the real items before it; removing one of those keeps it after the same item.
+TEST_F(PivotCalculated, RemovingAnItemKeepsABlankMarkerAfterTheSameItem) {
+  PivotTable table = BuildTable();
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "X", "North+South", host_)));
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "Y", "East*2", host_)));
+  // Items list East, North, South, X, Y: blank markers after Y, after X and after East.
+  auto& markers = table.mutable_fields()[kRegion].marker_items;
+  for (const std::size_t after : {5U, 4U, 1U}) {
+    PivotMarkerItem marker;
+    marker.type = "blank";
+    marker.after_items = after;
+    markers.push_back(marker);
+  }
+  ASSERT_TRUE(static_cast<bool>(remove_calculated_item(cache_, {&table}, 0, host_)));
+  ASSERT_EQ(table.fields()[kRegion].items.size(), 4U);
+  const auto& kept = table.fields()[kRegion].marker_items;
+  ASSERT_EQ(kept.size(), 3U);
+  EXPECT_EQ(kept[0].after_items, 4U);
+  EXPECT_EQ(kept[1].after_items, 3U);
+  EXPECT_EQ(kept[2].after_items, 1U);
+}
+
 TEST_F(PivotCalculated, AFieldAnotherFormulaNamesCannotBeRemoved) {
   PivotTable table = BuildTable();
   ASSERT_TRUE(static_cast<bool>(add_calculated_field(cache_, {&table}, "Price", "Amt/Qty", host_)));
