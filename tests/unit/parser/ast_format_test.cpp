@@ -381,6 +381,20 @@ TEST(AstFormat, ExtensionlessBookScopeThroughTheWorkbookIndexer) {
 
 // A cell callee prints bare unless it would re-read as the function it is
 // spelled like.
+TEST(AstFormat, UnqualifiedNameCalleeKeepsItsParentheses) {
+  Arena a;
+  const AstNode* const args[] = {make_literal(a, Value::number(1.0))};
+  const AstNode* call = make_lambda_call(a, make_name_ref(a, "Fn"), args, 1U);
+  const std::string formatted = format_formula(*call);
+  EXPECT_EQ(formatted, "(Fn)(1)");
+  const std::string source = "=" + formatted;
+  Arena b;
+  Parser p(source, b);
+  const AstNode* root = p.parse();
+  ASSERT_NE(root, nullptr);
+  EXPECT_EQ(root->kind(), NodeKind::LambdaCall);
+}
+
 TEST(AstFormat, CellReferenceCallee) {
   ExpectRoundTripsToSame("=A1(1)");
   ExpectRoundTripsToSame("=$A$1(1)");

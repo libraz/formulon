@@ -208,7 +208,6 @@ namespace {
 bool CalleePrintsBare(const AstNode& callee) {
   switch (callee.kind()) {
     case NodeKind::Lambda:
-    case NodeKind::NameRef:
     case NodeKind::LambdaCall:
     case NodeKind::UnionOp:  // prints its own parentheses
       return true;
@@ -233,6 +232,9 @@ bool CalleePrintsBare(const AstNode& callee) {
       };
       return is_cell(left) && is_cell(right) && CalleePrintsBare(right);
     }
+    case NodeKind::NameRef:
+      // A bare `Fn(1)` re-parses as a function call; only a qualified name opens a LambdaCall unparenthesised.
+      return !callee.as_name_sheet().empty() || is_self_book_name_ref(callee) || is_book_scope_external_name(callee);
     default:
       return is_self_book_name_ref(callee) || is_book_scope_external_name(callee);
   }
