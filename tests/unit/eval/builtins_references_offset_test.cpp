@@ -14,6 +14,29 @@ namespace eval {
 namespace {
 using namespace references_test_helpers;
 
+// rows / cols / height / width each keep an error value, report a failed
+// coercion as its error, and read a blank cell as 0.
+TEST(BuiltinsOffset, ScalarArgumentErrorsAndCoercion) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(5.0));  // A1
+  wb.sheet(0).set_cell_value(0, 2, Value::text("x"));    // C1; B1 stays blank
+  const std::pair<const char*, ErrorCode> errors[] = {
+      {"=OFFSET(A1,#N/A,0)", ErrorCode::NA},     {"=OFFSET(A1,\"x\",0)", ErrorCode::Value},
+      {"=OFFSET(A1,0,C1)", ErrorCode::Value},    {"=OFFSET(A1,0,0,\"x\")", ErrorCode::Value},
+      {"=OFFSET(A1,0,0,1,#N/A)", ErrorCode::NA}, {"=OFFSET(A1,#N/A,\"x\")", ErrorCode::NA},
+  };
+  for (const auto& [src, code] : errors) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), code) << src;
+  }
+  for (const char* src : {"=OFFSET(A1,B1,B1)", "=OFFSET(A1,\"0\",FALSE)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 5.0) << src;
+  }
+}
+
 TEST(BuiltinsOffset, NegativeOffsetIntoGrid) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::number(10.0));

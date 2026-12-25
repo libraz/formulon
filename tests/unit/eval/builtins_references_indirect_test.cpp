@@ -90,6 +90,28 @@ TEST(BuiltinsIndirect, GarbageTextIsRefError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Ref);
 }
 
+// ref_text and a1 each keep an error value, report a failed coercion as its
+// error, and read a blank cell as "" / FALSE.
+TEST(BuiltinsIndirect, ScalarArgumentErrorsAndCoercion) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(5.0));  // A1
+  wb.sheet(0).set_cell_value(0, 2, Value::text("x"));    // C1; B1 stays blank
+  const std::pair<const char*, ErrorCode> errors[] = {
+      {"=INDIRECT(#DIV/0!)", ErrorCode::Div0},    {"=INDIRECT(B1)", ErrorCode::Ref},
+      {"=INDIRECT(\"A1\",#N/A)", ErrorCode::NA},  {"=INDIRECT(\"A1\",\"x\")", ErrorCode::Value},
+      {"=INDIRECT(\"A1\",C1)", ErrorCode::Value}, {"=INDIRECT(\"A1\",B1)", ErrorCode::Ref},
+      {"=INDIRECT(#N/A,\"x\")", ErrorCode::NA},
+  };
+  for (const auto& [src, code] : errors) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), code) << src;
+  }
+  const Value v = EvalSourceIn("=INDIRECT(\"R1C1\",B1)", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), 5.0);
+}
+
 TEST(BuiltinsIndirect, UnknownSheetIsRefError) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=INDIRECT(\"NoSuch!A1\")", wb, wb.sheet(0));

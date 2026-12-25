@@ -14,11 +14,11 @@
 #include "eval/lazy_impls.h"
 #include "eval/omitted_arg.h"
 #include "eval/range_args.h"
+#include "eval/scalar_args.h"
 #include "eval/tail_array.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
-#include "utils/status_macros.h"
 #include "utils/text_ops.h"
 #include "utils/utf8_length.h"
 #include "value.h"
@@ -261,12 +261,10 @@ Value eval_textjoin_lazy(const parser::AstNode& call, Arena& arena, const Functi
   // ignore_empty (arg 1): scalar only; omitted is TRUE, a blank reference FALSE.
   bool ignore_empty = true;
   if (!is_omitted_arg(call.as_call_arg(1))) {
-    const Value ignore_v = eval_node(call.as_call_arg(1), arena, registry, ctx);
-    if (ignore_v.is_error()) {
-      return ignore_v;
+    Value ignore_err = Value::blank();
+    if (!eval_bool_arg(call.as_call_arg(1), arena, registry, ctx, ignore_empty, ignore_err)) {
+      return ignore_err;
     }
-    ASSIGN_OR_RETURN_WITH(auto ignore_c, coerce_to_bool(ignore_v), Value::error);
-    ignore_empty = ignore_c;
   }
   if (delim_cell_error.is_error()) {
     return delim_cell_error;

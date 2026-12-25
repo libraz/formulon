@@ -354,6 +354,12 @@ TEST(BuiltinsTextSplit, ErrorInTextPropagates) {
   EXPECT_EQ(v.as_error(), ErrorCode::Div0);
 }
 
+TEST(BuiltinsTextSplit, TextErrorWinsOverADelimiterError) {
+  const Value v = EvalSrc("=TEXTSPLIT(#N/A, 1/0)");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::NA);
+}
+
 TEST(BuiltinsTextSplit, ErrorInColDelimPropagates) {
   const Value v = EvalSrc("=TEXTSPLIT(\"a,b\", 1/0)");
   ASSERT_TRUE(v.is_error());

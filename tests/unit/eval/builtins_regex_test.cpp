@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
@@ -183,6 +184,25 @@ TEST(RegexTest, ErrorInPatternPropagates) {
   const Value v = EvalSource("=REGEXTEST(\"hello\", #N/A)");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::NA);
+}
+
+// A one-cell array text reads its cell as a scalar; the pattern and the
+// replacement read a non-text scalar as its text.
+TEST(RegexTest, ScalarTextArgumentsReadTheirValue) {
+  for (const auto& [src, code] :
+       {std::pair<const char*, ErrorCode>{"=REGEXTEST({#N/A}, \"a\")", ErrorCode::NA},
+        std::pair<const char*, ErrorCode>{"=REGEXREPLACE(\"abc\", \"b\", #DIV/0!)", ErrorCode::Div0},
+        std::pair<const char*, ErrorCode>{"=REGEXREPLACE(\"abc\", #N/A, #DIV/0!)", ErrorCode::NA}}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), code) << src;
+  }
+  const Value t = EvalSource("=REGEXTEST({\"aTRUEc\"}, TRUE)");
+  ASSERT_TRUE(t.is_boolean());
+  EXPECT_TRUE(t.as_boolean());
+  const Value r = EvalSource("=REGEXREPLACE(\"abc\", \"b\", 12)");
+  ASSERT_TRUE(r.is_text());
+  EXPECT_EQ(r.as_text(), "a12c");
 }
 
 // ---------------------------------------------------------------------------

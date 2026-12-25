@@ -23,6 +23,7 @@
 #include "eval/name_env_resolve.h"
 #include "eval/omitted_arg.h"
 #include "eval/range_resolvers.h"
+#include "eval/scalar_args.h"
 #include "eval/structured_ref_project.h"
 #include "parser/ast.h"
 #include "parser/reference.h"
@@ -84,17 +85,9 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
 
   bool a1_style = true;
   if (arity == 2U) {
-    const Value a1_val = eval_node(call.as_call_arg(1), arena, registry, ctx);
-    if (a1_val.is_error()) {
-      *out_error = a1_val;
+    if (!eval_bool_arg(call.as_call_arg(1), arena, registry, ctx, a1_style, *out_error)) {
       return false;
     }
-    auto b = coerce_to_bool(a1_val);
-    if (!b) {
-      *out_error = Value::error(b.error());
-      return false;
-    }
-    a1_style = b.value();
   }
   const std::string& src = text_exp.value();
   if (src.empty()) {
@@ -245,18 +238,7 @@ bool compute_offset_rect(const parser::AstNode& call, Arena& arena, const Functi
   // Evaluate rows / cols and optional height / width in turn as numbers. Any
   // error propagates with its original code.
   auto eval_number = [&](std::uint32_t idx, double* out_val) -> bool {
-    const Value v = eval_node(call.as_call_arg(idx), arena, registry, ctx);
-    if (v.is_error()) {
-      *out_error = v;
-      return false;
-    }
-    auto coerced = coerce_to_number(v);
-    if (!coerced) {
-      *out_error = Value::error(coerced.error());
-      return false;
-    }
-    *out_val = coerced.value();
-    return true;
+    return eval_number_arg(call.as_call_arg(idx), arena, registry, ctx, *out_val, *out_error);
   };
 
   // Height / width get a slightly different coercion than rows_off /

@@ -9,6 +9,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
@@ -98,6 +99,19 @@ TEST(BuiltinsText2TextJoin, ErrorInTextArgPropagates) {
   const Value v = EvalSource("=TEXTJOIN(\",\", TRUE, \"a\", #REF!, \"b\")");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Ref);
+}
+
+TEST(BuiltinsText2TextJoin, IgnoreEmptyKeepsItsErrorAndCoercion) {
+  for (const auto& [src, code] :
+       {std::pair<const char*, ErrorCode>{"=TEXTJOIN(\",\", #N/A, \"a\")", ErrorCode::NA},
+        std::pair<const char*, ErrorCode>{"=TEXTJOIN(\",\", \"x\", \"a\")", ErrorCode::Value}}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), code) << src;
+  }
+  const Value v = EvalSource("=TEXTJOIN(\",\", \"FALSE\", \"a\", \"\", \"b\")");
+  ASSERT_TRUE(v.is_text());
+  EXPECT_EQ(v.as_text(), "a,,b");
 }
 
 TEST(BuiltinsText2TextJoin, ErrorInDelimiterPropagates) {
