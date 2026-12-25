@@ -97,6 +97,16 @@ const FAMILIES = {
     setup: (wb) => wb.addShape(0, { presetGeometry: 'rect', anchor: { fromRow: 1, fromCol: 1, toRow: 4, toCol: 4 } }),
     apply: (wb, patch, id) => wb.updateShape(0, id, patch),
   },
+  'Chart.updateLegend': {
+    keys: ['position', 'overlay', 'hiddenEntries'],
+    clearable: [],
+    setup: (wb) => {
+      wb.setNumber(0, 0, 0, 1);
+      wb.setNumber(0, 1, 0, 2);
+      return wb.addChart(0, { source: 'A1:A2' });
+    },
+    apply: (wb, patch, id) => wb.updateChartLegend(0, id, patch),
+  },
   'Sheet.updateProtectedRange': {
     keys: [
       'name',
@@ -123,6 +133,13 @@ const FAMILIES = {
     },
     apply: (wb, patch, name) => wb.updateProtectedRange(0, name, patch),
     read: (wb, name) => wb.getProtectedRange(0, name),
+  },
+  'Sheet.updateCfRule': {
+    // The nested rule payloads are not clearable; a rule is re-typed through `type`.
+    keys: ['colorScale', 'dataBar', 'iconSet'],
+    clearable: [],
+    setup: (wb) => wb.addCfRule(0, { ranges: [RANGE], type: 1, operator: 6, formula1: '10' }),
+    apply: (wb, patch, id) => wb.updateCfRule(0, id, patch),
   },
   'Sheet.updateSparklineGroup': {
     keys: [

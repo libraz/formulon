@@ -676,29 +676,19 @@ void JsWorkbook::updateChartLegend(uint32_t sheet, uint32_t objectId, val patch)
   }
   JsNarrowNumericReader reader("Chart.updateLegend");
   const val spec = js_object_or_empty(patch);
-  const val position_value = reader.value(spec, "position", "position");
-  const val overlay_value = reader.value(spec, "overlay", "overlay");
-  const val hidden_value = reader.value(spec, "hiddenEntries", "hiddenEntries");
-  const std::vector<uint32_t> hidden = read_indices(reader, hidden_value, "hiddenEntries");
-  if (!reader.ok()) {
-    return;
-  }
   fm_chart_legend_patch_t p = FM_STRUCT_INIT(fm_chart_legend_patch_t);
-  if (js_value_present(position_value)) {
-    p.position_op = FM_PATCH_OP_SET;
-    p.position = reader.i32_value(position_value, 0, "position");
-  }
-  if (js_value_present(overlay_value)) {
-    p.overlay_op = FM_PATCH_OP_SET;
-    p.overlay = reader.boolean_value(overlay_value, false) ? 1 : 0;
-  }
-  if (!reader.ok()) {
-    return;
-  }
-  if (js_value_present(hidden_value)) {
+  js_patch_int(reader, spec, "position", "position", false, &p.position_op, &p.position);
+  js_patch_flag(reader, spec, "overlay", "overlay", &p.overlay_op, &p.overlay);
+  std::vector<uint32_t> hidden;
+  const val hidden_value = reader.value(spec, "hiddenEntries", "hiddenEntries");
+  if (js_patch_key(reader, hidden_value, "hiddenEntries", false) == JsPatchKey::kSet) {
+    hidden = read_indices(reader, hidden_value, "hiddenEntries");
     p.hidden_entries_op = FM_PATCH_OP_SET;
     p.hidden_entries = data_or_null(hidden);
     p.hidden_entries_count = static_cast<uint32_t>(hidden.size());
+  }
+  if (!reader.ok()) {
+    return;
   }
   succeeded(fm_sheet_update_chart_legend(handle_, sheet, objectId, &p));
 }

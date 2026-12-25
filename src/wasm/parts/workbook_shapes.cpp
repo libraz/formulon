@@ -186,16 +186,10 @@ void pull_text_props_patch(JsNarrowNumericReader& reader, const emscripten::val&
   num("textInsetRightPt", &s->text_inset_right_pt_op, &s->text_inset_right_pt);
   num("textInsetBottomPt", &s->text_inset_bottom_pt_op, &s->text_inset_bottom_pt);
   num("fontSizePt", &s->font_size_pt_op, &s->font_size_pt);
-  const emscripten::val color = reader.value(patch, "fontColor", "patch.fontColor");
-  if (!reader.ok() || color.isUndefined()) {
-    return;
+  emscripten::val color;
+  if (js_patch_begin(reader, patch, "fontColor", "patch.fontColor", true, &s->font_color_op, &color)) {
+    s->font_color = read_drawing_color(reader, arena, color, "patch.fontColor");
   }
-  if (color.isNull()) {
-    s->font_color_op = FM_PATCH_OP_CLEAR;
-    return;
-  }
-  s->font_color = read_drawing_color(reader, arena, color, "patch.fontColor");
-  s->font_color_op = FM_PATCH_OP_SET;
 }
 
 /// Reads the shape fields `patch` carries; an omitted field is `KEEP`. `fill` / `line` take the chart paint
@@ -215,10 +209,8 @@ fm_shape_patch_t pull_shape_patch(JsNarrowNumericReader& reader, const emscripte
                   [&](const char* name, const emscripten::val& v, const char* path) {
                     fm_shape_adjust_patch_t entry{};
                     entry.name = name;
-                    if (v.isNull()) {
-                      entry.value_op = FM_PATCH_OP_CLEAR;
-                    } else {
-                      entry.value_op = FM_PATCH_OP_SET;
+                    entry.value_op = static_cast<fm_patch_op_t>(js_patch_key(reader, v, path, true));
+                    if (entry.value_op == FM_PATCH_OP_SET) {
                       entry.value = reader.i32_value(v, 0, path);
                     }
                     store.adjust_patch.push_back(entry);

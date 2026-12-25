@@ -567,7 +567,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
   patch.time_period_op = PatchI32(reader, in, "timePeriod", &patch.time_period);
 
   Napi::Object color_scale;
-  if (reader.Object(in, "colorScale", &color_scale)) {
+  if (PatchObject(reader, in, "colorScale", &color_scale)) {
     fm_cf_color_scale_patch_t& cs = patch.color_scale;
     cs.thresholds_op = cfvo_list(color_scale, "thresholds", &color_scale_thresholds);
     const Napi::Value colors = reader.Get(color_scale, "colors");
@@ -584,7 +584,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     }
   }
   Napi::Object data_bar;
-  if (reader.Object(in, "dataBar", &data_bar)) {
+  if (PatchObject(reader, in, "dataBar", &data_bar)) {
     fm_cf_data_bar_patch_t& db = patch.data_bar;
     db.min_op = cfvo_one(data_bar, "min", &db.min, false);
     db.max_op = cfvo_one(data_bar, "max", &db.max, false);
@@ -601,7 +601,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     db.direction_op = PatchNullableI32(reader, data_bar, "direction", &db.direction);
   }
   Napi::Object icon_set;
-  if (reader.Object(in, "iconSet", &icon_set)) {
+  if (PatchObject(reader, in, "iconSet", &icon_set)) {
     fm_cf_icon_set_patch_t& is = patch.icon_set;
     is.name_op = PatchI32(reader, icon_set, "name", &is.name);
     is.thresholds_op = cfvo_list(icon_set, "thresholds", &icon_set_thresholds);

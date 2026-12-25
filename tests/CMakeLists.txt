@@ -883,6 +883,8 @@ formulon_add_binding_drift_test(binding_drift_test_imports test-imports)
 formulon_add_binding_drift_test(binding_drift_sheet_kind_guard sheet-kind-guard)
 # A positional argument that must be an array is registered with the array mask, not the object mask.
 formulon_add_binding_drift_test(binding_drift_positional_kinds positional-kinds)
+# A patch reader is used only on a `_patch_t`, and a `_patch_t` is read only through one.
+formulon_add_binding_drift_test(binding_drift_patch_reads patch-reads)
 # The name ledger is well-formed: unique names, known surfaces, `was` chains.
 add_test(
   NAME ApiNamesValidate

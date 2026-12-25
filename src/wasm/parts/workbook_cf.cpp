@@ -549,12 +549,13 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
     *count = static_cast<uint32_t>(store.size());
   };
   // A nested payload patch: an object whose own keys are the payload's fields.
-  const auto nested = [&](const char* key, const char* field) {
+  const auto nested = [&](const char* key, const char* field, emscripten::val* out) {
     const emscripten::val v = reader.value(patch, key, field);
     if (js_patch_key(reader, v, field, false) != JsPatchKey::kSet || !reader.require_object(v, field)) {
-      return emscripten::val::undefined();
+      return false;
     }
-    return v;
+    *out = v;
+    return true;
   };
 
   js_patch_int(reader, patch, "priority", "priority", false, &p.priority_op, &p.priority);
@@ -580,8 +581,8 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
   js_patch_string(reader, patch, "text", "text", false, text[2], &p.text_op, &p.text);
   js_patch_int(reader, patch, "timePeriod", "timePeriod", false, &p.time_period_op, &p.time_period);
 
-  const emscripten::val color_scale = nested("colorScale", "colorScale");
-  if (!color_scale.isUndefined()) {
+  emscripten::val color_scale;
+  if (nested("colorScale", "colorScale", &color_scale)) {
     fm_cf_color_scale_patch_t& cs = p.color_scale;
     cfvo_list(color_scale, "thresholds", "colorScale.thresholds", &cs.thresholds_op, color_scale_thresholds,
               &cs.thresholds, &cs.thresholds_count);
@@ -594,8 +595,8 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
       cs.colors_count = static_cast<uint32_t>(color_scale_colors.size());
     }
   }
-  const emscripten::val data_bar = nested("dataBar", "dataBar");
-  if (!data_bar.isUndefined()) {
+  emscripten::val data_bar;
+  if (nested("dataBar", "dataBar", &data_bar)) {
     fm_cf_data_bar_patch_t& db = p.data_bar;
     cfvo(data_bar, "min", "dataBar.min", false, &db.min_op, &db.min);
     cfvo(data_bar, "max", "dataBar.max", false, &db.max_op, &db.max);
@@ -614,8 +615,8 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
     color(data_bar, "axisColor", "dataBar.axisColor", true, &db.axis_color_op, &db.axis_color);
     js_patch_int(reader, data_bar, "direction", "dataBar.direction", true, &db.direction_op, &db.direction);
   }
-  const emscripten::val icon_set = nested("iconSet", "iconSet");
-  if (!icon_set.isUndefined()) {
+  emscripten::val icon_set;
+  if (nested("iconSet", "iconSet", &icon_set)) {
     fm_cf_icon_set_patch_t& is = p.icon_set;
     js_patch_int(reader, icon_set, "name", "iconSet.name", false, &is.name_op, &is.name);
     cfvo_list(icon_set, "thresholds", "iconSet.thresholds", &is.thresholds_op, icon_set_thresholds, &is.thresholds,

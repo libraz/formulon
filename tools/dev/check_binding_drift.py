@@ -152,6 +152,15 @@ Checks:
                   registration whose raw layout does not follow its d.ts
                   signature is judged by the `RAW_LAYOUT_KINDS` table of
                   binding_drift/positional_kinds.py instead.
+  patch-reads
+                  A patch reader (`ClassifyPatchKey`, `Probe`, `Read*Op`,
+                  `Patch*`, `js_patch_*`, a `WR*` field-table row) resolves to
+                  a C record named `_patch_t`, by its `_op` argument, `&var.x`
+                  destination or `var.x_op =` target. A function that reads a
+                  JS object and sets `_op` members uses a reader, and never
+                  tests null or undefined by hand beside it. No header struct
+                  outside `_patch_t` has `fm_patch_op_t` members, except the
+                  one listed row, reported once it stops matching.
   tristate-reads
                   Every read of an `fm_tristate_t` field in the WASM / Node
                   glue and the Python package decodes it explicitly (compared
@@ -249,6 +258,7 @@ from binding_drift.declaration_checks import (
 )
 from binding_drift.engine_messages import check_engine_messages
 from binding_drift.patch_nullability import check_patch_nullability
+from binding_drift.patch_reads import check_patch_reads
 from binding_drift.positional_kinds import check_positional_kinds
 from binding_drift.python_checks import (
     check_python_call_signatures,
@@ -300,6 +310,7 @@ CHECKS = {
     "engine-messages": check_engine_messages,
     "sheet-kind-guard": check_sheet_kind_guard,
     "positional-kinds": check_positional_kinds,
+    "patch-reads": check_patch_reads,
     "tristate-reads": check_tristate_reads,
     "style-record-fields": check_style_record_fields,
     "staged-dist": check_staged_dist,
