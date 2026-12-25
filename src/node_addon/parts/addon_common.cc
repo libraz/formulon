@@ -1235,6 +1235,18 @@ bool ReadCellRectArg(CheckedSpecReader& reader, const Napi::CallbackInfo& info, 
   return reader.Object(value, name.c_str(), &object) && ReadCellRect(reader, object, out);
 }
 
+bool ReadRequiredCellRect(CheckedSpecReader& reader, const Napi::Value& value, const char* name, fm_cell_rect_t* out) {
+  *out = fm_cell_rect_t{};
+  Napi::Object object;
+  if (!reader.Object(value, name, &object)) {
+    if (reader.ok()) {
+      reader.FailRequired(name);
+    }
+    return false;
+  }
+  return ReadCellRect(reader, object, out);
+}
+
 bool ReadCellRects(CheckedSpecReader& reader, const Napi::Value& value, const char* key,
                    std::vector<fm_cell_rect_t>* out) {
   out->clear();
@@ -1278,25 +1290,6 @@ fm_color_t PullColorSpec(CheckedSpecReader& reader, const Napi::Object& owner, c
 fm_color_t ReadColorSpec(CheckedSpecReader& reader, const Napi::Value& value, const char* key) {
   Napi::Object v;
   return reader.Object(value, key, &v) ? ColorSpecFields(reader, v) : fm_color_t{};
-}
-
-// Reads the range at `info[idx]`; a missing/nullish argument reads as all
-// zeros, while a supplied non-object is rejected by the reader.
-bool CellRectArg(CheckedSpecReader& reader, const Napi::CallbackInfo& info, size_t idx, fm_cell_rect_t* out) {
-  *out = fm_cell_rect_t{};
-  if (info.Length() <= idx) {
-    return true;
-  }
-  Napi::Value value = info[idx];
-  Napi::Value present;
-  if (!reader.Value(value, "range", &present)) {
-    return reader.ok();
-  }
-  Napi::Object object;
-  if (!reader.Object(present, "range", &object)) {
-    return false;
-  }
-  return ReadCellRect(reader, object, out);
 }
 
 }  // namespace formulon_node

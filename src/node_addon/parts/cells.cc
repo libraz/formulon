@@ -405,7 +405,7 @@ Napi::Value Workbook::GetCellsInRange(const Napi::CallbackInfo& info) {
   const uint32_t limit = ArgU32(info, 3);
   CheckedSpecReader reader(env);
   fm_cell_rect_t range{};
-  if (!CellRectArg(reader, info, 1, &range)) {
+  if (!ReadRequiredCellRect(reader, info[1], "range", &range)) {
     return env.Undefined();
   }
   fm_cell_range_t* page = nullptr;

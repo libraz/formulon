@@ -125,11 +125,7 @@ std::string JsWorkbook::formatReference(emscripten::val range, emscripten::val o
   std::string sheet_store;
   const char* sheet_name = reader.optional_string(range, "sheetName", sheet_store, "sheetName");
   const val rect_value = reader.value(range, "rect", "rect");
-  if (reader.ok() && !js_value_present(rect_value)) {
-    reject(kReferenceTypeError, binding::argument_message("Workbook.formatReference", "range.rect", "is required"));
-    return std::string();
-  }
-  const fm_cell_rect_t rect = js_pull_range(rect_value, &reader);
+  const fm_cell_rect_t rect = js_pull_range(rect_value, &reader, "range.rect");
   const bool absolute = reader.boolean(opts, "absolute", false, "absolute");
   if (!reader.ok()) {
     return std::string();

@@ -459,9 +459,6 @@ void edit_cells(fm_workbook_t* wb, uint32_t sheet, const emscripten::val& range,
     return;
   }
   JsNarrowNumericReader reader(operation);
-  if (!reader.require_object(range, "range")) {
-    return;
-  }
   const fm_cell_rect_t rect = js_pull_range(range, &reader);
   if (!reader.ok()) {
     return;
@@ -831,7 +828,7 @@ double JsWorkbook::partialRecalc(uint32_t sheet, emscripten::val viewport) {
     return 0.0;
   }
   JsNarrowNumericReader reader("Sheet.recalcViewport");
-  const fm_cell_rect_t vp = js_pull_range(viewport, &reader);
+  const fm_cell_rect_t vp = js_pull_range(viewport, &reader, "viewport");
   if (!reader.ok()) {
     return 0.0;
   }

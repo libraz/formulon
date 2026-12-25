@@ -312,8 +312,14 @@ def _param_names(text: str | None = None) -> dict[str, list[str]]:
 def _call(label: str, supplied: int, names: dict[str, list[str]]) -> list[object]:
     """`[label, [name per raw argument]]` of one registered function, as the Node addon's `PublicArgumentName`
     resolves it: the arguments the facade supplies have no name. Internal methods without a declared signature
-    get their parameter names from the ledger."""
-    return [label, [""] * supplied + names.get(label, [])]
+    get their parameter names from the ledger. The `ooxml` namespaces share their owner's raw methods, so a row
+    missing under the owner's label is keyed by the namespace class."""
+    declared = names.get(label)
+    if declared is None:
+        owner, _, method = label.partition(".")
+        namespace = {"Sheet": "SheetOoxml", "Workbook": "WorkbookOoxml"}.get(owner)
+        declared = names.get(f"{namespace}.{method}", []) if namespace else []
+    return [label, [""] * supplied + declared]
 
 
 def _calls(

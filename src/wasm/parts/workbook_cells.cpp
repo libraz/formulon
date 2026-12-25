@@ -458,11 +458,7 @@ uint32_t JsWorkbook::createTable(uint32_t sheet, emscripten::val spec) {
     return 0U;
   }
   JsNarrowNumericReader reader("Sheet.addTable");
-  fm_cell_rect_t rect{};
-  const emscripten::val range = reader.value(spec, "range", "range");
-  if (reader.require_object(range, "range")) {
-    rect = js_pull_range(range, &reader);
-  }
+  const fm_cell_rect_t rect = js_pull_range(reader.value(spec, "range", "range"), &reader);
   const std::string name = reader.string(spec, "name", "name");
   // An omitted `styleName` applies the workbook default; `styled: false` creates no style element.
   std::string style_store;
@@ -556,10 +552,11 @@ void JsWorkbook::updateTable(uint32_t sheet, uint32_t idx, emscripten::val spec)
 
   JsNarrowNumericReader reader("Table.update");
   fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
-  const emscripten::val rect_value = reader.value(spec, "rect", "rect");
-  if (reader.ok() && js_patch_key(reader, rect_value, "rect", false) == JsPatchKey::kSet) {
+  // The facade passes the public `range` as `rect`; errors name `range`.
+  const emscripten::val rect_value = reader.value(spec, "rect", "range");
+  if (reader.ok() && js_patch_key(reader, rect_value, "range", false) == JsPatchKey::kSet) {
     patch.range_op = FM_PATCH_OP_SET;
-    patch.range = js_pull_range(rect_value, &reader);
+    patch.range = js_pull_range(rect_value, &reader, "range");
   }
   js_patch_flag(reader, spec, "headerRow", "headerRow", &patch.header_row_op, &patch.header_row);
   js_patch_flag(reader, spec, "totalsRow", "totalsRow", &patch.totals_row_op, &patch.totals_row);

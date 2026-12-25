@@ -476,10 +476,9 @@ Napi::Value Workbook::UpdateSheetFormatDefaults(const Napi::CallbackInfo& info) 
 
 Napi::Value Workbook::GetCellRectPt(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  const Napi::Object range = ArgObject(info, 1);
   CheckedSpecReader reader(env);
   fm_cell_rect_t cells{};
-  if (!ReadCellRect(reader, range, &cells)) {
+  if (!ReadCellRectArg(reader, info, 1, &cells)) {
     return env.Undefined();
   }
   fm_rect_pt_info_t rect = FM_STRUCT_INIT(fm_rect_pt_info_t);

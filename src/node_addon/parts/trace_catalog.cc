@@ -126,7 +126,7 @@ Napi::Value Workbook::SetArrayFormula(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   CheckedSpecReader reader(env);
   fm_cell_rect_t rect{};
-  if (!ReadCellRectArg(reader, info, 1, &rect)) {
+  if (!ReadRequiredCellRect(reader, info[1], "range", &rect)) {
     return env.Undefined();
   }
   return StatusCall(info, [&](fm_workbook_t* handle) {

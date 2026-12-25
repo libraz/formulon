@@ -23,7 +23,7 @@ fm_cell_rect_t js_pull_range(const emscripten::val& v, JsNarrowNumericReader* re
     return fm_cell_rect_t{};
   }
   fm_cell_rect_t m{};
-  if (!js_value_present(v)) {
+  if (!reader->require_object(v, std::string(field).c_str())) {
     return m;
   }
   m.first_row = reader->required_u32(v, "firstRow", binding::field_path(field, "firstRow").c_str());

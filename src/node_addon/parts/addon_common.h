@@ -506,6 +506,10 @@ bool ReadCellRect(CheckedSpecReader& reader, const Napi::Object& range, fm_cell_
 /// (`range.firstRow is required`), as the WASM reader does.
 bool ReadCellRectArg(CheckedSpecReader& reader, const Napi::CallbackInfo& info, size_t idx, fm_cell_rect_t* out);
 
+/// Reads the required `CellRect` record `value`, which `reader.Get` read under the key `name`: nullish is
+/// `<path> is required`, a non-record `<path> must be an object`, a missing coordinate `<path>.firstRow is required`.
+bool ReadRequiredCellRect(CheckedSpecReader& reader, const Napi::Value& value, const char* name, fm_cell_rect_t* out);
+
 /// Reads the `{ kind, rgb, theme, tint, indexed }` colour specification out
 /// of `owner[key]`. An absent object leaves `kind` at `FM_COLOR_KIND_NONE` (no
 /// colour). A supplied selector is authoritative; this binding does not
@@ -519,10 +523,6 @@ fm_color_t ReadColorSpec(CheckedSpecReader& reader, const Napi::Value& value, co
 /// missing array, or a missing element, reads as nothing.
 bool ReadCellRects(CheckedSpecReader& reader, const Napi::Value& value, const char* key,
                    std::vector<fm_cell_rect_t>* out);
-
-/// Reads the range at `info[idx]`; a missing/nullish argument reads as all
-/// zeros, while a supplied non-object is rejected by the reader.
-bool CellRectArg(CheckedSpecReader& reader, const Napi::CallbackInfo& info, size_t idx, fm_cell_rect_t* out);
 
 // ---------------------------------------------------------------------
 // Positional arguments. The registration guard in `workbook_class.cc`

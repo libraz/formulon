@@ -48,7 +48,8 @@ emscripten::val JsWorkbook::addDataTable(uint32_t sheet, emscripten::val spec) {
   JsNarrowNumericReader reader("Sheet.addDataTable");
   fm_data_table_t table = FM_STRUCT_INIT(fm_data_table_t);
   if (js_value_present(spec)) {
-    table.rect = js_pull_range(reader.value(spec, "rect", "rect"), &reader);
+    // The facade passes the public `range` as `rect`; errors name `range`.
+    table.rect = js_pull_range(reader.value(spec, "rect", "range"), &reader);
     pull_input(reader, spec, "rowInput", &table.has_row_input, &table.row_input_row, &table.row_input_col);
     pull_input(reader, spec, "columnInput", &table.has_column_input, &table.column_input_row, &table.column_input_col);
   }

@@ -57,7 +57,7 @@ emscripten::val JsWorkbook::addMerge(uint32_t sheet, emscripten::val range) {
 }
 
 void JsWorkbook::removeMerge(uint32_t sheet, emscripten::val range) {
-  edit_merge(handle_, sheet, range, "removeMerge", &fm_sheet_remove_merge);
+  edit_merge(handle_, sheet, range, "Sheet.removeMerge", &fm_sheet_remove_merge);
 }
 
 void JsWorkbook::removeMergeAt(uint32_t sheet, uint32_t index) {
@@ -439,11 +439,7 @@ bool read_hyperlink(JsNarrowNumericReader& reader, const emscripten::val& link, 
   if (!reader.ok()) {
     return false;
   }
-  if (!js_value_present(range)) {
-    reader.fail_required("link.range");
-    return false;
-  }
-  hl->rect = js_pull_range(range, &reader);
+  hl->rect = js_pull_range(range, &reader, "link.range");
   return reader.ok();
 }
 
@@ -482,7 +478,7 @@ void JsWorkbook::insertHyperlinkAt(uint32_t sheet, uint32_t index, emscripten::v
 }
 
 void JsWorkbook::removeHyperlink(uint32_t sheet, emscripten::val range) {
-  edit_merge(handle_, sheet, range, "removeHyperlink", &fm_sheet_remove_hyperlink);
+  edit_merge(handle_, sheet, range, "Sheet.removeHyperlink", &fm_sheet_remove_hyperlink);
 }
 
 void JsWorkbook::removeHyperlinkAt(uint32_t sheet, uint32_t index) {

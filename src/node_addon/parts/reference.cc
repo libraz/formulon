@@ -80,14 +80,7 @@ Napi::Value Workbook::FormatReference(const Napi::CallbackInfo& info) {
   std::string sheet_name;
   const bool has_sheet = reader.String(range, "sheetName", &sheet_name);
   fm_cell_rect_t rect{};
-  Napi::Object rect_object;
-  if (!reader.Object(range, "rect", &rect_object)) {
-    if (reader.ok()) {
-      ThrowArgumentTypeError(env, "range.rect", "is required");
-    }
-    return env.Undefined();
-  }
-  if (!ReadCellRect(reader, rect_object, &rect)) {
+  if (!ReadRequiredCellRect(reader, reader.Get(range, "rect"), "range.rect", &rect)) {
     return env.Undefined();
   }
   const bool absolute = reader.ok() && reader.Bool(options, "absolute", false);

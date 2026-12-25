@@ -55,7 +55,7 @@ Napi::Value InvokeMergeEdit(const Napi::CallbackInfo& info, fm_workbook_t* const
   Napi::Env env = info.Env();
   CheckedSpecReader reader(env);
   fm_cell_rect_t range{};
-  if (!CellRectArg(reader, info, 1, &range)) {
+  if (!ReadCellRectArg(reader, info, 1, &range)) {
     return env.Undefined();
   }
   return edit(handle, Workbook::ArgU32(info, 0), range);
@@ -100,7 +100,7 @@ Napi::Value Workbook::GetMergesInRange(const Napi::CallbackInfo& info) {
   Napi::Array arr = Napi::Array::New(env);
   CheckedSpecReader reader(env);
   fm_cell_rect_t range{};
-  if (!CellRectArg(reader, info, 1, &range)) {
+  if (!ReadCellRectArg(reader, info, 1, &range)) {
     return env.Undefined();
   }
   const uint32_t sheet = ArgU32(info, 0);
@@ -370,19 +370,7 @@ bool ReadHyperlinkInput(CheckedSpecReader& reader, const Napi::Object& in, fm_hy
   hl->location = reader.OptionalCString(in, "location");
   hl->display = reader.OptionalCString(in, "display");
   hl->tooltip = reader.OptionalCString(in, "tooltip");
-  const Napi::Value value = reader.Get(in, "range");
-  if (!reader.ok()) {
-    return false;
-  }
-  if (IsNullish(value)) {
-    reader.FailRequired("range");
-    return false;
-  }
-  Napi::Object range;
-  if (!reader.Object(value, "range", &range)) {
-    return false;
-  }
-  (void)ReadCellRect(reader, range, &hl->rect);
+  (void)ReadRequiredCellRect(reader, reader.Get(in, "range"), "range", &hl->rect);
   return reader.ok();
 }
 

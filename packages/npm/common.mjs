@@ -5975,9 +5975,9 @@ function renamed(record, from, to) {
   return { ...rest, [to]: value };
 }
 
-/** `record` with each `[from, to]` of `pairs` renamed. */
-function renamedAll(record, pairs) {
-  return pairs.reduce((out, [from, to]) => renamed(out, from, to), record);
+/** The required `CellRect` `value` (a record, or A1 text resolved on the active sheet) as a record. */
+function requireRect(raw, value, label) {
+  return requireObject(normalizeAddress(raw, 'CellRect', value, undefined, label), label);
 }
 
 /** The text `value` (a `SheetRect`, or an A1 string resolved on `sheet`) is as a sheet-qualified reference. */
@@ -9078,8 +9078,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const label = argLabel(where, 0);
       requireObject(input, label);
       const raw = rawOf(this.#workbook);
-      const range = typeof input.range === 'string' ? rangeAddress(raw, input.range, `${label}.range`) : input.range;
-      const spec = { rect: requireObject(range, `${label}.range`) };
+      const spec = { rect: requireRect(raw, input.range, `${label}.range`) };
       for (const key of ['rowInput', 'columnInput']) {
         if (!present(input[key])) continue;
         const { row, col } = addressOf(raw, input[key], `${label}.${key}`);
@@ -9205,8 +9204,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
 
     #editCells(where, rawName, range, shift) {
       const raw = rawOf(this.#workbook);
-      const rect = normalizeAddress(raw, 'CellRect', range, undefined, argLabel(where, 0));
-      requireObject(rect, argLabel(where, 0));
+      const rect = requireRect(raw, range, argLabel(where, 0));
       requireInteger(shift, argLabel(where, 1));
       raw[rawName](this.#current(), rect, shift);
     }
@@ -9355,9 +9353,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const label = argLabel(where, 0);
       requireObject(arrayFormula, label);
       const raw = rawOf(this.#workbook);
-      const { range } = arrayFormula;
-      const rect =
-        typeof range === 'string' ? rangeAddress(raw, range, `${label}.range`) : requireObject(range, `${label}.range`);
+      const rect = requireRect(raw, arrayFormula.range, `${label}.range`);
       const formula = requireString(arrayFormula.formula, `${label}.formula`);
       raw.setArrayFormula(this.#current(), rect, formula);
     }
@@ -9430,8 +9426,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     if (!present(link.target) && !present(link.location)) {
       throw new TypeError(`${label}.location is required when target is null`);
     }
-    if (link.range === undefined || link.range === null) throw new TypeError(`${label}.range is required`);
-    return { ...link, range: normalizeAddress(raw, 'CellRect', link.range, undefined, `${label}.range`) };
+    return { ...link, range: requireRect(raw, link.range, `${label}.range`) };
   }
 
   class Workbook {

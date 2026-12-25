@@ -479,7 +479,7 @@ emscripten::val snapshot_bytes(fm_status_t rc, uint8_t* data, std::size_t len);
 
 /// Reads a `CellRect` record with the explicit numeric reader; every field is
 /// required, and `field` (the record's path under the call's record parameter)
-/// names it in a rejection. A missing / nullish record reads as all zeros.
+/// names it in a rejection, and a missing / nullish record is `<field> is required`.
 fm_cell_rect_t js_pull_range(const emscripten::val& v, JsNarrowNumericReader* reader, std::string_view field = "range");
 
 /// Reads the `CellRect` array `array` itself (a positional argument); `field`

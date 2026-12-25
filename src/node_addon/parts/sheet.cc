@@ -117,7 +117,7 @@ Napi::Value InvokeCellShiftEdit(const Napi::CallbackInfo& info, fm_workbook_t* c
   Napi::Env env = info.Env();
   CheckedSpecReader reader(env);
   fm_cell_rect_t range{};
-  if (!CellRectArg(reader, info, 1, &range)) {
+  if (!ReadCellRectArg(reader, info, 1, &range)) {
     return env.Undefined();
   }
   return ValueOrThrow(env, fn(handle, Workbook::ArgU32(info, 0), &range, Workbook::ArgI32(info, 2)), env.Undefined());
@@ -310,10 +310,7 @@ Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
   const Napi::Object spec = ArgObject(info, 1);
   CheckedSpecReader reader(env);
   fm_cell_rect_t rect{};
-  Napi::Object rect_object;
-  if (reader.RequiredObject(spec, "range", &rect_object)) {
-    ReadCellRect(reader, rect_object, &rect);
-  }
+  ReadRequiredCellRect(reader, reader.Get(spec, "range"), "range", &rect);
   std::string name;
   std::string style_name;
   reader.String(spec, "name", &name);
@@ -404,8 +401,10 @@ Napi::Value Workbook::UpdateTable(const Napi::CallbackInfo& info) {
   const Napi::Object spec = ArgObject(info, 2);
   CheckedSpecReader reader(env);
   fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
-  Napi::Object rect_object;
-  if (PatchObject(reader, spec, "rect", &rect_object) && ReadCellRect(reader, rect_object, &patch.range)) {
+  // The facade passes the public `range` as `rect`; errors name `range`.
+  const Napi::Value rect = reader.Get(spec, "rect");
+  if (ClassifyPatchKey(reader, rect, "range", false) == PatchKey::kSet &&
+      ReadRequiredCellRect(reader, rect, "range", &patch.range)) {
     patch.range_op = FM_PATCH_OP_SET;
   }
   patch.header_row_op = PatchBool(reader, spec, "headerRow", &patch.header_row);

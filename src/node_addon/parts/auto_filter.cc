@@ -27,15 +27,6 @@ Napi::Value Workbook::SetAutoFilterXml(const Napi::CallbackInfo& info) {
 
 namespace {
 
-bool PullRange(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, fm_cell_rect_t* out) {
-  *out = fm_cell_rect_t{};
-  Napi::Object object;
-  if (!reader.Object(spec, key, &object)) {
-    return reader.ok();
-  }
-  return ReadCellRect(reader, object, out);
-}
-
 Napi::Object FilterColumnToJs(Napi::Env env, const fm_filter_column_t& c) {
   Napi::Object o = Napi::Object::New(env);
   o.Set("columnOffset", JsNumber(env, c.column_offset));
@@ -255,7 +246,7 @@ void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoF
 void ReadSortCondition(CheckedSpecReader& reader, const Napi::Object& spec, AutoFilterInput& in,
                        fm_sort_condition_t& c) {
   c = fm_sort_condition_t{};
-  PullRange(reader, spec, "range", &c.ref);
+  ReadRequiredCellRect(reader, reader.Get(spec, "range"), "range", &c.ref);
   c.descending = reader.Flag(spec, "descending", false);
   c.sort_by = reader.I32(spec, "sortBy", 0);
   std::string custom_list;
@@ -277,7 +268,7 @@ bool ReadAutoFilter(CheckedSpecReader& reader, const Napi::CallbackInfo& info, s
     return false;
   }
   fm_auto_filter_t& f = in.filter;
-  PullRange(reader, spec, "range", &f.range);
+  ReadRequiredCellRect(reader, reader.Get(spec, "range"), "range", &f.range);
   Napi::Array columns;
   if (reader.Array(spec, "columns", &columns)) {
     for (uint32_t i = 0; i < columns.Length() && reader.ok(); ++i) {
@@ -320,7 +311,7 @@ bool ReadAutoFilter(CheckedSpecReader& reader, const Napi::CallbackInfo& info, s
   f.column_count = static_cast<uint32_t>(in.columns.size());
   f.has_sort = has_sort ? 1 : 0;
   if (has_sort) {
-    PullRange(reader, sort, "range", &f.sort_ref);
+    ReadRequiredCellRect(reader, reader.Get(sort, "range"), "range", &f.sort_ref);
     f.column_sort = reader.Flag(sort, "columnSort", false);
     f.case_sensitive = reader.Flag(sort, "caseSensitive", false);
     f.sort_method = reader.I32(sort, "sortMethod", 0);

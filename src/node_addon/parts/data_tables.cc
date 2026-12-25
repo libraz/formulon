@@ -40,11 +40,8 @@ Napi::Value Workbook::AddDataTable(const Napi::CallbackInfo& info) {
   const Napi::Object spec = ArgObject(info, 1);
   CheckedSpecReader reader(env);
   fm_data_table_t table = FM_STRUCT_INIT(fm_data_table_t);
-  Napi::Object rect;
   // The facade passes the public `range` as `rect`; errors name `range`.
-  if (reader.Object(reader.Get(spec, "rect"), "range", &rect)) {
-    ReadCellRect(reader, rect, &table.rect);
-  }
+  ReadRequiredCellRect(reader, reader.Get(spec, "rect"), "range", &table.rect);
   PullInput(reader, spec, "rowInput", &table.has_row_input, &table.row_input_row, &table.row_input_col);
   PullInput(reader, spec, "columnInput", &table.has_column_input, &table.column_input_row, &table.column_input_col);
   if (!reader.ok()) {
