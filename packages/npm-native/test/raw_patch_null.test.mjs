@@ -246,6 +246,17 @@ const LEGEND_ENTRY_REFUSALS = [
   ['an out-of-range element', [0, 2 ** 32], 'hiddenEntries[1] is too large'],
 ];
 
+// `hiddenSeries` and `hiddenCategories` of the raw `setChartFilter(sheet, id, hiddenSeries, hiddenCategories)` read
+// the same index list, each bad element labelled with its list and index. A list that is not an array is a
+// positional argument the positional checks refuse, so only the element cases apply.
+const filterRefusals = (key) =>
+  LEGEND_ENTRY_REFUSALS.filter(([what]) => what !== 'a non-array').map(([what, list, text]) => [
+    what,
+    key,
+    list,
+    text.replace('hiddenEntries', key),
+  ]);
+
 const legendChart = (wb) => FAMILIES['Chart.updateLegend'].setup(wb);
 
 for (const [what, hiddenEntries, text] of LEGEND_ENTRY_REFUSALS) {
@@ -258,6 +269,17 @@ for (const [what, hiddenEntries, text] of LEGEND_ENTRY_REFUSALS) {
       ]) {
         assert.throws(apply, (e) => e.message.includes(text), `expected "${text}"`);
       }
+    });
+  });
+}
+
+for (const [what, key, list, text] of [...filterRefusals('hiddenSeries'), ...filterRefusals('hiddenCategories')]) {
+  test(`Chart.setFilter: ${what} in ${key} is refused`, () => {
+    withWorkbook((wb) => {
+      const id = legendChart(wb);
+      const apply = () =>
+        wb.setChartFilter(0, id, key === 'hiddenSeries' ? list : [], key === 'hiddenSeries' ? [] : list);
+      assert.throws(apply, (e) => e.message.includes(text), `expected "${text}"`);
     });
   });
 }

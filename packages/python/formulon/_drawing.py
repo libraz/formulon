@@ -704,7 +704,8 @@ class Chart(_Snapshotable):
         """Replace the legend with ``legend`` (the record :meth:`get_properties` returns), or remove it with ``None``.
 
         Removing the legend of a chart that has none does nothing.
-        ``legend.hidden_entries`` holds series ``c:idx`` values.
+        ``legend.hidden_entries`` holds series ``c:idx`` values. A field of ``legend`` that is ``None`` takes its
+        default: ``RIGHT``, no overlay, no hidden entries.
 
         Raises:
           TypeError: when ``legend`` is neither a :class:`ChartLegend` nor ``None``.
@@ -717,14 +718,17 @@ class Chart(_Snapshotable):
             ptr = 0
             if legend is not None:
                 ptr = scope.struct_array(S.CHART_LEGEND, 1)
+                position = ChartLegendPosition.RIGHT if legend.position is None else legend.position
+                overlay = False if legend.overlay is None else legend.overlay
+                hidden_entries = [] if legend.hidden_entries is None else legend.hidden_entries
                 S.CHART_LEGEND.pack(
                     LIB,
                     ptr,
                     {
-                        "position": _sint(legend.position, "position"),
-                        "overlay": int(_require_bool(legend.overlay, "legend.overlay")),
-                        "hidden_entries": _id_array(legend.hidden_entries, "hidden_entries", scope),
-                        "hidden_entries_count": _uint(len(legend.hidden_entries), "hidden_entries_count"),
+                        "position": _sint(position, "position"),
+                        "overlay": int(_require_bool(overlay, "legend.overlay")),
+                        "hidden_entries": _id_array(hidden_entries, "hidden_entries", scope),
+                        "hidden_entries_count": _uint(len(hidden_entries), "hidden_entries_count"),
                     },
                 )
             _check(LIB.fm_sheet_set_chart_legend(h, sheet, object_id, ptr))

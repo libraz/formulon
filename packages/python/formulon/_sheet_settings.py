@@ -105,13 +105,13 @@ class ChartsheetProtectionInput:
     hash_value: Optional[str] = None
     #: The salt the password hash was computed with, stored as given; omitted or ``None`` is absent.
     salt_value: Optional[str] = None
-    #: The number of hash iterations; omitted is 0, which is absent.
+    #: The number of hash iterations; omitted or ``None`` is 0, which is absent.
     spin_count: int = 0
     #: The legacy 16-bit password hash, as the hex text Excel writes; omitted or ``None`` is absent.
     legacy_password_hash: Optional[str] = None
-    #: ``True`` when users may edit the chart sheet's content; default ``False``.
+    #: ``True`` when users may edit the chart sheet's content; omitted or ``None`` is ``False``.
     allow_edit_content: bool = False
-    #: ``True`` when users may edit the chart sheet's objects; default ``False``.
+    #: ``True`` when users may edit the chart sheet's objects; omitted or ``None`` is ``False``.
     allow_edit_objects: bool = False
 
 
@@ -178,39 +178,39 @@ class SheetProtectionInput:
     hash_value: Optional[str] = None
     #: The salt the password hash was computed with, stored as given; omitted or ``None`` is absent.
     salt_value: Optional[str] = None
-    #: The number of hash iterations; omitted is 0, which is absent.
+    #: The number of hash iterations; omitted or ``None`` is 0, which is absent.
     spin_count: int = 0
     #: The legacy 16-bit password hash, as the hex text Excel writes; omitted or ``None`` is absent.
     legacy_password_hash: Optional[str] = None
-    #: ``True`` when users may edit objects (shapes, charts, pictures) on the protected sheet; default ``False``.
+    #: ``True`` when users may edit objects (shapes, charts, pictures) on the protected sheet; omitted or ``None`` is ``False``.
     allow_edit_objects: bool = False
-    #: ``True`` when users may edit scenarios on the protected sheet; default ``False``.
+    #: ``True`` when users may edit scenarios on the protected sheet; omitted or ``None`` is ``False``.
     allow_edit_scenarios: bool = False
-    #: ``True`` when users may format cells on the protected sheet; default ``False``.
+    #: ``True`` when users may format cells on the protected sheet; omitted or ``None`` is ``False``.
     allow_format_cells: bool = False
-    #: ``True`` when users may format columns on the protected sheet; default ``False``.
+    #: ``True`` when users may format columns on the protected sheet; omitted or ``None`` is ``False``.
     allow_format_columns: bool = False
-    #: ``True`` when users may format rows on the protected sheet; default ``False``.
+    #: ``True`` when users may format rows on the protected sheet; omitted or ``None`` is ``False``.
     allow_format_rows: bool = False
-    #: ``True`` when users may insert columns on the protected sheet; default ``False``.
+    #: ``True`` when users may insert columns on the protected sheet; omitted or ``None`` is ``False``.
     allow_insert_columns: bool = False
-    #: ``True`` when users may insert rows on the protected sheet; default ``False``.
+    #: ``True`` when users may insert rows on the protected sheet; omitted or ``None`` is ``False``.
     allow_insert_rows: bool = False
-    #: ``True`` when users may insert hyperlinks on the protected sheet; default ``False``.
+    #: ``True`` when users may insert hyperlinks on the protected sheet; omitted or ``None`` is ``False``.
     allow_insert_hyperlinks: bool = False
-    #: ``True`` when users may delete columns on the protected sheet; default ``False``.
+    #: ``True`` when users may delete columns on the protected sheet; omitted or ``None`` is ``False``.
     allow_delete_columns: bool = False
-    #: ``True`` when users may delete rows on the protected sheet; default ``False``.
+    #: ``True`` when users may delete rows on the protected sheet; omitted or ``None`` is ``False``.
     allow_delete_rows: bool = False
-    #: ``True`` when users may select locked cells on the protected sheet; default ``True``.
+    #: ``True`` when users may select locked cells on the protected sheet; omitted or ``None`` is ``True``.
     allow_select_locked_cells: bool = True
-    #: ``True`` when users may select unlocked cells on the protected sheet; default ``True``.
+    #: ``True`` when users may select unlocked cells on the protected sheet; omitted or ``None`` is ``True``.
     allow_select_unlocked_cells: bool = True
-    #: ``True`` when users may sort on the protected sheet; default ``False``.
+    #: ``True`` when users may sort on the protected sheet; omitted or ``None`` is ``False``.
     allow_sort: bool = False
-    #: ``True`` when users may use AutoFilter on the protected sheet; default ``False``.
+    #: ``True`` when users may use AutoFilter on the protected sheet; omitted or ``None`` is ``False``.
     allow_auto_filter: bool = False
-    #: ``True`` when users may use PivotTables on the protected sheet; default ``False``.
+    #: ``True`` when users may use PivotTables on the protected sheet; omitted or ``None`` is ``False``.
     allow_pivot_tables: bool = False
 
 

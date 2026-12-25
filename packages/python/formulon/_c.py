@@ -163,6 +163,15 @@ def _call_message(constraint: str, label: str = "") -> str:
     return " ".join(part for part in (label or _call_label(), constraint) if part)
 
 
+def _checked_stated(given: Dict[str, object]) -> Dict[str, object]:
+    """``given`` without its ``*_stated`` keys that are ``None`` (read-only keys, ignored); any other must be a ``bool``."""
+    out = {key: value for key, value in given.items() if not (key.endswith("_stated") and value is None)}
+    for key, value in out.items():
+        if key.endswith("_stated"):
+            _require_bool(value, key)
+    return out
+
+
 def _without_unstated(given: Dict[str, object], read: Callable[[], object]) -> Dict[str, object]:
     """``given`` without each field ``x`` passed back beside ``x_stated=False`` while the record ``read()``
     returns leaves ``x`` unstated at the same value (api-conventions rule 26).

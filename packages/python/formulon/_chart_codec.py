@@ -64,6 +64,9 @@ _CHART_ROLES = ("name", "categories", "values", "x", "y", "size")
 
 # (patch key, C field, scalar kind) per patch struct.
 _MARKER_PATCH_SPEC = (("symbol", "symbol", "i32"), ("size_pt", "size_pt", "f64"))
+_MARKER_PATCH_CLEARABLE = ("size_pt", "fill", "line")
+# The marker keys the paint encoders write, so the field spec does not list them.
+_MARKER_PATCH_PAINT = ("fill", "line")
 _LABELS_PATCH_SPEC = (
     ("show_value", "show_value", "bool"),
     ("show_category", "show_category", "bool"),
@@ -371,7 +374,7 @@ def _encode_display_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]
 
 
 def _encode_marker_patch(patch: Mapping, scope: _ArgScope, path: str = "marker") -> Dict[str, object]:
-    out = _encode_clearable_patch(_MARKER_PATCH_SPEC, ("size_pt",), patch, path, scope, ("fill", "line"))
+    out = _encode_clearable_patch(_MARKER_PATCH_SPEC, _MARKER_PATCH_CLEARABLE, patch, path, scope, _MARKER_PATCH_PAINT)
     _encode_paint_patches(out, patch, scope, path)
     return out
 

@@ -152,8 +152,9 @@ class PrintSettingsTests(unittest.TestCase):
             self.assertEqual(ws.get_page_setup().scale_pct, current.scale_pct + 20)
             ws.update_page_setup(paper_size_stated=True)
             self.assertFalse(ws.get_page_setup().paper_size_stated)
-            with self.assertRaisesRegex(TypeError, r"update_page_setup.*bool"):
-                ws.update_page_setup(scale_pct_stated=None)  # type: ignore[arg-type]
+            before = ws.get_page_setup()
+            ws.update_page_setup(scale_pct_stated=None)  # type: ignore[arg-type]
+            self.assertEqual(ws.get_page_setup(), before)
             with self.assertRaisesRegex(TypeError, r"update_page_setup.*bool"):
                 ws.update_page_setup(fit_to_page_stated=1)  # type: ignore[arg-type]
             stated = ws.get_page_setup()
@@ -181,8 +182,9 @@ class PrintSettingsTests(unittest.TestCase):
             self.assertEqual(ws.get_page_margins().left_in, current.left_in + 0.25)
             ws.update_page_margins(top_in_stated=True)
             self.assertFalse(ws.get_page_margins().top_in_stated)
-            with self.assertRaisesRegex(TypeError, r"update_page_margins.*bool"):
-                ws.update_page_margins(left_in_stated=None)  # type: ignore[arg-type]
+            before = ws.get_page_margins()
+            ws.update_page_margins(left_in_stated=None)  # type: ignore[arg-type]
+            self.assertEqual(ws.get_page_margins(), before)
             stated = ws.get_page_margins()
             ws.update_page_margins(left_in=stated.left_in, left_in_stated=False)
             self.assertEqual(ws.get_page_margins(), stated)
@@ -199,8 +201,9 @@ class PrintSettingsTests(unittest.TestCase):
             self.assertEqual(ws.get_print_options().grid_lines, not current.grid_lines)
             ws.update_print_options(headings_stated=True)
             self.assertFalse(ws.get_print_options().headings_stated)
-            with self.assertRaisesRegex(TypeError, r"update_print_options.*bool"):
-                ws.update_print_options(grid_lines_stated=None)  # type: ignore[arg-type]
+            before = ws.get_print_options()
+            ws.update_print_options(grid_lines_stated=None)  # type: ignore[arg-type]
+            self.assertEqual(ws.get_print_options(), before)
             stated = ws.get_print_options()
             ws.update_print_options(grid_lines=stated.grid_lines, grid_lines_stated=False)
             self.assertEqual(ws.get_print_options(), stated)
@@ -217,8 +220,9 @@ class PrintSettingsTests(unittest.TestCase):
             self.assertEqual(ws.get_header_footer().different_first, not current.different_first)
             ws.update_header_footer(scale_with_doc_stated=True)
             self.assertFalse(ws.get_header_footer().scale_with_doc_stated)
-            with self.assertRaisesRegex(TypeError, r"update_header_footer.*bool"):
-                ws.update_header_footer(different_first_stated=None)  # type: ignore[arg-type]
+            before = ws.get_header_footer()
+            ws.update_header_footer(different_first_stated=None)  # type: ignore[arg-type]
+            self.assertEqual(ws.get_header_footer(), before)
             stated = ws.get_header_footer()
             ws.update_header_footer(different_first=stated.different_first, different_first_stated=False)
             self.assertEqual(ws.get_header_footer(), stated)

@@ -41,6 +41,7 @@ from ._c import (
     _argument_message,
     _call_label,
     _call_message,
+    _checked_stated,
     _NoCopy,
     _past_count,
     _refuse_none_keys,
@@ -4030,9 +4031,21 @@ class Sheet(_NoCopy):
                     LIB,
                     ptr,
                     {
-                        "spin_count": _uint(protection.spin_count, "spin_count"),
-                        "allow_edit_content": int(_require_bool(protection.allow_edit_content, "allow_edit_content")),
-                        "allow_edit_objects": int(_require_bool(protection.allow_edit_objects, "allow_edit_objects")),
+                        "spin_count": _uint(
+                            0 if protection.spin_count is None else protection.spin_count, "spin_count"
+                        ),
+                        "allow_edit_content": int(
+                            _require_bool(
+                                False if protection.allow_edit_content is None else protection.allow_edit_content,
+                                "allow_edit_content",
+                            )
+                        ),
+                        "allow_edit_objects": int(
+                            _require_bool(
+                                False if protection.allow_edit_objects is None else protection.allow_edit_objects,
+                                "allow_edit_objects",
+                            )
+                        ),
                     },
                 )
                 for fld in S.SHEET_PROTECTION_TEXT_FIELDS:
@@ -4053,7 +4066,7 @@ class Sheet(_NoCopy):
 
         The defaults of :class:`SheetProtectionInput` are those of Excel's
         Protect Sheet dialog. A :class:`SheetProtection` read back is
-        accepted as it is. Unprotecting an unprotected sheet does nothing.
+        accepted as it is. A field given as ``None`` takes its default. Unprotecting an unprotected sheet does nothing.
 
         Raises:
           TypeError: when ``protection`` is neither a :class:`SheetProtectionInput`,
@@ -4069,14 +4082,14 @@ class Sheet(_NoCopy):
             ptr = 0
             if protection is not None:
                 ptr = scope.struct(S.SHEET_PROTECTION)
-                values: Dict[str, int] = {"spin_count": _uint(protection.spin_count, "spin_count")}
+                spin_count = 0 if protection.spin_count is None else protection.spin_count
+                values: Dict[str, int] = {"spin_count": _uint(spin_count, "spin_count")}
                 for flag in S.SHEET_PROTECTION_ALLOW_FLAGS:
                     value = getattr(protection, flag)
-                    values[flag] = (
-                        _tristate_default(value, flag)
-                        if flag in self._PROTECT_TRISTATE
-                        else int(_require_bool(value, flag))
-                    )
+                    if flag in self._PROTECT_TRISTATE:
+                        values[flag] = _tristate_default(value, flag)
+                    else:
+                        values[flag] = int(_require_bool(False if value is None else value, flag))
                 S.SHEET_PROTECTION.pack(LIB, ptr, values)
                 for fld in S.SHEET_PROTECTION_TEXT_FIELDS:
                     S.write_str_field(
@@ -6286,7 +6299,7 @@ class Sheet(_NoCopy):
         ``orientation=None`` removes the stated orientation; the sheet then
         prints portrait.
         The ``*_stated`` arguments are accepted so a record read by :meth:`get_page_setup` goes back whole;
-        ``x_stated=False`` beside an argument ``x`` at the value the record now reads leaves ``x`` unstated.
+        ``x_stated=False`` beside an argument ``x`` at the value the record now reads leaves ``x`` unstated. A ``*_stated`` argument given as ``None`` is ignored.
 
         Raises:
           TypeError: when a non-nullable argument is ``None``, or a ``*_stated`` argument is not a ``bool``.
@@ -6308,9 +6321,7 @@ class Sheet(_NoCopy):
             )
             if value is not UNCHANGED
         }
-        for name in given:
-            if name.endswith("_stated"):
-                _require_bool(given[name], name)
+        given = _checked_stated(given)
         _refuse_none_keys(given, _CLEARABLE_PAGE_SETUP_NAMES)
         given = _without_unstated(given, self.get_page_setup)
         values: Dict[str, object] = {}
@@ -6359,7 +6370,7 @@ class Sheet(_NoCopy):
         subtracts these from the paper, so such a value does not describe a
         printable body.
         The ``*_stated`` arguments are accepted so a record read by :meth:`get_page_margins` goes back whole;
-        ``x_stated=False`` beside an argument ``x`` at the value the record now reads leaves ``x`` unstated.
+        ``x_stated=False`` beside an argument ``x`` at the value the record now reads leaves ``x`` unstated. A ``*_stated`` argument given as ``None`` is ignored.
         """
         margins = ("left_in", "right_in", "top_in", "bottom_in", "header_in", "footer_in")
         given = {
@@ -6380,9 +6391,7 @@ class Sheet(_NoCopy):
             )
             if value is not UNCHANGED
         }
-        for name in given:
-            if name.endswith("_stated"):
-                _require_bool(given[name], name)
+        given = _checked_stated(given)
         _refuse_none_keys(given)
         given = _without_unstated(given, self.get_page_margins)
         sheet = self._index()
@@ -6413,7 +6422,7 @@ class Sheet(_NoCopy):
         """Update ``<printOptions>``; an omitted argument keeps its attribute.
 
         The ``*_stated`` arguments are accepted so a record read by :meth:`get_print_options` goes back whole;
-        ``x_stated=False`` beside an argument ``x`` at the value the record now reads leaves ``x`` unstated.
+        ``x_stated=False`` beside an argument ``x`` at the value the record now reads leaves ``x`` unstated. A ``*_stated`` argument given as ``None`` is ignored.
 
         Raises:
           TypeError: when an argument is not a ``bool`` (``None`` included).
@@ -6432,9 +6441,7 @@ class Sheet(_NoCopy):
             )
             if value is not UNCHANGED
         }
-        for name in given:
-            if name.endswith("_stated"):
-                _require_bool(given[name], name)
+        given = _checked_stated(given)
         _refuse_none_keys(given)
         given = _without_unstated(given, self.get_print_options)
         values: Dict[str, object] = {}
@@ -6476,7 +6483,7 @@ class Sheet(_NoCopy):
         (``"&C&\\"MS Gothic\\"Report &P/&N"``) and the engine applies the XML
         escaping.
         The ``*_stated`` arguments are accepted so a record read by :meth:`get_header_footer` goes back whole;
-        ``x_stated=False`` beside an argument ``x`` at the value the record now reads leaves ``x`` unstated.
+        ``x_stated=False`` beside an argument ``x`` at the value the record now reads leaves ``x`` unstated. A ``*_stated`` argument given as ``None`` is ignored.
 
         Raises:
           TypeError: when a flag is not a ``bool`` (``None`` included) or a
@@ -6496,9 +6503,7 @@ class Sheet(_NoCopy):
             )
             if value is not UNCHANGED
         }
-        for name in given:
-            if name.endswith("_stated"):
-                _require_bool(given[name], name)
+        given = _checked_stated(given)
         _refuse_none_keys(given)
         given = _without_unstated(given, self.get_header_footer)
         values: Dict[str, object] = {}
