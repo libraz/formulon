@@ -650,6 +650,9 @@ const AstNode* find_lambda(const AstNode& node) {
 EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
                                std::string* stored, ParseFailure* failure, EntryParse parse, bool refuse_lambda) {
   const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
+  if (!sheet_names::valid_utf8(formula)) {
+    return EntryResult::kInvalidUtf8;
+  }
   // The parser skips one '=' of its own, so a second one is refused here.
   PreparedFormula typed;
   if (const std::optional<ParseFailure> refused = refused_entry_text(formula, book, &typed)) {
@@ -660,9 +663,6 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
           refused_builtin_name_endpoint(formula, typed.root, book, Workbook::kNoSheet)) {
     *failure = *refused;
     return EntryResult::kRefused;
-  }
-  if (!sheet_names::valid_utf8(formula)) {
-    return EntryResult::kInvalidUtf8;
   }
   if (has_entered_cell_shaped_param(formula)) {
     *failure = whole_text_failure(ParseErrorCode::EntryParamShapedName, formula);
