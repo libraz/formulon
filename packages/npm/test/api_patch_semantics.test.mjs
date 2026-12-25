@@ -119,6 +119,44 @@ describe('a chart point override', () => {
       assert.equal(points[1].fill.color.base.argb >>> 0, 0xffff0000);
     });
   });
+
+  it('refuses a marker without a symbol and a line end without a type, leaving the point as it was', () => {
+    withSheet((ws) => {
+      const chart = addColumnChart(ws);
+      chart.setPoint(0, 0, 1, { fill: { color: '#336699' } });
+      const before = plain(chart.getProperties().plots[0].series[0].points);
+      for (const marker of [{}, { sizePt: 5 }, { symbol: null }]) {
+        assert.throws(
+          () => chart.setPoint(0, 0, 1, { fill: { color: '#FF0000' }, marker }),
+          (e) => e instanceof TypeError && /Chart\.setPoint point\.marker\.symbol is required/.test(e.message),
+        );
+      }
+      assert.throws(
+        () => chart.setPoint(0, 0, 1, { fill: { color: '#FF0000' }, line: { headEnd: { width: 1 } } }),
+        (e) => e instanceof TypeError && /Chart\.setPoint point\.line\.headEnd\.type is required/.test(e.message),
+      );
+      assert.throws(
+        () =>
+          chart.setPoint(0, 0, 1, {
+            fill: { color: '#FF0000' },
+            marker: { symbol: f.ChartMarkerSymbol.Square, line: { headEnd: { width: 1 } } },
+          }),
+        (e) =>
+          e instanceof TypeError && /Chart\.setPoint point\.marker\.line\.headEnd\.type is required/.test(e.message),
+      );
+      assert.deepEqual(plain(chart.getProperties().plots[0].series[0].points), before);
+    });
+  });
+
+  it('takes null colour transforms as none', () => {
+    withSheet((ws) => {
+      const chart = addColumnChart(ws);
+      chart.setPoint(0, 0, 1, { fill: { color: { base: '#336699', transforms: null } } });
+      const [point] = chart.getProperties().plots[0].series[0].points;
+      assert.equal(point.fill.color.base.argb >>> 0, 0xff336699);
+      assert.deepEqual(point.fill.color.transforms, []);
+    });
+  });
 });
 
 describe('a chart type is one vocabulary: the plot type plus a bar direction', () => {

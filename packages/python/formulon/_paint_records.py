@@ -54,8 +54,8 @@ class DrawingColorInput:
 
     #: The base colour, an RGB or theme colour.
     base: ColorInput
-    #: The transforms in document order.
-    transforms: Sequence[ColorTransform] = ()
+    #: The transforms in document order; omitted or ``None`` writes none.
+    transforms: Optional[Sequence[ColorTransform]] = ()
 
 
 @dataclass(frozen=True)

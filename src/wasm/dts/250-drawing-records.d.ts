@@ -367,11 +367,11 @@ export interface ShapePatch {
   text?: string;
   /** Whether the shape is a text box. */
   textBox?: boolean;
-  /** Update merged into the shape's own fill; `null`, or clearing every member, removes it so the shape draws its
-   *  style's. */
+  /** Update merged into the shape's own fill; `null`, or clearing every clearable member, removes it so the shape
+   *  draws its style's. */
   fill?: ChartFillPatch | null;
-  /** Update merged into the shape's own outline; `null`, or clearing every member, removes it so the shape draws its
-   *  style's. */
+  /** Update merged into the shape's own outline; `null`, or clearing every clearable member, removes it so the shape
+   *  draws its style's. */
   line?: ChartLinePatch | null;
   /** The new clockwise rotation in degrees, stored as given to 1/60000 degree; 0 removes it. */
   rotationDeg?: number;

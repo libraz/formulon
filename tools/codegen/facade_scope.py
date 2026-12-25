@@ -251,7 +251,8 @@ def handle_methods(ledger: Ledger) -> List[Tuple[str, str, int]]:
             continue
         if _dropped(entry, "js") == raw:
             continue
-        if not isinstance(entry.get("c"), str):
+        drop = entry.get("drop")
+        if not isinstance(entry.get("c"), str) and not (isinstance(drop, dict) and isinstance(drop.get("c"), str)):
             continue
         owner = common_base(handle_classes(entry), bases)
         out[raw] = (raw, f"{owner}.{name}", len(handle.get("supplies") or []))

@@ -7991,6 +7991,8 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const label = argLabel(where, 3);
       requireObject(point, label);
       refuseOtherKeys(label, point, ['index', 'fill', 'line', 'marker']);
+      if (isObject(point.marker) && (point.marker.symbol === undefined || point.marker.symbol === null))
+        throw new TypeError(`${label}.marker.symbol is required`);
       raw.setChartPoint(sheet, id, plot, seriesIndex, pointIndex, colorInputs(point, label));
     }
 

@@ -88,7 +88,8 @@ export interface Chart extends Drawing {
    *  `StatusCode.NotFound`. */
   updateSeries(plot: number, seriesId: number, patch: ChartSeriesPatch): void;
   /** Replaces the formatting of data point `pointIndex` with `point` (a {@link ChartPoint} read back; its `index`
-   *  is ignored), or with `null` removes it (doing nothing when the point has none). */
+   *  is ignored), or with `null` removes it (doing nothing when the point has none). A marker without a `symbol` and
+   *  a line end without a `type` fail with a `TypeError`. */
   setPoint(plot: number, seriesId: number, pointIndex: number, point: ChartPoint | null): void;
   /** Updates the formatting of data point `pointIndex` with the keys `patch` names. An empty patch changes
    *  nothing; a point whose override ends up empty loses it (as `setPoint(..., null)` does). */

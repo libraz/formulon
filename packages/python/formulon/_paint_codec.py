@@ -31,7 +31,8 @@ def _drawing_color_fields(value: object, label: str, scope: _ArgScope) -> Dict[s
     :class:`DrawingColorInput`; ``resolved`` and ``resolved_transparency_pct`` are never written."""
     transforms: Sequence[Any] = ()
     if isinstance(value, (DrawingColor, DrawingColorInput)):
-        base, transforms = value.base, value.transforms
+        base = value.base
+        transforms = () if value.transforms is None else value.transforms
     else:
         base = value
     fields: Dict[str, Any] = {"base": _color_fields(color_input(base, label + ".base" if transforms else label))}

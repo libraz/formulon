@@ -294,6 +294,23 @@ def _line_patch_of(line: Optional[ChartLine]) -> Optional[ChartLinePatch]:
     }
 
 
+def _require_point_members(point: ChartPoint) -> None:
+    """Refuse a marker without a symbol and a line end without a type: ``set_point`` replaces every member."""
+    marker = point.marker
+    if marker is not None and marker.symbol is None:
+        raise TypeError(_argument_message("point.marker.symbol", "is required"))
+    lines = [("point.line", point.line)]
+    if marker is not None:
+        lines.append(("point.marker.line", marker.line))
+    for path, line in lines:
+        if line is None:
+            continue
+        for key in ("head_end", "tail_end"):
+            end = getattr(line, key)
+            if end is not None and end.type is None:
+                raise TypeError(_argument_message(f"{path}.{key}.type", "is required"))
+
+
 class Drawing(_NoCopy):
     """One anchored object of a sheet's drawing, named by its object id.
 
@@ -903,13 +920,15 @@ class Chart(_Snapshotable):
         nothing.
 
         Raises:
-          TypeError: when ``point`` is neither a :class:`ChartPoint` nor ``None``.
+          TypeError: when ``point`` is neither a :class:`ChartPoint` nor ``None``, or its marker has no symbol or
+            one of its line ends has no type.
         """
         if point is None:
             self._patch_point(plot, series_id, point_index, None)
             return
         if not isinstance(point, ChartPoint):
             raise TypeError(_argument_message("point", "must be a ChartPoint"))
+        _require_point_members(point)
         # An absent member is written as ``None``, which clears whatever the point has there; a marker is
         # cleared only where the point has one, as plots without markers reject any marker key.
         if point.marker is not None:
@@ -927,14 +946,9 @@ class Chart(_Snapshotable):
                     if any(p.index == point_index and p.marker is not None for p in series.points):
                         marker = None
                     break
-        self.update_point(
-            plot,
-            series_id,
-            point_index,
-            fill=_fill_patch_of(point.fill),
-            line=_line_patch_of(point.line),
-            marker=marker,
-        )
+        members = {"fill": _fill_patch_of(point.fill), "line": _line_patch_of(point.line), "marker": marker}
+        patch = {key: value for key, value in members.items() if value is not UNCHANGED}
+        self._patch_point(plot, series_id, point_index, patch, "point")
 
     def update_point(
         self,
@@ -953,12 +967,14 @@ class Chart(_Snapshotable):
         """
         self._patch_point(plot, series_id, point_index, _given(dict(locals()), ChartPointPatch))
 
-    def _patch_point(self, plot: int, series_id: int, point_index: int, patch: Optional[Dict[str, Any]]) -> None:
-        """Apply a point patch; ``None`` clears every member."""
+    def _patch_point(
+        self, plot: int, series_id: int, point_index: int, patch: Optional[Dict[str, Any]], path: str = ""
+    ) -> None:
+        """Apply a point patch; ``None`` clears every member. ``path`` names the record the patch came from."""
         h, sheet, object_id = self._at()
         with _ArgScope() as scope:
             ptr = scope.struct_array(S.CHART_POINT_PATCH, 1)
-            fields = _encode_point_patch(patch, scope)
+            fields = _encode_point_patch(patch, scope, path)
             S.CHART_POINT_PATCH.pack(LIB, ptr, fields)
             _check(
                 LIB.fm_sheet_update_chart_point(

@@ -430,6 +430,7 @@ constexpr HandleMethod kHandleMethods[] = {
     {"renameTableColumn", "Table.renameColumn", 2},
     {"setChartFilter", "Chart.setFilter", 2},
     {"setChartLegend", "Chart.setLegend", 2},
+    {"setChartPoint", "Chart.setPoint", 2},
     {"setChartSource", "Chart.setSource", 2},
     {"setChartTitle", "Chart.setTitle", 2},
     {"setChartType", "Chart.setType", 2},

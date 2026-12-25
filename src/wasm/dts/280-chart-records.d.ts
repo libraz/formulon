@@ -550,8 +550,8 @@ export interface ChartSourceInput {
 export interface DrawingColorInput {
   /** The base colour: a `ColorKind.Rgb` or `ColorKind.Theme` colour. */
   base: ColorInput;
-  /** The transforms in document order; omitted writes none. */
-  transforms?: readonly { name: string; value?: number | null }[];
+  /** The transforms in document order; omitted or `null` writes none. */
+  transforms?: readonly { name: string; value?: number | null }[] | null;
 }
 
 /** A patch leaves an omitted field unchanged; `null` removes the element of a key that accepts it, and `none: true`

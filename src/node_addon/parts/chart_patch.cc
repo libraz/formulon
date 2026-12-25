@@ -410,8 +410,8 @@ void ReadPointPatch(CheckedSpecReader& r, const Napi::Object& spec, fm_chart_poi
   ReadMarkerPatch(r, spec, out.marker_op, out.marker);
 }
 
-/// Turns every member a replacement record left out (KEEP) into CLEAR. A marker symbol cannot be cleared, so it
-/// stays KEEP; an omitted `none` cannot be cleared either and is set false.
+/// Turns every member a replacement record left out (KEEP) into CLEAR. A marker symbol cannot be cleared; the
+/// facade refuses a marker without one. An omitted `none` cannot be cleared either and is set false.
 void ClearOmittedMembers(fm_chart_point_patch_t& patch) {
   const auto clear = [](fm_patch_op_t& op) {
     if (op == FM_PATCH_OP_KEEP) {

@@ -194,6 +194,47 @@ class ChartPatchTests(unittest.TestCase):
             chart.set_point(0, 0, 2, point)
             self.assertEqual(len(chart.get_properties().plots[0].series[0].points), 2)
 
+    def test_set_point_refuses_a_marker_without_a_symbol(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            chart.update_point(0, 0, 1, fill={"color": "#336699"})
+            before = chart.get_properties().plots[0].series[0].points
+            marker = formulon.ChartMarker(symbol=None, size_pt=5, fill=None, line=None)  # type: ignore[arg-type]
+            with self.assertRaisesRegex(TypeError, r"Chart\.set_point point\.marker\.symbol is required"):
+                chart.set_point(0, 0, 1, formulon.ChartPoint(index=1, fill=None, line=None, marker=marker))
+            self.assertEqual(chart.get_properties().plots[0].series[0].points, before)
+
+    def test_set_point_refuses_a_line_end_without_a_type(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            end = formulon.ChartLineEnd(type=None, width=None, length=None)  # type: ignore[arg-type]
+            line = formulon.ChartLine(head_end=end)
+            with self.assertRaisesRegex(TypeError, r"Chart\.set_point point\.line\.head_end\.type is required"):
+                chart.set_point(0, 0, 1, formulon.ChartPoint(index=1, fill=None, line=line, marker=None))
+            marker = formulon.ChartMarker(symbol=formulon.ChartMarkerSymbol.CIRCLE, size_pt=None, fill=None, line=line)
+            pattern = r"Chart\.set_point point\.marker\.line\.head_end\.type is required"
+            with self.assertRaisesRegex(TypeError, pattern):
+                chart.set_point(0, 0, 1, formulon.ChartPoint(index=1, fill=None, line=None, marker=marker))
+
+    def test_set_point_words_a_refusal_under_the_point_parameter(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            bad = formulon.ChartFill(color=formulon.DrawingColorInput(base=object(), transforms=()))  # type: ignore[arg-type]
+            with self.assertRaisesRegex(TypeError, r"Chart\.set_point point\.fill\.color"):
+                chart.set_point(0, 0, 1, formulon.ChartPoint(index=1, fill=bad, line=None, marker=None))
+            with self.assertRaisesRegex(TypeError, r"Chart\.update_point fill\.color"):
+                chart.update_point(0, 0, 1, fill={"color": object()})  # type: ignore[typeddict-item]
+
+    def test_set_point_takes_none_colour_transforms_as_none(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            color = formulon.DrawingColorInput(base="#336699", transforms=None)
+            chart.set_point(
+                0, 0, 1, formulon.ChartPoint(index=1, fill=formulon.ChartFill(color=color), line=None, marker=None)
+            )
+            point = chart.get_properties().plots[0].series[0].points[0]
+            self.assertEqual(point.fill.color.transforms, [])
+
     def test_legend_hidden_entries_replace_hidden_series(self) -> None:
         with Workbook.create_default() as wb:
             chart = _chart(wb)

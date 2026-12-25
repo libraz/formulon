@@ -441,16 +441,17 @@ def _encode_series_patch(patch: Mapping, scope: _ArgScope, path: str = "") -> Di
     return out
 
 
-def _encode_point_patch(patch: Optional[Mapping], scope: _ArgScope) -> Dict[str, object]:
+def _encode_point_patch(patch: Optional[Mapping], scope: _ArgScope, path: str = "") -> Dict[str, object]:
     """Encode a data-point patch; an empty patch keeps everything and ``None`` clears every member.
+    ``path`` names the record the patch came from, empty for keyword arguments.
 
     A point whose override ends empty loses its ``c:dPt``, so ``None`` is how a point override is removed.
     """
     if patch is None:
         patch = {"fill": None, "line": None, "marker": None}
     out: Dict[str, object] = {}
-    _encode_paint_patches(out, patch, scope)
-    _encode_optional_patch(out, "marker", patch, _encode_marker_patch, scope)
+    _encode_paint_patches(out, patch, scope, path)
+    _encode_optional_patch(out, "marker", patch, _encode_marker_patch, scope, path)
     return out
 
 
