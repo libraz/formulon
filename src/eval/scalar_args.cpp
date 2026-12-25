@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <utility>
 
 #include "eval/array_alloc.h"
 #include "eval/coerce.h"
@@ -46,6 +48,20 @@ bool bool_from_value(const Value& v, bool& out, Value& error_out) {
   return true;
 }
 
+bool text_from_value(const Value& v, std::string& out, Value& error_out) {
+  if (v.is_error()) {
+    error_out = v;
+    return false;
+  }
+  auto coerced = coerce_to_text(v);
+  if (!coerced) {
+    error_out = Value::error(coerced.error());
+    return false;
+  }
+  out = std::move(coerced.value());
+  return true;
+}
+
 bool eval_number_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx, double& out, Value& error_out) {
   return number_from_value(eval_node(node, arena, registry, ctx), out, error_out);
@@ -54,6 +70,11 @@ bool eval_number_arg(const parser::AstNode& node, Arena& arena, const FunctionRe
 bool eval_bool_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                    bool& out, Value& error_out) {
   return bool_from_value(eval_node(node, arena, registry, ctx), out, error_out);
+}
+
+bool eval_text_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                   std::string& out, Value& error_out) {
+  return text_from_value(eval_node(node, arena, registry, ctx), out, error_out);
 }
 
 bool eval_truncated_number_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,

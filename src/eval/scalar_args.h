@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "eval/error_origin.h"
@@ -31,6 +32,10 @@ bool number_from_value(const Value& v, double& out, Value& error_out);
 /// coercion failure is written to `error_out` and yields `false`.
 bool bool_from_value(const Value& v, bool& out, Value& error_out);
 
+/// Coerce an evaluated value through `coerce_to_text`. An error value or a
+/// coercion failure is written to `error_out` and yields `false`.
+bool text_from_value(const Value& v, std::string& out, Value& error_out);
+
 /// Evaluate `node` and coerce it to a number. On error or coercion failure
 /// writes the caller-visible error to `error_out` and returns `false`.
 bool eval_number_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
@@ -41,6 +46,12 @@ bool eval_number_arg(const parser::AstNode& node, Arena& arena, const FunctionRe
 /// returns `false`.
 bool eval_bool_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                    bool& out, Value& error_out);
+
+/// Evaluate `node` and coerce it through `coerce_to_text`. On error or
+/// coercion failure writes the caller-visible error to `error_out` and
+/// returns `false`.
+bool eval_text_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                   std::string& out, Value& error_out);
 
 /// Evaluate `node`, coerce to a finite number, and truncate toward zero.
 /// On error or coercion failure writes the caller-visible error to

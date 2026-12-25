@@ -72,14 +72,8 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
 
   // Evaluate `ref_text` first so errors propagate per the dispatcher's
   // left-most-wins rule.
-  const Value ref_val = eval_node(call.as_call_arg(0), arena, registry, ctx);
-  if (ref_val.is_error()) {
-    *out_error = ref_val;
-    return false;
-  }
-  auto text_exp = coerce_to_text(ref_val);
-  if (!text_exp) {
-    *out_error = Value::error(text_exp.error());
+  std::string src;
+  if (!eval_text_arg(call.as_call_arg(0), arena, registry, ctx, src, *out_error)) {
     return false;
   }
 
@@ -89,7 +83,6 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
       return false;
     }
   }
-  const std::string& src = text_exp.value();
   if (src.empty()) {
     *out_error = Value::error(ErrorCode::Ref);
     return false;

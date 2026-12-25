@@ -189,42 +189,16 @@ bool resolve_text_arg(const parser::AstNode& node, Arena& arena, const FunctionR
   // Mac Excel: a single-cell range broadcast collapses to a scalar
   // outcome).
   if (out.array->rows == 1U && out.array->cols == 1U) {
-    const Value& cell = out.array->cells[0];
-    if (cell.is_error()) {
-      out_err = cell;
-      return false;
-    }
-    auto t = coerce_to_text(cell);
-    if (!t) {
-      out_err = Value::error(t.error());
+    if (!text_from_value(out.array->cells[0], out.scalar, out_err)) {
       return false;
     }
     out.is_array = false;
-    out.scalar = std::move(t.value());
     out.array = nullptr;
   }
   if (!out.is_array && contains_lone_surrogate(out.scalar)) {
     out_err = Value::error(ErrorCode::Value);
     return false;
   }
-  return true;
-}
-
-// Resolves the pattern argument (scalar text, errors propagate). An empty
-// pattern is valid and matches at every position.
-bool resolve_pattern(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                     const EvalContext& ctx, std::string& out, Value& out_err) {
-  const Value v = eval_node(node, arena, registry, ctx);
-  if (v.is_error()) {
-    out_err = v;
-    return false;
-  }
-  auto t = coerce_to_text(v);
-  if (!t) {
-    out_err = Value::error(t.error());
-    return false;
-  }
-  out = std::move(t.value());
   return true;
 }
 
@@ -407,7 +381,7 @@ Value broadcast_over_text(const ArrayValue* in, Arena& arena, PerCell&& per_cell
 bool resolve_text_and_pattern(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                               const EvalContext& ctx, TextArg& text_arg, std::string& pattern, Value& err) {
   return resolve_text_arg(call.as_call_arg(0), arena, registry, ctx, text_arg, err) &&
-         resolve_pattern(call.as_call_arg(1), arena, registry, ctx, pattern, err);
+         eval_text_arg(call.as_call_arg(1), arena, registry, ctx, pattern, err);
 }
 
 }  // namespace
@@ -574,7 +548,7 @@ Value eval_regexreplace_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return err;
   }
   std::string replacement;
-  if (!resolve_pattern(call.as_call_arg(2), arena, registry, ctx, replacement, err)) {
+  if (!eval_text_arg(call.as_call_arg(2), arena, registry, ctx, replacement, err)) {
     return err;
   }
   const std::vector<ReplToken> replacement_tokens = parse_replacement(replacement);

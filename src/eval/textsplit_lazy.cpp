@@ -17,7 +17,6 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
-#include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "value.h"
 
@@ -177,12 +176,11 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
   }
 
   // text: a scalar, as dispatch lifts the call over an array. Errors propagate.
-  const Value text_v = eval_node(call.as_call_arg(0), arena, registry, ctx);
-  if (text_v.is_error()) {
-    return text_v;
+  std::string text;
+  Value text_err = Value::blank();
+  if (!eval_text_arg(call.as_call_arg(0), arena, registry, ctx, text, text_err)) {
+    return text_err;
   }
-  ASSIGN_OR_RETURN_WITH(auto text_c, coerce_to_text(text_v), Value::error);
-  const std::string text = std::move(text_c);
 
   // An omitted delimiter is absent; an empty element in a given one, or
   // both delimiters absent, is #VALUE! once both have been read.
