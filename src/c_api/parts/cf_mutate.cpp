@@ -109,30 +109,35 @@ fm_status_t resolve_flat_index(const std::vector<formulon::cf::ConditionalFormat
   return check_index(flat_index, cursor, "index");
 }
 
-// The id of every rule, per block: the stored one, or for a rule that carries none (a model-built rule, a file
-// without an x14 id) the deterministic one the writer would synthesise, never repeating another rule's id.
-std::vector<std::vector<std::string>> effective_rule_ids(const std::vector<formulon::cf::ConditionalFormat>& blocks,
-                                                         std::size_t sheet_index) {
-  std::unordered_set<std::string> used;
+// The id of every rule, per block: the stored one, or for a rule that stores none (a model-built rule, a file
+// without x14 ids) the session id the workbook keeps for it, which no edit of the rule or its neighbours changes.
+std::vector<std::vector<std::string>> effective_rule_ids(const formulon::Workbook& workbook, std::size_t sheet_index) {
+  const auto& blocks = workbook.sheet(sheet_index).conditional_formats();
+  std::unordered_set<std::string> stored;
   for (const auto& block : blocks) {
     for (const auto& rule : block.rules) {
       if (!rule.id.empty()) {
-        used.insert(rule.id);
+        stored.insert(formulon::strings::to_ascii_upper(rule.id));
       }
     }
   }
   std::vector<std::vector<std::string>> ids;
   ids.reserve(blocks.size());
-  for (const auto& block : blocks) {
+  for (std::size_t b = 0; b < blocks.size(); ++b) {
     auto& row = ids.emplace_back();
-    for (const auto& rule : block.rules) {
-      if (rule.id.empty()) {
-        row.push_back(
-            formulon::cf::x14_rule_id(sheet_index, static_cast<std::uint32_t>(std::max(rule.priority, 0)), used));
-        used.insert(row.back());
-      } else {
+    for (std::size_t r = 0; r < blocks[b].rules.size(); ++r) {
+      const formulon::cf::CFRule& rule = blocks[b].rules[r];
+      if (!rule.id.empty()) {
         row.push_back(rule.id);
+        continue;
       }
+      std::string id = formulon::cf::session_rule_id(workbook.cf_rule_runtime_id(sheet_index, b, r));
+      // A stored id that matches in any case draws a fresh session id instead; session ids are upper case.
+      while (stored.count(id) != 0U) {
+        rule.runtime_id.assign(workbook.allocate_runtime_id());
+        id = formulon::cf::session_rule_id(rule.runtime_id.value());
+      }
+      row.push_back(std::move(id));
     }
   }
   return ids;
@@ -141,9 +146,9 @@ std::vector<std::vector<std::string>> effective_rule_ids(const std::vector<formu
 // Resolves the rule whose id is `id` (hex digits in either case) into its
 // (block_index, rule_index) pair; `kNotFound` when no rule of the sheet has it
 // (an empty id names no rule).
-fm_status_t resolve_rule_id(const std::vector<formulon::cf::ConditionalFormat>& blocks, std::size_t sheet_index,
-                            const char* id, std::size_t* out_block, std::size_t* out_rule) {
-  const auto ids = effective_rule_ids(blocks, sheet_index);
+fm_status_t resolve_rule_id(const formulon::Workbook& workbook, std::size_t sheet_index, const char* id,
+                            std::size_t* out_block, std::size_t* out_rule) {
+  const auto ids = effective_rule_ids(workbook, sheet_index);
   for (std::size_t b = 0; b < ids.size() && id[0] != '\0'; ++b) {
     for (std::size_t r = 0; r < ids[b].size(); ++r) {
       if (formulon::strings::case_insensitive_eq(ids[b][r], id)) {
@@ -624,7 +629,7 @@ extern "C" fm_status_t fm_sheet_get_cf_rule_at(const fm_workbook_t* wb, std::siz
   if (auto rc = resolve_flat_index(blocks, idx, &b, &r); rc != 0) {
     return rc;
   }
-  read_rule(wb, blocks[b], blocks[b].rules[r], effective_rule_ids(blocks, sheet_index)[b][r], out);
+  read_rule(wb, blocks[b], blocks[b].rules[r], effective_rule_ids(wb->workbook(), sheet_index)[b][r], out);
   return 0;
 }
 
@@ -646,13 +651,13 @@ extern "C" fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, std::size_t
   const auto& blocks = wb->workbook().sheet(sheet_index).conditional_formats();
   std::size_t b = 0;
   std::size_t r = 0;
-  if (resolve_rule_id(blocks, sheet_index, id, &b, &r) != 0) {
+  if (resolve_rule_id(wb->workbook(), sheet_index, id, &b, &r) != 0) {
     clear_last_error();
     reset_record(out);
     *out_present = 0;
     return 0;
   }
-  read_rule(wb, blocks[b], blocks[b].rules[r], effective_rule_ids(blocks, sheet_index)[b][r], out);
+  read_rule(wb, blocks[b], blocks[b].rules[r], effective_rule_ids(wb->workbook(), sheet_index)[b][r], out);
   *out_present = 1;
   return 0;
 }
@@ -697,10 +702,10 @@ fm_status_t assign_priority(const fm_cf_rule_t& rule, const formulon::Workbook& 
 // The rule's id: the caller's (stored upper case) when given, else one derived
 // from the priority so add-then-list is deterministic. A caller's id that the
 // sheet already holds, stored or synthesised, is refused.
-fm_status_t assign_id(const fm_cf_rule_t& rule, const formulon::Sheet& sheet, std::size_t sheet_index,
+fm_status_t assign_id(const fm_cf_rule_t& rule, const formulon::Workbook& workbook, std::size_t sheet_index,
                       formulon::cf::CFRule* out) {
   std::unordered_set<std::string> used_ids;
-  for (const auto& row : effective_rule_ids(sheet.conditional_formats(), sheet_index)) {
+  for (const auto& row : effective_rule_ids(workbook, sheet_index)) {
     used_ids.insert(row.begin(), row.end());
   }
   if (rule.id != nullptr) {
@@ -861,7 +866,7 @@ extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet
   if (auto rc = build_rule(wb, *rule, new_block.sqref, KeptFormulas{}, &out_rule); rc != 0) {
     return rc;
   }
-  if (auto rc = assign_id(*rule, wb->workbook().sheet(sheet_index), sheet_index, &out_rule); rc != 0) {
+  if (auto rc = assign_id(*rule, wb->workbook(), sheet_index, &out_rule); rc != 0) {
     return rc;
   }
   if (rule->format != nullptr) {
@@ -1251,6 +1256,7 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   }
   ingest_rule_formulas(wb, merged, kept, &updated);
   updated.id = current.id;
+  updated.runtime_id.assign(current.runtime_id.value());
   updated.ext_lst_raw = current.ext_lst_raw;
   // A stored index the styles table cannot resolve reads as absent; an
   // untouched one stays as stored.
@@ -1275,12 +1281,13 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   // The block's other rules keep its ranges: the rule moves into a block of
   // its own between the rules before it and the rules after it, so the
   // flattened order does not change.
-  const formulon::cf::ConditionalFormat original = block;
+  // Moved, not copied: a copied rule has no session id (utils/runtime_id.h).
+  formulon::cf::ConditionalFormat original = std::move(block);
   std::vector<formulon::cf::ConditionalFormat> pieces;
   const auto rule_it = original.rules.begin() + static_cast<std::ptrdiff_t>(rule_pos);
   if (rule_pos > 0U) {
     formulon::cf::ConditionalFormat head = original;
-    head.rules.assign(original.rules.begin(), rule_it);
+    head.rules.assign(std::make_move_iterator(original.rules.begin()), std::make_move_iterator(rule_it));
     pieces.push_back(std::move(head));
   }
   formulon::cf::ConditionalFormat middle;
@@ -1294,7 +1301,7 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   if (rule_it + 1 != original.rules.end()) {
     formulon::cf::ConditionalFormat tail = original;
     tail.ext_lst_raw.reset();
-    tail.rules.assign(rule_it + 1, original.rules.end());
+    tail.rules.assign(std::make_move_iterator(rule_it + 1), std::make_move_iterator(original.rules.end()));
     pieces.push_back(std::move(tail));
   }
   blocks.erase(blocks.begin() + static_cast<std::ptrdiff_t>(block_index));
@@ -1336,9 +1343,7 @@ extern "C" fm_status_t fm_sheet_update_cf_rule(fm_workbook_t* wb, std::size_t sh
   }
   std::size_t block_index = 0;
   std::size_t rule_pos = 0;
-  if (auto rc = resolve_rule_id(wb->workbook().sheet(sheet_index).conditional_formats(), sheet_index, id, &block_index,
-                                &rule_pos);
-      rc != 0) {
+  if (auto rc = resolve_rule_id(wb->workbook(), sheet_index, id, &block_index, &rule_pos); rc != 0) {
     return rc;
   }
   return update_resolved(wb, sheet_index, block_index, rule_pos, patch);
@@ -1379,8 +1384,7 @@ extern "C" fm_status_t fm_sheet_remove_cf_rule(fm_workbook_t* wb, std::size_t sh
   }
   std::size_t b = 0;
   std::size_t r = 0;
-  if (auto rc = resolve_rule_id(wb->workbook().sheet(sheet_index).conditional_formats(), sheet_index, id, &b, &r);
-      rc != 0) {
+  if (auto rc = resolve_rule_id(wb->workbook(), sheet_index, id, &b, &r); rc != 0) {
     return rc;
   }
   return remove_resolved(wb, sheet_index, b, r);

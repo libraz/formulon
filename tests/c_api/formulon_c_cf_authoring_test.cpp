@@ -1664,3 +1664,312 @@ TEST(FormulonCApiCfMutate, UpdateOfAKeptRuleMissingARequiredPartNeedsThePart) {
   EXPECT_EQ(ReadRule(wb, 0).stop_if_true, 1);
   EXPECT_STREQ(ReadRule(wb, 0).formula2, "=4");
 }
+
+namespace {
+
+// Pushes an expression rule with no stored id, as a model-built rule or a file without x14 ids leaves it.
+void PushUnkeyedRule(WorkbookGuard& wb, std::size_t sheet, std::int32_t priority, const char* formula,
+                     std::uint32_t first_row) {
+  formulon::cf::ConditionalFormat block;
+  block.sqref = {MakeRange(first_row, 0, first_row + 3, 0)};
+  formulon::cf::CFRule rule;
+  rule.type = formulon::cf::RuleType::Expression;
+  rule.priority = priority;
+  rule.formula1 = formula;
+  block.rules.push_back(rule);
+  wb.handle->workbook().sheet(sheet).mutable_conditional_formats().push_back(block);
+}
+
+fm_status_t SetStopIfTrue(WorkbookGuard& wb, std::size_t sheet, const std::string& id) {
+  fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  patch.stop_if_true_op = FM_PATCH_OP_SET;
+  patch.stop_if_true = 1;
+  return fm_sheet_update_cf_rule(wb.handle, sheet, id.c_str(), &patch);
+}
+
+}  // namespace
+
+TEST(FormulonCApiCfMutate, UnkeyedRuleIdSurvivesAPriorityChange) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  PushUnkeyedRule(wb, 0, 1, "A1>1", 2);
+  PushUnkeyedRule(wb, 0, 2, "A1>2", 8);
+  const std::string first = CfRuleIdAt(wb.handle, 0, 0);
+  const std::string second = CfRuleIdAt(wb.handle, 0, 1);
+  ASSERT_FALSE(first.empty());
+  ASSERT_NE(first, second);
+
+  // Moving the first rule shifts the second's priority too; neither id changes.
+  ASSERT_EQ(fm_sheet_set_cf_rule_priority_at(wb.handle, 0, 0, 2), 0) << fm_get_last_error_message();
+  EXPECT_EQ(CfRuleIdAt(wb.handle, 0, 0), first);
+  EXPECT_EQ(CfRuleIdAt(wb.handle, 0, 1), second);
+  EXPECT_EQ(SetStopIfTrue(wb, 0, first), 0) << fm_get_last_error_message();
+  EXPECT_EQ(SetStopIfTrue(wb, 0, second), 0) << fm_get_last_error_message();
+  EXPECT_EQ(CfRuleIdAt(wb.handle, 0, 0), first);
+}
+
+TEST(FormulonCApiCfMutate, UnkeyedRuleIdSurvivesARangeMoveAndARowDelete) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  formulon::cf::ConditionalFormat block;
+  block.sqref = {MakeRange(2, 0, 5, 0)};
+  for (int i = 0; i < 3; ++i) {
+    formulon::cf::CFRule rule;
+    rule.type = formulon::cf::RuleType::Expression;
+    rule.priority = i + 1;
+    rule.formula1 = "A1>" + std::to_string(i);
+    block.rules.push_back(rule);
+  }
+  wb.handle->workbook().sheet(0).mutable_conditional_formats().push_back(block);
+  std::vector<std::string> ids;
+  for (std::size_t i = 0; i < 3U; ++i) {
+    ids.push_back(CfRuleIdAt(wb.handle, 0, i));
+  }
+
+  // The middle rule moves to a block of its own; the rules before and after it keep their ids.
+  const fm_cell_rect_t moved{0, 2, 4, 2};
+  fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  patch.ranges_op = FM_PATCH_OP_SET;
+  patch.ranges = &moved;
+  patch.range_count = 1;
+  ASSERT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, ids[1].c_str(), &patch), 0) << fm_get_last_error_message();
+  for (std::size_t i = 0; i < 3U; ++i) {
+    EXPECT_EQ(CfRuleIdAt(wb.handle, 0, i), ids[i]) << i;
+  }
+
+  // A row deleted inside the ranges and one above them keep every id.
+  ASSERT_EQ(fm_sheet_delete_rows(wb.handle, 0, 3, 3), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_delete_rows(wb.handle, 0, 0, 0), 0) << fm_get_last_error_message();
+  for (std::size_t i = 0; i < 3U; ++i) {
+    EXPECT_EQ(CfRuleIdAt(wb.handle, 0, i), ids[i]) << i;
+    EXPECT_EQ(SetStopIfTrue(wb, 0, ids[i]), 0) << i << ": " << fm_get_last_error_message();
+  }
+}
+
+TEST(FormulonCApiCfMutate, UnkeyedRuleIdSurvivesASheetInsertedBefore) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  PushUnkeyedRule(wb, 0, 1, "A1>1", 2);
+  const std::string id = CfRuleIdAt(wb.handle, 0, 0);
+  std::size_t inserted = 0;
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "Before", 0, &inserted), 0) << fm_get_last_error_message();
+  ASSERT_EQ(inserted, 0U);
+  EXPECT_EQ(CfRuleIdAt(wb.handle, 1, 0), id);
+  EXPECT_EQ(SetStopIfTrue(wb, 1, id), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiCfMutate, UnkeyedRuleIdIsNotWrittenToTheFile) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  PushUnkeyedRule(wb, 0, 1, "A1>1", 2);
+  ASSERT_FALSE(CfRuleIdAt(wb.handle, 0, 0).empty());
+  EXPECT_TRUE(wb.handle->workbook().sheet(0).conditional_formats()[0].rules[0].id.empty());
+}
+
+TEST(FormulonCApiCfMutate, UnkeyedRuleSplitByARowDeleteKeepsItsIdAndTheNewPieceGetsAnother) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  // A5 relative to B2: deleting row 4 shifts the first range's reference and not the second's, so the first range
+  // is re-created as a rule of its own.
+  formulon::cf::ConditionalFormat block;
+  block.sqref = {MakeRange(1, 1, 2, 1), MakeRange(9, 1, 10, 1)};
+  formulon::cf::CFRule rule;
+  rule.type = formulon::cf::RuleType::Expression;
+  rule.priority = 1;
+  rule.formula1 = "A5>0";
+  block.rules.push_back(rule);
+  wb.handle->workbook().sheet(0).mutable_conditional_formats().push_back(block);
+  const std::string id = CfRuleIdAt(wb.handle, 0, 0);
+
+  ASSERT_EQ(fm_sheet_delete_rows(wb.handle, 0, 3, 3), 0) << fm_get_last_error_message();
+  std::size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+  ASSERT_EQ(count, 2U);
+  const std::string a = CfRuleIdAt(wb.handle, 0, 0);
+  const std::string b = CfRuleIdAt(wb.handle, 0, 1);
+  EXPECT_EQ((a == id ? 1 : 0) + (b == id ? 1 : 0), 1);
+  EXPECT_NE(a, b);
+  EXPECT_EQ(SetStopIfTrue(wb, 0, a), 0) << fm_get_last_error_message();
+  EXPECT_EQ(SetStopIfTrue(wb, 0, b), 0) << fm_get_last_error_message();
+}
+
+namespace {
+
+std::vector<std::uint8_t> ReadCfFixture(const std::string& relative) {
+  std::vector<std::uint8_t> out;
+  const std::string path = std::string(FORMULON_FIXTURES_DIR) + "/" + relative;
+  FILE* file = std::fopen(path.c_str(), "rb");
+  if (file == nullptr) {
+    ADD_FAILURE() << "could not open fixture: " << path;
+    return out;
+  }
+  std::fseek(file, 0, SEEK_END);
+  const long size = std::ftell(file);
+  std::fseek(file, 0, SEEK_SET);
+  if (size > 0) {
+    out.resize(static_cast<std::size_t>(size));
+    if (std::fread(out.data(), 1, out.size(), file) != out.size()) {
+      ADD_FAILURE() << "short read on fixture: " << path;
+      out.clear();
+    }
+  }
+  std::fclose(file);
+  return out;
+}
+
+std::vector<std::uint8_t> SaveBytes(fm_workbook_t* handle, std::int32_t format) {
+  BufferGuard saved;
+  EXPECT_EQ(fm_workbook_save(handle, format, &saved.data, &saved.len), 0) << fm_get_last_error_message();
+  return saved.data == nullptr ? std::vector<std::uint8_t>{}
+                               : std::vector<std::uint8_t>(saved.data, saved.data + saved.len);
+}
+
+// Every rule's stored id, sheet by sheet, read from the model rather than through the API.
+std::vector<std::string> StoredRuleIds(fm_workbook_t* handle) {
+  std::vector<std::string> out;
+  std::size_t sheets = 0;
+  EXPECT_EQ(fm_workbook_get_sheet_count(handle, &sheets), 0);
+  for (std::size_t s = 0; s < sheets; ++s) {
+    for (const auto& block : handle->workbook().sheet(s).conditional_formats()) {
+      for (const auto& rule : block.rules) {
+        out.push_back(rule.id);
+      }
+    }
+  }
+  return out;
+}
+
+// Reads every rule's id through the API; returns how many rules were read.
+std::size_t ReadEveryRuleId(fm_workbook_t* handle) {
+  std::size_t read = 0;
+  std::size_t sheets = 0;
+  EXPECT_EQ(fm_workbook_get_sheet_count(handle, &sheets), 0);
+  for (std::size_t s = 0; s < sheets; ++s) {
+    std::size_t count = 0;
+    EXPECT_EQ(fm_sheet_get_cf_rule_count(handle, s, &count), 0);
+    for (std::size_t i = 0; i < count; ++i) {
+      EXPECT_FALSE(CfRuleIdAt(handle, s, i).empty()) << "sheet=" << s << " rule=" << i;
+      ++read;
+    }
+  }
+  return read;
+}
+
+void ExpectReadingIdsLeavesTheSavedBytes(fm_workbook_t* handle, const std::string& label) {
+  const std::vector<std::string> stored = StoredRuleIds(handle);
+  const std::vector<std::uint8_t> xlsx = SaveBytes(handle, FM_WORKBOOK_FORMAT_XLSX);
+  const std::vector<std::uint8_t> xlsb = SaveBytes(handle, FM_WORKBOOK_FORMAT_XLSB);
+  ASSERT_FALSE(xlsx.empty()) << label;
+  ASSERT_FALSE(xlsb.empty()) << label;
+  EXPECT_GT(ReadEveryRuleId(handle), 0U) << label;
+  EXPECT_EQ(StoredRuleIds(handle), stored) << label;
+  EXPECT_TRUE(SaveBytes(handle, FM_WORKBOOK_FORMAT_XLSX) == xlsx) << label << ": xlsx bytes changed";
+  EXPECT_TRUE(SaveBytes(handle, FM_WORKBOOK_FORMAT_XLSB) == xlsb) << label << ": xlsb bytes changed";
+}
+
+}  // namespace
+
+// The ids handed out for rules without a stored id live beside the model: reading them changes no saved byte.
+TEST(FormulonCApiCfMutate, ReadingRuleIdsLeavesTheSavedBytesOfACfCorpus) {
+  const char* fixtures[] = {
+      "cf_merge/abs_rel_mixed.xlsx",
+      "cf_merge/abs_rel_mixed.xlsb",
+      "cf_merge/containment.xlsb",
+      "cf_merge/eq_priority.xlsx",
+      "cf_merge/four_areas.xlsb",
+      "cf_layout/ord_mixed_pairs.xlsx",
+      "cf_layout/tie_same_sqref_two_blocks.xlsx",
+      "excel/cf_custom_icon_set.xlsx",
+      "excel/cf_custom_icon_set.xlsb",
+      "excel/cf_databar_union_sqref.xlsx",
+      "excel/cf_x14_shared_id.xlsx",
+      "excel/cf_shared_id/B1_sit.xlsb",
+      "excel/cf_id3/b_sit.xlsx",
+      "excel/cf_mixed_part_split/expression_iconset_excel_saved.xlsx",
+      "excel/cf_x14_far_edge/x14_far_edge_sit.xlsb",
+      "excel/cf_sqref_join/time_period_tile_columns_excel.xlsb",
+  };
+  for (const char* name : fixtures) {
+    const std::vector<std::uint8_t> bytes = ReadCfFixture(name);
+    ASSERT_FALSE(bytes.empty()) << name;
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), 0)
+        << name << ": " << fm_get_last_error_message();
+    ExpectReadingIdsLeavesTheSavedBytes(wb.handle, name);
+  }
+}
+
+TEST(FormulonCApiCfMutate, ReadingUnkeyedRuleIdsLeavesTheSavedBytes) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  PushUnkeyedRule(wb, 0, 1, "A1>1", 2);
+  PushUnkeyedRule(wb, 0, 2, "A1>2", 8);
+  // A data bar written with x14 settings: the writer's own link id, not the session id, reaches the file.
+  formulon::cf::ConditionalFormat bar_block;
+  bar_block.sqref = {MakeRange(20, 0, 25, 0)};
+  formulon::cf::CFRule bar;
+  bar.type = formulon::cf::RuleType::DataBar;
+  bar.priority = 3;
+  bar.data_bar = formulon::cf::DataBarSpec{};
+  bar.data_bar->min.type = formulon::cf::CfvoType::Min;
+  bar.data_bar->max.type = formulon::cf::CfvoType::Max;
+  bar.data_bar->gradient = false;
+  bar_block.rules.push_back(bar);
+  wb.handle->workbook().sheet(0).mutable_conditional_formats().push_back(bar_block);
+  ExpectReadingIdsLeavesTheSavedBytes(wb.handle, "model-built");
+  for (const std::string& stored : StoredRuleIds(wb.handle)) {
+    EXPECT_TRUE(stored.empty());
+  }
+}
+
+TEST(FormulonCApiCfMutate, UnkeyedRuleIdSurvivesAPriorityAndFormulaPatch) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  PushUnkeyedRule(wb, 0, 1, "A1>1", 2);
+  PushUnkeyedRule(wb, 0, 2, "A1>2", 8);
+  const std::string id = CfRuleIdAt(wb.handle, 0, 0);
+  fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  patch.priority_op = FM_PATCH_OP_SET;
+  patch.priority = 5;
+  patch.formula1_op = FM_PATCH_OP_SET;
+  patch.formula1 = "=A1>9";
+  ASSERT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &patch), 0) << fm_get_last_error_message();
+  std::size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+  bool found = false;
+  for (std::size_t i = 0; i < count; ++i) {
+    found = found || CfRuleIdAt(wb.handle, 0, i) == id;
+  }
+  EXPECT_TRUE(found);
+  EXPECT_EQ(SetStopIfTrue(wb, 0, id), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiCfMutate, UnkeyedRuleIdSurvivesASheetRemovedBeforeAndAMove) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t added = 0;
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "Second", 1, &added), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "Third", 2, &added), 0) << fm_get_last_error_message();
+  PushUnkeyedRule(wb, 1, 1, "A1>1", 2);
+  const std::string id = CfRuleIdAt(wb.handle, 1, 0);
+  ASSERT_EQ(fm_workbook_move_sheet(wb.handle, 1, 3), 0) << fm_get_last_error_message();
+  EXPECT_EQ(CfRuleIdAt(wb.handle, 2, 0), id);
+  ASSERT_EQ(fm_workbook_remove_sheet(wb.handle, 0), 0) << fm_get_last_error_message();
+  EXPECT_EQ(CfRuleIdAt(wb.handle, 1, 0), id);
+  EXPECT_EQ(SetStopIfTrue(wb, 1, id), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiCfMutate, CopiedSheetRulesReadNewSessionIds) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  PushUnkeyedRule(wb, 0, 1, "A1>1", 2);
+  const std::string id = CfRuleIdAt(wb.handle, 0, 0);
+  std::size_t copy = 0;
+  ASSERT_EQ(fm_workbook_copy_sheet(wb.handle, 0, 1, "Copy", &copy), 0) << fm_get_last_error_message();
+  ASSERT_EQ(copy, 1U);
+  const std::string copied = CfRuleIdAt(wb.handle, 1, 0);
+  EXPECT_FALSE(copied.empty());
+  EXPECT_NE(copied, id);
+  EXPECT_EQ(CfRuleIdAt(wb.handle, 0, 0), id);
+  EXPECT_TRUE(wb.handle->workbook().sheet(1).conditional_formats()[0].rules[0].id.empty());
+}

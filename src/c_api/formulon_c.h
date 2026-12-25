@@ -8264,7 +8264,11 @@ typedef struct {
   uint32_t struct_size;
   /** The rule's id, a brace-wrapped GUID (`{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}`, hex digits in either case), unique
    *  on its sheet; it is the key `fm_sheet_get_cf_rule`, `fm_sheet_update_cf_rule` and `fm_sheet_remove_cf_rule` take.
-   *  Only rules that need an `<x14:cfRule>` block keep it in the saved file; for the rest it is an in-memory handle.
+   *  A stored id (given on add, or by the file) is saved only for a rule that needs an `<x14:cfRule>` block. A rule
+   *  whose file gives it no id reads a session id instead: stable while the workbook is open across edits of the
+   *  rule or of other rules, row and column edits and sheet insert, remove or reorder, and never reused within the
+   *  session; assigned again on load or sheet copy and never saved. A row or column edit that splits a rule's ranges
+   *  into several rules keeps the id on one of them; the others read new ids.
    *  On add: `NULL` lets the engine assign one; `""` or a non-GUID is `FM_STATUS_INVALID_ARGUMENT` (2); an id already
    *  used on the sheet, in any case, is `FM_STATUS_ALREADY_EXISTS` (7). A supplied id is stored upper case; a loaded
    *  one reads upper case unless it matches a rule's x14 link, ignoring case, and then keeps the case the file gave

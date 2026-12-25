@@ -17,7 +17,11 @@ export interface CfRangeEvaluationOptions {
 export interface ConditionalFormat {
   /** The rule's identifier, unique on its sheet, except that a loaded file can give two rules one id, a state Excel
    *  saves: a call taking an id then acts on the first of the two in list order. A loaded id reads upper case,
-   *  unless it matches a rule's x14 link, ignoring case, and then keeps the case the file gave it. */
+   *  unless it matches a rule's x14 link, ignoring case, and then keeps the case the file gave it. A rule whose file
+   *  gives it no id reads a session id: stable while the workbook is open across edits of the rule or of other rules,
+   *  row and column edits and sheet insert, remove or reorder, and never reused within the session; assigned again on
+   *  load or sheet copy and never saved. A row or column edit that splits a rule's ranges into several rules keeps the
+   *  id on one of them; the others read new ids. */
   readonly id: string;
   /** The kind of rule; selects which of the other members apply. */
   readonly type: CfRuleType;

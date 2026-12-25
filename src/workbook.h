@@ -1296,6 +1296,10 @@ class Workbook {
   /// `std::nullopt` (also for an out-of-range sheet).
   std::optional<std::size_t> find_validation(std::size_t sheet, std::uint32_t id) const noexcept;
 
+  /// Session id of rule `rule` of conditional-format block `block` on sheet `sheet`, assigned on first request
+  /// and, like a validation's, kept across edits. Precondition: all three indices in range.
+  std::uint32_t cf_rule_runtime_id(std::size_t sheet, std::size_t block, std::size_t rule) const;
+
   /// Appends `validation` to sheet `sheet` and returns its session id, always
   /// a fresh one. `kSheetIndexOutOfRange` for an out-of-range sheet.
   Expected<std::uint32_t, Error> add_validation(std::size_t sheet, DataValidation validation);

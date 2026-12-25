@@ -22,6 +22,7 @@
 #include "cell.h"
 #include "styles.h"
 #include "utils/a1_ref.h"
+#include "utils/runtime_id.h"
 
 namespace formulon::cf {
 
@@ -387,6 +388,9 @@ struct CFRule {
   /// discards the attribute spelling on re-save. Empty for rules with no
   /// x14 counterpart, which is every rule in a pre-2010 file.
   std::string id;
+  /// Session identity of a rule with no `id`, never saved and never read by a writer; assigned by
+  /// `Workbook::cf_rule_runtime_id` (see `utils/runtime_id.h`).
+  mutable RuntimeId runtime_id;
   RuleType type = RuleType::Expression;
   /// Workbook-global priority. Smaller numbers evaluate first.
   std::int32_t priority = 1;

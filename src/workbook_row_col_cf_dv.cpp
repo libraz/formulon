@@ -1243,6 +1243,14 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
     }
     cf::ConditionalFormat out = formats[r.source];
     out.sqref = r.ranges;
+    // The format's own rules keep their session ids, which the copy drops, even when their formula is re-expressed:
+    // unlike a changed validation, which moves to the end as a new one, the own piece keeps its place. Re-created
+    // pieces are new rules.
+    if (!r.recreated) {
+      for (std::size_t k = 0; k < out.rules.size(); ++k) {
+        out.rules[k].runtime_id.assign(formats[r.source].rules[k].runtime_id.value());
+      }
+    }
     std::size_t f = 0;
     for (std::size_t k = 0; k < out.rules.size(); ++k) {
       cf::CFRule& rule = out.rules[k];

@@ -37,4 +37,11 @@ std::string x14_rule_id(std::size_t sheet_index, std::uint32_t ordinal,
   }
 }
 
+std::string session_rule_id(std::uint32_t runtime_id) {
+  std::string id = "{00000000-000F-0000-0000-0000";
+  append_le_bytes(id, runtime_id, 4);
+  id += '}';
+  return id;
+}
+
 }  // namespace formulon::cf

@@ -1301,6 +1301,10 @@ std::uint32_t Workbook::validation_runtime_id(std::size_t sheet, std::size_t ind
   return assigned(*this, sheets_[sheet].validations()[index].runtime_id);
 }
 
+std::uint32_t Workbook::cf_rule_runtime_id(std::size_t sheet, std::size_t block, std::size_t rule) const {
+  return assigned(*this, sheets_[sheet].conditional_formats()[block].rules[rule].runtime_id);
+}
+
 std::optional<std::size_t> Workbook::find_validation(std::size_t sheet, std::uint32_t id) const noexcept {
   if (sheet >= sheets_.size() || id == 0U) {
     return std::nullopt;

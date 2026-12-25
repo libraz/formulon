@@ -19,6 +19,10 @@ namespace formulon::cf {
 std::string x14_rule_id(std::size_t sheet_index, std::uint32_t ordinal,
                         const std::unordered_set<std::string>& used_ids);
 
+/// Builds `{00000000-000F-0000-0000-0000NNNNNNNN}`, `NNNNNNNN` the session id as a little-endian u32 (uppercase hex):
+/// the id the C API gives a rule that stores none. It is never written to a file.
+std::string session_rule_id(std::uint32_t runtime_id);
+
 }  // namespace formulon::cf
 
 #endif  // FORMULON_CF_CF_X14_ID_H_
