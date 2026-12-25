@@ -445,7 +445,8 @@ TEST(ChartEdit, SeriesFormatPairwise) {
       p.marker = ChartPatchField<ChartMarkerPatch>::Clear();
     const bool markers = kind == K::kLine || kind == K::kScatter;
     const auto result = set_chart_series(wb, 0, id, 0, 0, p);
-    if (!is(r.marker, "keep") && !markers) {
+    // Clearing a marker the plot cannot draw is a no-op; only setting one is refused.
+    if (is(r.marker, "set") && !markers) {
       ExpectCode(result, Code::kInvalidArgument);
       continue;
     }

@@ -365,7 +365,7 @@ Expected<void, Error> patch_series(const Workbook& wb, const Chart& c, xml_node 
       }
     }
   }
-  if (!p.marker.is_keep() && !has_markers(plot)) {
+  if (p.marker.is_set() && !has_markers(plot)) {
     return bad_arg("marker needs a line, stock, scatter or radar plot");
   }
   if (p.smooth.has_value() && !has_smooth(plot)) {

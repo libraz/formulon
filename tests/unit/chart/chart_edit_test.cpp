@@ -944,5 +944,18 @@ TEST(ChartEdit, LiteralValuesSurviveATypeChange) {
   }
 }
 
+// A series record read back with no marker passes back unchanged on every plot kind that draws none.
+TEST(ChartEdit, ClearedMarkerPassesOnPlotsWithoutMarkers) {
+  for (const K kind : {K::kColumn, K::kBar, K::kArea, K::kPie, K::kDoughnut}) {
+    Workbook wb = GridBook();
+    const std::uint32_t id = Insert(wb, kind);
+    const auto before = Parts(wb);
+    ChartSeriesPatch cleared;
+    cleared.marker = ChartPatchField<ChartMarkerPatch>::Clear();
+    MustOk(set_chart_series(wb, 0, id, 0, Must(get_chart(wb, 0, id)).plots[0].series[0].idx, cleared));
+    EXPECT_EQ(Parts(wb), before) << static_cast<int>(kind);
+  }
+}
+
 }  // namespace
 }  // namespace formulon
