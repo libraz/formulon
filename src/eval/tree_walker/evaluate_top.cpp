@@ -282,11 +282,45 @@ Value evaluate_top_body(const parser::AstNode& node, Arena& arena, const Functio
   return v;
 }
 
+// A cell's stored formula is evaluated as that cell's own frame on the in-progress stack, as
+// `EvalContext::resolve_cell` pushes a referenced formula cell, so the formula reading its cell back
+// (`=A1:C3` at B2, `=A:A+0` at A1) is the self-cycle the resolver answers with 0.
+class ScopedStoredCellFrame {
+ public:
+  explicit ScopedStoredCellFrame(const EvalContext& ctx) {
+    EvalState* state = ctx.state();
+    const Sheet* sheet = ctx.current_sheet();
+    if (state == nullptr || sheet == nullptr || !ctx.stored_formula_cell() || !ctx.has_formula_cell() ||
+        state->is_top_cell(sheet, ctx.formula_row(), ctx.formula_col()) ||
+        !state->push_cell(sheet, ctx.formula_row(), ctx.formula_col())) {
+      return;
+    }
+    state_ = state;
+    sheet_ = sheet;
+    row_ = ctx.formula_row();
+    col_ = ctx.formula_col();
+  }
+  ~ScopedStoredCellFrame() {
+    if (state_ != nullptr) {
+      state_->pop_cell(sheet_, row_, col_);
+    }
+  }
+  ScopedStoredCellFrame(const ScopedStoredCellFrame&) = delete;
+  ScopedStoredCellFrame& operator=(const ScopedStoredCellFrame&) = delete;
+
+ private:
+  EvalState* state_ = nullptr;
+  const Sheet* sheet_ = nullptr;
+  std::uint32_t row_ = 0;
+  std::uint32_t col_ = 0;
+};
+
 Value evaluate_top(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                    TopResult mode) {
   // An array past Excel's element bound abandons the whole formula, which
   // then holds 0 whatever encloses the array.
   const ScopedFormulaAbandon abandon_scope;
+  const ScopedStoredCellFrame stored_frame(ctx);
   // Lifts in another formula's evaluation never mark this formula's group values.
   const ScopedElementLiftIsolation lift_scope;
   const Value v = contain_escape(evaluate_top_body(node, arena, registry, ctx, mode));

@@ -27,9 +27,13 @@
 #include <vector>
 
 #include "eval/adhoc_eval.h"
+#include "eval/eval_context.h"
+#include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "eval/tree_walker.h"
 #include "gtest/gtest.h"
+#include "parser/parser.h"
 #include "sheet.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -56,11 +60,9 @@ void SeedNumber(Workbook& wb, std::uint32_t row, std::uint32_t col, double value
 }
 
 // Evaluates the formula already stored at (`row`, `col`) through the
-// read-only driver, which is the shape the oracle harness and every C ABI
-// ad-hoc caller use. It differs from recalc in one way that matters here:
-// the dependency graph is not consulted, so a cycle has to be recognised by
-// the evaluator itself rather than by the engine's SCC pass. Assertions that
-// only drive recalc cannot see the difference.
+// read-only driver, which is the shape every C ABI ad-hoc caller uses. It differs from recalc in one way that matters
+// here: the dependency graph is not consulted, so a cycle has to be recognised by the evaluator itself rather than by
+// the engine's SCC pass. Assertions that only drive recalc cannot see the difference.
 Value AdhocValue(const Workbook& wb, const Sheet& sheet, std::uint32_t row, std::uint32_t col,
                  const std::string& formula) {
   Arena arena;
@@ -712,6 +714,36 @@ TEST(WholeAxisArgumentShape, LookupsOverAWideTableReadOnlyWhatTheyNeed) {
   const Value h = evaluate_formula_text_array(row_wb, row_wb.sheet(0), 1500U, 0U, "=HLOOKUP(7,1:1000,2,FALSE)", arena,
                                               default_registry());
   ExpectNumber(h, 21.0, "HLOOKUP(7,1:1000,2,FALSE)");
+}
+
+// A formula stored in its cell and reading that cell back, evaluated outside recalc as the stored formula: the
+// cycle's only member is 0, whole, whether the read is a bare bounded rectangle or a whole axis inside an operation.
+TEST(WholeAxisSpill, StoredFormulaReadingItsOwnCellIsZero) {
+  const struct {
+    std::uint32_t row;
+    std::uint32_t col;
+    const char* formula;
+  } cases[] = {{1U, 1U, "=A1:C3"}, {0U, 0U, "=A:A+0"}};
+  for (const auto& c : cases) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, c.row, c.col, c.formula)));
+    Arena arena;
+    parser::Parser p(std::string_view(c.formula).substr(1), arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.formula;
+    EvalState state;
+    const EvalContext ctx =
+        EvalContext(wb, wb.sheet(0), state).with_formula_cell(c.row, c.col).with_stored_formula_cell();
+    const Value v = evaluate(*root, arena, default_registry(), ctx);
+    ASSERT_TRUE(v.is_number()) << c.formula << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 0.0) << c.formula;
+
+    const Sheet& sheet = RecalcWith(wb, c.row, c.col, c.formula);
+    const Value recalculated = sheet.resolve_cell_value(c.row, c.col);
+    ASSERT_TRUE(recalculated.is_number()) << c.formula << " " << recalculated.debug_to_string();
+    EXPECT_EQ(recalculated.as_number(), 0.0) << c.formula;
+    EXPECT_EQ(sheet.spill_region_at_anchor(c.row, c.col), nullptr) << c.formula;
+  }
 }
 
 }  // namespace
