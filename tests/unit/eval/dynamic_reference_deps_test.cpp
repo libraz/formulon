@@ -592,6 +592,46 @@ TEST(DynamicReferenceRecalc, HelperCallbackBodyReadsRecalc) {
   }
 }
 
+// A lambda reached through a computed callee is invoked by the call, so the
+// cells its body reads are precedents of the calling formula.
+TEST(DynamicReferenceRecalc, ComputedCalleeBodyReadsRecalc) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("TimesB1", "=LAMBDA(x,x*B1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Curry", "=LAMBDA(z,LAMBDA(x,x*B1))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("LetB1", "=LET(f,LAMBDA(x,x*B1),f)")));
+  Number(wb, {0U, kA}, 1.0);
+  Number(wb, {0U, kB}, 3.0);
+  const char* formulas[] = {
+      "=LAMBDA(z,LAMBDA(x,x*B1))(0)(A1)",
+      "=Curry(0)(A1)",
+      "=LET(f,LAMBDA(x,x*B1),IF(TRUE,f)(A1))",
+      "=LET(f,LAMBDA(x,x*B1),SWITCH(1,1,f)(A1))",
+      "=LET(f,LAMBDA(x,x*B1),IFS(TRUE,f)(A1))",
+      "=LET(f,LAMBDA(x,x*B1),CHOOSE(1,f)(A1))",
+      "=LET(f,LAMBDA(x,x*B1),LET(g,f,g)(A1))",
+      "=IF(TRUE,TimesB1)(A1)",
+      "=IF(TRUE,LAMBDA(x,x*B1))(A1)",
+      "=LET(f,TimesB1,IF(TRUE,f)(A1))",
+      "=LET(f,IF(TRUE,LAMBDA(x,x*B1)),f(A1))",
+      "=IF(TRUE,LetB1)(A1)",
+      "=(LetB1)(A1)",
+      "=LetB1(A1)",
+  };
+  const std::uint32_t count = static_cast<std::uint32_t>(sizeof(formulas) / sizeof(formulas[0]));
+  for (std::uint32_t row = 0U; row < count; ++row) {
+    Formula(wb, {row, kD}, formulas[row]);
+  }
+  Recalc(wb);
+  for (std::uint32_t row = 0U; row < count; ++row) {
+    ExpectNumberAt(wb, {row, kD}, 3.0, formulas[row]);
+  }
+  Number(wb, {0U, kB}, 5.0);
+  Recalc(wb);
+  for (std::uint32_t row = 0U; row < count; ++row) {
+    ExpectNumberAt(wb, {row, kD}, 5.0, formulas[row]);
+  }
+}
+
 // With iterative calculation off, a cycle closing through an OFFSET read
 // leaves every member -- the static one included -- at the value it showed
 // before the recalc, an uncomputed member at 0, and recalculating changes

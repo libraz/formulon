@@ -348,6 +348,7 @@ void emit_range_cells(WalkState& state, const parser::Reference& lhs, const pars
 
 // Forward decl for the recursive walker.
 void walk(const parser::AstNode& node, WalkState& state);
+void walk_called_lambdas(const parser::AstNode& node, WalkState& state, std::uint32_t calls);
 
 // What a lambda invocation binds to one parameter: the reference argument it leaves unwalked, if any, and the
 // rectangle the argument can name, computed in the caller's scope.
@@ -508,6 +509,10 @@ void expand_defined_name(const DefinedName& def, WalkState& state, bool invoked,
       }
     } else {
       walk(root, state);
+      if (invoked) {
+        // A body that yields a lambda through a LET or a branch: the call invokes that lambda.
+        walk_called_lambdas(root, state, 1U);
+      }
     }
     leave_defined_name_body(state, frame);
   }
@@ -1479,6 +1484,100 @@ void walk_let_binding(const parser::AstNode& node, WalkState& state) {
   state.lexical_stack.resize(saved_lexical_depth);
 }
 
+void walk_called_lambda(const parser::AstNode& lambda, WalkState& state, std::uint32_t calls) {
+  if (calls == 1U) {
+    walk_invoked_lambda_body(lambda, state, nullptr);
+    return;
+  }
+  if (lambda_is_active(&lambda, state)) {
+    return;
+  }
+  state.lambda_stack.push_back(&lambda);
+  const std::uint32_t param_count = lambda.as_lambda_param_count();
+  for (std::uint32_t i = 0; i < param_count; ++i) {
+    state.lexical_stack.push_back(param_binding(lambda.as_lambda_param(i), nullptr));
+  }
+  walk_called_lambdas(lambda.as_lambda_body(), state, calls - 1U);
+  for (std::uint32_t i = 0; i < param_count; ++i) {
+    state.lexical_stack.pop_back();
+  }
+  state.lambda_stack.pop_back();
+}
+
+// A defined name's body is searched as an inline callee is, so a body that yields a lambda through a LET or a
+// branch is invoked as well as a LAMBDA body.
+void walk_called_named_lambda(const DefinedName& def, WalkState& state, std::uint32_t calls) {
+  DefinedNameFrame frame;
+  if (const parser::AstNode* body = enter_defined_name_body(def, state, frame)) {
+    walk_called_lambdas(*body, state, calls);
+    leave_defined_name_body(state, frame);
+  }
+}
+
+void walk_called_binding(const WalkState::LexicalBinding& lexical, WalkState& state, std::uint32_t calls) {
+  if (lexical.lambda != nullptr) {
+    walk_called_lambda(*lexical.lambda, state, calls);
+  } else if (lexical.named_lambda != nullptr) {
+    walk_called_named_lambda(*lexical.named_lambda, state, calls);
+  }
+}
+
+// Walks the bodies of the lambdas a computed callee can evaluate to, which the
+// call invokes; `calls` counts the calls applied to the value, so a curried
+// lambda's body is searched for the lambda the next call invokes. Every
+// branch is followed, so a lambda that is never picked can add reads.
+void walk_called_lambdas(const parser::AstNode& node, WalkState& state, std::uint32_t calls) {
+  switch (node.kind()) {
+    case parser::NodeKind::Lambda:
+      walk_called_lambda(node, state, calls);
+      return;
+    case parser::NodeKind::NameRef:
+    case parser::NodeKind::ExternalRef:
+      if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(node, state); lexical != nullptr) {
+        walk_called_binding(*lexical, state, calls);
+      } else if (is_defined_name_ref(node)) {
+        if (const DefinedName* def = find_name_ref_definition(node, state); def != nullptr) {
+          walk_called_named_lambda(*def, state, calls);
+        }
+      }
+      return;
+    case parser::NodeKind::LetBinding: {
+      const std::size_t depth = state.lexical_stack.size();
+      for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
+        state.lexical_stack.push_back(let_binding(node, i, state));
+      }
+      walk_called_lambdas(node.as_let_body(), state, calls);
+      state.lexical_stack.resize(depth);
+      return;
+    }
+    case parser::NodeKind::LambdaCall:
+      if (!parser::is_external_name_call(node)) {
+        walk_called_lambdas(node.as_lambda_call_callee(), state, calls + 1U);
+      }
+      return;
+    case parser::NodeKind::Call: {
+      const std::string_view name = node.as_call_name();
+      if (call_binds_name(name)) {
+        if (const WalkState::LexicalBinding* lexical = lookup_lexical(name, state); lexical != nullptr) {
+          walk_called_binding(*lexical, state, calls + 1U);
+          return;
+        }
+        if (const DefinedName* def = find_call_name_definition(name, state); def != nullptr) {
+          walk_called_named_lambda(*def, state, calls + 1U);
+          return;
+        }
+      }
+      // A built-in's result is one of its arguments (`IF`, `CHOOSE`, `INDEX`, ...).
+      for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
+        walk_called_lambdas(node.as_call_arg(i), state, calls);
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
 void walk_lambda_call(const parser::AstNode& node, WalkState& state) {
   const parser::AstNode& callee = node.as_lambda_call_callee();
   const std::uint32_t arity = node.as_lambda_call_arity();
@@ -1528,8 +1627,10 @@ void walk_lambda_call(const parser::AstNode& node, WalkState& state) {
     // callee (`=MyLambda(5)`) parses as a `Call`, walked by `walk_call`.
     // Walking generically here recurses back into this same `case` (or into
     // `Lambda`, at the base of the curry chain), which is what still surfaces
-    // the chain's embedded refs and volatile calls.
+    // the chain's embedded refs and volatile calls. The lambdas the callee
+    // evaluates to are then walked as invoked.
     walk(callee, state);
+    walk_called_lambdas(callee, state, 1U);
   }
   for (std::uint32_t i = 0; i < arity; ++i) {
     if (deferred[i].deferred == nullptr) {
