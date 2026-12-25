@@ -927,6 +927,37 @@ TEST(ReadCircularity, BranchNotTakenIsNotCircular) {
   }
 }
 
+// A lambda in a callee's untaken branch adds a precedent but is never called,
+// so reading the formula's own cell there is no cycle; the called one is.
+TEST(ReadCircularity, CalleeLambdaReadsCountOnlyWhenCalled) {
+  struct Case {
+    const char* formula;
+    bool circular;
+  };
+  const Case cases[] = {
+      {"=IF(FALSE,LAMBDA(x,A1),LAMBDA(x,5))(0)", false},
+      {"=CHOOSE(2,LAMBDA(x,A1),LAMBDA(x,5))(0)", false},
+      {"=LAMBDA(z,IF(FALSE,LAMBDA(x,A1),LAMBDA(x,5)))(0)(0)", false},
+      {"=OwnOrFive(0)", false},
+      {"=(OwnOrFive)(0)", false},
+      {"=IF(TRUE,LAMBDA(x,A1),LAMBDA(x,5))(0)", true},
+      {"=LAMBDA(z,LAMBDA(x,A1+1))(0)(0)", true},
+  };
+  for (const Case& c : cases) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(
+        static_cast<bool>(wb.set_defined_name("OwnOrFive", "=LET(f,LAMBDA(x,A1),g,LAMBDA(x,5),IF(FALSE,f,g))")));
+    Formula(wb, {0U, kA}, c.formula);
+    const eval::RecalcStats stats = Recalc(wb);
+    if (c.circular) {
+      EXPECT_GT(stats.cycle_cells, 0U) << c.formula;
+    } else {
+      EXPECT_EQ(stats.cycle_cells, 0U) << c.formula;
+      ExpectNumberAt(wb, {0U, kA}, 5.0, c.formula);
+    }
+  }
+}
+
 TEST(ReadCircularity, ReadingTheOwnCellStaysCircular) {
   const char* formulas[] = {
       "=A1+1",
