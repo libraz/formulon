@@ -1368,5 +1368,42 @@ TEST(XlsbDv14, UnadoptableRecordSurvivesASave) {
   EXPECT_EQ(RecordPayloads(again.value(), kM7Sheet3, kDVal14), (std::vector<std::string>{excel[0], patched}));
 }
 
+// An empty formula is written with no formula bytes (cb 0), which reads back as an absent formula. The rules differ
+// in formula1 so the load-time merge of identical rules keeps all three.
+TEST(XlsbFeatureRecords, EmptyRuleFormulaIsWrittenAndReadAsAbsent) {
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back({{0, 0}, {4, 0}});
+  cf::CFRule expression;
+  expression.type = cf::RuleType::Expression;
+  expression.priority = 1;
+  expression.formula1 = "";
+  format.rules.push_back(expression);
+  cf::CFRule between;
+  between.type = cf::RuleType::CellIs;
+  between.op = cf::CellIsOperator::Between;
+  between.priority = 2;
+  between.formula1 = "2";
+  between.formula2 = "";
+  format.rules.push_back(between);
+  cf::CFRule one_bound = between;
+  one_bound.priority = 3;
+  one_bound.formula1 = "3";
+  one_bound.formula2.reset();
+  format.rules.push_back(one_bound);
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const Workbook back = ReadXlsbBytes(written.value());
+  const auto& rules = back.sheet(0).conditional_formats().at(0).rules;
+  ASSERT_EQ(rules.size(), 3U);
+  EXPECT_FALSE(rules[0].formula1.has_value());
+  EXPECT_EQ(rules[1].formula1.value_or(""), "2");
+  EXPECT_EQ(rules[2].formula1.value_or(""), "3");
+  for (std::size_t i = 1; i < 3U; ++i) {
+    EXPECT_FALSE(rules[i].formula2.has_value()) << i;
+  }
+}
+
 }  // namespace
 }  // namespace formulon

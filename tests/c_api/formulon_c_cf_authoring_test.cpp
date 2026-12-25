@@ -1634,3 +1634,33 @@ TEST(FormulonCApiCfMutate, UpdateRefusesAMergedRuleMissingARequiredPart) {
   to_between.formula2 = "=9";
   EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, greater_id.c_str(), &to_between), 0) << fm_get_last_error_message();
 }
+
+TEST(FormulonCApiCfMutate, UpdateOfAKeptRuleMissingARequiredPartNeedsThePart) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t range{0, 0, 4, 0};
+  fm_cf_rule_t between = CellIsRule("=2");
+  between.op = FM_COMPARISON_OPERATOR_BETWEEN;
+  between.formula2 = "=4";
+  const std::string id = AddRule(wb, between, &range);
+  // Drop the second bound, the state a file without one loads into.
+  wb.handle->workbook().sheet(0).mutable_conditional_formats()[0].rules[0].formula2.reset();
+
+  fm_cf_rule_patch_t stop = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  stop.stop_if_true_op = FM_PATCH_OP_SET;
+  stop.stop_if_true = 1;
+  EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &stop), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "formula2 is required by the rule type");
+  EXPECT_EQ(ReadRule(wb, 0).stop_if_true, 0);
+  EXPECT_EQ(ReadRule(wb, 0).formula2, nullptr);
+
+  // Priority does not rebuild the rule, so it still moves.
+  EXPECT_EQ(fm_sheet_set_cf_rule_priority_at(wb.handle, 0, 0, 3), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ReadRule(wb, 0).priority, 3);
+
+  stop.formula2_op = FM_PATCH_OP_SET;
+  stop.formula2 = "=4";
+  ASSERT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &stop), 0) << fm_get_last_error_message();
+  EXPECT_EQ(ReadRule(wb, 0).stop_if_true, 1);
+  EXPECT_STREQ(ReadRule(wb, 0).formula2, "=4");
+}
