@@ -152,6 +152,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/pivot_save_items_test.cpp
   unit/io/package_rels_reader_test.cpp
   unit/io/external_relationship_test.cpp
+  unit/io/printer_settings_link_test.cpp
   unit/io/relationship_target_test.cpp
   unit/io/pivot_target_reader_test.cpp
   unit/io/pivot_table_reader_test.cpp

@@ -415,22 +415,19 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
   // Stitch each hyperlink's `target` from the rels lookup.
   apply_hyperlink_rels(wb.sheet(i).mutable_hyperlinks(), aux.hyperlink_rid_to_target);
 
-  // An External target has no package path for the model to keep.
-  if (!aux.printer_settings.path.empty() && !aux.printer_settings.external) {
+  if (ooxml::has_part(zip, aux.printer_settings)) {
     SheetPrintSettings& print = wb.sheet(i).mutable_print_settings();
     if (print.printer_settings_rid.empty()) {
       print.printer_settings_rid = aux.printer_settings_rid;
     }
     print.printer_settings_path = aux.printer_settings.path;
-    if (zip.has_entry(aux.printer_settings.path)) {
-      ASSIGN_OR_RETURN(auto pb, zip.read_entry(aux.printer_settings.path));
-      PassthroughPart part;
-      part.path = aux.printer_settings.path;
-      part.content_type = std::string(kCtPrinterSettings);
-      part.bytes = std::move(pb);
-      extra_passthrough_parts.push_back(std::move(part));
-      consumed_parts.insert(aux.printer_settings.path);
-    }
+    ASSIGN_OR_RETURN(auto pb, zip.read_entry(aux.printer_settings.path));
+    PassthroughPart part;
+    part.path = aux.printer_settings.path;
+    part.content_type = std::string(kCtPrinterSettings);
+    part.bytes = std::move(pb);
+    extra_passthrough_parts.push_back(std::move(part));
+    consumed_parts.insert(aux.printer_settings.path);
   }
 
   // Threaded comments load before the legacy comments part so the
@@ -969,6 +966,11 @@ static Expected<void, Error> ReadWorksheetPart(
 
   RETURN_IF_ERROR(ReadSheetRelParts(zip, wb, i, sheet_path, sheet_doc, consumed_parts, extra_passthrough_parts,
                                     tables_metadata, pending_pivots, &diagnostics));
+  // A `<pageSetup r:id>` whose printer-settings part was not read links nothing.
+  SheetPrintSettings& print = wb.sheet(i).mutable_print_settings();
+  if (print.printer_settings_path.empty()) {
+    print.printer_settings_rid.clear();
+  }
   return Expected<void, Error>::Ok();
 }
 

@@ -757,11 +757,8 @@ SheetRelsResult BuildSheetRels(const Sheet& sheet, const std::vector<EmissionPla
   }
   const SheetPrintSettings& print = sheet.print_settings();
   if (!print.printer_settings_path.empty()) {
-    // The reader records the path from the source sheet rels whether or
-    // not the archive actually carried the part, so a truncated package
-    // reaches here naming a `printerSettings*.bin` this save will not
-    // write. Leaving `res.printer_settings_rid` empty also keeps the
-    // `<pageSetup>` element from referencing the id.
+    // A path whose part this save does not carry writes no relationship; leaving
+    // `res.printer_settings_rid` empty also keeps `<pageSetup>` from referencing the id.
     if (!HasPassthroughPart(plan, print.printer_settings_path)) {
       drop_rel(kRelPrinterSettings, print.printer_settings_path);
     } else {
