@@ -234,6 +234,30 @@ TEST(LambdaResolverRecalc, RecursionPassingAnotherLambdaRecalc) {
   ExpectNumber(wb, 1U, kD, 6.0, "RecOther");
 }
 
+// A range whose endpoint calls one of several lambdas follows the cells of the branch that returns a reference,
+// whichever branch the last run took.
+TEST(LambdaResolverRecalc, CalledEndpointWithARunTimeBranchRecalcs) {
+  Workbook wb = Workbook::create();
+  Number(wb, 0U, kA, 1.0);
+  Number(wb, 0U, kB, 1.0);
+  Number(wb, 1U, kB, 2.0);
+  Number(wb, 2U, kB, 3.0);
+  const char* formula = "=SUM(IF(A1>0,LAMBDA(x,x),LAMBDA(x,x+0))(B1):B3)";
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kD, formula)));
+  Recalc(wb);
+  ExpectNumber(wb, 0U, kD, 6.0, formula);
+  Number(wb, 1U, kB, 7.0);
+  Recalc(wb);
+  ExpectNumber(wb, 0U, kD, 11.0, formula);
+  Number(wb, 0U, kA, 0.0);
+  Recalc(wb);
+  EXPECT_TRUE(wb.sheet(0).resolve_cell_value(0U, kD).is_error()) << formula;
+  Number(wb, 0U, kA, 1.0);
+  Number(wb, 2U, kB, 4.0);
+  Recalc(wb);
+  ExpectNumber(wb, 0U, kD, 12.0, formula);
+}
+
 // Two calls of one binding that pass different lambdas are two resolutions: the result each yields follows the
 // cells its own argument reads, whichever argument comes first.
 TEST(LambdaResolverRecalc, SiblingCallsOfOneBindingResolveApart) {

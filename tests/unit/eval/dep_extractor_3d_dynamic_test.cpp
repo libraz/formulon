@@ -379,6 +379,36 @@ TEST(DepExtractor, RecursiveNamedLambdaFootprintTerminates) {
   EXPECT_EQ(Sorted(ExtractFrom("SUM(Ping(2):D3)", wb).cell_deps), d1_d3);
   EXPECT_EQ(Sorted(ExtractFrom("SUM(Loop(2):D3)", wb).cell_deps), (std::vector<CellNodeId>{CellNodeId{0U, 2U, 3U}}));
   EXPECT_EQ(Sorted(ExtractFrom("LET(f,LAMBDA(g,n,IF(n<=0,D1,g(g,n-1))),SUM(f(f,2):D3))", wb).cell_deps), d1_d3);
+  // A recursive branch is the recursion itself, not a box only the run time knows.
+  for (const char* source : {"SUM(Rec(2):D3)", "SUM(Ping(2):D3)", "SUM(Loop(2):D3)",
+                             "LET(f,LAMBDA(g,n,IF(n<=0,D1,g(g,n-1))),SUM(f(f,2):D3))"}) {
+    EXPECT_FALSE(ExtractFrom(source, wb).has_dynamic_reference) << source;
+  }
+}
+
+// A `:` endpoint that calls one of several lambdas keeps the box of the branches with a static footprint; a branch
+// whose result is known only at run time marks the reader as resolving the box then, and a literal branch names no
+// reference.
+TEST(DepExtractor, CalledEndpointKeepsTheStaticBranchesBox) {
+  const Workbook wb = Workbook::create();
+  std::vector<CellNodeId> expected = RectCells(0U, 0U, 2U, 3U, 3U);
+  expected.push_back(CellNodeId{0U, 0U, 25U});  // Z1
+  const ExtractedDeps unknown = ExtractFrom("SUM(IF(Z1>0,LAMBDA(x,x),LAMBDA(x,x+0))(D1):D3)", wb);
+  EXPECT_EQ(Sorted(unknown.cell_deps), Sorted(expected));
+  EXPECT_TRUE(unknown.has_dynamic_reference);
+  EXPECT_FALSE(unknown.is_volatile);
+  const ExtractedDeps literal = ExtractFrom("SUM(IF(Z1>0,LAMBDA(x,x),LAMBDA(x,1))(D1):D3)", wb);
+  EXPECT_EQ(Sorted(literal.cell_deps), Sorted(expected));
+  EXPECT_FALSE(literal.has_dynamic_reference);
+}
+
+// A called endpoint with no static box, because the callee resolves to no lambda or its branches' boxes lie on
+// different sheets, marks the reader as resolving the box at run time.
+TEST(DepExtractor, CalledEndpointWithoutAStaticBoxReadsAtRunTime) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  EXPECT_TRUE(ExtractFrom("LAMBDA(f,g,SUM(g(D1):D3))(LAMBDA(x,x))", wb).has_dynamic_reference);
+  EXPECT_TRUE(ExtractFrom("SUM(IF(Z1>0,LAMBDA(x,Sheet2!D1),LAMBDA(x,Sheet1!D2))(D1):D3)", wb).has_dynamic_reference);
 }
 
 }  // namespace

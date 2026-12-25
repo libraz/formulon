@@ -85,8 +85,8 @@ struct WalkState {
     /// a value use of the name walks it, a position-only use (`ROW(r)`) does
     /// not, exactly as for the reference written in place.
     const parser::AstNode* deferred = nullptr;
-    /// Whether what the name binds reaches a spill reference, whose box only the run time knows.
-    bool spill = false;
+    /// Whether the box what the name binds can name is known only at run time.
+    bool dynamic = false;
   };
 
   /// One binding in a lexical environment, linked to the environment it extends. Frames live in `env_arena` for
@@ -127,8 +127,9 @@ struct WalkState {
   /// Set when a footprint walk meets a LAMBDA already open in it: that branch is the recursion, whose results are the
   /// other branches', so a union skips it instead of giving up.
   bool footprint_reentered = false;
-  /// Set when a footprint walk meets a spill reference: the rectangle follows the spill's current shape.
-  bool footprint_met_spill = false;
+  /// Set when a footprint walk meets a box only the run time knows: a spill reference, whose rectangle follows the
+  /// spill's current shape, or a called lambda whose result has no static footprint.
+  bool footprint_dynamic = false;
 };
 
 // A call spelled as a built-in calls the built-in, never a LET, LAMBDA or
@@ -380,8 +381,8 @@ struct BoundArg {
   std::optional<Footprint> footprint;
   /// The argument as written, which a call of the parameter resolves to the lambdas it can evaluate to.
   WalkState::Producer producer;
-  /// Whether the argument's footprint walk met a spill reference.
-  bool spill = false;
+  /// Whether the box the argument can name is known only at run time.
+  bool dynamic = false;
 };
 
 // The lexical binding a lambda parameter named `name` takes from `bound` (nullptr: no argument passed).
@@ -389,7 +390,7 @@ WalkState::LexicalBinding param_binding(std::string_view name, const BoundArg* b
   if (bound == nullptr) {
     return WalkState::LexicalBinding{name, {}, std::nullopt, nullptr};
   }
-  return WalkState::LexicalBinding{name, bound->producer, bound->footprint, bound->deferred, bound->spill};
+  return WalkState::LexicalBinding{name, bound->producer, bound->footprint, bound->deferred, bound->dynamic};
 }
 
 // Per-parameter arguments of a lambda invocation.
@@ -922,10 +923,12 @@ std::optional<Footprint> lambda_result_footprint(const parser::AstNode& lambda, 
   return out;
 }
 
-// The union of the result footprints of the lambdas a call resolves to. A branch that re-enters an open lambda
-// names no reference of its own; any other branch without a static footprint leaves the call without one.
+// The union of the result footprints of the lambdas a call resolves to. A branch whose body is a literal or that
+// re-enters an open lambda names no reference of its own; any other branch without a static footprint, a union
+// across sheets, or a call that resolves to no lambda at all leaves the box to the run time.
 struct FootprintFold {
   std::optional<Footprint> acc;
+  bool visited = false;
   bool unknown = false;
   bool reentered = false;
   bool failed = false;
@@ -938,6 +941,7 @@ void note_footprint_reentry(const DeferredArgs* /*args*/, WalkState& /*state*/, 
 
 void fold_lambda_footprint(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state, void* context) {
   FootprintFold& fold = *static_cast<FootprintFold*>(context);
+  fold.visited = true;
   const bool outer_reentered = state.footprint_reentered;
   state.footprint_reentered = false;
   const std::optional<Footprint> part =
@@ -948,9 +952,10 @@ void fold_lambda_footprint(const parser::AstNode& lambda, const DeferredArgs* ar
     fold.failed = fold.failed || !fold_footprint(fold.acc, *part);
     return;
   }
+  const parser::NodeKind body = lambda.as_lambda_body().kind();
   if (reentered) {
     note_footprint_reentry(args, state, context);
-  } else {
+  } else if (body != parser::NodeKind::Literal && body != parser::NodeKind::ErrorLiteral) {
     fold.unknown = true;
   }
 }
@@ -960,7 +965,10 @@ template <typename Start>
 std::optional<Footprint> called_footprint(const DeferredArgs& params, WalkState& state, Start start) {
   FootprintFold fold;
   for_each_lambda(&params, state, LambdaVisitor{&fold_lambda_footprint, &note_footprint_reentry, &fold}, start);
-  if (fold.unknown || fold.failed) {
+  if (fold.failed || fold.unknown || (!fold.visited && !fold.reentered)) {
+    state.footprint_dynamic = true;
+  }
+  if (fold.failed) {
     return std::nullopt;
   }
   if (!fold.acc && fold.reentered) {
@@ -1077,7 +1085,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
     case parser::NodeKind::NameRef:
     case parser::NodeKind::ExternalRef: {
       if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(node, state); lexical != nullptr) {
-        state.footprint_met_spill = state.footprint_met_spill || lexical->spill;
+        state.footprint_dynamic = state.footprint_dynamic || lexical->dynamic;
         return lexical->footprint;
       }
       const DefinedName* def = find_name_ref_definition(node, state);
@@ -1097,7 +1105,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
       return call_footprint(node, state);
 
     case parser::NodeKind::SpillRef:
-      state.footprint_met_spill = true;
+      state.footprint_dynamic = true;
       return std::nullopt;
 
     case parser::NodeKind::ImplicitIntersection:
@@ -1291,12 +1299,12 @@ const parser::AstNode* deferrable_reference(const parser::AstNode& node, WalkSta
 // rectangle it can name, and the expression itself in the environment it is
 // read in, which a call of the name resolves to the lambdas it can yield.
 BoundArg bind_arg(const parser::AstNode& expr, WalkState& state) {
-  const bool outer_spill = state.footprint_met_spill;
-  state.footprint_met_spill = false;
+  const bool outer_dynamic = state.footprint_dynamic;
+  state.footprint_dynamic = false;
   BoundArg out{deferrable_reference(expr, state), reference_footprint(expr, state),
                WalkState::Producer{&expr, state.env, state.name_scope_sheet_id}, false};
-  out.spill = state.footprint_met_spill;
-  state.footprint_met_spill = outer_spill;
+  out.dynamic = state.footprint_dynamic;
+  state.footprint_dynamic = outer_dynamic;
   return out;
 }
 
@@ -1402,15 +1410,15 @@ int callback_source_arg(CallbackHelper kind, std::uint32_t arity, std::uint32_t 
 }
 
 // `reference_footprint` of a `:` or intersection that also marks its reader as
-// resolving the box at run time when the footprint walk meets a spill reference.
-std::optional<Footprint> spill_aware_footprint(const parser::AstNode& node, WalkState& state) {
-  const bool outer_spill = state.footprint_met_spill;
-  state.footprint_met_spill = false;
+// resolving the box at run time when the footprint walk meets a box only the run time knows.
+std::optional<Footprint> dynamic_aware_footprint(const parser::AstNode& node, WalkState& state) {
+  const bool outer_dynamic = state.footprint_dynamic;
+  state.footprint_dynamic = false;
   std::optional<Footprint> out = reference_footprint(node, state);
-  if (state.footprint_met_spill) {
+  if (state.footprint_dynamic) {
     state.out->has_dynamic_reference = true;
   }
-  state.footprint_met_spill = outer_spill;
+  state.footprint_dynamic = outer_dynamic;
   return out;
 }
 
@@ -1437,7 +1445,7 @@ void walk_range_op(const parser::AstNode& node, WalkState& state) {
   for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
     walk(node.as_range_operand(i), state);
   }
-  if (const std::optional<Footprint> footprint = spill_aware_footprint(node, state)) {
+  if (const std::optional<Footprint> footprint = dynamic_aware_footprint(node, state)) {
     emit_rect(state, footprint->sheet_id, footprint->rect);
   }
 }
@@ -1781,7 +1789,7 @@ void walk(const parser::AstNode& node, WalkState& state) {
 
     case parser::NodeKind::IntersectOp:
       // A spill operand intersects over the spill's current shape: read at run time, not volatile.
-      (void)spill_aware_footprint(node, state);
+      (void)dynamic_aware_footprint(node, state);
       walk(node.as_intersect_lhs(), state);
       walk(node.as_intersect_rhs(), state);
       return;
