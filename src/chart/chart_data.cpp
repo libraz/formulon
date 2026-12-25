@@ -113,21 +113,19 @@ class Reader {
     }
     std::vector<SheetRect> trimmed;
     trimmed.reserve(areas.size());
-    std::uint64_t cells = 0;
+    ResourceBudget cells(kMaxRangeExpansionCells, "chart_range_cells");
     for (const SheetRect& area : areas) {
       const SheetRect r = trim_to_populated(wb_, area);
       if (r.top > r.bottom || r.left > r.right) {
         continue;
       }
       const std::uint64_t area_cells = cell_count(r);
-      // `cells` never exceeds the ceiling, so the sum cannot wrap.
-      if (cells + area_cells > kMaxRangeExpansionCells) {
-        return chart_cell_budget_error(cells + area_cells);
+      if (!cells.consume(area_cells)) {
+        return chart_cell_budget_error(cells.used() + area_cells);
       }
-      cells += area_cells;
       trimmed.push_back(r);
     }
-    out.had_cells = cells != 0;
+    out.had_cells = cells.used() != 0;
     if (ranges_only) {
       return out;
     }

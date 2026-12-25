@@ -249,17 +249,15 @@ Expected<void, Error> patch_category_filter(const Workbook& wb, const Chart& c, 
         }
         ASSIGN_OR_RETURN(ResolvedSource src, resolve_stored_chart_ref(wb, c.host, full_text, eval::default_registry()));
         std::vector<Cell> cells;
-        std::uint64_t cell_total = 0;
+        ResourceBudget cell_budget(kMaxRangeExpansionCells, "chart_range_cells");
         for (std::size_t a = 0; a < src.areas.size(); ++a) {
           const SheetRect& r = src.areas[a];
           if (r.top != r.bottom && r.left != r.right) {
             return unsupported("A two-dimensional reference cannot be filtered");
           }
-          // `cell_total` never exceeds the ceiling, so the sum cannot wrap.
-          if (cell_total + cell_count(r) > kMaxRangeExpansionCells) {
-            return chart_cell_budget_error(cell_total + cell_count(r));
+          if (!cell_budget.consume(cell_count(r))) {
+            return chart_cell_budget_error(cell_budget.used() + cell_count(r));
           }
-          cell_total += cell_count(r);
           for (std::uint32_t col = r.left; col <= r.right; ++col) {
             for (std::uint32_t row = r.top; row <= r.bottom; ++row) {
               cells.push_back(Cell{a, r.sheet, row, col});
