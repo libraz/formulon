@@ -298,6 +298,18 @@ TEST(BuiltinsEngineering, FractionalNumberInputIsNum) {
   EXPECT_EQ(whole.as_number(), 5.0);
 }
 
+// A number is read as its text: 1+2^-52 shows as "1" and converts; 1+2^-40 keeps a fraction in its 15-digit view.
+TEST(BuiltinsEngineering, NumberInputIsReadAsItsText) {
+  const Value one = EvalSource("=BIN2DEC(1+2^-52)");
+  ASSERT_TRUE(one.is_number()) << "kind=" << static_cast<int>(one.kind());
+  EXPECT_EQ(one.as_number(), 1.0);
+  for (const char* src : {"=BIN2DEC(1+2^-40)", "=BIN2DEC(1E-300)", "=BIN2DEC(-1.5)", "=HEX2DEC(1E+20)"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;
+  }
+}
+
 TEST(BuiltinsEngineering, EmptyTextReadsAsZero) {
   const Value dec = EvalSource("=BIN2DEC(\"\")");
   ASSERT_TRUE(dec.is_number());

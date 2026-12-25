@@ -33,7 +33,6 @@
 #include "eval/function_registry.h"
 #include "utils/arena.h"
 #include "utils/expected.h"
-#include "utils/number_text.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "value.h"
@@ -152,8 +151,10 @@ Expected<int, ErrorCode> read_places(const Value* args, std::uint32_t arity) {
 
 // Extracts the input digit string for *2* source-side parsing. For Text,
 // returns the view as-is (caller trims nothing -- Excel rejects leading /
-// trailing whitespace with #NUM!). A Number renders its integer form; one
-// with a fraction is #NUM!. Empty text reads as "0".
+// trailing whitespace with #NUM!). A Number is read as the text `&""` gives
+// it, so a fraction its 15-digit view keeps (`1.5`, `1+2^-40`), a sign or an
+// exponent is no digit string, and `1+2^-52`, shown as "1", is. Empty text
+// reads as "0".
 Expected<std::string, ErrorCode> input_digit_string(const Value& v) {
   switch (v.kind()) {
     case ValueKind::Text: {
@@ -163,20 +164,8 @@ Expected<std::string, ErrorCode> input_digit_string(const Value& v) {
       }
       return std::string(s);
     }
-    case ValueKind::Number: {
-      const double d = v.as_number();
-      // A fraction is not a digit string (`BIN2DEC(1.5)` is #NUM!). A negative
-      // number is rejected by decode_digit_string, which refuses the '-'.
-      const double t = std::trunc(d);
-      if (std::isnan(d) || std::isinf(d) || t != d) {
-        return ErrorCode::Num;
-      }
-      // Use a fixed-width scratch buffer: the magnitude fits in a 64-bit
-      // integer (signed range is well below 2^63 for our bases).
-      char buf[32];
-      format_signed(buf, sizeof(buf), static_cast<long long>(t));
-      return std::string(buf);
-    }
+    case ValueKind::Number:
+      return coerce_to_text(v);
     case ValueKind::Bool:
       // Excel rejects a direct Bool argument to BIN2*/OCT2*/HEX2* with
       // `#VALUE!` — mirrors the strict-Bool rejection in DEC2*.
