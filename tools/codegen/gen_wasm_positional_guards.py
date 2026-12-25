@@ -488,7 +488,8 @@ def _render(metadata: dict[str, object]) -> str:
         if (kind === 'double') {{
           if (typeof value !== 'number') argumentType(call, index, 'a number');
         }} else if (kind === 'string') {{
-          if (typeof value !== 'string') argumentType(call, index, 'a string');
+          if (value === undefined || value === null) argumentRequired(call, index);
+          else if (typeof value !== 'string') argumentType(call, index, 'a string');
         }} else if (kind === 'optionalU32' || kind === 'optionalU64') {{
           if (value === undefined || (value === null && (optionalNull & bit) !== 0)) continue;
           if (value === null) argumentType(call, index, 'a number');

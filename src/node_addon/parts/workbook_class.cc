@@ -187,7 +187,7 @@ bool ValidatePositionalArgs(const Napi::CallbackInfo& info, const GuardedMethodD
       return RejectArgumentType(info, idx, "a number");
     }
     if ((spec.string_mask & bit) != 0 && !info[idx].IsString()) {
-      return RejectArgumentType(info, idx, "a string");
+      return IsNullish(info[idx]) ? RejectArgumentRequired(info, idx) : RejectArgumentType(info, idx, "a string");
     }
     if ((spec.optional_u32_mask & bit) != 0 && !validate_optional_integer(idx, bit, kUint32MaxNumber)) {
       return false;
@@ -467,9 +467,10 @@ Napi::Value Workbook::CreateForProfile(const Napi::CallbackInfo& info) {
     return ThrowReentrant(env, kHostFunctionReentryMessage);
   }
   if (!info[0].IsString()) {
-    Napi::TypeError::New(env, formulon::binding::argument_message(
-                                  "Workbook.createForProfile",
-                                  formulon::binding::param_name("Workbook.createForProfile", 0), "must be a string"))
+    Napi::TypeError::New(
+        env, formulon::binding::argument_message("Workbook.createForProfile",
+                                                 formulon::binding::param_name("Workbook.createForProfile", 0),
+                                                 IsNullish(info[0]) ? "is required" : "must be a string"))
         .ThrowAsJavaScriptException();
     return env.Undefined();
   }

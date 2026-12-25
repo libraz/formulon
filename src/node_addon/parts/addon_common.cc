@@ -531,6 +531,10 @@ std::string CheckedSpecReader::RequiredString(const Napi::Object& owner, const c
   if (!ok()) {
     return std::string();
   }
+  if (IsNullish(value)) {
+    FailRequired(key);
+    return std::string();
+  }
   if (!value.IsString()) {
     FailType(key, "a string");
     return std::string();
@@ -921,7 +925,7 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
         return false;
       }
       if (!field.IsString()) {
-        return RejectValue(env, "value.text", "must be a string");
+        return RejectValue(env, "value.text", IsNullish(field) ? "is required" : "must be a string");
       }
       *text = ToUtf8KeepingLoneSurrogates(field.As<Napi::String>());
       out->u.text = text->c_str();

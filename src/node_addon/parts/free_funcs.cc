@@ -133,7 +133,7 @@ bool ReadDate1904(const Napi::CallbackInfo& info, int32_t* out) {
 Napi::Value EvaluateFormula(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (!info[0].IsString()) {
-    ThrowArgumentTypeError(env, "formula", "must be a string");
+    ThrowArgumentTypeError(env, "formula", IsNullish(info[0]) ? "is required" : "must be a string");
     return env.Undefined();
   }
   const std::string formula = StringArg(info, 0);

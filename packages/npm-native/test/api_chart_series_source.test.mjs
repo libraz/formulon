@@ -54,7 +54,7 @@ describe('a series source given in the read-back shape', () => {
         const before = firstSeries(chart);
         assert.throws(() => chart.updateSeries(0, before.seriesId, { values: { kind, literal: [1, 2] } }), {
           name: 'TypeError',
-          message: 'Chart.updateSeries patch.values.formula must be a string',
+          message: 'Chart.updateSeries patch.values.formula is required',
         });
         assert.deepEqual(firstSeries(chart), before);
       });

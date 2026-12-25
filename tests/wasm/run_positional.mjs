@@ -108,6 +108,12 @@ export function registerPositional(Module, test, hookProbe) {
         name: 'TypeError',
         message: 'Sheet.rename newName must be a string',
       });
+      for (const absent of [undefined, null]) {
+        assert.throws(() => wb.renameSheet(0, absent), {
+          name: 'TypeError',
+          message: 'Sheet.rename newName is required',
+        });
+      }
       assert.throws(() => wb.setPrintTitles(0), {
         name: 'TypeError',
         message: 'Sheet.setPrintTitles titles is required',
@@ -122,6 +128,14 @@ export function registerPositional(Module, test, hookProbe) {
     assert.throws(() => Module.evaluateFormula(1), {
       name: 'TypeError',
       message: 'Formulon.evaluateFormula formula must be a string',
+    });
+    assert.throws(() => Module.Workbook.createForProfile(null), {
+      name: 'TypeError',
+      message: 'Workbook.createForProfile profileId is required',
+    });
+    assert.throws(() => Module.evaluateFormula(null), {
+      name: 'TypeError',
+      message: 'Formulon.evaluateFormula formula is required',
     });
   });
 

@@ -692,11 +692,15 @@ void JsWorkbook::removeHostFunction(val name) {
   if (!live()) {
     return;
   }
-  if (!name.isString()) {
-    record_type_error("Workbook.removeHostFunction name must be a string");
+  JsNarrowNumericReader reader("Workbook.removeHostFunction");
+  if (!js_value_present(name)) {
+    reader.fail_required("name");
     return;
   }
-  JsNarrowNumericReader reader("Workbook.removeHostFunction");
+  if (!name.isString()) {
+    reader.fail_type("name", "a string");
+    return;
+  }
   const std::string text = reader.string_value(name, "name");
   if (reader.ok()) {
     succeeded(fm_workbook_remove_host_function(handle_, text.c_str()));
@@ -711,11 +715,15 @@ val JsWorkbook::getHostFunction(val name) const {
   if (!live()) {
     return val::undefined();
   }
-  if (!name.isString()) {
-    record_type_error("Workbook.getHostFunction name must be a string");
+  JsNarrowNumericReader reader("Workbook.getHostFunction");
+  if (!js_value_present(name)) {
+    reader.fail_required("name");
     return val::undefined();
   }
-  JsNarrowNumericReader reader("Workbook.getHostFunction");
+  if (!name.isString()) {
+    reader.fail_type("name", "a string");
+    return val::undefined();
+  }
   const std::string text = reader.string_value(name, "name");
   if (!reader.ok()) {
     return val::undefined();

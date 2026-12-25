@@ -658,7 +658,11 @@ fm_status_t SetHostCallbackResult(Napi::Env env, fm_host_call_t* call, Napi::Val
 
 bool ReadStringArgument(const Napi::CallbackInfo& info, std::size_t index, const char* key, std::string* out) {
   CheckedSpecReader reader(info.Env());
-  if (index >= info.Length() || !info[index].IsString()) {
+  if (index >= info.Length() || IsNullish(info[index])) {
+    reader.FailRequired(key);
+    return false;
+  }
+  if (!info[index].IsString()) {
     reader.FailType(key, "a string");
     return false;
   }

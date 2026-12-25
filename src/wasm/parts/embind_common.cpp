@@ -439,6 +439,10 @@ std::string JsNarrowNumericReader::required_string(const emscripten::val& owner,
   if (!fetched) {
     return std::string();
   }
+  if (!js_value_present(value)) {
+    fail_required(field);
+    return std::string();
+  }
   if (!value.isString()) {
     reject_type(field, "a string");
     return std::string();
@@ -837,7 +841,7 @@ bool val_to_value(const emscripten::val& in, fm_value_t* out, std::string& text)
         return false;
       }
       if (!string.isString()) {
-        return reject_value("value.text", "must be a string");
+        return reject_value("value.text", js_value_present(string) ? "must be a string" : "is required");
       }
       text = reader.string_value(string, "value.text");
       if (!reader.ok()) {

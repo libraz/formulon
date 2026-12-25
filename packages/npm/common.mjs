@@ -5629,6 +5629,7 @@ function requireElementObject(value, label) {
 }
 
 function requireString(value, label) {
+  if (value === undefined || value === null) throw new TypeError(`${label} is required`);
   if (typeof value !== 'string') throw new TypeError(`${label} must be a string`);
   return value;
 }
@@ -5854,7 +5855,7 @@ function expandCells(raw, where, pairs, args) {
   pairs.forEach(([i], k) => {
     const at = i - k;
     out.push(...args.slice(from, at));
-    if (typeof args[at] !== 'string') throw new TypeError(`${argLabel(where, i)} must be a string`);
+    requireString(args[at], argLabel(where, i));
     const cell = cellAddress(raw, args[at], `${where} a1`);
     out.push(cell.firstRow, cell.firstCol);
     from = at + 1;
@@ -7266,6 +7267,7 @@ function checkCellFormatPatch(patch) {
     if (value === undefined || READ_ONLY_KEYS[where].includes(key)) continue;
     if (key === 'numberFormat') {
       const label = recordLabel(where, [key]);
+      if (value === null) throw new TypeError(`${label} must not be null`);
       requireString(value, label);
       if (value === '') {
         throw new FormulonError(StatusCode.InvalidArgument, `${label} must not be empty`, 'number_format=');
