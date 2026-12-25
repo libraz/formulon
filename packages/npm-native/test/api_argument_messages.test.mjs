@@ -129,7 +129,7 @@ test('argument errors read Class.method param constraint', async () => {
       [() => ws.updateView({ zoomPct: 1.5 }), RangeError, 'Sheet.updateView patch.zoomPct must be an integer'],
       [() => ws.updateView({ zoomPct: 'x' }), TypeError, 'Sheet.updateView patch.zoomPct must be a number'],
       [() => wb.addPerson({ displayName: 1 }), TypeError, 'Workbook.addPerson person.displayName must be a string'],
-      [() => ws.addValidation({}), TypeError, 'Sheet.addValidation validation.ranges must be an array'],
+      [() => ws.addValidation({}), TypeError, 'Sheet.addValidation validation.ranges is required'],
       [() => wb.getCellPicture(1.5), RangeError, 'Workbook.getCellPicture pictureId must be an integer'],
       [() => wb.getCellPicture('x'), TypeError, 'Workbook.getCellPicture pictureId must be a number'],
       [
@@ -561,9 +561,9 @@ test('a missing required record is required, a null element must not be null, an
       'Workbook.addHostFunction input.params[0] must not be null',
     );
     exact(() => ws.setCellPhoneticRuns(0, 0, [null]), 'Sheet.setCellPhoneticRuns runs[0] must not be null');
-    assert.throws(
+    exact(
       () => ws.addSparklineGroup({ type: f.SparklineType.Column, sparklines: [null] }),
-      (e) => e instanceof TypeError && / sparklines\[0\] must not be null$/.test(e.message),
+      'Sheet.addSparklineGroup spec.sparklines[0] must not be null',
     );
     exact(() => ws.setCellPhoneticRuns(0, 0, [5]), 'Sheet.setCellPhoneticRuns runs[0] must be an object');
     // A null cell value is a blank value at the public entry points, before any argument guard.

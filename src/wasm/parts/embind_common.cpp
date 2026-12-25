@@ -708,6 +708,10 @@ emscripten::val JsNarrowNumericReader::own_keys(const emscripten::val& owner, co
 }
 
 bool JsNarrowNumericReader::require_array(const emscripten::val& value, const char* field) {
+  if (ok() && !js_value_present(value)) {
+    fail_required(field);
+    return false;
+  }
   if (is_array(value, field)) {
     return true;
   }

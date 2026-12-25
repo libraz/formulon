@@ -521,7 +521,7 @@ bool CheckedSpecReader::RequiredArray(const Napi::Object& owner, const char* key
     return true;
   }
   if (ok()) {
-    FailType(key, "an array");
+    FailRequired(key);
   }
   return false;
 }

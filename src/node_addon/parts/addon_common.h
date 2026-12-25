@@ -389,7 +389,7 @@ class CheckedSpecReader final {
   /// Reads a required uint32 field: absent or a non-number is a TypeError, a
   /// non-integer or too-large value a RangeError, a negative one an InvalidArgument error.
   uint32_t RequiredU32(const Napi::Object& owner, const char* key);
-  /// `Object` / `Array` for a required field: an absent one is a TypeError.
+  /// `Object` / `Array` for a required field: absent or `null` is `<path> is required`, another type `must be a(n) …`.
   bool RequiredObject(const Napi::Object& owner, const char* key, Napi::Object* out);
   bool RequiredArray(const Napi::Object& owner, const char* key, Napi::Array* out);
   /// Reads a required string field: absent or `null` is `<path> is required`, a non-string `must be a string`.

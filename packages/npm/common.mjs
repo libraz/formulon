@@ -5103,9 +5103,9 @@ function sparklineRangeText(raw, value, sheet, label) {
 function encodeSparklineGroup(raw, sheet, group, where, storedDateAxis = null) {
   const { sparklines, dateAxisRange, ...rest } = group;
   const out = { ...rest };
-  if (sparklines !== undefined) {
-    out.sparklines = requireArray(sparklines, `${where} sparklines`).map((item, i) => {
-      const label = `${where} sparklines[${i}]`;
+  if (sparklines != null) {
+    out.sparklines = requireArray(sparklines, recordLabel(where, ['sparklines'])).map((item, i) => {
+      const label = recordLabel(where, [`sparklines[${i}]`]);
       requireElementObject(item, label);
       for (const key of Object.keys(item)) {
         if (item[key] !== undefined && !SPARKLINE_KEYS.includes(key)) {
@@ -5647,8 +5647,15 @@ function requireBoolean(value, label) {
 }
 
 function requireArray(value, label) {
+  if (value === undefined || value === null) throw new TypeError(`${label} is required`);
   if (!Array.isArray(value)) throw new TypeError(`${label} must be an array`);
   return value;
+}
+
+/** `requireArray` for an element of an array: an absent element is `<label> must not be null`. */
+function requireElementArray(value, label) {
+  if (value === undefined || value === null) throw new TypeError(`${label} must not be null`);
+  return requireArray(value, label);
 }
 
 function requireNumber(value, label) {
@@ -6137,7 +6144,7 @@ function withRanges(raw, where, patch) {
 /** `ranges` is not clearable: a patch's `null` there is a TypeError, as on any other non-nullable key. */
 function refuseNullRanges(where, patch) {
   if (isObject(patch) && patch.ranges === null) {
-    throw new TypeError(`${recordLabel(where, ['ranges'])} must be an array`);
+    throw new TypeError(`${recordLabel(where, ['ranges'])} must not be null`);
   }
 }
 
@@ -6555,7 +6562,7 @@ function hostFunctionInput(input) {
   ]);
   const name = requireString(input.name, `${label}.name`);
   const description = input.description == null ? null : requireString(input.description, `${label}.description`);
-  const paramInputs = input.params === undefined ? [] : requireArray(input.params, `${label}.params`);
+  const paramInputs = input.params == null ? [] : requireArray(input.params, `${label}.params`);
   const params = Array.from(paramInputs, (param, i) => {
     const paramLabel = `${label}.params[${i}]`;
     requireElementObject(param, paramLabel);
@@ -6647,7 +6654,7 @@ function hostFunctionRecord(record) {
 function hostFunctionGrid(rows, label) {
   requireArray(rows, label);
   return Array.from(rows, (row, r) => {
-    requireArray(row, `${label}[${r}]`);
+    requireElementArray(row, `${label}[${r}]`);
     return Array.from(row, nativeOf);
   });
 }
@@ -8398,7 +8405,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const grid = [];
       let width;
       for (const [i, line] of values.entries()) {
-        requireArray(line, `${label}[${i}]`);
+        requireElementArray(line, `${label}[${i}]`);
         width ??= line.length;
         if (line.length !== width) {
           throw new FormulonError(StatusCode.InvalidArgument, `${label}[${i}] must have ${width} elements`, `row=${i}`);
@@ -8511,7 +8518,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           `name="${input.name}"`,
         );
       }
-      const spec = input.columns === undefined ? { ...input, columns: [] } : input;
+      const spec = input.columns == null ? { ...input, columns: [] } : input;
       return trackCountedEdit(
         raw,
         () => raw.addTable(sheet, spec),
@@ -9344,6 +9351,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         ['done', requireBoolean],
       ];
       for (const [key, check] of checks) {
+        if (patch[key] === null) throw new TypeError(`${argLabel(where, 1, key)} must not be null`);
         if (patch[key] !== undefined) input[key] = check(patch[key], argLabel(where, 1, key));
       }
       rawOf(this.#workbook).updateThreadedComment(this.#current(), id, input);

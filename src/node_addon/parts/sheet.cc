@@ -317,7 +317,12 @@ Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
   // An omitted style takes the workbook default; `styled: false` creates no style element.
   const bool has_style = reader.String(spec, "styleName", &style_name);
   Napi::Array columns;
-  const bool has_columns = reader.Array(spec, "columns", &columns);
+  const Napi::Value columns_value = reader.Get(spec, "columns");
+  if (reader.ok() && !IsNullish(columns_value) && !columns_value.IsArray()) {
+    ThrowArgumentTypeError(env, "input.columns", "must be an array of column names");
+    return env.Undefined();
+  }
+  const bool has_columns = !IsNullish(columns_value) && reader.Array(columns_value, "columns", &columns);
   std::vector<std::string> names;
   for (uint32_t i = 0; has_columns && reader.ok() && i < columns.Length(); ++i) {
     Napi::Value column;
@@ -331,7 +336,7 @@ Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
     return env.Undefined();
   }
   if (!has_columns) {
-    ThrowArgumentTypeError(env, "input.columns", "must be an array of column names");
+    ThrowArgumentTypeError(env, "input.columns", "is required");
     return env.Undefined();
   }
   // `names` has stopped growing, so its `c_str()` views stay put.

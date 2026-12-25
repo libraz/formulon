@@ -228,7 +228,7 @@ class JsNarrowNumericReader {
   /// `field`.
   emscripten::val object_value(const emscripten::val& owner, const char* key, const char* field);
   bool is_array(const emscripten::val& value, const char* field = nullptr);
-  /// `is_array`, failing the reader with a type error when `value` is not an array.
+  /// `is_array` for a required value: absent or `null` is `<field> is required`, a non-array `must be an array`.
   bool require_array(const emscripten::val& value, const char* field);
   /// Fails the reader with a type error unless `value` is a non-null object.
   bool require_object(const emscripten::val& value, const char* field);

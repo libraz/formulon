@@ -542,7 +542,9 @@ Napi::Value Workbook::PivotFieldSetSubtotalFunctions(const Napi::CallbackInfo& i
   CheckedSpecReader reader(env);
   Napi::Array list;
   std::vector<int32_t> aggregations;
-  if (reader.Array(info[3], "aggregations", &list)) {
+  if (IsNullish(info[3])) {
+    reader.FailRequired("aggregations");
+  } else if (reader.Array(info[3], "aggregations", &list)) {
     aggregations.reserve(list.Length());
     for (uint32_t i = 0; i < list.Length() && reader.ok(); ++i) {
       Napi::Value value;
@@ -656,8 +658,12 @@ Napi::Value Workbook::InvokePivotFieldOrder(const Napi::CallbackInfo& info, Pivo
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
   Napi::Array array;
+  if (IsNullish(info[2])) {
+    ThrowArgumentTypeError(env, "fields", "is required");
+    return env.Undefined();
+  }
   if (!ArrayArg(info, 2, &array)) {
-    ThrowArgumentTypeError(env, "order", "must be an array");
+    ThrowArgumentTypeError(env, "fields", "must be an array");
     return env.Undefined();
   }
   CheckedSpecReader reader(env);

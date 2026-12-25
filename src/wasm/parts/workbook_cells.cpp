@@ -475,6 +475,10 @@ uint32_t JsWorkbook::createTable(uint32_t sheet, emscripten::val spec) {
   if (!reader.ok()) {
     return 0U;
   }
+  if (!js_value_present(columns)) {
+    reader.fail_required("columns");
+    return 0U;
+  }
   if (!reader.is_array(columns, "columns")) {
     record_type_error("Sheet.addTable input.columns must be an array of column names");
     return 0U;
