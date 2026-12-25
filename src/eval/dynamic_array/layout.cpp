@@ -94,12 +94,13 @@ bool resolve_tocol_torow_options(const parser::AstNode& call, std::uint32_t arit
 bool resolve_wrap_args(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx, const ArrayValue*& vector_arr, std::uint32_t& wrap_count, Value& pad,
                        Value& error_out) {
-  const ArrayValue* arr =
-      dynamic_array::resolve_array_prelude(call, 2U, 3U, /*reject_empty=*/false, arena, registry, ctx, error_out);
+  ArrayArgForm form = ArrayArgForm::kScalar;
+  const ArrayValue* arr = dynamic_array::resolve_array_prelude(call, 2U, 3U, /*reject_empty=*/false, arena, registry,
+                                                               ctx, error_out, &form);
   if (arr == nullptr) {
     return false;
   }
-  if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(0), *arr, arena, registry, ctx)) {
+  if (const Value* lone = dynamic_array::lone_scalar_error(*arr, form)) {
     error_out = *lone;
     return false;
   }

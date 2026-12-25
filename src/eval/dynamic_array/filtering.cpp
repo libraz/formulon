@@ -166,11 +166,12 @@ Value eval_unique_lazy(const parser::AstNode& call, Arena& arena, const Function
   const Value grid = arity >= 1U ? passed_grid(call.as_call_arg(0)) : Value::blank();
   const ArrayValue* array = nullptr;
   if (!grid.is_ref()) {
-    array = dynamic_array::resolve_array_prelude(call, 1U, 3U, true, arena, registry, ctx, err);
+    ArrayArgForm form = ArrayArgForm::kScalar;
+    array = dynamic_array::resolve_array_prelude(call, 1U, 3U, true, arena, registry, ctx, err, &form);
     if (array == nullptr) {
       return err;
     }
-    if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(0), *array, arena, registry, ctx)) {
+    if (const Value* lone = dynamic_array::lone_scalar_error(*array, form)) {
       return *lone;
     }
   }
@@ -246,13 +247,14 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   // A grid of references keeps its elements, ordered by their positions.
   Value err = Value::error(ErrorCode::Value);
   const Value grid = arity >= 1U ? passed_grid(call.as_call_arg(0)) : Value::blank();
-  const ArrayValue* array = grid.is_ref()
-                                ? grid_sort_keys(grid, arena)
-                                : dynamic_array::resolve_array_prelude(call, 1U, 4U, true, arena, registry, ctx, err);
+  ArrayArgForm form = ArrayArgForm::kArray;
+  const ArrayValue* array =
+      grid.is_ref() ? grid_sort_keys(grid, arena)
+                    : dynamic_array::resolve_array_prelude(call, 1U, 4U, true, arena, registry, ctx, err, &form);
   if (array == nullptr) {
     return grid.is_ref() ? Value::error(ErrorCode::Num) : err;
   }
-  if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(0), *array, arena, registry, ctx)) {
+  if (const Value* lone = dynamic_array::lone_scalar_error(*array, form)) {
     return *lone;
   }
 
@@ -320,12 +322,13 @@ Value eval_sortby_lazy(const parser::AstNode& call, Arena& arena, const Function
   // ceiling that comfortably exceeds any realistic SORTBY usage and keeps
   // the small-vectors local.
   Value err = Value::error(ErrorCode::Value);
-  const ArrayValue* array = dynamic_array::resolve_array_prelude(call, 2U, 13U, true, arena, registry, ctx, err);
+  ArrayArgForm form = ArrayArgForm::kScalar;
+  const ArrayValue* array = dynamic_array::resolve_array_prelude(call, 2U, 13U, true, arena, registry, ctx, err, &form);
   if (array == nullptr) {
     return err;
   }
   // A one-cell error argument is the error itself, not an array to shape-check.
-  if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(0), *array, arena, registry, ctx)) {
+  if (const Value* lone = dynamic_array::lone_scalar_error(*array, form)) {
     return *lone;
   }
 
@@ -340,7 +343,8 @@ Value eval_sortby_lazy(const parser::AstNode& call, Arena& arena, const Function
   keys.reserve((arity - 1U + 1U) / 2U);
 
   for (std::uint32_t i = 1; i < arity; i += 2U) {
-    const Value by_v = eval_node_as_array(call.as_call_arg(i), arena, registry, ctx);
+    ArrayArgForm by_form = ArrayArgForm::kScalar;
+    const Value by_v = eval_node_as_array(call.as_call_arg(i), arena, registry, ctx, &by_form);
     if (by_v.is_error()) {
       return by_v;
     }
@@ -348,7 +352,7 @@ Value eval_sortby_lazy(const parser::AstNode& call, Arena& arena, const Function
       return Value::error(ErrorCode::Value);
     }
     const ArrayValue* by = by_v.as_array();
-    if (const Value* lone = dynamic_array::lone_scalar_error(call.as_call_arg(i), *by, arena, registry, ctx)) {
+    if (const Value* lone = dynamic_array::lone_scalar_error(*by, by_form)) {
       return *lone;
     }
 

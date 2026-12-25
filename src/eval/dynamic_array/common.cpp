@@ -34,14 +34,14 @@ namespace dynamic_array {
 
 const ArrayValue* resolve_array_prelude(const parser::AstNode& call, std::uint32_t min_arity, std::uint32_t max_arity,
                                         bool reject_empty, Arena& arena, const FunctionRegistry& registry,
-                                        const EvalContext& ctx, Value& error_out) {
+                                        const EvalContext& ctx, Value& error_out, ArrayArgForm* form) {
   const std::uint32_t arity = call.as_call_arity();
   if (arity < min_arity || arity > max_arity) {
     error_out = Value::error(ErrorCode::Value);
     return nullptr;
   }
   const ArrayValue* array = nullptr;
-  if (!resolve_array_value(call.as_call_arg(0), arena, registry, ctx, &array, &error_out)) {
+  if (!resolve_array_value(call.as_call_arg(0), arena, registry, ctx, &array, &error_out, form)) {
     return nullptr;
   }
   if (reject_empty && (array->rows == 0U || array->cols == 0U)) {
@@ -52,19 +52,8 @@ const ArrayValue* resolve_array_prelude(const parser::AstNode& call, std::uint32
   return array;
 }
 
-const Value* lone_scalar_error(const parser::AstNode& arg, const ArrayValue& array, Arena& arena,
-                               const FunctionRegistry& registry, const EvalContext& ctx) {
-  const Value* lone = lone_error_cell(array);
-  if (lone == nullptr) {
-    return nullptr;
-  }
-  // Only an argument that is itself a one-cell array keeps its error as an element; a larger one the prelude could
-  // not materialise (a whole column it derives) failed as a whole.
-  const Value v = eval_node_ref(arg, arena, registry, ctx);
-  const bool element =
-      v.is_array() ? v.as_array_rows() == 1U && v.as_array_cols() == 1U
-                   : v.is_ref() && v.ref_form() == RefForm::kGrid && v.as_ref().rows == 1U && v.as_ref().cols == 1U;
-  return element ? nullptr : lone;
+const Value* lone_scalar_error(const ArrayValue& array, ArrayArgForm form) {
+  return form == ArrayArgForm::kArray ? nullptr : lone_error_cell(array);
 }
 
 bool resolve_pad_arg(const parser::AstNode* node, Arena& arena, const FunctionRegistry& registry,

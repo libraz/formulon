@@ -8,11 +8,16 @@
 // across the `dynamic_array/common.{h,cpp}` seam.
 
 #include <cstdint>
+#include <random>
 #include <string_view>
+#include <utility>
 
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/host_call.h"
+#include "eval/host_functions.h"
+#include "eval/rng.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
@@ -346,6 +351,83 @@ TEST(DynamicArrayErrorOrder, OneCellArrayErrorIsAnElementNotTheAnswer) {
     const Value v = EvalUnder(c.src, &parse_arena, &eval_arena, ctx);
     ASSERT_TRUE(v.is_error()) << c.src;
     EXPECT_EQ(v.as_error(), c.expect) << c.src;
+  }
+}
+
+// A data argument is evaluated once: a volatile one holding a lone error draws once, and whether its error is an
+// element or the answer follows the value that draw gave.
+TEST(DynamicArrayErrorOrder, DataArgumentHoldingALoneErrorIsEvaluatedOnce) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 9, Value::error(ErrorCode::NA));  // J1
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state);
+  struct Case {
+    const char* src;
+    ErrorCode literal_branch;
+  };
+  for (const Case& c : {
+           Case{"=EXPAND(IF(RAND()<0.5,{#N/A},J1),\"x\")", ErrorCode::Value},
+           Case{"=SORT(IF(RAND()<0.5,{#N/A},J1),9)", ErrorCode::Value},
+           Case{"=SORTBY({1},IF(RAND()<0.5,{#N/A},J1),\"x\")", ErrorCode::Value},
+           Case{"=UNIQUE(IF(RAND()<0.5,{#N/A},J1),\"x\")", ErrorCode::Value},
+           Case{"=WRAPROWS(IF(RAND()<0.5,{#N/A},J1),0)", ErrorCode::Num},
+       }) {
+    for (std::uint64_t seed = 0; seed < 32U; ++seed) {
+      std::mt19937_64 expected_rng(seed);
+      const bool literal = sample_uniform_real(0.0, 1.0, expected_rng) < 0.5;
+      thread_local_rng().seed(seed);
+      Arena parse_arena;
+      Arena eval_arena;
+      const Value v = EvalUnder(c.src, &parse_arena, &eval_arena, ctx);
+      EXPECT_TRUE(thread_local_rng() == expected_rng) << c.src << " seed " << seed << ": RAND drawn more than once";
+      ASSERT_TRUE(v.is_error()) << c.src;
+      EXPECT_EQ(v.as_error(), literal ? c.literal_branch : ErrorCode::NA) << c.src << " seed " << seed;
+    }
+  }
+}
+
+struct CountedResult {
+  int calls = 0;
+  bool array = false;  // a 1x1 array {#N/A} rather than TRUE
+};
+
+HostCallOutcome Counted(HostCall& call, void* user_data) {
+  auto& state = *static_cast<CountedResult*>(user_data);
+  ++state.calls;
+  const Value na = Value::error(ErrorCode::NA);
+  const auto set = state.array ? call.set_result_array(1U, 1U, &na) : call.set_result_value(Value::boolean(true));
+  return set ? HostCallOutcome::kOk : HostCallOutcome::kFailed;
+}
+
+// A sort-by argument holding a lone error is evaluated once, both when the error is the answer (a reference) and
+// when it is an element (a 1x1 array).
+TEST(DynamicArrayErrorOrder, SortByArgumentHoldingALoneErrorIsEvaluatedOnce) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 9, Value::error(ErrorCode::NA));  // J1
+  CountedResult counted;
+  HostFunctionSpec spec;
+  spec.name = "COUNTED";
+  spec.callback = &Counted;
+  spec.user_data = &counted;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state);
+  struct Case {
+    const char* src;
+    bool array;
+    ErrorCode expected;
+  };
+  for (const Case& c : {
+           Case{"=SORTBY({1},IF(COUNTED(),J1),\"x\")", false, ErrorCode::NA},
+           Case{"=SORTBY({1},COUNTED(),\"x\")", true, ErrorCode::Value},
+       }) {
+    counted = CountedResult{0, c.array};
+    Arena parse_arena;
+    Arena eval_arena;
+    const Value v = EvalUnder(c.src, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_error()) << c.src << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), c.expected) << c.src;
+    EXPECT_EQ(counted.calls, 1) << c.src;
   }
 }
 

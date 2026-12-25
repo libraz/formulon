@@ -134,15 +134,19 @@ bool IsIntersectedReference(const parser::AstNode& node) {
 // genuine rectangle. Families whose argument slot documents a reference
 // or array need that distinction to keep rejecting `=IRR(5)`.
 // `out_value_array` — when non-null — reports `RangeResult::value_array`.
+// `out_grid` — when non-null — reports `RangeResult::grid`.
 bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const FunctionRegistry& registry,
                             const EvalContext& ctx, std::vector<Value>* out_cells, ErrorCode* out_err_code,
                             std::uint32_t& out_rows, std::uint32_t& out_cols, bool* out_scalar = nullptr,
-                            bool* out_value_array = nullptr) {
+                            bool* out_value_array = nullptr, bool* out_grid = nullptr) {
   if (out_scalar != nullptr) {
     *out_scalar = false;
   }
   if (out_value_array != nullptr) {
     *out_value_array = false;
+  }
+  if (out_grid != nullptr) {
+    *out_grid = false;
   }
   // A name bound to a reference (`VLOOKUP(key, t, 2, FALSE)` with `t` bound by
   // LET) is read as that reference; a name bound to a value is read as that
@@ -176,6 +180,9 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       return true;
     }
     call_value_array = read.value_array;
+    if (out_grid != nullptr) {
+      *out_grid = read.grid;
+    }
   }
   if (arg_node.kind() == parser::NodeKind::IntersectOp) {
     std::string_view sheet;
@@ -379,6 +386,7 @@ bool read_reference_call(const parser::AstNode& call, Arena& arena, const Functi
     return false;
   }
   if (result.ref_form() == RefForm::kGrid) {
+    out->grid = true;
     const GridArg cls = def != nullptr ? def->grid_arg : GridArg::kElementError;
     const Value read = materialise_grid(result, cls, def, arena, registry, ctx, ReadCount::kCounted);
     // A class the dispatcher handles itself leaves the grid; an eager impl reads it element by element as a value.
@@ -561,7 +569,7 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
   ErrorCode err = ErrorCode::Value;
   const std::uint32_t mark = error_handle_mark();
   const bool resolved = resolve_range_arg_into(arg_node, arena, registry, ctx, &result.cells, &err, result.rows,
-                                               result.cols, &result.from_scalar, &result.value_array);
+                                               result.cols, &result.from_scalar, &result.value_array, &result.grid);
   // A cell error read here enters the formula at the argument, as one read through `eval_node` does.
   if (error_handle_mark() > mark) {
     note_argument_read(mark, &arg_node, resolved ? result.cells.size() : 0U);
@@ -664,8 +672,8 @@ const Value* first_error(const std::vector<Value>& cells) {
 }
 
 bool resolve_array_value(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, const ArrayValue** out, Value* out_err) {
-  const Value v = eval_node_as_array(arg, arena, registry, ctx);
+                         const EvalContext& ctx, const ArrayValue** out, Value* out_err, ArrayArgForm* form) {
+  const Value v = eval_node_as_array(arg, arena, registry, ctx, form);
   if (v.is_error()) {
     *out_err = v;
     return false;

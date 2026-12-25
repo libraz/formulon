@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
+#include "eval/array_context.h"
 #include "eval/collation.h"
 #include "eval/scalar_args.h"
 #include "excel_profile.h"
@@ -49,17 +50,18 @@ using formulon::eval::allocate_array_value;
 /// Shared prologue of the array-first dynamic-array functions: checks the
 /// call arity against `[min_arity, max_arity]`, resolves argument 0 as an
 /// array and, when `reject_empty`, maps a zero-sized array to `#CALC!`.
-/// Returns nullptr with the error in `error_out` on any failure.
+/// Returns nullptr with the error in `error_out` on any failure. `*form`
+/// (when non-null) reports what argument 0 gave, from the same evaluation.
 const ArrayValue* resolve_array_prelude(const parser::AstNode& call, std::uint32_t min_arity, std::uint32_t max_arity,
                                         bool reject_empty, Arena& arena, const FunctionRegistry& registry,
-                                        const EvalContext& ctx, Value& error_out);
+                                        const EvalContext& ctx, Value& error_out, ArrayArgForm* form = nullptr);
 
 /// The error a data argument answers with before its options are read: its one cell's error when the argument is
-/// not itself a one-cell array value: an error value, a reference to one error cell, or a larger argument the
-/// resolution failed on. A 1x1 array, literal, bound or computed, or a 1x1 grid of references, has its options
-/// checked first and keeps its error as an element. `array` is the argument as resolved.
-const Value* lone_scalar_error(const parser::AstNode& arg, const ArrayValue& array, Arena& arena,
-                               const FunctionRegistry& registry, const EvalContext& ctx);
+/// not itself an array value: an error value, a reference to one error cell, or a larger argument the resolution
+/// collapsed. A 1x1 array, literal, bound or computed, or a 1x1 grid of references, has its options checked first
+/// and keeps its error as an element. `array` is the argument as resolved and `form` what it gave, both from the one
+/// evaluation that resolved it.
+const Value* lone_scalar_error(const ArrayValue& array, ArrayArgForm form);
 
 /// The scalar argument readers live in `eval/scalar_args.h`; re-exported so
 /// the family's call sites keep reading in terms of their own namespace.

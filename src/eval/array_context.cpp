@@ -4,6 +4,7 @@
 
 #include "eval/array_context.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -64,37 +65,37 @@ using detail::make_array_value;
 // value, as the walker's operators do.
 enum class ArrayReader : std::uint8_t { kParameter, kOperand };
 
-// `*wrapped` (when non-null) is set when the result is a scalar read as a 1x1 array.
+// `*form` (when non-null) reports what `node` gave before it was read as an array.
 Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                    ArrayReader reader, bool* wrapped = nullptr);
+                    ArrayReader reader, ArrayArgForm* form = nullptr);
 
-// `eval_binop_array_ctx`, setting `*wrapped` (when non-null) when every operand was a scalar.
+// `eval_binop_array_ctx`, reporting in `*form` (when non-null) the widest form of its operands.
 Value binop_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                     const EvalContext& ctx, bool* wrapped);
+                     const EvalContext& ctx, ArrayArgForm* form);
 }  // namespace
 
 Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx) {
-  return eval_as_array(node, arena, registry, ctx, ArrayReader::kParameter);
+                         const EvalContext& ctx, ArrayArgForm* form) {
+  return eval_as_array(node, arena, registry, ctx, ArrayReader::kParameter, form);
 }
 
 namespace {
 
 Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                    ArrayReader reader, bool* wrapped) {
+                    ArrayReader reader, ArrayArgForm* form) {
   const parser::AstNode& target = node;
   const parser::NodeKind k = target.kind();
 
   // BinaryOp -> recurse into the cellwise broadcaster.
   if (k == parser::NodeKind::BinaryOp) {
-    return binop_as_array(target, arena, registry, ctx, wrapped);
+    return binop_as_array(target, arena, registry, ctx, form);
   }
 
   // UnaryOp -> evaluate operand as array, then apply cellwise.
   if (k == parser::NodeKind::UnaryOp) {
-    bool inner_wrapped = false;
+    ArrayArgForm inner_form = ArrayArgForm::kScalar;
     const Value inner =
-        eval_as_array(target.as_unary_operand(), arena, registry, ctx, ArrayReader::kOperand, &inner_wrapped);
+        eval_as_array(target.as_unary_operand(), arena, registry, ctx, ArrayReader::kOperand, &inner_form);
     if (inner.is_error()) {
       return inner;
     }
@@ -104,9 +105,9 @@ Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionReg
       return Value::error(ErrorCode::Value);
     }
     const ArrayValue* in_arr = inner.as_array();
-    note_operator_lift(!inner_wrapped, target.as_unary_operand(), nullptr, ctx);
-    if (wrapped != nullptr) {
-      *wrapped = inner_wrapped;
+    note_operator_lift(inner_form != ArrayArgForm::kScalar, target.as_unary_operand(), nullptr, ctx);
+    if (form != nullptr) {
+      *form = inner_form;
     }
     const parser::UnaryOp op = target.as_unary_op();
     return map_array_with(*in_arr, [op](const Value& cell) { return apply_unary(op, lifted_cell_value(cell)); }, arena);
@@ -121,6 +122,10 @@ Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionReg
       is_range_producing_call(target) || k == parser::NodeKind::ArrayLiteral) {
     ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(target, arena, registry, ctx), Value::error);
     auto& rr = resolved;
+    if (form != nullptr) {
+      *form = k == parser::NodeKind::ArrayLiteral || rr.value_array || rr.grid ? ArrayArgForm::kArray
+                                                                               : ArrayArgForm::kReference;
+    }
     return array_value_or_num_error(make_array_value(arena, rr.rows, rr.cols, rr.cells));
   }
 
@@ -134,28 +139,30 @@ Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionReg
     return v;
   }
   if (v.is_array()) {
+    if (form != nullptr) {
+      *form = ArrayArgForm::kArray;
+    }
     return v;
   }
   ArrayValue* out = array_from_values(1U, 1U, &v, 1U, arena);
   if (out == nullptr) {
     return Value::error(ErrorCode::Num);
   }
-  if (wrapped != nullptr) {
-    *wrapped = true;
+  if (form != nullptr) {
+    *form = ArrayArgForm::kScalar;
   }
   return Value::array(out);
 }
 
 Value binop_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                     const EvalContext& ctx, bool* wrapped) {
+                     const EvalContext& ctx, ArrayArgForm* form) {
   // Folded left to right; the left-most error wins between scalars, and a
   // scalar error against an array is broadcast error per position.
-  bool lhs_wrapped = false;
-  Value lhs = eval_as_array(node.as_binary_operand(0), arena, registry, ctx, ArrayReader::kOperand, &lhs_wrapped);
+  ArrayArgForm lhs_form = ArrayArgForm::kScalar;
+  Value lhs = eval_as_array(node.as_binary_operand(0), arena, registry, ctx, ArrayReader::kOperand, &lhs_form);
   for (std::uint32_t i = 1; i < node.as_binary_arity(); ++i) {
-    bool rhs_wrapped = false;
-    const Value rhs =
-        eval_as_array(node.as_binary_operand(i), arena, registry, ctx, ArrayReader::kOperand, &rhs_wrapped);
+    ArrayArgForm rhs_form = ArrayArgForm::kScalar;
+    const Value rhs = eval_as_array(node.as_binary_operand(i), arena, registry, ctx, ArrayReader::kOperand, &rhs_form);
     if (lhs.is_error() && !rhs.is_array()) {
       return lhs;
     }
@@ -168,13 +175,14 @@ Value binop_as_array(const parser::AstNode& node, Arena& arena, const FunctionRe
     // size-1 broadcast, the outer product, RxC/Rx1/1xC combinations, and #N/A
     // padding for mismatched non-1 axes.
     // A scalar operand read as a 1x1 array is no array operand.
-    note_operator_lift((lhs.is_array() && !lhs_wrapped) || (rhs.is_array() && !rhs_wrapped), node.as_binary_operand(i),
-                       i == 1U ? &node.as_binary_operand(0) : nullptr, ctx);
+    note_operator_lift(
+        (lhs.is_array() && lhs_form != ArrayArgForm::kScalar) || (rhs.is_array() && rhs_form != ArrayArgForm::kScalar),
+        node.as_binary_operand(i), i == 1U ? &node.as_binary_operand(0) : nullptr, ctx);
     lhs = broadcast_binop(node.as_binary_op(i - 1U), lhs, rhs, arena);
-    lhs_wrapped = lhs_wrapped && rhs_wrapped;
+    lhs_form = std::max(lhs_form, rhs_form);
   }
-  if (wrapped != nullptr) {
-    *wrapped = lhs_wrapped;
+  if (form != nullptr) {
+    *form = lhs_form;
   }
   return lhs;
 }

@@ -19,6 +19,7 @@
 #include <string_view>
 #include <vector>
 
+#include "eval/array_context.h"
 #include "eval/error_origin.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -76,6 +77,7 @@ struct RangeResult {
   bool from_scalar = false;
   bool multi_area = false;   // read from a union: the areas' cells in order, `rows` x 1
   bool value_array = false;  // the generic fallback read an array that no reference produced
+  bool grid = false;         // a call gave a grid of references, read as its elements
 };
 
 /// Expands a resolved rectangle and reports its dimensions. Callers perform
@@ -196,8 +198,10 @@ WholeAxisExtent shared_whole_axis_extent(const parser::AstNode& call, const Eval
 /// regression / hypothesis families) should layer their own remapping
 /// on top - this helper is the lowest-common-denominator path used by
 /// SUMPRODUCT-style families.
+///
+/// `*form` (when non-null) reports what `arg` gave, as `eval_node_as_array` does.
 bool resolve_array_value(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx, const ArrayValue** out, Value* out_err);
+                         const EvalContext& ctx, const ArrayValue** out, Value* out_err, ArrayArgForm* form = nullptr);
 
 }  // namespace eval
 }  // namespace formulon

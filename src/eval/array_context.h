@@ -23,6 +23,13 @@ namespace eval {
 class EvalContext;
 class FunctionRegistry;
 
+/// What an argument read in array context gave before it was read as an array.
+enum class ArrayArgForm : std::uint8_t {
+  kScalar,     ///< A scalar value, read as a 1x1 array.
+  kReference,  ///< A reference or a call read as one, or an operator over one and scalars, read as its cells.
+  kArray,      ///< An array value, or a grid of references read as its elements.
+};
+
 /// Evaluates `node` in array context, always returning a `Value::Array`
 /// (or a scalar `Value::error(...)` on failure).
 ///
@@ -43,8 +50,11 @@ class FunctionRegistry;
 ///
 /// Lifetime: the returned `ArrayValue` and its cells live in `arena`;
 /// the caller must keep `arena` alive for the lifetime of the value.
+///
+/// `*form` (when non-null) reports what `node` gave before it was read as an
+/// array, from the same evaluation.
 Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                         const EvalContext& ctx);
+                         const EvalContext& ctx, ArrayArgForm* form = nullptr);
 
 /// The error a one-cell array holds, or nullptr. A function that checks its
 /// data argument first reports this error ahead of its other arguments; an
