@@ -236,6 +236,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xlsb/external_link_refresh_error_test.cpp
   unit/io/xlsb/external_link_unreferenced_test.cpp
   unit/io/xlsb/chartsheet_protection_test.cpp
+  unit/io/xlsb/chartsheet_first_page_number_test.cpp
   unit/io/xlsb/extref_dead_sheet_fixture_test.cpp
   unit/io/xlsb/shared_formula_test.cpp
   unit/io/xlsb/path_missing_link_records_test.cpp

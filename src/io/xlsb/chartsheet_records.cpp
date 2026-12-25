@@ -284,7 +284,11 @@ std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_no
     } else if (name == "verticalDpi") {
       v_dpi = parse_xml_u32_attr(attr, v_dpi);
     } else if (name == "firstPageNumber") {
-      first = static_cast<std::uint16_t>(parse_xml_u32_attr(attr, first));
+      const std::uint32_t value = parse_xml_u32_attr(attr, first);
+      if (value > 0xFFFFU) {
+        return std::nullopt;
+      }
+      first = static_cast<std::uint16_t>(value);
     } else if (name == "copies" && parse_xml_u32_attr(attr, 0U) != 0U) {
       copies = parse_xml_u32_attr(attr, copies);
     } else if (name == "orientation" && std::string_view(attr.value()) == "landscape") {

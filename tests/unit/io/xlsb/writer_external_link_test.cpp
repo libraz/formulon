@@ -670,6 +670,20 @@ TEST(XlsbWriterExternalLink, UnresolvableNameKeepsItsRefErrorBody) {
   EXPECT_EQ(fmla->payload, std::string("\x02\0\0\0\x1c\x17", 6));
 }
 
+// The part stores each corner in 16-bit fields; a rectangle whose start row is past them is #REF!, not a wrapped row.
+TEST(XlsbWriterExternalLink, RangeNameStartingPastTheRowFieldKeepsItsRefErrorBody) {
+  ExternalBookName wide = CachedCellName("Wide", 69999);
+  wide.row_end = 4;
+  wide.col_end = 1;
+  wide.is_range = true;
+  Workbook wb = HostWithLink("Book.xlsx", {wide}, 1.0);
+  SetFormula(wb, 0, "=Book.xlsx!Wide");
+  const std::vector<Rec> recs = Records(Entry(Save(wb), "xl/externalLinks/externalLink1.bin"));
+  const auto fmla = std::find_if(recs.begin(), recs.end(), [](const Rec& r) { return r.type == 585; });
+  ASSERT_NE(fmla, recs.end());
+  EXPECT_EQ(fmla->payload, std::string("\x02\0\0\0\x1c\x17", 6));
+}
+
 TEST(XlsbWriterExternalLink, ExtensionlessBookScopeNameIsWrittenAsPtgNameX) {
   Workbook wb = HostWithLink("Src2", {CachedCellName("Other", 1), CachedCellName("Total", 0)}, 7.0);
   SetFormula(wb, 0, "=SUM([Src2]!Total)");

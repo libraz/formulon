@@ -80,8 +80,8 @@ void EmitNameFormula(std::vector<std::uint8_t>& p, const ExternalBookName* name)
     emit_u32(p, 0U);  // cce
     return;
   }
-  const bool encodable =
-      name->resolvable && name->sheet <= kMaxField && name->row_end <= kMaxField && name->col_end <= kMaxField;
+  const bool encodable = name->resolvable && name->sheet <= kMaxField && name->row <= kMaxField &&
+                         name->col <= kMaxField && name->row_end <= kMaxField && name->col_end <= kMaxField;
   if (!encodable) {
     emit_u32(p, 2U);  // cce
     emit_u8(p, kPtgErr);
