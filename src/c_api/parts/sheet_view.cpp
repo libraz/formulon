@@ -226,12 +226,16 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
       return rc;
     }
   }
-  // A freeze replaces a split and a split a freeze, so one patch states one.
-  if ((states_non_zero(patch->freeze_rows_op, patch->freeze_rows) ||
-       states_non_zero(patch->freeze_cols_op, patch->freeze_cols)) &&
-      (states_non_zero(patch->split_x_twips_op, patch->split_x_twips) ||
-       states_non_zero(patch->split_y_twips_op, patch->split_y_twips))) {
-    return invalid_argument("split_x_twips cannot be combined with freeze_rows");
+  // A freeze replaces a split and a split a freeze, so one patch states one; the message names the first of each.
+  const bool states_rows = states_non_zero(patch->freeze_rows_op, patch->freeze_rows);
+  const bool states_cols = states_non_zero(patch->freeze_cols_op, patch->freeze_cols);
+  const bool states_x = states_non_zero(patch->split_x_twips_op, patch->split_x_twips);
+  const bool states_y = states_non_zero(patch->split_y_twips_op, patch->split_y_twips);
+  if ((states_rows || states_cols) && (states_x || states_y)) {
+    return invalid_argument(states_x ? (states_rows ? "split_x_twips cannot be combined with freeze_rows"
+                                                    : "split_x_twips cannot be combined with freeze_cols")
+                                     : (states_rows ? "split_y_twips cannot be combined with freeze_rows"
+                                                    : "split_y_twips cannot be combined with freeze_cols"));
   }
 
   formulon::Workbook& workbook = wb->workbook();

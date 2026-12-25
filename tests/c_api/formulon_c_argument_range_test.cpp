@@ -654,6 +654,47 @@ TEST(FormulonCApiArgumentRange, ViewPatchRefusingOneFieldWritesNothing) {
   EXPECT_EQ(after.view_mode, before.view_mode);
 }
 
+// The message names a freeze field and a split field the patch states; with both of a kind it names rows and x.
+TEST(FormulonCApiArgumentRange, FreezeWithSplitNamesStatedFieldsRowsAndXFirstWhenBothAreStated) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  struct Case {
+    bool rows, cols, x, y;
+    const char* message;
+  };
+  const Case cases[] = {
+      {true, false, true, false, "split_x_twips cannot be combined with freeze_rows"},
+      {true, false, false, true, "split_y_twips cannot be combined with freeze_rows"},
+      {false, true, true, false, "split_x_twips cannot be combined with freeze_cols"},
+      {false, true, false, true, "split_y_twips cannot be combined with freeze_cols"},
+      {true, true, false, true, "split_y_twips cannot be combined with freeze_rows"},
+      {false, true, true, true, "split_x_twips cannot be combined with freeze_cols"},
+      {true, true, true, true, "split_x_twips cannot be combined with freeze_rows"},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.message);
+    fm_sheet_view_patch_t patch = FM_STRUCT_INIT(fm_sheet_view_patch_t);
+    if (c.rows) {
+      patch.freeze_rows_op = FM_PATCH_OP_SET;
+      patch.freeze_rows = 1U;
+    }
+    if (c.cols) {
+      patch.freeze_cols_op = FM_PATCH_OP_SET;
+      patch.freeze_cols = 1U;
+    }
+    if (c.x) {
+      patch.split_x_twips_op = FM_PATCH_OP_SET;
+      patch.split_x_twips = 1200.0;
+    }
+    if (c.y) {
+      patch.split_y_twips_op = FM_PATCH_OP_SET;
+      patch.split_y_twips = 900.0;
+    }
+    EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), kInvalidArgument);
+    EXPECT_STREQ(fm_get_last_error_message(), c.message);
+  }
+}
+
 TEST(FormulonCApiArgumentRange, ZoomOutsideTenToFourHundredIsRejectedNotClamped) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
