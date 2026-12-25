@@ -1079,6 +1079,7 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
   record->f_r1 = record->f_r2 = record->f_dt2d = record->f_dtr = std::string_view{};
   record->f_del1 = record->f_del2 = record->f_ca = record->f_aca = std::string_view{};
   record->value = std::string_view{};
+  record->has_value_element = false;
   record->is_inline_string = false;
   record->phonetic = nullptr;
   record->phonetic_props = PhoneticProperties{};
@@ -1133,6 +1134,7 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
       body = strip_formula_prefix(body);
       record->formula = body;
     } else if (child.name == "v") {
+      record->has_value_element = true;
       if (child.self_closing) {
         continue;
       }

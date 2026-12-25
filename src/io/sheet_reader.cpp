@@ -672,7 +672,8 @@ Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_i
                                       SheetReadContext& ctx, std::deque<std::string>& text_storage,
                                       std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared,
                                       ReadDiagnostics* diagnostics, ResourceBudget& cell_budget) {
-  const bool value_present = rec.is_inline_string || !rec.value.empty();
+  // A `<v>` present but empty is a value, as on the DOM path: `t="str"` reads it as "".
+  const bool value_present = rec.is_inline_string || rec.has_value_element;
   ASSIGN_OR_RETURN(auto payload,
                    decode_cell_payload(rec.t, rec.value, value_present, rec.is_inline_string, text_storage));
   ParsedCell& cell = payload;

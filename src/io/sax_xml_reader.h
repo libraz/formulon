@@ -111,6 +111,8 @@ struct CellRecord {
   ///     normalized). Empty when
   ///     no `<v>` was present.
   std::string_view value;
+  /// True iff the cell has a `<v>` child, an empty or self-closing one included.
+  bool has_value_element = false;
   /// True iff the value came from `<is>...</is>` (i.e. `t="inlineStr"`).
   bool is_inline_string = false;
   /// One run per `<is><rPh>` block, in document order, each carrying the

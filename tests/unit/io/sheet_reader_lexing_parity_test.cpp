@@ -21,12 +21,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "cell.h"
 #include "gtest/gtest.h"
+#include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
 #include "io/ooxml_writer_cell.h"
 #include "io/sheet_layout_reader.h"
 #include "io/sheet_reader.h"
@@ -34,6 +37,7 @@
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
@@ -670,6 +674,59 @@ TEST(SheetReaderLexingParity, OverflowingCellValueReadsAsNullOnBothPaths) {
   EXPECT_TRUE(SameOutcome(dom, sax));
   ASSERT_EQ(dom.cells.size(), 1U);
   EXPECT_EQ(dom.cells[0].kind, ValueKind::Error);
+}
+
+// An empty `<v>` is a value on both paths: `t="str"` reads it as "", the form the writer gives a formula whose
+// result is "", while `t="n"` reads it blank, as Excel does, so no cell loads. Every other type reads an empty
+// `<v>` as the DOM path does.
+TEST(SheetReaderLexingParity, EmptyValueElementAgrees) {
+  struct Case {
+    const char* cell;
+    std::optional<ValueKind> kind;
+  };
+  const Case cases[] = {
+      {"<c r=\"A1\" t=\"str\"><f>\"\"&amp;\"\"</f><v></v></c>", ValueKind::Text},
+      {"<c r=\"A1\" t=\"str\"><f>\"\"&amp;\"\"</f><v/></c>", ValueKind::Text},
+      {"<c r=\"A1\" t=\"str\"><v></v></c>", ValueKind::Text},
+      {"<c r=\"A1\" t=\"str\"><f>\"\"&amp;\"\"</f></c>", ValueKind::Blank},
+      {"<c r=\"A1\" s=\"1\"><v></v></c>", std::nullopt},
+      {"<c r=\"A1\" t=\"b\"><v/></c>", std::nullopt},
+      {"<c r=\"A1\" t=\"e\"><v/></c>", std::nullopt},
+      {"<c r=\"A1\" t=\"s\"><v/></c>", std::nullopt},
+      {"<c r=\"A1\" t=\"d\"><v/></c>", std::nullopt},
+      {"<c r=\"A1\" t=\"inlineStr\"><v/></c>", ValueKind::Text},
+  };
+  for (const Case& c : cases) {
+    const std::string xml = WrapSheet(std::string("<row r=\"1\">").append(c.cell).append("</row>"));
+    const LoadResult dom = LoadDom(xml);
+    const LoadResult sax = LoadSax(xml);
+    ASSERT_TRUE(dom.ok) << c.cell;
+    ASSERT_TRUE(sax.ok) << c.cell;
+    EXPECT_TRUE(SameOutcome(dom, sax)) << c.cell;
+    if (!c.kind.has_value()) {
+      EXPECT_TRUE(sax.cells.empty()) << c.cell;
+      continue;
+    }
+    ASSERT_EQ(sax.cells.size(), 1U) << c.cell;
+    EXPECT_EQ(sax.cells[0].kind, *c.kind) << c.cell;
+  }
+}
+
+// A formula whose cached result is "" keeps it through a save and a streaming reload.
+TEST(SheetReaderLexingParity, EmptyTextResultSurvivesSaveAndStreamingReload) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  sheet.set_cell_formula(0U, 0U, "=\"\"&\"\"");
+  sheet.set_cell_cached_value(0U, 0U, Value::text(std::string_view{}));
+  auto saved = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  for (const std::size_t threshold : {static_cast<std::size_t>(-1), std::size_t{0}}) {
+    auto read = internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(saved.value()), threshold);
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    const Cell* cell = read.value().workbook.sheet(0).cell_at(0U, 0U);
+    ASSERT_NE(cell, nullptr) << threshold;
+    EXPECT_EQ(cell->cached_value.kind(), ValueKind::Text) << threshold;
+  }
 }
 
 // ---------------------------------------------------------------------------
