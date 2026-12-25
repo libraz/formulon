@@ -38,6 +38,10 @@ Checks:
                    the format -- or the "which children are unmodelled"
                    question -- subtly different.
 
+  target-mode      A relationship's `TargetMode` is read only by
+                   `io::ooxml::is_external_relationship`, so every reader
+                   agrees on which targets name no package part.
+
   layers           `src/` includes only downward through the layer graph.
 
                    Bottom to top: utils < value < parser < model < pivot
@@ -445,6 +449,18 @@ def check_xml_passthrough() -> bool:
 
 # Functions implemented in utils/elementary_math.
 ELEMENTARY_FUNCTIONS = ("sin", "cos", "tan", "atan", "exp", "log", "log10", "pow")
+
+
+def check_target_mode() -> bool:
+    seam = SRC_ROOT / "io" / "ooxml" / "relationship_xml.h"
+    # Any `"TargetMode"` argument is a read, except the writer's `append_attribute`.
+    hits = _scan(re.compile(r'^(?!.*\bappend_attribute\b).*"TargetMode"'), {seam})
+    return _report(
+        "target-mode",
+        hits,
+        "Call `io::ooxml::is_external_relationship(rel)`; only\n"
+        f"{seam.relative_to(REPO_ROOT)} may read the `TargetMode` attribute.",
+    )
 
 
 def check_elementary_math() -> bool:
@@ -1002,6 +1018,7 @@ def check_reference_epoch() -> bool:
 CHECKS = {
     "array-alloc": check_array_alloc,
     "xml-passthrough": check_xml_passthrough,
+    "target-mode": check_target_mode,
     "layers": check_layers,
     "limit-origin": check_limit_origin,
     "elementary-math": check_elementary_math,

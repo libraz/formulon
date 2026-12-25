@@ -150,7 +150,7 @@ std::string_view LoadRels(const RichValuePackage& p, std::vector<RelEntry>* out)
   const auto visited = ooxml::visit_relationship_nodes(rels_doc, [&](const pugi::xml_node& rel) {
     RelEntry entry;
     entry.type = rel.attribute("Type").value();
-    entry.external = std::string_view(rel.attribute("TargetMode").value()) == "External";
+    entry.external = ooxml::is_external_relationship(rel);
     if (!entry.external) {
       auto target = ooxml::resolve_relative_path(kRichDataDir, rel.attribute("Target").value());
       if (!target) {
@@ -299,7 +299,7 @@ std::vector<std::string> RelationshipTargets(const std::vector<std::uint8_t>& by
   }
   const std::string base = ooxml::dir_of(ooxml::dir_of(rels_path));
   (void)ooxml::visit_relationship_nodes(doc, [&](const pugi::xml_node& rel) {
-    if (std::string_view(rel.attribute("TargetMode").value()) != "External") {
+    if (!ooxml::is_external_relationship(rel)) {
       if (auto target = ooxml::resolve_relative_path(base, rel.attribute("Target").value())) {
         out.push_back(std::move(target.value()));
       }

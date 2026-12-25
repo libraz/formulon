@@ -1088,6 +1088,11 @@ add_test(
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
 add_test(
+  NAME SeamIntegrityTargetMode
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dev/check_source_seams.py target-mode
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+add_test(
   NAME SeamIntegrityLayers
   COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dev/check_source_seams.py layers
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}

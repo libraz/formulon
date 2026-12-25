@@ -441,7 +441,7 @@ Expected<void, Error> write_parts(Workbook& wb, const std::vector<PlannedPart>& 
       if (!io::ooxml::is_relationship_element(rel, root)) {
         continue;
       }
-      if (std::string_view(rel.attribute("TargetMode").value()) == "External") {
+      if (io::ooxml::is_external_relationship(rel)) {
         continue;
       }
       auto target = io::ooxml::resolve_relative_path(io::ooxml::dir_of(part.recorded), rel.attribute("Target").value());
