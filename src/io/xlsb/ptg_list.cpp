@@ -521,6 +521,9 @@ Expected<void, Error> encode_ptg_list(std::vector<std::uint8_t>& out, const pars
   if (xti == ranges.xti.end()) {
     return Unsupported("structured reference's table sheet has no ExternSheet entry");
   }
+  if (xti - ranges.xti.begin() > 0xFFFF) {
+    return Unsupported("structured reference's ExternSheet index exceeds 65535");
+  }
   std::uint16_t flags = columns;
   flags |= static_cast<std::uint16_t>(*row_type << kRowTypeShift);
   flags |= static_cast<std::uint16_t>(ListType(cls) << kTypeShift);

@@ -231,6 +231,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xlsb/ptg_test.cpp
   unit/io/xlsb/ptg_string_surrogate_test.cpp
   unit/io/xlsb/pivot_field_order_count_test.cpp
+  unit/io/xlsb/extern_sheet_index_limit_test.cpp
   unit/io/xlsb/external_link_cached_error_test.cpp
   unit/io/xlsb/external_link_refresh_error_test.cpp
   unit/io/xlsb/external_link_unreferenced_test.cpp

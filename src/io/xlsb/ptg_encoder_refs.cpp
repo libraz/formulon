@@ -21,6 +21,14 @@ namespace xlsb {
 namespace detail {
 namespace {
 
+// A 3-D reference's ixti is a u16.
+// @limit: format
+constexpr int kMaxIxti = 0xFFFF;
+
+Error IxtiOverflow() {
+  return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "xlsb encoder: sheet range index exceeds 65535", kCtx);
+}
+
 constexpr std::uint8_t ValueClassPtg(std::uint8_t reference_class_ptg) {
   return static_cast<std::uint8_t>((reference_class_ptg & kPtgTypeMask) | kPtgValueClass);
 }
@@ -384,6 +392,9 @@ Expected<std::uint16_t, Error> Encoder::resolve_range_ixti(int itab_first, int i
   if (ixti < 0) {
     return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "xlsb encoder: sheet range not pre-registered", kCtx);
   }
+  if (ixti > kMaxIxti) {
+    return IxtiOverflow();
+  }
   return static_cast<std::uint16_t>(ixti);
 }
 
@@ -500,6 +511,9 @@ Expected<void, Error> Encoder::emit_area_token(const parser::AstNode& node, std:
     }
     const int itab = resolve_ixti(sheet_names_, a.sheet);
     const int ixti = itab >= 0 ? try_resolve_range_ixti(itab, itab) : -1;
+    if (ixti > kMaxIxti) {
+      return IxtiOverflow();
+    }
     if (ixti >= 0) {
       lead();
       emit_u8(out_, ClassedPtg(kPtgArea3d, cls));  // PtgArea3d
