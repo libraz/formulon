@@ -31,6 +31,9 @@ TEST(ChartFilterBudget, WholeColumnUnionIsRefusedBeforeExpansion) {
 
   const auto filtered = set_chart_filter(wb, c.sheet, id, {}, {1});
   ExpectCode(filtered, Code::kSecurityResourceLimit);
+  EXPECT_EQ(filtered.error().message, "Source exceeds materialization limit");
+  // The tenth whole column takes the running total to 10 * 1,048,576 cells.
+  EXPECT_EQ(filtered.error().context, "part=chart_range_cells requested=10485760 limit=10000000");
   EXPECT_EQ(PartText(wb, c.path), edited);
 }
 

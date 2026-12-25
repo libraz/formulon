@@ -786,8 +786,20 @@ TEST(ChartData, RejectsRectangularReferenceBeforePositionAllocation) {
   auto data = resolve_chart_data(wb, 0U, model);
   ASSERT_FALSE(static_cast<bool>(data));
   EXPECT_EQ(data.error().code, FormulonErrorCode::kSecurityResourceLimit);
-  EXPECT_EQ(data.error().context.rfind("part=chart_range_cells requested=", 0U), 0U) << data.error().context;
-  EXPECT_NE(data.error().context.find(" limit=10000000"), std::string::npos) << data.error().context;
+  EXPECT_EQ(data.error().message, "Source exceeds materialization limit");
+  EXPECT_EQ(data.error().context, "part=chart_range_cells requested=16383000 limit=10000000");
+}
+
+// Areas each within the budget are refused once their running total crosses it; the refusal reports that total.
+TEST(ChartData, RejectsAreasWhoseRunningTotalExceedsTheBudget) {
+  const Workbook wb = GridBook();
+  // Two 6-column by 1,000,000-row areas: 6,000,000 cells each, 12,000,000 together.
+  ChartModel model = OneSeries(ChartPlotType::kBar, "", "(Sheet1!$A$1:$F$1000000,Sheet1!$G$1:$L$1000000)");
+  auto data = resolve_chart_data(wb, 0U, model);
+  ASSERT_FALSE(static_cast<bool>(data));
+  EXPECT_EQ(data.error().code, FormulonErrorCode::kSecurityResourceLimit);
+  EXPECT_EQ(data.error().message, "Source exceeds materialization limit");
+  EXPECT_EQ(data.error().context, "part=chart_range_cells requested=12000000 limit=10000000");
 }
 
 TEST(ChartData, RejectsExcessiveSparsePointCountBeforeAllocation) {
@@ -811,6 +823,9 @@ TEST(ChartData, RejectsMultiLevelCacheBeyondCellBudgetBeforeAllocation) {
   auto data = resolve_chart_data(wb, 0, model);
   ASSERT_FALSE(static_cast<bool>(data));
   EXPECT_EQ(data.error().code, FormulonErrorCode::kSecurityResourceLimit);
+  EXPECT_EQ(data.error().message, "Source exceeds materialization limit");
+  // 1,048,575 points times the ten levels plus the point row.
+  EXPECT_EQ(data.error().context, "part=chart_range_cells requested=11534325 limit=10000000");
 }
 
 TEST(ChartData, DenseCacheScansUnsortedIndicesWithinExcelBounds) {
