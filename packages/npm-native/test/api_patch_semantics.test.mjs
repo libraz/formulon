@@ -91,6 +91,18 @@ describe('a chart point override', () => {
     });
   });
 
+  it('keeps the colour transforms of the record it is given', () => {
+    withSheet((ws) => {
+      const chart = addColumnChart(ws);
+      const color = { base: '#336699', transforms: [{ name: 'lumMod', value: 75000 }] };
+      chart.setPoint(0, 0, 1, { fill: { color }, line: { color, widthPt: 2 } });
+      const [point] = chart.getProperties().plots[0].series[0].points;
+      assert.deepEqual(point.fill.color.transforms, [{ name: 'lumMod', value: 75000 }]);
+      assert.deepEqual(point.line.color.transforms, [{ name: 'lumMod', value: 75000 }]);
+      assert.equal(point.line.color.base.argb >>> 0, 0xff336699);
+    });
+  });
+
   it('accepts the point record a read returned', () => {
     withSheet((ws) => {
       const chart = addColumnChart(ws);

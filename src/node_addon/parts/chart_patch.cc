@@ -723,12 +723,13 @@ Napi::Value Workbook::UpdateChartPoint(const Napi::CallbackInfo& info) {
 Napi::Value Workbook::SetChartPoint(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   fm_chart_point_patch_t patch = FM_STRUCT_INIT(fm_chart_point_patch_t);
+  // The reader owns the strings and transform lists the patch points at, so it outlives the call.
+  CheckedSpecReader reader(env);
   if (!info[5].IsNull()) {
     Napi::Object spec;
     if (!PatchObjectArg(info, 5, &spec)) {
       return env.Undefined();
     }
-    CheckedSpecReader reader(env);
     ReadPointPatch(reader, spec, patch);
     if (!reader.ok()) {
       return env.Undefined();

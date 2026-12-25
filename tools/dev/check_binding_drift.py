@@ -176,6 +176,11 @@ Checks:
                   tests null or undefined by hand beside it. No header struct
                   outside `_patch_t` has `fm_patch_op_t` members, except the
                   one listed row, reported once it stops matching.
+  reader-lifetime
+                  A native-addon `CheckedSpecReader` declared in a nested
+                  block does not fill a record declared outside it that an
+                  `fm_*` call takes after the block closes: the reader owns
+                  the strings and transform lists the record points at.
   tristate-reads
                   Every read of an `fm_tristate_t` field in the WASM / Node
                   glue and the Python package decodes it explicitly (compared
@@ -282,6 +287,7 @@ from binding_drift.python_checks import (
     check_python_inline_structs,
     check_python_struct_layouts,
 )
+from binding_drift.reader_lifetime import check_reader_lifetime
 from binding_drift.readme_checks import check_readme_facts
 from binding_drift.readme_identifiers import check_readme_identifiers
 from binding_drift.shape_checks import check_dts_shared_shapes, check_style_record_fields
@@ -328,6 +334,7 @@ CHECKS = {
     "sheet-kind-guard": check_sheet_kind_guard,
     "positional-kinds": check_positional,
     "patch-reads": check_patch_reads,
+    "reader-lifetime": check_reader_lifetime,
     "tristate-reads": check_tristate_reads,
     "style-record-fields": check_style_record_fields,
     "staged-dist": check_staged_dist,
