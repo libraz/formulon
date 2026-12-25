@@ -37,7 +37,7 @@ class NoteRunFonts {
   NoteRunFonts(const std::vector<FontRecord>& table, const std::vector<const std::vector<CellComment>*>& notes);
 
   /// The index `font` is written with; 0 for a run without a font.
-  std::uint16_t index_of(const std::optional<FontRecord>& font) const;
+  std::size_t index_of(const std::optional<FontRecord>& font) const;
 
   /// The fonts appended after the table.
   const std::vector<FontRecord>& appended() const noexcept { return appended_; }
@@ -50,9 +50,11 @@ class NoteRunFonts {
 
 /// Encodes `notes` (a sheet's notes and thread stubs) as a comments part, in
 /// row-major cell order. A note without a uid takes the one Excel assigns,
-/// built from `sheet_index` and its position.
-std::vector<std::uint8_t> write_comments_bin(std::vector<CellComment> notes, std::size_t sheet_index,
-                                             const NoteRunFonts& fonts);
+/// built from `sheet_index` and its position. Fails with
+/// `kIoFeatureNotWritable` when a run starts, or its font sits, past the u16
+/// field of a StrRun.
+Expected<std::vector<std::uint8_t>, Error> write_comments_bin(std::vector<CellComment> notes, std::size_t sheet_index,
+                                                              const NoteRunFonts& fonts);
 
 }  // namespace xlsb
 }  // namespace io

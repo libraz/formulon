@@ -660,8 +660,9 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     }
     const Sheet& sheet = workbook.sheet(i);
     if (!notes.comments_path.empty()) {
-      RETURN_IF_ERROR(AddPartBytes(writer.get(), notes.comments_path,
-                                   write_comments_bin(std::move(written_notes[i]), i, note_fonts)));
+      ASSIGN_OR_RETURN(const std::vector<std::uint8_t> comments_bytes,
+                       write_comments_bin(std::move(written_notes[i]), i, note_fonts));
+      RETURN_IF_ERROR(AddPartBytes(writer.get(), notes.comments_path, comments_bytes));
     }
     if (notes.vml_source != nullptr) {
       RETURN_IF_ERROR(AddPartBytes(writer.get(), notes.vml_path, notes.vml_source->bytes));

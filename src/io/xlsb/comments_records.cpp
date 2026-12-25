@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -108,16 +109,16 @@ NoteRunFonts::NoteRunFonts(const std::vector<FontRecord>& table,
   }
 }
 
-std::uint16_t NoteRunFonts::index_of(const std::optional<FontRecord>& font) const {
+std::size_t NoteRunFonts::index_of(const std::optional<FontRecord>& font) const {
   if (!font) {
     return 0U;
   }
   const auto found = std::find(keys_.begin(), keys_.end(), FontKey(*font));
-  return found == keys_.end() ? 0U : static_cast<std::uint16_t>(found - keys_.begin());
+  return found == keys_.end() ? 0U : static_cast<std::size_t>(found - keys_.begin());
 }
 
-std::vector<std::uint8_t> write_comments_bin(std::vector<CellComment> notes, std::size_t sheet_index,
-                                             const NoteRunFonts& fonts) {
+Expected<std::vector<std::uint8_t>, Error> write_comments_bin(std::vector<CellComment> notes, std::size_t sheet_index,
+                                                              const NoteRunFonts& fonts) {
   sort_by_index(
       notes, [](const CellComment& a, const CellComment& b) { return a.row != b.row ? a.row < b.row : a.col < b.col; });
   std::vector<std::string> authors;
@@ -161,7 +162,11 @@ std::vector<std::uint8_t> write_comments_bin(std::vector<CellComment> notes, std
     if (!is_thread_stub_author(note.author)) {
       std::uint32_t at = 0;
       for (const TextRun& run : note.runs) {
-        runs.push_back(StrRun{static_cast<std::uint16_t>(at), fonts.index_of(run.font)});
+        const std::size_t font = fonts.index_of(run.font);
+        if (at > std::numeric_limits<std::uint16_t>::max() || font > std::numeric_limits<std::uint16_t>::max()) {
+          return not_writable("comment_rich_text", sheet_index);
+        }
+        runs.push_back(StrRun{static_cast<std::uint16_t>(at), static_cast<std::uint16_t>(font)});
         at += utf16_units_in(run.text);
       }
       if (runs.empty()) {
