@@ -353,6 +353,38 @@ TEST(DrawingSnapshot, RestoresOntoAnotherSheet) {
   EXPECT_EQ(Ids(reloaded, 0), (std::vector<std::uint32_t>{2, 3, 4}));
 }
 
+// A drawing kept at the package root, as a loaded file may place it: the restored picture's
+// relationship names the media from the root and never climbs above it.
+TEST(DrawingSnapshot, RestoresOntoARootLevelDrawingWithATargetInsideThePackage) {
+  constexpr const char* kRootDrawing = "drawing9.xml";
+  Workbook built = Fixture();
+  const std::size_t other = built.add_sheet("Other");
+  ASSERT_TRUE(static_cast<bool>(built.add_passthrough_part(PassthroughPart(
+      kRootDrawing, kCtDrawing,
+      ToBytes("<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" "
+              "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"/>")))));
+  built.sheet(other).set_drawing_rel_target(kRootDrawing);
+  Workbook wb = RoundTrip(built);
+  ASSERT_EQ(wb.sheet(other).drawing_rel_target(), kRootDrawing);
+
+  const Bytes snap = Snapshot(wb, 2);
+  auto restored = Restore(wb, other, snap);
+  ASSERT_TRUE(static_cast<bool>(restored));
+  const PassthroughPart* rels_part = Part(wb, io::ooxml::rels_path_for_part(kRootDrawing));
+  ASSERT_NE(rels_part, nullptr);
+  const std::string rels(rels_part->bytes.begin(), rels_part->bytes.end());
+  EXPECT_NE(rels.find("Target=\"xl/media/image1.png\""), std::string::npos) << rels;
+  EXPECT_EQ(rels.find("../"), std::string::npos) << rels;
+
+  Workbook reloaded = RoundTrip(wb);
+  ASSERT_EQ(reloaded.sheet(other).drawing_rel_target(), kRootDrawing);
+  const std::vector<DrawingObject> again = List(reloaded, other);
+  ASSERT_EQ(again.size(), 1U);
+  EXPECT_EQ(again[0].object_id, restored.value());
+  EXPECT_EQ(again[0].media_path, "xl/media/image1.png");
+  EXPECT_EQ(Part(reloaded, again[0].media_path)->bytes, Png(40, 80));
+}
+
 TEST(DrawingSnapshot, DifferentBytesAtThePathTakeAnotherPath) {
   Workbook wb = Fixture();
   const Bytes snap = Snapshot(wb, 2);

@@ -12,9 +12,11 @@
 #include "chart/chart_model.h"
 #include "drawing/drawing_edit.h"
 #include "drawing/drawing_geometry.h"
+#include "drawing/drawing_xml.h"
 #include "drawing/shape_edit.h"
 #include "drawing/slicer_edit.h"
 #include "gtest/gtest.h"
+#include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
 #include "io/ooxml_reader.h"
@@ -1658,6 +1660,61 @@ TEST(ShapeTextVert, ShapeWithoutTextGetsABodyOnlyWhenSet) {
   EXPECT_EQ(Code(update_shape(wb, 0, 4, set)), FormulonErrorCode::kInvalidArgument);
   set.text_vert = static_cast<ShapeTextVert>(7);
   EXPECT_EQ(Code(update_shape(wb, 0, 2, set)), FormulonErrorCode::kInvalidArgument);
+}
+
+// The relationships part of a drawing at `path`, as text.
+std::string RelsText(const Workbook& wb, const std::string& path) {
+  const PassthroughPart* part = Part(wb, io::ooxml::rels_path_for_part(path));
+  return part == nullptr ? std::string() : std::string(part->bytes.begin(), part->bytes.end());
+}
+
+// A drawing kept at the package root, as a loaded file may place it: the targets written from it
+// name their parts from the root and never climb above it.
+TEST(DrawingEditKinds, InsertsIntoARootLevelDrawingWithTargetsInsideThePackage) {
+  constexpr const char* kRootDrawing = "drawing1.xml";
+  constexpr const char* kChartRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
+  constexpr const char* kCtChart = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
+  Workbook built = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(built.add_passthrough_part(
+      PassthroughPart(kRootDrawing, kCtDrawing, ToBytes(std::string(kWsDrOpen) + "</xdr:wsDr>")))));
+  built.sheet(0).set_drawing_rel_target(kRootDrawing);
+  Workbook wb = RoundTrip(built);
+  ASSERT_EQ(wb.sheet(0).drawing_rel_target(), kRootDrawing);
+
+  const Bytes png = Png(4, 4);
+  auto picture = insert_image(wb, 0, png.data(), png.size(), ImageInsertOptions{});
+  ASSERT_TRUE(static_cast<bool>(picture));
+  ImageInsertOptions placement;
+  placement.width_emu = 100000;
+  placement.height_emu = 100000;
+  auto frame = insert_graphic_frame(wb, 0, placement,
+                                    "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">"
+                                    "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" "
+                                    "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" "
+                                    "r:id=\"{rId}\"/></a:graphicData>",
+                                    "xl/charts/chart1.xml", kChartRel);
+  ASSERT_TRUE(static_cast<bool>(frame));
+  ASSERT_TRUE(static_cast<bool>(wb.add_passthrough_part(
+      PassthroughPart("xl/charts/chart1.xml", kCtChart,
+                      ToBytes("<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"/>")))));
+  const std::string rels = RelsText(wb, kRootDrawing);
+  EXPECT_NE(rels.find("Target=\"xl/media/image1.png\""), std::string::npos) << rels;
+  EXPECT_NE(rels.find("Target=\"xl/charts/chart1.xml\""), std::string::npos) << rels;
+  EXPECT_EQ(rels.find("../"), std::string::npos) << rels;
+
+  Workbook reloaded = RoundTrip(wb);
+  ASSERT_EQ(reloaded.sheet(0).drawing_rel_target(), kRootDrawing);
+  const std::vector<DrawingObject> objects = List(reloaded);
+  ASSERT_EQ(objects.size(), 2U);
+  EXPECT_EQ(objects[0].object_id, picture.value());
+  EXPECT_EQ(objects[0].media_path, "xl/media/image1.png");
+  ASSERT_NE(Part(reloaded, "xl/media/image1.png"), nullptr);
+  EXPECT_EQ(Part(reloaded, "xl/media/image1.png")->bytes, png);
+  EXPECT_EQ(objects[1].object_id, frame.value());
+  auto charts = list_chart_parts(reloaded, 0);
+  ASSERT_TRUE(static_cast<bool>(charts));
+  ASSERT_EQ(charts.value().size(), 1U);
+  EXPECT_EQ(charts.value()[0].part_path, "xl/charts/chart1.xml");
 }
 
 }  // namespace

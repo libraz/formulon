@@ -13,6 +13,7 @@
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
+#include "io/ooxml/relationship_writer.h"
 #include "io/ooxml/relationship_xml.h"
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
@@ -448,7 +449,7 @@ Expected<void, Error> write_parts(Workbook& wb, const std::vector<PlannedPart>& 
       if (child == plan.size() || (plan[child].path == plan[child].recorded && part.path == part.recorded)) {
         continue;
       }
-      rel.attribute("Target").set_value(relative_target(io::ooxml::dir_of(part.path), plan[child].path).c_str());
+      rel.attribute("Target").set_value(io::TargetRelativeToPart(part.path, plan[child].path).c_str());
       moved = true;
     }
     if (moved) {
@@ -566,7 +567,7 @@ Expected<std::vector<std::string>, Error> resolve_snapshot_targets(const Drawing
 
 // Maps each captured relationship to an equal one of the drawing or a new one appended to `rels_doc`, filling
 // `renamed` with (captured id, drawing id); true when `rels_doc` changed.
-bool merge_snapshot_rels(const DrawingSnapshot& snap, const std::vector<std::string>& resolved, const std::string& dir,
+bool merge_snapshot_rels(const DrawingSnapshot& snap, const std::vector<std::string>& resolved, const std::string& path,
                          std::vector<io::ooxml::DrawingRel>& rels, pugi::xml_document& rels_doc,
                          std::vector<std::pair<std::string, std::string>>& renamed) {
   bool rels_changed = false;
@@ -581,7 +582,7 @@ bool merge_snapshot_rels(const DrawingSnapshot& snap, const std::vector<std::str
       rid = same->id;
     } else {
       rid = next_rel_id(rels);
-      append_rel(rels_doc, rid, rel.type, rel.external ? target : relative_target(dir, target), rel.external);
+      append_rel(rels_doc, rid, rel.type, rel.external ? target : io::TargetRelativeToPart(path, target), rel.external);
       rels.push_back(io::ooxml::DrawingRel{rid, rel.type, target, rel.external});
       rels_changed = true;
     }
@@ -761,7 +762,7 @@ Expected<std::uint32_t, Error> restore_drawing(Workbook& wb, std::size_t sheet, 
   std::vector<std::string> orphans;
   RETURN_IF_ERROR(write_parts(wb, plan, orphans, snap.has_part_graph));
   std::vector<std::pair<std::string, std::string>> renamed;
-  const bool rels_changed = merge_snapshot_rels(snap, resolved, dir, rels, rels_doc, renamed);
+  const bool rels_changed = merge_snapshot_rels(snap, resolved, path, rels, rels_doc, renamed);
   rename_rel_ids(element, renamed);
 
   const pugi::xml_node before = new_id ? pugi::xml_node() : insertion_point(root, replaced, snap.index);

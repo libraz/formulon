@@ -315,12 +315,6 @@ TEST(DrawingXml, IntegersTakeTheDrawingGrammar) {
   EXPECT_EQ(objects[0].object_id, 5U);
 }
 
-TEST(DrawingXml, RelativeTargets) {
-  EXPECT_EQ(relative_target("xl/drawings", "xl/media/image1.png"), "../media/image1.png");
-  EXPECT_EQ(relative_target("xl/drawings", "xl/drawings/drawing2.xml"), "drawing2.xml");
-  EXPECT_EQ(relative_target("xl/worksheets", "xl/drawings/drawing1.xml"), "../drawings/drawing1.xml");
-}
-
 TEST(DrawingXml, AnchorPointWriteReadRoundTrip) {
   pugi::xml_document doc;
   ASSERT_TRUE(static_cast<bool>(parse_drawing_part(ToBytes(kDrawing), doc)));

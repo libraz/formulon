@@ -110,11 +110,6 @@ struct SheetChartPartRef {
   ChartPartRef ref;
 };
 
-/// `Target=` value reaching package path `target` from a part in directory
-/// `from_dir` (no trailing slash; `xl/drawings` + `xl/media/image1.png` ->
-/// `../media/image1.png`).
-std::string relative_target(std::string_view from_dir, std::string_view target);
-
 /// Parses drawing part bytes. Fails with `kIoDrawingUnparseable` when they
 /// are not well-formed XML or the root is not `wsDr`.
 Expected<void, Error> parse_drawing_part(const std::vector<std::uint8_t>& bytes, pugi::xml_document& doc);

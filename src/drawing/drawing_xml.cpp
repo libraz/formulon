@@ -97,24 +97,6 @@ pugi::xml_node find_descendant(const pugi::xml_node& node, std::string_view name
       [name](const pugi::xml_node& child) { return child.type() == pugi::node_element && local_name(child) == name; });
 }
 
-std::string relative_target(std::string_view from_dir, std::string_view target) {
-  const std::string dir = std::string(from_dir) + "/";
-  std::size_t common = 0;
-  for (std::size_t i = 0; i < dir.size() && i < target.size() && dir[i] == target[i]; ++i) {
-    if (dir[i] == '/') {
-      common = i + 1;
-    }
-  }
-  std::string out;
-  for (std::size_t i = common; i < dir.size(); ++i) {
-    if (dir[i] == '/') {
-      out.append("../");
-    }
-  }
-  out.append(target.substr(common));
-  return out;
-}
-
 Expected<void, Error> parse_drawing_part(const std::vector<std::uint8_t>& bytes, pugi::xml_document& doc) {
   if (!io::load_xml_buffer(doc, bytes, "drawing", "drawing")) {
     return unparseable("Drawing part is not well-formed XML", {});

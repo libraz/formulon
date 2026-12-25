@@ -18,6 +18,7 @@
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
+#include "io/ooxml/relationship_writer.h"
 #include "io/ooxml/relationship_xml.h"
 #include "io/ooxml_defs.h"
 #include "io/worksheet_child_refs.h"
@@ -548,7 +549,7 @@ Expected<void, Error> commit_drawing(Workbook& wb, std::size_t sheet, const std:
   const std::string rels_path = io::ooxml::rels_path_for_part(path);
   pugi::xml_document rels_doc;
   RETURN_IF_ERROR(load_rels_doc(wb, rels_path, rels_doc));
-  append_rel(rels_doc, rid, rel_type, relative_target(io::ooxml::dir_of(path), target), false);
+  append_rel(rels_doc, rid, rel_type, io::TargetRelativeToPart(path, target), false);
   RETURN_IF_ERROR(write_part_dom(wb, path, chart_ns::kCtDrawing, doc));
   RETURN_IF_ERROR(write_part_dom(wb, rels_path, "", rels_doc));
   if (fresh) {
