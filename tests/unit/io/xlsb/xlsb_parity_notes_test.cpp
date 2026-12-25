@@ -13,9 +13,11 @@
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
+#include "io/xlsb/comments_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
+#include "io/xlsb/record_writer.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "sheet.h"
@@ -281,6 +283,29 @@ TEST(XlsbParityThreadsEdit, ThreadsAndPersonsReadFromExcelsSave) {
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value().bytes))));
   EXPECT_TRUE(zip.has_entry("xl/persons/person.xml"));
+}
+
+TEST(XlsbNotesRead, ANoteOutsideTheGridIsRefused) {
+  const auto part = [](std::uint32_t row, std::uint32_t col) {
+    std::vector<std::uint8_t> payload(20U, 0U);
+    for (const auto& [at, v] : {std::pair<std::size_t, std::uint32_t>{4U, row}, {8U, row}, {12U, col}, {16U, col}}) {
+      for (std::size_t b = 0; b < 4U; ++b) {
+        payload[at + b] = static_cast<std::uint8_t>(v >> (8U * b));
+      }
+    }
+    std::vector<std::uint8_t> bytes;
+    emit_record(bytes, kBrtBeginComment, payload);
+    return bytes;
+  };
+  const auto read = [](const std::vector<std::uint8_t>& bytes) {
+    return read_comments_bin(ByteSpan{bytes.data(), bytes.size()}, {}, nullptr);
+  };
+  ASSERT_TRUE(static_cast<bool>(read(part(1048575U, 16383U))));
+  for (const auto& [row, col] : {std::pair<std::uint32_t, std::uint32_t>{1048576U, 0U}, {0U, 16384U}}) {
+    const auto got = read(part(row, col));
+    ASSERT_FALSE(static_cast<bool>(got)) << row << "," << col;
+    EXPECT_EQ(got.error().code, FormulonErrorCode::kIoXlsbRecordCorrupt);
+  }
 }
 
 }  // namespace

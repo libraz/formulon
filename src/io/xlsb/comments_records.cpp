@@ -16,10 +16,12 @@
 #include "io/threaded_comments_io.h"
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/guid_text.h"
+#include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/rich_str.h"
 #include "io/xlsb/styles_writer.h"
+#include "sheet.h"
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
 #include "utils/text_ops.h"
@@ -54,6 +56,10 @@ Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const
     } else if (rec.type == kBrtBeginComment) {
       ASSIGN_OR_RETURN(const std::uint32_t author, read_u32(p));
       ASSIGN_OR_RETURN(const MergeRange cell, read_rfx(p));
+      if (!Sheet::rect_in_grid(cell.first_row, cell.first_col, cell.last_row, cell.last_col)) {
+        return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtBeginComment range out of bounds",
+                          kReadXlsbContext);
+      }
       CellComment& note = out.emplace_back();
       note.row = cell.first_row;
       note.col = cell.first_col;

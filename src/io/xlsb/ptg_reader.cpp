@@ -1230,7 +1230,9 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
             break;
           }
           case IxtiTarget::Kind::SingleSheet: {
-            if (ixti_out_of_range(ixti)) {
+            // An entry naming no sheet (`-2`) or a broken range binds to no sheet, never to the formula's own.
+            if (ixti_out_of_range(ixti) || sheet_for_ixti(ixti).empty() ||
+                (!sheet_ranges.empty() && sheet_ranges[ixti].itab_last != sheet_ranges[ixti].itab_first)) {
               return unbound_ixti(name, ixti);
             }
             ASSIGN_OR_RETURN(auto operand,

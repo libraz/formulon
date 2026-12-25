@@ -285,6 +285,13 @@ TEST(XlsbPtgCodec, AnIxtiNamingNoSheetIsRefusedRatherThanReadAsALocalReference) 
             std::make_pair(FormulonErrorCode::kOk, std::string("#REF!")));
   // With no ExternSheet table the ixti is a sheet index, and one past the sheets is refused too.
   EXPECT_EQ(decode({0x3A, 2, 0, 0, 0, 0, 0, 0x00, 0xC0}, {}), refused);
+  // A reference through a book-scope entry or a range with a broken end binds to no sheet, not the formula's own.
+  const std::vector<XlsbSheetRange> broken = {XlsbSheetRange{-2, -2, 0U}, XlsbSheetRange{1, -1, 0U},
+                                              XlsbSheetRange{0, 7, 0U}};
+  for (const std::uint8_t ixti : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+    EXPECT_EQ(decode({0x3A, ixti, 0, 0, 0, 0, 0, 0x00, 0xC0}, broken), refused) << int{ixti};
+    EXPECT_EQ(decode({0x3B, ixti, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0x00, 0xC0, 0x01, 0xC0}, broken), refused) << int{ixti};
+  }
 }
 TEST(XlsbPtgCodec, ADeletedSheetOfAnExternalBookDecodesToABareRefError) {
   const std::vector<std::string> sheets = {"Sheet1"};
