@@ -92,8 +92,8 @@ bool take_operand(const Value& v, Operator op, RefView* view, Value* out) {
   return false;
 }
 
-// The sheet a `:` box over `a` and `b` lies on; false when they name two
-// different sheets.
+// The sheet a `:` box over `a` and `b` lies on; false when they name two different sheets. Only a spelled left
+// qualifier reaches a bare right side (`Sheet2!A1:B2`); a bare left side stays on the formula's sheet.
 bool range_sheet(const RefArea& a, const RefArea& b, std::uint16_t book, const EvalContext& ctx, std::uint16_t* out) {
   if (a.sheet_first == b.sheet_first) {
     *out = a.sheet_first;
@@ -106,7 +106,7 @@ bool range_sheet(const RefArea& a, const RefArea& b, std::uint16_t book, const E
   }
   const RefArea& qualified = a_bare ? b : a;
   const bool own_sheet = book == 0 && qualified.sheet_first == home_sheet_index(ctx);
-  if (origin_of(qualified) == RefOrigin::kDerived && !own_sheet) {
+  if (!own_sheet && (a_bare || origin_of(qualified) == RefOrigin::kDerived)) {
     return false;
   }
   *out = qualified.sheet_first;

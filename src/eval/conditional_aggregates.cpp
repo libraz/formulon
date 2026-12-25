@@ -342,7 +342,7 @@ bool resolve_optional_value_range(const parser::AstNode& call, std::uint32_t cri
                                     static_cast<std::size_t>(criteria_rows) * criteria_cols == criteria_size;
   if (criteria_rectangular && reference_endpoint_pair(arg, &lhs, &rhs, ctx)) {
     const auto rect = ctx.declared_range_rect(lhs, rhs);
-    const auto sheet = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook());
+    const auto sheet = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook(), ctx.current_sheet());
     if (rect && sheet && !rect.value().whole_axis) {
       const DeclaredRect& anchor = rect.value();
       if (criteria_trimmed) {

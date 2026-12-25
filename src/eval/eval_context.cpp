@@ -514,7 +514,7 @@ Expected<WalkedRange, ErrorCode> walk_range(const parser::Reference& lhs, const 
     return ErrorCode::Name;
   }
 
-  ASSIGN_OR_RETURN(auto effective_sheet, merge_sheet_qualifiers(lhs.sheet, rhs.sheet, workbook));
+  ASSIGN_OR_RETURN(auto effective_sheet, merge_sheet_qualifiers(lhs.sheet, rhs.sheet, workbook, current_sheet));
   WalkedRange walked;
   walked.sheet_name = effective_sheet;
 
@@ -677,7 +677,7 @@ Expected<DeclaredRect, ErrorCode> EvalContext::declared_range_rect(const parser:
   if (current_sheet_ == nullptr) {
     return ErrorCode::Name;
   }
-  ASSIGN_OR_RETURN(auto effective_sheet, merge_sheet_qualifiers(lhs.sheet, rhs.sheet, workbook_));
+  ASSIGN_OR_RETURN(auto effective_sheet, merge_sheet_qualifiers(lhs.sheet, rhs.sheet, workbook_, current_sheet_));
   // The rectangle itself is sheet-independent, but a qualifier naming a
   // sheet the workbook does not hold is still `#REF!` — a shape must not be
   // reported for a reference that cannot be resolved at all.

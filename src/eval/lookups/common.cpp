@@ -151,7 +151,8 @@ Value read_table_cell(const ReferenceTable& table, std::uint32_t row, std::uint3
   // The one-cell read `expand_range` makes: the merged sheet qualifier, and a
   // blank marked as a copied grid cell.
   ASSIGN_OR_RETURN_WITH(const std::string_view sheet,
-                        merge_sheet_qualifiers(table.lhs.sheet, table.rhs.sheet, ctx.workbook()), Value::error);
+                        merge_sheet_qualifiers(table.lhs.sheet, table.rhs.sheet, ctx.workbook(), ctx.current_sheet()),
+                        Value::error);
   parser::Reference cell = table.lhs;
   cell.sheet = sheet;
   cell.is_full_col = cell.is_full_row = false;

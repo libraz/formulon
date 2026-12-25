@@ -334,8 +334,7 @@ TEST(BuiltinsSubtotal, HiddenRowHonoredAcrossSheetQualifier) {
 }
 
 TEST(BuiltinsSubtotal, HiddenRowHonoredWhenOnlyRightEndpointIsQualified) {
-  // `A1:Data!A3` is the mirrored qualifier shape `expand_range` also
-  // accepts; the visibility lookup must read the same sheet it does.
+  // `A1:Data!A3` lies on Data only when the formula does; the visibility lookup reads that sheet.
   Workbook wb = Workbook::create();
   Sheet& data = wb.sheet(wb.add_sheet("Data"));
   for (std::uint32_t r = 0; r < 3; ++r) {
@@ -343,9 +342,13 @@ TEST(BuiltinsSubtotal, HiddenRowHonoredWhenOnlyRightEndpointIsQualified) {
     wb.sheet(0).set_cell_value(r, 0, Value::number(100.0));
   }
   HideRow(data, 2);
-  const Value v = EvalSourceIn("=SUBTOTAL(109,A1:Data!A3)", wb, wb.sheet(0));
+  const Value v = EvalSourceIn("=SUBTOTAL(109,A1:Data!A3)", wb, data);
   ASSERT_TRUE(v.is_number());
   EXPECT_EQ(v.as_number(), 3.0);  // 1 + 2, the Data sheet's rows
+  // From another sheet the bare left end stays on that sheet, so the range spans two sheets.
+  const Value other = EvalSourceIn("=SUBTOTAL(109,A1:Data!A3)", wb, wb.sheet(0));
+  ASSERT_TRUE(other.is_error());
+  EXPECT_EQ(other.as_error(), ErrorCode::Value);
 }
 
 TEST(BuiltinsSubtotal, ArrayLiteralIgnoresRowVisibility) {

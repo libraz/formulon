@@ -44,6 +44,9 @@ namespace eval {
 /// sheet of `wb`; without a workbook, whether they agree under the case fold.
 bool same_sheet_spelling(const Workbook* wb, std::string_view a, std::string_view b) noexcept;
 
+/// Whether `sheet` names a sheet of `wb` other than `own`; false for a name `wb` does not hold.
+bool names_other_sheet(const Workbook* wb, std::string_view sheet, const Sheet* own) noexcept;
+
 /// Inclusive, 0-based rectangle in sheet coordinates.
 struct DeclaredRect {
   std::uint32_t row_first = 0;
@@ -133,14 +136,19 @@ inline bool leading_cells_of_whole_line(const DeclaredRect& rect, std::size_t co
 /// The sheet qualifier a pair of endpoint qualifiers settles on: a bare side
 /// inherits the other side's, and two qualified sides must name the same
 /// sheet of `wb` (`same_sheet_spelling`) or the pair is `#REF!`. Empty means
-/// the context's own sheet.
+/// the context's own sheet. Given the formula's sheet `own`, a bare left side
+/// stays on it, so a right qualifier naming another sheet is `#VALUE!`.
 inline Expected<std::string_view, ErrorCode> merge_sheet_qualifiers(std::string_view lhs, std::string_view rhs,
-                                                                    const Workbook* wb = nullptr) {
+                                                                    const Workbook* wb = nullptr,
+                                                                    const Sheet* own = nullptr) {
   if (!lhs.empty() && !rhs.empty()) {
     if (!same_sheet_spelling(wb, lhs, rhs)) {
       return ErrorCode::Ref;
     }
     return lhs;
+  }
+  if (lhs.empty() && own != nullptr && names_other_sheet(wb, rhs, own)) {
+    return ErrorCode::Value;
   }
   return lhs.empty() ? rhs : lhs;
 }
@@ -207,6 +215,8 @@ struct RangeChainFold {
   const parser::Reference* other_sheet = nullptr;
   /// The workbook whose sheets the qualifiers resolve among; null compares them under the case fold.
   const Workbook* workbook = nullptr;
+  /// Whether the chain's first leaf carries no qualifier.
+  bool first_bare = false;
   /// Extents in the coordinates each leaf actually bounds: a whole-column
   /// leaf spans every row, a whole-row leaf spans every column.
   std::uint32_t row_first = 0;
@@ -240,6 +250,7 @@ inline bool fold_range_chain(const parser::AstNode& node, RangeChainFold* acc) {
       }
     }
     if (!acc->seen) {
+      acc->first_bare = ref.sheet.empty();
       acc->row_first = leaf_row_first;
       acc->row_last = leaf_row_last;
       acc->col_first = leaf_col_first;
@@ -331,7 +342,9 @@ inline bool declared_rect_endpoint_pair(const parser::AstNode& node, parser::Ref
     rhs.row = acc.row_last;
     rhs.col = acc.col_last;
   }
-  const parser::Reference* lhs_sheet = acc.representative_sheet;
+  // A bare first leaf keeps the left side bare, so the pair still reads as a right qualifier.
+  const parser::Reference* lhs_sheet =
+      acc.first_bare && acc.other_sheet == nullptr ? nullptr : acc.representative_sheet;
   const parser::Reference* rhs_sheet = acc.other_sheet != nullptr ? acc.other_sheet : acc.representative_sheet;
   if (lhs_sheet != nullptr) {
     lhs.sheet = lhs_sheet->sheet;

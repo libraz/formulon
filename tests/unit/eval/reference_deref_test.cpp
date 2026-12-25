@@ -372,12 +372,15 @@ TEST_F(DerefTest, RangeRejectsNonAreas) {
 }
 
 TEST_F(DerefTest, OriginMergeFollowsTheQualifier) {
-  // A bare operand takes a spelled sheet.
-  const Value spelled = ref_range(AreaRef(0, 0, 0, 0, kHome, RefOrigin::kImplicit),
-                                  AreaRef(1, 1, 1, 1, 1, RefOrigin::kSpelled), arena_, Ctx());
+  // A spelled left sheet reaches a bare right operand; a bare left one stays on the own sheet.
+  const Value spelled = ref_range(AreaRef(1, 1, 1, 1, 1, RefOrigin::kSpelled),
+                                  AreaRef(0, 0, 0, 0, kHome, RefOrigin::kImplicit), arena_, Ctx());
   ASSERT_TRUE(spelled.is_ref());
   EXPECT_EQ(spelled.as_ref().areas[0].sheet_first, 1U);
   EXPECT_EQ(spelled.as_ref().areas[0].origin, static_cast<std::uint16_t>(RefOrigin::kSpelled));
+  ExpectError(ref_range(AreaRef(0, 0, 0, 0, kHome, RefOrigin::kImplicit), AreaRef(1, 1, 1, 1, 1, RefOrigin::kSpelled),
+                        arena_, Ctx()),
+              ErrorCode::Value, "bare left, foreign spelled right");
   // A derived sheet does not reach a bare operand unless it is the own sheet.
   ExpectError(ref_range(AreaRef(0, 0, 0, 0, kHome, RefOrigin::kImplicit), AreaRef(1, 1, 1, 1, 1, RefOrigin::kDerived),
                         arena_, Ctx()),

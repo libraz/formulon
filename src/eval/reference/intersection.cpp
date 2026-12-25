@@ -335,10 +335,10 @@ bool merge_range_endpoint_sheets(const parser::AstNode& lhs, std::string_view lh
   const parser::AstNode& qualified = lhs_sheet.empty() ? rhs : lhs;
   const std::string_view sheet = lhs_sheet.empty() ? rhs_sheet : lhs_sheet;
   *out_sheet = sheet;
-  // `Sheet2!A1:B2` qualifies both corners; a qualifier that came out of a
-  // name or a call does not reach the bare side, which stays on the
-  // formula's own sheet.
-  const bool literal = qualified.kind() == parser::NodeKind::Ref || qualified.kind() == parser::NodeKind::RangeOp;
+  // `Sheet2!A1:B2` qualifies both corners; a right qualifier, or one that came out of a name or a call, does not
+  // reach the bare side, which stays on the formula's own sheet.
+  const bool literal = !lhs_sheet.empty() &&
+                       (qualified.kind() == parser::NodeKind::Ref || qualified.kind() == parser::NodeKind::RangeOp);
   if (literal || ctx.current_sheet() == nullptr || names_sheet(ctx, sheet, *ctx.current_sheet())) {
     return true;
   }
@@ -801,6 +801,11 @@ bool union_areas_share_sheet(const parser::AstNode& node, const EvalContext& ctx
 }
 
 }  // namespace
+
+bool names_other_sheet(const Workbook* wb, std::string_view sheet, const Sheet* own) noexcept {
+  const Sheet* named = wb == nullptr || sheet.empty() ? nullptr : wb->sheet_by_name(sheet);
+  return named != nullptr && named != own;
+}
 
 bool same_sheet_spelling(const Workbook* wb, std::string_view a, std::string_view b) noexcept {
   if (a == b) {

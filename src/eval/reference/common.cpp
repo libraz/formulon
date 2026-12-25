@@ -157,7 +157,7 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
   if (k == parser::NodeKind::RangeOp && reference_endpoint_pair(arg, &lhs, &rhs, ctx)) {
     // A chained `:` (`A1:B2:C3`) folds to its bounding box's endpoint pair.
     // Sheet agreement precedes the whole-axis branches; mirrors `expand_range`.
-    const auto merged = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook());
+    const auto merged = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook(), ctx.current_sheet());
     if (!merged) {
       *out_err = Value::error(merged.error());
       return false;

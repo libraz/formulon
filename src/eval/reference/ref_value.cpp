@@ -116,9 +116,10 @@ Value make_area_ref(const parser::Reference& lhs, const parser::Reference& rhs, 
   if (!rect) {
     return Value::error(rect.error());
   }
-  const Expected<std::string_view, ErrorCode> sheet = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook());
+  const Expected<std::string_view, ErrorCode> sheet =
+      merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook(), ctx.current_sheet());
   if (!sheet) {
-    return Value::error(ErrorCode::Ref);
+    return Value::error(sheet.error());
   }
   return make_rect_ref(sheet.value(), rect.value(), origin, arena, ctx);
 }

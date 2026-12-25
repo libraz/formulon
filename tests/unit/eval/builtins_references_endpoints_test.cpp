@@ -256,6 +256,19 @@ TEST(ReferenceCall, RangeEndpointsOnDifferentSheets) {
               "Sheet2: SUM(A1:INDEX(Sheet1!A1:D4,3,3))");
 }
 
+TEST(RangeEndpoint, OnlyALeftQualifierReachesTheBareEnd) {
+  Workbook wb = NamedEndpointBook();
+  const Sheet& s1 = wb.sheet(0);
+  const Sheet& s2 = wb.sheet(1);
+  ExpectError(EvalSourceIn("=SUM(A1:Sheet2!A1)", wb, s1), ErrorCode::Value, "Sheet1: SUM(A1:Sheet2!A1)");
+  ExpectError(EvalSourceIn("=AREAS(A1:Sheet2!A1)", wb, s1), ErrorCode::Value, "Sheet1: AREAS(A1:Sheet2!A1)");
+  ExpectError(EvalSourceIn("=SHEETS(A1:Sheet2!A1)", wb, s1), ErrorCode::Value, "Sheet1: SHEETS(A1:Sheet2!A1)");
+  ExpectNumber(EvalSourceIn("=SUM(A1:Sheet2!A1)", wb, s2), 111.0, "Sheet2: SUM(A1:Sheet2!A1)");
+  ExpectNumber(EvalSourceIn("=AREAS(A1:Sheet2!A1)", wb, s2), 1.0, "Sheet2: AREAS(A1:Sheet2!A1)");
+  ExpectNumber(EvalSourceIn("=SUM(A1:Sheet1!A1)", wb, s1), 11.0, "Sheet1: SUM(A1:Sheet1!A1)");
+  ExpectNumber(EvalSourceIn("=SUM(Sheet2!A1:B1)", wb, s1), 223.0, "Sheet1: SUM(Sheet2!A1:B1)");
+}
+
 TEST(RangeEndpoint, RefToOffsetSingleCol) {
   // SUM(A1:OFFSET(A1,4,0)) — lhs literal Ref, rhs OFFSET single-cell.
   Workbook wb = Workbook::create();
