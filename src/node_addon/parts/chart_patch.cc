@@ -274,7 +274,9 @@ void ReadFillPatch(CheckedSpecReader& r, const Napi::Object& owner, fm_chart_fil
   if (f.op == FM_PATCH_OP_CLEAR) {
     out.color_op = FM_PATCH_OP_CLEAR;
     out.transparency_pct_op = FM_PATCH_OP_CLEAR;
-    out.none_op = FM_PATCH_OP_CLEAR;
+    // `none` is not clearable; false is the state a removed element reads as.
+    out.none_op = FM_PATCH_OP_SET;
+    out.none = 0;
     return;
   }
   Napi::Object o;
@@ -293,7 +295,9 @@ void ReadLinePatch(CheckedSpecReader& r, const Napi::Object& owner, fm_chart_lin
     out.transparency_pct_op = FM_PATCH_OP_CLEAR;
     out.width_pt_op = FM_PATCH_OP_CLEAR;
     out.dash_op = FM_PATCH_OP_CLEAR;
-    out.none_op = FM_PATCH_OP_CLEAR;
+    // `none` is not clearable; false is the state a removed element reads as.
+    out.none_op = FM_PATCH_OP_SET;
+    out.none = 0;
     out.head_end_op = FM_PATCH_OP_CLEAR;
     out.tail_end_op = FM_PATCH_OP_CLEAR;
     return;
@@ -407,24 +411,30 @@ void ReadPointPatch(CheckedSpecReader& r, const Napi::Object& spec, fm_chart_poi
 }
 
 /// Turns every member a replacement record left out (KEEP) into CLEAR. A marker symbol cannot be cleared, so it
-/// stays KEEP.
+/// stays KEEP; an omitted `none` cannot be cleared either and is set false.
 void ClearOmittedMembers(fm_chart_point_patch_t& patch) {
   const auto clear = [](fm_patch_op_t& op) {
     if (op == FM_PATCH_OP_KEEP) {
       op = FM_PATCH_OP_CLEAR;
     }
   };
+  const auto unset = [](fm_patch_op_t& op, int32_t& none) {
+    if (op == FM_PATCH_OP_KEEP) {
+      op = FM_PATCH_OP_SET;
+      none = 0;
+    }
+  };
   const auto clear_fill = [&](fm_chart_fill_patch_t& fill) {
     clear(fill.color_op);
     clear(fill.transparency_pct_op);
-    clear(fill.none_op);
+    unset(fill.none_op, fill.none);
   };
   const auto clear_line = [&](fm_chart_line_patch_t& line) {
     clear(line.color_op);
     clear(line.transparency_pct_op);
     clear(line.width_pt_op);
     clear(line.dash_op);
-    clear(line.none_op);
+    unset(line.none_op, line.none);
     clear(line.head_end_op);
     clear(line.tail_end_op);
   };

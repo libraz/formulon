@@ -36,6 +36,7 @@ using formulon::c_api::parts::check_column_span;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_span;
 using formulon::c_api::parts::check_sheet;
@@ -47,8 +48,6 @@ using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -786,10 +785,13 @@ extern "C" fm_status_t fm_sheet_update_format_defaults(fm_workbook_t* wb, size_t
   if (auto rc = check_record_size(*patch); rc != 0) {
     return rc;
   }
-  if (!patch_op_ok(patch->default_column_width_chars_op) || !patch_op_ok(patch->default_row_height_pt_op) ||
-      !patch_op_ok_without_clear(patch->base_column_width_chars_op) ||
-      !patch_op_ok_without_clear(patch->custom_height_op) || !patch_op_ok_without_clear(patch->zero_height_op)) {
-    return invalid_argument("format defaults patch op out of range or not clearable");
+  if (auto rc = check_patch_ops({{patch->default_column_width_chars_op, "default_column_width_chars", true},
+                                 {patch->default_row_height_pt_op, "default_row_height_pt", true},
+                                 {patch->base_column_width_chars_op, "base_column_width_chars", false},
+                                 {patch->custom_height_op, "custom_height", false},
+                                 {patch->zero_height_op, "zero_height", false}});
+      rc != 0) {
+    return rc;
   }
   struct NumberField {
     fm_patch_op_t op;

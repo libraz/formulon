@@ -24,6 +24,7 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_color_kind;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_index;
@@ -38,9 +39,6 @@ using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::parse_runtime_id;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
-using formulon::c_api::parts::patch_op_refusal;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
@@ -134,42 +132,35 @@ std::vector<io::SparklineItem> items_from_c(const fm_sparkline_t* items, size_t 
 
 // Merges the SET and CLEAR fields of `p` into `g`, checking every op first.
 fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup& g) {
-  struct Op {
-    fm_patch_op_t op;
-    const char* name;
-    bool clearable;
-  };
-  const Op ops[] = {{p.color_series_op, "color_series", true},
-                    {p.color_negative_op, "color_negative", true},
-                    {p.color_axis_op, "color_axis", true},
-                    {p.color_markers_op, "color_markers", true},
-                    {p.color_first_op, "color_first", true},
-                    {p.color_last_op, "color_last", true},
-                    {p.color_high_op, "color_high", true},
-                    {p.color_low_op, "color_low", true},
-                    {p.manual_min_op, "manual_min", true},
-                    {p.manual_max_op, "manual_max", true},
-                    {p.line_width_pt_op, "line_width_pt", false},
-                    {p.type_op, "type", false},
-                    {p.markers_op, "markers", false},
-                    {p.high_op, "high", false},
-                    {p.low_op, "low", false},
-                    {p.first_op, "first", false},
-                    {p.last_op, "last", false},
-                    {p.negative_op, "negative", false},
-                    {p.display_x_axis_op, "display_x_axis", false},
-                    {p.display_hidden_op, "display_hidden", false},
-                    {p.right_to_left_op, "right_to_left", false},
-                    {p.min_axis_type_op, "min_axis_type", false},
-                    {p.max_axis_type_op, "max_axis_type", false},
-                    {p.date_axis_op, "date_axis", false},
-                    {p.empty_cells_as_op, "empty_cells_as", false},
-                    {p.date_axis_ref_op, "date_axis_ref", true},
-                    {p.items_op, "items", false}};
-  for (const Op& f : ops) {
-    if (!(f.clearable ? patch_op_ok(f.op) : patch_op_ok_without_clear(f.op))) {
-      return patch_op_refusal(f.op, f.name);
-    }
+  if (auto rc = check_patch_ops({{p.color_series_op, "color_series", true},
+                                 {p.color_negative_op, "color_negative", true},
+                                 {p.color_axis_op, "color_axis", true},
+                                 {p.color_markers_op, "color_markers", true},
+                                 {p.color_first_op, "color_first", true},
+                                 {p.color_last_op, "color_last", true},
+                                 {p.color_high_op, "color_high", true},
+                                 {p.color_low_op, "color_low", true},
+                                 {p.manual_min_op, "manual_min", true},
+                                 {p.manual_max_op, "manual_max", true},
+                                 {p.line_width_pt_op, "line_width_pt", false},
+                                 {p.type_op, "type", false},
+                                 {p.markers_op, "markers", false},
+                                 {p.high_op, "high", false},
+                                 {p.low_op, "low", false},
+                                 {p.first_op, "first", false},
+                                 {p.last_op, "last", false},
+                                 {p.negative_op, "negative", false},
+                                 {p.display_x_axis_op, "display_x_axis", false},
+                                 {p.display_hidden_op, "display_hidden", false},
+                                 {p.right_to_left_op, "right_to_left", false},
+                                 {p.min_axis_type_op, "min_axis_type", false},
+                                 {p.max_axis_type_op, "max_axis_type", false},
+                                 {p.date_axis_op, "date_axis", false},
+                                 {p.empty_cells_as_op, "empty_cells_as", false},
+                                 {p.date_axis_ref_op, "date_axis_ref", true},
+                                 {p.items_op, "items", false}});
+      rc != 0) {
+    return rc;
   }
   const auto set = [](fm_patch_op_t op) { return op == FM_PATCH_OP_SET; };
   const std::pair<fm_patch_op_t, const fm_color_t*> colors[] = {

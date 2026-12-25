@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -26,6 +25,7 @@ using formulon::c_api::parts::AnchorPlan;
 using formulon::c_api::parts::apply_placement_extras;
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -38,9 +38,6 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
-using formulon::c_api::parts::patch_op_refusal;
 using formulon::c_api::parts::plan_add_anchor;
 using formulon::c_api::parts::resolve_sheet_table;
 using formulon::c_api::parts::set_last_error;
@@ -56,14 +53,14 @@ namespace {
 // Converts `p` to the model spec. On add every field may be CLEAR (the default); on update only `style_name`.
 fm_status_t to_spec(const fm_slicer_patch_t& p, bool add, formulon::SlicerSpec& spec) {
   namespace field = formulon::slicer_field;
-  const std::pair<fm_patch_op_t, const char*> ops[] = {
-      {p.column_count_op, "column_count"},   {p.sort_order_op, "sort_order"}, {p.cross_filter_op, "cross_filter"},
-      {p.row_height_pt_op, "row_height_pt"}, {p.caption_op, "caption"},       {p.style_name_op, "style_name"}};
-  for (const auto& [op, name] : ops) {
-    const bool clearable = add || std::string_view(name) == "style_name";
-    if (!(clearable ? patch_op_ok(op) : patch_op_ok_without_clear(op))) {
-      return patch_op_refusal(op, name);
-    }
+  if (auto rc = check_patch_ops({{p.column_count_op, "column_count", add},
+                                 {p.sort_order_op, "sort_order", add},
+                                 {p.cross_filter_op, "cross_filter", add},
+                                 {p.row_height_pt_op, "row_height_pt", add},
+                                 {p.caption_op, "caption", add},
+                                 {p.style_name_op, "style_name", true}});
+      rc != 0) {
+    return rc;
   }
   const std::pair<fm_patch_op_t, const char*> texts[] = {{p.caption_op, p.caption}, {p.style_name_op, p.style_name}};
   const char* const text_names[] = {"caption", "style_name"};

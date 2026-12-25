@@ -548,6 +548,20 @@ TEST(FormulonCApiValidation, UpdateChecksTheWholePatchBeforeChangingAnything) {
   patch.formula1 = "=99";
   patch.type_op = FM_PATCH_OP_CLEAR;
   EXPECT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "type must not be null");
+  EXPECT_STREQ(fm_get_last_error_context(), "type_op=1");
+
+  patch = FM_STRUCT_INIT(fm_data_validation_patch_t);
+  patch.show_in_cell_dropdown_op = static_cast<fm_patch_op_t>(3);
+  EXPECT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "show_in_cell_dropdown_op is not a patch op");
+  EXPECT_STREQ(fm_get_last_error_context(), "show_in_cell_dropdown_op=3");
+
+  patch = FM_STRUCT_INIT(fm_data_validation_patch_t);
+  patch.prompt_title_op = static_cast<fm_patch_op_t>(3);
+  EXPECT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "prompt_title_op is not a patch op");
+  EXPECT_STREQ(fm_get_last_error_context(), "prompt_title_op=3");
 
   patch = FM_STRUCT_INIT(fm_data_validation_patch_t);
   patch.formula1_op = FM_PATCH_OP_SET;

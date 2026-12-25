@@ -89,10 +89,11 @@ formulon::ChartLabelsPatch read_labels(PatchReader& r, const fm_chart_labels_pat
   return out;
 }
 
-/// Reads one series input: `KEEP` leaves `out` unset, `CLEAR` and a `NONE` source remove the input.
+/// Reads one series input: `KEEP` leaves `out` unset, `CLEAR` (where `clearable`) and a `NONE` source remove the input.
 void read_source(PatchReader& r, std::int32_t op, const fm_chart_data_source_spec_t& spec,
-                 std::optional<formulon::ChartSeriesSource>& out, const char* op_name, const char* kind_name) {
-  if (!r.enum_ok(op, FM_PATCH_OP_SET, op_name) || op == FM_PATCH_OP_KEEP) {
+                 std::optional<formulon::ChartSeriesSource>& out, const char* op_name, const char* kind_name,
+                 bool clearable) {
+  if (!r.op_ok(op, op_name, clearable) || op == FM_PATCH_OP_KEEP) {
     return;
   }
   if (op == FM_PATCH_OP_CLEAR) {
@@ -140,12 +141,12 @@ void read_source(PatchReader& r, std::int32_t op, const fm_chart_data_source_spe
 
 formulon::ChartSeriesPatch read_series(PatchReader& r, const fm_chart_series_patch_t& p) {
   formulon::ChartSeriesPatch out;
-  read_source(r, p.name_op, p.name, out.name, "name_op", "name.kind");
-  read_source(r, p.categories_op, p.categories, out.cat, "categories_op", "categories.kind");
-  read_source(r, p.values_op, p.values, out.val, "values_op", "values.kind");
-  read_source(r, p.x_op, p.x, out.x, "x_op", "x.kind");
-  read_source(r, p.y_op, p.y, out.y, "y_op", "y.kind");
-  read_source(r, p.size_op, p.size, out.size, "size_op", "size.kind");
+  read_source(r, p.name_op, p.name, out.name, "name_op", "name.kind", true);
+  read_source(r, p.categories_op, p.categories, out.cat, "categories_op", "categories.kind", true);
+  read_source(r, p.values_op, p.values, out.val, "values_op", "values.kind", false);
+  read_source(r, p.x_op, p.x, out.x, "x_op", "x.kind", true);
+  read_source(r, p.y_op, p.y, out.y, "y_op", "y.kind", false);
+  read_source(r, p.size_op, p.size, out.size, "size_op", "size.kind", false);
   out.fill = read_fill(r, p.fill);
   out.line = read_line(r, p.line);
   r.field(p.marker_op, p.marker_op == FM_PATCH_OP_SET ? read_marker(r, p.marker) : formulon::ChartMarkerPatch{},

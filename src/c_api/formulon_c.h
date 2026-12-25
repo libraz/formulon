@@ -16833,8 +16833,8 @@ typedef struct {
 } fm_chart_line_t;
 
 /**
- * @brief Fill patch. A fill whose members are all `CLEAR` states no fill of
- *        its own (a shape draws its style's).
+ * @brief Fill patch. A fill whose clearable members are all `CLEAR` and whose
+ *        `none` is 0 states no fill of its own (a shape draws its style's).
  */
 typedef struct {
   /** Patch operation for `color`: keep it, set it from `color`, or clear it. */
@@ -16845,16 +16845,16 @@ typedef struct {
   fm_patch_op_t transparency_pct_op;
   /** The transparency percentage to set (0..100); needs a solid colour. */
   double transparency_pct;
-  /** Patch operation for `none`: keep it, set it from `none`, or clear it. */
+  /** Patch operation for `none`: keep it, set it from `none`; clear is rejected. */
   fm_patch_op_t none_op;
-  /** 1 to write an explicit no-fill (`a:noFill`), 0 to remove it; `CLEAR` resets it to 0. A set colour with `none` 1 is
+  /** 1 to write an explicit no-fill (`a:noFill`), 0 to remove it. A set colour with `none` 1 is
    *  `FM_STATUS_INVALID_ARGUMENT` (2). */
   int32_t none;
 } fm_chart_fill_patch_t;
 
 /**
- * @brief Outline patch. An outline whose members are all `CLEAR` states no
- *        outline of its own (a shape draws its style's).
+ * @brief Outline patch. An outline whose clearable members are all `CLEAR` and
+ *        whose `none` is 0 states no outline of its own (a shape draws its style's).
  */
 typedef struct {
   /** Patch operation for `color`: keep it, set it from `color`, or clear it. */
@@ -16874,9 +16874,9 @@ typedef struct {
   fm_patch_op_t dash_op;
   /** The dash style to set, an `fm_chart_line_dash_t`. */
   int32_t dash;
-  /** Patch operation for `none`: keep it, set it from `none`, or clear it. */
+  /** Patch operation for `none`: keep it, set it from `none`; clear is rejected. */
   fm_patch_op_t none_op;
-  /** 1 to write an explicit no-line, 0 to remove it; `CLEAR` resets it to 0. */
+  /** 1 to write an explicit no-line, 0 to remove it. */
   int32_t none;
   /** Patch operation for `head_end`: keep it, set it from `head_end`, or clear (remove) it. */
   fm_patch_op_t head_end_op;
@@ -17146,9 +17146,11 @@ typedef struct {
  */
 typedef struct {
   uint32_t struct_size;
-  /** Update merged into the shape's own fill; clearing every member removes it so the shape draws its style's. */
+  /** Update merged into the shape's own fill; clearing every clearable member with `none` 0 removes it, so the shape
+   *  draws its style's. */
   fm_chart_fill_patch_t fill;
-  /** Update merged into the shape's own outline; clearing every member removes it so the shape draws its style's. */
+  /** Update merged into the shape's own outline; clearing every clearable member with `none` 0 removes it, so the shape
+   *  draws its style's. */
   fm_chart_line_patch_t line;
   /** Patch operation for `rotation_deg`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t rotation_deg_op;
@@ -18236,7 +18238,7 @@ typedef struct {
 
 /**
  * @brief Paint update of the chart area or the plot area; every member `KEEP` leaves its `c:spPr` as it is, every
- *        member `CLEAR` removes the paint the file states.
+ *        clearable member `CLEAR` with `none` 0 removes the paint the file states.
  *
  * Frozen value type: no `struct_size`.
  */
@@ -19060,7 +19062,7 @@ typedef struct {
   fm_patch_op_t categories_op;
   /** The category labels input to write. */
   fm_chart_data_source_spec_t categories;
-  /** Patch operation for `values`: keep it, set it from `values`, or clear it. */
+  /** Patch operation for `values`: keep it, set it from `values`; clear is rejected. */
   fm_patch_op_t values_op;
   /** The values input to write. */
   fm_chart_data_source_spec_t values;
@@ -19068,11 +19070,11 @@ typedef struct {
   fm_patch_op_t x_op;
   /** The x values input to write. */
   fm_chart_data_source_spec_t x;
-  /** Patch operation for `y`: keep it, set it from `y`, or clear it. */
+  /** Patch operation for `y`: keep it, set it from `y`; clear is rejected. */
   fm_patch_op_t y_op;
   /** The y values input to write. */
   fm_chart_data_source_spec_t y;
-  /** Patch operation for `size`: keep it, set it from `size`, or clear it. */
+  /** Patch operation for `size`: keep it, set it from `size`; clear is rejected. */
   fm_patch_op_t size_op;
   /** The bubble sizes input to write. */
   fm_chart_data_source_spec_t size;
@@ -19099,9 +19101,9 @@ typedef struct {
  * @brief Data-point patch (`fm_sheet_update_chart_point`).
  *
  * A patch whose ops are all `KEEP` changes nothing. A point whose override
- * ends empty after the patch (the fill and line members all cleared and
- * `marker_op` `CLEAR`) loses its `c:dPt`; clearing every member is how a
- * point override is removed, and removing a point that has none does nothing.
+ * ends empty after the patch (the fill and line members all cleared, their
+ * `none` 0, and `marker_op` `CLEAR`) loses its `c:dPt`; that is how a point
+ * override is removed, and removing a point that has none does nothing.
  */
 typedef struct {
   uint32_t struct_size;

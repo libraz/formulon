@@ -527,9 +527,11 @@ TEST(FormulonCApiShapes, ClearingEveryPaintMemberRestoresTheStylesPaint) {
   ASSERT_EQ(fm_sheet_add_shape(wb.handle, 0, &spec, &id), 0) << fm_get_last_error_message();
 
   fm_shape_patch_t reset = FM_STRUCT_INIT(fm_shape_patch_t);
-  reset.fill.color_op = reset.fill.transparency_pct_op = reset.fill.none_op = FM_PATCH_OP_CLEAR;
+  reset.fill.color_op = reset.fill.transparency_pct_op = FM_PATCH_OP_CLEAR;
+  reset.fill.none_op = FM_PATCH_OP_SET;
   reset.line.color_op = reset.line.transparency_pct_op = reset.line.width_pt_op = FM_PATCH_OP_CLEAR;
-  reset.line.dash_op = reset.line.none_op = FM_PATCH_OP_CLEAR;
+  reset.line.dash_op = FM_PATCH_OP_CLEAR;
+  reset.line.none_op = FM_PATCH_OP_SET;
   ASSERT_EQ(fm_sheet_update_shape(wb.handle, 0, id, nullptr, &reset), 0) << fm_get_last_error_message();
   fm_shape_info_t out = ShapeById(wb.handle, id);
   EXPECT_EQ(out.fill.color.base.kind, FM_COLOR_KIND_NONE);

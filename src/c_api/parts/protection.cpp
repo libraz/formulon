@@ -27,6 +27,8 @@
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_patch_op;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_rect_list;
 using formulon::c_api::parts::check_sheet;
@@ -37,8 +39,6 @@ using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::publish_rects;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
@@ -380,8 +380,8 @@ extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t
        "security_descriptor"},
   };
   for (const StringPatch& f : strings) {
-    if (!(f.clearable ? patch_op_ok(f.op) : patch_op_ok_without_clear(f.op))) {
-      return invalid_argument("op is not a patch op", "op=" + std::to_string(f.op));
+    if (auto rc = check_patch_op(f.op, f.name, f.clearable); rc != 0) {
+      return rc;
     }
     if (f.op == FM_PATCH_OP_SET) {
       if (f.value == nullptr) {
@@ -400,8 +400,9 @@ extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t
       return rc;
     }
   }
-  if (!patch_op_ok_without_clear(patch->spin_count_op) || !patch_op_ok_without_clear(patch->ranges_op)) {
-    return invalid_argument("op is not a patch op");
+  if (auto rc = check_patch_ops({{patch->spin_count_op, "spin_count", false}, {patch->ranges_op, "ranges", false}});
+      rc != 0) {
+    return rc;
   }
   if (patch->ranges_op == FM_PATCH_OP_SET) {
     if (auto rc = check_rect_list(patch->ranges, patch->range_count); rc != 0) {
@@ -649,8 +650,8 @@ extern "C" fm_status_t fm_sheet_update_sheet_protection(fm_workbook_t* wb, std::
   };
   bool any_change = false;
   for (const StringField& f : strings) {
-    if (!patch_op_ok(f.op)) {
-      return formulon::c_api::parts::invalid_argument((std::string(f.name) + "_op is not a patch op").c_str());
+    if (auto rc = check_patch_op(f.op, f.name, true); rc != 0) {
+      return rc;
     }
     if (f.op == FM_PATCH_OP_SET && f.value == nullptr) {
       return formulon::c_api::parts::null_field(f.name);
@@ -665,14 +666,14 @@ extern "C" fm_status_t fm_sheet_update_sheet_protection(fm_workbook_t* wb, std::
     }
     any_change = any_change || f.op != FM_PATCH_OP_KEEP;
   }
-  if (!patch_op_ok(patch->spin_count_op)) {
-    return formulon::c_api::parts::invalid_argument("spin_count_op is not a patch op");
+  if (auto rc = check_patch_op(patch->spin_count_op, "spin_count", true); rc != 0) {
+    return rc;
   }
   any_change = any_change || patch->spin_count_op != FM_PATCH_OP_KEEP;
   for (const AllowFlag& flag : kAllowFlags) {
     const fm_patch_op_t op = patch->*flag.patch_op;
-    if (!patch_op_ok_without_clear(op)) {
-      return formulon::c_api::parts::invalid_argument((std::string(flag.name) + "_op is not a patch op").c_str());
+    if (auto rc = check_patch_op(op, flag.name, false); rc != 0) {
+      return rc;
     }
     // A patch value is a plain 0 / 1; only the record's select flags carry a tristate.
     if (op == FM_PATCH_OP_SET && patch->*flag.patch_value != 0 && patch->*flag.patch_value != 1) {

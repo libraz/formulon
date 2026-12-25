@@ -912,11 +912,15 @@ TEST(FormulonCApiCfMutate, UpdateRefusesFieldsTheRuleTypeDoesNotUseAndChangesNot
   not_clearable.op_op = FM_PATCH_OP_CLEAR;
   EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, CfRuleIdAt(wb.handle, 0, 0).c_str(), &not_clearable),
             FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "op must not be null");
+  EXPECT_STREQ(fm_get_last_error_context(), "op_op=1");
 
   fm_cf_rule_patch_t bad_op = FM_STRUCT_INIT(fm_cf_rule_patch_t);
   bad_op.priority_op = static_cast<fm_patch_op_t>(3);
   EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, CfRuleIdAt(wb.handle, 0, 0).c_str(), &bad_op),
             FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "priority_op is not a patch op");
+  EXPECT_STREQ(fm_get_last_error_context(), "priority_op=3");
 
   fm_cf_rule_patch_t null_text = FM_STRUCT_INIT(fm_cf_rule_patch_t);
   null_text.formula1_op = FM_PATCH_OP_SET;

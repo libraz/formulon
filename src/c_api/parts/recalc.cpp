@@ -26,6 +26,7 @@ using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_finite_non_negative;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_profile_id;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -38,7 +39,6 @@ using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::null_argument;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::ScopedLastErrorState;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
@@ -271,15 +271,11 @@ extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_
     return rc;
   }
   // No field can be cleared; every check runs before the write.
-  if (!patch_op_ok_without_clear(patch->enabled_op)) {
-    return invalid_argument("enabled_op is not a patch op", "enabled_op=" + std::to_string(patch->enabled_op));
-  }
-  if (!patch_op_ok_without_clear(patch->max_iterations_op)) {
-    return invalid_argument("max_iterations_op is not a patch op",
-                            "max_iterations_op=" + std::to_string(patch->max_iterations_op));
-  }
-  if (!patch_op_ok_without_clear(patch->max_change_op)) {
-    return invalid_argument("max_change_op is not a patch op", "max_change_op=" + std::to_string(patch->max_change_op));
+  if (auto rc = check_patch_ops({{patch->enabled_op, "enabled", false},
+                                 {patch->max_iterations_op, "max_iterations", false},
+                                 {patch->max_change_op, "max_change", false}});
+      rc != 0) {
+    return rc;
   }
   if (patch->max_iterations_op == FM_PATCH_OP_SET) {
     if (auto rc =

@@ -1396,6 +1396,15 @@ fm_status_t check_patch_op(fm_patch_op_t op, const char* field, bool clearable) 
   return ok ? 0 : patch_op_refusal(op, field);
 }
 
+fm_status_t check_patch_ops(std::initializer_list<PatchOpField> fields) {
+  for (const PatchOpField& f : fields) {
+    if (auto rc = check_patch_op(f.op, f.field, f.clearable); rc != 0) {
+      return rc;
+    }
+  }
+  return 0;
+}
+
 fm_status_t patch_op_refusal(fm_patch_op_t op, const std::string& field) {
   const std::string context = field + "_op=" + std::to_string(static_cast<int>(op));
   return patch_op_ok(op) ? invalid_argument((field + " must not be null").c_str(), context)

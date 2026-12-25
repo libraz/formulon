@@ -489,9 +489,11 @@ TEST(FormulonCApiDrawingColor, ChartAndPlotAreaPaint) {
   // Clearing every member removes the paint the file states.
   fm_chart_display_patch_t clear = FM_STRUCT_INIT(fm_chart_display_patch_t);
   for (fm_chart_area_paint_patch_t* area : {&clear.chart_area, &clear.plot_area}) {
-    area->fill.color_op = area->fill.transparency_pct_op = area->fill.none_op = FM_PATCH_OP_CLEAR;
+    area->fill.color_op = area->fill.transparency_pct_op = FM_PATCH_OP_CLEAR;
+    area->fill.none_op = FM_PATCH_OP_SET;
     area->line.color_op = area->line.transparency_pct_op = area->line.width_pt_op = FM_PATCH_OP_CLEAR;
-    area->line.dash_op = area->line.none_op = area->line.head_end_op = area->line.tail_end_op = FM_PATCH_OP_CLEAR;
+    area->line.dash_op = area->line.head_end_op = area->line.tail_end_op = FM_PATCH_OP_CLEAR;
+    area->line.none_op = FM_PATCH_OP_SET;
   }
   ASSERT_EQ(fm_sheet_update_chart_display(again.handle, 0, id, &clear), FM_STATUS_OK) << fm_get_last_error_message();
   OpenChart(again.handle, id, &chart);

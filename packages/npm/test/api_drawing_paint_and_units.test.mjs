@@ -144,6 +144,27 @@ describe('a shape paints with the chart fill and line records', () => {
       assert.equal(painted.line, null);
     });
   });
+
+  it('null removes an explicit no-fill and no-line, and setPoint drops one its record omits', () => {
+    withSheet((ws) => {
+      const chart = chartOf(ws);
+      const { seriesId } = chart.getProperties().plots[0].series[0];
+      chart.updateSeries(0, seriesId, { fill: { none: true }, line: { none: true } });
+      const stated = chart.getProperties().plots[0].series[0];
+      assert.equal(stated.fill.none, true);
+      assert.equal(stated.line.none, true);
+      chart.updateSeries(0, seriesId, { fill: null, line: null });
+      const cleared = chart.getProperties().plots[0].series[0];
+      assert.equal(cleared.fill, null);
+      assert.equal(cleared.line, null);
+      chart.updatePoint(0, seriesId, 1, { fill: { none: true }, line: { none: true } });
+      chart.setPoint(0, seriesId, 1, { fill: { color: '#336699' } });
+      const [point] = chart.getProperties().plots[0].series[0].points;
+      assert.equal(point.fill.none, false);
+      assert.equal(point.fill.color.base.argb & 0xffffff, 0x336699);
+      assert.equal(point.line, null);
+    });
+  });
 });
 
 describe('a slicer row height is in points', () => {

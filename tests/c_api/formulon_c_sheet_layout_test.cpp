@@ -1830,6 +1830,9 @@ TEST(FormulonCApiSheetLayout, FormatDefaultsIgnoreKeptValuesAndRejectBadNumbers)
   for (const fm_patch_op_t op : {FM_PATCH_OP_CLEAR, static_cast<fm_patch_op_t>(3)}) {
     bad.base_column_width_chars_op = op;
     EXPECT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &bad), kInvalidArgument) << op;
+    EXPECT_STREQ(fm_get_last_error_message(), op == FM_PATCH_OP_CLEAR ? "base_column_width_chars must not be null"
+                                                                      : "base_column_width_chars_op is not a patch op");
+    EXPECT_EQ(fm_get_last_error_context(), "base_column_width_chars_op=" + std::to_string(op));
   }
   ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &got), 0);
   EXPECT_EQ(got.has_default_row_height_pt, 0);
@@ -2011,6 +2014,23 @@ TEST(FormulonCApiSheetLayout, ViewPatchSplitWithAZeroFreezeReplacesTheFreeze) {
   ASSERT_EQ(SetViewFreeze(wb.handle, 0, 3U, 0U), 0);
   ASSERT_EQ(SetViewSplit(wb.handle, 0, 0.0, 0.0), 0);
   EXPECT_EQ(ReadView(wb).freeze_rows, 3U);
+}
+
+// CLEAR on a view field and an op outside 0..2 each name the field.
+TEST(FormulonCApiSheetLayout, ViewPatchOpRefusalsNameTheField) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_sheet_view_patch_t patch = FM_STRUCT_INIT(fm_sheet_view_patch_t);
+  patch.zoom_pct_op = FM_PATCH_OP_CLEAR;
+  EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "zoom_pct must not be null");
+  EXPECT_STREQ(fm_get_last_error_context(), "zoom_pct_op=1");
+  patch = FM_STRUCT_INIT(fm_sheet_view_patch_t);
+  patch.tab_selected_op = static_cast<fm_patch_op_t>(3);
+  EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "tab_selected_op is not a patch op");
+  EXPECT_STREQ(fm_get_last_error_context(), "tab_selected_op=3");
+  EXPECT_EQ(ReadView(wb).zoom_pct, 100);
 }
 
 TEST(FormulonCApiSheetLayout, ViewPatchRejectsAFreezePastTheGrid) {

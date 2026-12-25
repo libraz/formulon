@@ -238,6 +238,8 @@ TEST(FormulonCApiProtection, UpdateValidatesWholePatchBeforeChanging) {
   clear_flag.allow_sort = 1;
   clear_flag.allow_format_cells_op = FM_PATCH_OP_CLEAR;
   EXPECT_EQ(fm_sheet_update_sheet_protection(wb.handle, 0, &clear_flag), kInvalid);
+  EXPECT_STREQ(fm_get_last_error_message(), "allow_format_cells must not be null");
+  EXPECT_STREQ(fm_get_last_error_context(), "allow_format_cells_op=1");
 
   fm_sheet_protection_patch_t null_string = FM_STRUCT_INIT(fm_sheet_protection_patch_t);
   null_string.allow_sort_op = FM_PATCH_OP_SET;
@@ -249,6 +251,14 @@ TEST(FormulonCApiProtection, UpdateValidatesWholePatchBeforeChanging) {
   fm_sheet_protection_patch_t bad_op = FM_STRUCT_INIT(fm_sheet_protection_patch_t);
   bad_op.allow_sort_op = static_cast<fm_patch_op_t>(3);
   EXPECT_EQ(fm_sheet_update_sheet_protection(wb.handle, 0, &bad_op), kInvalid);
+  EXPECT_STREQ(fm_get_last_error_message(), "allow_sort_op is not a patch op");
+  EXPECT_STREQ(fm_get_last_error_context(), "allow_sort_op=3");
+
+  fm_sheet_protection_patch_t bad_string_op = FM_STRUCT_INIT(fm_sheet_protection_patch_t);
+  bad_string_op.hash_value_op = static_cast<fm_patch_op_t>(3);
+  EXPECT_EQ(fm_sheet_update_sheet_protection(wb.handle, 0, &bad_string_op), kInvalid);
+  EXPECT_STREQ(fm_get_last_error_message(), "hash_value_op is not a patch op");
+  EXPECT_STREQ(fm_get_last_error_context(), "hash_value_op=3");
 
   fm_sheet_protection_patch_t bad_flag = FM_STRUCT_INIT(fm_sheet_protection_patch_t);
   bad_flag.allow_sort_op = FM_PATCH_OP_SET;

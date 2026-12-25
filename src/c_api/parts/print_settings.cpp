@@ -30,7 +30,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <initializer_list>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -57,6 +56,8 @@
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_patch_op;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_index;
@@ -70,8 +71,6 @@ using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::load_or_create_root;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::set_attr;
 using formulon::c_api::parts::set_attr_double;
@@ -411,16 +410,6 @@ fm_status_t update_chartsheet_page_setup(SheetPrintSettings& print, const fm_pag
   return 0;
 }
 
-/// The status of a patch op outside 0..2, or a CLEAR on a field that cannot be cleared.
-fm_status_t invalid_patch_op() {
-  return invalid_argument("op is not a patch op");
-}
-
-/// True when every op of `ops` is KEEP or SET.
-bool ops_without_clear(std::initializer_list<fm_patch_op_t> ops) {
-  return std::all_of(ops.begin(), ops.end(), patch_op_ok_without_clear);
-}
-
 /// One `(attribute, op, value)` triple of a patched boolean attribute.
 struct BoolAttr {
   const char* attr;
@@ -452,11 +441,6 @@ void write_page_setup(SheetPrintSettings& print, const fm_page_setup_patch_t& pa
   }
   print.page_setup_xml = raw_xml(root);
   refresh_structured_views("pageSetup", print.page_setup_xml, print);
-}
-
-/// True when no entry of `attrs` carries an op other than KEEP or SET.
-bool bool_ops_ok(const BoolAttr* attrs, std::size_t count) {
-  return std::all_of(attrs, attrs + count, [](const BoolAttr& a) { return patch_op_ok_without_clear(a.op); });
 }
 
 /// True when some entry of `attrs` is SET.
@@ -677,10 +661,14 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
   if (auto rc = check_record_size(*patch); rc != 0) {
     return rc;
   }
-  if (!patch_op_ok(patch->orientation_op) ||
-      !ops_without_clear({patch->paper_size_op, patch->scale_pct_op, patch->fit_to_width_op, patch->fit_to_height_op,
-                          patch->fit_to_page_op})) {
-    return invalid_patch_op();
+  if (auto rc = check_patch_ops({{patch->paper_size_op, "paper_size", false},
+                                 {patch->orientation_op, "orientation", true},
+                                 {patch->scale_pct_op, "scale_pct", false},
+                                 {patch->fit_to_width_op, "fit_to_width", false},
+                                 {patch->fit_to_height_op, "fit_to_height", false},
+                                 {patch->fit_to_page_op, "fit_to_page", false}});
+      rc != 0) {
+    return rc;
   }
   if (patch->orientation_op == FM_PATCH_OP_SET) {
     if (auto rc = check_enum_domain(patch->orientation, 0, FM_PAGE_ORIENTATION_LANDSCAPE, "orientation"); rc != 0) {
@@ -756,10 +744,14 @@ extern "C" fm_status_t fm_sheet_update_page_margins(fm_workbook_t* wb, size_t sh
       {"top", patch->top_in_op, patch->top_in},          {"bottom", patch->bottom_in_op, patch->bottom_in},
       {"header", patch->header_in_op, patch->header_in}, {"footer", patch->footer_in_op, patch->footer_in},
   };
-  for (const MarginField& field : fields) {
-    if (!patch_op_ok_without_clear(field.op)) {
-      return invalid_patch_op();
-    }
+  if (auto rc = check_patch_ops({{patch->left_in_op, "left_in", false},
+                                 {patch->right_in_op, "right_in", false},
+                                 {patch->top_in_op, "top_in", false},
+                                 {patch->bottom_in_op, "bottom_in", false},
+                                 {patch->header_in_op, "header_in", false},
+                                 {patch->footer_in_op, "footer_in", false}});
+      rc != 0) {
+    return rc;
   }
   for (const MarginField& field : fields) {
     // The paginator subtracts these from the paper; a negative, infinite or
@@ -805,8 +797,12 @@ extern "C" fm_status_t fm_sheet_update_print_options(fm_workbook_t* wb, size_t s
       {"horizontalCentered", patch->horizontal_centered_op, patch->horizontal_centered},
       {"verticalCentered", patch->vertical_centered_op, patch->vertical_centered},
   };
-  if (!bool_ops_ok(attrs, std::size(attrs))) {
-    return invalid_patch_op();
+  if (auto rc = check_patch_ops({{patch->grid_lines_op, "grid_lines", false},
+                                 {patch->headings_op, "headings", false},
+                                 {patch->horizontal_centered_op, "horizontal_centered", false},
+                                 {patch->vertical_centered_op, "vertical_centered", false}});
+      rc != 0) {
+    return rc;
   }
   if (!any_bool_set(attrs, std::size(attrs))) {
     return 0;
@@ -837,8 +833,12 @@ extern "C" fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t s
       {"scaleWithDoc", patch->scale_with_doc_op, patch->scale_with_doc},
       {"alignWithMargins", patch->align_with_margins_op, patch->align_with_margins},
   };
-  if (!bool_ops_ok(attrs, std::size(attrs))) {
-    return invalid_patch_op();
+  if (auto rc = check_patch_ops({{patch->different_odd_even_op, "different_odd_even", false},
+                                 {patch->different_first_op, "different_first", false},
+                                 {patch->scale_with_doc_op, "scale_with_doc", false},
+                                 {patch->align_with_margins_op, "align_with_margins", false}});
+      rc != 0) {
+    return rc;
   }
   struct Section {
     fm_patch_op_t op;
@@ -855,8 +855,8 @@ extern "C" fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t s
       {patch->first_footer_op, patch->first_footer, "first_footer"},
   };
   for (const Section& section : sections) {
-    if (!patch_op_ok(section.op)) {
-      return invalid_patch_op();
+    if (auto rc = check_patch_op(section.op, section.name, true); rc != 0) {
+      return rc;
     }
     if (section.op == FM_PATCH_OP_SET && section.text == nullptr) {
       return null_field(section.name);

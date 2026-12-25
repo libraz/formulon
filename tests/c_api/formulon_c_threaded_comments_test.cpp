@@ -441,6 +441,9 @@ TEST(FormulonCApiThreadedComments, UpdateRejectsClearUnknownOpsAndNullSetText) {
     EXPECT_EQ(fm_sheet_update_threaded_comment(wb.handle, 0, kThread, FM_TEXT_OFFSET_UNIT_UTF16, &done),
               kInvalidArgument)
         << raw_op;
+    EXPECT_EQ(fm_get_last_error_message(),
+              std::string("done") + (raw_op == FM_PATCH_OP_CLEAR ? " must not be null" : "_op is not a patch op"));
+    EXPECT_EQ(fm_get_last_error_context(), "done_op=" + std::to_string(raw_op));
   }
   const fm_threaded_comment_patch_t null_text = SetText(nullptr);
   EXPECT_EQ(fm_sheet_update_threaded_comment(wb.handle, 0, kThread, FM_TEXT_OFFSET_UNIT_UTF16, &null_text),

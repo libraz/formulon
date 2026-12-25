@@ -43,8 +43,6 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
@@ -819,15 +817,16 @@ struct PatchedText {
 
 fm_status_t check_validation_patch(const fm_workbook_t* wb, const fm_data_validation_patch_t& p,
                                    std::array<PatchedText, 6>* texts) {
-  if (!formulon::c_api::parts::patch_op_ok_without_clear(p.ranges_op) ||
-      !formulon::c_api::parts::patch_op_ok_without_clear(p.type_op) ||
-      !formulon::c_api::parts::patch_op_ok_without_clear(p.op_op) ||
-      !formulon::c_api::parts::patch_op_ok_without_clear(p.error_style_op) ||
-      !formulon::c_api::parts::patch_op_ok_without_clear(p.allow_blank_op) ||
-      !formulon::c_api::parts::patch_op_ok_without_clear(p.show_input_message_op) ||
-      !formulon::c_api::parts::patch_op_ok_without_clear(p.show_error_message_op) ||
-      !formulon::c_api::parts::patch_op_ok_without_clear(p.show_in_cell_dropdown_op)) {
-    return formulon::c_api::parts::invalid_argument("a patch op is not allowed for a field that cannot be cleared");
+  if (auto rc = formulon::c_api::parts::check_patch_ops({{p.ranges_op, "ranges", false},
+                                                         {p.type_op, "type", false},
+                                                         {p.op_op, "op", false},
+                                                         {p.error_style_op, "error_style", false},
+                                                         {p.allow_blank_op, "allow_blank", false},
+                                                         {p.show_input_message_op, "show_input_message", false},
+                                                         {p.show_error_message_op, "show_error_message", false},
+                                                         {p.show_in_cell_dropdown_op, "show_in_cell_dropdown", false}});
+      rc != 0) {
+    return rc;
   }
   if (p.ranges_op == FM_PATCH_OP_SET) {
     if (auto rc = formulon::c_api::parts::check_rect_list(p.ranges, p.range_count); rc != 0) {
@@ -865,9 +864,8 @@ fm_status_t check_validation_patch(const fm_workbook_t* wb, const fm_data_valida
              {p.prompt_title_op, p.prompt_title, "field=prompt_title", false, {}},
              {p.prompt_message_op, p.prompt_message, "field=prompt_message", false, {}}}};
   for (PatchedText& t : *texts) {
-    if (!formulon::c_api::parts::patch_op_ok(t.op)) {
-      return formulon::c_api::parts::invalid_argument((std::string(t.field + 6) + "_op is not a patch op").c_str(),
-                                                      t.field);
+    if (auto rc = formulon::c_api::parts::check_patch_op(t.op, t.field + 6, true); rc != 0) {
+      return rc;
     }
     if (t.op != FM_PATCH_OP_SET) {
       continue;

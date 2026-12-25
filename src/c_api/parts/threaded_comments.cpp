@@ -24,6 +24,7 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
@@ -37,7 +38,6 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -262,14 +262,10 @@ extern "C" fm_status_t fm_sheet_update_threaded_comment(fm_workbook_t* wb, size_
     return rc;
   }
   // No field can be cleared; the whole patch is checked before anything is written.
-  if (!patch_op_ok_without_clear(patch->text_op)) {
-    return invalid_argument("text_op is not a patch op", "text_op=" + std::to_string(patch->text_op));
-  }
-  if (!patch_op_ok_without_clear(patch->mentions_op)) {
-    return invalid_argument("mentions_op is not a patch op", "mentions_op=" + std::to_string(patch->mentions_op));
-  }
-  if (!patch_op_ok_without_clear(patch->done_op)) {
-    return invalid_argument("done_op is not a patch op", "done_op=" + std::to_string(patch->done_op));
+  if (auto rc = check_patch_ops(
+          {{patch->text_op, "text", false}, {patch->mentions_op, "mentions", false}, {patch->done_op, "done", false}});
+      rc != 0) {
+    return rc;
   }
   const bool set_text = patch->text_op == FM_PATCH_OP_SET;
   const bool set_mentions = patch->mentions_op == FM_PATCH_OP_SET;

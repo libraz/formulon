@@ -469,7 +469,7 @@ TEST(FormulonCApiUsability, ShapeFillClearedReturnsToTheStylesFill) {
   fm_shape_patch_t style = FM_STRUCT_INIT(fm_shape_patch_t);
   style.fill.color_op = FM_PATCH_OP_CLEAR;
   style.fill.transparency_pct_op = FM_PATCH_OP_CLEAR;
-  style.fill.none_op = FM_PATCH_OP_CLEAR;
+  style.fill.none_op = FM_PATCH_OP_SET;
   ASSERT_EQ(fm_sheet_update_shape(wb.handle, 0, id, nullptr, &style), 0) << fm_get_last_error_message();
   const fm_shape_info_t shape = ReadShape(wb.handle, id);
   EXPECT_EQ(shape.fill.none, 0);

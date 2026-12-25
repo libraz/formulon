@@ -422,7 +422,7 @@ std::vector<uint32_t> read_indices(JsNarrowNumericReader& r, const val& list, co
 }
 
 /// Turns every `KEEP` member of a patch read from a whole record into `CLEAR`, so the record replaces the
-/// stored value instead of merging into it.
+/// stored value instead of merging into it. A flag cannot be cleared, so a `KEEP` one is set false instead.
 void clear_unset(void* base, const WrField* f) {
   for (; f->key != nullptr; ++f) {
     switch (f->kind) {
@@ -442,7 +442,13 @@ void clear_unset(void* base, const WrField* f) {
       default: {
         int32_t op = 0;
         std::memcpy(&op, static_cast<char*>(base) + f->op, sizeof(op));
-        if (op == FM_PATCH_OP_KEEP) {
+        if (op != FM_PATCH_OP_KEEP) {
+          break;
+        }
+        if (f->kind == Wr::kBool && !f->nullable) {
+          store(base, f->op, static_cast<int32_t>(FM_PATCH_OP_SET));
+          store(base, f->value, int32_t{0});
+        } else {
           store(base, f->op, static_cast<int32_t>(FM_PATCH_OP_CLEAR));
         }
         break;

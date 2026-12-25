@@ -2193,6 +2193,13 @@ namespace {
 
 constexpr fm_patch_op_t kBadOp = static_cast<fm_patch_op_t>(3);
 
+/// The shared patch-op refusal of `field`: CLEAR on a field that cannot be cleared, or an op outside 0..2.
+void ExpectOpRefusal(const std::string& field, fm_patch_op_t op) {
+  EXPECT_EQ(fm_get_last_error_message(),
+            field + (op == FM_PATCH_OP_CLEAR ? " must not be null" : "_op is not a patch op"));
+  EXPECT_EQ(fm_get_last_error_context(), field + "_op=" + std::to_string(op));
+}
+
 const char* const kPageSetupXml = "<pageSetup paperSize=\"9\" orientation=\"landscape\" scale=\"80\"/>";
 const char* const kMarginsXml =
     "<pageMargins left=\"1\" right=\"1\" top=\"1\" bottom=\"1\" header=\"0.5\" footer=\"0.5\"/>";
@@ -2275,6 +2282,29 @@ TEST(FormulonCApiPrintPatch, PageSetupRejectsBadOpsAndWritesNothing) {
   EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 9, &p), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
 }
 
+TEST(FormulonCApiPrintPatch, PageSetupAndHeaderFooterOpRefusalsNameTheField) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  for (const fm_patch_op_t op : {FM_PATCH_OP_CLEAR, kBadOp}) {
+    fm_page_setup_patch_t setup = FM_STRUCT_INIT(fm_page_setup_patch_t);
+    setup.paper_size_op = op;
+    EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &setup), kInvalidArgument) << op;
+    ExpectOpRefusal("paper_size", op);
+    fm_header_footer_patch_t header_footer = FM_STRUCT_INIT(fm_header_footer_patch_t);
+    header_footer.scale_with_doc_op = op;
+    EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &header_footer), kInvalidArgument) << op;
+    ExpectOpRefusal("scale_with_doc", op);
+  }
+  fm_page_setup_patch_t setup = FM_STRUCT_INIT(fm_page_setup_patch_t);
+  setup.orientation_op = kBadOp;
+  EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &setup), kInvalidArgument);
+  ExpectOpRefusal("orientation", kBadOp);
+  fm_header_footer_patch_t header_footer = FM_STRUCT_INIT(fm_header_footer_patch_t);
+  header_footer.odd_header_op = kBadOp;
+  EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &header_footer), kInvalidArgument);
+  ExpectOpRefusal("odd_header", kBadOp);
+}
+
 TEST(FormulonCApiPrintPatch, PageMarginsAndPrintOptionsCannotBeCleared) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
@@ -2286,11 +2316,13 @@ TEST(FormulonCApiPrintPatch, PageMarginsAndPrintOptionsCannotBeCleared) {
     margins.left_in = 2.0;
     margins.footer_in_op = op;
     EXPECT_EQ(fm_sheet_update_page_margins(wb.handle, 0, &margins), kInvalidArgument) << op;
+    ExpectOpRefusal("footer_in", op);
     fm_print_options_patch_t options = FM_STRUCT_INIT(fm_print_options_patch_t);
     options.headings_op = FM_PATCH_OP_SET;
     options.headings = 1;
     options.grid_lines_op = op;
     EXPECT_EQ(fm_sheet_update_print_options(wb.handle, 0, &options), kInvalidArgument) << op;
+    ExpectOpRefusal("grid_lines", op);
   }
   // A valid SET beside a rejected value is not written either.
   fm_page_margins_patch_t mixed = FM_STRUCT_INIT(fm_page_margins_patch_t);

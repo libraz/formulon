@@ -40,7 +40,7 @@ using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
-using formulon::c_api::parts::check_patch_op;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -60,8 +60,6 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
-using formulon::c_api::parts::patch_op_ok_without_clear;
-using formulon::c_api::parts::patch_op_refusal;
 using formulon::c_api::parts::plan_add_anchor;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_binding_error;
@@ -110,26 +108,20 @@ void current_size(const formulon::Geometry& geo, const formulon::DrawingObject& 
 
 // Reads the ops of `p` into the engine's partial anchor; the merge itself is the engine's.
 fm_status_t anchor_patch_from_c(const fm_drawing_anchor_patch_t& p, formulon::DrawingAnchorPatch* out) {
-  struct OpField {
-    fm_patch_op_t op;
-    const char* name;
-  };
-  const OpField ops[] = {{p.kind_op, "kind"},
-                         {p.edit_as_op, "edit_as"},
-                         {p.from_row_op, "from_row"},
-                         {p.from_col_op, "from_col"},
-                         {p.from_row_offset_emu_op, "from_row_offset_emu"},
-                         {p.from_col_offset_emu_op, "from_col_offset_emu"},
-                         {p.to_row_op, "to_row"},
-                         {p.to_col_op, "to_col"},
-                         {p.to_row_offset_emu_op, "to_row_offset_emu"},
-                         {p.to_col_offset_emu_op, "to_col_offset_emu"},
-                         {p.width_emu_op, "width_emu"},
-                         {p.height_emu_op, "height_emu"}};
-  for (const OpField& f : ops) {
-    if (!patch_op_ok_without_clear(f.op)) {
-      return patch_op_refusal(f.op, std::string("anchor.") + f.name);
-    }
+  if (auto rc = check_patch_ops({{p.kind_op, "anchor.kind", false},
+                                 {p.edit_as_op, "anchor.edit_as", false},
+                                 {p.from_row_op, "anchor.from_row", false},
+                                 {p.from_col_op, "anchor.from_col", false},
+                                 {p.from_row_offset_emu_op, "anchor.from_row_offset_emu", false},
+                                 {p.from_col_offset_emu_op, "anchor.from_col_offset_emu", false},
+                                 {p.to_row_op, "anchor.to_row", false},
+                                 {p.to_col_op, "anchor.to_col", false},
+                                 {p.to_row_offset_emu_op, "anchor.to_row_offset_emu", false},
+                                 {p.to_col_offset_emu_op, "anchor.to_col_offset_emu", false},
+                                 {p.width_emu_op, "anchor.width_emu", false},
+                                 {p.height_emu_op, "anchor.height_emu", false}});
+      rc != 0) {
+    return rc;
   }
   if (patch_op_is_set(p.kind_op)) {
     // An absolute kind is checked by the model, which keeps it only on an absolute anchor.
@@ -293,13 +285,10 @@ fm_status_t drawing_patch_from_c(const fm_drawing_patch_t& patch, formulon::Draw
   if (auto rc = check_record_size(patch); rc != 0) {
     return rc;
   }
-  const fm_patch_op_t plain_ops[] = {patch.name_op, patch.hidden_op};
-  for (const fm_patch_op_t op : plain_ops) {
-    if (!patch_op_ok_without_clear(op)) {
-      return patch_op_refusal(op, op == patch.name_op ? "name" : "hidden");
-    }
-  }
-  if (auto rc = check_patch_op(patch.description_op, "description", true); rc != 0) {
+  if (auto rc = check_patch_ops({{patch.name_op, "name", false},
+                                 {patch.hidden_op, "hidden", false},
+                                 {patch.description_op, "description", true}});
+      rc != 0) {
     return rc;
   }
   if (patch_op_is_set(patch.name_op) && (patch.name == nullptr || patch.name[0] == '\0')) {
@@ -505,12 +494,11 @@ extern "C" fm_status_t fm_sheet_update_picture(fm_workbook_t* wb, size_t sheet_i
     if (auto rc = check_record_size(*picture); rc != 0) {
       return rc;
     }
-    const std::pair<fm_patch_op_t, const char*> ops[] = {
-        {picture->rotation_deg_op, "rotation_deg"}, {picture->flip_h_op, "flip_h"}, {picture->flip_v_op, "flip_v"}};
-    for (const auto& [op, name] : ops) {
-      if (!patch_op_ok_without_clear(op)) {
-        return patch_op_refusal(op, name);
-      }
+    if (auto rc = check_patch_ops({{picture->rotation_deg_op, "rotation_deg", false},
+                                   {picture->flip_h_op, "flip_h", false},
+                                   {picture->flip_v_op, "flip_v", false}});
+        rc != 0) {
+      return rc;
     }
     if (picture->rotation_deg_op == FM_PATCH_OP_SET) {
       std::int32_t units = 0;

@@ -29,6 +29,7 @@ using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_keeps_visible_sheet;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
@@ -39,7 +40,6 @@ using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::refuse_opaque_change;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -192,20 +192,25 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
       {patch->right_to_left_op, patch->right_to_left, &formulon::SheetView::right_to_left},
       {patch->tab_selected_op, patch->tab_selected, &formulon::SheetView::tab_selected},
   };
-  const fm_patch_op_t ops[] = {
-      patch->zoom_pct_op,      patch->freeze_rows_op,   patch->freeze_cols_op,       patch->view_mode_op,
-      patch->top_left_row_op,  patch->top_left_col_op,  patch->pane_top_left_row_op, patch->pane_top_left_col_op,
-      patch->split_x_twips_op, patch->split_y_twips_op,
-  };
-  for (const fm_patch_op_t op : ops) {
-    if (!patch_op_ok_without_clear(op)) {
-      return invalid_argument("op is not a patch op", "op=" + std::to_string(op));
-    }
-  }
-  for (const ViewFlag& flag : flags) {
-    if (!patch_op_ok_without_clear(flag.op)) {
-      return invalid_argument("op is not a patch op", "op=" + std::to_string(flag.op));
-    }
+  if (auto rc = check_patch_ops({{patch->zoom_pct_op, "zoom_pct", false},
+                                 {patch->freeze_rows_op, "freeze_rows", false},
+                                 {patch->freeze_cols_op, "freeze_cols", false},
+                                 {patch->view_mode_op, "view_mode", false},
+                                 {patch->top_left_row_op, "top_left_row", false},
+                                 {patch->top_left_col_op, "top_left_col", false},
+                                 {patch->pane_top_left_row_op, "pane_top_left_row", false},
+                                 {patch->pane_top_left_col_op, "pane_top_left_col", false},
+                                 {patch->split_x_twips_op, "split_x_twips", false},
+                                 {patch->split_y_twips_op, "split_y_twips", false},
+                                 {patch->show_grid_lines_op, "show_grid_lines", false},
+                                 {patch->show_row_column_headers_op, "show_row_column_headers", false},
+                                 {patch->show_zeros_op, "show_zeros", false},
+                                 {patch->show_formulas_op, "show_formulas", false},
+                                 {patch->show_outline_symbols_op, "show_outline_symbols", false},
+                                 {patch->right_to_left_op, "right_to_left", false},
+                                 {patch->tab_selected_op, "tab_selected", false}});
+      rc != 0) {
+    return rc;
   }
   constexpr auto kMinZoom = static_cast<std::int32_t>(formulon::SheetView::kMinZoomScale);
   constexpr auto kMaxZoom = static_cast<std::int32_t>(formulon::SheetView::kMaxZoomScale);

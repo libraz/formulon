@@ -187,4 +187,26 @@ TEST(ApiEdge, ProtectedRangeUpdateUnrelatedFieldOnLongNameStillOk) {
   EXPECT_NE(context.find("sheet_index=0"), std::string::npos) << context;
 }
 
+// CLEAR on a field that cannot be cleared and an op outside 0..2 each name the field.
+TEST(ApiEdge, ProtectedRangeUpdateOpRefusalsNameTheField) {
+  WorkbookGuard wb;
+  Create(&wb);
+  ASSERT_EQ(Add(wb, "R", Cells(1)), 0) << fm_get_last_error_message();
+  fm_protected_range_patch_t clear_name = FM_STRUCT_INIT(fm_protected_range_patch_t);
+  clear_name.name_op = FM_PATCH_OP_CLEAR;
+  EXPECT_EQ(fm_sheet_update_protected_range(wb.handle, 0, "R", &clear_name), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "name must not be null");
+  EXPECT_STREQ(fm_get_last_error_context(), "name_op=1");
+  fm_protected_range_patch_t clear_spin = FM_STRUCT_INIT(fm_protected_range_patch_t);
+  clear_spin.spin_count_op = FM_PATCH_OP_CLEAR;
+  EXPECT_EQ(fm_sheet_update_protected_range(wb.handle, 0, "R", &clear_spin), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "spin_count must not be null");
+  fm_protected_range_patch_t bad_op = FM_STRUCT_INIT(fm_protected_range_patch_t);
+  bad_op.hash_value_op = static_cast<fm_patch_op_t>(3);
+  EXPECT_EQ(fm_sheet_update_protected_range(wb.handle, 0, "R", &bad_op), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "hash_value_op is not a patch op");
+  EXPECT_STREQ(fm_get_last_error_context(), "hash_value_op=3");
+  EXPECT_EQ(NameAt(wb, 0), "R");
+}
+
 }  // namespace

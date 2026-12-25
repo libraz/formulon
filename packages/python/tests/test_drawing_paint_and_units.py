@@ -18,6 +18,7 @@ from formulon import (
     ChartInput,
     ChartLine,
     ChartPlotType,
+    ChartPoint,
     Color,
     ColorKind,
     DrawingAnchorInput,
@@ -177,6 +178,26 @@ class ShapePaintTests(unittest.TestCase):
             self.assertEqual(chart.get_properties().plots[0].series[0].fill.color.base, RED)
             chart.update_series(0, series.series_id, fill=None)
             self.assertIsNone(chart.get_properties().plots[0].series[0].fill)
+
+    def test_none_removes_an_explicit_no_fill_and_set_point_drops_an_omitted_one(self) -> None:
+        with Workbook.create_default() as wb:
+            _grid(wb)
+            chart = wb.sheet(0).add_chart(ChartInput(type=ChartPlotType.BAR, range=SOURCE))
+            series_id = chart.get_properties().plots[0].series[0].series_id
+            chart.update_series(0, series_id, fill={"none": True}, line={"none": True})
+            stated = chart.get_properties().plots[0].series[0]
+            self.assertTrue(stated.fill.none)
+            self.assertTrue(stated.line.none)
+            chart.update_series(0, series_id, fill=None, line=None)
+            cleared = chart.get_properties().plots[0].series[0]
+            self.assertIsNone(cleared.fill)
+            self.assertIsNone(cleared.line)
+            chart.update_point(0, series_id, 1, fill={"none": True}, line={"none": True})
+            chart.set_point(0, series_id, 1, ChartPoint(index=1, fill=ChartFill(color=RED), line=None, marker=None))
+            point = chart.get_properties().plots[0].series[0].points[0]
+            self.assertFalse(point.fill.none)
+            self.assertEqual(point.fill.color.base, RED)
+            self.assertIsNone(point.line)
 
 
 class SlicerTests(unittest.TestCase):

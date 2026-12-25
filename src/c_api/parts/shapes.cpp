@@ -29,6 +29,8 @@ using formulon::c_api::parts::chart_fill_to_c;
 using formulon::c_api::parts::chart_line_to_c;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
+using formulon::c_api::parts::check_patch_op;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -45,9 +47,6 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
-using formulon::c_api::parts::patch_op_refusal;
 using formulon::c_api::parts::PatchReader;
 using formulon::c_api::parts::plan_add_anchor;
 using formulon::c_api::parts::read_fill;
@@ -90,8 +89,8 @@ fm_status_t adjust_values_of(const fm_shape_patch_t& p, std::vector<formulon::Sh
     if (auto rc = check_utf8(e.name, "field", "adjust_values.name"); rc != 0) {
       return rc;
     }
-    if (!patch_op_ok(e.value_op)) {
-      return patch_op_refusal(e.value_op, "adjust_values.value");
+    if (auto rc = check_patch_op(e.value_op, "adjust_values.value", true); rc != 0) {
+      return rc;
     }
     if (e.value_op == FM_PATCH_OP_KEEP) {
       return invalid_argument("adjust_values.value must be set or cleared",
@@ -105,21 +104,19 @@ fm_status_t adjust_values_of(const fm_shape_patch_t& p, std::vector<formulon::Sh
 
 // The ops, strings and UTF-8 of the non-paint fields of `p`; none of them can be cleared.
 fm_status_t check_patch(const fm_shape_patch_t& p) {
-  const std::array<std::pair<fm_patch_op_t, const char*>, 4> plain = {{{p.rotation_deg_op, "rotation_deg"},
-                                                                       {p.text_box_op, "text_box"},
-                                                                       {p.flip_h_op, "flip_h"},
-                                                                       {p.flip_v_op, "flip_v"}}};
-  for (const auto& [op, name] : plain) {
-    if (!patch_op_ok_without_clear(op)) {
-      return patch_op_refusal(op, name);
-    }
+  if (auto rc = check_patch_ops({{p.rotation_deg_op, "rotation_deg", false},
+                                 {p.text_box_op, "text_box", false},
+                                 {p.flip_h_op, "flip_h", false},
+                                 {p.flip_v_op, "flip_v", false}});
+      rc != 0) {
+    return rc;
   }
   const std::array<std::pair<fm_patch_op_t, const char*>, 2> texts = {
       {{p.preset_geometry_op, p.preset_geometry}, {p.text_op, p.text}}};
   const char* const names[] = {"preset_geometry", "text"};
   for (std::size_t i = 0; i < texts.size(); ++i) {
-    if (!patch_op_ok_without_clear(texts[i].first)) {
-      return patch_op_refusal(texts[i].first, names[i]);
+    if (auto rc = check_patch_op(texts[i].first, names[i], false); rc != 0) {
+      return rc;
     }
     if (!patch_op_is_set(texts[i].first)) {
       continue;
@@ -138,8 +135,8 @@ fm_status_t check_patch(const fm_shape_patch_t& p) {
 template <typename E>
 fm_status_t text_enum_key(fm_patch_op_t op, std::int32_t value, std::int32_t max, const char* name, std::uint32_t bit,
                           std::uint32_t& fields, std::optional<E>& out) {
-  if (!patch_op_ok(op)) {
-    return patch_op_refusal(op, name);
+  if (auto rc = check_patch_op(op, name, true); rc != 0) {
+    return rc;
   }
   if (op == FM_PATCH_OP_CLEAR) {
     fields |= bit;
@@ -157,8 +154,8 @@ fm_status_t text_enum_key(fm_patch_op_t op, std::int32_t value, std::int32_t max
 // One numeric text key of a patch; the engine checks the range of a SET value.
 fm_status_t text_number_key(fm_patch_op_t op, double value, const char* name, std::uint32_t bit, std::uint32_t& fields,
                             std::optional<double>& out) {
-  if (!patch_op_ok(op)) {
-    return patch_op_refusal(op, name);
+  if (auto rc = check_patch_op(op, name, true); rc != 0) {
+    return rc;
   }
   if (op == FM_PATCH_OP_CLEAR) {
     fields |= bit;
@@ -209,8 +206,8 @@ fm_status_t text_keys_of(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
       rc != 0) {
     return rc;
   }
-  if (!patch_op_ok(p.font_color_op)) {
-    return patch_op_refusal(p.font_color_op, "font_color");
+  if (auto rc = check_patch_op(p.font_color_op, "font_color", true); rc != 0) {
+    return rc;
   }
   if (p.font_color_op == FM_PATCH_OP_CLEAR) {
     spec.fields |= field::kFontColor;
@@ -242,8 +239,8 @@ fm_status_t to_spec(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
   if (auto rc = adjust_values_of(p, spec.adjust_values); rc != 0) {
     return rc;
   }
-  if (!patch_op_ok(p.text_vert_op)) {
-    return patch_op_refusal(p.text_vert_op, "text_vert");
+  if (auto rc = check_patch_op(p.text_vert_op, "text_vert", true); rc != 0) {
+    return rc;
   }
   if (p.text_vert_op == FM_PATCH_OP_CLEAR) {
     spec.fields |= field::kTextVert;

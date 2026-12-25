@@ -131,15 +131,18 @@ def _placement_fields(scope: _ArgScope, placement: Optional[DrawingPlacementInpu
 def _shape_paint_patch(name: str, value: object, scope: _ArgScope, *, clear: bool, path: str = "") -> Dict[str, object]:
     """The nested ``fill`` / ``line`` patch of a shape patch.
 
-    ``clear`` sets every member to ``CLEAR``, which removes the shape's own element. A :class:`ChartFill` /
-    :class:`ChartLine` sets each member it states and clears the ones it leaves ``None``; one that reads
-    ``other`` states nothing and keeps the stored paint. A mapping is a :class:`ChartFillPatch` /
-    :class:`ChartLinePatch`; ``None`` keeps everything. ``path`` is the path of the enclosing patch, empty at the top.
+    ``clear`` sets every member to ``CLEAR``, which removes the shape's own element; ``none`` cannot be cleared
+    and is set false instead. A :class:`ChartFill` / :class:`ChartLine` sets each member it states and clears
+    the ones it leaves ``None``; one that reads ``other`` states nothing and keeps the stored paint. A mapping
+    is a :class:`ChartFillPatch` / :class:`ChartLinePatch`; ``None`` keeps everything. ``path`` is the path of
+    the enclosing patch, empty at the top.
     """
     where = f"{path}.{name}" if path else name
     spec = _FILL_PATCH_SPEC if name == "fill" else _LINE_PATCH_SPEC
     if clear:
-        return {field_name + "_op": _PATCH_CLEAR for _, field_name, _ in spec}
+        out: Dict[str, object] = {field_name + "_op": _PATCH_CLEAR for _, field_name, _ in spec}
+        out.update(none_op=_PATCH_SET, none=0)
+        return out
     if value is None:
         return {}
     record_type = ChartFill if name == "fill" else ChartLine

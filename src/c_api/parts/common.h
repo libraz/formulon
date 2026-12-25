@@ -164,6 +164,16 @@ fm_status_t patch_op_refusal(fm_patch_op_t op, const std::string& field);
 // 0 when `op` is KEEP or SET, or CLEAR on a `clearable` field; else `patch_op_refusal`.
 fm_status_t check_patch_op(fm_patch_op_t op, const char* field, bool clearable);
 
+// One `<field>_op` of a patch record, named by its C field without the `_op` suffix.
+struct PatchOpField {
+  fm_patch_op_t op;
+  const char* field;
+  bool clearable;
+};
+
+// The first `check_patch_op` refusal of `fields` in order; 0 when every op passes.
+fm_status_t check_patch_ops(std::initializer_list<PatchOpField> fields);
+
 // `text` as an owned string; NULL reads as empty.
 inline std::string text_or_empty(const char* text) {
   return text != nullptr ? std::string(text) : std::string();

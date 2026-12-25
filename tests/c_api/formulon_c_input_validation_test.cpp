@@ -99,12 +99,13 @@ TEST(CApiSetIterative, SetOutsideTheDomainIsRejectedAndChangesNothing) {
   ExpectIterative(g.handle, 1, 50, 0.25);
 }
 
-// No iterative field can be cleared, and an op outside 0..2 is refused;
-// either refusal leaves every setting as it was.
+// No iterative field can be cleared, and an op outside 0..2 is refused, each
+// with the shared patch-op text; either refusal leaves every setting as it was.
 TEST(CApiSetIterative, ClearAndUnknownOpsAreRejected) {
   WorkbookGuard g;
   ASSERT_EQ(fm_workbook_create_default(&g.handle), 0);
   ASSERT_EQ(SetIterative(g.handle, 1, 50, 0.25), 0);
+  const char* const names[] = {"max_iterations", "max_change", "enabled"};
   for (const int32_t raw_op : {static_cast<int32_t>(FM_PATCH_OP_CLEAR), 3}) {
     for (int field = 0; field < 3; ++field) {
       fm_iterative_settings_patch_t patch = FM_STRUCT_INIT(fm_iterative_settings_patch_t);
@@ -121,6 +122,10 @@ TEST(CApiSetIterative, ClearAndUnknownOpsAreRejected) {
         patch.enabled_op = op;
       }
       EXPECT_EQ(fm_workbook_update_iterative(g.handle, &patch), kInvalidArgument) << raw_op << " " << field;
+      const std::string name = names[field];
+      EXPECT_EQ(fm_get_last_error_message(),
+                name + (raw_op == FM_PATCH_OP_CLEAR ? " must not be null" : "_op is not a patch op"));
+      EXPECT_EQ(fm_get_last_error_context(), name + "_op=" + std::to_string(raw_op));
       ExpectIterative(g.handle, 1, 50, 0.25);
     }
   }

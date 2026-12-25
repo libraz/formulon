@@ -48,6 +48,7 @@ using formulon::c_api::BorrowedStringArena;
 using formulon::c_api::parts::cf_operator_from_c;
 using formulon::c_api::parts::check_color_kind;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_stored_formula;
@@ -64,8 +65,6 @@ using formulon::c_api::parts::kIconSetNameTokens;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::ordinal_of;
-using formulon::c_api::parts::patch_op_ok;
-using formulon::c_api::parts::patch_op_ok_without_clear;
 using formulon::c_api::parts::prepare_dxf;
 using formulon::c_api::parts::PreparedNumFmt;
 using formulon::c_api::parts::register_dxf_num_fmt;
@@ -984,9 +983,8 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
       {is.icons_op, "icon_set.icons", icon_set, true},
   };
   for (const PatchField& f : fields) {
-    if (!(f.clearable ? patch_op_ok(f.op) : patch_op_ok_without_clear(f.op))) {
-      return invalid_argument((std::string(f.name) + " op is not a patch op").c_str(),
-                              std::string("field=") + f.name + " op=" + std::to_string(f.op));
+    if (auto rc = check_patch_op(f.op, f.name, f.clearable); rc != 0) {
+      return rc;
     }
     if (f.op != FM_PATCH_OP_KEEP && !f.used) {
       return invalid_argument((std::string(f.name) + " is not used by the rule type").c_str(),

@@ -1072,7 +1072,7 @@ TEST(FormulonCApiChart, SeriesPointFilterAndSourceEdits) {
   clear.line.transparency_pct_op = FM_PATCH_OP_CLEAR;
   clear.line.width_pt_op = FM_PATCH_OP_CLEAR;
   clear.line.dash_op = FM_PATCH_OP_CLEAR;
-  clear.line.none_op = FM_PATCH_OP_CLEAR;
+  clear.line.none_op = FM_PATCH_OP_SET;
   clear.marker_op = FM_PATCH_OP_CLEAR;
   ASSERT_EQ(fm_sheet_update_chart_point(wb.handle, 0, id, 0, 1, 2, &clear), 0);
   Open(wb.handle, id, &chart);

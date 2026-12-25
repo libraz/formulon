@@ -226,8 +226,42 @@ TEST(FormulonCApiChartPatch, SeriesPatchOpsKeepSetAndRemovePerRole) {
     patch.values = fm_chart_data_source_spec_t{FM_CHART_SOURCE_KIND_NONE, nullptr, nullptr, 0};
     EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT) << op;
   }
+  // A value role is refused CLEAR under its own name, before the plot type is consulted.
+  const struct {
+    fm_patch_op_t fm_chart_series_patch_t::*op;
+    const char* message;
+    const char* context;
+  } required[] = {{&fm_chart_series_patch_t::values_op, "values must not be null", "values_op=1"},
+                  {&fm_chart_series_patch_t::y_op, "y must not be null", "y_op=1"},
+                  {&fm_chart_series_patch_t::size_op, "size must not be null", "size_op=1"}};
+  for (const auto& role : required) {
+    patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
+    patch.*role.op = FM_PATCH_OP_CLEAR;
+    EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_STREQ(fm_get_last_error_message(), role.message);
+    EXPECT_STREQ(fm_get_last_error_context(), role.context);
+  }
+  // A flag cannot be cleared either.
+  patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  patch.smooth_op = FM_PATCH_OP_CLEAR;
+  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "smooth must not be null");
+  EXPECT_STREQ(fm_get_last_error_context(), "smooth_op=1");
   OpenChart(wb.handle, id, &chart);
   EXPECT_STREQ(Series(chart, 0, 0).values.formula, "=Sheet1!$B$2:$B$5");
+
+  // An op outside KEEP / CLEAR / SET is refused under the field's own name.
+  patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  patch.name_op = static_cast<fm_patch_op_t>(3);
+  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "name_op is not a patch op");
+  EXPECT_STREQ(fm_get_last_error_context(), "name_op=3");
+  patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  patch.labels_op = FM_PATCH_OP_SET;
+  patch.labels.position_op = static_cast<fm_patch_op_t>(3);
+  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "labels.position_op is not a patch op");
+  EXPECT_STREQ(fm_get_last_error_context(), "labels.position_op=3");
 
   // A reference input needs a formula; a literal input needs points.
   patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
@@ -558,12 +592,12 @@ fm_chart_point_patch_t ClearEveryMember() {
   fm_chart_point_patch_t point = FM_STRUCT_INIT(fm_chart_point_patch_t);
   point.fill.color_op = FM_PATCH_OP_CLEAR;
   point.fill.transparency_pct_op = FM_PATCH_OP_CLEAR;
-  point.fill.none_op = FM_PATCH_OP_CLEAR;
+  point.fill.none_op = FM_PATCH_OP_SET;
   point.line.color_op = FM_PATCH_OP_CLEAR;
   point.line.transparency_pct_op = FM_PATCH_OP_CLEAR;
   point.line.width_pt_op = FM_PATCH_OP_CLEAR;
   point.line.dash_op = FM_PATCH_OP_CLEAR;
-  point.line.none_op = FM_PATCH_OP_CLEAR;
+  point.line.none_op = FM_PATCH_OP_SET;
   point.marker_op = FM_PATCH_OP_CLEAR;
   return point;
 }
@@ -687,7 +721,7 @@ TEST(FormulonCApiChartPaintClear, ClearFillToStyle) {
   fm_chart_series_patch_t clear = FM_STRUCT_INIT(fm_chart_series_patch_t);
   clear.fill.color_op = FM_PATCH_OP_CLEAR;
   clear.fill.transparency_pct_op = FM_PATCH_OP_CLEAR;
-  clear.fill.none_op = FM_PATCH_OP_CLEAR;
+  clear.fill.none_op = FM_PATCH_OP_SET;
   ASSERT_EQ(fm_sheet_update_chart_series(reloaded.handle, 0, id, 0, 0, &clear), FM_STATUS_OK)
       << fm_get_last_error_message();
   OpenChart(reloaded.handle, id, &after);
@@ -695,6 +729,32 @@ TEST(FormulonCApiChartPaintClear, ClearFillToStyle) {
   EXPECT_EQ(cleared.fill.none, 0);
   EXPECT_EQ(cleared.fill.color.base.kind, FM_COLOR_KIND_NONE);
   EXPECT_EQ(cleared.fill.has_transparency_pct, 0);
+}
+
+// `none` is a flag, not a clearable member: CLEAR is refused under the nested name and changes nothing.
+TEST(FormulonCApiChartPaintClear, NoneCannotBeCleared) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  FillGrid(wb.handle);
+  const std::uint32_t id = InsertChart(wb.handle);
+
+  fm_chart_series_patch_t fill = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  fill.fill.color_op = FM_PATCH_OP_CLEAR;
+  fill.fill.none_op = FM_PATCH_OP_CLEAR;
+  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &fill), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "fill.none must not be null");
+  EXPECT_STREQ(fm_get_last_error_context(), "fill.none_op=1");
+
+  fm_chart_point_patch_t line = FM_STRUCT_INIT(fm_chart_point_patch_t);
+  line.line.none_op = FM_PATCH_OP_CLEAR;
+  EXPECT_EQ(fm_sheet_update_chart_point(wb.handle, 0, id, 0, 0, 1, &line), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "line.none must not be null");
+  EXPECT_STREQ(fm_get_last_error_context(), "line.none_op=1");
+
+  ChartGuard chart;
+  OpenChart(wb.handle, id, &chart);
+  EXPECT_EQ(Series(chart, 0, 0).fill.color.base.kind, FM_COLOR_KIND_THEME);
+  EXPECT_EQ(Series(chart, 0, 0).point_count, 0U);
 }
 
 }  // namespace

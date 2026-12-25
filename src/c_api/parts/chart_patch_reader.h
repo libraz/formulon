@@ -165,12 +165,7 @@ class PatchReader {
 
   template <typename T>
   void optional(std::int32_t op, T value, std::optional<T>& out, const char* name) {
-    if (!op_ok(op, name)) {
-      return;
-    }
-    if (op == FM_PATCH_OP_CLEAR) {
-      fail(name, "must not be null");
-    } else if (op == FM_PATCH_OP_SET) {
+    if (op_ok(op, name, false) && op == FM_PATCH_OP_SET) {
       out = std::move(value);
     }
   }
@@ -224,6 +219,14 @@ class PatchReader {
     return rc_ == 0;
   }
 
+  /// Records the `check_patch_op` refusal of `op` under `name`; true while no failure is recorded.
+  bool op_ok(std::int32_t op, const char* name, bool clearable = true) {
+    if (rc_ == 0) {
+      rc_ = check_patch_op(static_cast<fm_patch_op_t>(op), public_name(name).c_str(), clearable);
+    }
+    return rc_ == 0;
+  }
+
  private:
   /// The C field `name` as a binding sees it: without the patch-op suffix.
   static std::string public_name(const std::string& name) {
@@ -233,17 +236,6 @@ class PatchReader {
       out.resize(out.size() - kOpSuffix.size());
     }
     return out;
-  }
-
-  bool op_ok(std::int32_t op, const char* name) {
-    if (op >= 0 && op <= static_cast<std::int32_t>(FM_PATCH_OP_SET)) {
-      return rc_ == 0;
-    }
-    if (rc_ == 0) {
-      rc_ = invalid_argument((std::string(name) + " is not a patch op").c_str(),
-                             std::string(name) + "=" + std::to_string(op));
-    }
-    return false;
   }
 
   fm_status_t rc_ = 0;
@@ -378,12 +370,7 @@ inline formulon::ChartFillPatch read_fill(PatchReader& r, const fm_chart_fill_pa
   formulon::ChartFillPatch out;
   r.drawing_color_field(p.color_op, p.color, out.color, "fill.color_op");
   r.field(p.transparency_pct_op, p.transparency_pct, out.transparency_pct, "fill.transparency_pct_op");
-  // CLEAR drops an explicit no-fill as SET 0 does, so a patch clearing every member stays valid.
-  if (p.none_op == FM_PATCH_OP_CLEAR) {
-    out.none = false;
-  } else {
-    r.flag(p.none_op, p.none, out.none, "fill.none_op");
-  }
+  r.flag(p.none_op, p.none, out.none, "fill.none_op");
   return out;
 }
 
@@ -396,12 +383,7 @@ inline formulon::ChartLinePatch read_line(PatchReader& r, const fm_chart_line_pa
   r.enum_field(p.dash_op, p.dash, formulon::ChartLineDash::kSysDashDotDot, out.dash, "line.dash");
   r.line_end_field(p.head_end_op, p.head_end, out.head_end, "line.head_end_op");
   r.line_end_field(p.tail_end_op, p.tail_end, out.tail_end, "line.tail_end_op");
-  // CLEAR drops an explicit no-line as SET 0 does, so a patch clearing every member stays valid.
-  if (p.none_op == FM_PATCH_OP_CLEAR) {
-    out.none = false;
-  } else {
-    r.flag(p.none_op, p.none, out.none, "line.none_op");
-  }
+  r.flag(p.none_op, p.none, out.none, "line.none_op");
   return out;
 }
 
