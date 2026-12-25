@@ -174,13 +174,10 @@ bool resolve_text_arg(const parser::AstNode& node, Arena& arena, const FunctionR
     // Defensive fallback: eval_node_as_array always wraps to at
     // least 1x1, but if it ever returned a raw scalar we'd treat
     // that as the scalar path.
-    auto t = coerce_to_text(v);
-    if (!t) {
-      out_err = Value::error(t.error());
+    if (!text_from_value(v, out.scalar, out_err)) {
       return false;
     }
     out.is_array = false;
-    out.scalar = std::move(t.value());
     return true;
   }
   out.is_array = true;
