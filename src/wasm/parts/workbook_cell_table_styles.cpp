@@ -95,7 +95,7 @@ void JsWorkbook::setCellStyle(emscripten::val record) {
     return;
   }
   JsNarrowNumericReader reader("Workbook.setCellStyle");
-  const std::string name = reader.string(record, "name", "name");
+  const std::string name = reader.required_string(record, "name", "name");
   fm_cell_style_t cs{};
   cs.name = name.c_str();
   cs.style_xf_index = reader.u32(record, "styleXfIndex", 0U, "styleXfIndex");
@@ -134,7 +134,7 @@ void JsWorkbook::setTableStyle(emscripten::val style) {
     return;
   }
   JsNarrowNumericReader reader("Workbook.setTableStyle");
-  const std::string name = reader.string(style, "name", "style.name");
+  const std::string name = reader.required_string(style, "name", "style.name");
   // An omitted or `null` flag is the default (usable).
   const auto usable = [&](const char* key, const char* field) -> int32_t {
     const emscripten::val v = reader.value(style, key, field);
@@ -159,7 +159,7 @@ void JsWorkbook::setTableStyle(emscripten::val style) {
       const std::string type_field = binding::field_path(path, "type");
       const std::string size_field = binding::field_path(path, "size");
       const std::string dxf_field = binding::field_path(path, "dxfIndex");
-      const emscripten::val element = reader.array_element(elements, i, path.c_str());
+      const emscripten::val element = reader.present_element(elements, i, path.c_str());
       fm_table_style_element_t record{};
       record.type = static_cast<int32_t>(reader.required_u32(element, "type", type_field.c_str()));
       record.size = reader.u32(element, "size", 1U, size_field.c_str());

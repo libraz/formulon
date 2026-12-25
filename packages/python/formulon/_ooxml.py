@@ -193,7 +193,11 @@ class WorkbookOoxml(_NoCopy):
         return [self.get_dxf(i) for i in range(self._workbook._style_count(LIB.fm_workbook_get_dxf_count))]
 
     def add_font(self, record: Font) -> int:
-        """Add (dedup) a font record; return its index."""
+        """Add (dedup) a font record; return its index.
+
+        Raises:
+          TypeError: when ``record`` is not a :class:`Font`.
+        """
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.FONT_RECORD)
@@ -208,6 +212,9 @@ class WorkbookOoxml(_NoCopy):
         Every ``<xf>`` naming ``font_index`` restyles at once, so this is a
         bulk change rather than a local edit; :meth:`add_font` is the way to
         introduce a new appearance. The index must already exist.
+
+        Raises:
+          TypeError: when ``record`` is not a :class:`Font`.
         """
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -219,6 +226,7 @@ class WorkbookOoxml(_NoCopy):
         """Overwrite an existing fill slot in place, as :meth:`set_font` does for a font.
 
         Raises:
+          TypeError: when ``record`` is not a :class:`Fill`, or a gradient stop is not a :class:`GradientStop`.
           SecurityError: when the fill has more than 1024 gradient stops.
         """
         h = self._workbook._require()
@@ -231,6 +239,7 @@ class WorkbookOoxml(_NoCopy):
         """Add (dedup) a fill record; return its index.
 
         Raises:
+          TypeError: when ``record`` is not a :class:`Fill`, or a gradient stop is not a :class:`GradientStop`.
           SecurityError: when the fill has more than 1024 gradient stops.
         """
         h = self._workbook._require()

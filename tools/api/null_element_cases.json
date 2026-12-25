@@ -1,0 +1,95 @@
+{
+  "note": "A null element of an array of records is a TypeError naming the element. Each case calls `call` (a key the JS suites map to a function) with a null at index 0 of `array` and expects exactly `message`. `py` holds the Python twin: its `call` key is mapped by the Python suite and its `message` is exact; Python names the expected type for a None element (`must be a <Type>`) where JS says `must not be null`. A case with no Python twin has `py: null`.",
+  "cases": [
+    {
+      "id": "add fill gradient stop null",
+      "call": "addFill",
+      "array": "record.gradient.stops",
+      "message": "Workbook.addFill record.gradient.stops[0] must not be null",
+      "py": {
+        "call": "add_fill",
+        "message": "WorkbookOoxml.add_fill record.gradient.stops[0] must be a GradientStop"
+      }
+    },
+    {
+      "id": "set fill gradient stop null",
+      "call": "setFill",
+      "array": "record.gradient.stops",
+      "message": "Workbook.setFill record.gradient.stops[0] must not be null",
+      "py": {
+        "call": "set_fill",
+        "message": "WorkbookOoxml.set_fill record.gradient.stops[0] must be a GradientStop"
+      }
+    },
+    {
+      "id": "add dxf fill gradient stop null",
+      "call": "addDxf",
+      "array": "input.fill.gradient.stops",
+      "message": "Workbook.addDxf input.fill.gradient.stops[0] must not be null",
+      "py": {
+        "call": "add_dxf",
+        "message": "WorkbookOoxml.add_dxf input.fill.gradient.stops[0] must be a GradientStop"
+      }
+    },
+    {
+      "id": "table style element null",
+      "call": "setTableStyle",
+      "array": "style.elements",
+      "message": "Workbook.setTableStyle style.elements[0] must not be null",
+      "py": {
+        "call": "set_table_style",
+        "message": "Workbook.set_table_style style.elements[0] must be a TableStyleElement"
+      }
+    },
+    {
+      "id": "theme colour null",
+      "call": "setThemeColors",
+      "array": "colors.colors",
+      "message": "Workbook.setThemeColors colors.colors[0] must not be null",
+      "py": {
+        "call": "set_theme_colors",
+        "message": "Workbook.set_theme_colors colors.colors[0] must be an integer"
+      }
+    },
+    {
+      "id": "phonetic run null",
+      "call": "setCellPhoneticRuns",
+      "array": "runs",
+      "message": "Sheet.setCellPhoneticRuns runs[0] must not be null",
+      "py": {
+        "call": "set_cell_phonetic_runs",
+        "message": "Sheet.set_cell_phonetic_runs runs[0] must be a PhoneticRun"
+      }
+    },
+    {
+      "id": "colour scale threshold null",
+      "call": "addCfRuleColorScaleThreshold",
+      "array": "rule.colorScale.thresholds",
+      "message": "Sheet.addCfRule rule.colorScale.thresholds[0] must not be null",
+      "py": {
+        "call": "add_cf_rule_color_scale_threshold",
+        "message": "Sheet.add_cf_rule rule.color_scale.thresholds[0] must be a CfValueObject"
+      }
+    },
+    {
+      "id": "icon set threshold null",
+      "call": "addCfRuleIconSetThreshold",
+      "array": "rule.iconSet.thresholds",
+      "message": "Sheet.addCfRule rule.iconSet.thresholds[0] must not be null",
+      "py": {
+        "call": "add_cf_rule_icon_set_threshold",
+        "message": "Sheet.add_cf_rule rule.icon_set.thresholds[0] must be a CfValueObject"
+      }
+    },
+    {
+      "id": "icon set icon null",
+      "call": "addCfRuleIconSetIcon",
+      "array": "rule.iconSet.icons",
+      "message": "Sheet.addCfRule rule.iconSet.icons[0] must not be null",
+      "py": {
+        "call": "add_cf_rule_icon_set_icon",
+        "message": "Sheet.add_cf_rule rule.icon_set.icons[0] must be a CfIcon"
+      }
+    }
+  ]
+}

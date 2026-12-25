@@ -113,6 +113,8 @@ const ROWS = [
     'Sheet.setCellPhoneticRuns runs[0].text',
     (_wb, ws, _f, v) => ws.setCellPhoneticRuns('A1', [{ start: 0, end: 1, text: v }]),
   ],
+  ['setCellStyle', 'Workbook.setCellStyle record.name', (wb, _ws, _f, v) => wb.setCellStyle({ name: v })],
+  ['setTableStyle', 'Workbook.setTableStyle style.name', (wb, _ws, _f, v) => wb.setTableStyle({ name: v })],
 ];
 
 for (const [name, path, call] of ROWS) {

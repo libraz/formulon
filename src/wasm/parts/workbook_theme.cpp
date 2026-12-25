@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -106,7 +107,9 @@ void JsWorkbook::setThemeColors(emscripten::val colors) {
     return;
   }
   for (uint32_t i = 0; i < std::size(tc.argb); ++i) {
-    const fm_color_t color = js_pull_color_spec_value(reader.array_element(colors, i, "colors[]"), "colors[]", &reader);
+    const std::string element = binding::element_path("colors", i);
+    const fm_color_t color =
+        js_pull_color_spec_value(reader.present_element(colors, i, element.c_str()), element.c_str(), &reader);
     if (!reader.ok()) {
       return;
     }

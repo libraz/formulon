@@ -217,6 +217,15 @@ def _require_sequence(value: Any, path: str) -> None:
         raise TypeError(_argument_message(path, "must be a sequence"))
 
 
+def _require_record(value: Any, kinds: Any, path: str, noun: str) -> None:
+    """Refuse a ``value`` that is not an instance of ``kinds``: ``<call> <path> must be a <noun>``.
+
+    ``None`` is refused the same way, so a missing array element reads as the type it should have been.
+    """
+    if not isinstance(value, kinds):
+        raise TypeError(_argument_message(path, f"must be a {noun}"))
+
+
 def _require_number(value: Any, path: str, *, finite: bool = True) -> float:
     """Return ``value`` as a ``float`` when it is a real number.
 

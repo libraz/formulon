@@ -76,13 +76,17 @@ void JsWorkbook::setCellPhoneticRuns(uint32_t sheet, uint32_t row, uint32_t col,
   std::vector<fm_phonetic_run_t> records;
   records.reserve(count);
   for (uint32_t i = 0; i < count && reader.ok(); ++i) {
-    const emscripten::val run = reader.array_element(runs, i, "runs[]");
-    const emscripten::val start_value = reader.value(run, "start", "runs[].start");
-    const emscripten::val end_value = reader.value(run, "end", "runs[].end");
-    const emscripten::val text_value = reader.value(run, "text", "runs[].text");
-    const uint32_t start = reader.u32_value(start_value, 0U, "runs[].start");
-    const uint32_t end = reader.u32_value(end_value, 0U, "runs[].end");
-    texts.push_back(reader.string_value(text_value, "runs[].text"));
+    const std::string run_path = binding::element_path("runs", i);
+    const emscripten::val run = reader.present_element(runs, i, run_path.c_str());
+    const std::string start_path = binding::field_path(run_path, "start");
+    const std::string end_path = binding::field_path(run_path, "end");
+    const std::string text_path = binding::field_path(run_path, "text");
+    const emscripten::val start_value = reader.value(run, "start", start_path.c_str());
+    const emscripten::val end_value = reader.value(run, "end", end_path.c_str());
+    const emscripten::val text_value = reader.value(run, "text", text_path.c_str());
+    const uint32_t start = reader.u32_value(start_value, 0U, start_path.c_str());
+    const uint32_t end = reader.u32_value(end_value, 0U, end_path.c_str());
+    texts.push_back(reader.string_value(text_value, text_path.c_str()));
     records.push_back(fm_phonetic_run_t{start, end, 0U, 0U, nullptr});
   }
   if (!reader.ok()) {
@@ -146,19 +150,21 @@ void JsWorkbook::setCellBlock(uint32_t sheet, emscripten::val range, emscripten:
   std::vector<std::string> strings(count);
   std::vector<fm_cell_entry_t> entries(count);
   for (uint32_t i = 0; i < count && reader.ok(); ++i) {
-    const emscripten::val cell = reader.array_element(cells, i, "cells[]");
-    const emscripten::val formula = reader.value(cell, "formula", "cells[].formula");
-    const emscripten::val value = reader.value(cell, "value", "cells[].value");
+    const std::string cell_path = binding::element_path("cells", i);
+    const emscripten::val cell = reader.present_element(cells, i, cell_path.c_str());
+    const std::string formula_path = binding::field_path(cell_path, "formula");
+    const emscripten::val formula = reader.value(cell, "formula", formula_path.c_str());
+    const emscripten::val value = reader.value(cell, "value", binding::field_path(cell_path, "value").c_str());
     if (!reader.ok()) {
       return;
     }
     if (js_value_present(formula)) {
-      strings[i] = reader.string_value(formula, "cells[].formula");
+      strings[i] = reader.string_value(formula, formula_path.c_str());
       entries[i].formula = strings[i].c_str();
     } else if (js_value_present(value) && !val_to_value(value, &entries[i].value, strings[i])) {
       return;
     }
-    entries[i].date_format = reader.i32(cell, "dateFormat", 0, "cells[].dateFormat");
+    entries[i].date_format = reader.i32(cell, "dateFormat", 0, binding::field_path(cell_path, "dateFormat").c_str());
   }
   if (!reader.ok()) {
     return;

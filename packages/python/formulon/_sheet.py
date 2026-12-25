@@ -24,6 +24,7 @@ from typing import (
     Tuple,
     Union,
     cast,
+    get_args,
     overload,
 )
 
@@ -48,6 +49,7 @@ from ._c import (
     _require_bool,
     _require_number,
     _require_optional_bool,
+    _require_record,
     _require_sequence,
     _sint,
     _uint,
@@ -1853,6 +1855,7 @@ class Sheet(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when a run is not a :class:`PhoneticRun`, or its ``text`` is ``None``.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
@@ -3750,9 +3753,10 @@ class Sheet(_NoCopy):
         is ignored and the new rule gets a fresh one.
 
         Raises:
-          TypeError: when ``validation.ranges`` is ``None``.
+          TypeError: when ``validation`` is not one of the two record types, or ``validation.ranges`` is ``None``.
           SecurityError: when more than 16384 ranges are given.
         """
+        _require_record(validation, (DataValidationInput, DataValidation), "validation", "DataValidationInput")
         sheet = self._index()
         if validation.ranges is None:
             raise TypeError(_argument_message("validation.ranges", "is required"))
@@ -4751,7 +4755,8 @@ class Sheet(_NoCopy):
         :class:`ThreadedComment` read back is accepted in place of a :class:`ThreadedCommentInput`.
 
         Raises:
-          TypeError: when ``person_id``, ``text`` or a mention's ``person_id`` is ``None``.
+          TypeError: when ``comment`` is not one of the two record types, or ``person_id``, ``text`` or a mention's
+            ``person_id`` is ``None``.
           AlreadyExistsError: when the id is already used on the sheet, or a
             new thread's cell already holds a note or a thread.
           NotFoundError: when ``person_id`` names no person of the workbook or ``parent_id`` no comment
@@ -4759,6 +4764,7 @@ class Sheet(_NoCopy):
           InvalidArgumentError: when ``id``, ``created`` or ``parent_id`` is an empty string, or a mention's
             ``person_id`` or ``mention_id`` is (api-conventions §5 rule 30).
         """
+        _require_record(comment, (ThreadedCommentInput, ThreadedComment), "comment", "ThreadedCommentInput")
         for fld in ("person_id", "text"):
             if getattr(comment, fld) is None:
                 raise TypeError(_argument_message(f"comment.{fld}", "is required"))
@@ -7032,6 +7038,7 @@ class Sheet(_NoCopy):
 
     @staticmethod
     def _write_cfvo(ptr: int, value: CfValueObject, scope: _ArgScope, path: str) -> None:
+        _require_record(value, CfValueObject, path, "CfValueObject")
         S.CFVO.pack(LIB, ptr, {"type": _sint(value.type, "type"), "gte": _tristate_default(value.gte, f"{path}.gte")})
         if value.value is not None:
             S.write_str_field(LIB, ptr, S.CFVO, "value", value.value, scope, path=f"{path}.value", allow_empty=True)
@@ -7169,6 +7176,8 @@ class Sheet(_NoCopy):
         rule applies it; a refused rule adds none.
 
         Raises:
+          TypeError: when ``rule`` is not a :class:`ConditionalFormatInput` or a :class:`ConditionalFormat`, or a
+            threshold or icon is not a :class:`CfValueObject` or a :class:`CfIcon`.
           AlreadyExistsError: when ``rule.id`` is already used on the sheet.
           SecurityError: when more than 16384 ranges are given, or ``rule.format`` has a fill with more than 1024
             gradient stops.
@@ -7176,6 +7185,7 @@ class Sheet(_NoCopy):
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` for a ``rule.format`` number format
             :meth:`WorkbookOoxml.add_number_format` refuses at a full table.
         """
+        _require_record(rule, (ConditionalFormat, *get_args(ConditionalFormatInput)), "rule", "ConditionalFormatInput")
         sheet = self._index()
         ranges = _cell_rects(self._workbook, rule.ranges, "rule.ranges")
         operator = getattr(rule, "operator", None)
@@ -7342,6 +7352,7 @@ class Sheet(_NoCopy):
                 if icon_set.icons:
                     icons_ptr = scope.alloc(len(icon_set.icons) * S.CF_ICON.size)
                     for i, icon in enumerate(icon_set.icons):
+                        _require_record(icon, CfIcon, f"rule.icon_set.icons[{i}]", "CfIcon")
                         S.CF_ICON.pack(
                             LIB,
                             icons_ptr + i * S.CF_ICON.size,
@@ -7629,6 +7640,7 @@ class Sheet(_NoCopy):
                     if fields["icons"]:
                         icons_ptr = scope.alloc(len(fields["icons"]) * S.CF_ICON.size)
                         for i, entry in enumerate(fields["icons"]):
+                            _require_record(entry, CfIcon, f"icon_set.icons[{i}]", "CfIcon")
                             S.CF_ICON.pack(
                                 LIB,
                                 icons_ptr + i * S.CF_ICON.size,

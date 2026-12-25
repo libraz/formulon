@@ -245,8 +245,10 @@ class JsNarrowNumericReader {
   /// The own enumerable string keys of the object `owner` as a JS array; empty after a rejection.
   emscripten::val own_keys(const emscripten::val& owner, const char* field);
   uint32_t length(const emscripten::val& array, const char* field = nullptr);
-  emscripten::val array_element(const emscripten::val& array, uint32_t index, const char* field = nullptr);
-  /// `array_element`, failing the reader with a type error (it "must not be null") when the element is `null` or
+  /// Element `index` of `array`; `null` and `undefined` come back as they are. For an element whose `null` has a
+  /// meaning of its own; every other element read goes through `present_element`.
+  emscripten::val nullable_element(const emscripten::val& array, uint32_t index, const char* field = nullptr);
+  /// `nullable_element`, failing the reader with a type error (it "must not be null") when the element is `null` or
   /// `undefined`.
   emscripten::val present_element(const emscripten::val& array, uint32_t index, const char* field = nullptr);
 

@@ -415,7 +415,7 @@ fm_status_t read_host_result(const val& result, JsNarrowNumericReader& reader, c
   const std::string row_field = std::string(field) + " row";
   // Row `r` when it is an array of `storage.columns` elements; `sets_width` takes the width from it instead.
   const auto read_row = [&](std::uint32_t r, bool sets_width, val* row) -> const char* {
-    *row = reader.array_element(result, r, row_field.c_str());
+    *row = reader.nullable_element(result, r, row_field.c_str());
     if (!reader.ok() || !reader.is_array(*row, row_field.c_str())) {
       return binding::kHostResultNotRectangular;
     }
@@ -462,7 +462,7 @@ fm_status_t read_host_result(const val& result, JsNarrowNumericReader& reader, c
       return type_error(constraint);
     }
     for (std::uint32_t c = 0U; c < storage.columns; ++c, ++index) {
-      const val cell = reader.array_element(row, c, cell_field.c_str());
+      const val cell = reader.nullable_element(row, c, cell_field.c_str());
       std::string text;
       if (!reader.ok() || !val_to_value(cell, &storage.values[index], text)) {
         return type_error(binding::kHostResultInvalidElement);

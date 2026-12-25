@@ -73,6 +73,7 @@ from ._c import (
     _refuse_none_keys,
     _require_bool,
     _require_number,
+    _require_record,
     _require_sequence,
     _sint,
     _uint,
@@ -2042,6 +2043,9 @@ def _pack_phonetic_run_array(runs: Sequence[PhoneticRun], scope: _ArgScope) -> i
     ptr = scope.alloc(size * len(runs))
     for i, run in enumerate(runs):
         slot = ptr + i * size
+        _require_record(run, PhoneticRun, f"runs[{i}]", "PhoneticRun")
+        if run.text is None:
+            raise TypeError(_argument_message(f"runs[{i}].text", "is required"))
         S.PHONETIC_RUN.pack(LIB, slot, {"start_cp": _uint(run.start, "start"), "end_cp": _uint(run.end, "end")})
         S.write_str_field(LIB, slot, S.PHONETIC_RUN, "text", run.text, scope, path=f"runs[{i}].text", allow_empty=True)
     return ptr
@@ -3229,6 +3233,7 @@ class Workbook(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``defined_name`` is not a :class:`DefinedNameInput` or a :class:`DefinedName`.
           InvalidArgumentError: when ``formula`` is empty (remove a name with
             :meth:`remove_defined_name`), or the name is malformed. A new name that is,
             or starts with, a reference in the profile locale's R1C1 letters (de ``Z1S1``) is
@@ -3284,6 +3289,7 @@ class Workbook(_NoCopy):
 
     def _pack_defined_name(self, scope: "_ArgScope", defined_name: Union[DefinedNameInput, DefinedName]) -> int:
         """Pack ``defined_name`` into an ``fm_defined_name_t`` owned by ``scope``."""
+        _require_record(defined_name, (DefinedNameInput, DefinedName), "defined_name", "DefinedNameInput")
         local_sheet_id = _local_sheet_id(None if defined_name.scope is None else self.sheet(defined_name.scope).index)
         ptr = scope.struct(S.DEFINED_NAME)
         S.DEFINED_NAME.pack(
@@ -3854,12 +3860,15 @@ class Workbook(_NoCopy):
         An omitted or ``None`` ``id`` takes an engine-generated GUID.
 
         Raises:
+          TypeError: when ``person`` is not one of the two record types, or its ``display_name`` is ``None``.
           AlreadyExistsError: when the id is already listed.
           InvalidArgumentError: for an id that is not a GUID or is empty, an empty ``provider_id`` (api-conventions
             §5 rule 30), or an empty ``display_name``.
         """
         if not isinstance(person, (PersonInput, Person)):
             raise TypeError(_argument_message("person", "must be a PersonInput"))
+        if person.display_name is None:
+            raise TypeError(_argument_message("person.display_name", "is required"))
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct_array(S.PERSON, 1)
@@ -4110,6 +4119,9 @@ class Workbook(_NoCopy):
         A ``None`` size or name keeps the current one. To get Excel's rename
         result, pass the name without ``charset`` and ``family``; a record that
         names the current face still replaces the whole record.
+
+        Raises:
+          TypeError: when ``record`` is not a :class:`Font`.
         """
         h = self._require()
         with _ArgScope() as scope:
@@ -4156,9 +4168,13 @@ class Workbook(_NoCopy):
         is taken when it equals the value of the style the name resolves to.
 
         Raises:
+          TypeError: when ``record`` is not a :class:`CellStyle`, or its ``name`` is ``None``.
           AlreadyExistsError: when the name resolves to a built-in style and the record
             carries a different ``builtin_id``, or collides with another style.
         """
+        _require_record(record, CellStyle, "record", "CellStyle")
+        if record.name is None:
+            raise TypeError(_argument_message("record.name", "is required"))
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.CELL_STYLE_RECORD)
@@ -4222,23 +4238,27 @@ class Workbook(_NoCopy):
         """Add a custom table style, or replace the one with the same name.
 
         The name may not be a built-in style name (table, PivotTable or slicer); a loaded file's custom
-        style with such a name is dropped. Each element type may
+        style with such a name is dropped. ``elements`` of ``None`` is no elements. Each element type may
         appear once and ``size`` must be at least 1. A ``dxf_index`` that does not name an existing
         differential format (:meth:`WorkbookOoxml.add_dxf`) fails with ``StatusCode.INDEX_OUT_OF_RANGE``.
 
         Raises:
+          TypeError: when ``style`` is not a :class:`TableStyle`, or an element is not a :class:`TableStyleElement`.
           FormulonError: with ``code == StatusCode.PRECONDITION_FAILED`` when replacing a style whose new
             ``table`` or ``pivot`` flag excludes a kind that a table, a PivotTable or the default style of that
             kind still uses; nothing changes.
         """
+        _require_record(style, TableStyle, "style", "TableStyle")
+        elements = () if style.elements is None else style.elements
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.TABLE_STYLE)
             elements_ptr = 0
-            if style.elements:
-                elements_ptr = scope.struct_array(S.TABLE_STYLE_ELEMENT, len(style.elements))
-                for i, element in enumerate(style.elements):
+            if elements:
+                elements_ptr = scope.struct_array(S.TABLE_STYLE_ELEMENT, len(elements))
+                for i, element in enumerate(elements):
                     path = f"style.elements[{i}]"
+                    _require_record(element, TableStyleElement, path, "TableStyleElement")
                     if element.type is None:
                         raise TypeError(_argument_message(f"{path}.type", "is required"))
                     S.TABLE_STYLE_ELEMENT.pack(
@@ -4264,7 +4284,7 @@ class Workbook(_NoCopy):
                     "pivot": _tristate_default(_require_bool(style.pivot, "style.pivot"), "style.pivot"),
                     "table": _tristate_default(_require_bool(style.table, "style.table"), "style.table"),
                     "elements": elements_ptr,
-                    "element_count": _uint(len(style.elements), "element_count"),
+                    "element_count": _uint(len(elements), "element_count"),
                 },
             )
             _check(LIB.fm_workbook_set_table_style(h, ptr))
@@ -4355,10 +4375,19 @@ class Workbook(_NoCopy):
         """Replace the theme's 12 scheme colours (``a:clrScheme`` order; alpha ignored).
 
         A :class:`ThemeColors` read back is accepted; its ``source`` is ignored.
+
+        Raises:
+          TypeError: when ``colors`` is not one of the two record types, or ``colors.colors`` or one of its
+            elements is ``None``.
         """
         if not isinstance(colors, (ThemeColorsInput, ThemeColors)):
             raise TypeError(_argument_message("colors", "must be a ThemeColorsInput"))
+        if colors.colors is None:
+            raise TypeError(_argument_message("colors.colors", "is required"))
         h = self._require()
+        for i, c in enumerate(colors.colors):
+            if c is None:
+                raise TypeError(_argument_message(f"colors.colors[{i}]", "must be an integer"))
         values = [_uint(c, "colors") for c in colors.colors]
         if len(values) != 12:
             raise ValueError(_argument_message("colors.colors", "must hold 12 entries"))

@@ -674,7 +674,8 @@ uint32_t JsNarrowNumericReader::length(const emscripten::val& array, const char*
   return u32_value(length_value, 0U, field != nullptr ? field : "length");
 }
 
-emscripten::val JsNarrowNumericReader::array_element(const emscripten::val& array, uint32_t index, const char* field) {
+emscripten::val JsNarrowNumericReader::nullable_element(const emscripten::val& array, uint32_t index,
+                                                        const char* field) {
   if (!ok()) {
     return emscripten::val::undefined();
   }
@@ -687,7 +688,7 @@ emscripten::val JsNarrowNumericReader::array_element(const emscripten::val& arra
 
 emscripten::val JsNarrowNumericReader::present_element(const emscripten::val& array, uint32_t index,
                                                        const char* field) {
-  const emscripten::val element = array_element(array, index, field);
+  const emscripten::val element = nullable_element(array, index, field);
   if (ok() && !js_value_present(element)) {
     fail_null(field);
   }

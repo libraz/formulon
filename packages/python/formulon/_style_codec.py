@@ -10,7 +10,7 @@ import dataclasses
 from typing import Any, Dict, Mapping, Optional, Union
 
 from . import _structs as S
-from ._c import LIB, _argument_message, _require_bool, _require_number, _require_sequence, _sint, _uint
+from ._c import LIB, _argument_message, _require_bool, _require_number, _require_record, _require_sequence, _sint, _uint
 from ._cf_records import CfMatch, CfMatchBar, CfMatchIcon
 from ._enums import (
     BorderStyle,
@@ -115,6 +115,7 @@ def _decode_font(ptr: int) -> Font:
 
 
 def _pack_font(ptr: int, record: Font, scope: _ArgScope, path: str) -> None:
+    _require_record(record, Font, path, "Font")
     fields: Dict[str, object] = {
         "size_pt": 0.0 if record.size_pt is None else _require_number(record.size_pt, "size_pt", finite=False),
         "has_size_pt": 0 if record.size_pt is None else 1,
@@ -166,6 +167,7 @@ def _decode_fill(ptr: int) -> Fill:
 def _pack_fill(ptr: int, record: Fill, scope: _ArgScope, path: str) -> None:
     """Write ``record`` into the fill record struct at ``ptr``; the gradient
     stops are allocated through ``scope``."""
+    _require_record(record, Fill, path, "Fill")
     values: Dict[str, object] = {
         "pattern": _sint(record.pattern, "pattern"),
     }
@@ -181,6 +183,7 @@ def _pack_fill(ptr: int, record: Fill, scope: _ArgScope, path: str) -> None:
             stops_ptr = scope.alloc(stop_size * len(gradient_stops))
             LIB.write_bytes(stops_ptr, b"\x00" * (stop_size * len(gradient_stops)))
             for i, stop in enumerate(gradient_stops):
+                _require_record(stop, GradientStop, f"{path}.gradient.stops[{i}]", "GradientStop")
                 stop_ptr = stops_ptr + i * stop_size
                 S.GRADIENT_STOP.pack(
                     LIB, stop_ptr, {"position": _require_number(stop.position, "position", finite=False)}
@@ -216,8 +219,7 @@ def _decode_border_record(ptr: int) -> Border:
 
 
 def _pack_border_record(ptr: int, border: Border, path: str) -> None:
-    if not isinstance(border, Border):
-        raise TypeError(_argument_message(path, "must be a Border"))
+    _require_record(border, Border, path, "Border")
     S.BORDER_RECORD.pack(
         LIB,
         ptr,

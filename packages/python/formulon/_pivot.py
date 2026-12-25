@@ -20,6 +20,7 @@ from ._c import (
     _NoCopy,
     _refuse_none_keys,
     _require_bool,
+    _require_record,
     _sint,
     _uint,
 )
@@ -1525,6 +1526,7 @@ class Pivot(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``spec`` is not a :class:`PivotDataFieldInput`.
           AlreadyExistsError: when a given ``spec.name`` is another data field's
             name, an empty or blank one included, or a field's name; nothing changes.
             ``set_data_field`` lets an entry keep the caption it already shows.
@@ -1534,6 +1536,7 @@ class Pivot(_NoCopy):
             ``spec.number_format`` :meth:`WorkbookOoxml.add_number_format` refuses at a full table, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
+        _require_record(spec, (PivotDataFieldInput, PivotDataField), "spec", "PivotDataFieldInput")
         field_index = self._field_index(spec.field_index)
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:
@@ -1558,9 +1561,11 @@ class Pivot(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: as in :meth:`add_data_field`.
           AlreadyExistsError: as in :meth:`add_data_field`.
           FormulonError: as in :meth:`add_data_field`.
         """
+        _require_record(spec, (PivotDataFieldInput, PivotDataField), "spec", "PivotDataFieldInput")
         field_index = self._field_index(spec.field_index)
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:

@@ -89,8 +89,7 @@ Napi::Value Workbook::SetCellStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   Napi::Object record = ArgObject(info, 0);
   CheckedSpecReader reader(env);
-  std::string name;
-  reader.String(record, "name", &name);
+  const std::string name = reader.RequiredString(record, "name");
   fm_cell_style_t cs{};
   cs.name = name.c_str();
   cs.style_xf_index = reader.U32(record, "styleXfIndex", 0U);
@@ -132,8 +131,7 @@ Napi::Value Workbook::SetTableStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   const Napi::Object record = ArgObject(info, 0);
   CheckedSpecReader reader(env);
-  std::string name;
-  reader.String(record, "name", &name);
+  const std::string name = reader.RequiredString(record, "name");
   // An omitted `pivot` / `table` is the tristate default, which the C layer reads as usable.
   const int32_t pivot = reader.Tristate(record, "pivot");
   const int32_t table = reader.Tristate(record, "table");

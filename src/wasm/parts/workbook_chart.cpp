@@ -408,10 +408,10 @@ std::vector<uint32_t> read_indices(JsNarrowNumericReader& r, const val& list, co
   if (!js_value_present(list)) {
     return out;
   }
-  // `array_element` reports a non-array as a type error.
+  // `nullable_element` reports a non-array as a type error.
   const uint32_t n = r.is_array(list, field) ? r.length(list, field) : 1U;
   for (uint32_t i = 0; i < n && r.ok(); ++i) {
-    const val element = r.array_element(list, i, field);
+    const val element = r.nullable_element(list, i, field);
     const std::string label = binding::element_path(field, i);
     if (r.ok() && !js_value_present(element)) {
       r.fail_null(label.c_str());

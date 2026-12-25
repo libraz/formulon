@@ -9902,8 +9902,12 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     setThemeColors(colors) {
       const where = 'Workbook.setThemeColors';
       requireObject(colors, argLabel(where, 0));
+      const listLabel = argLabel(where, 0, 'colors');
+      requireArray(colors.colors, listLabel).forEach((color, i) => {
+        if (color === undefined || color === null) throw new TypeError(`${listLabel}[${i}] must not be null`);
+      });
       const input = colorInputs(colors, argLabel(where, 0));
-      this.#raw.setThemeColors(requireArray(input.colors, argLabel(where, 0, 'colors')));
+      this.#raw.setThemeColors(requireArray(input.colors, listLabel));
     }
 
     getDefaultFont() {

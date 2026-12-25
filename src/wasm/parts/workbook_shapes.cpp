@@ -117,7 +117,7 @@ void for_each_adjust(JsNarrowNumericReader& reader, const emscripten::val& owner
   const emscripten::val keys = reader.own_keys(map, field);
   const uint32_t count = reader.length(keys, field);
   for (uint32_t i = 0; i < count && reader.ok(); ++i) {
-    names.push_back(reader.string_value(reader.array_element(keys, i, field), field));
+    names.push_back(reader.string_value(reader.present_element(keys, i, field), field));
     const std::string path = binding::field_path(field, names.back());
     const emscripten::val value = reader.value(map, names.back().c_str(), path.c_str());
     if (reader.ok() && !value.isUndefined()) {
@@ -335,7 +335,7 @@ bool pull_sparklines(JsNarrowNumericReader& reader, const emscripten::val& array
     const std::string element = binding::element_path("sparklines", i);
     const std::string formula_path = binding::field_path(element, "formula");
     const std::string location_path = binding::field_path(element, "location");
-    const emscripten::val item = reader.array_element(array, i, element.c_str());
+    const emscripten::val item = reader.present_element(array, i, element.c_str());
     const emscripten::val formula = reader.value(item, "formula", formula_path.c_str());
     has_formula.push_back(reader.ok() && js_value_present(formula));
     texts.push_back(has_formula.back() ? reader.string_value(formula, formula_path.c_str()) : std::string());

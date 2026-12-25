@@ -250,7 +250,7 @@ fm_fill_t js_pull_fill_record(const emscripten::val& record, std::vector<fm_grad
       stops->reserve(n);
       for (uint32_t i = 0; i < n; ++i) {
         const std::string element = binding::element_path(at("gradient.stops"), i);
-        const emscripten::val item = reader.array_element(list, i, element.c_str());
+        const emscripten::val item = reader.present_element(list, i, element.c_str());
         fm_gradient_stop_t stop{};
         stop.position = reader.number(item, "position", 0.0, binding::field_path(element, "position").c_str());
         stop.color = js_pull_color_spec(item, "color", &reader, element);
