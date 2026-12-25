@@ -1007,7 +1007,7 @@ Workbook WorkbookWithOneUsedDxf() {
 
 TEST(OoxmlReader, UnresolvableCfDxfIdIsDisengagedOnLoad) {
   // A stored style index is supposed to resolve -- that is the promise
-  // `NormalizeStyleIndices` keeps for the `<xf>` tables, and the reason a
+  // `normalize_style_indices` keeps for the `<xf>` tables, and the reason a
   // getter may assume it. Reading `dxfId` verbatim broke it for CF alone:
   // a workbook that loaded without error handed out an index its own
   // styles table rejects, so a get / modify / put round trip through any

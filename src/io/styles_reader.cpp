@@ -740,18 +740,7 @@ Expected<DifferentialFormat, Error> read_dxf(const pugi::xml_node& dxf) {
   return rec;
 }
 
-/// Rewrites every out-of-range index in `table` to the default record 0.
-///
-/// A third-party writer can emit `<xf fontId="7"/>` against a three-font
-/// table; Excel opens such a file and falls back to the default record
-/// rather than refusing it, and so do we. The alternative — rejecting
-/// the load — would trade a cosmetic loss for an unreadable workbook,
-/// which is the same trade `cell_parser.cpp` already declines for a
-/// malformed `<c s="...">`. Normalising here (rather than clamping in
-/// each getter) is what keeps the header's promise that a stored index
-/// resolves, so `fm_styles_get_*` cannot fail on a workbook that loaded,
-/// and the writer cannot re-emit a dangling reference.
-void NormalizeStyleIndices(StylesTable& table) {
+void normalize_style_indices(StylesTable& table) {
   const auto clamp = [](std::uint32_t& index, std::size_t size) {
     if (index >= size) {
       index = 0U;
@@ -845,7 +834,7 @@ Expected<StylesTable, Error> read_styles(const std::vector<std::uint8_t>& styles
   RETURN_IF_ERROR(ReadCellXfs(root, table));
   ReadCellStyles(root, table);
   RETURN_IF_ERROR(ReadDxfs(root, table));
-  NormalizeStyleIndices(table);
+  normalize_style_indices(table);
   table.root_extra_attrs = CaptureRootExtraAttrs(root);
   if (pugi::xml_node colors = root.child("colors")) {
     ReadColors(colors, table);

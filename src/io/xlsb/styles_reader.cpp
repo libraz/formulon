@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "io/num_fmt_astral.h"
+#include "io/styles_reader.h"
 #include "io/xlsb/brt_color.h"
 #include "io/xlsb/dxf_props.h"
 #include "io/xlsb/record.h"
@@ -783,6 +784,7 @@ Expected<StylesTable, Error> read_styles_bin(ByteSpan bytes) {
   if (table.cell_xfs.empty()) {
     table.cell_xfs.push_back(CellXf{});
   }
+  normalize_style_indices(table);
   return table;
 }
 

@@ -45,6 +45,14 @@ bool read_protection_xml(std::string_view xml, CellXf* out);
 /// `<family>` or `<charset>` is not an `xsd:int`, as Excel refuses the file.
 Expected<FontRecord, Error> read_font(const pugi::xml_node& font);
 
+/// Rewrites every out-of-range font / fill / border / `xfId` index in
+/// `table` to the default record 0. Both styles readers run it once the tables are
+/// decoded, so a stored index always resolves: `fm_styles_get_*` cannot fail on a
+/// workbook that loaded, and the writers never re-emit a dangling
+/// reference. A third-party `<xf fontId="7"/>` against a three-font table
+/// opens in Excel with the default record, so the load is not refused.
+void normalize_style_indices(StylesTable& table);
+
 /// Parses an OOXML styles part.
 ///
 /// Behaviour:

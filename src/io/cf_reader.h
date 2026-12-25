@@ -87,7 +87,7 @@ Expected<std::vector<cf::ConditionalFormat>, Error> read_conditional_formats(
 /// -- or a `dxfId="-1"`, which arrives as `0xFFFFFFFF` -- reaches the
 /// model naming a record that is not there. Callers are entitled to
 /// assume a stored index resolves: that is the same promise
-/// `NormalizeStyleIndices` keeps for the `<xf>` tables, and without it a
+/// `normalize_style_indices` keeps for the `<xf>` tables, and without it a
 /// workbook that loaded cleanly hands out a `dxf_id` its own styles getter
 /// then rejects.
 ///

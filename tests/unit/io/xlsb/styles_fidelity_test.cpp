@@ -687,6 +687,39 @@ TEST(ColorTint, XlsbPaletteMatchesExcel) {
   EXPECT_EQ(palette_records(written.value()), expected);
 }
 
+TEST(XlsbStylesFidelity, OutOfRangeStyleIndicesFallBackToRecordZero) {
+  StylesTable source;
+  source.fonts = {FontRecord{}, FontRecord{}};
+  source.fills = {FillRecord{}};
+  source.borders = {BorderRecord{}};
+  source.cell_style_xfs = {CellXf{}};
+  CellXf dangling;
+  dangling.font_index = 7U;
+  dangling.fill_index = 5U;
+  dangling.border_index = 3U;
+  dangling.xf_id = 4U;
+  CellXf second_font;
+  second_font.font_index = 1U;
+  source.cell_xfs = {CellXf{}, dangling, second_font};
+  CellStyleRecord normal;
+  normal.name = "Normal";
+  normal.builtin_id = 0U;
+  normal.xf_id = 9U;
+  source.cell_styles = {normal};
+
+  auto back = read_styles_bin(SpanOf(write_styles_bin(source)));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const StylesTable& t = back.value();
+  ASSERT_EQ(t.cell_xfs.size(), 3U);
+  EXPECT_EQ(t.cell_xfs[1].font_index, 0U);
+  EXPECT_EQ(t.cell_xfs[1].fill_index, 0U);
+  EXPECT_EQ(t.cell_xfs[1].border_index, 0U);
+  EXPECT_EQ(t.cell_xfs[1].xf_id, 0U);
+  EXPECT_EQ(t.cell_xfs[2].font_index, 1U);
+  ASSERT_EQ(t.cell_styles.size(), 1U);
+  EXPECT_EQ(t.cell_styles[0].xf_id, 0U);
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

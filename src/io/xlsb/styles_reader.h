@@ -47,6 +47,10 @@ namespace xlsb {
 /// contain: every entry backed by a source record carries decoded
 /// content, or the load fails.
 ///
+/// A `BrtXF` / `BrtStyle` index naming a record the part does not define
+/// is rewritten to record 0, as `io::read_styles` does
+/// (`io::normalize_style_indices`).
+///
 /// Errors:
 ///   * `kIoXlsbRecordTruncated` — a record's payload would overrun the
 ///     part, or a `BrtFont` / `BrtFill` / `BrtBorder` / `BrtDXF` payload is
