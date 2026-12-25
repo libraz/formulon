@@ -27,7 +27,7 @@ CellStyleRecord Style(const char* name, std::uint32_t builtin_id, std::uint32_t 
 std::vector<CellStyleRecord> RoundTrip(const std::vector<CellStyleRecord>& styles) {
   StylesTable table;
   table.cell_styles = styles;
-  const std::vector<std::uint8_t> bytes = write_styles_bin(table);
+  const std::vector<std::uint8_t> bytes = write_styles_bin(table).value();
   auto back = read_styles_bin(ByteSpan{bytes.data(), bytes.size()});
   EXPECT_TRUE(static_cast<bool>(back)) << (back ? "" : back.error().message);
   return back ? back.value().cell_styles : std::vector<CellStyleRecord>{};

@@ -521,7 +521,7 @@ TEST(XlsbWriter, StylesColorsUseTheBrtColorLowValidityBit) {
   font.name = "Aptos";
   font.color_argb = 0xFF112233U;
   styles.fonts.push_back(font);
-  const std::vector<std::uint8_t> bytes = write_styles_bin(styles);
+  const std::vector<std::uint8_t> bytes = write_styles_bin(styles).value();
 
   ByteSpan cursor = SpanOf(bytes);
   while (cursor.size > 0U) {
@@ -553,7 +553,7 @@ TEST(XlsbWriter, PreservesRawStylesPartFromExistingXlsb) {
   StylesTable raw_table;
   raw_table.num_fmt_strings.push_back("0.0000");
   raw_table.num_fmts.push_back(NumFmtRecord{164U, 0U});
-  const std::vector<std::uint8_t> raw_bytes = write_styles_bin(raw_table);
+  const std::vector<std::uint8_t> raw_bytes = write_styles_bin(raw_table).value();
   PassthroughPart raw_part;
   raw_part.path = "xl/styles.bin";
   raw_part.content_type = "application/vnd.ms-excel.styles";

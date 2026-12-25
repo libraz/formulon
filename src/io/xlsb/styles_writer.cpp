@@ -52,10 +52,6 @@ constexpr std::uint16_t kBrtEndFmts = 616;
 constexpr std::uint16_t kBrtBeginStyles = 619;
 constexpr std::uint16_t kBrtEndStyles = 620;
 
-std::uint16_t ClampIndex(std::uint32_t value) {
-  return static_cast<std::uint16_t>(std::min<std::uint32_t>(value, std::numeric_limits<std::uint16_t>::max()));
-}
-
 std::uint16_t FontHeightTwips(double points) {
   const double twips = std::round(points * kTwipsPerPoint);
   if (!std::isfinite(twips)) {
@@ -165,14 +161,21 @@ void EmitBorder(std::vector<std::uint8_t>& out, const BorderRecord& border) {
 
 // `parent` is the written ixfeParent, absent for a style xf; `parent_xf` is that
 // style xf's record, null for a style xf, which carries no apply flags.
-void EmitXf(std::vector<std::uint8_t>& out, const CellXf& xf, std::optional<std::uint32_t> parent,
-            const CellXf* parent_xf) {
+// An index past its u16 field, or a parent equal to the no-parent sentinel,
+// refuses the save.
+Expected<void, Error> EmitXf(std::vector<std::uint8_t>& out, const CellXf& xf, std::optional<std::uint32_t> parent,
+                             const CellXf* parent_xf) {
+  constexpr std::uint32_t kFieldMax = std::numeric_limits<std::uint16_t>::max();
+  if ((parent.has_value() && *parent >= kXfNoParent) || xf.font_index > kFieldMax || xf.fill_index > kFieldMax ||
+      xf.border_index > kFieldMax) {
+    return not_writable("styles_index", 0U);
+  }
   std::vector<std::uint8_t> payload;
-  emit_u16(payload, parent.has_value() ? ClampIndex(*parent) : kXfNoParent);
+  emit_u16(payload, parent.has_value() ? static_cast<std::uint16_t>(*parent) : kXfNoParent);
   emit_u16(payload, xf.num_fmt_id);
-  emit_u16(payload, ClampIndex(xf.font_index));
-  emit_u16(payload, ClampIndex(xf.fill_index));
-  emit_u16(payload, ClampIndex(xf.border_index));
+  emit_u16(payload, static_cast<std::uint16_t>(xf.font_index));
+  emit_u16(payload, static_cast<std::uint16_t>(xf.fill_index));
+  emit_u16(payload, static_cast<std::uint16_t>(xf.border_index));
   // `trot` and `indent` are u8 fields; the OOXML reader already rejects an
   // out-of-range `textRotation` / `indent`, so the clamp only guards an xf
   // built in memory.
@@ -219,7 +222,16 @@ void EmitXf(std::vector<std::uint8_t>& out, const CellXf& xf, std::optional<std:
   }
   emit_u16(payload, apply);
   emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtXF), payload);
+  return Expected<void, Error>::Ok();
 }
+
+/// The XFProps of one BrtDXF; `fits` turns false once a property outgrows its
+/// u16 size field.
+struct DxfProps {
+  std::vector<std::uint8_t> bytes;
+  std::uint16_t count = 0;
+  bool fits = true;
+};
 
 // Returns `entries`, or a one-element default-initialised collection staged in
 // `storage` when `entries` is empty; `storage` must outlive the result. The
@@ -228,12 +240,15 @@ void EmitXf(std::vector<std::uint8_t>& out, const CellXf& xf, std::optional<std:
 // function is what -Wdangling-reference reports, whether or not that reference
 // can actually escape.
 /// One XFProp of a BrtDXF: u16 type, u16 total size, then `data`.
-void AppendProp(std::vector<std::uint8_t>& props, std::uint16_t& count, std::uint16_t type,
-                const std::vector<std::uint8_t>& data) {
-  emit_u16(props, type);
-  emit_u16(props, static_cast<std::uint16_t>(4U + data.size()));
-  props.insert(props.end(), data.begin(), data.end());
-  ++count;
+void AppendProp(DxfProps& props, std::uint16_t type, const std::vector<std::uint8_t>& data) {
+  if (4U + data.size() > std::numeric_limits<std::uint16_t>::max()) {
+    props.fits = false;
+    return;
+  }
+  emit_u16(props.bytes, type);
+  emit_u16(props.bytes, static_cast<std::uint16_t>(4U + data.size()));
+  props.bytes.insert(props.bytes.end(), data.begin(), data.end());
+  ++props.count;
 }
 
 /// A wide string with a u16 length rather than XLWideString's u32 one.
@@ -254,58 +269,57 @@ std::vector<std::uint8_t> ColorProp(std::uint32_t argb, const ColorSpec& spec) {
 /// A dxf as Excel writes it: fill, font, number format, border, each only
 /// where the dxf states it. Alignment and protection are left out: Excel
 /// discards them from a CF dxf, so they have no property. `num_fmt` is the
-/// number format it is written with.
-void EmitDxf(std::vector<std::uint8_t>& out, const DifferentialFormat& dxf, const NumFmtSavePlan::Record& num_fmt) {
-  std::vector<std::uint8_t> props;
-  std::uint16_t count = 0;
+/// number format it is written with. A property too long for its size field
+/// refuses the save.
+Expected<void, Error> EmitDxf(std::vector<std::uint8_t>& out, const DifferentialFormat& dxf,
+                              const NumFmtSavePlan::Record& num_fmt) {
+  DxfProps props;
   if (dxf.has_fill && dxf.fill.has_gradient) {
     // XFProps forbids a pattern (type 0) beside a gradient (types 3 / 4).
     const GradientFill& gradient = dxf.fill.gradient;
     std::vector<std::uint8_t> geometry;
     EmitGradientGeometry(geometry, gradient);
-    AppendProp(props, count, kDxfPropFillGradient, geometry);
+    AppendProp(props, kDxfPropFillGradient, geometry);
     for (std::size_t i = 0; i < gradient.stops.size(); ++i) {
       const GradientStop& stop = gradient.stops[i];
       std::vector<std::uint8_t> data;
       emit_u16(data, 0U);
       emit_double(data, stop.position);
       EmitColor(data, stop.argb, stop.color);
-      AppendProp(props, count, kDxfPropGradientStop, data);
+      AppendProp(props, kDxfPropGradientStop, data);
     }
   } else if (dxf.has_fill) {
     const FillRecord& fill = dxf.fill;
     if (fill.pattern_stated) {
-      AppendProp(props, count, kDxfPropFillPattern,
-                 {static_cast<std::uint8_t>(fill.pattern <= 18U ? fill.pattern : 0U)});
+      AppendProp(props, kDxfPropFillPattern, {static_cast<std::uint8_t>(fill.pattern <= 18U ? fill.pattern : 0U)});
     }
     if (fill.fg.kind != ColorSpec::Kind::kNone) {
-      AppendProp(props, count, kDxfPropFillFg, ColorProp(fill.fg_argb, fill.fg));
+      AppendProp(props, kDxfPropFillFg, ColorProp(fill.fg_argb, fill.fg));
     }
     if (fill.bg.kind != ColorSpec::Kind::kNone) {
-      AppendProp(props, count, kDxfPropFillBg, ColorProp(fill.bg_argb, fill.bg));
+      AppendProp(props, kDxfPropFillBg, ColorProp(fill.bg_argb, fill.bg));
     }
   }
   if (dxf.has_font) {
     const FontRecord& font = dxf.font;
     // 0xFF000000 is the "automatic" sentinel an unstated colour carries.
     if (font.color.kind != ColorSpec::Kind::kNone || font.color_argb != 0xFF000000U) {
-      AppendProp(props, count, kDxfPropFontColor, ColorProp(font.color_argb, font.color));
+      AppendProp(props, kDxfPropFontColor, ColorProp(font.color_argb, font.color));
     }
     if (!font.name.empty()) {
-      AppendProp(props, count, kDxfPropFontName, ShortWideString(font.name));
+      AppendProp(props, kDxfPropFontName, ShortWideString(font.name));
     }
     // A stated toggle is written even when off: a dxf `val="0"` clears it.
     if (font.has_bold) {
       std::vector<std::uint8_t> weight;
       emit_u16(weight, font.bold ? 700U : 400U);
-      AppendProp(props, count, kDxfPropFontWeight, weight);
+      AppendProp(props, kDxfPropFontWeight, weight);
     }
     if (font.underline != 0U) {
-      AppendProp(props, count, kDxfPropUnderline,
-                 {kDxfUnderlineWire[std::min<std::uint8_t>(font.underline, 4U)], 0x00});
+      AppendProp(props, kDxfPropUnderline, {kDxfUnderlineWire[std::min<std::uint8_t>(font.underline, 4U)], 0x00});
     }
     if (font.vert_align == 1U || font.vert_align == 2U) {
-      AppendProp(props, count, kDxfPropVertAlign, {font.vert_align, 0x00});
+      AppendProp(props, kDxfPropVertAlign, {font.vert_align, 0x00});
     }
     const std::tuple<std::uint16_t, bool, bool> toggles[] = {
         {kDxfPropItalic, font.has_italic, font.italic},       {kDxfPropStrike, font.has_strike, font.strike},
@@ -313,20 +327,20 @@ void EmitDxf(std::vector<std::uint8_t>& out, const DifferentialFormat& dxf, cons
         {kDxfPropCondense, font.has_condense, font.condense}, {kDxfPropExtend, font.has_extend, font.extend}};
     for (const auto& [type, stated, on] : toggles) {
       if (stated) {
-        AppendProp(props, count, type, {static_cast<std::uint8_t>(on ? 1U : 0U)});
+        AppendProp(props, type, {static_cast<std::uint8_t>(on ? 1U : 0U)});
       }
     }
     if (font.has_size) {
       std::vector<std::uint8_t> twips;
       emit_u32(twips, FontHeightTwips(font.size));
-      AppendProp(props, count, kDxfPropFontSize, twips);
+      AppendProp(props, kDxfPropFontSize, twips);
     }
   }
   if (dxf.has_num_fmt) {
     std::vector<std::uint8_t> id;
     emit_u16(id, num_fmt.id);
-    AppendProp(props, count, kDxfPropNumFmtId, id);
-    AppendProp(props, count, kDxfPropNumFmtCode, ShortWideString(split_escaped_astrals(num_fmt.code)));
+    AppendProp(props, kDxfPropNumFmtId, id);
+    AppendProp(props, kDxfPropNumFmtCode, ShortWideString(split_escaped_astrals(num_fmt.code)));
   }
   if (dxf.has_border) {
     const BorderRecord& border = dxf.border;
@@ -344,21 +358,25 @@ void EmitDxf(std::vector<std::uint8_t>& out, const DifferentialFormat& dxf, cons
       const bool stated = side->color.kind != ColorSpec::Kind::kNone;
       std::vector<std::uint8_t> data = ColorProp(stated ? side->color_argb : 0U, stated ? side->color : auto_color);
       emit_u16(data, std::min<std::uint8_t>(side->style, 13U));
-      AppendProp(props, count, type, data);
+      AppendProp(props, type, data);
     }
     if (border.diagonal_down) {
-      AppendProp(props, count, kDxfPropDiagonalDown, {0x01});
+      AppendProp(props, kDxfPropDiagonalDown, {0x01});
     }
     if (border.diagonal_up) {
-      AppendProp(props, count, kDxfPropDiagonalUp, {0x01});
+      AppendProp(props, kDxfPropDiagonalUp, {0x01});
     }
+  }
+  if (!props.fits) {
+    return not_writable("dxf_text", 0U);
   }
   std::vector<std::uint8_t> payload;
   emit_u16(payload, 0x8000U);
   emit_u16(payload, 0U);
-  emit_u16(payload, count);
-  payload.insert(payload.end(), props.begin(), props.end());
+  emit_u16(payload, props.count);
+  payload.insert(payload.end(), props.bytes.begin(), props.bytes.end());
   emit_record(out, kBrtDxf, payload);
+  return Expected<void, Error>::Ok();
 }
 
 template <typename T>
@@ -475,10 +493,11 @@ bool table_style_is_written(const CustomTableStyle& style) {
   });
 }
 
-std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSavePlan* plan,
-                                           const CellStyleSavePlan* style_plan, const FontSavePlan* font_plan,
-                                           const std::vector<FontRecord>* appended_fonts,
-                                           const NumFmtSavePlan* num_fmt_plan) {
+Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& table, const DxfSavePlan* plan,
+                                                            const CellStyleSavePlan* style_plan,
+                                                            const FontSavePlan* font_plan,
+                                                            const std::vector<FontRecord>* appended_fonts,
+                                                            const NumFmtSavePlan* num_fmt_plan) {
   std::vector<std::uint8_t> out;
   out.reserve(256U + table.fonts.size() * 40U + table.fills.size() * 64U + table.borders.size() * 56U +
               table.cell_xfs.size() * 20U);
@@ -537,11 +556,11 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
     emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellStyleXFs),
                       style_plan->style_xf_order().size());
     for (const std::uint32_t x : style_plan->style_xf_order())
-      EmitXf(out, style_xfs[x], std::nullopt, nullptr);
+      RETURN_IF_ERROR(EmitXf(out, style_xfs[x], std::nullopt, nullptr));
   } else {
     emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellStyleXFs), style_xfs.size());
     for (const CellXf& xf : style_xfs)
-      EmitXf(out, xf, std::nullopt, nullptr);
+      RETURN_IF_ERROR(EmitXf(out, xf, std::nullopt, nullptr));
   }
   emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtEndCellStyleXFs), empty);
 
@@ -552,7 +571,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
                       style_plan->cell_xf_order().size());
     for (const std::uint32_t c : style_plan->cell_xf_order()) {
       const std::uint32_t parent = style_plan->cell_xf_parent(cell_xfs[c].xf_id);
-      EmitXf(out, saved(cell_xfs[c]), parent, &style_xfs[style_plan->style_xf_order()[parent]]);
+      RETURN_IF_ERROR(EmitXf(out, saved(cell_xfs[c]), parent, &style_xfs[style_plan->style_xf_order()[parent]]));
     }
   } else {
     emit_count_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellXFs), cell_xfs.size());
@@ -560,7 +579,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
       const std::uint32_t parent = style_plan != nullptr ? style_plan->cell_xf_parent(xf.xf_id) : xf.xf_id;
       const std::uint32_t model_parent =
           style_plan != nullptr ? style_plan->style_xf_order()[parent] : (parent < style_xfs.size() ? parent : 0U);
-      EmitXf(out, saved(xf), parent, &style_xfs[model_parent]);
+      RETURN_IF_ERROR(EmitXf(out, saved(xf), parent, &style_xfs[model_parent]));
     }
   }
   emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtEndCellXFs), empty);
@@ -592,7 +611,7 @@ std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSa
   // Excel writes the dxf list even when it is empty.
   emit_count_record(out, kBrtBeginDxfs, order.size());
   for (const std::uint32_t index : order) {
-    EmitDxf(out, table.dxfs[index], num_fmt_plan->dxf_num_fmt(index, table.dxfs[index]));
+    RETURN_IF_ERROR(EmitDxf(out, table.dxfs[index], num_fmt_plan->dxf_num_fmt(index, table.dxfs[index])));
   }
   emit_record(out, kBrtEndDxfs, empty);
   EmitTableStyles(out, table, plan);

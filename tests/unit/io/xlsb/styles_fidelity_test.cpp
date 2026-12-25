@@ -144,7 +144,7 @@ TEST(XlsbStylesFidelity, XlsxModelSurvivesStylesBin) {
   ASSERT_EQ(source.fills.size(), 4U);
   ASSERT_TRUE(source.fills[3].gradient.path);
   ASSERT_TRUE(source.dxfs[0].font.has_condense);
-  const std::vector<std::uint8_t> bin = write_styles_bin(source);
+  const std::vector<std::uint8_t> bin = write_styles_bin(source).value();
   auto back = read_styles_bin(SpanOf(bin));
   ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
   ExpectFidelity(source, back.value());
@@ -156,10 +156,10 @@ TEST(XlsbStylesFidelity, XlsxModelSurvivesStylesBin) {
 }
 
 TEST(XlsbStylesFidelity, StylesBinRewritesByteForByte) {
-  const std::vector<std::uint8_t> first = write_styles_bin(ParseXlsxStyles());
+  const std::vector<std::uint8_t> first = write_styles_bin(ParseXlsxStyles()).value();
   auto reread = read_styles_bin(SpanOf(first));
   ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
-  EXPECT_EQ(write_styles_bin(reread.value()), first);
+  EXPECT_EQ(write_styles_bin(reread.value()).value(), first);
 }
 
 /// Payloads of every record of `type` in a styles part.
@@ -179,7 +179,8 @@ std::vector<std::vector<std::uint8_t>> Payloads(const std::vector<std::uint8_t>&
 }
 
 TEST(XlsbStylesFidelity, GradientBrtFillLayout) {
-  const auto fills = Payloads(write_styles_bin(ParseXlsxStyles()), static_cast<std::uint16_t>(XlsbRecordType::BrtFill));
+  const auto fills =
+      Payloads(write_styles_bin(ParseXlsxStyles()).value(), static_cast<std::uint16_t>(XlsbRecordType::BrtFill));
   ASSERT_EQ(fills.size(), 4U);
   const std::vector<std::uint8_t>& path = fills[3];
   // fls, 2 x BrtColor, iGradientType, 5 x Xnum, cNumStop, 3 x (BrtColor, Xnum).
@@ -213,7 +214,7 @@ std::vector<std::uint16_t> PropTypes(const std::vector<std::uint8_t>& dxf) {
 }
 
 TEST(XlsbStylesFidelity, DxfPropertiesUseSpecTypes) {
-  const auto dxfs = Payloads(write_styles_bin(ParseXlsxStyles()), kBrtDxf);
+  const auto dxfs = Payloads(write_styles_bin(ParseXlsxStyles()).value(), kBrtDxf);
   ASSERT_EQ(dxfs.size(), 2U);
   EXPECT_EQ(PropTypes(dxfs[0]),
             (std::vector<std::uint16_t>{kDxfPropOutline, kDxfPropShadow, kDxfPropCondense, kDxfPropExtend}));
@@ -273,7 +274,7 @@ StylesTable WithNamedStyles() {
 
 TEST(XlsbStylesFidelity, NamedCellStylesRoundTripThroughStylesBin) {
   const StylesTable source = WithNamedStyles();
-  auto back = read_styles_bin(SpanOf(write_styles_bin(source)));
+  auto back = read_styles_bin(SpanOf(write_styles_bin(source).value()));
   ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
   ASSERT_EQ(back.value().cell_styles.size(), source.cell_styles.size());
   for (std::size_t i = 0; i < source.cell_styles.size(); ++i) {
@@ -434,13 +435,14 @@ StylesTable TableWithGradientStops(std::size_t stops, bool in_dxf) {
 TEST(XlsbStylesFidelity, EveryGradientStopIsWrittenAndThoseOverTheEngineCeilingFailTheLoad) {
   for (const bool in_dxf : {false, true}) {
     // 300 stops are past the 256 a BrtFill record is documented to hold; all of them survive.
-    const std::vector<std::uint8_t> wide = write_styles_bin(TableWithGradientStops(300U, in_dxf));
+    const std::vector<std::uint8_t> wide = write_styles_bin(TableWithGradientStops(300U, in_dxf)).value();
     auto back = read_styles_bin(SpanOf(wide));
     ASSERT_TRUE(static_cast<bool>(back)) << in_dxf << ": " << back.error().message;
     const GradientFill& kept = in_dxf ? back.value().dxfs[1].fill.gradient : back.value().fills[3].gradient;
     EXPECT_EQ(kept.stops.size(), 300U);
 
-    const std::vector<std::uint8_t> over = write_styles_bin(TableWithGradientStops(kMaxGradientStops + 1U, in_dxf));
+    const std::vector<std::uint8_t> over =
+        write_styles_bin(TableWithGradientStops(kMaxGradientStops + 1U, in_dxf)).value();
     auto refused = read_styles_bin(SpanOf(over));
     ASSERT_FALSE(static_cast<bool>(refused)) << in_dxf;
     EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
@@ -707,7 +709,7 @@ TEST(XlsbStylesFidelity, OutOfRangeStyleIndicesFallBackToRecordZero) {
   normal.xf_id = 9U;
   source.cell_styles = {normal};
 
-  auto back = read_styles_bin(SpanOf(write_styles_bin(source)));
+  auto back = read_styles_bin(SpanOf(write_styles_bin(source).value()));
   ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
   const StylesTable& t = back.value();
   ASSERT_EQ(t.cell_xfs.size(), 3U);

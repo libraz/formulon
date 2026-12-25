@@ -279,7 +279,7 @@ TEST(BuiltinNumFmtSave, OtherBuiltinIdsStayBare) {
   EXPECT_EQ(xml.find("numFmtId=\"14\" formatCode"), std::string::npos);
   EXPECT_NE(xml.find("numFmtId=\"5\" formatCode"), std::string::npos);
   std::vector<std::uint16_t> ids;
-  const std::vector<std::uint8_t> bin = write_styles_bin(table);
+  const std::vector<std::uint8_t> bin = write_styles_bin(table).value();
   for (const tc::IndexedRecord& rec : tc::SplitPart(tc::Bytes(bin.begin(), bin.end()))) {
     if (rec.type == kBrtFmt) {
       ids.push_back(static_cast<std::uint16_t>(rec.payload[0] | (rec.payload[1] << 8U)));

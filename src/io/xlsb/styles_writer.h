@@ -41,11 +41,13 @@ namespace xlsb {
 /// `appended_fonts` (null: none) the note run fonts written after them.
 /// `num_fmt_plan` (null: the loaded records in load order) supplies the BrtFmt
 /// records and the id each cell BrtXF is written with.
-std::vector<std::uint8_t> write_styles_bin(const StylesTable& table, const DxfSavePlan* plan = nullptr,
-                                           const CellStyleSavePlan* style_plan = nullptr,
-                                           const FontSavePlan* font_plan = nullptr,
-                                           const std::vector<FontRecord>* appended_fonts = nullptr,
-                                           const NumFmtSavePlan* num_fmt_plan = nullptr);
+/// Fails with `kIoFeatureNotWritable` when an xf index outgrows its u16 field
+/// or a dxf property outgrows its u16 size.
+Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& table, const DxfSavePlan* plan = nullptr,
+                                                            const CellStyleSavePlan* style_plan = nullptr,
+                                                            const FontSavePlan* font_plan = nullptr,
+                                                            const std::vector<FontRecord>* appended_fonts = nullptr,
+                                                            const NumFmtSavePlan* num_fmt_plan = nullptr);
 
 /// Appends `font` as one BrtFont record.
 void emit_font_record(std::vector<std::uint8_t>& out, const FontRecord& font);

@@ -655,7 +655,7 @@ std::vector<std::string> DxfRecords(io::ByteSpan styles) {
 TEST(XlsbFeatureRecords, DxfRecordsMatchExcel) {
   for (const char* name : {"dxf", "dxfnum", "dxfhand"}) {
     const Workbook from_xlsx = ReadXlsx(name);
-    const std::vector<std::uint8_t> written = io::xlsb::write_styles_bin(from_xlsx.styles());
+    const std::vector<std::uint8_t> written = io::xlsb::write_styles_bin(from_xlsx.styles()).value();
     io::ZipReader zip;
     const std::vector<std::uint8_t> excel = ReadFileBytes(FixturePath(name, "xlsb"));
     ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(excel))));
@@ -741,11 +741,11 @@ TEST(XlsbFeatureRecords, DxfsDecodeLikeExcelsXlsx) {
 TEST(XlsbFeatureRecords, DxfsSurviveXlsbSaveAndLoad) {
   for (const char* name : {"dxf", "dxfnum", "dxfhand"}) {
     const Workbook from_xlsb = ReadXlsbBytes(ReadFileBytes(FixturePath(name, "xlsb")));
-    const std::vector<std::uint8_t> first = io::xlsb::write_styles_bin(from_xlsb.styles());
+    const std::vector<std::uint8_t> first = io::xlsb::write_styles_bin(from_xlsb.styles()).value();
     auto reread = io::xlsb::read_styles_bin(SpanOf(first));
     ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
     EXPECT_EQ(DescribeDxfs(reread.value()), DescribeDxfs(from_xlsb.styles())) << name;
-    const std::vector<std::uint8_t> second = io::xlsb::write_styles_bin(reread.value());
+    const std::vector<std::uint8_t> second = io::xlsb::write_styles_bin(reread.value()).value();
     EXPECT_EQ(Joined(DxfRecords(SpanOf(second))), Joined(DxfRecords(SpanOf(first)))) << name;
 
     auto saved = io::xlsb::write_xlsb(from_xlsb);

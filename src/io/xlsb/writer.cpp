@@ -573,8 +573,9 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   // an opaque style payload to preserve.  Its relationship is emitted above
   // in lockstep with this part.
   if (plan.has_generated_styles) {
-    const std::vector<std::uint8_t> styles_bytes =
-        write_styles_bin(workbook.styles(), &dxf_plan, &style_plan, &font_plan, &note_fonts.appended(), &num_fmt_plan);
+    ASSIGN_OR_RETURN(
+        const std::vector<std::uint8_t> styles_bytes,
+        write_styles_bin(workbook.styles(), &dxf_plan, &style_plan, &font_plan, &note_fonts.appended(), &num_fmt_plan));
     RETURN_IF_ERROR(AddPartBytes(writer.get(), kStylesBinPath, styles_bytes));
   }
   // 4c. xl/metadata.bin for dynamic-array spill anchors and rich values, with
