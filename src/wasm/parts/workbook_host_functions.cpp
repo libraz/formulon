@@ -629,25 +629,30 @@ val JsWorkbook::addHostFunction(val input, val weak_holder) {
   std::vector<ParamStrings> strings(spec.params_count);
   std::vector<fm_host_param_t> descriptors(spec.params_count);
   for (std::uint32_t i = 0; i < spec.params_count; ++i) {
-    const val param = reader.array_element(params, i, "input.params");
-    if (!reader.require_object(param, "parameter descriptor")) {
+    const std::string param_path = binding::element_path("input.params", i);
+    const val param = reader.present_element(params, i, param_path.c_str());
+    if (!reader.require_object(param, param_path.c_str())) {
       return val::undefined();
     }
     ParamStrings& storage = strings[i];
-    storage.name = reader.required_string(param, "name", "parameter name");
+    storage.name = reader.required_string(param, "name", binding::field_path(param_path, "name").c_str());
     auto& descriptor = descriptors[i];
     descriptor.name = storage.name.c_str();
-    descriptor.description = reader.optional_string(param, "description", storage.description, "parameter description");
-    const val kind = reader.value(param, "kind", "parameter kind");
+    const std::string description_path = binding::field_path(param_path, "description");
+    descriptor.description =
+        reader.optional_string(param, "description", storage.description, description_path.c_str());
+    const std::string kind_path = binding::field_path(param_path, "kind");
+    const val kind = reader.value(param, "kind", kind_path.c_str());
     if (!js_value_present(kind)) {
-      reader.fail_required("parameter kind");
+      reader.fail_required(kind_path.c_str());
     }
-    descriptor.kind = reader.i32_value(kind, FM_HOST_PARAM_KIND_VALUE, "parameter kind");
-    const val optional = reader.value(param, "optional", "parameter optional");
+    descriptor.kind = reader.i32_value(kind, FM_HOST_PARAM_KIND_VALUE, kind_path.c_str());
+    const std::string optional_path = binding::field_path(param_path, "optional");
+    const val optional = reader.value(param, "optional", optional_path.c_str());
     if (!js_value_present(optional)) {
-      reader.fail_required("parameter optional");
+      reader.fail_required(optional_path.c_str());
     }
-    descriptor.optional = reader.boolean_value(optional, false, "parameter optional") ? 1 : 0;
+    descriptor.optional = reader.boolean_value(optional, false, optional_path.c_str()) ? 1 : 0;
     if (!reader.ok()) {
       return val::undefined();
     }

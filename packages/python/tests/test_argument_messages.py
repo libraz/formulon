@@ -366,6 +366,20 @@ class ArgumentMessageTests(_MessageCase):
                     self.assert_public_words(message)
 
 
+class RequiredRecordTests(_MessageCase):
+    def test_none_for_a_required_record_names_the_expected_type(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            for call in (
+                lambda: ws.set_hyperlink(None),  # type: ignore[arg-type]
+                lambda: wb.add_host_function(None, lambda *args: 0),  # type: ignore[arg-type]
+            ):
+                message = _raised(TypeError, call)
+                self.assertRegex(message, r" must be an? [A-Z]\w*")
+                self.assertNotIn("is required", message)
+                self.assert_public_words(message)
+
+
 class OptionalSubRecordTests(_MessageCase):
     def test_a_present_value_that_is_not_a_record_is_refused_at_its_own_path(self) -> None:
         with Workbook.create_default() as wb:

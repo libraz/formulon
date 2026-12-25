@@ -511,7 +511,7 @@ bool CheckedSpecReader::RequiredObject(const Napi::Object& owner, const char* ke
     return true;
   }
   if (ok()) {
-    FailType(key, "an object");
+    FailRequired(key);
   }
   return false;
 }
@@ -1227,7 +1227,7 @@ bool ReadCellRect(CheckedSpecReader& reader, const Napi::Object& range, fm_cell_
 bool ReadCellRectArg(CheckedSpecReader& reader, const Napi::CallbackInfo& info, size_t idx, fm_cell_rect_t* out) {
   Napi::Object object;
   if (!ObjectArg(info, idx, &object)) {
-    ThrowPositionalTypeError(info.Env(), idx, info[idx].IsUndefined() ? "is required" : "must be an object");
+    ThrowPositionalTypeError(info.Env(), idx, IsNullish(info[idx]) ? "is required" : "must be an object");
     return false;
   }
   const std::string name = CurrentArgumentName(idx);

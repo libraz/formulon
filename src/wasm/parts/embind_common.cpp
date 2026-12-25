@@ -717,7 +717,11 @@ bool JsNarrowNumericReader::require_object(const emscripten::val& value, const c
   if (!ok()) {
     return false;
   }
-  if (js_value_present(value) && js_is_object_type(value)) {
+  if (!js_value_present(value)) {
+    fail_required(field);
+    return false;
+  }
+  if (js_is_object_type(value)) {
     return true;
   }
   reject_type(field, "an object");
@@ -782,6 +786,10 @@ bool reject_value(const char* path, const char* constraint) {
 
 bool val_to_value(const emscripten::val& in, fm_value_t* out, std::string& text) {
   *out = fm_value_t{};
+  // A missing value is a wrong type here, not a missing argument: the native addon words it the same.
+  if (!js_value_present(in)) {
+    return reject_value("value", "must be an object");
+  }
   JsNarrowNumericReader reader("Value");
   if (!reader.require_object(in, "value")) {
     return false;

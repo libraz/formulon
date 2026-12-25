@@ -90,3 +90,28 @@ test('a function in a record position is a TypeError, and a class instance is a 
     assert.ok(wb.parseReference('A1', new Options()));
   });
 });
+
+test('a nullish required record is required, and a null array element must not be null', () => {
+  withWorkbook((wb) => {
+    const thrownBy = (fn, pattern) =>
+      assert.throws(fn, (e) => {
+        assert.ok(e instanceof TypeError, `expected a TypeError, got ${e}`);
+        assert.match(e.message, pattern);
+        return true;
+      });
+    const callback = () => 0;
+    const rect = { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 };
+    for (const absent of [null, undefined]) {
+      thrownBy(() => wb.resolveColor(absent, 0), /^Workbook\.resolveColor spec is required$/);
+      thrownBy(() => wb.recalcViewport(0, absent), / is required$/);
+      thrownBy(() => wb.addHostFunction(absent, callback), / input is required$/);
+      thrownBy(() => wb.updateCellFormat(0, rect, absent), / is required$/);
+      thrownBy(() => wb.setSelection(0, { active: absent }), /\.active is required$/);
+    }
+    thrownBy(() => wb.setAutoFilter(0, undefined), / filter is required$/);
+    thrownBy(() => wb.setHyperlink(0, undefined), / link is required$/);
+    thrownBy(() => wb.setSelection(0, { active: 5 }), /\.active must be an object$/);
+    thrownBy(() => wb.setAutoFilter(0, 5), / must be an object$/);
+    thrownBy(() => wb.addHostFunction({ name: 'HOSTNULL', params: [null], mode: 0 }, callback), / must not be null$/);
+  });
+});

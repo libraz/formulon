@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "c_api/binding_message.h"
 #include "c_api/formulon_c.h"
 #include "wasm/parts/embind_common.h"
 #include "wasm/parts/workbook.h"
@@ -330,7 +331,8 @@ emscripten::val collation_classes(emscripten::val values, int32_t strength, cons
   std::vector<std::string> texts(n);
   std::vector<fm_value_t> items(n);
   for (uint32_t i = 0; i < n && reader.ok(); ++i) {
-    const emscripten::val element = reader.array_element(values, i, "values[]");
+    const std::string path = binding::element_path("values", i);
+    const emscripten::val element = reader.present_element(values, i, path.c_str());
     if (!reader.ok()) {
       break;
     }

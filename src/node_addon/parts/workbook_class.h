@@ -815,7 +815,7 @@ class Workbook : public Napi::ObjectWrap<Workbook> {
     Napi::Env env = info.Env();
     Napi::Object spec;
     if (!ObjectArg(info, 1, &spec)) {
-      ThrowArgumentTypeError(env, "", "must be an object");
+      ThrowArgumentTypeError(env, "", IsNullish(info[1]) ? "is required" : "must be an object");
       return env.Undefined();
     }
     CheckedSpecReader reader(env);

@@ -5106,7 +5106,7 @@ function encodeSparklineGroup(raw, sheet, group, where, storedDateAxis = null) {
   if (sparklines !== undefined) {
     out.sparklines = requireArray(sparklines, `${where} sparklines`).map((item, i) => {
       const label = `${where} sparklines[${i}]`;
-      requireObject(item, label);
+      requireElementObject(item, label);
       for (const key of Object.keys(item)) {
         if (item[key] !== undefined && !SPARKLINE_KEYS.includes(key)) {
           throw new TypeError(`${where} has no field sparklines[${i}].${key}`);
@@ -5617,8 +5617,15 @@ function installErrorLabels(proto, owner, accept = () => true) {
 const typeNoun = (type) => (type === 'array' || type === 'object' ? `an ${type}` : `a ${type}`);
 
 function requireObject(value, label) {
+  if (value === undefined || value === null) throw new TypeError(`${label} is required`);
   if (!isObject(value)) throw new TypeError(`${label} must be an object`);
   return value;
+}
+
+/** `requireObject` for an array element, where a missing record is a null slot rather than an omitted argument. */
+function requireElementObject(value, label) {
+  if (value === undefined || value === null) throw new TypeError(`${label} must not be null`);
+  return requireObject(value, label);
 }
 
 function requireString(value, label) {
@@ -6550,7 +6557,7 @@ function hostFunctionInput(input) {
   const paramInputs = input.params === undefined ? [] : requireArray(input.params, `${label}.params`);
   const params = Array.from(paramInputs, (param, i) => {
     const paramLabel = `${label}.params[${i}]`;
-    requireObject(param, paramLabel);
+    requireElementObject(param, paramLabel);
     refuseOtherKeys(paramLabel, param, ['name', 'description', 'kind', 'optional']);
     const paramName = requireString(param.name, `${paramLabel}.name`);
     const paramDescription =
@@ -6650,7 +6657,7 @@ function hostFunctionReference(value, label) {
   return {
     areas: value.areas.map((area, i) => {
       const areaLabel = `${label}.areas[${i}]`;
-      requireObject(area, areaLabel);
+      requireElementObject(area, areaLabel);
       requireObject(area.range, `${areaLabel}.range`);
       requireObject(area.range.rect, `${areaLabel}.range.rect`);
       return {
@@ -8518,7 +8525,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const sheet = this.#current();
       const label = argLabel(where, 0);
       input = colorInputs(input, label);
-      if (isObject(input) && input.format !== undefined) {
+      if (isObject(input) && present(input.format)) {
         if (present(input.dxfIndex)) throw new TypeError(`${label}.format must not be given with dxfIndex`);
         const format = requireObject(input.format, `${label}.format`);
         refuseOtherKeys(`${label}.format`, format, DXF_INPUT_KEYS);
@@ -9389,7 +9396,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const given = runs === null ? [] : requireArray(runs, label);
       const checked = given.map((run, i) => {
         const runLabel = `${label}[${i}]`;
-        requireObject(run, runLabel);
+        requireElementObject(run, runLabel);
         refuseOtherKeys(runLabel, run, ['start', 'end', 'text']);
         for (const key of ['start', 'end', 'text']) {
           if (run[key] === undefined) throw new TypeError(`${runLabel}.${key} is required`);

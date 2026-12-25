@@ -121,7 +121,7 @@ bool ReadHostFunctionSpec(Napi::Env env, const Napi::Value& input, std::string* 
                           std::uint32_t* repeating_count, bool* recalc_always, std::int32_t* mode) {
   if (!IsRecord(input)) {
     ThrowArgumentTypeError(env, std::string(formulon::binding::param_name(CurrentCallLabel(), 0U)),
-                           "must be an object");
+                           IsNullish(input) ? "is required" : "must be an object");
     return false;
   }
   const Napi::Object object = input.As<Napi::Object>();

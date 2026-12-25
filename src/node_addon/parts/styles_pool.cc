@@ -481,7 +481,7 @@ Napi::Value Workbook::UpdateCellFormat(const Napi::CallbackInfo& info) {
   }
   Napi::Object spec;
   if (!ObjectArg(info, 2, &spec)) {
-    ThrowArgumentTypeError(env, "", "must be an object");
+    ThrowArgumentTypeError(env, "", IsNullish(info[2]) ? "is required" : "must be an object");
     return env.Undefined();
   }
   fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);

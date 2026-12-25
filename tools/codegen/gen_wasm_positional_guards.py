@@ -471,8 +471,9 @@ def _render(metadata: dict[str, object]) -> str:
     for (let index = 0; index < checked; index += 1) {{
       const bit = 2 ** index;
       const value = args[index];
-      if ((objectMask & bit) !== 0 &&
-          (value === null || typeof value !== 'object')) {{
+      if ((objectMask & bit) !== 0 && (value === undefined || value === null)) {{
+        argumentRequired(call, index);
+      }} else if ((objectMask & bit) !== 0 && typeof value !== 'object') {{
         argumentType(call, index, 'an object');
       }}
       if ((requiredMask & bit) !== 0 && value === undefined) argumentRequired(call, index);

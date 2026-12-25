@@ -169,7 +169,7 @@ bool ValidatePositionalArgs(const Napi::CallbackInfo& info, const GuardedMethodD
   for (std::size_t idx = 0; idx < positional_count; ++idx) {
     const std::uint64_t bit = std::uint64_t{1} << idx;
     if ((spec.object_mask & bit) != 0 && !IsRecord(info[idx])) {
-      return RejectArgumentType(info, idx, "an object");
+      return IsNullish(info[idx]) ? RejectArgumentRequired(info, idx) : RejectArgumentType(info, idx, "an object");
     }
     if ((spec.required_mask & bit) != 0 && info[idx].IsUndefined()) {
       return RejectArgumentRequired(info, idx);

@@ -393,7 +393,7 @@ Napi::Value SetAutoFilterImpl(const Napi::CallbackInfo& info, fm_workbook_t* con
     if (!reader.ok()) {
       return env.Undefined();
     }
-    ThrowArgumentTypeError(env, "", "must be an object");
+    ThrowArgumentTypeError(env, "", IsNullish(info[filter_idx]) ? "is required" : "must be an object");
     return env.Undefined();
   }
   if (!reader.ok()) {

@@ -544,3 +544,32 @@ test('a function given as a record names its own path, and a class instance is a
     assert.equal(ooxml.getDxf(index).font.bold, true);
   });
 });
+
+test('a missing required record is required, a null element must not be null, and a null format is omitted', async () => {
+  await withWorkbook((wb, f) => {
+    const { ws } = makeHandles(f, wb);
+    const exact = (fn, message) => assert.throws(fn, (e) => e instanceof TypeError && e.message === message);
+    const callback = () => 0;
+    for (const absent of [null, undefined]) {
+      exact(() => wb.addHostFunction(absent, callback), 'Workbook.addHostFunction input is required');
+      exact(() => ws.setHyperlink(absent), 'Sheet.setHyperlink link is required');
+      exact(() => wb.resolveColor(absent, 0), 'Workbook.resolveColor spec is required');
+    }
+    exact(() => wb.addHostFunction(5, callback), 'Workbook.addHostFunction input must be an object');
+    exact(
+      () => wb.addHostFunction({ name: 'HOSTNULL', params: [null] }, callback),
+      'Workbook.addHostFunction input.params[0] must not be null',
+    );
+    exact(() => ws.setCellPhoneticRuns(0, 0, [null]), 'Sheet.setCellPhoneticRuns runs[0] must not be null');
+    assert.throws(
+      () => ws.addSparklineGroup({ type: f.SparklineType.Column, sparklines: [null] }),
+      (e) => e instanceof TypeError && / sparklines\[0\] must not be null$/.test(e.message),
+    );
+    exact(() => ws.setCellPhoneticRuns(0, 0, [5]), 'Sheet.setCellPhoneticRuns runs[0] must be an object');
+    // A null cell value is a blank value at the public entry points, before any argument guard.
+    assert.doesNotThrow(() => wb.formatValue(null, 'General'));
+    assert.equal(ws.validateValue(0, 0, null).valid, true);
+    ws.addCfRule({ type: f.CfRuleType.Expression, ranges: 'A1', formula1: 'A1>1', format: null });
+    assert.equal(ws.listCfRules().length, 1);
+  });
+});

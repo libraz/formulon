@@ -235,11 +235,11 @@ fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, co
   if (!r.ok() || !js_value_present(list) || !r.require_array(list, list_path.c_str())) {
     return out;
   }
-  const std::string item_path = list_path + "[]";
   const uint32_t n = r.length(list, list_path.c_str());
   std::vector<fm_color_transform_t> items;
   for (uint32_t i = 0; i < n && r.ok(); ++i) {
-    const val item = r.array_element(list, i, item_path.c_str());
+    const std::string item_path = binding::element_path(list_path, i);
+    const val item = r.present_element(list, i, item_path.c_str());
     if (!r.require_object(item, item_path.c_str())) {
       break;
     }

@@ -382,4 +382,46 @@ export function registerPositional(Module, test, hookProbe) {
       if (!wb.isDeleted()) wb.delete();
     }
   });
+
+  test('WASM nullish required records are required and null array elements must not be null', () => {
+    const wb = Module.Workbook.createDefault();
+    const thrownBy = (fn, pattern) =>
+      assert.throws(fn, (e) => {
+        assert.ok(e instanceof TypeError, `expected a TypeError, got ${e}`);
+        assert.match(e.message, pattern);
+        return true;
+      });
+    try {
+      for (const absent of [null, undefined]) {
+        thrownBy(() => wb.resolveColor(absent, 0), /^Workbook\.resolveColor spec is required$/);
+      }
+      thrownBy(() => wb.setAutoFilter(0, undefined), /^Sheet\.setAutoFilter filter is required$/);
+      thrownBy(() => wb.setAutoFilter(0, 5), /^Sheet\.setAutoFilter filter must be an object$/);
+      thrownBy(
+        () => wb.addHostFunction({ name: 'HOSTNULL', params: [null], mode: 0 }, () => 0),
+        /^Workbook\.addHostFunction input\.params\[0\] must not be null$/,
+      );
+      thrownBy(
+        () => Module.getCollationClasses([null], 1, 'mac-365-en_US'),
+        /^Formulon\.getCollationClasses values\[0\] must not be null$/,
+      );
+      thrownBy(
+        () => wb.addHostFunction({ name: 'HOSTNAME', params: [{ name: 5 }], mode: 0 }, () => 0),
+        /^Workbook\.addHostFunction input\.params\[0\]\.name must be a string$/,
+      );
+      const rect = { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 };
+      thrownBy(() => wb.setHyperlink(0, undefined), /^Sheet\.setHyperlink link is required$/);
+      thrownBy(() => wb.updateCellFormat(0, rect, undefined), / is required$/);
+      const shape = wb.addShape(0, { anchor: { fromRow: 1, fromCol: 1, toRow: 4, toCol: 4 }, presetGeometry: 'rect' });
+      const color = { base: { kind: 1, argb: 0xff123456 }, transforms: [null] };
+      thrownBy(() => wb.updateShape(0, shape, { fill: { color } }), /\.transforms\[0\] must not be null$/);
+      // A positional value is a required record to the argument guard, as in the native addon.
+      thrownBy(() => wb.formatValue(null, '0'), /^Workbook\.formatValue value is required$/);
+      // An optional sub-record given as null is the same as leaving it out.
+      wb.addCfRule(0, { ranges: [rect], type: 1, operator: 6, formula1: '10', format: null, stopIfTrue: false });
+      assert.equal(wb.getCfRuleCount(0), 1);
+    } finally {
+      if (!wb.isDeleted()) wb.delete();
+    }
+  });
 }

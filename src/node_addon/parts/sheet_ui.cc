@@ -396,7 +396,7 @@ Napi::Value InvokeHyperlinkWrite(const Napi::CallbackInfo& info, fm_workbook_t* 
   fm_hyperlink_t hl = FM_STRUCT_INIT(fm_hyperlink_t);
   if (!reader.Object(info[link_arg], "link", &in)) {
     if (reader.ok()) {
-      reader.FailType("link", "an object");
+      reader.FailRequired("link");
     }
     return env.Undefined();
   }

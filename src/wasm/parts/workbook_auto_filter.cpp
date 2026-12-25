@@ -386,6 +386,9 @@ void set_auto_filter(fm_workbook_t* wb, const AutoFilterOps& ops, uint32_t sheet
     return;
   }
   JsNarrowNumericReader reader(ops.label);
+  if (!reader.require_object(filter, "filter")) {
+    return;
+  }
   fm_auto_filter_t f = FM_STRUCT_INIT(fm_auto_filter_t);
   f.range = js_pull_range(reader.value(filter, "range", "range"), &reader, "range");
   if (!reader.ok()) {
