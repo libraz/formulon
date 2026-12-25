@@ -1,0 +1,99 @@
+{
+  "suite": "sheets_of_union",
+  "description": "SHEETS and SHEET read a union whose areas all lie on one sheet as that sheet.\n",
+  "environment": {
+    "excel_version": "16.118.1",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-25T00:27:32Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "sheets_of_union_name",
+      "formula": "=SHEETS(RefU)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q33",
+      "names": {
+        "RefU": "=(Sheet1!$A$1,Sheet1!$C$1)"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sheets_of_union_let",
+      "formula": "=LET(u,(A1,C1),SHEETS(u))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q34",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sheets_of_union_literal",
+      "formula": "=SHEETS((A1,C1))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q35",
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sheet_of_union_name",
+      "formula": "=SHEET(RefU)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 5.0
+        }
+      },
+      "formula_cell": "Q36",
+      "names": {
+        "RefU": "=(Sheet1!$A$1,Sheet1!$C$1)"
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    }
+  ]
+}

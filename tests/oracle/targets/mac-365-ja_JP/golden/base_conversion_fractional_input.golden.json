@@ -1,0 +1,37 @@
+{
+  "suite": "base_conversion_fractional_input",
+  "description": "BIN2DEC and OCT2DEC refuse a number with a fraction with #NUM!, though its integer part is a valid digit string.\n",
+  "environment": {
+    "excel_version": "16.118.1",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-25T00:27:40Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "base_conversion_fractional_input_bin2dec",
+      "formula": "=BIN2DEC(1.5)",
+      "setup": {},
+      "formula_cell": "U34",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "base_conversion_fractional_input_oct2dec",
+      "formula": "=OCT2DEC(1.5)",
+      "setup": {},
+      "formula_cell": "U45",
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    }
+  ]
+}

@@ -2,11 +2,11 @@
   "suite": "cell_intersection_reference",
   "description": "CELL reads an intersection as the reference it denotes and answers from its top-left cell.\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-24T16:03:02Z"
+    "generated_at": "2026-12-25T00:25:03Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -84,8 +84,15 @@
       },
       "formula_cell": "O34",
       "expect": {
-        "kind": "number",
-        "value": 2.0
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
       }
     }
   ]

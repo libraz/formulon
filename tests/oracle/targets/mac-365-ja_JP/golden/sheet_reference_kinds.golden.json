@@ -2,11 +2,11 @@
   "suite": "sheet_reference_kinds",
   "description": "SHEET and SHEETS read an evaluated reference, an intersection or a range with a computed end as the reference it denotes.\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-24T15:45:09Z"
+    "generated_at": "2026-12-25T00:25:11Z"
   },
   "tolerance": {
     "abs": 0.0,

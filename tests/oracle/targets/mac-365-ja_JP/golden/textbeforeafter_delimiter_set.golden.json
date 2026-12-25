@@ -2,11 +2,11 @@
   "suite": "textbeforeafter_delimiter_set",
   "description": "TEXTBEFORE and TEXTAFTER with a delimiter array or range: matching against the set, errors and blanks among its elements, and the shape of the result.\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-19T08:04:11Z"
+    "generated_at": "2026-12-25T00:28:10Z"
   },
   "tolerance": {
     "abs": 0.0,

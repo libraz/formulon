@@ -2,11 +2,11 @@
   "suite": "atp_reference_args",
   "description": "An Analysis-ToolPak function reads each single-value argument as a value. A reference of more than one cell there (a range, a name or LET binding over one, a whole column) gives a plain #VALUE! instead of lifting the call over its cells; an array (a literal, or a range turned into an array by +0, -- or &\"\") lifts per element. A one-cell range and @range read as values. GCD-style functions that read ranges aggregate them. A plain scalar function (ABS) keeps lifting over a multi-cell reference. A1 = 7 and A2 = 3, so a lifted call shows its first element, a refused one #VALUE!.\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-19T09:58:16Z"
+    "generated_at": "2026-12-25T00:27:46Z"
   },
   "tolerance": {
     "abs": 0.0,

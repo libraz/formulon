@@ -1,0 +1,27 @@
+suite: sheets_of_union
+description: >
+  SHEETS and SHEET read a union whose areas all lie on one sheet as that sheet.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: sheets_of_union_name
+    setup: { A1: 1, C1: 5 }
+    names: { RefU: "=(Sheet1!$A$1,Sheet1!$C$1)" }
+    formula: "=SHEETS(RefU)"
+    formula_cell: Q33
+
+  - id: sheets_of_union_let
+    setup: { A1: 1, C1: 5 }
+    formula: "=LET(u,(A1,C1),SHEETS(u))"
+    formula_cell: Q34
+
+  - id: sheets_of_union_literal
+    setup: { A1: 1, C1: 5 }
+    formula: "=SHEETS((A1,C1))"
+    formula_cell: Q35
+
+  - id: sheet_of_union_name
+    setup: { A1: 1, C1: 5 }
+    names: { RefU: "=(Sheet1!$A$1,Sheet1!$C$1)" }
+    formula: "=SHEET(RefU)"
+    formula_cell: Q36

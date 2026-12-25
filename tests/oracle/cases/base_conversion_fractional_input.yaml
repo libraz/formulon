@@ -1,0 +1,13 @@
+suite: base_conversion_fractional_input
+description: >
+  BIN2DEC and OCT2DEC refuse a number with a fraction with #NUM!, though its integer part is a valid digit string.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - id: base_conversion_fractional_input_bin2dec
+    formula: "=BIN2DEC(1.5)"
+    formula_cell: U34
+
+  - id: base_conversion_fractional_input_oct2dec
+    formula: "=OCT2DEC(1.5)"
+    formula_cell: U45

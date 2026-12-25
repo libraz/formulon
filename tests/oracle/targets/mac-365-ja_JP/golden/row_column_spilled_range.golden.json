@@ -2,11 +2,11 @@
   "suite": "row_column_spilled_range",
   "description": "ROW and COLUMN read a spilled-range reference as its rectangle, as ROWS and COLUMNS do.\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-24T15:42:19Z"
+    "generated_at": "2026-12-25T00:25:33Z"
   },
   "tolerance": {
     "abs": 0.0,

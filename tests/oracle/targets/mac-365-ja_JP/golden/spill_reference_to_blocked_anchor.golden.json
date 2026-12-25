@@ -2,11 +2,11 @@
   "suite": "spill_reference_to_blocked_anchor",
   "description": "AREAS and ISREF read a spill reference to a blocked anchor as a reference, though the anchor shows #SPILL!.\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-24T20:27:25Z"
+    "generated_at": "2026-12-25T00:24:08Z"
   },
   "tolerance": {
     "abs": 0.0,

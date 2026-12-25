@@ -2,11 +2,11 @@
   "suite": "match_type_sign",
   "description": "MATCH reads match_type by its sign: any positive value is ascending, any negative descending, zero exact; a one-element array or one-cell range is a lookup array, a bare scalar is not.\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-24T15:01:12Z"
+    "generated_at": "2026-12-25T00:26:40Z"
   },
   "tolerance": {
     "abs": 0.0,

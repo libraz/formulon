@@ -2,11 +2,11 @@
   "suite": "undefined_name_range_endpoint",
   "description": "SHEETS and AREAS of a range whose endpoint is an undefined name: the range operator's #NAME? before the function counts\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-24T19:13:38Z"
+    "generated_at": "2026-12-25T00:24:41Z"
   },
   "tolerance": {
     "abs": 0.0,

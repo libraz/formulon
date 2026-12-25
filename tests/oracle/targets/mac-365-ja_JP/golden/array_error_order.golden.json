@@ -2,11 +2,11 @@
   "suite": "array_error_order",
   "description": "Which error or value a paired-array statistic, SUMPRODUCT-style matrix function, GROUPBY or PIVOTBY reports when its array arguments mix errors, blanks, text and mismatched shapes: the order in which argument errors, one-cell blanks, extent mismatches, the function argument and the filter are read.\n",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-18T18:04:37Z"
+    "generated_at": "2026-12-25T00:28:49Z"
   },
   "tolerance": {
     "abs": 0.0,

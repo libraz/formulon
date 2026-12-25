@@ -2,11 +2,11 @@
   "suite": "generator_zero_dimension",
   "description": "SEQUENCE, MUNIT and RANDARRAY dimension checks: a negative dimension is #VALUE! ahead of a zero one, and a zero dimension is #CALC! ahead of RANDARRAY's bounds check.",
   "environment": {
-    "excel_version": "16.118",
+    "excel_version": "16.118.1",
     "excel_locale": "ja-JP",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-12-19T12:28:16Z"
+    "generated_at": "2026-12-25T00:28:00Z"
   },
   "tolerance": {
     "abs": 0.0,
