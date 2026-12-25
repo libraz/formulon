@@ -13,9 +13,14 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
+#include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
+#include "io/xlsb/record_writer.h"
 #include "io/xlsb/scenario_records.h"
+#include "io/xlsb/tail_refs.h"
 #include "io/xlsb/writer.h"
+#include "sheet_metadata.h"
+#include "sheet_passthrough.h"
 #include "xlsb_twin_compare.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -130,6 +135,41 @@ TEST_P(XlsbScenarioConversion, XlsbRecordsSaveAsExcelsXlsxElement) {
 }
 
 INSTANTIATE_TEST_SUITE_P(ExcelPairs, XlsbScenarioConversion, ::testing::ValuesIn(kBooks));
+
+// A row delete that takes one scenario's last input cell from a block kept as read clamps the manager's shown index
+// to the scenarios left; an absent current index stays absent.
+TEST(XlsbScenarioEdit, RetainedBlockKeepsAnAbsentCurrentWhenAScenarioIsDropped) {
+  const std::vector<std::uint8_t> manager = {0xFF, 0xFF, 0x01, 0x00, 0xFF, 0xFF, 0xFF, 0xFF};
+  const std::vector<std::uint8_t> scenario = {1, 0, 0,   0, 0,    0,    0,    0,    0, 0, 1, 0,
+                                              0, 0, 's', 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0};
+  const auto cell = [](std::uint8_t row) {
+    return std::vector<std::uint8_t>{row, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, '1', 0};
+  };
+  XlsbSheetTail tail;
+  emit_record(tail.before_merges, kBrtBeginScenMan, manager);
+  for (const std::uint8_t row : {std::uint8_t{0}, std::uint8_t{4}}) {
+    emit_record(tail.before_merges, kBrtBeginSct, scenario);
+    emit_record(tail.before_merges, kBrtSlc, cell(row));
+    emit_record(tail.before_merges, kBrtEndSct, std::vector<std::uint8_t>{});
+  }
+  emit_record(tail.before_merges, kBrtEndScenMan, std::vector<std::uint8_t>{});
+
+  StructuralEdit edit;
+  edit.index = 4;
+  edit.count = 1;
+  edit.is_delete = true;
+  edit.row_axis = true;
+  remap_tail_child_refs(tail, edit);
+
+  const std::vector<FramedRecord> records = split_records(tail.before_merges);
+  ASSERT_EQ(records.size(), 5U);
+  ASSERT_EQ(records[0].type, kBrtBeginScenMan);
+  ASSERT_GE(records[0].payload.size, 4U);
+  EXPECT_EQ(records[0].payload.data[0], 0xFFU);  // current: absent
+  EXPECT_EQ(records[0].payload.data[1], 0xFFU);
+  EXPECT_EQ(records[0].payload.data[2], 0U);  // show: clamped to the one scenario left
+  EXPECT_EQ(records[0].payload.data[3], 0U);
+}
 
 /// A one-scenario block whose single input cell carries `deleted` as its deleted flag field.
 std::optional<std::string> DecodeWithDeletedFlag(std::uint8_t deleted) {

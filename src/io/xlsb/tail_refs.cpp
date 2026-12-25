@@ -716,7 +716,9 @@ void SettleScenarios(Edit& edit) {
     }
     std::vector<std::uint8_t> out = CurrentPayload(edit, man);
     for (std::size_t field = 0; field < 4U; field += 2U) {
-      if (load_u16(out.data() + field) >= remaining) {
+      // 0xFFFF is an absent current / shown index, which stays absent.
+      const std::uint16_t index = load_u16(out.data() + field);
+      if (index != 0xFFFFU && index >= remaining) {
         store_u16(out.data() + field, static_cast<std::uint16_t>(remaining - 1U));
       }
     }
