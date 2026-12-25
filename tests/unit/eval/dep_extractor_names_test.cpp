@@ -220,6 +220,32 @@ TEST(DepExtractor, LetBoundLambdaBodyIsExpandedOnCall) {
   EXPECT_EQ(deps.cell_deps[0], (CellNodeId{0U, 0U, 0U}));  // A1 in invoked body
 }
 
+TEST(DepExtractor, ParenthesisedNameCalleeExpandsWhatTheNameDenotes) {
+  Workbook wb = Workbook::create();
+  wb.set_defined_names({DefinedName{"Named", "LAMBDA(x,x+A1)", -1, false, ""}});
+  Arena arena;
+  const parser::AstNode* named = ParseFormula("(Named)(1)", arena);
+  ASSERT_NE(named, nullptr);
+  EXPECT_EQ(extract_deps(*named, CellNodeId{0U, 0U, 5U}, wb).cell_deps,
+            (std::vector<CellNodeId>{CellNodeId{0U, 0U, 0U}}));  // Named body A1
+  // A LET binding of the same spelling shadows the defined name.
+  const parser::AstNode* let = ParseFormula("LET(Named,LAMBDA(x,B1+x),(Named)(2))", arena);
+  ASSERT_NE(let, nullptr);
+  EXPECT_EQ(extract_deps(*let, CellNodeId{0U, 0U, 5U}, wb).cell_deps,
+            (std::vector<CellNodeId>{CellNodeId{0U, 0U, 1U}}));  // LET body B1
+}
+
+TEST(DepExtractor, ParenthesisedNameCalleeReturnsTheBoundLambdasReference) {
+  // The endpoint `(f)(D1)` is the LET lambda's result D1, not the same-spelled defined name's A1.
+  Workbook wb = Workbook::create();
+  wb.set_defined_names({DefinedName{"f", "LAMBDA(x,Sheet1!$A$1)", -1, false, ""}});
+  Arena arena;
+  const parser::AstNode* root = ParseFormula("LET(f,LAMBDA(x,x),SUM((f)(D1):D3))", arena);
+  ASSERT_NE(root, nullptr);
+  const std::vector<CellNodeId> d1_d3 = {CellNodeId{0U, 0U, 3U}, CellNodeId{0U, 1U, 3U}, CellNodeId{0U, 2U, 3U}};
+  EXPECT_EQ(Sorted(extract_deps(*root, CellNodeId{0U, 0U, 5U}, wb).cell_deps), d1_d3);
+}
+
 TEST(DepExtractor, NamedLambdaExpansionRestoresCallerLetBindings) {
   Workbook wb = Workbook::create();
   wb.set_defined_names({DefinedName{"Named", "LAMBDA(x,x+A1)", -1, false, ""}});

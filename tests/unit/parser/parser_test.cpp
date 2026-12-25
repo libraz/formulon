@@ -323,6 +323,14 @@ TEST(ParserAtoms, SheetQualifiedNameCall) {
   EXPECT_EQ(ParseToSexpr("=Fn(1)"), "(call Fn (num 1))");
 }
 
+// A parenthesised name is a callee too: `(Fn)(1)` calls what Fn names.
+TEST(ParserAtoms, ParenthesisedNameCall) {
+  EXPECT_EQ(ParseToSexpr("=(Fn)(1)"), "(lambda-call (name Fn) (num 1))");
+  EXPECT_EQ(ParseToSexpr("=((Fn))()"), "(lambda-call (name Fn))");
+  EXPECT_EQ(ParseToSexpr("=(Curry)(1)(2)"), "(lambda-call (lambda-call (name Curry) (num 1)) (num 2))");
+  EXPECT_EQ(ParseToSexpr("=(Fn)"), "(name Fn)");
+}
+
 TEST(ParserAtoms, SheetQualifiedNameCarriesScope) {
   Arena a;
   Parser p("='My Sheet'!Rate", a);

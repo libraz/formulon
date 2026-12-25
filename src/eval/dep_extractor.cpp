@@ -879,6 +879,17 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
       if (callee.kind() == parser::NodeKind::Lambda) {
         return lambda_result_footprint(callee, argument_footprints(node.as_lambda_call_arity(), arg_at, state), state);
       }
+      if (const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(callee, state); lexical != nullptr) {
+        if (lexical->lambda != nullptr) {
+          return lambda_result_footprint(*lexical->lambda,
+                                         argument_footprints(node.as_lambda_call_arity(), arg_at, state), state);
+        }
+        if (lexical->named_lambda != nullptr) {
+          return named_lambda_footprint(*lexical->named_lambda,
+                                        argument_footprints(node.as_lambda_call_arity(), arg_at, state), state);
+        }
+        return std::nullopt;
+      }
       if (is_defined_name_ref(callee)) {
         if (const DefinedName* def = find_name_ref_definition(callee, state); def != nullptr) {
           return named_lambda_footprint(*def, argument_footprints(node.as_lambda_call_arity(), arg_at, state), state);
@@ -1482,11 +1493,16 @@ void walk_lambda_call(const parser::AstNode& node, WalkState& state) {
     return;
   }
   DeferredArgs deferred(arity);
+  // `(f)(5)` calls what the name denotes, a LET or LAMBDA binding first, as `f(5)` does.
+  const WalkState::LexicalBinding* lexical = lookup_unqualified_lexical(callee, state);
+  const parser::AstNode* lexical_lambda = lexical != nullptr ? lexical->lambda : nullptr;
+  const DefinedName* lexical_named = lexical != nullptr ? lexical->named_lambda : nullptr;
   const DefinedName* def = nullptr;
-  if (is_defined_name_ref(callee)) {
+  if (lexical == nullptr && is_defined_name_ref(callee)) {
     def = find_name_ref_definition(callee, state);
   }
-  if (callee.kind() == parser::NodeKind::Lambda || def != nullptr) {
+  if (callee.kind() == parser::NodeKind::Lambda || def != nullptr || lexical_lambda != nullptr ||
+      lexical_named != nullptr) {
     for (std::uint32_t i = 0; i < arity; ++i) {
       deferred[i] = bind_arg(node.as_lambda_call_arg(i), state);
     }
@@ -1496,21 +1512,23 @@ void walk_lambda_call(const parser::AstNode& node, WalkState& state) {
     // lambda *value*, the body IS evaluated here, so its cell refs and
     // volatile calls are genuine dependencies that must reach the graph.
     walk_invoked_lambda_body(callee, state, &deferred);
-  } else if (is_defined_name_ref(callee)) {
-    // `Sheet1!Fn(5)` / `[0]!Fn(5)`: qualified spellings of `Fn(5)`, which
-    // invoke the definition just as the `Call` case does.
+  } else if (lexical_lambda != nullptr) {
+    walk_invoked_lambda_body(*lexical_lambda, state, &deferred);
+  } else if (lexical_named != nullptr) {
+    expand_defined_name(*lexical_named, state, /*invoked=*/true, &deferred);
+  } else if (lexical == nullptr && is_defined_name_ref(callee)) {
+    // `Sheet1!Fn(5)` / `[0]!Fn(5)` / `(Fn)(5)`: other spellings of `Fn(5)`,
+    // which invoke the definition just as the `Call` case does.
     if (def != nullptr) {
       expand_defined_name(*def, state, /*invoked=*/true, &deferred);
     }
   } else {
-    // The remaining callee kind is a nested `LambdaCall` (currying,
-    // e.g. `LAMBDA(x, LAMBDA(y, x+y))(3)(4)`): the parser gates this
-    // postfix `(` to a `Lambda`, a `LambdaCall` or a qualified name,
-    // and an unqualified named callee (`=MyLambda(5)`) parses as
-    // a `Call` handled above. Walking generically here recurses back
-    // into this same `case` (or into `Lambda`, at the base of the curry
-    // chain), which is what still surfaces the chain's embedded refs
-    // and volatile calls.
+    // A nested `LambdaCall` (currying, e.g. `LAMBDA(x, LAMBDA(y, x+y))(3)(4)`)
+    // or a binding that holds no lambda; an unparenthesised unqualified
+    // callee (`=MyLambda(5)`) parses as a `Call`, walked by `walk_call`.
+    // Walking generically here recurses back into this same `case` (or into
+    // `Lambda`, at the base of the curry chain), which is what still surfaces
+    // the chain's embedded refs and volatile calls.
     walk(callee, state);
   }
   for (std::uint32_t i = 0; i < arity; ++i) {

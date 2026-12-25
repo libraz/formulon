@@ -182,12 +182,12 @@ bool IsBareCell(const AstNode& node) noexcept {
   return IsCellRef(node) && node.as_ref().sheet.empty() && node.paren_depth() == 0U;
 }
 
-// Whether an `(` after `node` can open a LambdaCall: a lambda, a call or LET result,
-// a sheet-, self-book- or other-book-qualified name, or a cell/area/whole-axis/union/intersection callee.
+// Whether an `(` after `node` can open a LambdaCall: a lambda, a call or LET result, a parenthesised name
+// (`(Fn)(1)`), a sheet-, self-book- or other-book-qualified name, or a cell/area/whole-axis/union/intersection callee.
 bool IsCallableLhs(const AstNode& node) noexcept {
   const NodeKind lk = node.kind();
-  const bool sheet_name = (lk == NodeKind::NameRef && !node.as_name_sheet().empty()) || is_self_book_name_ref(node) ||
-                          is_book_scope_external_name(node);
+  const bool sheet_name = (lk == NodeKind::NameRef && (!node.as_name_sheet().empty() || node.paren_depth() > 0U)) ||
+                          is_self_book_name_ref(node) || is_book_scope_external_name(node);
   // A cell, an area (`C1:D2(1)`), a whole row or column (`1:1(1)`, `B:B(1)`) or, parenthesised, a union or
   // intersection invoked as a callee; Excel yields #REF!.
   const bool cell_callee =

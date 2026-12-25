@@ -387,6 +387,8 @@ TEST(AstFormat, CellReferenceCallee) {
   ExpectRoundTripsToSame("=Sheet1!A1(1)");
   ExpectRoundTripsToSame("=Sheet1!LOG10(100)");
   ExpectRoundTripsToSame("=(LOG10)(100)");
+  ExpectRoundTripsToSame("=(Fn)(1)");
+  ExpectRoundTripsToSame("=((Fn))(1)(2)");
   ExpectRoundTripsToSame("=(A1:A2)(1)");
   ExpectRoundTripsToSame("=A1:A2(1)");
   ExpectRoundTripsToSame("=A1:B2:C3(1)");

@@ -667,6 +667,18 @@ TEST(DefinedNameResolve, SheetNamedLambdaShadowsWorkbookLambda) {
   EXPECT_DOUBLE_EQ(global.as_number(), 3.0);
 }
 
+TEST(DefinedNameResolve, ParenthesisedNameCallsItsLambda) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& s = wb.sheet(wb.add_sheet("Sheet1"));
+  wb.set_defined_names({DefinedName{"Fn", "LAMBDA(x,x+1)", -1, false, ""}});
+  EvalState state;
+  EvalContext ctx(wb, s, state);
+  Arena a;
+  const Value v = EvalOrDie("=(Fn)(1)", a, ctx);
+  ASSERT_TRUE(v.is_number()) << v.debug_to_string();
+  EXPECT_DOUBLE_EQ(v.as_number(), 2.0);
+}
+
 TEST(DefinedNameResolve, LexicalLambdaShadowsDefinedLambda) {
   Workbook wb = Workbook::create_empty();
   Sheet& s = wb.sheet(wb.add_sheet("Sheet1"));
