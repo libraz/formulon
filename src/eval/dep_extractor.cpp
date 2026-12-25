@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -80,6 +81,13 @@ struct WalkState {
     bool spill = false;
   };
 
+  /// One binding in a lexical environment, linked to the environment it extends. Frames live in `env_arena` for
+  /// the whole walk, so an environment captured where a name is bound stays valid wherever the name is used.
+  struct EnvFrame {
+    LexicalBinding binding;
+    const EnvFrame* parent;
+  };
+
   ExtractedDeps* out;
   std::unordered_set<CellNodeId, CellNodeIdHash> seen;
   std::uint16_t current_sheet_id;
@@ -90,7 +98,9 @@ struct WalkState {
   std::uint16_t name_scope_sheet_id;
   const Workbook* workbook;
   std::vector<const DefinedName*> name_stack;
-  std::vector<LexicalBinding> lexical_stack;
+  /// The innermost LET / LAMBDA binding in scope; nullptr at a formula's top and inside a defined name's body.
+  const EnvFrame* env = nullptr;
+  std::deque<EnvFrame> env_arena;
   std::vector<const parser::AstNode*> lambda_stack;
   /// Set just before walking a call that sits in a position-only slot, and
   /// consumed by that call: the reference it returns is only positioned too.
@@ -120,12 +130,18 @@ bool call_binds_name(std::string_view name) {
 }
 
 const WalkState::LexicalBinding* lookup_lexical(std::string_view name, const WalkState& state) {
-  for (auto it = state.lexical_stack.rbegin(); it != state.lexical_stack.rend(); ++it) {
-    if (strings::case_insensitive_eq(it->name, name)) {
-      return &*it;
+  for (const WalkState::EnvFrame* frame = state.env; frame != nullptr; frame = frame->parent) {
+    if (strings::case_insensitive_eq(frame->binding.name, name)) {
+      return &frame->binding;
     }
   }
   return nullptr;
+}
+
+// Extends the current environment with `binding`; the caller restores `state.env` to leave the scope.
+void push_binding(WalkState& state, const WalkState::LexicalBinding& binding) {
+  state.env_arena.push_back(WalkState::EnvFrame{binding, state.env});
+  state.env = &state.env_arena.back();
 }
 
 // The lexical binding an unqualified `NameRef` denotes, or nullptr for any
@@ -407,15 +423,14 @@ void walk_invoked_lambda_body(const parser::AstNode& lambda, WalkState& state, c
     return;
   }
   state.lambda_stack.push_back(&lambda);
+  const WalkState::EnvFrame* const outer = state.env;
   const std::uint32_t param_count = lambda.as_lambda_param_count();
   for (std::uint32_t i = 0; i < param_count; ++i) {
     const BoundArg* bound = (args != nullptr && i < args->size()) ? &(*args)[i] : nullptr;
-    state.lexical_stack.push_back(param_binding(lambda.as_lambda_param(i), bound));
+    push_binding(state, param_binding(lambda.as_lambda_param(i), bound));
   }
   walk(lambda.as_lambda_body(), state);
-  for (std::uint32_t i = 0; i < param_count; ++i) {
-    state.lexical_stack.pop_back();
-  }
+  state.env = outer;
   state.lambda_stack.pop_back();
   walk_deferred_args(args, param_count, state);
 }
@@ -436,7 +451,7 @@ void scan_lambda_value(const parser::AstNode& lambda, WalkState& state) {
 /// State `enter_defined_name_body` replaces and `leave_defined_name_body`
 /// restores.
 struct DefinedNameFrame {
-  std::vector<WalkState::LexicalBinding> saved_lexical;
+  const WalkState::EnvFrame* saved_env = nullptr;
   std::uint16_t saved_scope = 0;
 };
 
@@ -465,7 +480,8 @@ const parser::AstNode* enter_defined_name_body(const DefinedName& def, WalkState
   // extractor's lexical shadow stack isolated for the same reason: a LET
   // binding at the call site must not hide a workbook name referenced by the
   // definition body.
-  frame.saved_lexical.swap(state.lexical_stack);
+  frame.saved_env = state.env;
+  state.env = nullptr;
   // A sheet-local body binds its names in the owning sheet's scope, as
   // `resolve_defined_name` evaluates it.
   frame.saved_scope = state.name_scope_sheet_id;
@@ -479,7 +495,7 @@ const parser::AstNode* enter_defined_name_body(const DefinedName& def, WalkState
 void leave_defined_name_body(WalkState& state, DefinedNameFrame& frame) {
   state.name_stack.pop_back();
   state.name_scope_sheet_id = frame.saved_scope;
-  state.lexical_stack.swap(frame.saved_lexical);
+  state.env = frame.saved_env;
 }
 
 // Expands a defined-name reference, recursing into its body through the
@@ -714,12 +730,12 @@ std::optional<Footprint> lambda_result_footprint(const parser::AstNode& lambda, 
     return std::nullopt;
   }
   state.lambda_stack.push_back(&lambda);
-  const std::size_t depth = state.lexical_stack.size();
+  const WalkState::EnvFrame* const outer = state.env;
   for (std::uint32_t i = 0; i < lambda.as_lambda_param_count(); ++i) {
-    state.lexical_stack.push_back(param_binding(lambda.as_lambda_param(i), i < params.size() ? &params[i] : nullptr));
+    push_binding(state, param_binding(lambda.as_lambda_param(i), i < params.size() ? &params[i] : nullptr));
   }
   std::optional<Footprint> out = reference_footprint(lambda.as_lambda_body(), state);
-  state.lexical_stack.resize(depth);
+  state.env = outer;
   state.lambda_stack.pop_back();
   return out;
 }
@@ -895,12 +911,12 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
     }
 
     case parser::NodeKind::LetBinding: {
-      const std::size_t depth = state.lexical_stack.size();
+      const WalkState::EnvFrame* const outer = state.env;
       for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
-        state.lexical_stack.push_back(let_binding(node, i, state));
+        push_binding(state, let_binding(node, i, state));
       }
       std::optional<Footprint> out = reference_footprint(node.as_let_body(), state);
-      state.lexical_stack.resize(depth);
+      state.env = outer;
       return out;
     }
 
@@ -1501,16 +1517,16 @@ void walk_let_binding(const parser::AstNode& node, WalkState& state) {
   // stack, so a bound name reaching the `NameRef` case shadows a
   // workbook-scoped defined name of the same identifier.
   const std::uint32_t binding_count = node.as_let_binding_count();
-  const std::size_t saved_lexical_depth = state.lexical_stack.size();
+  const WalkState::EnvFrame* const outer = state.env;
   for (std::uint32_t i = 0; i < binding_count; ++i) {
     WalkState::LexicalBinding binding = let_binding(node, i, state);
     if (binding.deferred == nullptr) {
       walk(node.as_let_binding_expr(i), state);
     }
-    state.lexical_stack.push_back(binding);
+    push_binding(state, binding);
   }
   walk(node.as_let_body(), state);
-  state.lexical_stack.resize(saved_lexical_depth);
+  state.env = outer;
 }
 
 void walk_called_lambda(const parser::AstNode& lambda, WalkState& state, std::uint32_t calls) {
@@ -1522,14 +1538,12 @@ void walk_called_lambda(const parser::AstNode& lambda, WalkState& state, std::ui
     return;
   }
   state.lambda_stack.push_back(&lambda);
-  const std::uint32_t param_count = lambda.as_lambda_param_count();
-  for (std::uint32_t i = 0; i < param_count; ++i) {
-    state.lexical_stack.push_back(param_binding(lambda.as_lambda_param(i), nullptr));
+  const WalkState::EnvFrame* const outer = state.env;
+  for (std::uint32_t i = 0; i < lambda.as_lambda_param_count(); ++i) {
+    push_binding(state, param_binding(lambda.as_lambda_param(i), nullptr));
   }
   walk_called_lambdas(lambda.as_lambda_body(), state, calls - 1U);
-  for (std::uint32_t i = 0; i < param_count; ++i) {
-    state.lexical_stack.pop_back();
-  }
+  state.env = outer;
   state.lambda_stack.pop_back();
 }
 
@@ -1571,12 +1585,12 @@ void walk_called_lambdas(const parser::AstNode& node, WalkState& state, std::uin
       }
       return;
     case parser::NodeKind::LetBinding: {
-      const std::size_t depth = state.lexical_stack.size();
+      const WalkState::EnvFrame* const outer = state.env;
       for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
-        state.lexical_stack.push_back(let_binding(node, i, state));
+        push_binding(state, let_binding(node, i, state));
       }
       walk_called_lambdas(node.as_let_body(), state, calls);
-      state.lexical_stack.resize(depth);
+      state.env = outer;
       return;
     }
     case parser::NodeKind::LambdaCall:
@@ -1782,7 +1796,8 @@ ExtractedDeps extract_deps(const parser::AstNode& node, CellNodeId formula_cell,
   // Whether a call names a built-in or a bound name depends on the book's host.
   const ScopedEvalProfile profile_scope(workbook.excel_profile(), workbook.text_index_unit());
   const DefinedNameTable::BodyReadScope reading(workbook.defined_name_table());
-  WalkState state{&deps, {}, formula_cell.sheet_id, formula_cell.row, formula_cell.sheet_id, &workbook, {}, {}, {}};
+  WalkState state{&deps, {}, formula_cell.sheet_id, formula_cell.row, formula_cell.sheet_id, &workbook, {}, nullptr,
+                  {},    {}};
   walk(node, state);
   deps.calls_external_name = state.calls_external_name;
   deps.calls_getpivotdata = state.calls_getpivotdata;
