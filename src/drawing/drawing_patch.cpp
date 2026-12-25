@@ -313,8 +313,8 @@ Expected<void, Error> update_picture(Workbook& wb, std::size_t sheet, std::uint3
   if (changed) {
     before = part_bytes(wb, path);
     if (!xfrm) {
-      xfrm = props.prepend_child(
-          (prefix_of(child_local(child_local(anchor_content(target), "blipFill"), "blip")) + "xfrm").c_str());
+      const pugi::xml_node blip = child_local(child_local(anchor_content(target), "blipFill"), "blip");
+      xfrm = props.prepend_child((std::string(io::qname_prefix_colon(blip.name())) + "xfrm").c_str());
     }
     const std::vector<GluedEnd> glued = glued_ends(root);
     const bool was_swapped = swaps_box(xfrm);

@@ -254,13 +254,6 @@ int channel_of(std::string_view name) {
   return -1;
 }
 
-/// The namespace prefix of an element's qualified name; empty when it has none.
-std::string_view prefix_of(const xml_node& node) {
-  const std::string_view qname = node.name();
-  const std::size_t colon = qname.find(':');
-  return colon == std::string_view::npos ? std::string_view() : qname.substr(0, colon);
-}
-
 std::string_view scheme_name_of(std::uint32_t theme) {
   return kSchemeNames[std::min<std::uint32_t>(theme, 11U)];
 }
@@ -493,13 +486,13 @@ std::optional<DrawingColor> parse_drawing_color(const Workbook* wb, const xml_no
   } else {
     return std::nullopt;
   }
-  const std::string_view own_prefix = prefix_of(clr);
+  const std::string_view own_prefix = io::qname_prefix(clr.name());
   for (xml_node child = clr.first_child(); child; child = child.next_sibling()) {
     if (child.type() != pugi::node_element) {
       continue;
     }
     const std::string_view name = io::local_name(child);
-    if (prefix_of(child) != own_prefix) {
+    if (io::qname_prefix(child.name()) != own_prefix) {
       return std::nullopt;
     }
     ColorTransform t;

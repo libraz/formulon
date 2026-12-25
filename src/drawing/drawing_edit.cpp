@@ -323,17 +323,13 @@ pugi::xml_node insertion_point(const pugi::xml_node& root, const pugi::xml_node&
   return {};
 }
 
-std::string prefix_of(const pugi::xml_node& node) {
-  return std::string(io::qname_prefix_colon(node.name()));
-}
-
 namespace {
 
 // Writes marker `tag`, creating it after `after` (or first) when absent.
 pugi::xml_node put_marker(pugi::xml_node anchor, const pugi::xml_node& after, const char* tag, const AnchorPoint& p) {
   pugi::xml_node marker = child_local(anchor, tag);
   if (!marker) {
-    const std::string pre = prefix_of(anchor);
+    const std::string pre(io::qname_prefix_colon(anchor.name()));
     marker = after ? anchor.insert_child_after((pre + tag).c_str(), after) : anchor.prepend_child((pre + tag).c_str());
     append_marker_parts(marker, pre);
   }
@@ -357,7 +353,7 @@ void place_anchor(pugi::xml_node anchor, const Placement& p) {
   const DrawingObject current = read_drawing_object(anchor, {});
   const bool two = p.kind == AnchorKind::kTwoCell;
   if (current.anchor_kind != p.kind) {
-    anchor.set_name((prefix_of(anchor) + anchor_tag(p.kind)).c_str());
+    anchor.set_name((std::string(io::qname_prefix_colon(anchor.name())) + anchor_tag(p.kind)).c_str());
     anchor.remove_attribute("editAs");
     for (const char* name : {"pos", "ext", "to"}) {
       anchor.remove_child(child_local(anchor, name));
@@ -381,7 +377,7 @@ void place_anchor(pugi::xml_node anchor, const Placement& p) {
   } else {
     pugi::xml_node ext = child_local(anchor, "ext");
     if (!ext) {
-      ext = anchor.insert_child_after((prefix_of(anchor) + "ext").c_str(), from);
+      ext = anchor.insert_child_after((std::string(io::qname_prefix_colon(anchor.name())) + "ext").c_str(), from);
     }
     io::set_attr(ext, "cx", p.box_w);
     io::set_attr(ext, "cy", p.box_h);

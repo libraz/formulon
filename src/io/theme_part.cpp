@@ -29,11 +29,6 @@ constexpr const char* kDefaultThemePath = "xl/theme/theme1.xml";
 constexpr std::array<const char*, kThemeColorCount> kSchemeNames = {
     "dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"};
 
-/// Namespace prefix including the trailing colon, or empty.
-std::string prefix_of(const char* qualified) {
-  return std::string(qname_prefix_colon(qualified));
-}
-
 pugi::xml_node clr_scheme_of(const pugi::xml_document& doc) {
   return child_local(child_local(doc.document_element(), "themeElements"), "clrScheme");
 }
@@ -235,14 +230,14 @@ void set_script_face(pugi::xml_node font_node, std::string_view script, std::str
     set_attr(existing, "typeface", typeface);
     return;
   }
-  pugi::xml_node added = font_node.append_child((prefix_of(font_node.name()) + "font").c_str());
+  pugi::xml_node added = font_node.append_child((std::string(qname_prefix_colon(font_node.name())) + "font").c_str());
   set_attr(added, "script", script);
   set_attr(added, "typeface", typeface);
 }
 
 /// Writes the Latin and East Asian faces of one `a:majorFont` / `a:minorFont`.
 void patch_font(pugi::xml_node font_node, const std::string& latin, const std::string& east_asian) {
-  const std::string prefix = prefix_of(font_node.name());
+  const std::string prefix(qname_prefix_colon(font_node.name()));
   pugi::xml_node latin_node = child_local(font_node, "latin");
   if (!latin_node) {
     latin_node = font_node.prepend_child((prefix + "latin").c_str());
@@ -387,7 +382,7 @@ Expected<void, Error> set_theme_colors(Workbook& wb, const ThemeColors& colors) 
     return Expected<void, Error>(std::move(path_or.error()));
   }
   const pugi::xml_node clr = clr_scheme_of(doc);
-  const std::string prefix = prefix_of(clr.name());
+  const std::string prefix(qname_prefix_colon(clr.name()));
   for (std::size_t i = 0; i < kThemeColorCount; ++i) {
     pugi::xml_node slot = child_local(clr, kSchemeNames[i]);
     while (slot.first_child()) {

@@ -283,9 +283,6 @@ void append_rel(pugi::xml_document& rels_doc, const std::string& id, std::string
 // Whether `row` and `col` lie inside the sheet grid.
 bool cell_in_range(std::uint32_t row, std::uint32_t col);
 
-// The namespace prefix of `node`'s qualified name, colon included.
-std::string prefix_of(const pugi::xml_node& node);
-
 // The object filter that admits slicer frames only.
 bool is_slicer_object(const pugi::xml_node& anchor, DrawingObjectKind kind);
 
