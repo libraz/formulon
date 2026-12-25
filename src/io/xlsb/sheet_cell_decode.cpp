@@ -210,7 +210,10 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
                                                      const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
                                                      const std::vector<PhoneticProperties>& sst_phonetic_props,
                                                      std::deque<std::string>& text_storage) {
+  // A pending `BrtCellMeta` names this record; a literal cell carries no formula for it to mark.
+  state.pending_cell_meta = 0U;
   if (!state.row_seen) {
+    state.pending_value_meta = 0U;
     return RecordDisposition::kAccounted;
   }
   ByteSpan p = rec.payload;

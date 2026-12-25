@@ -700,11 +700,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
           const Value& anchor_value =
               region != nullptr && !region->cells.empty() ? region->cells.front() : cell->cached_value;
           bool downgraded_to_literal = false;
-          if (dynamic) {
-            cell_payload.clear();
-            emit_u32(cell_payload, dynamic_array_ifmd);  // XLDAPR dynamic-array metadata entry
-            emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtCellMeta), cell_payload);
-          }
+          const std::size_t meta_at = body.size();
           emit_value_meta(row, col, anchor_value);
           RETURN_IF_ERROR(emit_array_anchor(body, cell_payload, *cell, anchor_value, recalc.always_calculates,
                                             recalc.calculate_on_open, col, xf, row, last_row, last_col, sheet_names,
@@ -712,6 +708,14 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
                                             &downgraded_to_literal, name_shapes, host_itab));
           if (downgraded_to_literal) {
             downgraded_array_anchors.insert(dynamic_array_cell_key(row, col));
+          } else if (dynamic) {
+            // The `BrtCellMeta` naming the XLDAPR entry goes ahead of the anchor once it is known to stay a
+            // formula; ahead of a literal it would mark the next formula record instead.
+            std::vector<std::uint8_t> meta;
+            cell_payload.clear();
+            emit_u32(cell_payload, dynamic_array_ifmd);
+            emit_record(meta, static_cast<std::uint16_t>(XlsbRecordType::BrtCellMeta), cell_payload);
+            body.insert(body.begin() + static_cast<std::ptrdiff_t>(meta_at), meta.begin(), meta.end());
           }
         } else if (const DataTable* table = sheet.data_table_anchored_at(row, col);
                    table != nullptr && cell->formula_text.empty()) {

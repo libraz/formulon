@@ -700,6 +700,9 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
     case XlsbRecordType::BrtFmlaBool:
     case XlsbRecordType::BrtFmlaError: {
       if (!state.row_seen) {
+        // The pending metadata named this record, which is dropped with it.
+        state.pending_cell_meta = 0U;
+        state.pending_value_meta = 0U;
         return RecordDisposition::kAccounted;
       }
       // All four formula records share the same prefix:

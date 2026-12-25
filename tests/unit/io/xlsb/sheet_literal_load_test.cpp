@@ -6,6 +6,7 @@
 #include <deque>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "cell.h"
@@ -51,6 +52,27 @@ void Blank(std::vector<std::uint8_t>& body, std::uint32_t col, std::uint32_t xf)
   std::vector<std::uint8_t> p;
   CellHeader(p, col, xf);
   AppendRecord(body, 1, p);  // BrtCellBlank
+}
+
+// A formula cell `=1` (PtgInt) with a numeric cached value.
+void FormulaOne(std::vector<std::uint8_t>& body, std::uint32_t col) {
+  std::vector<std::uint8_t> p;
+  CellHeader(p, col, 0);
+  AppendDouble(p, 1);
+  AppendU8(p, 0);
+  AppendU8(p, 0);   // grbitFlags
+  AppendU32(p, 3);  // cce
+  AppendU8(p, 0x1E);
+  AppendU8(p, 1);
+  AppendU8(p, 0);            // PtgInt 1
+  AppendU32(p, 0);           // cb
+  AppendRecord(body, 9, p);  // BrtFmlaNum
+}
+
+void CellMeta(std::vector<std::uint8_t>& body, std::uint32_t ifmd) {
+  std::vector<std::uint8_t> p;
+  AppendU32(p, ifmd);
+  AppendRecord(body, 49, p);  // BrtCellMeta
 }
 
 std::vector<std::uint32_t> StoredColumns(const Sheet& sheet, std::uint32_t row) {
@@ -121,6 +143,57 @@ TEST(XlsbSheetLiteralLoad, LiteralCellsKeepColumnOrderStylesAndDuplicates) {
   ASSERT_TRUE(blank.has_value());
   EXPECT_EQ(blank->xf, 2U);
   EXPECT_TRUE(blank->explicit_xf);
+}
+
+// A `BrtCellMeta` names the cell record that follows it: ahead of a literal cell, or of a cell dropped
+// before any row header, it marks nothing, and the next formula cell stays unmarked.
+TEST(XlsbSheetLiteralLoad, CellMetaAheadOfALiteralMarksNoLaterFormula) {
+  std::vector<std::uint8_t> body;
+  AppendRecord(body, 129, {});  // BrtBeginSheet
+  AppendRecord(body, 145, {});  // BrtBeginSheetData
+  CellMeta(body, 1);
+  Real(body, 3, 0, 4);  // before any row: dropped
+  Row(body, 0);
+  FormulaOne(body, 0);
+  CellMeta(body, 1);
+  Real(body, 1, 0, 2);
+  FormulaOne(body, 2);
+  CellMeta(body, 1);
+  FormulaOne(body, 3);          // the one cell its BrtCellMeta names
+  AppendRecord(body, 146, {});  // BrtEndSheetData
+  AppendRecord(body, 130, {});  // BrtEndSheet
+
+  Workbook wb = Workbook::create();
+  std::deque<std::string> text_storage;
+  std::uint32_t undecoded = 0;
+  auto decoded = DecodeSheetBin(body, 0, wb, {}, {}, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
+                                /*rich_errors=*/nullptr, /*deferred=*/nullptr,
+                                /*verbatim_value_entries=*/std::nullopt);
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  using Marked = std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>;
+  EXPECT_EQ(decoded.value().cell_metadata, (std::vector<Marked>{Marked{0U, 3U, 1U}}));
+}
+
+// A formula cell dropped before any row header takes its pending `BrtCellMeta` with it.
+TEST(XlsbSheetLiteralLoad, CellMetaAheadOfADroppedFormulaMarksNoLaterFormula) {
+  std::vector<std::uint8_t> body;
+  AppendRecord(body, 129, {});  // BrtBeginSheet
+  AppendRecord(body, 145, {});  // BrtBeginSheetData
+  CellMeta(body, 1);
+  FormulaOne(body, 4);  // before any row: dropped
+  Row(body, 0);
+  FormulaOne(body, 0);
+  AppendRecord(body, 146, {});  // BrtEndSheetData
+  AppendRecord(body, 130, {});  // BrtEndSheet
+
+  Workbook wb = Workbook::create();
+  std::deque<std::string> text_storage;
+  std::uint32_t undecoded = 0;
+  auto decoded = DecodeSheetBin(body, 0, wb, {}, {}, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
+                                /*rich_errors=*/nullptr, /*deferred=*/nullptr,
+                                /*verbatim_value_entries=*/std::nullopt);
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  EXPECT_TRUE(decoded.value().cell_metadata.empty());
 }
 
 }  // namespace

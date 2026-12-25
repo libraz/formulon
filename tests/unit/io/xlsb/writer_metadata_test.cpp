@@ -660,6 +660,32 @@ TEST(XlsbWriter, EmitsDynamicArrayMetadataForSingleCellArrayAnchors) {
   EXPECT_TRUE(found_array_formula);
 }
 
+// A dynamic-array anchor whose formula cannot be encoded is saved as its value alone, with no `BrtCellMeta`
+// ahead of it; one there would mark the next formula record, here the plain `=C1:C3` below it.
+TEST(XlsbWriter, DowngradedDynamicAnchorLeavesTheNextFormulaPlain) {
+  std::string args = "1";
+  for (int i = 1; i < 256; ++i) {
+    args += ",1";
+  }
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Downgrade"));
+  sheet.set_cell_formula(0U, 0U, "=SUM(" + args + ")");  // 256 arguments: no Ptg encoding
+  sheet.set_cell_dynamic_array(0U, 0U, true);
+  sheet.set_cell_formula(1U, 0U, "=C1:C3");
+
+  const SheetMetaScan scan = WriteAndScanFirstSheet(wb);
+  EXPECT_TRUE(scan.cell_meta_indices.empty());
+
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  auto loaded = read_xlsb(SpanOf(bytes_or.value()));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Cell* plain = loaded.value().workbook.sheet(0).cell_at(1U, 0U);
+  ASSERT_NE(plain, nullptr);
+  EXPECT_FALSE(plain->formula_text.empty());
+  EXPECT_FALSE(plain->dynamic_array);
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io
