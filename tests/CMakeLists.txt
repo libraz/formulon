@@ -573,6 +573,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/lazy_range_arg_shapes_test.cpp
   unit/eval/builtins_regex_test.cpp
   unit/eval/builtins_distributions_ext2_test.cpp
+  unit/eval/binom_inv_trials_range_test.cpp
   unit/eval/builtins_math5_test.cpp
   unit/eval/text_ops_test.cpp
   unit/eval/let_test.cpp

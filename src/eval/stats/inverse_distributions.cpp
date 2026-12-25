@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "eval/excel_math.h"
 #include "eval/stats/flushed_ops.h"
@@ -440,6 +441,11 @@ double binom_inv_excel(double n, double p, double alpha) noexcept {
   if (binom_cdf_excel(0.0, nd, p) > alpha) {
     return 0.0;
   }
+  // The bisection runs over int64 counts; trials past that range have no answer here and fall to #NUM!. Below it,
+  // every count stays at most nd + 1 and the midpoint is taken without adding the two ends.
+  if (!(nd < static_cast<double>(std::numeric_limits<std::int64_t>::max()))) {
+    return std::numeric_limits<double>::quiet_NaN();
+  }
   std::int64_t hi = static_cast<std::int64_t>(nd) + 1;
   std::int64_t mid = hi >> 1;
   if (hi < 2) {
@@ -452,7 +458,7 @@ double binom_inv_excel(double n, double p, double alpha) noexcept {
       mid = hi;
     }
     hi = mid;
-    mid = (lo + hi) >> 1;
+    mid = lo + (hi - lo) / 2;
     if (!(mid > lo)) {
       break;
     }
