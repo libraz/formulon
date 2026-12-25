@@ -470,3 +470,63 @@ constexpr HandleMethod kHandleMethods[] = {
     {"updateTable", "Table.update", 2},
     {"updateTableStyleOptions", "Table.updateStyleOptions", 2},
 };
+
+/// A raw method an `ooxml` class publishes: the class its argument errors name.
+struct OoxmlMethod {
+  const char* raw;
+  const char* owner;
+};
+
+// Sorted by raw name.
+constexpr OoxmlMethod kOoxmlMethods[] = {
+    {"addBorder", "WorkbookOoxml"},
+    {"addCellStyleXf", "WorkbookOoxml"},
+    {"addCellXf", "WorkbookOoxml"},
+    {"addDxf", "WorkbookOoxml"},
+    {"addFill", "WorkbookOoxml"},
+    {"addFont", "WorkbookOoxml"},
+    {"addNumberFormat", "WorkbookOoxml"},
+    {"getAutoFilterXml", "SheetOoxml"},
+    {"getBorder", "WorkbookOoxml"},
+    {"getCellStyleXf", "WorkbookOoxml"},
+    {"getCellXf", "WorkbookOoxml"},
+    {"getCellXfIndex", "SheetOoxml"},
+    {"getColumnXfIndex", "SheetOoxml"},
+    {"getDxf", "WorkbookOoxml"},
+    {"getEffectiveStyle", "SheetOoxml"},
+    {"getFill", "WorkbookOoxml"},
+    {"getFont", "WorkbookOoxml"},
+    {"getHeaderFooterXml", "SheetOoxml"},
+    {"getNumberFormat", "WorkbookOoxml"},
+    {"getPageMarginsXml", "SheetOoxml"},
+    {"getPageSetupXml", "SheetOoxml"},
+    {"getPrintOptionsXml", "SheetOoxml"},
+    {"getRangeXfBases", "SheetOoxml"},
+    {"getRangeXfBasesExcluding", "SheetOoxml"},
+    {"getRowXfIndex", "SheetOoxml"},
+    {"getSheetPrXml", "SheetOoxml"},
+    {"hasPassthrough", "WorkbookOoxml"},
+    {"listCellXfIndices", "SheetOoxml"},
+    {"remapRangeXfs", "SheetOoxml"},
+    {"resetCellXfIndex", "SheetOoxml"},
+    {"resetColumnXfIndex", "SheetOoxml"},
+    {"resetRowXfIndex", "SheetOoxml"},
+    {"restoreRangeXfs", "SheetOoxml"},
+    {"setAutoFilterXml", "SheetOoxml"},
+    {"setBorder", "WorkbookOoxml"},
+    {"setCellStyleXf", "WorkbookOoxml"},
+    {"setCellXf", "WorkbookOoxml"},
+    {"setCellXfIndex", "SheetOoxml"},
+    {"setColumnXfIndex", "SheetOoxml"},
+    {"setDxf", "WorkbookOoxml"},
+    {"setFill", "WorkbookOoxml"},
+    {"setFont", "WorkbookOoxml"},
+    {"setHeaderFooterXml", "SheetOoxml"},
+    {"setPageMarginsXml", "SheetOoxml"},
+    {"setPageSetupXml", "SheetOoxml"},
+    {"setPrintOptionsXml", "SheetOoxml"},
+    {"setRangeXfIndex", "SheetOoxml"},
+    {"setRowXfIndex", "SheetOoxml"},
+    {"setSheetPrXml", "SheetOoxml"},
+    {"snapshotRangeXfs", "SheetOoxml"},
+};

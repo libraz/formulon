@@ -2096,7 +2096,11 @@ class WasmPositionalGuardTest(unittest.TestCase):
         '.function("save", &W::c)\n'
         'function("getVersion", &version);\nfunction("compareText", &compare);\n'
     )
-    EMPTY_INC = "constexpr const char* kSheetMethods[] = {\n};\nconstexpr HandleMethod kHandleMethods[] = {\n};\n"
+    EMPTY_INC = (
+        "constexpr const char* kSheetMethods[] = {\n};\n"
+        "constexpr HandleMethod kHandleMethods[] = {\n};\n"
+        "constexpr OoxmlMethod kOoxmlMethods[] = {\n};\n"
+    )
     NAMES_INC = "constexpr ParamName kParamNames[] = {\n};\n"
 
     def setUp(self) -> None:

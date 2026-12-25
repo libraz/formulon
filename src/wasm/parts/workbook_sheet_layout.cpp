@@ -677,7 +677,7 @@ emscripten::val JsWorkbook::rangeStyleBases(uint32_t sheet, emscripten::val rang
   if (!live()) {
     return emscripten::val::undefined();
   }
-  JsNarrowNumericReader reader("Sheet.getRangeXfBases");
+  JsNarrowNumericReader reader("SheetOoxml.getRangeXfBases");
   const fm_cell_rect_t rect = js_pull_range(range, &reader);
   if (!reader.ok()) {
     return emscripten::val::undefined();
@@ -689,7 +689,7 @@ emscripten::val JsWorkbook::listCellXfIndices(uint32_t sheet, emscripten::val ra
   if (!live()) {
     return emscripten::val::undefined();
   }
-  return rect_cell_list(handle_, sheet, range, "Sheet.listCellXfIndices", fm_sheet_get_cell_xf_indices);
+  return rect_cell_list(handle_, sheet, range, "SheetOoxml.listCellXfIndices", fm_sheet_get_cell_xf_indices);
 }
 
 emscripten::val JsWorkbook::listShowPhoneticCells(uint32_t sheet, emscripten::val range) const {
@@ -704,13 +704,13 @@ emscripten::val JsWorkbook::rangeStyleBasesExcluding(uint32_t sheet, emscripten:
   if (!live()) {
     return emscripten::val::undefined();
   }
-  JsNarrowNumericReader reader("Sheet.getRangeXfBasesExcluding");
+  JsNarrowNumericReader reader("SheetOoxml.getRangeXfBasesExcluding");
   const fm_cell_rect_t rect = js_pull_range(range, &reader);
   if (!reader.ok()) {
     return emscripten::val::undefined();
   }
   std::vector<fm_cell_address_t> excluded;
-  if (!read_u32_pairs(reader, "Sheet.getRangeXfBasesExcluding", excludedRows, "excludedRows", excludedCols,
+  if (!read_u32_pairs(reader, "SheetOoxml.getRangeXfBasesExcluding", excludedRows, "excludedRows", excludedCols,
                       "excludedCols",
                       [&excluded](uint32_t row, uint32_t col) { excluded.push_back(fm_cell_address_t{row, col}); })) {
     return emscripten::val::undefined();
@@ -723,13 +723,13 @@ void JsWorkbook::remapRangeStyle(uint32_t sheet, emscripten::val range, emscript
   if (!live()) {
     return;
   }
-  JsNarrowNumericReader reader("Sheet.remapRangeXfs");
+  JsNarrowNumericReader reader("SheetOoxml.remapRangeXfs");
   const fm_cell_rect_t rect = js_pull_range(range, &reader);
   if (!reader.ok()) {
     return;
   }
   std::vector<fm_xf_remap_t> pairs;
-  if (!read_u32_pairs(reader, "Sheet.remapRangeXfs", fromXfs, "fromXfs", toXfs, "toXfs",
+  if (!read_u32_pairs(reader, "SheetOoxml.remapRangeXfs", fromXfs, "fromXfs", toXfs, "toXfs",
                       [&pairs](uint32_t from, uint32_t to) { pairs.push_back(fm_xf_remap_t{from, to}); })) {
     return;
   }
@@ -740,7 +740,7 @@ emscripten::val JsWorkbook::snapshotRangeStyle(uint32_t sheet, emscripten::val r
   if (!live()) {
     return emscripten::val::undefined();
   }
-  JsNarrowNumericReader reader("Sheet.snapshotRangeXfs");
+  JsNarrowNumericReader reader("SheetOoxml.snapshotRangeXfs");
   const fm_cell_rect_t rect = js_pull_range(range, &reader);
   if (!reader.ok()) {
     return emscripten::val::undefined();

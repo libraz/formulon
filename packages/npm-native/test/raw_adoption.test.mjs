@@ -194,7 +194,7 @@ test('a raw bytes position is required and refuses everything but a Uint8Array',
       ['Workbook.applyTheme bytes', (value) => wb.applyTheme(value)],
       ['Formulon.getImageInfo bytes', (value) => addon.getImageInfo(value)],
       ['Sheet.restoreDrawing bytes', (value) => wb.restoreDrawing(0, value)],
-      ['Sheet.restoreRangeXfs bytes', (value) => wb.restoreRangeXfs(0, value)],
+      ['SheetOoxml.restoreRangeXfs bytes', (value) => wb.restoreRangeXfs(0, value)],
     ];
     for (const [label, call] of rows) {
       for (const absent of [undefined, null]) {
@@ -203,6 +203,32 @@ test('a raw bytes position is required and refuses everything but a Uint8Array',
       for (const other of [7, {}, [], new Uint16Array(1), new ArrayBuffer(1)]) {
         assert.throws(() => call(other), { name: 'TypeError', message: `${label} must be a Uint8Array` });
       }
+    }
+  });
+});
+
+test('the raw range-xf calls name the positions the facade splits a record argument into', () => {
+  withWorkbook((wb) => {
+    const calls = [
+      [
+        'SheetOoxml.getRangeXfBasesExcluding',
+        'excludedRows',
+        'excludedCols',
+        (...a) => wb.getRangeXfBasesExcluding(...a),
+      ],
+      ['SheetOoxml.remapRangeXfs', 'fromXfs', 'toXfs', (...a) => wb.remapRangeXfs(...a)],
+    ];
+    for (const [label, first, second, call] of calls) {
+      const refuses = (args, message) =>
+        assert.throws(() => call(...args), { name: 'TypeError', message: `${label} ${message}` });
+      refuses([0, null, [], []], 'range is required');
+      refuses([0, {}, [], []], 'range.firstRow is required');
+      refuses([0, { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 }, null, []], `${first} is required`);
+      refuses([0, { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 }, [], null], `${second} is required`);
+      refuses(
+        [0, { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 }, {}, []],
+        `${first} and ${second} must be an array`,
+      );
     }
   });
 });

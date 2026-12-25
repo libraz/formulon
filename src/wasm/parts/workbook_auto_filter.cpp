@@ -27,7 +27,8 @@ emscripten::val JsWorkbook::getSheetAutoFilterXml(uint32_t sheet) const {
 
 // `null` removes the AutoFilter (NULL at the C setter); "" is refused there.
 void JsWorkbook::setSheetAutoFilterXml(uint32_t sheet, const emscripten::val& xml) {
-  xml_set(handle_, sheet, xml, &fm_sheet_set_auto_filter_xml, "Sheet.setAutoFilterXml xml must be a string or null");
+  xml_set(handle_, sheet, xml, &fm_sheet_set_auto_filter_xml,
+          "SheetOoxml.setAutoFilterXml xml must be a string or null");
 }
 
 // ---- Typed AutoFilter --------------------------------------------------

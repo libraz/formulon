@@ -47,7 +47,8 @@ struct PositionalArgSpec {
 // The generated facade scope tables, from the ledger:
 //   * `kSheetMethods` -- the raw methods the `Sheet` facade calls with the sheet index first, sorted;
 //   * `kHandleMethods` -- the raw methods a handle class calls, each a `HandleMethod` with the
-//     `Class.method` label its errors carry and the count of leading arguments the handle supplies.
+//     `Class.method` label its errors carry and the count of leading arguments the handle supplies;
+//   * `kOoxmlMethods` -- the raw methods an `ooxml` class publishes, each an `OoxmlMethod` naming that class.
 #include "node_addon/generated/facade_scope.inc"
 
 /// One registered method, static or module function: its masks and the name its errors carry.
@@ -60,6 +61,8 @@ struct GuardedMethodData {
   bool sheet_scoped;
   /// The handle class that calls the method, or null; it takes precedence over `sheet_scoped`.
   const HandleMethod* handle;
+  /// The `ooxml` class that publishes the method, or null; it names the class in place of `Sheet` / `Workbook`.
+  const OoxmlMethod* ooxml;
 };
 
 // A uint64 argument arrives as a Number, which is exact only up to 2^53 - 1;
@@ -78,11 +81,20 @@ const HandleMethod* FindHandleMethod(const char* name) {
   return found != std::end(kHandleMethods) ? &*found : nullptr;
 }
 
+const OoxmlMethod* FindOoxmlMethod(const char* name) {
+  const auto found = std::find_if(std::begin(kOoxmlMethods), std::end(kOoxmlMethods),
+                                  [name](const OoxmlMethod& entry) { return std::strcmp(entry.raw, name) == 0; });
+  return found != std::end(kOoxmlMethods) ? &*found : nullptr;
+}
+
 // The public `Class.method` name of a registered method, for reader failures.
 std::string PublicMethodLabel(const void* data) {
   const auto& method = *static_cast<const GuardedMethodData*>(data);
   if (method.handle != nullptr) {
     return method.handle->label;
+  }
+  if (method.ooxml != nullptr) {
+    return formulon::binding::field_path(method.ooxml->owner, method.name);
   }
   if (method.sheet_scoped) {
     return formulon::binding::field_path("Sheet", method.name);
@@ -111,15 +123,7 @@ std::string PublicArgumentName(const void* data, std::size_t raw_index) {
   }
   const std::string label = PublicMethodLabel(data);
   const std::size_t index = raw_index - supplied;
-  std::string_view name = formulon::binding::param_name(label, index);
-  // The `ooxml` namespaces share the raw methods of their owner, so their rows are keyed by the namespace class
-  // (the facade's KEY_FALLBACKS).
-  if (name.empty() && label.rfind("Sheet.", 0) == 0) {
-    name = formulon::binding::param_name("SheetOoxml." + label.substr(6), index);
-  } else if (name.empty() && label.rfind("Workbook.", 0) == 0) {
-    name = formulon::binding::param_name("WorkbookOoxml." + label.substr(9), index);
-  }
-  return std::string(name);
+  return std::string(formulon::binding::param_name(label, index));
 }
 
 // The positional refusals below word their message for the call `ScopedReaderLabel` names.
@@ -267,7 +271,8 @@ Napi::ClassPropertyDescriptor<Workbook> GuardedInstanceMethod(const char* name) 
       name,
       "Workbook",
       IsSheetMethod(name),
-      FindHandleMethod(name)};
+      FindHandleMethod(name),
+      FindOoxmlMethod(name)};
   napi_property_descriptor descriptor{};
   descriptor.utf8name = name;
   descriptor.method = &GuardedInstanceMethodCallback<method>;
@@ -310,6 +315,7 @@ Napi::ClassPropertyDescriptor<Workbook> GuardedStaticMethod(const char* name) {
       name,
       "Workbook",
       false,
+      nullptr,
       nullptr};
   napi_property_descriptor descriptor{};
   descriptor.utf8name = name;
@@ -336,6 +342,7 @@ void SetGuardedModuleFunction(Napi::Env env, Napi::Object exports, const char* n
       name,
       nullptr,
       false,
+      nullptr,
       nullptr};
   exports.Set(name, Napi::Function::New(
                         env,

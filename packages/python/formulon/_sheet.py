@@ -695,13 +695,13 @@ LIST_FAMILIES = {
     "Sheet.list_protected_ranges": ("get_protected_range_count", "get_protected_range"),
     "Sheet.list_sparkline_groups": ("get_sparkline_group_count", "get_sparkline_group"),
     "Sheet.list_validations": ("get_validation_count", "get_validation"),
-    "Workbook.list_borders": ("get_border_count", "get_border"),
-    "Workbook.list_cell_style_xfs": ("get_cell_style_xf_count", "get_cell_style_xf"),
-    "Workbook.list_cell_xfs": ("get_cell_xf_count", "get_cell_xf"),
-    "Workbook.list_dxfs": ("get_dxf_count", "get_dxf"),
     "Workbook.list_external_links": ("get_external_link_count", "get_external_link"),
-    "Workbook.list_fills": ("get_fill_count", "get_fill"),
-    "Workbook.list_fonts": ("get_font_count", "get_font"),
+    "WorkbookOoxml.list_borders": ("get_border_count", "get_border"),
+    "WorkbookOoxml.list_cell_style_xfs": ("get_cell_style_xf_count", "get_cell_style_xf"),
+    "WorkbookOoxml.list_cell_xfs": ("get_cell_xf_count", "get_cell_xf"),
+    "WorkbookOoxml.list_dxfs": ("get_dxf_count", "get_dxf"),
+    "WorkbookOoxml.list_fills": ("get_fill_count", "get_fill"),
+    "WorkbookOoxml.list_fonts": ("get_font_count", "get_font"),
 }
 HANDWRITTEN = (
     "active_sheet",
@@ -788,14 +788,12 @@ CELL_ARGS = {
     "Sheet.get_cell_phonetic_runs": ((0, 1),),
     "Sheet.get_cell_picture": ((0, 1),),
     "Sheet.get_cell_show_phonetic": ((0, 1),),
-    "Sheet.get_cell_xf_index": ((0, 1),),
     "Sheet.get_comment": ((0, 1),),
     "Sheet.get_comment_visible": ((0, 1),),
     "Sheet.get_data_table": ((0, 1),),
     "Sheet.get_date": ((0, 1),),
     "Sheet.get_dependents": ((0, 1),),
     "Sheet.get_display_text": ((0, 1),),
-    "Sheet.get_effective_style": ((0, 1),),
     "Sheet.get_formula": ((0, 1),),
     "Sheet.get_formula_r1c1": ((0, 1),),
     "Sheet.get_hyperlink": ((0, 1),),
@@ -806,7 +804,6 @@ CELL_ARGS = {
     "Sheet.get_value": ((0, 1),),
     "Sheet.is_cell_stale": ((0, 1),),
     "Sheet.remove_data_table": ((0, 1),),
-    "Sheet.reset_cell_xf_index": ((0, 1),),
     "Sheet.set_blank": ((0, 1),),
     "Sheet.set_bool": ((0, 1),),
     "Sheet.set_cell_phonetic": ((0, 1),),
@@ -814,7 +811,6 @@ CELL_ARGS = {
     "Sheet.set_cell_phonetic_runs": ((0, 1),),
     "Sheet.set_cell_picture": ((0, 1),),
     "Sheet.set_cell_show_phonetic": ((0, 1),),
-    "Sheet.set_cell_xf_index": ((0, 1),),
     "Sheet.set_comment": ((0, 1),),
     "Sheet.set_comment_visible": ((0, 1),),
     "Sheet.set_error": ((0, 1),),
@@ -824,6 +820,10 @@ CELL_ARGS = {
     "Sheet.set_value": ((0, 1),),
     "Sheet.set_values": ((0, 1),),
     "Sheet.validate_value": ((0, 1),),
+    "SheetOoxml.get_cell_xf_index": ((0, 1),),
+    "SheetOoxml.get_effective_style": ((0, 1),),
+    "SheetOoxml.reset_cell_xf_index": ((0, 1),),
+    "SheetOoxml.set_cell_xf_index": ((0, 1),),
 }
 RECT_ARGS = {
     "Sheet.add_merge": (0,),
@@ -832,49 +832,49 @@ RECT_ARGS = {
     "Sheet.get_cell_rect_pt": (0,),
     "Sheet.get_cells_in_range": (0,),
     "Sheet.get_merges_in_range": (0,),
-    "Sheet.get_range_xf_bases": (0,),
-    "Sheet.get_range_xf_bases_excluding": (0,),
     "Sheet.get_typed_values": (0,),
     "Sheet.get_values": (0,),
     "Sheet.insert_cells": (0,),
     "Sheet.iter_rows": (0,),
-    "Sheet.list_cell_xf_indices": (0,),
     "Sheet.list_cells": (0,),
     "Sheet.list_show_phonetic_cells": (0,),
     "Sheet.recalc_viewport": (0,),
-    "Sheet.remap_range_xfs": (0,),
     "Sheet.remove_hyperlink": (0,),
     "Sheet.remove_merge": (0,),
     "Sheet.set_print_area": (0,),
-    "Sheet.set_range_xf_index": (0,),
-    "Sheet.snapshot_range_xfs": (0,),
     "Sheet.update_cell_format": (0,),
+    "SheetOoxml.get_range_xf_bases": (0,),
+    "SheetOoxml.get_range_xf_bases_excluding": (0,),
+    "SheetOoxml.list_cell_xf_indices": (0,),
+    "SheetOoxml.remap_range_xfs": (0,),
+    "SheetOoxml.set_range_xf_index": (0,),
+    "SheetOoxml.snapshot_range_xfs": (0,),
     "Workbook.format_reference": (0,),
 }
 SPAN_ARGS = {
     "Sheet.delete_columns": ((0, "col", "span"),),
     "Sheet.delete_rows": ((0, "row", "span"),),
     "Sheet.get_column_width_pt": ((0, "col", "single"),),
-    "Sheet.get_column_xf_index": ((0, "col", "single"),),
     "Sheet.get_row_height_pt": ((0, "row", "single"),),
-    "Sheet.get_row_xf_index": ((0, "row", "single"),),
     "Sheet.insert_columns": ((0, "col", "span"),),
     "Sheet.insert_rows": ((0, "row", "span"),),
     "Sheet.reset_column_width": ((0, "col", "span"),),
-    "Sheet.reset_column_xf_index": ((0, "col", "span"),),
     "Sheet.reset_row_height": ((0, "row", "span"),),
-    "Sheet.reset_row_xf_index": ((0, "row", "span"),),
     "Sheet.set_column_collapsed": ((0, "col", "span"),),
     "Sheet.set_column_hidden": ((0, "col", "span"),),
     "Sheet.set_column_outline": ((0, "col", "span"),),
     "Sheet.set_column_width": ((0, "col", "span"),),
-    "Sheet.set_column_xf_index": ((0, "col", "span"),),
     "Sheet.set_row_auto_height": ((0, "row", "span"),),
     "Sheet.set_row_collapsed": ((0, "row", "span"),),
     "Sheet.set_row_height": ((0, "row", "span"),),
     "Sheet.set_row_hidden": ((0, "row", "span"),),
     "Sheet.set_row_outline": ((0, "row", "span"),),
-    "Sheet.set_row_xf_index": ((0, "row", "span"),),
+    "SheetOoxml.get_column_xf_index": ((0, "col", "single"),),
+    "SheetOoxml.get_row_xf_index": ((0, "row", "single"),),
+    "SheetOoxml.reset_column_xf_index": ((0, "col", "span"),),
+    "SheetOoxml.reset_row_xf_index": ((0, "row", "span"),),
+    "SheetOoxml.set_column_xf_index": ((0, "col", "span"),),
+    "SheetOoxml.set_row_xf_index": ((0, "row", "span"),),
 }
 # </facade-tables>
 
@@ -1310,9 +1310,11 @@ class Sheet(_NoCopy):
         args: Tuple[Any, ...],
         kwargs: Dict[str, Any],
         rest_names: Sequence[Union[str, Tuple[str, Any]]],
+        owner: str = "Sheet",
     ) -> List[Any]:
-        """The arguments of method ``name`` in coordinate-form order, each A1 cell resolved to its row and column."""
-        pairs = CELL_ARGS[f"Sheet.{name}"]
+        """The arguments of method ``name`` of class ``owner`` in coordinate-form order, each A1 cell resolved to
+        its row and column."""
+        pairs = CELL_ARGS[f"{owner}.{name}"]
         cells, rest = _split_cell_args(args, kwargs, pairs, rest_names)
         resolved = [self._cell(cell) if isinstance(cell, str) else cell for cell in cells]
         row_at = {i: n for n, (i, _) in enumerate(pairs)}
@@ -1351,14 +1353,16 @@ class Sheet(_NoCopy):
         noun = "column" if axis == "col" else "row"
         raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message("span", f"must name whole {noun}s"), "")
 
-    def _span_args(self, name: str, args: Tuple[Any, ...], kwargs: Dict[str, Any], names: Sequence[str]) -> List[Any]:
-        """The arguments of method ``name`` in number-pair order, each span string resolved.
+    def _span_args(
+        self, name: str, args: Tuple[Any, ...], kwargs: Dict[str, Any], names: Sequence[str], owner: str = "Sheet"
+    ) -> List[Any]:
+        """The arguments of method ``name`` of class ``owner`` in number-pair order, each span string resolved.
 
         ``SPAN_ARGS`` gives the span positions: a ``span`` form fills
         ``(first, last)``, a ``start_count`` form ``(first, count)``. The span
         string is positional or the keyword ``span``.
         """
-        spans = SPAN_ARGS[f"Sheet.{name}"]
+        spans = SPAN_ARGS[f"{owner}.{name}"]
         if "span" in kwargs:
             at = spans[0][0]
             if len(args) > at:

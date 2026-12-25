@@ -77,8 +77,7 @@ describe('a null element of an array of records is a TypeError at the element', 
           () => call(wb, ws),
           (e) => {
             assert.ok(e instanceof TypeError, `expected TypeError, got ${e?.name}: ${e?.message}`);
-            // The class half of the label differs between the WASM and native facades; the method and path do not.
-            assert.equal(e.message.replace(/^\w+\./, ''), c.message.replace(/^\w+\./, ''));
+            assert.equal(e.message, c.message);
             return true;
           },
         );

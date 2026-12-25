@@ -5,7 +5,7 @@
       "id": "add fill gradient stop null",
       "call": "addFill",
       "array": "record.gradient.stops",
-      "message": "Workbook.addFill record.gradient.stops[0] must not be null",
+      "message": "WorkbookOoxml.addFill record.gradient.stops[0] must not be null",
       "py": {
         "call": "add_fill",
         "message": "WorkbookOoxml.add_fill record.gradient.stops[0] must be a GradientStop"
@@ -15,7 +15,7 @@
       "id": "set fill gradient stop null",
       "call": "setFill",
       "array": "record.gradient.stops",
-      "message": "Workbook.setFill record.gradient.stops[0] must not be null",
+      "message": "WorkbookOoxml.setFill record.gradient.stops[0] must not be null",
       "py": {
         "call": "set_fill",
         "message": "WorkbookOoxml.set_fill record.gradient.stops[0] must be a GradientStop"
@@ -25,7 +25,7 @@
       "id": "add dxf fill gradient stop null",
       "call": "addDxf",
       "array": "input.fill.gradient.stops",
-      "message": "Workbook.addDxf input.fill.gradient.stops[0] must not be null",
+      "message": "WorkbookOoxml.addDxf input.fill.gradient.stops[0] must not be null",
       "py": {
         "call": "add_dxf",
         "message": "WorkbookOoxml.add_dxf input.fill.gradient.stops[0] must be a GradientStop"

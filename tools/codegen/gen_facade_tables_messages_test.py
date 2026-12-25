@@ -281,6 +281,51 @@ class MessageTablesTest(unittest.TestCase):
         self.assertNotIn("Sheet.setRowBreak", names)
         self.assertNotIn("Sheet.updateView", names)
 
+    def _declared(self, call_js: str, raw_params: list, layouts: dict, scope: str = "sheet") -> dict:
+        ops = dict(OPS)
+        ops["declared.op"] = _op(call_js, scope, raw_params=raw_params)
+        return gen.binding_param_names(_ledger(ops), DTS, layouts)
+
+    def test_declared_raw_params_replace_the_names_of_a_misfit_call(self) -> None:
+        ops = dict(OPS)
+        ops["row_break.set"] = _op("setRowBreak", "sheet", raw_params=["row", "extra"])
+        layouts = {"Sheet.setRowBreak": [(1, {"u32": 0x6})]}
+        names = gen.binding_param_names(_ledger(ops), DTS, layouts)
+        self.assertEqual(names["Sheet.setRowBreak"], ["row", "extra"])
+        # The d.ts names stay for the declared table and for a binding that wants every call.
+        self.assertEqual(
+            gen.binding_param_names(_ledger(ops), DTS, layouts, aligned_only=False)["Sheet.setRowBreak"],
+            ["row", "input"],
+        )
+        self.assertIn('    {"Sheet.setRowBreak", "row extra"},\n', gen.param_names_inc(_ledger(ops), DTS, layouts))
+
+    def test_raw_params_on_a_call_without_a_registration_are_refused(self) -> None:
+        with self.assertRaisesRegex(gen.GenError, "no raw registration"):
+            self._declared("setRowBreak", ["row", "extra"], {})
+
+    def test_raw_params_of_another_width_than_the_raw_call_are_refused(self) -> None:
+        with self.assertRaisesRegex(gen.GenError, "3 names, the raw call 2 positions"):
+            self._declared("setRowBreak", ["row", "a", "b"], {"Sheet.setRowBreak": [(1, {"u32": 0x6})]})
+
+    def test_raw_params_on_a_call_without_a_signature_are_refused(self) -> None:
+        with self.assertRaisesRegex(gen.GenError, "no d.ts signature"):
+            self._declared("noSuchCall", ["row", "extra"], {"Sheet.noSuchCall": [(1, {"u32": 0x6})]})
+
+    def test_raw_params_must_start_with_the_first_parameter_of_the_signature(self) -> None:
+        with self.assertRaisesRegex(gen.GenError, "starts with wrong, the d.ts signature with row"):
+            self._declared("setRowBreak", ["wrong", "extra"], {"Sheet.setRowBreak": [(1, {"u32": 0x6})]})
+
+    def test_raw_params_on_an_aligned_call_are_stale(self) -> None:
+        layouts = {"Sheet.setRowHidden": [(1, {"u32": 0x7, "required": 0x8})]}
+        with self.assertRaisesRegex(gen.GenError, "follows the d.ts"):
+            self._declared("setRowHidden", ["first", "last", "hidden"], layouts)
+
+    def test_raw_params_must_be_unique_bare_identifiers(self) -> None:
+        layouts = {"Sheet.setRowBreak": [(1, {"u32": 0x6})]}
+        for names in (["row", "a.b"], ["row", "a[0]"], ["row", "row"], ["row", ""]):
+            with self.subTest(names=names), self.assertRaisesRegex(gen.GenError, "unique bare identifiers"):
+                self._declared("setRowBreak", names, layouts)
+
     def test_an_internal_raw_without_a_signature_takes_the_ledger_params(self) -> None:
         ops = dict(OPS)
         ops["host_result.post"] = _op(
@@ -358,6 +403,56 @@ class RegionGateTest(unittest.TestCase):
         filled = gen._splice(filled, gen._BOOLEAN_ARGS_REGION, "const B = 1;\n", Path("common.mjs"))
         self.assertTrue(gen._skippable(gen.NPM_COMMON, current, filled))
         self.assertFalse(gen._skippable(gen.NPM_COMMON, current.replace("a\n", "c\n"), filled))
+
+
+# The misfit calls that stay without names, pinned: a call joins this list only by a deliberate decision.
+UNDECLARED_MISFITS = [
+    "Chart.setFilter",
+    "Chart.setSource",
+    "Pivot.setFieldDateGroup",
+    "Pivot.updateGrandTotals",
+    "Sheet.addPivot",
+    "Sheet.addSlicer",
+    "Sheet.getCellsInRange",
+    "Sheet.getInvalidCells",
+    "Sheet.setArrayFormula",
+    "Workbook.addSheet",
+    "Workbook.copySheet",
+    "Workbook.getThemeScriptFont",
+    "Workbook.setThemeScriptFont",
+]
+DECLARED_RAW_PARAMS = {
+    "SheetOoxml.getRangeXfBasesExcluding": ["range", "excludedRows", "excludedCols"],
+    "SheetOoxml.remapRangeXfs": ["range", "fromXfs", "toXfs"],
+}
+
+
+@unittest.skipUnless(gen.WASM_DTS.is_file(), "src/wasm/formulon.d.ts is assembled by tools/codegen/assemble_dts.py")
+class DeclaredRawParamsTest(unittest.TestCase):
+    def test_the_misfit_calls_are_the_declared_two_and_the_pinned_rest(self) -> None:
+        ledger = facade_scope.load()
+        surface, calls = gen.call_signatures(ledger)
+        layouts = gen.raw_layouts(ledger)
+        misfit = sorted(
+            call
+            for call, params in calls.items()
+            if not all(gen._layout_fits(surface, params, supplied, spec) for supplied, spec in layouts.get(call, ()))
+        )
+        declared = facade_scope.raw_params(ledger, "js")
+        self.assertEqual(declared, DECLARED_RAW_PARAMS)
+        self.assertEqual([call for call in misfit if call not in declared], UNDECLARED_MISFITS)
+        self.assertEqual(sorted(declared), [call for call in misfit if call in declared])
+
+    def test_the_declared_rows_are_in_the_generated_table(self) -> None:
+        names = gen.binding_param_names()
+        for call, expected in DECLARED_RAW_PARAMS.items():
+            self.assertEqual(names[call], expected)
+        for call in UNDECLARED_MISFITS:
+            self.assertNotIn(call, names)
+        inc = gen.param_names_inc()
+        self.assertIn('    {"SheetOoxml.getRangeXfBasesExcluding", "range excludedRows excludedCols"},\n', inc)
+        # The declared table keeps the d.ts names.
+        self.assertIn('    {"SheetOoxml.remapRangeXfs", "range mapping"},\n', inc)
 
 
 if __name__ == "__main__":

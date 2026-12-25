@@ -259,7 +259,7 @@ class SheetOoxml(_NoCopy):
           IndexOutOfRangeError: when ``xf_index`` is not below the workbook's cell-XF count.
         """
         first, last, xf_index = self._sheet._span_args(
-            "set_column_xf_index", args, kwargs, ("first", "last", "xf_index")
+            "set_column_xf_index", args, kwargs, ("first", "last", "xf_index"), owner="SheetOoxml"
         )
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
@@ -282,7 +282,9 @@ class SheetOoxml(_NoCopy):
 
     def reset_column_xf_index(self, *args: Any, **kwargs: Any) -> None:
         """Remove the cell-style XF on ``[first, last]``, keeping the other column attributes."""
-        first, last = self._sheet._span_args("reset_column_xf_index", args, kwargs, ("first", "last"))
+        first, last = self._sheet._span_args(
+            "reset_column_xf_index", args, kwargs, ("first", "last"), owner="SheetOoxml"
+        )
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         _check(
@@ -310,7 +312,9 @@ class SheetOoxml(_NoCopy):
         Raises:
           IndexOutOfRangeError: when ``xf_index`` is not below the workbook's cell-XF count.
         """
-        first, last, xf_index = self._sheet._span_args("set_row_xf_index", args, kwargs, ("first", "last", "xf_index"))
+        first, last, xf_index = self._sheet._span_args(
+            "set_row_xf_index", args, kwargs, ("first", "last", "xf_index"), owner="SheetOoxml"
+        )
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         _check(
@@ -332,7 +336,7 @@ class SheetOoxml(_NoCopy):
 
     def reset_row_xf_index(self, *args: Any, **kwargs: Any) -> None:
         """Remove the cell-style XF on the inclusive row span ``first..last``, keeping the other row attributes."""
-        first, last = self._sheet._span_args("reset_row_xf_index", args, kwargs, ("first", "last"))
+        first, last = self._sheet._span_args("reset_row_xf_index", args, kwargs, ("first", "last"), owner="SheetOoxml")
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         _check(
@@ -353,7 +357,7 @@ class SheetOoxml(_NoCopy):
 
     def get_effective_style(self, *args: Any, **kwargs: Any) -> EffectiveStyle:
         """Read the effective style of the cell at ``(row, col)``; the cell need not exist."""
-        row, col = self._sheet._cell_args("get_effective_style", args, kwargs, ())
+        row, col = self._sheet._cell_args("get_effective_style", args, kwargs, (), owner="SheetOoxml")
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         with _ArgScope() as scope:
@@ -625,7 +629,7 @@ class SheetOoxml(_NoCopy):
         cell with content and no style of its own reads 0, and so does a cell with
         an explicit 0.
         """
-        row, col = self._sheet._cell_args("get_cell_xf_index", args, kwargs, ())
+        row, col = self._sheet._cell_args("get_cell_xf_index", args, kwargs, (), owner="SheetOoxml")
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         with _ArgScope() as scope:
@@ -659,7 +663,9 @@ class SheetOoxml(_NoCopy):
         Raises:
           IndexOutOfRangeError: when ``xf_index`` is not below the workbook's cell-XF count.
         """
-        row, col, xf_index = self._sheet._cell_args("set_cell_xf_index", args, kwargs, ("xf_index",))
+        row, col, xf_index = self._sheet._cell_args(
+            "set_cell_xf_index", args, kwargs, ("xf_index",), owner="SheetOoxml"
+        )
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         _check(
@@ -688,7 +694,7 @@ class SheetOoxml(_NoCopy):
         of :meth:`get_effective_style` to tell an unassigned cell from one
         directly assigned the Normal xf.
         """
-        row, col = self._sheet._cell_args("reset_cell_xf_index", args, kwargs, ())
+        row, col = self._sheet._cell_args("reset_cell_xf_index", args, kwargs, (), owner="SheetOoxml")
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         _check(

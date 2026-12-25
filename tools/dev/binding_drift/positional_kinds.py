@@ -40,30 +40,14 @@ KINDS = ("object", "array", "bytes")
 #: `{raw method: {position: kind}}` of every registration whose raw layout does not follow its d.ts signature and
 #: that carries an `object`, `array` or `bytes` position. Positions are raw argument indexes.
 RAW_LAYOUT_KINDS: Dict[str, Dict[int, str]] = {
-    "addBorder": {0: "object"},
-    "addCellStyleXf": {0: "object"},
-    "addCellXf": {0: "object"},
-    "addDxf": {0: "object"},
-    "addFill": {0: "object"},
-    "addFont": {0: "object"},
     "addImage": {1: "object"},
     "addSlicer": {4: "object"},
     "getCellsInRange": {1: "object"},
-    "getRangeXfBases": {1: "object"},
     "getRangeXfBasesExcluding": {1: "object", 2: "object", 3: "object"},
     "remapRangeXfs": {1: "object", 2: "object", 3: "object"},
-    "restoreRangeXfs": {1: "bytes"},
     "setArrayFormula": {1: "object"},
-    "setBorder": {1: "object"},
     "setCellBlock": {1: "object", 2: "object"},
-    "setCellStyleXf": {1: "object"},
-    "setCellXf": {1: "object"},
     "setChartFilter": {2: "object", 3: "object"},
-    "setDxf": {1: "object"},
-    "setFill": {1: "object"},
-    "setFont": {1: "object"},
-    "setRangeXfIndex": {1: "object"},
-    "snapshotRangeXfs": {1: "object"},
 }
 
 

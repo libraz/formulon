@@ -7,7 +7,7 @@ struct ParamNames {
   const char* names;
 };
 
-// Sorted by call; only calls whose raw positions follow the d.ts signature.
+// Sorted by call; only calls whose raw positions follow the d.ts signature or declare raw_params.
 constexpr ParamNames kParamNames[] = {
     {"Chart.addSeries", "plot input"},
     {"Chart.getPreview", "overrides"},
@@ -233,10 +233,10 @@ constexpr ParamNames kParamNames[] = {
     {"SheetOoxml.getColumnXfIndex", "col"},
     {"SheetOoxml.getEffectiveStyle", "row col"},
     {"SheetOoxml.getRangeXfBases", "range"},
-    {"SheetOoxml.getRangeXfBasesExcluding", "range excluded"},
+    {"SheetOoxml.getRangeXfBasesExcluding", "range excludedRows excludedCols"},
     {"SheetOoxml.getRowXfIndex", "row"},
     {"SheetOoxml.listCellXfIndices", "range"},
-    {"SheetOoxml.remapRangeXfs", "range mapping"},
+    {"SheetOoxml.remapRangeXfs", "range fromXfs toXfs"},
     {"SheetOoxml.resetCellXfIndex", "row col"},
     {"SheetOoxml.resetColumnXfIndex", "first last"},
     {"SheetOoxml.resetRowXfIndex", "first last"},

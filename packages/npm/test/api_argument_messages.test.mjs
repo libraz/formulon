@@ -439,10 +439,10 @@ test('a range argument that is not an A1 string or an object is a TypeError', as
   });
 });
 
-/** `fn` throws a TypeError naming the sub-record at `path` and saying it "must be <constraint>". */
-function refusesSubRecord(fn, path, constraint = 'an object') {
+/** `fn` throws a TypeError led by `label` (the public `Class.method`) naming the sub-record at `path` and saying it "must be <constraint>". */
+function refusesSubRecord(fn, label, path, constraint = 'an object') {
   const named = path.replaceAll('.', '\\.');
-  const shape = new RegExp(`^\\w+\\.\\w+ (?:\\w+\\.)?${named} must be ${constraint}$`);
+  const shape = new RegExp(`^${label.replace('.', '\\.')} (?:\\w+\\.)?${named} must be ${constraint}$`);
   assert.throws(
     fn,
     (e) => {
@@ -461,14 +461,14 @@ test('an optional sub-record given as a non-record names its own path', async ()
     const { ws, chart, table } = makeHandles(f, wb);
     const { ooxml } = wb;
     const drawings = ws.listDrawings().length;
-    refusesSubRecord(() => ws.addPicture(PNG_1X1, { anchor: 5 }), 'anchor');
+    refusesSubRecord(() => ws.addPicture(PNG_1X1, { anchor: 5 }), 'Sheet.addPicture', 'anchor');
     assert.equal(ws.listDrawings().length, drawings);
-    refusesSubRecord(() => ooxml.addDxf({ font: 5 }), 'font');
-    refusesSubRecord(() => ooxml.addDxf({ fill: 5 }), 'fill');
-    refusesSubRecord(() => ooxml.addDxf({ border: 5 }), 'border');
-    refusesSubRecord(() => ooxml.addDxf({ border: { left: 5 } }), 'border.left');
-    refusesSubRecord(() => ooxml.addDxf({ fill: { gradient: 5 } }), 'fill.gradient');
-    refusesSubRecord(() => ws.setAutoFilter({ range: 'A1:B3', sort: 5 }), 'sort');
+    refusesSubRecord(() => ooxml.addDxf({ font: 5 }), 'WorkbookOoxml.addDxf', 'font');
+    refusesSubRecord(() => ooxml.addDxf({ fill: 5 }), 'WorkbookOoxml.addDxf', 'fill');
+    refusesSubRecord(() => ooxml.addDxf({ border: 5 }), 'WorkbookOoxml.addDxf', 'border');
+    refusesSubRecord(() => ooxml.addDxf({ border: { left: 5 } }), 'WorkbookOoxml.addDxf', 'border.left');
+    refusesSubRecord(() => ooxml.addDxf({ fill: { gradient: 5 } }), 'WorkbookOoxml.addDxf', 'fill.gradient');
+    refusesSubRecord(() => ws.setAutoFilter({ range: 'A1:B3', sort: 5 }), 'Sheet.setAutoFilter', 'sort');
     // A partial rect passes the public range check, so the binding's own path is what names it.
     const refusesSortRange = (fn, message) =>
       assert.throws(fn, (e) => e instanceof TypeError && e.message === message, message);
@@ -486,11 +486,19 @@ test('an optional sub-record given as a non-record names its own path', async ()
       'Table.setAutoFilter filter.sort.conditions[0].range.firstRow is required',
     );
     const rule = { type: f.CfRuleType.ColorScale, ranges: 'A1:A5' };
-    refusesSubRecord(() => ws.addCfRule({ ...rule, colorScale: 5 }), 'colorScale');
-    refusesSubRecord(() => ws.addCfRule({ ...rule, type: f.CfRuleType.DataBar, dataBar: 5 }), 'dataBar');
-    refusesSubRecord(() => ws.addCfRule({ ...rule, type: f.CfRuleType.IconSet, iconSet: 5 }), 'iconSet');
+    refusesSubRecord(() => ws.addCfRule({ ...rule, colorScale: 5 }), 'Sheet.addCfRule', 'colorScale');
+    refusesSubRecord(
+      () => ws.addCfRule({ ...rule, type: f.CfRuleType.DataBar, dataBar: 5 }),
+      'Sheet.addCfRule',
+      'dataBar',
+    );
+    refusesSubRecord(
+      () => ws.addCfRule({ ...rule, type: f.CfRuleType.IconSet, iconSet: 5 }),
+      'Sheet.addCfRule',
+      'iconSet',
+    );
     assert.equal(ws.listCfRules().length, 0);
-    refusesSubRecord(() => chart.addSeries(0, { values: 42 }), 'values', 'a string or an object');
+    refusesSubRecord(() => chart.addSeries(0, { values: 42 }), 'Chart.addSeries', 'values', 'a string or an object');
   });
 });
 
@@ -515,12 +523,12 @@ test('a function given as a record names its own path, and a class instance is a
     const { ws, chart } = makeHandles(f, wb);
     const { ooxml } = wb;
     const fn = () => {};
-    refusesSubRecord(() => ooxml.addDxf({ font: fn }), 'font');
-    refusesSubRecord(() => ws.addPicture(PNG_1X1, { anchor: fn }), 'anchor');
-    refusesSubRecord(() => ws.setAutoFilter({ range: 'A1:B3', sort: fn }), 'sort');
+    refusesSubRecord(() => ooxml.addDxf({ font: fn }), 'WorkbookOoxml.addDxf', 'font');
+    refusesSubRecord(() => ws.addPicture(PNG_1X1, { anchor: fn }), 'Sheet.addPicture', 'anchor');
+    refusesSubRecord(() => ws.setAutoFilter({ range: 'A1:B3', sort: fn }), 'Sheet.setAutoFilter', 'sort');
     const rule = { type: f.CfRuleType.ColorScale, ranges: 'A1:A5' };
-    refusesSubRecord(() => ws.addCfRule({ ...rule, colorScale: fn }), 'colorScale');
-    refusesSubRecord(() => chart.addSeries(0, { values: fn }), 'values', 'a string or an object');
+    refusesSubRecord(() => ws.addCfRule({ ...rule, colorScale: fn }), 'Sheet.addCfRule', 'colorScale');
+    refusesSubRecord(() => chart.addSeries(0, { values: fn }), 'Chart.addSeries', 'values', 'a string or an object');
     assert.throws(
       () => wb.resolveColor(fn, 0),
       (e) => e instanceof TypeError && e.message === 'Workbook.resolveColor spec must be an object',

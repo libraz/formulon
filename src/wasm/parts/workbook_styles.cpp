@@ -332,7 +332,7 @@ void JsWorkbook::setRangeXfIndex(uint32_t sheet, emscripten::val range, uint32_t
   if (!live()) {
     return;
   }
-  JsNarrowNumericReader reader("Sheet.setRangeXfIndex");
+  JsNarrowNumericReader reader("SheetOoxml.setRangeXfIndex");
   const fm_cell_rect_t rect = js_pull_range(range, &reader);
   if (!reader.ok()) {
     return;
@@ -474,7 +474,7 @@ uint32_t JsWorkbook::addFont(emscripten::val record) {
   std::string name;
   fm_font_t fr{};
   return add_style_record(
-      "Workbook.addFont", record,
+      "WorkbookOoxml.addFont", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) {
         js_pull_font_record(rec, &name, &fr, reader, {});
       },
@@ -485,7 +485,7 @@ void JsWorkbook::setFont(uint32_t font_index, emscripten::val record) {
   std::string name;
   fm_font_t fr{};
   set_style_record(
-      "Workbook.setFont", record,
+      "WorkbookOoxml.setFont", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) {
         js_pull_font_record(rec, &name, &fr, reader, {});
       },
@@ -507,7 +507,7 @@ uint32_t JsWorkbook::addFill(emscripten::val record) {
   std::vector<fm_gradient_stop_t> stops;
   fm_fill_t fr{};
   return add_style_record(
-      "Workbook.addFill", record,
+      "WorkbookOoxml.addFill", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) {
         fr = js_pull_fill_record(rec, &stops, reader, {});
       },
@@ -518,7 +518,7 @@ void JsWorkbook::setFill(uint32_t fill_index, emscripten::val record) {
   std::vector<fm_gradient_stop_t> stops;
   fm_fill_t fr{};
   set_style_record(
-      "Workbook.setFill", record,
+      "WorkbookOoxml.setFill", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) {
         fr = js_pull_fill_record(rec, &stops, reader, {});
       },
@@ -528,7 +528,7 @@ void JsWorkbook::setFill(uint32_t fill_index, emscripten::val record) {
 uint32_t JsWorkbook::addBorder(emscripten::val record) {
   fm_border_t br{};
   return add_style_record(
-      "Workbook.addBorder", record,
+      "WorkbookOoxml.addBorder", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { br = js_pull_border_record(rec, {}, reader); },
       [&](fm_workbook_t* handle, std::size_t* idx) { return add_indexed(fm_workbook_add_border, handle, &br, idx); });
 }
@@ -536,7 +536,7 @@ uint32_t JsWorkbook::addBorder(emscripten::val record) {
 void JsWorkbook::setBorder(uint32_t border_index, emscripten::val record) {
   fm_border_t br{};
   set_style_record(
-      "Workbook.setBorder", record,
+      "WorkbookOoxml.setBorder", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { br = js_pull_border_record(rec, {}, reader); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_border(handle, border_index, &br); });
 }
@@ -553,7 +553,7 @@ uint32_t JsWorkbook::addNumFmt(const std::string& number_format) {
 uint32_t JsWorkbook::addXf(emscripten::val record) {
   fm_cell_xf_t xf{};
   return add_style_record(
-      "Workbook.addCellXf", record,
+      "WorkbookOoxml.addCellXf", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { js_pull_cell_xf(rec, &xf, reader); },
       [&](fm_workbook_t* handle, std::size_t* idx) { return add_indexed(fm_workbook_add_cell_xf, handle, &xf, idx); });
 }
@@ -561,7 +561,7 @@ uint32_t JsWorkbook::addXf(emscripten::val record) {
 void JsWorkbook::setXf(uint32_t xf_index, emscripten::val record) {
   fm_cell_xf_t xf{};
   set_style_record(
-      "Workbook.setCellXf", record,
+      "WorkbookOoxml.setCellXf", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { js_pull_cell_xf(rec, &xf, reader); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_cell_xf(handle, xf_index, &xf); });
 }
@@ -605,7 +605,7 @@ uint32_t JsWorkbook::addDxf(emscripten::val record) {
   DxfStore store;
   fm_dxf_t dxf{};
   return add_style_record(
-      "Workbook.addDxf", record,
+      "WorkbookOoxml.addDxf", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { pull_dxf(reader, rec, {}, store, dxf); },
       [&](fm_workbook_t* handle, std::size_t* idx) { return add_indexed(fm_workbook_add_dxf, handle, &dxf, idx); });
 }
@@ -614,7 +614,7 @@ void JsWorkbook::setDxf(uint32_t dxf_index, emscripten::val record) {
   DxfStore store;
   fm_dxf_t dxf{};
   set_style_record(
-      "Workbook.setDxf", record,
+      "WorkbookOoxml.setDxf", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { pull_dxf(reader, rec, {}, store, dxf); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_dxf(handle, dxf_index, &dxf); });
 }
@@ -647,7 +647,7 @@ emscripten::val JsWorkbook::getCellStyleXf(uint32_t index) const {
 void JsWorkbook::setCellStyleXf(uint32_t index, emscripten::val record) {
   fm_cell_xf_t xf{};
   set_style_record(
-      "Workbook.setCellStyleXf", record,
+      "WorkbookOoxml.setCellStyleXf", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { js_pull_cell_xf(rec, &xf, reader); },
       [&](fm_workbook_t* handle) { return fm_workbook_set_cell_style_xf(handle, index, &xf); });
 }
@@ -655,7 +655,7 @@ void JsWorkbook::setCellStyleXf(uint32_t index, emscripten::val record) {
 uint32_t JsWorkbook::addCellStyleXf(emscripten::val record) {
   fm_cell_xf_t xf{};
   return add_style_record(
-      "Workbook.addCellStyleXf", record,
+      "WorkbookOoxml.addCellStyleXf", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) { js_pull_cell_xf(rec, &xf, reader); },
       [&](fm_workbook_t* handle, std::size_t* idx) {
         return add_indexed(fm_workbook_add_cell_style_xf, handle, &xf, idx);

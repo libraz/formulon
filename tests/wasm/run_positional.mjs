@@ -448,7 +448,7 @@ export function registerPositional(Module, test, hookProbe) {
         ['Workbook.applyTheme bytes', (value) => wb.applyTheme(value)],
         ['Formulon.getImageInfo bytes', (value) => Module.getImageInfo(value)],
         ['Sheet.restoreDrawing bytes', (value) => wb.restoreDrawing(0, value)],
-        ['Sheet.restoreRangeXfs bytes', (value) => wb.restoreRangeXfs(0, value)],
+        ['SheetOoxml.restoreRangeXfs bytes', (value) => wb.restoreRangeXfs(0, value)],
       ];
       for (const [label, call] of rows) {
         for (const absent of [undefined, null]) {
@@ -457,6 +457,33 @@ export function registerPositional(Module, test, hookProbe) {
         for (const other of [7, {}, [], new Uint16Array(1), new ArrayBuffer(1)]) {
           assert.throws(() => call(other), { name: 'TypeError', message: `${label} must be a Uint8Array` });
         }
+      }
+    } finally {
+      wb.delete();
+    }
+  });
+
+  test('WASM raw range-xf calls name the positions the facade splits a record argument into', () => {
+    const wb = Module.Workbook.createDefault();
+    try {
+      const rect = { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 };
+      const calls = [
+        [
+          'SheetOoxml.getRangeXfBasesExcluding',
+          'excludedRows',
+          'excludedCols',
+          (...a) => wb.getRangeXfBasesExcluding(...a),
+        ],
+        ['SheetOoxml.remapRangeXfs', 'fromXfs', 'toXfs', (...a) => wb.remapRangeXfs(...a)],
+      ];
+      for (const [label, first, second, call] of calls) {
+        const refuses = (args, message) =>
+          assert.throws(() => call(...args), { name: 'TypeError', message: `${label} ${message}` });
+        refuses([0, null, [], []], 'range is required');
+        refuses([0, rect, null, []], `${first} is required`);
+        refuses([0, rect, [], null], `${second} is required`);
+        // A non-array object passes the position guard; the engine binding words its own refusal.
+        refuses([0, rect, {}, []], `${first} and ${second} must be arrays of numbers`);
       }
     } finally {
       wb.delete();

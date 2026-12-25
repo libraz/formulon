@@ -15,7 +15,8 @@ binding surfaces, does not drop that name, is not ``internal`` and has no
 ``handle:``. A *raw* name also counts a dropped, internal or handle one while
 the entry still names it: the raw class registers it, and the facade calls it.
 A dropped name the entry no longer names has left the raw class too. Generated
-tables are keyed ``Class.method``.
+tables are keyed ``Class.method``, the class that publishes the method: an op with
+``namespace: ooxml`` belongs to ``WorkbookOoxml`` / ``SheetOoxml``.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from tools.dev.binding_drift.api_conventions import (  # noqa: E402
     parse_header,
 )
 from tools.dev.binding_drift.api_conventions_arguments import _patch_keys  # noqa: E402
-from tools.dev.binding_drift.api_conventions_bindings import JsSurface  # noqa: E402
+from tools.dev.binding_drift.api_conventions_bindings import OOXML_CLASSES, JsSurface  # noqa: E402
 from tools.dev.binding_drift.api_conventions_shapes import _strip_null  # noqa: E402
 from tools.dev.binding_drift.surface_files import CAPI_HEADER, WASM_DTS  # noqa: E402
 
@@ -47,6 +48,7 @@ LANGUAGES = ("js", "py")
 SURFACES = {"js": ("wasm", "native"), "py": ("py",)}
 SCOPES = ("workbook", "sheet")
 SCOPE_CLASS = {"workbook": "Workbook", "sheet": "Sheet"}
+OOXML_NAMESPACE = "ooxml"
 HANDWRITTEN_MODE = "handwritten"
 NPM_COMMON = REPO_ROOT / "packages" / "npm" / "common.mjs"
 
@@ -81,8 +83,17 @@ def public_name(entry: dict, language: str) -> Optional[str]:
     return name
 
 
+def owner_class(entry: dict) -> Optional[str]:
+    """The public class of a `Workbook` / `Sheet` scope op: that class, or its `ooxml` layer."""
+    owner = SCOPE_CLASS.get(entry.get("scope") or "")
+    if owner is not None and entry.get("namespace") == OOXML_NAMESPACE:
+        return OOXML_CLASSES[owner]
+    return owner
+
+
 def qualified(entry: dict, language: str, collections: Dict[str, dict]) -> List[str]:
-    """`Class.method` of every public name of the entry: its handle methods, else its `Workbook` / `Sheet` one."""
+    """`Class.method` of every public name of the entry: its handle methods, else its `Workbook` / `Sheet` one
+    (`WorkbookOoxml` / `SheetOoxml` for an `ooxml` op)."""
     if not _on_language(entry, language):
         return []
     if entry_handle(entry) is not None:
@@ -92,7 +103,7 @@ def qualified(entry: dict, language: str, collections: Dict[str, dict]) -> List[
         name = handle_name(entry, language, collections)
         return [f"{cls}.{name}" for cls in handle_classes(entry)] if name else []
     name = public_name(entry, language)
-    owner = SCOPE_CLASS.get(entry.get("scope") or "")
+    owner = owner_class(entry)
     return [f"{owner}.{name}"] if name and owner else []
 
 
@@ -145,6 +156,18 @@ def raw_sheet_methods(ledger: Ledger, language: str) -> List[str]:
     return sorted(out)
 
 
+def ooxml_raw_methods(ledger: Ledger, language: str) -> Dict[str, str]:
+    """`{raw name: class}` of the `namespace: ooxml` ops: the `WorkbookOoxml` / `SheetOoxml` that publishes the
+    method the raw class registers under that name."""
+    out: Dict[str, str] = {}
+    for _key, entry in _ops(ledger, ("op",)):
+        name = raw_name(entry, language)
+        owner = owner_class(entry)
+        if name is not None and owner is not None and entry.get("namespace") == OOXML_NAMESPACE:
+            out[name] = owner
+    return dict(sorted(out.items()))
+
+
 def handwritten(ledger: Ledger, language: str) -> List[str]:
     """Sorted public names of the ops the facade implements by hand (`facade: handwritten`)."""
     out = set()
@@ -194,6 +217,12 @@ def rect_args(ledger: Ledger, language: str) -> Dict[str, list]:
 def span_args(ledger: Ledger, language: str) -> Dict[str, list]:
     """`{Class.method: [[position, axis, form], ...]}` of the ops whose ledger entry carries `span_args`."""
     return _positions(ledger, language, "span_args")
+
+
+def raw_params(ledger: Ledger, language: str) -> Dict[str, list]:
+    """`{Class.method: [name, ...]}` of the ops whose ledger entry declares `raw_params`: the names of the raw
+    positions after the ones the facade supplies."""
+    return _positions(ledger, language, "raw_params")
 
 
 def ref_args(ledger: Ledger, language: str) -> Dict[str, list]:

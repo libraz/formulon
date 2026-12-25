@@ -6,7 +6,9 @@
 # a callback, an error class, or a module or options object.
 # `cell_args` / `rect_args` list the argument positions (receiver excluded) of each one-cell
 # `(row, col)` pair and each `CellRect`; `ref_args` is `[position, kind]` of an op's or list's
-# `TableRef` / `PivotRef` / `CfRuleRef` / `ProtectedRangeRef` argument. `patch: true` marks a
+# `TableRef` / `PivotRef` / `CfRuleRef` / `ProtectedRangeRef` argument. `raw_params` names the raw positions
+# (the facade's supplied ones excluded) of an op whose raw call splits a d.ts argument into several, for the
+# positional refusals. `patch: true` marks a
 # partial update whose keys are fields of `patch_record`, or `patch_record: none` with a
 # `patch_reason` when no getter returns a record.
 # `reads_values: true` marks a C function that computes pending cells before it reads (Auto
@@ -9499,6 +9501,7 @@ entries:
     js: getRangeXfBasesExcluding
     py: get_range_xf_bases_excluding
     rect_args: [0]
+    raw_params: [range, excludedRows, excludedCols]
     surfaces: [c, wasm, native, py]
     facade: handwritten
   range_style.remap:
@@ -9511,6 +9514,7 @@ entries:
     js: remapRangeXfs
     py: remap_range_xfs
     rect_args: [0]
+    raw_params: [range, fromXfs, toXfs]
     surfaces: [c, wasm, native, py]
     facade: handwritten
     was: { c: fm_sheet_remap_range_style, js: remapRangeStyle, py: remap_range_style }

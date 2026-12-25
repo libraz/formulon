@@ -113,7 +113,7 @@ emscripten::val JsWorkbook::getSheetPageSetupXml(uint32_t sheet) const {
 
 void JsWorkbook::setSheetPageSetupXml(uint32_t sheet, const emscripten::val& xml) {
   return xml_set(handle_, sheet, xml, &fm_sheet_set_page_setup_xml,
-                 "Sheet.setPageSetupXml xml must be a string or null");
+                 "SheetOoxml.setPageSetupXml xml must be a string or null");
 }
 
 emscripten::val JsWorkbook::getSheetPageMarginsXml(uint32_t sheet) const {
@@ -122,7 +122,7 @@ emscripten::val JsWorkbook::getSheetPageMarginsXml(uint32_t sheet) const {
 
 void JsWorkbook::setSheetPageMarginsXml(uint32_t sheet, const emscripten::val& xml) {
   return xml_set(handle_, sheet, xml, &fm_sheet_set_page_margins_xml,
-                 "Sheet.setPageMarginsXml xml must be a string or null");
+                 "SheetOoxml.setPageMarginsXml xml must be a string or null");
 }
 
 emscripten::val JsWorkbook::getSheetPrintOptionsXml(uint32_t sheet) const {
@@ -131,7 +131,7 @@ emscripten::val JsWorkbook::getSheetPrintOptionsXml(uint32_t sheet) const {
 
 void JsWorkbook::setSheetPrintOptionsXml(uint32_t sheet, const emscripten::val& xml) {
   return xml_set(handle_, sheet, xml, &fm_sheet_set_print_options_xml,
-                 "Sheet.setPrintOptionsXml xml must be a string or null");
+                 "SheetOoxml.setPrintOptionsXml xml must be a string or null");
 }
 
 emscripten::val JsWorkbook::getSheetHeaderFooterXml(uint32_t sheet) const {
@@ -140,7 +140,7 @@ emscripten::val JsWorkbook::getSheetHeaderFooterXml(uint32_t sheet) const {
 
 void JsWorkbook::setSheetHeaderFooterXml(uint32_t sheet, const emscripten::val& xml) {
   return xml_set(handle_, sheet, xml, &fm_sheet_set_header_footer_xml,
-                 "Sheet.setHeaderFooterXml xml must be a string or null");
+                 "SheetOoxml.setHeaderFooterXml xml must be a string or null");
 }
 
 emscripten::val JsWorkbook::getSheetSheetPrXml(uint32_t sheet) const {
@@ -148,7 +148,8 @@ emscripten::val JsWorkbook::getSheetSheetPrXml(uint32_t sheet) const {
 }
 
 void JsWorkbook::setSheetSheetPrXml(uint32_t sheet, const emscripten::val& xml) {
-  return xml_set(handle_, sheet, xml, &fm_sheet_set_sheet_pr_xml, "Sheet.setSheetPrXml xml must be a string or null");
+  return xml_set(handle_, sheet, xml, &fm_sheet_set_sheet_pr_xml,
+                 "SheetOoxml.setSheetPrXml xml must be a string or null");
 }
 
 // `null` when the sheet has no `<tabColor>` (the C ABI reports kind None).

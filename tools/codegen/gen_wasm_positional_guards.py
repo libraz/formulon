@@ -320,6 +320,7 @@ def _check_surface(specs: dict[str, dict[str, int]], wasm_methods: set[str]) -> 
 
 _INC_ARRAY = r"\b%s\[\]\s*=\s*\{(.*?)\n\};"
 _HANDLE_ROW = re.compile(r'^\s*\{"([A-Za-z0-9_]+)",\s*"([A-Za-z0-9_.]+)",\s*(\d+)\},$', re.MULTILINE)
+_OOXML_ROW = re.compile(r'^\s*\{"([A-Za-z0-9_]+)",\s*"([A-Za-z0-9_]+)"\},$', re.MULTILINE)
 _PARAM_NAMES_ROW = re.compile(r'^\s*\{"([A-Za-z0-9_.]+)",\s*"([A-Za-z0-9_ ]*)"\},$', re.MULTILINE)
 
 
@@ -345,6 +346,13 @@ def _handle_methods(wasm_methods: set[str], text: str | None = None) -> dict[str
     return {raw: [label, int(supplied)] for raw, label, supplied in sorted(rows) if raw in wasm_methods}
 
 
+def _ooxml_methods(wasm_methods: set[str], text: str | None = None) -> dict[str, str]:
+    """`{raw: class}` of the raw methods an `ooxml` class publishes (`WorkbookOoxml` / `SheetOoxml`)."""
+    text = FACADE_SCOPE_INC.read_text(encoding="utf-8") if text is None else text
+    rows = _OOXML_ROW.findall(_inc_block("kOoxmlMethods", text))
+    return {raw: owner for raw, owner in sorted(rows) if raw in wasm_methods}
+
+
 def _param_names(text: str | None = None) -> dict[str, list[str]]:
     """`{call: [name, ...]}`: the generated positional parameter names of each call (`kParamNames`)."""
     text = PARAM_NAMES_INC.read_text(encoding="utf-8") if text is None else text
@@ -355,20 +363,15 @@ def _param_names(text: str | None = None) -> dict[str, list[str]]:
 def _call(label: str, supplied: int, names: dict[str, list[str]]) -> list[object]:
     """`[label, [name per raw argument]]` of one registered function, as the Node addon's `PublicArgumentName`
     resolves it: the arguments the facade supplies have no name. Internal methods without a declared signature
-    get their parameter names from the ledger. The `ooxml` namespaces share their owner's raw methods, so a row
-    missing under the owner's label is keyed by the namespace class."""
-    declared = names.get(label)
-    if declared is None:
-        owner, _, method = label.partition(".")
-        namespace = {"Sheet": "SheetOoxml", "Workbook": "WorkbookOoxml"}.get(owner)
-        declared = names.get(f"{namespace}.{method}", []) if namespace else []
-    return [label, [""] * supplied + declared]
+    get their parameter names from the ledger."""
+    return [label, [""] * supplied + names.get(label, [])]
 
 
 def _calls(
     specs: dict[str, dict[str, int]],
     sheet: list[str],
     handle: dict[str, list[object]],
+    ooxml: dict[str, str],
     static: Iterable[str],
     free: Iterable[str],
     names: dict[str, list[str]],
@@ -380,9 +383,9 @@ def _calls(
         if name in handle:
             label, supplied = handle[name]
         elif name in sheet_set:
-            label, supplied = f"Sheet.{name}", 1
+            label, supplied = f"{ooxml.get(name, 'Sheet')}.{name}", 1
         else:
-            label, supplied = f"Workbook.{name}", 0
+            label, supplied = f"{ooxml.get(name, 'Workbook')}.{name}", 0
         workbook[name] = _call(str(label), int(supplied), names)
     return {
         "workbook": workbook,
@@ -400,11 +403,12 @@ def _build_metadata(
     handle: dict[str, list[object]] | None = None,
     names: dict[str, list[str]] | None = None,
     works_disposed: list[str] | None = None,
+    ooxml: dict[str, str] | None = None,
 ) -> dict[str, object]:
     return {
         "nodeRegistrationCount": len(node),
         "workbook": dict(sorted(specs.items())),
-        "calls": _calls(specs, sheet, handle or {}, static, free, names or {}),
+        "calls": _calls(specs, sheet, handle or {}, ooxml or {}, static, free, names or {}),
         "static": {name: dict(static[name]) for name in sorted(static)},
         "free": {name: dict(free[name]) for name in sorted(free)},
         "wasmExcluded": sorted(NODE_ONLY_METHODS),
@@ -839,7 +843,15 @@ def generate(node_source: Path, wasm_source: Path, output: Path) -> None:
     _check_functions("free", _parse_free_functions(wasm_source), free)
     works_disposed = _parse_works_disposed(node_source.parent / "workbook_class.h", node)
     metadata = _build_metadata(
-        node, specs, _sheet_methods(wasm), free, static, _handle_methods(wasm), _param_names(), works_disposed
+        node,
+        specs,
+        _sheet_methods(wasm),
+        free,
+        static,
+        _handle_methods(wasm),
+        _param_names(),
+        works_disposed,
+        _ooxml_methods(wasm),
     )
     rendered = _render(metadata)
     output.parent.mkdir(parents=True, exist_ok=True)

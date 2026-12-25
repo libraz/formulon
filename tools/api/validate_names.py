@@ -116,7 +116,7 @@ FIELDS = frozenset(
         "missing", "facade", "review", "note", "cell_args", "rect_args", "ref_args", "ref_exempt", "patch",
         "patch_record", "patch_reason", "patch_nested", "span_args", "internal", "handle", "reads_values", "resolved",
         "color", "namespace", "a1_exempt", "add_returns", "clearable", "read_only_keys", "was_semantics",
-        "patch_key", "sheet_kinds", "calculates", "batchable",
+        "patch_key", "sheet_kinds", "calculates", "batchable", "raw_params",
     }
 )  # fmt: skip
 # `sheet_kinds` of a `scope: sheet` op with a C function: the sheet kinds its call serves.
@@ -386,6 +386,12 @@ def _address_and_patch_schema(where: str, entry: dict) -> List[str]:
         positions = entry["rect_args"]
         if not isinstance(positions, list) or not positions or not all(_index(i) for i in positions):
             problems.append(f"{where}: rect_args lists argument positions")
+    if "raw_params" in entry:
+        names = entry["raw_params"]
+        if entry.get("kind") != "op":
+            problems.append(f"{where}: raw_params belong to an op")
+        if not _names_list(names) or not all(re.fullmatch(r"[a-z][A-Za-z0-9]*", n) for n in names):
+            problems.append(f"{where}: raw_params lists distinct camelCase names")
     if "patch" in entry and entry["patch"] is not True:
         problems.append(f"{where}: patch is `true` or absent")
     record = entry.get("patch_record")

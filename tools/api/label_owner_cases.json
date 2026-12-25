@@ -1,0 +1,823 @@
+{
+  "note": "A refused call is a TypeError whose message starts with `<label> `, the public class that owns the method: `WorkbookOoxml` / `SheetOoxml` for the ooxml ops, the concrete handle class for a method the handle classes share. `target` names the object the JS suites call on (`workbook`, `sheet`, `workbook.ooxml`, `sheet.ooxml`, or a handle kind); an arg `{\"$map\": []}` is an empty Map and `{\"$bytes\": \"<base64>\"}` a Buffer. `py` is the Python twin, or null: its `call` is a snake_case method of the same target, its `args` are plain JSON, and its message starts with `label` followed by a space or, for a refusal Python words as a call shape, `(`.",
+  "cases": [
+    {
+      "id": "WorkbookOoxml.addFont",
+      "target": "workbook.ooxml",
+      "call": "addFont",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.addFont",
+      "py": {
+        "call": "add_font",
+        "args": [
+          null
+        ],
+        "label": "WorkbookOoxml.add_font"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.setFont",
+      "target": "workbook.ooxml",
+      "call": "setFont",
+      "args": [
+        0,
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.setFont",
+      "py": {
+        "call": "set_font",
+        "args": [
+          0,
+          null
+        ],
+        "label": "WorkbookOoxml.set_font"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.addFill",
+      "target": "workbook.ooxml",
+      "call": "addFill",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.addFill",
+      "py": {
+        "call": "add_fill",
+        "args": [
+          null
+        ],
+        "label": "WorkbookOoxml.add_fill"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.setFill",
+      "target": "workbook.ooxml",
+      "call": "setFill",
+      "args": [
+        0,
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.setFill",
+      "py": {
+        "call": "set_fill",
+        "args": [
+          0,
+          null
+        ],
+        "label": "WorkbookOoxml.set_fill"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.addBorder",
+      "target": "workbook.ooxml",
+      "call": "addBorder",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.addBorder",
+      "py": null
+    },
+    {
+      "id": "WorkbookOoxml.setBorder",
+      "target": "workbook.ooxml",
+      "call": "setBorder",
+      "args": [
+        0,
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.setBorder",
+      "py": null
+    },
+    {
+      "id": "WorkbookOoxml.addCellXf",
+      "target": "workbook.ooxml",
+      "call": "addCellXf",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.addCellXf",
+      "py": null
+    },
+    {
+      "id": "WorkbookOoxml.setCellXf",
+      "target": "workbook.ooxml",
+      "call": "setCellXf",
+      "args": [
+        0,
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.setCellXf",
+      "py": null
+    },
+    {
+      "id": "WorkbookOoxml.addDxf",
+      "target": "workbook.ooxml",
+      "call": "addDxf",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.addDxf",
+      "py": null
+    },
+    {
+      "id": "WorkbookOoxml.setDxf",
+      "target": "workbook.ooxml",
+      "call": "setDxf",
+      "args": [
+        0,
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.setDxf",
+      "py": null
+    },
+    {
+      "id": "WorkbookOoxml.addCellStyleXf",
+      "target": "workbook.ooxml",
+      "call": "addCellStyleXf",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.addCellStyleXf",
+      "py": null
+    },
+    {
+      "id": "WorkbookOoxml.setCellStyleXf",
+      "target": "workbook.ooxml",
+      "call": "setCellStyleXf",
+      "args": [
+        0,
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "WorkbookOoxml.setCellStyleXf",
+      "py": null
+    },
+    {
+      "id": "SheetOoxml.setRangeXfIndex",
+      "target": "sheet.ooxml",
+      "call": "setRangeXfIndex",
+      "args": [
+        5,
+        0
+      ],
+      "label": "SheetOoxml.setRangeXfIndex",
+      "py": {
+        "call": "set_range_xf_index",
+        "args": [
+          5,
+          0
+        ],
+        "label": "SheetOoxml.set_range_xf_index"
+      }
+    },
+    {
+      "id": "SheetOoxml.getRangeXfBases",
+      "target": "sheet.ooxml",
+      "call": "getRangeXfBases",
+      "args": [
+        5
+      ],
+      "label": "SheetOoxml.getRangeXfBases",
+      "py": {
+        "call": "get_range_xf_bases",
+        "args": [
+          5
+        ],
+        "label": "SheetOoxml.get_range_xf_bases"
+      }
+    },
+    {
+      "id": "SheetOoxml.listCellXfIndices",
+      "target": "sheet.ooxml",
+      "call": "listCellXfIndices",
+      "args": [
+        5
+      ],
+      "label": "SheetOoxml.listCellXfIndices",
+      "py": {
+        "call": "list_cell_xf_indices",
+        "args": [
+          5
+        ],
+        "label": "SheetOoxml.list_cell_xf_indices"
+      }
+    },
+    {
+      "id": "SheetOoxml.getRangeXfBasesExcluding",
+      "target": "sheet.ooxml",
+      "call": "getRangeXfBasesExcluding",
+      "args": [
+        5,
+        []
+      ],
+      "label": "SheetOoxml.getRangeXfBasesExcluding",
+      "py": {
+        "call": "get_range_xf_bases_excluding",
+        "args": [
+          5,
+          []
+        ],
+        "label": "SheetOoxml.get_range_xf_bases_excluding"
+      }
+    },
+    {
+      "id": "SheetOoxml.remapRangeXfs",
+      "target": "sheet.ooxml",
+      "call": "remapRangeXfs",
+      "args": [
+        5,
+        {
+          "$map": []
+        }
+      ],
+      "label": "SheetOoxml.remapRangeXfs",
+      "py": {
+        "call": "remap_range_xfs",
+        "args": [
+          5,
+          {}
+        ],
+        "label": "SheetOoxml.remap_range_xfs"
+      }
+    },
+    {
+      "id": "SheetOoxml.snapshotRangeXfs",
+      "target": "sheet.ooxml",
+      "call": "snapshotRangeXfs",
+      "args": [
+        5
+      ],
+      "label": "SheetOoxml.snapshotRangeXfs",
+      "py": {
+        "call": "snapshot_range_xfs",
+        "args": [
+          5
+        ],
+        "label": "SheetOoxml.snapshot_range_xfs"
+      }
+    },
+    {
+      "id": "SheetOoxml.restoreRangeXfs",
+      "target": "sheet.ooxml",
+      "call": "restoreRangeXfs",
+      "args": [
+        "x"
+      ],
+      "label": "SheetOoxml.restoreRangeXfs",
+      "py": null
+    },
+    {
+      "id": "SheetOoxml.setPageSetupXml",
+      "target": "sheet.ooxml",
+      "call": "setPageSetupXml",
+      "args": [
+        5
+      ],
+      "label": "SheetOoxml.setPageSetupXml",
+      "py": {
+        "call": "set_page_setup_xml",
+        "args": [
+          5
+        ],
+        "label": "SheetOoxml.set_page_setup_xml"
+      }
+    },
+    {
+      "id": "SheetOoxml.setPageMarginsXml",
+      "target": "sheet.ooxml",
+      "call": "setPageMarginsXml",
+      "args": [
+        5
+      ],
+      "label": "SheetOoxml.setPageMarginsXml",
+      "py": {
+        "call": "set_page_margins_xml",
+        "args": [
+          5
+        ],
+        "label": "SheetOoxml.set_page_margins_xml"
+      }
+    },
+    {
+      "id": "SheetOoxml.setPrintOptionsXml",
+      "target": "sheet.ooxml",
+      "call": "setPrintOptionsXml",
+      "args": [
+        5
+      ],
+      "label": "SheetOoxml.setPrintOptionsXml",
+      "py": {
+        "call": "set_print_options_xml",
+        "args": [
+          5
+        ],
+        "label": "SheetOoxml.set_print_options_xml"
+      }
+    },
+    {
+      "id": "SheetOoxml.setHeaderFooterXml",
+      "target": "sheet.ooxml",
+      "call": "setHeaderFooterXml",
+      "args": [
+        5
+      ],
+      "label": "SheetOoxml.setHeaderFooterXml",
+      "py": {
+        "call": "set_header_footer_xml",
+        "args": [
+          5
+        ],
+        "label": "SheetOoxml.set_header_footer_xml"
+      }
+    },
+    {
+      "id": "SheetOoxml.setAutoFilterXml",
+      "target": "sheet.ooxml",
+      "call": "setAutoFilterXml",
+      "args": [
+        5
+      ],
+      "label": "SheetOoxml.setAutoFilterXml",
+      "py": {
+        "call": "set_auto_filter_xml",
+        "args": [
+          5
+        ],
+        "label": "SheetOoxml.set_auto_filter_xml"
+      }
+    },
+    {
+      "id": "SheetOoxml.setSheetPrXml",
+      "target": "sheet.ooxml",
+      "call": "setSheetPrXml",
+      "args": [
+        5
+      ],
+      "label": "SheetOoxml.setSheetPrXml",
+      "py": {
+        "call": "set_sheet_pr_xml",
+        "args": [
+          5
+        ],
+        "label": "SheetOoxml.set_sheet_pr_xml"
+      }
+    },
+    {
+      "id": "SheetOoxml.getColumnXfIndex",
+      "target": "sheet.ooxml",
+      "call": "getColumnXfIndex",
+      "args": [
+        true
+      ],
+      "label": "SheetOoxml.getColumnXfIndex",
+      "py": null
+    },
+    {
+      "id": "SheetOoxml.getRowXfIndex",
+      "target": "sheet.ooxml",
+      "call": "getRowXfIndex",
+      "args": [
+        true
+      ],
+      "label": "SheetOoxml.getRowXfIndex",
+      "py": null
+    },
+    {
+      "id": "Workbook.setDefaultFont",
+      "target": "workbook",
+      "call": "setDefaultFont",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "Workbook.setDefaultFont",
+      "py": null
+    },
+    {
+      "id": "Workbook.getCellPicture",
+      "target": "workbook",
+      "call": "getCellPicture",
+      "args": [
+        "x"
+      ],
+      "label": "Workbook.getCellPicture",
+      "py": null
+    },
+    {
+      "id": "Sheet.addValidation",
+      "target": "sheet",
+      "call": "addValidation",
+      "args": [
+        {}
+      ],
+      "label": "Sheet.addValidation",
+      "py": null
+    },
+    {
+      "id": "Picture.update",
+      "target": "picture",
+      "call": "update",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "Picture.update",
+      "py": null
+    },
+    {
+      "id": "Picture.setZOrder",
+      "target": "picture",
+      "call": "setZOrder",
+      "args": [
+        "0"
+      ],
+      "label": "Picture.setZOrder",
+      "py": null
+    },
+    {
+      "id": "Chart.update",
+      "target": "chart",
+      "call": "update",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "Chart.update",
+      "py": null
+    },
+    {
+      "id": "Chart.setZOrder",
+      "target": "chart",
+      "call": "setZOrder",
+      "args": [
+        "0"
+      ],
+      "label": "Chart.setZOrder",
+      "py": null
+    },
+    {
+      "id": "Shape.update",
+      "target": "shape",
+      "call": "update",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "Shape.update",
+      "py": null
+    },
+    {
+      "id": "Shape.setZOrder",
+      "target": "shape",
+      "call": "setZOrder",
+      "args": [
+        "0"
+      ],
+      "label": "Shape.setZOrder",
+      "py": null
+    },
+    {
+      "id": "Slicer.update",
+      "target": "slicer",
+      "call": "update",
+      "args": [
+        {
+          "bogus": 1
+        }
+      ],
+      "label": "Slicer.update",
+      "py": null
+    },
+    {
+      "id": "Slicer.setZOrder",
+      "target": "slicer",
+      "call": "setZOrder",
+      "args": [
+        "0"
+      ],
+      "label": "Slicer.setZOrder",
+      "py": null
+    },
+    {
+      "id": "SheetOoxml.getCellXfIndex",
+      "target": "sheet.ooxml",
+      "call": "getCellXfIndex",
+      "args": [
+        true,
+        0
+      ],
+      "label": "SheetOoxml.getCellXfIndex",
+      "py": {
+        "call": "get_cell_xf_index",
+        "args": [
+          1
+        ],
+        "label": "SheetOoxml.get_cell_xf_index"
+      }
+    },
+    {
+      "id": "SheetOoxml.setCellXfIndex",
+      "target": "sheet.ooxml",
+      "call": "setCellXfIndex",
+      "args": [
+        true,
+        0,
+        0
+      ],
+      "label": "SheetOoxml.setCellXfIndex",
+      "py": {
+        "call": "set_cell_xf_index",
+        "args": [
+          1
+        ],
+        "label": "SheetOoxml.set_cell_xf_index"
+      }
+    },
+    {
+      "id": "SheetOoxml.resetCellXfIndex",
+      "target": "sheet.ooxml",
+      "call": "resetCellXfIndex",
+      "args": [
+        true,
+        0
+      ],
+      "label": "SheetOoxml.resetCellXfIndex",
+      "py": {
+        "call": "reset_cell_xf_index",
+        "args": [
+          1
+        ],
+        "label": "SheetOoxml.reset_cell_xf_index"
+      }
+    },
+    {
+      "id": "SheetOoxml.getEffectiveStyle",
+      "target": "sheet.ooxml",
+      "call": "getEffectiveStyle",
+      "args": [
+        true,
+        0
+      ],
+      "label": "SheetOoxml.getEffectiveStyle",
+      "py": {
+        "call": "get_effective_style",
+        "args": [
+          1
+        ],
+        "label": "SheetOoxml.get_effective_style"
+      }
+    },
+    {
+      "id": "SheetOoxml.setColumnXfIndex",
+      "target": "sheet.ooxml",
+      "call": "setColumnXfIndex",
+      "args": [
+        true,
+        0,
+        0
+      ],
+      "label": "SheetOoxml.setColumnXfIndex",
+      "py": {
+        "call": "set_column_xf_index",
+        "args": [],
+        "label": "SheetOoxml.set_column_xf_index"
+      }
+    },
+    {
+      "id": "SheetOoxml.resetColumnXfIndex",
+      "target": "sheet.ooxml",
+      "call": "resetColumnXfIndex",
+      "args": [
+        true,
+        0
+      ],
+      "label": "SheetOoxml.resetColumnXfIndex",
+      "py": {
+        "call": "reset_column_xf_index",
+        "args": [],
+        "label": "SheetOoxml.reset_column_xf_index"
+      }
+    },
+    {
+      "id": "SheetOoxml.setRowXfIndex",
+      "target": "sheet.ooxml",
+      "call": "setRowXfIndex",
+      "args": [
+        true,
+        0,
+        0
+      ],
+      "label": "SheetOoxml.setRowXfIndex",
+      "py": {
+        "call": "set_row_xf_index",
+        "args": [],
+        "label": "SheetOoxml.set_row_xf_index"
+      }
+    },
+    {
+      "id": "SheetOoxml.resetRowXfIndex",
+      "target": "sheet.ooxml",
+      "call": "resetRowXfIndex",
+      "args": [
+        true,
+        0
+      ],
+      "label": "SheetOoxml.resetRowXfIndex",
+      "py": {
+        "call": "reset_row_xf_index",
+        "args": [],
+        "label": "SheetOoxml.reset_row_xf_index"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.addNumberFormat",
+      "target": "workbook.ooxml",
+      "call": "addNumberFormat",
+      "args": [
+        5
+      ],
+      "label": "WorkbookOoxml.addNumberFormat",
+      "py": {
+        "call": "add_number_format",
+        "args": [
+          5
+        ],
+        "label": "WorkbookOoxml.add_number_format"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.getNumberFormat",
+      "target": "workbook.ooxml",
+      "call": "getNumberFormat",
+      "args": [
+        true
+      ],
+      "label": "WorkbookOoxml.getNumberFormat",
+      "py": {
+        "call": "get_number_format",
+        "args": [
+          true
+        ],
+        "label": "WorkbookOoxml.get_number_format"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.getFont",
+      "target": "workbook.ooxml",
+      "call": "getFont",
+      "args": [
+        true
+      ],
+      "label": "WorkbookOoxml.getFont",
+      "py": {
+        "call": "get_font",
+        "args": [
+          true
+        ],
+        "label": "WorkbookOoxml.get_font"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.getFill",
+      "target": "workbook.ooxml",
+      "call": "getFill",
+      "args": [
+        true
+      ],
+      "label": "WorkbookOoxml.getFill",
+      "py": {
+        "call": "get_fill",
+        "args": [
+          true
+        ],
+        "label": "WorkbookOoxml.get_fill"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.getBorder",
+      "target": "workbook.ooxml",
+      "call": "getBorder",
+      "args": [
+        true
+      ],
+      "label": "WorkbookOoxml.getBorder",
+      "py": {
+        "call": "get_border",
+        "args": [
+          true
+        ],
+        "label": "WorkbookOoxml.get_border"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.getCellXf",
+      "target": "workbook.ooxml",
+      "call": "getCellXf",
+      "args": [
+        true
+      ],
+      "label": "WorkbookOoxml.getCellXf",
+      "py": {
+        "call": "get_cell_xf",
+        "args": [
+          true
+        ],
+        "label": "WorkbookOoxml.get_cell_xf"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.getDxf",
+      "target": "workbook.ooxml",
+      "call": "getDxf",
+      "args": [
+        true
+      ],
+      "label": "WorkbookOoxml.getDxf",
+      "py": {
+        "call": "get_dxf",
+        "args": [
+          true
+        ],
+        "label": "WorkbookOoxml.get_dxf"
+      }
+    },
+    {
+      "id": "WorkbookOoxml.getCellStyleXf",
+      "target": "workbook.ooxml",
+      "call": "getCellStyleXf",
+      "args": [
+        true
+      ],
+      "label": "WorkbookOoxml.getCellStyleXf",
+      "py": {
+        "call": "get_cell_style_xf",
+        "args": [
+          true
+        ],
+        "label": "WorkbookOoxml.get_cell_style_xf"
+      }
+    },
+    {
+      "id": "Sheet.evaluateTypedFormula",
+      "target": "sheet",
+      "call": "evaluateTypedFormula",
+      "args": [
+        "A1",
+        5
+      ],
+      "label": "Sheet.evaluateTypedFormula",
+      "py": {
+        "call": "evaluate_typed_formula",
+        "args": [
+          "A1",
+          5
+        ],
+        "label": "Sheet.evaluate_typed_formula"
+      }
+    },
+    {
+      "id": "Sheet.addPicture",
+      "target": "sheet",
+      "call": "addPicture",
+      "args": [
+        {
+          "$bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        },
+        {
+          "anchor": 5
+        }
+      ],
+      "label": "Sheet.addPicture",
+      "py": null
+    }
+  ]
+}

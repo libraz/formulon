@@ -945,6 +945,14 @@ add_test(
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
 set_tests_properties(ApiPythonMessages PROPERTIES LABELS "Api")
+# Every `<Class>.<method>` label in the binding sources names the public class that
+# owns the method; the unit tests include the check over the repository.
+add_test(
+  NAME ApiLabelClasses
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/check_label_classes_test.py
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+set_tests_properties(ApiLabelClasses PROPERTIES LABELS "Api")
 # The upgrade guide names every C ABI break the last published release's
 # consumers can meet; the unit tests include the check over the repository.
 add_test(
@@ -991,6 +999,20 @@ add_test(
 add_test(
   NAME FacadeTablesAdoptionTests
   COMMAND ${FORMULON_TEST_PYTHON} -m unittest tools.codegen.gen_facade_tables_adoption_test
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+# An `ooxml` op is keyed under its WorkbookOoxml / SheetOoxml class in every
+# generated table, with no fallback to Workbook / Sheet.
+add_test(
+  NAME FacadeTablesOwnerTests
+  COMMAND ${FORMULON_TEST_PYTHON} -m unittest tools.codegen.gen_facade_tables_owner_test
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+# The argument-message tables: parameter names, record parameters, read-only keys and the
+# declared raw parameter names of the calls whose raw layout is not the signature.
+add_test(
+  NAME FacadeTablesMessagesTests
+  COMMAND ${FORMULON_TEST_PYTHON} -m unittest tools.codegen.gen_facade_tables_messages_test
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
 # The status-code tables generated from src/utils/error.h are current:
@@ -1071,6 +1093,7 @@ set_tests_properties(
   ApiChangelogIdentifiers
   FacadeTablesCodegenDrift
   FacadeTablesAdoptionTests
+  FacadeTablesMessagesTests
   BindingDriftUnitTests
   BindingDriftConsistencyRuleTests
   PROPERTIES FIXTURES_REQUIRED dts

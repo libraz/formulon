@@ -248,7 +248,7 @@ checks:
 	step 'source seam unit tests' $(CHECK_PY) -m unittest tools.dev.check_source_seams_test; \
 	step 'test sources listed' $(CHECK_PY) tools/dev/check_test_sources_listed.py; \
 	step 'gtest param names' $(CHECK_PY) tools/dev/check_gtest_param_names.py; \
-	for c in 'tools/api/validate_names.py' 'tools/api/check_case_tables.py' \
+	for c in 'tools/api/validate_names.py' 'tools/api/check_case_tables.py' 'tools/api/check_label_classes_test.py' \
 	         'tools/api/gen_migration_table.py --check' 'tools/api/apply_renames.py --check' \
 	         'tools/api/apply_renames.py --check-fields' 'tools/api/check_field_docs.py' \
 	         'tools/api/gen_roundtrip_cases.py --check' 'tools/api/check_changelog_identifiers_test.py' \
@@ -257,7 +257,8 @@ checks:
 	         'tools/catalog/gen_rich_value_iftab.py --check' 'tools/codegen/gen_status_codes.py --check' \
 	         'tools/codegen/gen_facade_tables.py --check' 'tools/codegen/gen_error_display_names.py --check' \
 	         'tools/codegen/gen_shape_default_names.py --check' '-m unittest tools.dev.struct_init_rewrite_test' \
-	         '-m unittest tools.codegen.gen_facade_tables_adoption_test'; do \
+	         '-m unittest tools.codegen.gen_facade_tables_adoption_test' \
+	         '-m unittest tools.codegen.gen_facade_tables_owner_test'; do \
 	  step "$$c" $(CHECK_PY) $$c; \
 	done; \
 	$(FORMAT_REPORT)

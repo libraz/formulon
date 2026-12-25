@@ -213,11 +213,11 @@ class MethodSignaturesTest(unittest.TestCase):
                 "Sheet.setNumber": 3,
                 "Sheet.setPrintArea": 1,
                 "Sheet.setWidth": 3,
-                "Sheet.setXf": 2,
                 "Sheet.sort": 2,
+                "SheetOoxml.setXf": 2,
                 "Workbook.addFilter": 1,
-                "Workbook.getFont": 1,
                 "Workbook.listSheets": 0,
+                "WorkbookOoxml.getFont": 1,
             },
         )
 
@@ -242,7 +242,7 @@ class MethodSignaturesTest(unittest.TestCase):
     def test_js_region(self) -> None:
         text = gen.signatures_region(_ledger(SIGNATURE_OPS), SIGNATURE_DTS)
         self.assertIn("const METHOD_ARITY = Object.freeze({\n  'Sheet.getValues': 1,\n", text)
-        self.assertIn("  'Workbook.listSheets': 0,\n});\n", text)
+        self.assertIn("  'WorkbookOoxml.getFont': 1,\n});\n", text)
         self.assertIn("const TYPED_ARGS = Object.freeze({\n  'Sheet.setPrintArea': [[0, 'CellRect[]']],\n", text)
 
 
