@@ -133,7 +133,18 @@ test('a null numberFormat patch key must not be null', async () => {
 
 test('an optional string still takes null', async () => {
   await withWorkbook((wb, ws) => {
-    assert.doesNotThrow(() => ws.setComment('A1', { text: 'x', author: null }));
-    assert.doesNotThrow(() => wb.formatReference({ sheetName: null, range: 'A1' }));
+    ws.setComment('A1', { text: 'x', author: null });
+    const withNull = ws.getComment('A1');
+    assert.equal(withNull.text, 'x');
+    assert.equal(withNull.author, null);
+    ws.setComment('B1', { text: 'x' });
+    const omitted = ws.getComment('B1');
+    assert.equal(omitted.text, 'x');
+    assert.equal(omitted.author, withNull.author);
+
+    const rect = { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 };
+    assert.equal(wb.formatReference(rect, { sheetName: null }), 'A1');
+    assert.equal(wb.formatReference(rect, { sheetName: null }), wb.formatReference(rect, {}));
+    assert.equal(wb.formatReference(rect, { sheetName: null }), wb.formatReference(rect));
   });
 });

@@ -56,110 +56,150 @@ function typesWithStatus(dts) {
   return out;
 }
 
-// One failing (or, where no failure is reachable, succeeding) call per
-// payload shape. `fails: false` marks a call whose only failure path is a
-// destroyed handle, which `delete()` makes unusable to probe.
-function failureProbes(wb, Module) {
+// A workbook whose sheet 0 holds data, a pivot over it, a shape, a picture and a chart, so that a probe reaches the
+// method under test through a valid handle and fails (or succeeds) on its own arguments.
+const PNG_1X1 = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='),
+  (c) => c.charCodeAt(0),
+);
+
+function buildFixture(wb, Module) {
+  const ws = wb.sheet(0);
+  ws.setText('A1', 'Region');
+  ws.setText('B1', 'Amount');
+  ws.setText('A2', 'East');
+  ws.setNumber('B2', 10);
+  ws.setText('A3', 'West');
+  ws.setNumber('B3', 30);
+  const cache = wb.addPivotCache();
+  cache.addField('Region');
+  cache.addField('Amount');
+  for (const [region, amount] of [
+    ['East', 10],
+    ['West', 30],
+  ]) {
+    const record = cache.addRecord();
+    cache.setRecordValue(record, 0, region);
+    cache.setRecordValue(record, 1, amount);
+  }
+  const pivot = ws.addPivot({ name: 'P', cacheId: cache.cacheId, anchor: 'E1' });
+  pivot.setFieldAxis('Region', Module.PivotAxis.Row);
+  pivot.setFieldAxis('Amount', Module.PivotAxis.Value);
+  pivot.addDataField({ name: 'Sum of Amount', fieldIndex: 1, aggregation: Module.PivotAggregation.Sum });
+  const shape = ws.addShape({
+    presetGeometry: 'rect',
+    anchor: { kind: Module.AnchorKind.OneCell, fromRow: 10, widthEmu: 914400, heightEmu: 457200 },
+  });
+  const picture = ws.addPicture(PNG_1X1);
+  const chart = ws.addChart({ type: 0, range: 'A1:B3' });
+  return { ws, cache, pivot, shape, picture, chart };
+}
+
+// One probe per payload shape: [fails, call, method]. A failing probe passes a bad argument of its own to a valid
+// handle and names the method its message must carry. `fails: false` marks a call with no argument that can fail (its
+// only failure path is a released handle, which a probe cannot use): it must return a payload without `status`.
+function failureProbes(wb, Module, { ws, cache, pivot, shape, picture, chart }) {
+  const rect = { firstRow: -1, firstCol: 0, lastRow: 1, lastCol: 1 };
   return [
-    [true, () => wb.recalcParallel(9)],
-    [true, () => wb.sheet(99).getTypedValue(0, 0)],
-    [true, () => wb.pivotCache(9999).listFieldSharedItems(0)],
-    [true, () => wb.sheet(99).evaluateTypedFormula(0, 0, '=1')],
-    [true, () => wb.sheet(99).evaluateTypedFormulaArray(0, 0, '=1')],
-    [true, () => wb.sheet(99).shape(1).getProperties()],
-    [true, () => wb.save(99)],
-    [true, () => wb.saveWithDiagnostics(99)],
+    [true, () => wb.recalcParallel(9), 'Workbook.recalcParallel'],
+    [true, () => ws.getTypedValue(-1, 0), 'Sheet.getTypedValue'],
+    [true, () => cache.listFieldSharedItems(99), 'PivotCache.listFieldSharedItems'],
+    [true, () => ws.evaluateTypedFormula(0, 0, '=SUM('), 'Sheet.evaluateTypedFormula'],
+    [true, () => ws.evaluateTypedFormulaArray(0, 0, '=SUM('), 'Sheet.evaluateTypedFormulaArray'],
+    [false, () => shape.getProperties()],
+    [true, () => wb.save(99), 'Workbook.save'],
+    [true, () => wb.saveWithDiagnostics(99), 'Workbook.saveWithDiagnostics'],
     [false, () => wb.getDiagnostics()],
-    [true, () => wb.sheet(99).pivot(0).getLayout()],
-    [true, () => wb.pivotCache(9999).getWorksheetSource()],
-    [true, () => wb.pivotCache(9999).getWorksheetSourceRange()],
-    [true, () => wb.sheet(99).pivot(0).getReportLayout()],
-    [true, () => wb.sheet(0).pivot(99).listFilters()],
-    [true, () => wb.sheet(99).pivot(0).getGrandTotals()],
-    [true, () => wb.sheet(99).pivot(0).getOptions()],
-    [true, () => wb.pivotCache(9999).getOptions()],
-    [true, () => wb.pivotCache(9999).listCalculatedItems()],
-    [true, () => wb.sheet(99).pivot(0).isProjectionPending()],
-    [true, () => wb.pivotCache(9999).listFields()],
-    [true, () => wb.sheet(99).pivot(0).getStyleOptions()],
-    [true, () => wb.sheet(99).pivot(0).getRowFieldOrder()],
-    [true, () => wb.sheet(0).pivot(99).listFields()],
-    [true, () => wb.sheet(99).pivot(0).getFieldItem(0, 0)],
-    [true, () => wb.sheet(0).pivot(99).listDataFields()],
-    [true, () => wb.sheet(99).evaluateCfRange({ firstRow: 0, firstCol: 0, lastRow: 1, lastCol: 1 }, Number.NaN)],
-    [true, () => wb.sheet(99).getPagination()],
-    [true, () => wb.sheet(99).getView()],
-    [true, () => wb.sheet(99).getSheetProtection()],
+    [false, () => pivot.getLayout()],
+    [false, () => cache.getWorksheetSource()],
+    [false, () => cache.getWorksheetSourceRange()],
+    [false, () => pivot.getReportLayout()],
+    [false, () => pivot.listFilters()],
+    [false, () => pivot.getGrandTotals()],
+    [false, () => pivot.getOptions()],
+    [false, () => cache.getOptions()],
+    [false, () => cache.listCalculatedItems()],
+    [false, () => pivot.isProjectionPending()],
+    [false, () => cache.listFields()],
+    [false, () => pivot.getStyleOptions()],
+    [false, () => pivot.getRowFieldOrder()],
+    [false, () => pivot.listFields()],
+    [true, () => pivot.getFieldItem(99, 0), 'Pivot.getFieldItem'],
+    [false, () => pivot.listDataFields()],
+    [true, () => ws.evaluateCfRange(rect), 'Sheet.evaluateCfRange'],
+    [false, () => ws.getPagination()],
+    [false, () => ws.getView()],
+    [false, () => ws.getSheetProtection()],
     // A released handle is the only failure path of the workbook-level getter.
     [false, () => wb.getWorkbookProtection()],
-    [true, () => wb.sheet(99).listColumnOverrides()],
-    [true, () => wb.sheet(99).listRowOverrides()],
-    [true, () => wb.sheet(99).getComment(0, 0)],
-    [true, () => wb.sheet(99).ooxml.getCellXfIndex(0, 0)],
-    [true, () => wb.ooxml.getCellXf(9999)],
-    [true, () => wb.ooxml.getFont(9999)],
-    [true, () => wb.ooxml.getFill(9999)],
-    [true, () => wb.ooxml.getBorder(9999)],
+    [false, () => ws.listColumnOverrides()],
+    [false, () => ws.listRowOverrides()],
+    [true, () => ws.getComment(-1, 0), 'Sheet.getComment'],
+    [true, () => ws.ooxml.getCellXfIndex(-1, 0), 'SheetOoxml.getCellXfIndex'],
+    [true, () => wb.ooxml.getCellXf(9999), 'WorkbookOoxml.getCellXf'],
+    [true, () => wb.ooxml.getFont(9999), 'WorkbookOoxml.getFont'],
+    [true, () => wb.ooxml.getFill(9999), 'WorkbookOoxml.getFill'],
+    [true, () => wb.ooxml.getBorder(9999), 'WorkbookOoxml.getBorder'],
     [false, () => wb.ooxml.getNumberFormat(59999)],
-    [true, () => wb.sheet(99).getLambdaText(0, 0)],
-    [true, () => wb.sheet(99).getCellPhoneticRuns(0, 0)],
-    [true, () => wb.sheet(99).listCfRules()],
-    [true, () => wb.sheet(99).listValidations()],
-    [true, () => wb.sheet(99).listProtectedRanges()],
-    [true, () => wb.sheet(99).listSparklineGroups()],
+    [true, () => ws.getLambdaText(-1, 0), 'Sheet.getLambdaText'],
+    [true, () => ws.getCellPhoneticRuns(-1, 0), 'Sheet.getCellPhoneticRuns'],
+    [false, () => ws.listCfRules()],
+    [false, () => ws.listValidations()],
+    [false, () => ws.listProtectedRanges()],
+    [false, () => ws.listSparklineGroups()],
     [false, () => wb.listExternalLinks()],
-    [true, () => wb.sheet(99).getCellPhoneticProperties(0, 0)],
-    [true, () => wb.sheet(99).getCellShowPhonetic(0, 0)],
-    [true, () => wb.sheet(99).getSelection()],
+    [true, () => ws.getCellPhoneticProperties(-1, 0), 'Sheet.getCellPhoneticProperties'],
+    [true, () => ws.getCellShowPhonetic(-1, 0), 'Sheet.getCellShowPhonetic'],
+    [false, () => ws.getSelection()],
     // A released handle is the only failure path, which is not usable here.
     [false, () => wb.getTableStyleDefaults()],
-    [true, () => wb.ooxml.addCellXf({ fontIndex: 9999 })],
+    [true, () => wb.ooxml.addCellXf({ fontIndex: 9999 }), 'WorkbookOoxml.addCellXf'],
     [false, () => wb.ooxml.addNumberFormat('0.00')],
     [false, () => wb.getIterative()],
-    [true, () => wb.sheet(99).recalcViewport({ firstRow: 0, firstCol: 0, lastRow: 1, lastCol: 1 })],
-    [true, () => wb.sheet(99).ooxml.getAutoFilterXml()],
-    [true, () => wb.sheet(99).ooxml.getPageSetupXml()],
-    [true, () => wb.sheet(99).getPrintArea()],
-    [true, () => wb.sheet(99).getPrintTitles()],
-    [true, () => wb.sheet(99).listRowBreaks()],
-    [true, () => wb.sheet(99).getPageSetup()],
-    [true, () => wb.sheet(99).getPageMargins()],
-    [true, () => wb.sheet(99).listCells()],
+    [true, () => ws.recalcViewport(rect), 'Sheet.recalcViewport'],
+    [false, () => ws.ooxml.getAutoFilterXml()],
+    [false, () => ws.ooxml.getPageSetupXml()],
+    [false, () => ws.getPrintArea()],
+    [false, () => ws.getPrintTitles()],
+    [false, () => ws.listRowBreaks()],
+    [false, () => ws.getPageSetup()],
+    [false, () => ws.getPageMargins()],
+    [false, () => ws.listCells()],
     // A released handle is the only failure path, which is not usable here.
     [false, () => wb.getPinnedNow()],
-    [true, () => Module.getLocaleFacts('nope')],
-    [true, () => Module.compareText('a', 'b', 0, 'nope')],
-    [true, () => Module.getCollationClasses([{ kind: 1, number: 1 }], 0, 'nope')],
-    [true, () => wb.sheet(99).getSpill(0, 0)],
-    [true, () => wb.sheet(99).getArrayFormula(0, 0)],
-    [true, () => wb.sheet(99).getFormatDefaults()],
-    [true, () => wb.sheet(99).getCellRectPt({ firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 }, 0)],
-    [true, () => wb.sheet(99).getWidthModel(0)],
-    [true, () => wb.sheet(99).getFormula(0, 0)],
-    [true, () => wb.sheet(99).getCellsInRange({ firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 })],
-    [true, () => wb.sheet(99).getAutoFilter()],
-    [true, () => wb.sheet(99).getDataTable(0, 0)],
-    [true, () => wb.sheet(99).evaluateAutoFilter()],
-    [true, () => wb.sheet(99).validateValue(0, 0, { kind: 1, number: 1 })],
-    [true, () => wb.sheet(99).listThreadedComments()],
+    [true, () => Module.getLocaleFacts('nope'), 'Formulon.getLocaleFacts'],
+    [true, () => Module.compareText('a', 'b', 0, 'nope'), 'Formulon.compareText'],
+    [true, () => Module.getCollationClasses([{ kind: 1, number: 1 }], 0, 'nope'), 'Formulon.getCollationClasses'],
+    [true, () => ws.getSpill(-1, 0), 'Sheet.getSpill'],
+    [true, () => ws.getArrayFormula(-1, 0), 'Sheet.getArrayFormula'],
+    [false, () => ws.getFormatDefaults()],
+    [true, () => ws.getCellRectPt(rect, 0), 'Sheet.getCellRectPt'],
+    [true, () => ws.getWidthModel(-1), 'Sheet.getWidthModel'],
+    [true, () => ws.getFormula(-1, 0), 'Sheet.getFormula'],
+    [true, () => ws.getCellsInRange(rect), 'Sheet.getCellsInRange'],
+    [false, () => ws.getAutoFilter()],
+    [true, () => ws.getDataTable(-1, 0), 'Sheet.getDataTable'],
+    [true, () => ws.evaluateAutoFilter(), 'Sheet.evaluateAutoFilter'],
+    [true, () => ws.validateValue(-1, 0, { kind: 1, number: 1 }), 'Sheet.validateValue'],
+    [false, () => ws.listThreadedComments()],
     // A released handle is the only failure path, which is not usable here.
     [false, () => wb.listPeople()],
-    [true, () => Module.getImageInfo(new Uint8Array(4))],
-    [true, () => wb.sheet(99).picture(1).getProperties()],
-    [true, () => wb.sheet(99).addPicture(new Uint8Array(4))],
-    [true, () => wb.sheet(99).chart(1).snapshot()],
-    [true, () => wb.sheet(99).chart(1).getProperties()],
-    [true, () => wb.sheet(99).chart(1).getData()],
-    [true, () => wb.sheet(99).addChart({ type: 0, range: 'A1:B2' })],
-    [true, () => wb.sheet(99).chart(1).addSeries(0, { values: 'A1:A2' })],
-    [true, () => wb.sheet(99).ooxml.getRangeXfBases({ firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 })],
-    [true, () => wb.sheet(99).ooxml.snapshotRangeXfs({ firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 })],
-    [true, () => wb.sheet(99).getDisplayText(0, 0)],
+    [true, () => Module.getImageInfo(new Uint8Array(4)), 'Formulon.getImageInfo'],
+    [false, () => picture.getProperties()],
+    [true, () => ws.addPicture(new Uint8Array(4)), 'Sheet.addPicture'],
+    [false, () => chart.snapshot()],
+    [false, () => chart.getProperties()],
+    [false, () => chart.getData()],
+    [true, () => ws.addChart({ type: 0, range: 'Nope!A1:B2' }), 'Sheet.addChart'],
+    [true, () => chart.addSeries(0, { values: 'Nope!A1:A2' }), 'Chart.addSeries'],
+    [true, () => ws.ooxml.getRangeXfBases(rect), 'SheetOoxml.getRangeXfBases'],
+    [true, () => ws.ooxml.snapshotRangeXfs(rect), 'SheetOoxml.snapshotRangeXfs'],
+    [true, () => ws.getDisplayText(-1, 0), 'Sheet.getDisplayText'],
     // A released handle is the only failure path, which is not usable here.
     [false, () => wb.getThemeFonts()],
     [false, () => wb.getThemeColors()],
-    [true, () => wb.resolveColor({ kind: 2, theme: 0, tint: Number.NaN }, 0)],
-    [true, () => wb.sheet(99).ooxml.getEffectiveStyle(0, 0)],
+    [true, () => wb.resolveColor({ kind: 2, theme: 0, tint: Number.NaN }, 0), 'Workbook.resolveColor'],
+    [true, () => ws.ooxml.getEffectiveStyle(-1, 0), 'SheetOoxml.getEffectiveStyle'],
   ];
 }
 
@@ -168,13 +208,26 @@ test('no declared type carries a status member', async () => {
   assert.deepEqual(typesWithStatus(dts), []);
 });
 
-test('failing calls throw a FormulonError and succeeding ones return a payload without status', async () => {
+test('failing calls throw a FormulonError naming the method and succeeding ones return a payload without status', async () => {
   const Module = await getModule();
   const wb = Module.Workbook.createDefault();
   try {
-    for (const [fails, call] of failureProbes(wb, Module)) {
+    const fixture = buildFixture(wb, Module);
+    for (const [fails, call, method] of failureProbes(wb, Module, fixture)) {
       if (fails) {
-        expectFailure(call);
+        let thrown;
+        expectFailure(() => {
+          try {
+            call();
+          } catch (e) {
+            thrown = e;
+            throw e;
+          }
+        });
+        assert.ok(
+          thrown.message.includes(method),
+          `${String(call)}: ${JSON.stringify(thrown.message)} lacks ${method}`,
+        );
       } else {
         const r = call();
         assert.equal(r !== null && typeof r === 'object' && 'status' in r, false, String(call));

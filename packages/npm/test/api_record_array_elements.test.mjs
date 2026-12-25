@@ -30,14 +30,9 @@ function withSheet(body) {
   }
 }
 
-/** Asserts `fn` throws a TypeError whose message contains `path`; `phrase` (when given) must appear too. */
-function expectTypeErrorAt(fn, path, phrase) {
-  assert.throws(fn, (e) => {
-    assert.ok(e instanceof TypeError, `expected a TypeError, got ${e}`);
-    assert.ok(e.message.includes(path), `message ${JSON.stringify(e.message)} does not name ${path}`);
-    if (phrase) assert.ok(e.message.includes(phrase), `message ${JSON.stringify(e.message)} lacks "${phrase}"`);
-    return true;
-  });
+/** Asserts `fn` throws a TypeError whose message is exactly `message`. */
+function expectTypeError(fn, message) {
+  assert.throws(fn, { name: 'TypeError', message });
 }
 
 const expectEngineRefusal = (fn) => assert.throws(fn, (e) => e.name === 'FormulonError');
@@ -45,29 +40,37 @@ const expectEngineRefusal = (fn) => assert.throws(fn, (e) => e.name === 'Formulo
 const column = (columnOffset, extra = {}) => ({ columnOffset, ...extra });
 
 describe('a null or non-object element of an AutoFilter record array is a TypeError', () => {
+  const at = (path, phrase) => `Sheet.setAutoFilter filter.${path} ${phrase}`;
   const refused = [
-    ['a null column', [null], 'columns[0]', 'must not be null'],
-    ['a null column after a valid one', [column(0), null], 'columns[1]', 'must not be null'],
-    ['a non-object column', [5], 'columns[0]', 'must be an object'],
-    ['a null element of a column values list', [column(0, { values: ['a', null] })], 'columns[0].values[1]'],
-    ['a null date group', [column(0, { dateGroups: [null] })], 'columns[0].dateGroups[0]'],
-    ['a null custom condition', [column(0, { conditions: [null] })], 'columns[0].conditions[0]'],
+    ['a null column', [null], at('columns[0]', 'must not be null')],
+    ['a null column after a valid one', [column(0), null], at('columns[1]', 'must not be null')],
+    ['a non-object column', [5], at('columns[0]', 'must be an object')],
+    [
+      'a null element of a column values list',
+      [column(0, { values: ['a', null] })],
+      at('columns[0].values[1]', 'must not be null'),
+    ],
+    ['a null date group', [column(0, { dateGroups: [null] })], at('columns[0].dateGroups[0]', 'must not be null')],
+    [
+      'a null custom condition',
+      [column(0, { conditions: [null] })],
+      at('columns[0].conditions[0]', 'must not be null'),
+    ],
   ];
-  for (const [name, columns, path, phrase] of refused) {
-    it(`${name} names ${path} and leaves no filter`, () => {
+  for (const [name, columns, message] of refused) {
+    it(`${name} is refused as "${message}" and leaves no filter`, () => {
       withSheet((ws) => {
-        expectTypeErrorAt(() => ws.setAutoFilter({ range: 'A1:C4', columns }), path, phrase);
+        expectTypeError(() => ws.setAutoFilter({ range: 'A1:C4', columns }), message);
         assert.equal(ws.getAutoFilter(), null);
       });
     });
   }
 
-  it('a null sort condition names sort.conditions[0] and leaves no filter', () => {
+  it('a null sort condition is refused as sort.conditions[0] and leaves no filter', () => {
     withSheet((ws) => {
-      expectTypeErrorAt(
+      expectTypeError(
         () => ws.setAutoFilter({ range: 'A1:C4', sort: { range: 'A2:C4', conditions: [null] } }),
-        'sort.conditions[0]',
-        'must not be null',
+        at('sort.conditions[0]', 'must not be null'),
       );
       assert.equal(ws.getAutoFilter(), null);
     });
@@ -77,7 +80,10 @@ describe('a null or non-object element of an AutoFilter record array is a TypeEr
     withSheet((ws) => {
       ws.setAutoFilter({ range: 'A1:C4', columns: [column(1, { values: ['x'] })] });
       const before = ws.getAutoFilter();
-      expectTypeErrorAt(() => ws.setAutoFilter({ range: 'A1:C4', columns: [column(0), null] }), 'columns[1]');
+      expectTypeError(
+        () => ws.setAutoFilter({ range: 'A1:C4', columns: [column(0), null] }),
+        at('columns[1]', 'must not be null'),
+      );
       assert.deepEqual(ws.getAutoFilter(), before);
     });
   });
@@ -90,36 +96,39 @@ describe('a null or missing field of a threaded comment record is a TypeError', 
       return body(ws, person);
     });
   const base = (person) => ({ cell: 'A1', personId: person, text: 'hi @Bob' });
+  const at = (path, phrase) => `Sheet.addThreadedComment comment.${path} ${phrase}`;
 
-  it('a null mention names mentions[0] and adds no comment', () => {
+  it('a null mention is refused as mentions[0] and adds no comment', () => {
     withComment((ws, person) => {
-      expectTypeErrorAt(() => ws.addThreadedComment({ ...base(person), mentions: [null] }), 'mentions[0]');
+      expectTypeError(
+        () => ws.addThreadedComment({ ...base(person), mentions: [null] }),
+        at('mentions[0]', 'must not be null'),
+      );
       assert.equal(ws.listThreadedComments().length, 0);
     });
   });
 
-  it('a non-object mention names mentions[0]', () => {
+  it('a non-object mention is refused as mentions[0]', () => {
     withComment((ws, person) => {
-      expectTypeErrorAt(() => ws.addThreadedComment({ ...base(person), mentions: [7] }), 'mentions[0]');
+      expectTypeError(
+        () => ws.addThreadedComment({ ...base(person), mentions: [7] }),
+        at('mentions[0]', 'must be an object'),
+      );
       assert.equal(ws.listThreadedComments().length, 0);
     });
   });
 
   it('a missing comment personId is a TypeError naming personId', () => {
     withComment((ws) => {
-      expectTypeErrorAt(() => ws.addThreadedComment({ cell: 'A1', text: 'hi' }), 'personId');
+      expectTypeError(() => ws.addThreadedComment({ cell: 'A1', text: 'hi' }), at('personId', 'is required'));
       assert.equal(ws.listThreadedComments().length, 0);
     });
   });
 
-  it('a non-string text or a non-boolean done names comment.text or comment.done and adds no comment', () => {
+  it('a non-string text or a non-boolean done is refused by its own path and adds no comment', () => {
     withComment((ws, person) => {
-      expectTypeErrorAt(() => ws.addThreadedComment({ ...base(person), text: 5 }), 'comment.text', 'must be a string');
-      expectTypeErrorAt(
-        () => ws.addThreadedComment({ ...base(person), done: 'y' }),
-        'comment.done',
-        'must be a boolean',
-      );
+      expectTypeError(() => ws.addThreadedComment({ ...base(person), text: 5 }), at('text', 'must be a string'));
+      expectTypeError(() => ws.addThreadedComment({ ...base(person), done: 'y' }), at('done', 'must be a boolean'));
       assert.equal(ws.listThreadedComments().length, 0);
     });
   });
@@ -132,7 +141,7 @@ describe('a null or missing field of a threaded comment record is a TypeError', 
         [{ personId: person, start: 0 }, 'mentions[0].end'],
       ];
       for (const [mention, path] of cases) {
-        expectTypeErrorAt(() => ws.addThreadedComment({ ...base(person), mentions: [mention] }), path);
+        expectTypeError(() => ws.addThreadedComment({ ...base(person), mentions: [mention] }), at(path, 'is required'));
       }
       assert.equal(ws.listThreadedComments().length, 0);
     });
@@ -149,16 +158,15 @@ describe('a null or missing field of a threaded comment record is a TypeError', 
 });
 
 describe('a null element of a scalar array is a TypeError at the element', () => {
-  it('a null table column name names columns[1] and adds no table', () => {
+  it('a null table column name is refused as columns[1] and adds no table', () => {
     withSheet((ws) => {
       ws.setText('A1', 'A');
       ws.setText('B1', 'B');
       ws.setNumber('A2', 1);
       ws.setNumber('B2', 2);
-      expectTypeErrorAt(
+      expectTypeError(
         () => ws.addTable({ range: 'A1:B2', name: 'Sales', columns: ['A', null] }),
-        'columns[1]',
-        'must not be null',
+        'Sheet.addTable input.columns[1] must not be null',
       );
       assert.equal(ws.listTables().length, 0);
     });
@@ -172,71 +180,86 @@ describe('a non-object element of a conditional-format record array is a TypeErr
   const pct = (value) => ({ type: Cfvo.Percent, value });
   const colorScale = (extra) => ({ thresholds: [min, max], colors: ['#FF0000', '#00FF00'], ...extra });
   const iconSet = (extra) => ({ name: IconSetName.ThreeArrows, thresholds: [pct('33'), pct('67')], ...extra });
-  const added = [
+  const added = (path, phrase) => `Sheet.addCfRule rule.${path} ${phrase}`;
+  const refusedOnAdd = [
     [
-      'a colour-scale threshold',
+      'a non-object colour-scale threshold',
       { type: CfRuleType.ColorScale, colorScale: colorScale({ thresholds: [min, 5, max] }) },
-      'colorScale.thresholds[1]',
+      added('colorScale.thresholds[1]', 'must be an object'),
     ],
     [
-      'a colour-scale colour',
+      'a non-object colour-scale colour',
       { type: CfRuleType.ColorScale, colorScale: colorScale({ colors: ['#FF0000', 5] }) },
-      'colorScale.colors[1]',
+      added('colorScale.colors[1]', 'must be an object'),
     ],
     [
-      'an icon-set threshold',
+      'a non-object icon-set threshold',
       { type: CfRuleType.IconSet, iconSet: iconSet({ thresholds: [pct('33'), 'x'] }) },
-      'iconSet.thresholds[1]',
+      added('iconSet.thresholds[1]', 'must be an object'),
     ],
-    ['an icon-set icon', { type: CfRuleType.IconSet, iconSet: iconSet({ icons: [5] }) }, 'iconSet.icons[0]'],
-  ];
-  const nulls = [
+    [
+      'a non-object icon-set icon',
+      { type: CfRuleType.IconSet, iconSet: iconSet({ icons: [5] }) },
+      added('iconSet.icons[0]', 'must be an object'),
+    ],
     [
       'a null colour-scale threshold',
       { type: CfRuleType.ColorScale, colorScale: colorScale({ thresholds: [min, null] }) },
-      'colorScale.thresholds[1]',
+      added('colorScale.thresholds[1]', 'must not be null'),
     ],
     [
       'a null colour-scale colour',
       { type: CfRuleType.ColorScale, colorScale: colorScale({ colors: [null, '#00FF00'] }) },
-      'colorScale.colors[0]',
+      added('colorScale.colors[0]', 'must not be null'),
     ],
     [
       'a null icon-set threshold',
       { type: CfRuleType.IconSet, iconSet: iconSet({ thresholds: [null, pct('67')] }) },
-      'iconSet.thresholds[0]',
+      added('iconSet.thresholds[0]', 'must not be null'),
     ],
-    ['a null icon-set icon', { type: CfRuleType.IconSet, iconSet: iconSet({ icons: [null] }) }, 'iconSet.icons[0]'],
+    [
+      'a null icon-set icon',
+      { type: CfRuleType.IconSet, iconSet: iconSet({ icons: [null] }) },
+      added('iconSet.icons[0]', 'must not be null'),
+    ],
   ];
-  for (const [name, rule, path] of nulls) {
-    it(`addCfRule with ${name} names ${path} and adds no rule`, () => {
+  for (const [name, rule, message] of refusedOnAdd) {
+    it(`addCfRule with ${name} is refused as "${message}" and adds no rule`, () => {
       withSheet((ws) => {
-        expectTypeErrorAt(() => ws.addCfRule({ ranges: 'A1:A5', ...rule }), path, 'must not be null');
-        assert.equal(ws.listCfRules().length, 0);
-      });
-    });
-  }
-  for (const [name, rule, path] of added) {
-    it(`addCfRule with ${name} names ${path} and adds no rule`, () => {
-      withSheet((ws) => {
-        expectTypeErrorAt(() => ws.addCfRule({ ranges: 'A1:A5', ...rule }), path, 'must be an object');
+        expectTypeError(() => ws.addCfRule({ ranges: 'A1:A5', ...rule }), message);
         assert.equal(ws.listCfRules().length, 0);
       });
     });
   }
   const colorScaleRule = () => ({ type: CfRuleType.ColorScale, ranges: 'A1:A5', colorScale: colorScale({}) });
   const iconSetRule = () => ({ type: CfRuleType.IconSet, ranges: 'A1:A5', iconSet: iconSet({}) });
-  const updated = [
-    ['a colour-scale threshold', colorScaleRule, { colorScale: { thresholds: [min, 5] } }, 'colorScale.thresholds[1]'],
-    ['a colour-scale colour', colorScaleRule, { colorScale: { colors: [5, '#00FF00'] } }, 'colorScale.colors[0]'],
-    ['an icon-set threshold', iconSetRule, { iconSet: { thresholds: [pct('33'), 5] } }, 'iconSet.thresholds[1]'],
+  const updated = (path) => `Sheet.updateCfRule patch.${path} must be an object`;
+  const refusedOnUpdate = [
+    [
+      'a colour-scale threshold',
+      colorScaleRule,
+      { colorScale: { thresholds: [min, 5] } },
+      updated('colorScale.thresholds[1]'),
+    ],
+    [
+      'a colour-scale colour',
+      colorScaleRule,
+      { colorScale: { colors: [5, '#00FF00'] } },
+      updated('colorScale.colors[0]'),
+    ],
+    [
+      'an icon-set threshold',
+      iconSetRule,
+      { iconSet: { thresholds: [pct('33'), 5] } },
+      updated('iconSet.thresholds[1]'),
+    ],
   ];
-  for (const [name, make, patch, path] of updated) {
-    it(`updateCfRule with ${name} names ${path} and changes nothing`, () => {
+  for (const [name, make, patch, message] of refusedOnUpdate) {
+    it(`updateCfRule with ${name} is refused as "${message}" and changes nothing`, () => {
       withSheet((ws) => {
         ws.addCfRule(make());
         const before = ws.listCfRules();
-        expectTypeErrorAt(() => ws.updateCfRule(0, patch), path, 'must be an object');
+        expectTypeError(() => ws.updateCfRule(0, patch), message);
         assert.deepEqual(ws.listCfRules(), before);
       });
     });

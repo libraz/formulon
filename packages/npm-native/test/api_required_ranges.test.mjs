@@ -114,8 +114,21 @@ for (const [name, path, call] of ROWS) {
 test('getCellsInRange: an absent or null range is the used range', async () => {
   await withSheet((ws) => {
     ws.setNumber('B2', 1);
-    assert.doesNotThrow(() => ws.getCellsInRange());
-    assert.doesNotThrow(() => ws.getCellsInRange(null));
+    ws.setNumber('C4', 2);
+    const used = ws.getUsedRange();
+    assert.deepEqual(
+      [used.firstRow, used.firstCol, used.lastRow, used.lastCol],
+      [1, 1, 3, 2],
+      'the used range spans both cells',
+    );
+    const project = (page) => ({
+      cells: page.cells.map((c) => [c.row, c.col, c.formula, c.value, c.kind]),
+      nextCursor: page.nextCursor,
+    });
+    const explicit = project(ws.getCellsInRange(used));
+    assert.equal(explicit.cells.length, 2);
+    assert.deepEqual(project(ws.getCellsInRange()), explicit);
+    assert.deepEqual(project(ws.getCellsInRange(null)), explicit);
   });
 });
 

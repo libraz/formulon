@@ -39,6 +39,24 @@ function pivotOver(ws, wb, f) {
   return { cache, pivot, amount };
 }
 
+/** A pivot over two records (Region, Date) with Region on rows and the Date field holding dates. */
+function pivotOverDates(ws, wb, f) {
+  const cache = wb.addPivotCache();
+  cache.addField('Region');
+  cache.addField('Date');
+  for (const [region, date] of [
+    ['East', new Date(2024, 0, 1)],
+    ['West', new Date(2024, 1, 1)],
+  ]) {
+    const record = cache.addRecord();
+    cache.setRecordValue(record, 0, region);
+    cache.setRecordValue(record, 1, date);
+  }
+  const pivot = ws.addPivot({ name: 'D', cacheId: cache.cacheId, anchor: 'E1' });
+  pivot.setFieldAxis('Region', f.PivotAxis.Row);
+  return { cache, pivot, date: 1 };
+}
+
 test('a cache id is assigned when omitted or null and an explicit 0 is refused', async () => {
   await withWorkbook((wb, f) => {
     const omitted = wb.addPivotCache();
@@ -71,8 +89,12 @@ test('a cache worksheet source range follows its name and reads null once the na
     assert.equal(cache.getWorksheetSourceRange(), null);
     wb.setDefinedName({ name: 'Src', formula: '=Sheet1!$A$1:$B$3' });
     cache.setWorksheetSource({ name: 'Src' });
-    const range = JSON.parse(JSON.stringify(cache.getWorksheetSourceRange()));
-    assert.deepEqual(range, { sheet: 0, rect: { firstRow: 0, firstCol: 0, lastRow: 2, lastCol: 1 } });
+    const range = cache.getWorksheetSourceRange();
+    assert.equal(range.sheet, 0);
+    assert.equal(range.rect.firstRow, 0);
+    assert.equal(range.rect.firstCol, 0);
+    assert.equal(range.rect.lastRow, 2);
+    assert.equal(range.rect.lastCol, 1);
     assert.equal(cache.getWorksheetSource().range, null);
     wb.removeDefinedName('Src');
     assert.equal(cache.getWorksheetSourceRange(), null);
@@ -84,12 +106,22 @@ test('a cache worksheet source range follows its name and reads null once the na
 
 test('the date-group clear method is gone and a null group ungroups', async () => {
   await withWorkbook((wb, f) => {
-    const { pivot } = pivotOver(wb.sheet(0), wb, f);
+    const { pivot, date } = pivotOverDates(wb.sheet(0), wb, f);
     assert.equal('clearFieldDateGroup' in pivot, false);
     assert.equal(typeof pivot.clearFieldDateGroup, 'undefined');
-    // Ungrouping a field that is not grouped is accepted.
-    pivot.setFieldDateGroup(0, null);
-    assert.equal(pivot.listFields().length, 2);
+    const fieldCount = pivot.listFields().length;
+    assert.equal(pivot.getFieldDateGroup(date), null);
+    pivot.setFieldDateGroup(date, { periods: f.PivotDatePeriod.Months });
+    const grouped = pivot.getFieldDateGroup(date);
+    assert.notEqual(grouped, null);
+    assert.equal(grouped.periods, f.PivotDatePeriod.Months);
+    pivot.setFieldDateGroup(date, null);
+    assert.equal(pivot.getFieldDateGroup(date), null);
+    assert.equal(pivot.listFields().length, fieldCount);
+    // Ungrouping a field that is not grouped is accepted and leaves it as it is.
+    pivot.setFieldDateGroup(date, null);
+    assert.equal(pivot.getFieldDateGroup(date), null);
+    assert.equal(pivot.listFields().length, fieldCount);
   });
 });
 
