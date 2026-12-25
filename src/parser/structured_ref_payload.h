@@ -68,6 +68,10 @@ struct StructuredRefDisplay {
 /// Returns nullopt on an unknown specifier or malformed brackets.
 std::optional<StructuredRefPayload> parse_structured_ref_payload_text(std::string_view payload);
 
+/// Whether `word` is a specifier's first space-delimited word (`#This` for
+/// `#This Row`), ASCII case-insensitively.
+bool is_specifier_first_word(std::string_view word) noexcept;
+
 /// The payload as Excel stores it.
 std::string stored_payload(const StructuredRefPayload& payload);
 

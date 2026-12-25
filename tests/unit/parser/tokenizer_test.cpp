@@ -1238,6 +1238,80 @@ TEST(TokenizerReset, KeepsTheLocaleOptions) {
   ExpectResetMatchesFresh("1,5;\"", "SUMME(1,5;2)+{1;2\\3}", LocaleOptions(ExcelLocale::kDeDE));
 }
 
+TEST(TokenizerStringLiterals, LineBreaksKeepEveryByte) {
+  for (const char* text : {"a\r\nb", "a\rb", "a\nb"}) {
+    SCOPED_TRACE(text);
+    const std::string body(text);
+    const std::string source = "\"" + body + "\"";
+    Tokenizer tz(source);
+    const auto& v = tz.tokens();
+    ASSERT_EQ(v.size(), 2u);
+    EXPECT_EQ(v[0].kind, TokenKind::String);
+    EXPECT_EQ(std::string(v[0].text), body);
+    EXPECT_EQ(v[0].range.end, body.size() + 2u);
+  }
+  Tokenizer tz("'a\r\nb'!A1");
+  const auto& v = tz.tokens();
+  ASSERT_FALSE(v.empty());
+  EXPECT_EQ(v[0].kind, TokenKind::SheetName);
+  EXPECT_EQ(std::string(v[0].text), "a\r\nb");
+}
+
+TEST(TokenizerExcessiveLength, SurrogatePairNeverStraddlesTheCap) {
+  const auto excessive = [](const Tokenizer& tz) {
+    for (const LexerError& err : tz.errors()) {
+      if (err.code == LexerErrorCode::ExcessiveLength) {
+        return true;
+      }
+    }
+    return false;
+  };
+  TokenizerOptions opts;
+  opts.max_formula_length_utf16 = 5;
+  {
+    Tokenizer tz("\"AAA\"", opts);
+    (void)tz.tokens();
+    EXPECT_FALSE(excessive(tz));
+  }
+  {
+    Tokenizer tz("\"A\xF0\x9F\x98\x80\"", opts);
+    (void)tz.tokens();
+    EXPECT_FALSE(excessive(tz));
+    EXPECT_EQ(tz.tokens().back().range.end, 5u);
+  }
+  {
+    Tokenizer tz("\"AAAA\"", opts);
+    (void)tz.tokens();
+    EXPECT_TRUE(excessive(tz));
+    EXPECT_EQ(tz.tokens().back().range.end, 5u);
+  }
+  {
+    Tokenizer tz("\"AAA\xF0\x9F\x98\x80\"", opts);
+    (void)tz.tokens();
+    EXPECT_TRUE(excessive(tz));
+    EXPECT_EQ(tz.tokens().back().range.end, 4u);
+  }
+  {
+    Tokenizer tz("\"AAA\xF0\x9F\x98\x80", opts);
+    (void)tz.tokens();
+    EXPECT_TRUE(excessive(tz));
+    EXPECT_EQ(tz.tokens().back().range.end, 4u);
+  }
+  {
+    const std::string source = std::string(8191, 'a') + "\xF0\x9F\x98\x80";
+    Tokenizer tz(source);
+    (void)tz.tokens();
+    EXPECT_TRUE(excessive(tz));
+    EXPECT_EQ(tz.tokens().back().range.end, 8191u);
+  }
+  {
+    const std::string source = std::string(8190, 'a') + "\xF0\x9F\x98\x80";
+    Tokenizer tz(source);
+    (void)tz.tokens();
+    EXPECT_FALSE(excessive(tz));
+  }
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

@@ -14,6 +14,7 @@
 #include "excel_locale.h"
 #include "parser/formula_prefix.h"
 #include "parser/parser_detail.h"
+#include "parser/structured_ref_payload.h"
 #include "parser/tokenizer.h"
 #include "parser/tokenizer_cursor.h"
 #include "utils/double_parse.h"
@@ -71,8 +72,10 @@ void Tokenizer::scan_quoted(char quote, TokenKind kind, LexerErrorCode untermina
       advance_one();
       continue;
     }
-    buf.append(source_.data() + byte_pos_, info.byte_len);
+    // `advance_one` takes a CRLF pair as one step; append every byte it consumed.
+    const std::size_t from = byte_pos_;
     advance_one();
+    buf.append(source_.data() + from, byte_pos_ - from);
   }
 
   Token& t = emit(kind, start);
@@ -245,7 +248,10 @@ void Tokenizer::scan_error_literal() {
   // Fallback: consume the run as Invalid so the parser can proceed past it.
   advance_to(probe);
   emit(TokenKind::Invalid, start);
-  record_error(LexerErrorCode::InvalidErrorLiteral, start);
+  // A specifier inside a table reference's brackets is payload, read by the parser; it is no error to count.
+  if (bracket_depth_ == 0U || !is_specifier_first_word(run)) {
+    record_error(LexerErrorCode::InvalidErrorLiteral, start);
+  }
 }
 
 void Tokenizer::scan_ident_or_cellref_or_bool() {

@@ -106,9 +106,8 @@ TEST(ParserRecoverySync, UnbalancedTableBracketInCallArgumentReportsOnlyTheBrack
 
 TEST(ParserRecoverySync, UnbalancedTableBracketAroundABalancedRunCascades) {
   // Known cascade: the resync after the open `[` stops at the comma behind the balanced `[#Headers]`, so `[Col` is
-  // read as the next argument. The leading code is the tokenizer's `#Headers` error literal.
-  const std::vector<ParseErrorCode> expected = {ParseErrorCode::LexerInvalidErrorLiteral,
-                                                ParseErrorCode::UnbalancedBrackets, ParseErrorCode::UnbalancedBrackets,
+  // read as the next argument. `#Headers` inside the brackets is a specifier, not an error literal.
+  const std::vector<ParseErrorCode> expected = {ParseErrorCode::UnbalancedBrackets, ParseErrorCode::UnbalancedBrackets,
                                                 ParseErrorCode::ExpectedCloseParen};
   EXPECT_EQ(CodesFor("=SUM(Table[[#Headers],[Col,2)"), expected);
 }

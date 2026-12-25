@@ -485,10 +485,11 @@ std::size_t Tokenizer::length_capped_end(std::size_t start) const noexcept {
   std::uint32_t units = 0;
   std::size_t pos = start;
   while (pos < source_.size()) {
-    if (units >= opts_.max_formula_length_utf16) {
+    const CodepointInfo info = peek_codepoint(pos);
+    // A surrogate pair that would straddle the cap is left out whole.
+    if (units + info.utf16_units > opts_.max_formula_length_utf16) {
       return pos;
     }
-    const CodepointInfo info = peek_codepoint(pos);
     pos += info.byte_len;
     units += info.utf16_units;
   }

@@ -189,6 +189,15 @@ bool SingleBit(std::uint8_t bits) noexcept {
 
 }  // namespace
 
+bool is_specifier_first_word(std::string_view word) noexcept {
+  for (const SpecWord& spec : kSpecWords) {
+    if (strings::case_insensitive_eq(word, spec.word.substr(0, spec.word.find(' ')))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 std::optional<StructuredRefPayload> parse_structured_ref_payload_text(std::string_view payload) {
   const std::string_view p = strings::trim_blanks(payload);
   StructuredRefPayload out;

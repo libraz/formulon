@@ -629,6 +629,15 @@ TEST(ParserErrors, OffendingTokenPopulatedFromCurrentToken) {
   (void)found_with_token;
 }
 
+TEST(ParserErrors, TableSpecifiersDoNotCountTowardTheErrorCap) {
+  Arena a;
+  ParserOptions opts;
+  opts.max_error_count = 3;
+  Parser p("=SUM(T[#All],T[#Data],T[#Headers],T[#Totals],T[[#This Row],[c]],T[#all])", a, opts);
+  EXPECT_NE(p.parse(), nullptr);
+  EXPECT_TRUE(p.errors().empty());
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon
