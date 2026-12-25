@@ -3589,6 +3589,8 @@ const PATCH_NULLABLE = Object.freeze({
     name: 'object',
     x: 'object',
   },
+  'Drawing.update': { description: 'string' },
+  'Picture.update': { description: 'string' },
   'Pivot.updateField': { customName: 'string', numberFormat: 'string', sortByField: 'string' },
   'Pivot.updateFieldItem': { caption: 'string' },
   'Pivot.updateOptions': {
@@ -3601,6 +3603,7 @@ const PATCH_NULLABLE = Object.freeze({
   'Pivot.updateStyleOptions': { styleName: 'string' },
   'PivotCache.updateOptions': { missingItemsLimit: 'number' },
   'Shape.update': {
+    description: 'string',
     fill: 'object',
     fontColor: 'object',
     fontSizePt: 'number',
@@ -3659,7 +3662,7 @@ const PATCH_NULLABLE = Object.freeze({
     promptMessage: 'string',
     promptTitle: 'string',
   },
-  'Slicer.update': { styleName: 'string' },
+  'Slicer.update': { description: 'string', styleName: 'string' },
   'Table.updateStyleOptions': { styleName: 'string' },
   'Workbook.updateTableStyleDefaults': { pivotStyleName: 'string', tableStyleName: 'string' },
 });
@@ -5155,8 +5158,8 @@ function decodeSparklineGroup(raw, group) {
 
 /**
  * Splits a drawing patch of `where` into the keys every kind takes (`DRAWING_PATCH_KEYS`, checked here) and the
- * kind's own keys, `undefined` keys and the read-only keys of `Drawing.update` dropped. `description` takes
- * `null`, no other common key or anchor key does.
+ * kind's own keys, `undefined` keys and the read-only keys of `Drawing.update` dropped. `null` is refused except on
+ * a key of the `Drawing.update` row of `PATCH_NULLABLE`.
  */
 function splitDrawingPatch(where, patch) {
   const label = argLabel(where, 0);
@@ -5168,7 +5171,7 @@ function splitDrawingPatch(where, patch) {
     if (Object.hasOwn(DRAWING_PATCH_KEYS, key)) {
       const type = DRAWING_PATCH_KEYS[key];
       if (value === null) {
-        if (key !== 'description') throw new TypeError(`${label}.${key} must not be null`);
+        refuseNullKeys(where, { [key]: value }, tableEntry(PATCH_NULLABLE, 'Drawing.update') ?? {}, 'Drawing.update');
         common[key] = value;
         continue;
       }

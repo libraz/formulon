@@ -20173,6 +20173,7 @@ entries:
     c: fm_drawing_patch_t
     js: DrawingPatch
     surfaces: [c, wasm, native]
+    clearable: [description]
     read_only_keys: [object_id, kind]
   record.drawing_anchor_patch:
     kind: record

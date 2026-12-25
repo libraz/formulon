@@ -885,6 +885,8 @@ formulon_add_binding_drift_test(binding_drift_sheet_kind_guard sheet-kind-guard)
 formulon_add_binding_drift_test(binding_drift_positional_kinds positional-kinds)
 # A patch reader is used only on a `_patch_t`, and a `_patch_t` is read only through one.
 formulon_add_binding_drift_test(binding_drift_patch_reads patch-reads)
+# Each hand-written facade null gate reads the same keys as the ledger's `clearable:` tables.
+formulon_add_binding_drift_test(binding_drift_facade_null_gates facade-null-gates)
 # The name ledger is well-formed: unique names, known surfaces, `was` chains.
 add_test(
   NAME ApiNamesValidate

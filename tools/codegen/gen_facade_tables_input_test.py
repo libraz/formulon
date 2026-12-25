@@ -188,6 +188,45 @@ class PatchNullableTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             gen.patch_nullable(_ledger(entries), DTS)
 
+    def test_an_intersection_patch_takes_the_clearable_keys_of_every_part(self) -> None:
+        dts = (
+            "export interface DrawingPatch { name?: string; description?: string | null }\n"
+            "export interface ShapePatch { fill?: Fill | null; text?: string }\n"
+            "export interface Sheet { updateShape(patch: ShapePatch & DrawingPatch): void;\n"
+            "  updateSlicer(patch: ShapePatch & Omit<DrawingPatch, 'description'>): void; }\n"
+        )
+        entries = {
+            "shape.update": {"kind": "op", "scope": "sheet", "js": "updateShape", "patch": True, "surfaces": ["wasm"]},
+            "slicer.update": {
+                "kind": "op",
+                "scope": "sheet",
+                "js": "updateSlicer",
+                "patch": True,
+                "surfaces": ["wasm"],
+            },
+            "record.shape_patch": {
+                "kind": "record",
+                "role": "patch",
+                "js": "ShapePatch",
+                "surfaces": ["wasm"],
+                "clearable": ["fill"],
+            },
+            "record.drawing_patch": {
+                "kind": "record",
+                "role": "patch",
+                "js": "DrawingPatch",
+                "surfaces": ["wasm"],
+                "clearable": ["description"],
+            },
+        }
+        self.assertEqual(
+            gen.patch_nullable(_ledger(entries), dts),
+            {
+                "Sheet.updateShape": {"description": "string", "fill": "object"},
+                "Sheet.updateSlicer": {"fill": "object"},
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,7 +30,7 @@ EXCEPTION = (
         ("src/node_addon/parts/chart_read.cc", "PreviewChartData"),
         ("src/wasm/parts/workbook_chart_read.cpp", "previewChartData"),
     ),
-    "carries keep/set members under a `_spec_t` name; renaming it breaks the C ABI",
+    "carries keep/set members under a `_spec_t` name; the C type name is pending",
 )
 
 #: Files that define the patch readers, and `(file, marker)`: the functions of a file before its marker line define

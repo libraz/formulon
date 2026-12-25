@@ -18,11 +18,11 @@ _PATCH_RECORD_FOR_SNAPSHOT: Dict[str, Optional[str]] = {
     "PictureProperties": "record.picture_patch",
     "SlicerProperties": "record.slicer_patch",
     "ChartProperties": "record.chart_display_patch",
-    "DrawingProperties": None,
+    "DrawingProperties": "record.drawing_patch",
 }
-# `description` takes `None` on every drawing-family update by design (an empty description).
-_DRAWING_FAMILY_SNAPSHOTS = frozenset({"DrawingProperties", "PictureProperties", "ShapeProperties", "SlicerProperties"})
-_DRAWING_FAMILY_CLEARS = frozenset({"description"})
+# Updates that also take the keys of `DrawingPatch`; its `clearable:` applies to each of them.
+_DRAWING_FAMILY_SNAPSHOTS = frozenset({"PictureProperties", "ShapeProperties", "SlicerProperties"})
+_DRAWING_PATCH_RECORD = "record.drawing_patch"
 # Class-name prefixes an op drops from its method name on its handle class.
 _HANDLE_PREFIXES = ("pivot_cache", "pivot", "chart", "table", "shape", "slicer", "drawing")
 
@@ -217,7 +217,7 @@ def check_patch_nullability(
             problems.append(f"patch-nullability: {opkey}: no patch record named {snapshot}Patch in the ledger")
             continue
         if snapshot in _DRAWING_FAMILY_SNAPSHOTS:
-            clearable |= _DRAWING_FAMILY_CLEARS
+            clearable |= set(ledger.entries[_DRAWING_PATCH_RECORD].get("clearable", []))
         found = [(_op_class(op), n) for n in _method_names(op) if (_op_class(op), n) in methods]
         if not found:
             problems.append(f"patch-nullability: {opkey}: Python has no method for {op['py']}")

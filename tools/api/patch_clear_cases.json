@@ -230,6 +230,16 @@
       "type"
     ]
   },
+  "DrawingPatch": {
+    "clearable": [
+      "description"
+    ],
+    "non_clearable": [
+      "anchor",
+      "hidden",
+      "name"
+    ]
+  },
   "FillPatch": {
     "clearable": [
       "gradient"

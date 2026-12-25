@@ -126,7 +126,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1568,9 +1568,16 @@ def patch_nullable(
             cls, name = qualified_name.split(".", 1)
             member = facade_scope._patch_member(surface, entry, name, cls)
             patch_type = facade_scope._patch_type(member.params) if member is not None else None
-            # A handle's patch may be an intersection with the common drawing keys: the kind's own record lists them.
-            parts = [re.match(r"[\w$]*", p.strip()).group(0) for p in (patch_type or "").split("&")]
-            fields = next((clearable[p] for p in parts if clearable.get(p)), None)
+            # A handle's patch may be an intersection with the common drawing keys: each part lists its own clearable keys.
+            fields_set: Set[str] = set()
+            for part in (patch_type or "").split("&"):
+                omit = re.match(r"\s*Omit<\s*([\w$]+)\s*,([^>]*)>", part)
+                if omit:
+                    dropped = set(re.findall(r"'([^']+)'", omit.group(2)))
+                    fields_set |= set(clearable.get(omit.group(1), ())) - dropped
+                else:
+                    fields_set |= set(clearable.get(re.match(r"[\w$]*", part.strip()).group(0), ()))
+            fields = sorted(fields_set)
             if not fields:
                 continue
             declared = facade_scope._patch_keys(surface.decls, surface.raw, patch_type) or {}

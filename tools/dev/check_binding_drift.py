@@ -130,8 +130,18 @@ Checks:
                   For each patch record of tools/api/names.yaml with a
                   `clearable:` list, the keys the WASM `.d.ts` patch type
                   admits `null` on, and the Python `update_*` keywords whose
-                  annotation admits `None`, are exactly that list. `description`
-                  on a drawing-family update is the documented exception.
+                  annotation admits `None`, are exactly that list; a
+                  drawing-family update adds the `clearable:` of `DrawingPatch`.
+  facade-null-gates
+                  Each hand-written null gate of packages/npm/common.mjs and
+                  of the drawing updates in packages/python/formulon/_drawing.py
+                  reads the ledger's `clearable:` keys: `refuseNullKeys` and the
+                  `nullable` bindings take `PATCH_NULLABLE`; `withoutNulls`
+                  takes `LEGEND_FIELDS` (the legend record's keys) or
+                  `setSheetProtection`'s `fields`; `DRAWING_PATCH_KEYS` and
+                  `rawDrawingPatch` match `DrawingPatch`; its literal field and
+                  `strings(...)` sets equal `SheetProtectionPatch`; the Python
+                  `_CLEARABLE_*` tuples equal their record's `clearable:`.
   engine-messages
                   Every engine error literal under src/ that a call can report
                   leads with a C parameter or struct field formulon_c.h declares
@@ -257,6 +267,7 @@ from binding_drift.declaration_checks import (
     check_staged_dist,
 )
 from binding_drift.engine_messages import check_engine_messages
+from binding_drift.facade_null_gates import check_facade_null_gates
 from binding_drift.patch_nullability import check_patch_nullability
 from binding_drift.patch_reads import check_patch_reads
 from binding_drift.positional_kinds import check_positional_kinds
@@ -307,6 +318,7 @@ CHECKS = {
     "py-enums": check_py_enums,
     "facade-patch-keys": check_facade_patch_keys,
     "patch-nullability": check_patch_nullability,
+    "facade-null-gates": check_facade_null_gates,
     "engine-messages": check_engine_messages,
     "sheet-kind-guard": check_sheet_kind_guard,
     "positional-kinds": check_positional_kinds,

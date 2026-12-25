@@ -131,6 +131,12 @@ class PatchNullabilityTest(unittest.TestCase):
         ledger = {
             "schema": 1,
             "entries": {
+                "record.drawing_patch": {
+                    "kind": "record",
+                    "role": "patch",
+                    "js": "DrawingPatch",
+                    "clearable": ["description"],
+                },
                 "drawing.update": {
                     "kind": "op",
                     "scope": "sheet",
@@ -139,12 +145,39 @@ class PatchNullabilityTest(unittest.TestCase):
                     "patch_record": "DrawingProperties",
                     "surfaces": ["py"],
                     "handle": {"class": "Drawing", "py": "update"},
-                }
+                },
             },
         }
         source = "class Drawing:\n    def update(self, *, name: str = U, description: Union[str, None, Unchanged] = U): ...\n"
-        self.assertEqual(_run(source, ledger, ""), [])
-        self.assertEqual(len(_run(source.replace("name: str", "name: Optional[str]"), ledger, "")), 1)
+        dts = "export interface DrawingPatch { name?: string; description?: string | null }"
+        self.assertEqual(_run(source, ledger, dts), [])
+        self.assertEqual(len(_run(source.replace("name: str", "name: Optional[str]"), ledger, dts)), 1)
+
+    def test_a_kind_update_takes_the_clearable_keys_of_the_drawing_patch(self) -> None:
+        ledger = {
+            "schema": 1,
+            "entries": {
+                "record.drawing_patch": {
+                    "kind": "record",
+                    "role": "patch",
+                    "js": "DrawingPatch",
+                    "clearable": ["description"],
+                },
+                "record.picture_patch": {"kind": "record", "role": "patch", "js": "PicturePatch", "clearable": []},
+                "picture.update": {
+                    "kind": "op",
+                    "scope": "sheet",
+                    "py": "update_picture",
+                    "patch": True,
+                    "patch_record": "PictureProperties",
+                    "surfaces": ["py"],
+                    "handle": {"class": "Picture", "py": "update"},
+                },
+            },
+        }
+        dts = "export interface DrawingPatch { description?: string | null }\nexport interface PicturePatch { rotationDeg?: number }"
+        source = "class Picture:\n    def update(self, *, description: Union[str, None, Unchanged] = U): ...\n"
+        self.assertEqual(_run(source, ledger, dts), [])
 
 
 if __name__ == "__main__":
