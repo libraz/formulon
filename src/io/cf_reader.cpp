@@ -445,6 +445,11 @@ cf::CFRule ReadCfRule(const pugi::xml_node& rule) {
       // element-text reader.
       std::string body;
       ReadFormulaElementText(body, child);
+      // Excel reads an empty `<formula/>` as an absent one and saves it back absent.
+      if (body.empty()) {
+        ++formula_idx;
+        continue;
+      }
       if (formula_idx == 0) {
         out.formula1 = canonical_feature_formula(body);
       } else if (formula_idx == 1) {

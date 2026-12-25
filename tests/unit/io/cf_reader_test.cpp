@@ -88,6 +88,29 @@ TEST(CFReader, CellIsBetweenCarriesTwoFormulas) {
   EXPECT_EQ(r.formula2.value(), "20");
 }
 
+// Mac Excel 365 reads an empty formula as an absent one and saves it back absent; its position still counts.
+TEST(CFReader, EmptyFormulaReadsAsAbsent) {
+  pugi::xml_document doc = Load(R"(
+    <worksheet>
+      <conditionalFormatting sqref="A1:B5">
+        <cfRule type="expression" priority="1" dxfId="0"><formula></formula></cfRule>
+        <cfRule type="cellIs" priority="2" operator="between" dxfId="0"><formula>2</formula><formula/></cfRule>
+        <cfRule type="containsText" priority="3" operator="containsText" text="a" dxfId="0"><formula/></cfRule>
+      </conditionalFormatting>
+    </worksheet>)");
+  auto cfs = read_conditional_formats(doc.child("worksheet"));
+  ASSERT_TRUE(cfs);
+  ASSERT_EQ(cfs.value().size(), 1u);
+  const auto& rules = cfs.value()[0].rules;
+  ASSERT_EQ(rules.size(), 3u);
+  EXPECT_FALSE(rules[0].formula1.has_value());
+  ASSERT_TRUE(rules[1].formula1.has_value());
+  EXPECT_EQ(rules[1].formula1.value(), "2");
+  EXPECT_FALSE(rules[1].formula2.has_value());
+  EXPECT_FALSE(rules[2].formula1.has_value());
+  EXPECT_EQ(rules[2].text.value(), "a");
+}
+
 TEST(CFReader, ExpressionRuleStripsLeadingEquals) {
   pugi::xml_document doc = Load(R"(
     <worksheet>
