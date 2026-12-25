@@ -918,5 +918,31 @@ TEST(ChartEdit, EmptyPlotChangesTypeWithoutASeries) {
   }
 }
 
+// A series whose values are a literal changes type and keeps the literal as written.
+TEST(ChartEdit, LiteralValuesSurviveATypeChange) {
+  Workbook wb = GridBook();
+  const std::uint32_t id = Insert(wb, K::kColumn);
+  const auto num = [](std::uint32_t idx, double v) {
+    ChartValue p;
+    p.idx = idx;
+    p.kind = ChartValue::Kind::kNumber;
+    p.number = v;
+    return p;
+  };
+  ChartSeriesPatch literal;
+  literal.val = ChartSeriesSource::Literal({num(0, 1.5), num(1, 2.0), num(2, 4.0), num(3, 8.0)});
+  MustOk(set_chart_series(wb, 0, id, 0, Must(get_chart(wb, 0, id)).plots[0].series[0].idx, literal));
+  const std::string before =
+      Between(Between(PartText(wb, Find(wb).path), "<c:val>", "</c:val>"), "<c:numLit>", "</c:numLit>");
+  ASSERT_FALSE(before.empty());
+  for (const K to : {K::kLine, K::kBar, K::kScatter}) {
+    MustOk(set_chart_type(wb, 0, id, 0, to, ChartGrouping::kClustered));
+    // A scatter series holds its values as c:yVal.
+    const std::string tag = to == K::kScatter ? "c:yVal" : "c:val";
+    const std::string held = Between(PartText(wb, Find(wb).path), "<" + tag + ">", "</" + tag + ">");
+    EXPECT_EQ(Between(held, "<c:numLit>", "</c:numLit>"), before) << static_cast<int>(to);
+  }
+}
+
 }  // namespace
 }  // namespace formulon

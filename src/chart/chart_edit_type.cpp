@@ -645,8 +645,12 @@ Expected<void, Error> patch_type(const Workbook& wb, Chart& c, std::size_t plot_
     refs.name = formula_of(child_local(s, "tx"));
     (scatter ? refs.x : refs.cat) = formula_of(cat);
     std::string value = formula_of(val);
+    if (!val) {
+      return unsupported("A series without values cannot change type");
+    }
+    // Literal values have no reference: the template takes a placeholder, and `carry_series` copies the literal.
     if (value.empty()) {
-      return unsupported("A series without a value reference cannot change type");
+      value = "A1";
     }
     (scatter ? refs.y : refs.val) = std::move(value);
     split.series.push_back(std::move(refs));
