@@ -166,6 +166,24 @@ test('the raw statics and module functions refuse their arguments with the call 
   });
 });
 
+test('a raw array position is required and refuses every non-array', () => {
+  withWorkbook((wb) => {
+    const rows = [
+      ['Pivot.setRowFieldOrder fields', (value) => wb.setPivotRowFieldOrder(0, 0, value)],
+      ['Pivot.setColumnFieldOrder fields', (value) => wb.setPivotColumnFieldOrder(0, 0, value)],
+      ['Formulon.getCollationClasses values', (value) => addon.getCollationClasses(value, 1, 'mac-365-en_US')],
+    ];
+    for (const [label, call] of rows) {
+      for (const absent of [undefined, null]) {
+        assert.throws(() => call(absent), { name: 'TypeError', message: `${label} is required` });
+      }
+      for (const other of [7, {}, new Uint8Array(1)]) {
+        assert.throws(() => call(other), { name: 'TypeError', message: `${label} must be an array` });
+      }
+    }
+  });
+});
+
 test('CF colours are colour specs', () => {
   withWorkbook((wb) => {
     const colors = [

@@ -21,8 +21,8 @@ namespace {
 
 // Positional arguments are checked by the registration wrapper (instance method,
 // static or module function, all sharing these masks) before a part-TU method
-// reads them. The masks are indexed by the JavaScript argument position. A typed, `object` or `required` position must
-// be present; an unset bit means the position is optional and handled by the method itself.
+// reads them. The masks are indexed by the JavaScript argument position. A typed, `object`, `required` or `array`
+// position must be present; an unset bit means the position is optional and handled by the method itself.
 // `tools/codegen/gen_wasm_positional_guards.py` emits the same table into the
 // WASM pre-js, so both surfaces reject the same arguments with the same words.
 struct PositionalArgSpec {
@@ -38,6 +38,8 @@ struct PositionalArgSpec {
   std::uint64_t object_mask;
   /// Present, of any type: `undefined` and a missing argument are rejected.
   std::uint64_t required_mask;
+  /// A present array (`Array.isArray`); typed arrays are not arrays.
+  std::uint64_t array_mask;
 };
 
 // The generated facade scope tables, from the ledger:
@@ -162,14 +164,18 @@ bool ValidatePositionalArgs(const Napi::CallbackInfo& info, const GuardedMethodD
 
   // Required positions are checked even past the supplied arguments, where
   // `info[idx]` reads `undefined`.
-  const std::size_t required_width = MaskWidth(spec.u32_mask | spec.i32_mask | spec.u64_mask | spec.double_mask |
-                                               spec.string_mask | spec.object_mask | spec.required_mask);
+  const std::size_t required_width =
+      MaskWidth(spec.u32_mask | spec.i32_mask | spec.u64_mask | spec.double_mask | spec.string_mask | spec.object_mask |
+                spec.required_mask | spec.array_mask);
   const std::size_t supplied = info.Length() < 64 ? info.Length() : 64;
   const std::size_t positional_count = supplied > required_width ? supplied : required_width;
   for (std::size_t idx = 0; idx < positional_count; ++idx) {
     const std::uint64_t bit = std::uint64_t{1} << idx;
     if ((spec.object_mask & bit) != 0 && !IsRecord(info[idx])) {
       return IsNullish(info[idx]) ? RejectArgumentRequired(info, idx) : RejectArgumentType(info, idx, "an object");
+    }
+    if ((spec.array_mask & bit) != 0 && !info[idx].IsArray()) {
+      return IsNullish(info[idx]) ? RejectArgumentRequired(info, idx) : RejectArgumentType(info, idx, "an array");
     }
     if ((spec.required_mask & bit) != 0 && info[idx].IsUndefined()) {
       return RejectArgumentRequired(info, idx);
@@ -246,10 +252,11 @@ Napi::Value ConsumeCountedEditAppliedCallback(const Napi::CallbackInfo& info) {
 template <InstanceMethodCallback method, std::uint64_t u32_mask = 0, std::uint64_t i32_mask = 0,
           std::uint64_t u64_mask = 0, std::uint64_t double_mask = 0, std::uint64_t string_mask = 0,
           std::uint64_t optional_u32_mask = 0, std::uint64_t optional_u64_mask = 0,
-          std::uint64_t optional_null_mask = 0, std::uint64_t object_mask = 0, std::uint64_t required_mask = 0>
+          std::uint64_t optional_null_mask = 0, std::uint64_t object_mask = 0, std::uint64_t required_mask = 0,
+          std::uint64_t array_mask = 0>
 Napi::ClassPropertyDescriptor<Workbook> GuardedInstanceMethod(const char* name) {
   static const GuardedMethodData data{{u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask,
-                                       optional_u64_mask, optional_null_mask, object_mask, required_mask},
+                                       optional_u64_mask, optional_null_mask, object_mask, required_mask, array_mask},
                                       name,
                                       "Workbook",
                                       IsSheetMethod(name),
@@ -288,10 +295,10 @@ napi_value GuardedStaticMethodCallback(napi_env raw_env, napi_callback_info raw_
 template <StaticCallback function, std::uint64_t u32_mask = 0, std::uint64_t i32_mask = 0, std::uint64_t u64_mask = 0,
           std::uint64_t double_mask = 0, std::uint64_t string_mask = 0, std::uint64_t optional_u32_mask = 0,
           std::uint64_t optional_u64_mask = 0, std::uint64_t optional_null_mask = 0, std::uint64_t object_mask = 0,
-          std::uint64_t required_mask = 0>
+          std::uint64_t required_mask = 0, std::uint64_t array_mask = 0>
 Napi::ClassPropertyDescriptor<Workbook> GuardedStaticMethod(const char* name) {
   static const GuardedMethodData data{{u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask,
-                                       optional_u64_mask, optional_null_mask, object_mask, required_mask},
+                                       optional_u64_mask, optional_null_mask, object_mask, required_mask, array_mask},
                                       name,
                                       "Workbook",
                                       false,
@@ -312,10 +319,11 @@ using ModuleFunctionCallback = Napi::Value (*)(const Napi::CallbackInfo&);
 template <ModuleFunctionCallback function, std::uint64_t u32_mask = 0, std::uint64_t i32_mask = 0,
           std::uint64_t u64_mask = 0, std::uint64_t double_mask = 0, std::uint64_t string_mask = 0,
           std::uint64_t optional_u32_mask = 0, std::uint64_t optional_u64_mask = 0,
-          std::uint64_t optional_null_mask = 0, std::uint64_t object_mask = 0, std::uint64_t required_mask = 0>
+          std::uint64_t optional_null_mask = 0, std::uint64_t object_mask = 0, std::uint64_t required_mask = 0,
+          std::uint64_t array_mask = 0>
 void SetGuardedModuleFunction(Napi::Env env, Napi::Object exports, const char* name) {
   static const GuardedMethodData data{{u32_mask, i32_mask, u64_mask, double_mask, string_mask, optional_u32_mask,
-                                       optional_u64_mask, optional_null_mask, object_mask, required_mask},
+                                       optional_u64_mask, optional_null_mask, object_mask, required_mask, array_mask},
                                       name,
                                       nullptr,
                                       false,
@@ -846,7 +854,7 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::PivotDataFieldCount, 0x3ULL>("getPivotDataFieldCount"),
           GuardedInstanceMethod<&Workbook::PivotDataFieldSet, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x8ULL>("setPivotDataField"),
           GuardedInstanceMethod<&Workbook::PivotFieldAddItem, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x18ULL>("addPivotFieldItem"),
-          GuardedInstanceMethod<&Workbook::PivotFieldSetSubtotalFunctions, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x8ULL>("setPivotFieldSubtotalFunctions"),
+          GuardedInstanceMethod<&Workbook::PivotFieldSetSubtotalFunctions, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x8ULL>("setPivotFieldSubtotalFunctions"),
           GuardedInstanceMethod<&Workbook::PivotFieldAt, 0x7ULL>("getPivotField"),
           GuardedInstanceMethod<&Workbook::PivotFieldClear, 0x3ULL>("clearPivotFields"),
           GuardedInstanceMethod<&Workbook::PivotFieldClearItems, 0x7ULL>("clearPivotFieldItems"),
@@ -868,8 +876,8 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::PivotLayout, 0x3ULL>("getPivotLayout"),
           GuardedInstanceMethod<&Workbook::PivotRemove, 0x3ULL>("removePivot"),
           GuardedInstanceMethod<&Workbook::PivotSetAnchor, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("setPivotAnchor"),
-          GuardedInstanceMethod<&Workbook::PivotSetPageFieldOrder, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("setPivotPageFieldOrder"),
-          GuardedInstanceMethod<&Workbook::PivotSetColFieldOrder, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("setPivotColumnFieldOrder"),
+          GuardedInstanceMethod<&Workbook::PivotSetPageFieldOrder, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("setPivotPageFieldOrder"),
+          GuardedInstanceMethod<&Workbook::PivotSetColFieldOrder, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("setPivotColumnFieldOrder"),
           GuardedInstanceMethod<&Workbook::PivotUpdateGrandTotals, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0xCULL>("updatePivotGrandTotals"),
           GuardedInstanceMethod<&Workbook::PivotUpdateStyleOptions, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("updatePivotStyleOptions"),
           GuardedInstanceMethod<&Workbook::PivotGetGrandTotals, 0x3ULL>("getPivotGrandTotals"),
@@ -902,7 +910,7 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::PivotRowFieldOrder, 0x3ULL>("getPivotRowFieldOrder"),
           GuardedInstanceMethod<&Workbook::PivotSetLayout, 0x3ULL, 0x4ULL>("setPivotReportLayout"),
           GuardedInstanceMethod<&Workbook::PivotRename, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("renamePivot"),
-          GuardedInstanceMethod<&Workbook::PivotSetRowFieldOrder, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("setPivotRowFieldOrder"),
+          GuardedInstanceMethod<&Workbook::PivotSetRowFieldOrder, 0x3ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL>("setPivotRowFieldOrder"),
           GuardedInstanceMethod<&Workbook::Precedents, 0xFULL>("getPrecedents"),
           GuardedInstanceMethod<&Workbook::Recalc>("recalc"),
           GuardedInstanceMethod<&Workbook::RecalcFull>("recalcFull"),
@@ -938,7 +946,7 @@ Napi::Function Workbook::GetClass(Napi::Env env) {
           GuardedInstanceMethod<&Workbook::SetCellXfIndex, 0xFULL>("setCellXfIndex"),
           GuardedInstanceMethod<&Workbook::ClearCellXfIndex, 0x7ULL>("resetCellXfIndex"),
           GuardedInstanceMethod<&Workbook::SetCellPhonetic, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x8ULL>("setCellPhonetic"),
-          GuardedInstanceMethod<&Workbook::SetCellPhoneticRuns, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x8ULL>("setCellPhoneticRuns"),
+          GuardedInstanceMethod<&Workbook::SetCellPhoneticRuns, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x8ULL>("setCellPhoneticRuns"),
           GuardedInstanceMethod<&Workbook::SetCellPhoneticProperties, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x8ULL>("setCellPhoneticProperties"),
           GuardedInstanceMethod<&Workbook::SetCellShowPhonetic, 0x7ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x8ULL>("setCellShowPhonetic"),
           GuardedInstanceMethod<&Workbook::SetRangeXfIndex, 0x5ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x2ULL>("setRangeXfIndex"),
@@ -1040,7 +1048,7 @@ void RegisterModuleFunctions(Napi::Env env, Napi::Object exports) {
   SetGuardedModuleFunction<&ConvertCivilToSerial, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "convertCivilToSerial");
   SetGuardedModuleFunction<&ConvertSerialToCivil, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "convertSerialToCivil");
   SetGuardedModuleFunction<&EvaluateFormula, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "evaluateFormula");
-  SetGuardedModuleFunction<&CollationClasses, 0x2ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getCollationClasses");
+  SetGuardedModuleFunction<&CollationClasses, 0x2ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x4ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getCollationClasses");
   SetGuardedModuleFunction<&FunctionMetadata, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x3ULL>(env, exports, "getFunctionMetadata");
   SetGuardedModuleFunction<&ProbeImage, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getImageInfo");
   SetGuardedModuleFunction<&LocaleFacts, 0x0ULL, 0x0ULL, 0x0ULL, 0x0ULL, 0x1ULL>(env, exports, "getLocaleFacts");

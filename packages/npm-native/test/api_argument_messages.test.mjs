@@ -547,10 +547,11 @@ test('a function given as a record names its own path, and a class instance is a
 
 test('a missing required record is required, a null element must not be null, and a null format is omitted', async () => {
   await withWorkbook((wb, f) => {
-    const { ws } = makeHandles(f, wb);
+    const { ws, pivot } = makeHandles(f, wb);
     const exact = (fn, message) => assert.throws(fn, (e) => e instanceof TypeError && e.message === message);
     const callback = () => 0;
     for (const absent of [null, undefined]) {
+      exact(() => pivot.setRowFieldOrder(absent), 'Pivot.setRowFieldOrder fields is required');
       exact(() => wb.addHostFunction(absent, callback), 'Workbook.addHostFunction input is required');
       exact(() => ws.setHyperlink(absent), 'Sheet.setHyperlink link is required');
       exact(() => wb.resolveColor(absent, 0), 'Workbook.resolveColor spec is required');
@@ -566,6 +567,9 @@ test('a missing required record is required, a null element must not be null, an
       'Sheet.addSparklineGroup spec.sparklines[0] must not be null',
     );
     exact(() => ws.setCellPhoneticRuns(0, 0, [5]), 'Sheet.setCellPhoneticRuns runs[0] must be an object');
+    // The facade passes a field order to the raw call as given, so the raw array guard words the refusal.
+    exact(() => pivot.setRowFieldOrder(5), 'Pivot.setRowFieldOrder fields must be an array');
+    exact(() => pivot.setRowFieldOrder(new Uint8Array(1)), 'Pivot.setRowFieldOrder fields must be an array');
     // A null cell value is a blank value at the public entry points, before any argument guard.
     assert.doesNotThrow(() => wb.formatValue(null, 'General'));
     assert.equal(ws.validateValue(0, 0, null).valid, true);

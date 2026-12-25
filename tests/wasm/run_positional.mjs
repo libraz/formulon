@@ -407,6 +407,27 @@ export function registerPositional(Module, test, hookProbe) {
     }
   });
 
+  test('WASM array positions are required and refuse every non-array', () => {
+    const wb = Module.Workbook.createDefault();
+    try {
+      const rows = [
+        ['Pivot.setRowFieldOrder fields', (value) => wb.setPivotRowFieldOrder(0, 0, value)],
+        ['Pivot.setColumnFieldOrder fields', (value) => wb.setPivotColumnFieldOrder(0, 0, value)],
+        ['Formulon.getCollationClasses values', (value) => Module.getCollationClasses(value, 1, 'mac-365-en_US')],
+      ];
+      for (const [label, call] of rows) {
+        for (const absent of [undefined, null]) {
+          assert.throws(() => call(absent), { name: 'TypeError', message: `${label} is required` });
+        }
+        for (const other of [7, {}, new Uint8Array(1)]) {
+          assert.throws(() => call(other), { name: 'TypeError', message: `${label} must be an array` });
+        }
+      }
+    } finally {
+      wb.delete();
+    }
+  });
+
   test('WASM nullish required records are required and null array elements must not be null', () => {
     const wb = Module.Workbook.createDefault();
     const thrownBy = (fn, pattern) =>

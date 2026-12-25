@@ -881,6 +881,8 @@ formulon_add_binding_drift_test(binding_drift_error_codes error-codes)
 formulon_add_binding_drift_test(binding_drift_test_imports test-imports)
 # Every sheet-scope C entry refuses exactly the sheet kinds its `sheet_kinds` ledger value excludes.
 formulon_add_binding_drift_test(binding_drift_sheet_kind_guard sheet-kind-guard)
+# A positional argument that must be an array is registered with the array mask, not the object mask.
+formulon_add_binding_drift_test(binding_drift_positional_kinds positional-kinds)
 # The name ledger is well-formed: unique names, known surfaces, `was` chains.
 add_test(
   NAME ApiNamesValidate
@@ -1045,6 +1047,7 @@ set_tests_properties(
   binding_drift_pure_js_helpers
   binding_drift_dts_enums
   binding_drift_style_record_fields
+  binding_drift_positional_kinds
   binding_drift_readme_identifiers
   binding_drift_api_conventions
   ApiNamesValidate

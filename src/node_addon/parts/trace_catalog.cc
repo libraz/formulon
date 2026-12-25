@@ -289,11 +289,7 @@ Napi::Value CompareText(const Napi::CallbackInfo& info) {
 
 Napi::Value CollationClasses(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  Napi::Array array;
-  if (!ArrayArg(info, 0, &array)) {
-    ThrowArgumentTypeError(env, "values", "must be an array");
-    return env.Undefined();
-  }
+  const Napi::Array array = info[0].As<Napi::Array>();
   const uint32_t n = array.Length();
   const auto strength = static_cast<fm_collation_strength_t>(Workbook::ArgU32(info, 1));
   const std::string profile_id = Workbook::ArgString(info, 2);

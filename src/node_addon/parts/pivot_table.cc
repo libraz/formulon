@@ -540,17 +540,13 @@ Napi::Value Workbook::PivotFieldSetSubtotalFunctions(const Napi::CallbackInfo& i
   Napi::Env env = info.Env();
   const PivotFieldArgs field = ReadPivotField(info);
   CheckedSpecReader reader(env);
-  Napi::Array list;
+  const Napi::Array list = info[3].As<Napi::Array>();
   std::vector<int32_t> aggregations;
-  if (IsNullish(info[3])) {
-    reader.FailRequired("aggregations");
-  } else if (reader.Array(info[3], "aggregations", &list)) {
-    aggregations.reserve(list.Length());
-    for (uint32_t i = 0; i < list.Length() && reader.ok(); ++i) {
-      Napi::Value value;
-      if (reader.ArrayElement(list, i, &value)) {
-        aggregations.push_back(reader.I32(value, "aggregations element", 0));
-      }
+  aggregations.reserve(list.Length());
+  for (uint32_t i = 0; i < list.Length() && reader.ok(); ++i) {
+    Napi::Value value;
+    if (reader.ArrayElement(list, i, &value)) {
+      aggregations.push_back(reader.I32(value, "aggregations element", 0));
     }
   }
   if (!reader.ok()) {
@@ -657,15 +653,7 @@ Napi::Value Workbook::InvokePivotFieldOrder(const Napi::CallbackInfo& info, Pivo
   Napi::Env env = info.Env();
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
-  Napi::Array array;
-  if (IsNullish(info[2])) {
-    ThrowArgumentTypeError(env, "fields", "is required");
-    return env.Undefined();
-  }
-  if (!ArrayArg(info, 2, &array)) {
-    ThrowArgumentTypeError(env, "fields", "must be an array");
-    return env.Undefined();
-  }
+  const Napi::Array array = info[2].As<Napi::Array>();
   CheckedSpecReader reader(env);
   std::vector<uint32_t> indices;
   const uint32_t length = array.Length();

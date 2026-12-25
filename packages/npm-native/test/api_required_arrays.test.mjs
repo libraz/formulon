@@ -142,25 +142,17 @@ const ROWS = [
     'Pivot.setFieldSubtotalFunctions',
     'Pivot.setFieldSubtotalFunctions aggregations',
     (wb, ws, f, v) => pivotOn(wb, ws, f).setFieldSubtotalFunctions(0, v),
-    null,
   ],
-  [
-    'Pivot.setRowFieldOrder',
-    'Pivot.setRowFieldOrder fields',
-    (wb, ws, f, v) => pivotOn(wb, ws, f).setRowFieldOrder(v),
-    null,
-  ],
+  ['Pivot.setRowFieldOrder', 'Pivot.setRowFieldOrder fields', (wb, ws, f, v) => pivotOn(wb, ws, f).setRowFieldOrder(v)],
   [
     'Pivot.setColumnFieldOrder',
     'Pivot.setColumnFieldOrder fields',
     (wb, ws, f, v) => pivotOn(wb, ws, f).setColumnFieldOrder(v),
-    null,
   ],
   [
     'Pivot.setPageFieldOrder',
     'Pivot.setPageFieldOrder fields',
     (wb, ws, f, v) => pivotOn(wb, ws, f).setPageFieldOrder(v),
-    null,
   ],
 ];
 
@@ -169,8 +161,7 @@ for (const [name, label, call, notArray = 'must be an array'] of ROWS) {
     await withWorkbook((wb, ws, f) => {
       refuses(() => call(wb, ws, f, undefined), `${label} is required`);
       refuses(() => call(wb, ws, f, null), `${label} is required`);
-      // `null`: a positional array whose non-array text the raw positional guard words; not pinned here.
-      if (notArray !== null) refuses(() => call(wb, ws, f, 7), `${label} ${notArray}`);
+      refuses(() => call(wb, ws, f, 7), `${label} ${notArray}`);
     });
   });
 }

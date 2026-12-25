@@ -1010,7 +1010,11 @@ _MASK_NEEDS = {
     "optionalU64": "number",
     "string": "string",
     "object": "object",
+    "array": "array",
 }
+
+# `X[]`, `readonly X[]`, `Array<X>` and `ReadonlyArray<X>`.
+_ARRAY_TYPE = re.compile(r".+\[\]|(?:Readonly)?Array<.+>", re.S)
 
 
 def _holds(surface: JsSurface, ptype: str, need: str) -> bool:
@@ -1019,7 +1023,27 @@ def _holds(surface: JsSurface, ptype: str, need: str) -> bool:
         return any(a == "number" or _NUMBER_LITERAL.fullmatch(a) for a in alternatives)
     if need == "string":
         return any(a == "string" or a[:1] in "'\"`" for a in alternatives)
+    if need == "array":
+        return any(_ARRAY_TYPE.fullmatch(a) for a in alternatives)
     return any(_is_object_type(a) for a in alternatives)
+
+
+def is_array_only(surface: JsSurface, ptype: str) -> bool:
+    """Whether every alternative of the d.ts type `ptype` (`null` / `undefined` aside) is an array type."""
+    alternatives = _alternatives(surface, ptype)
+    return bool(alternatives) and all(_ARRAY_TYPE.fullmatch(a) for a in alternatives)
+
+
+def admits_absent(surface: JsSurface, ptype: str, depth: int = 0) -> bool:
+    """Whether the d.ts type `ptype` has a `null` or `undefined` alternative, type aliases expanded."""
+    pool = {**surface.private, **surface.decls}
+    for alternative in (a.strip() for a in _top_union(ptype)):
+        if alternative in ("null", "undefined"):
+            return True
+        decl = pool.get(alternative)
+        if decl is not None and decl.kind == "type" and depth < 8 and admits_absent(surface, decl.text, depth + 1):
+            return True
+    return False
 
 
 def _layout_fits(surface: JsSurface, params: Sequence[Tuple[str, str]], supplied: int, spec: Dict[str, int]) -> bool:
@@ -1036,14 +1060,14 @@ def _layout_fits(surface: JsSurface, params: Sequence[Tuple[str, str]], supplied
     return True
 
 
-def raw_layouts(ledger: Optional[facade_scope.Ledger] = None) -> Dict[str, List[Tuple[int, Dict[str, int]]]]:
-    """`{label: [(supplied, spec), ...]}`: the positional masks of every registration a binding words its refusals
-    with `label` (`Sheet.<raw>`, a handle label, `Workbook.<raw>`, `Workbook.<static>`, `Formulon.<fn>`), and the
-    count of leading raw arguments the facade supplies."""
+def raw_layout_entries(ledger: Optional[facade_scope.Ledger] = None) -> List[Tuple[str, str, int, Dict[str, int]]]:
+    """`[(raw, label, supplied, spec), ...]`, one per registration: the raw JS name, the label a binding words its
+    refusals with (`Sheet.<raw>`, a handle label, `Workbook.<raw>`, `Workbook.<static>`, `Formulon.<fn>`), the count
+    of leading raw arguments the facade supplies, and the positional masks."""
     ledger = ledger or facade_scope.load()
     sheet = set(facade_scope.raw_sheet_methods(ledger, "js"))
     handles = {raw: (label, supplied) for raw, label, supplied in facade_scope.handle_methods(ledger)}
-    out: Dict[str, List[Tuple[int, Dict[str, int]]]] = {}
+    out: List[Tuple[str, str, int, Dict[str, int]]] = []
     for registration in positional_guards._parse_node_registrations(positional_guards.DEFAULT_NODE_SOURCE):
         raw = registration.js_name
         if raw in handles:
@@ -1052,12 +1076,19 @@ def raw_layouts(ledger: Optional[facade_scope.Ledger] = None) -> Dict[str, List[
             label, supplied = f"Sheet.{raw}", 1
         else:
             label, supplied = f"Workbook.{raw}", 0
-        out.setdefault(label, []).append((supplied, registration.as_js_spec()))
+        out.append((raw, label, supplied, registration.as_js_spec()))
     static, free = positional_guards.native_function_specs(positional_guards.DEFAULT_NODE_SOURCE)
-    for name, spec in static.items():
-        out.setdefault(f"Workbook.{name}", []).append((0, dict(spec)))
-    for name, spec in free.items():
-        out.setdefault(f"Formulon.{name}", []).append((0, dict(spec)))
+    out += [(name, f"Workbook.{name}", 0, dict(spec)) for name, spec in static.items()]
+    out += [(name, f"Formulon.{name}", 0, dict(spec)) for name, spec in free.items()]
+    return out
+
+
+def raw_layouts(ledger: Optional[facade_scope.Ledger] = None) -> Dict[str, List[Tuple[int, Dict[str, int]]]]:
+    """`{label: [(supplied, spec), ...]}`: the positional masks of every registration a binding words its refusals
+    with `label`, and the count of leading raw arguments the facade supplies."""
+    out: Dict[str, List[Tuple[int, Dict[str, int]]]] = {}
+    for _raw, label, supplied, spec in raw_layout_entries(ledger):
+        out.setdefault(label, []).append((supplied, spec))
     return out
 
 
@@ -1072,16 +1103,12 @@ def _ledger_slot_type(slot: object) -> str:
     return "string" if kind == "string" else "number"
 
 
-def binding_param_names(
-    ledger: Optional[facade_scope.Ledger] = None,
-    dts: Optional[str] = None,
-    layouts: Optional[Dict[str, List[Tuple[int, Dict[str, int]]]]] = None,
-    aligned_only: bool = True,
-) -> Dict[str, List[str]]:
-    """`{call: [name, ...]}`: the first-signature parameter names of each facade call, plus each handle label a
-    binding words a raw method with (`Drawing.setZOrder`) that no facade class publishes under that name, with the
-    names every publishing class gives the raw method's parameters. A call whose raw layout does not fit its d.ts
-    signature (`_layout_fits`) is left out unless `aligned_only` is false; `layouts` defaults to `raw_layouts()`."""
+def call_signatures(
+    ledger: Optional[facade_scope.Ledger] = None, dts: Optional[str] = None
+) -> Tuple[JsSurface, Dict[str, List[Tuple[str, str]]]]:
+    """The d.ts surface and `{call: [(name, type), ...]}`: the first-signature parameters of each facade call, plus
+    each handle label a binding words a raw method with (`Drawing.setZOrder`) that no facade class publishes under
+    that name, and each internal raw with no signature (its ledger params)."""
     ledger = ledger or facade_scope.load()
     text = WASM_DTS.read_text(encoding="utf-8") if dts is None else dts
     surface = JsSurface(text)
@@ -1109,6 +1136,20 @@ def binding_param_names(
         # An internal raw with no d.ts signature takes its names from the ledger params, in ledger order.
         label = f"Sheet.{raw}" if raw in sheet else f"Workbook.{raw}"
         out.setdefault(label, [(_camel(name), _ledger_slot_type(slot)) for name, slot in slots.items()])
+    return surface, out
+
+
+def binding_param_names(
+    ledger: Optional[facade_scope.Ledger] = None,
+    dts: Optional[str] = None,
+    layouts: Optional[Dict[str, List[Tuple[int, Dict[str, int]]]]] = None,
+    aligned_only: bool = True,
+) -> Dict[str, List[str]]:
+    """`{call: [name, ...]}`: the first-signature parameter names of each facade call, plus each handle label a
+    binding words a raw method with (`Drawing.setZOrder`) that no facade class publishes under that name, with the
+    names every publishing class gives the raw method's parameters. A call whose raw layout does not fit its d.ts
+    signature (`_layout_fits`) is left out unless `aligned_only` is false; `layouts` defaults to `raw_layouts()`."""
+    surface, out = call_signatures(ledger, dts)
     layouts = raw_layouts(ledger) if layouts is None else layouts
     return {
         call: [name for name, _type in params]

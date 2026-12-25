@@ -323,9 +323,6 @@ emscripten::val convert_serial_to_civil(double serial, bool date1904) {
 
 emscripten::val collation_classes(emscripten::val values, int32_t strength, const std::string& profile_id) {
   JsNarrowNumericReader reader("Formulon.getCollationClasses");
-  if (!reader.require_array(values, "values")) {
-    return emscripten::val::undefined();
-  }
   const uint32_t n = reader.length(values, "values");
   // Text payloads must keep their addresses until the C call returns.
   std::vector<std::string> texts(n);

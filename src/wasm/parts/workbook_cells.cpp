@@ -65,10 +65,6 @@ void JsWorkbook::setCellPhoneticRuns(uint32_t sheet, uint32_t row, uint32_t col,
     return;
   }
   JsNarrowNumericReader reader("Sheet.setCellPhoneticRuns");
-  if (!reader.is_array(runs, "runs")) {
-    record_type_error("Sheet.setCellPhoneticRuns runs must be an array");
-    return;
-  }
   const uint32_t count = reader.length(runs, "runs.length");
   if (!reader.ok()) {
     return;

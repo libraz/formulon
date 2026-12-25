@@ -74,11 +74,7 @@ Napi::Value Workbook::SetCellPhonetic(const Napi::CallbackInfo& info) {
 Napi::Value Workbook::SetCellPhoneticRuns(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   const CellAddressArgs address = ReadCellAddress(info);
-  Napi::Array runs;
-  if (!ArrayArg(info, 3, &runs)) {
-    ThrowArgumentTypeError(env, "runs", "must be an array");
-    return env.Undefined();
-  }
+  const Napi::Array runs = info[3].As<Napi::Array>();
   const uint32_t count = runs.Length();
   CheckedSpecReader reader(env);
   // Two passes so no `c_str()` is taken before `texts` has finished growing.

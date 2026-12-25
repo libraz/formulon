@@ -595,14 +595,6 @@ void JsWorkbook::pivotFieldSetSubtotalFns(uint32_t sheet, uint32_t pivotIndex, u
     return;
   }
   JsNarrowNumericReader reader("Pivot.setFieldSubtotalFunctions");
-  if (!js_value_present(aggregations)) {
-    record_type_error("Pivot.setFieldSubtotalFunctions aggregations is required");
-    return;
-  }
-  if (!reader.is_array(aggregations, "aggregations")) {
-    record_type_error("Pivot.setFieldSubtotalFunctions aggregations must be an array");
-    return;
-  }
   const uint32_t length = reader.length(aggregations, "aggregations");
   std::vector<int32_t> list;
   list.reserve(length);
@@ -728,14 +720,6 @@ void set_pivot_field_order(fm_workbook_t* wb, uint32_t sheet, uint32_t pivotInde
     return;
   }
   JsNarrowNumericReader reader(label);
-  if (!js_value_present(indices)) {
-    record_type_error(binding::argument_message(label, "fields", "is required").c_str());
-    return;
-  }
-  if (!reader.is_array(indices, "indices")) {
-    record_type_error(binding::argument_message(label, "fields", "must be an array").c_str());
-    return;
-  }
   const uint32_t length = reader.length(indices, "indices");
   if (!reader.ok()) {
     return;

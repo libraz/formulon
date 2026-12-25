@@ -48,6 +48,9 @@ from tools.dev.binding_drift.patch_nullability_test import (  # noqa: F401
     DtsNullKeysTest,
     PatchNullabilityTest,
 )
+from tools.dev.binding_drift.positional_kinds_test import (  # noqa: F401
+    PositionalKindsTest,
+)
 from tools.dev.binding_drift.sheet_kind_guard_test import (  # noqa: F401
     SheetKindGuardTest,
 )
@@ -2132,9 +2135,20 @@ class WasmPositionalGuardTest(unittest.TestCase):
         duplicate = self.NODE.replace('"getVersion"', '"compareText"')
         with self.assertRaisesRegex(self.guards.GuardGenerationError, "duplicate JS name"):
             self.parse(duplicate)
-        many = "0x0ULL, " * 11
-        with self.assertRaisesRegex(self.guards.GuardGenerationError, "at most 10 are allowed"):
+        many = "0x0ULL, " * 12
+        with self.assertRaisesRegex(self.guards.GuardGenerationError, "at most 11 are allowed"):
             self.parse(self.NODE.replace("&Version>", f"&Version, {many[:-2]}>"))
+
+    def test_the_array_mask_is_the_last_kind_and_overlaps_no_other(self) -> None:
+        def with_array(typed: str, array: str) -> str:
+            skipped = "0x0ULL, " * 9
+            return self.NODE.replace("&Version>", f"&Version, {typed}, {skipped}{array}>")
+
+        node = with_array("0x1ULL", "0x2ULL")
+        self.assertEqual(self.parse(node)[1]["getVersion"], {"u32": 0x1, "array": 0x2})
+        self.assertIn('"getVersion":{"array":2,"u32":1}', self.generate(node=node))
+        with self.assertRaisesRegex(self.guards.GuardGenerationError, "mask u32 overlaps array"):
+            self.parse(with_array("0x1ULL", "0x1ULL"))
 
     def test_a_commented_out_registration_does_not_count(self) -> None:
         commented = self.NODE.replace(
