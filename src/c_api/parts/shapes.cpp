@@ -579,9 +579,6 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
 extern "C" fm_status_t fm_sheet_update_shape(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                              const fm_drawing_patch_t* common, const fm_shape_patch_t* shape) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }

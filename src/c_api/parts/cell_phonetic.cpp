@@ -56,9 +56,6 @@ static fm_status_t apply_set_cell_phonetic(fm_workbook_t* wb, size_t sheet_index
 extern "C" fm_status_t fm_sheet_set_cell_phonetic(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                                   const char* utf8) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }

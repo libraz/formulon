@@ -355,9 +355,6 @@ extern "C" fm_status_t fm_sheet_get_pivot_report_layout(const fm_workbook_t* wb,
 extern "C" fm_status_t fm_sheet_set_pivot_report_layout(fm_workbook_t* wb, std::size_t sheet_index,
                                                         std::size_t pivot_index, std::int32_t layout) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }

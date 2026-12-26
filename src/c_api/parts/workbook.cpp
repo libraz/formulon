@@ -562,9 +562,6 @@ extern "C" fm_status_t fm_workbook_get_active_sheet(const fm_workbook_t* wb, siz
 
 extern "C" fm_status_t fm_workbook_set_active_sheet(fm_workbook_t* wb, size_t index) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   if (auto rc = check_sheet_index(wb, index); rc != 0) {
     return rc;
   }

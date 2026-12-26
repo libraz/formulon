@@ -333,9 +333,6 @@ extern "C" fm_status_t fm_sheet_clear_pivot_filters(fm_workbook_t* wb, std::size
 extern "C" fm_status_t fm_sheet_remove_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                                     std::size_t filter_index) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   formulon::pivot::PivotTable* table = nullptr;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

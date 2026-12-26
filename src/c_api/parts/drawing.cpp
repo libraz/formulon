@@ -473,9 +473,6 @@ extern "C" fm_status_t fm_sheet_get_picture_info(const fm_workbook_t* wb, size_t
 extern "C" fm_status_t fm_sheet_update_picture(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                const fm_drawing_patch_t* common, const fm_picture_patch_t* picture) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
@@ -598,9 +595,6 @@ static fm_status_t apply_set_cell_picture(fm_workbook_t* wb, std::size_t sheet_i
 extern "C" fm_status_t fm_sheet_set_cell_picture(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                                  const fm_cell_picture_t* picture) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }

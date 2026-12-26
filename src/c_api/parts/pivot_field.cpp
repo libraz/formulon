@@ -16,7 +16,6 @@
 #include "c_api/parts/pivot_internal.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "pivot/field_grouping.h"
-#include "pivot/field_lookup.h"
 #include "pivot/field_patch.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_index.h"
@@ -277,15 +276,11 @@ extern "C" fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, std::size_
 
 namespace {
 
-// Mutable field lookup for the `field_set_*` / `field_add_*` family: rejects a
-// NULL `wb`, then resolves like `lookup_pivot_field`.
+// Mutable field lookup for the `field_set_*` / `field_add_*` family; resolves like `lookup_pivot_field`.
 fm_status_t resolve_pivot_field(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                 std::size_t field_index, formulon::pivot::PivotTable** table,
                                 formulon::pivot::PivotField** field) {
   *field = nullptr;
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   const formulon::pivot::PivotTable* found = nullptr;
   const formulon::pivot::PivotField* found_field = nullptr;
   if (auto rc = lookup_pivot_field(wb, sheet_index, pivot_index, field_index, &found, &found_field); rc != 0) {
@@ -451,9 +446,6 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_axis(fm_workbook_t* wb, std::siz
                                                      std::size_t pivot_index, std::size_t field_index,
                                                      std::int32_t axis) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
