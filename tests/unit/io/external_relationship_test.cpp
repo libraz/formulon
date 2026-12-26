@@ -156,18 +156,26 @@ TEST(ExternalRelationship, ChartsheetReadsAsAMissingOpaqueSheetPart) {
                     FormulonErrorCode::kIoSheetCorrupt, "opaque sheet part missing from package");
 }
 
+// Excel opens a book whose styles or shared-strings relationship is External, and its save writes the generated
+// part with no External relationship. A relationship naming a part the package lacks reads the same.
 TEST(ExternalRelationship, SharedStringsAndStylesReadAsMissingParts) {
-  const auto make = [](std::string_view type) {
-    return [type](std::string_view target, bool external) {
-      PackageSpec spec;
-      spec.workbook_rels = WorkbookRels(Rel("rId9", Type(type), target, external));
-      return spec;
-    };
-  };
-  ExpectSameRefusal(Pair(make("sharedStrings"), "missing.xml"), FormulonErrorCode::kIoRelationshipBroken,
-                    "sharedStrings: rel target missing from package");
-  ExpectSameRefusal(Pair(make("styles"), "missing.xml"), FormulonErrorCode::kIoRelationshipBroken,
-                    "styles: rel target missing from package");
+  for (std::string_view type : {"sharedStrings", "styles"}) {
+    SCOPED_TRACE(std::string(type));
+    const PackagePair pair = Pair(
+        [type](std::string_view target, bool external) {
+          PackageSpec spec;
+          spec.workbook_rels = WorkbookRels(Rel("rId9", Type(type), target, external));
+          return spec;
+        },
+        "missing.xml");
+    ExpectSameSave(pair,
+                   {"xl/_rels/workbook.xml.rels", "[Content_Types].xml", "xl/styles.xml", "xl/sharedStrings.xml"});
+    auto external = Load(pair.first);
+    ASSERT_TRUE(static_cast<bool>(external)) << external.error().message;
+    const std::string rels = SavedPart(external.value().workbook, "xl/_rels/workbook.xml.rels");
+    EXPECT_EQ(rels.find("External"), std::string::npos) << rels;
+    EXPECT_NE(SavedPart(external.value().workbook, "xl/styles.xml"), "<absent>");
+  }
 }
 
 TEST(ExternalRelationship, RebuiltPartsReadAsMissingParts) {
@@ -289,11 +297,23 @@ TEST(ExternalRelationship, SheetAuxiliaryPartsReadAsMissingParts) {
 TEST(ExternalRelationship, TargetSpellingAPackagePartIsNotRead) {
   PackageSpec spec;
   spec.workbook_rels = WorkbookRels(Rel("rId9", Type("styles"), "styles.xml", true));
-  spec.extra = {{"xl/styles.xml", "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>"}};
+  spec.extra = {{"xl/styles.xml",
+                 "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts count=\"1\">"
+                 "<numFmt numFmtId=\"200\" formatCode=\"0.000\"/></numFmts></styleSheet>"}};
   auto loaded = Load(Build(spec));
-  ASSERT_FALSE(static_cast<bool>(loaded));
-  EXPECT_EQ(loaded.error().code, FormulonErrorCode::kIoRelationshipBroken);
-  EXPECT_EQ(loaded.error().message, "styles: rel target missing from package");
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  for (const auto& fmt : loaded.value().workbook.styles().num_fmts) {
+    EXPECT_NE(fmt.id, 200U);
+  }
+  // The part at the styles path is consumed, as it is when no relationship names it, so nothing is kept to drop.
+  auto saved = write_ooxml_with_result(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(saved.value().diagnostics.dropped_part_count, 0U);
+  const std::string styles = SavedPart(loaded.value().workbook, "xl/styles.xml");
+  EXPECT_NE(styles, "<absent>");
+  EXPECT_EQ(styles.find("numFmtId=\"200\""), std::string::npos) << styles;
+  const std::string rels = SavedPart(loaded.value().workbook, "xl/_rels/workbook.xml.rels");
+  EXPECT_EQ(rels.find("External"), std::string::npos) << rels;
 }
 
 TEST(ExternalRelationship, OfficeDocumentIsNoWorkbookPart) {

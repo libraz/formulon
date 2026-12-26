@@ -248,12 +248,11 @@ static Expected<SharedStringTable, Error> ReadWorkbookAuxParts(ZipReader& zip, c
   // 4a. Shared strings — must load BEFORE the sheet read loop because
   // the sheet reader queues `(row, col, sst_index)` tuples that we
   // resolve after the loop. The relationship is optional; a workbook
-  // with no text-via-SST cells legally omits it.
+  // with no text-via-SST cells legally omits it. A relationship whose part
+  // is missing or External reads as no part, as the .xlsb reader reads it.
   SharedStringTable sst;
-  if (!wb_rels.sst.path.empty()) {
-    ASSIGN_OR_RETURN(auto sst_bytes,
-                     ReadRequiredPart(zip, wb_rels.sst, FormulonErrorCode::kIoRelationshipBroken,
-                                      "sharedStrings: rel target missing from package", kReaderContext, "sst_path"));
+  if (ooxml::has_part(zip, wb_rels.sst)) {
+    ASSIGN_OR_RETURN(auto sst_bytes, zip.read_entry(wb_rels.sst.path));
     ASSIGN_OR_RETURN(auto sst_or, read_shared_strings(std::move(sst_bytes), result_text_storage));
     sst = std::move(sst_or);
     consumed_parts.insert(wb_rels.sst.path);
@@ -289,11 +288,9 @@ static Expected<SharedStringTable, Error> ReadWorkbookAuxParts(ZipReader& zip, c
   }
 
   // 4b. Styles. Mark consumed regardless of whether the rel was present,
-  // mirroring the SST treatment above.
-  if (!wb_rels.styles.path.empty()) {
-    ASSIGN_OR_RETURN(auto styles_bytes,
-                     ReadRequiredPart(zip, wb_rels.styles, FormulonErrorCode::kIoRelationshipBroken,
-                                      "styles: rel target missing from package", kReaderContext, "styles_path"));
+  // mirroring the SST treatment above; a missing or External part reads as none.
+  if (ooxml::has_part(zip, wb_rels.styles)) {
+    ASSIGN_OR_RETURN(auto styles_bytes, zip.read_entry(wb_rels.styles.path));
     ASSIGN_OR_RETURN(auto styles, read_styles(styles_bytes));
     wb.set_styles(std::move(styles));
     consumed_parts.insert(wb_rels.styles.path);
