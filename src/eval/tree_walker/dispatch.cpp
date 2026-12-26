@@ -41,7 +41,6 @@
 #include "eval/conditional_aggregates.h"
 #include "eval/declared_rect.h"
 #include "eval/defined_name_resolve.h"
-#include "eval/dynamic_array/anchor.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
@@ -56,7 +55,6 @@
 #include "eval/name_env_resolve.h"
 #include "eval/omitted_arg.h"
 #include "eval/range_args.h"
-#include "eval/range_resolvers.h"
 #include "eval/recalc_engine.h"
 #include "eval/received_error_iftab.h"
 #include "eval/reference/deref.h"
@@ -916,6 +914,13 @@ struct ResolvedCall {
   const LazyEntry* lazy = nullptr;
   const FunctionDef* builtin = nullptr;
   const HostFunctionEntry* host = nullptr;
+
+  // The canonical name of the lazy or built-in callee, empty for any other.
+  std::string_view canonical_name() const noexcept {
+    return lazy != nullptr      ? std::string_view(lazy->name)
+           : builtin != nullptr ? builtin->canonical_name
+                                : std::string_view();
+  }
 };
 
 // Resolves `name` (`written` with its storage prefix stripped) in dispatch precedence order: a built-in of the
@@ -965,9 +970,8 @@ Value dispatch_host_call(const parser::AstNode* const* args, std::uint32_t arity
   const std::optional<std::uint32_t> home = ctx.current_sheet_index();
   const HostEvalScope* scope = HostEvalScope::current();
   const bool at_stored_cell = ctx.stored_formula_cell() && ctx.has_formula_cell();
-  if (scope != nullptr && scope->owns_cell() && at_stored_cell) {
-    assert(scope->owns_cell(ctx.current_sheet(), ctx.formula_row(), ctx.formula_col()));
-  }
+  assert(scope == nullptr || !scope->owns_cell() || !at_stored_cell ||
+         scope->owns_cell(ctx.current_sheet(), ctx.formula_row(), ctx.formula_col()));
   std::optional<HostCaller> caller;
   if (spec.mode == HostFunctionMode::kSync && at_stored_cell && home.has_value() &&
       (scope == nullptr || !scope->substitution())) {
@@ -1024,9 +1028,7 @@ void stamp_received_call(const parser::AstNode& node, const FunctionRegistry& re
   }
   const ResolvedCall target =
       resolve_call(node.as_call_name(), strip_future_prefix(node.as_call_name()), registry, ctx);
-  const std::string_view canonical = target.lazy != nullptr      ? std::string_view(target.lazy->name)
-                                     : target.builtin != nullptr ? target.builtin->canonical_name
-                                                                 : std::string_view();
+  const std::string_view canonical = target.canonical_name();
   if (canonical.empty()) {
     return;
   }
@@ -1055,9 +1057,7 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
   const auto decide = [&](std::uint32_t handle, const parser::AstNode* entry) -> Decision {
     if (!target.has_value()) {
       target = resolve_call(node.as_call_name(), strip_future_prefix(node.as_call_name()), registry, ctx);
-      canonical = target->lazy != nullptr      ? std::string_view(target->lazy->name)
-                  : target->builtin != nullptr ? target->builtin->canonical_name
-                                               : std::string_view();
+      canonical = target->canonical_name();
     }
     for (std::uint32_t i = 0; !canonical.empty() && i < node.as_call_arity(); ++i) {
       const parser::AstNode& arg = node.as_call_arg(i);
@@ -1105,6 +1105,11 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
     const parser::AstNode* bulk_arg;
     const parser::AstNode* many_arg;
     bool stamped;
+
+    bool operator==(const Key& other) const noexcept {
+      return entry == other.entry && through_arg == other.through_arg && bulk_arg == other.bulk_arg &&
+             many_arg == other.many_arg && stamped == other.stamped;
+    }
   };
   std::optional<Key> last_key;
   Decision last;
@@ -1116,8 +1121,7 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
     }
     const Key key{entry, error_handle_through_arg(handle), error_handle_bulk_arg(handle), error_handle_many_arg(handle),
                   error_handle_stamped(handle)};
-    if (!last_key.has_value() || last_key->entry != key.entry || last_key->through_arg != key.through_arg ||
-        last_key->bulk_arg != key.bulk_arg || last_key->many_arg != key.many_arg || last_key->stamped != key.stamped) {
+    if (!last_key.has_value() || !(*last_key == key)) {
       last = decide(handle, entry);
       last_key = key;
     }
@@ -1267,6 +1271,14 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     }
     values.push_back(err);
   };
+  // A failed argument lands in `values` or aborts the call; true when it aborts.
+  const auto fails_call = [&](const Value& err) {
+    if (passes_errors) {
+      pass_error(err);
+      return false;
+    }
+    return !absorb_arg_error(*def, err, &values);
+  };
   // Range cells and failed expansions reach `values` without `pass_error`; the
   // first such error keeps the origin left by the argument that produced it.
   const bool defers_cell_errors = defers_range_cell_errors(*def);
@@ -1359,7 +1371,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
         anchor_bulk_read(raw_arg, arg_mark, read_cells);
         // A reference that read one blank cell is a blank scalar reference to `RejectAllScalarsBlank`.
         if (def->blank_scalar_policy == FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank && read_cells == 1U &&
-            values.size() == values_before + 1U && values.back().kind() == ValueKind::Blank) {
+            values.size() == values_before + 1U && values.back().is_blank()) {
           values.pop_back();
           had_range_shaped_arg = range_shaped_before;
           saw_blank_scalar_ref = true;
@@ -1381,9 +1393,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       Value refused = Value::blank();
       read_node = atp_value_slot(arg_node, arena, registry, ctx, &refused);
       if (read_node == nullptr) {
-        if (passes_errors) {
-          pass_error(refused);
-        } else if (!absorb_arg_error(*def, refused, &values)) {
+        if (fails_call(refused)) {
           return refused;
         }
         continue;
@@ -1493,9 +1503,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       }
       const Value err = atp_arg_error(arg_node, v, required);
       if (err.is_error()) {
-        if (passes_errors) {
-          pass_error(err);
-        } else if (!absorb_arg_error(*def, err, &values)) {
+        if (fails_call(err)) {
           return err;
         }
         continue;
@@ -1505,14 +1513,14 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     // a blank mixed with a numeric literal or reference cannot become zero
     // inside the callee. Range-shaped blanks are handled above and remain
     // zero, preserving the range form's semantics.
-    if (def->blank_scalar_policy == FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank &&
-        arg_node.kind() == parser::NodeKind::Ref && v.kind() == ValueKind::Blank) {
-      saw_blank_scalar_ref = true;
-      continue;
-    }
-    if (def->blank_scalar_policy == FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank &&
-        arg_node.kind() == parser::NodeKind::Ref && v.kind() == ValueKind::Blank) {
-      return Value::error(def->blank_scalar_error);
+    if (arg_node.kind() == parser::NodeKind::Ref && v.is_blank()) {
+      if (def->blank_scalar_policy == FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank) {
+        saw_blank_scalar_ref = true;
+        continue;
+      }
+      if (def->blank_scalar_policy == FunctionDef::BlankScalarPolicy::RejectAnyScalarBlank) {
+        return Value::error(def->blank_scalar_error);
+      }
     }
     // Provenance-aware filter also applies to a single-cell `Ref` argument
     // for range-aware aggregators. Excel treats `MIN(A1, A2, A3)` the same

@@ -50,16 +50,6 @@ class FunctionRegistry;
 struct LambdaValue;
 struct LazyEntry;
 
-// Special-cased function-call dispatch. Routes `Call` AST nodes through
-// (in order):
-//   1. Name-bound lambda lookup against `EvalContext::name_env`.
-//   2. The lazy dispatch table (`find_lazy_impl`).
-//   3. The eager `FunctionRegistry` path, with range-aware argument
-//      expansion for `accepts_ranges` entries.
-//
-// Unknown names yield `#NAME?`; arity violations yield `#VALUE!`;
-// argument errors propagate left-to-right unless the function opted out
-// of `propagate_errors` (the IS* type-predicate family).
 /// Strips the xlsx-only `_xlfn.` / `_xlfn._xlws.` storage prefixes from a
 /// function name (ASCII case-insensitively). xlsx tags post-2007 functions
 /// with them and Excel strips the tag on load, so the bare name is the only
@@ -80,6 +70,19 @@ struct LazyCallReads {
 Value run_lazy_call(const parser::AstNode& node, const LazyEntry& entry, Arena& arena, const FunctionRegistry& registry,
                     const EvalContext& ctx, LazyCallReads* reads);
 
+/// Special-cased function-call dispatch. Routes `Call` AST nodes through
+/// (in order):
+///   1. Name-bound lambda lookup against `EvalContext::name_env`.
+///   2. A visible defined name, applied as a callee.
+///   3. The paired-reference rewrite for a lazy or built-in callee.
+///   4. The lazy dispatch table (`find_lazy_entry`).
+///   5. The eager `FunctionRegistry` path, with range-aware argument
+///      expansion for `accepts_ranges` entries.
+///   6. A host function, when no built-in carries the name.
+///
+/// Unknown names yield `#NAME?`; arity violations yield `#VALUE!`;
+/// argument errors propagate left-to-right unless the function opted out
+/// of `propagate_errors` (the IS* type-predicate family).
 /// The result is a `TailArray` only for a scalar function applied element-wise
 /// over a whole column / row argument; every other call yields a plain value.
 Shaped dispatch_call(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
