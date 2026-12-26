@@ -290,9 +290,9 @@ double convert_civil_to_serial(emscripten::val civil, bool date1904) {
     return 0.0;
   }
   fm_civil_time_t value{};
-  value.year = reader.i32(civil, "year", 0, "year");
-  value.month = reader.i32(civil, "month", 0, "month");
-  value.day = reader.i32(civil, "day", 0, "day");
+  value.year = reader.required_i32(civil, "year", "year");
+  value.month = reader.required_i32(civil, "month", "month");
+  value.day = reader.required_i32(civil, "day", "day");
   value.hour = reader.i32(civil, "hour", 0, "hour");
   value.minute = reader.i32(civil, "minute", 0, "minute");
   value.second = reader.i32(civil, "second", 0, "second");

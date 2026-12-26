@@ -598,7 +598,7 @@ Napi::Value Workbook::PivotFieldSetNumericGroup(const Napi::CallbackInfo& info) 
   // A bound whose flag is true follows the data and its value is not read.
   CheckedSpecReader reader(env);
   fm_pivot_numeric_group_t group = FM_STRUCT_INIT(fm_pivot_numeric_group_t);
-  group.interval = reader.Double(info[3], "interval", 0.0);
+  group.interval = reader.RequiredDouble(info[3], "interval");
   group.auto_start = TristateOf(reader.Bool(info[4], "autoStart", true));
   group.start = reader.Double(info[5], "start", 0.0);
   group.auto_end = TristateOf(reader.Bool(info[6], "autoEnd", true));

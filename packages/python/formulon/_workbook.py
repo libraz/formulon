@@ -1580,8 +1580,7 @@ def _pack_pivot_worksheet_source(
 
     The range's sheet is written as a name and the A1 text unqualified, as the element stores them.
     """
-    if not isinstance(source, (PivotWorksheetSourceInput, PivotWorksheetSource)):
-        raise TypeError(_argument_message("source", "must be a PivotWorksheetSourceInput"))
+    _require_record(source, (PivotWorksheetSourceInput, PivotWorksheetSource), "source", "PivotWorksheetSourceInput")
     given = getattr(source, "sheet", None)
     given_name = None if given is None else (given if isinstance(given, str) else workbook.sheet(given).name)
     value = source.range

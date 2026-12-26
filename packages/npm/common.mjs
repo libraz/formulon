@@ -5070,8 +5070,10 @@ function threadedCommentRead({ row, col, created, ...comment }) {
   return { ...comment, cell: { row, col }, created: stampCivil(created) };
 }
 
-// A1 text of the one cell `{ row, col }`.
-function cellText(raw, { row, col }) {
+// A1 text of the one cell the required `value` (a `CellAddress` with both coordinates, or one-cell A1 text) names.
+function cellText(raw, value, label) {
+  if (isObject(value)) for (const key of ['row', 'col']) requirePresent(value[key], `${label}.${key}`);
+  const { row, col } = addressOf(raw, value, label);
   return raw.formatReference({ rect: { firstRow: row, firstCol: col, lastRow: row, lastCol: col } });
 }
 
@@ -5120,12 +5122,14 @@ function encodeSparklineGroup(raw, sheet, group, where, storedDateAxis = null) {
       const formula = present(item.source)
         ? sparklineRangeText(raw, item.source, sheet, `${label}.source`)
         : (item[STORED_SOURCE] ?? null);
-      return { formula, location: cellText(raw, addressOf(raw, item.location, `${label}.location`)) };
+      return { formula, location: cellText(raw, item.location, `${label}.location`) };
     });
   }
   if (dateAxisRange !== undefined) {
     out.dateAxisRef =
-      dateAxisRange === null ? storedDateAxis : sparklineRangeText(raw, dateAxisRange, sheet, `${where} dateAxisRange`);
+      dateAxisRange === null
+        ? storedDateAxis
+        : sparklineRangeText(raw, dateAxisRange, sheet, recordLabel(where, ['dateAxisRange']));
   }
   return out;
 }
@@ -5628,6 +5632,12 @@ function installErrorLabels(proto, owner, accept = () => true) {
 
 const typeNoun = (type) => (type === 'array' || type === 'object' ? `an ${type}` : `a ${type}`);
 
+/** `value` unless it is `undefined` or `null`, which is `<label> is required`; its type is left to the caller. */
+function requirePresent(value, label) {
+  if (value === undefined || value === null) throw new TypeError(`${label} is required`);
+  return value;
+}
+
 function requireObject(value, label) {
   if (value === undefined || value === null) throw new TypeError(`${label} is required`);
   if (!isObject(value)) throw new TypeError(`${label} must be an object`);
@@ -6001,9 +6011,25 @@ function requireRect(raw, value, label) {
   return requireObject(normalizeAddress(raw, 'CellRect', value, undefined, label), label);
 }
 
+/** The required `CellRect` record `value` with every coordinate given and checked. */
+function requireRectFields(value, label) {
+  requireObject(value, label);
+  for (const field of RECT_FIELDS) requirePresent(value[field], `${label}.${field}`);
+  return checkRangeFields('CellRect', value, label);
+}
+
+/** The required `SheetRect` record `value` with its sheet, rectangle and coordinates given; its sheet is unchecked. */
+function requireSheetRectFields(value, label) {
+  requireObject(value, label);
+  requirePresent(value.sheet, `${label}.sheet`);
+  requireRectFields(value.rect, `${label}.rect`);
+  return value;
+}
+
 /** The text the required `value` (a `SheetRect`, or an A1 string resolved on `sheet`) is as a sheet-qualified reference. */
 function sheetRectText(raw, value, sheet, label) {
   if (value === null || value === undefined) throw new TypeError(`${label} is required`);
+  if (isObject(value)) requireSheetRectFields(value, label);
   const { sheet: at, rect } = normalizeAddress(raw, 'SheetRect', value, sheet, label);
   return raw.formatReference({ sheetName: raw.getSheetName(at), rect });
 }
@@ -6450,9 +6476,10 @@ const BUILTIN_NUM_FMT_IDS = Object.freeze({ [DATE_FORMAT]: 14, [DATE_TIME_FORMAT
 const BLOCK_DATE_FORMAT = Object.freeze({ date: 1, dateTime: 2 });
 
 /**
- * A `CivilTime` from a date-time input: a civil record needs `year`, `month` and `day` and takes 0 for an omitted
- * time of day; a `Date` is read through its local getters, or its UTC getters under `utc` (milliseconds dropped),
- * and an Invalid Date is a `RangeError`. `where` and `param` (the argument's path) word the errors.
+ * A `CivilTime` from a date-time input: a civil record needs `year`, `month` and `day` (`null` is a missing one)
+ * and takes 0 for an omitted time of day; a `Date` is read through its local getters, or its UTC getters under
+ * `utc` (milliseconds dropped), and an Invalid Date is a `RangeError`. `where` and `param` (the argument's path)
+ * word the errors.
  */
 function toCivil(input, where, param, { utc = false } = {}) {
   const label = `${where} ${param}`;
@@ -6483,8 +6510,8 @@ function toCivil(input, where, param, { utc = false } = {}) {
   const civil = {};
   for (const field of CIVIL_FIELDS) {
     const value = input[field];
-    if (value === undefined && CIVIL_DATE_FIELDS.includes(field)) throw new TypeError(`${label}.${field} is required`);
-    civil[field] = value === undefined ? 0 : requireInteger(value, `${label}.${field}`);
+    if (CIVIL_DATE_FIELDS.includes(field)) requirePresent(value, `${label}.${field}`);
+    civil[field] = value == null ? 0 : requireInteger(value, `${label}.${field}`);
   }
   return civil;
 }
@@ -7590,7 +7617,13 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       requireObject(spec, label);
       refuseOtherKeys(label, spec, ['fieldIndex', 'kind', 'dataFieldIndex', 'value', 'valueHigh']);
       const [raw, sheet, pivot] = this.#locate();
-      const fieldIndex = pivotFieldIndex(raw, sheet, pivot, spec.fieldIndex, `${label}.fieldIndex`);
+      const fieldIndex = pivotFieldIndex(
+        raw,
+        sheet,
+        pivot,
+        requirePresent(spec.fieldIndex, `${label}.fieldIndex`),
+        `${label}.fieldIndex`,
+      );
       return raw.addPivotFilter(sheet, pivot, { ...spec, fieldIndex });
     }
 
@@ -7677,7 +7710,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       }
       const label = argLabel(where, 1);
       requireObject(group, label);
-      const periods = requireInteger(group.periods, `${label}.periods`);
+      const periods = requireInteger(requirePresent(group.periods, `${label}.periods`), `${label}.periods`);
       const calendar =
         group.calendar === undefined ? PivotCalendar.Gregorian : requireInteger(group.calendar, `${label}.calendar`);
       const intervalDays =
@@ -7743,6 +7776,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         }
         return value;
       };
+      requirePresent(group.interval, `${label}.interval`);
       const interval = finite('interval');
       // A bound follows the data when its `auto` flag is true or it is omitted; such a bound is not read.
       const bound = (key, autoKey) => {
@@ -7884,11 +7918,8 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           rect = parsed;
           qualified = sheetName === null ? undefined : sourceSheet(raw, this.#workbook, sheetName, `${label}.range`);
         } else {
-          requireObject(source.range, `${label}.range`);
-          ({ rect } = source.range);
-          if (present(source.range.sheet)) {
-            qualified = sourceSheet(raw, this.#workbook, source.range.sheet, `${label}.range.sheet`);
-          }
+          ({ rect } = requireSheetRectFields(source.range, `${label}.range`));
+          qualified = sourceSheet(raw, this.#workbook, source.range.sheet, `${label}.range.sheet`);
         }
         if (qualified !== undefined && sheet !== undefined && !sameSourceSheet(qualified, sheet)) {
           throw new FormulonError(
@@ -8743,9 +8774,9 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const index = raw.addPivot(
         sheet,
         requireString(input.name, `${label}.name`),
-        requireNumber(cacheId, `${label}.cacheId`),
-        requireNumber(anchor.row, `${label}.anchor.row`),
-        requireNumber(anchor.col, `${label}.anchor.col`),
+        requireNumber(requirePresent(cacheId, `${label}.cacheId`), `${label}.cacheId`),
+        requireNumber(requirePresent(anchor.row, `${label}.anchor.row`), `${label}.anchor.row`),
+        requireNumber(requirePresent(anchor.col, `${label}.anchor.col`), `${label}.anchor.col`),
       );
       return this.#pivotAt(raw, sheet, index);
     }
@@ -9878,13 +9909,15 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const raw = this.#raw;
       const label = argLabel(where, 0);
       let rect = range;
+      let rectLabel = label;
       let sheetName = null;
       if (isObject(range) && Object.hasOwn(range, 'range')) {
         rect = range.range;
+        rectLabel = `${label}.range`;
         sheetName = range.sheetName ?? null;
       }
       if (typeof rect === 'string') rect = rangeAddress(raw, rect, `${label}.range`);
-      requireObject(rect, label);
+      requireRectFields(rect, rectLabel);
       let absolute = false;
       if (options !== undefined && options !== null) {
         const optionsLabel = argLabel(where, 1);

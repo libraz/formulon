@@ -2,35 +2,11 @@
   "note": "Required-field cases of tools/api/required_field_cases.json a binding does not refuse yet, as {case, binding}. A suite fails a row here whose call now throws the expected TypeError; the row count is PENDING_CEILING in tools/dev/binding_drift/required_fields.py and only goes down. A release fails while this file exists (tools/api/gen_required_field_cases.py --release).",
   "pending": [
     {
-      "case": "Chart.getPreview overrides.range.rect",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect",
-      "binding": "native"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Chart.getPreview overrides.range.rect.firstCol",
       "binding": "wasm"
     },
     {
       "case": "Chart.getPreview overrides.range.rect.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.firstCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.firstCol (omit)",
       "binding": "native"
     },
     {
@@ -42,27 +18,11 @@
       "binding": "native"
     },
     {
-      "case": "Chart.getPreview overrides.range.rect.firstRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.firstRow (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Chart.getPreview overrides.range.rect.lastCol",
       "binding": "wasm"
     },
     {
       "case": "Chart.getPreview overrides.range.rect.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.lastCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.lastCol (omit)",
       "binding": "native"
     },
     {
@@ -74,27 +34,11 @@
       "binding": "native"
     },
     {
-      "case": "Chart.getPreview overrides.range.rect.lastRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.lastRow (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Chart.getPreview overrides.range.sheet",
       "binding": "wasm"
     },
     {
       "case": "Chart.getPreview overrides.range.sheet",
-      "binding": "native"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.sheet (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.sheet (omit)",
       "binding": "native"
     },
     {
@@ -155,238 +99,6 @@
     },
     {
       "case": "Chart.setTitle title.kind (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.addFilter spec.fieldIndex",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.addFilter spec.fieldIndex",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.addFilter spec.fieldIndex",
-      "binding": "py"
-    },
-    {
-      "case": "Pivot.addFilter spec.fieldIndex (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.addFilter spec.fieldIndex (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.addFilter spec.kind",
-      "binding": "py"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.end.day",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.end.day",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.end.month",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.end.month",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.end.year",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.end.year",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.periods",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.periods",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.periods",
-      "binding": "py"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.periods (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.periods (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.start.day",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.start.day",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.start.month",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.start.month",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.start.year",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldDateGroup group.start.year",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.setFieldNumericGroup group.interval",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldNumericGroup group.interval",
-      "binding": "native"
-    },
-    {
-      "case": "Pivot.setFieldNumericGroup group.interval",
-      "binding": "py"
-    },
-    {
-      "case": "Pivot.setFieldNumericGroup group.interval (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Pivot.setFieldNumericGroup group.interval (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect",
-      "binding": "py"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstCol",
-      "binding": "py"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstCol (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstRow",
-      "binding": "py"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.firstRow (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastCol",
-      "binding": "py"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastCol (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastRow",
-      "binding": "py"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.rect.lastRow (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.sheet",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.sheet",
-      "binding": "native"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.sheet",
-      "binding": "py"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.sheet (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "PivotCache.setWorksheetSource source.range.sheet (omit)",
       "binding": "native"
     },
     {
@@ -1211,23 +923,7 @@
     },
     {
       "case": "Sheet.addChart input.range.rect",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect (omit)",
-      "binding": "native"
     },
     {
       "case": "Sheet.addChart input.range.rect.firstCol",
@@ -1242,14 +938,6 @@
       "binding": "py"
     },
     {
-      "case": "Sheet.addChart input.range.rect.firstCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.firstCol (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addChart input.range.rect.firstRow",
       "binding": "wasm"
     },
@@ -1260,14 +948,6 @@
     {
       "case": "Sheet.addChart input.range.rect.firstRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.firstRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.firstRow (omit)",
-      "binding": "native"
     },
     {
       "case": "Sheet.addChart input.range.rect.lastCol",
@@ -1282,14 +962,6 @@
       "binding": "py"
     },
     {
-      "case": "Sheet.addChart input.range.rect.lastCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.lastCol (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addChart input.range.rect.lastRow",
       "binding": "wasm"
     },
@@ -1302,14 +974,6 @@
       "binding": "py"
     },
     {
-      "case": "Sheet.addChart input.range.rect.lastRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.lastRow (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addChart input.range.sheet",
       "binding": "wasm"
     },
@@ -1320,14 +984,6 @@
     {
       "case": "Sheet.addChart input.range.sheet",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addChart input.range.sheet (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.sheet (omit)",
-      "binding": "native"
     },
     {
       "case": "Sheet.addChart input.title.kind",
@@ -1550,27 +1206,11 @@
       "binding": "py"
     },
     {
-      "case": "Sheet.addPivot input.anchor",
-      "binding": "py"
-    },
-    {
       "case": "Sheet.addPivot input.anchor.col",
       "binding": "wasm"
     },
     {
       "case": "Sheet.addPivot input.anchor.col",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.col",
-      "binding": "py"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.col (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.col (omit)",
       "binding": "native"
     },
     {
@@ -1580,42 +1220,6 @@
     {
       "case": "Sheet.addPivot input.anchor.row",
       "binding": "native"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.row",
-      "binding": "py"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.row (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.row (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addPivot input.cacheId",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addPivot input.cacheId",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addPivot input.cacheId",
-      "binding": "py"
-    },
-    {
-      "case": "Sheet.addPivot input.cacheId (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addPivot input.cacheId (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addPivot input.name",
-      "binding": "py"
     },
     {
       "case": "Sheet.addProtectedRange input.ranges[0].firstCol",
@@ -1867,123 +1471,27 @@
     },
     {
       "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstCol",
-      "binding": "native"
     },
     {
       "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstCol",
       "binding": "py"
     },
     {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstCol (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstRow",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.firstRow (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastCol",
-      "binding": "native"
     },
     {
       "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastCol",
       "binding": "py"
     },
     {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastCol (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastRow",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastRow",
       "binding": "py"
     },
     {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.rect.lastRow (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.sheet",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.sheet",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addSparklineGroup spec.dateAxisRange.sheet",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.sheet (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.dateAxisRange.sheet (omit)",
-      "binding": "native"
     },
     {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].location",
@@ -2002,14 +1510,6 @@
       "binding": "py"
     },
     {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].location.col (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].location.col (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].location.row",
       "binding": "wasm"
     },
@@ -2020,14 +1520,6 @@
     {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].location.row",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].location.row (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].location.row (omit)",
-      "binding": "native"
     },
     {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].source",
@@ -2039,123 +1531,27 @@
     },
     {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstCol",
-      "binding": "native"
     },
     {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstCol",
       "binding": "py"
     },
     {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstCol (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstRow",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.firstRow (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastCol",
-      "binding": "native"
     },
     {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastCol",
       "binding": "py"
     },
     {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastCol (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastRow",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastRow",
       "binding": "py"
     },
     {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.rect.lastRow (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.sheet",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.sheet",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].source.sheet",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.sheet (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].source.sheet (omit)",
-      "binding": "native"
     },
     {
       "case": "Sheet.addTable input.range",
@@ -2239,30 +1635,6 @@
     },
     {
       "case": "Sheet.addThreadedComment comment.cell.row (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.created.day",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.created.day",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.created.month",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.created.month",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.created.year",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.created.year",
       "binding": "native"
     },
     {
@@ -3974,14 +3346,6 @@
       "binding": "py"
     },
     {
-      "case": "Workbook.formatReference range.firstCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.formatReference range.firstCol (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Workbook.formatReference range.firstRow",
       "binding": "wasm"
     },
@@ -3992,14 +3356,6 @@
     {
       "case": "Workbook.formatReference range.firstRow",
       "binding": "py"
-    },
-    {
-      "case": "Workbook.formatReference range.firstRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.formatReference range.firstRow (omit)",
-      "binding": "native"
     },
     {
       "case": "Workbook.formatReference range.lastCol",
@@ -4014,14 +3370,6 @@
       "binding": "py"
     },
     {
-      "case": "Workbook.formatReference range.lastCol (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.formatReference range.lastCol (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Workbook.formatReference range.lastRow",
       "binding": "wasm"
     },
@@ -4032,14 +3380,6 @@
     {
       "case": "Workbook.formatReference range.lastRow",
       "binding": "py"
-    },
-    {
-      "case": "Workbook.formatReference range.lastRow (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.formatReference range.lastRow (omit)",
-      "binding": "native"
     },
     {
       "case": "Workbook.resolveColor spec.kind",
@@ -4064,30 +3404,6 @@
     {
       "case": "Workbook.setLocation location.fileName",
       "binding": "py"
-    },
-    {
-      "case": "Workbook.setPinnedNow time.day",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.setPinnedNow time.day",
-      "binding": "native"
-    },
-    {
-      "case": "Workbook.setPinnedNow time.month",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.setPinnedNow time.month",
-      "binding": "native"
-    },
-    {
-      "case": "Workbook.setPinnedNow time.year",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.setPinnedNow time.year",
-      "binding": "native"
     },
     {
       "case": "Workbook.setThemeColors colors.colors[0].kind",

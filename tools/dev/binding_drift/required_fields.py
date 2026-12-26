@@ -54,7 +54,7 @@ BASELINES = REPO_ROOT / "tools" / "api" / "required_field_baselines.json"
 PENDING = REPO_ROOT / "tools" / "api" / "required_field_pending.json"
 
 #: The number of rows of `required_field_pending.json`; it only goes down.
-PENDING_CEILING = 1030
+PENDING_CEILING = 859
 
 #: The C struct the completeness check leaves to `patch_reads.EXCEPTION`, whose type name is pending.
 PREVIEW_EXCEPTION = _PATCH_READS_EXCEPTION[0]

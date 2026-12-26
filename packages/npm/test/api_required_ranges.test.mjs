@@ -166,7 +166,7 @@ test('formatReference: a rect missing a coordinate names it', async () => {
   await withSheet((_ws, wb) => {
     for (const field of FIELDS) {
       const { [field]: _omitted, ...partial } = RECT;
-      refuses(() => wb.formatReference(partial), `Workbook.formatReference range.rect.${field} is required`);
+      refuses(() => wb.formatReference(partial), `Workbook.formatReference range.${field} is required`);
     }
   });
 });

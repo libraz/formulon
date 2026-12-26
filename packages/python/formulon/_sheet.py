@@ -7886,8 +7886,7 @@ class Sheet(_NoCopy):
             pivot.set_field_axis("Region", PivotAxis.ROW)
             pivot.add_data_field(PivotDataFieldInput(field_index="Amount", aggregation=PivotAggregation.SUM))
         """
-        if not isinstance(input, PivotInput):
-            raise TypeError(_argument_message("input", "must be a PivotInput"))
+        _require_record(input, PivotInput, "input", "PivotInput")
         anchor_row, anchor_col = self._cell_address(input.anchor, "input.anchor")
         sheet = self._index()
         h = self._workbook._require()

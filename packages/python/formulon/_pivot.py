@@ -988,8 +988,10 @@ class Pivot(_NoCopy):
             Also raised if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
-        if group is not None and not isinstance(group, (PivotDateGroupInput, PivotDateGroup)):
-            raise TypeError(_argument_message("group", "must be a PivotDateGroupInput, a PivotDateGroup or None"))
+        if group is not None:
+            _require_record(
+                group, (PivotDateGroupInput, PivotDateGroup), "group", "PivotDateGroupInput, a PivotDateGroup or None"
+            )
         field_index = self._field_index(field_index)
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:
@@ -1109,8 +1111,13 @@ class Pivot(_NoCopy):
             Also raised if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
-        if group is not None and not isinstance(group, (PivotNumericGroupInput, PivotNumericGroup)):
-            raise TypeError(_argument_message("group", "must be a PivotNumericGroupInput, a PivotNumericGroup or None"))
+        if group is not None:
+            _require_record(
+                group,
+                (PivotNumericGroupInput, PivotNumericGroup),
+                "group",
+                "PivotNumericGroupInput, a PivotNumericGroup or None",
+            )
         field_index = self._field_index(field_index)
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:
@@ -1676,15 +1683,18 @@ class Pivot(_NoCopy):
                 data_field_index=d["data_field_index"],
             )
 
-    def add_filter(self, spec: PivotFilterInput) -> int:
+    def add_filter(self, spec: Union[PivotFilterInput, PivotFilter]) -> int:
         """Append a filter to the pivot and return its index; it is saved with it. See :meth:`list_filters`.
 
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``spec`` is neither a :class:`PivotFilterInput` nor a :class:`PivotFilter`, or leaves a
+            required field ``None``.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
+        _require_record(spec, (PivotFilterInput, PivotFilter), "spec", "PivotFilterInput or a PivotFilter")
         field_index = self._field_index(spec.field_index)
         h, sheet, pivot_index = self._locate()
         operands = _encode_pivot_filter_operands(spec)

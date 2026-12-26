@@ -224,10 +224,11 @@ constexpr double kInt32MaxNumber = static_cast<double>(std::numeric_limits<std::
 /// True when `value` is an integral Number in [min_value, max_value].
 bool IsIntegerIn(const Napi::Value& value, double min_value, double max_value);
 
-/// Reads `value` as an integer in int32 range for the parameter `path` of `call`: a non-number is a TypeError "must be
-/// a number", any other refusal is `ThrowIntegerRefusal`'s. False after throwing.
-bool ReadInt32Value(Napi::Env env, const Napi::Value& value, const std::string& call, const std::string& path,
-                    std::int32_t* out);
+/// Reads the required `value` as an integer in int32 range for the parameter `path` of `call`: `undefined` or `null`
+/// is a TypeError "is required", another non-number "must be a number", any other refusal is `ThrowIntegerRefusal`'s.
+/// False after throwing.
+bool ReadRequiredInt32Value(Napi::Env env, const Napi::Value& value, const std::string& call, const std::string& path,
+                            std::int32_t* out);
 
 /// True when `value` is `undefined` or `null`.
 inline bool IsNullish(const Napi::Value& value) {
@@ -395,6 +396,8 @@ class CheckedSpecReader final {
   int64_t RequiredI64(const Napi::Object& owner, const char* key);
   /// Reads a required number field: absent or `null` is `<path> is required`, a non-number `must be a number`.
   double RequiredDouble(const Napi::Object& owner, const char* key);
+  /// `RequiredDouble` for a value already in hand.
+  double RequiredDouble(const Napi::Value& value, const char* key);
   /// Reads a required boolean field: absent or `null` is `<path> is required`, a non-boolean `must be a boolean`.
   bool RequiredBool(const Napi::Object& owner, const char* key);
   /// `RequiredBool` as the C ABI's `int32_t` flag.

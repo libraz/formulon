@@ -591,6 +591,17 @@ double CheckedSpecReader::RequiredDouble(const Napi::Object& owner, const char* 
                               [this](const Napi::Value& v, const char* k, double d) { return Double(v, k, d); });
 }
 
+double CheckedSpecReader::RequiredDouble(const Napi::Value& value, const char* key) {
+  Napi::Value present;
+  if (!Value(value, key, &present)) {
+    if (ok()) {
+      ReportFailure<Napi::TypeError>(key, "is required");
+    }
+    return 0.0;
+  }
+  return Double(present, key, 0.0);
+}
+
 bool CheckedSpecReader::RequiredBool(const Napi::Object& owner, const char* key) {
   return ReadRequired<bool>(owner, key, [this](const Napi::Value& v, const char* k, bool d) { return Bool(v, k, d); });
 }
@@ -842,8 +853,13 @@ Napi::Value CallResultOrThrow(Napi::Env env, fm_status_t rc, Napi::Value value) 
   return CallSettled(env, rc, &settled) ? settled : value;
 }
 
-bool ReadInt32Value(Napi::Env env, const Napi::Value& value, const std::string& call, const std::string& path,
-                    std::int32_t* out) {
+bool ReadRequiredInt32Value(Napi::Env env, const Napi::Value& value, const std::string& call, const std::string& path,
+                            std::int32_t* out) {
+  if (IsNullish(value)) {
+    Napi::TypeError::New(env, formulon::binding::argument_message(call, path, "is required"))
+        .ThrowAsJavaScriptException();
+    return false;
+  }
   if (!value.IsNumber()) {
     Napi::TypeError::New(env, formulon::binding::argument_message(call, path, "must be a number"))
         .ThrowAsJavaScriptException();

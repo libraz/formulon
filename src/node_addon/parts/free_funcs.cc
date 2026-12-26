@@ -155,9 +155,9 @@ Napi::Value ConvertCivilToSerial(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   const Napi::Object civil = info[0].As<Napi::Object>();
   fm_civil_time_t value{};
-  value.year = reader.I32(civil, "year", 0);
-  value.month = reader.I32(civil, "month", 0);
-  value.day = reader.I32(civil, "day", 0);
+  value.year = reader.RequiredI32(civil, "year");
+  value.month = reader.RequiredI32(civil, "month");
+  value.day = reader.RequiredI32(civil, "day");
   value.hour = reader.I32(civil, "hour", 0);
   value.minute = reader.I32(civil, "minute", 0);
   value.second = reader.I32(civil, "second", 0);

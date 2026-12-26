@@ -187,13 +187,17 @@ Napi::Value Workbook::SetPinnedNow(const Napi::CallbackInfo& info) {
   // The registration guard checks only that the first argument is present, so the six fields are checked here.
   // The calendar domain is validated in exactly one place, the C layer.
   fm_civil_time_t now{};
-  std::int32_t* const fields[] = {&now.year, &now.month, &now.day, &now.hour, &now.minute, &now.second};
-  static constexpr const char* kPinnedNowFields[] = {"year", "month", "day", "hour", "minute", "second"};
-  for (std::size_t index = 0; index < 6; ++index) {
-    const std::string path = formulon::binding::field_path("time", kPinnedNowFields[index]);
-    if (!ReadInt32Value(env, info[index], CurrentCallLabel(), path, fields[index])) {
-      return env.Undefined();
-    }
+  const std::string call = CurrentCallLabel();
+  const auto read = [&](std::size_t index, const std::string& path, std::int32_t* out) {
+    return ReadRequiredInt32Value(env, info[index], call, path, out);
+  };
+  if (!read(0, formulon::binding::field_path("time", "year"), &now.year) ||
+      !read(1, formulon::binding::field_path("time", "month"), &now.month) ||
+      !read(2, formulon::binding::field_path("time", "day"), &now.day) ||
+      !read(3, formulon::binding::field_path("time", "hour"), &now.hour) ||
+      !read(4, formulon::binding::field_path("time", "minute"), &now.minute) ||
+      !read(5, formulon::binding::field_path("time", "second"), &now.second)) {
+    return env.Undefined();
   }
   return ValueOrThrow(env, fm_workbook_set_pinned_now(handle_, &now), env.Undefined());
 }
