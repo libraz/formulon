@@ -6,8 +6,11 @@ Run from the repo root: `python3 -m tools.dev.binding_drift.required_fields_test
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import re
 import unittest
+from pathlib import Path
 from typing import List, NamedTuple
 
 from tools.dev.binding_drift import required_fields as rf
@@ -410,6 +413,85 @@ class CasesTest(unittest.TestCase):
         problems = rf.check_ceiling(rf.PENDING_CEILING - 1)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("only goes down", problems[0])
+
+
+def _load_generator():
+    path = Path(__file__).resolve().parents[2] / "api" / "gen_required_field_cases.py"
+    spec = importlib.util.spec_from_file_location("gen_required_field_cases", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class BaselinePathsTest(unittest.TestCase):
+    """A call's `paths` section: its key, its keys, and the outcome its baseline states."""
+
+    def setUp(self) -> None:
+        self.gen = _load_generator()
+        records = [{"at": [], "record": "BoxInput"}, {"at": ["corner"], "record": "PointInput"}]
+        py = {"call": "A.b", "position": 0, "keys": ["corner", "x"], "records": records, "message": "m"}
+        self.cases = [
+            rf.Case(
+                "A.b p.corner.x",
+                "op.b",
+                "A.b",
+                0,
+                ("corner", "x"),
+                (((), "BoxInput"), (("corner",), "PointInput")),
+                "required",
+                "A.b p.corner.x is required",
+                py,
+            )
+        ]
+        self.base = {
+            "records": {
+                "BoxInput": {"js": {}, "py": {"$record": "BoxInput"}},
+                "PointInput": {"js": {"x": 1}, "py": {"$record": "PointInput", "x": 1}},
+            },
+            "calls": {
+                "A.b": {"target": "sheet", "args": [None], "py": {"target": "sheet", "call": "A.b", "args": [None]}}
+            },
+        }
+
+    def problems(self, paths: object) -> List[str]:
+        baselines = json.loads(json.dumps(self.base))
+        baselines["calls"]["A.b"]["paths"] = paths
+        return self.gen.check_baselines(self.cases, baselines)
+
+    def test_the_key_is_the_innermost_record_path(self) -> None:
+        self.assertEqual(self.gen.path_key(self.cases[0]), "corner")
+
+    def test_a_well_formed_section_passes_and_is_counted(self) -> None:
+        step = {"target": "sheet", "method": "m", "args": []}
+        refused = {"type": "TypeError", "message": "no"}
+        paths = {
+            "corner": {
+                "before": [step],
+                "py": {"before": [step]},
+                "records": {"BoxInput": {"js": {}, "py": {"$record": "BoxInput"}}},
+                "outcome": {"js": refused, "py": refused},
+            }
+        }
+        self.assertEqual(self.problems(paths), [])
+        self.assertEqual(self.gen.refused_paths({"calls": {"A.b": {"paths": paths}}}), 1)
+        self.assertEqual(self.gen.refused_paths(self.base), 0)
+
+    def test_malformed_sections_are_named(self) -> None:
+        step = {"target": "sheet", "method": "m", "args": []}
+        for paths, fragment in (
+            ({"": {"before": [step], "py": {"before": [step]}}}, "of no case"),
+            ({"extra": {"before": [step], "py": {"before": [step]}}}, "of no case"),
+            ({"corner": {"after": []}}, "is not a non-empty object"),
+            ({"corner": {}}, "is not a non-empty object"),
+            ({"corner": {"before": [step]}}, "JavaScript and Python only"),
+            ({"corner": {"outcome": {"js": {"type": "TypeError", "message": "no"}}}}, "outcome is not {js, py}"),
+            ({"corner": {"outcome": {"js": {"error": "E", "message": "no"}, "py": {}}}}, "is not {type, message}"),
+            ({"corner": {"records": {"Other": {"js": {}}}}}, "no case of it uses"),
+            ({"corner": {"records": {"PointInput": {"js": {}}}}}, "needs the Python baseline"),
+        ):
+            with self.subTest(paths=paths):
+                problems = self.problems(paths)
+                self.assertTrue(any(fragment in p for p in problems), problems)
 
 
 if __name__ == "__main__":

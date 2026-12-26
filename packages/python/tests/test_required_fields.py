@@ -2,7 +2,8 @@
 
 Each row of ``tools/api/required_field_cases.json`` with a ``py`` twin calls ``py.call`` with the argument built
 from ``tools/api/required_field_baselines.json``: the baseline of each record of ``py.records`` installed at its
-``at``, then ``py.keys`` set to ``None``. A ``py`` row of ``tools/api/required_field_pending.json`` expects the
+``at``, then ``py.keys`` set to ``None``. Each baseline call succeeds, or is refused as its path's ``outcome`` states.
+A ``py`` row of ``tools/api/required_field_pending.json`` expects the
 refusal not to happen yet, and fails once it does.
 """
 
@@ -41,6 +42,13 @@ _PENDING = (
 )
 _PY_CALLS = {e["py"]["call"]: e["py"] for e in _BASELINES["calls"].values() if "py" in e}
 _CALL_RECORDS = {e["py"]["call"]: e.get("records", {}) for e in _BASELINES["calls"].values() if "py" in e}
+_CALL_PATHS = {e["py"]["call"]: e.get("paths", {}) for e in _BASELINES["calls"].values() if "py" in e}
+
+
+def _section(case: dict) -> dict:
+    """The ``paths`` section of the case's call for the path of its innermost record, or an empty one."""
+    path = ".".join(str(segment) for segment in case["records"][-1]["at"])
+    return _CALL_PATHS[case["py"]["call"]].get(path, {})
 
 
 def _fixture(wb: Workbook) -> Dict[str, Any]:
@@ -129,10 +137,10 @@ def _put(node: Any, key: Any, value: Any) -> None:
 
 
 def _argument(case: dict, null: bool) -> Any:
-    """Each record's Python baseline (the call's own where it names one) installed at its ``at``, then ``py.keys``
-    set to ``None``."""
+    """Each record's Python baseline (the path's own, else the call's, where one names it) installed at its ``at``,
+    then ``py.keys`` set to ``None``."""
     twin = case["py"]
-    overrides = _CALL_RECORDS[twin["call"]]
+    overrides = {**_CALL_RECORDS[twin["call"]], **_section(case).get("records", {})}
     arg = None
     for js, py in zip(case["records"], twin["records"]):
         baseline = overrides.get(js["record"]) or _BASELINES["records"][js["record"]]
@@ -150,7 +158,7 @@ def _attempt(case: dict, null: bool) -> Optional[BaseException]:
     call = _PY_CALLS[twin["call"]]
     with Workbook.create_default() as wb:
         fx = _fixture(wb)
-        for step in call.get("before", []):
+        for step in call.get("before", []) + _section(case).get("py", {}).get("before", []):
             getattr(fx[step["target"]], step["method"])(*_revive(step["args"], fx))
         args = copy.deepcopy(call["args"])
         args[twin["position"]] = _argument(case, null)
@@ -162,8 +170,26 @@ def _attempt(case: dict, null: bool) -> Optional[BaseException]:
     return None
 
 
+def _outcome_mismatch(stated: Optional[dict], error: Optional[BaseException]) -> Optional[str]:
+    """What differs between ``error`` and the outcome ``stated`` (no error when none is stated), or ``None``."""
+    if stated is None:
+        return None if error is None else f"expected no error, got {error!r}"
+    if error is not None and type(error).__name__ == stated["type"] and str(error) == stated["message"]:
+        return None
+    return f'expected {stated["type"]} "{stated["message"]}", got {error!r}'
+
+
 class RequiredFieldTests(unittest.TestCase):
-    def test_the_baselines_are_valid_inputs(self) -> None:
+    def test_the_outcome_check_tells_a_stated_refusal_from_any_other_outcome(self) -> None:
+        stated = {"type": "ValueError", "message": "refused"}
+        self.assertIsNone(_outcome_mismatch(stated, ValueError("refused")))
+        self.assertIsNotNone(_outcome_mismatch(stated, ValueError("other")))
+        self.assertIsNotNone(_outcome_mismatch(stated, TypeError("refused")))
+        self.assertIsNotNone(_outcome_mismatch(stated, None))
+        self.assertIsNone(_outcome_mismatch(None, None))
+        self.assertIsNotNone(_outcome_mismatch(None, TypeError("refused")))
+
+    def test_each_baseline_has_its_stated_outcome(self) -> None:
         seen = set()
         for case in _CASES:
             twin = case["py"]
@@ -174,8 +200,8 @@ class RequiredFieldTests(unittest.TestCase):
                 continue
             seen.add(key)
             with self.subTest(call=twin["call"], records=twin["records"]):
-                error = _attempt(case, null=False)
-                self.assertIsNone(error, repr(error))
+                mismatch = _outcome_mismatch(_section(case).get("outcome", {}).get("py"), _attempt(case, null=False))
+                self.assertIsNone(mismatch, mismatch)
 
     def test_none_on_a_required_field_is_required(self) -> None:
         twins = [c for c in _CASES if c["py"] is not None]

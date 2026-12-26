@@ -47,8 +47,83 @@ def _py_class(value: object) -> Optional[str]:
     return value.get("$record") if isinstance(value, dict) else None
 
 
-_CALL_KEYS = {"target", "args", "py", "before", "records"}
+_CALL_KEYS = {"target", "args", "py", "before", "records", "paths"}
 _PY_CALL_KEYS = {"target", "call", "args", "before", "kwargs"}
+_PATH_KEYS = {"before", "records", "py", "outcome"}
+
+
+def path_key(case: rf.Case) -> str:
+    """The key of a call's `paths` section that applies to a case: its innermost record's `at`, joined with "."."""
+    return ".".join(str(segment) for segment in case.records[-1][0])
+
+
+def refused_paths(baselines: dict) -> int:
+    """How many `paths` sections state that their baseline call is refused."""
+    return sum(
+        1
+        for entry in (baselines.get("calls") or {}).values()
+        if isinstance(entry, dict)
+        for section in (entry.get("paths") or {}).values()
+        if isinstance(section, dict) and "outcome" in section
+    )
+
+
+def _check_outcome(where: str, outcome: object, has_py: bool) -> List[str]:
+    if not isinstance(outcome, dict) or set(outcome) != ({"js", "py"} if has_py else {"js"}):
+        return [f"baselines: {where} outcome is not {{js{', py' if has_py else ''}}}"]
+    return [
+        f"baselines: {where} outcome {binding} is not {{type, message}}"
+        for binding, stated in sorted(outcome.items())
+        if not isinstance(stated, dict)
+        or set(stated) != {"type", "message"}
+        or not all(isinstance(v, str) and v for v in stated.values())
+    ]
+
+
+def _check_paths(call: str, paths: object, cases: Sequence[rf.Case]) -> List[str]:
+    """A `paths` section names the innermost record path of a case of its call, overrides only records those cases
+    use, and gives Python the same `before` and `outcome` the JavaScript bindings get where the cases have a twin."""
+    if not isinstance(paths, dict):
+        return [f"baselines: call {call} paths is not an object"]
+    problems: List[str] = []
+    for key, section in sorted(paths.items()):
+        where = f"call {call} path {key!r}"
+        at_path = [c for c in cases if path_key(c) == key]
+        if not key or not at_path:
+            problems.append(f"baselines: {where} is the innermost record path of no case of it")
+            continue
+        if not isinstance(section, dict) or not section or set(section) - _PATH_KEYS:
+            problems.append(f"baselines: {where} is not a non-empty object of {sorted(_PATH_KEYS)}")
+            continue
+        has_py = any(c.py is not None for c in at_path)
+        if "before" in section:
+            problems += _check_before(where, section["before"])
+        py = section.get("py")
+        if py is not None and (not has_py or not isinstance(py, dict) or set(py) != {"before"}):
+            problems.append(f"baselines: {where} py is not {{before}} on a path with Python cases")
+        elif py is not None:
+            problems += _check_before(f"{where} py", py["before"])
+        if has_py and ("before" in section) != (py is not None):
+            problems.append(f"baselines: {where} has a before for one of JavaScript and Python only")
+        if "outcome" in section:
+            problems += _check_outcome(where, section["outcome"], has_py)
+        used: Dict[str, Optional[str]] = {}
+        for c in at_path:
+            for i, (_at, record) in enumerate(c.records):
+                py_record = c.py["records"][i]["record"] if c.py is not None else None
+                used[record] = used.get(record) or py_record
+        records = section.get("records", {})
+        if not isinstance(records, dict):
+            problems.append(f"baselines: {where} records is not an object")
+            continue
+        for record, override in sorted(records.items()):
+            if record not in used:
+                problems.append(f"baselines: {where} overrides record {record} no case of it uses")
+            elif not isinstance(override, dict) or "js" not in override or set(override) - {"js", "py"}:
+                problems.append(f"baselines: {where} record {record} is not {{js, py}}")
+            elif _py_class(override.get("py")) != used[record]:
+                problems.append(f"baselines: {where} record {record} needs the Python baseline of its cases")
+    return problems
 
 
 def _check_before(where: str, before: object) -> List[str]:
@@ -115,6 +190,8 @@ def check_baselines(cases: Sequence[rf.Case], baselines: dict) -> List[str]:
             problems.append(f"baselines: call {call} has unknown keys {sorted(set(entry) - _CALL_KEYS)}")
         if "before" in entry:
             problems += _check_before(f"call {call}", entry["before"])
+        if "paths" in entry:
+            problems += _check_paths(call, entry["paths"], [c for c in cases if c.call == call])
         for record, override in sorted((entry.get("records") or {}).items()):
             used = call_records[call]
             if record not in used:
@@ -176,6 +253,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for problem in check_baselines(cases, baselines):
             print(f"gen_required_field_cases: {problem}")
             rc = 1
+        print(f"gen_required_field_cases: {refused_paths(baselines)} baseline paths are expected to be refused")
         return rc
     sys.stdout.write(text)
     return 0

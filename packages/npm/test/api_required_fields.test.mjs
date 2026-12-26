@@ -1,5 +1,6 @@
 // A required field of a whole input record given null or left out is a TypeError `<Class>.<method> <path> is
-// required` (tools/api/required_field_cases.json, built from tools/api/required_field_baselines.json). A row of
+// required` (tools/api/required_field_cases.json, built from tools/api/required_field_baselines.json). Each baseline
+// call succeeds, or is refused as its path's `outcome` states. A row of
 // tools/api/required_field_pending.json for this binding expects the refusal not to happen yet, and fails once it
 // does. FORMULON_NPM_ENTRY selects the staged subpath: "." (default) or "./threads".
 
@@ -102,12 +103,16 @@ function install(root, at, value) {
   return top;
 }
 
-/** The argument of a case: each record's baseline (the call's own where it names one) installed at its `at`, then
- *  `keys` nulled or deleted. */
+/** The `paths` section of the case's call for the path of its innermost record, if the call has one. */
+const section = (c) => BASELINES.calls[c.call]?.paths?.[c.records[c.records.length - 1].at.join('.')];
+
+/** The argument of a case: each record's baseline (the path's own, else the call's, where one names it) installed at
+ *  its `at`, then `keys` nulled or deleted. */
 function argument(c, variant) {
   let arg;
   for (const { at, record } of c.records) {
-    const baseline = BASELINES.calls[c.call]?.records?.[record] ?? BASELINES.records[record];
+    const baseline =
+      section(c)?.records?.[record] ?? BASELINES.calls[c.call]?.records?.[record] ?? BASELINES.records[record];
     assert.ok(baseline, `no baseline for ${record}`);
     arg = install(arg, at, structuredClone(baseline.js));
   }
@@ -127,7 +132,9 @@ function attempt(c, variant) {
     const fx = fixture(wb);
     const call = BASELINES.calls[c.call];
     assert.ok(call, `no call baseline for ${c.call}`);
-    for (const step of call.before ?? []) fx[step.target][step.method](...revive(step.args, fx));
+    for (const step of [...(call.before ?? []), ...(section(c)?.before ?? [])]) {
+      fx[step.target][step.method](...revive(step.args, fx));
+    }
     const args = structuredClone(call.args);
     args[c.position] = argument(c, variant);
     const target = fx[call.target];
@@ -146,15 +153,31 @@ function attempt(c, variant) {
 const refused = (c, e) => e instanceof TypeError && e.message === c.message;
 const describeError = (e) => (e === undefined ? 'no error' : `${e?.name}: ${e?.message}`);
 
-describe('the baselines are valid inputs', () => {
+/** What differs between `e` and the outcome `stated` (no error when none is stated), or undefined when nothing does. */
+function outcomeMismatch(stated, e) {
+  if (stated === undefined) return e === undefined ? undefined : `expected no error, got ${describeError(e)}`;
+  if (e?.constructor?.name === stated.type && e.message === stated.message) return undefined;
+  return `expected ${stated.type} "${stated.message}", got ${describeError(e)}`;
+}
+
+describe('each baseline has its stated outcome', () => {
+  it('the outcome check tells a stated refusal from any other outcome', () => {
+    const stated = { type: 'RangeError', message: 'refused' };
+    assert.equal(outcomeMismatch(stated, new RangeError('refused')), undefined);
+    assert.ok(outcomeMismatch(stated, new RangeError('other')));
+    assert.ok(outcomeMismatch(stated, new TypeError('refused')));
+    assert.ok(outcomeMismatch(stated, undefined));
+    assert.equal(outcomeMismatch(undefined, undefined), undefined);
+    assert.ok(outcomeMismatch(undefined, new TypeError('refused')));
+  });
   const seen = new Set();
   for (const c of CASES) {
     const key = `${c.call} ${JSON.stringify(c.records)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     it(key, () => {
-      const e = attempt(c, null);
-      assert.equal(e, undefined, describeError(e));
+      const mismatch = outcomeMismatch(section(c)?.outcome?.js, attempt(c, null));
+      assert.equal(mismatch, undefined, mismatch);
     });
   }
 });

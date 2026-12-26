@@ -66,6 +66,7 @@ from tools.dev.binding_drift.reader_lifetime_test import (  # noqa: F401
 )
 from tools.dev.binding_drift.required_fields_test import (  # noqa: F401
     AgreementTest,
+    BaselinePathsTest,
     CasesTest,
     DerivationRulesTest,
     DtsKindsTest,
