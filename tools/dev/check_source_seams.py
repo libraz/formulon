@@ -213,6 +213,7 @@ _VALUE_FILES = ("value.", "sheet_name", "phonetic.h", "value_sort_order.h", "exc
 _FACADE_FILES = frozenset(
     {
         "workbook.cpp",
+        "workbook_calc.cpp",
         "workbook_internal.h",
         "workbook_defined_names.cpp",
         "workbook_error_detail.cpp",

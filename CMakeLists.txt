@@ -158,6 +158,7 @@ set(FORMULON_CORE_SOURCES
   src/sheet_spill.cpp
   src/sheet_name_casefold_data.cpp
   src/workbook.cpp
+  src/workbook_calc.cpp
   src/workbook_auto_filter.cpp
   src/workbook_cell_edit.cpp
   src/workbook_sheets.cpp
