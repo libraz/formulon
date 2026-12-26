@@ -167,10 +167,9 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
     calc.force_full_calc = read_xsd_bool(calc_pr, "forceFullCalc", false);
     calc.full_calc_on_load = read_xsd_bool(calc_pr, "fullCalcOnLoad", false);
     calc.calc_completed = read_xsd_bool(calc_pr, "calcCompleted", true);
-    if (calc_pr.attribute("calcId")) {
-      calc.has_calc_id = true;
-      calc.calc_id = attr_u32(calc_pr, "calcId", 0U);
-    }
+    // A calcPr without calcId holds calcId 0, which Excel writes when it saves a bare one.
+    calc.has_calc_id = true;
+    calc.calc_id = attr_u32(calc_pr, "calcId", 0U);
     if (calc_pr.attribute("concurrentManualCount")) {
       calc.has_concurrent_manual_count = true;
       calc.concurrent_manual_count = attr_u32(calc_pr, "concurrentManualCount", 0U);

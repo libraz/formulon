@@ -855,6 +855,31 @@ TEST(CalcPropIo, XlsbIterationCountReadsBackVerbatim) {
   }
 }
 
+// A calcPr without calcId saves calcId 0 in both formats, as Excel saves a bare one; an absent calcPr stays absent.
+// Either way the book recalculates on its next open.
+TEST(CalcPropIo, BareCalcPrSavesCalcIdZeroAndAbsentStaysAbsent) {
+  const Bytes created = SaveXlsx(Workbook::create());
+  const std::string xml = EntryText(created, "xl/workbook.xml");
+  const std::string stamped = Element(xml, "calcPr");
+  ASSERT_EQ(stamped, "<calcPr calcId=\"191029\"/>");
+  for (const bool bare : {true, false}) {
+    std::string edited = xml;
+    edited.replace(edited.find(stamped), stamped.size(), bare ? "<calcPr/>" : "");
+    const Workbook loaded = LoadXlsx(test::replace_part(SpanOf(created), "xl/workbook.xml", edited));
+    EXPECT_EQ(loaded.calc_options().has_calc_id, bare);
+    EXPECT_FALSE(loaded.keeps_cached_values_on_open()) << bare;
+    const Bytes xlsx = SaveXlsx(loaded);
+    EXPECT_EQ(Element(EntryText(xlsx, "xl/workbook.xml"), "calcPr"), bare ? "<calcPr calcId=\"0\"/>" : "") << bare;
+    EXPECT_FALSE(LoadXlsx(xlsx).keeps_cached_values_on_open()) << bare;
+    const std::vector<Bytes> calc_props = Payloads(WorkbookRecords(SaveXlsb(loaded)), kBrtCalcProp);
+    ASSERT_EQ(calc_props.size(), bare ? 1U : 0U);
+    if (bare) {
+      ASSERT_GE(calc_props[0].size(), 4U);
+      EXPECT_EQ(Bytes(calc_props[0].begin(), calc_props[0].begin() + 4), (Bytes{0U, 0U, 0U, 0U}));
+    }
+  }
+}
+
 TEST(XmlAttributeTextIsLossless, AcceptsValidTextWithoutControls) {
   EXPECT_TRUE(xml_attribute_text_is_lossless("microsoft.com:LET_WF"));
   EXPECT_TRUE(xml_attribute_text_is_lossless("a&b<c\"d>e'f"));
