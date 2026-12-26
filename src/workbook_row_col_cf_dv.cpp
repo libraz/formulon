@@ -12,9 +12,12 @@
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -143,10 +146,14 @@ int cf_shapes_compare(const CfShapes& a, const CfShapes& b) noexcept {
 using CfSpan = std::pair<std::int64_t, std::int64_t>;
 using CfGroup = std::vector<cf::CFCellRange>;
 
+// The edit axis, also the index of a reference part's row (0) and column (1) end.
+constexpr int kRowAxis = 0;
+constexpr int kColAxis = 1;
+
 // A whole-line edit in lines along its axis.
 struct CfLineEdit {
   bool del = false;
-  int axis = 0;  // 0 rows, 1 columns
+  int axis = kRowAxis;
   std::int64_t lo = 0;
   std::int64_t hi = 0;
   std::int64_t n = 0;
@@ -159,7 +166,7 @@ struct CfLineEdit {
 CfLineEdit cf_line_edit(const StructuralEdit& edit) {
   CfLineEdit e;
   e.del = edit.is_delete;
-  e.axis = edit.row_axis ? 0 : 1;
+  e.axis = edit.row_axis ? kRowAxis : kColAxis;
   e.lo = edit.index;
   e.n = edit.count;
   e.hi = e.lo + e.n - 1;
@@ -168,17 +175,6 @@ CfLineEdit cf_line_edit(const StructuralEdit& edit) {
   e.moving = e.del ? e.hi + 1 : e.lo;
   e.shift = e.del ? -e.n : e.n;
   return e;
-}
-
-// Line `v` after the edit; nothing when deleted or pushed off the sheet.
-std::optional<std::int64_t> cf_line_after(std::int64_t v, const CfLineEdit& e) {
-  if (v < e.lo) {
-    return v;
-  }
-  if (e.del) {
-    return v <= e.hi ? std::nullopt : std::optional<std::int64_t>(v - e.n);
-  }
-  return v + e.n <= e.last ? std::optional<std::int64_t>(v + e.n) : std::nullopt;
 }
 
 // Lines `[a, b]` after the edit: shortened by a delete, grown by an insert inside them, cut at the sheet's last line;
@@ -203,12 +199,12 @@ std::optional<CfSpan> cf_span_after(std::int64_t a, std::int64_t b, const CfLine
 }
 
 CfSpan cf_along(const cf::CFCellRange& t, int axis) {
-  return axis == 0 ? CfSpan{t.first.row, t.last.row} : CfSpan{t.first.col, t.last.col};
+  return axis == kRowAxis ? CfSpan{t.first.row, t.last.row} : CfSpan{t.first.col, t.last.col};
 }
 
 cf::CFCellRange cf_with_along(cf::CFCellRange t, int axis, std::int64_t a, std::int64_t b) {
-  (axis == 0 ? t.first.row : t.first.col) = static_cast<std::uint32_t>(a);
-  (axis == 0 ? t.last.row : t.last.col) = static_cast<std::uint32_t>(b);
+  (axis == kRowAxis ? t.first.row : t.first.col) = static_cast<std::uint32_t>(a);
+  (axis == kRowAxis ? t.last.row : t.last.col) = static_cast<std::uint32_t>(b);
   return t;
 }
 
@@ -332,8 +328,8 @@ class CfShapeWrite final : public parser::RefTransform {
     }
     const CfRefPart& row = r.part[corner][0];
     const CfRefPart& col = r.part[corner][1];
-    const std::int64_t rows_last = e_.axis == 0 ? e_.last : e_.cross_last;
-    const std::int64_t cols_last = e_.axis == 0 ? e_.cross_last : e_.last;
+    const std::int64_t rows_last = e_.axis == kRowAxis ? e_.last : e_.cross_last;
+    const std::int64_t cols_last = e_.axis == kRowAxis ? e_.cross_last : e_.last;
     const std::int64_t row_at = row.absolute ? row.value : std::int64_t{at_.row} + row.value;
     const std::int64_t col_at = col.absolute ? col.value : std::int64_t{at_.col} + col.value;
     if (row_at < 0 || row_at > rows_last || col_at < 0 || col_at > cols_last) {
@@ -370,16 +366,10 @@ CfShapes cf_reexpressed(const CfShapes& shapes, CellAddress from, CellAddress to
         }
       }
       std::optional<CfSpan> moved;
-      if (!ref.area) {
-        if (const std::optional<std::int64_t> v = cf_line_after(target[0][ax], e)) {
-          moved = CfSpan{*v, *v};
-        }
-      } else {
-        const std::int64_t a = target[0][ax];
-        const std::int64_t b = target[1][ax];
-        if (const std::optional<CfSpan> s = cf_span_after(std::min(a, b), std::max(a, b), e)) {
-          moved = a <= b ? *s : CfSpan{s->second, s->first};
-        }
+      const std::int64_t a = target[0][ax];
+      const std::int64_t b = ref.area ? target[1][ax] : a;
+      if (const std::optional<CfSpan> s = cf_span_after(std::min(a, b), std::max(a, b), e)) {
+        moved = a <= b ? *s : CfSpan{s->second, s->first};
       }
       if (!moved.has_value()) {
         if (deleted_changes) {
@@ -485,7 +475,7 @@ bool cf_reach_leaves_sheet(const CfReach& reach, const CfLineEdit& e) {
 // the first moving line, or under a column edit at it.
 bool cf_single_reference_spans_delete(const CfReach& reach, const CfLineEdit& e) {
   const std::optional<CfSpan>& b = reach.absolute.has_value() ? reach.absolute : reach.relative;
-  if (!b.has_value() || (e.axis == 0 ? b->second <= e.moving : b->second < e.moving)) {
+  if (!b.has_value() || (e.axis == kRowAxis ? b->second <= e.moving : b->second < e.moving)) {
     return false;
   }
   return b->first < e.moving + e.shift;
@@ -787,9 +777,9 @@ bool cf_any_neighbours(const std::vector<cf::CFCellRange>& ranges) {
   }
   // Ranges sharing a span across `ax`, in order of their first line along it, touch when one starts by the
   // furthest last line before it plus one.
-  for (int ax = 0; ax < 2; ++ax) {
-    const auto along = [ax](const CellAddress& c) -> std::uint32_t { return ax == 0 ? c.row : c.col; };
-    const auto across = [ax](const CellAddress& c) -> std::uint32_t { return ax == 0 ? c.col : c.row; };
+  for (int ax = kRowAxis; ax <= kColAxis; ++ax) {
+    const auto along = [ax](const CellAddress& c) -> std::uint32_t { return ax == kRowAxis ? c.row : c.col; };
+    const auto across = [ax](const CellAddress& c) -> std::uint32_t { return ax == kRowAxis ? c.col : c.row; };
     const auto less = [&](std::uint32_t i, std::uint32_t j) {
       const cf::CFCellRange& a = ranges[i];
       const cf::CFCellRange& b = ranges[j];
@@ -1311,11 +1301,12 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit) {
     return out;
   };
   // Own lists lead in item order; each item's re-created lists follow theirs in the same item order.
-  std::size_t next = 0;
-  while (next < outcomes.size() && !outcomes[next].recreated) {
-    ++next;
+  std::size_t own_count = 0;
+  while (own_count < outcomes.size() && !outcomes[own_count].recreated) {
+    ++own_count;
   }
-  for (std::size_t k = 0; k < outcomes.size() && !outcomes[k].recreated; ++k) {
+  std::size_t next = own_count;
+  for (std::size_t k = 0; k < own_count; ++k) {
     const CfRuleOutcome& own = outcomes[k];
     const std::size_t first = next;
     while (next < outcomes.size() && outcomes[next].source == own.source) {
