@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -333,23 +334,30 @@ constexpr MacAlias kMacAliases[] = {
     {"PMingLiU", "新細明體"},          {"メイリオ", "Meiryo"}, {"Microsoft JhengHei", "微軟正黑體"},
 };
 
-template <std::size_t N>
-const FontMetricsRow* find_row(const FontMetricsRow (&rows)[N], std::string_view family, double size) {
-  for (const FontMetricsRow& row : rows) {
-    if (static_cast<double>(row.size) == size && family == row.family) {
-      return &row;
+const FontMetricsRow* find_row(const FontMetricsRow* rows, std::size_t count, std::string_view family, double size) {
+  for (std::size_t i = 0; i < count; ++i) {
+    if (static_cast<double>(rows[i].size) == size && family == rows[i].family) {
+      return &rows[i];
     }
   }
   return nullptr;
 }
 
+const FontMetricsRow* find_mac_table_row(std::string_view family, double size) {
+  return find_row(kMacRows, std::size(kMacRows), family, size);
+}
+
+const FontMetricsRow* find_win_row(std::string_view family, double size) {
+  return find_row(kWinRows, std::size(kWinRows), family, size);
+}
+
 const FontMetricsRow* find_mac_row(std::string_view family, double size) {
-  if (const FontMetricsRow* row = find_row(kMacRows, family, size)) {
+  if (const FontMetricsRow* row = find_mac_table_row(family, size)) {
     return row;
   }
   for (const MacAlias& alias : kMacAliases) {
     if (family == alias.alias) {
-      return find_row(kMacRows, alias.family, size);
+      return find_mac_table_row(alias.family, size);
     }
   }
   return nullptr;
@@ -383,24 +391,26 @@ NormalFontMetrics normal_font_metrics(const StylesTable& styles, const Theme& th
   if (font != nullptr) {
     out.size_pt = font->size;
     out.family = mac && font->scheme == kFontSchemeMinor ? resolve_minor_face(theme, profile.locale) : font->name;
-    row = mac ? find_mac_row(out.family, font->size) : find_row(kWinRows, out.family, font->size);
+    row = mac ? find_mac_row(out.family, font->size) : find_win_row(out.family, font->size);
   }
   if (row == nullptr) {
-    row = mac ? find_row(kMacRows, "Calibri", 11.0) : find_row(kWinRows, "Calibri", 11.0);
+    row = mac ? find_mac_table_row("Calibri", 11.0) : find_win_row("Calibri", 11.0);
   } else {
     out.width_calibrated = true;
   }
   const double points_per_pixel = mac ? kMacPointsPerPixel : kWinPointsPerPixel;
   out.mdw_pt = row->mdw_pt;
-  out.padding_pt = column_padding_px(static_cast<int>(std::lround(row->mdw_pt / points_per_pixel))) * points_per_pixel;
+  out.mdw_px = static_cast<int>(std::lround(row->mdw_pt / points_per_pixel));
+  out.padding_px = column_padding_px(out.mdw_px);
+  out.padding_pt = out.padding_px * points_per_pixel;
   out.row_height_pt = row->row_height_pt;
   out.row_height_calibrated = out.width_calibrated;
   return out;
 }
 
 double windows_row_height_pt(std::string_view family, double size) {
-  const FontMetricsRow* row = find_row(kWinRows, family, size);
-  return (row != nullptr ? row : find_row(kWinRows, "Calibri", 11.0))->row_height_pt;
+  const FontMetricsRow* row = find_win_row(family, size);
+  return (row != nullptr ? row : find_win_row("Calibri", 11.0))->row_height_pt;
 }
 
 }  // namespace formulon

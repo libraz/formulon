@@ -36,6 +36,8 @@ struct NormalFontMetrics {
   double size_pt = 0.0;        ///< Stored font size; 0 when the style table has no font.
   double mdw_pt = 0.0;         ///< Points per character unit (Mac: whole points; Windows: 96-DPI display figure).
   double padding_pt = 0.0;     ///< Flat per-column padding, in points.
+  int mdw_px = 0;              ///< Screen MDW in pixels (Mac: points, a pixel being a point).
+  int padding_px = 0;          ///< Screen column padding in pixels (Mac: points).
   double row_height_pt = 0.0;  ///< Automatic row height of the font.
   /// False when `(family, size_pt)` is not in the host's width table and the
   /// host's Calibri 11 figures were used.

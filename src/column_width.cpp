@@ -111,6 +111,8 @@ ColumnWidthModel resolve_column_width_model(const StylesTable& styles, const The
   model.normal_font_size = metrics.size_pt;
   model.calibrated = metrics.width_calibrated;
   model.host = metrics.host;
+  model.max_digit_width_px = metrics.mdw_px;
+  model.padding_px = metrics.padding_px;
   const bool print = mode == GeometryMode::kPrint;
   model.row_height_pt = print ? ooxml_defaults::kStandardRowHeightPt : metrics.row_height_pt;
   model.replaces_stated_row_height =
@@ -119,8 +121,6 @@ ColumnWidthModel resolve_column_width_model(const StylesTable& styles, const The
     // A pixel is a point on Mac, and Mac Excel paginates with the screen layout.
     model.points_per_char = metrics.mdw_pt;
     model.padding_pt = metrics.padding_pt;
-    model.max_digit_width_px = static_cast<int>(std::lround(metrics.mdw_pt));
-    model.padding_px = static_cast<int>(std::lround(metrics.padding_pt));
     model.platform = "mac";
     return model;
   }
@@ -131,8 +131,6 @@ ColumnWidthModel resolve_column_width_model(const StylesTable& styles, const The
   model.padding_pt =
       print ? ScaleToPrint(metrics.padding_pt, kPrintColumnPaddingPtCalibri11, kDisplayColumnPaddingPtCalibri11)
             : metrics.padding_pt;
-  model.max_digit_width_px = static_cast<int>(std::lround(metrics.mdw_pt / kPointsPerPixel96));
-  model.padding_px = static_cast<int>(std::lround(metrics.padding_pt / kPointsPerPixel96));
   return model;
 }
 
