@@ -900,6 +900,13 @@ formulon_add_binding_drift_test(binding_drift_patch_reads patch-reads)
 formulon_add_binding_drift_test(binding_drift_required_fields required-fields)
 # A WASM reader that takes its parent path names each field it reads under that path.
 formulon_add_binding_drift_test(binding_drift_field_paths field-paths)
+# Each key a facade patch table names for a method is a key of that method's patch type.
+formulon_add_binding_drift_test(binding_drift_facade_patch_keys facade-patch-keys)
+# The keys a patch type and its Python update keywords admit null on are the ledger's `clearable:` list.
+formulon_add_binding_drift_test(binding_drift_patch_nullability patch-nullability)
+# A native-addon spec reader outlives every record that points at the strings it owns.
+formulon_add_binding_drift_test(binding_drift_reader_lifetime reader-lifetime)
+# staged-dist has no ctest: a staged dist/ goes stale as the sources move, so it runs right after staging (make node-package).
 add_test(
   NAME ApiRequiredFieldCases
   COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/gen_required_field_cases.py --check
@@ -1097,6 +1104,7 @@ set_tests_properties(
   binding_drift_readme_identifiers
   binding_drift_api_conventions
   binding_drift_required_fields
+  binding_drift_patch_nullability
   ApiRequiredFieldCases
   ApiNamesValidate
   ApiFieldDocs
