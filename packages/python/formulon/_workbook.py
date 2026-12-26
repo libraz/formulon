@@ -1849,7 +1849,7 @@ def _header_mode(flag: Optional[bool], path: str) -> int:  # noqa: FBT001 -- pri
 
 def _chart_range_text(workbook: Workbook, value: Union[SheetRect, str], sheet: int, label: str) -> str:
     """The sheet-qualified A1 text of a chart range; an unqualified string resolves on sheet index ``sheet``."""
-    text = _qualified_range_text(workbook, value, sheet, label)
+    text = _qualified_range_text(workbook, _require_present(value, label), sheet, label)
     if text is None:
         raise TypeError(_argument_message(label, "must be a SheetRect or an A1 string"))
     return text
@@ -3081,10 +3081,6 @@ class Workbook(_NoCopy):
 
         The body of :meth:`Sheet.add_table`; see there for the contract.
         """
-        if not isinstance(table, TableInput):
-            raise TypeError(_argument_message("input", "must be a TableInput"))
-        if table.name is None:
-            raise TypeError(_argument_message("input.name", "is required"))
         rect = cell_rect(self, table.range, "input.range")
         if isinstance(table.name, str) and self._names_a_cell(table.name):
             raise FormulonError(
@@ -4777,7 +4773,7 @@ def get_image_info(
 
 # Imported last: these modules import this one, and the annotations above name their classes, which
 # `typing.get_type_hints` resolves from this module's globals.
-from ._inputs import cell_rect  # noqa: E402
+from ._inputs import _require_present, cell_rect  # noqa: E402
 from ._ooxml import WorkbookOoxml  # noqa: E402
 from ._pivot import Pivot  # noqa: E402
 from ._pivot_cache import PivotCache  # noqa: E402

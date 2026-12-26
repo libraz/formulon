@@ -12,7 +12,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Any, Dict, Optional, Tuple
 
-from ._c import _argument_message
+from ._c import _argument_message, _require_record
 from ._scalar_inputs import (  # noqa: F401 -- re-exported: the facade and the handle modules import them from here
     _invalid,
     civil_datetime,
@@ -81,9 +81,20 @@ def _parse(workbook: Workbook, text: str) -> Tuple[Optional[str], CellRect]:
     return ref.sheet_name, ref.range
 
 
+def _require_present(value: Any, label: str) -> Any:
+    """``value`` unless it is ``None``, which is ``<label> is required``."""
+    if value is None:
+        raise TypeError(_argument_message(label, "is required"))
+    return value
+
+
 def cell_rect(workbook: Workbook, value: Any, label: str) -> CellRect:
-    """A ``CellRect`` or its unqualified A1 text; a sheet-qualified range is an ``InvalidArgumentError``."""
-    if isinstance(value, CellRect):
+    """A ``CellRect`` or its unqualified A1 text; a sheet-qualified range is an ``InvalidArgumentError``.
+
+    ``None``, or a ``None`` coordinate, is ``<label>[.<field>] is required``.
+    """
+    if isinstance(_require_present(value, label), CellRect):
+        _require_record(value, CellRect, label, "CellRect")
         return value
     if not isinstance(value, str):
         raise TypeError(_argument_message(label, "must be a CellRect or an A1 string"))
@@ -94,8 +105,12 @@ def cell_rect(workbook: Workbook, value: Any, label: str) -> CellRect:
 
 
 def sheet_rect(workbook: Workbook, value: Any, sheet: Optional[int], label: str) -> SheetRect:
-    """A ``SheetRect`` or its A1 text; an unqualified range resolves on ``sheet``, an error without one."""
-    if isinstance(value, SheetRect):
+    """A ``SheetRect`` or its A1 text; an unqualified range resolves on ``sheet``, an error without one.
+
+    ``None``, or a ``None`` sheet, rectangle or coordinate, is ``<label>[.<path>] is required``.
+    """
+    if isinstance(_require_present(value, label), SheetRect):
+        _require_record(value, SheetRect, label, "SheetRect")
         return value
     if not isinstance(value, str):
         raise TypeError(_argument_message(label, "must be a SheetRect or an A1 string"))
@@ -108,7 +123,9 @@ def sheet_rect(workbook: Workbook, value: Any, sheet: Optional[int], label: str)
 
 
 def _cell_address(workbook: Workbook, value: Any, label: str) -> CellAddress:
-    if isinstance(value, CellAddress):
+    """A ``CellAddress`` or one unqualified A1 cell; ``None``, or a ``None`` coordinate, is ``is required``."""
+    if isinstance(_require_present(value, label), CellAddress):
+        _require_record(value, CellAddress, label, "CellAddress")
         return value
     if not isinstance(value, str):
         raise TypeError(_argument_message(label, "must be a CellAddress or an A1 string"))

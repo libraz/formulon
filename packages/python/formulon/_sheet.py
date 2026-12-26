@@ -96,7 +96,15 @@ from ._coordinate_forms import (  # noqa: F401 -- re-exported: the package and t
     _span_form,
 )
 from ._handle_tables import READ_ONLY_KEYS
-from ._inputs import cell_rect, civil_datetime, date_serial, normalize_record_ranges, serial_datetime
+from ._inputs import (
+    _cell_address,
+    _require_present,
+    cell_rect,
+    civil_datetime,
+    date_serial,
+    normalize_record_ranges,
+    serial_datetime,
+)
 from ._refs import resolve_ref
 from ._status import (
     StatusCode,
@@ -1325,16 +1333,9 @@ class Sheet(_NoCopy):
             for p in range(2 * len(pairs) + len(rest))
         ]
 
-    def _rect(self, rect: Union[CellRect, str], label: str = "range") -> CellRect:
+    def _rect(self, rect: Union[CellRect, str], label: str) -> CellRect:
         """``rect`` itself, or the rectangle an unqualified A1 range or cell names; ``label`` names it in a refusal."""
-        if isinstance(rect, CellRect):
-            return rect
-        if not isinstance(rect, str):
-            raise TypeError(_argument_message(label, "must be a CellRect or an A1 string"))
-        ref = self._workbook.parse_reference(rect)
-        if ref.sheet_name is not None:
-            raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(label, "must not name a sheet"), "")
-        return ref.range
+        return cell_rect(self._workbook, rect, label)
 
     def _span(self, text: str, axis: str) -> Tuple[int, int]:
         """The first and last column (``axis`` ``"col"``) or row (``"row"``) the A1 span ``text`` covers.
@@ -2085,7 +2086,7 @@ class Sheet(_NoCopy):
         """
         sheet = self._index()
         h = self._workbook._require()
-        rect = _WHOLE_SHEET if range is None else self._rect(range)
+        rect = _WHOLE_SHEET if range is None else self._rect(range, "range")
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
             _pack_cell_rect_at(rp, rect)
@@ -2235,7 +2236,7 @@ class Sheet(_NoCopy):
 
     def _range_or_used(self, range: Union[CellRect, str, None]) -> Optional[CellRect]:
         """``range`` as a rectangle, or the used range when it is ``None`` (``None`` for a sheet with no cells)."""
-        return self.get_used_range() if range is None else self._rect(range)
+        return self.get_used_range() if range is None else self._rect(range, "range")
 
     def _checked_read_rect(self, rect: CellRect) -> CellRect:
         """``rect`` when its coordinates are integers on the grid and not inverted; a refusal otherwise."""
@@ -2832,7 +2833,7 @@ class Sheet(_NoCopy):
         self._shift_cells(LIB.fm_sheet_delete_cells, range, shift)
 
     def _shift_cells(self, fn, range: Union[CellRect, str], shift: CellShift) -> None:
-        rect = self._rect(range)
+        rect = self._rect(range, "range")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -2893,7 +2894,7 @@ class Sheet(_NoCopy):
             Also raised if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
-        merge = self._rect(range)
+        merge = self._rect(range, "range")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -2911,7 +2912,7 @@ class Sheet(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
-        merge = self._rect(range)
+        merge = self._rect(range, "range")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -3109,7 +3110,7 @@ class Sheet(_NoCopy):
         """
         if isinstance(range, CellRect):
             _require_record(range, CellRect, "range", "CellRect")
-        rect = self._rect(range)
+        rect = self._rect(range, "range")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -4318,7 +4319,7 @@ class Sheet(_NoCopy):
 
     def get_cell_rect_pt(self, range: Union[CellRect, str], mode: GeometryMode = GeometryMode.DISPLAY) -> RectPt:
         """Return the rectangle covering ``range`` in points from the top-left of A1."""
-        cell_range = self._rect(range)
+        cell_range = self._rect(range, "range")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -4688,14 +4689,16 @@ class Sheet(_NoCopy):
 
     # -- Threaded comments and persons -------------------------------------------
     def _cell_address(self, cell: Union[CellAddress, Tuple[int, int], str], label: str) -> Tuple[int, int]:
-        """The ``(row, col)`` a :class:`CellAddress`, a ``(row, col)`` pair or an unqualified A1 cell names."""
-        if isinstance(cell, str):
-            return self._cell(cell, label, field=True)
-        if isinstance(cell, CellAddress):
-            return cell.row, cell.col
+        """The ``(row, col)`` a :class:`CellAddress`, a ``(row, col)`` pair or an unqualified A1 cell names.
+
+        ``None``, or a ``None`` coordinate, is ``<label>[.<field>] is required``.
+        """
         if isinstance(cell, tuple) and len(cell) == 2:
-            return cell
-        raise TypeError(_argument_message(label, "must be a CellAddress, a (row, col) pair or an A1 string"))
+            return _require_present(cell[0], f"{label}[0]"), _require_present(cell[1], f"{label}[1]")
+        if cell is not None and not isinstance(cell, (str, CellAddress)):
+            raise TypeError(_argument_message(label, "must be a CellAddress, a (row, col) pair or an A1 string"))
+        address = _cell_address(self._workbook, cell, label)
+        return address.row, address.col
 
     @overload
     def list_threaded_comments(self) -> List[ThreadedComment]: ...
@@ -5221,8 +5224,14 @@ class Sheet(_NoCopy):
             raise TypeError(_argument_message("spec", "must be a DataTableInput or DataTable"))
         rect = self._rect(spec.range, "spec.range")
         inputs = [
-            self._cell(cell) if isinstance(cell, str) else None if cell is None else (cell.row, cell.col)
-            for cell in (spec.row_input, spec.column_input)
+            None
+            if cell is None
+            else _cell_address(
+                self._workbook,
+                CellAddress(cell.row, cell.col) if isinstance(cell, DataTableInputCell) else cell,
+                f"spec.{key}",
+            )
+            for key, cell in (("row_input", spec.row_input), ("column_input", spec.column_input))
         ]
         sheet = self._index()
         h = self._workbook._require()
@@ -5232,8 +5241,8 @@ class Sheet(_NoCopy):
             for prefix, cell in (("row_input", inputs[0]), ("column_input", inputs[1])):
                 if cell is not None:
                     values["has_" + prefix] = 1
-                    values[prefix + "_row"] = _uint(cell[0], prefix + "_row")
-                    values[prefix + "_col"] = _uint(cell[1], prefix + "_col")
+                    values[prefix + "_row"] = _uint(cell.row, prefix + "_row")
+                    values[prefix + "_col"] = _uint(cell.col, prefix + "_col")
             S.DATA_TABLE.pack(LIB, ptr, values)
             out_cell = scope.struct(S.CELL_ADDRESS)
             _check(LIB.fm_sheet_add_data_table(h, _uint(sheet, "sheet_index", role="sheet"), ptr, out_cell))
@@ -5654,7 +5663,7 @@ class Sheet(_NoCopy):
 
     def get_merges_in_range(self, range: Union[CellRect, str]) -> List[CellRect]:
         """Return every merge range on the sheet that intersects ``range``."""
-        cell_range = self._rect(range)
+        cell_range = self._rect(range, "range")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -6937,7 +6946,7 @@ class Sheet(_NoCopy):
             day = civil_datetime(today, "today").date()
             if time_period_rules:
                 today_serial = date_serial(day, date1904=self._workbook.get_date1904())[0]
-        return self._evaluate_cf_rect(self._rect(range), today_serial, time_period_rules=time_period_rules)
+        return self._evaluate_cf_rect(self._rect(range, "range"), today_serial, time_period_rules=time_period_rules)
 
     def _evaluate_cf_rect(
         self, rect: CellRect, today_serial: Optional[float], *, time_period_rules: bool = True
@@ -7768,7 +7777,7 @@ class Sheet(_NoCopy):
                 "protection": protection,
             }
         )
-        self._apply_cell_format(self._rect(range), patch)
+        self._apply_cell_format(self._rect(range, "range"), patch)
 
     def _apply_cell_format(self, rect: CellRect, patch: Dict[str, Any]) -> None:
         """Merge the checked ``patch`` into the format of every cell of ``rect`` in one engine call."""
@@ -8002,6 +8011,7 @@ class Sheet(_NoCopy):
             ws.set_values("A1", [["Item", "Qty"], ["Apple", 3]])
             table = ws.add_table(TableInput(range="A1:B2", name="Sales"))
         """
+        _require_record(input, TableInput, "input", "TableInput")
         return self._workbook._add_table(self._index(), input)
 
     def remove_table(self, table: TableRef) -> None:

@@ -16,6 +16,7 @@ from ._cell_records import XfCell
 from ._coordinate_forms import _coordinate_form, _span_form
 from ._coordinates import CellAddress, CellRect
 from ._enums import ColorResolution, EffectiveStyleSource
+from ._inputs import cell_rect
 from ._marshal import _ArgScope, _check, _pack_cell_rect_at, _read_cstr_out
 from ._status import StatusCode
 from ._style_records import EffectiveBorders, EffectiveProtection, EffectiveStyle, ResolvedColor
@@ -404,7 +405,7 @@ class SheetOoxml(_NoCopy):
         to undo the edit. There is no cell ceiling on the capture or the
         restore.
         """
-        rect = self._sheet._rect(range)
+        rect = cell_rect(self._sheet._workbook, range, "range")
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         with _ArgScope() as scope:
@@ -463,7 +464,7 @@ class SheetOoxml(_NoCopy):
         bases, build a patched XF for each with :meth:`WorkbookOoxml.add_font` /
         :meth:`WorkbookOoxml.add_cell_xf`, then apply them with :meth:`remap_range_xfs`.
         """
-        rect = self._sheet._rect(range)
+        rect = cell_rect(self._sheet._workbook, range, "range")
         return self.get_range_xf_bases_excluding(rect, ())
 
     def list_cell_xf_indices(self, range: Union[CellRect, str, None] = None) -> List[XfCell]:
@@ -485,7 +486,7 @@ class SheetOoxml(_NoCopy):
         """
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
-        rect = _WHOLE_SHEET if range is None else self._sheet._rect(range)
+        rect = _WHOLE_SHEET if range is None else cell_rect(self._sheet._workbook, range, "range")
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
             _pack_cell_rect_at(rp, rect)
@@ -520,7 +521,7 @@ class SheetOoxml(_NoCopy):
         or default style beneath it. Cells outside the selection and repeats are
         ignored; excluding every cell yields an empty list.
         """
-        rect = self._sheet._rect(range)
+        rect = cell_rect(self._sheet._workbook, range, "range")
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         cells = [self._sheet._cell_address(cell, f"excluded[{i}]") for i, cell in enumerate(excluded)]
@@ -589,7 +590,7 @@ class SheetOoxml(_NoCopy):
           SecurityError: when the range covers more than 134,217,728 cells and is not a whole row
             or column selection (the engine's own ceiling, not an Excel limit); nothing changes.
         """
-        rect = self._sheet._rect(range)
+        rect = cell_rect(self._sheet._workbook, range, "range")
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         pairs = list(mapping.items())
@@ -721,7 +722,7 @@ class SheetOoxml(_NoCopy):
           SecurityError: when the range covers more than 134,217,728 cells and is not a whole row
             or column selection (the engine's own ceiling, not an Excel limit); nothing changes.
         """
-        rect = self._sheet._rect(range)
+        rect = cell_rect(self._sheet._workbook, range, "range")
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         with _ArgScope() as scope:
