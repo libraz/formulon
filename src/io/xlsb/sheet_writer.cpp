@@ -407,7 +407,7 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet) {
 }
 
 Expected<std::vector<std::uint8_t>, Error> emit_sheet(
-    const Sheet& sheet, HostFunctionRecalc host, ExcelHost excel_host, SstBuilder& sst,
+    const Sheet& sheet, HostFunctionRecalc host, ExcelHost excel_host, SharedStrings& sst,
     const std::vector<std::string>& sheet_names, const SheetRangeTable& sheet_ranges, const NameTable& name_table,
     const std::vector<std::string>& hyperlink_ids, double unsized_column_width, double unsized_row_height,
     std::uint32_t* downgraded_formula_count, std::uint32_t dynamic_array_ifmd, const NameShapes& name_shapes,

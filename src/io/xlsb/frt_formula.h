@@ -9,7 +9,9 @@
 #ifndef FORMULON_IO_XLSB_FRT_FORMULA_H_
 #define FORMULON_IO_XLSB_FRT_FORMULA_H_
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,6 +31,17 @@ inline constexpr std::uint32_t kFrtHeaderFormulas = 0x04U;
 inline constexpr std::uint32_t kFrtHeaderRelIds = 0x08U;
 /// The FRTFormula / FRTSqref flag word Excel writes (fDoAdjust / reserved2).
 inline constexpr std::uint32_t kFrtItemFlags = 0x02U;
+
+/// The `cce` and `cb` counts of one FRTFormula.
+struct FrtFormulaExtent {
+  std::size_t cce = 0;
+  std::size_t cb = 0;
+  /// Bytes the item spans: flag word, both counts, `rgce` and `rgcb`.
+  std::size_t size() const noexcept { return 12U + cce + cb; }
+};
+
+/// Measures the FRTFormula at the front of `p` without consuming it; empty when `p` cannot hold all of it.
+std::optional<FrtFormulaExtent> frt_formula_extent(ByteSpan p);
 
 /// Skips an FRTHeader and, when it carries formulas, the FRTFormula list that follows; false when it does not frame.
 bool skip_frt_formula_header(ByteSpan& p);

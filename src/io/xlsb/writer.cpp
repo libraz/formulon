@@ -339,7 +339,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   const SheetRangeTable& sheet_ranges = sheet_ranges_or;
   const HostFunctionRecalc host = workbook_host_recalc(workbook);
 
-  SstBuilder sst;
+  SharedStrings sst;
   // The pivot plan decides which blocked pivots keep their anchor's rich value, so it precedes the metadata plan.
   std::unordered_set<std::string> taken_paths;
   for (const PassthroughPart& part : workbook.passthrough_parts()) {

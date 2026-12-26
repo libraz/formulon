@@ -248,16 +248,12 @@ bool FormulaSpans(ByteSpan p, std::vector<std::pair<std::size_t, std::size_t>>& 
     return false;
   }
   for (std::uint32_t i = 0; i < count.value(); ++i) {
-    if (cursor.size < 12U) {
+    const auto extent = frt_formula_extent(cursor);
+    if (!extent) {
       return false;
     }
-    const std::size_t cce = load_u32(cursor.data + 4);
-    const std::size_t cb = load_u32(cursor.data + 8);
-    if (cursor.size - 12U < cce || cursor.size - 12U - cce < cb) {
-      return false;
-    }
-    spans.emplace_back(static_cast<std::size_t>(cursor.data - p.data) + 12U, cce);
-    cursor = ByteSpan{cursor.data + 12U + cce + cb, cursor.size - 12U - cce - cb};
+    spans.emplace_back(static_cast<std::size_t>(cursor.data - p.data) + 12U, extent->cce);
+    cursor = ByteSpan{cursor.data + extent->size(), cursor.size - extent->size()};
   }
   return true;
 }

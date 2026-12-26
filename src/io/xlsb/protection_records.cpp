@@ -95,6 +95,13 @@ int Base64Value(char c) {
   return -1;
 }
 
+/// Decodes a base64 hash and salt for `emit_blob`; false when either is not base64 or exceeds `kMaxBlobBytes`.
+bool DecodeHashAndSalt(const std::string& hash_text, const std::string& salt_text, std::vector<std::uint8_t>& hash,
+                       std::vector<std::uint8_t>& salt) {
+  return base64_decode(hash_text, hash) && base64_decode(salt_text, salt) && hash.size() <= kMaxBlobBytes &&
+         salt.size() <= kMaxBlobBytes;
+}
+
 }  // namespace
 
 bool read_blob(ByteSpan& p, std::vector<std::uint8_t>& out) {
@@ -223,8 +230,7 @@ Expected<void, Error> emit_sheet_protection(std::vector<std::uint8_t>& dst, cons
   if (!protection.algorithm_name.empty()) {
     std::vector<std::uint8_t> hash;
     std::vector<std::uint8_t> salt;
-    if (!base64_decode(protection.hash_value, hash) || !base64_decode(protection.salt_value, salt) ||
-        hash.size() > kMaxBlobBytes || salt.size() > kMaxBlobBytes) {
+    if (!DecodeHashAndSalt(protection.hash_value, protection.salt_value, hash, salt)) {
       return make_error(FormulonErrorCode::kInvalidArgument, "sheet protection hash or salt is not base64",
                         kWriteXlsbContext);
     }
@@ -267,8 +273,7 @@ bool EncodeIsoPassword(std::vector<std::uint8_t>& dst, const std::string& algori
                        const std::string& salt_text) {
   std::vector<std::uint8_t> hash;
   std::vector<std::uint8_t> salt;
-  if (!algorithm.empty() && (!base64_decode(hash_text, hash) || !base64_decode(salt_text, salt) ||
-                             hash.size() > kMaxBlobBytes || salt.size() > kMaxBlobBytes)) {
+  if (!algorithm.empty() && !DecodeHashAndSalt(hash_text, salt_text, hash, salt)) {
     return false;
   }
   emit_blob(dst, hash);
@@ -504,26 +509,6 @@ Expected<RangeFields, Error> CheckRange(const ProtectedRange& range, std::size_t
   return fields;
 }
 
-/// Where the BrtRangeProtection14 block goes; see `add_range_protections14`.
-std::size_t RangeProtection14InsertionPoint(const std::vector<FramedRecord>& recs, std::size_t size) {
-  for (std::size_t i = 0; i < recs.size(); ++i) {
-    if (recs[i].type != kFrtBegin) {
-      continue;
-    }
-    const std::uint16_t first = i + 1U < recs.size() ? recs[i + 1U].type : 0U;
-    if (first != kBeginCfs14 && first != kBeginDVals14 && first != kBeginSparklineGroups) {
-      return recs[i].begin;
-    }
-    while (i + 1U < recs.size() && recs[i].type != kFrtEnd) {
-      ++i;
-    }
-  }
-  if (recs.size() >= 3U && recs[recs.size() - 3U].type == kAcBegin && recs.back().type == kAcEnd) {
-    return recs[recs.size() - 3U].begin;
-  }
-  return size;
-}
-
 }  // namespace
 
 RangeProtectionRead decode_range_protection(ByteSpan payload, ByteSpan iso, ProtectedRange& out) {
@@ -585,8 +570,7 @@ Expected<void, Error> emit_range_protections(std::vector<std::uint8_t>& dst, con
     if (!range.hash_value.empty()) {
       std::vector<std::uint8_t> hash;
       std::vector<std::uint8_t> salt;
-      if (!base64_decode(range.hash_value, hash) || !base64_decode(range.salt_value, salt) ||
-          hash.size() > kMaxBlobBytes || salt.size() > kMaxBlobBytes) {
+      if (!DecodeHashAndSalt(range.hash_value, range.salt_value, hash, salt)) {
         return make_error(FormulonErrorCode::kInvalidArgument, "Protected range hash or salt is not base64",
                           kWriteXlsbContext);
       }
@@ -640,7 +624,8 @@ Expected<void, Error> add_range_protections14(std::vector<std::uint8_t>& records
   emit_frt_begin(block, kFrtVersionWord);
   block.insert(block.end(), body.begin(), body.end());
   emit_empty_record(block, kFrtEnd);
-  const std::size_t at = RangeProtection14InsertionPoint(recs, records.size());
+  const std::size_t at =
+      frt_container_insertion_point(recs, records.size(), {kBeginCfs14, kBeginDVals14, kBeginSparklineGroups});
   records.insert(records.begin() + static_cast<std::ptrdiff_t>(at), block.begin(), block.end());
   return Expected<void, Error>::Ok();
 }

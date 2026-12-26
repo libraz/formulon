@@ -384,29 +384,6 @@ Expected<void, Error> EmitGroup(std::vector<std::uint8_t>& dst, const SparklineG
   return Expected<void, Error>::Ok();
 }
 
-/// Where a new SPARKLINEGROUPS container goes: after the x14 CF and DVals14
-/// containers, ahead of any later worksheet future record and the sheet's
-/// trailing revision-uid block.
-std::size_t InsertionPoint(const std::vector<FramedRecord>& recs, std::size_t size) {
-  for (std::size_t i = 0; i < recs.size(); ++i) {
-    if (recs[i].type != kFrtBegin) {
-      continue;
-    }
-    const bool earlier =
-        i + 1U < recs.size() && (recs[i + 1U].type == kBeginCfs14 || recs[i + 1U].type == kBeginDVals14);
-    if (!earlier) {
-      return recs[i].begin;
-    }
-    while (i + 1U < recs.size() && recs[i].type != kFrtEnd) {
-      ++i;
-    }
-  }
-  if (recs.size() >= 3U && recs[recs.size() - 3U].type == kAcBegin && recs.back().type == kAcEnd) {
-    return recs[recs.size() - 3U].begin;
-  }
-  return size;
-}
-
 }  // namespace
 
 void take_sparkline_groups(XlsbSheetTail& tail, const FeatureFormulaReadContext& ctx, std::string& ext_lst_xml,
@@ -443,7 +420,8 @@ Expected<void, Error> add_sparkline_groups(std::vector<std::uint8_t>& records, s
     }
   }
   const std::vector<std::uint8_t> block = frt_container_block(recs, kBeginSparklineGroups, kEndSparklineGroups, body);
-  const std::size_t at = InsertionPoint(recs, records.size());
+  // A new SPARKLINEGROUPS container follows the x14 CF and DVals14 containers.
+  const std::size_t at = frt_container_insertion_point(recs, records.size(), {kBeginCfs14, kBeginDVals14});
   records.insert(records.begin() + static_cast<std::ptrdiff_t>(at), block.begin(), block.end());
   return Expected<void, Error>::Ok();
 }

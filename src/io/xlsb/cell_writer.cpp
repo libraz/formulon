@@ -220,7 +220,7 @@ void EmitArrayFormulaRecord(std::vector<std::uint8_t>& dst, std::vector<std::uin
 /// two cells reading the same kanji differently need distinct entries.
 void EmitLiteralCellRecord(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, std::uint32_t col,
                            std::uint32_t xf_index, const Value& cached, const std::vector<PhoneticRun>& phonetic,
-                           PhoneticProperties phonetic_props, SstBuilder& sst) {
+                           PhoneticProperties phonetic_props, SharedStrings& sst) {
   scratch.clear();
   std::vector<std::uint8_t>& p = scratch;
   EmitCellHeader(p, col, xf_index);
@@ -279,7 +279,7 @@ void emit_blank(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scrat
 
 Expected<void, Error> emit_cell(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, const Cell& cell,
                                 std::uint32_t row, std::uint32_t col, std::uint32_t xf_index, bool always_calculates,
-                                SstBuilder& sst, const std::vector<std::string>& sheet_names,
+                                SharedStrings& sst, const std::vector<std::string>& sheet_names,
                                 const SheetRangeTable& sheet_ranges, const NameTable& name_table, ExcelHost host,
                                 std::uint32_t* downgraded_formula_count, const NameShapes& name_shapes,
                                 std::int32_t host_itab) {
@@ -342,7 +342,7 @@ Expected<void, Error> emit_array_anchor(std::vector<std::uint8_t>& dst, std::vec
                                         std::uint32_t anchor_row, std::uint32_t last_row, std::uint32_t last_col,
                                         const std::vector<std::string>& sheet_names,
                                         const SheetRangeTable& sheet_ranges, const NameTable& name_table,
-                                        ExcelHost host, SstBuilder& sst, std::uint32_t* downgraded_formula_count,
+                                        ExcelHost host, SharedStrings& sst, std::uint32_t* downgraded_formula_count,
                                         bool* downgraded_to_literal, const NameShapes& name_shapes,
                                         std::int32_t host_itab) {
   auto formula_or = EncodeCellFormula(cell, sheet_names, sheet_ranges, name_table, host, true, name_shapes, host_itab);
@@ -372,7 +372,7 @@ Expected<void, Error> emit_array_anchor(std::vector<std::uint8_t>& dst, std::vec
 }
 
 void emit_data_table_anchor(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, const Cell& cell,
-                            std::uint32_t col, std::uint32_t xf_index, const DataTable& table, SstBuilder& sst) {
+                            std::uint32_t col, std::uint32_t xf_index, const DataTable& table, SharedStrings& sst) {
   // TABLECELL = BrtTable CELLMETA (BrtCellRk / BrtCellError / BrtCellBool / BrtCellReal / BrtCellSt).
   scratch.clear();
   std::vector<std::uint8_t>& p = scratch;

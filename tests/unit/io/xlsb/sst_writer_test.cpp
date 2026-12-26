@@ -129,10 +129,10 @@ Expected<std::vector<std::string>, Error> DecodeSharedStringRecords(const std::v
   return decoded;
 }
 
-TEST(XlsbSstBuilder, EmptyBuilderEmitsBeginEndFraming) {
-  SstBuilder sst;
+TEST(XlsbSstWriter, EmptyTableEmitsBeginEndFraming) {
+  SharedStrings sst;
   EXPECT_TRUE(sst.empty());
-  EXPECT_EQ(sst.size(), 0U);
+  EXPECT_EQ(sst.entries().size(), 0U);
   auto body_or = emit_sst(sst);
   ASSERT_TRUE(static_cast<bool>(body_or));
 
@@ -141,14 +141,14 @@ TEST(XlsbSstBuilder, EmptyBuilderEmitsBeginEndFraming) {
   EXPECT_TRUE(items.empty());
 }
 
-TEST(XlsbSstBuilder, InternsIdenticalStringsToSameIndex) {
-  SstBuilder sst;
+TEST(XlsbSstWriter, InternsIdenticalStringsToSameIndex) {
+  SharedStrings sst;
   EXPECT_EQ(sst.intern("apple", kNoPhonetic, kDefaultProps), 0U);
   EXPECT_EQ(sst.intern("banana", kNoPhonetic, kDefaultProps), 1U);
   EXPECT_EQ(sst.intern("apple", kNoPhonetic, kDefaultProps), 0U);
   EXPECT_EQ(sst.intern("cherry", kNoPhonetic, kDefaultProps), 2U);
   EXPECT_EQ(sst.intern("banana", kNoPhonetic, kDefaultProps), 1U);
-  EXPECT_EQ(sst.size(), 3U);
+  EXPECT_EQ(sst.entries().size(), 3U);
 
   ASSERT_EQ(sst.entries().size(), 3U);
   EXPECT_EQ(sst.entries()[0].text, "apple");
@@ -156,8 +156,8 @@ TEST(XlsbSstBuilder, InternsIdenticalStringsToSameIndex) {
   EXPECT_EQ(sst.entries()[2].text, "cherry");
 }
 
-TEST(XlsbSstBuilder, EmittedStreamRoundTripsThroughReader) {
-  SstBuilder sst;
+TEST(XlsbSstWriter, EmittedStreamRoundTripsThroughReader) {
+  SharedStrings sst;
   sst.intern("alpha", kNoPhonetic, kDefaultProps);
   sst.intern("beta", kNoPhonetic, kDefaultProps);
   sst.intern("alpha", kNoPhonetic, kDefaultProps);
@@ -172,8 +172,8 @@ TEST(XlsbSstBuilder, EmittedStreamRoundTripsThroughReader) {
   EXPECT_EQ(items[2], "gamma");
 }
 
-TEST(XlsbSstBuilder, InternHandlesBmpAndSurrogatePairStrings) {
-  SstBuilder sst;
+TEST(XlsbSstWriter, InternHandlesBmpAndSurrogatePairStrings) {
+  SharedStrings sst;
   // BMP only ("日本") and a string that triggers surrogate pairs ("🌟ok")
   // to exercise the writer's UTF-16 expansion.
   EXPECT_EQ(sst.intern("\xE6\x97\xA5\xE6\x9C\xAC", kNoPhonetic, kDefaultProps), 0U);
@@ -192,8 +192,8 @@ TEST(XlsbSstBuilder, InternHandlesBmpAndSurrogatePairStrings) {
             "ok");
 }
 
-TEST(XlsbSstBuilder, PhoneticGuideKeepsItsSpansAndSplitsTheInternKey) {
-  SstBuilder sst;
+TEST(XlsbSstWriter, PhoneticGuideKeepsItsSpansAndSplitsTheInternKey) {
+  SharedStrings sst;
   const std::vector<PhoneticRun> tokyo{{0U, 2U, "トウキョウ"}, {2U, 3U, "ト"}};
   const std::vector<PhoneticRun> other{{0U, 3U, "ヒガシキョウト"}};
   // Same surface text, different readings: the guide is part of the entry,
@@ -202,7 +202,7 @@ TEST(XlsbSstBuilder, PhoneticGuideKeepsItsSpansAndSplitsTheInternKey) {
   EXPECT_EQ(sst.intern("東京都", other, kDefaultProps), 1U);
   EXPECT_EQ(sst.intern("東京都", tokyo, kDefaultProps), 0U);
   EXPECT_EQ(sst.intern("東京都", kNoPhonetic, kDefaultProps), 2U);
-  EXPECT_EQ(sst.size(), 3U);
+  EXPECT_EQ(sst.entries().size(), 3U);
 
   auto body_or = emit_sst(sst);
   ASSERT_TRUE(static_cast<bool>(body_or));
@@ -224,7 +224,7 @@ TEST(XlsbSstBuilder, PhoneticGuideKeepsItsSpansAndSplitsTheInternKey) {
   EXPECT_TRUE(items[2].phonetic.empty());
 }
 
-TEST(XlsbSstBuilder, PhoneticSlicesMatchUtf16SubstringForEveryBoundaryPair) {
+TEST(XlsbSstWriter, PhoneticSlicesMatchUtf16SubstringForEveryBoundaryPair) {
   const std::string kana = "A🌟BC";
   const std::vector<std::uint16_t> boundaries{0U, 1U, 2U, 3U, 4U, 5U, 6U, UINT16_MAX};
   std::vector<std::uint8_t> body;
@@ -256,7 +256,7 @@ TEST(XlsbSstBuilder, PhoneticSlicesMatchUtf16SubstringForEveryBoundaryPair) {
   }
 }
 
-TEST(XlsbSstBuilder, RichRunValidationAcceptsAllFlagsWithExactRunBytes) {
+TEST(XlsbSstWriter, RichRunValidationAcceptsAllFlagsWithExactRunBytes) {
   for (std::uint8_t flags = 0U; flags < 4U; ++flags) {
     const std::size_t run_bytes = (flags & 0x01U) != 0U ? 4U : 0U;
     const std::vector<std::uint8_t> body = BuildSstItemWithRichRuns(flags, 1U, run_bytes, true);
@@ -267,7 +267,7 @@ TEST(XlsbSstBuilder, RichRunValidationAcceptsAllFlagsWithExactRunBytes) {
   }
 }
 
-TEST(XlsbSstBuilder, RichRunTruncationIsRejectedWithOrWithoutPhoneticTail) {
+TEST(XlsbSstWriter, RichRunTruncationIsRejectedWithOrWithoutPhoneticTail) {
   const std::array<std::uint8_t, 2> flag_cases{{0x01U, 0x03U}};
   for (const std::uint8_t flags : flag_cases) {
     for (std::size_t remaining = 0U; remaining < 4U; ++remaining) {
@@ -286,7 +286,7 @@ TEST(XlsbSstBuilder, RichRunTruncationIsRejectedWithOrWithoutPhoneticTail) {
   EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
 }
 
-TEST(XlsbSstBuilder, RichRunCannotReadBytesFromFollowingRecord) {
+TEST(XlsbSstWriter, RichRunCannotReadBytesFromFollowingRecord) {
   std::vector<std::uint8_t> body = BuildSstItemWithRichRuns(0x01U, 1U, 0U);
   const std::vector<std::uint8_t> following = BuildSstItemWithRichRuns(0x00U, 0U, 0U);
   body.insert(body.end(), following.begin(), following.end());
@@ -296,8 +296,8 @@ TEST(XlsbSstBuilder, RichRunCannotReadBytesFromFollowingRecord) {
   EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
 }
 
-TEST(XlsbSstBuilder, BeginRecordCarriesCountFields) {
-  SstBuilder sst;
+TEST(XlsbSstWriter, BeginRecordCarriesCountFields) {
+  SharedStrings sst;
   sst.intern("a", kNoPhonetic, kDefaultProps);
   sst.intern("b", kNoPhonetic, kDefaultProps);
   auto body_or = emit_sst(sst);
@@ -317,13 +317,13 @@ TEST(XlsbSstBuilder, BeginRecordCarriesCountFields) {
   EXPECT_EQ(unique.value(), 2U);
 }
 
-TEST(XlsbSstBuilder, BeginRecordSeparatesRepeatedReferencesFromUniqueEntries) {
-  SstBuilder sst;
+TEST(XlsbSstWriter, BeginRecordSeparatesRepeatedReferencesFromUniqueEntries) {
+  SharedStrings sst;
   EXPECT_EQ(sst.intern("same", kNoPhonetic, kDefaultProps), 0U);
   EXPECT_EQ(sst.intern("other", kNoPhonetic, kDefaultProps), 1U);
   EXPECT_EQ(sst.intern("same", kNoPhonetic, kDefaultProps), 0U);
   EXPECT_EQ(sst.total_count(), 3U);
-  EXPECT_EQ(sst.size(), 2U);
+  EXPECT_EQ(sst.entries().size(), 2U);
 
   auto body_or = emit_sst(sst);
   ASSERT_TRUE(static_cast<bool>(body_or));

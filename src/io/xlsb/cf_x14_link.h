@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <vector>
@@ -35,6 +36,12 @@ inline constexpr std::uint32_t kFrtVersionWord = 0x00000E02U;
 /// records gets Excel's default BrtPrintOptions ahead of it.
 std::vector<std::uint8_t> frt_container_block(const std::vector<FramedRecord>& recs, std::uint16_t open,
                                               std::uint16_t close, const std::vector<std::uint8_t>& body);
+
+/// Where a new future-record container goes in a worksheet tail: at the first
+/// BrtFRTBegin whose container does not open with one of `earlier`, else ahead
+/// of a trailing revision-uid block, else at `size`.
+std::size_t frt_container_insertion_point(const std::vector<FramedRecord>& recs, std::size_t size,
+                                          std::initializer_list<std::uint16_t> earlier);
 
 // BrtColor: [flags (fValidRGB bit 0, XColorType bits 1..7), index, tint:i16,
 // r, g, b, a]. XColorType 0 is automatic, 1 a palette index, 2 literal RGB,

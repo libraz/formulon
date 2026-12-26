@@ -17,6 +17,18 @@ Error Truncated() {
 
 }  // namespace
 
+std::optional<FrtFormulaExtent> frt_formula_extent(ByteSpan p) {
+  if (p.size < 12U) {
+    return std::nullopt;
+  }
+  const std::size_t cce = load_u32(p.data + 4);
+  const std::size_t cb = load_u32(p.data + 8);
+  if (p.size - 12U < cce || p.size - 12U - cce < cb) {
+    return std::nullopt;
+  }
+  return FrtFormulaExtent{cce, cb};
+}
+
 bool skip_frt_formula_header(ByteSpan& p) {
   auto header = read_u32(p);
   if (!header || (header.value() != 0U && header.value() != kFrtHeaderFormulas)) {
@@ -28,17 +40,12 @@ bool skip_frt_formula_header(ByteSpan& p) {
       return false;
     }
     for (std::uint32_t i = 0; i < count.value(); ++i) {
-      if (p.size < 12U) {
+      const auto extent = frt_formula_extent(p);
+      if (!extent) {
         return false;
       }
-      const std::size_t cce = load_u32(p.data + 4);
-      const std::size_t cb = load_u32(p.data + 8);
-      if (p.size - 12U < cce || p.size - 12U - cce < cb) {
-        return false;
-      }
-      const std::size_t size = 12U + cce + cb;
-      p.data += size;
-      p.size -= size;
+      p.data += extent->size();
+      p.size -= extent->size();
     }
   }
   return true;
@@ -46,14 +53,12 @@ bool skip_frt_formula_header(ByteSpan& p) {
 
 Expected<std::string, Error> read_frt_formula(ByteSpan& cursor, std::uint32_t base_row, std::uint32_t base_col,
                                               const FeatureFormulaReadContext& ctx) {
-  if (cursor.size < 12U || load_u32(cursor.data) != kFrtItemFlags) {
+  const auto extent = frt_formula_extent(cursor);
+  if (!extent || load_u32(cursor.data) != kFrtItemFlags) {
     return Truncated();
   }
-  const std::size_t cce = load_u32(cursor.data + 4);
-  const std::size_t cb = load_u32(cursor.data + 8);
-  if (cursor.size - 12U < cce || cursor.size - 12U - cce < cb) {
-    return Truncated();
-  }
+  const std::size_t cce = extent->cce;
+  const std::size_t cb = extent->cb;
   // Re-frame as cce, rgce, cb, rgcb for the feature-formula decoder.
   std::vector<std::uint8_t> legacy;
   emit_u32(legacy, static_cast<std::uint32_t>(cce));

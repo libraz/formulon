@@ -71,7 +71,7 @@ namespace xlsb {
 /// (`io::formula_cell_always_calculates`).
 Expected<void, Error> emit_cell(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, const Cell& cell,
                                 std::uint32_t row, std::uint32_t col, std::uint32_t xf_index, bool always_calculates,
-                                SstBuilder& sst, const std::vector<std::string>& sheet_names,
+                                SharedStrings& sst, const std::vector<std::string>& sheet_names,
                                 const SheetRangeTable& sheet_ranges, const NameTable& name_table, ExcelHost host,
                                 std::uint32_t* downgraded_formula_count = nullptr,
                                 const NameShapes& name_shapes = NameShapes(), std::int32_t host_itab = -1);
@@ -116,7 +116,7 @@ Expected<void, Error> emit_array_anchor(
     std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, const Cell& cell, const Value& anchor_value,
     bool always_calculates, bool recalc_marked, std::uint32_t col, std::uint32_t xf_index, std::uint32_t anchor_row,
     std::uint32_t last_row, std::uint32_t last_col, const std::vector<std::string>& sheet_names,
-    const SheetRangeTable& sheet_ranges, const NameTable& name_table, ExcelHost host, SstBuilder& sst,
+    const SheetRangeTable& sheet_ranges, const NameTable& name_table, ExcelHost host, SharedStrings& sst,
     std::uint32_t* downgraded_formula_count = nullptr, bool* downgraded_to_literal = nullptr,
     const NameShapes& name_shapes = NameShapes(), std::int32_t host_itab = -1);
 
@@ -125,7 +125,7 @@ Expected<void, Error> emit_array_anchor(
 /// record, as [MS-XLSB] TABLECELL orders them. The result cells carry no
 /// formula in XLSB.
 void emit_data_table_anchor(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, const Cell& cell,
-                            std::uint32_t col, std::uint32_t xf_index, const DataTable& table, SstBuilder& sst);
+                            std::uint32_t col, std::uint32_t xf_index, const DataTable& table, SharedStrings& sst);
 
 /// Emits a phantom cell of a spilled dynamic-array formula: a `BrtFmla*`
 /// "shell" record (typed by `cached`, the spilled value at this position)

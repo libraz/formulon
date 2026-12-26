@@ -71,7 +71,7 @@ std::size_t CountOf(const std::vector<std::uint16_t>& types, std::uint16_t type)
 constexpr const char* kTwoWindows = "<bookViews><workbookView/><workbookView/></bookViews>";
 
 std::vector<std::uint8_t> EmitSheetBody(const Sheet& sheet) {
-  SstBuilder sst;
+  SharedStrings sst;
   // Calibri 11 default width and row height; no sheet here has a column entry.
   auto body = emit_sheet(sheet, {}, default_excel_profile().host, sst, {sheet.name()}, SheetRangeTable{}, NameTable{},
                          hyperlink_relationship_ids(sheet), 9.140625, 15.0);

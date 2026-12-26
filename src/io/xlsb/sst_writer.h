@@ -1,15 +1,11 @@
 //
-// MS-XLSB shared-string table builder + emitter.
+// MS-XLSB shared-string table emitter.
 //
-// `SstBuilder` interns text payloads in insertion order so the cell
-// writer can replace `Value::Text` cells with a `BrtCellIsst` record
-// pointing at the SST index. `emit_sst` packages the interned strings
+// The cell writer interns text payloads into the `SharedStrings` table the
+// OOXML writer also uses, so both formats key entries on the text AND its
+// phonetic guide, and replaces `Value::Text` cells with a `BrtCellIsst`
+// record pointing at the index. `emit_sst` packages the interned strings
 // as a sequence of `BrtBeginSst | BrtSSTItem* | BrtEndSst` records.
-//
-// Interning is keyed on the text AND its phonetic guide, matching the
-// OOXML shared-strings writer: two cells reading the same kanji with
-// different furigana are different `<si>` entries, and merging them
-// would move one cell's reading onto the other.
 //
 // The writer emits plain (non-rich) entries only: `flags` carries the
 // phonetic bit when the entry has a guide and is otherwise `0x00`, and
@@ -24,66 +20,15 @@
 #define FORMULON_IO_XLSB_SST_WRITER_H_
 
 #include <cstdint>
-#include <string>
-#include <string_view>
-#include <unordered_map>
 #include <vector>
 
-#include "phonetic.h"
+#include "io/ooxml/shared_strings_writer.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
 namespace formulon {
 namespace io {
 namespace xlsb {
-
-/// One interned shared string: the text plus the phonetic guide that
-/// travels with it.
-struct SstEntry {
-  std::string text;
-  std::vector<PhoneticRun> phonetic;
-  /// The guide's `<phoneticPr>` equivalent, packed into the record's
-  /// trailing `(ifnt, flags)` pair. Ignored when `phonetic` is empty.
-  PhoneticProperties phonetic_props;
-};
-
-/// Interns text payloads for `xl/sharedStrings.bin`.
-///
-/// Entries with identical text and identical phonetic guides dedupe to
-/// the same index. The hash table only holds keys (the payloads
-/// themselves live in `entries_`), so callers can observe insertion
-/// order via `entries()`.
-class SstBuilder {
- public:
-  /// Interns `text` carrying `phonetic` and returns the assigned 0-based
-  /// index. The first time a payload is seen the index equals the prior
-  /// `size()`.
-  std::uint32_t intern(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                       PhoneticProperties phonetic_props);
-
-  /// Number of distinct payloads interned so far. Equals
-  /// `entries().size()` and is the `cstUnique` value in `BrtBeginSst`.
-  std::uint32_t size() const noexcept { return static_cast<std::uint32_t>(entries_.size()); }
-
-  /// Number of cell references passed to `intern`, including references that
-  /// reused an existing entry. This is the `cstTotal` value in `BrtBeginSst`.
-  std::uint32_t total_count() const noexcept { return total_count_; }
-
-  /// Returns `true` when nothing has been interned yet. Callers
-  /// (notably `write_xlsb`) gate emission of the SST part on this
-  /// predicate so a workbook with no text cells produces no SST
-  /// part / Override.
-  bool empty() const noexcept { return entries_.empty(); }
-
-  /// Read-only access to the interned payloads in insertion order.
-  /// Stable across subsequent `intern` calls (entries are append-only).
-  const std::vector<SstEntry>& entries() const noexcept { return entries_; }
-
- private:
-  std::uint32_t total_count_ = 0;
-  std::vector<SstEntry> entries_;
-  std::unordered_map<std::string, std::uint32_t> index_;
-};
 
 /// Serialises `sst` as the body of `xl/sharedStrings.bin`.
 ///
@@ -110,7 +55,7 @@ class SstBuilder {
 /// stored as `xl/sharedStrings.bin`. Returns no errors today; the
 /// `Expected` shape is preserved for forward compatibility (rich-text
 /// emission may surface allocation failures in the future).
-Expected<std::vector<std::uint8_t>, Error> emit_sst(const SstBuilder& sst);
+Expected<std::vector<std::uint8_t>, Error> emit_sst(const SharedStrings& sst);
 
 }  // namespace xlsb
 }  // namespace io
