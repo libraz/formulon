@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "eval/eval_profile_scope.h"
+#include "eval/pivot_formula.h"
 #include "eval/recalc_engine.h"
 #include "new_workbook_defaults.h"
 #include "pivot/calculated.h"
@@ -164,24 +165,25 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
   const pivot::PivotTable& table = *sheets_[sheet].pivot_tables()[pivot];
   const pivot::PivotCache* cache = find_pivot_cache(table.pivot_cache_id());
 
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(excel_profile_);
-  pivot::PivotFilterEnv env{pinned_now_, date1904_, &styles_};
-  if (!env.pinned_now.has_value()) {
-    env.pinned_now = date_time::host_civil_time();
-  }
-  std::shared_ptr<const pivot::PivotResult> result = table.last_result();
-  if (!result) {
-    ASSIGN_OR_RETURN(auto evaluated, pivot::evaluate(table, *cache, options, env));
-    table.set_last_result(std::move(evaluated));
-    result = table.last_result();
-  }
-  ASSIGN_OR_RETURN(auto path, pivot::cell_item_path(table, *result, options, row, col));
-
-  // Selection and order collate items under the workbook's profile, as evaluation does.
   std::vector<std::size_t> records;
   std::vector<std::vector<std::size_t>> keys;
   {
+    // Evaluation, selection and order collate items under the workbook's profile.
     const eval::ScopedEvalProfile profile_scope(excel_profile_, text_index_unit());
+    const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(excel_profile_);
+    // Calculated fields and items are evaluated through the formula host.
+    eval::PivotFormulaEvaluator formulas;
+    pivot::PivotFilterEnv env{pinned_now_, date1904_, &styles_, &formulas};
+    if (!env.pinned_now.has_value()) {
+      env.pinned_now = date_time::host_civil_time();
+    }
+    std::shared_ptr<const pivot::PivotResult> result = table.last_result();
+    if (!result) {
+      ASSIGN_OR_RETURN(auto evaluated, pivot::evaluate(table, *cache, options, env));
+      table.set_last_result(std::move(evaluated));
+      result = table.last_result();
+    }
+    ASSIGN_OR_RETURN(auto path, pivot::cell_item_path(table, *result, options, row, col));
     const pivot::PreparedRecordFilter filter(table, *cache, env);
     for (std::size_t r = 0; r < cache->records().size(); ++r) {
       const pivot::PivotCacheRecord& record = cache->records()[r];

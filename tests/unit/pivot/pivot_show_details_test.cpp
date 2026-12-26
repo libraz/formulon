@@ -8,13 +8,16 @@
 
 #include "cell.h"
 #include "eval/eval_profile_scope.h"
+#include "eval/pivot_formula.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
+#include "pivot/calculated.h"
 #include "pivot/field_grouping.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_evaluator.h"
 #include "pivot/pivot_layout.h"
 #include "pivot/pivot_locale.h"
+#include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "sheet.h"
@@ -228,6 +231,32 @@ TEST(PivotShowDetails, SubtotalCellListsTheItemsRecords) {
   ShowDetails(wb, FindCell(wb, PivotCellKind::RowSubtotal, 300.0));
   EXPECT_EQ(Rows(wb, 1U), WithHeader({{"North", "A", "100", "1"}, {"North", "B", "200", "2"}}));
   EXPECT_EQ(wb.tables()[0].ref, "A1:D3");
+}
+
+TEST(PivotShowDetails, FirstEvaluationKeepsCalculatedFieldValues) {
+  PivotCache cache = SourceCache();
+  auto table = RowsPivot({kRegion});
+  {
+    const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+    eval::PivotFormulaEvaluator host;
+    auto added = pivot::add_calculated_field(cache, {table.get()}, "Price", "Amt/Qty", host);
+    ASSERT_TRUE(static_cast<bool>(added)) << added.error().message;
+    ASSERT_EQ(added.value(), 4U);
+  }
+  pivot::PivotDataField price;
+  price.name = "合計 / Price";
+  price.field_index = 4U;
+  table->mutable_data_fields().push_back(std::move(price));
+  Workbook wb = PivotBook(std::move(table), std::move(cache));
+  ASSERT_EQ(PivotOf(wb).last_result(), nullptr);
+
+  ShowDetails(wb, FindCell(wb, PivotCellKind::Data, 300.0));
+  EXPECT_EQ(Rows(wb, 1U), WithHeader({{"North", "A", "100", "1"}, {"North", "B", "200", "2"}}));
+  // The result Show Details evaluated is the one later readers reuse.
+  const std::shared_ptr<const pivot::PivotResult> result = PivotOf(wb, 2U).last_result();
+  ASSERT_NE(result, nullptr);
+  ASSERT_TRUE(result->grand_totals.at(1).is_number());
+  EXPECT_EQ(result->grand_totals.at(1).as_number(), 100.0);
 }
 
 TEST(PivotShowDetails, GrandTotalOrdersByTheInnerRowFieldFirst) {
