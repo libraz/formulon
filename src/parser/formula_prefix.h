@@ -187,8 +187,10 @@ std::string spell_bare_calls_as_udf(std::string_view formula, bool (*reads_as_ud
 /// `NAME` `is_builtin` accepts spelled `(NAME)(`, as Excel shows the form it
 /// saves a built-in's bare name called as a value in (`(SUM)(1)` is stored
 /// `(_xludf.SUM)(1)`). Outside string literals, quoted sheet names and
-/// brackets; every other byte is copied.
-std::string spell_udf_callees_as_builtin(std::string_view formula, bool (*is_builtin)(std::string_view));
+/// brackets; every other byte is copied. Takes `stored` by value and hands it
+/// back unchanged when it holds no `_xludf.`, so a load pays nothing for the
+/// common case.
+std::string spell_udf_callees_as_builtin(std::string stored, bool (*is_builtin)(std::string_view));
 
 /// Respells each one-argument call to `SINGLE` / `ANCHORARRAY` / `_TRO_*` in
 /// `formula` (a leading `=` optional) as the `@x` / `x#` / `A1:.A10` operator

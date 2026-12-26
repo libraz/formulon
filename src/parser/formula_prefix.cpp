@@ -446,7 +446,11 @@ std::string spell_bare_calls_as_udf(std::string_view formula, bool (*reads_as_ud
   return out;
 }
 
-std::string spell_udf_callees_as_builtin(std::string_view formula, bool (*is_builtin)(std::string_view)) {
+std::string spell_udf_callees_as_builtin(std::string stored, bool (*is_builtin)(std::string_view)) {
+  if (!strings::case_insensitive_contains(stored, kUdfPrefix)) {
+    return stored;
+  }
+  const std::string_view formula = stored;
   std::string out;
   out.reserve(formula.size());
   std::size_t bracket_depth = 0;
