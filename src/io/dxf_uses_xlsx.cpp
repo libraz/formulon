@@ -251,7 +251,7 @@ Expected<DxfUseSet, Error> collect_xlsx_dxf_uses(const Workbook& wb, const Emiss
     const Sheet& sheet = wb.sheet(si);
     const auto sheet_index = static_cast<std::int32_t>(si);
     // An opaque sheet is written verbatim and cannot be renumbered.
-    if (sheet.is_opaque_ooxml_sheet()) {
+    if (IsKeptOpaqueSheet(sheet)) {
       if (const PassthroughPart* part = parts.find(sheet.opaque_ooxml_part_path()); part != nullptr) {
         const auto ids =
             visit_dxf_xml_ids(std::string_view(reinterpret_cast<const char*>(part->bytes.data()), part->bytes.size()));

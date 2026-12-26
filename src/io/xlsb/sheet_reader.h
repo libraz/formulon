@@ -184,6 +184,17 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
     std::optional<std::size_t> verbatim_value_entries = std::nullopt,
     std::uint64_t max_cell_bytes = kMaxSheetLoadCellBytes);
 
+/// Decodes the stored values of a macro sheet's binary part into `wb.sheet(sheet_index)`, the form the .xlsx reader
+/// loads for one: each cell's literal or cached formula value and its xf, no formula and no sheet feature. A record
+/// that does not decode is skipped and counted in `dropped_records`, and a stream that stops framing ends the read,
+/// so the part never fails the load.
+SheetDecodeState DecodeMacroSheetValues(const std::vector<std::uint8_t>& body, std::size_t sheet_index, Workbook& wb,
+                                        const std::vector<std::string_view>& sst_entries,
+                                        const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
+                                        const std::vector<PhoneticProperties>& sst_phonetic_props,
+                                        std::deque<std::string>& text_storage,
+                                        std::uint64_t max_cell_bytes = kMaxSheetLoadCellBytes);
+
 /// True for a worksheet-tail record the grammar places after the hyperlinks
 /// (print setup through the LISTPARTS block).
 bool is_after_hyperlinks(std::uint16_t type);

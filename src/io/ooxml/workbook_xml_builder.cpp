@@ -459,7 +459,7 @@ std::string BuildContentTypes(const Workbook& wb, const EmissionPlan& plan) {
   }
   AppendOverride(out, kWorkbookPartPath, workbook_kind_content_type(wb.kind()));
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    if (wb.sheet(i).is_opaque_ooxml_sheet()) {
+    if (IsKeptOpaqueSheet(wb.sheet(i))) {
       if (const std::string converted = ConvertedChartsheetPath(wb.sheet(i)); !converted.empty()) {
         AppendOverride(out, converted, kCtChartsheet);
       }
@@ -865,7 +865,7 @@ std::string BuildWorkbookRels(std::size_t sheet_count, const EmissionPlan& plan,
   BeginRelationships(out);
   for (std::size_t i = 0; i < sheet_count; ++i) {
     const Sheet& sheet = wb.sheet(i);
-    if (sheet.is_opaque_ooxml_sheet()) {
+    if (IsKeptOpaqueSheet(sheet)) {
       const std::string converted = ConvertedChartsheetPath(sheet);
       AppendRelationship(out, SheetRelId(i), sheet.opaque_ooxml_relationship_type(),
                          TargetRelativeToWorkbook(converted.empty() ? sheet.opaque_ooxml_part_path() : converted));

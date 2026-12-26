@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "cell.h"
+#include "io/ooxml/emission_plan.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml_defs.h"
 #include "io/phonetic_pr.h"
@@ -126,13 +127,13 @@ void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedS
 SharedStrings BuildSharedStrings(const Workbook& workbook) {
   SharedStrings strings;
   for (std::size_t i = 0; i < workbook.sheet_count(); ++i) {
-    if (workbook.sheet(i).is_opaque_ooxml_sheet()) {
+    if (IsKeptOpaqueSheet(workbook.sheet(i))) {
       PinOpaqueSheetStrings(workbook, workbook.sheet(i), strings);
     }
   }
   for (std::size_t i = 0; i < workbook.sheet_count(); ++i) {
     const Sheet& sheet = workbook.sheet(i);
-    if (sheet.is_opaque_ooxml_sheet()) {
+    if (IsKeptOpaqueSheet(sheet)) {
       continue;
     }
     std::vector<std::uint32_t> rows;

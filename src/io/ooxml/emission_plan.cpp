@@ -68,6 +68,11 @@ std::string ConvertedChartsheetPath(const Sheet& sheet) {
   return path.substr(0, path.size() - 4U) + ".xml";
 }
 
+bool IsKeptOpaqueSheet(const Sheet& sheet) {
+  return sheet.is_opaque_ooxml_sheet() && (!strings::ends_with(sheet.opaque_ooxml_part_path(), ".bin") ||
+                                           strings::ends_with(sheet.opaque_ooxml_relationship_type(), "/chartsheet"));
+}
+
 std::string SheetRelsPartPath(std::size_t index) {
   return NumberedPartPath("xl/worksheets/_rels/sheet", static_cast<std::uint32_t>(index + 1U), ".xml.rels");
 }
@@ -189,7 +194,7 @@ std::unordered_set<std::string> BuildGeneratedPathSet(
     paths.insert(std::string(kRdRichValueTypesPartPath));
   }
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    if (!wb.sheet(i).is_opaque_ooxml_sheet()) {
+    if (!IsKeptOpaqueSheet(wb.sheet(i))) {
       paths.insert(SheetPartPath(i));
     } else if (std::string converted = ConvertedChartsheetPath(wb.sheet(i)); !converted.empty()) {
       paths.insert(ooxml::rels_path_for_part(converted));
@@ -246,7 +251,7 @@ std::unordered_set<std::string> BuildGeneratedPathSet(
   // resolving passthrough collisions so a source copy can never win over the
   // writer's own sheet rels output.
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    if (!wb.sheet(i).is_opaque_ooxml_sheet()) {
+    if (!IsKeptOpaqueSheet(wb.sheet(i))) {
       paths.insert(SheetRelsPartPath(i));
     }
   }
@@ -804,7 +809,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
   // opaque sheets keep a default-constructed (unused) entry.
   plan.sheet_rels.assign(wb.sheet_count(), SheetRelsResult{});
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    if (wb.sheet(i).is_opaque_ooxml_sheet()) {
+    if (IsKeptOpaqueSheet(wb.sheet(i))) {
       continue;
     }
     plan.sheet_rels[i] = BuildSheetRels(wb.sheet(i), plan.tables_by_sheet[i], plan.pivot_tables_by_sheet[i],

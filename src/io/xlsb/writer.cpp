@@ -476,6 +476,11 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
       }
       written_notes[i] = legacy_comments_with_stubs(workbook.sheet(i), workbook.excel_profile().locale);
     }
+    if (is_retained_binary_sheet(workbook.sheet(i))) {
+      // The part is copied as read; a body built here would intern its stored strings.
+      sheet_bodies.emplace_back();
+      continue;
+    }
     ASSIGN_OR_RETURN(
         auto sheet_body_or,
         emit_sheet(

@@ -33,6 +33,7 @@
 #include "io/cf_merge.h"
 #include "io/cf_reader.h"
 #include "io/comments_reader.h"
+#include "io/ooxml/emission_plan.h"
 #include "io/ooxml/package_rels_reader.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_graph.h"
@@ -982,6 +983,15 @@ Expected<void, Error> DecodeSheets(
       RETURN_IF_ERROR(LoadChartsheetPart(zip, sheet_path, wb.sheet(i)));
     }
     if (wb.sheet(i).is_opaque_ooxml_sheet()) {
+      // A macro sheet's part stays passthrough; only its stored values are read, as from an .xlsx macro sheet.
+      if (wb.sheet(i).kind() == SheetKind::kMacrosheet && !IsKeptOpaqueSheet(wb.sheet(i)) &&
+          ooxml::has_part(zip, sheet_part_paths[i])) {
+        ASSIGN_OR_RETURN(auto macro_bytes, zip.read_entry(sheet_path));
+        const SheetDecodeState macro =
+            DecodeMacroSheetValues(macro_bytes, i, wb, sst_entries, sst_phonetic, sst_phonetic_props, text_storage);
+        cells_read += macro.cells_decoded;
+        dropped_record_count += macro.dropped_records;
+      }
       continue;
     }
     if (!ooxml::has_part(zip, sheet_part_paths[i])) {

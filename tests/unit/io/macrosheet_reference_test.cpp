@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -354,6 +355,155 @@ TEST(MacroSheetReference, AnXlsbSaveWritesTheMacroSheetAsAWorksheetOfItsStoredVa
   EXPECT_EQ(wb.sheet(1).resolve_cell_value(0U, 0U), Value::number(5.0));
   EXPECT_EQ(wb.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt"));
   EXPECT_EQ(wb.sheet(1).resolve_cell_value(5U, 0U), Value::number(10.0));
+}
+
+// The fixture saved as .xlsb by the engine, with its second sheet's relationship retyped to `rel_type` and, when
+// `body` is set, that sheet's part replaced by it.
+std::vector<std::uint8_t> XlsbWithSecondSheetAs(std::string_view rel_type, const std::vector<std::uint8_t>* body) {
+  const std::vector<std::uint8_t> input = FixtureBytes();
+  auto loaded = io::read_ooxml(io::ByteSpan{input.data(), input.size()});
+  EXPECT_TRUE(static_cast<bool>(loaded));
+  if (!loaded) {
+    return {};
+  }
+  auto xlsb = io::xlsb::write_xlsb(loaded.value().workbook);
+  EXPECT_TRUE(static_cast<bool>(xlsb));
+  if (!xlsb) {
+    return {};
+  }
+  std::string rels;
+  EXPECT_TRUE(test::extract_part(test::span_of(xlsb.value()), "xl/_rels/workbook.bin.rels", &rels));
+  const std::size_t at = rels.find("Target=\"worksheets/sheet2.bin\"");
+  const std::size_t open = at == std::string::npos ? at : rels.rfind("<Relationship ", at);
+  const std::string worksheet = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet";
+  const std::size_t type = open == std::string::npos ? open : rels.find(worksheet, open);
+  EXPECT_TRUE(type != std::string::npos && type < at) << rels;
+  if (type == std::string::npos || type > at) {
+    return {};
+  }
+  rels.replace(type, worksheet.size(), rel_type);
+  std::vector<std::uint8_t> out = test::replace_part(test::span_of(xlsb.value()), "xl/_rels/workbook.bin.rels", rels);
+  if (body != nullptr) {
+    out = test::replace_part(test::span_of(out), "xl/worksheets/sheet2.bin",
+                             std::string_view(reinterpret_cast<const char*>(body->data()), body->size()));
+  }
+  return out;
+}
+
+// Column A of the second sheet at `rows`.
+std::vector<Value> SecondSheetColumnA(const Workbook& wb, const std::vector<std::uint32_t>& rows) {
+  std::vector<Value> out;
+  for (const std::uint32_t row : rows) {
+    out.push_back(wb.sheet(1).resolve_cell_value(row, 0U));
+  }
+  return out;
+}
+
+constexpr std::string_view kMacroRel = "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet";
+
+// The record stream Excel (Mac 16.115) wrote for the fixture's macro sheet in an .xlsb save.
+std::vector<std::uint8_t> ExcelMacroSheetBin() {
+  return ReadFile(std::string(FORMULON_FIXTURES_DIR) + "/excel/macrosheet_reference/macro_sheet_values.bin");
+}
+
+// An .xlsb macro sheet loads its stored values as the .xlsx one does: a reference into it reads them.
+TEST(MacroSheetReference, AnXlsbMacroSheetLoadsItsStoredValues) {
+  const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
+  ASSERT_FALSE(body.empty());
+  auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  ASSERT_EQ(wb.sheet(1).kind(), SheetKind::kMacrosheet);
+  EXPECT_EQ(SecondSheetColumnA(wb, {0U, 1U, 2U, 3U, 5U}),
+            (std::vector<Value>{Value::number(5.0), Value::text("txt"), Value::error(ErrorCode::NA), Value::number(2.0),
+                                Value::number(10.0)}));
+  EXPECT_EQ(wb.sheet(1).resolve_cell_value(2U, 1U), Value::number(3.0));
+  for (const std::uint32_t row : {3U, 5U}) {
+    const Cell* cell = wb.sheet(1).cell_at(row, 0U);
+    ASSERT_NE(cell, nullptr) << "row " << row;
+    EXPECT_TRUE(cell->formula_text.empty()) << "row " << row;
+  }
+  auto stats = wb.recalc_full(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 2U), Value::number(5.0));
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(5U, 2U), Value::number(10.0));
+}
+
+// An .xlsx save writes an .xlsb macro sheet as a worksheet of its stored values, as the .xlsb save does for an .xlsx
+// one, and names no binary part.
+TEST(MacroSheetReference, AnXlsxSaveWritesAnXlsbMacroSheetAsAWorksheetOfItsStoredValues) {
+  const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
+  auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  auto saved = io::write_ooxml(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string rels;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/_rels/workbook.xml.rels", &rels));
+  EXPECT_EQ(rels.find(".bin"), std::string::npos) << rels;
+  EXPECT_EQ(rels.find("xlMacrosheet"), std::string::npos) << rels;
+  auto back = io::read_ooxml(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const Workbook& wb = back.value().workbook;
+  ASSERT_EQ(wb.sheet_count(), 2U);
+  EXPECT_EQ(wb.sheet(1).kind(), SheetKind::kWorksheet);
+  EXPECT_EQ(wb.sheet(1).name(), "Macro1");
+  EXPECT_EQ(SecondSheetColumnA(wb, {0U, 1U, 5U}),
+            (std::vector<Value>{Value::number(5.0), Value::text("txt"), Value::number(10.0)}));
+}
+
+// The sheet body here is a worksheet record stream under a dialog-sheet relationship: it proves the routing and the
+// save. A dialog sheet loads no cells on either format, so the .xlsx save writes it as an empty worksheet.
+TEST(MacroSheetReference, AnXlsxSaveWritesAnXlsbDialogSheetAsAnEmptyWorksheet) {
+  auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(
+      "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet", nullptr)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_EQ(loaded.value().workbook.sheet(1).kind(), SheetKind::kDialogsheet);
+  EXPECT_EQ(loaded.value().workbook.sheet(1).cell_at(0U, 0U), nullptr);
+  auto saved = io::write_ooxml(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto back = io::read_ooxml(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  EXPECT_EQ(back.value().workbook.sheet(1).kind(), SheetKind::kWorksheet);
+  EXPECT_EQ(back.value().workbook.sheet(1).cell_at(0U, 0U), nullptr);
+}
+
+// An .xlsb save copies an .xlsb macro sheet's part as read and builds no body for it, so its loaded values add no
+// shared string: the table matches the one written for the same part under a dialog-sheet relationship, which loads
+// no cells.
+TEST(MacroSheetReference, AnXlsbSaveOfAnXlsbMacroSheetAddsNoSharedString) {
+  const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
+  std::string sst[2];
+  bool has_sst[2] = {false, false};
+  const std::string_view rel_types[2] = {
+      kMacroRel, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet"};
+  for (std::size_t k = 0; k < 2U; ++k) {
+    auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(rel_types[k], &body)));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    auto saved = io::xlsb::write_xlsb(loaded.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    has_sst[k] = test::extract_part(test::span_of(saved.value()), "xl/sharedStrings.bin", &sst[k]);
+    std::string part;
+    ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet2.bin", &part));
+    EXPECT_EQ(part, std::string(reinterpret_cast<const char*>(body.data()), body.size()));
+  }
+  EXPECT_EQ(has_sst[0], has_sst[1]);
+  EXPECT_EQ(sst[0], sst[1]);
+}
+
+// A macro sheet record that does not decode is passed over and a stream that stops framing ends the read: the load
+// keeps the values before and around it. Row 0 holds an Isst past the one-entry table at A1 and an RK 7 at B1, then
+// a record whose length runs past the part.
+TEST(MacroSheetReference, AnUndecodableXlsbMacroSheetRecordIsSkipped) {
+  const std::vector<std::uint8_t> body = {
+      0x00, 0x04, 0x00, 0x00, 0x00, 0x00,                                                  // BrtRowHdr row 0
+      0x07, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x63, 0x00, 0x00, 0x00,  // BrtCellIsst A1 99
+      0x02, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1E, 0x00, 0x00, 0x00,  // BrtCellRk B1 7
+      0x02, 0x40, 0x02, 0x00};                                                             // truncated record
+  auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Workbook& wb = loaded.value().workbook;
+  EXPECT_EQ(wb.sheet(1).resolve_cell_value(0U, 0U), Value::blank());
+  EXPECT_EQ(wb.sheet(1).resolve_cell_value(0U, 1U), Value::number(7.0));
 }
 
 }  // namespace

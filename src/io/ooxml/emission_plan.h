@@ -261,6 +261,11 @@ std::string SheetRelsPartPath(std::size_t index);
 /// for any other sheet.
 std::string ConvertedChartsheetPath(const Sheet& sheet);
 
+/// Whether an .xlsx save keeps an opaque sheet as its own part (verbatim, or a
+/// converted chartsheet). An .xlsb macro or dialog sheet is written as a
+/// worksheet of its stored values instead, as the .xlsb save does for an .xlsx one.
+bool IsKeptOpaqueSheet(const Sheet& sheet);
+
 /// Workbook-rels layout: sheets take rId1..rId(N), styles rId(N+1), the
 /// generated shared strings (when present) the next id, and the pivot caches,
 /// external links and retained relationships follow in that order.

@@ -305,7 +305,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
   const PassthroughPartIndex source_index(wb.passthrough_parts());
   for (std::size_t i = 0; i < sheet_count; ++i) {
     const Sheet& sheet = wb.sheet(i);
-    if (!sheet.is_opaque_ooxml_sheet()) {
+    if (!IsKeptOpaqueSheet(sheet)) {
       continue;
     }
     if (source_index.find(sheet.opaque_ooxml_part_path()) == nullptr) {
@@ -378,7 +378,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
   // Sheet-independent, so computed once for every sheet's lookup.
   const std::vector<xlsb::NameShape> defined_shapes = defined_name_shapes(wb);
   for (std::size_t i = 0; i < sheet_count; ++i) {
-    if (wb.sheet(i).is_opaque_ooxml_sheet()) {
+    if (IsKeptOpaqueSheet(wb.sheet(i))) {
       continue;
     }
     const auto& sheet_tables = plan.tables_by_sheet[i];

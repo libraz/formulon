@@ -183,6 +183,10 @@ std::unordered_set<std::string> BuildGeneratedPathSet(const Workbook& wb, bool e
   paths.insert(std::string(kWorkbookBinPath));
   paths.insert(std::string(kWorkbookBinRelsPath));
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    // A retained sheet's part and relationships are written from passthrough, at whatever path they were read from.
+    if (is_retained_binary_sheet(wb.sheet(i))) {
+      continue;
+    }
     paths.insert(sheet_part_path(i + 1U));
     paths.insert(sheet_rels_part_path(i + 1U));
   }
