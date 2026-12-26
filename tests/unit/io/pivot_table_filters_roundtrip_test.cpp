@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 #include "io/pivot_table_reader.h"
 #include "io/pivot_table_writer.h"
+#include "pivot/filter_engine.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "pivot_table_reader_test_helpers.h"
@@ -337,6 +338,27 @@ TEST(PivotFiltersRoundTrip, EditingTheListKeepsRetainedEntriesInPlace) {
   EXPECT_EQ(block.rfind("<filters count=\"5\">", 0), 0U) << block;
   EXPECT_NE(block.find("type=\"captionBeginsWith\" evalOrder=\"-1\" id=\"8\""), std::string::npos) << block;
   EXPECT_LT(block.find("Q2"), block.find("captionBeginsWith"));
+}
+
+// Removing a field's value filters keeps its `measureFilter` as read; the
+// flag on a field with no value filter is a form found in Excel-saved files.
+TEST(PivotFiltersRoundTrip, RemovingValueFiltersKeepsTheFieldsMeasureFilterAsRead) {
+  std::string source = MixedFiltersDefinition();
+  const std::string plain = "<pivotField axis=\"axisRow\" showAll=\"0\"/>";
+  const std::size_t at = source.find(plain);
+  ASSERT_NE(at, std::string::npos);
+  source.replace(at, plain.size(), "<pivotField axis=\"axisRow\" showAll=\"0\" measureFilter=\"1\"/>");
+  auto table_or = read_pivot_table_definition(Bytes(source));
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  pivot::PivotTable& table = table_or.value();
+  table.erase_active_filters_if([](const pivot::PivotFilter& f) { return pivot::is_value_filter_type(f.type); });
+  const std::string written = write_pivot_table_definition(table);
+  const std::string block = FiltersBlock(written);
+  EXPECT_EQ(block.find("type=\"count\""), std::string::npos) << block;
+  EXPECT_EQ(block.find("type=\"percent\""), std::string::npos) << block;
+  EXPECT_NE(written.find("<pivotField axis=\"axisRow\" showAll=\"0\" measureFilter=\"1\""), std::string::npos)
+      << written;
+  EXPECT_EQ(CountOccurrences(written, "measureFilter"), 1U) << written;
 }
 
 // A decoded entry whose field moved is re-serialised against the new index
