@@ -29,7 +29,6 @@ using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::find_cache;
@@ -191,9 +190,6 @@ fm_status_t fill_data_field(const formulon::Workbook& workbook, const formulon::
 fm_status_t prepare_data_field(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                const fm_pivot_data_field_t& spec, std::optional<std::size_t> replace_index,
                                formulon::pivot::PivotTable** table, formulon::pivot::PivotDataField* df) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   if (auto rc = check_record_size(spec); rc != 0) {
     return rc;
   }

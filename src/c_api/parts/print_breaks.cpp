@@ -19,7 +19,6 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_index;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
@@ -74,9 +73,6 @@ void erase_break(std::vector<ManualBreak>& breaks, std::uint32_t index) {
 /// A null record removes the break; `first == last == 0` takes the whole span.
 fm_status_t set_break(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t index, bool rows,
                       const std::uint32_t* first_in, const std::uint32_t* last_in, const int32_t* manual_in) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   if (auto rc = rows ? check_row_index(index) : check_column_index(index); rc != 0) {
     return rc;
   }
@@ -115,9 +111,6 @@ fm_status_t break_count(const fm_workbook_t* wb, std::size_t sheet_index, bool r
   if (out_count == nullptr) {
     return null_argument("out_count");
   }
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   const SheetPrintSettings& print = wb->workbook().sheet(sheet_index).print_settings();
   *out_count = rows ? print.manual_row_breaks.size() : print.manual_col_breaks.size();
   return 0;
@@ -131,9 +124,6 @@ fm_status_t break_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size
     return null_argument("out");
   }
   if (auto rc = check_record_size(*out); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }
   const SheetPrintSettings& print = wb->workbook().sheet(sheet_index).print_settings();

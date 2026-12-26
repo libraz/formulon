@@ -1132,13 +1132,6 @@ fm_status_t check_sheet(const fm_workbook_t* wb, std::size_t sheet_index, SheetU
   return check_sheet_use(wb, sheet_index, use);
 }
 
-fm_status_t check_sheet_row(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
-  return check_row_index(row);
-}
-
 fm_status_t check_sheet_cell(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use, std::uint32_t row,
                              std::uint32_t col) {
   if (auto rc = check_sheet(wb, sheet_index, use); rc != 0) {

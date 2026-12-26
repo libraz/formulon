@@ -25,7 +25,6 @@
 
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
@@ -70,10 +69,7 @@ formulon::Arena make_eval_arena() {
   return formulon::Arena(formulon::kDefaultArenaChunkBytes, formulon::kMaxEvalArenaBytes);
 }
 
-fm_status_t check_adhoc_cell(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
+fm_status_t check_adhoc_cell(uint32_t row, uint32_t col) {
   return check_sheet_rect(row, col, row, col);
 }
 
@@ -110,7 +106,7 @@ extern "C" fm_status_t fm_sheet_evaluate_formula_array(const fm_workbook_t* wb, 
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_adhoc_cell(wb, sheet_index, row, col); rc != 0) {
+  if (auto rc = check_adhoc_cell(row, col); rc != 0) {
     return rc;
   }
   if (auto rc = check_utf8({formula}); rc != 0) {
@@ -210,7 +206,7 @@ extern "C" fm_status_t fm_sheet_evaluate_cf_formula(const fm_workbook_t* wb, siz
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_adhoc_cell(wb, sheet_index, row, col); rc != 0) {
+  if (auto rc = check_adhoc_cell(row, col); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet_rect(anchor_row, anchor_col, anchor_row, anchor_col); rc != 0) {

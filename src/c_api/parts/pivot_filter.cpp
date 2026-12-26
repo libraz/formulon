@@ -25,7 +25,6 @@ using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
@@ -80,12 +79,6 @@ void payload_to_fm(const FilterPayload& payload, std::int32_t* kind, std::int32_
 fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                  const fm_pivot_filter_t* spec, formulon::pivot::PivotTable** out_table,
                                  formulon::pivot::PivotFilter* out_filter) {
-  if (wb == nullptr || spec == nullptr || out_table == nullptr || out_filter == nullptr) {
-    return null_argument();
-  }
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   if (auto rc = check_record_size(*spec); rc != 0) {
     return rc;
   }

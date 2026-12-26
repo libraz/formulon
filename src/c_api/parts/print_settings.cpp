@@ -60,7 +60,6 @@ using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::fragment_within_size_limit;
@@ -170,12 +169,6 @@ constexpr FragmentSlot kSheetPrSlot{&SheetPrintSettings::sheet_pr_xml, "sheetPr"
 fm_status_t get_fragment(const fm_workbook_t* wb, std::size_t sheet_index, const FragmentSlot& slot,
                          const char** out_xml) {
   clear_last_error();
-  if (out_xml == nullptr) {
-    return null_argument("out_xml");
-  }
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   *out_xml = publish_scratch(wb, wb->workbook().sheet(sheet_index).print_settings().*slot.member);
   return 0;
 }
@@ -188,9 +181,6 @@ fm_status_t set_chartsheet_sheet_pr(SheetPrintSettings& print, std::string_view 
 /// not one element and is refused.
 fm_status_t set_fragment(fm_workbook_t* wb, std::size_t sheet_index, const FragmentSlot& slot, const char* xml) {
   clear_last_error();
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   const std::string_view fragment(xml != nullptr ? xml : "");
   std::string stored;
   if (xml != nullptr) {

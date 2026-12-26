@@ -40,7 +40,6 @@ using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_span;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
@@ -67,20 +66,6 @@ fm_status_t check_bounded(double value, double max, const char* field) {
     return invalid_argument("value is above the limit", std::string(field) + "=" + formulon::fixed_string(value, 6));
   }
   return 0;
-}
-
-fm_status_t check_sheet_column_span(const fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
-  return check_column_span(first, last);
-}
-
-fm_status_t check_sheet_row_span(const fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
-  return check_row_span(first, last);
 }
 
 }  // namespace
@@ -174,7 +159,7 @@ extern "C" fm_status_t fm_sheet_set_column_width(fm_workbook_t* wb, size_t sheet
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_column_span(first, last); rc != 0) {
     return rc;
   }
   if (auto rc = check_bounded(width, kMaxColumnWidthChars, "width_chars"); rc != 0) {
@@ -197,7 +182,7 @@ extern "C" fm_status_t fm_sheet_reset_column_width(fm_workbook_t* wb, size_t she
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_column_span(first, last); rc != 0) {
     return rc;
   }
   formulon::SheetLayout& layout = wb->workbook().sheet(sheet_index).mutable_layout();
@@ -219,7 +204,7 @@ extern "C" fm_status_t fm_sheet_set_column_hidden(fm_workbook_t* wb, size_t shee
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_column_span(first, last); rc != 0) {
     return rc;
   }
   overlay_column_span(
@@ -235,7 +220,7 @@ extern "C" fm_status_t fm_sheet_set_column_outline(fm_workbook_t* wb, size_t she
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_column_span(first, last); rc != 0) {
     return rc;
   }
   if (auto rc = check_enum_domain(level, 0, kMaxOutlineLevel, "level"); rc != 0) {
@@ -272,7 +257,7 @@ extern "C" fm_status_t fm_sheet_set_column_collapsed(fm_workbook_t* wb, size_t s
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_column_span(first, last); rc != 0) {
     return rc;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -288,7 +273,7 @@ extern "C" fm_status_t fm_sheet_set_column_xf_index(fm_workbook_t* wb, size_t sh
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_column_span(first, last); rc != 0) {
     return rc;
   }
   if (auto rc = check_cell_xf_index(wb, xf_index); rc != 0) {
@@ -304,7 +289,7 @@ extern "C" fm_status_t fm_sheet_reset_column_xf_index(fm_workbook_t* wb, size_t 
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_column_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_column_span(first, last); rc != 0) {
     return rc;
   }
   formulon::set_column_style_span(wb->workbook().sheet(sheet_index).mutable_layout(), first, last, false, 0U);
@@ -374,7 +359,7 @@ struct RowHeightEdit {
 fm_status_t store_row_height(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last, double height,
                              bool custom) {
   clear_last_error();
-  if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_row_span(first, last); rc != 0) {
     return rc;
   }
   if (auto rc = check_bounded(height, kMaxRowHeightPt, "height_pt"); rc != 0) {
@@ -443,7 +428,7 @@ extern "C" fm_status_t fm_sheet_set_row_hidden(fm_workbook_t* wb, size_t sheet_i
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_row_span(first, last); rc != 0) {
     return rc;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -459,7 +444,7 @@ extern "C" fm_status_t fm_sheet_set_row_outline(fm_workbook_t* wb, size_t sheet_
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_row_span(first, last); rc != 0) {
     return rc;
   }
   if (auto rc = check_enum_domain(level, 0, kMaxOutlineLevel, "level"); rc != 0) {
@@ -490,7 +475,7 @@ extern "C" fm_status_t fm_sheet_set_row_collapsed(fm_workbook_t* wb, size_t shee
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_row_span(first, last); rc != 0) {
     return rc;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -506,7 +491,7 @@ extern "C" fm_status_t fm_sheet_set_row_xf_index(fm_workbook_t* wb, size_t sheet
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_row_span(first, last); rc != 0) {
     return rc;
   }
   if (auto rc = check_cell_xf_index(wb, xf_index); rc != 0) {
@@ -523,7 +508,7 @@ extern "C" fm_status_t fm_sheet_reset_row_xf_index(fm_workbook_t* wb, size_t she
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_row_span(first, last); rc != 0) {
     return rc;
   }
   formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
@@ -534,14 +519,7 @@ extern "C" fm_status_t fm_sheet_reset_row_xf_index(fm_workbook_t* wb, size_t she
 namespace {
 
 // Validates a selection rect and copies it into the engine's form.
-fm_status_t resolve_style_rect(const fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
-                               formulon::StyleRect* out) {
-  if (range == nullptr) {
-    return null_argument();
-  }
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
+fm_status_t resolve_style_rect(const fm_cell_rect_t* range, formulon::StyleRect* out) {
   if (auto rc = check_sheet_rect(*range); rc != 0) {
     return rc;
   }
@@ -561,7 +539,7 @@ fm_status_t range_style_bases_into(const fm_workbook_t* wb, size_t sheet_index, 
   }
   *out_count = 0U;
   formulon::StyleRect rect;
-  if (auto rc = resolve_style_rect(wb, sheet_index, range, &rect); rc != 0) {
+  if (auto rc = resolve_style_rect(range, &rect); rc != 0) {
     return rc;
   }
   std::vector<formulon::StyleCell> skipped(excluded_count);
@@ -616,7 +594,7 @@ extern "C" fm_status_t fm_sheet_get_cell_xf_indices(const fm_workbook_t* wb, siz
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_style_rect(wb, sheet_index, range, &rect); rc != 0) {
+  if (auto rc = resolve_style_rect(range, &rect); rc != 0) {
     return rc;
   }
   ASSIGN_OR_RETURN_WITH(auto total, wb->workbook().count_cell_xf_indices(sheet_index, rect), set_last_error);
@@ -644,7 +622,7 @@ extern "C" fm_status_t fm_sheet_remap_range_xfs(fm_workbook_t* wb, size_t sheet_
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_style_rect(wb, sheet_index, range, &rect); rc != 0) {
+  if (auto rc = resolve_style_rect(range, &rect); rc != 0) {
     return rc;
   }
   std::vector<formulon::XfRemap> map(count);
@@ -673,7 +651,7 @@ extern "C" fm_status_t fm_sheet_snapshot_range_xfs(const fm_workbook_t* wb, size
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_style_rect(wb, sheet_index, range, &rect); rc != 0) {
+  if (auto rc = resolve_style_rect(range, &rect); rc != 0) {
     return rc;
   }
   ASSIGN_OR_RETURN_WITH(auto bytes, wb->workbook().snapshot_range_style(sheet_index, rect), set_last_error);
@@ -698,7 +676,7 @@ extern "C" fm_status_t fm_sheet_reset_row_height(fm_workbook_t* wb, size_t sheet
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_row_span(wb, sheet_index, first, last); rc != 0) {
+  if (auto rc = check_row_span(first, last); rc != 0) {
     return rc;
   }
   formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);

@@ -734,9 +734,6 @@ inline std::int32_t saturate_int32(std::uint32_t value) {
   return static_cast<std::int32_t>(value > kMax ? kMax : value);
 }
 
-// `check_sheet_index` followed by `check_row_index`.
-fm_status_t check_sheet_row(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row);
-
 // `check_sheet` followed by `check_cell_coord`.
 fm_status_t check_sheet_cell(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use, std::uint32_t row,
                              std::uint32_t col);

@@ -29,7 +29,6 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_area;
 using formulon::c_api::parts::check_sheet_cell;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::code_points_to_utf16_units;
@@ -249,17 +248,10 @@ extern "C" fm_status_t fm_sheet_set_cell_show_phonetic(fm_workbook_t* wb, size_t
 
 namespace {
 
-// Shared prologue of the phonetic getters: a non-NULL `out` (named `out_name`
-// in the diagnostic; skipped when `out_name` is NULL), a valid sheet, then the
-// cell at (row, col), left NULL when the cell does not exist.
+// Shared prologue of the phonetic getters: the cell at (row, col), left NULL
+// when the cell does not exist.
 fm_status_t lookup_phonetic_cell(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
-                                 const void* out, const char* out_name, const formulon::Cell** cell) {
-  if (out_name != nullptr && out == nullptr) {
-    return null_argument(out_name);
-  }
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
+                                 const formulon::Cell** cell) {
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }
@@ -279,7 +271,7 @@ extern "C" fm_status_t fm_sheet_get_cell_show_phonetic(const fm_workbook_t* wb, 
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, out_show, "out_show", &cell); rc != 0) {
+  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, &cell); rc != 0) {
     return rc;
   }
   *out_show = cell != nullptr && cell->show_phonetic ? 1 : 0;
@@ -322,7 +314,7 @@ extern "C" fm_status_t fm_sheet_get_cell_phonetic(const fm_workbook_t* wb, size_
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, out_text, "out_text", &cell); rc != 0) {
+  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, &cell); rc != 0) {
     return rc;
   }
   *out_present = 0;
@@ -347,7 +339,7 @@ extern "C" fm_status_t fm_sheet_get_cell_phonetic_run_count(const fm_workbook_t*
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, out_count, "out_count", &cell); rc != 0) {
+  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, &cell); rc != 0) {
     return rc;
   }
   *out_count = cell == nullptr ? 0U : cell->phonetic_runs.size();
@@ -364,7 +356,7 @@ extern "C" fm_status_t fm_sheet_get_cell_phonetic_run_at(const fm_workbook_t* wb
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, out, "out", &cell); rc != 0) {
+  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, &cell); rc != 0) {
     return rc;
   }
   const size_t run_count = cell == nullptr ? 0U : cell->phonetic_runs.size();
@@ -391,7 +383,7 @@ extern "C" fm_status_t fm_sheet_get_cell_phonetic_properties(const fm_workbook_t
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, out, "out", &cell); rc != 0) {
+  if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, &cell); rc != 0) {
     return rc;
   }
   if (auto rc = begin_record(out); rc != 0) {

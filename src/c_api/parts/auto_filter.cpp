@@ -31,7 +31,6 @@ using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
@@ -73,9 +72,6 @@ struct Target {
 };
 
 fm_status_t resolve_sheet(const fm_workbook_t* wb, std::size_t sheet_index, Target* out) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   out->sheet = sheet_index;
   out->filter = wb->workbook().sheet(sheet_index).auto_filter();
   return 0;

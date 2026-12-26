@@ -32,7 +32,6 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_area;
 using formulon::c_api::parts::check_sheet_cell;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::fresh_read_scratch;
@@ -105,11 +104,8 @@ extern "C" fm_status_t fm_workbook_has_dirty_cells(const fm_workbook_t* wb, int3
 
 namespace {
 
-// Checks a circular-reference read of `sheet_index`: a sheet that exists, outside a recalc or host callback.
-fm_status_t check_circular_reference_read(const fm_workbook_t* wb, std::size_t sheet_index) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
+// Checks a circular-reference read happens outside a recalc or host callback.
+fm_status_t check_circular_reference_read() {
   if (formulon::eval::detail::in_engine_reentry_scope()) {
     return set_binding_error(formulon::FormulonErrorCode::kGraphRecalcReentrant,
                              "circular references cannot be read inside a recalc or a host function callback");
@@ -132,7 +128,7 @@ extern "C" fm_status_t fm_sheet_get_circular_reference_count(const fm_workbook_t
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_circular_reference_read(wb, sheet_index); rc != 0) {
+  if (auto rc = check_circular_reference_read(); rc != 0) {
     return rc;
   }
   if (auto rc = formulon::c_api::parts::ensure_calculated(wb); rc != 0) {
@@ -151,7 +147,7 @@ extern "C" fm_status_t fm_sheet_get_circular_reference_at(const fm_workbook_t* w
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_circular_reference_read(wb, sheet_index); rc != 0) {
+  if (auto rc = check_circular_reference_read(); rc != 0) {
     return rc;
   }
   if (auto rc = formulon::c_api::parts::ensure_calculated(wb); rc != 0) {

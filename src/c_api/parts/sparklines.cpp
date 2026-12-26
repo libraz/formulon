@@ -27,7 +27,6 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_spec_from_c;
@@ -258,9 +257,6 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
 // Sheet `sheet_index` for a write. Sparkline groups of an `.xlsb` sheet are read into the
 // extension XML; groups the reader could not decode stay binary and are kept beside it.
 fm_status_t writable_sheet(fm_workbook_t* wb, size_t sheet_index, formulon::Sheet** sheet) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   *sheet = &wb->workbook().sheet(sheet_index);
   return 0;
 }
@@ -269,9 +265,6 @@ fm_status_t writable_sheet(fm_workbook_t* wb, size_t sheet_index, formulon::Shee
 // `*found` is false when the text names no group of the sheet.
 fm_status_t find_group(const fm_workbook_t* wb, size_t sheet_index, const char* group_id, size_t* index, bool* found) {
   *found = false;
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   if (auto rc = check_utf8(group_id, "field=group_id"); rc != 0) {
     return rc;
   }

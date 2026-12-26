@@ -19,10 +19,9 @@ using formulon::c_api::parts::check_column_span;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_record_size;
+using formulon::c_api::parts::check_row_index;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_rect;
-using formulon::c_api::parts::check_sheet_row;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::kWidthPlatformTokens;
 using formulon::c_api::parts::null_argument;
@@ -33,11 +32,8 @@ using formulon::c_api::parts::SheetUse;
 
 namespace {
 
-// Validates the shared `(sheet, mode)` prefix of the geometry entry points.
-fm_status_t check_geometry_args(const fm_workbook_t* wb, size_t sheet_index, int32_t mode) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
+// Validates the `mode` of the geometry entry points.
+fm_status_t check_geometry_mode(int32_t mode) {
   return check_enum_domain(mode, 0, FM_GEOMETRY_MODE_PRINT, "mode");
 }
 
@@ -60,7 +56,7 @@ extern "C" fm_status_t fm_sheet_get_cell_rect_pt(const fm_workbook_t* wb, size_t
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
   }
-  if (auto rc = check_geometry_args(wb, sheet_index, mode); rc != 0) {
+  if (auto rc = check_geometry_mode(mode); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet_rect(*range); rc != 0) {
@@ -95,7 +91,7 @@ extern "C" fm_status_t fm_sheet_get_column_width_pt(const fm_workbook_t* wb, siz
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_geometry_args(wb, sheet_index, mode); rc != 0) {
+  if (auto rc = check_geometry_mode(mode); rc != 0) {
     return rc;
   }
   if (auto rc = check_column_span(col, col); rc != 0) {
@@ -115,7 +111,7 @@ extern "C" fm_status_t fm_sheet_get_row_height_pt(const fm_workbook_t* wb, size_
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_row(wb, sheet_index, row); rc != 0) {
+  if (auto rc = check_row_index(row); rc != 0) {
     return rc;
   }
   *out_pt = formulon::print::effective_row_height_pt(wb->workbook().sheet(sheet_index), row,
@@ -135,7 +131,7 @@ extern "C" fm_status_t fm_sheet_get_width_model(const fm_workbook_t* wb, size_t 
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
   }
-  if (auto rc = check_geometry_args(wb, sheet_index, mode); rc != 0) {
+  if (auto rc = check_geometry_mode(mode); rc != 0) {
     return rc;
   }
   const formulon::ColumnWidthModel model = width_model_for(wb, mode);
@@ -158,7 +154,7 @@ extern "C" fm_status_t fm_sheet_convert_column_chars_to_pt(const fm_workbook_t* 
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_geometry_args(wb, sheet_index, mode); rc != 0) {
+  if (auto rc = check_geometry_mode(mode); rc != 0) {
     return rc;
   }
   if (auto rc = check_finite_non_negative(chars, "chars"); rc != 0) {
@@ -177,7 +173,7 @@ extern "C" fm_status_t fm_sheet_convert_column_pt_to_chars(const fm_workbook_t* 
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_geometry_args(wb, sheet_index, mode); rc != 0) {
+  if (auto rc = check_geometry_mode(mode); rc != 0) {
     return rc;
   }
   if (auto rc = check_finite_non_negative(pt, "pt"); rc != 0) {

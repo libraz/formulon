@@ -39,7 +39,6 @@ using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_spec_to_c;
 using formulon::c_api::parts::ensure_calculated;
@@ -640,9 +639,6 @@ extern "C" fm_status_t fm_sheet_get_chart_preview(const fm_workbook_t* wb, size_
   }
   if (overrides->source_op == FM_PATCH_OP_SET && overrides->source == nullptr) {
     return null_field("source");
-  }
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
   }
   bool present = false;
   if (auto rc = find_chart(wb, sheet_index, object_id, &present); rc != 0 || !present) {

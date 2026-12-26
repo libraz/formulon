@@ -44,7 +44,6 @@ using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
@@ -427,9 +426,6 @@ extern "C" fm_status_t fm_sheet_get_picture(const fm_workbook_t* wb, size_t shee
   *out_bytes = nullptr;
   *out_len = 0;
   reset_record(out_info);
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   ASSIGN_OR_RETURN_WITH(auto objects, formulon::list_drawing_objects(wb->workbook(), sheet_index), set_last_error);
   for (const formulon::DrawingObject& obj : objects) {
     if (obj.object_id != object_id || obj.kind != formulon::DrawingObjectKind::kPicture) {
@@ -736,9 +732,6 @@ extern "C" fm_status_t fm_sheet_snapshot_drawing(const fm_workbook_t* wb, size_t
     return null_argument();
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }
   ASSIGN_OR_RETURN_WITH(const std::vector<std::uint8_t> bytes,

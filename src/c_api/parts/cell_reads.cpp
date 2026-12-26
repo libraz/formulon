@@ -43,7 +43,6 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula;
 using formulon::c_api::parts::display_formula_text;
@@ -373,14 +372,8 @@ namespace {
 // out under the sheet lock.
 fm_status_t read_stored_formula(const fm_workbook_t* wb, size_t sheet_index, std::uint32_t& row, std::uint32_t& col,
                                 int32_t* out_present, const char** out_formula, std::string* out_text) {
-  if (out_present == nullptr || out_formula == nullptr) {
-    return null_argument();
-  }
   *out_present = 0;
   *out_formula = nullptr;
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }

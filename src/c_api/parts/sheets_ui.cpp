@@ -29,7 +29,6 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_area;
 using formulon::c_api::parts::check_sheet_cell;
-using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_stored_formula;
 using formulon::c_api::parts::check_utf8;
@@ -66,18 +65,12 @@ fm_status_t sheet_item_count(const fm_workbook_t* wb, std::size_t sheet_index, s
   if (out_count == nullptr) {
     return null_argument("out_count");
   }
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   *out_count = size_of(wb->workbook().sheet(sheet_index));
   return 0;
 }
 
 template <typename GetItems>
 fm_status_t remove_sheet_item_at(fm_workbook_t* wb, std::size_t sheet_index, std::size_t index, GetItems get_items) {
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   auto& list = get_items(wb->workbook().sheet(sheet_index));
   if (auto rc = check_index(index, list.size(), "index"); rc != 0) {
     return rc;
@@ -466,9 +459,6 @@ extern "C" fm_status_t fm_sheet_get_comment(const fm_workbook_t* wb, std::size_t
     return rc;
   }
   *out_present = 0;
-  if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
-    return rc;
-  }
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }

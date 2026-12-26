@@ -726,9 +726,6 @@ extern "C" fm_status_t fm_sheet_set_pivot_row_field_order(fm_workbook_t* wb, std
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
   if (count > 0 && indices == nullptr) {
     return null_argument("indices");
   }
@@ -754,9 +751,6 @@ extern "C" fm_status_t fm_sheet_set_pivot_column_field_order(fm_workbook_t* wb, 
   clear_last_error();
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
-  }
-  if (wb == nullptr) {
-    return null_argument("wb");
   }
   if (count > 0 && indices == nullptr) {
     return null_argument("indices");
