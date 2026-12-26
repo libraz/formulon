@@ -112,6 +112,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/data_validation_roundtrip_test.cpp
   unit/io/defined_names_test.cpp
   unit/io/loaded_builtin_name_fold_test.cpp
+  unit/io/loaded_name_reader_key_test.cpp
   unit/io/dxf_compaction_roundtrip_test.cpp
   unit/io/dxf_order_golden_test.cpp
   unit/io/dxf_border_presence_test.cpp

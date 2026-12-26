@@ -49,6 +49,7 @@ const parser::AstNode* cell_formula_root(const Cell& cell, Arena& arena);
 std::unique_ptr<FormulaTree> keep_formula_tree(PreparedFormula& formula, const FormulaTree::Ledger& ledger);
 /// Replaces the formula text at `(row, col)` (`Sheet::set_cell_formula_text`)
 /// together with its kept parse; past the budget the cell keeps the text alone.
+/// It does not register the cell: a caller whose new text binds differently registers it again.
 void rewrite_cell_formula_text(Sheet& sheet, std::uint32_t row, std::uint32_t col, std::string text,
                                const FormulaTree::Ledger& ledger);
 

@@ -51,6 +51,7 @@
 #include "sheet.h"
 #include "sheet_name.h"
 #include "styles.h"
+#include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/index_sort.h"
@@ -538,6 +539,9 @@ void Workbook::respell_loaded_formulas(ExcelLocale locale, const std::vector<Loa
           parser::order_area_corners(eval::order_loaded_qualifiers(*this, column.totals_row_formula));
     }
   }
+  std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+  Arena parser_arena;
   for (std::size_t index = 0; index < sheets_.size(); ++index) {
     Sheet& sheet = sheets_[index];
     for (const CellAddress address : sheet.all_formula_cells()) {
@@ -546,8 +550,15 @@ void Workbook::respell_loaded_formulas(ExcelLocale locale, const std::vector<Loa
         continue;
       }
       std::string text = eval::spell_loaded_cell_formula(*this, index, locale, folds, cell->formula_text);
-      if (text != cell->formula_text) {
-        rewrite_cell_formula_text(sheet, address.row, address.col, std::move(text), kept_tree_bytes_);
+      if (text == cell->formula_text) {
+        continue;
+      }
+      rewrite_cell_formula_text(sheet, address.row, address.col, std::move(text), kept_tree_bytes_);
+      // The respelling binds a name the file's spelling reached only through the load's renames, so the cell
+      // registers again under what it now reads.
+      parser_arena.reset();
+      if (const parser::AstNode* root = cell_formula_root(*sheet.cell_at(address.row, address.col), parser_arena)) {
+        mutator.register_formula(make_node(index, address.row, address.col), *root, *this);
       }
     }
   }

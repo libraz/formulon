@@ -184,21 +184,26 @@ void add_unique(std::vector<T>& items, T item) {
   }
 }
 
-void record_name_key(WalkState& state, std::int32_t scope, std::string_view name) {
-  add_unique(state.out->names, NameRefKey{scope, name_record_key(name)});
+// The key a lookup of `spelling` records: that of the definition it bound, so a spelling only a fold equates to
+// the definition is still that definition's reader; the spelling's own when it bound nothing.
+std::string bound_name_key(const DefinedName* bound, std::string_view spelling) {
+  return name_record_key(bound != nullptr ? std::string_view(bound->name) : spelling);
 }
 
-// Records a lookup of table `table_name`; an implicit (empty) table name records nothing.
+// Records a lookup of table `table_name` under the key of the table it resolves to, else under its own spelling; an
+// implicit (empty) table name records nothing.
 void record_table_key(WalkState& state, std::string_view table_name) {
   if (table_name.empty()) {
     return;
   }
-  add_unique(state.out->tables, name_record_key(table_name));
+  const std::vector<TableMetadata>& tables = state.workbook->tables();
+  const std::size_t index = sheet_names::resolve_table(tables, table_name);
+  add_unique(state.out->tables,
+             name_record_key(index != sheet_names::kNotFound ? std::string_view(tables[index].name) : table_name));
 }
 
 // Records a lookup in `scope` that falls back to the workbook scope.
-void record_scoped_name_lookup(WalkState& state, std::int32_t scope, std::string_view name) {
-  std::string key = name_record_key(name);
+void record_scoped_name_lookup(WalkState& state, std::int32_t scope, std::string key) {
   add_unique(state.out->names, NameRefKey{scope, key});
   add_unique(state.out->names, NameRefKey{NameRefKey::kBookScope, std::move(key)});
 }
@@ -221,8 +226,10 @@ const DefinedName* find_name_ref_definition(const parser::AstNode& name_ref, Wal
     if (!parser::is_self_book_name_ref(name_ref)) {
       return nullptr;
     }
-    record_name_key(state, NameRefKey::kAnyScope, name_ref.as_external_ref_name());
-    return find_self_book_defined_name(*state.workbook, name_ref.as_external_ref_name());
+    const DefinedName* def = find_self_book_defined_name(*state.workbook, name_ref.as_external_ref_name());
+    add_unique(state.out->names,
+               NameRefKey{NameRefKey::kAnyScope, bound_name_key(def, name_ref.as_external_ref_name())});
+    return def;
   }
   const std::string_view sheet = name_ref.as_name_sheet();
   if (!sheet.empty()) {
@@ -230,11 +237,14 @@ const DefinedName* find_name_ref_definition(const parser::AstNode& name_ref, Wal
     if (!find_sheet_index(*state.workbook, sheet, &sheet_id)) {
       return nullptr;
     }
-    record_scoped_name_lookup(state, static_cast<std::int32_t>(sheet_id), name_ref.as_name());
-    return find_defined_name(*state.workbook, static_cast<std::uint16_t>(sheet_id), name_ref.as_name());
+    const DefinedName* def =
+        find_defined_name(*state.workbook, static_cast<std::uint16_t>(sheet_id), name_ref.as_name());
+    record_scoped_name_lookup(state, static_cast<std::int32_t>(sheet_id), bound_name_key(def, name_ref.as_name()));
+    return def;
   }
-  record_scoped_name_lookup(state, state.name_scope_sheet_id, name_ref.as_name());
-  return find_defined_name(*state.workbook, state.name_scope_sheet_id, name_ref.as_name());
+  const DefinedName* def = find_defined_name(*state.workbook, state.name_scope_sheet_id, name_ref.as_name());
+  record_scoped_name_lookup(state, state.name_scope_sheet_id, bound_name_key(def, name_ref.as_name()));
+  return def;
 }
 
 // The definition an unqualified call name denotes; records the lookup only on a hit, since a call name that
@@ -242,7 +252,7 @@ const DefinedName* find_name_ref_definition(const parser::AstNode& name_ref, Wal
 const DefinedName* find_call_name_definition(std::string_view name, WalkState& state) {
   const DefinedName* def = find_defined_name(*state.workbook, state.name_scope_sheet_id, name);
   if (def != nullptr) {
-    record_scoped_name_lookup(state, state.name_scope_sheet_id, name);
+    record_scoped_name_lookup(state, state.name_scope_sheet_id, bound_name_key(def, name));
   }
   return def;
 }
