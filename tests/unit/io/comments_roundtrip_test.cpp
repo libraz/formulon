@@ -392,6 +392,59 @@ TEST(CommentRuns, SettingTheTextThroughTheApiClearsTheRuns) {
   EXPECT_NE(xml.find("<r><t xml:space=\"preserve\">plain</t></r>"), std::string::npos) << xml;
 }
 
+// A `<text>` with a direct `<t>` ahead of its runs keeps that text as an unformatted first run, so the save writes
+// what the read holds.
+TEST(CommentRuns, ADirectTextAheadOfTheRunsIsKeptAsAPlainRun) {
+  const std::string xml =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+      "<comments xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+      "<authors><author>Bob</author></authors><commentList>"
+      "<comment ref=\"A1\" authorId=\"0\"><text><t>A</t><r><rPr><b/></rPr><t>B</t></r></text></comment>"
+      "</commentList></comments>";
+  auto read = read_comments(AsBytes(xml));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_EQ(read.value().size(), 1U);
+  EXPECT_EQ(read.value()[0].text, "AB");
+  ASSERT_EQ(read.value()[0].runs.size(), 2U);
+  EXPECT_EQ(read.value()[0].runs[0].text, "A");
+  EXPECT_FALSE(read.value()[0].runs[0].font.has_value());
+  auto back = read_comments(AsBytes(write_comments(read.value())));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_EQ(back.value().size(), 1U);
+  EXPECT_EQ(back.value()[0].text, "AB");
+}
+
+// `x:ClientData` children come in any order; `<x:RowHidden/>` ahead of `<x:Row>` is not the row element.
+TEST(CommentsRoundTrip, ARowHiddenMarkerAheadOfTheRowIsNotTheRow) {
+  const std::string shape =
+      "<v:shape id=\"_x0000_s1025\" type=\"#_x0000_t202\" style=\"visibility:hidden\"><x:ClientData "
+      "ObjectType=\"Note\"><x:RowHidden/><x:Anchor>1, 15, 0, 2, 3, 15, 4, 4</x:Anchor><x:Row>4</x:Row>"
+      "<x:Column>2</x:Column></x:ClientData></v:shape>";
+  std::vector<CellComment> comments(1);
+  comments[0].row = 4;
+  comments[0].col = 2;
+  apply_vml_note_shapes("<xml>" + shape + "</xml>", comments);
+  EXPECT_EQ(comments[0].vml_shape, shape);
+
+  CommentShape moved;
+  moved.row = 6;
+  moved.col = 2;
+  moved.xml = shape;
+  const std::string vml = write_vml_drawing({moved}, 1U);
+  EXPECT_NE(vml.find("<x:RowHidden/>"), std::string::npos) << vml;
+  EXPECT_NE(vml.find("<x:Row>6</x:Row>"), std::string::npos) << vml;
+}
+
+// Drawing 1 owns ids 1025..2048; a kept note on its last id keeps it.
+TEST(CommentsRoundTrip, KeptShapeOnTheLastIdOfItsBlockKeepsTheId) {
+  CommentShape shape;
+  shape.xml =
+      "<v:shape id=\"_x0000_s2048\" type=\"#_x0000_t202\"><x:ClientData ObjectType=\"Note\"><x:Row>0</x:Row>"
+      "<x:Column>0</x:Column></x:ClientData></v:shape>";
+  const std::string vml = write_vml_drawing({shape}, 1U);
+  EXPECT_NE(vml.find("id=\"_x0000_s2048\""), std::string::npos) << vml;
+}
+
 }  // namespace
 }  // namespace io
 }  // namespace formulon

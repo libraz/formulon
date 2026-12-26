@@ -54,6 +54,11 @@ VmlPrefixes vml_prefixes(std::string_view vml);
 /// reads a drawing by namespace, whatever its prefixes.
 std::string canonical_vml_prefixes(std::string_view vml);
 
+/// Offset of the first `<qname` start tag at or after `from` in VML text
+/// whose name ends there (`<x:Row>` but not `<x:RowHidden/>`), or npos.
+/// `qname` is spelled with the canonical prefixes.
+std::size_t find_vml_element(std::string_view text, std::string_view qname, std::size_t from = 0);
+
 /// Copies visibility, box geometry and the shape's element text from the note
 /// shapes of a comment VML drawing onto the `comments` anchored at the same cells. The drawing is
 /// scanned as text, since Excel's VML is not always well-formed XML.

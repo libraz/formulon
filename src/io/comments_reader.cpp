@@ -85,6 +85,13 @@ Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::u
       // guides only attach to shared-string entries), so the unified
       // walker's rPh-skip is a no-op for this path.
       (void)append_rich_text(text, cc.text);
+      // A direct `<t>` ahead of the runs is unformatted text the runs alone would lose.
+      if (pugi::xml_node t = text.child("t"); t && text.child("r")) {
+        TextRun& lead = cc.runs.emplace_back();
+        for (; t; t = t.next_sibling("t")) {
+          AppendOoxmlTextUnescaped(lead.text, t.text().get());
+        }
+      }
       for (pugi::xml_node r = text.child("r"); r; r = r.next_sibling("r")) {
         TextRun& run = cc.runs.emplace_back();
         (void)append_rich_text(r, run.text);
@@ -255,17 +262,29 @@ std::string canonical_vml_prefixes(std::string_view vml) {
   return out;
 }
 
+std::size_t find_vml_element(std::string_view text, std::string_view qname, std::size_t from) {
+  for (std::size_t at = text.find(qname, from); at != std::string_view::npos; at = text.find(qname, at + 1U)) {
+    const std::size_t end = at + qname.size();
+    if (at > 0U && text[at - 1U] == '<' &&
+        (end == text.size() || text[end] == '>' || text[end] == '/' || is_xml_space(text[end]))) {
+      return at - 1U;
+    }
+  }
+  return std::string_view::npos;
+}
+
 namespace {
 
 constexpr std::string_view kShapeOpen = "<v:shape ";
 constexpr std::string_view kShapeClose = "</v:shape>";
 
-/// The text between `<tag ...>` and `</tag>` inside `block`, or empty.
-std::string_view ElementText(std::string_view block, std::string_view open_tag, std::string_view close_tag) {
-  const std::size_t open = block.find(open_tag);
+/// The text between `<qname ...>` and `</qname>` inside `block`, or empty.
+std::string_view ElementText(std::string_view block, std::string_view qname) {
+  const std::size_t open = find_vml_element(block, qname);
   if (open == std::string_view::npos) {
     return {};
   }
+  const std::string close_tag = "</" + std::string(qname) + ">";
   const std::size_t start = block.find('>', open);
   const std::size_t end = block.find(close_tag, open);
   if (start == std::string_view::npos || end == std::string_view::npos || end < start) {
@@ -332,14 +351,14 @@ void apply_vml_note_shapes(std::string_view source, std::vector<CellComment>& co
     at = vml.find(kShapeOpen, end + kShapeClose.size());
     const std::string_view shape = vml.substr(shape_at, end - shape_at);
     const std::size_t tag_end = shape.find('>');
-    const std::string_view client = ElementText(shape, "<x:ClientData", "</x:ClientData>");
+    const std::string_view client = ElementText(shape, "x:ClientData");
     if (tag_end == std::string_view::npos || shape.find("ObjectType=\"Note\"") == std::string_view::npos) {
       continue;
     }
     std::int64_t row = 0;
     std::int64_t col = 0;
-    if (!ParseInt(ElementText(client, "<x:Row", "</x:Row>"), row) ||
-        !ParseInt(ElementText(client, "<x:Column", "</x:Column>"), col) || row < 0 || col < 0) {
+    if (!ParseInt(ElementText(client, "x:Row"), row) || !ParseInt(ElementText(client, "x:Column"), col) || row < 0 ||
+        col < 0) {
       continue;
     }
     if (row > std::numeric_limits<std::uint32_t>::max() || col > std::numeric_limits<std::uint32_t>::max()) {
@@ -350,9 +369,9 @@ void apply_vml_note_shapes(std::string_view source, std::vector<CellComment>& co
       CellComment& comment = comments[found->second];
       comment.vml_shape = std::string(vml.substr(shape_at, end + kShapeClose.size() - shape_at));
       comment.visible = shape.substr(0, tag_end).find("visibility:visible") != std::string_view::npos ||
-                        client.find("<x:Visible") != std::string_view::npos;
+                        find_vml_element(client, "x:Visible") != std::string_view::npos;
       // Eight comma-separated integers; anything else leaves the default box.
-      std::string_view anchor = ElementText(client, "<x:Anchor", "</x:Anchor>");
+      std::string_view anchor = ElementText(client, "x:Anchor");
       std::array<std::int32_t, 8> box{};
       bool ok = !anchor.empty();
       for (std::size_t k = 0; k < box.size() && ok; ++k) {

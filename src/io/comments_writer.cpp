@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/comments_reader.h"
 #include "io/ooxml/cell_ref_writer.h"
 #include "io/ooxml_defs.h"
 #include "io/styles_writer.h"
@@ -144,9 +145,8 @@ std::array<std::int64_t, 8> NoteBox(const CommentShape& shape) {
 
 /// Replaces the text inside the first `<tag ...>...</tag>` of `xml`; no-op when absent.
 void ReplaceInner(std::string& xml, std::string_view tag, std::string_view value) {
-  const std::string open = "<" + std::string(tag);
   const std::string close = "</" + std::string(tag) + ">";
-  const std::size_t at = xml.find(open);
+  const std::size_t at = find_vml_element(xml, tag);
   const std::size_t start = at == std::string::npos ? at : xml.find('>', at);
   const std::size_t end = start == std::string::npos ? start : xml.find(close, start);
   if (end != std::string::npos) {
@@ -173,9 +173,8 @@ void PatchVisibility(std::string& xml, bool visible) {
   } else if (!visible && tag_end != std::string::npos) {
     xml.insert(tag_end, " style=\"visibility:hidden\"");
   }
-  const std::size_t marker = xml.find("<x:Visible");
-  const bool has_marker = marker != std::string::npos && marker + 10U < xml.size() &&
-                          (xml[marker + 10U] == '/' || xml[marker + 10U] == '>' || xml[marker + 10U] == ' ');
+  const std::size_t marker = find_vml_element(xml, "x:Visible");
+  const bool has_marker = marker != std::string::npos;
   if (has_marker && !visible) {
     const std::size_t close = xml.find('>', marker);
     const bool self_closed = close != std::string::npos && xml[close - 1U] == '/';
@@ -268,7 +267,7 @@ std::string write_vml_drawing(const std::vector<CommentShape>& shapes, std::uint
     if (number == 0U) {
       continue;
     }
-    renumber[i] = number < block_first || number >= block_first + 1023U || !used.insert(number).second;
+    renumber[i] = number < block_first || number > block_first + 1023U || !used.insert(number).second;
   }
   std::uint64_t next_shape = block_first;
   for (std::size_t i = 0; i < shapes.size(); ++i) {
