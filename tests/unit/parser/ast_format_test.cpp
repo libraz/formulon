@@ -1043,6 +1043,13 @@ TEST(AstFormat, RespelledStorageFallsBackOnTokenMismatch) {
   EXPECT_EQ(respell_storage_over_source("MINIFS(A1:B2,B1)", "_xlfn.MINIFS(A1:B2 B1)"), "_xlfn.MINIFS(A1:B2 B1)");
 }
 
+// A called built-in's `_xludf.` is a prefix edit over the typed name, spaces kept; a genuine UDF name stays as stored.
+TEST(AstFormat, RespelledStorageTakesAUdfPrefix) {
+  EXPECT_EQ(respell_storage_over_source("( sum )( 1 )", "(_xludf.SUM)(1)"), "( _xludf.SUM )( 1 )");
+  EXPECT_EQ(respell_storage_over_source("_xludf.FOO(1)", "_xludf.FOO(1)"), "_xludf.FOO(1)");
+  EXPECT_EQ(respell_storage_over_source("( BAR )( 1 )", "(_xludf.SUM)(1)"), "(_xludf.SUM)(1)");
+}
+
 // Excel's on-disk spelling of the postfix `#` operator is a call to the
 // hidden `_xlfn.ANCHORARRAY` name, not the bare `<ref>#` the formula bar
 // shows. `format_formula` (the canonical/formula-bar form) must keep the

@@ -226,7 +226,8 @@ struct StorageBuiltinCallTest {
 /// `'[1]S1:S2'!A1`, `[1]!Name`); every reference must bind to a link.
 /// Without one, the book is spelled as `format_formula` spells it.
 /// Each of `function_values` (`NameRef`s naming a built-in used as a value,
-/// `=TYPE(SUM)`) is written `_xleta.` plus the upper-cased name.
+/// `=TYPE(SUM)`) is written `_xleta.` plus the upper-cased name, or `_xludf.`
+/// plus it where it is called (`(SUM)(1)` is stored `(_xludf.SUM)(1)`).
 /// A call `builtin_calls` accepts is written as a function call even inside
 /// the scope of a binding of the same name.
 std::string format_formula_storage(const AstNode& node, StorageFunctionNameSpeller spell,

@@ -552,8 +552,14 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
         }
         break;
       }
-      // A call through a reference (A1(1)) is not a call to a known function.
-      const NodeKind callee = node.as_lambda_call_callee().kind();
+      // A call through a reference (A1(1)) is not a call to a known function; a built-in's bare name (`(SUM)(1)`) is.
+      const parser::AstNode& callee_node = node.as_lambda_call_callee();
+      const NodeKind callee = callee_node.kind();
+      if (callee == NodeKind::NameRef && callee_node.as_name_sheet().empty() && !is_bound(callee_node.as_name()) &&
+          !(names && names(callee_node).defined) && IsBuiltin(callee_node.as_name())) {
+        flags.always_calculates |= parser::is_volatile_function_name(callee_node.as_name());
+        break;
+      }
       flags.always_calculates |=
           callee != NodeKind::Lambda && callee != NodeKind::LambdaCall && callee != NodeKind::Call;
       break;

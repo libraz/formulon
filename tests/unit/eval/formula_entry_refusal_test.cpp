@@ -150,8 +150,35 @@ TEST(EntryRefusalCallee, AFileKeepsARefusedCallee) {
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
   ASSERT_TRUE(static_cast<bool>(got_sheet)) << got_sheet.message();
-  for (const char* text : {">SUM(1)(1)<", ">IFERROR(A1,0)(1)<", ">(_xleta.SUM)(1)<"}) {
+  for (const char* text : {">SUM(1)(1)<", ">IFERROR(A1,0)(1)<", "<f>(_xludf.SUM)(1)</f>"}) {
     EXPECT_NE(sheet.find(text), std::string::npos) << text << "\n" << sheet;
+  }
+}
+
+// A built-in's bare name called as a value is saved the way Mac Excel resaves `(SUM)(1)`, as `(_xludf.SUM)(1)` with
+// no `ca`, and the `_xleta.` form Excel answers with a repair prompt loads and saves in Excel's resaved form too.
+TEST(EntryRefusalCallee, ACalledBuiltInNameSavesInTheFormExcelResaves) {
+  for (const char* stored : {"<f>(SUM)(1)</f>", "<f ca=\"1\">(_xleta.SUM)(1)</f>"}) {
+    const std::string sheet_xml =
+        std::string(
+            "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+            "<row r=\"1\"><c r=\"A1\">") +
+        stored + "<v>1</v></c></row></sheetData></worksheet>";
+    const std::vector<std::uint8_t> bytes =
+        test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml);
+    auto loaded = io::read_ooxml(test::span_of(bytes));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << stored << ": " << loaded.error().message;
+    Workbook& wb = loaded.value().workbook;
+    const Cell* cell = wb.sheet(0).cell_at(0U, 0U);
+    ASSERT_NE(cell, nullptr) << stored;
+    EXPECT_EQ(cell->formula_text, "=@(SUM)(1)") << stored;
+    auto saved = wb.save();
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    std::string sheet;
+    const ::testing::AssertionResult got_sheet =
+        test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
+    ASSERT_TRUE(static_cast<bool>(got_sheet)) << got_sheet.message();
+    EXPECT_NE(sheet.find("<f>(_xludf.SUM)(1)</f>"), std::string::npos) << stored << "\n" << sheet;
   }
 }
 

@@ -27,10 +27,10 @@ namespace parser {
 namespace {
 
 // True when `stored` is `written` behind one or more storage prefixes; the
-// name itself may differ in case (`_xleta.` upper-cases it).
+// name itself may differ in case (`_xleta.` and a called built-in's `_xludf.` upper-case it).
 bool IsPrefixedSpelling(std::string_view written, std::string_view stored) {
-  static constexpr std::array<std::string_view, 5> kPrefixes = {kFnPrefix, kWsPrefix, kParamPrefix, kNamePrefix,
-                                                                kEtaPrefix};
+  static constexpr std::array<std::string_view, 6> kPrefixes = {kFnPrefix,   kWsPrefix,  kParamPrefix,
+                                                                kNamePrefix, kEtaPrefix, kUdfPrefix};
   if (stored.size() <= written.size() ||
       !strings::case_insensitive_eq(stored.substr(stored.size() - written.size()), written)) {
     return false;

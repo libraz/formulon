@@ -673,6 +673,8 @@ struct StorageEmitter {
   const std::vector<const AstNode*>* function_values = nullptr;
   StorageBuiltinCallTest builtin_calls;
   ParenCounts parens;
+  // The built-in named as a value call's callee being emitted (`(SUM)(1)`), stored `_xludf.` rather than `_xleta.`.
+  const AstNode* udf_callee = nullptr;
 
   // A NameRef spelled in a different case than its binding is still that
   // parameter and must carry the `_xlpm.` prefix.
@@ -739,7 +741,7 @@ struct StorageEmitter {
         } else if (!param && function_values != nullptr &&
                    std::find(function_values->begin(), function_values->end(), &node) != function_values->end()) {
           // Excel upper-cases a built-in it stores as a value.
-          out.append(kEtaPrefix);
+          out.append(&node == udf_callee ? kUdfPrefix : kEtaPrefix);
           out.append(strings::to_ascii_upper(name));
           return;
         }
@@ -836,6 +838,7 @@ struct StorageEmitter {
   }
 
   void emit_lambda_call(const AstNode& node, std::string& out) {
+    udf_callee = &node.as_lambda_call_callee();
     emit(node.as_lambda_call_callee(), out);
     out.push_back('(');
     EmitCommaList(node.as_lambda_call_arity(), out, [&](std::uint32_t i) { emit(node.as_lambda_call_arg(i), out); });
