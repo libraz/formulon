@@ -150,6 +150,12 @@ std::string ExternalLinkRelsPath(std::size_t position) {
 
 namespace {
 
+/// Whether the save registers the `vml` Default itself: a sheet's notes write a VML drawing.
+bool registers_vml_default(const EmissionPlan& plan) {
+  return std::any_of(plan.comments_by_sheet.begin(), plan.comments_by_sheet.end(),
+                     [](const io::EmissionPlan::CommentsPlan& c) { return c.numeric_id != 0U; });
+}
+
 /// The retained source `xl/styles.bin`, or null when the workbook has none.
 const PassthroughPart* FindRawStylesPart(const Workbook& wb) {
   for (const PassthroughPart& part : wb.passthrough_parts()) {
@@ -348,8 +354,10 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
     }
     if (part.content_type.empty()) {
       const std::string extension = ooxml::extension_of_part(part.path);
-      // `rels` and `xml` are always registered, with the canonical type when the source has none.
-      const bool always_registered = extension == "rels" || extension == "xml";
+      // `rels` and `xml` are always registered, with the canonical type when the source has none, and `vml` when
+      // the save writes a VML drawing.
+      const bool always_registered =
+          extension == "rels" || extension == "xml" || (extension == "vml" && registers_vml_default(plan));
       if (extension.empty() || (!always_registered && source_defaults.count(extension) == 0U)) {
         return make_error(FormulonErrorCode::kIoContentTypeInvalid,
                           "Default-typed passthrough part has no matching Default registration",
@@ -425,10 +433,7 @@ std::string BuildContentTypes(const Workbook& wb, const EmissionPlan& plan) {
     AppendDefault(out, def.extension, def.content_type);
   }
   // A VML drawing is typed by extension, as in xlsx; the comments and thread parts by Override below.
-  const bool any_comment_parts =
-      std::any_of(plan.comments_by_sheet.begin(), plan.comments_by_sheet.end(),
-                  [](const io::EmissionPlan::CommentsPlan& c) { return c.numeric_id != 0U; });
-  if (any_comment_parts && !vml_default) {
+  if (registers_vml_default(plan) && !vml_default) {
     AppendDefault(out, "vml", kCtVmlDrawing);
   }
   if (plan.workbook_bin_override) {

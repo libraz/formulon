@@ -2,11 +2,11 @@
 // a save that regenerates or leaves them out counts no lost part or relationship, and they are not listed.
 //
 // A sheet's note drawing is written from its notes; a drawing the reader did not tie to notes stays a passthrough,
-// listed and counted. A desktop-written .xlsb's binary index over a sheet's cell records holds nothing the model
-// lacks, Excel rebuilds it, and .xlsx has no such part, so leaving it out loses nothing. An .xlsb external-book
-// link's part and its relationships are written again from the link the reader modelled. The calculation chain and
-// the volatile dependencies of either format are rebuilt by Excel; the readers consume them and neither save writes
-// or counts them.
+// listed and kept at its path, and the notes' parts take the next free number. A desktop-written .xlsb's binary index
+// over a sheet's cell records holds nothing the model lacks, Excel rebuilds it, and .xlsx has no such part, so leaving
+// it out loses nothing. An .xlsb external-book link's part and its relationships are written again from the link the
+// reader modelled. The calculation chain and the volatile dependencies of either format are rebuilt by Excel; the
+// readers consume them and neither save writes or counts them.
 
 #include <algorithm>
 #include <cstddef>
@@ -134,16 +134,37 @@ TEST(NoteDrawingRetained, ADrawingNotTiedToNotesIsListed) {
   EXPECT_TRUE(Listed(untied, kVml));
 }
 
-// A part the reader kept without modelling it, under the path the notes' drawing is written to, is lost and counted.
-TEST(NoteDrawingRetained, AnUnmodelledDrawingUnderTheNotesPathIsCounted) {
+Workbook NotedWorkbookKeepingADrawingAtTheNotesPath() {
   Workbook wb = NotedWorkbook();
   wb.set_passthrough_parts({PassthroughPart(kVml, "", std::vector<std::uint8_t>{'<', 'x', '/', '>'})});
-  auto xlsx = write_ooxml_with_result(wb);
-  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
-  EXPECT_EQ(xlsx.value().diagnostics.dropped_part_count, 1U);
-  auto xlsb = write_xlsb_with_result(wb);
-  ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
-  EXPECT_EQ(xlsb.value().diagnostics.dropped_part_count, 1U);
+  return wb;
+}
+
+/// A save of `NotedWorkbookKeepingADrawingAtTheNotesPath`: the kept drawing stays at its path and is listed, the
+/// notes' comments part and drawing take number 2, and nothing is counted.
+template <typename Result>
+void ExpectKeptDrawingAndMovedNotes(const Expected<Result, Error>& saved, const char* comments) {
+  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ExpectCounts(saved.value().diagnostics, 0U);
+  const tc::Bytes& package = saved.value().bytes;
+  EXPECT_EQ(tc::ReadPart(package, kVml), (tc::Bytes{'<', 'x', '/', '>'}));
+  EXPECT_TRUE(tc::ReadPart(package, comments).has_value());
+  EXPECT_TRUE(tc::ReadPart(package, "xl/drawings/vmlDrawing2.vml").has_value());
+  EXPECT_TRUE(Listed(package, kVml));
+}
+
+TEST(NoteDrawingRetained, AnXlsxSaveKeepsADrawingAtTheNotesPathAndMovesTheNotes) {
+  ExpectKeptDrawingAndMovedNotes(write_ooxml_with_result(NotedWorkbookKeepingADrawingAtTheNotesPath()),
+                                 "xl/comments2.xml");
+}
+
+TEST(NoteDrawingRetained, AnXlsbSaveKeepsADrawingAtTheNotesPathAndMovesTheNotes) {
+  const auto saved = write_xlsb_with_result(NotedWorkbookKeepingADrawingAtTheNotesPath());
+  ExpectKeptDrawingAndMovedNotes(saved, "xl/comments2.bin");
+  ASSERT_TRUE(saved.has_value());
+  auto back = read_xlsb(ByteSpan{saved.value().bytes.data(), saved.value().bytes.size()});
+  ASSERT_TRUE(back.has_value()) << back.error().message;
+  EXPECT_EQ(back.value().workbook.sheet(0).comments().size(), 1U);
 }
 
 TEST(BinaryIndexRetained, AnUneditedSaveCountsNothingInEitherFormat) {
@@ -166,27 +187,30 @@ TEST(BinaryIndexRetained, ABinaryIndexIsNotListed) {
   }
 }
 
-// An unmodelled part beside the indexes, under a path the save generates, is still lost and counted.
-TEST(BinaryIndexRetained, AnUnmodelledPartBesideItIsCounted) {
-  const std::vector<std::uint8_t> filler{'<', 'x', '/', '>'};
-  {
-    Workbook wb = LoadXlsb(Fixture(kIndexedFixtures[0]));
-    std::vector<PassthroughPart> parts = wb.passthrough_parts();
-    parts.emplace_back("xl/worksheets/sheet1.bin", "", filler);
-    wb.set_passthrough_parts(std::move(parts));
-    auto xlsb = write_xlsb_with_result(wb);
-    ASSERT_TRUE(xlsb.has_value()) << xlsb.error().message;
-    ExpectCounts(xlsb.value().diagnostics, 1U);
-  }
-  {
-    Workbook wb = LoadXlsb(Fixture(kIndexedFixtures[0]));
-    std::vector<PassthroughPart> parts = wb.passthrough_parts();
-    parts.emplace_back("xl/worksheets/sheet1.xml", "", filler);
-    wb.set_passthrough_parts(std::move(parts));
-    auto xlsx = write_ooxml_with_result(wb);
-    ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
-    ExpectCounts(xlsx.value().diagnostics, 1U);
-  }
+/// The fixture with an unmodelled part at its first sheet's path in the format whose sheets end in `extension`.
+Workbook IndexedWorkbookKeepingFirstSheetPath(const std::string& extension) {
+  Workbook wb = LoadXlsb(Fixture(kIndexedFixtures[0]));
+  EXPECT_EQ(wb.sheet_count(), 2U);
+  std::vector<PassthroughPart> parts = wb.passthrough_parts();
+  parts.emplace_back("xl/worksheets/sheet1" + extension, "", tc::Bytes{'<', 'x', '/', '>'});
+  wb.set_passthrough_parts(std::move(parts));
+  return wb;
+}
+
+template <typename Result>
+void ExpectKeptPartAndMovedSheets(const Expected<Result, Error>& saved, const std::string& extension) {
+  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  ExpectCounts(saved.value().diagnostics, 0U);
+  EXPECT_EQ(tc::ReadPart(saved.value().bytes, "xl/worksheets/sheet1" + extension), (tc::Bytes{'<', 'x', '/', '>'}));
+  EXPECT_TRUE(tc::ReadPart(saved.value().bytes, "xl/worksheets/sheet2" + extension).has_value());
+  EXPECT_TRUE(tc::ReadPart(saved.value().bytes, "xl/worksheets/sheet3" + extension).has_value());
+}
+
+// An unmodelled part beside the indexes, under a path the save would give a sheet, is kept there; the sheets take
+// the next free numbers and nothing is counted.
+TEST(BinaryIndexRetained, AnUnmodelledPartBesideItIsKeptAndTheSheetsMove) {
+  ExpectKeptPartAndMovedSheets(write_xlsb_with_result(IndexedWorkbookKeepingFirstSheetPath(".bin")), ".bin");
+  ExpectKeptPartAndMovedSheets(write_ooxml_with_result(IndexedWorkbookKeepingFirstSheetPath(".xml")), ".xml");
 }
 
 // Desktop-written twins with formulas and a calculation chain.
