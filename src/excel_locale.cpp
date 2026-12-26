@@ -87,6 +87,62 @@ constexpr Names12 kEnglishMonthsShort{"Jan", "Feb", "Mar", "Apr", "May", "Jun",
 constexpr Names7 kEnglishDaysLong{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
 constexpr Names7 kEnglishDaysShort{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 
+// Month and day names shared by more than one tag language or locale table.
+constexpr Names12 kHanNumberMonths{"1月", "2月", "3月", "4月",  "5月",  "6月",
+                                   "7月", "8月", "9月", "10月", "11月", "12月"};
+constexpr Names7 kJapaneseDaysLong{"日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"};
+constexpr Names7 kJapaneseDaysShort{"日", "月", "火", "水", "木", "金", "土"};
+constexpr Names12 kGermanMonthsLong{"Januar", "Februar", "März",      "April",   "Mai",      "Juni",
+                                    "Juli",   "August",  "September", "Oktober", "November", "Dezember"};
+constexpr Names12 kGermanMonthsShort{"Jan", "Feb", "Mär", "Apr", "Mai", "Jun",
+                                     "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"};
+constexpr Names7 kGermanDaysLong{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"};
+constexpr Names7 kGermanDaysShort{"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
+constexpr Names12 kFrenchMonthsLong{"janvier", "février", "mars",      "avril",   "mai",      "juin",
+                                    "juillet", "août",    "septembre", "octobre", "novembre", "décembre"};
+constexpr Names7 kFrenchDaysLong{"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"};
+constexpr Names7 kChineseDaysLong{"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"};
+constexpr Names7 kChineseDaysShort{"周日", "周一", "周二", "周三", "周四", "周五", "周六"};
+constexpr Names12 kKoreanMonths{"1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"};
+constexpr Names7 kKoreanDaysLong{"일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"};
+constexpr Names7 kKoreanDaysShort{"일", "월", "화", "수", "목", "금", "토"};
+constexpr Names12 kThaiMonthsLong{"มกราคม",  "กุมภาพันธ์", "มีนาคม",  "เมษายน", "พฤษภาคม",  "มิถุนายน",
+                                  "กรกฎาคม", "สิงหาคม",  "กันยายน", "ตุลาคม",  "พฤศจิกายน", "ธันวาคม"};
+constexpr Names12 kThaiMonthsShort{"ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+                                   "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.",  "พ.ย.", "ธ.ค."};
+constexpr Names7 kThaiDaysLong{"วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์"};
+constexpr Names7 kThaiDaysShort{"อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัส", "ศุกร์", "เสาร์"};
+constexpr Names12 kSpanishMonthsShort{"ene.", "feb.", "mar.", "abr.", "may.", "jun.",
+                                      "jul.", "ago.", "sep.", "oct.", "nov.", "dic."};
+constexpr Names12 kPortugueseMonthsLong{"janeiro", "fevereiro", "março",    "abril",   "maio",     "junho",
+                                        "julho",   "agosto",    "setembro", "outubro", "novembro", "dezembro"};
+constexpr Names7 kPortugueseDaysLong{"domingo",      "segunda-feira", "terça-feira", "quarta-feira",
+                                     "quinta-feira", "sexta-feira",   "sábado"};
+constexpr Names12 kRussianMonthsLong{"январь", "февраль", "март",     "апрель",  "май",    "июнь",
+                                     "июль",   "август",  "сентябрь", "октябрь", "ноябрь", "декабрь"};
+constexpr Names7 kRussianDaysLong{"воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"};
+constexpr Names7 kRussianDaysShort{"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"};
+constexpr Names7 kTraditionalChineseDaysShort{"週日", "週一", "週二", "週三", "週四", "週五", "週六"};
+constexpr Names12 kItalianMonthsLong{"gennaio", "febbraio", "marzo",     "aprile",  "maggio",   "giugno",
+                                     "luglio",  "agosto",   "settembre", "ottobre", "novembre", "dicembre"};
+constexpr Names12 kItalianMonthsShort{"gen", "feb", "mar", "apr", "mag", "giu",
+                                      "lug", "ago", "set", "ott", "nov", "dic"};
+constexpr Names7 kItalianDaysLong{"domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"};
+constexpr Names7 kItalianDaysShort{"dom", "lun", "mar", "mer", "gio", "ven", "sab"};
+constexpr Names12 kDutchMonthsLong{"januari", "februari", "maart",     "april",   "mei",      "juni",
+                                   "juli",    "augustus", "september", "oktober", "november", "december"};
+constexpr Names12 kDutchMonthsShort{"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"};
+constexpr Names7 kDutchDaysLong{"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
+constexpr Names7 kDutchDaysShort{"zo", "ma", "di", "wo", "do", "vr", "za"};
+constexpr Names12 kNumberMonths{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"};
+constexpr Names12 kPortugueseMonthsShort{"jan", "fev", "mar", "abr", "mai", "jun",
+                                         "jul", "ago", "set", "out", "nov", "dez"};
+constexpr Names7 kPortugueseDaysShort{"dom", "seg", "ter", "qua", "qui", "sex", "sáb"};
+constexpr Names12 kSpanishMonthsLong{"enero", "febrero", "marzo",      "abril",   "mayo",      "junio",
+                                     "julio", "agosto",  "septiembre", "octubre", "noviembre", "diciembre"};
+constexpr Names7 kSpanishDaysLong{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"};
+constexpr Names7 kSpanishDaysShort{"dom", "lun", "mar", "mié", "jue", "vie", "sáb"};
+
 constexpr std::array<FormatLetterAlias, 10> kNoLetterAliases{};
 // date_cyr_d_mm_yyyy, date_cyr_dd_m_yy, date_cyr_lower, time_cyr_lower, time_cyr_upper, elapsed_cyr_hours
 constexpr std::array<FormatLetterAlias, 10> kRussianLetterAliases{{
@@ -250,48 +306,25 @@ constexpr std::array<DbnumStyle, 18> kNumeralSystemStyles{{
 
 // locale_tokens.lcid_names_411
 constexpr TagLanguage kTagJapanese{
-    {"1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"},
-    {"1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"},
-    {"日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"},
-    {"日", "月", "火", "水", "木", "金", "土"},
-    "午前",
-    "午後",
-    &kJapaneseDbnumStyles,
-    true,
+    kHanNumberMonths, kHanNumberMonths, kJapaneseDaysLong,     kJapaneseDaysShort,
+    "午前",           "午後",           &kJapaneseDbnumStyles, true,
 };
 
 // locale_tokens.lcid_names_409
 constexpr TagLanguage kTagEnglish{
-    {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
-     "December"},
-    {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
-    {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
-    {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"},
-    "AM",
-    "PM",
-    nullptr,
-    false,
+    kEnglishMonthsLong, kEnglishMonthsShort, kEnglishDaysLong, kEnglishDaysShort, "AM", "PM", nullptr, false,
 };
 
 // locale_tokens.lcid_names_407
 constexpr TagLanguage kTagGerman{
-    {"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
-     "Dezember"},
-    {"Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"},
-    {"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"},
-    {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"},
-    "AM",
-    "PM",
-    nullptr,
-    false,
+    kGermanMonthsLong, kGermanMonthsShort, kGermanDaysLong, kGermanDaysShort, "AM", "PM", nullptr, false,
 };
 
 // locale_tokens.lcid_names_40c
 constexpr TagLanguage kTagFrench{
-    {"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
-     "décembre"},
+    kFrenchMonthsLong,
     {"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."},
-    {"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"},
+    kFrenchDaysLong,
     {"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."},
     "AM",
     "PM",
@@ -302,9 +335,9 @@ constexpr TagLanguage kTagFrench{
 // locale_tokens.lcid_names_804
 constexpr TagLanguage kTagChinese{
     {"一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"},
-    {"1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"},
-    {"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"},
-    {"周日", "周一", "周二", "周三", "周四", "周五", "周六"},
+    kHanNumberMonths,
+    kChineseDaysLong,
+    kChineseDaysShort,
     "上午",
     "下午",
     &kChineseDbnumStyles,
@@ -313,35 +346,19 @@ constexpr TagLanguage kTagChinese{
 
 // locale_tokens.lcid_names_412
 constexpr TagLanguage kTagKorean{
-    {"1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"},
-    {"1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"},
-    {"일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"},
-    {"일", "월", "화", "수", "목", "금", "토"},
-    "오전",
-    "오후",
-    &kKoreanDbnumStyles,
-    false,
+    kKoreanMonths, kKoreanMonths, kKoreanDaysLong, kKoreanDaysShort, "오전", "오후", &kKoreanDbnumStyles, false,
 };
 
 // locale_tokens.lcid_names_41e
 constexpr TagLanguage kTagThai{
-    {"มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน",
-     "ธันวาคม"},
-    {"ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."},
-    {"วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์"},
-    {"อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัส", "ศุกร์", "เสาร์"},
-    "AM",
-    "PM",
-    nullptr,
-    false,
+    kThaiMonthsLong, kThaiMonthsShort, kThaiDaysLong, kThaiDaysShort, "AM", "PM", nullptr, false,
 };
 
 // locale_tokens.lcid_names_c0a
 constexpr TagLanguage kTagSpanish{
-    {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre",
-     "diciembre"},
-    {"ene.", "feb.", "mar.", "abr.", "may.", "jun.", "jul.", "ago.", "sep.", "oct.", "nov.", "dic."},
-    {"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"},
+    kSpanishMonthsLong,
+    kSpanishMonthsShort,
+    kSpanishDaysLong,
     {"do.", "lu.", "ma.", "mi.", "ju.", "vi.", "sá."},
     "a. m.",
     "p. m.",
@@ -351,10 +368,9 @@ constexpr TagLanguage kTagSpanish{
 
 // locale_tokens.lcid_names_80a
 constexpr TagLanguage kTagMexicanSpanish{
-    {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre",
-     "diciembre"},
-    {"ene.", "feb.", "mar.", "abr.", "may.", "jun.", "jul.", "ago.", "sep.", "oct.", "nov.", "dic."},
-    {"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"},
+    kSpanishMonthsLong,
+    kSpanishMonthsShort,
+    kSpanishDaysLong,
     {"dom.", "lun.", "mar.", "mié.", "jue.", "vie.", "sáb."},
     "a. m.",
     "p. m.",
@@ -364,10 +380,9 @@ constexpr TagLanguage kTagMexicanSpanish{
 
 // locale_tokens.lcid_names_416
 constexpr TagLanguage kTagPortuguese{
-    {"janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro",
-     "dezembro"},
+    kPortugueseMonthsLong,
     {"jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."},
-    {"domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"},
+    kPortugueseDaysLong,
     {"dom.", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb."},
     "AM",
     "PM",
@@ -377,11 +392,10 @@ constexpr TagLanguage kTagPortuguese{
 
 // locale_tokens.lcid_names_419
 constexpr TagLanguage kTagRussian{
-    {"январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь",
-     "декабрь"},
+    kRussianMonthsLong,
     {"янв.", "февр.", "март", "апр.", "май", "июнь", "июль", "авг.", "сент.", "окт.", "нояб.", "дек."},
-    {"воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"},
-    {"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"},
+    kRussianDaysLong,
+    kRussianDaysShort,
     "AM",
     "PM",
     nullptr,
@@ -403,10 +417,10 @@ constexpr TagLanguage kTagRussianGenitive{
 
 // locale_tokens.lcid_names_404
 constexpr TagLanguage kTagTraditionalChinese{
-    {"1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"},
-    {"1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"},
-    {"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"},
-    {"週日", "週一", "週二", "週三", "週四", "週五", "週六"},
+    kHanNumberMonths,
+    kHanNumberMonths,
+    kChineseDaysLong,
+    kTraditionalChineseDaysShort,
     "上午",
     "下午",
     &kTraditionalChineseDbnumStyles,
@@ -415,37 +429,19 @@ constexpr TagLanguage kTagTraditionalChinese{
 
 // locale_tokens.lcid_names_410
 constexpr TagLanguage kTagItalian{
-    {"gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
-     "novembre", "dicembre"},
-    {"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"},
-    {"domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"},
-    {"dom", "lun", "mar", "mer", "gio", "ven", "sab"},
-    "AM",
-    "PM",
-    nullptr,
-    false,
+    kItalianMonthsLong, kItalianMonthsShort, kItalianDaysLong, kItalianDaysShort, "AM", "PM", nullptr, false,
 };
 
 // locale_tokens.lcid_names_413
 constexpr TagLanguage kTagDutch{
-    {"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november",
-     "december"},
-    {"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"},
-    {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"},
-    {"zo", "ma", "di", "wo", "do", "vr", "za"},
-    "AM",
-    "PM",
-    nullptr,
-    false,
+    kDutchMonthsLong, kDutchMonthsShort, kDutchDaysLong, kDutchDaysShort, "AM", "PM", nullptr, false,
 };
 
 // Windows spellings on win-365-ja_JP; a tag absent here spells as on Mac.
 // locale_tokens.lcid_names_411: mmm is the bare month number.
 constexpr TagLanguage kWinTagJapanese{
-    kTagJapanese.month_long, {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"},
-    kTagJapanese.day_long,   kTagJapanese.day_short,
-    kTagJapanese.am_name,    kTagJapanese.pm_name,
-    &kJapaneseDbnumStyles,   true,
+    kTagJapanese.month_long, kNumberMonths,        kTagJapanese.day_long, kTagJapanese.day_short,
+    kTagJapanese.am_name,    kTagJapanese.pm_name, &kJapaneseDbnumStyles, true,
 };
 
 // locale_tokens.lcid_names_407
@@ -462,10 +458,8 @@ constexpr TagLanguage kWinTagGerman{
 
 // locale_tokens.lcid_names_412
 constexpr TagLanguage kWinTagKorean{
-    kTagKorean.month_long, {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"},
-    kTagKorean.day_long,   kTagKorean.day_short,
-    kTagKorean.am_name,    kTagKorean.pm_name,
-    &kKoreanDbnumStyles,   false,
+    kTagKorean.month_long, kNumberMonths,      kTagKorean.day_long, kTagKorean.day_short,
+    kTagKorean.am_name,    kTagKorean.pm_name, &kKoreanDbnumStyles, false,
 };
 
 // locale_tokens.lcid_names_41e
@@ -495,9 +489,9 @@ constexpr TagLanguage kWinTagSpanish{
 // locale_tokens.lcid_names_416
 constexpr TagLanguage kWinTagPortuguese{
     kTagPortuguese.month_long,
-    {"jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"},
+    kPortugueseMonthsShort,
     kTagPortuguese.day_long,
-    {"dom", "seg", "ter", "qua", "qui", "sex", "sáb"},
+    kPortugueseDaysShort,
     kTagPortuguese.am_name,
     kTagPortuguese.pm_name,
     nullptr,
@@ -542,32 +536,25 @@ const TagLanguage* host_spelling(const TagLanguage* language, ExcelHost host) no
   if (host != ExcelHost::kWin365) {
     return language;
   }
-  if (language == &kTagJapanese) {
-    return &kWinTagJapanese;
-  }
-  if (language == &kTagGerman) {
-    return &kWinTagGerman;
-  }
-  if (language == &kTagKorean) {
-    return &kWinTagKorean;
-  }
-  if (language == &kTagThai) {
-    return &kWinTagThai;
-  }
-  if (language == &kTagSpanish) {
-    return &kWinTagSpanish;
-  }
-  if (language == &kTagPortuguese) {
-    return &kWinTagPortuguese;
-  }
-  if (language == &kTagRussian) {
-    return &kWinTagRussian;
-  }
-  if (language == &kTagRussianGenitive) {
-    return &kWinTagRussianGenitive;
-  }
-  if (language == &kTagTraditionalChinese) {
-    return &kWinTagTraditionalChinese;
+  struct Pair {
+    const TagLanguage* mac;
+    const TagLanguage* win;
+  };
+  static constexpr Pair kPairs[] = {
+      {&kTagJapanese, &kWinTagJapanese},
+      {&kTagGerman, &kWinTagGerman},
+      {&kTagKorean, &kWinTagKorean},
+      {&kTagThai, &kWinTagThai},
+      {&kTagSpanish, &kWinTagSpanish},
+      {&kTagPortuguese, &kWinTagPortuguese},
+      {&kTagRussian, &kWinTagRussian},
+      {&kTagRussianGenitive, &kWinTagRussianGenitive},
+      {&kTagTraditionalChinese, &kWinTagTraditionalChinese},
+  };
+  for (const Pair& pair : kPairs) {
+    if (pair.mac == language) {
+      return pair.win;
+    }
   }
   return language;
 }
@@ -642,8 +629,8 @@ constexpr LocaleFacts kJapaneseFacts{
     "行フィールド ",
     "列フィールド ",
     "値 ",
-    {"日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"},  // weekdays_aaaa
-    {"日", "月", "火", "水", "木", "金", "土"},                              // weekdays_aaa
+    kJapaneseDaysLong,   // weekdays_aaaa
+    kJapaneseDaysShort,  // weekdays_aaa
 };
 
 constexpr LocaleFacts kEnglishFacts{
@@ -733,16 +720,15 @@ constexpr LocaleFacts kGermanFacts{
     'Z',
     'S',
     '(',
-    ')',  // references.address_r1c1_row_abs_col_rel
-    'b',  // cell_type_blank
-    'l',  // cell_type_text
-    'w',  // cell_type_number
-    'S',  // cell.cell_format_general
-    {"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
-     "Dezember"},                                                                          // months_umumumum
-    {"Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"},  // months_umumum
-    {"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"},     // weekdays_utututut
-    {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"},                                            // weekdays_ututut
+    ')',                 // references.address_r1c1_row_abs_col_rel
+    'b',                 // cell_type_blank
+    'l',                 // cell_type_text
+    'w',                 // cell_type_number
+    'S',                 // cell.cell_format_general
+    kGermanMonthsLong,   // months_umumumum
+    kGermanMonthsShort,  // months_umumum
+    kGermanDaysLong,     // weekdays_utututut
+    kGermanDaysShort,    // weekdays_ututut
     // months_ujujujuj, months_umumumum, months_utut, text_format.text_datetime_combined,
     // text_format.text_time_hh_mm_ss, weekdays_aaaa
     {'J', 'M', 'T', 'h', 'm', 's', true, true, false, 'a'},
@@ -791,8 +777,8 @@ constexpr LocaleFacts kGermanFacts{
     "Zeilenfeld ",                                                          // groupby.groupby_fh2_hdr
     "Spaltenfeld ",                                                         // pivotby.pivotby_fh2_hdr
     "Wert ",                                                                // groupby.groupby_fh2_hdr
-    {"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"},  // weekdays_aaaa
-    {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"},                                         // weekdays_aaa
+    kGermanDaysLong,                                                        // weekdays_aaaa
+    kGermanDaysShort,                                                       // weekdays_aaa
 };
 
 constexpr LocaleFacts kFrenchFacts{
@@ -809,15 +795,14 @@ constexpr LocaleFacts kFrenchFacts{
     'L',
     'C',
     '(',
-    ')',  // references.address_r1c1_row_abs_col_rel
-    'i',  // cell_type_blank
-    'l',  // cell_type_text
-    'v',  // cell_type_number
-    'S',  // cell.cell_format_general
-    {"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
-     "décembre"},                                                                                 // months_mmmm
+    ')',                // references.address_r1c1_row_abs_col_rel
+    'i',                // cell_type_blank
+    'l',                // cell_type_text
+    'v',                // cell_type_number
+    'S',                // cell.cell_format_general
+    kFrenchMonthsLong,  // months_mmmm
     {"janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"},  // months_mmm
-    {"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"},                    // weekdays_jjjj
+    kFrenchDaysLong,                                                                              // weekdays_jjjj
     {"dim", "lun", "mar", "mer", "jeu", "ven", "sam"},                                            // weekdays_jjj
     // months_aaaa, months_mmmm, months_jj, text_format.text_datetime_combined,
     // text_format.text_time_hh_mm_ss, weekdays_aaaa (aaaa is a year)
@@ -933,15 +918,15 @@ constexpr LocaleFacts kChineseFacts{
     false,                 // text_general_english
     false,                 // text_decimal_point
     "G/通用格式",          // text_general_g_tongyong
-    {"黑色", "蓝色", "蓝绿色", "绿色", "洋红", "红色", "白色", "黄色"},      // text_colors_zh_cn
-    "颜色",                                                                  // text_color_index_prefixes
-    "总计",                                                                  // groupby.groupby_fh2_hdr
-    "总计",                                                                  // pivotby.pivotby_row_subtotal_depth_two
-    "行字段 ",                                                               // groupby.groupby_fh2_hdr
-    "列字段 ",                                                               // pivotby.pivotby_fh2_hdr
-    "值 ",                                                                   // groupby.groupby_fh2_hdr
-    {"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"},  // weekdays_aaaa
-    {"周日", "周一", "周二", "周三", "周四", "周五", "周六"},                // weekdays_aaa
+    {"黑色", "蓝色", "蓝绿色", "绿色", "洋红", "红色", "白色", "黄色"},  // text_colors_zh_cn
+    "颜色",                                                              // text_color_index_prefixes
+    "总计",                                                              // groupby.groupby_fh2_hdr
+    "总计",                                                              // pivotby.pivotby_row_subtotal_depth_two
+    "行字段 ",                                                           // groupby.groupby_fh2_hdr
+    "列字段 ",                                                           // pivotby.pivotby_fh2_hdr
+    "值 ",                                                               // groupby.groupby_fh2_hdr
+    kChineseDaysLong,                                                    // weekdays_aaaa
+    kChineseDaysShort,                                                   // weekdays_aaa
 };
 
 constexpr LocaleFacts kKoreanFacts{
@@ -1006,15 +991,15 @@ constexpr LocaleFacts kKoreanFacts{
     false,                   // text_general_english
     false,                   // text_decimal_point
     "G/표준",                // text_general_g_pyojun
-    {"검정", "파랑", "녹청", "녹색", "자홍", "빨강", "흰색", "노랑"},        // text_colors_ko_kr
-    "색",                                                                    // text_color_index_prefixes
-    "합계",                                                                  // groupby.groupby_fh2_hdr
-    "총합계",                                                                // pivotby.pivotby_row_subtotal_depth_two
-    "행 필드 ",                                                              // groupby.groupby_fh2_hdr
-    "열 필드 ",                                                              // pivotby.pivotby_fh2_hdr
-    "값 ",                                                                   // groupby.groupby_fh2_hdr
-    {"일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"},  // weekdays_aaaa
-    {"일", "월", "화", "수", "목", "금", "토"},                              // weekdays_aaa
+    {"검정", "파랑", "녹청", "녹색", "자홍", "빨강", "흰색", "노랑"},  // text_colors_ko_kr
+    "색",                                                              // text_color_index_prefixes
+    "합계",                                                            // groupby.groupby_fh2_hdr
+    "총합계",                                                          // pivotby.pivotby_row_subtotal_depth_two
+    "행 필드 ",                                                        // groupby.groupby_fh2_hdr
+    "열 필드 ",                                                        // pivotby.pivotby_fh2_hdr
+    "값 ",                                                             // groupby.groupby_fh2_hdr
+    kKoreanDaysLong,                                                   // weekdays_aaaa
+    kKoreanDaysShort,                                                  // weekdays_aaa
 };
 
 constexpr LocaleFacts kThaiFacts{
@@ -1031,16 +1016,15 @@ constexpr LocaleFacts kThaiFacts{
     'R',
     'C',
     '[',
-    ']',  // references.address_r1c1_row_abs_col_rel
-    'b',  // cell_type_blank
-    'l',  // cell_type_text
-    'v',  // cell_type_number
-    'G',  // cell.cell_format_general
-    {"มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน",
-     "ธันวาคม"},                                                                                         // months_mmmm
-    {"ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."},  // months_mmm
-    {"วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์"},                            // weekdays_dddd
-    {"อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัส", "ศุกร์", "เสาร์"},                                            // weekdays_ddd
+    ']',                      // references.address_r1c1_row_abs_col_rel
+    'b',                      // cell_type_blank
+    'l',                      // cell_type_text
+    'v',                      // cell_type_number
+    'G',                      // cell.cell_format_general
+    kThaiMonthsLong,          // months_mmmm
+    kThaiMonthsShort,         // months_mmm
+    kThaiDaysLong,            // weekdays_dddd
+    kThaiDaysShort,           // weekdays_ddd
     kInvariantFormatLetters,  // months_yyyy, months_d, weekdays_aaaa
     kNoLetterAliases,
     {"฿", false, false, true, false, true, 2U},  // text.dollar_negative_minus_sign, text.dollar_rounds_to_negative_zero
@@ -1080,15 +1064,15 @@ constexpr LocaleFacts kThaiFacts{
     true,     // text_general_english
     false,    // text_decimal_point
     "",       // text_general_english
-    {"ดำ", "น้ำเงิน", "ฟ้า", "เขียว", "ม่วงมาเจนต้า", "แดง", "ขาว", "เหลือง"},       // text_colors_th_th
-    "สี",                                                                      // text_color_index_prefixes
-    "ผลรวม",                                                                  // groupby.groupby_fh2_hdr
-    "ผลรวมทั้งหมด",                                                             // pivotby.pivotby_row_subtotal_depth_two
-    "เขตข้อมูลแถว ",                                                            // groupby.groupby_fh2_hdr
-    "เขตข้อมูลคอลัมน์ ",                                                          // pivotby.pivotby_fh2_hdr
-    "ค่า ",                                                                    // groupby.groupby_fh2_hdr
-    {"วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์"},  // weekdays_aaaa
-    {"อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัส", "ศุกร์", "เสาร์"},                  // weekdays_aaa
+    {"ดำ", "น้ำเงิน", "ฟ้า", "เขียว", "ม่วงมาเจนต้า", "แดง", "ขาว", "เหลือง"},  // text_colors_th_th
+    "สี",                                                                 // text_color_index_prefixes
+    "ผลรวม",                                                             // groupby.groupby_fh2_hdr
+    "ผลรวมทั้งหมด",                                                        // pivotby.pivotby_row_subtotal_depth_two
+    "เขตข้อมูลแถว ",                                                       // groupby.groupby_fh2_hdr
+    "เขตข้อมูลคอลัมน์ ",                                                     // pivotby.pivotby_fh2_hdr
+    "ค่า ",                                                               // groupby.groupby_fh2_hdr
+    kThaiDaysLong,                                                       // weekdays_aaaa
+    kThaiDaysShort,                                                      // weekdays_aaa
 };
 
 constexpr LocaleFacts kRussianFacts{
@@ -1105,16 +1089,15 @@ constexpr LocaleFacts kRussianFacts{
     'R',
     'C',
     '[',
-    ']',  // references.address_r1c1_row_abs_col_rel
-    'b',  // cell_type_blank
-    'l',  // cell_type_text
-    'v',  // cell_type_number
-    'G',  // cell.cell_format_general
-    {"январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь",
-     "декабрь"},                                                                                 // months_cyr_mmmm
+    ']',                 // references.address_r1c1_row_abs_col_rel
+    'b',                 // cell_type_blank
+    'l',                 // cell_type_text
+    'v',                 // cell_type_number
+    'G',                 // cell.cell_format_general
+    kRussianMonthsLong,  // months_cyr_mmmm
     {"янв", "февр", "март", "апр", "май", "июнь", "июль", "авг", "сент", "окт", "нояб", "дек"},  // months_cyr_mmm
-    {"воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"},         // weekdays_cyr_dddd
-    {"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"},                                                  // weekdays_cyr_ddd
+    kRussianDaysLong,                                                                            // weekdays_cyr_dddd
+    kRussianDaysShort,                                                                           // weekdays_cyr_ddd
     // date_cyr_d_mm_yyyy, date_cyr_lower, time_cyr_lower, time_cyr_upper, weekdays_aaaa; the Latin letters
     // are plain text (months_yyyy, months_d, text_format.text_time_hh_mm_ss)
     {'y', 'M', 'd', 'h', 'm', 's', true, true, true, 'a'},
@@ -1161,12 +1144,12 @@ constexpr LocaleFacts kRussianFacts{
     {"Черный", "Синий", "Голубой", "Зеленый", "Фиолетовый", "Красный", "Белый", "Желтый"},  // text_colors_ru_ru
     "Цвет",                                                                                 // text_color_index_prefixes
     "Итого",                                                                                // groupby.groupby_fh2_hdr
-    "Общий итог",     // pivotby.pivotby_row_subtotal_depth_two
-    "Поле строки ",   // groupby.groupby_fh2_hdr
-    "Поле столбца ",  // pivotby.pivotby_fh2_hdr
-    "Значение ",      // groupby.groupby_fh2_hdr
-    {"воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"},  // weekdays_aaaa
-    {"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"},                                           // weekdays_aaa
+    "Общий итог",       // pivotby.pivotby_row_subtotal_depth_two
+    "Поле строки ",     // groupby.groupby_fh2_hdr
+    "Поле столбца ",    // pivotby.pivotby_fh2_hdr
+    "Значение ",        // groupby.groupby_fh2_hdr
+    kRussianDaysLong,   // weekdays_aaaa
+    kRussianDaysShort,  // weekdays_aaa
 };
 
 constexpr LocaleFacts kTraditionalChineseFacts{
@@ -1232,15 +1215,15 @@ constexpr LocaleFacts kTraditionalChineseFacts{
     false,         // text_general_english
     false,         // text_decimal_point
     "G/通用格式",  // text_general_g_tongyong
-    {"黑色", "藍色", "青色", "綠色", "洋紅", "紅色", "白色", "黃色"},        // text_colors_zh_tw
-    "色彩",                                                                  // text_color_index_prefixes
-    "總計",                                                                  // groupby.groupby_fh2_hdr
-    "總計",                                                                  // pivotby.pivotby_row_subtotal_depth_two
-    "列欄位 ",                                                               // groupby.groupby_fh2_hdr
-    "欄欄位 ",                                                               // pivotby.pivotby_fh2_hdr
-    "值 ",                                                                   // groupby.groupby_fh2_hdr
-    {"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"},  // weekdays_aaaa
-    {"週日", "週一", "週二", "週三", "週四", "週五", "週六"},                // weekdays_aaa
+    {"黑色", "藍色", "青色", "綠色", "洋紅", "紅色", "白色", "黃色"},  // text_colors_zh_tw
+    "色彩",                                                            // text_color_index_prefixes
+    "總計",                                                            // groupby.groupby_fh2_hdr
+    "總計",                                                            // pivotby.pivotby_row_subtotal_depth_two
+    "列欄位 ",                                                         // groupby.groupby_fh2_hdr
+    "欄欄位 ",                                                         // pivotby.pivotby_fh2_hdr
+    "值 ",                                                             // groupby.groupby_fh2_hdr
+    kChineseDaysLong,                                                  // weekdays_aaaa
+    kTraditionalChineseDaysShort,                                      // weekdays_aaa
 };
 
 constexpr LocaleFacts kItalianFacts{
@@ -1257,16 +1240,15 @@ constexpr LocaleFacts kItalianFacts{
     'R',
     'C',
     '[',
-    ']',  // references.address_r1c1_row_abs_col_rel
-    'b',  // cell_type_blank
-    'l',  // cell_type_text
-    'v',  // cell_type_number
-    'G',  // cell.cell_format_general
-    {"gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
-     "novembre", "dicembre"},                                                              // months_mmmm
-    {"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"},  // months_mmm
-    {"domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"},        // weekdays_gggg
-    {"dom", "lun", "mar", "mer", "gio", "ven", "sab"},                                     // weekdays_ggg
+    ']',                  // references.address_r1c1_row_abs_col_rel
+    'b',                  // cell_type_blank
+    'l',                  // cell_type_text
+    'v',                  // cell_type_number
+    'G',                  // cell.cell_format_general
+    kItalianMonthsLong,   // months_mmmm
+    kItalianMonthsShort,  // months_mmm
+    kItalianDaysLong,     // weekdays_gggg
+    kItalianDaysShort,    // weekdays_ggg
     // months_aaaa, months_mmmm, text_format.text_era_gge_reiwa (g is the day letter),
     // text_format.text_datetime_combined, text_format.text_time_hh_mm_ss; aaaa is a year (weekdays_aaaa)
     {'a', 'm', 'g', 'h', 'm', 's', false, false, false, '\0'},
@@ -1334,16 +1316,15 @@ constexpr LocaleFacts kDutchFacts{
     'R',
     'K',
     '[',
-    ']',  // references.address_r1c1_row_abs_col_rel
-    'g',  // cell_type_blank
-    'l',  // cell_type_text
-    'w',  // cell_type_number
-    'S',  // cell.cell_format_general
-    {"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november",
-     "december"},                                                                          // months_mmmm
-    {"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"},  // months_mmm
-    {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"},      // weekdays_dddd
-    {"zo", "ma", "di", "wo", "do", "vr", "za"},                                            // weekdays_ddd
+    ']',                // references.address_r1c1_row_abs_col_rel
+    'g',                // cell_type_blank
+    'l',                // cell_type_text
+    'w',                // cell_type_number
+    'S',                // cell.cell_format_general
+    kDutchMonthsLong,   // months_mmmm
+    kDutchMonthsShort,  // months_mmm
+    kDutchDaysLong,     // weekdays_dddd
+    kDutchDaysShort,    // weekdays_ddd
     // months_jjjj, months_mmmm, months_dd, text_format.text_time_hh_mm_ss, weekdays_aaaa, time_u_hours
     {'j', 'm', 'd', 'u', 'm', 's', false, false, false, 'a'},
     kNoLetterAliases,
@@ -1393,14 +1374,9 @@ constexpr LocaleFacts kDutchFacts{
     "Rijveld ",                                                              // groupby.groupby_fh2_hdr
     "Kolomveld ",                                                            // pivotby.pivotby_fh2_hdr
     "Waarde ",                                                               // groupby.groupby_fh2_hdr
-    {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"},  // weekdays_aaaa
-    {"zo", "ma", "di", "wo", "do", "vr", "za"},                                        // weekdays_aaa
+    kDutchDaysLong,                                                          // weekdays_aaaa
+    kDutchDaysShort,                                                         // weekdays_aaa
 };
-
-constexpr Names12 kSpanishMonthsLong{"enero", "febrero", "marzo",      "abril",   "mayo",      "junio",
-                                     "julio", "agosto",  "septiembre", "octubre", "noviembre", "diciembre"};
-constexpr Names7 kSpanishDaysLong{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"};
-constexpr Names7 kSpanishDaysShort{"dom", "lun", "mar", "mié", "jue", "vie", "sáb"};
 
 // a is the year letter and aaa / aaaa are year tokens, so there is no weekday letter.
 constexpr FormatLetters kIberianLetters{'a', 'm', 'd', 'h', 'm', 's', false, false, false, '\0'};
@@ -1571,18 +1547,16 @@ constexpr LocaleFacts kPortugueseFacts{
     'L',
     'C',
     '[',
-    ']',  // references.address_r1c1_row_abs_col_rel
-    'b',  // cell_type_blank
-    'l',  // cell_type_text
-    'v',  // cell_type_number
-    'G',  // cell.cell_format_general
-    {"janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro",
-     "dezembro"},                                                                          // months_mmmm
-    {"jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"},  // months_mmm
-    {"domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira",
-     "sábado"},                                         // weekdays_dddd
-    {"dom", "seg", "ter", "qua", "qui", "sex", "sáb"},  // weekdays_ddd
-    kIberianLetters,  // months_aaaa, months_mmmm, months_dd, text_format.text_time_hh_mm_ss, weekdays_aaaa
+    ']',                     // references.address_r1c1_row_abs_col_rel
+    'b',                     // cell_type_blank
+    'l',                     // cell_type_text
+    'v',                     // cell_type_number
+    'G',                     // cell.cell_format_general
+    kPortugueseMonthsLong,   // months_mmmm
+    kPortugueseMonthsShort,  // months_mmm
+    kPortugueseDaysLong,     // weekdays_dddd
+    kPortugueseDaysShort,    // weekdays_ddd
+    kIberianLetters,         // months_aaaa, months_mmmm, months_dd, text_format.text_time_hh_mm_ss, weekdays_aaaa
     kNoLetterAliases,
     {"R$", false, true, false, false, true,
      2U},                         // text.dollar_negative_minus_sign, usdollar.dollar_rounds_to_negative_zero
