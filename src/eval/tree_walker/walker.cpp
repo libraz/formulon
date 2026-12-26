@@ -17,13 +17,10 @@
 // See `tree_walker.h` for the public contract.
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <string_view>
-#include <vector>
 
 #include "eval/array_alloc.h"
 #include "eval/coerce.h"
@@ -32,17 +29,14 @@
 #include "eval/dynamic_array/anchor.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
-#include "eval/eval_state.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
-#include "eval/group_element.h"
 #include "eval/implicit_intersection.h"
 #include "eval/lambda_value.h"
 #include "eval/lazy_impls.h"
 #include "eval/lift_form.h"
 #include "eval/name_env.h"
 #include "eval/range_resolvers.h"
-#include "eval/recalc_engine.h"
 #include "eval/reference/deref.h"
 #include "eval/reference/ops.h"
 #include "eval/reference/ref_value.h"
@@ -55,13 +49,9 @@
 #include "eval/tree_walker/walker_internal.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "parser/ast.h"
-#include "sheet.h"
-#include "sheet_name.h"
 #include "utils/arena.h"
 #include "utils/cancellation_snap.h"
-#include "utils/strings.h"
 #include "value.h"
-#include "workbook.h"
 
 namespace formulon {
 namespace eval {
@@ -245,6 +235,15 @@ Value eval_node_plain(const parser::AstNode& node, Arena& arena, const FunctionR
   return Value::error(ErrorCode::Value);
 }
 
+// The rectangle from `top_left` to `bottom_right`; a one-cell rectangle reads as that cell.
+Value read_rectangle(const parser::Reference& top_left, const parser::Reference& bottom_right, Arena& arena,
+                     const FunctionRegistry& registry, const EvalContext& ctx) {
+  if (top_left.row == bottom_right.row && top_left.col == bottom_right.col) {
+    return ctx.resolve_ref(top_left, arena, registry);
+  }
+  return materialize_rectangle(top_left, bottom_right, arena, registry, ctx);
+}
+
 // A `:` whose endpoint is a reference-returning call (`A1:INDEX(...)`,
 // `A1:OFFSET(...)`) names its rectangle only once resolved; the union then
 // spills like any bounded range.
@@ -258,10 +257,7 @@ Value eval_range_of_calls(const parser::AstNode& range, Arena& arena, const Func
     return Value::error(err);
   }
   bottom_right.sheet = top_left.sheet;
-  if (top_left.row == bottom_right.row && top_left.col == bottom_right.col) {
-    return ctx.resolve_ref(top_left, arena, registry);
-  }
-  return materialize_rectangle(top_left, bottom_right, arena, registry, ctx);
+  return read_rectangle(top_left, bottom_right, arena, registry, ctx);
 }
 
 }  // namespace
@@ -338,28 +334,24 @@ Shaped eval_binary_op(const parser::AstNode& node, Arena& arena, const FunctionR
   lhs.value = read_one_value(lhs.value);
   const std::uint32_t arity = node.as_binary_arity();
   for (std::uint32_t i = 1; i < arity; ++i) {
-    const bool lhs_scalar = lhs.tail_array == nullptr && !lhs.value.is_array();
+    const bool lhs_array = lhs.tail_array != nullptr || lhs.value.is_array();
     const bool lhs_fails =
-        lhs_scalar && (lhs.value.is_error() || (lhs.value.is_text() && is_arithmetic_op(node.as_binary_op(i - 1U)) &&
+        !lhs_array && (lhs.value.is_error() || (lhs.value.is_text() && is_arithmetic_op(node.as_binary_op(i - 1U)) &&
                                                 !coerce_to_number(lhs.value)));
     Shaped rhs = lhs_fails ? eval_operand_after_left_error(node.as_binary_operand(i), arena, registry, ctx)
                            : eval_node_shaped(node.as_binary_operand(i), arena, registry, ctx);
     rhs.value = read_one_value(rhs.value);
-    const bool lhs_array = lhs.tail_array != nullptr || lhs.value.is_array();
     const bool rhs_array = rhs.tail_array != nullptr || rhs.value.is_array();
     note_operator_lift(lhs_array || rhs_array, node.as_binary_operand(i),
                        i == 1U ? &node.as_binary_operand(0) : nullptr, ctx);
-    const auto stamp_operator = [&]() {
-      stamp_received_operator(static_cast<std::uint8_t>(static_cast<std::uint8_t>(node.as_binary_op(i - 1U)) + 1U));
-    };
     const std::uint8_t binop = static_cast<std::uint8_t>(static_cast<std::uint8_t>(node.as_binary_op(i - 1U)) + 1U);
     if (!rhs_array && lhs.tail_array == nullptr && lhs.value.is_error()) {
-      stamp_operator();
+      stamp_received_operator(binop);
       lhs.value = stamp_error_operator(lhs.value, binop);
       return lhs;
     }
     if (!lhs_array && rhs.tail_array == nullptr && rhs.value.is_error() && !lhs_fails) {
-      stamp_operator();
+      stamp_received_operator(binop);
       Shaped out = rhs;
       out.value = stamp_error_operator(out.value, binop);
       return out;
@@ -369,7 +361,7 @@ Shaped eval_binary_op(const parser::AstNode& node, Arena& arena, const FunctionR
     // the per-cell fast path.
     Shaped out = broadcast_binop(node.as_binary_op(i - 1U), lhs, rhs, arena);
     if (lhs_array || rhs_array) {
-      stamp_operator();
+      stamp_received_operator(binop);
       out.value = stamp_array_errors(
           out.value, [binop](const Value& cell) { return stamp_error_operator(cell, binop); }, arena);
     }
@@ -483,11 +475,7 @@ Shaped eval_node_shaped_body(const parser::AstNode& node, Arena& arena, const Fu
       parser::Reference top_left{};
       parser::Reference bottom_right{};
       set_rect_corner_refs(lhs_ref.sheet, r1, c1, r2, c2, &top_left, &bottom_right);
-      if (r1 == r2 && c1 == c2) {
-        return Shaped{ctx.resolve_ref(top_left, arena, registry), nullptr};
-      }
-
-      return Shaped{materialize_rectangle(top_left, bottom_right, arena, registry, ctx), nullptr};
+      return Shaped{read_rectangle(top_left, bottom_right, arena, registry, ctx), nullptr};
     }
 
     case parser::NodeKind::ImplicitIntersection: {
