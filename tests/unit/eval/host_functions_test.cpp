@@ -1334,6 +1334,19 @@ TEST(HostFunctionTable, RecalcParallelInsideAHostCallbackResetsStats) {
   EXPECT_EQ(stats.sccs_processed, 0U);
 }
 
+TEST(HostFunctionTable, RecalcFullParallelInsideAHostCallbackResetsStats) {
+  Workbook wb = Workbook::create();
+  SchedulerStats stats;
+  stats.cells_evaluated = 5U;
+  stats.sccs_processed = 3U;
+  detail::HostCallbackScope scope;
+  const auto refused = wb.recalc_full_parallel(default_registry(), SchedulerConfig{}, &stats);
+  ASSERT_FALSE(refused);
+  EXPECT_EQ(refused.error().code, FormulonErrorCode::kGraphRecalcReentrant);
+  EXPECT_EQ(stats.cells_evaluated, 0U);
+  EXPECT_EQ(stats.sccs_processed, 0U);
+}
+
 TEST(HostFunctionTable, EnsureCalculatedInsideAHostCallback) {
   Workbook automatic = Workbook::create();
   Workbook manual = Workbook::create();

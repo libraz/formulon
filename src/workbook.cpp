@@ -757,14 +757,11 @@ Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry
 }
 
 Expected<void, Error> Workbook::calculate_explicit(const eval::FunctionRegistry& registry, const CalcRequest& request) {
-  if (auto reentry = recalc_reentry_error(request.entry)) {
-    if (request.stats != nullptr && !request.full) {
-      *request.stats = {};
-    }
-    return *reentry;
-  }
   if (request.stats != nullptr) {
     *request.stats = {};
+  }
+  if (auto reentry = recalc_reentry_error(request.entry)) {
+    return *reentry;
   }
   if (auto batch = edit_batch_error(request.entry)) {
     return *batch;
