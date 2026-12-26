@@ -340,6 +340,7 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/sst_writer.cpp
   src/io/xlsb/styles_reader.cpp
   src/io/xlsb/styles_writer.cpp
+  src/io/xlsb/table_parts.cpp
   src/io/xlsb/table_records.cpp
   src/io/xlsb/table_list_parts.cpp
   src/io/xlsb/tail_refs.cpp

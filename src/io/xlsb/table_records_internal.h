@@ -1,11 +1,13 @@
 //
-// Internal seam between the table part codec and the worksheet-tail LISTPARTS
-// handling (`table_list_parts.cpp`). Not part of the public API.
+// Internal seam between the table part codec, the worksheet-tail LISTPARTS
+// handling (`table_list_parts.cpp`) and the package-level table parts
+// (`table_parts.cpp`). Not part of the public API.
 
 #ifndef FORMULON_IO_XLSB_TABLE_RECORDS_INTERNAL_H_
 #define FORMULON_IO_XLSB_TABLE_RECORDS_INTERNAL_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -32,6 +34,15 @@ std::optional<ListPartsBlock> FindListParts(const std::vector<FramedRecord>& rec
 /// Removes the BrtListPart records naming `rel_ids` from the sheet (see the
 /// definition).
 void ReleaseSheetTables(Sheet& sheet, const std::vector<std::string>& rel_ids);
+
+/// `bytes` re-framed with every BrtBeginListCol's header dxf and header cell
+/// style cleared (see the definition).
+std::optional<std::vector<std::uint8_t>> ClearColumnHeaders(const std::vector<std::uint8_t>& bytes,
+                                                            std::uint32_t* cleared);
+
+/// Id, names and column captions of a table part, read without the checks that
+/// make it model-readable (see the definition).
+std::optional<TableMetadata> ReadRetainedIdentity(const std::vector<std::uint8_t>& bytes);
 
 }  // namespace detail
 }  // namespace xlsb
