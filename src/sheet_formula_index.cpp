@@ -27,6 +27,14 @@ std::uint64_t formula_cell_key(std::uint32_t row, std::uint32_t col) noexcept {
   return (static_cast<std::uint64_t>(col) << 32U) | row;
 }
 
+std::uint32_t formula_key_row(std::uint64_t key) noexcept {
+  return static_cast<std::uint32_t>(key & 0xFFFFFFFFU);
+}
+
+std::uint32_t formula_key_col(std::uint64_t key) noexcept {
+  return static_cast<std::uint32_t>(key >> 32U);
+}
+
 // Hands `visit(row, col)` every key of `cells` inside the rectangle, column-major: one ordered interval per column,
 // seeking to `(col, first_row)`, taking rows up to `last_row`, then seeking straight to the next column.
 template <typename Visit>
@@ -34,8 +42,8 @@ void walk_formula_cells(const std::set<std::uint64_t>& cells, std::uint32_t firs
                         std::uint32_t last_row, std::uint32_t last_col, Visit&& visit) {
   auto it = cells.lower_bound(formula_cell_key(first_row, first_col));
   while (it != cells.end()) {
-    const auto col = static_cast<std::uint32_t>(*it >> 32U);
-    const auto row = static_cast<std::uint32_t>(*it & 0xFFFFFFFFU);
+    const auto col = formula_key_col(*it);
+    const auto row = formula_key_row(*it);
     if (col > last_col) {
       break;
     }
@@ -100,8 +108,8 @@ std::vector<MergeRange> Sheet::array_blocks_in(std::uint32_t last_row, std::uint
     if (formula_cells_.size() < rows_.size()) {
       auto it = formula_cells_.begin();
       while (it != formula_cells_.end()) {
-        const auto col = static_cast<std::uint32_t>(*it >> 32U);
-        const auto row = static_cast<std::uint32_t>(*it & 0xFFFFFFFFU);
+        const auto col = formula_key_col(*it);
+        const auto row = formula_key_row(*it);
         if (col > last_col) {
           break;
         }
@@ -154,13 +162,11 @@ void Sheet::rebuild_formula_index_locked() {
 
 void Sheet::shift_formula_index_locked(const StructuralEdit& edit) {
   using Index = std::set<std::uint64_t>;
-  const auto key_row = [](std::uint64_t key) { return static_cast<std::uint32_t>(key & 0xFFFFFFFFU); };
-  const auto key_col = [](std::uint64_t key) { return static_cast<std::uint32_t>(key >> 32U); };
   // Moves one key, or drops it when the edit removes its cell; `after` is the key that followed it.
   const auto move_key = [&](Index::iterator at, Index::iterator after) {
     Index::node_type node = formula_cells_.extract(at);
-    std::uint32_t row = key_row(node.value());
-    std::uint32_t col = key_col(node.value());
+    std::uint32_t row = formula_key_row(node.value());
+    std::uint32_t col = formula_key_col(node.value());
     if (!shift_cell(edit, row, col)) {
       return after;
     }
@@ -187,8 +193,8 @@ void Sheet::shift_formula_index_locked(const StructuralEdit& edit) {
     // Each column's keys from row `index` on (the band's columns only, for a band edit).
     const std::uint32_t last_col = edit.band.has_value() ? edit.band->last : kMaxCols - 1U;
     auto it = formula_cells_.lower_bound(formula_cell_key(0U, edit.band.has_value() ? edit.band->first : 0U));
-    while (it != formula_cells_.end() && key_col(*it) <= last_col) {
-      const std::uint32_t col = key_col(*it);
+    while (it != formula_cells_.end() && formula_key_col(*it) <= last_col) {
+      const std::uint32_t col = formula_key_col(*it);
       const Index::iterator end = formula_cells_.lower_bound(formula_cell_key(0U, col + 1U));
       shift_run(formula_cells_.lower_bound(formula_cell_key(edit.index, col)), end);
       it = end;
@@ -203,15 +209,15 @@ void Sheet::shift_formula_index_locked(const StructuralEdit& edit) {
   std::vector<Index::node_type> moving;
   for (auto it = formula_cells_.lower_bound(formula_cell_key(0U, edit.index)); it != formula_cells_.end();) {
     const auto next = std::next(it);
-    const std::uint32_t row = key_row(*it);
+    const std::uint32_t row = formula_key_row(*it);
     if (row >= edit.band->first && row <= edit.band->last) {
       moving.push_back(formula_cells_.extract(it));
     }
     it = next;
   }
   for (Index::node_type& node : moving) {
-    std::uint32_t row = key_row(node.value());
-    std::uint32_t col = key_col(node.value());
+    std::uint32_t row = formula_key_row(node.value());
+    std::uint32_t col = formula_key_col(node.value());
     if (shift_cell(edit, row, col)) {
       node.value() = formula_cell_key(row, col);
       formula_cells_.insert(std::move(node));

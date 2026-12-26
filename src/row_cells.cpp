@@ -155,8 +155,7 @@ std::size_t RowCells::set_runs(std::uint32_t first, std::uint64_t end, std::uint
   splice_runs(*runs_, lo, hi, pieces.data(), pieces.data() + pieces.size());
   normalize_runs();
   assert(invariants_hold());
-  const std::size_t after = run_total();
-  return after > before ? after - before : 0U;
+  return run_growth_since(before);
 }
 
 void RowCells::clear_runs(std::uint32_t first, std::uint64_t end) {
@@ -184,8 +183,12 @@ std::size_t RowCells::remap_runs(std::uint32_t first, std::uint64_t end, const X
   }
   normalize_runs();
   assert(invariants_hold());
-  const std::size_t after = run_total();
-  return after > before ? after - before : 0U;
+  return run_growth_since(before);
+}
+
+void RowCells::erase_entries(std::size_t lo, std::size_t hi) {
+  cols_.erase(cols_.begin() + static_cast<std::ptrdiff_t>(lo), cols_.begin() + static_cast<std::ptrdiff_t>(hi));
+  cells_.erase(cells_.begin() + static_cast<std::ptrdiff_t>(lo), cells_.begin() + static_cast<std::ptrdiff_t>(hi));
 }
 
 std::optional<std::uint32_t> RowCells::demote(std::uint32_t col) {
@@ -198,8 +201,7 @@ std::optional<std::uint32_t> RowCells::demote(std::uint32_t col) {
   if (cell.xf_index != 0U || cell.has_explicit_xf) {
     owned = cell.xf_index;
   }
-  cols_.erase(cols_.begin() + static_cast<std::ptrdiff_t>(index));
-  cells_.erase(cells_.begin() + static_cast<std::ptrdiff_t>(index));
+  erase_entries(index, index + 1U);
   return owned;
 }
 
@@ -214,8 +216,7 @@ void RowCells::shift_cols_from(std::uint32_t col, std::uint32_t count) {
     }
     cols_[i] = static_cast<std::uint16_t>(shifted);
   }
-  cols_.resize(kept);
-  cells_.erase(cells_.begin() + static_cast<std::ptrdiff_t>(kept), cells_.end());
+  erase_entries(kept, cols_.size());
   if (runs_ != nullptr && count != 0U) {
     std::vector<StyleRun>& list = *runs_;
     for (std::size_t i = split_runs_at(col); i < list.size(); ++i) {
@@ -237,8 +238,7 @@ void RowCells::shift_cols_from(std::uint32_t col, std::uint32_t count) {
 void RowCells::erase(std::uint32_t col) {
   const std::size_t index = index_of(col);
   if (index != kNpos) {
-    cols_.erase(cols_.begin() + static_cast<std::ptrdiff_t>(index));
-    cells_.erase(cells_.begin() + static_cast<std::ptrdiff_t>(index));
+    erase_entries(index, index + 1U);
   }
   clear_runs(col, static_cast<std::uint64_t>(col) + 1U);
   assert(invariants_hold());
@@ -248,8 +248,7 @@ void RowCells::erase_cols(std::uint32_t col, std::uint32_t count) {
   const std::uint64_t band_end = static_cast<std::uint64_t>(col) + count;
   const std::size_t first = lower_index(col);
   const std::size_t last = std::max(first, lower_index(band_end));
-  cols_.erase(cols_.begin() + static_cast<std::ptrdiff_t>(first), cols_.begin() + static_cast<std::ptrdiff_t>(last));
-  cells_.erase(cells_.begin() + static_cast<std::ptrdiff_t>(first), cells_.begin() + static_cast<std::ptrdiff_t>(last));
+  erase_entries(first, last);
   for (std::size_t i = first; i < cols_.size(); ++i) {
     cols_[i] = static_cast<std::uint16_t>(cols_[i] - count);
   }
@@ -270,8 +269,7 @@ void RowCells::erase_cols(std::uint32_t col, std::uint32_t count) {
 void RowCells::erase_in(std::uint32_t first, std::uint64_t end) {
   const std::size_t lo = lower_index(first);
   const std::size_t hi = std::max(lo, lower_index(end));
-  cols_.erase(cols_.begin() + static_cast<std::ptrdiff_t>(lo), cols_.begin() + static_cast<std::ptrdiff_t>(hi));
-  cells_.erase(cells_.begin() + static_cast<std::ptrdiff_t>(lo), cells_.begin() + static_cast<std::ptrdiff_t>(hi));
+  erase_entries(lo, hi);
   clear_runs(first, end);
   assert(invariants_hold());
 }

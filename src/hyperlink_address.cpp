@@ -74,6 +74,9 @@ std::size_t hierarchical_scheme_length(std::string_view text) {
   return 0U;
 }
 
+constexpr std::string_view kFileUncPrefix = "file:////";
+constexpr std::string_view kFileDrivePrefix = "file:///";
+
 /// A scheme-less absolute POSIX path (`/a/b`), the form a target holding `%` keeps.
 bool is_plain_posix_path(std::string_view text) {
   return !text.empty() && text[0] == '/' && (text.size() < 2U || text[1] != '/');
@@ -178,21 +181,21 @@ NormalizedHyperlinkTarget normalize_hyperlink_target(std::string_view input) {
       path = path.substr(0, hash);
     }
     // A POSIX path holding `%` stays a path; only `%20` is decoded.
-    const bool posix = path.front() == '/' && !(path.size() >= 2U && path[1] == '/');
+    const bool posix = is_plain_posix_path(path);
     if (posix && path.find('%') != std::string_view::npos) {
       out.target = decode_spaces(path);
       return out;
     }
     std::size_t from = 0;
     if (unc) {
-      out.target = "file:////" + std::string(path.substr(2));
-      from = 9U;
+      out.target = std::string(kFileUncPrefix) + std::string(path.substr(2));
+      from = kFileUncPrefix.size();
     } else if (path.front() == '/') {
       out.target = "file://" + std::string(path);
       from = out.target.size();
     } else {
-      out.target = "file:///" + std::string(path);
-      from = 8U;
+      out.target = std::string(kFileDrivePrefix) + std::string(path);
+      from = kFileDrivePrefix.size();
     }
     for (std::size_t i = from; i < out.target.size(); ++i) {
       if (out.target[i] == '\\') {

@@ -267,7 +267,7 @@ Expected<void, Error> remove_cell_style(StylesTable& styles, std::string_view na
       return Expected<void, Error>::Ok();
     }
   }
-  const CellXf normal = styles.cell_style_xfs.empty() ? CellXf{} : styles.cell_style_xfs[0];
+  const CellXf& normal = cell_style_xf_or_default(styles, 0U);
   for (CellXf& xf : styles.cell_xfs) {
     if (xf.xf_id != removed_xf) {
       continue;

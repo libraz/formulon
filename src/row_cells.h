@@ -292,6 +292,15 @@ class RowCells {
   /// Number of runs held.
   std::size_t run_total() const noexcept { return runs_ == nullptr ? 0U : runs_->size(); }
 
+  /// Runs added since the count was `before`; zero when the count shrank.
+  std::size_t run_growth_since(std::size_t before) const noexcept {
+    const std::size_t after = run_total();
+    return after > before ? after - before : 0U;
+  }
+
+  /// Erases the entries at indices `[lo, hi)` from the key and cell arrays.
+  void erase_entries(std::size_t lo, std::size_t hi);
+
   /// Checks that no column is both stored and run, and that runs are sorted,
   /// disjoint and merged. For assertions.
   bool invariants_hold() const noexcept;

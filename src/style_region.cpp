@@ -109,18 +109,34 @@ std::vector<RowStyle> styled_rows(const SheetLayout& layout, std::uint32_t first
   return out;
 }
 
-// Every stored cell of `rect` with its style state; `explicit_xf` here means
-// the cell owns its style.
-std::vector<CapturedCell> stored_cells(const Sheet& sheet, const StyleRect& rect) {
-  std::vector<CapturedCell> out;
+// Hands `fn(row, cells)` each row of `rect` holding a cell or a run, in the sheet's row order.
+template <typename Fn>
+void for_each_stored_row(const Sheet& sheet, const StyleRect& rect, Fn&& fn) {
   for (const auto& [row, cells] : sheet.rows()) {
     if (row < rect.first_row || row > rect.last_row || !cells.has_any()) {
       continue;
     }
-    for (const auto& [col, cell] : cells.entries_in(rect.first_col, rect_col_end(rect))) {
-      out.push_back({row, col, cell.xf_index, cell_owns_style(cell)});
-    }
+    fn(row, cells);
   }
+}
+
+// Hands `fn(row, col, cell)` each stored cell of `rect`, in the sheet's row order, columns ascending.
+template <typename Fn>
+void for_each_stored_cell(const Sheet& sheet, const StyleRect& rect, Fn&& fn) {
+  for_each_stored_row(sheet, rect, [&](std::uint32_t row, const RowCells& cells) {
+    for (const auto& [col, cell] : cells.entries_in(rect.first_col, rect_col_end(rect))) {
+      fn(row, col, cell);
+    }
+  });
+}
+
+// Every stored cell of `rect` with its style state; `explicit_xf` here means
+// the cell owns its style.
+std::vector<CapturedCell> stored_cells(const Sheet& sheet, const StyleRect& rect) {
+  std::vector<CapturedCell> out;
+  for_each_stored_cell(sheet, rect, [&out](std::uint32_t row, std::uint32_t col, const Cell& cell) {
+    out.push_back({row, col, cell.xf_index, cell_owns_style(cell)});
+  });
   return out;
 }
 
@@ -318,10 +334,7 @@ Expected<void, Error> check_styled_range_area(const StyleRect& rect) {
 
 std::size_t count_cell_xf_indices(const Sheet& sheet, const StyleRect& rect) {
   std::size_t total = 0U;
-  for (const auto& [row, cells] : sheet.rows()) {
-    if (row < rect.first_row || row > rect.last_row || !cells.has_any()) {
-      continue;
-    }
+  for_each_stored_row(sheet, rect, [&](std::uint32_t, const RowCells& cells) {
     for (const auto& [col, cell] : cells.entries_in(rect.first_col, rect_col_end(rect))) {
       (void)col;
       total += cell.xf_index != 0U ? 1U : 0U;
@@ -329,7 +342,7 @@ std::size_t count_cell_xf_indices(const Sheet& sheet, const StyleRect& rect) {
     for_each_clipped_run(cells, rect, [&total](std::uint32_t first, std::uint32_t last, std::uint32_t xf) {
       total += xf != 0U ? static_cast<std::size_t>(last - first) + 1U : 0U;
     });
-  }
+  });
   return total;
 }
 
@@ -368,16 +381,11 @@ std::size_t copy_cell_xf_indices(const Sheet& sheet, const StyleRect& rect, Styl
 
 std::vector<StyleCell> show_phonetic_cells(const Sheet& sheet, const StyleRect& rect) {
   std::vector<StyleCell> out;
-  for (const auto& [row, cells] : sheet.rows()) {
-    if (row < rect.first_row || row > rect.last_row || !cells.has_any()) {
-      continue;
+  for_each_stored_cell(sheet, rect, [&out](std::uint32_t row, std::uint32_t col, const Cell& cell) {
+    if (cell.show_phonetic) {
+      out.push_back({row, col});
     }
-    for (const auto& [col, cell] : cells.entries_in(rect.first_col, rect_col_end(rect))) {
-      if (cell.show_phonetic) {
-        out.push_back({row, col});
-      }
-    }
-  }
+  });
   sort_by_index(out, cell_less);
   return out;
 }

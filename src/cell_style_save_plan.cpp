@@ -114,15 +114,18 @@ CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
       xf.num_fmt_id = static_cast<std::uint16_t>(it->second);
     }
   };
+  const auto to_written_form = [&](CellXf& xf) {
+    xf.font_index = xf.font_index < fonts ? xf.font_index : 0U;
+    xf.fill_index = xf.fill_index < fills ? xf.fill_index : 0U;
+    xf.border_index = xf.border_index < borders ? xf.border_index : 0U;
+    saved_num_fmt(xf);
+  };
   std::vector<std::uint32_t> first_of(count);
   {
     std::unordered_map<std::string, std::uint32_t> by_key;
     for (std::uint32_t c = 0; c < count; ++c) {
       CellXf xf = styles.cell_xfs[c];
-      xf.font_index = xf.font_index < fonts ? xf.font_index : 0U;
-      xf.fill_index = xf.fill_index < fills ? xf.fill_index : 0U;
-      xf.border_index = xf.border_index < borders ? xf.border_index : 0U;
-      saved_num_fmt(xf);
+      to_written_form(xf);
       const std::uint32_t parent = xf.xf_id < style_count ? xf.xf_id : 0U;
       const bool parent_written = parent_index[parent] != kNone;
       // A parent that is not written keeps its model identity, apart from every written index.
@@ -130,10 +133,7 @@ CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
       // The apply flags are recomputed against the style xf written for the parent.
       const std::uint32_t model_parent = parent_written ? style_xf_order[parent_index[parent]] : parent;
       CellXf parent_xf = cell_style_xf_or_default(styles, model_parent);
-      parent_xf.font_index = parent_xf.font_index < fonts ? parent_xf.font_index : 0U;
-      parent_xf.fill_index = parent_xf.fill_index < fills ? parent_xf.fill_index : 0U;
-      parent_xf.border_index = parent_xf.border_index < borders ? parent_xf.border_index : 0U;
-      saved_num_fmt(parent_xf);
+      to_written_form(parent_xf);
       std::string key = cell_xf_save_key(xf, parent_xf);
       key.push_back(parent_written ? 'w' : 'm');
       key.append(xf.trailing_children_xml);
@@ -231,6 +231,7 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
   UsedCellXfs out;
   out.used.assign(wb.styles().cell_xfs.size(), false);
   out.all_used = retains_cell_xf_part(wb);
+  std::vector<bool> in_merged(out.used.size(), false);
   for (std::size_t si = 0; si < wb.sheet_count(); ++si) {
     const Sheet& sheet = wb.sheet(si);
     if (sheet.is_opaque_ooxml_sheet()) {
@@ -285,8 +286,8 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
       }
       sort_by_index(merged_refs, [](const auto& a, const auto& b) { return a.first < b.first; });
       for (const auto& ref : merged_refs) {
-        if (ref.second < out.used.size() &&
-            std::find(out.merged.begin(), out.merged.end(), ref.second) == out.merged.end()) {
+        if (ref.second < in_merged.size() && !in_merged[ref.second]) {
+          in_merged[ref.second] = true;
           out.merged.push_back(ref.second);
         }
       }

@@ -157,8 +157,7 @@ ResolvedColor resolve_color(const ColorSpec& spec, const Theme& theme, ThemeSour
     case ColorSpec::Kind::kIndexed:
       if (spec.indexed == 64U) {
         // System foreground: windowText in text and lines, window in fills; like auto, it takes no tint.
-        const bool fill = context == ColorContext::kFillForeground || context == ColorContext::kFillBackground;
-        return {fill ? kWhite : kBlack, ColorResolution::kAutoContext};
+        return auto_color(context);
       }
       if (spec.indexed == 65U) {
         // System background: window, tinted as a palette entry is.

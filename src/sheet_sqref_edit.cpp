@@ -90,13 +90,14 @@ bool TilesOneRectangle(const std::vector<MergeRange>& ranges) {
 bool TakesRankOrder(const cf::CFRule& rule) noexcept {
   switch (rule.type) {
     case cf::RuleType::IconSet:
-      if (rule.icon_set.has_value() &&
-          (cf::cfvo_holds_formula(rule.icon_set->floor) ||
-           std::any_of(rule.icon_set->thresholds.begin(), rule.icon_set->thresholds.end(), cf::cfvo_holds_formula))) {
-        return false;
-      }
-      if (rule.icon_set.has_value() && !rule.icon_set->custom_icons.empty()) {
-        return true;
+      if (rule.icon_set.has_value()) {
+        if (cf::cfvo_holds_formula(rule.icon_set->floor) ||
+            std::any_of(rule.icon_set->thresholds.begin(), rule.icon_set->thresholds.end(), cf::cfvo_holds_formula)) {
+          return false;
+        }
+        if (!rule.icon_set->custom_icons.empty()) {
+          return true;
+        }
       }
       return rule.id.empty();
     case cf::RuleType::Top10:
@@ -483,24 +484,22 @@ void EditSqrefRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit
   // Where each range's pieces end: in `edited` or `out`, and at which size.
   std::vector<std::pair<bool, std::size_t>> ends;
   ends.reserve(ranges.size());
+  // Closes a range whose pieces were appended to `out` unsplit.
+  const auto close_whole_range = [&] {
+    kinds.resize(out.size(), Piece::kWhole);
+    ends.emplace_back(false, out.size());
+  };
   for (const MergeRange& range : ranges) {
     const BandFit fit = band_fit(range, edit);
-    if (fit == BandFit::kOutside || (fit == BandFit::kStraddles && !splits)) {
+    if (fit == BandFit::kOutside || (fit == BandFit::kStraddles && !splits) ||
+        (far_edge_whole && edit.is_delete && DeleteTouchesFarLineOnly(range, edit))) {
       out.push_back(range);
-      kinds.resize(out.size(), Piece::kWhole);
-      ends.emplace_back(false, out.size());
-      continue;
-    }
-    if (far_edge_whole && edit.is_delete && DeleteTouchesFarLineOnly(range, edit)) {
-      out.push_back(range);
-      kinds.resize(out.size(), Piece::kWhole);
-      ends.emplace_back(false, out.size());
+      close_whole_range();
       continue;
     }
     if (mode == SqrefMode::kCut) {
       CutOneRange(range, edit.index, edit.count, edit.is_delete, edit.row_axis, out);
-      kinds.resize(out.size(), Piece::kWhole);
-      ends.emplace_back(false, out.size());
+      close_whole_range();
       continue;
     }
     // The part in the moving region (the band from the edit's edge on) moves;
