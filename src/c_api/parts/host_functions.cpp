@@ -344,6 +344,7 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
     if (param.description != nullptr) {
       engine_param.description = param.description;
     }
+    // The engine checks this domain (`Workbook::check_add_host_function`) before any edit.
     engine_param.kind = static_cast<formulon::eval::HostParamKind>(param.kind);
     engine_param.optional = param.optional != 0;
     engine_spec.params.push_back(std::move(engine_param));
@@ -358,6 +359,7 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
   engine_spec.repeating_count = spec->repeating_count;
   engine_spec.recalc_always = spec->recalc_always == FM_TRISTATE_TRUE;
   engine_spec.thread_safe = spec->thread_safe == FM_TRISTATE_TRUE;
+  // The engine checks this domain (`Workbook::check_add_host_function`) before any edit.
   engine_spec.mode = static_cast<HostFunctionMode>(spec->mode);
   engine_spec.on_cancel = registration->on_cancel == nullptr ? nullptr : &invoke_cancel_callback;
   engine_spec.callback = &invoke_host_callback;

@@ -169,19 +169,6 @@ fm_status_t resolve_rule_index(const std::vector<formulon::cf::ConditionalFormat
   return resolve_flat_index(blocks, index, out_block, out_rule);
 }
 
-// Materialises a `cf::CFRule` onto the wire-format `fm_cf_rule_t`.
-// All non-engaged variant fields are zero-initialised first so callers
-// observe deterministic defaults.
-//
-// Every pointer field points into the handle's CF arenas, never into the
-// model. Pointing at the model would tie the record's lifetime to the
-// block, and the ABI's only edit path removes that block while the caller
-// still holds the record. Copying costs one pass over a rule's strings and
-// ranges; it buys a record that only the next `fm_sheet_get_cf_rule_at`
-// invalidates. Each array is adopted as one finished block whose address
-// does not move as later payloads are adopted, so a rule engaging more
-// than one visual payload cannot invalidate a pointer already written
-// into `*out`.
 // A theme / indexed / auto colour keeps its kind; a literal one reads as
 // `FM_COLOR_KIND_RGB`, or `FM_COLOR_KIND_NONE` when all four channels are zero.
 fm_color_t cf_color_to_c(const formulon::cf::Color& color) {
@@ -208,6 +195,19 @@ fm_cfvo_t from_cfvo(const formulon::Workbook& wb, const formulon::cf::CfValueObj
   return out;
 }
 
+// Materialises a `cf::CFRule` onto the wire-format `fm_cf_rule_t`.
+// All non-engaged variant fields are zero-initialised first so callers
+// observe deterministic defaults.
+//
+// Every pointer field points into the handle's CF arenas, never into the
+// model. Pointing at the model would tie the record's lifetime to the
+// block, and the ABI's only edit path removes that block while the caller
+// still holds the record. Copying costs one pass over a rule's strings and
+// ranges; it buys a record that only the next `fm_sheet_get_cf_rule_at`
+// invalidates. Each array is adopted as one finished block whose address
+// does not move as later payloads are adopted, so a rule engaging more
+// than one visual payload cannot invalidate a pointer already written
+// into `*out`.
 void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalFormat& block,
                const formulon::cf::CFRule& rule, std::size_t dxf_count, BorrowedStringArena& text_arena,
                BorrowedArrayArena<fm_cell_rect_t>& range_arena, BorrowedArrayArena<fm_cfvo_t>& cfvo_arena,

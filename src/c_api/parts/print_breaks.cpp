@@ -104,13 +104,8 @@ fm_status_t set_break(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t 
   return upsert_break(breaks, index, first, last, *manual_in != FM_TRISTATE_FALSE);
 }
 
-// Counts one axis. The `size_t` return has no room for a status, so an
-// argument error is reported as `0` plus a populated thread-local
-// diagnostic; `clear_last_error` above is what makes the empty message a
-// reliable "this zero means the axis is empty" signal. Callers that
-// enumerate by count-then-`break_at` must consult the diagnostic, since
-// the `break_at` loop that would otherwise surface the status never runs
-// on a zero count.
+// Counts one axis into `*out_count`. A NULL `out_count` is refused with
+// `kBindingNullPointer`; the caller has already checked the sheet.
 fm_status_t break_count(const fm_workbook_t* wb, std::size_t sheet_index, bool rows, std::size_t* out_count) {
   clear_last_error();
   if (out_count == nullptr) {

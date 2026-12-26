@@ -100,7 +100,6 @@ formulon::ColorSpec color_from_c(fm_color_t src, std::uint32_t* out_argb) {
   return color_spec_from_c(src, out_argb);
 }
 
-/// A stated font size is `1..409` points, Excel's font-size box range.
 void alignment_from_c(const fm_alignment_t& src, formulon::CellXf* out) {
   out->has_horizontal_align = src.has_horizontal != 0;
   out->horizontal_align = out->has_horizontal_align ? static_cast<std::uint8_t>(src.horizontal) : 0U;
@@ -162,6 +161,7 @@ fm_cell_protection_t protection_to_c(const formulon::CellXf& xf) {
   return out;
 }
 
+/// A stated font size is `1..409` points, Excel's font-size box range.
 fm_status_t check_font_size_pt(double size_pt) {
   if (size_pt < 1.0 || size_pt > 409.0) {
     return invalid_argument("size_pt must be in 1..409", "size_pt=" + fixed_string(size_pt, 6));

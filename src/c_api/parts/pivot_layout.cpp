@@ -84,8 +84,8 @@ fm_pivot_cell_kind_t pivot_cell_kind_to_fm(formulon::pivot::PivotCellKind kind) 
 
 }  // namespace
 
-// `fm_sheet_get_pivot_count` is now emitted by the binding codegen (see
-// `src/c_api/generated/sheet_counts.cpp`).
+// `fm_sheet_get_pivot_count` is emitted by the binding codegen
+// (`src/c_api/generated/sheet_counts.cpp`).
 
 extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::size_t sheet_index,
                                                  std::size_t pivot_index, fm_pivot_report_t** out) {

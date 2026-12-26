@@ -1,11 +1,11 @@
 //
 // Shared private helpers for the pivot-related TUs (`pivot_layout.cpp`,
-// `pivot_cache.cpp`, `pivot_table.cpp`, `pivot_field.cpp`, `pivot_filter.cpp`).
+// `pivot_cache.cpp`, `pivot_table.cpp`, `pivot_field.cpp`, `pivot_filter.cpp`,
+// `pivot_calculated.cpp`, `pivot_data_field.cpp`).
 //
-// The pivot mutation surface is large enough that splitting it into the
-// cache/table axes is worth a dedicated TU each; this header carries
-// the helpers that more than one of them needs (mutable-cache lookups,
-// fm_* enum -> engine-enum mapping, pivot-result cache invalidation,
+// The pivot mutation surface is split into one TU per cache/table axis; this
+// header holds the helpers that more than one of them needs (mutable-cache
+// lookups, fm_* enum -> engine-enum mapping, pivot-result cache invalidation,
 // cache-text interning).
 
 #ifndef FORMULON_C_API_PARTS_PIVOT_INTERNAL_H_

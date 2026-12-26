@@ -186,8 +186,8 @@ const std::vector<formulon::Sheet::EnumerationRow>& cached_cell_rows(const fm_wo
 
 }  // namespace
 
-// `fm_sheet_get_cell_count` is now emitted by the binding codegen (see
-// `src/c_api/generated/sheet_counts.cpp`).
+// `fm_sheet_get_cell_count` is emitted by the binding codegen
+// (`src/c_api/generated/sheet_counts.cpp`).
 
 extern "C" fm_status_t fm_sheet_get_cell_at(const fm_workbook_t* wb, size_t sheet_index, size_t idx, uint32_t* out_row,
                                             uint32_t* out_col, const char** out_formula, fm_value_t* out_value) {
