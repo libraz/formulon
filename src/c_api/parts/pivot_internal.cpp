@@ -15,6 +15,7 @@
 #include "c_api/parts/enum_map.h"
 #include "c_api/parts/table_style_defaults.h"
 #include "eval/eval_profile_scope.h"
+#include "pivot/date_serial.h"
 #include "pivot/drawn_report.h"
 #include "pivot/field_remap.h"
 #include "pivot/pivot_cache.h"
@@ -367,6 +368,32 @@ fm_status_t lookup_pivot_field(const fm_workbook_t* wb, std::size_t sheet_index,
     *out_table = table;
   }
   *out_field = &table->fields()[field_index];
+  return 0;
+}
+
+// Read-only lookup and field-bounds check shared by the cache-field getters.
+// Returns NULL after writing the binding error and reporting its status
+// through `out_status`.
+const formulon::pivot::PivotCacheField* lookup_cache_field(const fm_workbook_t* wb, std::uint32_t cache_id,
+                                                           std::size_t field_index, fm_status_t* out_status) {
+  const formulon::pivot::PivotCache* cache = nullptr;
+  if (*out_status = resolve_cache(wb, cache_id, &cache); *out_status != 0) {
+    return nullptr;
+  }
+  if (*out_status = check_index(field_index, cache->fields().size(), "field_index"); *out_status != 0) {
+    return nullptr;
+  }
+  return &cache->fields()[field_index];
+}
+
+// NULL guard for `wb` and the valid-date check for `serial`.
+fm_status_t check_date_serial(const fm_workbook_t* wb, double serial) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (!formulon::pivot::is_valid_date_serial(serial, wb->workbook().date1904())) {
+    return invalid_argument("serial is not a valid date serial");
+  }
   return 0;
 }
 

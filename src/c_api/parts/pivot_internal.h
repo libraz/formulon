@@ -1,7 +1,8 @@
 //
 // Shared private helpers for the pivot-related TUs (`pivot_layout.cpp`,
 // `pivot_cache.cpp`, `pivot_table.cpp`, `pivot_field.cpp`, `pivot_filter.cpp`,
-// `pivot_calculated.cpp`, `pivot_data_field.cpp`, `pivot_options.cpp`, `pivot_group.cpp`).
+// `pivot_calculated.cpp`, `pivot_data_field.cpp`, `pivot_options.cpp`, `pivot_group.cpp`,
+// `pivot_shared_items.cpp`).
 //
 // The pivot mutation surface is split into one TU per cache/table axis; this
 // header holds the helpers that more than one of them needs (mutable-cache
@@ -184,6 +185,15 @@ void grow_record_cells(formulon::pivot::PivotCacheRecord& rec, std::size_t field
 fm_status_t lookup_pivot_field(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                std::size_t field_index, const formulon::pivot::PivotTable** out_table,
                                const formulon::pivot::PivotField** out_field);
+
+// Read-only lookup and field-bounds check shared by the cache-field getters.
+// Returns NULL after writing the binding error and reporting its status
+// through `out_status`.
+const formulon::pivot::PivotCacheField* lookup_cache_field(const fm_workbook_t* wb, std::uint32_t cache_id,
+                                                           std::size_t field_index, fm_status_t* out_status);
+
+// NULL guard for `wb` and the valid-date check for `serial`.
+fm_status_t check_date_serial(const fm_workbook_t* wb, double serial);
 
 // The default style the desktop spreadsheet gives a new PivotTable.
 formulon::pivot::PivotStyleInfo new_pivot_style(const formulon::Workbook& book);

@@ -670,6 +670,7 @@ src/eval/aggregate_lazy.cpp
   src/c_api/parts/collation.cpp
   src/c_api/parts/locale.cpp
   src/c_api/parts/pivot_cache.cpp
+  src/c_api/parts/pivot_shared_items.cpp
   src/c_api/parts/pivot_calculated.cpp
   src/c_api/parts/pivot_field.cpp
   src/c_api/parts/pivot_group.cpp
