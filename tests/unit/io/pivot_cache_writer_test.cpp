@@ -1247,6 +1247,18 @@ TEST(PivotCacheOptions, UserRefreshOnLoadIsOrredWithThePlanRule) {
   EXPECT_EQ(rule.find("refreshOnLoad"), rule.rfind("refreshOnLoad")) << rule;
 }
 
+// A root with only the attributes the cache models reads back like a cache built in memory and is saved in that
+// form: refresh on load, the version triple and the x14 extension.
+TEST(PivotCacheOptions, AMinimalRootIsSavedAsACacheBuiltInMemory) {
+  const pivot::PivotCache cache = ReadCache(DefinitionXml(" r:id=\"rId1\" recordCount=\"3\"", kCalcItemFields, ""));
+  EXPECT_TRUE(cache.passthrough_attrs().empty());
+  const std::string out = write_pivot_cache_definition(cache);
+  EXPECT_TRUE(Has(out, " refreshOnLoad=\"1\"")) << out;
+  EXPECT_TRUE(Has(out, " refreshedDate=\"0\"")) << out;
+  EXPECT_TRUE(Has(out, " createdVersion=\"8\" refreshedVersion=\"8\" minRefreshableVersion=\"3\"")) << out;
+  EXPECT_TRUE(Has(out, std::string("<extLst>").append(kCache14Ext))) << out;
+}
+
 // Saves a one-pivot workbook whose cache has `save_data`, returning the package parts.
 class PackageParts {
  public:
