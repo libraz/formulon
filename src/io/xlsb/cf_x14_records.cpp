@@ -419,10 +419,10 @@ std::vector<std::uint8_t> frt_container_block(const std::vector<FramedRecord>& r
     emit_record(block, kBrtPrintOptions, ByteSpan{default_print_options.data(), default_print_options.size()});
   }
   emit_frt_begin(block, kFrtVersionWord);
-  emit_record(block, open, ByteSpan{});
+  emit_empty_record(block, open);
   block.insert(block.end(), body.begin(), body.end());
-  emit_record(block, close, ByteSpan{});
-  emit_record(block, kFrtEnd, ByteSpan{});
+  emit_empty_record(block, close);
+  emit_empty_record(block, kFrtEnd);
   return block;
 }
 
@@ -499,10 +499,10 @@ Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
         RETURN_IF_ERROR(detail::EmitCfvo14(groups, *v, /*icon=*/false, base, ctx));
       }
       groups.insert(groups.end(), colors.begin(), colors.end());
-      emit_record(groups, kEndDataBar14, ByteSpan{});
-      emit_record(groups, kEndCfRule14, ByteSpan{});
+      emit_empty_record(groups, kEndDataBar14);
+      emit_empty_record(groups, kEndCfRule14);
     }
-    emit_record(groups, kEndCondFmt14, ByteSpan{});
+    emit_empty_record(groups, kEndCondFmt14);
   }
   if (!groups.empty()) {
     InsertX14Blocks(records, groups);
@@ -715,7 +715,7 @@ Expected<void, Error> EmitFormulaRule14(std::vector<std::uint8_t>& dst, const cf
   emit_u32(p, 1U);
   emit_record(dst, kBeginCfRule14, p);
   dst.insert(dst.end(), dxf_copy.begin(), dxf_copy.end());
-  emit_record(dst, kEndCfRule14, ByteSpan{});
+  emit_empty_record(dst, kEndCfRule14);
   return Expected<void, Error>::Ok();
 }
 
@@ -765,8 +765,8 @@ Expected<void, Error> EmitDataBarRule14(std::vector<std::uint8_t>& dst, const cf
   }
   EmitColor14(dst, bar.fill);
   dst.insert(dst.end(), colors.begin(), colors.end());
-  emit_record(dst, kEndDataBar14, ByteSpan{});
-  emit_record(dst, kEndCfRule14, ByteSpan{});
+  emit_empty_record(dst, kEndDataBar14);
+  emit_empty_record(dst, kEndCfRule14);
   return Expected<void, Error>::Ok();
 }
 
@@ -781,7 +781,7 @@ Expected<void, Error> EmitColorScaleRule14(std::vector<std::uint8_t>& dst, const
   }
   ASSIGN_OR_RETURN(const auto guid, detail::VisualRule14Guid(rule, id));
   detail::EmitRule14Head(dst, detail::kRule14TypeColorScale, detail::kRule14TemplateColorScale, rule.priority, guid);
-  emit_record(dst, detail::kBeginColorScale14, ByteSpan{});
+  emit_empty_record(dst, detail::kBeginColorScale14);
   for (const cf::CfValueObject& v : rule.color_scale->thresholds) {
     if (auto s = detail::EmitCfvo14(dst, v, /*icon=*/false, base, ctx); !s) {
       return s;
@@ -790,8 +790,8 @@ Expected<void, Error> EmitColorScaleRule14(std::vector<std::uint8_t>& dst, const
   for (const cf::Color& c : rule.color_scale->colors) {
     EmitColor14(dst, c);
   }
-  emit_record(dst, detail::kEndColorScale14, ByteSpan{});
-  emit_record(dst, kEndCfRule14, ByteSpan{});
+  emit_empty_record(dst, detail::kEndColorScale14);
+  emit_empty_record(dst, kEndCfRule14);
   return Expected<void, Error>::Ok();
 }
 
@@ -1291,7 +1291,7 @@ Expected<void, Error> add_x14_rules(std::vector<std::uint8_t>& records,
           return status;
         }
       }
-      emit_record(groups, kEndCondFmt14, ByteSpan{});
+      emit_empty_record(groups, kEndCondFmt14);
     }
     for (const cf::CFRule& rule : format.rules) {
       if (is_visual(rule) || !is_x14_only_rule(rule, own_sheet, &ctx.sheet_names) ||
@@ -1307,7 +1307,7 @@ Expected<void, Error> add_x14_rules(std::vector<std::uint8_t>& records,
       if (auto s = EmitFormulaRule14(groups, rule, id, base, ctx); !s) {
         return s;
       }
-      emit_record(groups, kEndCondFmt14, ByteSpan{});
+      emit_empty_record(groups, kEndCondFmt14);
     }
   }
   // Excel orders rules stored in the extension alone before data-bar payloads.

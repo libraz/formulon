@@ -72,7 +72,7 @@ void emit_abs_path(std::vector<std::uint8_t>& dst, const Workbook& wb) {
   emit_xlwidestring(payload, url);
   emit_record(dst, kAcBegin, ByteSpan{kAbsPathAcBegin, sizeof(kAbsPathAcBegin)});
   emit_record(dst, kBrtAbsPath15, payload);
-  emit_record(dst, kAcEnd, ByteSpan{});
+  emit_empty_record(dst, kAcEnd);
 }
 
 }  // namespace
@@ -1004,7 +1004,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
                                                             const std::vector<std::string>& sheet_names,
                                                             const std::vector<std::string>& link_rel_ids) {
   std::vector<std::uint8_t> body;
-  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginBook), ByteSpan{});
+  emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginBook));
 
   // File version and workbook properties precede the sheet bundle.
   emit_file_version(body, wb.file_version_xml());
@@ -1017,7 +1017,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
   // tab-selected one; a mismatch made Excel show every tab selected.
   emit_book_views(body, wb.book_views_xml(), wb.active_sheet(), wb.sheet_count());
 
-  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginBundleShs), ByteSpan{});
+  emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginBundleShs));
   const std::vector<std::uint32_t> sheet_ids = assign_sheet_ids(wb);
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     // BrtBundleSh ([MS-XLSB] §2.4.304):
@@ -1036,7 +1036,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
     emit_xlwidestring(p, wb.sheet(i).name());
     emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBundleSh), p);
   }
-  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndBundleShs), ByteSpan{});
+  emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndBundleShs));
 
   // BrtExternSheet: every distinct sheet-qualified reference span this
   // workbook's formulas need an `ixti` for (single- and multi-sheet
@@ -1054,11 +1054,9 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
   // Every external link is listed, referenced or not, so a reload finds each
   // part. Retained XTIs keep their slots; new XTIs follow them.
   if (!sheet_ranges.xti.empty() || !link_rel_ids.empty()) {
-    emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginExternals), ByteSpan{});
+    emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginExternals));
     const std::optional<std::size_t> self_slot = SelfSupBookSlot(sheet_ranges);
-    const auto emit_self = [&] {
-      emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtSupSelf), ByteSpan{});
-    };
+    const auto emit_self = [&] { emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtSupSelf)); };
     for (std::size_t k = 0; k < link_rel_ids.size(); ++k) {
       if (self_slot && *self_slot == k) {
         emit_self();
@@ -1072,7 +1070,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
       emit_self();
     }
     for (const auto& names : sheet_ranges.addin_books) {
-      emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtSupAddin), ByteSpan{});
+      emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtSupAddin));
       for (const std::string& name : names) {
         std::vector<std::uint8_t> p;
         emit_xlwidestring(p, name);
@@ -1080,7 +1078,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
       }
     }
     EmitExternSheet(body, sheet_ranges);
-    emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndExternals), ByteSpan{});
+    emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndExternals));
   }
 
   // BrtName table: every genuine defined name (hidden per its own OOXML
@@ -1148,9 +1146,9 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
     emit_u32(payload, wb.compatibility_warn_below().value_or(0U));
     emit_u32(payload, *version);
     emit_record(body, kWorkbookCompatibilityVersion, payload);
-    emit_record(body, kFrtEnd, ByteSpan{});
+    emit_empty_record(body, kFrtEnd);
   }
-  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndBook), ByteSpan{});
+  emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndBook));
   return body;
 }
 

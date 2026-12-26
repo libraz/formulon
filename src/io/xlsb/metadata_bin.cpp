@@ -61,7 +61,7 @@ std::vector<std::uint8_t> build_metadata_bin(bool dynamic_arrays, std::size_t ri
 std::vector<std::uint8_t> serialize_metadata_bin(const MetadataModel& model) {
   std::vector<std::uint8_t> out;
   std::vector<std::uint8_t> payload;
-  emit_record(out, kBrtBeginMetadata, ByteSpan{});
+  emit_empty_record(out, kBrtBeginMetadata);
 
   emit_u32(payload, model.type_count);
   emit_record(out, kBrtBeginEsmdtinfo, payload);
@@ -81,7 +81,7 @@ std::vector<std::uint8_t> serialize_metadata_bin(const MetadataModel& model) {
     }
     emit_record(out, kBrtMdtinfo, payload);
   }
-  emit_record(out, kBrtEndEsmdtinfo, ByteSpan{});
+  emit_empty_record(out, kBrtEndEsmdtinfo);
 
   const auto begin_future = [&](std::size_t blocks, std::string_view name) {
     payload.clear();
@@ -90,25 +90,25 @@ std::vector<std::uint8_t> serialize_metadata_bin(const MetadataModel& model) {
     emit_record(out, kBrtBeginEsfmdInfo, payload);
   };
   const auto begin_block = [&](std::uint32_t frt_version) {
-    emit_record(out, kBrtBeginExt, ByteSpan{});
+    emit_empty_record(out, kBrtBeginExt);
     emit_frt_begin(out, frt_version);
   };
   const auto end_block = [&]() {
-    emit_record(out, kFrtEnd, ByteSpan{});
-    emit_record(out, kBrtEndExt, ByteSpan{});
+    emit_empty_record(out, kFrtEnd);
+    emit_empty_record(out, kBrtEndExt);
   };
   const auto emit_dynamic = [&]() {
     if (model.dynamic_blocks != 0U) {
       begin_future(model.dynamic_blocks, kDynamicArrayMetadataType);
       for (std::size_t i = 0; i < model.dynamic_blocks; ++i) {
         begin_block(kDynamicArrayFrtVersion);
-        emit_record(out, kBrtBeginDynamicArrayExt, ByteSpan{});
+        emit_empty_record(out, kBrtBeginDynamicArrayExt);
         payload.clear();
         emit_u16(payload, 1U);
         emit_record(out, kBrtDynamicArrayProperties, payload);
         end_block();
       }
-      emit_record(out, kBrtEndEsfmdInfo, ByteSpan{});
+      emit_empty_record(out, kBrtEndEsfmdInfo);
     }
   };
   const auto emit_rich = [&]() {
@@ -116,14 +116,14 @@ std::vector<std::uint8_t> serialize_metadata_bin(const MetadataModel& model) {
       begin_future(model.rich_blocks.size(), kRichValueMetadataType);
       for (const std::uint32_t rv : model.rich_blocks) {
         begin_block(kRichValueFrtVersion);
-        emit_record(out, kBrtBeginRichValueExt, ByteSpan{});
+        emit_empty_record(out, kBrtBeginRichValueExt);
         payload.clear();
         emit_u32(payload, 0U);
         emit_u32(payload, rv);
         emit_record(out, kBrtRichValueBlock, payload);
         end_block();
       }
-      emit_record(out, kBrtEndEsfmdInfo, ByteSpan{});
+      emit_empty_record(out, kBrtEndEsfmdInfo);
     }
   };
 
@@ -151,11 +151,11 @@ std::vector<std::uint8_t> serialize_metadata_bin(const MetadataModel& model) {
       emit_u32(payload, e.id);
       emit_record(out, kBrtMdb, payload);
     }
-    emit_record(out, kBrtEndEsfmd, ByteSpan{});
+    emit_empty_record(out, kBrtEndEsfmd);
   };
   emit_list(model.cell_entries, kCellMetadataList);
   emit_list(model.value_entries, kValueMetadataList);
-  emit_record(out, kBrtEndMetadata, ByteSpan{});
+  emit_empty_record(out, kBrtEndMetadata);
   return out;
 }
 

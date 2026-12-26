@@ -414,8 +414,8 @@ Expected<void, Error> EmitIconRule14(std::vector<std::uint8_t>& dst, const cf::C
     emit_u32(ip, static_cast<std::uint32_t>(*kpi == -1 ? -1 : icon.icon_id));
     emit_record(dst, kCfIcon, ip);
   }
-  emit_record(dst, kEndIconSet14, ByteSpan{});
-  emit_record(dst, kEndCfRule14, ByteSpan{});
+  emit_empty_record(dst, kEndIconSet14);
+  emit_empty_record(dst, kEndCfRule14);
   return Expected<void, Error>::Ok();
 }
 

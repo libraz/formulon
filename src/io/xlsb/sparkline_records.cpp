@@ -357,7 +357,7 @@ Expected<void, Error> EmitGroup(std::vector<std::uint8_t>& dst, const SparklineG
   emit_double(p, g.line_weight);
   emit_u32(p, static_cast<std::uint32_t>(g.type));
   emit_record(dst, kBeginSparklineGroup, p);
-  emit_record(dst, kBeginSparklines, ByteSpan{});
+  emit_empty_record(dst, kBeginSparklines);
   for (const SparklineItem& item : g.items) {
     std::vector<MergeRange> cells;
     if (!parse_sqref_text(item.location, cells) || cells.size() != 1U) {
@@ -379,8 +379,8 @@ Expected<void, Error> EmitGroup(std::vector<std::uint8_t>& dst, const SparklineG
     }
     emit_record(dst, kSparkline, s);
   }
-  emit_record(dst, kEndSparklines, ByteSpan{});
-  emit_record(dst, kEndSparklineGroup, ByteSpan{});
+  emit_empty_record(dst, kEndSparklines);
+  emit_empty_record(dst, kEndSparklineGroup);
   return Expected<void, Error>::Ok();
 }
 

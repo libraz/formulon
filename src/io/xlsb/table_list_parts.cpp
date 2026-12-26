@@ -101,7 +101,7 @@ void ReleaseSheetTables(Sheet& sheet, const std::vector<std::string>& rel_ids) {
           const std::vector<std::uint8_t> rec = ListPartRecord(id);
           kept.insert(kept.end(), rec.begin(), rec.end());
         }
-        emit_record(kept, kBrtEndTableParts, ByteSpan{});
+        emit_empty_record(kept, kBrtEndTableParts);
       }
     }
     tail.after_hyperlinks = std::move(kept);
@@ -154,7 +154,7 @@ void splice_list_parts(std::vector<std::uint8_t>& after_hyperlinks, const std::v
   std::vector<std::uint8_t> block;
   emit_count_record(block, kBrtBeginTableParts, rel_ids.size());
   block.insert(block.end(), parts.begin(), parts.end());
-  emit_record(block, kBrtEndTableParts, ByteSpan{});
+  emit_empty_record(block, kBrtEndTableParts);
   if (recs.empty()) {
     // Empty, or not whole records: append rather than split it.
     after_hyperlinks.insert(after_hyperlinks.end(), block.begin(), block.end());

@@ -130,15 +130,15 @@ Expected<std::vector<std::uint8_t>, Error> write_comments_bin(std::vector<CellCo
   }
   std::vector<std::uint8_t> out;
   std::vector<std::uint8_t> payload;
-  emit_record(out, kBrtBeginComments, ByteSpan{});
-  emit_record(out, kBrtBeginCommentAuthors, ByteSpan{});
+  emit_empty_record(out, kBrtBeginComments);
+  emit_empty_record(out, kBrtBeginCommentAuthors);
   for (const std::string& author : authors) {
     payload.clear();
     emit_xlwidestring(payload, author);
     emit_record(out, kBrtCommentAuthor, payload);
   }
-  emit_record(out, kBrtEndCommentAuthors, ByteSpan{});
-  emit_record(out, kBrtBeginCommentList, ByteSpan{});
+  emit_empty_record(out, kBrtEndCommentAuthors);
+  emit_empty_record(out, kBrtBeginCommentList);
   for (std::size_t i = 0; i < notes.size(); ++i) {
     const CellComment& note = notes[i];
     std::array<std::uint8_t, kGuidBytes> guid{};
@@ -176,10 +176,10 @@ Expected<std::vector<std::uint8_t>, Error> write_comments_bin(std::vector<CellCo
     payload.clear();
     emit_rich_str(payload, note.text, runs, {}, PhoneticProperties{});
     emit_record(out, kBrtCommentText, payload);
-    emit_record(out, kBrtEndComment, ByteSpan{});
+    emit_empty_record(out, kBrtEndComment);
   }
-  emit_record(out, kBrtEndCommentList, ByteSpan{});
-  emit_record(out, kBrtEndComments, ByteSpan{});
+  emit_empty_record(out, kBrtEndCommentList);
+  emit_empty_record(out, kBrtEndComments);
   return out;
 }
 

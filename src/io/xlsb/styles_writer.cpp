@@ -468,9 +468,9 @@ void EmitTableStyles(std::vector<std::uint8_t>& out, const StylesTable& table, c
       }
       emit_record(out, kBrtTableStyleElement, payload);
     }
-    emit_record(out, kBrtEndTableStyle, ByteSpan{});
+    emit_empty_record(out, kBrtEndTableStyle);
   }
-  emit_record(out, kBrtEndTableStyles, ByteSpan{});
+  emit_empty_record(out, kBrtEndTableStyles);
 }
 
 }  // namespace

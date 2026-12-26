@@ -394,15 +394,15 @@ void emit_calc_features(std::vector<std::uint8_t>& dst, const std::vector<std::s
     return;
   }
   emit_frt_begin(dst, kCalcFeaturesFrt);
-  emit_record(dst, kBeginCalcFeatures, ByteSpan{});
+  emit_empty_record(dst, kBeginCalcFeatures);
   for (const std::string& name : names) {
     std::vector<std::uint8_t> payload;
     emit_u32(payload, 0U);
     emit_xlwidestring(payload, name);
     emit_record(dst, kCalcFeature, payload);
   }
-  emit_record(dst, kEndCalcFeatures, ByteSpan{});
-  emit_record(dst, kFrtEnd, ByteSpan{});
+  emit_empty_record(dst, kEndCalcFeatures);
+  emit_empty_record(dst, kFrtEnd);
 }
 
 bool decode_wb_prop(ByteSpan payload, std::string& workbook_pr_xml, bool& date1904) {
@@ -550,7 +550,7 @@ bool decode_book_view(ByteSpan payload, std::string& xml) {
 
 bool emit_book_views(std::vector<std::uint8_t>& dst, const std::string& book_views_xml, std::uint32_t active_sheet,
                      std::size_t sheet_count) {
-  emit_record(dst, kBrtBeginBookViews, ByteSpan{});
+  emit_empty_record(dst, kBrtBeginBookViews);
   bool carried = true;
   pugi::xml_document doc;
   pugi::xml_node first;
@@ -568,7 +568,7 @@ bool emit_book_views(std::vector<std::uint8_t>& dst, const std::string& book_vie
     const std::uint32_t itab_cur = node == first ? active_sheet : attr_u32(node, "activeTab", 0U);
     carried = EmitBookView(dst, node, itab_cur, sheet_count) && carried;
   }
-  emit_record(dst, kBrtEndBookViews, ByteSpan{});
+  emit_empty_record(dst, kBrtEndBookViews);
   return carried;
 }
 

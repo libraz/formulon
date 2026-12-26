@@ -76,7 +76,7 @@ void splice_book_pivot_cache_ids(std::vector<std::uint8_t>& workbook_bin, const 
     emit_xlwidestring(payload, hit->second);
     payload.insert(payload.end(), cursor.data, cursor.data + cursor.size);
     emit_record(block, kBrtBeginPivotCacheId, payload);
-    emit_record(block, kBrtEndPivotCacheId, ByteSpan{});
+    emit_empty_record(block, kBrtEndPivotCacheId);
     ++ids;
   }
   if (ids == 0U) {

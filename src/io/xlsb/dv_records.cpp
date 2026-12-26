@@ -412,7 +412,7 @@ Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::v
     }
     emit_record(body, kBrtDVal, p);
   }
-  emit_record(body, kBrtEndDVals, ByteSpan{});
+  emit_empty_record(body, kBrtEndDVals);
   dst.insert(dst.end(), body.begin(), body.end());
   return Expected<void, Error>::Ok();
 }

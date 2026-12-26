@@ -316,7 +316,7 @@ Expected<void, Error> emit_ws_view(std::vector<std::uint8_t>& dst, const SheetVi
   emit_u32(payload, workbook_view);  // iWbkView
   emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginWsView), payload);
   emit_pane_and_selections(dst, view);
-  emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtEndWsView), ByteSpan{});
+  emit_empty_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtEndWsView));
   return Expected<void, Error>::Ok();
 }
 

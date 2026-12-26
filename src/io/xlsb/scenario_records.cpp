@@ -246,7 +246,7 @@ bool EncodeScenario(const pugi::xml_node& scenario, std::vector<std::uint8_t>& o
       return false;
     }
   }
-  emit_record(out, kBrtEndSct, ByteSpan{});
+  emit_empty_record(out, kBrtEndSct);
   return true;
 }
 
@@ -278,7 +278,7 @@ bool EncodeScenarios(const pugi::xml_node& root, std::vector<std::uint8_t>& out)
       return false;
     }
   }
-  emit_record(out, kBrtEndScenMan, ByteSpan{});
+  emit_empty_record(out, kBrtEndScenMan);
   return true;
 }
 

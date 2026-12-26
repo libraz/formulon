@@ -528,7 +528,7 @@ std::uint32_t EmitListCol(std::vector<std::uint8_t>& out, const TableColumn& col
     }
   }
   lost += col.trailing_children_xml.empty() ? 0U : 1U;
-  emit_record(out, kBrtEndListCol, ByteSpan{});
+  emit_empty_record(out, kBrtEndListCol);
   return lost;
 }
 
@@ -861,7 +861,7 @@ std::vector<std::uint8_t> write_table_bin(const TableMetadata& table, std::uint3
   for (const TableColumn& col : table.columns) {
     *lost += EmitListCol(out, col, ctx, style_plan);
   }
-  emit_record(out, kBrtEndListCols, ByteSpan{});
+  emit_empty_record(out, kBrtEndListCols);
   EmitStyleClient(out, table.style_info);
   if (!table.ext_lst_xml.empty()) {
     if (auto alt = AltTextFromExtLst(table.ext_lst_xml)) {
@@ -871,12 +871,12 @@ std::vector<std::uint8_t> write_table_bin(const TableMetadata& table, std::uint3
       emit_xlnullablewidestring(payload, std::string_view(alt->first));
       emit_xlnullablewidestring(payload, std::string_view(alt->second));
       emit_record(out, kBrtList14, payload);
-      emit_record(out, kFrtEnd, ByteSpan{});
+      emit_empty_record(out, kFrtEnd);
     } else {
       ++*lost;
     }
   }
-  emit_record(out, kBrtEndList, ByteSpan{});
+  emit_empty_record(out, kBrtEndList);
   return out;
 }
 

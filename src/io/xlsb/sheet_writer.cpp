@@ -176,7 +176,7 @@ void EmitColumnInfos(std::vector<std::uint8_t>& dst, const SheetLayout& layout, 
   if (layout.columns.empty()) {
     return;
   }
-  emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginColInfos), ByteSpan{});
+  emit_empty_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginColInfos));
   std::vector<std::uint8_t> p;
   for (const ColumnLayout& column : layout.columns) {
     if (column.first > column.last || column.last >= Sheet::kMaxCols) {
@@ -206,7 +206,7 @@ void EmitColumnInfos(std::vector<std::uint8_t>& dst, const SheetLayout& layout, 
     emit_u16(p, flags);
     emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtColInfo), p);
   }
-  emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtEndColInfos), ByteSpan{});
+  emit_empty_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtEndColInfos));
 }
 
 /// Emits the mandatory worksheet-view and default-formatting suffix. Omitting
@@ -216,10 +216,10 @@ void EmitColumnInfos(std::vector<std::uint8_t>& dst, const SheetLayout& layout, 
 /// from the sheet's modelled `<sheetFormatPr>` values.
 Expected<void, Error> EmitWorksheetViewsAndFormatting(std::vector<std::uint8_t>& dst, const SheetView& sheet_view,
                                                       const SheetFormatDefaults& defaults, std::size_t sheet_index) {
-  emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginWsViews), ByteSpan{});
+  emit_empty_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginWsViews));
   RETURN_IF_ERROR(emit_ws_view(dst, sheet_view, 0U, sheet_index));
   RETURN_IF_ERROR(emit_extra_ws_views(dst, sheet_view, sheet_index));
-  emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtEndWsViews), ByteSpan{});
+  emit_empty_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtEndWsViews));
 
   return emit_ws_fmt_info(dst, defaults, sheet_index);
 }
@@ -260,7 +260,7 @@ void EmitMerges(std::vector<std::uint8_t>& dst, const Sheet& sheet) {
     emit_rfx(payload, merge);
     emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtMergeCell), payload);
   }
-  emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtEndMergeCells), ByteSpan{});
+  emit_empty_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtEndMergeCells));
 }
 
 Expected<void, Error> EmitHyperlinks(std::vector<std::uint8_t>& dst, const Sheet& sheet,
@@ -425,7 +425,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
 
   // Frame: BrtBeginSheet | BrtBeginSheetData | ... | BrtEndSheetData |
   // BrtEndSheet.
-  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheet), ByteSpan{});
+  emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheet));
   emit_ws_prop(body, sheet, theme);
   EmitWorksheetDimensions(body, sheet, style_plan);
   const auto own_index =
@@ -443,7 +443,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   view.tab_selected = view.tab_selected || selected_by_save;
   RETURN_IF_ERROR(EmitWorksheetViewsAndFormatting(body, view, format_defaults, own_index));
   EmitColumnInfos(body, sheet.layout(), style_plan, unsized_column_width);
-  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheetData), ByteSpan{});
+  emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheetData));
 
   const SharedRoles shared_roles = CollectSharedRoles(sheet, name_shapes, host);
   const std::unordered_map<std::uint64_t, EncodedFormula> shared_tokens = SharedRecordTokens(
@@ -748,7 +748,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     }
   }
 
-  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndSheetData), ByteSpan{});
+  emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndSheetData));
   // Retained tail records bracket the merged-cell block so a sheet read from
   // an .xlsb keeps its conditional formatting, data validation, hyperlinks,
   // auto-filter and print setup in their original stream positions. The
@@ -829,7 +829,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   RETURN_IF_ERROR(EmitHyperlinks(body, sheet, hyperlink_ids, book_directory));
   body.insert(body.end(), tail.after_hyperlinks.begin(), tail.after_hyperlinks.end());
   emit_sheet_uid(body, sheet, own_index);
-  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndSheet), ByteSpan{});
+  emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndSheet));
   return body;
 }
 

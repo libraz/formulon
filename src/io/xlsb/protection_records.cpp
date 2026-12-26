@@ -639,7 +639,7 @@ Expected<void, Error> add_range_protections14(std::vector<std::uint8_t>& records
   }
   emit_frt_begin(block, kFrtVersionWord);
   block.insert(block.end(), body.begin(), body.end());
-  emit_record(block, kFrtEnd, ByteSpan{});
+  emit_empty_record(block, kFrtEnd);
   const std::size_t at = RangeProtection14InsertionPoint(recs, records.size());
   records.insert(records.begin() + static_cast<std::ptrdiff_t>(at), block.begin(), block.end());
   return Expected<void, Error>::Ok();

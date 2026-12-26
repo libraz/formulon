@@ -3,7 +3,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <deque>
 #include <optional>
 #include <string>
@@ -234,9 +233,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
         return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtCellReal payload truncated",
                           kReadXlsbContext);
       }
-      double v;
-      std::memcpy(&v, p.data, sizeof(v));
-      value = Value::number(v);
+      value = Value::number(load_f64(p.data));
       break;
     }
     case XlsbRecordType::BrtCellBool: {

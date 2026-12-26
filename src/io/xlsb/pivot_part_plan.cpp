@@ -342,16 +342,16 @@ std::vector<std::uint8_t> book_pivot_cache_ids(const std::vector<std::uint8_t>& 
     }
   }
   if (out.empty()) {
-    emit_record(out, kBrtBeginPivotCacheIds, ByteSpan{});
+    emit_empty_record(out, kBrtBeginPivotCacheIds);
   }
   for (std::size_t k = 0; k < plan.pivot_caches.size(); ++k) {
     std::vector<std::uint8_t> payload;
     emit_u32(payload, plan.pivot_caches[k].cache_id);
     emit_xlwidestring(payload, pivot_cache_rel_key(k));
     emit_record(out, kBrtBeginPivotCacheId, payload);
-    emit_record(out, kBrtEndPivotCacheId, ByteSpan{});
+    emit_empty_record(out, kBrtEndPivotCacheId);
   }
-  emit_record(out, kBrtEndPivotCacheIds, ByteSpan{});
+  emit_empty_record(out, kBrtEndPivotCacheIds);
   return out;
 }
 

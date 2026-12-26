@@ -412,7 +412,7 @@ bool encode_sheet_view(const pugi::xml_node& view, bool print_settings, std::vec
     emit_view_print_records(dst, print);
   }
   dst.insert(dst.end(), filter_block.begin(), filter_block.end());
-  emit_record(dst, kBrtEndUserShView, ByteSpan{});
+  emit_empty_record(dst, kBrtEndUserShView);
   return true;
 }
 

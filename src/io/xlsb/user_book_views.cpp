@@ -179,9 +179,9 @@ XmlCustomViewPlan plan_xml_custom_views(const Workbook& workbook) {
       }
     }
     if (!block.empty()) {
-      emit_record(plan.sheet_blocks[i], kBrtBeginUserShViews, ByteSpan{});
+      emit_empty_record(plan.sheet_blocks[i], kBrtBeginUserShViews);
       plan.sheet_blocks[i].insert(plan.sheet_blocks[i].end(), block.begin(), block.end());
-      emit_record(plan.sheet_blocks[i], kBrtEndUserShViews, ByteSpan{});
+      emit_empty_record(plan.sheet_blocks[i], kBrtEndUserShViews);
     }
   }
   return plan;

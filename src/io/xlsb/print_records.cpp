@@ -241,7 +241,7 @@ void EmitHeaderFooter(std::vector<std::uint8_t>& dst, const std::string& xml) {
     emit_xlnullablewidestring(payload, text.empty() ? std::nullopt : std::optional<std::string_view>(text));
   }
   emit_record(dst, kBrtBeginHeaderFooter, payload);
-  emit_record(dst, kBrtEndHeaderFooter, ByteSpan{});
+  emit_empty_record(dst, kBrtEndHeaderFooter);
 }
 
 /// The manual breaks of one axis between their begin and end records; Excel saves no automatic break.
@@ -270,7 +270,7 @@ void EmitBreaks(std::vector<std::uint8_t>& dst, const std::vector<ManualBreak>& 
     emit_u32(payload, 0U);
     emit_record(dst, kBrtBrk, payload);
   }
-  emit_record(dst, end, ByteSpan{});
+  emit_empty_record(dst, end);
 }
 
 /// The print-record families in stream order.

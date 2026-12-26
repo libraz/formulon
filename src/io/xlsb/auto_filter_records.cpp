@@ -474,7 +474,7 @@ void EmitRichFilters(std::vector<std::uint8_t>& out, const ValueFilters& values)
   std::vector<std::uint8_t> frt;
   emit_u32(frt, kRichFilterFrt);
   emit_record(out, kFrtBegin, frt);
-  emit_record(out, kRichFilterColumnBegin, ByteSpan{});
+  emit_empty_record(out, kRichFilterColumnBegin);
   emit_record(out, kFrtBegin, frt);
   emit_record(out, kRichFiltersBegin, std::vector<std::uint8_t>(kRichFiltersBeginSize, 0U));
   for (const std::string& value : values.values) {
@@ -492,10 +492,10 @@ void EmitRichFilters(std::vector<std::uint8_t>& out, const ValueFilters& values)
     emit_u32(payload, kRichItemNil);
     emit_record(out, kRichFilterDateGroup, payload);
   }
-  emit_record(out, kRichFiltersEnd, ByteSpan{});
-  emit_record(out, kFrtEnd, ByteSpan{});
-  emit_record(out, kRichFilterColumnEnd, ByteSpan{});
-  emit_record(out, kFrtEnd, ByteSpan{});
+  emit_empty_record(out, kRichFiltersEnd);
+  emit_empty_record(out, kFrtEnd);
+  emit_empty_record(out, kRichFilterColumnEnd);
+  emit_empty_record(out, kFrtEnd);
 }
 
 /// Whether `values` holds date groups in the rich-data form.
@@ -557,7 +557,7 @@ std::uint32_t EmitCriterion(std::vector<std::uint8_t>& out, const FilterColumn& 
       for (const DateGroupItem& item : col.values.date_groups) {
         EmitDateGroup(out, item);
       }
-      emit_record(out, kBrtEndFilters, ByteSpan{});
+      emit_empty_record(out, kBrtEndFilters);
       return col.values.calendar_type.empty() || calendar ? 0U : 1U;
     }
     case FilterKind::kCustom:
@@ -567,7 +567,7 @@ std::uint32_t EmitCriterion(std::vector<std::uint8_t>& out, const FilterColumn& 
         emit_u32(payload, 1U);
         emit_u32(payload, 0U);
         emit_record(out, kBrtBeginFilters, payload);
-        emit_record(out, kBrtEndFilters, ByteSpan{});
+        emit_empty_record(out, kBrtEndFilters);
         return 0U;
       }
       emit_u32(payload, col.custom.and_join ? 1U : 0U);
@@ -575,7 +575,7 @@ std::uint32_t EmitCriterion(std::vector<std::uint8_t>& out, const FilterColumn& 
       for (std::size_t i = 0; i < col.custom.filters.size() && i < 2U; ++i) {
         EmitCustomFilter(out, col.custom.filters[i]);
       }
-      emit_record(out, kBrtEndCustomFilters, ByteSpan{});
+      emit_empty_record(out, kBrtEndCustomFilters);
       return col.custom.filters.size() > 2U ? 1U : 0U;
     case FilterKind::kTop10: {
       std::uint32_t flags = 0;
@@ -697,9 +697,9 @@ std::uint32_t emit_sort_state_block(std::vector<std::uint8_t>& out, const SortSt
                                            ? std::optional<std::string_view>(cond.custom_list)
                                            : std::nullopt);
     emit_record(out, kBrtBeginSortCond, payload);
-    emit_record(out, kBrtEndSortCond, ByteSpan{});
+    emit_empty_record(out, kBrtEndSortCond);
   }
-  emit_record(out, kBrtEndSortState, ByteSpan{});
+  emit_empty_record(out, kBrtEndSortState);
   return sort.ext_lst_xml.empty() ? 0U : 1U;
 }
 
@@ -766,13 +766,13 @@ std::uint32_t emit_auto_filter_block(std::vector<std::uint8_t>& out, const AutoF
     emit_record(out, kBrtBeginFilterColumn, payload);
     lost += EmitCriterion(out, col);
     lost += (col.extra_xml.empty() ? 0U : 1U) + (col.ext_xml.empty() ? 0U : 1U);
-    emit_record(out, kBrtEndFilterColumn, ByteSpan{});
+    emit_empty_record(out, kBrtEndFilterColumn);
   }
   if (filter.sort) {
     lost += emit_sort_state_block(out, *filter.sort);
   }
   // The filter's own extLst has no record; Excel drops it from its xlsb save too.
-  emit_record(out, kBrtEndAFilter, ByteSpan{});
+  emit_empty_record(out, kBrtEndAFilter);
   return lost;
 }
 

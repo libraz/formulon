@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
 #include <limits>
 #include <optional>
 #include <string>
@@ -200,13 +199,11 @@ class BlockCursor {
 std::optional<cf::CfValueObject> DecodeCfvo(ByteSpan p, bool in_icon_set, const MergeRange& base,
                                             const FeatureFormulaReadContext& ctx) {
   auto itype = read_u32(p);
-  if (!itype || p.size < 8U) {
+  auto num_or = read_double(p);
+  if (!itype || !num_or) {
     return std::nullopt;
   }
-  double num = 0;
-  std::memcpy(&num, p.data, sizeof(num));
-  p.data += 8;
-  p.size -= 8;
+  const double num = num_or.value();
   auto saved_gte = read_u32(p);
   auto gte = read_u32(p);
   auto cb_fmla = read_u32(p);
@@ -552,7 +549,7 @@ Expected<void, Error> EmitRule(std::vector<std::uint8_t>& dst, const cf::CFRule&
         rule.color_scale->colors.size() < 2U || rule.color_scale->colors.size() > 3U) {
       return refuse_write("XLSB colour scale needs two or three matched stops");
     }
-    emit_record(dst, kBrtBeginColorScale, ByteSpan{});
+    emit_empty_record(dst, kBrtBeginColorScale);
     for (const cf::CfValueObject& v : rule.color_scale->thresholds) {
       if (auto s = EmitCfvo(dst, v, false, base, ctx); !s) {
         return s;
@@ -561,7 +558,7 @@ Expected<void, Error> EmitRule(std::vector<std::uint8_t>& dst, const cf::CFRule&
     for (cf::Color c : rule.color_scale->colors) {
       EmitColor(dst, c);
     }
-    emit_record(dst, kBrtEndColorScale, ByteSpan{});
+    emit_empty_record(dst, kBrtEndColorScale);
   } else if (rule.type == cf::RuleType::DataBar) {
     if (!rule.data_bar) {
       return refuse_write("XLSB data bar rule has no data bar");
@@ -577,7 +574,7 @@ Expected<void, Error> EmitRule(std::vector<std::uint8_t>& dst, const cf::CFRule&
       }
     }
     EmitColor(dst, bar.fill);
-    emit_record(dst, kBrtEndDataBar, ByteSpan{});
+    emit_empty_record(dst, kBrtEndDataBar);
   } else if (rule.type == cf::RuleType::IconSet) {
     if (!rule.icon_set || rule.icon_set->thresholds.size() + 1U != cf::icon_count(rule.icon_set->name)) {
       return refuse_write("XLSB icon set threshold count does not match its icons");
@@ -600,16 +597,16 @@ Expected<void, Error> EmitRule(std::vector<std::uint8_t>& dst, const cf::CFRule&
         return s;
       }
     }
-    emit_record(dst, kBrtEndIconSet, ByteSpan{});
+    emit_empty_record(dst, kBrtEndIconSet);
   }
   if (has_payload) {
     emit_frt_begin(dst, kFrtVersionWord);
     std::vector<std::uint8_t> ext(4U, 0U);
     ext.insert(ext.end(), guid.begin(), guid.end());
     emit_record(dst, kCfRuleExt, ext);
-    emit_record(dst, kFrtEnd, ByteSpan{});
+    emit_empty_record(dst, kFrtEnd);
   }
-  emit_record(dst, kBrtEndCFRule, ByteSpan{});
+  emit_empty_record(dst, kBrtEndCFRule);
   return Expected<void, Error>::Ok();
 }
 
@@ -835,7 +832,7 @@ Expected<void, Error> emit_cf_block(std::vector<std::uint8_t>& dst, const CfBloc
       return s;
     }
   }
-  emit_record(body, kBrtEndConditionalFormatting, ByteSpan{});
+  emit_empty_record(body, kBrtEndConditionalFormatting);
   dst.insert(dst.end(), body.begin(), body.end());
   return Expected<void, Error>::Ok();
 }

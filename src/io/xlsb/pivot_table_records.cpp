@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "io/xlsb/frt_records.h"
+#include "io/xlsb/pivot_record_cursor.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
 #include "utils/status_macros.h"
@@ -91,8 +92,7 @@ class Records {
     std::vector<ids::RawRecord> out;
     while (pos_ < records_.size()) {
       const XlsbRecord& rec = records_[pos_++];
-      out.push_back(
-          ids::RawRecord{rec.type, std::vector<std::uint8_t>(rec.payload.data, rec.payload.data + rec.payload.size)});
+      ids::push(&out, rec.type, std::vector<std::uint8_t>(rec.payload.data, rec.payload.data + rec.payload.size));
       if (rec.type == end) {
         return out;
       }

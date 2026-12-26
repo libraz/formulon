@@ -24,6 +24,7 @@
 #include "io/xlsb/guid_text.h"
 #include "io/xlsb/pivot_area_records.h"
 #include "io/xlsb/pivot_line_item_records.h"
+#include "io/xlsb/pivot_record_cursor.h"
 #include "io/xlsb/pivot_records_common.h"
 #include "io/xlsb/pivot_table_bridge.h"
 #include "io/xlsb/pivot_table_bridge_internal.h"
@@ -371,9 +372,9 @@ bool WriteAutoSortScope(std::string_view xml, RawRecords& out) {
     filters.push_back(std::move(filter));
   }
   area.filters = std::move(filters);
-  out.push_back(ids::RawRecord{ids::kBeginAutoSortScope, {}});
+  ids::push(&out, ids::kBeginAutoSortScope);
   pivot_area::encode_pivot_area(area, &out);
-  out.push_back(ids::RawRecord{ids::kEndAutoSortScope, {}});
+  ids::push(&out, ids::kEndAutoSortScope);
   return true;
 }
 
@@ -745,8 +746,7 @@ bool SplitRecords(const std::vector<std::uint8_t>& bytes, RawRecords& out) {
       return false;
     }
     const ByteSpan payload = rec.value().payload;
-    out.push_back(
-        ids::RawRecord{rec.value().type, std::vector<std::uint8_t>(payload.data, payload.data + payload.size)});
+    ids::push(&out, rec.value().type, std::vector<std::uint8_t>(payload.data, payload.data + payload.size));
   }
   return true;
 }
@@ -803,15 +803,14 @@ bool WriteFilter(const pugi::xml_node& node, RawRecords& out) {
   if (emit_auto_filter_block(afilter, criteria.value()) != 0U) {
     return false;
   }
-  out.push_back(ids::RawRecord{ids::kBeginSXFilter, std::move(p)});
-  out.push_back(
-      ids::RawRecord{kAcBegin, std::vector<std::uint8_t>(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end())});
-  out.push_back(ids::RawRecord{kUid, std::vector<std::uint8_t>(kGuidBytes, 0U)});
-  out.push_back(ids::RawRecord{kAcEnd, {}});
+  ids::push(&out, ids::kBeginSXFilter, std::move(p));
+  ids::push(&out, kAcBegin, std::vector<std::uint8_t>(kAcUidBeginPayload.begin(), kAcUidBeginPayload.end()));
+  ids::push(&out, kUid, std::vector<std::uint8_t>(kGuidBytes, 0U));
+  ids::push(&out, kAcEnd);
   if (!SplitRecords(afilter, out)) {
     return false;
   }
-  out.push_back(ids::RawRecord{ids::kEndSXFilter, {}});
+  ids::push(&out, ids::kEndSXFilter);
   return true;
 }
 
@@ -830,13 +829,13 @@ bool WriteFilters(const pivot::PivotTable& table, RawRecords& out) {
   }
   std::vector<std::uint8_t> count;
   emit_u32(count, static_cast<std::uint32_t>(filters->size()));
-  out.push_back(ids::RawRecord{ids::kBeginSXFilters, std::move(count)});
+  ids::push(&out, ids::kBeginSXFilters, std::move(count));
   for (const pugi::xml_node& node : *filters) {
     if (!WriteFilter(node, out)) {
       return false;
     }
   }
-  out.push_back(ids::RawRecord{ids::kEndSXFilters, {}});
+  ids::push(&out, ids::kEndSXFilters);
   return true;
 }
 

@@ -59,7 +59,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sst(const SstBuilder& sst) {
     emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtSSTItem), p);
   }
 
-  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndSst), ByteSpan{});
+  emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtEndSst));
   return body;
 }
 
