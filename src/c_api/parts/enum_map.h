@@ -17,10 +17,12 @@
 
 #include "auto_filter.h"
 #include "c_api/formulon_c.h"
+#include "calc_settings.h"
 #include "cf/cf_types.h"
 #include "chart/chart_model.h"
 #include "drawing/drawing_xml.h"
 #include "drawing/slicer_edit.h"
+#include "external_link.h"
 #include "io/sparkline_groups.h"
 #include "sheet_metadata.h"
 #include "styles.h"
@@ -496,6 +498,55 @@ inline std::int32_t to_c(SpillCause value) {
       break;
   }
   return FM_SPILL_CAUSE_OCCUPIED;
+}
+
+// --- calculation settings -----------------------------------------------------
+
+inline CalcMode calc_mode_from_c(std::int32_t value) {
+  switch (value) {
+    case FM_CALC_MODE_MANUAL:
+      return CalcMode::kManual;
+    case FM_CALC_MODE_AUTO_NO_TABLE:
+      return CalcMode::kAutoNoTable;
+    default:
+      return CalcMode::kAuto;
+  }
+}
+
+inline std::int32_t to_c(CalcMode value) {
+  switch (value) {
+    case CalcMode::kManual:
+      return FM_CALC_MODE_MANUAL;
+    case CalcMode::kAutoNoTable:
+      return FM_CALC_MODE_AUTO_NO_TABLE;
+    case CalcMode::kAuto:
+      break;
+  }
+  return FM_CALC_MODE_AUTO;
+}
+
+inline RefMode ref_mode_from_c(std::int32_t value) {
+  return value == FM_REF_MODE_R1C1 ? RefMode::kR1C1 : RefMode::kA1;
+}
+
+inline std::int32_t to_c(RefMode value) {
+  return value == RefMode::kR1C1 ? FM_REF_MODE_R1C1 : FM_REF_MODE_A1;
+}
+
+// --- external link kind -------------------------------------------------------
+
+inline std::int32_t to_c(ExternalLinkRecord::Kind value) {
+  switch (value) {
+    case ExternalLinkRecord::Kind::kExternalBook:
+      return FM_EXTERNAL_LINK_KIND_EXTERNAL_BOOK;
+    case ExternalLinkRecord::Kind::kOleLink:
+      return FM_EXTERNAL_LINK_KIND_OLE;
+    case ExternalLinkRecord::Kind::kDdeLink:
+      return FM_EXTERNAL_LINK_KIND_DDE;
+    case ExternalLinkRecord::Kind::kUnknown:
+      break;
+  }
+  return FM_EXTERNAL_LINK_KIND_UNKNOWN;
 }
 
 // --- closed sets the model keeps as OOXML tokens ------------------------------

@@ -6,6 +6,7 @@
 
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
+#include "c_api/parts/enum_map.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "styles.h"
 #include "utils/error.h"
@@ -16,6 +17,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::null_argument;
+using formulon::c_api::parts::to_c;
 
 extern "C" fm_status_t fm_workbook_get_external_link_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
@@ -45,20 +47,6 @@ extern "C" fm_status_t fm_workbook_get_external_link_at(const fm_workbook_t* wb,
   out->part_path = rec.part_path.c_str();
   out->target = c_str_or_null(rec.target);
   out->target_external = rec.target_external ? 1 : 0;
-  switch (rec.kind) {
-    case formulon::ExternalLinkRecord::Kind::kExternalBook:
-      out->kind = FM_EXTERNAL_LINK_KIND_EXTERNAL_BOOK;
-      break;
-    case formulon::ExternalLinkRecord::Kind::kOleLink:
-      out->kind = FM_EXTERNAL_LINK_KIND_OLE;
-      break;
-    case formulon::ExternalLinkRecord::Kind::kDdeLink:
-      out->kind = FM_EXTERNAL_LINK_KIND_DDE;
-      break;
-    case formulon::ExternalLinkRecord::Kind::kUnknown:
-    default:
-      out->kind = FM_EXTERNAL_LINK_KIND_UNKNOWN;
-      break;
-  }
+  out->kind = to_c(rec.kind);
   return 0;
 }

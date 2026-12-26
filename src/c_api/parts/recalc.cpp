@@ -10,6 +10,7 @@
 
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
+#include "c_api/parts/enum_map.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "eval/function_registry.h"
 #include "eval/iterative_solver.h"
@@ -24,6 +25,7 @@
 
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
+using formulon::c_api::parts::calc_mode_from_c;
 using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_patch_ops;
@@ -38,12 +40,14 @@ using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::null_argument;
+using formulon::c_api::parts::ref_mode_from_c;
 using formulon::c_api::parts::ScopedLastErrorState;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::store_cstr;
 using formulon::c_api::parts::TextStore;
+using formulon::c_api::parts::to_c;
 
 namespace {
 
@@ -326,17 +330,7 @@ extern "C" fm_status_t fm_workbook_get_calc_mode(const fm_workbook_t* wb, std::i
   if (wb == nullptr || out_mode == nullptr) {
     return null_argument();
   }
-  switch (wb->workbook().calc_mode()) {
-    case formulon::Workbook::CalcMode::kAuto:
-      *out_mode = FM_CALC_MODE_AUTO;
-      break;
-    case formulon::Workbook::CalcMode::kManual:
-      *out_mode = FM_CALC_MODE_MANUAL;
-      break;
-    case formulon::Workbook::CalcMode::kAutoNoTable:
-      *out_mode = FM_CALC_MODE_AUTO_NO_TABLE;
-      break;
-  }
+  *out_mode = to_c(wb->workbook().calc_mode());
   return 0;
 }
 
@@ -380,20 +374,10 @@ extern "C" fm_status_t fm_workbook_set_calc_mode(fm_workbook_t* wb, std::int32_t
   if (wb == nullptr) {
     return null_argument("wb");
   }
-  formulon::Workbook::CalcMode resolved = formulon::Workbook::CalcMode::kAuto;
-  switch (mode) {
-    case FM_CALC_MODE_AUTO:
-      resolved = formulon::Workbook::CalcMode::kAuto;
-      break;
-    case FM_CALC_MODE_MANUAL:
-      resolved = formulon::Workbook::CalcMode::kManual;
-      break;
-    case FM_CALC_MODE_AUTO_NO_TABLE:
-      resolved = formulon::Workbook::CalcMode::kAutoNoTable;
-      break;
-    default:
-      return invalid_argument(("mode " + std::to_string(mode) + " is not a CalcMode").c_str());
+  if (mode != FM_CALC_MODE_AUTO && mode != FM_CALC_MODE_MANUAL && mode != FM_CALC_MODE_AUTO_NO_TABLE) {
+    return invalid_argument(("mode " + std::to_string(mode) + " is not a CalcMode").c_str());
   }
+  const formulon::Workbook::CalcMode resolved = calc_mode_from_c(mode);
   const auto settle =
       resolved == formulon::CalcMode::kManual ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting;
   if (const fm_status_t gate = begin_counted_edit(wb, settle); gate != 0) {
@@ -479,7 +463,7 @@ extern "C" fm_status_t fm_workbook_get_ref_mode(const fm_workbook_t* wb, std::in
   if (wb == nullptr || out == nullptr) {
     return null_argument();
   }
-  *out = wb->workbook().calc_options().ref_mode == formulon::RefMode::kR1C1 ? FM_REF_MODE_R1C1 : FM_REF_MODE_A1;
+  *out = to_c(wb->workbook().calc_options().ref_mode);
   return 0;
 }
 
@@ -491,8 +475,7 @@ extern "C" fm_status_t fm_workbook_set_ref_mode(fm_workbook_t* wb, std::int32_t 
   if (mode != FM_REF_MODE_A1 && mode != FM_REF_MODE_R1C1) {
     return invalid_argument(("mode " + std::to_string(mode) + " is not a RefMode").c_str());
   }
-  wb->workbook().mutable_calc_options().ref_mode =
-      mode == FM_REF_MODE_R1C1 ? formulon::RefMode::kR1C1 : formulon::RefMode::kA1;
+  wb->workbook().mutable_calc_options().ref_mode = ref_mode_from_c(mode);
   return 0;
 }
 
