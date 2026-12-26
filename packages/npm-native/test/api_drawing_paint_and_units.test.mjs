@@ -529,9 +529,9 @@ describe('a shape reads and writes its adjust values and text direction', () => 
     });
   });
 
-  it('refuses null on input, an empty name and too many entries', () => {
+  it('reads a null map on input as omitted and refuses null on update, an empty name and too many entries', () => {
     withSheet((ws) => {
-      expectTypeError(() => ws.addShape({ anchor: box, adjustValues: null }));
+      assert.deepEqual({ ...ws.addShape({ anchor: box, adjustValues: null }).getProperties().adjustValues }, {});
       expectTypeError(() =>
         ws.addShape({ anchor: box, presetGeometry: 'wedgeRectCallout', adjustValues: { adj1: null } }),
       );

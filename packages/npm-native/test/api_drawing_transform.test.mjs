@@ -70,11 +70,11 @@ describe('shape flips and raw rotation', () => {
     });
   });
 
-  it('null or a non-boolean flip is a TypeError on add and update', () => {
+  it('null on add reads as omitted; null or a non-boolean flip is a TypeError on update', () => {
     withSheet((ws) => {
       const shape = ws.addShape({ anchor: box });
       for (const key of ['flipH', 'flipV']) {
-        expectTypeError(() => ws.addShape({ anchor: box, [key]: null }));
+        assert.equal(ws.addShape({ anchor: box, [key]: null }).getProperties()[key], false);
         expectTypeError(() => shape.update({ [key]: null }));
         expectTypeError(() => shape.update({ [key]: 'yes' }));
         expectTypeError(() => shape.update({ [key]: 1 }));

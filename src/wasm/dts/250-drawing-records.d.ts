@@ -310,14 +310,14 @@ export interface ShapeInput extends DrawingPlacementInput {
   /** Clockwise rotation in degrees, stored as given to 1/60000 degree; 0 for none. A value that is not finite, or
    *  beyond about +/-35791 degrees, fails with `StatusCode.InvalidArgument`. */
   rotationDeg?: number;
-  /** Whether the shape is flipped horizontally; omitted is not flipped, and `null` is a `TypeError`. Excel's Flip
-   *  command toggles this flag and sets the rotation to (360 - r) mod 360. */
+  /** Whether the shape is flipped horizontally; omitted is not flipped. Excel's Flip command toggles this flag and
+   *  sets the rotation to (360 - r) mod 360. */
   flipH?: boolean;
-  /** Whether the shape is flipped vertically; omitted is not flipped, and `null` is a `TypeError`.
-   *  Excel's Flip command toggles this flag and sets the rotation to (360 - r) mod 360. */
+  /** Whether the shape is flipped vertically; omitted is not flipped. Excel's Flip command toggles this flag and sets
+   *  the rotation to (360 - r) mod 360. */
   flipV?: boolean;
-  /** Adjust values of the preset geometry by guide name, in the preset's raw DrawingML units; omitted writes none, and
-   *  `null` is a `TypeError`. A malformed name, a name the preset does not define (any name on a preset without
+  /** Adjust values of the preset geometry by guide name, in the preset's raw DrawingML units; omitted writes none. A
+   *  malformed name, a name the preset does not define (any name on a preset without
    *  adjust guides), or a guide on a shape without preset geometry, fails with
    *  `StatusCode.InvalidArgument`; more than 64 guides fails with `StatusCode.SecurityResourceLimit`. */
   adjustValues?: Record<string, number>;

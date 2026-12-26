@@ -76,15 +76,11 @@ emscripten::val shape_to_val(const fm_shape_info_t& s) {
   return o;
 }
 
-/// Reads the optional boolean flip `owner[key]` as an `fm_tristate_t`; `null` is a type error, an omitted key is
+/// Reads the optional boolean flip `owner[key]` as an `fm_tristate_t`; `null` or an omitted key is
 /// `FM_TRISTATE_DEFAULT`.
 int32_t pull_flip(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field) {
   const emscripten::val value = reader.value(owner, key, field);
-  if (!reader.ok() || value.isUndefined()) {
-    return FM_TRISTATE_DEFAULT;
-  }
-  if (value.isNull()) {
-    reader.fail_null(field);
+  if (!reader.ok() || value.isUndefined() || value.isNull()) {
     return FM_TRISTATE_DEFAULT;
   }
   return js_tristate_of(reader.boolean_value(value, false, field));
@@ -102,12 +98,12 @@ struct ShapeText {
 };
 
 /// Calls `each(name, value, path)` for every own key of `owner.adjustValues` whose value is not `undefined`; the names
-/// live in `names`. `null` for the whole map is a type error.
+/// live in `names`. `null` for the whole map reads as omitted on an input record and is a type error on a patch.
 template <class Each>
 void for_each_adjust(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* field,
-                     std::deque<std::string>& names, Each each) {
+                     std::deque<std::string>& names, bool input, Each each) {
   const emscripten::val map = reader.value(owner, "adjustValues", field);
-  if (!reader.ok() || map.isUndefined()) {
+  if (!reader.ok() || map.isUndefined() || (input && map.isNull())) {
     return;
   }
   if (map.isNull()) {
@@ -205,7 +201,7 @@ fm_shape_patch_t pull_shape_patch(JsNarrowNumericReader& reader, const emscripte
   js_patch_number(reader, patch, "rotationDeg", "patch.rotationDeg", false, &s.rotation_deg_op, &s.rotation_deg);
   js_patch_flag(reader, patch, "flipH", "patch.flipH", &s.flip_h_op, &s.flip_h);
   js_patch_flag(reader, patch, "flipV", "patch.flipV", &s.flip_v_op, &s.flip_v);
-  for_each_adjust(reader, patch, "patch.adjustValues", store.arena,
+  for_each_adjust(reader, patch, "patch.adjustValues", store.arena, /*input=*/false,
                   [&](const char* name, const emscripten::val& v, const char* path) {
                     fm_shape_adjust_patch_t entry{};
                     entry.name = name;
@@ -237,7 +233,7 @@ fm_shape_spec_t pull_shape_spec(JsNarrowNumericReader& reader, const emscripten:
   s.text = reader.optional_string(spec, "text", store.text, "spec.text");
   s.flip_h = pull_flip(reader, spec, "flipH", "spec.flipH");
   s.flip_v = pull_flip(reader, spec, "flipV", "spec.flipV");
-  for_each_adjust(reader, spec, "spec.adjustValues", store.arena,
+  for_each_adjust(reader, spec, "spec.adjustValues", store.arena, /*input=*/true,
                   [&](const char* name, const emscripten::val& v, const char* path) {
                     if (v.isNull()) {
                       reader.fail_null(path);

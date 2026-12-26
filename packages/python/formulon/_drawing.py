@@ -611,26 +611,27 @@ class Chart(_Snapshotable):
     def get_preview(
         self,
         *,
-        range: Union[SheetRect, str, Unchanged] = UNCHANGED,
-        direction: Union[ChartSeriesDirection, Unchanged] = UNCHANGED,
-        header_row: Union[bool, Unchanged] = UNCHANGED,
-        header_column: Union[bool, Unchanged] = UNCHANGED,
-        blanks_as: Union[BlanksAs, Unchanged] = UNCHANGED,
-        plot_visible_only: Union[bool, Unchanged] = UNCHANGED,
-        na_as_blank: Union[bool, Unchanged] = UNCHANGED,
+        range: Optional[Union[SheetRect, str]] = None,
+        direction: Optional[ChartSeriesDirection] = None,
+        header_row: Optional[bool] = None,
+        header_column: Optional[bool] = None,
+        blanks_as: Optional[BlanksAs] = None,
+        plot_visible_only: Optional[bool] = None,
+        na_as_blank: Optional[bool] = None,
     ) -> ChartData:
         """Resolve the data of a copy of the chart with the given overrides applied; the workbook is unchanged.
 
-        An argument left at :data:`UNCHANGED` does not override: the chart's
-        stored value is used. Series are rebuilt as :meth:`set_source` does:
-        over the overridden ``range`` (a :class:`SheetRect` or an A1 range; an
-        unset direction or header is auto), else over the chart's derived range.
+        An argument left ``None`` does not override: the chart's stored value
+        is used. Series are rebuilt as :meth:`set_source` does: over the
+        overridden ``range`` (a :class:`SheetRect` or an A1 range; an unset
+        direction or header is auto), else over the chart's derived range.
 
         Raises:
-          TypeError: when an argument is ``None``.
+          TypeError: when an argument has the wrong type (:data:`UNCHANGED` included).
           NotFoundError: when the chart or its sheet was removed.
         """
-        given = _present(dict(locals()), _PREVIEW_OVERRIDE_NAMES)
+        arguments = dict(locals())
+        given = {key: arguments[key] for key in _PREVIEW_OVERRIDE_NAMES if arguments[key] is not None}
         h, sheet, object_id = self._at()
         with _ArgScope() as scope:
             fields = _encode_patch(_PREVIEW_OVERRIDE_SPEC, given, ("range",), scope)

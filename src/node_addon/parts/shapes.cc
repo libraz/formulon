@@ -32,21 +32,21 @@ struct ShapeText {
   std::vector<fm_shape_adjust_patch_t> adjust_patches;
 };
 
-// Reads the optional boolean flip `owner[key]` as an `fm_tristate_t`; `null` is a TypeError.
+// Reads the optional boolean flip `owner[key]` as an `fm_tristate_t`; `null` reads as omitted.
 int32_t PullFlip(CheckedSpecReader& reader, const Napi::Object& owner, const char* key) {
   if (reader.Get(owner, key).IsNull()) {
-    reader.FailNull(key);
     return FM_TRISTATE_DEFAULT;
   }
   return reader.Tristate(owner, key);
 }
 
 // Reads `owner.adjustValues` (`{ name: number }`), calling `add(name, value)` per own key whose value is not
-// `undefined`; `patch` also admits `null` (removes the guide). An absent key reads as no entries.
+// `undefined`; `patch` also admits `null` (removes the guide). An absent key reads as no entries, and so does a
+// `null` map on an input record; a patch refuses one.
 template <typename Add>
 void PullAdjustValues(CheckedSpecReader& reader, const Napi::Object& owner, bool patch, Add&& add) {
   const Napi::Value v = reader.Get(owner, "adjustValues");
-  if (!reader.ok() || v.IsUndefined()) {
+  if (!reader.ok() || v.IsUndefined() || (!patch && v.IsNull())) {
     return;
   }
   Napi::Object map;

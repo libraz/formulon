@@ -183,12 +183,12 @@ test('addChart and Chart.setSource: an absent or null source range is required',
   });
 });
 
-test('Chart.getPreview: an omitted range keeps the stored source and a null one is refused', async () => {
+test('Chart.getPreview: an omitted or null range keeps the stored source', async () => {
   await withSheet((ws) => {
     ws.setNumber('A1', 1);
     ws.setNumber('A2', 2);
     const chart = ws.addChart({ type: 0, range: 'A1:A2' });
     assert.deepEqual(chart.getPreview({}), chart.getPreview({ range: 'A1:A2' }));
-    refuses(() => chart.getPreview({ range: null }), 'Chart.getPreview overrides.range must not be null');
+    assert.deepEqual(chart.getPreview({ range: null }), chart.getPreview({}));
   });
 });

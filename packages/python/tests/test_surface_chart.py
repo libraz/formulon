@@ -286,7 +286,19 @@ class ChartReadTests(unittest.TestCase):
             self.assertEqual(wb.sheet(0).chart(oid).get_properties().source.range, SheetRect(0, CellRect(0, 0, 4, 3)))
 
             plain = wb.sheet(0).chart(oid).get_preview()
-            self.assertEqual(wb.sheet(0).chart(oid).get_preview(direction=UNCHANGED), plain)
+            for key in (
+                "range",
+                "direction",
+                "header_row",
+                "header_column",
+                "blanks_as",
+                "plot_visible_only",
+                "na_as_blank",
+            ):
+                with self.subTest(key=key):
+                    self.assertEqual(wb.sheet(0).chart(oid).get_preview(**{key: None}), plain)
+                    with self.assertRaises(TypeError):
+                        wb.sheet(0).chart(oid).get_preview(**{key: UNCHANGED})
 
             with self.assertRaises(FormulonError):
                 wb.sheet(0).chart(oid).get_preview(range="not a range")

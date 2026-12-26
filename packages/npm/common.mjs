@@ -8105,7 +8105,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       return { ...properties, source: range === null ? null : { ...source, range } };
     }
 
-    // `overrides.range` is `source` text on the raw call.
+    // `overrides.range` is `source` text on the raw call; `null` reads as omitted.
     getPreview(overrides) {
       const where = 'Chart.getPreview';
       const label = argLabel(where, 0);
@@ -8113,8 +8113,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (overrides.source !== undefined) throw new TypeError(`${label} has no field source`);
       const [raw, sheet, id] = drawingState.locate(this);
       const { range, ...rest } = colorInputs(overrides, label);
-      if (range === null) throw new TypeError(`${label}.range must not be null`);
-      const source = range === undefined ? undefined : sheetRectText(raw, range, sheet, `${label}.range`);
+      const source = range == null ? undefined : sheetRectText(raw, range, sheet, `${label}.range`);
       const input = source === undefined ? rest : { ...rest, source };
       return raw.getChartPreview(sheet, id, input);
     }

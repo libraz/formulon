@@ -130,8 +130,8 @@ class PatchKeyTests(unittest.TestCase):
                 None,
             ),
             ("Chart.get_preview unknown", lambda: f.chart.get_preview(bogus=1), TypeError),
-            ("Chart.get_preview None", lambda: f.chart.get_preview(direction=None), TypeError),
-            ("Chart.get_preview None range", lambda: f.chart.get_preview(range=None), TypeError),
+            ("Chart.get_preview None reads as omitted", lambda: f.chart.get_preview(direction=None), None),
+            ("Chart.get_preview None range reads as omitted", lambda: f.chart.get_preview(range=None), None),
             ("PivotCache.set_worksheet_source unknown", lambda: f.cache.set_worksheet_source(bogus=1), TypeError),
             (
                 "PivotCache.set_worksheet_source None with keyword",
