@@ -68,10 +68,6 @@ enum class BlankGridProjection : std::uint8_t {
   /// A blank owned by a derived array. It projects to zero at the terminal
   /// grid boundary and is counted by COUNTA as an occupied array cell.
   kValueArrayZero = 2,
-  // Compatibility spelling retained for existing callers that only need
-  // the terminal projection bit. New code should choose the provenance
-  // specific name above.
-  kZero = kValueArrayZero,
   /// A blank standing for a reference-grid element that holds no cell. It
   /// exists only inside the evaluator and never crosses a value boundary.
   kOpaqueElement = 3,
@@ -314,11 +310,11 @@ constexpr const char* display_name(ErrorCode e) noexcept {
 ///
 /// The scalar variants (`Blank`, `Number`, `Bool`, `Error`, `Text`) carry
 /// factories, as do `Array` (payload: non-owning pointer to an arena-backed
-/// `ArrayValue`) and `Lambda` (payload: non-owning pointer to an
-/// arena-backed `eval::LambdaValue`). The kind query for `Ref` exists but
-/// always returns false until that variant is implemented. All factories
-/// are `noexcept` and never allocate. The `Text`, `Array`, and `Lambda`
-/// payloads are non-owning views into arena storage: the caller is
+/// `ArrayValue`), `Lambda` (payload: non-owning pointer to an arena-backed
+/// `eval::LambdaValue`) and `Ref` (one own-workbook area inline, or a
+/// non-owning pointer to an arena-backed `RefValue`). All factories are
+/// `noexcept` and never allocate. The `Text`, `Array`, `Lambda` and
+/// out-of-line `Ref` payloads are non-owning views into arena storage: the caller is
 /// responsible for keeping the underlying storage alive for at least the
 /// lifetime of the `Value`.
 ///

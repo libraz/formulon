@@ -94,7 +94,7 @@ TEST(TreeWalkerResourceFailure, GridProjectionAllocationFailureReturnsNum) {
   // The literal itself is already backed by caller-owned storage, so the
   // output arena is untouched until terminal grid projection tries to clone
   // the marked blank cell. This keeps the failure isolated to that seam.
-  const Value cell = Value::blank(BlankGridProjection::kZero);
+  const Value cell = Value::blank(BlankGridProjection::kValueArrayZero);
   const ArrayValue literal_array{1U, 1U, &cell};
   Arena parse_arena;
   parser::AstNode* root = parser::make_literal(parse_arena, Value::array(&literal_array));
